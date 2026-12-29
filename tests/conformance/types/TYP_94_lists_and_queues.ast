@@ -1,0 +1,66 @@
+import std/core/list with List
+import std/core/queue with Queue
+
+fn count_down(number: i32, items: List[i32]) -> List[i32] {
+  if number == 0 {
+    items
+  } else {
+    count_down(number - 1, [number, ..items])
+  }
+}
+
+test "a list from the front" {
+  let items: List[i32] = List.from_array([1, 2, 3])
+  assert(items.len() == 3 && !items.is_empty() && items.first() == Some(1))
+  assert(items.rest() == List.from_array([2, 3]) && items.reverse().to_array() == [3, 2, 1])
+  let none: List[i32] = []
+  assert(none.len() == 0 && none.is_empty() && none.first() == None && none.rest() == [])
+  assert(items.map(fn(item) item * 2) == [2, 4, 6] && items.fold(0, fn(sum, item) sum + item) == 6)
+  assert(items.debug() == "[1, 2, 3]")
+  assert(none < items && items > List.from_array([1, 2]) && items < List.from_array([2]))
+}
+
+test "a long list needs no stack" {
+  let items = count_down(100000, [])
+  assert(items.len() == 100000 && items.reverse().first() == Some(100000))
+  assert(items == List.from_array((1..=100000).to_array()))
+}
+
+test "a queue gives what came first" {
+  let mut queue: Queue[i32] = Queue.from_array([1, 2])
+  queue = queue.push(3)
+
+  let old = queue
+  let mut taken: Array[i32] = []
+
+  while let Some((item, rest)) = queue.pop() {
+    queue = rest
+    taken = taken.push(item)
+    if item == 1 { queue = queue.push(4).push(5) }
+  }
+
+  assert(taken == [1, 2, 3, 4, 5] && queue.is_empty() && queue.len() == 0)
+  assert(old.to_array() == [1, 2, 3] && old.len() == 3)
+}
+
+test "queues are equal by their elements" {
+  let pushed = Queue.new().push(1).push(2)
+  assert(pushed == Queue.from_array([1, 2]) && pushed != Queue.from_array([2, 1]))
+  assert(pushed.debug() == "Queue.from_array([1, 2])")
+  assert(pushed.map(fn(item) item + 1) == [2, 3])
+  let none: Queue[i32] = Queue.new()
+  assert(none.pop().is_none() && none.to_array() == [])
+}
+
+test "a long queue" {
+  let mut queue: Queue[i32] = Queue.new()
+  for number in 0..100000 { queue = queue.push(number) }
+  let mut sum = 0i64
+
+  while let Some((number, rest)) = queue.pop() {
+    queue = rest
+    sum += number.to_i64()
+  }
+
+  assert(sum == 4999950000)
+}

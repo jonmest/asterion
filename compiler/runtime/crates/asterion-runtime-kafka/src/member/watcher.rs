@@ -1,61 +1,57 @@
 //! What `librdkafka` calls when something happens to a member.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use rdkafka::config::RDKafkaLogLevel;
 use rdkafka::consumer::{BaseConsumer, ConsumerContext};
-use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
+use rdkafka::error::{KafkaError, KafkaResult};
 use rdkafka::statistics::Statistics;
 use rdkafka::types::RDKafkaRespErr;
 use rdkafka::{ClientContext, TopicPartitionList};
 
-use super::shared::Shared;
+use super::shared::{Shared, lock};
+use crate::client::reports::CONNECTION;
 use crate::native;
-use crate::problems::Problem;
+use crate::notices::Notice;
+use crate::notices::gone::{self, Gone, PLACE};
 
 pub(super) type Consumer = BaseConsumer<Watcher>;
-
-/// Whether trying again does not help against an error.
-pub(super) fn is_lasting(code: RDKafkaErrorCode) -> bool {
-    use RDKafkaErrorCode as Code;
-    matches!(
-        code,
-        Code::UnknownTopicOrPartition
-            | Code::UnknownTopic
-            | Code::InvalidTopic
-            | Code::TopicAuthorizationFailed
-            | Code::GroupAuthorizationFailed
-            | Code::ClusterAuthorizationFailed
-            | Code::InvalidGroupId
-            | Code::InconsistentGroupProtocol
-            | Code::InvalidSessionTimeout
-            | Code::Fatal
-    )
-}
 
 /// What `librdkafka` calls when something happens to a member.
 pub(super) struct Watcher {
     pub(super) shared: Arc<Shared>,
-    pub(super) topics: Vec<String>,
 }
 
 impl ClientContext for Watcher {
-    fn log(&self, _: RDKafkaLogLevel, _: &str, _: &str) {}
-
-    /// They are only looked at for partitions that stand still.
-    fn stats(&self, counted: Statistics) {
-        self.shared.look_for_damage(&counted);
+    fn log(&self, _: RDKafkaLogLevel, about: &str, line: &str) {
+        if about == CONNECTION {
+            let mut counted = lock(&self.shared.counted);
+            counted.servers.failed(line, Instant::now());
+        } else if about == PLACE
+            && let Some(gone) = Gone::read(line)
+        {
+            let Gone { topic, text } = gone;
+            let notice = Notice::warning(&gone::deleted(topic), &text);
+            let group = &self.shared.group.name;
+            self.shared
+                .notices
+                .say(notice.of_group(group).of_topic(topic));
+        }
     }
 
-    /// Servers that cannot be reached are tried again without an end.
+    fn stats(&self, counted: Statistics) {
+        self.shared.look(&counted);
+    }
+
+    /// The text can name a topic, which nothing else does. Without one, who asked for messages when this
+    /// was called knows more: `Queue::next` the partition, and `Shared::turn` that it is about the group.
     fn error(&self, error: KafkaError, reason: &str) {
         self.shared.note_reason(reason);
-        let Some(code) = error.rdkafka_error_code().filter(|code| is_lasting(*code)) else {
-            return;
-        };
         let named = |topic: &&String| reason.split(": ").any(|part| part == topic.as_str());
-        let topic = self.topics.iter().find(named).map_or("", String::as_str);
-        self.shared.fail(Problem::of_code(topic, code));
+        if let Some(topic) = self.shared.group.topics.iter().find(named) {
+            self.shared.fail_if_lasting(topic, &error);
+        }
     }
 }
 
@@ -75,12 +71,14 @@ impl ConsumerContext for Watcher {
     }
 
     fn commit_callback(&self, result: KafkaResult<()>, list: &TopicPartitionList) {
-        match result {
-            Ok(()) => self.shared.heard(&native::done(list)),
-            Err(error) => {
-                self.shared.heard(&[]);
-                self.error(error, "");
-            }
-        }
+        let Err(error) = result else {
+            return self.shared.heard(&native::done(list));
+        };
+        self.shared.heard(&[]);
+        // The error is that of one of the partitions, such as one whose topic was deleted.
+        let elements = list.elements();
+        let refused = elements.iter().find(|one| one.error().is_err());
+        let topic = refused.map_or("", |one| one.topic());
+        self.shared.fail_if_lasting(topic, &error);
     }
 }

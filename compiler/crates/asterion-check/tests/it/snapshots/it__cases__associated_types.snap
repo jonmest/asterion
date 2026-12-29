@@ -2,6 +2,8 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/associated.txt\"))"
 ---
+import std/core/list with List
+
 trait Container {
   type Item
   fn first(self) -> Option[Self.Item]
@@ -42,20 +44,20 @@ type Pair[C] = { items: C }
 impl[C: Container[Item = i32]] Show for Pair[C] { fn show(self) -> String { "numbers" } }
 fn right() -> String { Pair { items: Box { value: 1 } }.show() }
 fn wrong() -> String { Pair { items: Box { value: "a" } }.show() }
-=> main:11 error[TYP-34] `Container`: `Container` also needs a type, as in `type Item = i32`
-=> main:17 error[TYP-34] `Other`: the trait `Container` has no type called `Other`
-=> main:18 error[TYP-19] `Option[i32]`: the trait needs `Option[String]` here, and not `Option[i32]` [line 3: the function in the trait `Container`]
-=> main:22 error[TYP-34] `Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
-=> main:26 error[TYP-34] `Thing`: the trait `Container` has no type called `Thing`
-=> main:27 error[TYP-34] `T.Item`: `T.Item` does not exist, because no trait of this type parameter has it
-=> main:28 error[TYP-34] `C.Item`: `C.Item` stands for itself
-=> main:29 error[MOD-24] `Nothing`: there is no type called `Nothing` here
-=> main:30 error[TYP-15] `items.first()`: this should be `C.Item`, but is `Option[C.Item]` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases) [line 30: the type of the result]
-=> main:31 error[TYP-34] `number`: `Item` of `Box[String]` should be `i32`, but is `String`
-=> main:32 error[TYP-15] `Box { value: "a" }.first()`: this `Option` should hold `i32`, but holds `String` {expected `Option[i32]`, actual `Option[String]`} [line 32: the type of the result]
-=> main:33 error[TYP-20] `get`: `i32` does not implement `Container`
-=> main:34 error[TYP-15] `items.first()`: this `Option` should hold `i32`, but holds `C.Item` {expected `Option[i32]`, actual `Option[C.Item]`} [line 34: the type of the result]
-=> main:40 error[EXP-39] `Pair { items: Box { value: "a" } }.show()`: there is no function `show` for the type `Pair` (`Pair[Box[String]]` does not implement `Show`) [line 36: `Show` has this function]
+=> main:13 error[TYP-34] `Container`: `Container` also needs a type, as in `type Item = i32`
+=> main:19 error[TYP-34] `Other`: the trait `Container` has no type called `Other`
+=> main:20 error[TYP-19] `Option[i32]`: the trait needs `Option[String]` here, and not `Option[i32]` [line 5: the function in the trait `Container`]
+=> main:24 error[TYP-34] `Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
+=> main:28 error[TYP-34] `Thing`: the trait `Container` has no type called `Thing`
+=> main:29 error[TYP-34] `T.Item`: `T.Item` does not exist, because no trait of this type parameter has it
+=> main:30 error[TYP-34] `C.Item`: `C.Item` stands for itself
+=> main:31 error[MOD-24] `Nothing`: there is no type called `Nothing` here
+=> main:32 error[TYP-15] `items.first()`: this should be `C.Item`, but is `Option[C.Item]` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases) [line 32: the type of the result]
+=> main:33 error[TYP-34] `number`: `Item` of `Box[String]` should be `i32`, but is `String`
+=> main:34 error[TYP-15] `Box { value: "a" }.first()`: this `Option` should hold `i32`, but holds `String` {expected `Option[i32]`, actual `Option[String]`} [line 34: the type of the result]
+=> main:35 error[TYP-20] `get`: `i32` does not implement `Container`
+=> main:36 error[TYP-15] `items.first()`: this `Option` should hold `i32`, but holds `C.Item` {expected `Option[i32]`, actual `Option[C.Item]`} [line 36: the type of the result]
+=> main:42 error[EXP-39] `Pair { items: Box { value: "a" } }.show()`: there is no function `show` for the type `Pair` (`Pair[Box[String]]` does not implement `Show`) [line 38: `Show` has this function]
 
 trait A { type Item; fn a(self) -> Self.Item }
 trait B { type Item; fn b(self) -> Self.Item }
@@ -102,6 +104,8 @@ fn unclear[T: C[Item = String]](x: T) -> String { x.b() }
 fn clear[T: C + B[Item = String]](x: T) -> String { x.b() }
 => main:4 error[TYP-34] `Item`: `Item` can be the type of `B` or of `A`
 
+import std/core/list with List
+
 trait A { type Item; fn a(self) -> Self.Item }
 trait B { type Item; fn b(self) -> Self.Item }
 trait C: A + B { fn c(self) -> i32 }
@@ -115,14 +119,14 @@ impl D for One { fn d(self) -> Self.Other { 1 } }
 impl D for Two { fn d(self) -> Self.Item { 1 } }
 impl A for i32 { fn a(self) -> Self.Item { 1 } }
 impl A for u8 { type Item = List[Self.Item]; fn a(self) -> Self.Item { [] } }
-=> main:9 error[TYP-34] `Self.Item`: `Self.Item` can be the type of `B` or of `A`
-=> main:10 error[TYP-34] `Self.Other`: `Self.Other` is not known here; write the type itself, or `type Other = ...` above this
-=> main:11 error[TYP-36] `D`: this also needs an implementation of `A` for `Two`
-=> main:11 error[TYP-19] `Self.Item`: the trait needs `i32` here, and not `Two.Item` [line 4: the function in the trait `D`]
-=> main:11 error[TYP-20] `Self.Item`: `Two` does not implement `A`
-=> main:12 error[TYP-34] `A`: `A` also needs a type, as in `type Item = i32`
-=> main:12 error[TYP-34] `Self.Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
-=> main:13 error[TYP-34] `Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
+=> main:11 error[TYP-34] `Self.Item`: `Self.Item` can be the type of `B` or of `A`
+=> main:12 error[TYP-34] `Self.Other`: `Self.Other` is not known here; write the type itself, or `type Other = ...` above this
+=> main:13 error[TYP-36] `D`: this also needs an implementation of `A` for `Two`
+=> main:13 error[TYP-19] `Self.Item`: the trait needs `i32` here, and not `Two.Item` [line 6: the function in the trait `D`]
+=> main:13 error[TYP-20] `Self.Item`: `Two` does not implement `A`
+=> main:14 error[TYP-34] `A`: `A` also needs a type, as in `type Item = i32`
+=> main:14 error[TYP-34] `Self.Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
+=> main:15 error[TYP-34] `Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
 
 effect Log { fn write(text: String) -> Unit }
 trait Runner { type Action; fn action(self) -> Self.Action }

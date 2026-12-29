@@ -1,0 +1,94 @@
+//! Scripts on maps. They are long, so most steps give the number of entries and a sum over them.
+
+import arrays with number
+
+/// The result of each step. A key is made of a number by `key`, and `mark` gives a number for a key.
+pub fn run[K: Ord](
+  steps: Array[Array[String]],
+  key: fn(i64) -> K,
+  mark: fn(K) -> i64,
+) -> Array[String] {
+  let mut map: Map[K, i64] = Map.new()
+  let mut other: Map[K, i64] = Map.new()
+  let mut kept: Map[K, i64] = Map.new()
+  let mut answers: Array[String] = []
+
+  for step in steps {
+    let one = number(step, 1)
+    let two = number(step, 2)
+    let three = number(step, 3)
+    let mut answer = ""
+
+    match step[0] {
+      "keep" => kept = map
+      "kept" => answer = shown(kept, mark)
+
+      "swap" => {
+        let first = map
+        map = other
+        other = first
+      }
+
+      "clear" => map = Map.new()
+      "insert" => map = map.insert(key(one), two)
+      "remove" => map = map.remove(key(one))
+      "insert_with" => map = map.insert_with(key(one), two, fn(a, b) (a * 3 + b) % 1009)
+      "update" => map = map.update(key(one), fn(old) (old.unwrap_or(two) * 5 + 1) % 1009)
+
+      "fill" => for at in 0..three {
+        map = map.insert(key((one + at * two) % 5003), at)
+      }
+
+      "drain" => for at in 0..three { map = map.remove(key((one + at * two) % 5003)) }
+      "merge" => map = map.merge(other)
+      "merge_with" => map = map.merge_with(other, fn(a, b) (a * 7 + b) % 1009)
+      "filter" => map = map.filter(fn((_, value)) value % 3 != one % 3)
+      "map_values" => map = map.map_values(fn(value) (value + one) % 1009)
+      "again" => map = Map.from_array(map.to_array().reverse().concat(other.to_array()))
+
+      "get" => {
+        let entry = (
+          map.get(key(one)),
+          map.get_or(key(two), -1),
+          map.contains(key(three)),
+        )
+        answer = entry.debug()
+      }
+
+      "ends" => {
+        let marked = fn(entry: Option[(K, i64)]) entry.map(fn((key, value)) (mark(key), value))
+        answer = (map.is_empty(), marked(map.first()), marked(map.last())).debug()
+      }
+
+      "lists" => {
+        let keys = map.keys().map(mark)
+        answer = (
+          keys.len(),
+          sum(keys),
+          sum(map.values()),
+          map.any(fn((_, v)) v == one),
+        ).debug()
+      }
+
+      "order" => answer = (map == other, map.keys().compare(other.keys())).debug()
+      other => panic("there is no step ${other}")
+    }
+
+    answers = answers.push(if answer.is_empty() { shown(map, mark) } else { answer })
+  }
+
+  answers
+}
+
+fn shown[K](map: Map[K, i64], mark: fn(K) -> i64) -> String {
+  let mut all = 0
+  for (key, value) in map {
+    all = (all * 31 + mark(key) * 7 + value) % 1000003
+  }
+  "${map.len()} ${all}"
+}
+
+/// A number for a row of numbers that another order changes.
+fn sum(numbers: Array[i64]) -> i64 {
+  numbers.fold(0, fn(all, number) (all * 31 + number) % 1000003)
+}

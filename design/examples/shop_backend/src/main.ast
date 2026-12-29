@@ -1,12 +1,9 @@
 import std/async with Async
-import std/console with Console
-import std/env with Env, EnvError
 import std/foreign with IO
-import std/http with ServerError
-import std/http/route
-import std/log
-import std/net with Net
-import std/random with Random
+import std/net/http with HttpServer, Route
+import std/observe/log
+import std/system/env with Env, EnvError
+import std/system/random with Random
 
 import adapters/api
 import adapters/payments
@@ -33,8 +30,8 @@ fn main() -> Unit does Env, Net, IO, Async, Console, Random, StartupFailures {
     postgres.connect(config.database, fn() {
       store.postgres_orders(fn() {
         Async.scope(fn(s) {
-          s.start(fn() http.serve(config.port, [route.all([api.route()])])?)
-          s.start(fn() kafka.consumer(config.brokers, "payments", payments.consume)?)
+          s.spawn(fn() HttpServer.serve(config.port, [Route.all([api.route()])])?)
+          s.spawn(fn() kafka.consumer(config.brokers, "payments", payments.consume)?)
         })?
       })?
     })?
@@ -42,10 +39,10 @@ fn main() -> Unit does Env, Net, IO, Async, Console, Random, StartupFailures {
 }
 
 fn load_config() -> Config does Env, Fail[EnvError], Fail[BadPort] {
-  let port = Env.var("PORT")?
+  let port = Env.variable("PORT")?
   Config {
     port: u16.parse(port).ok_or(BadPort(port))?,
-    database: Secret.new(Env.var("DATABASE_URL")?),
-    brokers: Env.var("KAFKA_BROKERS")?,
+    database: Secret.new(Env.variable("DATABASE_URL")?),
+    brokers: Env.variable("KAFKA_BROKERS")?,
   }
 }

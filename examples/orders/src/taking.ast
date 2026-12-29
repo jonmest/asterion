@@ -17,7 +17,7 @@ pub fn in_memory[T, E](body: fn() -> T does (Book, E)) -> T does E {
   let mut orders: Array[Order] = []
   handle body() {
     Book.keep(item, count) => {
-      let number = orders.len().try_to_i32().unwrap_or(0) + 1
+      let number = orders.len().to_i32() + 1
       let order = Order { number, item, count }
       orders = orders.push(order)
       resume(order)

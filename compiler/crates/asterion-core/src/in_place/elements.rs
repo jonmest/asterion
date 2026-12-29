@@ -10,6 +10,7 @@
 
 use crate::built_in::BuiltIn;
 use crate::in_place::exits::{self, Order, Reorder};
+use crate::in_place::tree;
 use crate::in_place::users::Region;
 use crate::in_place::variables::{Change, Code};
 use crate::pattern::Pattern;
@@ -168,7 +169,7 @@ impl Walk<'_, '_> {
         let body = self.code.body;
         if let Expr::Block { steps, value } = &body.expressions[self.rebuilt.value]
             && let [step] = steps.as_ref()
-            && let Pattern::Variable(record, None) = body.patterns[step.pattern]
+            && let Some(record) = tree::kept(body, *step)
             && let Some(read) = self.element(step.value)
         {
             self.rebuilt.base = Some(record);

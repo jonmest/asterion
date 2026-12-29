@@ -15,6 +15,8 @@
 (import_declaration ["import" "as"] @keyword)
 (type_declaration ["type" "opaque"] @keyword)
 (outside_name "as" @keyword)
+(other_names "as" @keyword)
+(other_names "_" @variable.builtin)
 (associated_type_declaration "type" @keyword)
 (associated_type_binding "type" @keyword)
 (trait_declaration "trait" @keyword)

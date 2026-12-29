@@ -1,0 +1,36 @@
+/// Who may do what with a file, as a number with three digits from 0 to 7, for files in memory.
+
+import std/system/files/kinds with FileProblem
+
+/// Who may use a file that is put at a path.
+pub(pkg) type Access =
+  /// As before if there is a file, and otherwise everybody may read it.
+  | Usual
+  /// Only its user.
+  | Private
+  /// As before if there is a file, and otherwise as a file with these permissions.
+  | Like(u32)
+
+/// The permissions without writing for others than the user.
+pub(pkg) fn without_umask(permissions: u32) -> u32 {
+  let group = permissions / 8 % 8
+  let others = permissions % 8
+  let without_write = fn(part: u32) if part / 2 % 2 == 1 { part - 2 } else { part }
+  permissions / 64 * 64 + without_write(group) * 8 + without_write(others)
+}
+
+/// Fails for the number that means nobody. For the system, it says that nothing changes.
+pub(pkg) fn check_owner(user: u32, group: u32) -> Unit does Fail[FileProblem] {
+  if user == u32.largest() || group == u32.largest() {
+    Fail.raise(Other("no user and no group has the number ${u32.largest()}"))
+  }
+}
+
+/// The number with digits from 0 to 7, as people write permissions.
+pub(pkg) fn octal(number: u32) -> String {
+  if number < 8 {
+    "${number}"
+  } else {
+    "${octal(number / 8)}${number % 8}"
+  }
+}

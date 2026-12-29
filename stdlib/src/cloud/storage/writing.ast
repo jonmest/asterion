@@ -1,0 +1,137 @@
+/// Writing objects, whole or in parts, copying and removing them.
+
+import std/async with Async, Channel
+import std/cloud/storage/about with About, checked_about
+import std/cloud/storage/effect with CheckedUpload, Storage
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with checked_key
+import std/cloud/storage/kinds with PutCondition
+import std/cloud/storage/sending with SentPart, send_each
+import std/core/stream with Writer
+import std/system/files with FileError, Files
+import std/time with duration
+
+/// Writes an object, in place of the one that is there. It is there as a whole or not at all. With `only`, it
+/// fails with `Changed` if the condition does not hold: `IfAbsent` for a name that nobody has yet, and
+/// `IfVersion(object.info.version)` for one that was read and changed.
+/// also: put_object, upload, save
+pub(pkg) fn put(
+  key: String,
+  bytes: Array[u8],
+  about: About,
+  only: PutCondition = Always,
+) -> Unit does Storage, Fail[StorageError] {
+  let written = Storage.put_object(checked_key(key)?, bytes, checked_about(about)?, only)
+  written.map_err(fn(error) unclear(key, only, error))?
+}
+
+/// The failure of a write. If it had a condition and may have been done, another try would say that somebody else
+/// wrote the object, so `CanRetry` has to know.
+fn unclear(key: String, only: PutCondition, error: StorageError) -> StorageError {
+  match error {
+    _ if only == Always => error
+    ConnectionLost(_) | TimedOut(_) | Rejected {
+      code: "InternalError" | "500" | "502" | "504",
+      ..
+    } => Other("nobody knows whether `${key}` was written, because ${error}")
+    _ => error
+  }
+}
+
+/// Writes an object whose bytes `body` writes one after the other, so that it can be larger than the memory. It is
+/// there when `body` has ended. If that fails or is cancelled, nothing of it is left but at most the name of an
+/// upload without parts, and what was there before stays. Several tasks can write, in any order.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/cloud/storage with About, Storage, StorageError
+///
+/// fn report() -> Unit does Storage, Async, Fail[StorageError] {
+///   with out = storage.write("reports/2026.csv", About.new("text/csv"))?
+///   for number in 1..=1000 { out.write_text("${number}\n")? }
+/// }
+/// ```
+///
+/// The bytes go out in parts of 8 MiB, `at_once` of them at the same time, and all of these are in memory: up to
+/// 500 MB, because a byte in an array takes eight. With `at_once: 1`, it is 300 MB. An
+/// object that is much larger has larger parts, because it can have only 10,000: `size`, if you know
+/// about how many bytes there will be, chooses them right from the start.
+/// also: upload, multipart, writer
+pub(pkg) fn write[T, E](
+  key: String,
+  about: About,
+  only: PutCondition = Always,
+  size: Option[u64] = None,
+  at_once: usize = 4,
+  body: fn(Writer[(Storage, Async, Fail[StorageError])]) -> T does (
+    Storage,
+    Async,
+    Fail[StorageError],
+    E,
+  ),
+) -> T does Storage, Async, Fail[StorageError], E {
+  if at_once == 0 {
+    panic("`storage.write` needs at least one part at once")
+  }
+
+  let object = sending.begin(checked_key(key)?, checked_about(about)?, size.unwrap_or(0))
+  let mut is_done = false
+
+  // After all tasks have ended, so that no part comes later.
+  defer if !is_done {
+    if let Some(upload) = object.upload() { give_up(upload) }
+  }
+
+  let result = async.scope(fn(tasks) {
+    let line: Channel[SentPart] = tasks.channel(1)
+    let senders = (0..at_once).to_array().map(fn(_) tasks.spawn { send_each(line)? })
+    let result = body(Writer.new(fn(bytes) object.add(line, bytes)?))?
+    let written: Result[Unit, StorageError] = object.finish(line, senders, only)
+    written.map_err(fn(error) unclear(key, only, error))?
+    result
+  })?
+
+  is_done = true
+  result
+}
+
+/// Removes what there is of an object in parts, also in a task that is cancelled, which does not wait long for a
+/// storage that says nothing.
+pub(pkg) fn give_up(upload: CheckedUpload) -> Unit does Storage, Async {
+  let _ = async.timeout(duration"10s") { Storage.cancel_upload(upload) }
+}
+
+/// Writes the file at `path` as an object, in the same way as `write`.
+/// also: upload_file
+pub(pkg) fn put_file(
+  key: String,
+  path: String,
+  about: About,
+  only: PutCondition = Always,
+  at_once: usize = 4,
+) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError] {
+  let size = Files.info(path)?.size
+  with out = write(key, about, only:, size: Some(size), at_once:)?
+  for part in Files.parts(path)? { out.write(part)? }
+}
+
+/// Copies an object inside of the storage, with what is said about it unless there is something new to say. Its
+/// bytes do not go through this program.
+/// also: copy_object, rename, move
+pub(pkg) fn copy(
+  from: String,
+  to: String,
+  about: Option[About] = None,
+) -> Unit does Storage, Fail[StorageError] {
+  let about = match about {
+    Some(about) => Some(checked_about(about)?)
+    None => None
+  }
+  Storage.copy_object(checked_key(from)?, checked_key(to)?, about)?
+}
+
+/// Removes an object. Does nothing if there is none with this key.
+/// also: delete, delete_object
+pub(pkg) fn remove(key: String) -> Unit does Storage, Fail[StorageError] {
+  Storage.remove_object(checked_key(key)?)?
+}

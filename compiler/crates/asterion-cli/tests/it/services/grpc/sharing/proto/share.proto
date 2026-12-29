@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package share.v1;
+
+message Part {
+  string text = 1;
+  int64 count = 2;
+}
+
+service Share {
+  rpc Echo(Part) returns (Part);
+  // Parts of `count` bytes without an end.
+  rpc Pour(Part) returns (stream Part);
+  // Takes the parts, and waits for `count` milliseconds before it reads the first one.
+  rpc Fill(stream Part) returns (Part);
+}

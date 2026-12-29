@@ -52,12 +52,34 @@ fn an_effect_is_added_to_the_type_of_the_function() {
     let empty = "pub fn hello() -> Unit does () { ^print_line(\"a\") }\n";
     assert!(fixed(empty, title).starts_with("pub fn hello() -> Unit does Console {"));
     // The effect needs an import, and joins the others.
-    let clock = "import std/async with Async\nimport std/clock\n\n\
-                 fn later() -> clock.Time does clock.Clock { clock.Clock.now() }\n\n\
-                 pub fn hello() -> clock.Time does Async {\n  Async.sleep(clock.seconds(1))\n  ^later()\n}\n";
+    let clock = "import std/async with Async\nimport std/time\n\n\
+                 fn later() -> time.Time does time.Clock { time.Clock.now() }\n\n\
+                 pub fn hello() -> time.Time does Async {\n  Async.sleep(time.Duration.seconds(1))\n  ^later()\n}\n";
     let main = fixed(clock, "Add `Clock` to the effects of `hello`");
-    assert!(main.contains("import std/clock with Clock\n"), "{main}");
-    assert!(main.contains("-> clock.Time does Async, Clock {"), "{main}");
+    assert!(main.contains("import std/time with Clock\n"), "{main}");
+    assert!(main.contains("-> time.Time does Async, Clock {"), "{main}");
+}
+
+// [PKG-24], [EFF-06], [EFF-08]
+#[test]
+fn an_effect_is_added_before_the_parameter_for_all_others() {
+    let title = "Add `Console` to the effects of `twice`";
+    let text = "pub fn twice[E](body: fn() -> Unit does E) -> Unit does E {\n  ^print_line(\"a\")\n  body()\n}\n";
+    assert!(fixed(text, title).contains("-> Unit does Console, E {"));
+    let several = text.replace("-> Unit does E {", "-> Unit does Fail[String], E {");
+    let main = fixed(&several, title);
+    assert!(main.contains("does Fail[String], Console, E {"), "{main}");
+}
+
+// [PKG-24], [EXP-45]
+#[test]
+fn an_effect_whose_error_is_not_known_is_not_written() {
+    let text = "pub fn f() -> i32 {\n  ^Err(1).map_err(fn(_) todo())\n  1\n}\n";
+    let titles = titles(&World::file(text));
+    assert!(
+        titles.iter().all(|title| !title.contains("Fail[_]")),
+        "{titles:?}"
+    );
 }
 
 // [PKG-24], [EFF-19], [EXP-45]
@@ -186,6 +208,24 @@ fn a_misspelled_field_is_corrected() {
     assert!(fixed(&read, title).contains("{ user.name }"));
     let made = format!("{user}pub fn ada() -> User {{ User {{ ^nme: \"Ada\" }} }}\n");
     assert!(fixed(&made, title).contains("User { name: \"Ada\" }"));
+    // Here, the name is that of a value as well, which stays.
+    let short = format!("{user}pub fn of(nme: String) -> User {{ User {{ ^nme }} }}\n");
+    assert!(fixed(&short, title).contains("User { name: nme }"));
+    let taken =
+        format!("{user}pub fn show(user: User) -> String {{\n  let {{ ^nme }} = user\n  nme\n}}\n");
+    let taken = fixed(&taken, title);
+    assert!(taken.contains("let { name: nme } = user"), "{taken}");
+}
+
+// [PKG-24], [MOD-31]
+#[test]
+fn a_call_of_an_operation_gets_its_effect_and_the_import() {
+    // The type of the function still has to say the effect, which is a message of its own.
+    let world = World::file("pub fn f() -> Unit { let _ = ^zone() }\n");
+    let changed = chosen(&world, "Import `Clock` from `std/time`");
+    let main = changed.module("shop", "main");
+    assert!(main.contains("import std/time with Clock\n"), "{main}");
+    assert!(main.contains("let _ = Clock.zone()"), "{main}");
 }
 
 // [PKG-24], [MOD-24], [MOD-32], [TYP-40]
@@ -294,16 +334,16 @@ fn a_private_name_becomes_one_of_the_package() {
 // [PKG-24], [ARC-21]
 #[test]
 fn what_is_not_used_is_removed_or_says_so() {
-    let imports = "import std/clock with ^Clock, Time\nimport std/json\nimport std/list\n\n\
-                   pub fn at(time: Time) -> Time { time }\n\npub fn none() -> usize { list.len([1].to_list()) }\n";
+    let imports = "import std/core/list\nimport std/encoding\nimport std/time with ^Clock, Time\n\n\
+                   pub fn at(time: Time) -> Time { time }\n\npub fn none() -> usize { list.len([1]) }\n";
     let one = chosen(&World::file(imports), "Remove `Clock` from the imports");
     assert!(
         one.module("shop", "main")
-            .starts_with("import std/clock with Time\nimport std/json\n")
+            .starts_with("import std/core/list\nimport std/encoding\nimport std/time with Time\n")
     );
     let all = fixed(imports, "Remove all unused imports");
     assert!(
-        all.starts_with("import std/clock with Time\nimport std/list\n\n"),
+        all.starts_with("import std/core/list\nimport std/time with Time\n\n"),
         "{all}"
     );
     let title = "Say with `_` that it is not used";
@@ -418,22 +458,27 @@ fn small_words_that_are_missing_are_written() {
 // [PKG-24], [MOD-31]
 #[test]
 fn an_import_has_a_short_name_in_the_menu() {
-    let world = World::file("pub fn f(a: ^Route) -> Unit { let _ = a }\n");
+    let world = World::file("pub fn f(a: ^Duration) -> Unit { let _ = a }\n");
     assert_eq!(
         titles(&world),
         [
-            "Import `Route` from `std/http`",
-            "Import `Route` from `std/page/routes`"
+            "Import `Duration` from `std/time`",
+            "Import `Duration` from `std/encoding/proto/well_known`"
         ]
     );
     // The person has to choose between two, so neither is the one that an editor makes at once.
     assert_eq!(offered(&world)[0]["isPreferred"], false);
     let world = World::file("pub fn f(a: ^Decimal) -> Unit { let _ = a }\n");
-    assert_eq!(titles(&world), ["Import `Decimal` from `std/decimal`"]);
+    assert_eq!(titles(&world), ["Import `Decimal` from `std/core/decimal`"]);
     assert_eq!(offered(&world)[0]["isPreferred"], true);
-    let module = World::file("pub fn f() -> Unit { let _ = ^json.parse(\"1\") }\n");
+    let module = World::file("pub fn f() -> Unit { let _ = ^observed.logged() }\n");
     assert_eq!(
         titles(&module),
-        ["Import `std/json`", "Import `std/proto/json`"]
+        [
+            "Import `std/cloud/storage/observed`",
+            "Import `std/database/observed`",
+            "Import `std/net/grpc/observed`",
+            "Import `std/net/http/observed`"
+        ]
     );
 }

@@ -1,0 +1,288 @@
+/// Commands for keys of every kind, and for texts and numbers.
+
+import std/database/redis/memory/pattern with fits
+import std/database/redis/memory/store with
+  Call, Kept, Store, as_text, change, counted, ok, optional, refuse, several, shown, syntax_error,
+  unknown, whole, wrong_count, wrong_type, yes
+import std/database/redis/reply with Reply
+import std/time with Time
+
+/// The reply to a command, or `None` if it is another one.
+pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
+  let { name, given } = call
+  Some(match (name, given) {
+    ("ping", []) => shown("PONG")
+    ("ping" | "echo", [text]) => Data(text)
+    ("del" | "unlink", [_, ..]) => counted(given.count(fn(key) Store.remove(key)))
+    ("exists", [_, ..]) => counted(given.count(fn(key) Store.find(key).is_some()))
+    ("type", [key]) => shown(kind(Store.find(key)))
+    ("dbsize", []) => counted(Store.keys().len())
+    ("keys", [pattern]) => several(Store.keys().filter(fn(key) fits(pattern, key)))
+
+    ("flushdb" | "flushall", _) => {
+      for key in Store.keys() { let _ = Store.remove(key) }
+      ok()
+    }
+
+    // All keys come at once, so there is never a next place.
+    ("scan", [_, ..]) => {
+      let options = given.skip(1)
+      let pattern = match options.map(as_text) {
+        [] | ["count", _] => "*".to_bytes()
+        ["match", ..] => options[1]
+        _ => unknown(call)
+      }
+      Several([shown("0"), several(Store.keys().filter(fn(key) fits(pattern, key)))])
+    }
+
+    ("persist", [key]) => match Store.find(key) {
+      Some({ content, ends: Some(_) }) => {
+        Store.put(key, Kept { content, ends: None })
+        Count(1)
+      }
+      _ => Count(0)
+    }
+
+    ("expire", [key, by, ..]) => ending(call, key, moment(call, by, 1000, true)?, given.skip(2))?
+    ("pexpire", [key, by, ..]) => ending(call, key, moment(call, by, 1, true)?, given.skip(2))?
+    ("expireat", [key, at, ..]) => ending(call, key, moment(call, at, 1000, false)?, given.skip(2))?
+    ("pexpireat", [key, at, ..]) => ending(call, key, moment(call, at, 1, false)?, given.skip(2))?
+    ("pttl", [key]) => Count(time_left(key))
+
+    // A second that has begun counts if half of it is left.
+    ("ttl", [key]) => match time_left(key) {
+      left if left < 0 => Count(left)
+      left => Count((left + 500) / 1000)
+    }
+
+    ("get", [key]) => optional(text(key)?)
+
+    ("mget", [_, ..]) => Several(given.map(fn(key) {
+      match text(key) {
+        Ok(found) => optional(found)
+        Err(_) => Nothing
+      }
+    }))
+
+    ("strlen", [key]) => counted(text(key)?.unwrap_or([]).len())
+
+    ("getdel", [key]) => {
+      let found = text(key)?
+      let _ = Store.remove(key)
+      optional(found)
+    }
+
+    ("set", [key, value, ..]) => set(call, key, value, given.skip(2))?
+
+    ("append", [key, more]) => {
+      let all = text(key)?.unwrap_or([]).concat(more)
+      change(key, Text(all))
+      counted(all.len())
+    }
+
+    ("incr", [key]) => add(key, 1)?
+    ("decr", [key]) => add(key, -1)?
+    ("incrby", [key, by]) => add(key, whole(by)?)?
+    ("publish", [topic, content]) => counted(Store.publish(topic, content))
+
+    _ if [
+      "echo",
+      "del",
+      "unlink",
+      "exists",
+      "type",
+      "keys",
+      "scan",
+      "persist",
+      "expire",
+      "pexpire",
+      "expireat",
+      "pexpireat",
+      "pttl",
+      "ttl",
+      "get",
+      "mget",
+      "strlen",
+      "getdel",
+      "set",
+      "append",
+      "incr",
+      "decr",
+      "incrby",
+      "publish",
+    ].contains(name) => wrong_count(call)
+
+    _ => return None
+  })
+}
+
+fn kind(found: Option[Kept]) -> String {
+  match found.map(fn(kept_value) kept_value.content) {
+    None => "none"
+    Some(Text(_)) => "string"
+    Some(Line(_)) => "list"
+    Some(Different(_)) => "set"
+    Some(Fields(_)) => "hash"
+    Some(Scores(_)) => "zset"
+    Some(Stream(_)) => "stream"
+  }
+}
+
+/// The text under a key.
+pub(pkg) fn text(key: Array[u8]) -> Option[Array[u8]] does Store, Fail[Reply] {
+  match Store.find(key) {
+    None => None
+    Some({ content: Text(bytes), .. }) => Some(bytes)
+    Some(_) => wrong_type()
+  }
+}
+
+/// The milliseconds that are left, -1 for a key without an end, and -2 for one that is not there.
+fn time_left(key: Array[u8]) -> i64 does Store {
+  match Store.find(key) {
+    None => -2
+    Some({ ends: None, .. }) => -1
+    Some({ ends: Some(end), .. }) => end.since(Store.now()).to_millis()
+  }
+}
+
+/// The moment that is some units from now or from the start of 1970, in milliseconds since then.
+fn moment(
+  call: local Call,
+  count: Array[u8],
+  unit: i64,
+  is_from_now: Bool,
+) -> i64 does Store, Fail[Reply] {
+  let start = if is_from_now { Store.now().to_unix_millis() } else { 0 }
+  match whole(count)?.try_mul(unit).and_then(fn(millis) millis.try_add(start)) {
+    Some(millis) => millis
+    None => refuse("ERR", "invalid expire time in '${call.name}' command")
+  }
+}
+
+/// Changes the end of a key, if the rules allow it.
+fn ending(
+  call: local Call,
+  key: Array[u8],
+  at: i64,
+  rules: Array[Array[u8]],
+) -> Reply does Store, Fail[Reply] {
+  let Some(found) = Store.find(key) else { return Count(0) }
+  let before = found.ends.map(fn(end) end.to_unix_millis())
+
+  let is_allowed = match (rules.map(fn(rule) as_text(rule).to_lower()), before) {
+    ([], _) => true
+    (["nx"], before) => before.is_none()
+    (["xx"], before) => before.is_some()
+    // A key without an end is there for longer than any other.
+    (["gt"], before) => before.map(fn(before) at > before).unwrap_or(false)
+    (["lt"], before) => before.map(fn(before) at < before).unwrap_or(true)
+    _ => unknown(call)
+  }
+
+  if is_allowed { set_end(key, at) }
+  yes(is_allowed)
+}
+
+/// Sets the end of a key, which goes at once if that is over.
+pub(pkg) fn set_end(key: Array[u8], at: i64) -> Unit does Store {
+  if let Some(found) = Store.find(key) {
+    if at <= Store.now().to_unix_millis() {
+      let _ = Store.remove(key)
+    } else {
+      Store.put(key, { found with ends: Some(time_of(at)) })
+    }
+  }
+}
+
+/// The moment, or one that nobody lives to see for what `Time` cannot hold.
+fn time_of(millis: i64) -> Time {
+  Time.try_from_unix_millis(millis).unwrap_or(Time.from_unix_micros(9223372036854775807))
+}
+
+/// What the options of `set` ask for. `lives` is a word such as `px`, and the number after it.
+type Options = {
+  must_be: Option[Bool],
+  lives: Option[(String, Array[u8])],
+  keeps_end: Bool,
+  gives_old: Bool,
+}
+
+fn set(
+  call: local Call,
+  key: Array[u8],
+  value: Array[u8],
+  options: Array[Array[u8]],
+) -> Reply does Store, Fail[Reply] {
+  let wanted = read_options(options)?
+  let new_end = match wanted.lives {
+    None => None
+
+    Some((unit, digits)) => {
+      if whole(digits)? <= 0 {
+        refuse("ERR", "invalid expire time in 'set' command")
+      }
+      let size = if unit.starts_with("ex") { 1000 } else { 1 }
+      Some(time_of(moment(call, digits, size, !unit.ends_with("at"))?))
+    }
+  }
+
+  let before = Store.find(key)
+  let old = if wanted.gives_old { optional(text(key)?) } else { Reply.Nothing }
+  let fits = wanted.must_be.map(fn(must_be) must_be == before.is_some()).unwrap_or(true)
+  if !fits { return old }
+
+  let ends = if wanted.keeps_end {
+    before.and_then(fn(found) found.ends)
+  } else {
+    new_end
+  }
+  Store.put(key, Kept { content: Text(value), ends })
+
+  // An end that is over takes the key away.
+  if let Some(end) = ends { set_end(key, end.to_unix_millis()) }
+  if wanted.gives_old { old } else { ok() }
+}
+
+fn read_options(options: Array[Array[u8]]) -> Options does Fail[Reply] {
+  let mut wanted = Options { must_be: None, lives: None, keeps_end: false, gives_old: false }
+  let mut place: usize = 0
+
+  while place < options.len() {
+    let option = as_text(options[place]).to_lower()
+    match option {
+      "nx" if wanted.must_be != Some(true) => wanted = { wanted with must_be: Some(false) }
+      "xx" if wanted.must_be != Some(false) => wanted = { wanted with must_be: Some(true) }
+      "get" => wanted = { wanted with gives_old: true }
+      "keepttl" if wanted.lives.is_none() => wanted = { wanted with keeps_end: true }
+
+      "ex" | "px" | "exat" | "pxat" if wanted.lives.is_none()
+        && !wanted.keeps_end
+        && place + 1 < options.len() => {
+        place += 1
+        wanted = { wanted with lives: Some((option, options[place])) }
+      }
+
+      _ => syntax_error()
+    }
+
+    place += 1
+  }
+
+  wanted
+}
+
+fn add(key: Array[u8], by: i64) -> Reply does Store, Fail[Reply] {
+  let before = match text(key)? {
+    Some(digits) => whole(digits)?
+    None => 0
+  }
+
+  match before.try_add(by) {
+    Some(sum) => {
+      change(key, Text("${sum}".to_bytes()))
+      Count(sum)
+    }
+    None => refuse("ERR", "increment or decrement would overflow")
+  }
+}

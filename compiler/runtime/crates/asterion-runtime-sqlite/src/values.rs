@@ -13,6 +13,8 @@ enum Unfit {
     NoNumber,
     /// Its year has more than four digits, or is negative.
     Year,
+    /// It is a whole number above the largest one of `SQLite`, which would store it as another one.
+    Large,
     /// JSON has no infinite numbers.
     Endless,
     /// JSON has no bytes.
@@ -26,6 +28,9 @@ impl Display for Unfit {
         formatter.write_str(match self {
             Unfit::NoNumber => "is not a number",
             Unfit::Year => "is outside of the years 0 to 9999, which SQLite cannot keep",
+            Unfit::Large => {
+                "is larger than 9223372036854775807, the largest whole number that SQLite can keep"
+            }
             Unfit::Endless => "has an element that JSON has no number for",
             Unfit::Bytes => "is an array of bytes, which JSON cannot have",
             Unfit::Unread => "was not read",
@@ -33,28 +38,36 @@ impl Display for Unfit {
     }
 }
 
-/// A value for the place `position` of a statement, counted from 0.
-pub(crate) fn parameter(position: usize, value: &Value) -> Result<Stored, Problem> {
-    stored(value)
-        .map_err(|problem| Problem::BadValue(format!("the value ${} {problem}", position + 1)))
+/// A value for a place of a statement, which `what` names if the value cannot stand there.
+pub(crate) fn parameter(what: impl FnOnce() -> String, value: &Value) -> Result<Stored, Problem> {
+    stored(value).map_err(|unfit| {
+        let problem = format!("{} {unfit}", what());
+        match unfit {
+            Unfit::NoNumber | Unfit::Year | Unfit::Large | Unfit::Endless => {
+                Problem::BadInput(problem)
+            }
+            Unfit::Bytes | Unfit::Unread => Problem::BadValue(problem),
+        }
+    })
 }
 
 fn stored(value: &Value) -> Result<Stored, Unfit> {
     Ok(match value {
         Value::Null => Stored::Null,
         Value::Flag(value) => Stored::Integer(i64::from(*value)),
-        Value::Whole(number) => Stored::Integer(*number),
+        Value::Whole(number) | Value::Length(number) => Stored::Integer(*number),
         Value::Float(number) if number.is_nan() => return Err(Unfit::NoNumber),
         Value::Float(number) => Stored::Real(*number),
         Value::Exact(text) | Value::Text(text) | Value::Id(text) | Value::Document(text) => {
             Stored::Text(text.clone())
         }
-        Value::Moment(millis) => Stored::Text(moment(*millis)?),
+        Value::Moment(micros) => Stored::Text(moment(*micros)?),
         Value::Day(days) => Stored::Text(day(*days)?),
-        Value::Hours(millis) => Stored::Text(asterion_runtime_database::hours_text(*millis)),
-        Value::Shown { day, millis } => Stored::Text(shown(*day, *millis)?),
+        Value::Hours(micros) => Stored::Text(asterion_runtime_database::hours_text(*micros)),
+        Value::Shown { day, micros } => Stored::Text(shown(*day, *micros)?),
         Value::Bytes(bytes) => Stored::Blob(bytes.clone()),
         Value::Items(items) => Stored::Text(array(items)?),
+        Value::Large(_) => return Err(Unfit::Large),
         Value::Unread => return Err(Unfit::Unread),
     })
 }
@@ -68,16 +81,16 @@ fn day(days: i64) -> Result<String, Unfit> {
     Ok(format!("{:04}{}", day.year, day.rest))
 }
 
-/// A day with the milliseconds since midnight as the functions of `SQLite` write them, such as
+/// A day with the microseconds since midnight as the functions of `SQLite` write them, such as
 /// `2026-12-21 09:30:00.250`, so that the order of the text is that of the values.
-fn shown(days: i64, millis: i64) -> Result<String, Unfit> {
-    let hours = asterion_runtime_database::hours_text(millis);
+fn shown(days: i64, micros: i64) -> Result<String, Unfit> {
+    let hours = asterion_runtime_database::hours_text(micros);
     Ok(format!("{} {hours}", day(days)?))
 }
 
 /// A moment in UTC.
-fn moment(millis: i64) -> Result<String, Unfit> {
-    shown(millis.div_euclid(DAY), millis.rem_euclid(DAY))
+fn moment(micros: i64) -> Result<String, Unfit> {
+    shown(micros.div_euclid(DAY), micros.rem_euclid(DAY))
 }
 
 /// The items as an array of JSON, which `json_each` of `SQLite` reads.
@@ -87,19 +100,20 @@ fn array(items: &[Value]) -> Result<String, Unfit> {
         written.push(match item {
             Value::Null => "null".to_owned(),
             Value::Flag(value) => value.to_string(),
-            Value::Whole(number) => number.to_string(),
+            Value::Whole(number) | Value::Length(number) => number.to_string(),
             Value::Float(number) if !number.is_finite() => {
                 return Err(Unfit::Endless);
             }
             Value::Float(number) => format!("{number:e}"),
             Value::Exact(text) | Value::Text(text) | Value::Id(text) => quoted(text),
-            Value::Moment(millis) => quoted(&moment(*millis)?),
+            Value::Moment(micros) => quoted(&moment(*micros)?),
             Value::Day(days) => quoted(&day(*days)?),
-            Value::Hours(millis) => quoted(&asterion_runtime_database::hours_text(*millis)),
-            Value::Shown { day, millis } => quoted(&shown(*day, *millis)?),
+            Value::Hours(micros) => quoted(&asterion_runtime_database::hours_text(*micros)),
+            Value::Shown { day, micros } => quoted(&shown(*day, *micros)?),
             Value::Document(json) => json.clone(),
             Value::Items(items) => array(items)?,
             Value::Bytes(_) => return Err(Unfit::Bytes),
+            Value::Large(_) => return Err(Unfit::Large),
             Value::Unread => return Err(Unfit::Unread),
         });
     }
@@ -154,7 +168,9 @@ pub(crate) fn kind(rows: &[Vec<Value>], position: usize) -> &'static str {
             | Value::Shown { .. }
             | Value::Id(_)
             | Value::Document(_)
-            | Value::Items(_) => continue,
+            | Value::Items(_)
+            | Value::Length(_)
+            | Value::Large(_) => continue,
         };
         match found {
             Some(other) if other != kind => return "ANY",
@@ -172,7 +188,7 @@ mod tests {
     use super::{kind, parameter};
 
     fn text(value: &Value) -> Option<String> {
-        match parameter(0, value).ok()? {
+        match parameter(String::new, value).ok()? {
             Stored::Text(text) => Some(text),
             Stored::Null | Stored::Integer(_) | Stored::Real(_) | Stored::Blob(_) => None,
         }
@@ -181,14 +197,17 @@ mod tests {
     // [PRG-70]
     #[test]
     fn times_and_arrays_are_text_that_sqlite_understands() {
-        let time = text(&Value::Moment(1_798_104_600_250));
+        let time = text(&Value::Moment(1_798_104_600_250_000));
         assert_eq!(time.as_deref(), Some("2026-12-24 09:30:00.250"));
         assert_eq!(text(&Value::Moment(i64::MAX)), None);
         assert_eq!(text(&Value::Day(20_809)).as_deref(), Some("2026-12-22"));
         assert_eq!(text(&Value::Day(i64::from(i32::MAX))), None);
-        let hours = text(&Value::Hours(34_200_250));
+        let hours = text(&Value::Hours(34_200_250_000));
         assert_eq!(hours.as_deref(), Some("09:30:00.250"));
-        let days = vec![Value::Shown { day: -1, millis: 1 }];
+        let days = vec![Value::Shown {
+            day: -1,
+            micros: 1000,
+        }];
         let days = text(&Value::Items(days));
         assert_eq!(days.as_deref(), Some(r#"["1969-12-31 00:00:00.001"]"#));
         let items = vec![
@@ -200,7 +219,7 @@ mod tests {
         let written = text(&Value::Items(items));
         assert_eq!(written.as_deref(), Some(r#"[null,7,5e-1,"a\"\\\u000a"]"#));
         assert_eq!(text(&Value::Items(vec![Value::Bytes(vec![1])])), None);
-        assert!(parameter(0, &Value::Float(f64::NAN)).is_err());
+        assert!(parameter(String::new, &Value::Float(f64::NAN)).is_err());
     }
 
     // [PRG-70]

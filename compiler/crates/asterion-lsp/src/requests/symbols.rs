@@ -120,7 +120,7 @@ fn add_file(
                 visible: visible(&item),
                 module: file.module.clone(),
                 uri: uri.to_owned(),
-                range: text::range(&file.text, trimmed(&item), encoding),
+                range: text::range(file.text.as_str(), trimmed(&item), encoding),
             });
         }
     }

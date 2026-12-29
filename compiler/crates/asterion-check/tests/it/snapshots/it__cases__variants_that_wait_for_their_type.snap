@@ -23,5 +23,5 @@ fn l() -> i32 { play(0, [Go, B.Go], a.step) }
 => main:6 error[TYP-40] `Go`: it is not clear which type the variant `Go` belongs to (write `A.Go` or `B.Go`)
 => main:7 error[TYP-40] `Go`: it is not clear which type the variant `Go` belongs to (write `A.Go` or `B.Go`) (or write the type of `messages` in its `let`, as in `let messages: ... = ...`: code after the `let` does not decide it)
 => main:9 error[TYP-40] `Go`: it is not clear which type the variant `Go` belongs to (write `A.Go` or `B.Go`)
-=> main:10 error[TYP-40] `Halt`: `A` has no variant called `Halt`
+=> main:10 error[TYP-40] `Halt`: `A` has no variant called `Halt` (it has `Go`, `Stop`)
 => main:11 error[TYP-15] `B.Go`: this element should be `A`, but is `B`

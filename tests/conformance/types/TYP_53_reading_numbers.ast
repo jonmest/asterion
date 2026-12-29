@@ -1,5 +1,3 @@
-import std/number with ParseError
-
 test "whole numbers" {
   assert(i32.parse("12") == Ok(12) && i32.parse("-12") == Ok(-12))
   assert(i32.parse("007") == Ok(7) && u8.parse("-0") == Ok(0))
@@ -32,8 +30,8 @@ test "the smallest and largest numbers" {
 }
 
 test "the failure can be shown" {
-  assert("${ParseError.NotANumber}" == "this is not a number")
-  assert("${ParseError.OutOfRange}" == "this number is too small or too large")
+  assert("${NumberError.NotANumber}" == "this is not a number")
+  assert("${NumberError.OutOfRange}" == "this number is too small or too large")
 }
 
 test "floating-point numbers" {
@@ -59,6 +57,15 @@ test "f32 rounds decimal text directly" {
   assert(f32.parse("18014399583223808") == Ok(18014398509481984.0f32))
   assert(f32.parse("18014399583223807") == Ok(18014398509481984.0f32))
   assert(f32.parse("-18014399583223809") == Ok(-18014400656965632.0f32))
+}
+
+test "a long exponent counts whole, also beside as many digits" {
+  let zeros = "0".repeat(1000000)
+  assert(f64.parse("0.${zeros}25e1000001") == Ok(2.5))
+  assert(
+    f64.parse("-15${zeros}e-1000001") == Ok(-1.5) && f32.parse("0.${zeros}1e1000001") == Ok(1.0f32),
+  )
+  assert(f64.parse("1${zeros}e-2000000") == Ok(0.0) && f64.parse("1${zeros}e1") == Err(OutOfRange))
 }
 
 test "f32 rounds a fraction and an exponent directly" {

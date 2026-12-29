@@ -1,0 +1,159 @@
+// [PRG-122] `skip`, `take_while`, `enumerate`, `flat_map`, and `zip` do what those of `Array` do, and
+// close what they read from.
+
+import std/core/stream with Stream
+
+effect Log { fn note(text: String) -> Unit }
+
+fn logged[E](body: fn() -> Unit does (Log, E)) -> Array[String] does E {
+  let mut notes: Array[String] = []
+  handle body() {
+    Log.note(text) => {
+      notes = notes.push(text)
+      resume(())
+    }
+    return _ => notes
+  }
+}
+
+/// The numbers from 1 on, which note each value that is read and the end.
+fn numbers(name: String, last: i32) -> Stream[i32, Log] {
+  let next = fn(number: i32) {
+    if number > last { return None }
+    Log.note("${name}${number}")
+    Some((number, number + 1))
+  }
+  Stream.unfold(1, next, fn(_) Log.note("close ${name}"))
+}
+
+effect Luck { fn is_out() -> Bool }
+
+/// The numbers from 1 to `last`. Reading fails whenever `Luck` is out.
+fn stumbling(last: i32) -> Stream[i32, (Luck, Fail[String])] {
+  Stream.unfold(
+    1,
+    fn(number) {
+      if number > last { return None }
+      if Luck.is_out() { Fail.raise("not now") }
+      Some((number, number + 1))
+    },
+    fn(_) (),
+  )
+}
+
+fn all_of[T](stream: Stream[T, (Luck, Fail[String])]) -> Array[T] does Luck {
+  let mut items: Array[T] = []
+  let mut is_over = false
+
+  while !is_over {
+    let found = attempt { stream.next()? }
+    match found {
+      Ok(Some(item)) => { items = items.push(item) }
+      Ok(None) => { is_over = true }
+      Err(_) => ()
+    }
+  }
+
+  items
+}
+
+/// All values of a stream that is asked again whenever it fails, which is every other time.
+fn patient[T](stream: Stream[T, (Luck, Fail[String])]) -> Array[T] {
+  let mut is_out = false
+  handle all_of(stream) {
+    Luck.is_out() => {
+      is_out = !is_out
+      resume(is_out)
+    }
+  }
+}
+
+test "they give what those of an array give" {
+  let items = [3, 1, 4, 1, 5]
+  let stream = fn() Stream.from_items(items)
+
+  for count in 0..7 {
+    assert(stream().skip(count).to_array() == Some(items.skip(count)))
+  }
+
+  assert(stream().take_while(fn(n) n < 4).to_array() == Some(items.take_while(fn(n) n < 4)))
+  assert(stream().take_while(fn(_) true).to_array() == Some(items))
+  assert(stream().enumerate().to_array() == Some(items.enumerate()))
+
+  let twice = fn(n: i32) if n == 1 { [] } else { [n, n] }
+  assert(stream().flat_map(twice).to_array() == Some(items.flat_map(twice)))
+
+  for others in [[], ["a", "b"], ["a", "b", "c", "d", "e", "f"]] {
+    let others: Array[String] = others
+    let pairs = stream().zip(Stream.from_items(others))
+    assert(pairs.to_array() == Some(items.zip(others)))
+  }
+}
+
+test "they read no more than they need, and close the stream" {
+  let notes = logged { assert(numbers("a", 9).skip(2).take(1).to_array() == Some([3])) }
+  assert(notes == ["a1", "a2", "a3", "close a"])
+
+  let notes = logged {
+    assert(numbers("a", 9).take_while(fn(n) n < 2).to_array() == Some([1]))
+  }
+  assert(notes == ["a1", "a2", "close a"])
+
+  let notes = logged { assert(numbers("a", 1).skip(5).to_array() == Some([])) }
+  assert(notes == ["a1", "close a"])
+
+  let notes = logged {
+    assert(numbers("a", 9).flat_map(fn(n) [n, n]).take(1).to_array() == Some([1]))
+  }
+  assert(notes == ["a1", "close a"])
+
+  let notes = logged {
+    assert(numbers("a", 9).enumerate().take(1).to_array() == Some([(0, 1)]))
+  }
+
+  assert(notes == ["a1", "close a"])
+}
+
+test "`zip` closes both streams, whichever ends first" {
+  let notes = logged {
+    assert(numbers("a", 1).zip(numbers("b", 9)).to_array() == Some([(1, 1)]))
+  }
+  assert(notes == ["a1", "b1", "close a", "close b"])
+
+  let notes = logged {
+    assert(numbers("a", 9).zip(numbers("b", 1)).to_array() == Some([(1, 1)]))
+  }
+  assert(notes == ["a1", "b1", "a2", "close a", "close b"])
+}
+
+test "nothing is lost if reading fails and is done again" {
+  assert(patient(stumbling(5).skip(3)) == [4, 5])
+  assert(patient(stumbling(3).zip(stumbling(4))) == [(1, 1), (2, 2), (3, 3)])
+  assert(patient(stumbling(2).enumerate()) == [(0, 1), (1, 2)])
+  assert(patient(stumbling(2).flat_map(fn(n) [n, n])) == [1, 1, 2, 2])
+}
+
+/// A stream that cannot be closed without a failure.
+fn stubborn(name: String) -> Stream[i32, (Log, Fail[String])] {
+  Stream.unfold(1, fn(number) Some((number, number)), fn(_) {
+    Log.note("close ${name}")
+    Fail.raise(name)
+  })
+}
+
+test "both streams are closed if closing the first one fails" {
+  for join in [
+    fn() stubborn("a").zip(stubborn("b")).map(fn(_) 1),
+    fn() stubborn("a").concat(stubborn("b")),
+  ] {
+    let notes = logged {
+      let closed = attempt {
+        let both = join()
+        let _ = both.next()?
+        both.close()?
+      }
+      assert(closed.is_err())
+    }
+    assert(notes == ["close a", "close b"])
+  }
+}

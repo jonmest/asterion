@@ -1,12 +1,12 @@
 //! Imports that nothing uses (ARC-21).
 
 use asterion_diag::{Diagnostics, Edit, Fix, Location, Report};
-use asterion_span::{NodeId, Symbol, UnorderedSet};
+use asterion_span::{FileId, NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
 use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
 
-use crate::modules::item_tree::{Import, ItemKind, ItemTree, Visibility};
+use crate::modules::item_tree::{Import, Item, ItemKind, ItemTree, Visibility};
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Definition, Program};
 
@@ -41,6 +41,9 @@ pub fn unused_imports(
         if import.passes_on() || program.modules.find_from(from, &import.path).is_none() {
             continue;
         }
+        if brings_implementations(import, from, program) {
+            continue;
+        }
         // Two imports of one module were reported, and become one.
         let mut same = tree
             .imports
@@ -63,6 +66,21 @@ pub fn unused_imports(
         }
     }
     diagnostics
+}
+
+/// Whether a whole module is imported that gives others nothing but implementations.
+fn brings_implementations(import: &Import, from: FileId, program: &Program<'_>) -> bool {
+    let found = program.modules.find_from(from, &import.path);
+    let Some(file) = found.filter(|_| import.names.is_empty()) else {
+        return false;
+    };
+    let items = &(program.trees)(file).items;
+    let is_implementation = |item: &Item| matches!(item.kind, ItemKind::Impl);
+    let is_for_others = |item: &Item| {
+        let is_inside = matches!(item.kind, ItemKind::Impl | ItemKind::ImplFunction);
+        !is_inside && item.visibility != Visibility::Private
+    };
+    items.iter().any(is_implementation) && !items.iter().any(is_for_others)
 }
 
 /// Whether the name is that of a trait, or of a module with one, whose functions the file calls by

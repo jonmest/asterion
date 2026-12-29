@@ -162,7 +162,7 @@ fn a_new_page_builds_and_its_test_passes() {
     assert_eq!(built.code, Some(0), "{}", built.errors);
     let page = fs::read_to_string(hello.join("dist/index.html")).unwrap();
     assert!(
-        page.contains("<script type=\"module\" src=\"main.js\"></script>"),
+        page.contains("<script type=\"module\" src=\"/main.js\"></script>"),
         "{page}"
     );
 }
@@ -222,6 +222,20 @@ fn a_folder_that_exists_is_kept() {
         "`hello` exists already: choose another name, or use `asterion new .` in that folder\n"
     );
     assert_eq!(listed(&base), ["hello/notes.txt"]);
+}
+
+// [PKG-20]
+#[test]
+fn new_here_refuses_a_workspace_and_says_so() {
+    let base = empty_for_new("workspace_here");
+    fs::write(base.join("asterion.toml"), "[workspace]\npackages = []\n").unwrap();
+    let made = asterion_in(&base, &["new", "."]);
+    assert_eq!(made.code, Some(1));
+    assert_eq!(
+        made.errors,
+        "this folder is a workspace: `asterion new <name>` makes a package in it\n"
+    );
+    assert_eq!(listed(&base), ["asterion.toml"]);
 }
 
 // [PKG-20]
@@ -387,4 +401,19 @@ fn new_here_makes_an_app_with_the_name_of_the_folder() {
     let checked = asterion_in(&base, &["check", "--deny-warnings"]);
     assert_eq!(checked.code, Some(0), "{}", checked.errors);
     assert!(base.join("chores_page/src/main.ast").is_file());
+}
+
+// [PKG-03], [PKG-20]
+#[test]
+fn running_a_page_says_what_shows_it() {
+    let base = empty_for_new("run_a_page");
+    let made = asterion_in(&base, &["new", "things", "--page"]);
+    assert_eq!(made.code, Some(0), "{}", made.errors);
+    let run = asterion_in(&base, &["run", "things"]);
+    assert_eq!((run.code, &*run.output), (Some(1), ""));
+    assert_eq!(
+        run.errors,
+        "this program is a page, which only a browser can show: `asterion dev things` serves it, and \
+         `asterion test things` runs its tests without a browser\n"
+    );
 }

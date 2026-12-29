@@ -12,7 +12,7 @@ use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ends::Ends;
 use asterion_mir::ownership;
-use asterion_mir::{Block, Function, LabelId, LocalId, Statement};
+use asterion_mir::{Block, Function, Homes, LabelId, LocalId, Shared, Statement};
 
 use crate::held::{self, Held};
 use crate::reads::{self, Reads};
@@ -28,8 +28,8 @@ enum Mode {
 }
 
 pub(crate) struct Uses {
-    /// The locals that own a reference before each `new` statement, by its position.
-    owned_at: BTreeMap<u32, BTreeSet<LocalId>>,
+    /// What each local holds before each `new` statement, by its position.
+    held_at: BTreeMap<u32, Shared<Held>>,
     /// The reads and borrowed reads of the function.
     reads: Reads,
 }
@@ -50,21 +50,24 @@ impl Uses {
             last_call: None,
             ending: false,
             frames: Vec::new(),
-            owned_at: BTreeMap::new(),
+            homes: Homes::of(function),
+            around: Vec::new(),
+            held_at: BTreeMap::new(),
         };
         let initial = Some(initial_slots(function));
         flow.block(&function.body, initial, Mode::Record);
         Uses {
-            owned_at: flow.owned_at,
+            held_at: flow.held_at,
             reads,
         }
     }
 
     /// Whether `local` owns a reference at the statement at `position` on every way there.
     pub(crate) fn owns(&self, position: u32, local: LocalId) -> bool {
-        self.owned_at
-            .get(&position)
-            .is_some_and(|owned| owned.contains(&local))
+        let held = self.held_at.get(&position);
+        let slot = usize::try_from(local.0).ok();
+        let held = held.zip(slot).and_then(|(held, slot)| held.get(slot));
+        held.is_some_and(|held| held.owned())
     }
 
     /// Whether a borrowed read from `old` is used after `position` on some way, or anywhere in a
@@ -92,10 +95,11 @@ impl Uses {
 }
 
 /// What holds on the ways that reach a statement, or `None` if no way reaches it.
-type Flow = Option<Vec<Held>>;
+type Flow = Option<Shared<Held>>;
 
-fn initial_slots(function: &Function) -> Vec<Held> {
-    let mut slots = vec![Held::Nothing; function.locals.len()];
+fn initial_slots(function: &Function) -> Shared<Held> {
+    let mut slots = Shared::default();
+    slots.grow(function.locals.len(), &Held::Nothing);
     for parameter in &function.parameters {
         if let Ok(position) = usize::try_from(parameter.0)
             && let Some(slot) = slots.get_mut(position)
@@ -111,19 +115,43 @@ fn join(one: Flow, other: Flow) -> Flow {
         (None, flow) | (flow, None) => return flow,
         (Some(one), Some(other)) => (one, other),
     };
-    let mut out = Vec::with_capacity(one.len());
-    for (left, right) in one.iter().zip(other.iter()) {
-        if left == right {
-            out.push(*left);
-        } else {
-            out.push(Held::Mixed);
+    let mut out = one.clone();
+    for position in one.differences(&other) {
+        if let Some(slot) = out.get_mut(position) {
+            *slot = Held::Mixed;
         }
     }
     Some(out)
 }
 
+/// A block around the current statement that some locals are at home in.
+struct Home {
+    locals: Vec<LocalId>,
+    /// What held at its start.
+    start: Flow,
+}
+
+impl Home {
+    /// Forgets what a way that leaves the block did to these locals, which had no value before.
+    fn leave(&self, flow: &mut Flow) {
+        let (Some(slots), Some(start)) = (flow, &self.start) else {
+            return;
+        };
+        let positions = self.locals.iter().filter_map(|local| {
+            let position = usize::try_from(local.0).ok()?;
+            let is_new = start.get(position) == Some(&Held::Nothing);
+            let is_owner = slots.get(position).is_some_and(|held| held.owned());
+            (is_new && !is_owner).then_some(position)
+        });
+        let positions: Vec<usize> = positions.collect();
+        slots.take_back(positions, start);
+    }
+}
+
 struct Frame {
     label: LabelId,
+    /// How many blocks are around it.
+    outside: usize,
     breaks: Flow,
     continues: Flow,
 }
@@ -135,18 +163,30 @@ struct FlowWalker<'function> {
     last_call: Option<LocalId>,
     ending: bool,
     frames: Vec<Frame>,
-    owned_at: BTreeMap<u32, BTreeSet<LocalId>>,
+    /// Where the locals of the function are at home.
+    homes: Homes,
+    /// The blocks around the current statement, the innermost last.
+    around: Vec<Home>,
+    held_at: BTreeMap<u32, Shared<Held>>,
 }
 
 impl FlowWalker<'_> {
-    fn block(&mut self, Block(statements): &Block, mut flow: Flow, mode: Mode) -> Flow {
-        for statement in statements {
+    fn block(&mut self, block: &Block, mut flow: Flow, mode: Mode) -> Flow {
+        self.around.push(Home {
+            locals: self.homes.in_block(block).to_vec(),
+            start: flow.clone(),
+        });
+        for statement in &block.0 {
             let position = self.next;
             self.next = self.next.saturating_add(1);
             flow = self.statement(statement, flow, position, mode);
         }
+        let home = self.around.pop();
         if mem::take(&mut self.ending) {
             return None;
+        }
+        if let Some(home) = home {
+            home.leave(&mut flow);
         }
         flow
     }
@@ -183,7 +223,7 @@ impl FlowWalker<'_> {
         }
     }
 
-    /// Records the locals that own a reference before a `new` statement.
+    /// Records what each local holds before a `new` statement.
     fn record_new(&mut self, statement: &Statement, flow: &Flow, position: u32, mode: Mode) {
         let Mode::Record = mode else {
             return;
@@ -194,13 +234,7 @@ impl FlowWalker<'_> {
         let Some(flow) = flow else {
             return;
         };
-        let owned = flow
-            .iter()
-            .enumerate()
-            .filter(|(_, held)| held.owned())
-            .filter_map(|(position, _)| Some(LocalId(u32::try_from(position).ok()?)))
-            .collect();
-        self.owned_at.insert(position, owned);
+        self.held_at.insert(position, flow.clone());
     }
 
     fn if_statement(&mut self, then: &Block, otherwise: &Block, flow: Flow, mode: Mode) -> Flow {
@@ -346,6 +380,7 @@ impl FlowWalker<'_> {
     fn labeled(&mut self, label: LabelId, body: &Block, flow: &Flow, mode: Mode) -> Flow {
         self.frames.push(Frame {
             label,
+            outside: self.around.len(),
             breaks: None,
             continues: None,
         });
@@ -354,11 +389,14 @@ impl FlowWalker<'_> {
         join(normal, breaks)
     }
 
-    fn leave(&mut self, statement: &Statement, label: LabelId, flow: Flow) {
+    fn leave(&mut self, statement: &Statement, label: LabelId, mut flow: Flow) {
         let found = self.frames.iter().rposition(|frame| frame.label == label);
         let Some(frame) = found.and_then(|position| self.frames.get_mut(position)) else {
             return;
         };
+        for home in self.around.iter().skip(frame.outside).rev() {
+            home.leave(&mut flow);
+        }
         if matches!(statement, Statement::Continue(_)) {
             frame.continues = join(frame.continues.take(), flow);
         } else {
@@ -377,6 +415,7 @@ impl FlowWalker<'_> {
             self.next = body_start;
             self.frames.push(Frame {
                 label,
+                outside: self.around.len(),
                 breaks: None,
                 continues: None,
             });

@@ -1,13 +1,16 @@
 //! Which type to write where the code does not say it (TYP-41).
 
-use asterion_diag::{Edit, Hint, Report};
+use asterion_diag::{Edit, ErrorReported, Hint, Report};
 use asterion_resolve::{
-    Definition, Expr, ExprId, LocalId, Mutability, Pattern, PatternId, Statement, TypeDefinition,
+    Definition, Expr, ExprId, LocalId, Mutability, Pattern, PatternId, Rest, Statement,
+    TypeDefinition,
 };
 use asterion_span::{NodeId, Symbol};
+use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::types::ty::{Ty, TyId};
+use crate::types::unify::{Origin, Unknown};
 
 /// Whether the type in a message is the one to write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,20 +21,68 @@ enum Certainty {
     Example,
 }
 
-/// A `let` without a type, whose value has an unknown type inside.
+/// A `let` or `for` without a type, whose variable has an unknown type inside.
 struct Unwritten {
     pattern: PatternId,
-    local: LocalId,
     ty: TyId,
+    /// The pattern as it is written.
+    name: String,
+    /// What is around the pattern and its type.
+    around: (&'static str, &'static str),
+    /// A type for an example, if nothing is known about it.
+    example: &'static str,
 }
 
+const LET: (&str, &str) = ("let ", " = ...");
+const LET_MUT: (&str, &str) = ("let mut ", " = ...");
+const FOR: (&str, &str) = ("for ", " in ...");
+
 impl Checker<'_, '_> {
+    /// Reports a type that could not be found out (TYP-41).
+    pub(crate) fn unknown_type(&mut self, unknown: &Unknown) -> ErrorReported {
+        let parameter = self.closure_parameter_at(unknown.node);
+        let place = self.place(unknown.node);
+        if let (Origin::Parameter, Some(name)) = (unknown.origin, parameter) {
+            let name = self.text(name);
+            let what = format!("the type of `{name}` is not known here");
+            let hint = self.annotated_parameter(&name, unknown.node, unknown.node);
+            return self.report(Report::new(SpecRule::TYP_41, place, what).hint(hint));
+        }
+        let ty = self.unifier.types.add(Ty::Variable(unknown.id));
+        // One of several names after a `for` is no parameter.
+        let is_parameter = unknown.origin == Origin::Parameter && self.unwritten_loop(ty).is_none();
+        let what = match unknown.origin {
+            Origin::Parameter if is_parameter => {
+                "the type of this parameter is not known here".to_owned()
+            }
+            Origin::Generic { name, of } => format!(
+                "the code does not say what the type `{}` of `{}` is here",
+                self.text(name),
+                self.text(of)
+            ),
+            Origin::Parameter
+            | Origin::Literal
+            | Origin::Result
+            | Origin::Element
+            | Origin::Effects
+            | Origin::Hole
+            | Origin::OfEffect { .. } => "the type of this is not known here".to_owned(),
+        };
+        let report = Report::new(SpecRule::TYP_41, place, what);
+        if is_parameter {
+            return self.report(report.note("write it down, as in `fn(x: i32) ...`"));
+        }
+        let report = self.with_annotation(report, unknown.node, ty);
+        self.report(report)
+    }
+
     /// Adds the type to write, and where, so that the unknown type `ty` of the code at `node` is
     /// known. If its fields are used and only one record of the module has them all, that is the
     /// type to write.
     pub(super) fn with_annotation(&mut self, report: Report, node: NodeId, ty: TyId) -> Report {
         let items = self.items_of_loop(node);
-        let found = self.unwritten(items.unwrap_or(ty));
+        let found = self.unwritten_loop(ty);
+        let found = found.or_else(|| self.unwritten(items.unwrap_or(ty)));
         let label = found.as_ref().map(|found| self.known_part(found));
         let whole = self.type_at(node, ty);
         let (meant, certainty) = self.record_with_fields(node);
@@ -50,7 +101,7 @@ impl Checker<'_, '_> {
             } else {
                 report.label(self.place(declared), label)
             };
-            report.hint(self.annotated_let(&found, certainty))
+            report.hint(self.annotated(&found, certainty))
         } else if let Some(whole) = whole {
             report.note(self.named_first(whole))
         } else {
@@ -62,7 +113,7 @@ impl Checker<'_, '_> {
 
     /// What the code says about the type of a variable.
     fn known_part(&self, found: &Unwritten) -> String {
-        let name = self.text(self.body.locals[found.local].name);
+        let name = &found.name;
         if let Ty::Variable(_) = self.unifier.get(found.ty) {
             return format!("nothing says what type `{name}` has");
         }
@@ -113,11 +164,82 @@ impl Checker<'_, '_> {
             return None;
         };
         let whole = self.found.type_of(value)?;
-        self.contains(whole, ty).then_some(Unwritten {
+        let local = self.body.locals[local];
+        self.contains(whole, ty).then(|| Unwritten {
             pattern,
-            local,
             ty: whole,
+            name: self.text(local.name),
+            around: match local.mutability {
+                Mutability::Mutable => LET_MUT,
+                Mutability::Fixed => LET,
+            },
+            example: "Array[i32]",
         })
+    }
+
+    /// The first `for` without a type that goes through a stream whose values have the unknown type
+    /// `ty` inside. The type of one value is shorter than that of the stream (EXP-19).
+    fn unwritten_loop(&self, ty: TyId) -> Option<Unwritten> {
+        let loops = self.body.expressions.iter().filter_map(|(_, expr)| {
+            let Expr::For {
+                pattern,
+                annotation: None,
+                items,
+                ..
+            } = expr.content
+            else {
+                return None;
+            };
+            let whole = self.found.type_of(items)?;
+            self.source_of(whole)?;
+            let Ty::Named(_, inside) = self.unifier.get(whole) else {
+                return None;
+            };
+            let item = *inside.first()?;
+            self.contains(item, ty).then_some(Unwritten {
+                pattern,
+                ty: item,
+                name: self.names_in(pattern)?,
+                around: FOR,
+                example: "String",
+            })
+        });
+        loops.min_by_key(|found| self.body.patterns[found.pattern].node)
+    }
+
+    /// A pattern of only names as it is written, such as `(name, count)` or `{ name, .. }`.
+    fn names_in(&self, pattern: PatternId) -> Option<String> {
+        match &self.body.patterns[pattern].content {
+            Pattern::Variable(local, None) => Some(self.text(self.body.locals[*local].name)),
+            Pattern::Wildcard => Some("_".to_owned()),
+            Pattern::Tuple(parts) => {
+                let parts = parts.iter().map(|part| self.names_in(*part));
+                Some(format!(
+                    "({})",
+                    parts.collect::<Option<Vec<_>>>()?.join(", ")
+                ))
+            }
+            Pattern::Record {
+                constructor: None,
+                fields,
+                rest,
+            } => {
+                let names = fields.iter().map(|field| {
+                    let name = self.text(field.name);
+                    (self.names_in(field.pattern)? == name).then_some(name)
+                });
+                let mut names = names.collect::<Option<Vec<_>>>()?;
+                names.extend((*rest == Rest::Ignored).then(|| "..".to_owned()));
+                Some(format!("{{ {} }}", names.join(", ")))
+            }
+            Pattern::Error(_)
+            | Pattern::Variable(_, Some(_))
+            | Pattern::Literal(..)
+            | Pattern::Constructor { .. }
+            | Pattern::Record { .. }
+            | Pattern::List { .. }
+            | Pattern::Or(_) => None,
+        }
     }
 
     fn contains(&self, whole: TyId, ty: TyId) -> bool {
@@ -125,20 +247,16 @@ impl Checker<'_, '_> {
         self.unifier.variables_in(whole).contains(&ty)
     }
 
-    /// `let user: Result[User, DecodeError] = ...`
-    fn annotated_let(&self, found: &Unwritten, certainty: Certainty) -> Hint {
-        let local = self.body.locals[found.local];
-        let (name, written) = (self.text(local.name), self.writer().text(found.ty));
-        let changes = match local.mutability {
-            Mutability::Mutable => "mut ",
-            Mutability::Fixed => "",
-        };
+    /// `let user: Result[User, DecodeError] = ...`, or `for user: User in ...`
+    fn annotated(&self, found: &Unwritten, certainty: Certainty) -> Hint {
+        let (name, written) = (&found.name, self.writer().text(found.ty));
+        let (before, after) = found.around;
         let is_whole = self.unifier.variables_in(found.ty).is_empty();
-        let line = |written: &str| format!("`let {changes}{name}: {written} = ...`");
+        let line = |written: &str| format!("`{before}{name}: {written}{after}`");
         let message = if let Ty::Variable(_) = self.unifier.get(found.ty) {
             format!(
                 "write its type after the name, as in {}",
-                line("Array[i32]")
+                line(found.example)
             )
         } else if !is_whole {
             let line = line(&written);
@@ -299,8 +417,15 @@ impl Checker<'_, '_> {
         })
     }
 
-    /// The fields that the code uses of the value at `node`, and of the same variable elsewhere.
+    /// The fields that the code uses of the value at `node`, and of the same variable elsewhere, or
+    /// those that the pattern at `node` names.
     fn used_fields(&self, node: NodeId) -> Vec<Symbol> {
+        let mut patterns = self.body.patterns.iter();
+        if let Some((_, pattern)) = patterns.find(|(_, pattern)| pattern.node == node)
+            && let Pattern::Record { fields, .. } = &pattern.content
+        {
+            return fields.iter().map(|field| field.name).collect();
+        }
         let expressions = || self.body.expressions.iter().map(|(_, expr)| expr);
         let local = self.local_at(node);
         let is_it = |value: ExprId| {

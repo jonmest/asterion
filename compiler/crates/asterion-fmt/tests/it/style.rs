@@ -26,6 +26,22 @@ fn names_for_the_outside_stay_beside_the_names_in_the_code() {
     );
 }
 
+// [TYP-80]
+#[test]
+fn all_other_names_stay_at_the_end_of_their_variant() {
+    let tidy = |code: &str| asterion_fmt::format(code).unwrap();
+    let line = "type A = B | Other(String) as _ deriving (Decode)\n";
+    assert_eq!(
+        tidy("type A=B|Other( String )as   _   deriving(Decode)\n"),
+        line
+    );
+    assert_eq!(tidy(line), line);
+    assert_eq!(
+        tidy("type A = |B|Other  as\n_\n"),
+        "type A = B | Other as _\n"
+    );
+}
+
 // [GRM-05]
 #[test]
 fn the_first_bar_of_a_sum_type_depends_on_the_lines() {
@@ -119,10 +135,25 @@ fn a_let_with_else_is_on_one_line_if_it_fits() {
     assert_eq!(tidy(several), several);
 }
 
+// [EXP-19]
+#[test]
+fn the_type_in_a_for_looks_like_that_of_a_let() {
+    let code = "fn f() -> Unit {\n for ( a,b ) :( i32,String )  in pairs{ g(a) }\n}\n";
+    let tidy = "fn f() -> Unit {\n  for (a, b): (i32, String) in pairs { g(a) }\n}\n";
+    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
+}
+
 #[test]
 fn code_with_errors_is_left_alone() {
     let result = asterion_fmt::format("fn f( -> Unit { }");
     assert!(matches!(result, Err(FormatError::Syntax(errors)) if !errors.is_empty()));
+}
+
+// [LEX-26]
+#[test]
+fn a_sign_that_turns_text_around_is_not_taken_out_in_silence() {
+    let result = asterion_fmt::format("// a \u{202e} b\nfn f() -> Unit { }\n");
+    assert!(matches!(result, Err(FormatError::Syntax(errors)) if errors.len() == 1));
 }
 
 #[test]

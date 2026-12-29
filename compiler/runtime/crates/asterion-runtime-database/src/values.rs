@@ -1,11 +1,16 @@
-//! `Value` of `std/database`, as a Rust value and as an object of the program, the statements that
-//! have them, and the answers that hold them.
+//! `ColumnValue` of `std/database/driver`, as a Rust value and as an object of the program, and the
+//! answers and the rows that hold such values.
+
+use std::time::Duration;
 
 use asterion_abi::{SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::{arrays, bytes, text, values};
 
-/// A value of a database: the variants of `Value`, in the order of its declaration.
+/// The most memory that the answer to one statement can take.
+pub const MOST_BYTES: usize = 256 * 1024 * 1024;
+
+/// A value of a database: the variants of `ColumnValue`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     /// No value.
@@ -20,7 +25,7 @@ pub enum Value {
     Exact(String),
     /// Text.
     Text(String),
-    /// The milliseconds since 1970 of a moment.
+    /// The microseconds since 1970 of a `Time`.
     Moment(i64),
     /// The text of a UUID.
     Id(String),
@@ -34,15 +39,19 @@ pub enum Value {
     Unread,
     /// The days since the start of 1970 of a `date`.
     Day(i64),
-    /// The milliseconds since midnight of a `time`.
+    /// The microseconds since midnight of a `time`.
     Hours(i64),
-    /// The day and the milliseconds since midnight of a `timestamp`.
+    /// The day and the microseconds since midnight of a `timestamp`.
     Shown {
         /// The days since the start of 1970.
         day: i64,
-        /// The milliseconds since midnight.
-        millis: i64,
+        /// The microseconds since midnight.
+        micros: i64,
     },
+    /// The microseconds of a `Duration`.
+    Length(i64),
+    /// A whole number above the largest `i64`.
+    Large(u64),
 }
 
 /// The name of a column and the name of its type.
@@ -55,7 +64,7 @@ pub struct Column {
 }
 
 /// The answer to a statement.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct Answer {
     /// The columns, in order.
     pub columns: Vec<Column>,
@@ -63,53 +72,25 @@ pub struct Answer {
     pub rows: Vec<Vec<Value>>,
     /// How many rows the statement found or changed.
     pub count: u64,
+    /// How long the statement waited for a connection.
+    pub waited: Duration,
 }
 
-/// A statement and its values, which go to the database apart from its text.
+/// Rows that are added to a table all at once.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Statement {
-    /// The text between the values, with one piece more than there are values.
-    pieces: Vec<String>,
-    /// The values, in order.
-    pub values: Vec<Value>,
-}
-
-impl Statement {
-    /// The statement in a `Query` of the program.
-    #[must_use]
-    pub fn from_object(query: u64) -> Statement {
-        let pieces = elements(objects::field(query, 0));
-        let values = elements(objects::field(query, 1));
-        Statement {
-            pieces: pieces.into_iter().map(text::string).collect(),
-            values: values.into_iter().map(Value::from_object).collect(),
-        }
-    }
-
-    /// Its text, with `mark` and 1 for its first value, as in `$1`.
-    #[must_use]
-    pub fn text(&self, mark: char) -> String {
-        let mut text = String::new();
-        for (position, piece) in self.pieces.iter().enumerate() {
-            if position > 0 {
-                text.push(mark);
-                text.push_str(&position.to_string());
-            }
-            text.push_str(piece);
-        }
-        text
-    }
+pub struct Added {
+    /// The name of the table. A dot stands between a schema and a table.
+    pub table: String,
+    /// The names of the columns.
+    pub columns: Vec<String>,
+    /// The rows, each with a value for each column.
+    pub rows: Vec<Vec<Value>>,
 }
 
 /// The variant of an object.
 #[must_use]
 pub fn tag(object: u64) -> u16 {
     Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
-}
-
-/// A new record of the program with a number and the `Held` that keeps it in use.
-pub(crate) fn numbered(number: u64, held: u64) -> u64 {
-    values::fields(0, &[number, held], 0b10)
 }
 
 /// The elements of an array of objects.
@@ -126,8 +107,11 @@ impl Value {
     #[must_use]
     pub fn from_object(object: u64) -> Value {
         let tag = tag(object);
-        if tag == 0 || tag == 11 {
-            return if tag == 0 { Value::Null } else { Value::Unread };
+        if tag == 0 {
+            return Value::Null;
+        }
+        if tag == 15 {
+            return Value::Unread;
         }
         let field = objects::field(object, 0);
         match tag {
@@ -136,16 +120,18 @@ impl Value {
             3 => Value::Float(f64::from_bits(field)),
             4 => Value::Exact(text::string(field)),
             5 => Value::Text(text::string(field)),
-            6 => Value::Moment(field.cast_signed()),
-            7 => Value::Id(text::string(field)),
-            8 => Value::Document(text::string(field)),
-            9 => Value::Bytes(bytes::to_vec(field)),
-            12 => Value::Day(field.cast_signed()),
-            13 => Value::Hours(field.cast_signed()),
-            14 => Value::Shown {
-                day: field.cast_signed(),
-                millis: objects::field(object, 1).cast_signed(),
+            6 => Value::Bytes(bytes::to_vec(field)),
+            8 => Value::Moment(field.cast_signed()),
+            9 => Value::Day(field.cast_signed()),
+            10 => Value::Hours(field.cast_signed()),
+            11 => Value::Shown {
+                day: objects::field(field, 0).cast_signed(),
+                micros: objects::field(field, 1).cast_signed(),
             },
+            12 => Value::Id(id_text(field)),
+            13 => Value::Document(text::string(field)),
+            14 => Value::Length(field.cast_signed()),
+            16 => Value::Large(field),
             _ => Value::Items(
                 elements(field)
                     .into_iter()
@@ -165,21 +151,47 @@ impl Value {
             Value::Float(value) => values::fields(3, &[value.to_bits()], 0),
             Value::Exact(digits) => values::fields(4, &[text::new(digits)], 1),
             Value::Text(value) => values::fields(5, &[text::new(value)], 1),
-            Value::Moment(millis) => values::fields(6, &[millis.cast_unsigned()], 0),
-            Value::Id(value) => values::fields(7, &[text::new(value)], 1),
-            Value::Document(value) => values::fields(8, &[text::new(value)], 1),
-            Value::Bytes(value) => values::fields(9, &[bytes::array(value)], 1),
+            Value::Bytes(value) => values::fields(6, &[bytes::array(value)], 1),
             Value::Items(items) => {
                 let made: Vec<u64> = items.iter().map(Value::object).collect();
-                values::fields(10, &[values::object_array(&made)], 1)
+                values::fields(7, &[values::object_array(&made)], 1)
             }
-            Value::Unread => values::fields(11, &[], 0),
-            Value::Day(day) => values::fields(12, &[day.cast_unsigned()], 0),
-            Value::Hours(millis) => values::fields(13, &[millis.cast_unsigned()], 0),
-            Value::Shown { day, millis } => {
-                let fields = [day.cast_unsigned(), millis.cast_unsigned()];
-                values::fields(14, &fields, 0)
+            Value::Moment(micros) => values::fields(8, &[micros.cast_unsigned()], 0),
+            Value::Day(day) => values::fields(9, &[day.cast_unsigned()], 0),
+            Value::Hours(micros) => values::fields(10, &[micros.cast_unsigned()], 0),
+            Value::Shown { day, micros } => {
+                let fields = [day.cast_unsigned(), micros.cast_unsigned()];
+                values::fields(11, &[values::fields(0, &fields, 0)], 1)
             }
+            Value::Id(value) => values::fields(12, &[id_object(value)], 1),
+            Value::Document(value) => values::fields(13, &[text::new(value)], 1),
+            Value::Length(micros) => values::fields(14, &[micros.cast_unsigned()], 0),
+            Value::Unread => values::fields(15, &[], 0),
+            Value::Large(number) => values::fields(16, &[*number], 0),
+        }
+    }
+
+    /// About how many bytes of memory the value takes.
+    #[must_use]
+    pub fn size(&self) -> usize {
+        const EACH: usize = 32;
+        EACH + match self {
+            Value::Exact(text) | Value::Text(text) | Value::Id(text) | Value::Document(text) => {
+                text.len()
+            }
+            Value::Bytes(bytes) => bytes.len(),
+            Value::Items(items) => items.iter().map(Value::size).sum(),
+            Value::Null
+            | Value::Flag(_)
+            | Value::Whole(_)
+            | Value::Large(_)
+            | Value::Float(_)
+            | Value::Moment(_)
+            | Value::Unread
+            | Value::Day(_)
+            | Value::Hours(_)
+            | Value::Shown { .. }
+            | Value::Length(_) => 0,
         }
     }
 }
@@ -208,9 +220,28 @@ impl Answer {
             values::object_array(&columns),
             values::object_array(&rows),
             self.count,
+            u64::try_from(self.waited.as_micros()).unwrap_or(u64::MAX),
         ];
         values::fields(0, &made, 0b011)
     }
+}
+
+/// The digits of a `Uuid`, which is an object with its two halves, with `-` between the groups.
+fn id_text(id: u64) -> String {
+    let (high, low) = (objects::field(id, 0), objects::field(id, 1));
+    let end = low & 0xffff_ffff_ffff;
+    let (first, second, third) = (high >> 32, (high >> 16) & 0xffff, high & 0xffff);
+    format!(
+        "{first:08x}-{second:04x}-{third:04x}-{:04x}-{end:012x}",
+        low >> 48
+    )
+}
+
+/// The `Uuid` with these digits. A database gives no others.
+fn id_object(digits: &str) -> u64 {
+    let number = u128::from_str_radix(&digits.replace('-', ""), 16).unwrap_or_default();
+    let half = |number: u128| u64::try_from(number & u128::from(u64::MAX)).unwrap_or_default();
+    values::fields(0, &[half(number >> 64), half(number)], 0)
 }
 
 #[cfg(test)]
@@ -229,14 +260,18 @@ mod tests {
             Value::Float(0.5),
             Value::Exact("12.50".into()),
             Value::Text("a".into()),
-            Value::Moment(-1),
-            Value::Id("b".into()),
+            Value::Moment(-1001),
+            Value::Id("0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88".into()),
+            Value::Length(-5),
             Value::Document("{}".into()),
             Value::Bytes(vec![0, 255]),
             Value::Unread,
             Value::Day(-1),
-            Value::Hours(1),
-            Value::Shown { day: -2, millis: 3 },
+            Value::Hours(1001),
+            Value::Shown {
+                day: -2,
+                micros: 3003,
+            },
         ];
         let value = Value::Items(all);
         let object = value.object();

@@ -1,0 +1,77 @@
+import std/testing with assert_panics
+
+fn next[N: Integer](number: N) -> N {
+  if number % 2 == 0 { number / 2 } else { number * 3 + 1 }
+}
+
+fn steps[N: Integer](number: N) -> usize {
+  let mut at = number
+  let mut count = 0
+  while at != 1 {
+    at = next(at)
+    count += 1
+  }
+  count
+}
+
+test "whole numbers of every type" {
+  assert(steps(6i8) == 8 && steps(6i16) == 8 && steps(6) == 8 && steps(6i64) == 8)
+  assert(steps(6u8) == 8 && steps(6u16) == 8 && steps(6u32) == 8 && steps(6u64) == 8)
+  assert(steps(6usize) == 8)
+}
+
+fn below_zero[N: Integer](number: N) -> N { 0 - number }
+
+test "a result that does not fit" {
+  assert(below_zero(5) == -5 && below_zero(-128i64) == 128)
+  assert(assert_panics { below_zero(5u8) }.contains("does not fit `u8`"))
+}
+
+fn celsius[F: Float](fahrenheit: F) -> F {
+  (fahrenheit - 32) * 0.5 / 0.9
+}
+
+test "numbers with fractions" {
+  assert(celsius(212.0).round() == 100.0 && celsius(212.0f32).round() == 100.0f32)
+}
+
+fn mean[N: Numeric](numbers: Array[N]) -> f64 {
+  let mut sum = 0.0
+  for number in numbers { sum += number.to_f64() }
+  sum / numbers.len().to_f64()
+}
+
+fn squared[N: Numeric](number: N) -> N { number * number + 0 }
+
+test "any type of number" {
+  assert(mean([1, 2, 4u8]) == 7.0 / 3.0 && mean([0.5, 1.5]) == 1.0)
+  assert(squared(1.5) == 2.25 && squared(-3) == 9)
+}
+
+fn numbers[N: Integer](end: N) -> Array[N] { (1..=end).to_array() }
+
+test "a range" {
+  assert(numbers(3u8) == [1, 2, 3] && numbers(0) == [])
+}
+
+/// The number that nothing else in the function decides.
+fn only_literals[N: Integer]() -> N {
+  let two = 2
+  let all = [1, two, 3]
+  all[0] + all[2]
+}
+
+test "the type comes from what the number is used for" {
+  let long: i64 = only_literals()
+  let short: u8 = only_literals()
+  assert(long == 4 && short == 4)
+}
+
+test "a number that a program gives to the function itself" {
+  assert(u8.from_u64(255) == 255 && f32.from_u64(16777217) == 16777216.0)
+  assert(
+    assert_panics { u8.from_u64(300) }
+      .contains("300 is larger than 255, the largest number of its type"),
+  )
+  assert(assert_panics { i8.from_u64(128) }.contains("128 is larger than 127"))
+}

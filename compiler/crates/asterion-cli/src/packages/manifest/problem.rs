@@ -22,6 +22,8 @@ pub(crate) enum ManifestError {
     },
     /// A key that no rule describes, with the keys of the tables around it, such as `trust.name`.
     UnknownKey(String),
+    /// The same, with a value that says where a dependency comes from.
+    DependencyElsewhere(String),
     /// An `asterion` that is not one to three numbers (PKG-33).
     Compiler(String),
     /// The package is for other versions of `asterion` than this one (PKG-33).
@@ -93,7 +95,7 @@ impl Display for ManifestError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Syntax { problem, .. } => write!(f, "this is not TOML: {problem}"),
-            Self::UnknownKey(key) => unknown_key(f, key),
+            Self::UnknownKey(key) | Self::DependencyElsewhere(key) => unknown_key(f, key),
             Self::Compiler(version) => no_asterion(f, version),
             Self::OtherCompiler(needed) => other_asterion(f, needed),
             Self::Target(name) => targets::not_a_target(f, name),
@@ -297,6 +299,7 @@ impl ManifestError {
             | Self::OverlappingModules { .. } => SpecRule::PKG_09,
             Self::Syntax { .. }
             | Self::UnknownKey(_)
+            | Self::DependencyElsewhere(_)
             | Self::NoName
             | Self::Number(_)
             | Self::Value(_) => SpecRule::PKG_01,
@@ -307,7 +310,9 @@ impl ManifestError {
         let value = |keys: &[&str]| At::Value(keys.iter().map(ToString::to_string).collect());
         match self {
             Self::Syntax { at, .. } => At::Range(at.clone()),
-            Self::UnknownKey(key) => At::Key(key.split('.').map(str::to_owned).collect()),
+            Self::UnknownKey(key) | Self::DependencyElsewhere(key) => {
+                At::Key(key.split('.').map(str::to_owned).collect())
+            }
             Self::Value(key) => At::Value(key.split('.').map(str::to_owned).collect()),
             Self::Compiler(_) | Self::OtherCompiler(_) => value(&["package", "asterion"]),
             Self::Target(_) => value(&["package", "targets"]),
@@ -335,6 +340,9 @@ impl ManifestError {
 
     /// What was meant by a key that does not exist.
     fn note(&self) -> Option<String> {
+        if let Self::DependencyElsewhere(_) = self {
+            return Some("a dependency belongs under `[dependencies]`".to_owned());
+        }
         let Self::UnknownKey(key) = self else {
             return None;
         };

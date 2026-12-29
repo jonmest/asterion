@@ -49,10 +49,10 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Random` | Secure random numbers | yes | yes | yes | done | |
 | `Files` | Files and folders | no | no | yes | done | |
 | `Processes` | Other programs | no | no | yes | done | |
-| `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
+| `Tcp` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Postgres` | Connections to a Postgres database | no | no | yes | done | |
 | `Sqlite` | A SQLite database in a file | no | no | yes | done | |
-| `Kafka` | Connections to servers of Kafka | no | no | yes | done | |
+| `KafkaClient` | Connections to servers of Kafka | no | no | yes | done | |
 | `Async` | Tasks, channels, and timers | yes | yes | yes | partial | Replies and saved `resume` (`later/tasks.md`) |
 | `IO` | Calls to foreign code | yes | yes | yes | partial | C (`later/foreign-code.md`); a foreign function with `Async` waits for its promise (`FFI-12`) |
 
@@ -66,59 +66,58 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Console` | Write a line | `print_line(text)` | `PRG-11` | done | |
 | | Write without a line end | `print(text)` | `PRG-11` | done | |
 | | Read a line | `read_line()` | `PRG-11` | done | |
-| | Read the whole input | `read_all()` | `PRG-11` | done | |
+| | Read bytes, and the whole input | `read_bytes(count)`, and `input`, `read_all` | `PRG-11` | done | |
 | | Write any value with `Display`, with no import: the functions of the prelude | `print_line(value)`, `print(value)` | `PRG-11`, `MOD-20` | done | |
-| | Whether the output is a terminal | `is_terminal()` | `PRG-11` | done | |
-| | Collect what is written, in a test | `collected` of `std/console` | `PRG-11` | done | Both outputs |
-| | Size of the window, single keys | | | open | |
-| `StandardError` | Write to the standard error with and without a line end, and ask whether it is a terminal | `print(text)`, `print_line(text)`, `is_terminal()` | `PRG-33` | done | |
+| | Whether the input, the output, or the errors lead to a terminal, how wide it is, and whether it has colors | `terminal(part)` | `PRG-11` | done | |
+| | Collect what is written, in a test | `collected` of `std/system/console` | `PRG-11` | done | Both outputs |
+| | Ask a person, also for a password | `read_secret()`, and `ask`, `ask_secret` | `PRG-11` | done | |
+| | Single keys | | | open | |
+| | Write to the standard error, write bytes, and in color where a person sees it | `write_error(text)`, `write_bytes(bytes)`, and `print_error`, `output`, `styled` | `PRG-11` | done | |
 | `Inspect` | What every task does, as text | `tasks()` | `PRG-55` | done | Machine code only |
 | | A profile of the processor time, and one of the objects that live | `processor(time)`, `memory()` | `PRG-56`, `PRG-57` | done | The same |
-| | Memory, tasks, threads, files, connections, and the use of databases | `numbers()`, and `measure` of `std/inspect` | `PRG-57` | done | The same |
+| | Memory, tasks, threads, files, connections, and the use of databases | `usage()`, and `measure` of `std/observe/inspect` | `PRG-57` | done | The same |
 | `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
-| | Options and commands as a record, with help | `run`, `parse` of `std/args` | `PRG-52` | done | |
+| | Options and commands as a record, with help | `run`, `parse` of `std/system/args` | `PRG-52` | done | |
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | the `Result` has a variable that may be missing |
-| | Time zone of the machine | `zone()` | `PRG-12` | done | |
+| | All variables | `vars()` | `PRG-12` | done | |
 | | Current folder | `Files.folder(Current)` | `PRG-53` | done | |
 | | Change variables | | | open | Probably never, because other tasks would see the change |
-| `Clock` | Current time | `now()`, `elapsed_nanos()` | `PRG-14` | done | |
-| | A time as text in ISO 8601, its date and time in UTC, and adding lengths of time | `parse`, `year` to `second`, `weekday`, `plus`, `since` of `std/clock`, and `Display` and JSON of `Time` | `PRG-14` | done | |
-| | Dates, time zones, and patterns for their text | functions of `std/date`, `std/zone`, and `std/format` | `PRG-58`, `PRG-59` | done | |
-| | Measure how long something takes | | | open | The current time can jump, so this needs its own operation |
+| `Clock` | Current time | `now()` | `PRG-14` | done | |
+| | A moment as text of RFC 3339, and adding lengths of time | functions of `Time` in `std/time` | `PRG-14` | done | |
+| | Dates, time zones, and patterns for their text | functions of `Date`, `TimeOfDay`, `LocalDateTime`, `Zone`, and `Pattern` in `std/time` | `PRG-58`, `PRG-137`, `PRG-59` | done | |
+| | Measure how long something takes | `elapsed()` | `PRG-135` | done | |
+| | Time zone of the machine or of the browser | `zone()` | `PRG-135` | done | |
 | `Random` | Random bytes | `bytes(count)` | `PRG-15` | done | |
-| | Numbers, text, and one of several values | functions of `std/random` | `PRG-15` | done | |
-| | The same numbers again, from a start value, in a test | `seeded` of `std/random` | `PRG-15` | done | |
-| `Files` | Open, read, write, and close a file, also at a place, and wait for the disk | `open`, `read`, `read_line`, `read_at`, `write`, `write_at`, `seek`, `position`, `set_size`, `sync`, `file_info`, `close` | `PRG-13` | done | Machine code only |
-| | Whole files, and files of any size with `for` | `keep`, `copy_file`, and `read_text`, `read_bytes`, `save`, `save_text`, `save_bytes`, `append_text`, `copy`, `lines`, `parts` of `std/files` | `PRG-13`, `EXP-19` | done | |
+| | Numbers, text, and one of several values | functions of `std/system/random` | `PRG-15` | done | |
+| | The same numbers again, from a start value, in a test | `seeded` of `std/system/random` | `PRG-15` | done | |
+| `Files` | Open, read, write, and close a file, also at a place, and wait for the disk | `open_file`, `read_part`, `next_line`, `read_part_at`, `write_part`, `write_part_at`, `go_to`, `place_in`, `resize`, `sync_file`, `file_info`, `close_file`, and `open` with the functions of `File` | `PRG-13` | done | |
+| | Whole files, and files of any size with `for` | `replace_file`, `keep_file`, `copy_file`, and `read_text`, `read_bytes`, `write`, `write_text`, `write_bytes`, `append_text`, `copy`, `lines`, `parts` of `std/system/files` | `PRG-13`, `EXP-60` | done | |
 | | Who may read a new file: everybody, as with other programs, or only its user | the mode `Private(mode)`, and `private: true` | `PRG-13` | done | |
 | | What is known about a file, and links | `info`, `link_info`, `create_link`, `create_hard_link`, `read_link`, `real_path`, `set_permissions`, `set_owner`, `change_dates`, and `exists`, `is_same`, `set_dates` | `PRG-110` | done | |
 | | Folders | `entries`, `create_folder`, `move`, `remove`, `remove_all`, `copy_tree`, `start_walk`, `next_entry`, `create_temporary_folder`, `folder`, `space`, and `list`, `walk`, `walk_results`, `find`, `copy_folder`, `folder_size`, `inside`, `temporary_folder`, `temporary_file` | `PRG-53` | done | |
-| | Locks | `lock`, `lock_now`, `unlock`, and `locked`, `locked_now` | `PRG-111` | done | |
+| | Locks | `lock_file`, `lock_file_now`, `unlock_file`, and `locked`, `locked_now` | `PRG-111` | done | |
 | | Notice changes to files | `start_watch`, `next_changes`, and `watch` | `PRG-112` | done | |
-| | Files without a disk, one that fails, and a look at each use | `in_memory`, `failing`, `checked`, `only_reading` of `std/files` | `PRG-13` | done | |
-| | A type for paths | | | open | Paths are text, which `std/paths` changes (`PRG-113`) |
-| `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `connected`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Native programs only |
-| | Encrypted connections (TLS) | | | open | The same |
+| | Files without a disk, one that fails, and a look at each use | `in_memory`, `checked`, `only_reading` of `std/system/files` | `PRG-13` | done | |
+| | A type for paths | | | open | Paths are text, which `std/system/paths` changes (`PRG-113`) |
+| `Tcp` | Connect and listen (TCP), also with TLS, and a server with a task for each connection | `tcp.serve`, `connected`, `open`, and the functions of a `Connection` | `PRG-17`, `PRG-182` | done | Native programs only |
 | | Single messages (UDP) | | | open | The same |
 | | Look up the address of a name | | | open | The same |
-| | WebSocket in a page | | | deferred | Values over time (`PRG-24`) do what most pages need. Servers and native programs have `std/http/socket` (`PRG-63`) |
-| `HttpServer` | Answer requests | `listen`, `next`, `read`, `answer`, `stop`, and `serve` of `std/http` with the routes of `std/http/route` | `PRG-18`, `PRG-61` | done | Native programs only |
-| `HttpsClient` | Send requests that present a certificate | `open`, and `with_certificate` of `std/http` | `PRG-16` | done | Answers are read with `Http` |
-| `HttpSetup` | Answer requests with settings: how many connections, TLS, and certificates of clients | `listen`, and `settings`, `serve_with` of `std/http` | `PRG-18` | done | Servers are used with `HttpServer` |
-| `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `opened` of `std/http` | `PRG-16` | done | |
-| `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time and web sockets, and the client sends a request body in parts | `read`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `reading`, `each_part`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19`, `PRG-62`, `PRG-63` | done | Native programs only. A browser cannot send a request body in parts |
-| `Postgres` | Ask a Postgres database, with transactions | `open`, `run`, `begin`, `commit`, `finish`, `close`, and `connect`, `connect_with` of `std/postgres`, which handle `Database` | `PRG-28` | done | Machine code only |
-| `Sqlite` | Ask a SQLite database in a file, with transactions | The operations of `Postgres`, and `connect`, `connect_with` of `std/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |
-| `Kafka` | Send messages, and read them as a member of a group | `open`, `send`, `join`, `next`, `done`, `leave`, `close`, and `connect`, `connect_with` of `std/kafka`, which handle `Messages` | `PRG-31` | done | Machine code only |
-| `Processes` | Run a program, or start it and talk with it; stop it with all it started | `run`, `start`, `read`, `read_line`, `write`, `end_input`, `wait`, `stop` | `PRG-60` | done | |
-| `Async` | Tasks that belong to a scope | `scope`, `spawn`, `start`, `wait`, `check` | `EFF-21`, `EFF-22`, `EFF-31`, `EFF-35`, `EFF-36` | done | |
+| | WebSocket in a page | | | deferred | Values over time (`PRG-24`) do what most pages need. Servers and native programs have `std/net/http/socket` (`PRG-63`) |
+| `HttpServer` | Listen, and answer requests with the routes for them, also over TLS | `HttpServer.serve` | `PRG-18`, `PRG-61`, `PRG-183` | done | Native programs only |
+| `Http` | Send a request and read the answer, also in parts | `Http.get`, `post`, `send`, and the functions of a `Client` | `PRG-16`, `PRG-186` | done | |
+| `HttpStream` | A route reads the body of its request in parts and sends its answer in parts, also events over time and web sockets | `request.body_stream`, `http.stream_answer`, `upload.save`, `events.answer`, `socket.accept` | `PRG-19`, `PRG-62`, `PRG-63` | done | Native programs only |
+| `Postgres` | Ask a Postgres database, with transactions, rows in parts, many rows at once, migrations, and what others send with `notify` | `open` and the operations of `Database`, `connect` and `in_test` of `std/database/postgres`, which handle `Database`, and `listen` | `PRG-28`, `PRG-215`, `PRG-224` | done | Machine code only |
+| `Sqlite` | Ask a SQLite database in a file or in memory, with transactions, rows in parts, many rows at once, and migrations | `open` and the operations of `Database`, and `connect` and `in_memory` of `std/database/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |
+| `KafkaClient` | Send messages, and read them alone or as a member of a group | The operations of `Kafka` with a connection, `open`, and `close`, and `connect` of `std/net/kafka`, which handles `Kafka` | `PRG-31`, `PRG-130` to `PRG-134`, `PRG-225` to `PRG-234` | done | Machine code only |
+| `Processes` | Run a program or several with pipes between them, or start it and talk with it; send it a signal; stop it with all it started | `run_to_end`, `start`, `read_part`, `write_part`, `close_input`, `wait_for_end`, `send_signal`, `stop`, and `run`, `output`, `finish`, `started` | `PRG-60`, `PRG-162`, `PRG-163` | done | |
+| `Async` | Tasks that belong to a scope | `scope`, `spawn`, `wait`, `check` | `EFF-21`, `EFF-22`, `EFF-31`, `EFF-35`, `EFF-36` | done | |
 | | Tasks in parallel, and handlers that tasks share | none | `EFF-32`, `EFF-33` | partial | Checked on every target. The turn of a clause needs a lock in machine code, which does not exist yet; on JavaScript it holds by itself. `async.simulate` tries only one order |
 | | Clauses that go on after `resume` around code that runs tasks | none | `EFF-34` (`later/tasks.md`) | open | The owner decides between a bound such as `NoAsync`, a check at the call, and no rule |
 | | Wait | `sleep` | `EFF-41` | done | |
 | | Time limits | `timeout` | `EFF-46` | done | |
-| | One task at a time | `lock`, `alone` | `EFF-47` | done | |
+| | One task at a time | `Lock.new`, `run`, `run_now` | `EFF-47` | done | |
 | | Running it in a test | `simulate` | `EFF-24` | done | |
-| | Channels | `channel`, `send`, `try_send`, `receive`, `close` | `EFF-23` | done | Nothing waits on several channels at once |
+| | Channels | `channel`, `send`, `send_now`, `receive`, `close`, `ask` | `EFF-23`, `EFF-56` | done | Nothing waits on several channels at once |
 | | Publishers, which hand each value to every subscriber, and drop one that is full | `publisher`, `subscribe`, `publish`, `subscribers` | `EFF-48` | done | |
 | | Replies that cannot be forgotten | `reply` | `EFF-42` | deferred | `once` (`later/once.md`). A question can carry a channel for its answer until then, as `examples/account_actor` does |
 | | A panic when every task waits forever, with what each one waits for | none | `EFF-43` | done | |
@@ -133,7 +132,7 @@ These are ordinary effects. A handler function connects them to a system effect 
 | Effect | Purpose | Source | Status | Waits for |
 |---|---|---|---|---|
 | `Fail` | Failures | `EFF-17` | done | |
-| `Caller` | What the service knows about the caller of a call of an API: its headers, and refusing it | `PRG-22` | done | |
+| `Caller` | What the service knows about the caller of a call of an API: its request, asking it to sign in, and refusing it | `PRG-22` | done | |
 | `Log` | Messages about what a program does | `examples/shop_backend` | deferred | A decision on levels and fields |
 
 ## 6. Open Questions

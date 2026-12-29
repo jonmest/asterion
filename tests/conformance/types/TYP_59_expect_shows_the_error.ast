@@ -1,6 +1,6 @@
 //! `expect` of a `Result` says which error it was, and never what is inside of a `Secret`.
 
-import std/secret with Secret
+import std/core/secret with Secret
 import std/testing with assert_panics
 
 type Problem = | Broken { code: i32, key: Secret[String] } deriving (Debug)

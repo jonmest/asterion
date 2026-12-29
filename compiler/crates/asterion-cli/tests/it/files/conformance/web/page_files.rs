@@ -1,61 +1,52 @@
-//! The files of a page: `http.file` answers them with their type, etags, 304, and no path out of
-//! the folder, on both targets.
+//! The files of a page: `static.files` answers them with their type, etags, 304, and no path out of
+//! the folder.
 
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
+use std::process::Command;
 
 use crate::files::conformance::same;
 
-const PAGE: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/files with Files
-import std/http with Http, HttpError, HttpParts, HttpServer, Response
-import std/http/route
-import std/http/static
+const PAGE: &str = r#"import std/net/http with Client, HttpError, HttpServer, Request, Response
+import std/net/http/static
 
 fn show(result: Result[Response, HttpError]) -> String {
   match result {
-    Ok(response) => "${response.status} ${http.header(response, "content-type").unwrap_or("-")} ${if response.status == 304 { "-" } else { http.header(response, "content-length").unwrap_or("-") }} ${response.body.len()} ${http.header(response, "etag").is_some()}"
+    Ok(response) => "${response.status} ${response.header("content-type").unwrap_or("-")} ${if response.status == 304 { "-" } else { response.header("content-length").unwrap_or("-") }} ${response.body.len()} ${response.header("etag").is_some()}"
+    Err({ problem: Status(response), .. }) => show(Ok(response))
     Err(error) => error.problem.debug()
   }
 }
 
-fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[HttpError] {
-  let ended = async.scope(fn(scope) {
-    let server = HttpServer.listen("127.0.0.1:0")?
-    let base = "http://${http.address(server)}"
-    HttpServer.stop(server)
-    async.start(scope, fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(fn(request) static.page("public", request)?).in_parts()])?)
-    let mut root = http.get("${base}/")
-    while root.is_err() {
-      Async.sleep(Duration.millis(10))
-      root = http.get("${base}/")
-    }
-    let tag = match root {
-      Ok(response) => http.header(response, "etag").unwrap_or("")
-      Err(_) => ""
-    }
-    print_line(show(root))
-    print_line(show(http.send(http.request(Head, "${base}/"))))
-    print_line(show(http.get("${base}/dist/main.js")))
-    print_line(show(http.get("${base}/data.json?x=1")))
-    print_line(show(http.get("${base}/big.txt")))
-    print_line(show(http.get("${base}/missing")))
-    print_line(show(http.get("${base}/.hidden")))
-    print_line(show(http.get("${base}/link.txt")))
-    print_line(show(http.get("${base}/dirlink/inside.txt")))
-    print_line(show(http.get("${base}/sub")))
-    print_line(show(http.send(http.request(Post, "${base}/"))))
-    print_line(show(http.send(http.request(Get, "${base}/").with_header("if-none-match", tag))))
-    print_line("${static.file_path("/").debug()} ${static.file_path("/../secret").debug()} ${static.file_path("/%2e%2e/secret").debug()} ${static.file_path("/%2fsecret").debug()} ${static.file_path("/.hidden").debug()} ${static.file_path("/dist/main.js").debug()}")
-    match root {
-      Ok(response) => print_line(response.text().unwrap_or("-").trim())
-      Err(_) => print_line("-")
-    }
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+fn main() {
+  with base = http.served(fn() HttpServer.serve("127.0.0.1:0", [static.files("/", "public")])?)?
+  let client = Client.new(base)
+  let tag = client.get("/")?.header("etag").unwrap_or("")
+  let ask = fn(request: Request) print_line(show(client.send(request)))
+  for path in [
+    "/",
+    "/dist/main.js",
+    "/data.json?x=1",
+    "/big.txt",
+    "/missing",
+    "/.hidden",
+    "/link.txt",
+    "/dirlink/inside.txt",
+    "/sub",
+    "/sub/",
+    "/%2Ehidden",
+    "/sub%2Finside.txt",
+    "/sub%5Cinside.txt",
+    "/index.html%00.txt",
+    "//index.html",
+  ] { ask(Request.new(Get, path)) }
+  ask(Request.new(Head, "/"))
+  ask(Request.new(Post, "/"))
+  ask(Request.new(Get, "/").with_header("if-none-match", tag))
+  ask(Request.new(Get, "/").with_header("if-none-match", "\"other\", ${tag}"))
+  ask(Request.new(Get, "/").with_header("if-none-match", "\"other\""))
+  print_line(client.get("/")?.read_text()?.trim())
 }
 "#;
 
@@ -77,7 +68,7 @@ fn page_package(name: &str) -> PathBuf {
     place
 }
 
-// [PRG-18]
+// [PRG-185]
 #[test]
 fn the_files_of_a_page_have_their_types_and_hidden_ones_are_not_sent() {
     let native = same::run(&page_package("page_files"), &["--target", "native"]);
@@ -85,19 +76,85 @@ fn the_files_of_a_page_have_their_types_and_hidden_ones_are_not_sent() {
     assert_eq!(
         String::from_utf8_lossy(&native.stdout),
         "200 text/html; charset=utf-8 5 5 true\n\
-         200 text/html; charset=utf-8 5 0 true\n\
          200 text/javascript; charset=utf-8 7 7 true\n\
          200 application/json 2 2 true\n\
          200 text/plain; charset=utf-8 200000 200000 true\n\
-         404 text/plain; charset=utf-8 9 9 false\n\
-         404 text/plain; charset=utf-8 9 9 false\n\
-         404 text/plain; charset=utf-8 9 9 false\n\
-         404 text/plain; charset=utf-8 9 9 false\n\
-         404 text/plain; charset=utf-8 9 9 false\n\
-         405 text/plain; charset=utf-8 18 18 false\n\
-         304 text/html; charset=utf-8 - 0 true\n\
-         Some(\"index.html\") None None None None Some(\"dist/main.js\")\n\
-         page\n\
-         Err(\"the end\")\n"
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         404 application/problem+json 78 78 false\n\
+         200 text/html; charset=utf-8 5 0 true\n\
+         405 application/problem+json 93 93 false\n\
+         304 - - 0 true\n\
+         304 - - 0 true\n\
+         200 text/html; charset=utf-8 5 5 true\n\
+         page\n"
+    );
+}
+
+/// Asks for two files of the same size and time, each also with the tag of the other one.
+const VERSIONS: &str = r#"import std/net/http with Client, HttpError, HttpServer, Request, Response
+import std/net/http/static
+
+/// The answer, also if it has no success, as 304 has none.
+fn answer_of(result: Result[Response, HttpError]) -> Response does Fail[HttpError] {
+  match result {
+    Err({ problem: Status(response), .. }) => response
+    _ => result?
+  }
+}
+
+fn main() {
+  with base = http.served(fn() HttpServer.serve("127.0.0.1:0", [static.files("/", "public")])?)?
+  let client = Client.new(base)
+  let before = client.get("/before.css")?.header("etag").unwrap_or("none")
+  for path in ["/before.css", "/after.css", "/large.bin", "/larger.bin"] {
+    let request = Request.new(Get, path)
+      .with_header("if-none-match", before)
+      .with_header("if-modified-since", "Thu, 01 Jan 1970 00:00:00 GMT")
+    let answer = answer_of(client.send(request))?
+    let tag = answer.header("etag")
+    print_line("${path} ${answer.status} ${tag.is_some()} ${tag == Some(before)} ${answer.header("last-modified").is_some()} ${answer.body.len()}")
+  }
+  let since = Request.new(Get, "/after.css")
+    .with_header("if-modified-since", "Thu, 01 Jan 1970 00:00:00 GMT")
+  print_line(answer_of(client.send(since))?.status)
+}
+"#;
+
+// [PRG-185], [PKG-31]
+#[test]
+fn files_of_the_same_size_and_a_fixed_time_are_told_apart() {
+    let place = same::package("page_versions", VERSIONS);
+    let public = place.join("work/public");
+    fs::create_dir_all(&public).unwrap();
+    fs::write(public.join("before.css"), "a { color: #111 }").unwrap();
+    fs::write(public.join("after.css"), "a { color: #222 }").unwrap();
+    fs::write(public.join("large.bin"), vec![0; 4 << 20]).unwrap();
+    fs::write(public.join("larger.bin"), vec![0; (4 << 20) + 1]).unwrap();
+    for name in ["before.css", "after.css", "large.bin", "larger.bin"] {
+        // The time that every file of an image has.
+        let mut touch = Command::new("touch");
+        let touched = touch.args(["-d", "@0"]).arg(public.join(name)).status();
+        assert!(touched.unwrap().success());
+    }
+
+    let native = same::run(&place, &["--target", "native"]);
+    assert_eq!(
+        String::from_utf8_lossy(&native.stdout),
+        "/before.css 304 true true false 0\n\
+         /after.css 200 true false false 17\n\
+         /large.bin 200 true false false 4194304\n\
+         /larger.bin 200 false false false 4194305\n\
+         200\n",
+        "{}",
+        String::from_utf8_lossy(&native.stderr)
     );
 }

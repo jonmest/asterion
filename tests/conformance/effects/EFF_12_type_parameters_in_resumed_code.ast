@@ -1,0 +1,74 @@
+// The code of a handle whose clauses go on after resume knows what the function or the clause around
+// it knows about its type parameters: their bounds, what a bound requires, and implementations for
+// types that hold one.
+
+effect Ask {
+  fn ask(n: i32) -> i32
+  fn keep[T: Debug](value: T) -> T
+}
+
+fn smaller[T: Ord + Debug](first: T, second: T) -> String {
+  let mut asked = []
+
+  let text = handle {
+    let least = if Ask.ask(1) == 2 && first < second { first } else { second }
+    "${least.debug()} ${first == second} ${[first, second].debug()} ${Some(least).debug()}"
+  } {
+    Ask.ask(n) => {
+      let rest = resume(n + 1)
+      asked = asked.push(n)
+      "${rest}!"
+    }
+    Ask.keep(value) => resume(value)
+  }
+
+  "${text} ${asked.debug()}"
+}
+
+fn kept() -> Array[String] {
+  let mut texts = []
+
+  let sum = handle Ask.keep(5) + Ask.keep("four").char_len().to_i32() {
+    Ask.ask(n) => resume(n)
+
+    Ask.keep(value) => {
+      let text = handle {
+        let inner = handle Ask.keep([value]).debug() {
+          Ask.ask(n) => resume(n)
+          Ask.keep(other) => {
+            texts = texts.push("${other.debug()} in ${value.debug()}")
+            resume(other)
+          }
+        }
+        "${inner} ${Ask.ask(3)} ${Some(value).debug()}"
+      } {
+        Ask.ask(n) => {
+          let rest = resume(n * 2)
+          "${rest} after ${value.debug()}"
+        }
+        Ask.keep(other) => resume(other)
+      }
+
+      texts = texts.push(text)
+      resume(value)
+    }
+  }
+
+  texts.push("${sum}")
+}
+
+test "the type parameters of a function" {
+  assert(smaller(3, 4) == "3 false [3, 4] Some(3)! [1]")
+  assert(smaller("b", "a") == "\"a\" false [\"b\", \"a\"] Some(\"a\")! [1]")
+  assert(smaller([Some(1.5)], [Some(1.5)]).starts_with("[Some(1.5)] true "))
+}
+
+test "the type parameter of an operation" {
+  assert(kept() == [
+    "[5] in 5",
+    "[5] 6 Some(5) after 5",
+    "[\"four\"] in \"four\"",
+    "[\"four\"] 6 Some(\"four\") after \"four\"",
+    "9",
+  ])
+}

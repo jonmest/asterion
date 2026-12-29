@@ -4,98 +4,87 @@
 use super::same;
 
 /// Opens, reads, writes, lists, and removes files, and fails in the ways of `FileProblem`.
-const FILES: &str = r#"import std/files with FileError, Files
+const FILES: &str = r#"import std/system/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("data/sub")?
-  files.save_text("data/a.txt", "one\r\ntwo\nthree")?
+  Files.write_text("data/a.txt", "one\r\ntwo\nthree")?
   let file = Files.open("data/a.txt", Read)?
-  defer Files.close(file)
-  print_line(Files.read_line(file)?.debug())
-  print_line(Files.read(file, 2)?.debug())
-  print_line(Files.read_line(file)?.debug())
-  print_line(Files.read_line(file)?.debug())
-  print_line(Files.read_line(file)?.debug())
+  defer file.close()
+  print_line(file.read_line()?.debug())
+  print_line(file.read(2)?.debug())
+  print_line(file.read_line()?.debug())
+  print_line(file.read_line()?.debug())
+  print_line(file.read_line()?.debug())
   print_line(Files.list("data")?.debug())
   let info = Files.info("data/a.txt")?
-  print_line("${info.size} ${info.kind == Folder} ${files.number(file)}")
-  print_line(Files.open("data/missing", Read).map(fn(f) files.number(f)).debug())
-  print_line(Files.open("data", Read).map(fn(f) files.number(f)).debug())
-  print_line(Files.open("data/a.txt", CreateNew).map(fn(f) files.number(f)).debug())
+  print_line("${info.size} ${info.kind == Folder}")
+  print_line(Files.open("data/missing", Read).map(fn(_) "open").debug())
+  print_line(Files.open("data", Read).map(fn(_) "open").debug())
+  print_line(Files.open("data/a.txt", CreateNew).map(fn(_) "open").debug())
   print_line(Files.remove("data/sub").debug())
   print_line(Files.remove("data/sub").debug())
   print_line(Files.list("data/a.txt").debug())
   let out = Files.open("data/b.txt", Append)?
-  Files.write(out, [104, 105])?
-  print_line(Files.read(out, 1).debug())
-  Files.close(out)
+  out.write([104, 105])?
+  print_line(out.read(1).debug())
+  out.close()
   Files.move("data/b.txt", "data/c.txt")?
-  print_line(files.read_text("data/c.txt")?)
+  print_line(Files.read_text("data/c.txt")?)
 }
 "#;
 
 /// A server and a client in one program, the ways in which connecting and listening fail, and a
 /// wait for a connection that a time limit cancels.
-const NET: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/net with Net, NetError
+const NET: &str = r#"import std/async
+import std/time with Duration
+import std/net/tcp with Tcp, TcpError
 
-fn echo_lines(listener: net.Listener) -> Unit does Net, Fail[NetError] {
-  let connection = Net.accept(listener)?
-  defer Net.close(connection)
-  while let Some(line) = net.read_line(connection)? {
-    net.write_text(connection, "echo ${line}\n")?
-  }
-}
-
-fn problem[T](result: Result[T, NetError]) -> String {
+fn problem[T](result: Result[T, TcpError]) -> String {
   match result {
     Ok(_) => "ok"
     Err(error) => error.problem.debug()
   }
 }
 
-fn main() -> Unit does Net, Async, Console, Fail[NetError] {
-  async.scope(fn(scope) {
-    let listener = Net.listen("127.0.0.1:0")?
-    defer Net.stop(listener)
-    let server = async.spawn(scope, fn() echo_lines(listener)?)
-    net.connected(net.address(listener), fn(connection) {
-      net.write_text(connection, "one\ntwo\n")?
-      print_line(net.read_line(connection)?.debug())
-      print_line(net.read_line(connection)?.debug())
-    })?
-    async.wait(server)
+fn main() {
+  let echo = fn(connection: tcp.Connection) {
+    while let Some(line) = connection.read_line()? { connection.write_text("echo ${line}\n")? }
+  }
+  tcp.served(echo, fn(address) {
+    with connection = tcp.connect(address)?
+    connection.write_text("one\ntwo\n")?
+    print_line(connection.read_line()?.debug())
+    print_line(connection.read_line()?.debug())
   })?
-  print_line(problem(Net.connect("127.0.0.1:1")))
-  print_line(problem(Net.connect("no port")))
-  print_line(problem(Net.listen("[::1:80")))
-  let first = Net.listen("127.0.0.1:0")?
-  print_line(problem(Net.listen(net.address(first))))
+  print_line(problem(tcp.open("127.0.0.1:1")))
+  print_line(problem(tcp.open("no port")))
+  print_line(problem(Tcp.listen("[::1:80")))
+  let first = Tcp.listen("127.0.0.1:0")?
+  print_line(problem(Tcp.listen(first.address())))
   let accepted = async.timeout(Duration.millis(50), fn() {
     defer print_line("the wait ended")
-    Net.accept(first)?
-  })?
+    Tcp.accept_next(first).is_ok()
+  })
   print_line(accepted.is_none().debug())
-  Net.stop(first)
+  Tcp.stop(first)
 }
 "#;
 
 /// Tasks that write entries at the same time, each longer than a pipe takes in one piece.
 const LOG: &str = r#"import std/async with Async
-import std/clock with Clock
-import std/console with StandardError
-import std/log
+import std/time with Clock
+import std/observe/log with Field
 
-fn main() -> Unit does StandardError, Clock, Async {
-  with log.to_standard_error(Info, ByTerminal)
+fn main() -> Unit does Console, Clock, Async {
+  with log.to_standard_error
   with scope = async.scope
   for task in 0..8 {
-    scope.start {
-      with log.with_fields([log.field("task", task)])
+    scope.spawn {
+      with log.fields([Field.new("task", task)])
       for step in 0..20 {
-        log.info("100%s of ${step}", [log.field("text", "ab".repeat(4000))])
-        log.detail("nobody asked", [])
+        log.info("100%s of ${step}", fields: [Field.new("text", "ab".repeat(4000))])
+        log.debug("nobody asked")
       }
     }
   }

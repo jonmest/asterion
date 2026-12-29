@@ -1,0 +1,126 @@
+//! 8. A service that asks the calendar of a person while they are away. Their tokens are sealed in a table, and are
+//! renewed by one task at a time, because the provider takes each `refresh` only once.
+
+import std/async with Async
+import std/core/secret with Secret
+import std/crypto with Key
+import std/database with Database, DatabaseError, sql
+import std/database/sqlite
+import std/net/http with Client, Http, Request, Route
+import std/system/random with Random
+import std/time with Clock, duration
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in with SignIn
+import std/web/oauth/tokens with Tokens
+
+import browser
+
+fn keep(who: String, tokens: Tokens, key: Key) -> Unit does Database, Random, Fail[DatabaseError] {
+  let sealed = tokens.seal(key)
+  Database.execute(sql"""
+    insert into tokens (person, sealed) values (${who}, ${sealed})
+    on conflict (person) do update set sealed = excluded.sealed
+    """)?
+}
+
+type Missing =
+  | NobodyKnown
+  | SignInAgain
+  | Broken(String)
+  deriving (Eq, Debug)
+
+/// What is in the calendar of somebody today.
+fn today(
+  who: String,
+  app: App,
+  key: Key,
+) -> String does (Database, Http, OAuth, Clock, Random, Fail[Missing]) {
+  let sealed: Option[String] = Database.query_optional(sql"select sealed from tokens where person = ${who}")
+    .map_err(fn(error) Missing.Broken("${error}"))?
+  let old = sealed.and_then(fn(text) Tokens.open(text, key)).ok_or(Missing.NobodyKnown)?
+
+  let new = old.renewed(app).map_err(fn(error) match error {
+    Refused("invalid_grant", _) => Missing.SignInAgain
+    other => Missing.Broken("${other}")
+  })?
+
+  if new != old {
+    keep(who, new, key).map_err(fn(error) Missing.Broken("${error}"))?
+  }
+
+  let calendar = Client.new("https://calendar.test").with_bearer(new.access.reveal())
+  calendar
+    .get("/today")
+    .and_then(fn(answer) answer.read_text())
+    .map_err(fn(error) {
+      Missing.Broken("${error}")
+    })?
+}
+
+fn routes(app: App, key: Key) -> Array[Route[(OAuth, Clock, Random, Database)]] {
+  let plan = SignIn.new(
+    app,
+    "https://plans.test/back",
+    key,
+    scopes: ["calendar"],
+    renewing: true,
+  )
+
+  sign_in.routes(plan, "/in", fn(_, found) match found {
+    Ok({ person, tokens, to }) => {
+      keep(person.key(), tokens, key)?
+      http.redirect(to)
+    }
+    Err(problem) => Fail.raise(sign_in.refusal(problem))
+  })
+}
+
+test "a calendar is read hours after somebody signed in, by five tasks at once" {
+  with random.seeded(7)
+  let app = App.new(
+    Provider.openid("https://id.test"),
+    "plans",
+    secret: Some(Secret.new("s")),
+  )
+
+  let there = Pretend.new(
+    app,
+    ["https://plans.test/back"],
+    [pretend.person("7", "Ada", "ada@id.test")],
+  )
+
+  let who = "7@https://id.test"
+
+  with browser.world
+  with pretend.in_memory(
+    [there],
+    instead: Some(fn(request) {
+      if !request.url.starts_with("https://calendar.test/") { return None }
+      let has_token = request.header("authorization").unwrap_or("").starts_with("Bearer ey")
+      Some(if has_token {
+        http.text("tea with Bo")
+      } else {
+        http.empty(status: 401)
+      })
+    }),
+  )
+
+  with sqlite.in_memory
+  Database.execute(sql"create table tokens (person text primary key, sealed text not null)")?
+
+  let key = browser.key()
+  let serve = fn(request: Request) http.answer(routes(app, key), request).expect("no failure")
+  assert(today(who, app, key) == Err(NobodyKnown))
+
+  with browser.opened
+  assert(browser.sign_in(serve, "/in", "7").status == 303)
+
+  for _ in 0..3 {
+    Async.sleep(duration"5h")
+    let all = async.scope(fn(scope) {
+      [1, 2, 3, 4, 5].map(fn(_) scope.spawn(fn() today(who, app, key))).map(fn(task) task.wait())
+    })
+    assert(all.all(fn(one) one == Ok("tea with Bo")))
+  }
+}

@@ -88,7 +88,7 @@ fn only_the_tests_with_a_text_in_their_module_or_name_run() {
 #[test]
 fn a_seed_gives_other_inputs_and_the_same_ones_again() {
     let file = folder::empty("test_seed").join("a.ast");
-    let source = "import std/property with forall\n\n\
+    let source = "import std/testing with forall\n\n\
                   test \"a\" { forall(fn(numbers: Array[u64]) { \
                   assert(numbers.len() < 9 || numbers[7] % 2 == 0) }) }\n";
     fs::write(&file, source).unwrap();
@@ -186,15 +186,19 @@ fn missing_files_are_reported() {
 #[test]
 fn a_warning_about_a_copy_is_printed_once_and_not_for_each_test() {
     let folder = folder::empty("test_copy_warning");
-    let main = "fn grow(n: i32) -> Array[i32] {
+    let main = "fn grow(n: i32) -> Array[Array[i32]] {
   let mut out: Array[i32] = []
-  for i in 0..n { out = out.push(i).push(i) }
-  out
+  let mut all: Array[Array[i32]] = []
+  for i in 0..n {
+    out = out.push(i)
+    all = all.push(out)
+  }
+  all
 }
 
-test \"first\" { assert(grow(2).len() == 4) }
+test \"first\" { assert(grow(2).len() == 2) }
 
-test \"second\" { assert(grow(3).len() == 6) }
+test \"second\" { assert(grow(3).len() == 3) }
 ";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let outcome = test(&folder);

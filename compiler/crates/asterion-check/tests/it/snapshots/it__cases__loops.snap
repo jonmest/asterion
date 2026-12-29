@@ -71,7 +71,7 @@ fn three(f: fn() -> i32 does Ask) -> i32 {
 trait Counter { fn grow(self) -> Unit }
 impl Counter for i32 { fn grow(self) -> Unit { self = 1 } }
 => main:2 error[EXP-07] `self`: `self` cannot be changed [line 2: `mut` cannot be written here; copy it first, as in `let mut new = self`]
-=> main:2 error[GRM-10] `=`: only variables and their fields and elements can be assigned
+=> main:2 error[GRM-10] `=`: only variables and their fields and elements can be assigned, one with each `=`
 
 fn one() -> Unit { let count = 1; count += 2 }
 fn two() -> Unit { let mut count = 1; count += "a"; count -= true }

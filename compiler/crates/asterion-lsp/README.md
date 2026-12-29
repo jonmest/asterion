@@ -43,7 +43,7 @@ messages on the given streams.
    sent after the ordinary diagnostics of the file and never appear in the compiler's own output.
    When the cursor is on a `can-panic` hint, `textDocument/codeAction` offers one quick fix of
    kind `quickfix` for each hint whose edit can be made safely from the text: a division or
-   remainder becomes a call of `checked_div` or `checked_rem`, reading `items[i]` becomes
+   remainder becomes a call of `try_div` or `try_rem`, reading `items[i]` becomes
    `items.get(i)`, and a call of a library function gets the name of its safe partner. There is
    no quick fix for `expect`, whose safe partners take other arguments, or for an index that an
    assignment changes. The safe function gives `Option[...]`, so the code around the changed

@@ -104,7 +104,7 @@ fn names_have_types_and_declarations() {
         compilation.diagnostics
     );
     let at = |needle, offset| at(&compilation, "main.ast", needle, offset);
-    assert_eq!(at("let total", 5), "total: Option[f64] @ main.ast:5");
+    assert_eq!(at("let total", 5), "total: f64 @ main.ast:5");
     assert_eq!(
         at("map(area)", 5),
         "fn(Shape) -> f64 => pub fn area(shape: Shape) -> f64 (The area of a shape.) @ shapes.ast:7"
@@ -134,7 +134,10 @@ fn library_functions_have_their_place_in_the_library() {
         analyze("//! file: main\nfn size(items: Array[i32]) -> usize { items.len() }\n");
     let described = at(&compilation, "main.ast", "len()", 0);
     assert!(described.starts_with("usize => "), "{described}");
-    assert!(described.ends_with(" @ std/array.ast:19"), "{described}");
+    assert!(
+        described.ends_with(" @ std/core/array.ast:56"),
+        "{described}"
+    );
     let library = Library::new();
     let place = compilation
         .index
@@ -142,7 +145,7 @@ fn library_functions_have_their_place_in_the_library() {
     let place = place
         .and_then(|spot| spot.referred.as_ref()?.place)
         .unwrap();
-    assert_eq!(library.module_of(place.file), Some("std/array"));
+    assert_eq!(library.module_of(place.file), Some("std/core/array"));
     assert_eq!(library.module_of(file(&compilation, "main.ast")), None);
 }
 
@@ -213,7 +216,7 @@ fn what_deriving_remote_writes_points_at_remote_and_is_not_in_the_outline() {
     );
     let serve = at_main("serve(call)", 0);
     assert!(
-        serve.contains("=> pub fn serve(call: NotesCall) -> remote.Answer does Notes"),
+        serve.contains("=> pub fn serve(call: NotesCall) -> calling.Answer does Notes"),
         "{serve}"
     );
     let ty = at_main("NotesCall {", 0);

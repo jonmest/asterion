@@ -16,6 +16,9 @@ use crate::values;
 impl Translator<'_, '_> {
     /// Adds a reference to the object in a local.
     pub(crate) fn dup(&mut self, local: LocalId) -> Made<()> {
+        if self.is_static(local)? {
+            return Ok(());
+        }
         if self.cold {
             return self.call_counted(local, RuntimeFunction::Retain);
         }
@@ -56,6 +59,9 @@ impl Translator<'_, '_> {
     /// Lets go of the reference to the object in a local. The local always holds an object here:
     /// the counts never let go of a local that has no value yet, which the check of MIR proves.
     pub(crate) fn drop_local(&mut self, local: LocalId) -> Made<()> {
+        if self.is_static(local)? {
+            return Ok(());
+        }
         if self.cold {
             return self.call_counted(local, RuntimeFunction::Drop);
         }

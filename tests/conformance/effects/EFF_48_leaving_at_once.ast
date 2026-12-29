@@ -2,14 +2,14 @@
 // when the task that listened ends. Nothing of it stays in the publisher or in its scope.
 
 import std/async with Async, Channel, Publisher
-import std/clock with Duration
+import std/time with Duration
 
 test "a subscriber leaves when the scope of the task that listened ends" {
   let counts = async.simulate {
     async.scope(fn(s) {
       let news: Publisher[i32] = s.publisher()
       let listening = async.scope(fn(page) {
-        page.start {
+        page.spawn {
           let mine = news.subscribe(4)
           defer mine.close()
           Async.sleep(Duration.seconds(1))

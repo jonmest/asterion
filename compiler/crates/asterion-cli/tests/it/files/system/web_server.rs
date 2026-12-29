@@ -5,6 +5,7 @@ mod calls;
 mod machines;
 mod more;
 pub(crate) mod notes_page;
+mod observed;
 mod panics;
 mod parts;
 mod sending;

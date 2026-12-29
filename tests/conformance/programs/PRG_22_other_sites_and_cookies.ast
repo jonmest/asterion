@@ -1,8 +1,9 @@
 // A call that changes something from a page of another site is refused, a browser must send JSON
-// when it sends a body, and several `cookie` headers are read as one: [PRG-22].
+// when it sends a body, and a cookie is found in each of several `cookie` headers: [PRG-22].
 
-import std/http with Request, Response
-import std/remote with Answer, Api, Caller
+import std/net/http with Request, Response
+import std/net/remote with Api, Caller
+import std/net/remote/calling with Answer
 
 effect Sites {
   fn read() -> String
@@ -14,7 +15,7 @@ type SitesCall =
   | Change
   deriving (Eq, Debug, Codec)
 
-impl remote.Call for SitesCall {
+impl calling.Call for SitesCall {
   fn reads(operation: String) -> Bool { operation == "read" }
 }
 
@@ -22,13 +23,13 @@ fn api() -> Api { Api { path: "/api/sites", version: "1" } }
 
 fn serve(call: SitesCall) -> Answer does Caller {
   match call {
-    Read => remote.reply(Caller.header("cookie").unwrap_or("none"))
-    Change => remote.reply("changed")
+    Read => calling.reply(Caller.request().cookie("session").unwrap_or("none"))
+    Change => calling.reply("changed")
   }
 }
 
 fn route(request: Request) -> Response {
-  remote.answer(api(), request, serve).unwrap_or(http.response(404, "not found"))
+  calling.answer(api(), request, serve).unwrap_or(http.text("not found", status: 404))
 }
 
 fn body(response: Response) -> String {
@@ -36,9 +37,8 @@ fn body(response: Response) -> String {
 }
 
 fn changing() -> Request {
-  http.request(Post, "/api/sites/change")
-    .with_text("{}")
-    .with_header("content-type", "application/json")
+  Request.new(Post, "/api/sites/change")
+    .with_body("{}".to_bytes(), "application/json")
 }
 
 fn changing_from(origin: String, host: String) -> Request {
@@ -70,31 +70,29 @@ test "a browser call with a body must be JSON, and a program sends no such heade
     .with_header("sec-fetch-site", "same-origin")
     .with_header("content-type", "text/plain")
   assert(route(browser).status == 415)
-  let plain = http.request(Post, "/api/sites/change")
-    .with_text("{}")
-    .with_header("content-type", "text/plain")
+  let plain = Request.new(Post, "/api/sites/change")
+    .with_body("{}".to_bytes(), "text/plain")
   assert(route(plain).status == 200)
 }
 
 test "a service names the origins that may call it" {
   let request = changing_from("https://other.test", "board.test")
-  let answered = remote.answer_from(api(), ["https://other.test"], request, serve)
+  let answered = calling.answer(api(), request, serve, origins: ["https://other.test"])
   assert(answered.map(fn(response) response.status) == Some(200))
 }
 
 test "a read is not refused from another site" {
-  let request = http.request(Get, "/api/sites/read?")
+  let request = Request.new(Get, "/api/sites/read?")
     .with_header("origin", "https://other.test")
     .with_header("host", "board.test")
   assert(route(request).status == 200)
 }
 
-test "several cookie headers of a request are read as one" {
-  let request = http.request(Post, "/api/sites/read")
-    .with_header("content-type", "application/json")
-    .with_text("{}")
+test "a cookie is found in each of several headers" {
+  let request = Request.new(Post, "/api/sites/read")
+    .with_body("{}".to_bytes(), "application/json")
     .add_header("cookie", "a=1")
     .add_header("cookie", "session=abc")
   let response = route(request)
-  assert(body(response) == "\"a=1; session=abc\"")
+  assert(body(response) == "\"abc\"")
 }

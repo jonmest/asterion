@@ -8,10 +8,9 @@
 //! variable that it came from does not change it.
 
 use asterion_abi::NumberType;
-use asterion_core::{Integer, Ty};
+use asterion_core::{ForLoop, Integer, Ty};
 
 use crate::code::function::{Lowering, Valued};
-use crate::control::loops::ForLoop;
 use crate::effects::Exit;
 use crate::problem::{Lowered, Problem};
 use crate::types;
@@ -24,11 +23,8 @@ impl Lowering<'_, '_> {
         if let Some(fused) = self.fused_array_loop(found)? {
             return Ok(fused);
         }
-        let items = self.expression(found.items)?;
-        let Ty::Array(element) = &items.ty else {
-            return Err(Problem::Broken("a loop over an array that is not one"));
-        };
-        let element = (**element).clone();
+        let items = self.expression(found.kept.value)?;
+        let element = self.element_of(&items.ty)?;
         let usize = Ty::Integer(Integer::Usize);
         let length = self.assign("length", usize.clone(), Value::Length(items.local))?;
         let zero = self.number(usize.clone(), 0)?;
@@ -64,9 +60,22 @@ impl Lowering<'_, '_> {
         self.unit()
     }
 
+    /// The type of the elements of an array, which can be inside of `opaque` types that pass on its
+    /// `Iter` (MOD-17).
+    fn element_of(&self, items: &Ty) -> Lowered<Ty> {
+        if let Ty::Array(element) = items {
+            return Ok((**element).clone());
+        }
+        let inside = self.unwrapped(items)?;
+        if inside == *items {
+            return Err(Problem::Broken("a loop over an array that is not one"));
+        }
+        self.element_of(&inside)
+    }
+
     /// The loop of a `for` over a list.
     pub(super) fn list_loop(&mut self, found: &ForLoop) -> Lowered<Valued> {
-        let items = self.expression(found.items)?;
+        let items = self.expression(found.kept.value)?;
         let layout = self.context.fields_of(&items.ty, Some("Link"))?;
         let (link, first, rest) = (layout.tag, layout.field("_0")?, layout.field("_1")?);
         let remaining = self.assign("rest", items.ty.clone(), Value::Copy(items.local))?;

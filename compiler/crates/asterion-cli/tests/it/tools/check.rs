@@ -14,7 +14,7 @@ fn wrong(name: &str) -> PathBuf {
         &folder.join("asterion.toml"),
         "[package]\nname = \"shop\"\n",
     );
-    let main = "import cart\nimport std/list\n\n\
+    let main = "import cart\nimport std/core/list\n\n\
                 fn main() -> Unit does Console { print_line(\"${cart.total(1)}\") }\n";
     folder::write(&folder.join("src/main.ast"), main);
     let cart =
@@ -72,7 +72,7 @@ fn a_problem_of_a_package_that_others_use_is_shown_once() {
         (
             "prices",
             "",
-            "import std/list\n\npub fn price() -> i32 { 1 }\n",
+            "import std/core/list\n\npub fn price() -> i32 { 1 }\n",
         ),
         (
             "shop",
@@ -178,7 +178,7 @@ fn a_new_package_passes_the_check_of_a_server_and_a_warning_does_not() {
     }
     folder::write(
         &shop.join("src/cart.ast"),
-        "import std/list\n\npub fn total() -> i32 { 1 }\n",
+        "import std/core/list\n\npub fn total() -> i32 { 1 }\n",
     );
     let failed = steps.iter().filter(|step| run(step, &shop).code != Some(0));
     assert_eq!(failed.collect::<Vec<_>>(), ["check --deny-warnings"]);

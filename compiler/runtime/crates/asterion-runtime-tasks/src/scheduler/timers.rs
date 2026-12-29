@@ -6,10 +6,11 @@ use std::time::Instant;
 
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_panics::failure;
+use tokio::sync::watch;
 
 use super::super::scopes;
 use super::super::{After, Clock, Id, World, answer, with};
-use super::run::Place;
+use super::run::{Place, Scheduler};
 
 /// When a timer is due, and the order of timers that are due at the same moment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -34,9 +35,9 @@ pub(crate) enum Timer {
     Timeout(Id),
 }
 
-/// Sets a timer that is due after `millis` milliseconds.
-pub(crate) fn set_timer(world: &mut World, scheduler: Id, millis: i64, timer: Timer) -> TimerKey {
-    let due = time(world, scheduler).saturating_add(millis.max(0));
+/// Sets a timer that is due after `micros` microseconds.
+pub(crate) fn set_timer(world: &mut World, scheduler: Id, micros: i64, timer: Timer) -> TimerKey {
+    let due = time(world, scheduler).saturating_add(micros.max(0));
     set_timer_due(world, scheduler, due, timer)
 }
 
@@ -53,22 +54,38 @@ pub(crate) fn set_timer_due(world: &mut World, scheduler: Id, due: i64, timer: T
     };
     scheduler.set += 1;
     scheduler.timers.insert(key, timer);
-    // Tokio waits for the first timer only: one that is due later is fired after it, by `rearm`.
-    let first = scheduler.armed.is_none_or(|armed| key.due < armed.due);
-    if scheduler.clock == Clock::Real && first {
-        scheduler.armed = Some(key);
-        let millis = u64::try_from(due.saturating_sub(now)).unwrap_or(0);
-        world.after.push(After::Timer {
-            scheduler: id,
-            key,
-            millis,
-        });
+    if scheduler.clock == Clock::Real {
+        let armed = arm(scheduler, id, key, now);
+        world.after.extend(armed);
     }
     key
 }
 
-/// The timer of Tokio that waited for `key` ended, after the timers that were due fired. If Tokio
-/// waited for the first timer of the scheduler with it, it waits for the timer that is first now.
+/// What lets Tokio wait for `key`, unless it waits for one that is due before it or with it: `rearm`
+/// does the same again for the timer that is first then. So Tokio waits for few timers at a time,
+/// however many short ones come and go while a long one is set.
+fn arm(scheduler: &mut Scheduler, id: Id, key: TimerKey, now: i64) -> Option<After> {
+    if scheduler
+        .armed
+        .last()
+        .is_some_and(|armed| armed.due <= key.due)
+    {
+        return None;
+    }
+    scheduler.armed.push(key);
+    let waiting = scheduler
+        .waiting
+        .get_or_insert_with(|| watch::channel(()).0);
+    Some(After::Timer {
+        scheduler: id,
+        key,
+        micros: u64::try_from(key.due.saturating_sub(now)).unwrap_or(0),
+        waiting: waiting.subscribe(),
+    })
+}
+
+/// The timer of Tokio that waited for `ended` is over, after the timers that were due fired. Tokio waits
+/// for the timer that is first now, if it does not already.
 /// A timer that was taken away keeps what Tokio waits for until then, so that most timers of
 /// `async.timeout`, which end before they are due, never reach Tokio.
 pub(super) fn rearm(world: &mut World, scheduler: Id, ended: TimerKey) {
@@ -76,17 +93,10 @@ pub(super) fn rearm(world: &mut World, scheduler: Id, ended: TimerKey) {
     let Some(found) = world.schedulers.get_mut(&scheduler) else {
         return;
     };
-    if found.armed != Some(ended) {
-        return;
-    }
-    found.armed = found.timers.keys().next().copied();
-    if let Some(key) = found.armed {
-        let millis = u64::try_from(key.due.saturating_sub(now)).unwrap_or(0);
-        world.after.push(After::Timer {
-            scheduler,
-            key,
-            millis,
-        });
+    found.armed.retain(|armed| *armed != ended);
+    if let Some(key) = found.timers.keys().next().copied() {
+        let armed = arm(found, scheduler, key, now);
+        world.after.extend(armed);
     }
 }
 
@@ -97,7 +107,7 @@ pub(crate) fn remove_timer(world: &mut World, scheduler: Id, key: TimerKey) {
     }
 }
 
-/// The time of a scheduler, in milliseconds since it started.
+/// The time of a scheduler, in microseconds since it started.
 pub(crate) fn time(world: &World, scheduler: Id) -> i64 {
     let Some(scheduler) = world.schedulers.get(&scheduler) else {
         return 0;
@@ -108,9 +118,9 @@ pub(crate) fn time(world: &World, scheduler: Id) -> i64 {
     }
 }
 
-/// The time of a real clock that started at `started`, in milliseconds.
+/// The time of a real clock that started at `started`, in microseconds.
 pub(crate) fn real_now(started: Instant) -> i64 {
-    i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX)
+    i64::try_from(started.elapsed().as_micros()).unwrap_or(i64::MAX)
 }
 
 /// Lets the clock of a simulation go on to the next timer, and fires the timers that are due then.
@@ -148,5 +158,34 @@ pub(super) fn fire(world: &mut World, scheduler: Id, due: i64) {
             }
             Timer::Timeout(scope) => scopes::time_up(world, scope),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use asterion_runtime_fibers::frames::Frame;
+
+    use super::super::super::cells::Counts;
+    use super::super::super::{Clock, World};
+    use super::super::run::Scheduler;
+    use super::{Timer, rearm, remove_timer, set_timer};
+
+    // [EFF-41]
+    #[test]
+    fn a_long_timer_is_handed_to_tokio_once_however_many_short_ones_pass() {
+        let mut world = World::new();
+        let counts = Arc::new(Counts::new(Frame::here()));
+        let scheduler = Scheduler::new(Clock::Real, 7, 0, counts, None);
+        world.schedulers.insert(1, scheduler);
+        set_timer(&mut world, 1, 86_400_000_000, Timer::Wake(8));
+        for _ in 0..1000 {
+            let short = set_timer(&mut world, 1, 10, Timer::Wake(9));
+            remove_timer(&mut world, 1, short);
+            rearm(&mut world, 1, short);
+        }
+        assert_eq!(world.after.len(), 1001);
+        assert_eq!(world.schedulers.get(&1).unwrap().armed.len(), 1);
     }
 }

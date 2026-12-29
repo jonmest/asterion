@@ -4,7 +4,6 @@ fn main[T]() -> Unit {}
 ----
 fn main() -> i32 { 0 }
 ----
-import std/console with Console
 
 type Code = i32
 
@@ -18,7 +17,6 @@ effect Console { fn print_line(text: String) -> Unit }
 
 fn main() -> Unit does Console { Console.print_line("not the one of the system") }
 ----
-import std/console with Console
 
 type Problem = | Missing | Broken
 
@@ -28,6 +26,8 @@ fn main() -> Unit does Console, Fail[String], Fail[Problem] {
   Fail.raise(Missing)
 }
 ----
+import std/core/list with List
+
 fn main() -> Unit does Fail[List[i32]], Fail[()] { if true { Fail.raise([1]) }; Fail.raise(()) }
 ----
 type Odd = { value: i32 }

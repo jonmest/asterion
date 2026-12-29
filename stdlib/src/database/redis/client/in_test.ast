@@ -1,0 +1,134 @@
+/// `in_test` of `std/database/redis`: a database of a real server for each test.
+
+import std/async with Async
+import std/database/redis/asking with ask
+import std/database/redis/client/connect as reaching
+import std/database/redis/client/test_server with address
+import std/database/redis/command with cmd
+import std/database/redis/driver with Redis
+import std/database/redis/error with RedisError
+import std/database/redis/reply with Reply
+import std/net/tcp with Tcp
+import std/time with Clock, Duration, duration
+
+extern "intrinsic" {
+  /// Runs `body` with these effects of the system, besides those of the call.
+  fn with_system[T, E](body: fn() -> T does (Async, Clock, Tcp, E)) -> T does E
+}
+
+/// How long a test that was killed keeps its database.
+let lease: Duration = duration"30s"
+
+/// Runs `body` with a database of its own on a real server, which is empty at the beginning and emptied afterwards. Only a
+/// test can call it. It is for what `redis.in_memory` cannot do, such as `Redis.script`. `body` also has the real
+/// `Async` and `Clock`, so values end by the clock of the server.
+///
+/// The variable `TEST_REDIS_URL` has the address of the server. Without it the test fails, and says how to start one.
+/// A server has 16 databases, unless it is told otherwise. The first one is left alone, and each of the others is for one
+/// test at a time; a test waits for up to a minute for one. Topics are those of the whole server, so a test
+/// that listens needs a name for them that no other one uses.
+///
+/// ```ml
+/// import std/database/redis with Redis
+///
+/// test "a name is taken once" {
+///   with redis.in_test
+///   let script = "return redis.call('set', KEYS[1], ARGV[1], 'nx') and 1 or 0"
+///   let first: i64 = Redis.script(script, ["name:tea"], ["Ada"])?
+///   let second: i64 = Redis.script(script, ["name:tea"], ["Grace"])?
+///   assert(first == 1 && second == 0)
+/// }
+/// ```
+/// also: testcontainers, real server
+pub(pkg) fn in_test[T, E](body: fn() -> T does (Redis, Async, Clock, E)) -> T does E {
+  let url = address()
+
+  with with_system
+  with reached(url)
+
+  let number = made(taken())
+  let key = key_of(number)
+
+  with scope = async.scope
+  let keeper = scope.spawn {
+    while true {
+      Async.sleep(duration"5s")
+      let _: Result[Reply, RedisError] = ask(cmd"pexpire ${key} ${lease.to_millis()}")
+    }
+  }
+
+  defer {
+    keeper.cancel()
+    let _: Result[Reply, RedisError] = ask(cmd"del ${key}")
+  }
+
+  with reached(numbered(url, number))
+  let _: Reply = made(ask(cmd"flushdb"))
+
+  defer {
+    let _: Result[Reply, RedisError] = ask(cmd"flushdb")
+  }
+
+  body()
+}
+
+fn made[T](result: Result[T, RedisError]) -> T {
+  match result {
+    Ok(value) => value
+    Err(error) => panic("the test has no Redis: ${error}")
+  }
+}
+
+/// Runs `body` with the server at `url`. That it cannot be reached is no failure of `body`.
+fn reached[T, E](url: String, body: fn() -> T does (Redis, E)) -> T does Tcp, Async, Clock, E {
+  reaching.serving(
+    url,
+    reaching.usual,
+    fn(error) panic("the test has no Redis: ${error}"),
+    body,
+  )
+}
+
+/// The key with which a test says that a database is its own.
+fn key_of(number: usize) -> String = "asterion-test:${number}"
+
+/// The number of a database that no other test has.
+fn taken() -> usize does Redis, Async, Clock, Fail[RedisError] {
+  let start = Clock.elapsed()
+
+  // A server that does not say how many it has, as those of some clouds, has 16.
+  let told: Result[Map[String, String], RedisError] = ask(cmd"config get databases")
+  let count = told
+    .ok()
+    .and_then(fn(found) found.get("databases"))
+    .and_then(fn(text) usize.parse(text).ok())
+    .unwrap_or(16)
+
+  while Clock.elapsed() - start < duration"1m" {
+    for number in 1..count {
+      let is_mine: Option[String] = ask(cmd"set ${key_of(number)} 1 nx px ${lease.to_millis()}")?
+      if is_mine.is_some() { return number }
+    }
+    Async.sleep_about(duration"200ms")
+  }
+
+  panic("the test has no Redis: other tests have all ${count} databases of the server; `--databases 64` gives it more")
+}
+
+/// `url` with this number for its database.
+fn numbered(url: String, number: usize) -> String {
+  let (scheme, rest) = url.trim().split_once("://").unwrap_or(("redis", url))
+
+  // A password can have an `@` and a `/` in it, but the host cannot.
+  let pieces = rest.split("@")
+  let (place, words) = pieces
+    .last()
+    .unwrap_or("")
+    .split_once("?")
+    .unwrap_or((pieces.last().unwrap_or(""), ""))
+
+  let host = place.split("/")[0]
+  let account = pieces.take(pieces.len() - 1).map(fn(piece) "${piece}@").join("")
+  let words = if words.is_empty() { "" } else { "?${words}" }
+  "${scheme}://${account}${host}/${number}${words}"
+}

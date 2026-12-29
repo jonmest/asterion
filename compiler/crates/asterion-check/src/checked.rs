@@ -31,8 +31,11 @@ pub struct Checked {
     pub effects: UnorderedMap<ExprId, TyId>,
     /// For each call that gives a `Result` because its function can fail, that effect (EFF-19).
     pub caught: UnorderedMap<ExprId, TyId>,
-    /// For each `for`, the type of what `Iter.next` returns. `functions` has that function.
+    /// For each `for`, the type of what gives the next element. `functions` has that function.
     pub rounds: UnorderedMap<ExprId, TyId>,
+    /// For each `for` through a stream, the function that closes it, which has the same type
+    /// arguments (EXP-61).
+    pub closing: UnorderedMap<ExprId, ItemId>,
     /// For each `handle`, the effect of each clause, with its type arguments.
     pub handled: UnorderedMap<ExprId, Box<[TyId]>>,
     /// Functions whose effects contain a type parameter, where other effects are allowed as well:
@@ -51,13 +54,17 @@ pub struct Checked {
     pub uses: Vec<Use>,
     /// The calls of `echo` at the end of a block that has no value (PRG-77).
     pub dropped: Vec<ExprId>,
-    /// Where the code uses `echo` and `todo`, which no program that is built has (PRG-77).
+    /// The tasks at the end of code without a value, which nobody looks at (EXP-63).
+    pub alone: Vec<ExprId>,
+    /// Where the code uses `echo` and `todo` or has a hole, which no program that is built does (PRG-77).
     pub unfinished: Vec<Unfinished>,
     /// The top-level values that are used, in the order of the code.
     pub constants: Vec<ConstantUse>,
     /// The calls of `assert` and `panic` from the prelude whose message says where they are, by
     /// the call (MOD-23, MODE-26).
     pub placed: UnorderedMap<ExprId, Placed>,
+    /// For an `assert` with `&&`: what it calls for each side after the first one, by the side (MOD-23).
+    pub sides: UnorderedMap<ExprId, Placed>,
     /// For a test: the failures that can end it, whose types implement `Debug` or `Display`
     /// (MOD-23).
     pub failures: Vec<Failure>,
@@ -72,13 +79,22 @@ pub struct Failure {
     pub text: Use,
 }
 
-/// A use of `echo` or `todo` of the prelude (PRG-77).
+/// A use of `echo` or `todo` of the prelude, or a hole (PRG-77).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unfinished {
-    /// Its name.
-    pub name: Symbol,
+    /// What it is.
+    pub kind: UnfinishedKind,
     /// Its place.
     pub node: NodeId,
+}
+
+/// What shows that a program is not finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnfinishedKind {
+    /// A use of the function with this name.
+    Function(Symbol),
+    /// A hole, which can have a name (TYP-18).
+    Hole(Option<Symbol>),
 }
 
 /// What a call of `assert` or `panic` from the prelude calls in its place, so that the message of
@@ -93,8 +109,12 @@ pub enum Placed {
     /// The same, where the condition is a comparison of two values whose type implements `Debug`.
     /// The function also takes the two values.
     Comparison(Use),
+    /// The same in a test, where the condition is a question to a value whose type implements `Debug`, such as
+    /// `page.shows("tea")`. The function also takes that value.
+    Asked(Use),
     /// For a call of a function of the standard library that stops the program on behalf of its
-    /// caller, such as `expect`: its twin, which takes the place before the other arguments.
+    /// caller, such as `expect`: its twin, which takes the place before the other arguments. For a
+    /// hole (TYP-18): the twin of `todo`, as if that was called there.
     Library(Use),
 }
 
@@ -140,7 +160,7 @@ pub struct ClauseFixing {
 }
 
 /// What creates a value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Creator {
     /// The type. It is never an alias.
     pub item: ItemId,
@@ -155,6 +175,16 @@ impl Placed {
         let (Self::Panic(used)
         | Self::Assertion(used)
         | Self::Comparison(used)
+        | Self::Asked(used)
+        | Self::Library(used)) = self;
+        used
+    }
+
+    pub(crate) fn function_mut(&mut self) -> &mut Use {
+        let (Self::Panic(used)
+        | Self::Assertion(used)
+        | Self::Comparison(used)
+        | Self::Asked(used)
         | Self::Library(used)) = self;
         used
     }
@@ -216,4 +246,6 @@ pub struct Defaulted {
     pub value: DefaultValue,
     /// Its type at this call.
     pub ty: TyId,
+    /// For a text with a tag, the type of the values that the function of the tag takes.
+    pub values: Option<TyId>,
 }

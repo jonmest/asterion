@@ -82,7 +82,13 @@ fn block() -> impl Strategy<Value = String> {
 }
 
 fn import() -> impl Strategy<Value = String> {
-    let paths = prop::sample::select(&["std/json", "std/http", "ui/page", "module", "orders as o"]);
+    let paths = prop::sample::select(&[
+        "std/encoding/json",
+        "std/http",
+        "ui/page",
+        "module",
+        "orders as o",
+    ]);
     let names = prop::sample::select(&[
         "",
         " with B, a, A",

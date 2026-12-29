@@ -12,7 +12,6 @@
 
 use std::mem;
 
-use asterion_abi::MAX_FIELDS;
 use asterion_core::{Body, Effects, Expr, ExprId, Function as CoreFunction, Ty, Used};
 
 use crate::code::function::{Lowering, Valued};
@@ -76,10 +75,6 @@ pub(crate) fn lower_code(
     }
     match passed(function, &calls)? {
         Passed::SameTypes => lowering.repeat_with_locals(calls, &mut inputs)?,
-        // One more field for the handlers.
-        _ if inputs.all.len() + function.body.parameters.len() >= MAX_FIELDS => {
-            lowering.lower_once(&mut inputs)?;
-        }
         passed @ (Passed::OtherTypes | Passed::OtherHandlers) => {
             lowering.repeat_with_object(function, calls, passed, &mut inputs)?;
         }

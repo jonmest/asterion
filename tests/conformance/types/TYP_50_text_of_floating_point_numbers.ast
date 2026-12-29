@@ -9,8 +9,20 @@ test "very large and very small numbers have an exponent" {
   assert("${3.4e38f32}" == "3.4e38")
 }
 
+test "the parts for a log have the same digits" {
+  assert(0.1f32.debug_parts() == Number(0.1) && 0.1.debug_parts() == Number(0.1))
+  assert(
+    3.4028235e38f32.debug_parts() == Number(3.4028235e38)
+      && 1e-45f32.debug_parts() == Number(1e-45),
+  )
+  assert(
+    (0.0f32 / 0.0).debug_parts() == Text("NaN")
+      && (-1.0f32 / 0.0).debug_parts() == Text("-Infinity"),
+  )
+}
+
 test "special numbers" {
   let zero = 0.0
   assert("${zero / zero} ${1.0 / zero} ${-1.0 / zero} ${-0.0}" == "NaN Infinity -Infinity -0.0")
-  assert("${0.0f32 / 0.0}" == "NaN")
+  assert("${0.0f32 / 0.0} ${-0.0f32}" == "NaN -0.0")
 }

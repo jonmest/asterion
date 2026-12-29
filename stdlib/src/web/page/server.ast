@@ -1,0 +1,133 @@
+/// The pages of an app as routes of a service, which writes the first page of each address: people see
+/// it before its script runs, and search engines and previews read it.
+///
+/// ```ml
+/// import std/net/http with HttpStream, Route
+/// import std/system/files with Files
+/// import std/web/page with PageRoute, View, h1, text
+/// import std/web/page/server
+///
+/// fn hello() -> Unit does View { h1 { text("Hello") } }
+///
+/// fn app() -> Array[PageRoute] { [page.route("/", hello)] }
+///
+/// fn routes() -> Array[Route[(Files, HttpStream)]] {
+///   server.pages(app(), "page", fn(_) None)
+/// }
+/// ```
+
+import std/async with CanRetry
+import std/net/http with HttpError, HttpStream, Refusal, Request, Response, Route
+import std/net/http/route with failed
+import std/net/http/static with Unsent
+import std/system/files with Files
+import std/web/page/inner/answers with Answered
+import std/web/page/inner/first
+import std/web/page/inner/index
+import std/web/page/inner/session
+import std/web/page/routes with PageRoute
+
+/// A route for each page of `app`, and one for the files in `folder`, such as the script and the
+/// styles. A page is the file `index.html` of the folder with the first page in its element with the
+/// id `app`, which is empty in the file.
+///
+/// `answer` answers the calls that the page needs to begin, in this process: for an API, it is
+/// `fn(request) calling.answer(api(), request, fn(call) serving { Notes.serve(call) })` with
+/// `std/net/remote/calling`. Each has the cookies of whoever asked for the page, so it shows what that
+/// person may see. A call that gets `None` is left for the script. If it fails, this page does, as a route that fails.
+///
+/// The status is 404 for an address that a page says `not_found` for, and for one that no page has,
+/// if the app has a page `*` for those. Panics for an empty `folder`: `.` is the current one.
+pub fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  app: Array[PageRoute],
+  folder: String,
+  answer: kept fn(Request) -> Option[Response] does (
+    Files,
+    HttpStream,
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
+    E,
+  ),
+) -> Array[Route[(Files, HttpStream, E)]] {
+  static.check_folder(folder)
+
+  let given = fn(request: Request) -> Option[Response] does (
+    Files,
+    HttpStream,
+    Fail[HttpError],
+    E,
+  ) {
+    handle answer(request)? {
+      Fail[X].raise(failure) => failed(failure)
+      Fail[Y].raise(failure) => failed(failure)
+      Fail[Z].raise(failure) => failed(failure)
+    }
+  }
+
+  let first = fn(request: Request) -> Response does Files, HttpStream, Fail[HttpError], E {
+    match Files.read_text("${folder}/index.html") {
+      Ok(file) => first_page(app, request, file, given)?
+      Err(_) => http.text("there is no index.html: build the page first", status: 404)
+    }
+  }
+
+  let rest = fn(request: Request) -> Response does Files, HttpStream, Fail[Refusal], Fail[Unsent],
+    Fail[HttpError], E {
+    let path: String = request.param("path")?
+    if let Some(file) = static.file_in(folder, path, request)? {
+      return file
+    }
+    let is_page = request.header("accept").unwrap_or("").contains("text/html")
+    if !is_page || !routes.has_missing(app) {
+      http.refuse(404, "there is nothing at this address")
+    }
+    first(request)?
+  }
+
+  routes.patterns(app).map(fn(path) Route.get(path, first)).push(Route.get("/*path", rest))
+}
+
+/// The text `file` of `index.html` with the first page of the address of `request` in it.
+fn first_page[E](
+  app: Array[PageRoute],
+  request: Request,
+  file: String,
+  answer: fn(Request) -> Option[Response] does E,
+) -> Response does E {
+  let mut used: Array[Answered] = []
+  let now = first.settled(session.start(app, request.url, ""), fn(call) {
+    // A page that is loaded changes nothing, so only a call that reads is answered.
+    if call.method != Get { return None }
+
+    let response = answer(sent_by(request, call))
+    let recorded = response.and_then(fn(response) answers.recorded(call, response))
+
+    match recorded {
+      Some(recorded) => {
+        used = used.push(recorded)
+        response
+      }
+      None => None
+    }
+  })
+
+  let { nodes, title, is_missing, .. } = now.drawn
+  let status = if is_missing { 404 } else { 200 }
+
+  // It holds what this person may see at this moment, so nothing on the way keeps it.
+  http.text(
+    index.filled(file, nodes, title, answers.script(used)),
+    status: status,
+  )
+  .with_header("content-type", "text/html; charset=utf-8")
+  .with_header("cache-control", "no-store")
+}
+
+/// `call` with the headers of `page` that say who asks.
+fn sent_by(page: Request, call: Request) -> Request {
+  let who = page.headers.filter(fn(header) {
+    ["cookie", "authorization"].contains(header.name.to_lower())
+  })
+  who.fold(call, fn(call, header) call.with_header(header.name, header.value))
+}

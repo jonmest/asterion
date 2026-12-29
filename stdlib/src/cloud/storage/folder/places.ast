@@ -1,0 +1,163 @@
+/// Where a folder has an object: a file at its key, so that an editor can open it.
+
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with ObjectKey, checked_key, text
+import std/crypto with digest
+import std/encoding/hex
+import std/net/urls
+import std/system/files with FileError, Files
+
+/// The name of the folder with everything that is no object.
+pub(pkg) let inner: String = ".objects"
+
+/// The path of a key below the folder: its steps, in which the characters that a file name cannot have or that
+/// lead somewhere else are `%` codes. After a `/` at the end comes the name `%`, which no other step has.
+///
+/// A disk takes names of 255 bytes, so a longer step is several folders inside of each other, whose names end with
+/// `%+`, and a name at the end.
+pub(pkg) fn path_of(key: ObjectKey) -> String {
+  key.text().split("/").map(name_of).join("/")
+}
+
+/// How many bytes of a step one name has at most, without what comes at its beginning and its end.
+let most_of_name: usize = 240
+
+fn name_of(step: String) -> String {
+  let mut names: Array[String] = []
+  let mut name: Array[String] = []
+  let mut size: usize = 0
+
+  for character in step.chars() {
+    let written = if "%\\:*?\"<>|".contains("${character}") {
+      urls.encode("${character}")
+    } else {
+      "${character}"
+    }
+
+    if size + written.byte_len() > most_of_name {
+      names = names.push("${plain_name(name.join(""))}${more}")
+      name = []
+      size = 0
+    }
+
+    name = name.push(written)
+    size += written.byte_len()
+  }
+
+  names.push(plain_name(name.join(""))).join("/")
+}
+
+/// The end of the name of a folder whose step goes on inside of it.
+let more: String = "%+"
+
+fn plain_name(name: String) -> String {
+  if name.is_empty() {
+    "%"
+  } else if name == inner || is_unfinished(name) {
+    "%2E${name.skip(1)}"
+  } else {
+    name
+  }
+}
+
+/// Whether a file with this name is one that `Files.write` still writes.
+pub(pkg) fn is_unfinished(name: String) -> Bool {
+  name.starts_with(".asterion-")
+}
+
+/// The key of the file at a path below the folder, or `None` if no object can be there.
+pub(pkg) fn key_of(path: String) -> Option[ObjectKey] {
+  let steps = path
+    .replace("${more}/", "")
+    .split("/")
+    .map(fn(step) {
+      urls.decode(step.strip_suffix("%").unwrap_or(step))
+    })
+  let key: Option[ObjectKey] = checked_key(steps.join("/")).ok()
+  key.filter(fn(key) path_of(key) == path || beside(path_of(key)) == path)
+}
+
+/// Where an object is whose key others go on with, as `a` does if there is `a/b`: a file and a folder cannot have the
+/// same name.
+fn beside(path: String) -> String { "${path}%" }
+
+/// The path of the file of an object that is there.
+pub(pkg) fn find(
+  folder: String,
+  key: ObjectKey,
+) -> String does Files, Fail[FileError], Fail[StorageError] {
+  let path = "${folder}/${path_of(key)}"
+  if is_file(path)? { return path }
+  if is_file(beside(path))? { return beside(path) }
+  Fail.raise(StorageError.NotFound(key.text()))
+}
+
+/// Whether there is a file at a path, or a link to one.
+pub(pkg) fn is_file(path: String) -> Bool does Files, Fail[FileError] {
+  match Files.info(path) {
+    Ok(info) => info.kind == PlainFile
+    Err({ problem: NotFound | NoFolder | NotFolder, .. }) => false
+    Err(error) => Fail.raise(error)
+  }
+}
+
+/// Makes room for an object, and gives the path for its file. A file that is where a folder has to be is moved
+/// beside it.
+pub(pkg) fn make_room(folder: String, key: ObjectKey) -> String does Files, Fail[FileError] {
+  let steps = path_of(key).split("/")
+  let mut place = folder
+
+  for step in steps.take(steps.len() - 1) {
+    place = "${place}/${step}"
+    if is_file(place)? { Files.move(place, beside(place))? }
+  }
+
+  Files.create_folder(place)?
+
+  let path = "${place}/${steps[steps.len() - 1]}"
+  match Files.info(path) {
+    Ok(info) if info.kind == Folder => beside(path)
+    _ => path
+  }
+}
+
+/// Removes the other file that an object can have, which is an older one: at that time, there was a folder in the way, or
+/// there was none.
+pub(pkg) fn remove_older(
+  folder: String,
+  key: ObjectKey,
+  path: String,
+) -> Unit does Files, Fail[FileError] {
+  let usual = "${folder}/${path_of(key)}"
+  let other = if path == usual { beside(usual) } else { usual }
+  if is_file(other)? { Files.remove(other)? }
+}
+
+/// Removes the empty folders that an object leaves behind.
+pub(pkg) fn tidy(folder: String, path: String) -> Unit does Files {
+  let mut place = above(path)
+  while place != folder && Files.remove(place).is_ok() {
+    place = above(place)
+  }
+}
+
+fn above(path: String) -> String {
+  let steps = path.split("/")
+  steps.take(steps.len() - 1).join("/")
+}
+
+/// Where the folder keeps what is said about an object.
+pub(pkg) fn note_of(folder: String, key: ObjectKey) -> String {
+  let name = hex.encode(digest(Sha256, key.text().to_bytes())).take(32)
+  "${folder}/${inner}/about/${name}.json"
+}
+
+/// The folder with the parts of an object that is not finished.
+pub(pkg) fn parts_of(folder: String, id: String) -> String {
+  "${folder}/${inner}/parts/${id}"
+}
+
+/// Where a file waits until all of it is written.
+pub(pkg) fn waiting(folder: String) -> String {
+  "${folder}/${inner}/new"
+}

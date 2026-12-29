@@ -2,9 +2,9 @@
 //! a default against the type of its parameter, and functions with defaults as values (EXP-08).
 
 use asterion_resolve::{
-    DefaultValue, ExprId, Literal, ParameterDefault, Primitive, TypeDefinition,
+    DefaultValue, ExprId, Literal, ParameterDefault, Primitive, SignatureKind, TypeDefinition,
 };
-use asterion_span::NodeId;
+use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checked::Defaulted;
@@ -20,10 +20,12 @@ impl Checker<'_, '_> {
         let defaulted: Vec<_> = left
             .iter()
             .filter_map(|position| {
+                let value = callable.default_of(*position)?;
                 Some(Defaulted {
                     position: *position,
-                    value: callable.default_of(*position)?,
+                    value,
                     ty: *callable.parameters.get(*position)?,
+                    values: self.values_of_tag(value),
                 })
             })
             .collect();
@@ -50,6 +52,13 @@ impl Checker<'_, '_> {
     /// Reports a default value that is not a value of the type of its parameter.
     pub(crate) fn check_default(&mut self, default: ParameterDefault, ty: TyId) {
         let ty = self.unifier.resolve(ty);
+        if let DefaultValue::Error(_) = default.value {
+            return;
+        }
+        if let DefaultValue::Constant(_) | DefaultValue::Tagged { .. } = default.value {
+            self.check_named_default(default, ty);
+            return;
+        }
         let fits = match self.unifier.get(ty).clone() {
             Ty::Error(_) => return,
             Ty::Array(_) => default.value == DefaultValue::Empty,
@@ -78,7 +87,12 @@ impl Checker<'_, '_> {
                         "`caller` gives the place of the call as a `String`, but this is `{ty}`"
                     )
                 }
-                DefaultValue::Literal(_) | DefaultValue::Negative(_) | DefaultValue::Empty => {
+                DefaultValue::Literal(_)
+                | DefaultValue::Negative(_)
+                | DefaultValue::Empty
+                | DefaultValue::Constant(_)
+                | DefaultValue::Tagged { .. }
+                | DefaultValue::Error(_) => {
                     format!("this default value is not a value of `{ty}`")
                 }
             };
@@ -86,7 +100,72 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn is_plain_variant(&self, value: DefaultValue, item: asterion_span::ItemId) -> bool {
+    /// The type of the values that a tag takes, which a default value has none of.
+    fn values_of_tag(&mut self, value: DefaultValue) -> Option<TyId> {
+        let DefaultValue::Tagged { tag, .. } = value else {
+            return None;
+        };
+        self.parameters_of(tag)?.get(1).copied()
+    }
+
+    /// Checks a default value that is the name of a top-level `let`, or a text with a tag.
+    // [EXP-65]
+    fn check_named_default(&mut self, default: ParameterDefault, ty: TyId) {
+        let node = default.node;
+        let found = if let DefaultValue::Constant(item) = default.value {
+            self.constant(item, node)
+        } else if let DefaultValue::Tagged { tag, text } = default.value
+            && let Some(found) = self.type_of_tagged(tag, text, node)
+        {
+            found
+        } else {
+            return;
+        };
+        if self.unifier.error_in(found).is_none() && self.unifier.unify(ty, found).is_err() {
+            let (ty, found) = self.writer().both(ty, found);
+            let message = format!("this default value is a `{found}`, and not a value of `{ty}`");
+            self.fail(SpecRule::EXP_65, node, message);
+        }
+    }
+
+    /// The type of a text with a tag. The function of the tag has no effects and no type parameters,
+    /// so that it gives the same value for every call.
+    fn type_of_tagged(&mut self, tag: ItemId, text: Symbol, node: NodeId) -> Option<TyId> {
+        let signature = (self.context.signatures)(tag)?;
+        let SignatureKind::Function(declared) = &signature.kind else {
+            return None;
+        };
+        let effects = &declared.effects;
+        let is_plain = signature.generics.is_empty()
+            && effects.effects.is_empty()
+            && effects.variable.is_none();
+        let types = self.declared_types(tag)?;
+        let takes_text = matches!(&types.parameters[..], [text, values]
+            if self.is_array_of_text(*text) && matches!(self.unifier.get(*values), Ty::Array(_)));
+        if !is_plain || !takes_text {
+            let message = format!(
+                "`{}` cannot be the tag of a default value: its function has to be one without \
+                 effects and type parameters, as `fn date(text: Array[String], values: \
+                 Array[Never]) -> Date` is",
+                self.text(tag.name)
+            );
+            self.fail(SpecRule::EXP_65, node, message);
+            return None;
+        }
+        let text = self.text(text);
+        if let Some(problem) = self.problem_of_tagged(tag, Some(&text)) {
+            self.fail(problem.rule, node, problem.message);
+            return None;
+        }
+        Some(types.result)
+    }
+
+    fn is_array_of_text(&self, ty: TyId) -> bool {
+        matches!(self.unifier.get(ty), Ty::Array(element)
+            if self.unifier.is(*element, Primitive::String))
+    }
+
+    fn is_plain_variant(&self, value: DefaultValue, item: ItemId) -> bool {
         let DefaultValue::Variant(name) = value else {
             return false;
         };
@@ -109,7 +188,11 @@ fn fits_primitive(value: DefaultValue, primitive: Primitive) -> bool {
         .is_some_and(|range| *range.start() < 0);
     match value {
         DefaultValue::Caller => primitive == Primitive::String,
-        DefaultValue::Variant(_) | DefaultValue::Empty => false,
+        DefaultValue::Variant(_)
+        | DefaultValue::Empty
+        | DefaultValue::Constant(_)
+        | DefaultValue::Tagged { .. }
+        | DefaultValue::Error(_) => false,
         DefaultValue::Literal(literal) => fits_literal(literal, primitive),
         DefaultValue::Negative(literal) => {
             (is_signed || primitive.is_float()) && fits_literal(literal, primitive)

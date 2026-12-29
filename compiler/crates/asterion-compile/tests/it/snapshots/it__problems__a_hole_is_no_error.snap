@@ -1,0 +1,5 @@
+---
+source: crates/asterion-compile/tests/it/problems.rs
+expression: "program::problems(&compilation).join(\"\\n\")"
+---
+main.ast:27 warning[TYP-18] `?rest` still has to be written, and should be `i32`

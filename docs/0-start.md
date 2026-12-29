@@ -5,13 +5,22 @@ From nothing to a program that you can use, then to one with tests that need not
 Every program here is whole, and is also a folder in [`examples/`](../examples): [`spending`](../examples/spending), [`bill`](../examples/bill), and [`guest_book`](../examples/guest_book). The tests of the repository run them.
 
 ## 1. Install
-You need Linux, a C compiler, [Rust](https://rustup.rs), [`just`](https://just.systems), and [Node](https://nodejs.org), which runs the tests of pages. Then, in a copy of this repository:
+You need Linux on x86-64 or arm64, and nothing else:
 
 ```text
-just install
+curl -fsSLO https://github.com/jonmest/asterion/releases/latest/download/install.sh
+sh install.sh
 ```
 
-This compiles everything, which takes a few minutes. After it, `asterion --help` lists the commands. `ast` is a short name for `asterion`.
+This puts the programs into `~/.local/bin`, which takes 90 MB. If that folder is not in your PATH, the script shows the line to add. After it, `asterion --help` lists the commands. `ast` is a short name for `asterion`.
+
+- `wget` in place of `curl -fsSLO` does the same.
+- `sh install.sh --to /usr/local/bin`, as root, installs for everybody on the machine.
+- Running the script again installs the newest version, and `--version 0.1.0` one that you name.
+- To remove Asterion, delete `asterion`, `ast`, and `asterion-start*` in that folder, and `~/.cache/asterion`.
+- Some commands use a program of the system: the tests of pages [Node](https://nodejs.org) 20.11 or later, packages from Git `git`, and the debugger `gdb` or `lldb`.
+
+**From the source:** There is no release yet, so the lines above work only from 0.1.0 on. Until then you need a C compiler, [Rust](https://rustup.rs), and [`just`](https://just.systems) as well. In a copy of this repository, `just install` compiles everything, which takes a few minutes.
 
 ## 2. A Program That Does Something
 Make a program and run it:
@@ -28,9 +37,9 @@ Hello, world!
 ```ml
 /// Adds up what was spent. Each line of the file is a purchase, such as `tea, 4.50`.
 
-import std/decimal with Decimal
-import std/env with Env
-import std/files with Files
+import std/core/decimal with Decimal
+import std/system/env with Env
+import std/system/files with Files
 
 type Purchase = { what: String, price: Decimal } deriving (Eq, Debug)
 
@@ -48,11 +57,11 @@ fn total(purchases: Array[Purchase]) -> Decimal {
 }
 
 fn main() {
-  let file = Env.args().first().ok_or("name a file, as in `asterion run spending week.txt`")?
+  let file = Env.arguments().first().ok_or("name a file, as in `asterion run spending week.txt`")?
   let purchases = Files.read_text(file)?.lines().map(purchase)?
-  print_line("${purchases.len()} purchases, ${total(purchases).with_places(2)} together")
+  print_line("${purchases.len()} purchases, ${total(purchases).to_fixed(2)} together")
   for (what, group) in purchases.group_by(fn(purchase) purchase.what) {
-    print_line("${what}: ${total(group).with_places(2)}")
+    print_line("${what}: ${total(group).to_fixed(2)}")
   }
 }
 
@@ -90,7 +99,7 @@ error: `bread 3.20` has no comma
 
 What is new, from the top:
 
-- `import std/files with Files` makes `Files.read_text` known. If you forget a line, the message says which one to add.
+- `import std/system/files with Files` makes `Files.read_text` known. If you forget a line, the message says which one to add.
 - A function says what it takes and what it gives. `purchase` gives a `Purchase` and can **fail** with a text: `does Fail[String]`. Nothing fails without saying so.
 - `let` gives a value a name, and `let mut` makes a variable that can change. The last line of a function is its result.
 - `let Some((what, text)) = ... else { ... }` takes a value apart. `split_once` gives `None` if there is no comma, and then the code after `else` runs. There is no `null`.
@@ -108,7 +117,7 @@ ok main: a line without a price says what is wrong
 
 `asterion check spending` lists the mistakes in the code without running it, and `asterion test spending --watch` runs the tests again after each change. `asterion fmt spending` formats the code. `asterion build spending` writes `spending/dist/spending`, one executable that needs nothing else.
 
-`asterion doc` shows what the library has: `asterion doc split_once`, `asterion doc group_by`, or `asterion doc std/files` for a whole module.
+`asterion doc` shows what the library has: `asterion doc split_once`, `asterion doc group_by`, or `asterion doc std/system/files` for a whole module. It also takes your own words: `asterion doc read a file` names the functions that do it, and `asterion doc send mail` says that there is none, and what to do instead.
 
 ## 3. What You Know, and How It Is Written Here
 | Elsewhere | Here |
@@ -149,7 +158,7 @@ This program asks for the total of a bill and the number of people. The question
 ```ml
 /// Shares a bill: asks for the total and the number of people, and says what each one pays.
 
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 
 /// Somebody who answers questions.
 effect Ask {
@@ -178,7 +187,7 @@ fn share() -> Decimal does Ask, Fail[Mistake] {
   let amount = Decimal.parse(total).ok_or(NotAnAmount(total))?
   let count = i64.parse(people).unwrap_or(0)
   if count < 1 { Fail.raise(NotAGroup(people)) }
-  amount.divided(Decimal.from(count), 2).ok_or(NotAGroup(people))?
+  amount.divide(Decimal.new(count), 2).ok_or(NotAGroup(people))?
 }
 
 /// Runs `body` with answers from the terminal.
@@ -264,7 +273,7 @@ This is `guests_api/src/lib.ast`. `deriving (Remote(all))` writes the code that 
 ```ml
 /// What the page can ask of the service.
 
-import std/remote with Api
+import std/net/remote with Api
 
 pub effect Guests {
   /// The names in the guest book, the first one first.
@@ -280,7 +289,7 @@ pub fn api() -> Api { Api { path: "/api/guests", version: "1" } }
 pub fn checked(text: String) -> String does Fail[String] {
   let name = text.trim()
   if name.is_empty() { Fail.raise("Write a name first.") }
-  if name.char_count() > 40 {
+  if name.char_len() > 40 {
     Fail.raise("A name has at most 40 characters.")
   }
   name
@@ -299,55 +308,46 @@ test "a name is needed" {
 guests_api = { path = "../guests_api" }
 ```
 
-`guests_page/src/main.ast` is the page. `load` asks the service for data, and `state` is what the page remembers. `form(sign)` runs `sign` when somebody presses the button of `submit`, or Enter:
+`guests_page/src/main.ast` is the page. `load` asks the service for data, and `state` is what the page remembers. `show` draws the data once it is there. `form(sign)` runs `sign` when somebody presses the button of `submit`, or Enter, and says why if it fails:
 
 <!-- file: examples/guest_book/guests_page/src/main.ast -->
 ```ml
 /// The page: the names in the guest book, and a field for one more.
 
-import std/page/components with View, ask, field, form, state, submit
-import std/page/data with load
-import std/page/intent
-import std/page/routes with Routes, route
-import std/page/screen
+import std/web/page with
+  PageRoute, View, ask, field, form, h1, li, load, route, show, state, submit, text, ul
+import std/web/page/browser
 
 import guests_api with Guests
 
 fn guest_book() -> Unit does View {
   let guests = load(Guests.exchange) { Guests.all() }
   let name = state("")
-  let problem = state("")
 
+  // A failure, such as a name that is empty, stands at the end of the form.
   let sign = fn() {
-    let written = name.now()
-    let signed = ask(Guests.exchange) { Guests.sign(written)? }
-    match signed {
-      Ok(()) => {
-        name.set("")
-        problem.set("")
-        guests.reload()
-      }
-      Err(reason) => problem.set("${reason}")
-    }
+    let written = name.get()
+    ask(Guests.exchange) { Guests.sign(written)? }?
+    name.set("")
+    guests.reload()
   }
 
-  intent.screen("Guest book") {
-    match guests.now() {
-      Loading => intent.state("One moment...")
-      Failed(problem) => intent.problem("${problem}")
-      Loaded(names) => for name in names { intent.line(name) }
+  h1 { text("Guest book") }
+  show(guests, fn(names) {
+    ul {
+      for name in names { li { text(name) } }
     }
-    form(sign) {
-      field("Your name", name.now(), fn(text) name.set(text))
-      submit("Sign")
-    }
-    if problem.now() != "" { intent.problem(problem.now()) }
+  })
+
+  form(sign) {
+    field("Your name", name)
+    submit("Sign")
   }
 }
 
-pub fn app() -> Routes { routes.routes([route("/", guest_book)]) }
+pub fn app() -> Array[PageRoute] { [route("/", guest_book)] }
 
-fn main() { screen.run(app()) }
+fn main() { browser.run(app()) }
 ```
 
 It also needs a file `guests_page/index.html`. Copy [the one of the example](../examples/guest_book/guests_page/index.html), or start `asterion dev` without it, and it shows you one.
@@ -358,10 +358,10 @@ It also needs a file `guests_page/index.html`. Copy [the one of the example](../
 ```ml
 /// The service: keeps the names while it runs, and sends the files of the page.
 
-import std/env with Env
-import std/http
-import std/http/route
-import std/remote
+import std/net/http with HttpServer
+import std/net/http/static
+import std/net/remote
+import std/system/env with Env
 
 import guests_api with Guests
 
@@ -379,11 +379,11 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
 }
 
 fn main() {
-  let folder = Env.var("GUESTS_FILES")?
+  let folder = Env.variable("GUESTS_FILES")?
   with in_memory
-  http.serve(Env.var("GUESTS_ADDRESS")?, [
+  HttpServer.serve(Env.variable("GUESTS_ADDRESS")?, [
     remote.route(guests_api.api(), Guests.serve),
-    route.files("/", folder),
+    static.files("/", folder),
   ])?
 }
 
@@ -412,21 +412,18 @@ A test uses the page as a person does, without a browser. It is `guests_page/src
 ```ml
 /// The page as a person uses it, with a service that is only a handler in this process.
 
-import std/http with Request, Response
-import std/page/visit
-import std/remote
+import std/async
+import std/web/page/visit
 
 import guests_api with Guests
 import main
 
-fn answer(request: Request) -> Response does Guests {
-  remote.answer(guests_api.api(), request, Guests.serve).unwrap_or(http.response(404, ""))
-}
-
 test "a person signs, and sees the name" {
   let mut names = ["Ada"]
-  handle http.answered(answer, fn() {
-    let page = visit.open(main.app(), "/").type_into("Your name", "Bo").press("Enter")
+  with async.simulate
+
+  handle Guests.answered(fn(call) call(), fn() {
+    let page = visit.open(main.app()).type_into("Your name", "Bo").press("Enter")
     assert(page.shows("Ada") && page.shows("Bo"))
     assert(page.click("Sign").shows("Write a name first."))
   }) {
@@ -445,18 +442,24 @@ test "a person signs, and sees the name" {
 The names are gone when the service ends. [Keeping Data](8-services.md#keeping-data) shows how to save them, and what to do when that fails.
 
 ### What a page is made of
-| Word | Module | What it does |
-|---|---|---|
-| `state(first)` | `std/page/components` | What the page remembers: `now`, `set`, and `change` |
-| `query(name, first)`, `stored(name, first)` | `std/page/components` | The same, kept in the address or in the browser |
-| `form(run) { ... }`, `submit(label)` | `std/page/components` | Fields that are sent together, also with Enter |
-| `field`, `long_field`, `secret_field`, `checkbox`, `choice` | `std/page/components` | What people type into, tick, and choose from |
-| `button`, `link`, `on_key(name) { ... }`, `focus(label)` | `std/page/components` | What people press, and where the focus goes |
-| `ask(Api.exchange) { ... }` | `std/page/components` | One call of the service, in the code of a form or a button. Read a state before the block, and use the value in it |
-| `keyed(key) { ... }` | `std/page/components` | Around each item of a list that has a state of its own |
-| `load`, `live`, `reload` | `std/page/data` | Data of the service; `live` also follows its changes |
-| `screen`, `section`, `list`, `row`, `line`, `problem` | `std/page/intent` | What is on the page, without how it looks |
-| `visit.open`, `type_into`, `press`, `click`, `shows` | `std/page/visit` | A page in a test |
+Everything that a page is written with is in `std/web/page`:
+
+| Word | What it does |
+|---|---|
+| `h1`, `p`, `ul`, `li`, `div`, `text`, `element(name)` | What is on the page |
+| `state(first)` | What the page remembers: `get`, `set`, and `update` |
+| `query(name, first)`, `stored(name, first)` | The same, kept in the address or in the browser |
+| `form(run) { ... }`, `submit(label)` | Fields that are sent together, also with Enter |
+| `field`, `long_field`, `checkbox`, `choice`, `file_field` | What people type into, tick, and choose from. Each shows a state |
+| `draft()`, `draft.field(name)`, `draft.send(call)` | A form for a record, with the reasons beside its fields |
+| `button`, `link`, `on_key(name) { ... }`, `focus(label)` | What people press, and where the focus goes |
+| `dialog(label, state) { ... }`, `notice`, `problem` | What stands in front of the page, and what is read aloud |
+| `ask(Api.exchange) { ... }?` | One call of the service, in the code of a form or a button. Read a state before the block, and use the value in it |
+| `load`, `live`, `show`, `reload` | Data of the service; `live` also follows its changes, and `show` also says that it is on its way or why it cannot be had |
+| `each(items, key, body)` | The items of a list, each with states of its own |
+| `route(path, view)`, `param(name)`, `title(text)` | The pages of the app |
+
+`browser.run(app)` of `std/web/page/browser` shows the app. `visit.open`, `type_into`, `press`, `click`, and `shows` of `std/web/page/visit` use it in a test. `server.pages` of `std/web/page/server` writes the first page in a service.
 
 [The library for pages](6-pages.md) lists every public function with its description.
 
@@ -466,4 +469,4 @@ The names are gone when the service ends. [Keeping Data](8-services.md#keeping-d
 - [The tools](7-tools.md) for every day: checking, watching, documentation, a debugger, and trying a few lines.
 - [Mistakes](9-mistakes.md) has a wrong and a right program for the most common messages. `asterion doc EFF-06` shows the one for a rule.
 - [`examples/projects_board`](../examples/projects_board) is a page and a service with accounts and a list that stays current on every open page. [`examples/notes_database`](../examples/notes_database) is a small service with SQLite.
-- [`editors/`](../editors) has an extension for VS Code, and syntax colors for other editors. `asterion lsp` is the language server.
+- [Your editor](7-tools.md#in-your-editor): [`editors/`](../editors) has an extension for VS Code, and syntax colors for other editors. `asterion lsp` is the language server.

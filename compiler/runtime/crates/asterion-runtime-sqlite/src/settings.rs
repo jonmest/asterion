@@ -1,13 +1,12 @@
-//! `Options` of `std/sqlite`: which file, and how much of it to use.
+//! Which file, and how much of it to use.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
-use asterion_runtime_objects::objects;
-use asterion_runtime_values::text;
+use asterion_runtime_database::Problem;
+use asterion_runtime_io::files;
 
-/// The longest time that `SQLite` can wait for another program: it counts milliseconds in an `i32`.
-const LONGEST: Duration = Duration::from_secs(1_000_000);
+use crate::problems::LONGEST;
 
 /// Which file, and how much of it to use.
 #[derive(Debug, Clone)]
@@ -23,17 +22,30 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
-    /// The settings of an `Options` of the program.
-    pub(crate) fn from_object(options: u64) -> Settings {
-        let millis = |field: u32| Duration::from_millis(objects::field(options, field));
+    /// The settings of `Sqlite.open`.
+    pub(crate) fn new(path: String, readers: u64, wait: Duration, limit: Duration) -> Settings {
         Settings {
-            path: Some(PathBuf::from(text::string(objects::field(options, 0)))),
-            readers: usize::try_from(objects::field(options, 1))
-                .unwrap_or(usize::MAX)
-                .clamp(1, 1000),
-            wait: millis(2).min(LONGEST),
-            limit: millis(3),
+            // One that no file can have is refused before it is opened.
+            path: Some(files::path_of_text(&path).unwrap_or_else(|| PathBuf::from(path))),
+            readers: usize::try_from(readers).unwrap_or(usize::MAX).clamp(1, 100),
+            wait: wait.min(LONGEST),
+            limit,
         }
+    }
+
+    /// What is wrong with a path that `SQLite` does not take for one of a file. An empty one is a database that is
+    /// gone at the end, `:memory:` one in memory, and each connection would have its own.
+    pub(crate) fn path_of_no_file(&self) -> Option<Problem> {
+        let path = self.path.as_ref()?.to_str()?;
+        let message = match path {
+            "" => "the path of the database is empty, so nothing would be kept",
+            ":memory:" => {
+                "`:memory:` is no file: `with sqlite.in_memory` has a database that is only in memory"
+            }
+            _ if path.contains('\0') => "no path can have a zero character",
+            _ => return None,
+        };
+        Some(Problem::BadValue(message.to_owned()))
     }
 
     /// The settings of a database in memory.
@@ -41,7 +53,7 @@ impl Settings {
         Settings {
             path: None,
             readers: 0,
-            wait: Duration::from_secs(10),
+            wait: Duration::from_secs(5),
             limit: Duration::from_secs(30),
         }
     }

@@ -169,7 +169,7 @@ impl Edits {
         self.files.iter().map(move |(path, file)| {
             let edits = file.changes.values().map(|change| {
                 let range = TextRange::new(change.start, change.end);
-                let range = text::range(&file.source, range, encoding);
+                let range = text::range(file.source.as_str(), range, encoding);
                 json!({ "range": reply::range(range), "newText": change.text })
             });
             (workspace.address(path), Value::Array(edits.collect()))

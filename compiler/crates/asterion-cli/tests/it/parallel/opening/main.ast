@@ -1,0 +1,25 @@
+// Tasks that are cancelled by one on another core, at the moment at which they open a scope or a time limit.
+
+import std/async with Async, Task
+import std/time with duration
+
+/// Cancels tasks at the moment at which they open a scope. Each waits for an hour in there.
+fn rounds() -> Unit does Async {
+  for round in 0..200 {
+    with tasks = async.scope
+    let scoped: Task[Unit] = tasks.spawn { async.scope(fn(_) Async.sleep(duration"1h")) }
+    let limited: Task[Unit] = tasks.spawn {
+      let _ = async.timeout(duration"2h") { Async.sleep(duration"1h") }
+    }
+    for _ in 0..round % 4 { Async.check() }
+    scoped.cancel()
+    limited.cancel()
+  }
+}
+
+fn main() {
+  let ended = async.timeout(duration"20s") {
+    async.map([1, 2, 3, 4, 5, 6, 7, 8], at_once: 8, change: fn(_) rounds())
+  }
+  print_line(if ended.is_some() { "stopped" } else { "a task goes on" })
+}

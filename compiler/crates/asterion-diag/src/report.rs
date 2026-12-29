@@ -45,7 +45,7 @@ pub enum Edit {
     Import {
         /// The file that imports it.
         file: FileId,
-        /// The path of the module, such as `std/http`.
+        /// The path of the module, such as `std/net/http`.
         path: String,
         /// The name that comes with it, as in `with Route`.
         name: Option<String>,
@@ -72,6 +72,15 @@ pub enum Edit {
     /// Gives a name inside of a place another one. In `Point { x }`, the field keeps its name.
     Rename {
         /// A place with the name in it, such as a call. The last one counts.
+        location: Location,
+        /// The name.
+        from: String,
+        /// The new name.
+        to: String,
+    },
+    /// Gives a field that a record or a pattern names another name. In `Point { x }`, the value keeps its name.
+    RenameField {
+        /// A place with the name in it. The last one counts.
         location: Location,
         /// The name.
         from: String,
@@ -125,6 +134,7 @@ impl Edit {
             | Self::Insert { location, .. }
             | Self::Follow { location, .. }
             | Self::Rename { location, .. }
+            | Self::RenameField { location, .. }
             | Self::Effects {
                 function: location, ..
             }
@@ -184,6 +194,23 @@ impl Fix {
         Self::new(
             format!("change it to `{to}`"),
             Edit::Rename {
+                location,
+                from: from.into(),
+                to,
+            },
+        )
+    }
+
+    /// Another name for a field that is misspelled.
+    pub fn rename_field(
+        location: Location,
+        from: impl Into<String>,
+        to: impl Into<String>,
+    ) -> Self {
+        let to = to.into();
+        Self::new(
+            format!("change it to `{to}`"),
+            Edit::RenameField {
                 location,
                 from: from.into(),
                 to,

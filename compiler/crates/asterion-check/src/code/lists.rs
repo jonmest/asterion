@@ -2,7 +2,9 @@
 //! prelude declares `List`.
 
 use asterion_diag::Report;
-use asterion_resolve::{BinaryOperator, Expr, ExprId, Pattern, PatternId, Primitive};
+use asterion_resolve::{
+    BinaryOperator, Expr, ExprId, Pattern, PatternId, Primitive, UnaryOperator,
+};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
@@ -82,6 +84,34 @@ impl Checker<'_, '_> {
         ty
     }
 
+    /// The report about a position that has a meaning in other languages: a range, and a number below 0.
+    fn no_position(&self, position: ExprId) -> Option<Report> {
+        let written = &self.body.expressions[position].content;
+        let (message, advice) = if let Expr::Binary {
+            operator: BinaryOperator::Range | BinaryOperator::RangeInclusive,
+            ..
+        } = written
+        {
+            (
+                "a position is one number, and this is a range",
+                "a part of an array is `items.slice(from, to)`",
+            )
+        } else if let Expr::Unary {
+            operator: UnaryOperator::Negate,
+            ..
+        } = written
+        {
+            (
+                "a position is counted from the start, so it is never below 0",
+                "the last element is `items.last()`, and `items.take_last(count)` gives several",
+            )
+        } else {
+            return None;
+        };
+        let report = Report::new(SpecRule::EXP_42, self.place(self.node(position)), message);
+        Some(report.note(advice))
+    }
+
     // [EXP-42]
     pub(crate) fn index(&mut self, value: ExprId, position: ExprId, node: NodeId) -> TyId {
         let array = self.expr(value, None);
@@ -89,20 +119,17 @@ impl Checker<'_, '_> {
         self.find_out(array, self.node(value));
         let ty = self.unifier.types.primitive(Primitive::Usize);
         let because = Because::Position;
-        let is_range = matches!(
-            self.body.expressions[position].content,
-            Expr::Binary {
-                operator: BinaryOperator::Range | BinaryOperator::RangeInclusive,
-                ..
-            }
-        );
+        let is_map = matches!(self.unifier.get(array), Ty::Named(owner, _) if self.text(owner.name) == "Map");
+        let no_position = self.no_position(position);
         let want = Want { ty, because };
-        self.expr(position, Some(want).filter(|_| !is_range));
-        if is_range && let Ty::Array(_) = self.unifier.get(array) {
-            let message = "a position is one number, and this is a range";
-            let report = Report::new(SpecRule::EXP_42, self.place(self.node(position)), message);
-            let advice = "a part of an array is `items.slice(from, to)`";
-            let error = self.report(report.note(advice));
+        self.expr(
+            position,
+            Some(want).filter(|_| no_position.is_none() && !is_map),
+        );
+        if let Some(report) = no_position
+            && let Ty::Array(_) = self.unifier.get(array)
+        {
+            let error = self.report(report);
             return self.poison(error);
         }
         if let Ty::Array(element) = *self.unifier.get(array) {
@@ -126,8 +153,9 @@ impl Checker<'_, '_> {
              of the text"
         } else if matches!(ty, Ty::Tuple(_)) {
             "the parts of a tuple are `pair.0` and `pair.1`"
-        } else if matches!(ty, Ty::Named(owner, _) if self.text(owner.name) == "Map") {
-            "the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`"
+        } else if is_map {
+            "the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and \
+             `map = map.insert(key, value)` gives it another one"
         } else {
             return self.fail(SpecRule::EXP_42, node, message);
         };
@@ -168,7 +196,7 @@ impl Checker<'_, '_> {
         if let Pattern::Variable(..) = rest.content {
             let message = "the rest of an array cannot be a variable, because it would be a copy";
             let report = Report::new(SpecRule::EXP_49, self.place(rest.node), message);
-            let advice = "write `..` to ignore it, or use a `List`, as in `items.to_list()`";
+            let advice = "write `..` to ignore it, or use a `List`, as in `List.from_array(items)`";
             self.report(report.note(advice));
         }
     }

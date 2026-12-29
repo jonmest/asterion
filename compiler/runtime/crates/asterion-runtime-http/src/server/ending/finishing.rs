@@ -1,17 +1,16 @@
 //! How the servers end when the system asks the program to stop (PRG-18): they take no more
 //! connections, and the requests that run have some time to end. A connection without a request is
-//! closed at once. An answer that has no end of its own, as that of a web socket or of events over
+//! closed at once, unless it began just now. An answer that has no end of its own, as that of a web socket or of events over
 //! time, is stopped at once as well: its client connects again.
 
 use std::collections::BTreeMap;
-use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use asterion_runtime_io::race::Stopper;
+use asterion_runtime_io::ending::{self, End};
 use asterion_runtime_io::reactor;
-use asterion_runtime_panics::console;
+use asterion_runtime_panics::notes::{self, Level};
 use tokio::sync::watch;
 use tokio::time;
 
@@ -19,9 +18,6 @@ use super::super::answers::GOES_ON;
 use super::super::servers;
 use super::gone::Gone;
 use crate::shapes::Header;
-
-/// How long the requests that run may take to end.
-const LIMIT: Duration = Duration::from_secs(10);
 
 /// How long nothing is said about a wait for them.
 const QUIET: Duration = Duration::from_millis(500);
@@ -38,25 +34,36 @@ fn endless() -> MutexGuard<'static, BTreeMap<u64, Arc<Gone>>> {
 
 /// What the connections of a server have to know of its end, and how many are open.
 pub(crate) struct Finishing {
-    asked: Stopper,
+    /// How long a connection may be open without a request.
+    idle: Duration,
+    /// How long the requests that run may take to end.
+    limit: Duration,
+    end: End,
     open: watch::Sender<usize>,
 }
 
 impl Finishing {
-    pub(crate) fn new() -> Finishing {
+    pub(crate) fn new(idle: Duration, limit: Duration) -> Finishing {
         let finishing = Finishing {
-            asked: Stopper::new(),
+            idle,
+            limit,
+            end: End::default(),
             open: watch::Sender::new(0),
         };
         if ENDING.load(Ordering::SeqCst) {
-            finishing.asked.stop();
+            finishing.end.begin();
         }
         finishing
     }
 
-    /// Ends when the server takes no more requests.
-    pub(crate) fn asked(&self) -> impl Future<Output = ()> + Send + 'static {
-        self.asked.stopped()
+    /// How long a connection may be open without a request.
+    pub(crate) fn idle(&self) -> Duration {
+        self.idle
+    }
+
+    /// The end of the server.
+    pub(crate) fn end(&self) -> &End {
+        &self.end
     }
 
     /// Counts a connection as open until the result is dropped.
@@ -102,7 +109,7 @@ pub(crate) fn ended(number: u64) {
 }
 
 /// Has all servers take no more connections, and waits until the requests that run have ended, for at
-/// most `LIMIT`. What still runs then is cancelled with `main`. Gives back at once if no server
+/// most as long as the most patient server says. What still runs then is cancelled with `main`. Gives back at once if no server
 /// listens. Called on a thread that runs no tasks.
 pub fn finish() {
     let finishing = servers::finishing();
@@ -110,14 +117,15 @@ pub fn finish() {
         return;
     }
     ENDING.store(true, Ordering::SeqCst);
-    for server in &finishing {
-        server.asked.stop();
-    }
+    let ends: Vec<&End> = finishing.iter().map(|server| &server.end).collect();
+    ending::ask(&ends);
     let stopped: Vec<Arc<Gone>> = endless().values().map(Arc::clone).collect();
     for request in stopped {
         request.stop();
     }
-    if closed_within(&finishing, QUIET) {
+    let limits = finishing.iter().map(|server| server.limit);
+    let limit = limits.max().unwrap_or_default();
+    if closed_within(&finishing, limit.min(QUIET)) || limit <= QUIET {
         return;
     }
     let open: usize = finishing.iter().map(|server| *server.open.borrow()).sum();
@@ -128,10 +136,10 @@ pub fn finish() {
     };
     let line = format!(
         "stopping: the requests of {connections} still run, and have {} seconds to end",
-        LIMIT.as_secs()
+        limit.as_secs()
     );
-    console::print_error_line(line.as_bytes());
-    closed_within(&finishing, LIMIT.saturating_sub(QUIET));
+    notes::say(Level::Info, &line);
+    closed_within(&finishing, limit.saturating_sub(QUIET));
 }
 
 /// Waits until no connection of the servers is open, for at most `limit`, and says whether that is so.

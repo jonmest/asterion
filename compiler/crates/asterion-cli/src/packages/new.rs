@@ -14,7 +14,7 @@ use clap::ArgMatches;
 
 use crate::disk;
 use crate::packages::manifest::{self, FILE, ManifestError};
-use crate::packages::{version, workspace_edit};
+use crate::packages::{version, workspace, workspace_edit};
 
 /// What the new package is.
 #[derive(Clone, Copy)]
@@ -73,8 +73,9 @@ const LIBRARY: &str = "/// The library `PACKAGE_NAME`.
 ///
 /// Another package lists it under `[dependencies]` in its `asterion.toml`, with the path to
 /// this folder, and then uses it with `import PACKAGE_NAME`. `asterion test` runs the tests at
-/// the end of this file and the examples in the comments, which `asterion doc` shows. A library works in native programs and in the browser, unless `targets`
-/// in its `asterion.toml` says otherwise.
+/// the end of this file and the examples in the comments, which `asterion doc` shows. A library
+/// works in native programs and in the browser, unless `targets` in its `asterion.toml` says
+/// otherwise.
 
 /// The greeting for `name`.
 ///
@@ -99,46 +100,49 @@ const PAGE: &str = r#"/// The page `PACKAGE_NAME`: a list of things to do, which
 /// `asterion build` writes the page into the folder `dist`. With a file `index.html` next to
 /// `asterion.toml`, it has a title and styles of its own.
 
-import std/page/components with Cell, View, checkbox, field, form, state, stored, submit
-import std/page/intent
-import std/page/routes with Routes, route
-import std/page/screen
-import std/page/visit
+import std/web/page with
+  PageRoute, State, View, checkbox, each, field, form, h1, li, route, state, stored, submit, text, ul
+import std/web/page/browser
+import std/web/page/visit
 
 type Task = { title: String, is_done: Bool } deriving (Eq, Codec)
 
 /// The list, and the form that adds a task.
 fn tasks_page() -> Unit does View {
-  let tasks: Cell[Array[Task]] = stored("tasks", [])
+  let tasks: State[Array[Task]] = stored("tasks", [])
   let title = state("")
   let add = fn() {
-    let task = Task { title: title.now(), is_done: false }
-    tasks.change(fn(old) old.push(task))
+    let task = Task { title: title.get(), is_done: false }
+    tasks.update(fn(old) old.push(task))
     title.set("")
   }
-  intent.screen("Things to do") {
-    form(add) {
-      field("New task", title.now(), fn(text) title.set(text))
-      submit("Add", disabled: title.now().is_empty())
-    }
-    for (position, task) in tasks.now().enumerate() {
-      checkbox(task.title, task.is_done, fn(is_done) {
-        tasks.change(fn(old) old.set(position, { task with is_done }))
-      })
-    }
+
+  h1 { text("Things to do") }
+  form(add) {
+    field("New task", title)
+    submit("Add", disabled: title.get().is_empty())
+  }
+  ul {
+    each(0..tasks.get().len(), fn(at) at, fn(at) {
+      let is_done = tasks.piece(
+        fn(tasks) tasks[at].is_done,
+        fn(tasks, is_done) tasks.set(at, { tasks[at] with is_done }),
+      )
+      li { checkbox(tasks.get()[at].title, is_done) }
+    })
   }
 }
 
 /// The pages of the app, each with its address.
-fn app() -> Routes { routes.routes([route("/", tasks_page)]) }
+fn app() -> Array[PageRoute] { [route("/", tasks_page)] }
 
-fn main() { screen.run(app()) }
+fn main() { browser.run(app()) }
 
 test "Enter adds a task, and a click ticks it" {
   visit.without_calls {
-    let page = visit.open(app(), "/").type_into("New task", "Buy tea").press("Enter")
-    assert(page.lines().last() == Some("  [ ] Buy tea"))
-    assert(page.click("Buy tea").lines().last() == Some("  [x] Buy tea"))
+    let page = visit.open(app()).type_into("New task", "Buy tea").press("Enter")
+    assert(page.shows("Buy tea") && !page.html().contains("checked"))
+    assert(page.click("Buy tea").html().contains("checked"))
   }
 }
 "#;
@@ -156,6 +160,8 @@ enum NewError {
     Exists(String),
     /// The current folder has an `asterion.toml`.
     Package,
+    /// The current folder has the `asterion.toml` of a workspace.
+    Workspace,
     /// The current folder has no name, as `/`, or one that is not Unicode.
     NoFolderName,
 }
@@ -188,6 +194,10 @@ impl Display for NewError {
             Self::Package => write!(
                 f,
                 "this folder has an `{FILE}` already, so it is a package already"
+            ),
+            Self::Workspace => write!(
+                f,
+                "this folder is a workspace: `asterion new <name>` makes a package in it"
             ),
             Self::NoFolderName => write!(
                 f,
@@ -234,7 +244,11 @@ pub(crate) fn new(
 fn here(kind: Kind, out: &mut impl Write, err: &mut impl Write) -> io::Result<ExitCode> {
     let folder = disk::current_folder()?;
     if disk::exists(&folder.join(FILE))? {
-        return refuse(&NewError::Package, err);
+        let error = match workspace::at(&folder) {
+            Ok(Some(_)) => NewError::Workspace,
+            Ok(None) | Err(_) => NewError::Package,
+        };
+        return refuse(&error, err);
     }
     let Some(name) = folder.file_name().and_then(|name| name.to_str()) else {
         return refuse(&NewError::NoFolderName, err);

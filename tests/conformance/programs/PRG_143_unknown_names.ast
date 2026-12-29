@@ -1,0 +1,84 @@
+//! With `strict`, a name that the type does not have is a mistake, in every format.
+
+import std/encoding with Decode, DecodeError, Value
+import std/encoding/csv
+import std/encoding/json
+import std/encoding/toml
+import std/encoding/yaml
+
+type Limits = { memory: Option[String], cpus: Option[f64] } deriving (Eq, Debug, Codec)
+
+type Mode = Plain | Tuned { level: i32 } deriving (Eq, Debug, Codec)
+
+type Service as "camelCase" = {
+  port: u16,
+  log_file: Option[String],
+  limits: Option[Limits],
+  modes: Array[Mode],
+  labels: Option[Map[String, String]],
+  more: Value,
+} deriving (Eq, Debug, Codec)
+
+fn told(read: Result[Service, DecodeError]) -> Array[String] {
+  match read {
+    Ok(_) => []
+    Err(error) => error.mistakes.map(fn(mistake) "${mistake}")
+  }
+}
+
+test "a field can be added, unless the reader is strict" {
+  let text =
+    "{\"port\": 80, \"modes\": [], \"more\": 1, \"prot\": 81, \"logfile\": \"a\", \"zebra\": 1}"
+  assert(told(json.decode(text)) == [])
+  assert(told(json.decode(text, strict: true)) == [
+    "line 1, column 38: prot: there is no field with this name. Did you mean `port`?",
+    "line 1, column 50: logfile: there is no field with this name. Did you mean `logFile`?",
+    "line 1, column 66: zebra: there is no field with this name",
+  ])
+}
+
+test "names inside of others, and what takes every name" {
+  let text = """
+    port: 80
+    limits: {memroy: 1g}
+    modes:
+      - {type: Tuned, level: 1, levle: 2}
+      - Plain
+    labels: {anything: goes}
+    more: {also: {here: 1}}
+    """
+
+  assert(told(yaml.decode(text, strict: true)) == [
+    "line 2, column 10: limits.memroy: there is no field with this name. Did you mean `memory`?",
+    "line 4, column 29: modes[0].levle: there is no field with this name. Did you mean `level`?",
+  ])
+}
+
+test "unknown names stand among the other mistakes" {
+  assert(told(toml.decode("prot = 1\nport = \"x\"\nmodes = []\nmore = 1\n", strict: true)) == [
+    "line 1, column 1: prot: there is no field with this name. Did you mean `port`?",
+    "line 2, column 8: port: expected a whole number, found a string",
+  ])
+}
+
+test "names inside of a tuple" {
+  let read: Result[(i32, Limits), DecodeError] = json.decode("[1, {\"cpu\": 2.5}]", strict: true)
+  assert(
+    read.map_err(fn(error) "${error}")
+      == Err("line 1, column 6: [1].cpu: there is no field with this name. Did you mean `cpus`?"),
+  )
+}
+
+type Port = { port: u16, name: Option[String] } deriving (Eq, Debug, Codec)
+
+test "a column that the type does not have" {
+  let read = fn(text: String, strict: Bool) {
+    let ports: Result[Array[Port], DecodeError] = csv.decode(text, strict:)
+    ports.map_err(fn(error) "${error}")
+  }
+  assert(read("port,nmae\n80,web\n", false) == Ok([Port { port: 80, name: None }]))
+  assert(
+    read("port,nmae\n80,web\n", true)
+      == Err("line 1: nmae: there is no field with this name. Did you mean `name`?"),
+  )
+}

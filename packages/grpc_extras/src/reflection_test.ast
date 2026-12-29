@@ -1,0 +1,61 @@
+import std/async
+import std/core/stream with Stream
+import std/encoding/proto
+import std/net/grpc with Status
+
+import google/rpc/error_details with error_details_file
+import grpc/reflection/v1/reflection as messages with
+  ExtensionRequest, ServerReflection, ServerReflectionRequest,
+  ServerReflectionRequestMessageRequest, ServerReflectionResponseMessageResponse
+import reflection
+
+/// What a server with the services `names` says to a question.
+fn asked(
+  question: ServerReflectionRequestMessageRequest,
+) -> ServerReflectionResponseMessageResponse {
+  let answer: Result[Option[ServerReflectionResponseMessageResponse], Status] = async.simulate {
+    with reflection.answering(["shop.v1.Orders"], [error_details_file])
+    let request = { ServerReflectionRequest.empty() with message_request: Some(question) }
+    let answers = ServerReflection.server_reflection_info(Stream.from_items([request]))
+    answers.next()?.and_then(fn(answer) answer.message_response)
+  }
+  match answer {
+    Ok(Some(answer)) => answer
+    _ => panic("there is no answer")
+  }
+}
+
+/// The files in an answer, or the reason why there is none.
+fn files(answer: ServerReflectionResponseMessageResponse) -> Result[usize, String] {
+  match answer {
+    FileDescriptorResponse(files) => Ok(files.file_descriptor_proto.len())
+    ErrorResponse(error) => Err(error.error_message)
+    _ => Err("another answer")
+  }
+}
+
+test "the services have their names" {
+  let ListServicesResponse(list) = asked(ListServices("*")) else { panic("another answer") }
+  assert(list.service.map(fn(service) service.name) == ["shop.v1.Orders"])
+}
+
+test "a file comes with all that it imports" {
+  assert(files(asked(FileByFilename("google/rpc/error_details.proto"))) == Ok(2))
+  assert(files(asked(FileByFilename("google/protobuf/duration.proto"))) == Ok(1))
+  assert(files(asked(FileByFilename("gone.proto"))) == Err("the server has no such file"))
+}
+
+test "a file is found by what is in it" {
+  assert(files(asked(FileContainingSymbol("google.rpc.BadRequest.FieldViolation"))) == Ok(2))
+  assert(files(asked(FileContainingSymbol("google.rpc.BadRequest.field_violations"))) == Ok(2))
+  assert(files(asked(FileContainingSymbol("google.rpc.Bad"))).is_err())
+}
+
+test "there are no extensions" {
+  let AllExtensionNumbersResponse(none) = asked(AllExtensionNumbersOfType("google.rpc.Help")) else {
+    panic("another answer")
+  }
+  assert(none.extension_number.is_empty())
+  assert(files(asked(FileContainingExtension(ExtensionRequest.empty()))).is_err())
+  assert(files(asked(AllExtensionNumbersOfType("a.B"))) == Err("the server has no such type"))
+}

@@ -82,3 +82,7 @@ fn changed(type: i32, items: local Items) -> Unit does Log {
     //           ^ keyword.return
   }
 }
+
+type Status = Open | Other(String) as _
+//                                 ^ keyword
+//                                    ^ variable.builtin

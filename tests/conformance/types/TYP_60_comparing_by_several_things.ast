@@ -1,6 +1,6 @@
 test "an order goes by one thing and then by another" {
   let people = [("Bo", 30), ("Al", 30), ("Cy", 25), ("Di", 41)]
-  let sorted = people.sort_by(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
+  let sorted = people.sort_with(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
   assert(sorted == [("Di", 41), ("Al", 30), ("Bo", 30), ("Cy", 25)])
 }
 

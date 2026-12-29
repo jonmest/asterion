@@ -238,7 +238,7 @@ fn is_offered(asked: &Asked<'_>, module: &Module, item: &Item, name: &str) -> bo
     !is_here && !members::is_called_on_value(asked, item)
 }
 
-/// Whether a module has more than functions that are called on a value, as `std/result` does not:
+/// Whether a module has more than functions that are called on a value, as `std/core/result` does not:
 /// those need no import.
 fn has_something(asked: &Asked<'_>, module: &Module) -> bool {
     let mut items = asked.given_by(module.file).into_iter();

@@ -1,12 +1,9 @@
 //! Tests with inputs that the computer makes up: `[MOD-25]`.
 
-import std/clock with Duration, Time
-import std/date with Date
-import std/decimal with Decimal
-import std/map with Map
-import std/property with Arbitrary, Choices, forall
-import std/set with Set
-import std/testing with assert_panics
+import std/core/decimal with Decimal
+import std/core/list with List
+import std/testing with Arbitrary, Choices, assert_panics, forall
+import std/time with Date, Duration, Time, Zone
 
 test "a property that holds" {
   forall(fn(items: Array[i32]) { assert(items.reverse().reverse() == items) })
@@ -43,7 +40,7 @@ test "what does not matter becomes the simplest value" {
     forall(fn(both: (String, Array[u64])) { assert(!both.1.any(fn(number) number > 9)) })
   }
   assert(input(message) == "(\"\", [10])")
-  let message = assert_panics { forall(fn(text: String) { assert(text.char_count() < 3) }) }
+  let message = assert_panics { forall(fn(text: String) { assert(text.char_len() < 3) }) }
   assert(input(message) == "\"aaa\"")
 }
 
@@ -122,7 +119,7 @@ opaque type Even = { half: i32 } deriving (Eq, Debug)
 
 impl Arbitrary for Even {
   fn arbitrary() -> Even does Choices {
-    Even { half: Choices.choose(50).try_to_i32().unwrap_or(0) }
+    Even { half: Choices.choose(50).to_i32() }
   }
 }
 
@@ -148,6 +145,19 @@ test "a type without an end is not a property that holds" {
   assert(message.starts_with("no input was made: each one takes more than 2000 choices"))
 }
 
+test "no inputs find nothing out" {
+  let message = assert_panics { forall(inputs: 0, property: fn(_: i32) ()) }
+  assert(message.starts_with("`forall` with 0 inputs finds nothing out"))
+}
+
+test "the edges of `f32` come, and what is beyond them" {
+  let mut seen: Set[f32] = Set.new()
+  forall(inputs: 2000, property: fn(number: f32) { seen = seen.insert(number) })
+  for edge in [f32.largest(), f32.smallest(), 1e-45, f32.nan(), f32.infinity(), 0.0] {
+    assert(seen.contains(edge))
+  }
+}
+
 /// The small input for which a condition holds, of which there is one among the 100.
 test "values at the edges come" {
   let found = assert_panics { forall(fn(number: i32) { assert(number != 2147483647) }) }
@@ -166,7 +176,7 @@ test "values at the edges come" {
   assert(input(found) == "NaN")
 
   let found = assert_panics {
-    forall(fn(text: String) { assert(text.byte_len() == text.char_count()) })
+    forall(fn(text: String) { assert(text.byte_len() == text.char_len()) })
   }
 
   assert(input(found) == "\"é\"")
@@ -174,11 +184,16 @@ test "values at the edges come" {
 
 test "values of the types of the library" {
   forall(fn(date: Date) { assert(date.year() >= 1 && date.year() <= 9999) })
-  forall(fn(time: Time) { assert(time.year() >= 1 && time.year() <= 9999) })
+
+  forall(fn(time: Time) {
+    let year = time.to_local(Zone.utc()).date.year()
+    assert(year >= 1 && year <= 9999)
+  })
+
   forall(fn(duration: Duration) { assert(duration.to_millis() >= 0) })
 
   forall(fn(value: Decimal) {
-    assert(value.decimal_places() <= 18 && value + value - value == value)
+    assert(value.places() <= 18 && value + value - value == value)
   })
 
   forall(fn(items: Set[i8]) { assert(items.len() == items.to_array().len()) })
@@ -187,5 +202,5 @@ test "values of the types of the library" {
   forall(fn(all: (f32, Result[Unit, Char], List[Bool])) { assert(all.1 == all.1) })
 
   let simplest = assert_panics { forall(fn(_: (Date, Time, Decimal)) panic("no")) }
-  assert(input(simplest) == "(1970-01-01, 1970-01-01T00:00:00.000Z, 0)")
+  assert(input(simplest) == "(1970-01-01, 1970-01-01T00:00:00.000000Z, decimal\"0\")")
 }

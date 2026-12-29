@@ -9,9 +9,11 @@
 //! ways out then hold only what is alive there, and the check of MIR proves the result as it
 //! proves the counts.
 //!
-//! Only a local that one `Let` defines and that is an object is moved, and only when its `Drop`
-//! is in the run of `Drop`s that ends its block (before `Return`, `Break`, and the like). Nothing
-//! is put between a call and the `Stopped` that checks it, and nothing after a call that never
+//! Only a local that one `Let` or `Declare` defines and that is an object is moved, and only when its `Drop`
+//! is in the run of `Drop`s that ends its block (before `Return`, `Break`, and the like), or when only the
+//! blocks inside have one, after its last use: then nobody reaches the end of its block, as where each branch
+//! of an `if` goes on with the next round of a loop. An array that waits there for its `Drop` would have one
+//! more reference, so that a change in the branch copies it. Nothing is put between a call and the `Stopped` that checks it, and nothing after a call that never
 //! comes back.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,11 +45,13 @@ fn release_in_function(function: &mut Function, ends: &Ends, kept: &BTreeSet<Loc
     function.body = body;
 }
 
-/// The locals of class object that one `Let` defines, and that nothing else gives a value to.
+/// The locals of class object that one `Let` defines, and that nothing else gives a value to, or that one
+/// `Declare` defines.
 fn movable(function: &Function, body: &Block) -> BTreeSet<LocalId> {
     let mut defined = BTreeMap::new();
-    let mut fixed = BTreeSet::new();
-    count_definitions(body, &mut defined, &mut fixed);
+    let mut declared = BTreeSet::new();
+    let mut set = BTreeSet::new();
+    count_definitions(body, &mut defined, &mut declared, &mut set);
     let objects = |local: &LocalId| {
         let position = usize::try_from(local.0).ok();
         let class = position
@@ -57,7 +61,10 @@ fn movable(function: &Function, body: &Block) -> BTreeSet<LocalId> {
     };
     defined
         .into_iter()
-        .filter(|(local, count)| *count == 1 && !fixed.contains(local) && objects(local))
+        .filter(|(local, count)| {
+            let is_whole = declared.contains(local) || !set.contains(local);
+            *count == 1 && is_whole && objects(local)
+        })
         .map(|(local, _)| local)
         .collect()
 }
@@ -65,16 +72,20 @@ fn movable(function: &Function, body: &Block) -> BTreeSet<LocalId> {
 fn count_definitions(
     Block(statements): &Block,
     defined: &mut BTreeMap<LocalId, u32>,
-    fixed: &mut BTreeSet<LocalId>,
+    declared: &mut BTreeSet<LocalId>,
+    set: &mut BTreeSet<LocalId>,
 ) {
     for statement in statements {
         match statement {
-            Statement::Let(local, _) => {
+            Statement::Let(local, _) | Statement::Declare(local) => {
                 let count = defined.entry(*local).or_insert(0);
                 *count = count.saturating_add(1);
+                if matches!(statement, Statement::Declare(_)) {
+                    declared.insert(*local);
+                }
             }
-            Statement::Declare(local) | Statement::Set(local, _) => {
-                fixed.insert(*local);
+            Statement::Set(local, _) => {
+                set.insert(*local);
             }
             Statement::SetGlobal(..)
             | Statement::SetField { .. }
@@ -92,7 +103,7 @@ fn count_definitions(
             | Statement::Drop(_) => {}
         }
         for block in blocks_of(statement) {
-            count_definitions(block, defined, fixed);
+            count_definitions(block, defined, declared, set);
         }
     }
 }
@@ -175,26 +186,33 @@ impl Mover<'_> {
             }
         }
         let mut last = BTreeMap::new();
+        let mut inside = BTreeMap::new();
         let mut defined = BTreeSet::new();
         for (position, statement) in statements.iter().enumerate() {
-            if let Statement::Let(local, _) = statement {
+            if let Statement::Let(local, _) | Statement::Declare(local) = statement {
                 defined.insert(*local);
             }
             mentions(statement, position, &mut last);
-        }
-        let mut cuts = BTreeMap::new();
-        for (local, count) in ending {
-            if count != 1 {
-                continue;
+            for inner in blocks_of(statement) {
+                drops(inner, position + 1, &mut inside);
             }
+        }
+        let settled = self.settled(statements);
+        inside.retain(|local, _| !ending.contains_key(local));
+        ending.retain(|_, count| *count == 1);
+        // Each with a position. Right before it, a `Drop` is where it was.
+        let ending = ending.into_keys().map(|local| (local, start));
+        let mut cuts = BTreeMap::new();
+        for (local, before) in ending.chain(inside) {
             let Some(after) = last.get(&local).copied() else {
                 continue;
             };
-            if !defined.contains(&local) || !self.movable.contains(&local) || after >= start {
+            if !defined.contains(&local) || !self.movable.contains(&local) || after >= before {
                 continue;
             }
-            match self.settle(statements, after) {
-                Some(after) if after + 1 < start => {
+            let place = settled.get(after).copied().flatten();
+            match place.map(|after| keep_together(statements, after)) {
+                Some(after) if after + 1 < before => {
                     cuts.insert(local, after);
                 }
                 _ => {}
@@ -203,31 +221,55 @@ impl Mover<'_> {
         cuts
     }
 
-    /// The statement after which a `Drop` may go, for a local last used at `position`: not
-    /// between a call and its `Stopped`, and not after a call that never comes back. `None` if
-    /// there is no such place.
-    fn settle(&self, statements: &[Statement], position: usize) -> Option<usize> {
-        let mut at = position;
-        let mut after = position;
-        loop {
-            match statements.get(at) {
-                Some(Statement::Let(_, value)) => {
-                    if self.ends.never_returns(value) {
-                        return None;
-                    }
-                    if ownership::gives_signal(value) {
-                        after = after.max(check_after(statements, at, position));
-                    }
+    /// For each statement, the one after which a `Drop` may go of a local that it uses last: not
+    /// between a call and its `Stopped`, and not after a call that never comes back. `None` if there
+    /// is no such place. It goes over the statements once in each direction, because a function that
+    /// makes a long table has thousands of them.
+    fn settled(&self, statements: &[Statement]) -> Vec<Option<usize>> {
+        let mut settled = Vec::with_capacity(statements.len());
+        // Of the statements before that only compute values: whether a call never came back, and
+        // whether one still waits for its check.
+        let (mut is_over, mut waits) = (false, false);
+        for statement in statements {
+            match statement {
+                Statement::Let(_, value) => {
+                    is_over |= self.ends.never_returns(value);
+                    waits |= ownership::gives_signal(value);
                 }
-                Some(Statement::Dup(_) | Statement::Drop(_) | Statement::Stopped { .. }) => {}
-                _ => break,
+                Statement::Dup(_) | Statement::Drop(_) => {}
+                Statement::Stopped { .. } => waits = false,
+                Statement::Declare(_)
+                | Statement::Set(..)
+                | Statement::SetGlobal(..)
+                | Statement::SetField { .. }
+                | Statement::If { .. }
+                | Statement::Switch { .. }
+                | Statement::Loop(..)
+                | Statement::Labeled(..)
+                | Statement::Break(_)
+                | Statement::Continue(_)
+                | Statement::Return(_)
+                | Statement::Unwind { .. }
+                | Statement::Panic(_) => (is_over, waits) = (false, false),
             }
-            let Some(before) = at.checked_sub(1) else {
-                break;
-            };
-            at = before;
+            settled.push((!is_over).then_some(waits));
         }
-        Some(keep_together(statements, after))
+        let mut check = None;
+        let mut places = Vec::with_capacity(statements.len());
+        for (position, statement) in statements.iter().enumerate().rev() {
+            if let Statement::Stopped { .. } = statement {
+                check = Some(position);
+            } else if !is_between(statement) {
+                check = None;
+            }
+            let settled = settled.get(position).copied().flatten();
+            places.push(settled.map(|waits| match check {
+                Some(check) if waits => check,
+                Some(_) | None => position,
+            }));
+        }
+        places.reverse();
+        places
     }
 }
 
@@ -241,18 +283,6 @@ fn keep_together(statements: &[Statement], after: usize) -> usize {
             after + 1
         }
         _ => after,
-    }
-}
-
-/// The statement of the `Stopped` that checks the call at `call`, if it is at `position` or after,
-/// and `position` if there is none.
-fn check_after(statements: &[Statement], call: usize, position: usize) -> usize {
-    let stopped = (call + 1..)
-        .map_while(|next| statements.get(next).map(|found| (next, found)))
-        .find(|(_, found)| !is_between(found));
-    match stopped {
-        Some((next, Statement::Stopped { .. })) if next >= position => next,
-        _ => position,
     }
 }
 
@@ -300,9 +330,25 @@ fn mentions(statement: &Statement, position: usize, last: &mut BTreeMap<LocalId,
     }
 }
 
+/// Notes `position` as the last one for every local of which a block, or one inside it, has a `Drop`.
+fn drops(Block(statements): &Block, position: usize, last: &mut BTreeMap<LocalId, usize>) {
+    for statement in statements {
+        if let Statement::Drop(local) = statement {
+            last.insert(*local, position);
+        }
+        for inner in blocks_of(statement) {
+            drops(inner, position, last);
+        }
+    }
+}
+
 /// Takes the `Drop`s of the moved locals out of what comes after their statements, and puts one
 /// after each.
 fn apply(Block(statements): &mut Block, cuts: &BTreeMap<LocalId, usize>) {
+    let mut after: BTreeMap<usize, Vec<LocalId>> = BTreeMap::new();
+    for (local, position) in cuts {
+        after.entry(*position).or_default().push(*local);
+    }
     let mut output = Vec::with_capacity(statements.len());
     let mut done: BTreeSet<LocalId> = BTreeSet::new();
     for (position, mut statement) in mem::take(statements).into_iter().enumerate() {
@@ -315,10 +361,9 @@ fn apply(Block(statements): &mut Block, cuts: &BTreeMap<LocalId, usize>) {
             }
             output.push(statement);
         }
-        let here = cuts.iter().filter(|(_, after)| **after == position);
-        for (local, _) in here.collect::<Vec<_>>().into_iter().rev() {
-            output.push(Statement::Drop(*local));
-            done.insert(*local);
+        for local in after.remove(&position).into_iter().flatten().rev() {
+            output.push(Statement::Drop(local));
+            done.insert(local);
         }
     }
     *statements = output;

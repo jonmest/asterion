@@ -1,0 +1,66 @@
+/// A database that is only a function, for `std/database/driver`.
+
+import std/database/answer with Rows
+import std/database/ask with Database
+import std/database/error with DatabaseError
+import std/database/handles with open_rows_of, transaction_of
+import std/database/query as queries with Query
+
+/// Runs `body` with a database that is only a function from a statement to its answer, for a test that
+/// needs no real one. Transactions and migrations do nothing, and `Database.insert_all` comes as an
+/// `insert` with `Query.rows`. `sqlite.in_memory` and `postgres.in_test` run the SQL, so they find
+/// mistakes in it.
+pub(pkg) fn answered[T, E](
+  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
+  body: fn() -> T does (Database, E),
+) -> T does E {
+  // The answers whose rows nobody has read yet.
+  let mut open: Map[i64, Rows] = Map.new()
+  let mut last: i64 = 0
+
+  handle body() {
+    Database.run_query(_, query) => resume(checked(query, answer))
+
+    Database.open_rows(_, query) => match checked(query, answer) {
+      Ok(rows) => {
+        last += 1
+        open = open.insert(last, rows)
+        resume(Ok(open_rows_of(last)))
+      }
+      Err(error) => resume(Err(error))
+    }
+
+    Database.next_rows(rows) => {
+      let part = open.get(rows.number_of())
+      open = open.remove(rows.number_of())
+      resume(Ok(part))
+    }
+
+    Database.close_rows(rows) => {
+      open = open.remove(rows.number_of())
+      resume(())
+    }
+
+    Database.copy_rows(_, table, columns, rows) =>
+      resume(checked(queries.insert(table, columns, rows), answer).map(fn(_) ()))
+    Database.apply(_, _) => resume(Ok(()))
+
+    Database.begin(_, _, _) => {
+      last += 1
+      resume(Ok(transaction_of(last)))
+    }
+
+    Database.commit(_) => resume(Ok(()))
+    Database.finish(_) => resume(())
+  }
+}
+
+fn checked[E](
+  query: Query,
+  answer: fn(Query) -> Rows does (Fail[DatabaseError], E),
+) -> Result[Rows, DatabaseError] does E {
+  if let Some(problem) = query.mistake() {
+    return Err(BadValue(problem))
+  }
+  answer(query)
+}

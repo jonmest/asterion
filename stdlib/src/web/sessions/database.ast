@@ -1,0 +1,114 @@
+/// Sessions in a table of the database of the program.
+
+import std/database with Database, DatabaseError, Migration, sql
+import std/time with Time
+import std/web/sessions/store with SessionError, SessionStore, StoredSession
+
+/// The migration that makes the table of `in_database`, for Postgres and for SQLite. It goes into the list of the
+/// program, as in `Database.migrate([sessions.migration(), ..own])?`, and stays at its place there. Its times are
+/// texts such as `2027-01-15T08:10:00.000000Z`, because the two databases have no type for a time in common.
+pub(pkg) fn migration() -> Migration {
+  Migration {
+    name: "asterion-web-sessions-1",
+    sql: """
+      create table web_sessions (
+        id text primary key,
+        person text,
+        value text not null,
+        started text not null,
+        used text not null,
+        ends text not null
+      );
+      create index web_sessions_person on web_sessions (person);
+      create index web_sessions_ends on web_sessions (ends);
+      """,
+  }
+}
+
+type SessionRow = {
+  person: Option[String],
+  value: String,
+  started: String,
+  used: String,
+  ends: String,
+} deriving (FromRow)
+
+/// The session of a row. One whose times nobody can read is none.
+fn stored(row: SessionRow) -> Option[StoredSession] {
+  let { person, value, .. } = row
+  match (Time.parse(row.started), Time.parse(row.used), Time.parse(row.ends)) {
+    (Ok(started), Ok(used), Ok(ends)) => Some(StoredSession { person, value, started, used, ends })
+    _ => None
+  }
+}
+
+fn away(error: DatabaseError) -> SessionError { NoStore("${error}") }
+
+/// How many sessions that are over a new one takes along, so that the table does not grow for ever.
+let most_swept: i32 = 100
+
+/// Handles `SessionStore` with the table of `migration`, so that every machine of a service knows who is signed in.
+/// Each new session removes some that are over. What it asks is never a part of a transaction of the program.
+///
+/// ```ml
+/// import std/database with Database, DatabaseError
+/// import std/web/sessions with SessionStore
+///
+/// fn ready(service: fn() -> Unit does (SessionStore, Database)) -> Unit
+///   does (Database, Fail[DatabaseError])
+/// {
+///   Database.migrate([sessions.migration()])?
+///   with sessions.in_database
+///   service()
+/// }
+/// ```
+pub(pkg) fn in_database[T, E](body: fn() -> T does (SessionStore, E)) -> T does Database, E {
+  handle body() {
+    SessionStore.find(id) => {
+      let row: Result[
+        Option[SessionRow],
+        DatabaseError,
+      ] = Database.query_optional(sql"select person, value, started, used, ends from web_sessions where id = ${id}")
+      resume(row.map(fn(row) row.and_then(stored)).map_err(away))
+    }
+
+    SessionStore.add(id, session) => {
+      let { person, value, started, used, ends } = session
+      let now = "${used}"
+
+      let added = Database.execute(sql"""
+        insert into web_sessions (id, person, value, started, used, ends)
+        values (${id}, ${person}, ${value}, ${"${started}"}, ${now}, ${"${ends}"})
+        """)
+
+      // Two that remove the same rows can stop each other, and the next one does it as well.
+      let _ = Database.execute(sql"""
+        delete from web_sessions where id in
+          (select id from web_sessions where ends < ${now} order by ends limit ${most_swept})
+        """)
+
+      resume(added.map_err(away))
+    }
+
+    SessionStore.change(id, before, after) => {
+      let changed = Database.execute_count(sql"update web_sessions set value = ${after} where id = ${id} and value = ${before}")
+      resume(changed.map(fn(count) count == 1).map_err(away))
+    }
+
+    SessionStore.renew(id, used, ends) => {
+      let (used, ends) = ("${used}", "${ends}")
+      let renewed = Database.execute(sql"update web_sessions set used = ${used}, ends = ${ends} where id = ${id}")
+      resume(renewed.map_err(away))
+    }
+
+    SessionStore.remove(id) => {
+      let removed = Database.execute(sql"delete from web_sessions where id = ${id}")
+      resume(removed.map_err(away))
+    }
+
+    SessionStore.remove_all(person) => {
+      let removed = Database.execute(sql"delete from web_sessions where person = ${person}")
+      resume(removed.map_err(away))
+    }
+  }
+}

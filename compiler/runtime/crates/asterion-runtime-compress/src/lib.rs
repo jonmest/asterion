@@ -1,5 +1,5 @@
 //! Making bytes smaller and back: the decoders of the client of HTTP (PRG-16), and what
-//! `std/compress` calls (PRG-73), on `flate2`, `brotli`, and `ruzstd`.
+//! `std/encoding/compress` calls (PRG-73), on `flate2`, `brotli`, and `ruzstd`.
 
 mod decoding;
 mod input;

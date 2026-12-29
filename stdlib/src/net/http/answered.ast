@@ -1,0 +1,164 @@
+/// Other services in a test.
+
+import std/core/list with List
+import std/net/http/arrival with HttpStream, without_server
+import std/net/http/headers with Header, is_name, is_value
+import std/net/http/open with HttpOpen, made
+import std/net/http/refusals with answer_to, failed_answer
+import std/net/http/request with Request
+import std/net/http/response with HttpError, Response, is_of_page
+import std/net/http/sending with Http, HttpCall, failed, request_of, with_whole_body
+import std/net/urls with Url, UrlError
+
+/// A request whose body comes in parts, or an answer that waits to be read.
+type Open = {
+  number: i32,
+  call: Option[HttpCall],
+  /// What was sent of the body of the request, the last part first.
+  sent: List[Array[u8]],
+  answer: Array[u8],
+  /// How many bytes of the answer were read.
+  at: usize,
+}
+
+/// The address as a server sees it: without a fragment, and with `%` codes for what no request can have.
+fn address(url: String) -> String does Fail[UrlError] {
+  if is_of_page(url) { return url }
+  let whole = Url.parse(url.split("#")[0].replace(" ", "%20"))?
+  if whole.scheme() != "http" && whole.scheme() != "https" {
+    Fail.raise(NoScheme)
+  }
+  // An address without a path stays as it was written.
+  if "${whole}" == "${url}/" { url } else { "${whole}" }
+}
+
+/// The headers as the other side gets them, or `None` if one of them cannot be sent.
+fn brought(headers: Array[Header]) -> Option[Array[Header]] {
+  if !headers.all(fn(header) is_name(header.name) && is_value(header.value)) {
+    return None
+  }
+  Some(headers.map(fn(header) { header with value: header.value.trim() }))
+}
+
+/// Runs `body` with every request that it sends answered by `answer`, whatever its address, without a
+/// network: a client in a test against the routes of a service, as in
+/// `with http.answered(fn(request) http.answer(routes(), request)?)`. If `answer` fails with an `HttpError`, the
+/// request fails with it, as if the network did. The failure of a route is the answer that a server gives, with
+/// status 503 or 500, and any other failure one with 500. An answer that points elsewhere is not followed, and
+/// nobody waits for a limit of time: `Fail.raise(HttpError { url: "", problem: TimedOut, repeatable: false })`
+/// plays a service that is too slow.
+/// also: mock, stub, fake, intercept
+///
+/// ```ml
+/// import std/net/http with Http
+///
+/// fn title(id: i32) -> String does Http {
+///   Http.get("https://shop.example.com/books/${id}")
+///     .and_then(fn(answer) answer.read_text())
+///     .unwrap_or("nothing")
+/// }
+///
+/// let found = {
+///   with http.answered(fn(request) http.text("asked for ${request.path()}"))
+///   title(7)
+/// }
+/// assert(found == "asked for /books/7")
+/// ```
+pub(pkg) fn answered[T, X, E](
+  answer: fn(Request) -> Response does (Fail[HttpError], Fail[X], HttpStream, E),
+  body: fn() -> T does (Http, E),
+) -> T does E {
+  let mut open: Array[Open] = []
+  let mut count: i32 = 0
+
+  let keep = fn(call: Option[HttpCall], answer: Array[u8]) {
+    count += 1
+    open = open.push(Open { number: count, call, sent: [], answer, at: 0 })
+    count
+  }
+
+  let find = fn(number: i32) match open.find(fn(entry) entry.number == number) {
+    Some(entry) => entry
+    None => panic("this was closed")
+  }
+
+  let change = fn(changed: Open) {
+    open = open.map(fn(entry) if entry.number == changed.number { changed } else { entry })
+  }
+
+  let forget = fn(number: i32) {
+    let _ = find(number)
+    open = open.filter(fn(entry) entry.number != number)
+  }
+
+  let ask = fn(call: HttpCall) -> Result[HttpOpen, HttpError] {
+    let asked = request_of(call)
+
+    // As the network would say.
+    let Ok(url) = address(asked.url) else { return Err(failed(asked, BadUrl)) }
+    let Some(headers) = brought(asked.headers) else {
+      return Err(failed(asked, Other("the request has a header that cannot be sent")))
+    }
+
+    let request = { asked with url, headers }
+
+    // As a server answers a failure.
+    let refused = fn(answer: Response) {
+      let body = if request.method == Head { [] } else { answer.body }
+      made(keep(None, body), answer.status, answer.headers)
+    }
+
+    let given: Result[Result[Response, HttpError], X] = attempt {
+      let response: Result[Response, HttpError] = without_server(fn() answer(request)?)?
+      response
+    }
+
+    match given {
+      Ok(Ok({ status, headers, body, .. })) => Ok(match brought(headers) {
+        Some(headers) if status >= 200 && status <= 999 => {
+          let has_body = request.method != Head && ![204, 205, 304].contains(status)
+          made(keep(None, if has_body { body } else { [] }), status, headers)
+        }
+        // As a server does with an answer that it cannot send.
+        _ => refused(failed_answer())
+      })
+
+      Err(_) => Ok(refused(failed_answer()))
+
+      Ok(Err(error)) => match error.problem {
+        Failed(_) | Away { .. } => Ok(refused(answer_to(error)))
+        problem => Err(failed(request, problem))
+      }
+    }
+  }
+
+  handle body() {
+    Http.ask(call) => resume(ask(call))
+    Http.begin_call(call) => resume(Ok(made(keep(Some(call), []), 0, [])))
+
+    Http.upload(upload, bytes) => {
+      let entry = find(upload.number())
+      change({ entry with sent: [bytes, ..entry.sent] })
+      resume(Ok(()))
+    }
+
+    Http.reply(upload) => {
+      let Open { call, sent, .. } = find(upload.number())
+      resume(match call {
+        Some(call) => ask(call.with_whole_body(sent.reverse().to_array().flatten()))
+        None => panic("this is an answer")
+      })
+    }
+
+    Http.drop_call(upload) => resume(forget(upload.number()))
+
+    Http.download(incoming, wanted) => {
+      let entry = find(incoming.number())
+      let end = entry.answer.len().min(entry.at.saturating_add(wanted))
+      change({ entry with at: end })
+      resume(Ok(entry.answer.slice(entry.at, end)))
+    }
+
+    Http.drop_answer(incoming) => resume(forget(incoming.number()))
+  }
+}

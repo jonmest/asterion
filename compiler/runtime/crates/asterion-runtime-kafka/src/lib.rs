@@ -11,12 +11,15 @@ mod client;
 mod member;
 mod messages;
 mod native;
-mod open;
+mod notices;
 mod operations;
 mod problems;
-mod reports;
+mod reader;
 mod settings;
 #[cfg(test)]
 mod tests;
 
-pub use operations::{close, done, join, leave, next, open, send};
+pub use operations::{
+    again, age, changes, close, close_reader, done, finish, join, keep, lag, leave, next,
+    next_batch, next_notice, next_read, open, open_reader, say, take_notices, trouble,
+};

@@ -1,5 +1,7 @@
 // A call that starts the function again behaves as any other call.
 
+import std/core/list with List
+
 effect Log { fn write(text: String) -> Unit }
 
 fn logged[T](code: fn() -> T does Log) -> (T, String) {

@@ -3,100 +3,46 @@
 /// page itself with `Http` answered by `routes.route`. No network is used.
 
 import std/async with Async, Publisher
-import std/clock with Clock, Duration, from_unix_millis
-import std/files with Files
-import std/http with Http, HttpError, HttpParts, Request, Response
-import std/json with DecodeError
-import std/page/answers
-import std/page/render
-import std/page/session
-import std/page/visit
-import std/remote with Answer, CallProblem, Versioned
+import std/encoding with DecodeError
+import std/encoding/json
+import std/net/http with Http, HttpError, HttpStream, Request, Response
+import std/net/remote with CallProblem, Versioned
+import std/net/remote/calling with Answer
+import std/system/files with Files
+import std/time with Duration, Time
+import std/web/page/visit
 
-import components_page
 import forms
+import main
 import notes_components/app
-import notes_components/draft with Draft
 import notes_shared with Change, NoteInput, NoteView, Notes, NotesCall, Stats, api
 import routes with Changes, Requests
 import storage with Store
 
 type FakeRoute = { url: String, status: u16, body: String, delay_ms: i64 } deriving (Eq, Debug)
 
-type FakeStream = { id: i32, body: String, sent: Bool, closed: Bool }
-
-fn clock_at[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
-  let mut now_ms = start_ms
-  handle body() {
-    Clock.now() => {
-      let now = from_unix_millis(now_ms)
-      now_ms += 10
-      resume(now)
-    }
-    Clock.elapsed_nanos() => resume(0)
-  }
-}
-
 fn fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T does (Async, E) {
-  let mut next_stream = 0
-  let mut streams: Array[FakeStream] = []
-
-  handle body() {
-    Http.open(request) => {
-      match table.find(fn(entry) entry.url == request.url) {
-        None => resume(Err(HttpError { url: request.url, problem: NoAnswer("connection refused") }))
-        Some(entry) => {
-          if entry.delay_ms > 0 {
-            Async.sleep(Duration.millis(entry.delay_ms))
-          }
-          next_stream += 1
-          let id = next_stream
-          streams = streams.push(FakeStream { id, body: entry.body, sent: false, closed: false })
-          resume(Ok(http.stream(id, entry.status, [])))
-        }
-      }
-    }
-
-    Http.read(stream, _) => {
-      let id = stream.number()
-      match streams.position(fn(entry) entry.id == id) {
-        None => panic("unknown stream")
-
-        Some(pos) => {
-          let entry = streams[pos]
-          if entry.closed { panic("the stream was closed") }
-          if entry.sent {
-            resume(Ok([]))
-          } else {
-            streams = streams.set(pos, { entry with sent: true })
-            resume(Ok(entry.body.to_bytes()))
-          }
-        }
-      }
-    }
-
-    Http.close(stream) => {
-      let id = stream.number()
-      match streams.position(fn(entry) entry.id == id) {
-        None => panic("unknown stream")
-        Some(pos) => {
-          let entry = streams[pos]
-          if entry.closed { panic("the stream was closed") }
-          streams = streams.set(pos, { entry with closed: true })
-          resume(())
-        }
-      }
+  let answer = fn(request: Request) match table.find(fn(entry) entry.url == request.url) {
+    None => Fail.raise(HttpError {
+      url: request.url,
+      problem: NotConnected("connection refused"),
+      repeatable: false,
+    })
+    Some({ status, body, delay_ms, .. }) => {
+      if delay_ms > 0 { Async.sleep(Duration.millis(delay_ms)) }
+      http.text(body, status:)
     }
   }
+
+  http.answered(answer, body)
 }
 
 /// Runs `body` against the service with notes in memory, and `table` as the other servers.
 fn service_among[T](
   table: Array[FakeRoute],
-  body: fn() -> T does (Store, Requests, Changes, Http, HttpParts, Async),
+  body: fn() -> T does (Store, Requests, Changes, Http, HttpStream, Async),
 ) -> T {
-  with clock_at(1000)
-  with async.simulate
+  with async.simulate(start: Time.from_unix_millis(1000))
   with storage.memory_notes([])
   with routes.counting_requests
   with scope = async.scope
@@ -108,23 +54,33 @@ fn service_among[T](
 }
 
 /// Runs `body` against the service with notes in memory and no other server.
-fn service_alone[T](body: fn() -> T does (Store, Requests, Changes, Http, HttpParts, Async)) -> T {
+fn service_alone[T](body: fn() -> T does (Store, Requests, Changes, Http, HttpStream, Async)) -> T {
   service_among([], body)
+}
+
+/// The answer to `request`. Notes in memory are always saved.
+fn answered(request: Request) -> Response does Store, Requests, Changes, Http, HttpStream, Async {
+  routes.route(request).expect("notes in memory")
+}
+
+/// Runs `body` with `Notes` done by the code of the service.
+fn with_notes[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests, Changes, E {
+  routes.serving(body).expect("notes in memory")
 }
 
 /// Sends a call to the service as the page would, without a network.
 fn send(
   call: NotesCall,
-) -> Answer does Store, Requests, Changes, Http, HttpParts, Async, Fail[CallProblem] {
-  let response = routes.route(remote.request(api(), "", call))
-  remote.read(api(), Ok(response))?
+) -> Answer does Store, Requests, Changes, Http, HttpStream, Async, Fail[CallProblem] {
+  let response = answered(calling.request(api(), "", call))
+  calling.read(api(), Ok(response))?
 }
 
 /// The input of a page with fields that fit.
 fn input(title: String, text: String) -> NoteInput {
-  match draft.checked(Draft { title, text }) {
-    Ok(input) => input
-    Err(errors) => panic(errors.debug())
+  NoteInput {
+    title: notes_shared.title(title).expect("a title"),
+    text: notes_shared.note_text(text).expect("a text"),
   }
 }
 
@@ -158,7 +114,7 @@ test "notes are added, listed, found, changed, counted, and removed through the 
 
 test "the same code runs with the real handler directly, without calls" {
   let titles = service_alone {
-    routes.serving {
+    with_notes {
       let _ = Notes.add(input("Tea", ""))
       Notes.list("").value.map(fn(note) note.title)
     }
@@ -168,8 +124,8 @@ test "the same code runs with the real handler directly, without calls" {
 
 test "the page's components run against the real service in one process" {
   let page = service_alone {
-    http.answered(routes.route) {
-      let added = visit.open(app.app(), "/")
+    http.answered(answered) {
+      let added = visit.open(app.app())
         .type_into("Title", "Cake")
         .type_into("Text", "lemon")
         .click("Add")
@@ -181,8 +137,8 @@ test "the page's components run against the real service in one process" {
       added
         .type_into("Title", " ")
         .click("Add")
-        .click_in("1", "Delete")
-        .click_in("1", "Yes, delete")
+        .click("Delete")
+        .click("Yes, delete")
     }
   }
 
@@ -192,62 +148,51 @@ test "the page's components run against the real service in one process" {
   assert(page.shows("1 note,"))
 }
 
-/// The text of `written` between `start` and the next `end`.
-fn between(written: String, start: String, end: String) -> String {
-  let after = written.split(start).get(1).unwrap_or("")
-  after.split(end).first().unwrap_or("")
-}
+// [PRG-211]
+test "the first page of each address has the notes in it, whatever is written in them" {
+  let index = "<title>Notes</title><main id=\"app\"></main>"
+  let (all, one, none, script) = service_alone {
+    let _ = Store.create("</script><script>alert(1)</script>", "<!-- a comment")
+    with files.in_memory([("web/index.html", index), ("web/dist/main.js", "run()")])
 
-// [PRG-23]
-test "the first page is the page's own view after its first calls, which it need not send again" {
-  let title = "</script><script>alert(1)</script>"
-  let written = service_alone {
-    let _ = Store.create(title, "<!-- a comment")
-    components_page.for_request(http.request(Get, "/"))
+    let ask = fn(path: String) {
+      let answer = attempt {
+        let found: Result[Response, HttpError] =
+          http.answer(main.all_routes(Some("web")), Request.new(Get, path))?
+        found.expect("an answer")
+      }
+      answer.expect("notes in memory")
+    }
+
+    (ask("/"), ask("/notes/1"), ask("/notes/9"), ask("/dist/main.js"))
   }
 
-  let stats = "<p class=\"stats\">1 note, 2 requests since the service started</p>"
-  assert(written.starts_with("<main id=\"app\"><div class=\"screen\"><h1>Notes</h1>${stats}"))
+  let written = all.read_text().expect("text")
+  assert(written.contains("1 note, 2 requests since the service started"))
   assert(written.contains("<h2>&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;</h2>"))
-  assert(written.contains("<p>&lt;!-- a comment</p>"))
+  assert(written.contains("<p>&lt;!-- a comment</p>") && !written.contains("<!--"))
 
   // The one `</script>` and the one `<script` are the element with the answers.
   assert(written.split("</script>").len() == 2 && written.split("<script").len() == 2)
-  assert(!written.contains("<!--"))
-
-  // The page plays its start with the answers that are in it, and shows what the server showed.
-  let mut found = answers.read(between(written, "id=\"page-answers\">", "</script>"))
-  assert(
-    found.map(fn(answered) answered.url) == ["/api/notes/list?query=%22%22", "/api/notes/stats"],
-  )
-
-  let mut missing: Array[Request] = []
-  let taken = render.settled(app.app(), session.start("/"), fn(request) {
-    let (response, rest) = answers.take(found, request)
-    found = rest
-    if response.is_none() { missing = missing.push(request) }
-    response
-  })
-  assert(missing.is_empty() && found.is_empty())
-
-  let shown = render.written(app.app(), taken)
-  assert(between(written, "<main id=\"app\">", "</main>") == shown)
+  assert(one.read_text().expect("text").contains("<h1>Note 1</h1>"))
+  assert((all.status, one.status, none.status) == (200, 200, 404))
+  assert(script.read_text() == Ok("run()"))
 }
 
-fn status_of(request: Request) -> u16 does Store, Requests, Changes, Http, HttpParts, Async {
-  routes.route(request).status
+fn status_of(request: Request) -> u16 does Store, Requests, Changes, Http, HttpStream, Async {
+  answered(request).status
 }
 
 test "a request that is not a call is refused before the code of the service runs" {
   service_alone {
-    let add = remote.request(api(), "", NotesCall.Add { input: input("A", "") })
+    let add = calling.request(api(), "", NotesCall.Add { input: input("A", "") })
     assert(status_of(add) == 200)
     assert(status_of({ add with method: Get }) == 405)
-    assert(status_of(add.with_text("{\"title\":1}")) == 400)
+    assert(status_of(add.with_body("{\"title\":1}".to_bytes(), "text/plain; charset=utf-8")) == 400)
     assert(status_of(add.with_header("api-version", "0")) == 409)
-    assert(status_of(http.request(Post, "/api/notes/import")) == 404)
-    assert(status_of(http.request(Get, "/elsewhere")) == 404)
-    assert(status_of(http.request(Post, "/import")) == 405)
+    assert(status_of(Request.new(Post, "/api/notes/import")) == 404)
+    assert(status_of(Request.new(Get, "/elsewhere")) == 404)
+    assert(status_of(Request.new(Post, "/import")) == 405)
     assert(Store.all().len() == 1)
   }
 }
@@ -257,8 +202,10 @@ test "a request that is not a call is refused before the code of the service run
 // place, before the code of the service runs.
 test "the service refuses a title or a text that does not fit, with the place of each" {
   service_alone {
-    let add = fn(body: String) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
-      routes.route(http.request(Post, "/api/notes/add").with_text(body))
+    let add = fn(body: String) -> Response does Store, Requests, Changes, Http, HttpStream, Async {
+      answered(
+        Request.new(Post, "/api/notes/add").with_body(body.to_bytes(), "text/plain; charset=utf-8"),
+      )
     }
 
     let blank = add("{\"input\":{\"title\":\" \",\"text\":\"x\"}}")
@@ -266,26 +213,29 @@ test "the service refuses a title or a text that does not fit, with the place of
 
     assert(
       text_of(blank)
-        == "{\"problem\":\"input.title: a note needs a title\",\"invalid\":{\"at\":[\"input\",\"title\"],\"reason\":\"a note needs a title\"}}",
+        == "{\"problem\":\"input.title: a note needs a title\",\"invalid\":[{\"at\":[\"input\",\"title\"],\"reason\":\"a note needs a title\"}]}",
     )
 
     let long = add("{\"input\":{\"title\":\"Tea\",\"text\":\"${"a".repeat(2001)}\"}}")
-    let read = remote.read(api(), Ok(long)).err()
-    let reason = "a text has at most 2,000 characters"
-    assert(read == Some(CallProblem.Invalid { at: ["input", "text"], reason }))
+    let Err(Invalid(mistakes)) = calling.read(api(), Ok(long)) else { panic("it is refused") }
+
+    assert(
+      mistakes.map(fn(mistake) "${mistake}") == ["input.text: a text has at most 2,000 characters"],
+    )
+
     assert(Store.all().len() == 0)
   }
 }
 
 fn text_of(response: Response) -> String {
-  match response.text() {
+  match response.read_text() {
     Ok(text) => text
     Err(error) => panic("the answer is not text: ${error.display()}")
   }
 }
 
 fn decode_import(response: Response) -> forms.ImportResult {
-  let decoded: Result[forms.ImportResult, DecodeError] = json.decode_text(text_of(response))
+  let decoded: Result[forms.ImportResult, DecodeError] = json.decode(text_of(response))
   match decoded {
     Ok(result) => result
     Err(error) => panic("not an import result: ${error.display()}")
@@ -294,7 +244,7 @@ fn decode_import(response: Response) -> forms.ImportResult {
 
 fn check_error(response: Response, status: u16) -> Unit {
   assert(response.status == status)
-  let decoded: Result[forms.ApiError, DecodeError] = json.decode_text(text_of(response))
+  let decoded: Result[forms.ApiError, DecodeError] = json.decode(text_of(response))
   match decoded {
     Ok(error) => assert(!error.error.is_empty())
     Err(error) => panic("not an error answer: ${error.display()}")
@@ -319,7 +269,7 @@ test "a search with spaces, signs, and letters outside ASCII finds its note" {
 }
 
 test "import uses the Http effect and a bad source gives 502" {
-  let remote = json.encode_text([
+  let remote = json.encode([
     NoteView { id: 40, title: "Remote one", text: "from far", created_ms: 5.0 },
     NoteView { id: 41, title: "Remote two", text: "far away", created_ms: 6.0 },
   ])
@@ -352,50 +302,50 @@ test "import uses the Http effect and a bad source gives 502" {
   ]
 
   service_among(table) {
-    let imported = routes.route(http.request(Get, "/import?url=http%3A%2F%2Fother.test%2Fnotes"))
+    let imported = answered(Request.new(Get, "/import?url=http%3A%2F%2Fother.test%2Fnotes"))
     assert(imported.status == 200)
 
     let result = decode_import(imported)
     assert(result.imported == 2)
     assert(result.notes.map(fn(view) view.title) == ["Remote one", "Remote two"])
     assert(result.notes.map(fn(view) view.id) == [1, 2])
-    assert(routes.serving { titles() } == ["Remote two", "Remote one"])
+    assert(with_notes { titles() } == ["Remote two", "Remote one"])
 
-    check_error(routes.route(http.request(Get, "/import")), 400)
-    check_error(routes.route(http.request(Post, "/import")), 405)
+    check_error(answered(Request.new(Get, "/import")), 400)
+    check_error(answered(Request.new(Post, "/import")), 405)
 
     check_error(
-      routes.route(http.request(Get, "/import?url=http%3A%2F%2Funknown.test%2Fnotes")),
+      answered(Request.new(Get, "/import?url=http%3A%2F%2Funknown.test%2Fnotes")),
       502,
     )
 
     check_error(
-      routes.route(http.request(Get, "/import?url=http%3A%2F%2Fdown.test%2Fnotes")),
+      answered(Request.new(Get, "/import?url=http%3A%2F%2Fdown.test%2Fnotes")),
       502,
     )
 
     check_error(
-      routes.route(http.request(Get, "/import?url=http%3A%2F%2Fbroken.test%2Fnotes")),
+      answered(Request.new(Get, "/import?url=http%3A%2F%2Fbroken.test%2Fnotes")),
       502,
     )
 
     check_error(
-      routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes")),
+      answered(Request.new(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes")),
       502,
     )
 
-    check_error(routes.route(http.request(Get, "/elsewhere")), 404)
-    assert(routes.serving { titles() }.len() == 2)
+    check_error(answered(Request.new(Get, "/elsewhere")), 404)
+    assert(with_notes { titles() }.len() == 2)
   }
 }
 
 test "two calls and two imports at the same time do not lose a note" {
-  let body = json.encode_text([input("Concurrent remote", "imported")])
+  let body = json.encode([input("Concurrent remote", "imported")])
   let table = [FakeRoute { url: "http://slow.test/notes", status: 200, body, delay_ms: 20 }]
 
   let notes = service_among(table) {
-    let add = fn(title: String) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
-      routes.route(remote.request(api(), "", NotesCall.Add { input: input(title, "") }))
+    let add = fn(title: String) -> Response does Store, Requests, Changes, Http, HttpStream, Async {
+      answered(calling.request(api(), "", NotesCall.Add { input: input(title, "") }))
     }
 
     let (first, second) = async.scope(fn(scope) {
@@ -407,10 +357,10 @@ test "two calls and two imports at the same time do not lose a note" {
 
     let (third, fourth) = async.scope(fn(scope) {
       let a = scope.spawn {
-        routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
+        answered(Request.new(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
       }
       let b = scope.spawn {
-        routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
+        answered(Request.new(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
       }
       (a.wait(), b.wait())
     })
@@ -425,7 +375,7 @@ test "two calls and two imports at the same time do not lose a note" {
 
 /// Files in memory whose changes take as long as on a slow disk.
 fn waiting_files[T, E](body: fn() -> T does (Files, Async, E)) -> T does (Async, E) {
-  with files.in_memory([])
+  with files.in_memory
   with files.checked(fn(use) {
     if use.writes { Async.sleep(Duration.millis(10)) }
     Ok(())
@@ -434,8 +384,7 @@ fn waiting_files[T, E](body: fn() -> T does (Files, Async, E)) -> T does (Async,
 }
 
 test "cancelling a save frees the lock for the next one" {
-  with clock_at(1000)
-  with async.simulate
+  with async.simulate(start: Time.from_unix_millis(1000))
   with waiting_files
 
   handle storage.file_notes("notes", fn() {
@@ -444,8 +393,8 @@ test "cancelling a save frees the lock for the next one" {
     let second = async.timeout(Duration.millis(200)) { Store.create("Second", "two") }
     match second {
       None => panic("the second note waited for the lock forever")
-      Some(note) => {
-        assert(note.title == "Second")
+      Some(saved) => {
+        assert(saved.map(fn(note) note.title) == Ok("Second"))
         assert(Store.all().len() == 1)
       }
     }

@@ -3,7 +3,7 @@
 use super::options;
 use super::parser::Parser;
 use super::tokens::Token;
-use super::tree::{Choice, Field, Kind, Label, Message, Options, Plain};
+use super::tree::{Choice, Extension, Field, Kind, Label, Message, Options, Plain};
 use crate::problem::{Problem, ProblemKind};
 
 impl Parser<'_> {
@@ -47,7 +47,8 @@ impl Parser<'_> {
             } else if self.takes_word("oneof") {
                 self.choice(message, comment, left)?;
             } else if self.takes_word("extend") {
-                self.extend(left - 1)?;
+                let extensions = self.extend(left - 1)?;
+                message.extensions.extend(extensions);
             } else if self.takes_word("reserved") || self.takes_word("extensions") {
                 self.numbers()?;
             } else {
@@ -202,10 +203,15 @@ impl Parser<'_> {
         })
     }
 
-    /// Leaves out the fields that a file adds to messages of others. A program keeps them as
-    /// fields that it does not know.
-    pub(super) fn extend(&mut self, left: usize) -> Result<(), Problem> {
-        self.path_name()?;
-        self.body(&mut Message::default(), left)
+    /// Reads the fields that a file adds to a message, after the word `extend`.
+    pub(super) fn extend(&mut self, left: usize) -> Result<Vec<Extension>, Problem> {
+        let of = self.path_name()?;
+        let mut added = Message::default();
+        self.body(&mut added, left)?;
+        let extension = |field| Extension {
+            of: of.clone(),
+            field,
+        };
+        Ok(added.fields.into_iter().map(extension).collect())
     }
 }

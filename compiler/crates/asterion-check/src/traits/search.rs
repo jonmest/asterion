@@ -163,7 +163,8 @@ impl<'program, 'state> Search<'program, 'state> {
             .step(self.open.len())
             .map_err(|_| Missing::TooLarge)?;
         let mut has_broken = false;
-        for item in self.context.implementations.of(of) {
+        let implementations = self.context.implementations;
+        for item in &*implementations.that_can_be_for(of, self.unifier.get(ty)) {
             let Some(found) = self.context.implementation(*item) else {
                 has_broken = true;
                 continue;
@@ -241,7 +242,8 @@ impl<'program, 'state> Search<'program, 'state> {
             .map_err(|_| Missing::TooLarge)?;
         self.open.push((ty, of));
         let mut is_possible = Ok(false);
-        for item in self.context.implementations.of(of) {
+        let implementations = self.context.implementations;
+        for item in &*implementations.that_can_be_for(of, self.unifier.get(ty)) {
             is_possible = self.could_be(*item, ty);
             if !matches!(is_possible, Ok(false)) {
                 break;
@@ -300,6 +302,20 @@ impl<'program, 'state> Search<'program, 'state> {
         let bounds = generic.bounds.iter().filter_map(|bound| bound.of.ok());
         path(bounds.collect(), of, &self.context)
     }
+}
+
+/// Whether the bounds of the type parameter at a position say that it implements a trait.
+pub(crate) fn implements(
+    signature: &Signature,
+    position: usize,
+    of: ItemId,
+    context: &Context<'_>,
+) -> bool {
+    let Some(generic) = signature.generics.get(position) else {
+        return false;
+    };
+    let bounds = generic.bounds.iter().filter_map(|bound| bound.of.ok());
+    path(bounds.collect(), of, context).is_some()
 }
 
 /// The traits that lead from one of `starts` to the trait `of`, because each of them requires the

@@ -1,0 +1,219 @@
+/// The bytes of web sockets (RFC 6455).
+
+import std/core/list with List
+import std/crypto with digest
+
+/// What a frame is.
+pub(pkg) type Kind =
+  /// The next part of a message.
+  | Continued
+  | OfText
+  | OfBytes
+  | Close
+  /// Asks whether the other side is still there.
+  | Ping
+  | Pong
+  deriving (Eq, Debug)
+
+fn number_of(kind: Kind) -> u8 {
+  match kind {
+    Continued => 0
+    OfText => 1
+    OfBytes => 2
+    Close => 8
+    Ping => 9
+    Pong => 10
+  }
+}
+
+fn kind_of(number: u8) -> Option[Kind] {
+  match number {
+    0 => Some(Continued)
+    1 => Some(OfText)
+    2 => Some(OfBytes)
+    8 => Some(Close)
+    9 => Some(Ping)
+    10 => Some(Pong)
+    _ => None
+  }
+}
+
+fn is_sign(kind: Kind) -> Bool {
+  [Kind.Close, Kind.Ping, Kind.Pong].contains(kind)
+}
+
+/// A frame, with its content without the mask.
+pub(pkg) type Frame = { kind: Kind, is_last: Bool, content: Array[u8] }
+
+/// What the other side did wrong, with the code that the socket is closed with.
+pub(pkg) type Mistake = { code: u16, reason: String }
+
+fn wrong[T](reason: String) -> Read[T] {
+  Wrong(Mistake { code: 1002, reason })
+}
+
+/// What stands at a place in some bytes.
+pub(pkg) type Read[T] =
+  /// What comes after it begins at this place.
+  | Here(T, usize)
+  | NotWhole
+  | Wrong(Mistake)
+
+/// The four bytes that change the content of the frame `number` of a client, so that no proxy on the way takes it for
+/// something else. Nobody can guess them without `secret`.
+pub(pkg) fn mask_of(secret: Array[u8], number: u64) -> Array[u8] {
+  digest(Sha256, secret.concat("${number}".to_bytes())).take(4)
+}
+
+/// The bytes of a frame that is a whole message or a sign.
+pub(pkg) fn frame(kind: Kind, content: Array[u8], mask: Option[Array[u8]]) -> Array[u8] {
+  let is_masked: u8 = if mask == None { 0 } else { 128 }
+  let length = content.len()
+  let first = 128 + number_of(kind)
+
+  let head = if length < 126 {
+    [first, is_masked + low_byte(length)]
+  } else if length < 65536 {
+    [first, is_masked + 126, low_byte(length / 256), low_byte(length)]
+  } else {
+    let mut bytes: List[u8] = []
+    let mut number = length
+    for _ in 0..8 {
+      bytes = [low_byte(number), ..bytes]
+      number /= 256
+    }
+    [first, is_masked + 127].concat(bytes.to_array())
+  }
+
+  match mask {
+    None => head.concat(content)
+    Some(mask) => [head, mask, masked(content, mask)].flatten()
+  }
+}
+
+fn low_byte(number: usize) -> u8 {
+  (number % 256).try_to_u8().unwrap_or(0)
+}
+
+/// `content` with each byte changed by the byte of `mask` for it, or changed back.
+fn masked(content: local Array[u8], mask: local Array[u8]) -> Array[u8] {
+  let mut changed: Array[u8] = []
+  let mut at = 0
+  while at < content.len() {
+    changed = changed.push(content[at].bit_xor(mask[at % 4]))
+    at += 1
+  }
+  changed
+}
+
+/// The head of a frame.
+type Head = { kind: Kind, is_last: Bool, length: usize, mask: Option[Array[u8]] }
+
+/// The frame at `at` in `bytes`, if all of it is there. Its content may have `most` bytes. `wants_mask` says whether the
+/// other side is a client, whose frames have a mask.
+pub(pkg) fn read_frame(
+  bytes: local Array[u8],
+  at: usize,
+  wants_mask: Bool,
+  most: usize,
+) -> Read[Frame] {
+  let (head, start) = match read_head(bytes, at, wants_mask) {
+    Here(head, start) => (head, start)
+    NotWhole => return NotWhole
+    Wrong(mistake) => return Wrong(mistake)
+  }
+
+  if head.length > most && !is_sign(head.kind) {
+    return Wrong(Mistake { code: 1009, reason: "a message is too large" })
+  }
+
+  let end = start + head.length
+  if bytes.len() < end { return NotWhole }
+
+  let content = bytes.slice(start, end)
+  let content = match head.mask {
+    Some(mask) => masked(content, mask)
+    None => content
+  }
+
+  Here(Frame { kind: head.kind, is_last: head.is_last, content }, end)
+}
+
+fn read_head(bytes: local Array[u8], at: usize, wants_mask: Bool) -> Read[Head] {
+  if bytes.len() < at + 2 { return NotWhole }
+
+  let (first, second) = (bytes[at], bytes[at + 1])
+  if first / 16 % 8 != 0 {
+    return wrong("a frame uses what nobody agreed on")
+  }
+
+  let Some(kind) = kind_of(first % 16) else {
+    return wrong("there is no frame of the kind ${first % 16}")
+  }
+
+  let is_masked = second >= 128
+  if is_masked != wants_mask {
+    return wrong("a frame has the wrong mask")
+  }
+
+  let short = second % 128
+  let is_last = first >= 128
+
+  if is_sign(kind) && (short > 125 || !is_last) {
+    return wrong("a sign is too long")
+  }
+
+  let more: usize = if short == 127 { 8 } else if short == 126 { 2 } else { 0 }
+  let start = at + 2 + more + (if is_masked { 4 } else { 0 })
+  if bytes.len() < start { return NotWhole }
+
+  let mut length = short.to_usize()
+  if more > 0 {
+    if bytes[at + 2] >= 128 && more == 8 {
+      return wrong("a length is too large")
+    }
+
+    length = 0
+    for byte in bytes.slice(at + 2, at + 2 + more) {
+      // No message is as long as this, and more would not fit into a `usize`.
+      length = (length * 256 + byte.to_usize()).min(4294967296)
+    }
+
+    if length < 126 || more == 8 && length < 65536 {
+      return wrong("a length is written with more bytes than it needs")
+    }
+  }
+
+  let mask = if is_masked { Some(bytes.slice(start - 4, start)) } else { None }
+  Here(Head { kind, is_last, length, mask }, start)
+}
+
+/// What a frame `Close` says: the code to answer with, or what is wrong with it. A frame without a code gets one without
+/// a code.
+pub(pkg) fn closing(content: Array[u8]) -> Result[Option[u16], Mistake] {
+  if content.is_empty() { return Ok(None) }
+  if content.len() < 2 {
+    return Err(Mistake { code: 1002, reason: "a code has only one byte" })
+  }
+
+  let code = content[0].to_u16() * 256 + content[1].to_u16()
+  let is_code =
+    code >= 1000 && code <= 1003 || code >= 1007 && code <= 1014 || code >= 3000 && code <= 4999
+
+  if !is_code {
+    return Err(Mistake { code: 1002, reason: "nobody can close with ${code}" })
+  }
+
+  match String.from_bytes(content.skip(2)) {
+    Some(_) => Ok(Some(code))
+    None => Err(Mistake { code: 1007, reason: "the reason for the end is not UTF-8" })
+  }
+}
+
+/// The content of a frame `Close`.
+pub(pkg) fn closing_content(code: Option[u16]) -> Array[u8] {
+  match code {
+    Some(code) => [low_byte((code / 256).to_usize()), low_byte(code.to_usize())]
+    None => []
+  }
+}

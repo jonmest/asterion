@@ -3,6 +3,7 @@
 mod family;
 mod interval;
 mod key;
+mod leaving;
 mod numbers;
 mod relations;
 mod safety;

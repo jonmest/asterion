@@ -1,0 +1,109 @@
+// [PRG-122] Any steps on a stream give what the same steps give on an array, which `tests/suites` compares with Rust.
+
+import std/core/stream with Stream
+import std/testing with forall
+
+type Step =
+  | Plus(i32)
+  | Keep(u8)
+  | Take(u8)
+  | Skip(u8)
+  | Until(i32)
+  | Several(u8)
+  | Groups(u8)
+  | Places
+  | Then(Array[i32])
+  | Beside(Array[i32])
+  deriving (Debug, Arbitrary)
+
+fn few(number: u8) -> usize = (number % 7).to_usize()
+
+fn on_stream(stream: Stream[i32, ()], step: Step) -> Stream[i32, ()] {
+  match step {
+    Plus(more) => stream.map(fn(one) one.wrapping_add(more))
+    Keep(part) => stream.filter(fn(one) one.modulo(3) != (part % 3).to_i32())
+    Take(count) => stream.take(few(count))
+    Skip(count) => stream.skip(few(count))
+    Until(end) => stream.take_while(fn(one) one < end)
+    Several(count) => stream.flat_map(fn(one) Array.repeat(one, few(count) % 3))
+    Groups(size) => stream.chunks(few(size) + 1).map(sum)
+    Places => stream.enumerate().map(fn((at, one)) one.wrapping_sub(at.to_i32()))
+    Then(more) => stream.concat(Stream.from_items(more))
+
+    Beside(others) => stream.zip(Stream.from_items(others)).map(
+      fn((one, two)) one.wrapping_mul(3).wrapping_add(two),
+    )
+  }
+}
+
+fn on_array(items: Array[i32], step: Step) -> Array[i32] {
+  match step {
+    Plus(more) => items.map(fn(one) one.wrapping_add(more))
+    Keep(part) => items.filter(fn(one) one.modulo(3) != (part % 3).to_i32())
+    Take(count) => items.take(few(count))
+    Skip(count) => items.skip(few(count))
+    Until(end) => items.take_while(fn(one) one < end)
+    Several(count) => items.flat_map(fn(one) Array.repeat(one, few(count) % 3))
+    Groups(size) => items.chunks(few(size) + 1).map(sum)
+    Places => items.enumerate().map(fn((at, one)) one.wrapping_sub(at.to_i32()))
+    Then(more) => items.concat(more)
+    Beside(others) => items.zip(others).map(fn((one, two)) one.wrapping_mul(3).wrapping_add(two))
+  }
+}
+
+fn sum(items: Array[i32]) -> i32 = items.fold(0, fn(all, one) all.wrapping_add(one))
+
+test "steps on a stream do what they do on an array" {
+  forall(inputs: 300, property: fn((items, steps): (Array[i32], Array[Step])) {
+    let stream = steps.fold(Stream.from_items(items), on_stream)
+    assert(stream.to_array() == Some(steps.fold(items, on_array)))
+  })
+}
+
+effect Seen {
+  fn note(what: String) -> Unit
+}
+
+/// Counts what is opened and closed, and fails if a value is asked for before or after that.
+fn opened(items: Array[i32]) -> Stream[i32, Seen] {
+  Stream.new(
+    fn() {
+      Seen.note("open")
+      0usize
+    },
+    fn(_) None,
+    fn(_) Seen.note("close"),
+  ).concat(Stream.from_items(items))
+}
+
+test "a stream is closed as often as it was opened, whoever ends it" {
+  forall(inputs: 200, property: fn((items, others, count, ends): (
+    Array[i32],
+    Array[i32],
+    u8,
+    Bool,
+  )) {
+    let mut open = 0
+    let mut closed = 0
+
+    handle {
+      let stream = opened(items).zip(opened(others)).concat(opened(items).enumerate().map(fn((
+        at,
+        one,
+      )) (at.to_i32(), one)))
+      let stream = if ends { stream.take(few(count)) } else { stream }
+      let mut left = few(count)
+      for _ in stream {
+        if left == 0 { break }
+        left -= 1
+      }
+    } {
+      Seen.note(what) => {
+        if what == "open" { open += 1 } else { closed += 1 }
+        resume(())
+      }
+    }
+
+    assert(open == closed)
+  })
+}

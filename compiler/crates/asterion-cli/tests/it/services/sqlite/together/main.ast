@@ -1,0 +1,37 @@
+//! Several programs that start together with one file and the same migrations, each of which is a connection of its own
+//! here. The argument is the path of the file.
+
+import std/async
+import std/database with Database, DatabaseError, Migration, sql
+import std/database/sqlite
+import std/system/env with Env
+
+/// The second one calculates for a while without a lock, so that all of them are at it at the same time. Then each
+/// makes the table, which only the first one can.
+fn migrations() -> Array[Migration] {
+  [
+    Migration { name: "1-shops", sql: "create table shops (name text)" },
+    Migration {
+      name: "2-alone",
+      sql: """
+        -- no transaction
+        select count(*) from (with recursive n (i) as (select 1 union all select i + 1 from n where i < 400000) select i from n);
+        create table made (number integer);
+        """,
+    },
+    Migration { name: "3-after", sql: "insert into made values (1)" },
+  ]
+}
+
+fn main() {
+  let path = Env.arguments()[0]
+  let results = async.map([1, 2, 3], at_once: 3, change: fn(_) {
+    let done: Result[Unit, DatabaseError] = sqlite.connect(path) { Database.migrate(migrations())? }
+    done
+  })
+  print_line(results.debug())
+  with sqlite.connect(path)?
+  let names: Array[String] = Database.query(sql"select name from asterion_migrations order by position")?
+  let count: i64 = Database.query_one(sql"select count(*) from made")?
+  print_line("${names.debug()}, and ${count} row")
+}

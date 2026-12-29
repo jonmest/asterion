@@ -7,15 +7,10 @@ use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 
-use super::super::cells::{self, Cell, Pending};
+use super::super::cells::{self, Cell, Hot, Pending, Woken};
 use super::super::scheduler::Place;
-use super::super::scopes::cancel_task;
 use super::super::scopes::{Cancel, Outcome, Reason, State};
 use super::super::{Clock, Id, Running, World, answer, cancelled, registry};
-
-/// The message of the panic when a task waits for one that the program cancelled, or the deferred
-/// code of a cancelled task for one that did not give a value.
-pub(crate) const WAITED_ON_CANCELLED: &str = "waited on a task that was cancelled";
 
 /// Notes that a task waits, and that its scope had a task that waited.
 pub(crate) fn waits(task: Id, reason: Reason) {
@@ -48,7 +43,7 @@ fn suspended_cell(found: &Cell) {
     }
 }
 
-/// `async.check()`: the task lets the tasks that are ready run first.
+/// `Async.check()`: the task lets the tasks that are ready run first.
 pub(crate) fn take_turns(world: &mut World, task: Id) {
     let Some(cell) = registry::task(task) else {
         return;
@@ -56,6 +51,9 @@ pub(crate) fn take_turns(world: &mut World, task: Id) {
     let woken = {
         let mut hot = cell.hot();
         hot.state = State::Ready;
+        // The answer that it got before is gone, and `cancel_task` must not let go of it again.
+        hot.answer = answer(0);
+        hot.answer_results = Results::Numbers;
         cell.queue(&mut hot, Place::Back)
     };
     suspended(task);
@@ -87,7 +85,7 @@ pub(crate) fn wake_cell(
     }
 }
 
-/// `async.wait(task)` for a task of `main`, without the table, which tasks on other threads would
+/// `task.wait()` for a task of `main`, without the table, which tasks on other threads would
 /// wait for. The waiter notes that it waits before it looks at the task, unless it was cancelled,
 /// and adds itself to the waiters under the lock of the task, where the task notes that it ended.
 /// So a task that ends later finds the waiter waiting and wakes it, also while its code still runs
@@ -107,61 +105,94 @@ pub(crate) fn wait_for_alone(running: &Running, target: Id) -> Option<Pair> {
     }
     let outcome = hot.outcome;
     drop(hot);
-    let mut waiter = running.cell.hot();
-    if !matches!(waiter.state, State::Waiting(Reason::Task(on)) if on == target) {
-        // A cancel woke it already: it stops with its answer.
-        return None;
+    {
+        let mut waiter = running.cell.hot();
+        if !waits_for(&waiter, &found) {
+            // A cancel woke it already: it stops with its answer.
+            return None;
+        }
+        waiter.state = State::Running;
     }
-    waiter.state = State::Running;
+    Some(result_of(&found, outcome, &running.cell))
+}
+
+/// What `waiter` gets at once, which waits for a task that ended.
+fn result_of(ended: &Cell, outcome: Option<Outcome>, waiter: &Arc<Cell>) -> Pair {
     if let Some(Outcome::Value(value)) = outcome {
-        drop(waiter);
-        if found.results == Results::Objects {
+        if ended.results == Results::Objects {
             objects::retain(value);
         }
-        return Some(answer(value));
+        return answer(value);
     }
-    let no_answer = found.has_no_answer(outcome, waiter.cancel);
-    if waiter.cancel == Cancel::Unwinding || waiter.defers > 0 || no_answer {
-        drop(waiter);
-        return Some(failure::raised(WAITED_ON_CANCELLED));
+    if is_stopped_from_outside(waiter) {
+        let mut hot = waiter.hot();
+        hot.cancel = Cancel::Unwinding;
+        return cancelled(hot.fiber);
     }
-    waiter.cancel = Cancel::Unwinding;
-    Some(cancelled(waiter.fiber))
+    let message = without_result(outcome).message();
+    failure::raised(message.unwrap_or_default())
 }
 
-/// Wakes a task of `main` that waits for a task that ended with a value, without the table, as
-/// `wake_waiter` does for a value.
-pub(crate) fn wake_waiter_alone(waiter: Id, value: u64, results: Results) {
-    let Some(found) = registry::task(waiter) else {
-        return;
-    };
-    let (signal, cancel) = {
-        let hot = found.hot();
-        if !matches!(hot.state, State::Waiting(Reason::Task(_))) {
-            return;
+/// Whether a scope around the task was cancelled, which reaches the task in a moment. Nothing cancels
+/// what runs in deferred code.
+fn is_stopped_from_outside(task: &Arc<Cell>) -> bool {
+    let mut around = Some(Arc::clone(task));
+    while let Some(task) = around {
+        let Some(scope) = &task.scope else {
+            return false;
+        };
+        if task.hot().defers > 0 {
+            return false;
         }
-        (hot.fiber, hot.cancel)
-    };
-    let asked = cancel == Cancel::Asked && found.hot().defers == 0;
-    let (answered, results) = if asked {
-        (cancelled(signal), Results::Numbers)
-    } else {
-        if results == Results::Objects {
-            objects::retain(value);
+        if scope.is_cancelling() {
+            return true;
         }
-        (answer(value), results)
-    };
-    match found.wake_at(answered, results, Place::Back) {
-        Ok(woken) => cells::schedule(woken.into_iter().collect()),
-        Err(answered) => {
-            if results == Results::Objects {
-                objects::release(answered.value);
-            }
-        }
+        around = registry::task(scope.parent);
+    }
+    false
+}
+
+/// The panic of a task that waits for one without a result. Nobody stops the one that waits, so it
+/// would go on without a value, or end and nobody would learn why.
+fn without_result(outcome: Option<Outcome>) -> Pending {
+    match outcome {
+        Some(Outcome::Failed(_)) => Pending::WaitedOnFailed,
+        Some(Outcome::Value(_) | Outcome::Cancelled) | None => Pending::WaitedOnCancelled,
     }
 }
 
-/// `async.wait(task)`: gives back the answer at once, or notes that the task waits. Only under the
+/// Gives a task that waited for `ended` its result, and gives it back if it has to be scheduled. This
+/// needs no table: a task of `main` that ends with its value does it without.
+pub(crate) fn wake_waiter(waiter: Id, ended: &Cell, outcome: Outcome) -> Option<Woken> {
+    let found = registry::task(waiter)?;
+    let has_result = matches!(outcome, Outcome::Value(_));
+    let is_stopped = !has_result && is_stopped_from_outside(&found);
+    found.wake_if(|hot| {
+        if !waits_for(hot, ended) {
+            return None;
+        }
+        if is_stopped || hot.cancel == Cancel::Asked && hot.defers == 0 {
+            return Some((cancelled(hot.fiber), Results::Numbers));
+        }
+        let Outcome::Value(value) = outcome else {
+            // It panics when it goes on (`suspend`), in its own code.
+            hot.pending = without_result(Some(outcome));
+            return Some((answer(0), Results::Numbers));
+        };
+        if ended.results == Results::Objects {
+            objects::retain(value);
+        }
+        Some((answer(value), ended.results))
+    })
+}
+
+/// Whether a task waits for `ended`. One that was cancelled on its way into that wait is among the
+/// waiters of `ended` still, and can wait for another task in its deferred code.
+fn waits_for(waiter: &Hot, ended: &Cell) -> bool {
+    matches!(waiter.state, State::Waiting(Reason::Task(on)) if on == ended.id)
+}
+
+/// `task.wait()`: gives back the answer at once, or notes that the task waits. Only under the
 /// table, as the end of a task that has waiters is, so that the task ends either before the waiter
 /// looks or after it notes that it waits.
 pub(crate) fn wait_for(_: &mut World, running: &Running, target: Id) -> Option<Pair> {
@@ -172,77 +203,14 @@ pub(crate) fn wait_for(_: &mut World, running: &Running, target: Id) -> Option<P
         failure::panic("a task that no longer exists")
     };
     let mut hot = found.hot();
-    match (hot.state, hot.outcome) {
-        (State::Done, Some(Outcome::Value(value))) => {
-            drop(hot);
-            if found.results == Results::Objects {
-                objects::retain(value);
-            }
-            Some(answer(value))
-        }
-        (State::Done, outcome) => {
-            drop(hot);
-            let mut waiter = running.cell.hot();
-            let no_answer = found.has_no_answer(outcome, waiter.cancel);
-            if waiter.cancel == Cancel::Unwinding || waiter.defers > 0 || no_answer {
-                drop(waiter);
-                return Some(failure::raised(WAITED_ON_CANCELLED));
-            }
-            waiter.cancel = Cancel::Unwinding;
-            Some(cancelled(waiter.fiber))
-        }
-        _ => {
-            // It notes the waiter under its lock, where it notes that it ended.
-            hot.waiters.push(running.task);
-            drop(hot);
-            waits_cell(&running.cell, Reason::Task(target));
-            None
-        }
+    if matches!(hot.state, State::Done) {
+        let outcome = hot.outcome;
+        drop(hot);
+        return Some(result_of(&found, outcome, &running.cell));
     }
-}
-
-/// Wakes a task that waited for `ended`.
-pub(crate) fn wake_waiter(world: &mut World, waiter: Id, outcome: Outcome, ended: &Cell) {
-    let results = ended.results;
-    let Some(found) = registry::task(waiter) else {
-        return;
-    };
-    let mut hot = found.hot();
-    if !matches!(hot.state, State::Waiting(Reason::Task(_))) {
-        return;
-    }
-    let cancel = match hot.cancel {
-        Cancel::Asked if hot.defers > 0 => Cancel::Unwinding,
-        other @ (Cancel::No | Cancel::Asked | Cancel::Unwinding) => other,
-    };
-    let signal = hot.fiber;
-    let has_no_value = matches!(outcome, Outcome::Cancelled | Outcome::Failed(_));
-    let waited_on_cancelled =
-        ended.has_no_answer(Some(outcome), cancel) || cancel == Cancel::Unwinding && has_no_value;
-    if waited_on_cancelled {
-        // The waiter panics when it goes on (`suspend`), in its own code.
-        hot.pending = Pending::WaitedOnCancelled;
-    }
+    // It notes the waiter under its lock, where it notes that it ended.
+    hot.waiters.push(running.task);
     drop(hot);
-    match outcome {
-        Outcome::Value(_) if cancel == Cancel::Asked => {
-            wake(
-                world,
-                waiter,
-                cancelled(signal),
-                Results::Numbers,
-                Place::Back,
-            );
-        }
-        Outcome::Value(value) => {
-            if results == Results::Objects {
-                objects::retain(value);
-            }
-            wake(world, waiter, answer(value), results, Place::Back);
-        }
-        Outcome::Cancelled | Outcome::Failed(_) if waited_on_cancelled => {
-            wake(world, waiter, answer(0), Results::Numbers, Place::Back);
-        }
-        Outcome::Cancelled | Outcome::Failed(_) => cancel_task(world, waiter),
-    }
+    waits_cell(&running.cell, Reason::Task(target));
+    None
 }

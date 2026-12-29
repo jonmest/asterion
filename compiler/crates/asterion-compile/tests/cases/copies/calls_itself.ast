@@ -1,0 +1,84 @@
+// Each call gets the array from another one, which could still need it, so each change copies all of it.
+pub type Tree = | Leaf | Node(Tree, i32, Tree)
+
+pub fn in_order(tree: Tree, all: Array[i32]) -> Array[i32] {
+  match tree {
+    Leaf => all
+    Node(left, value, right) => in_order(right, in_order(left, all).push(value))
+  }
+}
+
+pub fn node_first(tree: Tree, all: Array[i32]) -> Array[i32] {
+  match tree {
+    Leaf => all
+    Node(left, value, right) => {
+      let with_left = node_first(left, all.push(value))
+      node_first(right, with_left)
+    }
+  }
+}
+
+pub fn node_last(tree: Tree, all: Array[i32]) -> Array[i32] {
+  match tree {
+    Leaf => all
+    Node(left, value, right) => node_last(right, node_last(left, all)).push(value)
+  }
+}
+
+pub fn in_a_variable(tree: Tree, all: Array[i32]) -> Array[i32] {
+  let mut mine = all
+  if let Node(left, value, right) = tree {
+    mine = in_a_variable(left, mine)
+    mine = mine.push(value)
+    mine = in_a_variable(right, mine)
+  }
+  mine
+}
+
+pub type Found = { values: Array[i32], leaves: i32 }
+
+pub fn in_a_record(tree: Tree, found: Found) -> Found {
+  match tree {
+    Leaf => { found with leaves: found.leaves + 1 }
+    Node(left, value, right) => {
+      let one = in_a_record(left, found)
+      in_a_record(right, { one with values: one.values.push(value) })
+    }
+  }
+}
+
+pub type Folder = { name: String, folders: Array[Folder] }
+
+// The loop is what repeats this one, and the function is the same.
+pub fn names(folder: Folder, all: Array[String]) -> Array[String] {
+  let mut all = all.push(folder.name)
+  for inner in folder.folders { all = names(inner, all) }
+  all
+}
+
+fn with_value(all: Array[i32], value: i32) -> Array[i32] { all.push(value) }
+
+pub fn through_another(tree: Tree, all: Array[i32]) -> Array[i32] {
+  match tree {
+    Leaf => all
+    Node(left, value, right) => through_another(right, with_value(through_another(left, all), value))
+  }
+}
+
+pub fn only_leaves(tree: Tree, all: Array[i32]) -> Array[i32] {
+  match tree {
+    Leaf => all.push(0)
+    Node(left, _, right) => only_leaves(right, only_leaves(left, all))
+  }
+}
+
+// `least` only goes along, so the message is about `all`.
+pub fn above(tree: Tree, least: Array[i32], all: Array[i32]) -> Array[i32] {
+  match tree {
+    Leaf => all
+    Node(left, value, right) => {
+      let one = above(left, least, all)
+      above(right, least, if value > least[0] { one.push(value) } else { one })
+    }
+  }
+}

@@ -1,0 +1,98 @@
+// The rows of a table whose parts are all written in the program are part of the program, so nobody makes
+// or frees them. They still are values as all others: a copy with a changed field leaves them as they
+// are, also in a loop, and other values and tasks hold them.
+
+import std/async with Async
+import std/time with Duration
+
+type Color = Red | Mixed(i32, String) | Named { name: String, parts: (i32, f64) } deriving (Debug)
+opaque type Id = i32 deriving (Debug)
+type Row = { id: Id, name: String, color: Color, is_small: Bool, letter: Char } deriving (Debug)
+
+fn row() -> Row {
+  let rows = [
+    Row {
+      letter: 'ä',
+      is_small: true,
+      color: Mixed(-3, "red"),
+      name: "first",
+      id: Id(7),
+    },
+    Row {
+      id: Id(8),
+      name: "second",
+      color: Red,
+      is_small: false,
+      letter: 'b',
+    },
+  ]
+
+  rows[0]
+}
+
+fn shown(color: Color) -> String {
+  match color {
+    Red => "red"
+    Mixed(count, name) => "${count} ${name}"
+    Named { name, parts } => "${name} ${parts.0} ${parts.1}"
+  }
+}
+
+test "the fields have the values that were written" {
+  let row = row()
+  let Id(id) = row.id
+  assert(id == 7)
+  assert(row.name == "first")
+  assert(shown(row.color) == "-3 red")
+  assert(row.is_small)
+  assert(row.letter == 'ä')
+  assert(shown(Named { parts: (-1, 2.5), name: "blue" }) == "blue -1 2.5")
+  assert(shown(Red) == "red")
+}
+
+test "a changed copy leaves what was written as it is" {
+  let mut names: Array[String] = []
+  for round in 0..3 {
+    let mut row = row()
+    names = names.push(row.name)
+    row.name = "${row.name} ${round}"
+    row.color = Mixed(round, row.name)
+    names = names.push(shown(row.color))
+  }
+  assert(names == ["first", "0 first 0", "first", "1 first 1", "first", "2 first 2"])
+  assert(shown(row().color) == "-3 red")
+}
+
+test "a table of pairs" {
+  let table = [
+    ("a", Some((1, Red))),
+    ("b", None),
+    ("c", Some((3, Mixed(4, "c")))),
+  ]
+
+  let mut found = ""
+  for (name, value) in table.reverse() {
+    match value {
+      Some((count, color)) => found = "${found}${name}${count} ${shown(color)};"
+      None => found = "${found}${name};"
+    }
+  }
+
+  assert(found == "c3 4 c;b;a1 red;")
+}
+
+test "tasks share them" {
+  with async.simulate
+  let shared = row()
+
+  let names = async.map([1, 2, 3], at_once: 3, change: fn(round) {
+    Async.sleep(Duration.millis(1))
+    "${shared.name} ${round} ${shown(shared.color)} ${shown(row().color)}"
+  })
+
+  assert(names == [
+    "first 1 -3 red -3 red",
+    "first 2 -3 red -3 red",
+    "first 3 -3 red -3 red",
+  ])
+}

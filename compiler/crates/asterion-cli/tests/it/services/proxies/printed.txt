@@ -1,0 +1,7 @@
+address: 200 203.0.113.7
+20 MB: 200 20000000 bytes
+/small: 413 413 413 413 413 413 413 413 413 413
+/refused: 403 403 403 403 403 403 403 403 403 403
+half: broken off
+events: Ok(["1", "2"]), each when it happens: true
+web socket: Ok(Some(Text("hello")))

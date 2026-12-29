@@ -1,4 +1,4 @@
-/// The exchange trading floor page, written as a component app (`std/page/components`). The exchange
+/// The exchange trading floor page, written as an app of `std/web/page`. The exchange
 /// service of `examples/exchange/exchange` answers its calls and its one change stream.
 ///
 /// From the root of the repository:
@@ -10,11 +10,11 @@
 /// asterion dev examples/exchange/exchange_web --api http://127.0.0.1:8093
 /// ```
 ///
-/// `asterion test examples/exchange/exchange_web` checks the forms and the pure update code
+/// `asterion test examples/exchange/exchange_web` checks the pure update code
 /// without a browser.
 
-import std/page/screen
+import std/web/page/browser
 
 import app
 
-fn main() { screen.run(app.app()) }
+fn main() { browser.run(app.app()) }

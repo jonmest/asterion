@@ -1,6 +1,8 @@
 //! Lowers functions as values and closures: the variables that a closure takes from outside, and
 //! the code that it runs.
 
+use std::rc::Rc;
+
 use asterion_core::{Expr, ExprId, Ty, Used, VariableId};
 use asterion_span::ItemId;
 
@@ -65,7 +67,7 @@ impl Lowering<'_, '_> {
         let evidence = self.evidence.len();
         let needs = self.needs.clone();
         let body = self.body;
-        let mut inner = Lowering::new(self.context, body);
+        let mut inner = Lowering::inside(self.context, body, Rc::clone(&self.cells));
         inner.needs = needs;
         inner.start = body.places.of_code(value).map(|(place, _)| place);
         let (all, result) = inner.closure_body(

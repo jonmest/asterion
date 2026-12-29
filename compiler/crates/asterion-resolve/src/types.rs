@@ -8,6 +8,7 @@ mod literal;
 mod missing;
 pub(crate) mod outside;
 mod rows;
+pub(crate) mod variants;
 mod written;
 
 pub use copy::{Target, copy_effect, copy_row, copy_type};

@@ -1,0 +1,14 @@
+---
+source: crates/asterion-compile/tests/it/problems.rs
+expression: "problems_with_advice(\"import std/time with Date, Duration, Time\\n\\\n         fn end(start: Time, length: Duration) -> Time { start + length }\\n\\\n         fn took(start: Time, end: Time) -> Duration { end - start }\\n\\\n         fn half(length: Duration) -> Duration { length / 2 }\\n\\\n         fn nights(from: Date, to: Date) -> i64 { to - from }\\n\\\n         fn shown(time: Time) -> i32 { time.hour() }\\n\")"
+---
+main.ast:2 error[TYP-23] it is not possible to calculate with values of type `Time`
+  write `value.plus(duration)`
+main.ast:3 error[TYP-23] it is not possible to calculate with values of type `Time`
+  write `value.minus(duration)` or `value.since(earlier)`
+main.ast:4 error[TYP-23] it is not possible to calculate with values of type `Duration`
+  write `value.divided_by(count)`
+main.ast:5 error[TYP-23] it is not possible to calculate with values of type `Date`
+  write `value.days_since(earlier)`
+main.ast:6 error[EXP-39] there is no function `hour` for the type `Time`
+  what calendars and clocks show at a moment depends on the zone: `time.to_local(zone)` has a `date` and a `time`

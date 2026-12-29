@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-22
 
+**Status:** Accepted. In `std/observe/inspect`, `processor` is `cpu_profile`, `memory` is `memory_profile`, and `numbers` is `usage` (decision 0084).
+
 ## Context
 A service that runs says what it did (`0039`), but not what it does now. When it hangs, or uses the whole processor, or its memory grows, nobody could see why without stopping it: a debugger finds no names in a program that `asterion build` made (`0060`). Go and Java answer these questions with a signal and with profiles, and people know their tools.
 

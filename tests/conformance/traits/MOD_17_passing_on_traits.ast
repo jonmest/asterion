@@ -1,3 +1,5 @@
+import std/core/list with List
+
 opaque type Name = Text deriving (Named, Show, Eq)
 opaque type Text = String deriving (Show, Named, Eq, Debug)
 opaque type Box[T] = T deriving (Show, Eq)

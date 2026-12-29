@@ -1,0 +1,32 @@
+import std/testing with assert_panics
+
+test "the same number in every other type" {
+  assert(100i64.to_i8() == 100 && 100u64.to_i16() == 100 && 100.to_u8() == 100)
+  assert((-1).to_i64() == -1 && 65535u32.to_u16() == 65535 && 7usize.to_i32() == 7)
+  assert(4294967295u64.to_u32() == 4294967295 && 5i8.to_u64() == 5 && 5i8.to_usize() == 5)
+  assert(255.9.to_u8() == 255 && (-0.9).to_u8() == 0 && 2.5f32.to_i64() == 2)
+}
+
+test "the message has the number and the type" {
+  assert(assert_panics { 300.to_u8() }.contains("300 does not fit `u8`"))
+  assert(assert_panics { (-1i8).to_usize() }.contains("-1 does not fit `usize`"))
+  assert(
+    assert_panics { u64.largest().to_i64() }.contains("18446744073709551615 does not fit `i64`"),
+  )
+}
+
+fn narrow[N: Numeric](number: N) -> i8 { number.to_i8() }
+
+test "for any type of number" {
+  assert(narrow(100u64) == 100 && narrow(-1.5) == -1)
+  assert(assert_panics { narrow(200) }.contains("200 does not fit `i8`"))
+}
+
+fn port(number: i64) -> u16 { number.to_u16() }
+
+// panics: 70000 does not fit `u16`
+// |   types/TYP_46_conversions_that_panic.ast:25 in TYP_46_conversions_that_panic.port
+// |   types/TYP_46_conversions_that_panic.ast:31 in test "the place of the call"
+test "the place of the call" {
+  let _ = port(70000)
+}

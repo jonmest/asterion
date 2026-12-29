@@ -1,0 +1,56 @@
+What a consumer reads ahead has a limit for all of its partitions together.
+
+librdkafka 2.16.0 has a limit for each partition only (`queued.max.messages.kbytes`), and looks at it
+before it asks for a batch. A server gives whole batches, which are unpacked at once, so 32 partitions
+with 1 MB of small messages or of zeros each took 450 MB, whatever the limit was. With this, a consumer
+asks for nothing while `queue.buffering.max.kbytes` wait in all partitions together, so at most one more
+answer of each server comes.
+
+`with-musl.sh` applies this. It is not needed any more when librdkafka has such a limit. See decision
+0077.
+
+--- a/rdkafka_broker.c
++++ b/rdkafka_broker.c
+@@ -4695,6 +4695,28 @@
+ }
+ 
+ /**
++ * @returns whether so much waits for the application, in all partitions of
++ *          this broker together, that nothing more is asked for: its part of
++ *          `queue.buffering.max.kbytes`, which only producers have otherwise.
++ *          What librdkafka needs for a message counts as 256 bytes.
++ *
++ * @locality broker thread
++ */
++static rd_bool_t rd_kafka_broker_holds_enough(rd_kafka_broker_t *rkb) {
++        rd_kafka_t *rk = rkb->rkb_rk;
++        rd_kafka_toppar_t *rktp;
++        int64_t held = 0;
++        int64_t most = (int64_t)rk->rk_conf.queue_buffering_max_kbytes * 1024;
++        int brokers  = rd_atomic32_get(&rk->rk_broker_up_cnt);
++
++        TAILQ_FOREACH(rktp, &rkb->rkb_toppars, rktp_rkblink) {
++                held += (int64_t)rd_kafka_q_size(rktp->rktp_fetchq) +
++                        (int64_t)rd_kafka_q_len(rktp->rktp_fetchq) * 256;
++        }
++        return held >= most / RD_MAX(1, brokers);
++}
++
++/**
+  * Consumer serving
+  */
+ static void rd_kafka_broker_consumer_serve(rd_kafka_broker_t *rkb,
+@@ -4731,6 +4753,13 @@
+                  * fetch requests for this connection. */
+                 if (!rkb->rkb_fetching &&
+                     rkb->rkb_state == RD_KAFKA_BROKER_STATE_UP) {
++                        if (min_backoff < now &&
++                            rd_kafka_broker_holds_enough(rkb))
++                                min_backoff =
++                                    now +
++                                    (rd_ts_t)rkb->rkb_rk->rk_conf
++                                            .fetch_queue_backoff_ms *
++                                        1000;
+                         if (min_backoff < now) {
+                                 rd_kafka_broker_fetch_toppars(rkb, now);
+                                 min_backoff = abs_timeout;

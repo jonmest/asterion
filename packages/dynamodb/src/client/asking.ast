@@ -1,0 +1,235 @@
+/// Sending requests, and again if that is safe and can help.
+
+import std/async with Async, CanRetry
+import std/cloud/aws with AwsError, AwsKeys
+import std/encoding with Value
+import std/encoding/json
+import std/net/http with Http, HttpError, Request, Response
+import std/system/random with Random
+import std/time with Clock, Duration, duration
+
+import error with DynamoError, is_of_server
+
+/// Where DynamoDB is.
+pub(pkg) type Server = { region: String, endpoint: Option[String], within: Duration }
+
+/// The effects of asking it.
+pub(pkg) effect Asking = AwsKeys, Http, Async, Clock, Random
+
+/// Whether a request that failed can be sent again.
+type Again =
+  | Never
+  /// Only if doing it twice is the same as doing it once, because it may have been done.
+  | IfRepeatable
+  /// Nothing was done.
+  | Always
+  deriving (Eq)
+
+type Problem = { error: DynamoError, again: Again }
+
+/// A failure of a try, and whether there is another one.
+type Tried = { error: DynamoError, is_last: Bool }
+
+impl CanRetry for Tried { fn can_retry(self) -> Bool { !self.is_last } }
+
+/// Sends a request and gives its answer. It is sent again after a failure that can pass, but if `is_repeatable` is
+/// `false`, only after one that says that nothing was done.
+///
+/// If one of the tries may have been done and the last one fails because of too many requests, the failure is that of the
+/// first of them: a program that sends a transaction again gives it another token.
+pub(pkg) fn call(
+  server: Server,
+  action: String,
+  input: Array[(String, Value)],
+  is_repeatable: Bool,
+) -> Value does Asking, Fail[DynamoError] {
+  let body = json.encode(Value.Object(input)).to_bytes()
+  let mut unsure: Option[DynamoError] = None
+
+  let answer: Result[Value, Tried] = async.retry(
+    tries: 8,
+    first: duration"50ms",
+    longest: duration"2s",
+  ) {
+    match send(server, action, body) {
+      Ok(answer) => answer
+      Err({ error, again: Never }) => Fail.raise(Tried { error, is_last: true })
+      Err({ error, again }) => {
+        if again == IfRepeatable && unsure.is_none() { unsure = Some(error) }
+        let is_last = again == IfRepeatable && !is_repeatable
+        Fail.raise(Tried { error: unsure.unwrap_or(error), is_last })
+      }
+    }
+  }
+
+  answer.map_err(fn(tried) tried.error)?
+}
+
+/// Signs and sends a request once.
+fn send(
+  server: Server,
+  action: String,
+  body: Array[u8],
+) -> Value does AwsKeys, Http, Clock, Fail[Problem] {
+  let stop = fn(error: DynamoError, again: Again) Fail.raise(Problem { error, again })
+  let usual = aws.address("dynamodb", server.region)
+
+  let address = match usual {
+    Ok(usual) => server.endpoint.unwrap_or(usual)
+    Err(error) => stop(NotSetUp(error), Never)
+  }
+
+  let request = Request.new(Post, "${address.strip_suffix("/").unwrap_or(address)}/")
+    .with_body(body, "application/x-amz-json-1.0")
+    .with_header("x-amz-target", "DynamoDB_20120810.${action}")
+
+  let sent: Result[Response, HttpError] = {
+    let sent: Result[Result[Response, HttpError], AwsError] = attempt {
+      let sent: Result[Response, HttpError] = aws.send(
+        request,
+        "dynamodb",
+        server.region,
+        within: server.within,
+        most_bytes: 104857600,
+      )?
+      sent
+    }
+
+    match sent {
+      Ok(sent) => sent
+      Err(error) => stop(NotSetUp(error), Never)
+    }
+  }
+
+  match sent {
+    Ok(response) => {
+      let answer = String.from_bytes(response.body).and_then(fn(text) json.parse(text).ok())
+      answer.ok_or(Problem {
+        error: ConnectionLost("the answer is not JSON"),
+        again: IfRepeatable,
+      })?
+    }
+
+    Err(error) => Fail.raise(match error.problem {
+      Status(response) => problem_of(response)
+      NotConnected(reason) => Problem { error: NotConnected(reason), again: Always }
+
+      TimedOut => Problem {
+        error: TimedOut("nothing came within ${server.within}"),
+        again: IfRepeatable,
+      }
+
+      ConnectionLost(reason) | Other(reason) =>
+        Problem { error: ConnectionLost(reason), again: IfRepeatable }
+
+      _ => Problem {
+        error: Rejected { code: "address", message: "${error}" },
+        again: Never,
+      }
+    })
+  }
+}
+
+/// What an answer with a failure means.
+fn problem_of(response: Response) -> Problem {
+  let answer = String.from_bytes(response.body).and_then(fn(text) json.parse(text).ok())
+  let answer = answer.unwrap_or(Value.Null)
+
+  let text = fn(name: String) match answer.at([name]) {
+    Some(Text(text)) => text
+    _ => ""
+  }
+
+  let kind = text("__type")
+  let code = kind.split("#").last().unwrap_or(kind)
+  let code = if code.is_empty() { "${response.status}" } else { code }
+
+  let message = if text("message").is_empty() {
+    text("Message")
+  } else {
+    text("message")
+  }
+
+  let message = if message.is_empty() {
+    "it answered with status ${response.status}"
+  } else {
+    message
+  }
+
+  match code {
+    "ConditionalCheckFailedException" =>
+      Problem { error: ConditionFailed { write: 0 }, again: Never }
+    "ProvisionedThroughputExceededException" | "ThrottlingException" | "RequestLimitExceeded" | "LimitExceededException" =>
+      Problem { error: Throttled(message), again: Always }
+    "TransactionConflictException" | "ReplicatedWriteConflictException" =>
+      Problem { error: Conflict(message), again: Always }
+
+    // An earlier try with the same token is not over.
+    "TransactionInProgressException" => Problem { error: TimedOut(message), again: IfRepeatable }
+    "TransactionCanceledException" =>
+      canceled(elements(answer.at(["CancellationReasons"])), message)
+    "ResourceNotFoundException" => Problem { error: NoTable(message), again: Never }
+    _ if is_about_keys(code) => Problem { error: NotAllowed("${message} (${code})"), again: Never }
+
+    _ => {
+      let again = if response.status >= 500 || is_of_server(code) {
+        Again.IfRepeatable
+      } else {
+        Never
+      }
+      Problem { error: Rejected { code, message }, again }
+    }
+  }
+}
+
+fn is_about_keys(code: String) -> Bool {
+  [
+    "AccessDeniedException",
+    "ExpiredTokenException",
+    "UnrecognizedClientException",
+    "InvalidSignatureException",
+    "IncompleteSignatureException",
+    "MissingAuthenticationTokenException",
+  ].contains(code)
+}
+
+/// Why a transaction did not happen: the reason of the first write whose problem is not that of
+/// another one.
+fn canceled(reasons: Array[Value], message: String) -> Problem {
+  let codes = reasons.map(fn(reason) match reason.at(["Code"]) {
+    Some(Text(code)) => code
+    _ => "None"
+  })
+
+  let limits = ["ThrottlingError", "ProvisionedThroughputExceeded"]
+  let passing = ["None", "TransactionConflict"].concat(limits)
+
+  if let Some(write) = codes.position(fn(code) code == "ConditionalCheckFailed") {
+    return Problem { error: ConditionFailed { write }, again: Never }
+  }
+
+  match codes.position(fn(code) !passing.contains(code)) {
+    Some(position) => {
+      let said = match reasons[position].at(["Message"]) {
+        Some(Text(text)) => text
+        _ => message
+      }
+      Problem {
+        error: Rejected { code: codes[position], message: said },
+        again: Never,
+      }
+    }
+
+    None if codes.any(fn(code) limits.contains(code)) =>
+      Problem { error: Throttled(message), again: Always }
+    None => Problem { error: Conflict(message), again: Always }
+  }
+}
+
+/// The elements of a list of JSON, or none.
+pub(pkg) fn elements(json: Option[Value]) -> Array[Value] {
+  match json {
+    Some(List(items)) => items
+    _ => []
+  }
+}

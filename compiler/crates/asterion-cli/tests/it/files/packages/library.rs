@@ -32,13 +32,37 @@ fn copy(from: &Path, to: &Path) {
 #[test]
 fn a_file_of_the_standard_library_is_checked_as_a_part_of_it() {
     // It has `extern` declarations that only the library can have.
-    let crypto = library().join("crypto.ast");
+    let crypto = library().join("crypto/key.ast");
     let one = commands::asterion(&["check"], &crypto);
     assert_eq!(one.code, Some(0), "{}", one.errors);
     assert_eq!(one.errors, "no problems in 1 file\n");
     let all = commands::asterion(&["check"], &library());
     assert_eq!(all.code, Some(0), "{}", all.errors);
-    assert!(!all.errors.contains("error"), "{}", all.errors);
+    // Not one warning either: what the compiler says about the library, it says to others as well.
+    assert!(all.errors.starts_with("no problems in "), "{}", all.errors);
+}
+
+// [CMD-01], [PKG-24], [EXP-07]
+#[test]
+fn an_array_that_the_standard_library_copies_again_and_again_is_found() {
+    let folder = folder::empty("library_copies_arrays").join("src");
+    copy(&library(), &folder);
+    let path = folder.join("encoding/base64.ast");
+    let text = fs::read_to_string(&path).unwrap();
+    let more = "\npub fn halves(of: usize, all: Array[usize]) -> Array[usize] {\n  \
+                if of == 0 { all } else { halves(of / 2, halves(of / 2, all).push(of)) }\n}\n";
+    folder::write(&path, &format!("{text}{more}"));
+    let checked = commands::asterion(&["check"], &folder);
+    assert_eq!(checked.code, Some(0), "{}", checked.errors);
+    let warning = "warning[EXP-07]: each call of this function copies `all`, because `halves`";
+    let place = "encoding/base64.ast:";
+    assert!(checked.errors.contains(warning), "{}", checked.errors);
+    assert!(checked.errors.contains(place), "{}", checked.errors);
+    assert!(
+        checked.errors.contains("\n1 warning in "),
+        "{}",
+        checked.errors
+    );
 }
 
 // [CMD-01], [PKG-24]
@@ -46,17 +70,20 @@ fn a_file_of_the_standard_library_is_checked_as_a_part_of_it() {
 fn a_mistake_in_the_standard_library_is_found_where_it_is() {
     let folder = folder::empty("library_mistake").join("src");
     copy(&library(), &folder);
-    let path = folder.join("paths.ast");
+    let path = folder.join("encoding/base64.ast");
     let text = fs::read_to_string(&path).unwrap();
-    folder::write(&path, &text.replacen("pub fn join(", "pub fn joined(", 1));
-    let user = commands::asterion(&["check"], &folder.join("files.ast"));
+    folder::write(
+        &path,
+        &text.replacen("pub fn decode(", "pub fn decoded(", 1),
+    );
+    let user = commands::asterion(&["check"], &folder.join("encoding/basic.ast"));
     assert_eq!(user.code, Some(1));
     assert!(
-        user.errors.contains("`paths` does not declare `join`"),
+        user.errors.contains("`base64` does not declare `decode`"),
         "{}",
         user.errors
     );
-    let other = commands::asterion(&["check"], &folder.join("i32.ast"));
+    let other = commands::asterion(&["check"], &folder.join("core/char.ast"));
     assert_eq!(other.errors, "no problems in 1 file\n");
 }
 
@@ -65,11 +92,14 @@ fn a_mistake_in_the_standard_library_is_found_where_it_is() {
 fn two_files_of_the_library_that_are_the_same_module_are_a_mistake() {
     let folder = folder::empty("library_twice").join("src");
     copy(&library(), &folder);
-    folder::write(&folder.join("yaml.ast"), "pub fn one() -> i32 { 1 }\n");
+    folder::write(
+        &folder.join("encoding/yaml.ast"),
+        "pub fn one() -> i32 { 1 }\n",
+    );
     let checked = commands::asterion(&["check"], &folder);
     assert_eq!(checked.code, Some(1));
     let errors = checked.errors.replace(folder.to_str().unwrap(), "src");
-    let message = "`src/yaml/lib.ast` and `src/yaml.ast` are both the module `std/yaml`";
+    let message = "`src/encoding/yaml/lib.ast` and `src/encoding/yaml.ast` are both the module `std/encoding/yaml`";
     assert!(errors.contains(message), "{errors}");
 }
 
@@ -184,7 +214,7 @@ fn a_copy_of_the_library_stays_while_a_program_uses_it() {
     // The one of a version that is gone, of which the editor still has a file open.
     let open = older(&cache, "0.0.9-aaaaaaaaaaaa", HOUR);
     copy(&library(), &open.join("stdlib"));
-    let path = open.join("stdlib/paths.ast");
+    let path = open.join("stdlib/encoding/base64.ast");
     let mut second = started(&cache);
     assert!(running.join("stdlib/prelude.ast").exists());
     assert!(open.join("stdlib/prelude.ast").exists());
@@ -194,7 +224,7 @@ fn a_copy_of_the_library_stays_while_a_program_uses_it() {
     second.send(&format!(
         r#"{{"jsonrpc":"2.0","id":2,"method":"textDocument/documentSymbol","params":{{"textDocument":{{"uri":"{uri}"}}}}}}"#
     ));
-    assert!(second.receive_with(r#""id":2"#).contains("join"));
+    assert!(second.receive_with(r#""id":2"#).contains("decode"));
     set_age(&open.join("used"), 25 * HOUR);
     // Another version is installed and writes its own copy.
     folder::rename(&own, &cache.join("moved"));

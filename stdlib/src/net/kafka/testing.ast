@@ -1,0 +1,61 @@
+/// Topics that are only in memory, for tests.
+
+import std/async with Async
+import std/net/kafka/memory with Memory
+import std/net/kafka/message with Message
+import std/net/kafka/operations with Kafka
+import std/time with Clock
+
+/// Runs `body` with topics that are only in memory, in which `given` are the first messages. Gives
+/// its result and what it sent. `consume` and `follow` end when nothing is left to do. In
+/// `async.simulate`, no time passes for tries and limits.
+///
+/// Topics have three partitions, as on real servers messages without the same key are in no order.
+/// With `twice`, every message comes a second time after it is done, as after a crash.
+///
+/// ```ml
+/// import std/async
+/// import std/net/kafka with Received
+///
+/// let shout = fn(received: Received) {
+///   let text = String.from_bytes(received.content()?).unwrap_or("")
+///   kafka.send(kafka.text("loud", text.to_upper()))?
+/// }
+/// let (_, sent) = async.simulate {
+///   with kafka.collected([kafka.text("quiet", "hello")])
+///   kafka.consume("shouting", ["quiet"], each: shout)?
+/// }?
+/// assert(sent == [kafka.text("loud", "HELLO")])
+/// ```
+pub(pkg) fn collected[T, E](
+  given: Array[Message] = [],
+  twice: Bool = false,
+  body: fn() -> T does (Kafka, E),
+) -> (T, Array[Message]) does Async, Clock, E {
+  let memory = Memory.new(given, twice)
+  let result = handle body() {
+    Kafka.keep(messages) => resume(memory.keep(messages))
+    Kafka.join(membership) => resume(Ok(memory.join(membership)))
+    Kafka.next(member) => resume(Ok(memory.next(member)))
+    Kafka.next_batch(member, most, wait) => resume(Ok(memory.next_batch(member, most, wait)))
+    Kafka.done(member, place, _, _) => resume(memory.done(member, place))
+    Kafka.again(member, messages, wait) => resume(memory.again(member, messages, wait))
+    Kafka.age(member, place) => resume(memory.age(member, place))
+    Kafka.leave(member) => resume(memory.leave(member))
+
+    Kafka.open_reader(topic, from, is_endless) => {
+      resume(Ok(memory.open_reader(topic, from, is_endless)))
+    }
+
+    Kafka.next_read(reader) => resume(Ok(memory.next_read(reader)))
+    Kafka.close_reader(reader) => resume(memory.close_reader(reader))
+    Kafka.say(notice) => resume(memory.say(notice))
+    Kafka.take_notices(is_taken) => resume(memory.take_notices(is_taken))
+    Kafka.next_notice() => resume(memory.next_notice())
+    Kafka.trouble() => resume(memory.trouble())
+    Kafka.lag() => resume(memory.lag())
+    Kafka.changes() => resume([])
+  }
+
+  (result, memory.sent())
+}

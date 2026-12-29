@@ -1,0 +1,86 @@
+/// The effect `Session` of `std/web/sessions`.
+
+import std/encoding with Decode
+import std/net/http with Refusal, Request
+import std/time with Time
+
+/// Somebody who is signed in.
+pub(pkg) type SignedIn = {
+  /// Who it is: the text that `Session.start` was given.
+  person: String,
+  /// When they signed in.
+  started: Time,
+  /// The name of the session, which is no secret and which a store has for it. A program can end with it what
+  /// belongs to a session, such as a stream.
+  id: String,
+} deriving (Eq, Debug)
+
+/// The session of the browser that sent the request. `T` is what the program keeps with it, such as a basket, or
+/// `Unit` for nothing. A visitor who is not signed in has a session too, from the moment when something is kept
+/// in it.
+///
+/// What it does is in the cookies of the answer, so an answer in parts has to begin after it.
+pub(pkg) effect Session[T] {
+  /// Who is signed in.
+  fn current() -> Option[SignedIn]
+
+  /// Signs `person` in, who is always the same text for the same account. The session gets a new name, so that
+  /// nobody who knew the old one gets in with it. What was kept for the visitor stays, and what belonged to
+  /// another person goes.
+  /// also: login
+  fn start(person: String) -> Unit
+
+  /// Ends the session in this browser, with all that is kept in it.
+  /// also: logout, destroy
+  fn stop() -> Unit
+
+  /// What is kept. A value that does not fit `T` any more, as after an update of the program, is `None`.
+  fn data() -> Option[T]
+
+  /// Keeps `data` in place of what was there. If two requests do this at the same time, the later one counts.
+  /// also: set, save, put
+  fn keep(data: T) -> Unit
+
+  /// Keeps what `next` makes of what is there at this moment, as `Session.update(fn(basket) ..)`. In a store,
+  /// two requests at the same time both count, and `next` runs once more for one of them.
+  fn update(next: kept fn(Option[T]) -> T) -> Unit
+
+  /// Keeps a message for the next page that asks for it, such as `your order is on its way`. The last ten are
+  /// kept.
+  fn flash(message: String) -> Unit
+
+  /// The messages for this page. The next one does not get them again.
+  fn take_flash() -> Array[String]
+
+  /// A text for a hidden field `form_token` of a form, which only a page of this service can have. It is
+  /// another one each time.
+  /// also: csrf_token
+  fn form_token() -> String
+
+  /// Whether `text` is one of `form_token` for this browser. `sessions.check_form` asks this.
+  fn is_form_token(text: String) -> Bool
+}
+
+type FormToken = { form_token: Option[String] } deriving (Decode)
+
+/// Refuses with 403 a form that does not come from a page of this service, which has the text of
+/// `Session.form_token` in its field `form_token`, or a script in the header `x-form-token`.
+/// `around.same_site` does the same with what browsers say of where a request comes from, and needs no field.
+/// This one also works where a proxy takes those headers away.
+/// also: csrf, verify_csrf
+pub(pkg) fn check_form[T](request: Request) -> Unit does Session[T], Fail[Refusal] {
+  let sent = match request.header("x-form-token") {
+    Some(text) => Some(text)
+    None => {
+      let form: FormToken = request.read_form()?
+      form.form_token
+    }
+  }
+
+  if !Session.is_form_token(sent.unwrap_or("")) {
+    http.refuse(
+      403,
+      "this form is too old or comes from elsewhere: load the page again",
+    )
+  }
+}

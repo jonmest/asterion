@@ -1,0 +1,57 @@
+//! What the shape of a type tells a format that keeps values in its own way, such as a database whose numbers are
+//! no texts.
+
+import std/core/decimal with Decimal
+import std/encoding with DecodeError, Shape
+import std/encoding/json
+
+type Money = { amount: Decimal, currency: String } deriving (Encode)
+
+type Payment =
+  | Cash(Decimal, Set[String])
+  | Card { number: String }
+  deriving (Encode)
+
+test "the digits of a number are told from another text" {
+  let Fields(fields) = Money.shape() else { panic("a record") }
+  let fields = fields()
+  assert(fields[0].0 == "amount" && is_number(fields[0].1) && !is_number(fields[1].1))
+}
+
+test "a variant says the shapes of its values without names" {
+  let Variants(variants, _) = Payment.shape() else { panic("a sum type") }
+  let (name, parts) = variants()[0]
+  assert(name == "Cash" && parts[0].0 == "values")
+  let Together(shapes) = parts[0].1 else { panic("some values") }
+  assert(shapes().len() == 2 && is_number(shapes()[0]))
+  let is_set = match shapes()[1] {
+    Distinct(_) => true
+    _ => false
+  }
+  assert(is_set)
+}
+
+type Address = { street: String } deriving (Eq, Codec)
+
+type Order =
+  | Sent(Address, i32)
+  | Open
+  deriving (Eq, Codec)
+
+// [PRG-143]
+test "a name that nobody knows is found in the values of a variant too" {
+  let text = json.encode(Sent(Address { street: "Main" }, 3))
+  let read = fn(text: String) {
+    let read: Result[Order, DecodeError] = json.decode(text, strict: true)
+    read
+  }
+  assert(read(text) == Ok(Sent(Address { street: "Main" }, 3)))
+  assert(read(text.replace("{\"street\"", "{\"town\":\"Oslo\",\"street\"")).is_err())
+}
+
+fn is_number(shape: Shape) -> Bool {
+  match shape {
+    NumericText => true
+    _ => false
+  }
+}

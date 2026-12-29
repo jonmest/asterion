@@ -1,0 +1,173 @@
+//! What the library calculates with numbers, for the harness of the suites. A case is an operation, a
+//! type, and a number, and the answer has the result with each other number of the case.
+
+import cases
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let texts = (0..fields.len()).map(fn(at) cases.text(fields, at))
+    let (operation, numbers) = (texts[0], texts.skip(2))
+
+    let results = attempt {
+      match texts[1] {
+        "i8" => whole(operation, read(numbers, i8.parse)?)
+        "i16" => whole(operation, read(numbers, i16.parse)?)
+        "i32" => whole(operation, read(numbers, i32.parse)?)
+        "i64" => whole(operation, read(numbers, i64.parse)?)
+        "u8" => whole(operation, read(numbers, u8.parse)?)
+        "u16" => whole(operation, read(numbers, u16.parse)?)
+        "u32" => whole(operation, read(numbers, u32.parse)?)
+        "u64" => whole(operation, read(numbers, u64.parse)?)
+        "usize" => whole(operation, read(numbers, usize.parse)?)
+        "f32" => float(operation, read(numbers, bits_of_f32)?, fn(bits) "${bits}")
+        "f64" => float(operation, read(numbers, bits_of_f64)?, fn(bits) "${bits}")
+        other => panic("there is no ${other}")
+      }
+    }
+
+    results.map(fn(all) all.join(" "))
+  })
+}
+
+fn read[N](
+  texts: Array[String],
+  parse: fn(String) -> N does Fail[NumberError],
+) -> Array[N] does Fail[String] {
+  texts.map(parse).map_err(fn(problem) "${problem}")?
+}
+
+fn bits_of_f32(text: String) -> f32 does Fail[NumberError] {
+  f32.from_bits(u32.parse(text)?)
+}
+
+fn bits_of_f64(text: String) -> f64 does Fail[NumberError] {
+  f64.from_bits(u64.parse(text)?)
+}
+
+fn shown[T: Display](result: Option[T]) -> String {
+  match result {
+    Some(value) => "${value}"
+    None => "-"
+  }
+}
+
+/// The results of an operation with the first number and each of all.
+fn whole[N: Integer](operation: String, numbers: Array[N]) -> Array[String] {
+  let a = numbers[0]
+  let each = fn(change: fn(N) -> String) numbers.map(change)
+
+  match operation {
+    "add" => each(fn(b) shown(a.try_add(b)))
+    "sub" => each(fn(b) shown(a.try_sub(b)))
+    "mul" => each(fn(b) shown(a.try_mul(b)))
+    "div" => each(fn(b) shown(a.try_div(b)))
+    "rem" => each(fn(b) shown(a.try_rem(b)))
+    "operators" => each(fn(b) with_operators(a, b))
+    "saturating" =>
+      each(fn(b) "${a.saturating_add(b)},${a.saturating_sub(b)},${a.saturating_mul(b)}")
+    "wrapping" => each(fn(b) "${a.wrapping_add(b)},${a.wrapping_sub(b)},${a.wrapping_mul(b)}")
+    "bits" => each(fn(b) "${a.bit_and(b)},${a.bit_or(b)},${a.bit_xor(b)}")
+    "compare" => each(fn(b) "${a < b},${a <= b},${a == b},${a.max(b)},${a.min(b)}")
+    "pow" => [0u32, 1, 2, 3, 5, 7, 8, 15, 31, 63, 64, 1000].map(fn(by) shown(a.try_pow(by)))
+    "left" => (0..=64usize).map(fn(by) shown(a.try_shift_left(by)))
+    "right" => (0..=64usize).map(fn(by) shown(a.try_shift_right(by)))
+    "alone" => alone(a)
+    "to" => converted(a)
+    "base" => in_bases(a)
+    other => panic("there is no ${other}")
+  }
+}
+
+/// What the operators give, where the functions with `try_` say that they give something.
+fn with_operators[N: Integer](a: N, b: N) -> String {
+  let sum = a.try_add(b).map(fn(_) a + b)
+  let difference = a.try_sub(b).map(fn(_) a - b)
+  let product = a.try_mul(b).map(fn(_) a * b)
+  let quotient = a.try_div(b).map(fn(_) a / b)
+  let rest = if b == 0 { None } else { Some(a % b) }
+  let around = if b == 0 { None } else { Some(a.modulo(b)) }
+  [sum, difference, product, quotient, rest, around].map(shown).join(",")
+}
+
+fn alone[N: Integer](a: N) -> Array[String] {
+  let has_abs = a >= 0 || a > N.smallest()
+  let counts = [a.count_ones(), a.leading_zeros(), a.trailing_zeros()].map(fn(count) "${count}")
+  let numbers = [
+    Some(a.bit_not()),
+    if has_abs { Some(a.abs()) } else { None },
+    Some(a.signum()),
+  ]
+  numbers.map(shown).concat(counts)
+}
+
+fn converted[N: Numeric](a: N) -> Array[String] {
+  [
+    shown(a.try_to_i8()),
+    shown(a.try_to_i16()),
+    shown(a.try_to_i32()),
+    shown(a.try_to_i64()),
+    shown(a.try_to_u8()),
+    shown(a.try_to_u16()),
+    shown(a.try_to_u32()),
+    shown(a.try_to_u64()),
+    shown(a.try_to_usize()),
+    "${a.to_f32().to_bits()}",
+    "${a.to_f64().to_bits()}",
+  ]
+}
+
+/// The digits in each base, if reading them gives the number again.
+fn in_bases[N: Integer](a: N) -> Array[String] {
+  (2u32..=36).map(fn(base) {
+    let digits = a.to_base(base)
+    let again = [
+      N.parse_base(digits, base),
+      N.parse_base(digits.to_upper(), base),
+    ]
+    if again == [Ok(a), Ok(a)] {
+      digits
+    } else {
+      "${digits} is read as ${again.debug()}"
+    }
+  })
+}
+
+/// The bits of the results of an operation. `text` writes them.
+fn float[F: Float](
+  operation: String,
+  numbers: Array[F],
+  text: fn(F.Bits) -> String,
+) -> Array[String] {
+  let a = numbers[0]
+  let bits = fn(number: F) if number.is_nan() { "NaN" } else { text(number.to_bits()) }
+  let each = fn(change: fn(F) -> F) numbers.map(fn(b) bits(change(b)))
+
+  match operation {
+    "add" => each(fn(b) a + b)
+    "sub" => each(fn(b) a - b)
+    "mul" => each(fn(b) a * b)
+    "div" => each(fn(b) a / b)
+    "rem" => each(fn(b) a % b)
+    "pow" => each(fn(b) a.pow(b))
+    "hypot" => each(fn(b) a.hypot(b))
+    "atan2" => each(fn(b) a.atan2(b))
+    "compare" => numbers.map(fn(b) "${a < b},${a <= b},${a == b},${a != b},${a > b},${a >= b}")
+    "alone" => [-a, a.abs(), a.floor(), a.ceil(), a.trunc(), a.round(), a.sqrt()].map(bits)
+
+    "curves" => [
+      a.exp(),
+      a.ln(),
+      a.log2(),
+      a.log10(),
+      a.sin(),
+      a.cos(),
+      a.tan(),
+      a.asin(),
+      a.acos(),
+      a.atan(),
+    ].map(bits)
+
+    "to" => converted(a).take(9)
+    other => panic("there is no ${other}")
+  }
+}

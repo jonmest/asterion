@@ -1,0 +1,30 @@
+/// Tar files: many files one after the other, as `tar` writes them, in a form that is read and
+/// written from front to back. `std/system/zip` has the same names for the same things.
+///
+/// A `.tar.gz` is a tar file in `Gzip`: `tar.read(compress.unpack_stream(Gzip, bytes))`, and
+/// `compress.writer(Gzip, out)` before `tar.create`.
+///
+/// ```ml
+/// import std/encoding/compress
+/// import std/system/files with FileError, Files
+/// import std/system/tar with TarError
+///
+/// fn back_up(folder: String, to: String) -> Unit does Files, Fail[FileError], Fail[TarError] {
+///   with file = files.write(to)?
+///   with packed = compress.writer(Gzip, file.writer())
+///   with archive = tar.create(packed)?
+///   archive.add_folder("backup", folder, leave_out: ["*.tmp"])?
+/// }
+///
+/// test "a folder is there again" {
+///   with files.in_memory([("notes/a.txt", "Buy milk"), ("notes/b.tmp", "")])
+///   back_up("notes", "notes.tar.gz")?
+///   tar.extract(compress.unpack_stream(Gzip, Files.parts("notes.tar.gz")), "again")?
+///   assert(Files.read_text("again/backup/a.txt") == Ok("Buy milk"))
+///   assert(Files.exists("again/backup/b.tmp") == Ok(false))
+/// }
+/// ```
+
+pub import std/system/tar/entry with TarEntry, TarError, TarKind
+pub import std/system/tar/reading with extract, read
+pub import std/system/tar/writing with TarWriter, create, pack

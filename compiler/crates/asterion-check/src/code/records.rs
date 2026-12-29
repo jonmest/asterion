@@ -155,7 +155,7 @@ impl Checker<'_, '_> {
         if unknown.is_empty() {
             let message = format!("{missing_here} in this `{owner}`");
             let report = Report::new(SpecRule::TYP_06, self.place(node), message);
-            self.report(report.fix(self.fields_to_add(missing, node)));
+            self.report(self.with_missing_fields(report, &owner, missing, node));
             return;
         }
         let name = |name: &Symbol| format!("`{}`", self.text(*name));
@@ -175,23 +175,9 @@ impl Checker<'_, '_> {
         report = report.difference(difference);
         for (field, meant) in unknown.iter().zip(&meant) {
             let (from, to) = (self.text(field.name), self.text(*meant));
-            report = report.fix(Fix::rename(self.place(field.node), from, to));
+            report = report.fix(Fix::rename_field(self.place(field.node), from, to));
         }
         self.report(report);
-    }
-
-    fn fields_to_add(&self, missing: &[TypedField], node: NodeId) -> Fix {
-        let names: Vec<_> = missing.iter().map(|field| self.text(field.name)).collect();
-        let title = match &names[..] {
-            [only] => format!("add the field `{only}`"),
-            _ => "add the missing fields".to_owned(),
-        };
-        let fields = names.iter().map(|name| format!("{name}: todo()"));
-        let edit = Edit::Fields {
-            location: self.place(node),
-            fields: fields.collect(),
-        };
-        Fix::new(title, edit)
     }
 
     /// `name: Type`
@@ -250,7 +236,7 @@ impl Checker<'_, '_> {
                 let question = format!("did you mean `{similar}`?");
                 report
                     .note(question)
-                    .fix(Fix::rename(self.place(node), name, similar))
+                    .fix(Fix::rename_field(self.place(node), name, similar))
             }
             None if (1..=MANY).contains(&names.len()) => {
                 let names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
@@ -356,6 +342,9 @@ impl Checker<'_, '_> {
     pub(crate) fn field(&mut self, value: ExprId, name: Symbol, node: NodeId) -> TyId {
         let ty = self.expr(value, None);
         let ty = self.plain(value, ty);
+        if let Some(found) = self.one_field(ty, name, self.node(value)) {
+            return found;
+        }
         let record = match self.record_of(ty, self.node(value)) {
             Ok(record) => record,
             Err(error) => return error,
@@ -391,7 +380,9 @@ impl Checker<'_, '_> {
             }
         };
         if !self.context.is_open(item, self.item) {
-            let error = self.closed(item, node);
+            let report = self.closed(item, node);
+            let report = self.with_advice_for_field(report, ty, node);
+            let error = self.report(report);
             return Err(self.poison(error));
         }
         let creator = Creator {
@@ -406,22 +397,30 @@ impl Checker<'_, '_> {
     fn no_record(&mut self, ty: TyId, node: NodeId) -> TyId {
         let text = self.writer().text(ty);
         let message = format!("this is `{text}`, which is not a record");
-        let mut report = Report::new(SpecRule::TYP_06, self.place(node), message);
-        if let Some(advice) = self.advice_for_wrapped(ty) {
-            report = report.note(advice);
-        } else if let Some((name, whole)) = self.field_of(node) {
-            let advice = self.advice_for_field(ty, name);
-            report = advice.map_or(report.clone(), |advice| report.note(advice));
-            if self.has_function(ty, name) {
-                let edit = Edit::Follow {
-                    location: self.place(whole),
-                    text: "()".to_owned(),
-                };
-                report = report.fix(Fix::new("call the function", edit));
-            }
-        }
+        let report = Report::new(SpecRule::TYP_06, self.place(node), message);
+        let report = match self.advice_for_wrapped(ty) {
+            Some(advice) => report.note(advice),
+            None => self.with_advice_for_field(report, ty, node),
+        };
         let error = self.report(report);
         self.poison(error)
+    }
+
+    /// Says how a function is called, if the code at `node` stands before the name of one without `()`.
+    fn with_advice_for_field(&mut self, report: Report, ty: TyId, node: NodeId) -> Report {
+        let Some((name, whole)) = self.field_of(node) else {
+            return report;
+        };
+        let advice = self.advice_for_field(ty, name);
+        let report = advice.map_or(report.clone(), |advice| report.note(advice));
+        if !self.has_function(ty, name) {
+            return report;
+        }
+        let edit = Edit::Follow {
+            location: self.place(whole),
+            text: "()".to_owned(),
+        };
+        report.fix(Fix::new("call the function", edit))
     }
 
     /// The name after the dot, if the code at `node` is what stands before it, and the place of the

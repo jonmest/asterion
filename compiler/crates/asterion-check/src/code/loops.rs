@@ -17,35 +17,6 @@ use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
 
-/// A type of the library whose next value is found with effects, which `next` of `Iter` cannot have.
-struct Source {
-    module: &'static str,
-    name: &'static str,
-    /// The function of the module that gives the next value, or `None` at the end.
-    next: &'static str,
-}
-
-// [EXP-19]
-const SOURCES: &[Source] = &[
-    Source {
-        module: "std/async",
-        name: "Channel",
-        next: "receive",
-    },
-    Source {
-        module: "std/files",
-        name: "Stream",
-        next: "next",
-    },
-];
-
-/// What a loop goes through: its type and its place.
-#[derive(Clone, Copy)]
-struct Received {
-    ty: TyId,
-    node: NodeId,
-}
-
 impl Checker<'_, '_> {
     pub(crate) fn let_(&mut self, pattern: PatternId, annotation: Option<TypeId>, value: ExprId) {
         if annotation.is_none() && self.wait_for_uses(pattern, value) {
@@ -99,7 +70,8 @@ impl Checker<'_, '_> {
             | Ty::Row(_)
             | Ty::Effect(..) => false,
         };
-        if is_fine || self.report_lost(value, ty) {
+        let is_task = self.is_alone(value, ty) || self.is_lost_in_task(value, ty);
+        if is_fine || is_task || self.report_lost(value, ty) {
             return;
         }
         let place = self.place(self.node(value));
@@ -118,8 +90,8 @@ impl Checker<'_, '_> {
             };
             Fix::new(title, edit)
         };
-        let variable = self.changed_variable(value, ty).map(|name| {
-            let title = format!("give the new array to `{name}`");
+        let variable = self.changed_variable(value, ty).map(|(name, kind)| {
+            let title = format!("give the new {kind} to `{name}`");
             before(title, format!("{name} = "))
         });
         let ignored = before(
@@ -215,11 +187,12 @@ impl Checker<'_, '_> {
         }
         if let Expr::For {
             pattern,
+            annotation,
             items,
             body,
         } = *content
         {
-            let ty = self.item(id, items);
+            let ty = self.written_item(id, annotation, items);
             self.choices.push(Choice {
                 ty,
                 kind: ChoiceKind::Parameter,
@@ -237,24 +210,33 @@ impl Checker<'_, '_> {
         self.unifier.types.primitive(Primitive::Never)
     }
 
+    /// The type of the elements that the loop `id` goes through, which has to be the one that is
+    /// written after the pattern, if there is one.
+    // [EXP-19]
+    fn written_item(&mut self, id: ExprId, annotation: Option<TypeId>, items: ExprId) -> TyId {
+        let want = annotation.map(|annotation| Want {
+            ty: self.annotation(annotation),
+            because: Because::Item(self.body.types[annotation].node),
+        });
+        let ty = self.item(id, items);
+        match want {
+            Some(want) => self.expect_same(ty, want, self.node(items)),
+            None => ty,
+        }
+    }
+
     /// The type of the elements that the loop `id` goes through. Records the function for the next
     /// one.
     // [EXP-19]
     fn item(&mut self, id: ExprId, items: ExprId) -> TyId {
-        let ty = self.expr(items, None);
-        let ty = self.plain(items, ty);
-        let node = self.node(items);
+        let found = self.items(items);
+        let (ty, node) = (found.ty, self.node(items));
         // Code that never has a value fits everywhere (TYP-04), and the loop never starts.
         if let Ty::Primitive(Primitive::Never) = self.unifier.get(ty) {
             return ty;
         }
-        if let Ty::Named(owner, _) = *self.unifier.get(ty) {
-            let source = SOURCES
-                .iter()
-                .find(|source| self.context.module_type(source.module, source.name) == Some(owner));
-            if let Some(source) = source {
-                return self.received(id, source, Received { ty, node });
-            }
+        if let Some(source) = self.source_of(ty) {
+            return self.received(id, source, found);
         }
         // `functions` keeps the last one of an expression.
         let mut next = None;
@@ -295,35 +277,6 @@ impl Checker<'_, '_> {
         self.fail_broken(node, "`Iter.next` has another type")
     }
 
-    /// The type of the values that the loop `id` asks a source for until there are no more.
-    // [EXP-19], [EFF-23], [PRG-53]
-    fn received(&mut self, id: ExprId, source: &Source, items: Received) -> TyId {
-        let Received { ty, node } = items;
-        let next = self.context.program().symbols.intern(source.next);
-        let Some(next) = self.module_function(ty, next) else {
-            return self.fail_broken(
-                node,
-                "the module of a source has no function for the next value",
-            );
-        };
-        let function = match self.function(id, next, node) {
-            Ok(function) => function,
-            Err(error) => return error,
-        };
-        if let Some(of) = function.parameters.first() {
-            let because = Because::For;
-            self.expect(ty, Want { ty: *of, because }, node);
-        }
-        self.perform_at(node, id, function.row, function.name);
-        // `Option[Item]`
-        if let Ty::Named(_, found) = self.unifier.get(function.result)
-            && let [item] = found[..]
-        {
-            return item;
-        }
-        self.fail_broken(node, "the next value of a source has another type")
-    }
-
     /// The block of a loop.
     // [EXP-19], [EXP-20]
     fn round(&mut self, body: ExprId, because: Because) {
@@ -351,7 +304,8 @@ impl Checker<'_, '_> {
             start = value;
         }
         let content = &self.body.expressions[start].content;
-        if let Expr::Error(_) = content {
+        // The parser has already reported a tuple.
+        if let Expr::Error(_) | Expr::Tuple(_) = content {
             return false;
         }
         let Expr::Local(local) = *content else {

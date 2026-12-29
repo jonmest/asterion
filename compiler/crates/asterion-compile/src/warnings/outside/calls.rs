@@ -1,12 +1,13 @@
 //! Calls: of the functions of the table, of the functions of the program, and of the others,
 //! whose results the walk does not follow (TYP-65).
 
-use asterion_resolve::{Argument, Expr, ExprId, Literal};
+use asterion_check::Ty;
+use asterion_resolve::{Argument, Expr, ExprId, Literal, Primitive};
 use asterion_span::{ItemId, Symbol};
 
 use crate::warnings::outside::found::Through;
 use crate::warnings::outside::operators::At;
-use crate::warnings::outside::table::{Does, Key};
+use crate::warnings::outside::table::{Danger, Does, Key};
 use crate::warnings::outside::taint::{Root, Step, Taint};
 use crate::warnings::outside::walk::{Code, Walk};
 
@@ -125,7 +126,8 @@ impl Walk<'_, '_> {
                 | Does::Takes(_)
                 | Does::Measures(_)
                 | Does::Splits(_)
-                | Does::Stops(..) => None,
+                | Does::Stops(..)
+                | Does::Refuses(..) => None,
             });
             let is_closure = matches!(
                 self.code.body.expressions[value.value].content,
@@ -190,20 +192,44 @@ impl Walk<'_, '_> {
                 self.origins
                     .measure(&call.taint(parameter), Step::Call(item, None))
             }
-            Does::Stops(parameter, danger) => {
+            Does::Stops(parameter, danger) | Does::Refuses(parameter, danger) => {
                 if let (Some(item), Some(value)) = (call.item, call.value(parameter)) {
                     let name = self.known.program.symbols.text(item.name);
-                    let safe = format!("checked_{name}");
+                    // A function of a trait is called without the name of the trait.
+                    let (is_of_trait, name) = match name.split_once('.') {
+                        Some((_, name)) => (true, name),
+                        None => (false, &*name),
+                    };
+                    if danger == Danger::Fit && !self.can_miss(value, name) {
+                        return Taint::default();
+                    }
+                    let start = if is_of_trait { "try" } else { "checked" };
+                    let has_safe = matches!(does, Does::Stops(..));
+                    let safe = has_safe.then(|| format!("{start}_{name}"));
                     let at = At {
                         operation: call.id,
                         operand: value,
                     };
-                    self.sink(at, &call.taint(parameter), danger, &safe);
+                    self.sink(at, &call.taint(parameter), danger, safe.as_deref());
                 }
                 Taint::default()
             }
             Does::Calls(..) => Taint::default(),
         }
+    }
+
+    /// Whether a conversion such as `to_u8` can get a number that does not fit.
+    fn can_miss(&self, value: ExprId, name: &str) -> bool {
+        let to = name.strip_prefix("to_").and_then(Primitive::named);
+        let to = to.and_then(Primitive::integer_range);
+        let from = match self.ty(value) {
+            Some(Ty::Primitive(from)) => from.integer_range(),
+            _ => None,
+        };
+        let (Some(from), Some(to)) = (from, to) else {
+            return true;
+        };
+        from.start() < to.start() || from.end() > to.end()
     }
 
     /// A call of a function of the program, with what its summary says.

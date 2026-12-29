@@ -1,7 +1,7 @@
-fn a(items: Array[i32]) -> i32 { items.len().to_i32() }
-fn b(x: i64) -> i32 { x.to_i32() }
-fn c(x: i32) -> f32 { x.to_f32() }
-fn d(x: i32) -> Option[i64] { x.try_to_i64() }
+fn a(items: Array[i32]) -> i32 { items.len().to_int() }
+fn b(x: i64) -> i32 { x.round_to_i32() }
+fn c(x: i32) -> f64 { x.to_float() }
+fn d(x: i64) -> Option[f64] { x.try_to_f64() }
 fn e(x: i32) -> f64 { x.round_to_f64() }
 fn f(x: usize) -> String { x.to_string() }
 type Point = { x: i32 }

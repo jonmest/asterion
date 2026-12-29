@@ -2,7 +2,7 @@
 // its deferred code waits finishes that code first. A cancelled receive gives its value back.
 
 import std/async with Async, Channel
-import std/clock with Duration
+import std/time with Duration
 
 effect Log { fn write(entry: String) -> Unit }
 

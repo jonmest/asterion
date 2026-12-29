@@ -11,6 +11,7 @@ mod lexer;
 mod parse;
 mod parser;
 mod tree;
+mod walk;
 
 pub use error::{Said, SyntaxError, SyntaxFix};
 pub use kind::{SyntaxKind, is_keyword, is_word};
@@ -19,3 +20,4 @@ pub use tree::{
     Asterion, SyntaxElement, SyntaxNode, SyntaxToken, child_tokens, descendant_tokens,
     documentation, is_whole, other_names,
 };
+pub use walk::{Identity, Step, Walk};

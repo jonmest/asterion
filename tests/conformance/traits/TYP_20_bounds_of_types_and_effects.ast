@@ -3,7 +3,7 @@
 // `Sorted[T]` says `T: Ord` itself.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 type Sorted[T: Ord] = { items: Array[T] } deriving (Debug, Eq, Ord)
 

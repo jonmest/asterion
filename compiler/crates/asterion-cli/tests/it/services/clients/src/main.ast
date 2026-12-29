@@ -1,0 +1,129 @@
+//! `serve <address> [<folder of certificates>]` is a service that clients of others ask for everything in `asks.txt`, and
+//! `ask <url> [<root certificate>]` asks a service of its own for numbered requests through `cuts.mjs`.
+
+import std/async with Async
+import std/net/http with
+  Client, Header, Http, HttpError, HttpServer, HttpStream, Refusal, Request, Response, Route, Tls
+import std/system/env with Env
+import std/time with Duration, duration
+
+fn status(request: Request) -> Response does Fail[Refusal] {
+  let status: u16 = request.param("status")?
+  let answer = if request.query("empty") == None {
+    http.text("a body of ${status}", status:)
+  } else {
+    http.empty(status)
+  }
+  match request.query("to") {
+    Some(to) => answer.with_header("location", to)
+    None => answer
+  }
+}
+
+fn size_of(request: Request) -> usize does Fail[Refusal] {
+  request.param("size")?
+}
+
+/// So many parts of 1000 bytes.
+fn parts(request: Request) -> Response does HttpStream, Fail[Refusal] {
+  let count = size_of(request)?
+  with out = http.stream_answer("text/plain")
+  for _ in 0..count { out.write(Array.repeat(97, 1000)) }
+}
+
+fn cut(_request: Request) -> Response does HttpStream, Fail[String] {
+  with out = http.stream_answer("text/plain")
+  out.write_text("the first half")
+  Fail.raise("the disk is full")
+}
+
+fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
+  let mut size: usize = 0
+  for part in request.body_stream()? { size += part.len() }
+  http.text("${size}")
+}
+
+fn headers(request: Request) -> Response does Fail[Refusal] {
+  let count = size_of(request)?.min(1000)
+  let headers = (0..count).map(fn(i) Header { name: "x-${i}", value: "${i}" }).to_array()
+  { http.text("many") with headers }
+}
+
+fn late(_request: Request) -> Response does Async {
+  Async.sleep(duration"300ms")
+  http.text("late")
+}
+
+/// The bytes of a body, which are made of its number. So nothing of another one stands in it unseen.
+fn bytes_of(number: usize) -> Array[u8] {
+  let size = if number % 5 == 0 { number % 7 } else { number * 7919 % 60000 }
+  (0..size).map(fn(i) (97 + (number * 7 + i) % 26).try_to_u8().unwrap_or(0)).to_array()
+}
+
+/// A request with a number, and an answer that is that of the next number.
+fn numbered(request: Request) -> Response does HttpStream, Console, Fail[Refusal] {
+  let number: usize = request.param("number")?
+  let is_right = request.method == Get || request.body == bytes_of(number)
+  print_line("did ${number} ${is_right}")
+  let answer = bytes_of(number + 1)
+  if number % 2 == 0 { return http.bytes(answer, "text/plain") }
+  with out = http.stream_answer("text/plain")
+  for part in answer.chunks(7000) { out.write(part) }
+}
+
+fn routes() -> Array[Route[(Async, Console, HttpStream)]] {
+  [
+    Route.get("/hello", fn(_) http.text("hello")),
+    Route.get("/status/:status", status),
+    Route.post("/status/:status", status),
+    Route.get("/whole/:size", fn(request) http.bytes(Array.repeat(98, size_of(request)?.min(10000000)), "text/plain")),
+    Route.get("/parts/:size", parts),
+    Route.get("/cut", cut),
+    Route.post("/count", count).streamed(),
+    Route.post("/small", fn(_) http.text("small")).at_most(1000),
+    Route.post("/early", fn(_) http.text("not for you", status: 403)).streamed(),
+    Route.get("/headers/:size", headers),
+    Route.get("/late", late),
+    Route.get("/do/:number", numbered),
+    Route.post("/do/:number", numbered),
+    Route.put("/do/:number", numbered),
+  ]
+}
+
+fn told(client: Client, number: usize) -> String does Http {
+  let path = "/do/${number}"
+  let body = bytes_of(number)
+  let (name, request) = match number % 3 {
+    0 => ("get", Request.new(Get, path))
+    1 => ("post", Request.new(Post, path).with_body(body, "text/plain"))
+    _ => ("put", Request.new(Put, path).with_body(body, "text/plain"))
+  }
+  let end = match client.send(request) {
+    Ok(answer) => if answer.body == bytes_of(number + 1) { "right" } else { "wrong" }
+    Err(HttpError { problem: NotConnected(_), .. }) => "untouched"
+    Err(_) => "failed"
+  }
+  "asked ${number} ${name} ${end}"
+}
+
+fn ask(url: String, roots: Option[String]) -> Unit does Http, Async, Console {
+  let client = Client.new(url, roots:, within: Duration.seconds(3))
+  let _ = async.map((1usize..=400).to_array(), at_once: 8, change: fn(number) {
+    print_line(told(client, number))
+  })
+}
+
+fn main() {
+  let arguments = Env.arguments()
+  match (arguments.first(), arguments.get(1)) {
+    (Some("serve"), Some(address)) => {
+      let tls = arguments.get(2).map(fn(folder) Tls {
+        certificate: "${folder}/localhost.pem",
+        key: "${folder}/key.pem",
+      })
+      HttpServer.serve(address, routes(), tls:)?
+    }
+    (Some("ask"), Some(url)) => ask(url, arguments.get(2))
+    _ => print_line("serve <address> [<folder of certificates>], or ask <url> [<root certificate>]")
+  }
+}

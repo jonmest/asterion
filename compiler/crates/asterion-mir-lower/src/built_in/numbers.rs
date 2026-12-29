@@ -2,8 +2,8 @@
 
 use asterion_abi::RuntimeFunction;
 use asterion_core::{
-    BitOperation as CoreBitOperation, BuiltIn, Float, FloatOperation as CoreFloatOperation,
-    Integer, Number, Ty, WrappingOperation,
+    BitOperation as CoreBitOperation, BuiltIn, CountOperation, Float,
+    FloatOperation as CoreFloatOperation, Integer, Number, Ty, WrappingOperation,
 };
 
 use crate::code::expressions;
@@ -20,16 +20,14 @@ impl Lowering<'_, '_> {
         function: BuiltIn,
         values: &[Valued],
     ) -> Lowered<Valued> {
-        if matches!(
-            function,
-            BuiltIn::Fits(_) | BuiltIn::Read(_) | BuiltIn::ReadFloat(_)
-        ) {
+        if matches!(function, BuiltIn::Fits(_) | BuiltIn::Read(_)) {
             return self.read_built_in(function, values);
         }
         if matches!(
             function,
             BuiltIn::Convert(..)
-                | BuiltIn::TryConvert(..)
+                | BuiltIn::Narrow(..)
+                | BuiltIn::Count(..)
                 | BuiltIn::Wrapping(..)
                 | BuiltIn::Bits(..)
         ) {
@@ -51,12 +49,12 @@ impl Lowering<'_, '_> {
             let value = Value::Runtime(RuntimeFunction::Fits, vec![text.local, code]);
             return self.assign("fits", Ty::Bool, value);
         }
-        let (number, runtime) = if let BuiltIn::Read(integer) = function {
-            (Number::Integer(integer), RuntimeFunction::ReadInteger)
-        } else if let BuiltIn::ReadFloat(float) = function {
-            (Number::Float(float), RuntimeFunction::ReadFloat)
-        } else {
+        let BuiltIn::Read(number) = function else {
             return Err(Problem::Broken("a reading function that is not one"));
+        };
+        let runtime = match number {
+            Number::Integer(_) => RuntimeFunction::ReadInteger,
+            Number::Float(_) => RuntimeFunction::ReadFloat,
         };
         let code = self.number_code(number)?;
         let value = Value::Runtime(runtime, vec![text.local, code]);
@@ -75,14 +73,30 @@ impl Lowering<'_, '_> {
             };
             return self.assign("converted", expressions::number_ty(to), converted);
         }
-        if let BuiltIn::TryConvert(from, to) = function {
-            let value = first_argument(values)?;
-            let from_code = self.number_code(from)?;
-            let to_code = self.number_code(to)?;
-            let ty = self.option_type(expressions::number_ty(to))?;
-            let arguments = vec![value.local, from_code, to_code];
-            let runtime = Value::Runtime(RuntimeFunction::TryConvert, arguments);
-            return self.assign("converted", ty, runtime);
+        if let BuiltIn::Narrow(from, to) = function {
+            let value = first_argument(values)?.local;
+            let to = Number::Integer(to);
+            // A whole number that fits is the same word in each type.
+            let converted = match from {
+                Number::Integer(_) => Value::Copy(value),
+                Number::Float(_) => Value::Convert {
+                    from: types::number_type(from),
+                    to: types::number_type(to),
+                    operand: value,
+                },
+            };
+            return self.assign("converted", expressions::number_ty(to), converted);
+        }
+        if let BuiltIn::Count(operation, integer) = function {
+            let value = first_argument(values)?.local;
+            let code = self.number_code(Number::Integer(integer))?;
+            let runtime = match operation {
+                CountOperation::Ones => RuntimeFunction::CountOnes,
+                CountOperation::LeadingZeros => RuntimeFunction::LeadingZeros,
+                CountOperation::TrailingZeros => RuntimeFunction::TrailingZeros,
+            };
+            let count = Value::Runtime(runtime, vec![value, code]);
+            return self.assign("count", Ty::Integer(Integer::Usize), count);
         }
         self.wrapping_or_bits(function, values)
     }
@@ -192,22 +206,21 @@ impl Lowering<'_, '_> {
         values: &[Valued],
     ) -> Lowered<Valued> {
         let code = self.number_code(number)?;
-        let (function, arguments) = match operation {
-            CoreFloatOperation::Round => (RuntimeFunction::FloatRound, vec![value.local, code]),
-            CoreFloatOperation::Sin => (RuntimeFunction::FloatSin, vec![value.local, code]),
-            CoreFloatOperation::Cos => (RuntimeFunction::FloatCos, vec![value.local, code]),
-            CoreFloatOperation::Tan => (RuntimeFunction::FloatTan, vec![value.local, code]),
-            CoreFloatOperation::Exp => (RuntimeFunction::FloatExp, vec![value.local, code]),
-            CoreFloatOperation::Ln => (RuntimeFunction::FloatLn, vec![value.local, code]),
-            CoreFloatOperation::Pow => {
-                let power = values
-                    .get(1)
-                    .ok_or(Problem::Broken("a power without its exponent"))?;
-                (
-                    RuntimeFunction::FloatPow,
-                    vec![value.local, power.local, code],
-                )
-            }
+        let function = match operation {
+            CoreFloatOperation::Round => RuntimeFunction::FloatRound,
+            CoreFloatOperation::Sin => RuntimeFunction::FloatSin,
+            CoreFloatOperation::Cos => RuntimeFunction::FloatCos,
+            CoreFloatOperation::Tan => RuntimeFunction::FloatTan,
+            CoreFloatOperation::Exp => RuntimeFunction::FloatExp,
+            CoreFloatOperation::Ln => RuntimeFunction::FloatLn,
+            CoreFloatOperation::Log2 => RuntimeFunction::FloatLog2,
+            CoreFloatOperation::Log10 => RuntimeFunction::FloatLog10,
+            CoreFloatOperation::Asin => RuntimeFunction::FloatAsin,
+            CoreFloatOperation::Acos => RuntimeFunction::FloatAcos,
+            CoreFloatOperation::Atan => RuntimeFunction::FloatAtan,
+            CoreFloatOperation::Pow => RuntimeFunction::FloatPow,
+            CoreFloatOperation::Atan2 => RuntimeFunction::FloatAtan2,
+            CoreFloatOperation::Hypot => RuntimeFunction::FloatHypot,
             CoreFloatOperation::Sqrt
             | CoreFloatOperation::Abs
             | CoreFloatOperation::Floor
@@ -220,6 +233,10 @@ impl Lowering<'_, '_> {
                 return Err(Problem::Broken("a float function that is done elsewhere"));
             }
         };
+        // Some have a second number.
+        let others = values.iter().skip(1).map(|other| other.local);
+        let arguments = [value.local].into_iter().chain(others).chain([code]);
+        let arguments = arguments.collect();
         self.assign(
             "float",
             expressions::number_ty(number),
@@ -245,6 +262,13 @@ fn inline_float(operation: CoreFloatOperation) -> Option<FloatOperator> {
         | CoreFloatOperation::Tan
         | CoreFloatOperation::Exp
         | CoreFloatOperation::Ln
+        | CoreFloatOperation::Log2
+        | CoreFloatOperation::Log10
+        | CoreFloatOperation::Asin
+        | CoreFloatOperation::Acos
+        | CoreFloatOperation::Atan
+        | CoreFloatOperation::Atan2
+        | CoreFloatOperation::Hypot
         | CoreFloatOperation::ToBits
         | CoreFloatOperation::FromBits => None,
     }

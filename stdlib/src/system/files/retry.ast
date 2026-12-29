@@ -1,0 +1,16 @@
+/// Whether it helps to try again after a failure of `std/system/files`. No module imports this one. A program
+/// gets it if it has both `std/system/files` and `std/async`, so neither of the two brings the other along.
+
+import std/async with CanRetry
+import std/system/files with FileError
+
+/// Another try a moment later frees no disk and gives no right, and part of what was written can be
+/// there already. Later it can work if somebody makes room or gives the right.
+impl CanRetry for FileError {
+  fn is_temporary(self) -> Bool {
+    match self.problem {
+      NoSpace | NotAllowed | Other(_) => true
+      _ => false
+    }
+  }
+}

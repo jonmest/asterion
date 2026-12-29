@@ -53,10 +53,15 @@ pub(super) enum Fault {
     Damage,
     /// It refuses for 4 seconds to hear what is done, as in the middle of sharing out partitions.
     Refuse,
+    /// It takes half a second to keep messages.
+    Slow,
     /// It gives the member no partition, as if another one had it.
     Idle,
     /// The group was done with the first message long ago, and the first two were deleted since.
     Deleted,
+    /// After the first message was given, it gives the partition to another member, which joins the
+    /// group then.
+    Move,
 }
 
 /// What the server keeps.
@@ -73,6 +78,18 @@ struct Kept {
     refused: usize,
     /// How many members left the group.
     left: usize,
+    step: Step,
+}
+
+/// How far a partition is on its way to another member (`Fault::Move`).
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Step {
+    #[default]
+    Stays,
+    /// The member got messages of it, and hears that somebody else joined.
+    Asked,
+    /// The member joined its group again.
+    Gone,
 }
 
 impl Server {
@@ -168,7 +185,9 @@ impl Server {
             }
             // The heartbeat of a member.
             _ => {
-                answer.int(0).short(0);
+                let is_asked = self.kept.lock().unwrap().step == Step::Asked;
+                let error = if is_asked { REBALANCE_IN_PROGRESS } else { 0 };
+                answer.int(0).short(error);
             }
         }
     }
@@ -196,6 +215,9 @@ impl Server {
         assert_eq!(request.short(), -1, "every replica has to keep a message");
         request.int();
         let mut batch = request.place(Request::bytes).to_vec();
+        if self.fault == Fault::Slow {
+            thread::sleep(Duration::from_millis(500));
+        }
         let mut kept = self.kept.lock().unwrap();
         if self.fault == Fault::Damage && kept.batches.len() == 1 {
             let place = batch.windows(3).position(|text| text == b"100").unwrap();
@@ -229,7 +251,7 @@ impl Server {
             answer.bytes(&[]);
             return;
         }
-        let kept = self.kept.lock().unwrap();
+        let mut kept = self.kept.lock().unwrap();
         let mut found = Vec::new();
         let ends = kept.batches.iter().skip(1).map(|(first, _)| *first);
         for ((first, batch), end) in kept.batches.iter().zip(ends.chain([kept.next])) {
@@ -239,6 +261,9 @@ impl Server {
             }
         }
         let next = kept.next;
+        if self.fault == Fault::Move && !found.is_empty() && kept.step == Step::Stays {
+            kept.step = Step::Asked;
+        }
         drop(kept);
         if found.is_empty() {
             thread::sleep(Duration::from_millis(20));
@@ -253,13 +278,21 @@ impl Server {
     }
 
     fn list_offsets(&self, request: &mut Request<'_>, answer: &mut Answer) {
-        request.take(4 + 1);
+        request.take(4);
+        // What reads messages leaves out those of transactions that were taken back. The client also
+        // asks where partitions end, to say how much there is to read, and not as such a reader.
+        let is_reader = request.take(1) == [1];
         let time = request.place(Request::long);
-        assert_eq!(
-            time, -2,
+        assert!(
+            time == -2 || !is_reader,
             "without a place, a group reads from the first message"
         );
-        answer.int(0).place().short(0).long(-1).long(self.first());
+        let place = if time == -2 {
+            self.first()
+        } else {
+            self.kept.lock().unwrap().next
+        };
+        answer.int(0).place().short(0).long(-1).long(place);
     }
 
     /// The one member of a group shares out the partitions, unless there seems to be another one.
@@ -271,7 +304,7 @@ impl Server {
         request.int();
         let (protocol, topics) = (request.text(), request.bytes());
         answer.int(0).short(0).int(1).text(&protocol);
-        if self.fault == Fault::Idle {
+        if self.has_no_partition() {
             answer.text("other").text("member").int(0);
         } else {
             answer.text("member").text("member");
@@ -279,9 +312,18 @@ impl Server {
         }
     }
 
+    /// Whether another member has the partition.
+    fn has_no_partition(&self) -> bool {
+        let mut kept = self.kept.lock().unwrap();
+        if kept.step == Step::Asked {
+            kept.step = Step::Gone;
+        }
+        kept.step == Step::Gone || self.fault == Fault::Idle
+    }
+
     fn sync(&self, request: &mut Request<'_>, answer: &mut Answer) {
         answer.int(0).short(0);
-        if self.fault == Fault::Idle {
+        if self.has_no_partition() {
             // The version, no topics, and no data of the user.
             answer.bytes(&[0; 2 + 4 + 4]);
             return;

@@ -2,6 +2,7 @@
 //! nobody else.
 
 use std::io::Write;
+use std::thread::sleep;
 use std::time::Duration;
 
 use super::limits::{answer, ask, connect};
@@ -11,24 +12,19 @@ use super::serving::programs::{by_node, serving};
 const SOON: Duration = Duration::from_secs(4);
 
 /// A server that answers with the path of the request and its body.
-const ECHO: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, HttpSetup, Request
-import std/http/route
-import std/string
+const ECHO: &str = r#"import std/time with Duration
+import std/net/http with HttpServer, Route
+import std/net/tcp
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
-  let settings = { http.settings() with connections: 2 }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve_with(address, settings, [route.all(fn(request: Request) {
-    http.response(200, "${string.from_bytes(request.body).unwrap_or("?")}${request.url}")
-  })])?
+  let echo = Route.all(fn(request) http.text("${request.read_text()?}${request.url}"))
+  HttpServer.serve(address, [echo], most: 2, idle: Duration.seconds(5))?
 }
 "#;
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_body_that_comes_slowly_holds_up_no_other_request() {
     let server = serving("slow_body", ECHO);
@@ -42,6 +38,49 @@ fn a_body_that_comes_slowly_holds_up_no_other_request() {
     }
     slow.write_all(b"llo").unwrap();
     assert!(answer(&mut slow, "hello/slow", SOON));
+}
+
+/// A server with a route that waits a moment and then calculates for longer than anybody else should wait.
+const CALCULATES: &str = r#"import std/async with Async
+import std/time with Clock, Duration
+import std/net/http with HttpServer, Route
+import std/net/tcp
+
+fn calculate(seconds: i64) -> i32 does Clock {
+  let start = Clock.elapsed()
+  let mut rounds = 0
+  while Clock.elapsed() - start < Duration.seconds(seconds) { rounds = (rounds + 1) % 7 }
+  rounds
+}
+
+fn routes() -> Array[Route[(Async, Clock)]] {
+  [
+    Route.get("/quick", fn(_) http.text("/quick")),
+    Route.get("/long", fn(_) {
+      Async.sleep(Duration.millis(20))
+      http.text("${calculate(6)}")
+    }),
+  ]
+}
+
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  print_line(address)
+  HttpServer.serve(address, routes())?
+}
+"#;
+
+// [PRG-18], [EFF-21]
+#[test]
+fn a_request_that_calculates_after_a_wait_holds_up_no_other_one() {
+    let server = serving("slow_calculating", CALCULATES);
+    let mut long = connect(&server.port);
+    ask(&mut long, "/long");
+    sleep(Duration::from_millis(300));
+    // The threads of the program are idle now, but for the one that calculates.
+    let mut quick = connect(&server.port);
+    ask(&mut quick, "/quick");
+    assert!(answer(&mut quick, "/quick", SOON));
 }
 
 /// Opens two connections that take both places of a server, then ten that wait and are reset, and
@@ -92,16 +131,21 @@ const ask = (socket, path) =>
 })();
 "#;
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_connection_that_is_reset_while_it_waits_costs_no_place() {
     let server = serving("slow_resets", ECHO);
     let printed = by_node(RESETS, &server.port);
     assert_eq!(printed, "/a /b\n/c /d\n");
-    assert_eq!(server.problems(), "");
+    let port = &server.port;
+    let full = format!(
+        "warning: 127.0.0.1:{port}: 2 connections are open, which is `most` of the server, and others wait: \
+         those without a request are closed, the longest idle first\n"
+    );
+    assert_eq!(server.problems(), full);
 }
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_connection_without_a_whole_head_is_closed() {
     let server = serving("slow_heads", ECHO);
@@ -118,41 +162,33 @@ fn a_connection_without_a_whole_head_is_closed() {
 /// A server over TLS with five places, which reads bodies whole or in parts as `PARTS` says, and
 /// answers with the size of the body. It prints when its function for `/parts` ends.
 const SIZES: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/http with HttpError, HttpParts, HttpServer, HttpSetup, Request, Response, Tls, TlsKeys
-import std/http/route
+import std/net/http with HttpServer, HttpStream, Refusal, Request, Response, Route, Tls
+import std/net/tcp
+import std/time with Duration
 
-fn size(request: Request) -> Response does Async, Console, HttpParts, Fail[HttpError] {
-  if !PARTS { return http.response(200, "${request.body.len()}") }
+fn size(request: Request) -> Response does Async, Console, HttpStream, Fail[Refusal] {
+  if !PARTS { return http.text("${request.body.len()}") }
   if request.url == "/pause" { Async.sleep(Duration.millis(11000)) }
   defer print_line("${request.url} ended")
   let mut total: usize = 0
-  http.reading(request, fn(next) {
-    let mut part = next()?
-    while !part.is_empty() {
-      total = total + part.len()
-      part = next()?
-    }
-  })?
-  http.response(200, "${total}")
+  for part in request.body_stream()? { total += part.len() }
+  http.text("${total}")
 }
 
-fn main() -> Unit does Async, Console, HttpParts, HttpServer, HttpSetup, Fail[HttpError] {
-  let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  let tls = Some(Tls { keys, clients: NotAsked })
-  let settings = { http.settings() with connections: 5, tls }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let tls = Some(Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" })
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve_with(address, settings, [if PARTS { route.all(size).in_parts() } else { route.all(size) }])?
+  let route = if PARTS { Route.all(size).streamed() } else { Route.all(size) }
+  HttpServer.serve(address, [route], tls:, most: 5, idle: Duration.seconds(10))?
 }
 "#;
 
 /// Fills the five places of the server: with a connection that says nothing, a body over HTTP/1.1
 /// and one over HTTP/2 that stop, a body that comes slowly, and a client that pauses while the
-/// program does not read. A sixth waits for a place. Says how each ended, and which of them ended
-/// between 9.5 and 13 seconds.
+/// program does not read. A sixth needs a place, and gets that of the last one if this has its answer at
+/// once. Says how each ended: between 9.5 and 13 seconds, but the one that says nothing after 5 seconds if
+/// the sixth has to wait.
 const STOPS: &str = r#"
 const fs = require("node:fs");
 const http2 = require("node:http2");
@@ -176,12 +212,12 @@ const patiently = async () => {
   }
 };
 let start = 0;
-const closed = (what) =>
+const closed = (what, least = 9500, most = 13000) =>
   new Promise((done) => {
     what.on("error", () => {});
     what.on("close", () => {
       const after = Date.now() - start;
-      done(after > 9500 && after < 13000 ? "closed" : `closed after ${after}`);
+      done(after > least && after < most ? "closed" : `closed after ${after}`);
     });
   });
 const secure = () => tls.connect({ port, host: "127.0.0.1", servername: "localhost", ca });
@@ -197,7 +233,7 @@ const head = (path, size) =>
 (async () => {
   const silent = await patiently();
   start = Date.now();
-  const results = [closed(silent)];
+  const results = [PARTS ? closed(silent, 4500, 8000) : closed(silent)];
   const half = secure();
   half.write(`${head("/half", 5)}he`);
   results.push(closed(half));
@@ -207,9 +243,9 @@ const head = (path, size) =>
   stream.write("he");
   results.push(closed(stream));
   const steady = secure();
-  steady.write(head("/steady", 7));
+  steady.write(head("/steady", 4200));
   results.push(answered(steady));
-  for (let turn = 0; turn < 7; turn += 1) setTimeout(() => steady.write("a"), turn * 1900);
+  for (let turn = 0; turn < 7; turn += 1) setTimeout(() => steady.write("a".repeat(600)), turn * 1900);
   const pause = secure();
   pause.write(head("/pause", 4));
   results.push(answered(pause));
@@ -228,11 +264,11 @@ fn stops(parts: &str) -> Vec<String> {
     let name = format!("slow_stops_{parts}");
     let server = serving(&name, &SIZES.replace("PARTS", parts));
     let printed = by_node(&STOPS.replace("PARTS", parts), &server.port);
-    assert_eq!(printed, "closed closed closed 7 4 0\n");
+    assert_eq!(printed, "closed closed closed 4200 4 0\n");
     server.printed()
 }
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_body_that_stops_loses_its_place() {
     stops("false");

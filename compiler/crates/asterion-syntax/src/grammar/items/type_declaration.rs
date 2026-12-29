@@ -1,4 +1,4 @@
-//! `type` declarations: records, sum types, and names for the outside (section 2, GRM-05, TYP-67).
+//! `type` declarations: records, sum types, and names for the outside (section 2, GRM-05, TYP-67, TYP-80).
 
 use asterion_spec::SpecRule;
 
@@ -56,13 +56,25 @@ fn variant(p: &mut Parser<'_>) {
         // The first variant without a `|` can be on the line after `=`.
         p.expect_anywhere(SyntaxKind::UpperIdent);
     }
-    outside_name(p);
+    let takes_others = other_names(p);
+    if !takes_others {
+        outside_name(p);
+    }
+    let holds = p.continues_with(SyntaxKind::LParen) || p.continues_with(SyntaxKind::LBrace);
+    if takes_others && holds {
+        p.error(
+            SpecRule::TYP_80,
+            "`as _` comes at the end of the variant, as in `Other(String) as _`",
+        );
+    }
     if p.continues_with(SyntaxKind::LParen) {
         types::tuple(p);
     } else if p.continues_with(SyntaxKind::LBrace) {
         fields(p);
     }
-    late_outside_name(p, "`Paid as \"paid\" (i32)`");
+    if takes_others || !other_names(p) {
+        late_outside_name(p, "`Paid as \"paid\" (i32)`");
+    }
     variant.complete(p, SyntaxKind::Variant);
 }
 
@@ -81,6 +93,18 @@ fn fields(p: &mut Parser<'_>) {
     fields.complete(p, SyntaxKind::FieldList);
 }
 
+/// Reads `as _`, with which a variant takes every name that the others do not have (TYP-80).
+fn other_names(p: &mut Parser<'_>) -> bool {
+    if !p.at_word("as") || p.at_new_statement() || p.nth(1) != SyntaxKind::Underscore {
+        return false;
+    }
+    let others = p.start();
+    p.bump();
+    p.bump();
+    others.complete(p, SyntaxKind::OtherNames);
+    true
+}
+
 /// Reads `as "userId"` after the name of a field, a variant, or a type (TYP-67).
 fn outside_name(p: &mut Parser<'_>) {
     if !p.at_word("as") || p.at_new_statement() {
@@ -92,6 +116,13 @@ fn outside_name(p: &mut Parser<'_>) {
         p.error(
             SpecRule::TYP_67,
             "a name for the outside is a text in quotes, as in `user_id as \"userId\": u32`",
+        );
+        p.skip_token();
+    } else if p.at(SyntaxKind::Underscore) {
+        p.error(
+            SpecRule::TYP_80,
+            "only a variant of a sum type has `as _`, with which it takes every name that the \
+             others do not have",
         );
         p.skip_token();
     } else {

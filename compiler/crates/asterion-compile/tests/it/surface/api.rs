@@ -15,18 +15,13 @@ fn apis(text: &str) -> Apis {
 
 /// A package with the API `Notes`, its types, and its operations.
 fn package(types: &str, operations: &str) -> String {
-    let stream = if operations.contains("Stream[") {
-        ", Stream"
-    } else {
-        ""
-    };
-    let map = if operations.contains("Map[") {
-        "import std/map with Map\n"
+    let stream = if operations.contains("Feed[") {
+        ", Feed"
     } else {
         ""
     };
     format!(
-        "{map}import std/remote with Api{stream}\n\
+        "import std/net/remote with Api{stream}\n\
          pub type Problem = | Missing deriving (Eq, Debug, Codec)\n\
          {types}\n\
          pub effect Notes {{\n{operations}\n}} deriving (Remote)\n\
@@ -73,8 +68,8 @@ const SHOW: &str = "fn show() -> Shown";
 // [PRG-25]
 #[test]
 fn the_description_has_every_part_that_reaches_the_other_program() {
-    let text = "import std/json with Decode, DecodeError, Encode, Json\n\
-        import std/remote with Api, Stream\n\
+    let text = "import std/encoding with Decode, DecodeError, Encode, Shaped, Value\n\
+        import std/net/remote with Api, Feed\n\
         pub type Page[T] = { items: Array[T], next: Option[String] } deriving (Eq, Debug, Codec)\n\
         pub type Shape = | Dot | Line(i32, i32) | Box { width: i32, height: i32 }\n  \
           deriving (Eq, Debug, Codec)\n\
@@ -84,14 +79,15 @@ fn the_description_has_every_part_that_reaches_the_other_program() {
           if value >= 0 { Count(value) } else { Fail.raise(\"a count is not negative\") }\n\
         }\n\
         pub type Color = { red: u8 } deriving (Eq, Debug)\n\
-        impl Encode for Color { fn encode(self) -> Json { Number(self.red.to_f64()) } }\n\
+        impl Encode for Color { fn encode(self) -> Value { self.red.encode() } }\n\
+        impl Shaped for Color { fn shape() -> encoding.Shape { AnyValue } }\n\
         impl Decode for Color {\n  \
-          fn decode(json: Json) -> Self does Fail[DecodeError] { Color { red: 0 } }\n\
+          fn decode(json: Value) -> Self does Fail[DecodeError] { Color { red: 0 } }\n\
         }\n\
         pub effect Drawing {\n  \
           fn draw(shape: Shape, color: Color, name: Name, at: (i32, i32), times: Count)\n    \
             -> Page[Shape] does Fail[String]\n  \
-          fn watch() -> Stream[Shape]\n  \
+          fn watch() -> Feed[Shape]\n  \
           fn clear_all(note: Option[String]) -> Unit\n\
         } deriving (Remote)\n\
         pub fn api() -> Api { Api { path: \"/api/drawing\", version: \"3\" } }\n";
@@ -103,7 +99,7 @@ fn the_description_has_every_part_that_reaches_the_other_program() {
            call draw(at: (i32, i32), color: lib.Color, name: lib.Name, shape: lib.Shape, \
            times: lib.Count) -> lib.Page[lib.Shape] fails String\n  \
            call watch() -> stream lib.Shape\n  \
-           type lib.Color = written by hand a263b4175a6be058\n  \
+           type lib.Color = written by hand 85de712585dba186\n  \
            type lib.Count = i32 checked by lib.count bb4d26813456f3cd\n  \
            type lib.Name = String\n  \
            type lib.Page[_] = { items: Array[#0], next?: Option[String] }\n  \
@@ -120,7 +116,7 @@ fn a_path_and_a_version_that_are_not_two_texts_are_not_read() {
         let import = if api.is_empty() {
             ""
         } else {
-            "import std/remote with Api\n"
+            "import std/net/remote with Api\n"
         };
         let described = apis(&format!("{import}{effect}{api}"));
         let first = described.to_string().lines().next().map(str::to_owned);
@@ -320,6 +316,39 @@ fn a_field_with_another_name_is_one_removed_and_one_added() {
     assert_eq!(found, [gets("Unreadable"), gets("Unreadable")]);
 }
 
+// [PRG-25], [PRG-26], [TYP-82]
+#[test]
+fn a_reader_that_takes_all_other_names_can_use_new_variants() {
+    let kind = |variants: &str| format!("pub type Kind = {variants} deriving (Eq, Debug, Codec)\n");
+    let (two, three) = (kind("One | Two"), kind("One | Two | Three"));
+    let open = kind("One | Two | Other(String) as _");
+    let open_with_three = kind("One | Two | Three | Rest(String) as _");
+    let answers = "fn show() -> Kind";
+    let sends = "fn add(kind: Kind) -> Unit";
+    // The caller reads an answer, and the service what is sent.
+    let changed = |before: &str, now: &str| {
+        [answers, sends].map(|function| outcomes((before, function), (now, function)))
+    };
+    let all_work = [[works(), works()], [works(), works()]];
+    assert_eq!(changed(&open, &open_with_three), all_work);
+    assert_eq!(changed(&open_with_three, &open), all_work);
+    // Who writes all names needs a reader that takes them.
+    let only_the_new_reads_all = [[gets("Unreadable"), works()], [works(), gets("Refused")]];
+    assert_eq!(changed(&two, &open), only_the_new_reads_all);
+    assert_eq!(changed(&two, &three), only_the_new_reads_all);
+    // Such a type reads every text, and a text every value of it.
+    let text = "pub type Kind = String\n";
+    assert_eq!(changed(&open, text), all_work);
+    assert_eq!(changed(text, &open), all_work);
+    assert_eq!(changed(&two, text), only_the_new_reads_all);
+
+    let odd = kind("Zed | Star as \"*\" | Other(String) as _");
+    let described = apis(&package(&odd, answers));
+    let text = described.to_string();
+    assert!(text.contains("= | \"*\" | Zed | *\n"), "{text}");
+    assert_eq!(Apis::read(&text), Ok(described));
+}
+
 // [PRG-26], [TYP-67]
 #[test]
 fn only_the_name_for_the_outside_reaches_the_other_program() {
@@ -354,6 +383,26 @@ fn a_type_with_another_name_is_the_same_on_the_way() {
     );
     assert!(!change.added.is_empty());
     assert_eq!([change.older, change.newer], [works(), works()]);
+}
+
+/// `Some` of a type that can be `null` itself is `{"some": ..}`, which nobody else reads.
+// [PRG-26], [TYP-26]
+#[test]
+fn a_second_option_breaks_both_sides() {
+    let twice = "fn add(count: Option[Option[u8]]) -> Unit";
+    for once in [
+        "fn add(count: u8) -> Unit",
+        "fn add(count: Option[u8]) -> Unit",
+    ] {
+        assert_eq!(
+            outcomes(("", once), ("", twice)),
+            [gets("Refused"), gets("Refused")]
+        );
+        assert_eq!(
+            outcomes(("", twice), ("", once)),
+            [gets("Refused"), gets("Refused")]
+        );
+    }
 }
 
 // [PRG-26]
@@ -394,6 +443,32 @@ fn a_wider_type_breaks_whoever_reads_the_narrower_one() {
     assert_eq!(
         outcomes(("", text), ("", large)),
         [works(), gets("Unreadable")]
+    );
+}
+
+// [PRG-26], [TYP-26]
+#[test]
+fn bytes_are_one_text_and_no_other_array_reads_them() {
+    let bytes = "fn send(all: Array[u8]) -> Unit";
+    for others in [
+        "fn send(all: Array[i32]) -> Unit",
+        "fn send(all: Array[Option[u8]]) -> Unit",
+    ] {
+        let both = [gets("Refused"), gets("Refused")];
+        assert_eq!(outcomes(("", bytes), ("", others)), both, "{others}");
+    }
+    // A set of bytes is an array of numbers.
+    let list = "fn send(all: Set[u8]) -> Unit";
+    let larger = "fn send(all: Set[i32]) -> Unit";
+    assert_eq!(
+        outcomes(("", list), ("", larger)),
+        [works(), gets("Refused")]
+    );
+    let small = "fn send(all: Array[i8]) -> Unit";
+    let large = "fn send(all: Array[i32]) -> Unit";
+    assert_eq!(
+        outcomes(("", small), ("", large)),
+        [works(), gets("Refused")]
     );
 }
 
@@ -461,7 +536,7 @@ fn a_failure_breaks_whoever_cannot_read_it() {
 #[test]
 fn a_stream_instead_of_one_value_breaks_both() {
     let one = "fn changes() -> Shown";
-    let stream = "fn changes() -> Stream[Shown]";
+    let stream = "fn changes() -> Feed[Shown]";
     let both = [gets("Unreadable"), gets("Unreadable")];
     assert_eq!(outcomes((SHOWN, one), (SHOWN, stream)), both);
     assert_eq!(outcomes((SHOWN, stream), (SHOWN, one)), both);

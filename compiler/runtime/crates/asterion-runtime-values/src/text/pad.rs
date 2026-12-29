@@ -44,7 +44,7 @@ fn pad(text: u64, count: u64, fill: u64, side: Side) -> Option<u64> {
     let bytes = base::bytes(text);
     let length = u64::try_from(base::as_str(text).chars().count()).ok()?;
     if length >= count {
-        return Some(base::from_bytes(bytes));
+        return Some(base::shared(text));
     }
     let missing = count.checked_sub(length)?;
     let fill = base::character(fill).to_string();

@@ -3,6 +3,7 @@
 
 use asterion_resolve::{Declaration, SignatureKind, TypeRef};
 use asterion_span::{FileId, ItemId};
+use asterion_spec::library::names;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
@@ -14,7 +15,7 @@ const API: &str = "api";
 
 /// The path and the version of the API in `file`, from `fn api() -> Api { Api { ... } }`.
 pub(super) fn place(view: View<'_>, file: FileId) -> Result<Place, Unread> {
-    let declarations = &view.project.file(file).declarations;
+    let declarations = &view.project.file(file).declarations();
     let function = declarations.iter().find_map(|declaration| {
         let ast::Item::Fn(function) = &declaration.syntax else {
             return None;
@@ -25,7 +26,7 @@ pub(super) fn place(view: View<'_>, file: FileId) -> Result<Place, Unread> {
     literal_place(function).ok_or(Unread::OtherShape)
 }
 
-/// Whether `function` is `fn api() -> Api` with the `Api` of `std/remote`.
+/// Whether `function` is `fn api() -> Api` with the `Api` of `std/net/remote`.
 fn is_api(view: View<'_>, declaration: &Declaration, function: &ast::Fn) -> bool {
     let is_named = function.name().is_some_and(|name| name.text() == API);
     let Some(signature) = (view.signatures)(declaration.id).filter(|_| is_named) else {
@@ -37,7 +38,8 @@ fn is_api(view: View<'_>, declaration: &Declaration, function: &ast::Fn) -> bool
     let TypeRef::Named(item, _) = &signature.types[function.result].content else {
         return false;
     };
-    view.name(*item) == "@std/remote.Api"
+    view.modules
+        .is(*item, names::REMOTE_API, view.project.symbols)
 }
 
 /// The two texts of a body that is only `Api { path: "...", version: "..." }`.
@@ -92,7 +94,7 @@ pub(super) fn declarations_hash(view: View<'_>, items: &[ItemId]) -> String {
 
 /// The function `name` of the file `file`.
 pub(super) fn function_named(view: View<'_>, file: FileId, name: &str) -> Option<ItemId> {
-    let declarations = view.project.file(file).declarations.iter();
+    let declarations = view.project.file(file).declarations().iter();
     let mut functions = declarations.filter(|declaration| {
         let ast::Item::Fn(function) = &declaration.syntax else {
             return false;
@@ -103,7 +105,7 @@ pub(super) fn function_named(view: View<'_>, file: FileId, name: &str) -> Option
 }
 
 fn declaration(view: View<'_>, item: ItemId) -> Option<&Declaration> {
-    let declarations = view.project.file(item.file).declarations.iter();
+    let declarations = view.project.file(item.file).declarations().iter();
     let mut found = declarations.filter(|declaration| declaration.id == item);
     found.next()
 }

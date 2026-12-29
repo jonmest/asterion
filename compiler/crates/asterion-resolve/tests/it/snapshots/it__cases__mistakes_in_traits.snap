@@ -29,7 +29,7 @@ impl Shape for i32 { fn unit() -> Self { Self } }
 type Status = | Open
 trait Shape { fn unit() -> Self }
 impl Shape for Status { fn unit() -> Self { Self.Closed } }
-=> main:3 error[TYP-40] `Closed`: this type has no variant called `Closed`
+=> main:3 error[TYP-40] `Closed`: this type has no variant called `Closed` (it has `Open`)
 
 trait Shape { type Item; fn item(self) -> Self.Item }
 impl Shape for i32 { type Item = List[Self.Item]; fn item(self) -> Self.Item { self } }

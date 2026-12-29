@@ -22,9 +22,9 @@ a codec for collections, and a few small library hooks.
 | 4 | `EXP-07` warns about an array being given away on a call whose parameter is `local`; the only quiet fix was changing the array to a `List` | compiler/ownership | medium-high |
 | 5 | `data.live` needs every read to be `Versioned[T]`; that shape had to be added after the API already existed | library/documentation | medium |
 | 6 | Opaque newtypes need hand-written accessors and cannot carry `Add`/`Mul`/`Sub` or number literals; arithmetic on validated prices is noisy | language/ergonomics | medium |
-| 7 | A handler with state that waits on files needs `async.alone(lock, ...)` around every clause; forgetting the lock is subtle and not diagnosed | design/documentation | medium |
+| 7 | A handler with state that waits on files needs `lock.run(...)` around every clause; forgetting the lock is subtle and not diagnosed | design/documentation | medium |
 | 8 | Fieldless enum variants encode as `{"type":"Buy"}` rather than `"Buy"`, and there is no simple option for either form | JSON design | medium-low |
-| 9 | `std/page/visit` page tests need stub handlers for `Http` and `HttpParts` that the in-process route never calls | library | medium-low |
+| 9 | `std/web/page/visit` page tests need stub handlers for `Http` and `HttpStream` that the in-process route never calls | library | medium-low |
 | 10 | Tests cannot use `Files`; file persistence is tested only by hand or with a fake `Files` handler | testing | medium-low |
 | 11 | `try` around nested effects needs type annotations on the inner `Result`, producing verbose nested matches | ergonomics | low-medium |
 | 12 | Types and variants share names (`Resting`, `Price`, `Trade`, ...), so imports and constructors sometimes need qualification that reads inconsistently | syntax | low |
@@ -34,7 +34,7 @@ have helped.
 
 ## 1. Transport failures do not fit the failure type of an API
 
-`std/remote` generates `X.at(address) { body }` with effect
+`std/net/remote` generates `X.at(address) { body }` with effect
 
 ```ml
 X.at : (String, fn() -> T does (X, E)) -> T does (Http, Async, Fail[CallProblem], E)
@@ -84,7 +84,7 @@ are made inside that task after it receives a message from its channel. The task
 - the only handle we had in the request handler was the whole `Request`, and the actor message
   type would have to carry it (or a string id) just for logging;
 - there is no `remote.on_behalf_of_id(id)` or ambient request effect for the task side, and
-  `Caller` is only handled inside `remote.answer` around the call code, not around tasks that
+  `Caller` is only handled inside `calling.answer` around the call code, not around tasks that
   outlive or sit behind that call.
 
 We left request-id propagation implemented only between the two HTTP hops that are in the same
@@ -118,7 +118,7 @@ numbers. `OrderView.quantity` is `i32` for that reason; internal share counts ar
 What would have helped: `Encode`/`Decode` for `Result`, `Map`, and `Set` (and a documented tuple
 shape), or a generic `derive Codec` that can map a `Map` to an array of pairs. As it stands,
 "save a record with a map in it" is a hand-written conversion exercise. It worked, and
-`Files.save_text`'s atomic replace made crash safety easy to reason about, but the codec gaps are
+`Files.write_text`'s atomic replace made crash safety easy to reason about, but the codec gaps are
 the largest chunk of boilerplate in the example.
 
 ## 4. Array ownership warning on a `local` helper, workaround with `List`
@@ -128,6 +128,8 @@ engine state reads `seen` and builds a new array; it must not consume the actor'
 the loop pushes to `seen` again in the next round. We wrote:
 
 ```ml
+import std/core/list with List
+
 fn snapshot_of(
   ...,
   seen: local List[Seen],
@@ -158,7 +160,7 @@ example's first version allocated a copy of `seen` every time it recorded a clie
 
 ## 5. `data.live` shapes every read operation, and versions reset on restart
 
-The web page uses `live` of `std/page/data` so its book, tape, orders, and account stay current from the
+The web page uses `live` of `std/web/page` so its book, tape, orders, and account stay current from the
 change stream. `live` requires the exchange function passed to it to be of type
 
 ```ml
@@ -201,7 +203,7 @@ Inside the example, though, arithmetic and comparisons need the wrapped value:
 - `if level.price <= Decimal.zero()` fails with `TYP-23` (Price versus Decimal). We added
   `price_amount(price) -> Decimal` and wrote `price_amount(level.price) <= Decimal.zero()`.
 - `Price` has `Eq` and `Ord` but no `Add`/`Sub`/`Mul`, so cost calculations convert to `Decimal`
-  with `price_amount` and multiply by `Decimal.from(quantity.to_i64())`. `Money` in
+  with `price_amount` and multiply by `Decimal.new(quantity.to_i64())`. `Money` in
   `examples/shop_api` already had to write `impl Add for Money` by hand; every newtype repeats
   that.
 - `Quantity` needs `quantity_count(quantity) -> i32`; `Trader`, `Symbol`, and `ClientId` need
@@ -221,15 +223,15 @@ but pervasive UI paper cut.
 ## 7. A handler that waits needs a lock in every clause, and that is easy to miss
 
 The file-backed clearing service keeps `let mut current = loaded` in the handler that wraps
-`http.serve`. Each clause changes `current` and saves with `Files.save_text`, which waits when
+`http.serve`. Each clause changes `current` and saves with `Files.write_text`, which waits when
 `main` names `Async`. A handler runs one clause at a time only until the clause waits; while one
 request is waiting on the file write, another clause could read the old `current` and both would
 save. The fix, copied from `examples/notes_api/src/storage.ast`, is:
 
 ```ml
-let saving = async.lock()
+let saving = Lock.new()
 Clearing.hold(...) => {
-  let outcome = async.alone(saving, fn() {
+  let outcome = saving.run(fn() {
     match current.hold(...) {
       Err(problem) => Err(problem)
       Ok(next) => match ledger_file.save(folder, next) {
@@ -272,15 +274,15 @@ the language guide would save the surprise.
   once seen, but a note in `components.state_with`'s doc comment ("the change type is stored as
   JSON, so it needs `Encode`") would help.
 - **In-process page tests need stub effects.** The route function `exchange_answer` has effects
-  `Exchange, Http, HttpParts, Async` because `Exchange.receive` has a stream operation.
+  `Exchange, Http, HttpStream, Async` because `Exchange.receive` has a stream operation.
   Running the page against the real service inside `http.answered`, with no network, still
-  requires `Http` and `HttpParts` handlers because those effects appear in the route's type even
+  requires `Http` and `HttpStream` handlers because those effects appear in the route's type even
   though the non-stream calls never use them. We copied `without_parts` from the notes tests and
   added a `without_http` that panics. That is about 25 lines of pure ceremony in every page
   integration test; either `http.answered` should discharge the server-only effects for a route
-  it calls directly, or `Exchange.receive` should not force `HttpParts` into the type when no
+  it calls directly, or `Exchange.receive` should not force `HttpStream` into the type when no
   stream is opened, or `std/testing` should have `no_http()` and `no_parts()` handlers.
-- **Live stream behavior is still tested by hand.** `std/page/visit` opens the page and answers loads,
+- **Live stream behavior is still tested by hand.** `std/web/page/visit` opens the page and answers loads,
   and `visit.hear` lets a test feed stream events, but `visit` does not open the stream itself,
   so the page test checked the pure `apply_*` functions and the submit/cancel path, not an event
   arriving over a real stream. This matches how `examples/notes_components` is tested, and it is
@@ -302,7 +304,7 @@ id after restart and completing the remaining shares, but it is not part of `ast
 
 A test helper that provides a temporary real folder (or a `std/testing` in-memory `Files`
 handler with rename semantics) would let crash/save tests live with the rest of the suite. The
-atomic `Files.save_text` is good enough to build on; the gap is only how to test it under
+atomic `Files.write_text` is good enough to build on; the gap is only how to test it under
 `asterion test`.
 
 ## 11. `try` annotations and nested `Result`s

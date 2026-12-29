@@ -11,6 +11,7 @@ use asterion_diag::Severity;
 use asterion_render::Sources;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
+use crate::build::app::{self, AppError};
 use crate::build::foreign::{self, Wanted};
 use crate::changes::api;
 use crate::packages::lock::Mode;
@@ -90,8 +91,15 @@ pub(crate) fn run(arguments: &ArgMatches) -> io::Result<ExitCode> {
             return Ok(ExitCode::FAILURE);
         }
     };
+    // A page that `[app]` does not name as it should counts as a native program, so each of its files would
+    // have errors that say nothing about the reason.
+    let root = workspace::lock_folder(&path).map_err(AppError::Workspace);
+    if let Err(error) = root.and_then(|root| app::at(&root)) {
+        writeln!(err, "{error}")?;
+        return Ok(ExitCode::FAILURE);
+    }
     // The programs of a workspace share the standard library.
-    let session = Session::new();
+    let session = Session::at(&path);
     for program in &programs {
         found.look_at(program, &session, err)?;
     }
@@ -106,7 +114,7 @@ impl Found {
             files: Files::Everything,
             trust: Trust::Checked,
             target: None,
-            code: program::Code::Plain,
+            code: program::Code::Unused,
             library,
         };
         let compiled = program::compile_silently(&Target::Program(path), &request, err)?;
@@ -141,8 +149,7 @@ impl Found {
             self.has_other = true;
             return Ok(());
         }
-        let nothing = BTreeSet::new();
-        let compilation = Library::of(sources.clone()).analyze(sources, Indexed::These(&nothing));
+        let compilation = Library::of(sources.clone()).analyze(sources, Indexed::Nothing);
         let compilation = compilation.unwrap_or_default();
         self.write(&compilation, &Session::new(), err)?;
         // The files that were asked about: one, those in a folder, or all of them.
@@ -184,7 +191,9 @@ impl Found {
         for diagnostic in &compilation.diagnostics {
             let report = diagnostic.report();
             if let Some(span) = sources.span(report.location()) {
-                let path = disk::full_path(Path::new(sources.files[span.file].path()))?;
+                let path = Path::new(sources.files[span.file].path());
+                // A file of the library that this program brings is nowhere on the disk.
+                let path = disk::full_path(path).unwrap_or_else(|_| path.to_owned());
                 let is_asked_about = self.only.as_ref().is_none_or(|only| path.starts_with(only));
                 if !is_asked_about {
                     continue;

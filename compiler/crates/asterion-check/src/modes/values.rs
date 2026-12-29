@@ -89,11 +89,20 @@ struct Open {
     limit: Option<Limit>,
 }
 
+/// What the elements of a loop through a `local` value are (MODE-05).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Elements {
+    /// Those of a collection of the library are `local` as well.
+    Local,
+    /// Those of another type come from its `next`, and what a call gives is ordinary.
+    Ordinary,
+}
+
 pub(super) struct Values<'body> {
     pub(super) body: &'body Body,
     pub(super) passed: &'body Passed,
     pub(super) copied: &'body UnorderedSet<LocalId>,
-    pub(super) built_in_loops: &'body UnorderedSet<ExprId>,
+    pub(super) loops: &'body UnorderedMap<ExprId, Elements>,
     pub(super) variables: UnorderedMap<LocalId, Variable>,
     scope: usize,
     closures: Vec<Open>,
@@ -109,13 +118,13 @@ pub(crate) fn problems(
     body: &Body,
     passed: &Passed,
     copied: &UnorderedSet<LocalId>,
-    built_in_loops: &UnorderedSet<ExprId>,
+    loops: &UnorderedMap<ExprId, Elements>,
 ) -> Vec<Problem> {
     let mut values = Values {
         body,
         passed,
         copied,
-        built_in_loops,
+        loops,
         variables: UnorderedMap::default(),
         scope: 0,
         closures: Vec::new(),

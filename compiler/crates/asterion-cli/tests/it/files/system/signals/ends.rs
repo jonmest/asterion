@@ -63,9 +63,9 @@ impl Started {
 /// A program that writes `start`, and then does what the lines say, with pending code.
 fn that_does(name: &str, lines: &str) -> PathBuf {
     let source = format!(
-        "import std/async with Async\nimport std/clock with Duration\n\
-         import std/console with StandardError\n\n\
-         fn main() -> Unit does Async, Console, StandardError {{\n  \
+        "import std/async with Async\nimport std/time with Duration\n\
+         \n\
+         fn main() -> Unit does Async, Console {{\n  \
          defer print_line(\"cleaned up\")\n  print_line(\"start\")\n{lines}\n  \
          print_line(\"end\")\n}}\n"
     );
@@ -84,10 +84,7 @@ fn a_main_without_a_scope_runs_its_deferred_code_when_it_is_asked_to_stop() {
     let between = "  while true { async.scope(fn(_) { Async.sleep(Duration.millis(1)) }) }";
     let between = that_does("ends_between", between);
     assert_eq!(started(&between).stopped_by("TERM", 15), "cleaned up\n");
-    let writes = that_does(
-        "ends_writes",
-        "  while true { StandardError.print_line(\"\") }",
-    );
+    let writes = that_does("ends_writes", "  while true { Console.print_error(\"\") }");
     assert_eq!(started(&writes).stopped_by("TERM", 15), "cleaned up\n");
 }
 
@@ -95,7 +92,7 @@ fn a_main_without_a_scope_runs_its_deferred_code_when_it_is_asked_to_stop() {
 #[test]
 fn deferred_code_of_main_runs_to_its_end_once() {
     let source = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 fn main() -> Unit does Async, Console {
   defer print_line("last")
@@ -103,7 +100,7 @@ fn main() -> Unit does Async, Console {
     defer {
       print_line("start")
       Async.sleep(Duration.millis(300))
-      async.scope(fn(scope) { scope.start { Async.sleep(Duration.millis(10)) } })
+      async.scope(fn(scope) { scope.spawn { Async.sleep(Duration.millis(10)) } })
       print_line("first")
     }
     Fail.raise("leave")
@@ -121,7 +118,7 @@ fn a_program_that_only_calculates_ends_without_its_deferred_code() {
     let calculates = "  let mut n = 1\n  while n > 0 { n = n % 7 + 1 }";
     let main = that_does("ends_calculates", calculates);
     assert_eq!(started(&main).stopped_by("TERM", 15), "");
-    let in_task = "  async.scope(fn(scope) {\n    scope.start {\n      let mut n = 1\n      \
+    let in_task = "  async.scope(fn(scope) {\n    scope.spawn {\n      let mut n = 1\n      \
                    while n > 0 { n = n % 7 + 1 }\n    }\n  })";
     let task = that_does("ends_calculates_in_task", in_task);
     assert_eq!(started(&task).stopped_by("INT", 2), "");
@@ -136,9 +133,9 @@ const COUNT: &str = "let mut n = 0\n  while true { print_line(n); n = n + 1 }";
 /// A program whose `main` has pending code that writes a file, and then does what the lines say.
 fn endless(name: &str, lines: &str) -> PathBuf {
     let source = format!(
-        "import std/async with Async\nimport std/files with Files\n\n\
+        "import std/async with Async\nimport std/system/files with Files\n\n\
          fn main() -> Unit does Async, Console, Files {{\n  \
-         defer {{ let _ = Files.save_text(\"cleaned\", \"up\") }}\n  {lines}\n}}\n"
+         defer {{ let _ = Files.write_text(\"cleaned\", \"up\") }}\n  {lines}\n}}\n"
     );
     built(name, &source)
 }
@@ -146,7 +143,7 @@ fn endless(name: &str, lines: &str) -> PathBuf {
 // [PRG-11]
 #[test]
 fn a_program_ends_silently_when_nobody_reads_its_output() {
-    let in_task = format!("async.scope(fn(scope) {{ scope.start {{ {COUNT} }} }})");
+    let in_task = format!("async.scope(fn(scope) {{ scope.spawn {{ {COUNT} }} }})");
     for (name, lines) in [("ends_pipe", COUNT), ("ends_pipe_in_task", &in_task)] {
         let executable = endless(name, lines);
         let work = executable.parent().unwrap();
@@ -233,11 +230,11 @@ fn results_of_tests_that_nobody_reads_end_the_run() {
 #[test]
 fn a_crash_does_not_write_the_reserved_memory() {
     let source = r#"import std/async with Async
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   async.scope(fn(scope) {
-    scope.start { print("") }
+    scope.spawn { print("") }
     print_line(Files.read_text("/proc/self/smaps")?)
   })?
 }
@@ -269,7 +266,7 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
 #[test]
 fn tasks_that_calculate_run_at_the_same_time_while_the_body_waits() {
     let source = r"import std/async with Async, Task
-import std/clock with Clock, Time
+import std/time with Clock, Time
 
 type Span = { start: Time, end: Time }
 

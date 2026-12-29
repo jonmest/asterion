@@ -1,0 +1,88 @@
+/// Making a table, and waiting for it.
+
+import std/async with Async
+import std/encoding with Value
+import std/time with duration
+
+import client/asking with Asking, Server, call, elements
+import error with DynamoError
+import table with KeyShape, KeyType, Table
+
+/// Makes a table if there is none with its name, waits until it can be used, and says whether it is new.
+pub(pkg) fn create(server: Server, table: Table) -> Bool does Asking, Fail[DynamoError] {
+  let named = [("TableName", Value.Text(table.name))]
+  let input = named.concat([
+    ("AttributeDefinitions", types(table)),
+    ("KeySchema", schema(table.key)),
+    ("BillingMode", Text("PAY_PER_REQUEST")),
+  ])
+
+  let indexes = table.indexes.map(fn(index) {
+    let everything = Value.Object([("ProjectionType", Text("ALL"))])
+    Value.Object([
+      ("IndexName", Text(index.0)),
+      ("KeySchema", schema(index.1)),
+      ("Projection", everything),
+    ])
+  })
+
+  let input = if indexes.is_empty() {
+    input
+  } else {
+    input.push(("GlobalSecondaryIndexes", List(indexes)))
+  }
+
+  let is_new = match call(server, "CreateTable", input, false) {
+    Ok(_) => true
+    Err(Rejected { code: "ResourceInUseException", .. }) => false
+    Err(error) => Fail.raise(error)
+  }
+
+  // DynamoDB takes some seconds to make a table, and says at first that there is none.
+  let ready = async.timeout(duration"2m") {
+    while !is_ready(call(server, "DescribeTable", named, true))? {
+      Async.sleep(duration"500ms")
+    }
+  }?
+
+  ready.ok_or(TimedOut("the table `${table.name}` cannot be used after 2 minutes"))?
+  is_new
+}
+
+/// The attributes that keys are made of, each once.
+fn types(table: Table) -> Value {
+  let mut attributes: Map[String, KeyType] = Map.new()
+  for shape in table.indexes.map(fn(index) index.1).push(table.key) {
+    for (name, kind) in [shape.sort, Some(shape.partition)].filter_map(fn(one) one) {
+      attributes = attributes.insert(name, kind)
+    }
+  }
+
+  List(attributes.to_array().map(fn(attribute) {
+    let kind = match attribute.1 {
+      TextKey => "S"
+      NumberKey => "N"
+      BinaryKey => "B"
+    }
+    Value.Object([("AttributeName", Text(attribute.0)), ("AttributeType", Text(kind))])
+  }))
+}
+
+fn schema(key: KeyShape) -> Value {
+  let sort = key.sort.map(fn(sort) [("RANGE", sort.0)]).unwrap_or([])
+  List([("HASH", key.partition.0)].concat(sort).map(fn(part) {
+    Value.Object([("AttributeName", Text(part.1)), ("KeyType", Text(part.0))])
+  }))
+}
+
+/// Whether the description of a table says that it and its indexes can be used.
+fn is_ready(described: Result[Value, DynamoError]) -> Bool does Fail[DynamoError] {
+  let table = match described {
+    Ok(answer) => answer.at(["Table"]).unwrap_or(Value.Null)
+    Err(NoTable(_)) => Value.Null
+    Err(error) => Fail.raise(error)
+  }
+  let indexes = elements(table.at(["GlobalSecondaryIndexes"]))
+  table.at(["TableStatus"]) == Some(Text("ACTIVE"))
+    && indexes.all(fn(index) index.at(["IndexStatus"]) == Some(Text("ACTIVE")))
+}

@@ -19,7 +19,7 @@ Programs split and rewrite text, and the standard library had no regular express
 ## What we did not choose
 - **A pattern language of our own.** The crate is audited, fast, and its syntax is known. Writing another engine would be more code and more mistakes.
 - **JavaScript's `RegExp` for every pattern.** Its matching can take exponential time on patterns with nested repetition, and its escapes, `.`, and character classes mean other things than in the crate. Only the part whose meaning is the same is there.
-- **A compiled pattern as a value of the language.** A `Pattern` is text, so that it can be compared, printed, and used in every task. Each thread keeps the 16 patterns that it used last in their compiled form, because compiling one takes far longer than most matches.
+- **A compiled pattern as a value of the language.** A `Pattern` is text, so that it can be compared, printed, and used in every task. The runtime library keeps up to 256 patterns that the program uses in their compiled form, for all threads, because compiling one takes some hundred times as long as most matches. (Each thread kept 16 of its own first: a program with 17 compiled one for each match.)
 
 ## Reconsider if
 - A program on a page needs patterns outside the small part above through other means than the native target.

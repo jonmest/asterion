@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::slice;
+use std::sync::Arc;
 
 use asterion_diag::Diagnostics;
 use asterion_resolve::PackageId;
@@ -15,7 +16,7 @@ use asterion_span::{FileId, SymbolTable, UnorderedSet};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 use super::parts::{self, Library, Part};
-use crate::compilation::{self, Compilation};
+use crate::compilation::{self, Compilation, Wanted};
 use crate::files::{File, Read, Source};
 use crate::project::{self, Index, LookedAt, Project, outside};
 
@@ -39,6 +40,8 @@ pub enum Indexed<'wanted> {
     All,
     /// Those with these paths, and those that changed.
     These(&'wanted BTreeSet<String>),
+    /// None. This is for the check of the whole library, which also says what takes the Core of all of it.
+    Nothing,
 }
 
 impl Library {
@@ -69,22 +72,25 @@ impl Library {
     pub fn analyze(&self, sources: Vec<Source>, indexed: Indexed<'_>) -> Option<Compilation> {
         let part = self.whole();
         let prepared = part.prepared.as_ref()?;
-        let symbols = part.symbols.clone();
+        let symbols = Arc::clone(&part.symbols);
         let mut compilation = Compilation::default();
         let Changed {
             files,
             looked_at,
             syntax,
         } = self.changed(sources, indexed, &symbols, &mut compilation)?;
+        let wanted = match indexed {
+            Indexed::All | Indexed::These(_) => Wanted::Index,
+            Indexed::Nothing => Wanted::Problems,
+        };
         let project = Project {
             symbols: &symbols,
-            prelude: &prepared.prelude,
-            library: &prepared.modules,
+            library: &prepared.files,
             others: files,
             packages: Vec::new(),
             packed: &compilation::no_files,
-            has_coverage: false,
-            left_out: Vec::new(),
+            wanted,
+            left_out: &[],
             looked_at: LookedAt::Library(looked_at),
         };
         let mut found = syntax_of_others(part, &project.others);
@@ -122,6 +128,7 @@ impl Library {
             let is_wanted = match indexed {
                 Indexed::All => true,
                 Indexed::These(paths) => paths.contains(&path),
+                Indexed::Nothing => false,
             };
             if is_changed || is_wanted {
                 changed.looked_at.push(id);

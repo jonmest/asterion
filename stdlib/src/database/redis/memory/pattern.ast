@@ -1,0 +1,72 @@
+/// Patterns of Redis, for keys and topics: `*` for any text, `?` for one byte, `[a-c]` and `[^abc]` for
+/// one of some, and `\` before a byte that stands for itself.
+
+/// Whether all of `text` fits the pattern.
+pub(pkg) fn fits(pattern: Array[u8], text: Array[u8]) -> Bool {
+  // Where the pattern goes on after the last `*`, and which byte that one takes next.
+  let mut star: Option[(usize, usize)] = None
+  let mut at: usize = 0
+  let mut place: usize = 0
+
+  while place < text.len() {
+    let step = if at < pattern.len() { one(pattern, at, text[place]) } else { None }
+    if at < pattern.len() && pattern[at] == 42 {
+      star = Some((at + 1, place))
+      at += 1
+    } else if let Some(next) = step {
+      at = next
+      place += 1
+    } else {
+      match star {
+        Some((after, taken)) => {
+          star = Some((after, taken + 1))
+          at = after
+          place = taken + 1
+        }
+        None => return false
+      }
+    }
+  }
+
+  pattern.skip(at).all(fn(byte) byte == 42)
+}
+
+/// Where the pattern goes on if what is at `at` takes the byte, or `None` if it does not.
+fn one(pattern: local Array[u8], at: usize, byte: u8) -> Option[usize] {
+  match pattern[at] {
+    // `?`
+    63 => Some(at + 1)
+    // `\`
+    92 if at + 1 < pattern.len() => if pattern[at + 1] == byte { Some(at + 2) } else { None }
+    // `[`
+    91 => one_of(pattern, at + 1, byte)
+    wanted => if wanted == byte { Some(at + 1) } else { None }
+  }
+}
+
+/// What `one` gives for the bytes in brackets, which begin at `start`.
+fn one_of(pattern: local Array[u8], start: usize, byte: u8) -> Option[usize] {
+  let is_not = pattern.get(start) == Some(94)
+  let mut at = if is_not { start + 1 } else { start }
+  let mut is_in = false
+
+  while at < pattern.len() && pattern[at] != 93 {
+    if pattern[at] == 92 && at + 1 < pattern.len() {
+      at += 1
+      if pattern[at] == byte { is_in = true }
+    } else if at + 2 < pattern.len() && pattern[at + 1] == 45 {
+      let (one_end, other_end) = (pattern[at], pattern[at + 2])
+      if byte >= one_end.min(other_end) && byte <= one_end.max(other_end) {
+        is_in = true
+      }
+      at += 2
+    } else if pattern[at] == byte {
+      is_in = true
+    }
+
+    at += 1
+  }
+
+  // Without a `]`, the brackets go on to the end of the pattern.
+  if is_in != is_not { Some((at + 1).min(pattern.len())) } else { None }
+}

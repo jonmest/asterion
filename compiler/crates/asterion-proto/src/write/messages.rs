@@ -1,4 +1,4 @@
-//! Writes messages as records, `enum`s as sum types, and what `std/proto` needs of them.
+//! Writes messages as records, `enum`s as sum types, and what the library needs of them.
 
 use std::fmt::Write as _;
 
@@ -272,17 +272,14 @@ impl Writer<'_> {
             writeln!(write, "      {},", code.write).ok();
             writeln!(read, "      {field_name}: {},", code.read).ok();
         }
-        let numbers = placed.message.fields.iter().map(|field| field.number);
-        let numbers: Vec<String> = numbers.map(|number| number.to_string()).collect();
-        let numbers = numbers.join(", ");
         writeln!(
             self.out,
-            "\nimpl proto.Message for {name} {{\n  fn full_name() -> String {{ \"{}\" }}\n  fn \
-             file() -> proto.File {{ {} }}\n  fn empty() -> {name} {{\n    {name} {{\n{empty}      \
+            "\nimpl proto.ProtoMessage for {name} {{\n  fn full_name() -> String {{ \"{}\" }}\n  fn \
+             file() -> coding.File {{ {} }}\n  fn empty() -> {name} {{\n    {name} {{\n{empty}      \
              unknown: proto.no_unknown(),\n    }}\n  }}\n  fn to_fields(self) -> \
-             Array[proto.Field] {{\n    proto.fields([\n{write}    ], self.unknown)\n  }}\n  fn \
-             from_fields(read: proto.Fields) -> {name} does Fail[proto.ProtoError] {{\n    {name} \
-             {{\n{read}      unknown: read.read_unknown([{numbers}]),\n    }}\n  }}\n}}",
+             Array[coding.Field] {{\n    coding.fields([\n{write}    ], self.unknown)\n  }}\n  fn \
+             from_fields(read: coding.Fields) -> {name} does Fail[encoding.DecodeError] {{\n    {name} \
+             {{\n{read}      unknown: read.read_unknown(),\n    }}\n  }}\n}}",
             placed.whole,
             module::description_of(&placed.file.path),
         )
@@ -304,22 +301,35 @@ impl Writer<'_> {
             .map(|(_, field)| field.number.to_string())
             .collect();
         writeln!(write, "      match self.{name} {{\n        None => []").ok();
-        let numbers = numbers.join(", ");
-        writeln!(read, "      {name}: match read.read_which([{numbers}]) {{").ok();
+        let all = numbers.join(", ");
+        writeln!(read, "      {name}: match read.read_which([{all}]) {{").ok();
         for (variant, field) in variants {
             let number = field.number;
             let kind = kind_code(&field.kind);
             let pattern = self.pattern(&ty, &variant);
             writeln!(
                 write,
-                "        Some({pattern}(value)) => proto.always({number}, {kind}, value)"
+                "        Some({pattern}(value)) => coding.always({number}, {kind}, value)"
             )
             .ok();
-            writeln!(
-                read,
-                "        {number} => Some({ty}.{variant}(read.read_one({number}, {kind})?))"
-            )
-            .ok();
+            // The parts of a message become one, but not over another field of the choice.
+            let is_message = matches!(
+                field.kind,
+                Kind::Message(_) | Kind::Written(_) | Kind::Group(_)
+            );
+            let value = if is_message && numbers.len() > 1 {
+                let own = number.to_string();
+                let others: Vec<&str> = numbers
+                    .iter()
+                    .filter(|other| **other != own)
+                    .map(String::as_str)
+                    .collect();
+                let others = others.join(", ");
+                format!("read.read_chosen({number}, [{others}], {kind})?")
+            } else {
+                format!("read.read_one({number}, {kind})?")
+            };
+            writeln!(read, "        {number} => Some({ty}.{variant}({value}))").ok();
         }
         writeln!(write, "      }},").ok();
         writeln!(read, "        _ => None\n      }},").ok();
@@ -346,7 +356,7 @@ impl Writer<'_> {
             let kinds = kinds.join(", ");
             return Code {
                 empty: "Map.new()".to_owned(),
-                write: format!("proto.map({number}, {kinds}, self.{name})"),
+                write: format!("coding.map({number}, {kinds}, self.{name})"),
                 read: format!("read.read_map({number}, {kinds})?"),
             };
         }
@@ -364,7 +374,7 @@ impl Writer<'_> {
                 Form::Optional => "None".to_owned(),
                 Form::Repeated { .. } => "[]".to_owned(),
             },
-            write: format!("proto.{write}({number}, {kind}, self.{name})"),
+            write: format!("coding.{write}({number}, {kind}, self.{name})"),
             read: format!("read.{read}({number}, {kind})?"),
         }
     }
@@ -392,13 +402,13 @@ struct Code {
     read: String,
 }
 
-/// The kind of a field in `std/proto`.
+/// The kind of a field in `std/encoding/proto/coding`.
 fn kind_code(kind: &Kind) -> String {
     match kind {
-        Kind::Plain(plain) => format!("proto.{}", plain.name()),
-        Kind::Enum(_) => "proto.enumeration()".to_owned(),
-        Kind::Group(_) => "proto.group()".to_owned(),
-        Kind::Written(_) | Kind::Message(_) => "proto.message()".to_owned(),
+        Kind::Plain(plain) => format!("coding.{}", plain.name()),
+        Kind::Enum(_) => "coding.enumeration()".to_owned(),
+        Kind::Group(_) => "coding.group()".to_owned(),
+        Kind::Written(_) | Kind::Message(_) => "coding.message()".to_owned(),
     }
 }
 

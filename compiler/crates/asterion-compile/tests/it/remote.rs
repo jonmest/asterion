@@ -132,7 +132,6 @@ effect Notes {
   fn count() -> i32
 } deriving (Remote)
 ----
-import std/console with Console
 effect Notes {
   fn add(title: String) -> i32 does Console
   fn remove(id: i32) -> Unit does (Fail[String], Console)
@@ -171,10 +170,11 @@ fn what_cannot_be_derived_is_reported_at_the_operation() {
 }
 
 const SHORT_FORMS: &str = r#"
-import std/remote with Api
+import std/net/remote with Api
 effect Stock {
   fn at(item: String) -> i32
-  fn receive(item: String) -> i32
+  fn route(item: String) -> i32
+  fn answered(item: String) -> i32
   fn exchange(item: String) -> i32
   fn listen(item: String) -> i32
   fn count() -> i32
@@ -184,7 +184,7 @@ fn api() -> Api { Api { path: "/api/stock", version: "1" } }
 effect Stock { fn count() -> i32 } deriving (Remote)
 fn main() -> Unit {
   let _ = Stock.at
-  let _ = Stock.receive
+  let _ = Stock.route
 }
 ----
 effect Stock { fn count() -> i32 } deriving (Remote)
@@ -202,7 +202,7 @@ fn the_short_forms_need_their_names_and_a_function_api() {
 }
 
 const VALID: &str = r#"
-/// `remote` is a function here. The code that `deriving (Remote)` writes uses `std/remote` all the
+/// `remote` is a function here. The code that `deriving (Remote)` writes uses `std/net/remote` all the
 /// same, and the module does not import it.
 fn remote() -> i32 { 1 }
 
@@ -326,28 +326,28 @@ fn a_nested_type_is_reported_at_the_innermost_type_with_its_path() {
 }
 
 const STREAM_PROBLEMS: &str = r"
-import std/remote with Stream
+import std/net/remote with Feed
 effect Notes {
-  fn add_all(titles: Stream[String]) -> Unit
+  fn add_all(titles: Feed[String]) -> Unit
   fn count() -> i32
 } deriving (Remote)
 ----
-import std/remote with Stream
+import std/net/remote with Feed
 effect Notes {
-  fn maybe() -> Option[Stream[String]]
-  fn pages() -> Stream[Stream[String]]
+  fn maybe() -> Option[Feed[String]]
+  fn pages() -> Feed[Feed[String]]
   fn count() -> i32
 } deriving (Remote)
 ----
-import std/remote with Stream
+import std/net/remote with Feed
 effect Notes {
-  fn changes() -> Stream[String] does Fail[String]
+  fn changes() -> Feed[String] does Fail[String]
   fn count() -> i32
 } deriving (Remote)
 ----
-import std/remote with Stream
+import std/net/remote with Feed
 type Note = { title: String }
-effect Notes { fn changes() -> Stream[Note] } deriving (Remote)
+effect Notes { fn changes() -> Feed[Note] } deriving (Remote)
 ";
 
 // [PRG-24]
@@ -357,10 +357,10 @@ fn what_cannot_be_derived_for_a_stream_is_reported_at_the_operation() {
 }
 
 const VALID_STREAMS: &str = r#"
-import std/remote with Stream
+import std/net/remote with Feed
 
 pub effect Notes {
-  fn changes(query: String) -> Stream[String]
+  fn changes(query: String) -> Feed[String]
   fn count() -> i32
 } deriving (Remote)
 
@@ -377,10 +377,10 @@ fn an_operation_that_gives_a_stream_is_derived() {
 }
 
 const STREAM_OF_PLAIN_TYPE: &str = r"
-import std/remote with Stream
+import std/net/remote with Feed
 type Change = { id: i32 }
 effect Notes {
-  fn changes() -> Stream[Change]
+  fn changes() -> Feed[Change]
   fn count() -> i32
 } deriving (Remote)
 ";
@@ -393,6 +393,27 @@ fn the_values_of_a_stream_are_what_has_to_be_sent() {
                   and `Decode`";
     assert_eq!(found.matches("error[").count(), 1, "{found}");
     assert!(found.contains(wanted), "{found}");
+}
+
+// [PRG-24], [PRG-120]
+#[test]
+fn a_stream_as_a_result_is_answered_with_the_feed_to_write() {
+    let source = STREAM_OF_PLAIN_TYPE
+        .replace(
+            "with Feed",
+            "with Api\nimport std/async with Async\nimport std/core/stream with Stream",
+        )
+        .replace("Feed[Change]", "Stream[i32, Async]");
+    let found = report(&source);
+    assert_eq!(found.matches("error[").count(), 1, "{found}");
+    assert!(
+        found.contains("`Stream[i32, Async]` cannot be sent"),
+        "{found}"
+    );
+    assert!(
+        found.contains("has the result `Feed[T]` of `std/net/remote`"),
+        "{found}"
+    );
 }
 
 const READS: &str = r"

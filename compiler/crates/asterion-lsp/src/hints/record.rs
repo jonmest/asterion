@@ -18,7 +18,7 @@ pub(crate) enum Fix {
     Binary {
         /// The whole expression to replace.
         range: TextRange,
-        /// The name of the safe function, such as `checked_div`.
+        /// The name of the safe function, such as `try_div`.
         name: &'static str,
         /// The left operand.
         left: Operand,
@@ -38,7 +38,7 @@ pub(crate) enum Fix {
     Rename {
         /// The name to replace.
         range: TextRange,
-        /// The name of the safe function, such as `checked_slice`.
+        /// The name of the safe function, such as `checked_clamp`.
         name: &'static str,
     },
 }

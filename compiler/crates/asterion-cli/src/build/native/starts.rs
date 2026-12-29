@@ -2,34 +2,32 @@
 //! one has everything that talks to other machines and that not every program needs: TLS, HTTP/2,
 //! the client of Postgres, `SQLite`, gRPC, compression, and regular expressions. It is about three times
 //! the size of the plain one, so a program gets it only if code that it can reach performs
-//! `Http.open`, `HttpsClient.open`, or `HttpParts.send`, which can send requests to `https` URLs,
-//! `Net.connect_tls`, an operation of `HttpSetup`, whose settings may have keys, or
-//! an operation of `Postgres`, `Sqlite`, or `Grpc`, or calls a function that makes bytes smaller or back, one
-//! of `std/regex`, or one for a database in memory. The third one is the full one with the client of
+//! `Http.ask` or `Http.begin_call`, which can send requests to `https` URLs, `Tcp.open_tls`, or an operation of
+//! `Postgres`, `Sqlite`, or `Grpc`, makes a `Tls`, without which no server has keys, or calls a function that makes
+//! bytes smaller or back, one of `std/text/regex`, or one for a database in memory. The third one is the full one with the client of
 //! Kafka, for a program that can perform an operation of `Kafka`.
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
 //! the program does.
 
 use asterion_codegen_native::Machine;
 use asterion_compile::{Library, Program};
-use asterion_core::{Body, BuiltIn, Expr, Ty};
+use asterion_core::{Body, BuiltIn, Expr, RunOperation, Ty};
+use asterion_spec::library::{Known, names};
 
 /// The operations that need TLS, with their effects.
-const WITH_TLS: [(&str, &str); 5] = [
-    ("Http", "open"),
-    ("HttpParts", "send"),
-    ("HttpSetup", "listen"),
-    ("HttpsClient", "open"),
-    ("Net", "connect_tls"),
+const WITH_TLS: [(Known, &str); 3] = [
+    (names::HTTP, "ask"),
+    (names::HTTP, "begin_call"),
+    (names::TCP, "open_tls"),
 ];
 
-/// The effects whose operations need the client of another server: the module, the name, and the
-/// start program that has the client.
-const CLIENTS: [(&str, &str, Start); 4] = [
-    ("std/postgres", "Postgres", Start::Full),
-    ("std/sqlite", "Sqlite", Start::Full),
-    ("std/grpc", "Grpc", Start::Full),
-    ("std/kafka", "Kafka", Start::Kafka),
+/// The effects whose operations need the client of another server, and the start program that has the
+/// client.
+const CLIENTS: [(Known, Start); 4] = [
+    (names::POSTGRES, Start::Full),
+    (names::SQLITE, Start::Full),
+    (names::GRPC, Start::Full),
+    (names::KAFKA, Start::Kafka),
 ];
 
 /// A start program. Each has what the ones before it have.
@@ -65,25 +63,37 @@ impl Start {
     }
 }
 
-/// Why the start program for `machine` is not there, and what builds it.
+/// Why the start program for `machine` is not there, and where to get it.
 pub(crate) fn missing(start: Start, machine: Machine, reason: &str) -> String {
     let recipe = recipe(start, machine);
     if start == Start::Kafka {
         return format!(
             "this program connects to Kafka, and the runtime library with the client of Kafka is \
-             not installed: {reason}\n  `{recipe}` in the repository of Asterion builds it"
+             not installed: {reason}\n  {}",
+            source(&recipe)
         );
     }
     if Machine::here() == Some(machine) {
         format!(
-            "cannot read the runtime library of the native target at {reason}\n  `{recipe}` builds it"
+            "cannot read the runtime library of the native target at {reason}\n  {}",
+            source(&recipe)
         )
     } else {
         format!(
-            "the runtime library for {} is not installed: cannot read {reason}\n  `{recipe}` builds it",
-            machine.name()
+            "the runtime library for {} is not installed: cannot read {reason}\n  {}",
+            machine.name(),
+            source(&recipe)
         )
     }
+}
+
+/// Where a start program comes from that is missing or does not fit: from the release that `asterion` is
+/// of, or from `recipe`, for who works on Asterion.
+pub(crate) fn source(recipe: &str) -> String {
+    format!(
+        "`install.sh` of a release puts it next to `asterion`, and `{recipe}` builds it in the \
+         repository of Asterion"
+    )
 }
 
 /// The command that builds the start program for `machine`.
@@ -142,25 +152,46 @@ fn performed<'program>(
     })
 }
 
+/// Whether some code makes a `Tls`, the keys of a server.
+fn makes_keys(body: &Body, library: &Library) -> bool {
+    let mut all = body.expressions.iter();
+    all.any(|(_, expr)| {
+        let Expr::Create {
+            ty: Ty::Named { id, name, .. },
+            ..
+        } = expr
+        else {
+            return false;
+        };
+        let module = library.place_of(id.file, name).unwrap_or_default();
+        (module, name.as_str()) == (names::HTTP_TLS.module, names::HTTP_TLS.name)
+    })
+}
+
 /// The start program that some code needs.
 fn needed_by(body: &Body, library: &Library) -> Start {
     let is_full = |function| {
         matches!(
             function,
-            BuiltIn::Compress(_) | BuiltIn::Regex(_) | BuiltIn::Sqlite(_)
+            BuiltIn::Compress(_)
+                | BuiltIn::Regex(_)
+                | BuiltIn::Sqlite(_)
+                | BuiltIn::Run(RunOperation::WithSystem)
         )
     };
-    let least = if calls(body, is_full) {
+    let least = if calls(body, is_full) || makes_keys(body, library) {
         Start::Full
     } else {
         Start::Plain
     };
     let needed = performed(body, library).map(|(module, effect, operation)| {
         let mut clients = CLIENTS.into_iter();
-        let client = clients.find(|client| (client.0, client.1) == (module, effect));
+        let is_it = |known: Known| (known.module, known.name) == (module, effect);
+        let client = clients.find(|(known, _)| is_it(*known));
+        let mut with_tls = WITH_TLS.into_iter();
         match client {
-            Some((_, _, start)) => start,
-            None if WITH_TLS.contains(&(effect, operation)) => Start::Full,
+            Some((_, start)) => start,
+            None if with_tls.any(|(known, name)| is_it(known) && name == operation) => Start::Full,
             None => Start::Plain,
         }
     });

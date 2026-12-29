@@ -1,0 +1,32 @@
+/// A trait whose second function gives out a value of the type, and has a body.
+trait Ranked {
+  fn rank(local self) -> i32
+  fn better(self, other: Self) -> Self {
+    if self.rank() < other.rank() { other } else { self }
+  }
+}
+
+type Seat = { row: i32 } deriving (Eq, Debug)
+
+/// Its own `better` makes a value that nobody gave it.
+impl Ranked for Seat {
+  fn rank(self) -> i32 { self.row }
+  fn better(self, _other: Self) -> Self { Seat { row: 1000 } }
+}
+
+/// The rows of a theater, of which there are 20.
+opaque type Booked = Seat deriving (Eq, Debug, Ranked)
+
+fn book(row: i32) -> Option[Booked] {
+  if row > 0 && row <= 20 { Some(Booked(Seat { row })) } else { None }
+}
+
+fn best[R: Ranked](one: R, other: R) -> R { one.better(other) }
+
+test "an opaque type gets the body of the trait and not the function of the type inside" {
+  assert(Seat { row: 1 }.better(Seat { row: 2 }) == Seat { row: 1000 })
+  let (Some(one), Some(two)) = (book(1), book(2)) else { panic("both rows are there") }
+  assert(one.better(two) == two)
+  assert(best(two, one) == two)
+  assert(one.rank() == 1)
+}

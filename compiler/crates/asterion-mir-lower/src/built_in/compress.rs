@@ -1,4 +1,4 @@
-//! Lowers the functions of `std/compress`, which are all in the runtime library (PRG-73).
+//! Lowers the functions of `std/encoding/compress`, which are all in the runtime library (PRG-73).
 
 use asterion_abi::RuntimeFunction;
 use asterion_core::{CompressOperation, Integer, Ty};

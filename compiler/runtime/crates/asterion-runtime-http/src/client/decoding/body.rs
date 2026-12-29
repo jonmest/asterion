@@ -107,7 +107,7 @@ impl Decoded {
                 Err(error) => {
                     self.end_stream();
                     let message = format!("no answer came ({error})");
-                    return Some(Err(HttpProblem::NoAnswer(message)));
+                    return Some(Err(HttpProblem::Other(message)));
                 }
             }
         }

@@ -29,9 +29,12 @@ string; this crate never runs Node or touches files.
   wrapped as a generator and waits through the scheduler.
 - **Runtime parts.** `runtime.js` is embedded in the crate. Lines `// part: <name> needs: ...`
   divide it into named parts such as `generators`, `numbers`, `text`, `arrays`, `tasks`,
-  `foreign`, `console`, `files`, `http`, `server`, and `net`. The compiler collects the `$.name`
+  `foreign`, `maps`, `console`, `files`, `http`, `server`, and `net`. The compiler collects the `$.name`
   references the generated program uses, takes those parts plus their needs, and leaves out
   comments that fill a whole line. `runtime.rs` parses and checks the parts.
+- **Changes in place.** JavaScript does not count references. An array that only one variable can reach
+  is in the set `owned`, and a map that only one can reach has an object as its `owner`, which its
+  nodes that nobody else has carry too. A read that keeps the value takes the mark away.
 - **Whole program.** `module.rs` assembles imports, declarations, `main` or test entries, the
   system handlers, and only the runtime parts needed. For `main` it emits `$.start` or
   `$.startWaiting`; for tests it emits `$.test`.

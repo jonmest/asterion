@@ -105,7 +105,7 @@ def show_object(kind, address, depth):
         words, more = elements_at(address)
         shown = [show(kind.element, word, depth + 1) for word in words]
         return f"[{', '.join(shown + more)}]"
-    if kind.name.startswith("Map[") and [field[0] for field in kind.fields()] == ["tree", "count"]:
+    if kind.name.startswith("Map[") and [field[0] for field in kind.fields()] == ["root", "count"]:
         shown = [f"{show(k, key, depth + 1)}: {show(v, value, depth + 1)}"
                  for k, key, v, value in entries(kind, address)]
         return f"Map {{ {', '.join(shown)} }}" if shown else "Map {}"
@@ -141,22 +141,26 @@ def show_list(kind, address, depth):
 
 
 def entries(kind, address):
-    """The entries of a map in the order of their keys, from its tree."""
+    """The entries of a map in the order of their keys, from the leaves of its tree."""
     (_, tree, place), _ = kind.fields()
     variants = host.kind(tree).variants()
-    node = [name for name, _ in variants].index("Node")
-    key, value, left, right, _ = variants[node][1]
-    at, waiting, count = word_at(address + place), [], 0
-    while count < MOST_ELEMENTS:
-        while object_at(at)[1] == node:
-            waiting.append(at)
-            at = word_at(at + left[2])
-        if not waiting:
-            return
+    leaf = [name for name, _ in variants].index("Leaf")
+    # A leaf has its keys and their values, and a branch its children after the first key of each.
+    (_, all_keys, keys), (_, all_values, values) = variants[leaf][1]
+    children = variants[1 - leaf][1][1][2]
+    key, value = host.kind(all_keys).element, host.kind(all_values).element
+    waiting, count = [word_at(address + place)], 0
+    while waiting:
         at = waiting.pop()
-        yield key[1], word_at(at + key[2]), value[1], word_at(at + value[2])
-        count += 1
-        at = word_at(at + right[2])
+        if object_at(at)[1] != leaf:
+            waiting.extend(reversed(elements_at(word_at(at + children))[0]))
+            continue
+        pairs = zip(elements_at(word_at(at + keys))[0], elements_at(word_at(at + values))[0])
+        for key_word, value_word in pairs:
+            if count == MOST_ELEMENTS:
+                return
+            yield key, key_word, value, value_word
+            count += 1
 
 
 def elements_at(address):

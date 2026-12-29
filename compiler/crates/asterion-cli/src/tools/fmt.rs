@@ -96,6 +96,10 @@ fn format_file(path: &Path, mode: Mode, err: &mut impl Write) -> io::Result<Outc
         Ok(formatted) => {
             if mode == Mode::Check {
                 writeln!(err, "{}", path.display())?;
+            } else if disk::is_only_for_reading(path)? {
+                let message = "this file is only for reading, so it was left alone";
+                writeln!(err, "{}: {message}", path.display())?;
+                return Ok(Outcome::Failed);
             } else if let Err(error) = disk::replace(path, &formatted) {
                 writeln!(err, "{}: {error}", path.display())?;
                 return Ok(Outcome::Failed);

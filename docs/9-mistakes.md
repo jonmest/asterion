@@ -40,9 +40,8 @@ fn age(text: String) -> i32 {
 A function says after `does` what it does outside of itself, and how it can fail. Only `main` may leave it out. Whoever calls `age` then has to pass that on with a `?` and say the same, or look at the `Result`.
 
 ```ml
-import std/number with ParseError
 
-fn age(text: String) -> i32 does Console, Fail[ParseError] {
+fn age(text: String) -> i32 does Console, Fail[NumberError] {
   print_line("reading ${text}")
   i32.parse(text)?
 }
@@ -54,7 +53,7 @@ To look at a value while you search for a mistake, use `echo(value)`, which need
 Wrong:
 
 <!-- with
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 -->
 <!-- wrong: EFF-19 -->
 ```ml
@@ -66,7 +65,7 @@ fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
 A call that can fail gives a `Result`: `Ok` with the value, or `Err` with the problem. `?` after it takes the value out, and passes the failure on to whoever called. The type of the function has to say that, with `Fail` after `does`:
 
 <!-- with
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 -->
 ```ml
 fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
@@ -77,7 +76,7 @@ fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
 Or look at the `Result`, and nothing has to be said:
 
 <!-- with
-import std/files with Files
+import std/system/files with Files
 -->
 ```ml
 fn lines_or_none(path: String) -> Array[String] does Files {
@@ -87,11 +86,15 @@ fn lines_or_none(path: String) -> Array[String] does Files {
 
 If the function fails with another error than the one it called, change it before the `?`: `.ok_or("cannot read ${path}")?`, or `.map_err(NotRead)?` for a variant that holds the old one.
 
+If a call can fail in several ways, `?` passes all of them on. To look at one, write its type, as in `let placed: Result[i64, OrderError] = place(order)?` (`EFF-50`).
+
+A `?` can also be missing in a block. `within(limit) { send(mail) }` gives a `Result` in a `Result` then, which is `Ok` even if `send` failed. The compiler warns where nobody looks at the inner one (`EFF-52`): write `within(limit) { send(mail)? }`.
+
 ## MOD-23: A Test Uses an Effect
 Wrong:
 
 <!-- with
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 fn first_name() -> String does Files, Fail[FileError] {
   Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
@@ -106,7 +109,7 @@ test "the first name is found" {
 A test reaches nothing outside of the program, so that it gives the same result everywhere. Put a handler around the code. The library has one for each of its effects:
 
 <!-- with
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 fn first_name() -> String does Files, Fail[FileError] {
   Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
@@ -123,6 +126,7 @@ Wrong:
 
 <!-- wrong: TYP-15 -->
 ```ml
+
 fn greeting(names: Map[i32, String], id: i32) -> String {
   "Hello, ${names.get(id).unwrap_or("you")}!"
 }
@@ -135,6 +139,7 @@ fn city(cities: Map[i32, String], id: i32) -> String {
 `get` gives an `Option`, because there may be nothing. The function promises a `String`. Say what to do when it is missing, or give the `Option` to whoever calls:
 
 ```ml
+
 fn city(cities: Map[i32, String], id: i32) -> String {
   cities.get(id).unwrap_or("nowhere")
 }
@@ -158,7 +163,7 @@ Numbers are never converted on their own, because one may not fit the other type
 
 ```ml
 fn average(sum: i32, prices: Array[i32]) -> Option[i32] {
-  prices.len().try_to_i32().and_then(fn(count) sum.checked_div(count))
+  prices.len().try_to_i32().and_then(fn(count) sum.try_div(count))
 }
 ```
 
@@ -212,18 +217,18 @@ Wrong:
 
 <!-- wrong: MOD-24 -->
 ```ml
-fn is_late(limit: i32) -> Bool does Clock {
-  Clock.now().hour() > limit
+fn is_late(end: Time) -> Bool does Clock {
+  Clock.now() > end
 }
 ```
 
 A name is misspelled, or it comes from a module that the file does not import. The message says which line to add. Only the most common names need no import, such as `Option`, `Console`, and `print_line`:
 
 ```ml
-import std/clock with Clock
+import std/time with Clock, Time
 
-fn is_late(limit: i32) -> Bool does Clock {
-  Clock.now().hour() > limit
+fn is_late(end: Time) -> Bool does Clock {
+  Clock.now() > end
 }
 ```
 
@@ -234,20 +239,18 @@ Wrong:
 
 <!-- wrong: MOD-08 -->
 ```ml
-import std/clock
-import std/clock with Clock
+import std/time
+import std/time with Clock
 
-fn hour() -> i32 does Clock { Clock.now().hour() }
+fn later() -> time.Time does Clock { Clock.now().plus(time.Duration.hours(1)) }
 ```
 
 A module is imported once. The line with names brings the module as well, so it is enough:
 
 ```ml
-import std/clock with Clock, Duration
+import std/time with Clock
 
-fn hour() -> i32 does Clock {
-  Clock.now().minus(Duration.hours(1)).hour()
-}
+fn later() -> time.Time does Clock { Clock.now().plus(time.Duration.hours(1)) }
 ```
 
 If the message says that there is no such module, look at its first part: `std`, a package under `[dependencies]`, or a folder or file in `src/`.

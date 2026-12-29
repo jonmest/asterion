@@ -1,0 +1,148 @@
+import std/async with Async, CanRetry
+import std/net/kafka with Kafka, KafkaError, Message, Received
+import std/time with Clock, Duration, duration
+
+type OrderError =
+  | Away
+  | Busy
+  | Wrong
+  deriving (Eq, Debug)
+
+impl Display for OrderError {
+  fn display(self) -> String {
+    match self {
+      Away => "the bank is away"
+      Busy => "the bank is busy"
+      Wrong => "that is no order"
+    }
+  }
+}
+
+impl CanRetry for OrderError {
+  fn is_temporary(self) -> Bool { self != Wrong }
+
+  fn retry_after(self) -> Option[Duration] {
+    if self == Busy { Some(duration"10s") } else { None }
+  }
+}
+
+effect Seen {
+  fn add(text: String) -> Unit
+}
+
+fn seconds() -> i64 does Clock { Clock.elapsed().to_seconds() }
+
+/// Runs `body` with messages in memory. Gives what it saw, with how it failed at the end, and what it sent.
+fn seen(
+  given: Array[Message],
+  body: fn() -> Unit does (Kafka, Async, Clock, Seen, Fail[KafkaError], Fail[OrderError]),
+) -> (Array[String], Array[Message]) {
+  let mut seen: Array[String] = []
+  let mut ended = ""
+
+  let (_, sent) = async.simulate {
+    handle kafka.collected(given: given, body: fn() {
+      handle body()? {
+        Fail[KafkaError].raise(problem) => ended = "${problem}"
+        Fail[OrderError].raise(problem) => ended = "${problem}"
+      }
+    }) {
+      Seen.add(text) => {
+        seen = seen.push(text)
+        resume(())
+      }
+    }
+  }
+
+  (if ended == "" { seen } else { seen.push(ended) }, sent)
+}
+
+/// Two messages with the same key, and one with a key of another partition.
+fn given() -> Array[Message] {
+  [
+    kafka.text("orders", "a1").with_key("a"),
+    kafka.text("orders", "a2").with_key("a"),
+    kafka.text("orders", "b1").with_key("b"),
+  ]
+}
+
+fn value(received: Received) -> String {
+  String.from_bytes(received.value.unwrap_or([])).unwrap_or("?")
+}
+
+test "a message is tried again while a service is away, nothing of its key goes before it, and others go on" {
+  let (seen, sent) = seen(given()) {
+    with received = kafka.consume("billing", ["orders"], at_once: 1, set_aside: Some("failed"))?
+    if value(received) == "a1" && seconds() < 600 {
+      Fail.raise(OrderError.Away)
+    }
+    Seen.add("${value(received)} at ${if seconds() < 5 { "once" } else { "last" }}")
+  }
+  assert(seen == ["b1 at once", "a1 at last", "a2 at last"])
+  assert(sent.is_empty())
+}
+
+test "the pauses grow up to half a minute, and a service can ask for more" {
+  let times = fn(error: OrderError) {
+    let (seen, _) = seen([kafka.text("orders", "a")]) {
+      with _ = kafka.consume("billing", ["orders"])?
+      Seen.add("${seconds()}")
+      if seconds() < 100 { Fail.raise(error) }
+    }
+    seen
+  }
+  assert(times(Away) == ["0", "0", "0", "0", "1", "3", "6", "12", "25", "51", "81", "111"])
+  assert(times(Busy).take(4) == ["0", "10", "20", "30"])
+}
+
+test "after `retry_for`, a message is set aside" {
+  let (seen, sent) = seen([kafka.text("orders", "a")]) {
+    with _ = kafka.consume(
+      "billing",
+      ["orders"],
+      retry_for: duration"1m",
+      set_aside: Some("failed"),
+    )?
+    Seen.add("${seconds()}")
+    Fail.raise(OrderError.Away)
+  }
+
+  assert(seen.last() == Some("60"))
+  assert(sent.map(fn(one) one.topic) == ["failed"])
+}
+
+test "a block that takes too long is cancelled and tried again" {
+  let (seen, sent) = seen([kafka.text("orders", "a")]) {
+    with _ = kafka.consume(
+      "billing",
+      ["orders"],
+      within: duration"10s",
+      set_aside: Some("failed"),
+    )?
+    defer Seen.add("over at ${seconds()}")
+    if seconds() < 5 { Async.sleep(duration"1h") }
+  }
+
+  assert(seen == ["over at 10", "over at 10"])
+  assert(sent.is_empty())
+}
+
+test "without `set_aside`, a wrong message ends `consume` with its failure" {
+  let (seen, sent) = seen(given()) {
+    with received = kafka.consume("billing", ["orders"])?
+    if value(received) == "b1" { Fail.raise(OrderError.Wrong) }
+    Async.sleep(duration"1s")
+    Seen.add("done")
+  }
+  assert(seen == ["that is no order"])
+  assert(sent.is_empty())
+}
+
+test "without `set_aside`, a block that is always too long ends `consume`" {
+  let (seen, _) = seen([kafka.text("orders", "a")]) {
+    with _ = kafka.consume("billing", ["orders"], within: duration"1s", retry_for: duration"3s")?
+    Async.sleep(duration"1h")
+  }
+  assert(seen.len() == 1)
+  assert(seen[0].contains("the block took longer than 1s"))
+}

@@ -10,8 +10,8 @@ use std::ffi::{OsStr, c_void};
 use std::mem;
 use std::process;
 use std::ptr;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use asterion_abi::PANICKED as PANICKED_SIGNAL;
 use asterion_runtime_fibers::fibers::{self, Caught};
@@ -22,6 +22,7 @@ use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::text;
 
 use crate::console::Lost;
+use crate::notes::{self, Level};
 use crate::trace::{self, From};
 use crate::{caught, console, limit};
 
@@ -136,8 +137,7 @@ pub fn panic_from_signal(message: &'static [u8], context: *const c_void) -> ! {
         limit::start();
         fibers::leave_task();
     }
-    // SAFETY: `_exit` ends the process at once and is safe in a signal handler.
-    unsafe { libc::_exit(PANICKED) }
+    limit::end_now()
 }
 
 /// A panic of compiled code with a message: inside `catch_panic` or a request, gives back the
@@ -171,7 +171,7 @@ fn write_in_request(message: &str) {
     let message = trace::without_place(message, &calls);
     let request = REQUEST.get().and_then(|name| name());
     let request = request.map_or_else(String::new, |request| format!(" in the request {request}"));
-    console::print_error_line(format!("panic{request}: {message}{calls}").as_bytes());
+    notes::say(Level::Error, &format!("panic{request}: {message}{calls}"));
     stop_for_debugger(message.as_bytes());
 }
 
@@ -216,22 +216,37 @@ pub fn failed(ended: Pair) -> Option<String> {
     Some(message)
 }
 
-/// What to do before the process ends, if a part of the runtime library asked for it.
-static AT_END: OnceLock<fn()> = OnceLock::new();
+/// What to do before the process ends, for the parts of the runtime library that asked for it.
+static AT_END: Mutex<Vec<AtEnd>> = Mutex::new(Vec::new());
 
-/// Has `last` called before the process ends, however it does, except by a signal. There is only
-/// one such function.
+/// Something that is put back before the program ends.
+type AtEnd = fn();
+
+/// Has `last` called before the process ends, however it does, except at once by a second signal. Asking for the
+/// same function again does nothing.
 pub fn at_end(last: fn()) {
-    AT_END.get_or_init(|| last);
+    let mut all = AT_END.lock().unwrap_or_else(PoisonError::into_inner);
+    if !all.iter().any(|known| ptr::fn_addr_eq(*known, last)) {
+        all.push(last);
+    }
+}
+
+/// Does what was asked for with `at_end`.
+pub fn last_things() {
+    let all = AT_END
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    for last in all {
+        last();
+    }
 }
 
 /// Ends the process after writing everything that waits. If that fails, a program that would have
 /// ended well does not (PRG-11).
 pub fn end(code: i32) -> ! {
     let written = console::flush();
-    if let Some(last) = AT_END.get() {
-        last();
-    }
+    last_things();
     match written {
         Err(lost) if code == 0 => end_without_output(lost),
         Ok(()) | Err(_) => process::exit(code),
@@ -303,7 +318,8 @@ pub fn objects_made() -> Option<String> {
     if alive != 0 {
         return None;
     }
-    Some(format!("objects made: {made}"))
+    let bytes = objects::bytes_made();
+    Some(format!("objects made: {made}, with {bytes} bytes"))
 }
 
 /// Writes all bytes to a file that the process has open.

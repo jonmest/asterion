@@ -91,7 +91,13 @@ impl<T: Lookup> Writer<'_, '_, T> {
             return "...".to_owned();
         }
         let list = |types: &[TyId]| {
-            let types = types.iter().map(|ty| self.write(*ty, style, depth + 1));
+            let types = types
+                .iter()
+                .map(|ty| match self.write(*ty, style, depth + 1) {
+                    // Effects that are not known are as unknown as a type.
+                    effects if effects == "{}" => "_".to_owned(),
+                    text => text,
+                });
             types.collect::<Vec<_>>().join(", ")
         };
         match self.types.look_up(ty) {

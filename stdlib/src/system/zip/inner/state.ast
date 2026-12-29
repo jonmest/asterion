@@ -1,0 +1,31 @@
+/// A place whose value changes, for a reader or writer that several functions go on with.
+
+import std/core/cell with Cell
+
+/// The value, or `None` while somebody has it.
+pub(pkg) opaque type State[S] = Cell[Option[S]]
+
+pub(pkg) fn new[S](value: S) -> State[S] {
+  State(Cell { value: Some(value) })
+}
+
+/// The value, which nobody else gets until `put`. Panics if somebody has it.
+pub(pkg) fn take[S](state: State[S]) -> S {
+  let State(cell) = state
+  cell.swap(None).unwrap_or_else(fn() {
+    panic("two tasks use one archive at the same time; use it in one task")
+  })
+}
+
+/// Runs `body` while nobody else can `take` the value or do the same.
+pub(pkg) fn alone[S, T, E](state: State[S], body: fn() -> T does E) -> T does E {
+  let value = state.take()
+  defer state.put(value)
+  body()
+}
+
+/// Puts a value back that `take` gave.
+pub(pkg) fn put[S](state: State[S], value: S) -> Unit {
+  let State(cell) = state
+  let _ = cell.swap(Some(value))
+}

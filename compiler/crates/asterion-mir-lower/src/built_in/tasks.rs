@@ -13,6 +13,7 @@ use asterion_mir::Value;
 use asterion_mir::{
     Block, Class, Convention, Function, Local, LocalId, Statement, Static, StaticField, StaticId,
 };
+use asterion_spec::library::names;
 
 impl Lowering<'_, '_> {
     /// A function of `std/async` with its arguments.
@@ -32,7 +33,8 @@ impl Lowering<'_, '_> {
             }
             (AsyncOperation::Timeout, [limit, body]) => self.timeout(limit, body, effects),
             (AsyncOperation::Simulate, [body]) => self.simulate(body, effects),
-            (AsyncOperation::Alone, [lock, body]) => self.alone(lock, body, effects),
+            (AsyncOperation::Locked, [lock, body]) => self.locked(lock, body, effects),
+            (AsyncOperation::LockedNow, [lock, body]) => self.locked_now(lock, body, effects),
             (AsyncOperation::Check, []) => {
                 let handlers = self.async_handlers(effects)?;
                 let key = self.async_key(&effects.row)?;
@@ -44,9 +46,10 @@ impl Lowering<'_, '_> {
                 let arguments = vec![scope.local, task.local, objects];
                 self.waits(RuntimeFunction::AsyncSpawn, arguments, opaque(result))
             }
-            (AsyncOperation::Start, [scope, task]) => {
-                let arguments = vec![scope.local, task.local];
-                self.waits(RuntimeFunction::AsyncStart, arguments, Ty::Unit)
+            (AsyncOperation::Chance, []) => {
+                let arguments = vec![self.async_handlers(effects)?, self.async_key(&effects.row)?];
+                let number = Ty::Integer(Integer::I64);
+                self.runtime_word(RuntimeFunction::AsyncChance, arguments, number)
             }
             (AsyncOperation::Wait, [task]) => {
                 let result = argument_of(&task.ty)?;
@@ -67,12 +70,15 @@ impl Lowering<'_, '_> {
     ) -> Lowered<Valued> {
         let object = || opaque(Ty::Unit);
         match (operation, values) {
-            (AsyncOperation::Lock, []) => {
-                self.runtime_word(RuntimeFunction::AsyncLock, vec![], object())
+            (AsyncOperation::Lock, [places]) => {
+                self.runtime_word(RuntimeFunction::AsyncLock, vec![places.local], object())
             }
             (AsyncOperation::Channel, [scope, capacity]) => {
                 let arguments = vec![scope.local, capacity.local];
                 self.runtime_word(RuntimeFunction::AsyncChannel, arguments, object())
+            }
+            (AsyncOperation::Answer, [inbox]) => {
+                self.runtime_word(RuntimeFunction::AsyncAnswer, vec![inbox.local], object())
             }
             (AsyncOperation::Send, [channel, value]) => {
                 let objects = self.holds_objects(&value.ty)?;
@@ -116,8 +122,8 @@ impl Lowering<'_, '_> {
                 self.runtime_nothing(RuntimeFunction::AsyncPublish, arguments)
             }
             (AsyncOperation::Elapsed, []) => {
-                let millis = Ty::Integer(Integer::I64);
-                self.runtime_word(RuntimeFunction::AsyncElapsed, Vec::new(), millis)
+                let micros = Ty::Integer(Integer::I64);
+                self.runtime_word(RuntimeFunction::AsyncElapsed, Vec::new(), micros)
             }
             (AsyncOperation::Subscribers, [publisher]) => {
                 let usize = Ty::Integer(Integer::Usize);
@@ -182,13 +188,24 @@ impl Lowering<'_, '_> {
         )
     }
 
-    /// `async.alone(lock, body)`.
-    fn alone(&mut self, lock: &Valued, body: &Valued, effects: &Effects) -> Lowered<Valued> {
+    /// `lock.run(body)`.
+    fn locked(&mut self, lock: &Valued, body: &Valued, effects: &Effects) -> Lowered<Valued> {
         let result = result_of(&body.ty)?;
         let handlers = self.async_handlers(effects)?;
         let key = self.async_key(&effects.row)?;
         let arguments = vec![lock.local, body.local, handlers, key];
-        self.waits(RuntimeFunction::AsyncAlone, arguments, result)
+        self.waits(RuntimeFunction::AsyncLocked, arguments, result)
+    }
+
+    /// `lock.run_now(body)`.
+    fn locked_now(&mut self, lock: &Valued, body: &Valued, effects: &Effects) -> Lowered<Valued> {
+        let result = result_of(&body.ty)?;
+        let handlers = self.async_handlers(effects)?;
+        let key = self.async_key(&effects.row)?;
+        let objects = self.holds_objects(&result)?;
+        let option = self.option_type(result)?;
+        let arguments = vec![lock.local, body.local, handlers, key, objects];
+        self.waits(RuntimeFunction::AsyncLockedNow, arguments, option)
     }
 
     /// The handlers that the call passes on, which the runtime library calls closures with.
@@ -201,7 +218,7 @@ impl Lowering<'_, '_> {
         let effects = types::effects_of(row)?;
         let found = effects
             .iter()
-            .find(|effect| matches!(effect, Ty::Effect { name, .. } if name == "Async"));
+            .find(|effect| matches!(effect, Ty::Effect { name, .. } if name == names::ASYNC.name));
         let effect = found.ok_or(Problem::Broken("a function of `std/async` without `Async`"))?;
         let key = self.context.effect_key(effect)?;
         self.local_value("key", Class::Number, Value::Static(key))
@@ -246,15 +263,14 @@ fn result_of(ty: &Ty) -> Lowered<Ty> {
     Err(Problem::Broken("a body that is not a function"))
 }
 
-/// The type argument of a task or a channel.
-fn argument_of(ty: &Ty) -> Lowered<Ty> {
+/// The type argument of a task, a channel, or a cell.
+pub(super) fn argument_of(ty: &Ty) -> Lowered<Ty> {
     if let Ty::Named { arguments, .. } = ty {
-        return arguments
-            .first()
-            .cloned()
-            .ok_or(Problem::Broken("a task or channel without a type argument"));
+        return arguments.first().cloned().ok_or(Problem::Broken(
+            "a task, channel, or cell without a type argument",
+        ));
     }
-    Err(Problem::Broken("a task or channel of another type"))
+    Err(Problem::Broken("a task, channel, or cell of another type"))
 }
 
 /// The type of a value of the runtime library, which is an object of its own.
@@ -285,12 +301,12 @@ impl Context<'_> {
         };
         let closure = local("closure");
         let handlers = local("handlers");
-        let millis = local("millis");
+        let micros = local("micros");
         let result = local("result");
         let statements = vec![
             Statement::Let(
                 result,
-                Value::Runtime(RuntimeFunction::AsyncSleep, vec![closure, millis]),
+                Value::Runtime(RuntimeFunction::AsyncSleep, vec![closure, micros]),
             ),
             effects::passed_on(local("stopped"), local("signal")),
             Statement::Return(result),
@@ -301,7 +317,7 @@ impl Context<'_> {
             Function {
                 name: "Async.sleep".to_owned(),
                 convention: Convention::Code,
-                parameters: vec![closure, handlers, millis],
+                parameters: vec![closure, handlers, micros],
                 locals,
                 body: Block(statements),
             },

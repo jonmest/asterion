@@ -20,7 +20,6 @@ struct Feature {
     what: &'static str,
 }
 
-const HOLES: Feature = Feature::new(SpecRule::TYP_18, "running code with a hole is");
 const OTHERS: Feature = Feature::new(SpecRule::EXP_01, "this kind of code is");
 
 impl Feature {
@@ -49,7 +48,11 @@ pub(crate) fn check(code: &Code<'_, '_>) -> Diagnostics {
     // A type like this usually appears in many places, so only the first one is reported.
     let mut uses = uses.iter();
     if let Some(place) = uses.find(|place| is_unknown(&code.checked.types, place.ty)) {
-        report(OTHERS, place.node);
+        // Every mistake of the program itself was reported before this.
+        let report = OTHERS.report(Location::node(code.item, place.node));
+        diagnostics.error(report.note(
+            "this is a mistake of the compiler or of its library, and not of this code: please report it",
+        ));
     }
     diagnostics
 }
@@ -145,8 +148,8 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::Template { .. }
         | Expr::Binary { .. }
         | Expr::Const(_)
-        | Expr::Unary { .. } => None,
-        Expr::Hole(_) => Some(HOLES),
+        | Expr::Unary { .. }
+        | Expr::Hole(_) => None,
         Expr::Error(_) => Some(OTHERS),
     }
 }

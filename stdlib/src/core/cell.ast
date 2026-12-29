@@ -1,0 +1,33 @@
+/// A place whose value changes, for the few types of the library that are one thing for everybody
+/// who has them, such as a stream or a cache.
+
+/// A place whose value changes. Two calls that make one never give the same. On the native target, the
+/// value has to be an object: a record, or a type with a variant that has a field.
+pub(pkg) type Cell[T] = { value: T }
+
+extern "intrinsic" {
+  fn cell_swap[T](cell: Cell[T], value: T) -> T does ()
+  fn cell_read[T](cell: Cell[T]) -> T does ()
+  fn cell_replace[T](cell: Cell[T], before: T, after: T) -> Bool does ()
+}
+
+/// Puts `value` into `cell` and gives the one that was there, in one step for all tasks.
+pub(pkg) fn swap[T](cell: Cell[T], value: T) -> T {
+  cell_swap(cell, value)
+}
+
+/// The value that is in `cell` now.
+pub(pkg) fn now[T](cell: Cell[T]) -> T { cell_read(cell) }
+
+/// Changes the value in `cell` with `step`, which also gives something back, in one step for all tasks.
+/// No task waits for another one: if the value was changed meanwhile, `step` runs again with the new
+/// one, so it only calculates. If it panics, the cell stays as it was.
+/// also: atom, compare_and_swap
+pub(pkg) fn change[T, R](cell: Cell[T], step: fn(T) -> (T, R)) -> R {
+  while true {
+    let before = cell_read(cell)
+    let (after, result) = step(before)
+    if cell_replace(cell, before, after) { return result }
+  }
+  panic("unreachable")
+}

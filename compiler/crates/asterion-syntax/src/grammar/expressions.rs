@@ -285,7 +285,9 @@ fn unary(p: &mut Parser<'_>) -> Option<Value> {
     } else if p.at_try() {
         SyntaxKind::Error
     } else {
-        return postfix(p);
+        let value = postfix(p);
+        p.skip_cast();
+        return value;
     };
     p.nested(|p| {
         let unary_expr = p.start();
@@ -331,6 +333,7 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
         Tail::Value
     };
     loop {
+        value = read_sign(p, value);
         let last = tail;
         tail = Tail::Value;
         value = if p.at(SyntaxKind::Dot) {
@@ -344,14 +347,12 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
             call
         } else if p.continues_with(SyntaxKind::LBracket) {
             index(p, value)
-        } else if p.at_choice() {
+        } else if last == Tail::Name && p.report_tag_after_dot() {
             let error = value.node.precede(p);
-            p.skip_choice();
-            expr(p);
-            if p.eat(SyntaxKind::Colon) {
-                expr(p);
-            }
-            return Some(other(error.complete(p, SyntaxKind::Error)));
+            atoms::string(p);
+            other(error.complete(p, SyntaxKind::Error))
+        } else if p.at_choice() {
+            return Some(choice(p, value));
         } else if p.eat_on_line(SyntaxKind::Question) {
             other(value.node.precede(p).complete(p, SyntaxKind::QuestionExpr))
         } else if p.continues_with(SyntaxKind::LBrace) && creates_record(p, value.shape) {
@@ -370,6 +371,36 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
             return Some(value);
         };
     }
+}
+
+/// Reads `? a : b`, which is an error, after the condition.
+fn choice(p: &mut Parser<'_>, condition: Value) -> Value {
+    let error = condition.node.precede(p);
+    p.skip_choice();
+    expr(p);
+    if p.eat(SyntaxKind::Colon) {
+        expr(p);
+    }
+    other(error.complete(p, SyntaxKind::Error))
+}
+
+/// Reads `::` and the name after it, or the `!` of a macro, with the array in `vec![1, 2]`.
+fn read_sign(p: &mut Parser<'_>, value: Value) -> Value {
+    if p.at_double_colon() {
+        p.skip_double_colon();
+        return field(p, value);
+    }
+    if value.shape != Shape::Name || !p.at_macro() {
+        return value;
+    }
+    let is_array = p.nth(1) == SyntaxKind::LBracket;
+    p.skip_macro();
+    if !is_array {
+        return value;
+    }
+    let error = value.node.precede(p);
+    atoms::atom(p);
+    other(error.complete(p, SyntaxKind::Error))
 }
 
 fn creates_record(p: &mut Parser<'_>, shape: Shape) -> bool {

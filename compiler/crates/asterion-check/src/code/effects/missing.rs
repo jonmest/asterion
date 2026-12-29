@@ -39,6 +39,8 @@ pub(crate) struct Missing {
     through: NodeId,
     /// The effects of the signature.
     declared: TyId,
+    /// Where else a failure can go, if the code is in a clause.
+    advice: Option<String>,
 }
 
 impl Missing {
@@ -60,7 +62,10 @@ impl Checker<'_, '_> {
                 continue;
             }
             let source = self.source(&need.performed, *effect);
+            let error = self.error_of(*effect);
+            let advice = error.and_then(|error| self.advice_for_failure(error));
             self.found.missing.push(Missing {
+                advice,
                 effect: *effect,
                 source,
                 through: need.performed.node,
@@ -120,9 +125,14 @@ impl Checker<'_, '_> {
         {
             report = report.hint(hint);
         }
-        report = report.note(self.advice_for_signature(&effects, &shown));
-        report = self.with_tag_advice(report, first.source.node);
-        report = self.with_effects_to_add(report, &effects);
+        let of_clause = first.advice.as_ref().filter(|_| is_one);
+        report = if let Some(advice) = of_clause {
+            report.note(format!("leave out `?`: {advice}"))
+        } else {
+            let advice = self.advice_for_signature(&effects, &shown);
+            let report = self.with_tag_advice(report.note(advice), first.source.node);
+            self.with_effects_to_add(report, &effects)
+        };
         let is_main = self.text(self.item.name) == asterion_resolve::MAIN;
         self.report(if is_main {
             self.with_advice_for_main(report)
@@ -179,6 +189,9 @@ impl Checker<'_, '_> {
         let call = source
             .call
             .filter(|call| self.found.marked.contains(call))?;
+        if self.found.several.get(&call).is_some() {
+            return None;
+        }
         let known = self.unifier.effects(declared).known;
         let errors: Vec<_> = known
             .iter()
@@ -285,12 +298,19 @@ impl Checker<'_, '_> {
             .iter()
             .filter(|place| self.error_of(place.effect).is_some());
         let can_be_caught = failing.all(|place| place.source.name.is_some());
+        let failing = places
+            .iter()
+            .find(|place| self.error_of(place.effect).is_some());
+        let look = failing.map_or_else(
+            || LOOK_AT_RESULT.to_owned(),
+            |place| self.how_to_look(&place.source, place.effect),
+        );
         if !can_be_caught || failures.clone().count() == 0 {
             write
         } else if failures.count() == missing.len() {
-            format!("{write} to pass it on, or {LOOK_AT_RESULT}")
+            format!("{write} to pass it on, or {look}")
         } else {
-            format!("{write}; for a failure, you can also {LOOK_AT_RESULT}")
+            format!("{write}; for a failure, you can also {look}")
         }
     }
 
@@ -305,20 +325,39 @@ impl Checker<'_, '_> {
         let can = self.can(effect, source.name);
         // `Fail.raise` has no name in a message, and a `?` after a value is no call.
         let is_raise = source.name.is_none() && source.call.is_some();
-        let handle = if self.error_of(effect).is_some() {
-            if is_raise {
-                GIVE_RESULT
-            } else {
-                LOOK_AT_RESULT
-            }
+        let handle = if self.error_of(effect).is_none() {
+            "handle the effect with `handle`".to_owned()
+        } else if let Some(room) = self.room_for_failures(need) {
+            room
+        } else if is_raise {
+            GIVE_RESULT.to_owned()
         } else {
-            "handle the effect with `handle`"
+            self.how_to_look(&source, effect)
         };
-        let (rule, but, advice) = self.not_allowed(effect, need.limit, handle);
+        let (rule, but, advice) = self.not_allowed(effect, need.limit, &handle);
         let report = Report::new(rule, self.place(source.node), format!("{can}, but {but}"));
         let report = self.passed_on(report.note(advice), &source, need.performed.node);
         let report = self.with_tag_advice(report, source.node);
         self.report(self.with_echo(report, &source));
+    }
+
+    /// What to do in a closure or a function that is passed if it can fail in several ways, as the one
+    /// of a route can, and has one failure more than that.
+    // [EFF-51]
+    fn room_for_failures(&self, need: &Need) -> Option<String> {
+        let is_passed = matches!(
+            need.limit,
+            Limit::Closure | Limit::BlockAfterCall | Limit::With | Limit::Value
+        );
+        let known = self.unifier.effects(need.to).known;
+        let errors = known.into_iter().filter_map(|effect| self.error_of(effect));
+        let errors: Vec<_> = errors.collect();
+        (is_passed && errors.len() > 1).then(|| {
+            format!(
+                "only {} fit here: make one failure of two with `map_err`, or look at one of them",
+                self.quoted(&errors)
+            )
+        })
     }
 
     /// The rule that code with this limit breaks if it has `effect`, what the code cannot do, and
@@ -365,13 +404,14 @@ impl Checker<'_, '_> {
             Limit::Test => (
                 SpecRule::MOD_23,
                 "this test does not handle it".to_owned(),
-                self.advice_for_test(effect).unwrap_or(handle).to_owned(),
+                self.advice_for_test(effect)
+                    .unwrap_or_else(|| handle.to_owned()),
             ),
         }
     }
 
     /// What the library has for a test that uses an effect of the system.
-    fn advice_for_test(&self, effect: TyId) -> Option<&'static str> {
+    fn advice_for_test(&self, effect: TyId) -> Option<String> {
         if let Ty::Effect(item, _) = self.unifier.get(effect) {
             self.context.for_tests(*item)
         } else {

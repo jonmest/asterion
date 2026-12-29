@@ -1,6 +1,6 @@
 // A sum type is a list of commands.
 
-import std/args with Arguments, Program, Stop
+import std/system/args with Arguments, Program, Stop
 import std/testing with assert_panics
 
 /// Keeps notes.
@@ -32,7 +32,7 @@ type Add = {
 type Remote = Push(Add) | Pull deriving (Arguments, Eq, Debug)
 
 fn program() -> Program {
-  args.program("notes")
+  Program.new("notes")
     .short("verbose", 'v')
     .short("limit", 'n')
     .positional("words")
@@ -110,13 +110,13 @@ type Bare = Named(String) | Other deriving (Arguments, Debug)
 
 test "a sum type alone is commands, and an option of commands can be left out" {
   let read_choice = fn(arguments: Array[String]) {
-    let read: Result[Choice, Stop] = args.parse(args.program("a"), arguments)
+    let read: Result[Choice, Stop] = args.parse(Program.new("a"), arguments)
     read
   }
   assert(read_choice(["stop"]) == Ok(Stop))
 
   let read_maybe = fn(arguments: Array[String]) {
-    let read: Result[Maybe, Stop] = args.parse(args.program("a"), arguments)
+    let read: Result[Maybe, Stop] = args.parse(Program.new("a"), arguments)
     read
   }
 
@@ -126,7 +126,7 @@ test "a sum type alone is commands, and an option of commands can be left out" {
 
 test "a variant holds fields, and not only a value" {
   let found = assert_panics(fn() {
-    let read: Result[Bare, Stop] = args.parse(args.program("a"), [])
+    let read: Result[Bare, Stop] = args.parse(Program.new("a"), [])
     read
   })
   let problem = "`a named` holds a value without a name: give it a field"

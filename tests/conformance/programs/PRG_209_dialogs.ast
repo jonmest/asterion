@@ -1,0 +1,57 @@
+/// Dialogs, and what is read aloud.
+
+import std/testing
+import std/web/page with View, button, dialog, notice, p, problem, route, state, text
+import std/web/page/visit with Visit
+
+fn opened(view: kept fn() -> Unit does View) -> Visit {
+  visit.without_calls { visit.open([route("/", view)]) }
+}
+
+fn deleting() -> Unit does View {
+  let is_asking = state(false)
+  let is_there = state(true)
+  button("Delete", kind: Danger) { is_asking.set(true) }
+  if is_there.get() { p { text("a note") } }
+
+  dialog("Delete this note?", is_asking) {
+    button("Yes") {
+      is_there.set(false)
+      is_asking.set(false)
+    }
+    button("No") { is_asking.set(false) }
+  }
+}
+
+test "while a dialog is there, nothing else can be used, and Escape closes it" {
+  visit.without_calls {
+    let page = opened(deleting)
+    assert(!page.shows("Delete this note?"))
+
+    let asking = page.click("Delete")
+    assert(
+      asking
+        .html()
+        .contains("<dialog aria-labelledby=\"a1\"><h2 id=\"a1\">Delete this note?</h2><button type=\"button\">Yes"),
+    )
+
+    let behind = testing.assert_panics { asking.click("Delete") }
+    assert(behind.starts_with("the page has no button or link `Delete`: it has `Yes`, `No`"))
+
+    let kept = asking.press("Escape")
+    assert(kept.shows("a note") && !kept.shows("Delete this note?"))
+    assert(!asking.click("Yes").shows("a note"))
+  }
+}
+
+test "what went wrong and what is said in passing are read aloud" {
+  let page = opened(fn() {
+    problem("The disk is full.")
+    notice("")
+  })
+  // The place of a notice is there before its text, because only a change is read aloud.
+  assert(
+    page.html()
+      == "<p class=\"problem\" role=\"alert\">The disk is full.</p><p class=\"notice\" role=\"status\"></p>",
+  )
+}

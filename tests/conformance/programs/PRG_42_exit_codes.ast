@@ -10,3 +10,7 @@ test "an exit code is a number from 0 to 255" {
   assert(assert_panics(fn() exit_code(-1)).contains("0 to 255"))
   assert(assert_panics(fn() exit_code(256)).contains("0 to 255"))
 }
+
+test "an exit code is shown as it is written" {
+  assert(exit_code(3).debug() == "exit_code(3)")
+}

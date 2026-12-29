@@ -1,0 +1,9 @@
+syntax = "proto3";
+package stock.v1;
+
+message Item { string name = 1; }
+message Left { int32 count = 1; }
+
+service Stock {
+  rpc Count(Item) returns (Left);
+}

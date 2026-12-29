@@ -1,0 +1,73 @@
+/// HTTP: services that answer requests, and requests to other services.
+///
+/// ```ml
+/// import std/net/http with HttpServer, Refusal, Request, Response, Route
+///
+/// type Note = { id: i64, text: String } deriving (Eq, Debug, Codec)
+///
+/// fn find(request: Request) -> Response does Fail[Refusal] {
+///   let id: i64 = request.param("id")?
+///   if id != 7 { http.refuse(404, "there is no note ${id}") }
+///   http.json(Note { id, text: "tea" })
+/// }
+///
+/// fn routes[E]() -> Array[Route[E]] { [Route.get("/notes/:id", find)] }
+///
+/// fn main() { HttpServer.serve("127.0.0.1:8080", routes())? }
+///
+/// test "a note is found" {
+///   let answer = http.answer(routes(), Request.new(Get, "/notes/7"))?
+///   let note: Note = answer.read_json()?
+///   assert(note.text == "tea")
+/// }
+/// ```
+///
+/// `Http` asks one address, and a `Client` asks a service again and again:
+///
+/// ```ml
+/// import std/net/http with Client, Http
+///
+/// fn main() {
+///   print_line(Http.get("https://example.com")?.read_text()?)
+///   let shop = Client.new("https://shop.example.com/api").with_header("accept", "application/json")
+///   print_line(shop.get("/books")?.read_text()?)
+/// }
+/// ```
+///
+/// What goes around routes, such as a log and a limit of time, is in `std/net/http/around` and
+/// `std/net/http/observed`. Files, forms with files, events, and web sockets are in `static`, `upload`, `events`, and
+/// `socket` below this module.
+
+/// Requests and answers
+pub import std/net/http/headers with Header, Method
+
+pub import std/net/http/request with Request
+
+pub import std/net/http/response with HttpError, HttpProblem, Response
+
+pub import std/net/http/cookies with Cookie, SameSite
+
+/// The answers of a service
+pub import std/net/http/answers with bytes, empty, html, json, media_type, redirect, text
+
+pub import std/net/http/refusals with Refusal, refusal, refuse
+
+pub import std/net/http/arrival with Arrival, HttpStream, without_server
+
+pub import std/net/http/open with HttpOpen
+
+pub import std/net/http/streaming with stream_answer
+
+/// Servers
+pub import std/net/http/route with Route
+
+pub import std/net/http/health with health
+
+pub import std/net/http/serving with ClientCertificates, HttpServer, HttpSettings, answer, served
+
+/// Clients
+pub import std/net/http/sending with Http, HttpCall, Tls
+
+pub import std/net/http/client with Client, Download
+
+pub import std/net/http/answered with answered

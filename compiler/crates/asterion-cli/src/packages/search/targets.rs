@@ -168,6 +168,14 @@ pub(crate) fn chosen(
     }
 }
 
+/// Whether the package at `path` says what it is for, which it does not while its file cannot be read.
+pub(crate) fn are_known(path: &Path) -> bool {
+    let Ok(text) = disk::read(&path.join(FILE)) else {
+        return true;
+    };
+    manifest::parse(&String::from_utf8_lossy(&text)).is_ok()
+}
+
 /// Why `asterion dev` cannot show the package at `path`: it is not for the browser.
 pub(crate) fn not_a_page(path: &Path) -> Option<NotFor> {
     let Targets { package, .. } = at(path);

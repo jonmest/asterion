@@ -1,0 +1,42 @@
+/// Pages are functions that say what is there now.
+
+import std/web/page with
+  PageRoute, View, attribute, button, div, element, h1, img, keyed, p, route, state, text
+import std/web/page/visit
+
+/// A number that a button counts up.
+fn counter(label: String) -> Unit does View {
+  let count = state(0)
+  p { text("${label}: ${count.get()}") }
+  button("Add to ${label}") { count.update(fn(old) old + 1) }
+}
+
+fn app() -> Array[PageRoute] {
+  [route("/", fn() {
+    h1 { text("Counters") }
+    div(class: "all", id: "counters") {
+      for label in ["a", "b"] { keyed(label) { counter(label) } }
+    }
+  })]
+}
+
+test "a page is drawn again after each change, and each part keeps its own state" {
+  let page = visit.without_calls { visit.open(app()).click("Add to b").click("Add to b") }
+  assert(page.shows("a: 0") && page.shows("b: 2"))
+  assert(page.html().starts_with("<h1>Counters</h1><div class=\"all\" id=\"counters\"><p>a: 0</p>"))
+}
+
+test "any element and attribute can be written, and pictures say what is in them" {
+  let view = fn() {
+    element("article") {
+      attribute("lang", "sv")
+      text("Hej")
+    }
+    img("/tea.png", "A cup of tea")
+  }
+
+  let page = visit.without_calls { visit.open([route("/", view)]) }
+  assert(
+    page.html() == "<article lang=\"sv\">Hej</article><img src=\"/tea.png\" alt=\"A cup of tea\">",
+  )
+}

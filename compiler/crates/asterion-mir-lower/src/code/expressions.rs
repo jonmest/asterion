@@ -3,11 +3,12 @@
 use std::mem;
 
 use asterion_core::{Arithmetic, Comparison as CoreComparison, Expr, ExprId, Field, Literal};
-use asterion_core::{Float, LoopId, Number, Step, Ty, VariableId};
+use asterion_core::{LoopId, Number, Step, Ty, VariableId};
 
+use crate::code::constants;
 use crate::code::function::{Lowering, Valued};
 use crate::effects::{Exit, LeaveTarget, Target};
-use crate::problem::{Feature, Lowered, Problem};
+use crate::problem::{Lowered, Problem};
 use crate::types;
 use asterion_mir::Statement;
 use asterion_mir::{Compared, Comparison, Operator, Value};
@@ -46,7 +47,11 @@ impl Lowering<'_, '_> {
         let body = self.body;
         match &body.expressions[id] {
             Expr::Literal(literal) => self.literal(literal),
-            Expr::Variable(variable) => self.read(*variable),
+            Expr::Variable(variable) => {
+                let value = self.read(*variable)?;
+                // There is no value of the type `Never`, so no code gets here.
+                self.came_back(value)
+            }
             Expr::Block { steps, value } => self.steps(steps, *value),
             Expr::Match { value, arms } => self.match_expression(*value, arms),
             Expr::Loop { id, body } => self.loop_expression(*id, *body),
@@ -62,7 +67,7 @@ impl Lowering<'_, '_> {
                 result,
             } => self.handle_expression(handlers, *value, on_return.as_ref(), result),
             Expr::Resume(value) => self.resume(*value),
-            Expr::Defer(_) => Err(Problem::Broken("`defer` that is not a step of a block")),
+            Expr::Defer { .. } => Err(Problem::Broken("`defer` that is not a step of a block")),
             Expr::Try { handler, value } => self.try_expression(*handler, *value),
             Expr::List { ty, elements, rest } => self.list(ty, elements, *rest),
             Expr::Call { .. } | Expr::Apply { .. } | Expr::Closure { .. } => self.calling(id),
@@ -183,18 +188,17 @@ impl Lowering<'_, '_> {
     }
 
     pub(crate) fn literal(&mut self, literal: &Literal) -> Lowered<Valued> {
-        let (ty, bits) = match literal {
-            Literal::Integer(value, integer) => (Ty::Integer(*integer), integer_bits(*value)?),
-            Literal::Float(text, float) => (Ty::Float(*float), float_bits(text, *float)?),
-            Literal::Char(character) => (Ty::Char, u64::from(u32::from(*character))),
-            Literal::Bool(value) => (Ty::Bool, u64::from(*value)),
-            Literal::Unit => return self.unit_value(),
+        match literal {
+            Literal::Unit => self.unit_value(),
             Literal::String(text) => {
                 let text = self.context.text(text)?;
-                return self.assign("text", Ty::String, Value::Static(text));
+                self.assign("text", Ty::String, Value::Static(text))
             }
-        };
-        self.number(ty, bits)
+            Literal::Integer(..) | Literal::Float(..) | Literal::Char(_) | Literal::Bool(_) => {
+                let (ty, bits) = constants::literal_bits(literal)?;
+                self.number(ty, bits)
+            }
+        }
     }
 
     /// The value of a variable. A variable that can change is copied, so that the value stays
@@ -221,7 +225,7 @@ impl Lowering<'_, '_> {
             return Ok(counted);
         }
         let body = self.body;
-        let is_deferred = |step: &Step| matches!(body.expressions[step.value], Expr::Defer(_));
+        let is_deferred = |step: &Step| matches!(body.expressions[step.value], Expr::Defer { .. });
         let has_deferred = steps.iter().any(is_deferred);
         if has_deferred {
             self.exits.push(Exit::Deferred(Vec::new()));
@@ -242,12 +246,16 @@ impl Lowering<'_, '_> {
         end: End,
     ) -> Lowered<Valued> {
         for (position, step) in steps.iter().enumerate() {
-            if let Expr::Defer(code) = &self.body.expressions[step.value] {
+            if let Expr::Defer {
+                value: code,
+                stopped,
+            } = self.body.expressions[step.value]
+            {
                 if self.context.answers_requests() {
                     let rest = steps.get(position + 1..).unwrap_or_default();
-                    return self.defer_in_request(*code, rest, value);
+                    return self.defer_in_request(code, stopped, rest, value);
                 }
-                self.defer(*code);
+                self.defer(code, stopped);
                 continue;
             }
             if self.place_step(*step)? {
@@ -272,7 +280,13 @@ impl Lowering<'_, '_> {
         self.exits.pop();
         let (block, _) = block?;
         self.emit(Statement::Loop(label, block));
-        self.unit()
+        // A loop that nothing leaves has no code after it.
+        let mut all = self.body.expressions.iter();
+        if all.any(|(_, expression)| *expression == Expr::Break(id)) {
+            self.unit()
+        } else {
+            self.never()
+        }
     }
 
     /// `x = value`
@@ -395,9 +409,6 @@ impl Lowering<'_, '_> {
             let empty = self.context.empty_variant(layout.tag)?;
             return self.assign("variant", ty.clone(), Value::Static(empty));
         }
-        if layout.fields.len() > asterion_abi::MAX_FIELDS {
-            return Err(Problem::NotYet(Feature::LargeObject));
-        }
         let mut locals = Vec::new();
         for declared in layout.fields {
             let found = computed.iter().find(|(name, _)| *name == declared.name);
@@ -409,15 +420,6 @@ impl Lowering<'_, '_> {
             fields: locals,
         };
         self.assign("created", ty.clone(), value)
-    }
-
-    /// `[a, b]`
-    fn array(&mut self, ty: &Ty, elements: &[ExprId]) -> Lowered<Valued> {
-        let mut locals = Vec::new();
-        for element in elements {
-            locals.push(self.expression(*element)?.local);
-        }
-        self.assign("array", ty.clone(), Value::Array(locals))
     }
 
     /// `pair.0`
@@ -455,23 +457,5 @@ pub(crate) fn number_ty(number: Number) -> Ty {
     match number {
         Number::Integer(integer) => Ty::Integer(integer),
         Number::Float(float) => Ty::Float(float),
-    }
-}
-
-/// The bits of a whole number, in two's complement.
-fn integer_bits(value: i128) -> Lowered<u64> {
-    if let Ok(value) = i64::try_from(value) {
-        return Ok(value.cast_unsigned());
-    }
-    u64::try_from(value).map_err(|_| Problem::Broken("a whole number that does not fit 64 bits"))
-}
-
-/// The bits of a floating-point number. An `f32` has its bits in the lower half.
-fn float_bits(text: &str, float: Float) -> Lowered<u64> {
-    let text: String = text.chars().filter(|character| *character != '_').collect();
-    let broken = |_| Problem::Broken("a floating-point number that cannot be read");
-    match float {
-        Float::F32 => Ok(u64::from(text.parse::<f32>().map_err(broken)?.to_bits())),
-        Float::F64 => Ok(text.parse::<f64>().map_err(broken)?.to_bits()),
     }
 }

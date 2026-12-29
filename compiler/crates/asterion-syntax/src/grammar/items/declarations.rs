@@ -246,7 +246,15 @@ fn param(p: &mut Parser<'_>) {
         );
     }
     let name = p.current_text().to_owned();
-    if p.expect(SyntaxKind::LowerIdent) {
+    let is_named = if p.current() == SyntaxKind::Underscore {
+        let message = "a parameter needs a name, which begins with `_` if nothing uses it";
+        p.error_meant(SpecRule::GRM_21, message.to_owned(), "_unused");
+        p.bump_as(SyntaxKind::LowerIdent);
+        true
+    } else {
+        p.expect(SyntaxKind::LowerIdent)
+    };
+    if is_named {
         if p.continues_with(SyntaxKind::Colon) {
             types::annotation(p);
         } else {
@@ -327,8 +335,11 @@ fn implementation(p: &mut Parser<'_>, item: Marker) {
     let name = p.current_text().to_owned();
     types::type_name(p);
     // As an `impl` of a trait, one without a trait would have more mistakes.
-    let kind = if p.at(SyntaxKind::LBrace) && name.starts_with(char::is_alphabetic) {
+    let kind = if name.starts_with(char::is_alphabetic) && p.at_impl_without_trait() {
         p.report_impl_without_trait(&name);
+        if p.at(SyntaxKind::LBracket) {
+            types::type_arguments(p);
+        }
         SyntaxKind::Error
     } else {
         if p.expect(SyntaxKind::ForKw) {
@@ -394,9 +405,17 @@ fn member(p: &mut Parser<'_>, body: Body) {
 fn associated_type(p: &mut Parser<'_>, content: AssociatedType) {
     let associated = p.start();
     p.bump_as(SyntaxKind::TypeKw);
+    let name = p.current_text().to_owned();
     p.expect(SyntaxKind::UpperIdent);
-    if content == AssociatedType::NameAndValue && p.expect(SyntaxKind::Eq) {
-        types::ty(p);
+    if content == AssociatedType::NameAndValue {
+        if p.expect(SyntaxKind::Eq) {
+            types::ty(p);
+        }
+    } else if p.at(SyntaxKind::Colon) {
+        let mistake = p.start();
+        p.skip_bound_of_associated_type(&name);
+        bounds(p);
+        mistake.complete(p, SyntaxKind::Error);
     }
     associated.complete(p, SyntaxKind::AssocType);
 }

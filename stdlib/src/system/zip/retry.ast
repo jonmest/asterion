@@ -1,0 +1,8 @@
+/// Whether it helps to try again after a failure of `std/system/zip`. No module imports this one. A program
+/// gets it if it has both `std/system/zip` and `std/async`, so neither of the two brings the other along.
+
+import std/async with CanRetry
+import std/system/zip with ZipError
+
+/// The same bytes are wrong at every try.
+impl CanRetry for ZipError {}

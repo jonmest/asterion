@@ -81,7 +81,7 @@ test "each `?` takes one `Result` away" {
 test "a call that never gives a value passes its failure on" {
   let read = fn(text: String) -> i32 {
     if text == "" { Fail.raise(Empty) }
-    text.byte_len().try_to_i32().unwrap_or(0)
+    text.byte_len().to_i32()
   }
   assert(read("abc") == Ok(3))
   assert(read("") == Err(Empty))
@@ -108,7 +108,7 @@ test "a closure with a name" {
 test "a variant with its name alone goes into a failure" {
   let length = fn(text: String) -> usize does Fail[Problem] {
     let number = half(3).map_err(fn(problem) TooLong(problem.byte_len()))?
-    text.byte_len() + number.to_i64().try_to_usize().unwrap_or(0)
+    text.byte_len() + number.to_i64().to_usize()
   }
   assert(length("a") == Err(TooLong(8)))
 }
@@ -144,7 +144,7 @@ effect Shop { fn buy(item: String) -> i32 does Fail[String] }
 
 fn open_shop[T, E](body: fn() -> T does (Shop, E)) -> T does E {
   handle body() {
-    Shop.buy(item) => resume(half(item.byte_len().try_to_i32().unwrap_or(0)))
+    Shop.buy(item) => resume(half(item.byte_len().to_i32()))
   }
 }
 
@@ -157,7 +157,7 @@ test "an operation gives a `Result`, and its clause resumes with one" {
 
 test "a handler for a failure catches what its code passes on" {
   let caught = handle half(5)? {
-    Fail.raise(problem) => problem.byte_len().try_to_i32().unwrap_or(0)
+    Fail.raise(problem) => problem.byte_len().to_i32()
   }
   assert(caught == 8)
   let shop = handle Shop.buy("cakes") {

@@ -1,0 +1,18 @@
+album: 2 4 4
+album: ten/album/tea 14
+backup: true true
+backup: false false
+export: 526905 990000
+gallery: 0123 6789 [("length", "10"), ("title", "Té y café")]
+gallery: true
+mirror: Moved { sent: 21, removed: 0 }
+mirror: Moved { sent: 1, removed: 1 }
+mirror: text/css; charset=utf-8 p { color: red }
+retention: 23 7 ten/daily/2026-33.sql
+resumed: (2, false)
+resumed: (1, true)
+resumed: true
+archive: 1249975000 true Some("gzip")
+settings: {"program 0":0,"program 1":1,"program 2":2,"program 3":3,"program 4":4}
+trash: ten/bin/ten/letter ü.txt false
+trash: Dear Ben true false

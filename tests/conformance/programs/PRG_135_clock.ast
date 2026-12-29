@@ -1,0 +1,57 @@
+//! The clocks of the machine, and a test that sets them.
+
+import std/async
+import std/time with Clock, Duration, Time, Zone, date, duration
+
+fn moment(text: String) -> Time { Time.parse(text).expect("a time") }
+
+fn in_zone(name: String) -> Zone { Zone.parse(name).expect("a zone") }
+
+/// How long some work took.
+fn measured(work: fn() -> Unit) -> Duration does Clock {
+  let start = Clock.elapsed()
+  work()
+  Clock.elapsed() - start
+}
+
+test "the clock stands still at a time that a test chooses" {
+  let noon = moment("2027-01-31T12:00:00Z")
+  let seen = time.clock_at(noon) { (Clock.now(), measured(fn() ()), Clock.zone()) }
+  assert(seen == (noon, Duration.zero(), Ok(Zone.utc())))
+}
+
+test "today depends on the zone, and a test chooses that of the machine" {
+  let now = moment("2027-01-31T23:30:00Z")
+  let stockholm = in_zone("Europe/Stockholm")
+  let days = time.clock_at(now, zone: Some(stockholm)) {
+    let machine = Clock.zone().expect("the zone of the test")
+    (Clock.today(machine), Clock.today(Zone.utc()))
+  }
+  assert(days == (date"2027-02-01", date"2027-01-31"))
+}
+
+test "an own handler lets the clock go back, and the other one goes on" {
+  let mut now = moment("2027-01-31T12:00:00Z")
+  let mut elapsed = Duration.zero()
+
+  let work = fn() {
+    now = now.minus(duration"1h")
+    elapsed = elapsed + duration"3s"
+  }
+
+  let took = handle measured(work) {
+    Clock.now() => resume(now)
+    Clock.elapsed() => resume(elapsed)
+    Clock.zone() => resume(Ok(Zone.utc()))
+  }
+
+  assert(took == duration"3s" && now == moment("2027-01-31T11:00:00Z"))
+}
+
+test "in a simulation, both clocks go on with what sleeps" {
+  let start = moment("2027-01-31T12:00:00Z")
+  with async.simulate(start)
+  // Two pauses that are shorter than a millisecond.
+  for _ in 0..2 { async.Async.sleep(duration"600us") }
+  assert(Clock.elapsed() == duration"1.2ms" && Clock.now().since(start) == duration"1.2ms")
+}

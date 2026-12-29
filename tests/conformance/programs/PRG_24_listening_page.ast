@@ -2,13 +2,14 @@
 // makes a message of what the page hears. `follow` reads the stream and gives what it hears.
 
 import std/async with Channel
-import std/http with Header, Http, HttpError, Response
-import std/remote with Api, Event, Heard, Stream
+import std/net/http with Header, HttpError, Request, Response
+import std/net/remote with Api, Feed
+import std/net/remote/calling with Event, Heard
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
-  fn changes(query: String) -> Stream[Change]
+  fn changes(query: String) -> Feed[Change]
 } deriving (Remote)
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
@@ -17,19 +18,28 @@ type Msg = | Heard(Heard[Change]) deriving (Eq, Debug)
 
 fn opened() -> Response {
   let headers = [Header { name: "content-type", value: "text/event-stream" }]
-  Response { status: 200, headers, body: [] }
+  Response { status: 200, headers, body: [], url: "", cause: None }
 }
 
 test "the request is the call, and each thing that the page hears becomes a message" {
-  let (request, heard) = remote.listen(api(), Notes.through, fn() Notes.changes("tea"), Heard)
-  assert(remote.call_of(api(), request) == Some(Changes { query: "tea" }))
+  let (request, heard) = calling.listen(api(), Notes.through, fn() Notes.changes("tea"), Heard)
+  assert(calling.call_of(api(), request) == Some(Changes { query: "tea" }))
   assert(request.url == "/api/notes/changes")
   assert(heard(Answered(opened())) == Heard(Opened))
   assert(heard(Data("{\"title\":\"tea\"}")) == Heard(Next(Change { title: "tea" })))
   assert(heard(End) == Heard(Ended))
 
-  let down = HttpError { url: "/api/notes/changes", problem: NoAnswer("refused") }
-  assert(heard(Broken(down)) == Heard(Lost(Unreachable("`/api/notes/changes`: refused"))))
+  let down = HttpError {
+    url: "/api/notes/changes",
+    problem: NotConnected("refused"),
+    repeatable: false,
+  }
+
+  assert(heard(Broken(down)) == Heard(Lost(Unreachable {
+    address: "/api/notes/changes",
+    reason: "refused",
+    repeatable: true,
+  })))
 
   match heard(Data("{\"name\":1}")) {
     Heard(Lost(Unreadable(_))) => ()
@@ -38,12 +48,12 @@ test "the request is the call, and each thing that the page hears becomes a mess
 }
 
 test "an answer that does not open the stream is lost with its problem" {
-  let (_, heard) = remote.listen(api(), Notes.through, fn() Notes.changes(""), Heard)
-  let older = http.response(409, "{}").with_header("api-version", "2")
+  let (_, heard) = calling.listen(api(), Notes.through, fn() Notes.changes(""), Heard)
+  let older = http.text("{}", status: 409).with_header("api-version", "2")
   assert(heard(Answered(older)) == Heard(Lost(OtherVersion { caller: "1", service: "2" })))
-  let denied = http.response(403, "{\"problem\":\"sign in first\"}")
+  let denied = http.text("{\"problem\":\"sign in first\"}", status: 403)
   assert(heard(Answered(denied)) == Heard(Lost(Denied("sign in first"))))
-  match heard(Answered(http.response(200, "[]"))) {
+  match heard(Answered(http.text("[]"))) {
     Heard(Lost(Unreadable(_))) => ()
     other => panic("expected an unreadable answer, got ${other.debug()}")
   }
@@ -52,7 +62,7 @@ test "an answer that does not open the stream is lost with its problem" {
 /// The service, with every stream from `changes`.
 fn from_channel[T, E](changes: Channel[Change], body: fn() -> T does (Notes, E)) -> T does E {
   handle body() {
-    Notes.changes(_) => resume(remote.stream(changes))
+    Notes.changes(_) => resume(Feed.new(changes.stream()))
   }
 }
 
@@ -70,12 +80,12 @@ test "follow gives the answer, the data of each event, and the end, to the funct
   let heard = async.simulate {
     async.scope(fn(outer) {
       let changes: Channel[Change] = outer.channel(4)
-      remote.api_service(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
+      remote.answered(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
         async.scope(fn(inner) {
           let reader = inner.spawn {
             let mut events: Array[String] = []
-            let request = remote.request(api(), "", NotesCall.Changes { query: "" })
-            remote.follow(request, fn(event) { events = events.push(shown(event)) })
+            let request = calling.request(api(), "", NotesCall.Changes { query: "" })
+            calling.follow(request, fn(event) { events = events.push(shown(event)) })
             events
           }
           changes.send(Change { title: "tea" })?
@@ -93,10 +103,11 @@ test "follow gives a refusal whole, and a request that fails as broken" {
   let heard = async.simulate {
     async.scope(fn(outer) {
       let changes: Channel[Change] = outer.channel(4)
-      remote.api_service(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
+      remote.answered(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
         let mut events: Array[String] = []
-        let older = remote.request({ api() with version: "0" }, "", NotesCall.Changes { query: "" })
-        remote.follow(older, fn(event) { events = events.push(shown(event)) })
+        let older =
+          calling.request({ api() with version: "0" }, "", NotesCall.Changes { query: "" })
+        calling.follow(older, fn(event) { events = events.push(shown(event)) })
         events
       }
     })
@@ -104,12 +115,12 @@ test "follow gives a refusal whole, and a request that fails as broken" {
   assert(heard == ["answered 409"])
 
   let mut events: Array[String] = []
-  handle remote.follow(http.request(Post, "/api/notes/changes"), fn(event) {
-    events = events.push(shown(event))
-  }) {
-    Http.open(request) => resume(Err(HttpError { url: request.url, problem: NoAnswer("refused") }))
-    Http.read(_, _) => panic("nothing was opened")
-    Http.close(_) => panic("nothing was opened")
+  let down = HttpError { url: "", problem: NotConnected("refused"), repeatable: false }
+
+  http.answered(fn(_) Fail.raise(down)) {
+    calling.follow(Request.new(Post, "/api/notes/changes"), fn(event) {
+      events = events.push(shown(event))
+    })
   }
 
   assert(events == ["broken"])

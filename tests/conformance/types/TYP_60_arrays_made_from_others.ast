@@ -1,6 +1,10 @@
 // The functions of arrays that make a new array from others, without effects (TYP-60). The old
 // arrays stay as they were.
 
+import std/core/decimal
+import std/core/list with List
+import std/testing with assert_panics
+
 type Entry = { key: i32, name: String }
 
 fn names(entries: Array[Entry]) -> String {
@@ -37,6 +41,14 @@ test "push, concat, and reverse" {
   assert(texts.push("a").concat(["b", "c"]).reverse()[0] == "c")
 }
 
+test "an array that is too large for the machine is refused before the memory is full" {
+  let message = assert_panics { Array.repeat(1, usize.largest()) }
+  assert(message.contains("the array is too large"))
+  let number = decimal"1"
+  assert(assert_panics { number.divide(decimal"3", 9000000000000000) }.contains("too large"))
+  assert(Array.repeat(1, 3) == [1, 1, 1])
+}
+
 test "parts of an array" {
   let items = [1, 2, 3, 4]
   assert(items.take(2).len() == 2 && items.take(9).len() == 4 && items.skip(3)[0] == 4)
@@ -50,7 +62,7 @@ test "sorting keeps equal elements in their order" {
     Entry { key: 2, name: "c" },
     Entry { key: 1, name: "d" },
   ]
-  let sorted = entries.sort_by(fn(left, right) left.key.compare(right.key))
+  let sorted = entries.sort_with(fn(left, right) left.key.compare(right.key))
   assert(names(sorted) == "bdac" && names(entries) == "abcd")
   assert([3, 1, 2].sort()[0] == 1)
 }

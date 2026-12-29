@@ -1,5 +1,5 @@
-//! What compiled code calls for numbers: their text, reading them, conversions, and the functions
-//! of floats.
+//! What compiled code calls for numbers: their text, reading them, counting their bits, and the
+//! functions of floats.
 
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::{numbers, text};
@@ -26,10 +26,6 @@ pub(crate) extern "C" fn ast_read_integer(text: u64, number: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_read_float(text: u64, number: u64) -> u64 {
     numbers::read_float(text, number)
-}
-
-pub(crate) extern "C" fn ast_try_convert(value: u64, from: u64, to: u64) -> u64 {
-    numbers::try_convert(value, from, to)
 }
 
 pub(crate) extern "C" fn ast_float_bits(word: u64) -> u64 {
@@ -62,6 +58,46 @@ pub(crate) extern "C" fn ast_float_exp(value: u64, number: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_float_ln(value: u64, number: u64) -> u64 {
     numbers::float_ln(value, number)
+}
+
+pub(crate) extern "C" fn ast_float_log2(value: u64, number: u64) -> u64 {
+    numbers::float_log2(value, number)
+}
+
+pub(crate) extern "C" fn ast_float_log10(value: u64, number: u64) -> u64 {
+    numbers::float_log10(value, number)
+}
+
+pub(crate) extern "C" fn ast_float_asin(value: u64, number: u64) -> u64 {
+    numbers::float_asin(value, number)
+}
+
+pub(crate) extern "C" fn ast_float_acos(value: u64, number: u64) -> u64 {
+    numbers::float_acos(value, number)
+}
+
+pub(crate) extern "C" fn ast_float_atan(value: u64, number: u64) -> u64 {
+    numbers::float_atan(value, number)
+}
+
+pub(crate) extern "C" fn ast_float_atan2(y: u64, x: u64, number: u64) -> u64 {
+    numbers::float_atan2(y, x, number)
+}
+
+pub(crate) extern "C" fn ast_float_hypot(value: u64, other: u64, number: u64) -> u64 {
+    numbers::float_hypot(value, other, number)
+}
+
+pub(crate) extern "C" fn ast_count_ones(value: u64, number: u64) -> u64 {
+    numbers::count_ones(value, number)
+}
+
+pub(crate) extern "C" fn ast_leading_zeros(value: u64, number: u64) -> u64 {
+    numbers::leading_zeros(value, number)
+}
+
+pub(crate) extern "C" fn ast_trailing_zeros(value: u64, number: u64) -> u64 {
+    numbers::trailing_zeros(value, number)
 }
 
 pub(crate) extern "C" fn ast_shift_too_wide(count: u64, number: u64) -> u64 {

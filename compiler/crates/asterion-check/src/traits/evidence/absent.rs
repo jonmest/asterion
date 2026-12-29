@@ -6,12 +6,14 @@ use asterion_resolve::{
     TypeDefinition,
 };
 use asterion_span::ItemId;
+use asterion_spec::library::names;
 
 use crate::checked::Use;
+
 use crate::checker::Checker;
 use crate::traits::declared;
 use crate::traits::search::{Missing, Need};
-use crate::types::ty::Ty;
+use crate::types::ty::{Ty, TyId};
 
 /// A trait that a type does not implement, and where it is needed.
 pub(super) struct Absent {
@@ -21,7 +23,65 @@ pub(super) struct Absent {
     pub(super) missing: Missing,
 }
 
+/// A secret has no text for people and no JSON on purpose (PRG-33).
+const HOW_TO_WRITE_A_SECRET: &str = "a secret is never written without being asked for: \
+     `secret.reveal()` gives the value for the one place that needs it, a field of a log shows \
+     `***` in its place, and for all others, leave the field out";
+
+/// A database takes no array where one value stands (PRG-215).
+pub(super) const HOW_TO_ASK_WITH_AN_ARRAY: &str = "a query has a value for each item with \
+     `Query.list(items)`, as in `where id in (${Query.list(ids)})`, and all of them as one value, \
+     an array of Postgres, with `Query.array(items)`";
+
 impl Checker<'_, '_> {
+    /// What to write in place of what needs the trait `of`, which the type `item` of the library does
+    /// not have on purpose.
+    pub(crate) fn instead_of(&self, item: ItemId, of: ItemId) -> Option<String> {
+        let is = |known| self.context.module_type(known) == Some(item);
+        let advice = if is(names::SECRET) {
+            HOW_TO_WRITE_A_SECRET
+        } else if self.is_ready(of) && self.is_of_this_package(item) {
+            let (of, name) = (self.text(of.name), self.text(item.name));
+            return Some(format!(
+                "write `impl {of} for {name} {{}}`, which gives it what the trait says, or write \
+                 the functions that are different for it"
+            ));
+        } else if self.context.prelude_trait("Iter") != Some(of) {
+            return None;
+        } else if self.context.is_stream(item) {
+            "only `for` itself goes through a stream, which can wait and fail: `stream.to_array()` \
+             gives its values together"
+        } else if is(names::FEED) {
+            "go through its values: `for value in feed.values()? { ... }`"
+        } else if self.context.option() == Some(item) {
+            "take out what is in it first, as in `if let Some(items) = found { ... }`"
+        } else if self.is_of_this_package(item) {
+            let name = self.text(item.name);
+            return Some(format!(
+                "go through an array in it, or write `impl Iter for {name}` with `start` and `next`, \
+                 which `asterion doc Iter` shows"
+            ));
+        } else {
+            return None;
+        };
+        Some(advice.to_owned())
+    }
+
+    /// Whether an implementation of the trait can be empty, because each function has a body.
+    fn is_ready(&self, of: ItemId) -> bool {
+        let declared = self.context.declared_trait(of);
+        declared.is_some_and(|declared| {
+            !declared.members.is_empty() && declared.members.iter().all(|member| member.has_body)
+        })
+    }
+
+    /// Whether the package that this code belongs to declares the type, and is not the library.
+    fn is_of_this_package(&self, item: ItemId) -> bool {
+        let modules = self.context.program().modules;
+        let package = modules.package_of(item.file);
+        package != PackageId::LIBRARY && package == modules.package_of(self.item.file)
+    }
+
     /// Reports the traits that are missing. A type parameter that several traits are missing for
     /// gets one report, which shows all of them, and whose fix asks for all of them.
     pub(super) fn report_absent(&mut self, absent: &[Absent]) {
@@ -147,11 +207,50 @@ impl Checker<'_, '_> {
         let Some(derived) = self.derived_trait(absent, of) else {
             return report;
         };
+        let Some(report) = self.with_deriving_of(report.clone(), ty, of, derived) else {
+            return report;
+        };
         let Ty::Named(item, _) = *self.unifier.get(ty) else {
             return report;
         };
-        if !self.can_add_deriving(item, of) {
+        if self.context.prelude_trait("Display") != Some(of) {
             return report;
+        }
+        let name = self.text(item.name);
+        report.note(format!(
+            "then `.debug()` gives its text for developers; for people, write `impl Display for {name}`"
+        ))
+    }
+
+    /// Says where to add `deriving (Debug)` when `ty` is called with a function of that trait, or the same for
+    /// `Eq` and `Ord`.
+    pub(in crate::traits) fn with_derived_function(
+        &self,
+        report: Report,
+        ty: TyId,
+        of: ItemId,
+    ) -> Report {
+        let derived = ["Debug", "Eq", "Ord"]
+            .into_iter()
+            .find(|name| self.context.prelude_trait(name) == Some(of));
+        derived
+            .and_then(|derived| self.with_deriving_of(report.clone(), ty, of, derived))
+            .unwrap_or(report)
+    }
+
+    /// The report with the fix that adds `deriving (derived)` to the type `ty`, if that can be added.
+    fn with_deriving_of(
+        &self,
+        report: Report,
+        ty: TyId,
+        of: ItemId,
+        derived: &str,
+    ) -> Option<Report> {
+        let Ty::Named(item, _) = *self.unifier.get(ty) else {
+            return None;
+        };
+        if !self.can_add_deriving(item, of) {
+            return None;
         }
         let location = self.context.name_of(item);
         let name = self.text(item.name);
@@ -161,13 +260,7 @@ impl Checker<'_, '_> {
         };
         let title = format!("add `deriving ({derived})` to `{name}`");
         let label = format!("add `deriving ({derived})` to this type");
-        let report = report.label(location, label).fix(Fix::new(title, edit));
-        if self.context.prelude_trait("Display") != Some(of) {
-            return report;
-        }
-        report.note(format!(
-            "then `.debug()` gives its text for developers; for people, write `impl Display for {name}`"
-        ))
+        Some(report.label(location, label).fix(Fix::new(title, edit)))
     }
 
     /// The trait to derive for the expression that needs `of`, if one can be added.
@@ -207,14 +300,14 @@ impl Checker<'_, '_> {
                 TypeDefinition::Record(_) | TypeDefinition::Sum(_)
             )
         });
-        let modules = self.context.program().modules;
-        let same_package = modules.package_of(item.file) != PackageId::LIBRARY
-            && modules.package_of(item.file) == modules.package_of(self.item.file);
         let is_derived = self
             .context
             .program()
             .item(self.item)
             .is_some_and(Item::is_derived);
-        is_record_or_variant && same_package && !self.context.is_hidden(of) && !is_derived
+        is_record_or_variant
+            && self.is_of_this_package(item)
+            && !self.context.is_hidden(of)
+            && !is_derived
     }
 }

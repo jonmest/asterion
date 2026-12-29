@@ -13,8 +13,8 @@ use crate::{disk, text};
 const PRELUDE: &str = "prelude";
 
 /// Files that the folder of every standard library has, and that of a program does not: the
-/// prelude, and the modules of types that are built into the language.
-const FILES: [&str; 4] = ["prelude.ast", "array.ast", "i32.ast", "string.ast"];
+/// prelude, and what it passes on.
+const FILES: [&str; 3] = ["prelude.ast", "core/compare.ast", "core/iter.ast"];
 
 /// The folder of the standard library that `path` is a file or folder of. `None` if it belongs to
 /// a package or a program.
@@ -35,7 +35,7 @@ pub(crate) fn around(path: &Path) -> Option<PathBuf> {
     Some(written.unwrap_or(folder).to_owned())
 }
 
-/// The modules of the standard library in `folder`, each with its whole path, such as `std/list`.
+/// The modules of the standard library in `folder`, each with its whole path, such as `std/core/list`.
 /// `None` if one of them cannot be read, which is then written to `err`.
 pub(crate) fn sources(folder: &Path, err: &mut impl Write) -> io::Result<Option<Vec<Source>>> {
     let mut sources = Vec::new();

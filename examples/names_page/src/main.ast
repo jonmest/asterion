@@ -1,34 +1,30 @@
-import std/page
-import std/page/components with View, button, state
-import std/page/routes with Routes, route
-import std/page/screen
-import std/page/visit
+import std/web/page with PageRoute, View, button, h1, li, route, state, text, ul
+import std/web/page/browser
+import std/web/page/visit
 
 /// A list of names that a button makes longer.
 fn names_page() -> Unit does View {
   let names = state(["Ada"])
-  let shown = names.now()
+  let shown = names.get()
 
-  page.div {
-    page.h1 { page.text("${shown.len()} names") }
-    page.ul {
-      for name in shown { page.li { page.text(name) } }
-    }
-    if shown.len() < 3 {
-      button("Add") { names.change(fn(old) old.push("Name ${old.len() + 1}")) }
-    }
+  h1 { text("${shown.len()} names") }
+  ul {
+    for name in shown { li { text(name) } }
+  }
+  if shown.len() < 3 {
+    button("Add") { names.update(fn(old) old.push("Name ${old.len() + 1}")) }
   }
 }
 
-fn app() -> Routes { routes.routes([route("/", names_page)]) }
+fn app() -> Array[PageRoute] { [route("/", names_page)] }
 
-fn main() { screen.run(app()) }
+fn main() { browser.run(app()) }
 
 test "the button is there while there are fewer than three names" {
   visit.without_calls {
-    let two = visit.open(app(), "/").click("Add")
-    assert(two.shows("2 names") && two.written().contains("<li>Name 2</li>"))
+    let two = visit.open(app()).click("Add")
+    assert(two.shows("2 names") && two.html().contains("<li>Name 2</li>"))
     let three = two.click("Add")
-    assert(three.shows("3 names") && !three.written().contains("<button"))
+    assert(three.shows("3 names") && !three.html().contains("<button"))
   }
 }

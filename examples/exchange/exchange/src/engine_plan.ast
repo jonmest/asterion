@@ -6,8 +6,6 @@
 /// it has a plan, and applies the plan only when the hold succeeds. So a refused or unfunded
 /// order changes nothing.
 
-import std/map with Map
-
 import book
 import exchange_api with
   BookView, CancelProblem, ClientId, OrderInput, OrderKind, OrderProblem, OrderStatus, OrderView,

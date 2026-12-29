@@ -24,7 +24,7 @@ tree prints back to exactly the original text, including spaces and comments.
    file where the next declaration starts, so that everything in it ends there. `parser/mistakes.rs`
    knows what people write who come from another language, such as `elif` or `var`; it is reported
    and read as what was meant.
-   `parser/bits.rs` does the same for operators such as `>>`, and `parser/written.rs` finds the code
+   `parser/foreign/bits.rs` does the same for operators such as `>>`, and `parser/written.rs` finds the code
    that a message shows in a better form.
 3. **Build the tree.** `parser/build.rs` turns the events into a `rowan` tree, puts comments and
    whitespace back in their places, and enforces the nesting limit (ARC-20).
@@ -44,6 +44,7 @@ generated from `syntax.toml`.
 | `src/grammar/` | One function per grammar production; writes events |
 | `src/parser/` | Parser state, events, error recovery, and building the tree |
 | `src/tree.rs` | The lossless `rowan` tree and token helpers |
+| `src/walk.rs` | Going through a tree without making its nodes, which takes a fraction of the time |
 | `src/ast/` | Typed accessors for nodes; `generated.rs` is written by `xtask` |
 | `src/parse.rs`, `src/error.rs` | The public parse result and syntax errors |
 | `syntax.toml` | The source of truth for token and node kinds |

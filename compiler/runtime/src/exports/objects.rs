@@ -28,6 +28,19 @@ pub(crate) extern "C" fn ast_share(object: u64) {
     objects::share(object);
 }
 
+pub(crate) extern "C" fn ast_cell_swap(cell: u64, value: u64) -> u64 {
+    objects::retain(value);
+    objects::swap_cell(cell, value)
+}
+
+pub(crate) extern "C" fn ast_cell_read(cell: u64) -> u64 {
+    objects::read_cell(cell)
+}
+
+pub(crate) extern "C" fn ast_cell_replace(cell: u64, before: u64, after: u64) -> u64 {
+    u64::from(objects::replace_cell(cell, before, after))
+}
+
 pub(crate) extern "C" fn ast_make_static(object: u64) {
     objects::make_static(object);
 }

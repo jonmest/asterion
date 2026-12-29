@@ -2,13 +2,14 @@
 // the end of the stream.
 
 import std/async
-import std/http with Header, Response
-import std/remote with Api, CallProblem, Stream
+import std/net/http with Header, Response
+import std/net/remote with Api, CallProblem, Feed
+import std/net/remote/calling
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
-  fn changes() -> Stream[Change]
+  fn changes() -> Feed[Change]
 } deriving (Remote)
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
@@ -21,15 +22,16 @@ fn stream_response(body: String) -> Response {
       Header { name: "api-version", value: "1" },
     ],
     body: body.to_bytes(),
+    url: "",
+    cause: None,
   }
 }
 
 fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
   http.answered(fn(_) response) {
     async.simulate(fn() {
-      Notes.through(fn(call) remote.send(api(), "", call)?) {
-        let changes = Notes.changes()
-        changes.next()?
+      Notes.through(fn(call) calling.send(api(), "", call)?) {
+        Notes.changes().values().next()?
       }
     })
   }

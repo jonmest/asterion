@@ -54,7 +54,7 @@ fn use_invoices_and_reports(world: &World) {
     let manifest = "[package]\nname = \"shop\"\n\n[dependencies]\n\
                     invoices = { path = \"../invoices\" }\nreports = { path = \"../reports\" }\n";
     fs::write(world.folder.join("shop/asterion.toml"), manifest).unwrap();
-    let main = "import invoices\nimport reports\nimport std/console with Console\n\n\
+    let main = "import invoices\nimport reports\n\n\
                 fn main() -> Unit does Console {\n  \
                 Console.print_line(\"${invoices.answer()} ${reports.answer()}\")\n}\n";
     fs::write(world.folder.join("shop/src/main.ast"), main).unwrap();
@@ -347,7 +347,8 @@ fn an_update_of_one_package_moves_only_what_it_needs() {
     fs::write(world.folder.join("shop/asterion.toml"), manifest).unwrap();
     assert_eq!(world.run(), "1\n");
     release_in_folder(&world, "text", "1.2.0", None);
-    assert_eq!(update(&world, &["json"]), "");
+    let nothing = "nothing newer of `json` fits what `asterion.toml` asks for\n";
+    assert_eq!(update(&world, &["json"]), nothing);
     assert_eq!(
         locked_versions(&world),
         ["\"json/v1.0.0\"", "\"text/v1.1.0\""]

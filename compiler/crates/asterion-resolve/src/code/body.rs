@@ -11,7 +11,7 @@ use crate::code::tree::{Body, Expr, ExprId, Local, LocalId, Located, Mutability,
 use crate::derive;
 use crate::lowering::Lowering;
 use crate::modules::names::Names;
-use crate::source_map::{Author, Declaration, Parent};
+use crate::source_map::{Author, Declaration, Parent, Read};
 
 /// Resolves the code of a declaration, if it has any. `syntax_error` is the proof that the parser
 /// reported errors in this file, if it did.
@@ -21,7 +21,7 @@ pub fn body(
     names: &Names<'_>,
     syntax_error: Option<ErrorReported>,
 ) -> (Option<Body>, Diagnostics) {
-    let base = Lowering::new(names, declaration, syntax_error);
+    let base = Lowering::new(names, declaration, syntax_error, Read::Everything);
     if let Parent::Derived(derivation) = &declaration.parent {
         let body = derive::code::body(declaration, derivation, base);
         return (body, Diagnostics::default());

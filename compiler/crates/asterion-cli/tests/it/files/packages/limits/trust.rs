@@ -63,7 +63,7 @@ fn shop(name: &str, main: &str) -> PathBuf {
 /// The imports of `main`, which uses the package `package`.
 fn imports(main: &str, package: &str) -> String {
     let effect = if main.starts_with("fn main() -> Unit does Console") {
-        "import std/console with Console"
+        ""
     } else {
         "import std/foreign with IO"
     };

@@ -1,12 +1,18 @@
 //! The codes of `SQLite` as the problems that all databases have.
 
+use std::time::Duration;
+
 use asterion_runtime_database::Problem;
 use rusqlite::Error;
 use rusqlite::ffi::{
     SQLITE_BUSY, SQLITE_BUSY_SNAPSHOT, SQLITE_CONSTRAINT_DATATYPE, SQLITE_INTERRUPT, SQLITE_LOCKED,
+    SQLITE_MISMATCH, SQLITE_TOOBIG,
 };
 
 use crate::settings::Settings;
+
+/// The longest time that `SQLite` can wait for another program: it counts milliseconds in an `i32`.
+pub(crate) const LONGEST: Duration = Duration::from_secs(1_000_000);
 
 /// The problem of an error while a file was opened.
 pub(crate) fn of_opening(error: &Error) -> Problem {
@@ -22,30 +28,59 @@ pub(crate) fn code(error: &Error) -> Option<i32> {
     }
 }
 
+/// Whether another program is in the way.
+pub(crate) fn is_busy(error: &Error) -> bool {
+    code(error).is_some_and(|code| code & 0xff == SQLITE_BUSY)
+}
+
 /// The problem of an error of `SQLite`.
 pub(crate) fn of(error: &Error, settings: &Settings) -> Problem {
     let message = message(error);
     let Some(code) = code(error) else {
-        return refused("SQLITE_MISUSE", message);
+        return rejected("SQLITE_MISUSE", message);
     };
     match (code, code & 0xff) {
         (SQLITE_BUSY_SNAPSHOT, _) => Problem::Conflict(message),
-        (SQLITE_CONSTRAINT_DATATYPE, _) => Problem::BadValue(message),
+        // The second one is for a primary key that is a whole number.
+        (SQLITE_CONSTRAINT_DATATYPE, _) | (_, SQLITE_MISMATCH) => Problem::BadValue(message),
         (_, SQLITE_INTERRUPT) => Problem::late(settings.limit),
-        (_, SQLITE_BUSY | SQLITE_LOCKED) => Problem::TimedOut(format!(
-            "another program used the database for longer than {:?}",
+        (_, SQLITE_BUSY | SQLITE_LOCKED) => Problem::Conflict(format!(
+            "another program changes the database, and `wait` was over ({:?})",
             settings.wait
         )),
-        (_, first) => refused(name(first), message),
+        (_, SQLITE_TOOBIG) => Problem::BadInput(message),
+        (_, first) => rejected(name(first), message),
     }
 }
 
-fn refused(code: &str, message: String) -> Problem {
+fn rejected(code: &str, message: String) -> Problem {
     Problem::Rejected {
         code: code.to_owned(),
         message,
-        detail: None,
     }
+}
+
+/// What the client refuses itself.
+pub(crate) fn refused(message: &str) -> Problem {
+    rejected("SQLITE_MISUSE", message.to_owned())
+}
+
+/// A problem with `end` after its message.
+pub(crate) fn with(problem: Problem, end: &str) -> Problem {
+    let mut problem = problem;
+    match &mut problem {
+        Problem::Violated { message, .. }
+        | Problem::Rejected { message, .. }
+        | Problem::BadValue(message)
+        | Problem::BadInput(message) => message.push_str(end),
+        Problem::NotConnected(_)
+        | Problem::ConnectionLost(_)
+        | Problem::TimedOut(_)
+        | Problem::Conflict(_)
+        | Problem::TooLarge { .. }
+        | Problem::BadMigration { .. } => {}
+    }
+    problem
 }
 
 /// What `SQLite` says about an error.
@@ -78,7 +113,6 @@ fn name(code: i32) -> &'static str {
         17 => "SQLITE_SCHEMA",
         18 => "SQLITE_TOOBIG",
         19 => "SQLITE_CONSTRAINT",
-        20 => "SQLITE_MISMATCH",
         21 => "SQLITE_MISUSE",
         22 => "SQLITE_NOLFS",
         23 => "SQLITE_AUTH",

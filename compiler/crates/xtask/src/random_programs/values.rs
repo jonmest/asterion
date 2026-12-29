@@ -1,6 +1,6 @@
 //! Scalar expressions of the random programs.
 
-use super::env::Env;
+use super::expr::Env;
 use super::numbers::{self, Random};
 use super::types::Type;
 

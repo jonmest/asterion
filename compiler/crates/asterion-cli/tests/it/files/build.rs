@@ -67,13 +67,17 @@ fn javascript_gets_only_what_is_passed() {
 #[test]
 fn a_warning_about_a_copy_does_not_stop_the_build() {
     let folder = folder::empty("build_copy_warning");
-    let main = "fn grow(n: i32) -> Array[i32] {
+    let main = "fn grow(n: i32) -> Array[Array[i32]] {
   let mut out: Array[i32] = []
-  for i in 0..n { out = out.push(i).push(i) }
-  out
+  let mut all: Array[Array[i32]] = []
+  for i in 0..n {
+    out = out.push(i)
+    all = all.push(out)
+  }
+  all
 }
 
-fn main() -> Unit { assert(grow(3).len() == 6) }
+fn main() -> Unit { assert(grow(3).len() == 3) }
 ";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let output = program::asterion(&["build", "--target", "browser", folder.to_str().unwrap()]);
@@ -267,8 +271,7 @@ fn a_build_removes_what_an_earlier_build_wrote_and_it_does_not() {
     built(&folder);
     let dist = folder.join("dist");
     fs::write(dist.join("notes.txt"), "mine").unwrap();
-    let main = "import std/console with Console\n\n\
-                fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
+    let main = "fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert!(!dist.join("foreign/ui/parts/draw.js").exists());
@@ -288,8 +291,7 @@ fn a_build_keeps_a_file_of_an_earlier_build_that_was_changed_since() {
     built(&folder);
     let draw = folder.join("dist/foreign/ui/parts/draw.js");
     fs::write(&draw, "mine").unwrap();
-    let main = "import std/console with Console\n\n\
-                fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
+    let main = "fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert_eq!(fs::read_to_string(&draw).unwrap(), "mine");
@@ -367,18 +369,14 @@ struct Program {
 const PROGRAMS: [Program; 5] = [
     Program {
         name: "hello",
-        source: "import std/console with Console
-
-fn main() -> Unit does Console { Console.print_line(\"hello\") }
+        source: "fn main() -> Unit does Console { Console.print_line(\"hello\") }
 ",
         parts: &["core", "console", "end"],
         printed: "hello\n",
     },
     Program {
         name: "arrays",
-        source: "import std/console with Console
-
-fn main() -> Unit does Console {
+        source: "fn main() -> Unit does Console {
   let mut items = [3, 1, 2]
   items = items.push(4)
   let mut total = 0
@@ -394,8 +392,7 @@ fn main() -> Unit does Console {
     Program {
         name: "tasks",
         source: "import std/async with Async
-import std/clock with Duration
-import std/console with Console
+import std/time with Duration
 
 fn main() -> Unit does Async, Console {
   let total = async.scope(fn(s) {
@@ -415,12 +412,11 @@ fn main() -> Unit does Async, Console {
     Program {
         name: "channels",
         source: "import std/async with Async, Channel
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   let total = async.scope(fn(s) {
     let numbers: Channel[i32] = s.channel(1)
-    s.start(fn() {
+    s.spawn(fn() {
       defer numbers.close()
       let _ = numbers.send(1)
       let _ = numbers.send(2)
@@ -445,11 +441,10 @@ fn main() -> Unit does Async, Console {
     },
     Program {
         name: "http",
-        source: "import std/console with Console
-import std/http with Http
+        source: "import std/net/http with Http
 
 fn main() -> Unit does Console, Http {
-  match http.get(\"not a url\") {
+  match Http.get(\"not a url\") {
     Ok(_) => Console.print_line(\"an answer\")
     Err(_) => Console.print_line(\"no answer\")
   }
@@ -458,6 +453,10 @@ fn main() -> Unit does Console, Http {
         parts: &[
             "core",
             "generators",
+            // For the limits of time and size.
+            "numbers",
+            "decimals",
+            "text",
             "arrays",
             "tasks",
             "console",
@@ -490,6 +489,32 @@ fn copy(from: &Path, to: &Path) {
         } else if path.is_file() {
             fs::copy(&path, to.join(name)).unwrap();
         }
+    }
+}
+
+// [TYP-91]
+#[test]
+fn numbers_and_texts_are_sorted_without_a_call_of_their_compare() {
+    // Nothing else in this program needs an order, so nothing keeps the implementations.
+    let types = [
+        "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "Bool",
+        "Char", "String",
+    ];
+    let sorted = types.map(|ty| {
+        format!(
+            "fn sorted_{}(items: Array[{ty}]) -> Array[{ty}] {{ items.sort() }}\n",
+            ty.to_lowercase()
+        )
+    });
+    let calls = types.map(|ty| format!("  let _ = sorted_{}([])\n", ty.to_lowercase()));
+    let source = format!("{}fn main() {{\n{}}}\n", sorted.concat(), calls.concat());
+    let folder = folder::empty("build_orders");
+    fs::write(folder.join("src/main.ast"), source).unwrap();
+    runtime_parts(&folder);
+    let script = fs::read_to_string(folder.join("dist/main.js")).unwrap();
+    for ty in types {
+        let marked = format!("$impl_Ord_for_{ty}_compare.sign = ");
+        assert!(script.contains(&marked), "{ty}");
     }
 }
 
@@ -526,11 +551,9 @@ fn a_program_gets_only_the_parts_of_the_runtime_that_it_uses() {
         "numbers",
         "decimals",
         "text",
-        "json",
         "arrays",
+        "maps",
         "tasks",
-        "channels",
-        "publishers",
         "http",
         "page",
         "end",

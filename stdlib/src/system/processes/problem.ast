@@ -1,0 +1,119 @@
+/// How a program ended, and why one could not be run: types of `std/system/processes`.
+
+import std/core/stream/text_lines with text
+import std/time with Duration
+
+/// How a program ended.
+pub(pkg) type Exit =
+  /// On its own, with an exit code. 0 means that all went well.
+  | Code(i32)
+
+  /// By a signal, such as 9 for `SIGKILL`.
+  | Signal(i32)
+  deriving (Eq, Debug)
+
+/// A program that has ended, and what it wrote. For a pipe of several programs, `exit` is that of
+/// the last one that failed, and `errors` has what all of them wrote there.
+pub(pkg) type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] } deriving (Eq, Debug)
+
+/// Why a program could not be run or used.
+pub(pkg) type ProcessError = { program: String, problem: ProcessProblem } deriving (Eq, Debug)
+
+/// What went wrong with a program.
+pub(pkg) type ProcessProblem =
+  /// There is no such program.
+  | NotFound
+
+  /// This program may not run it.
+  | NotAllowed
+
+  /// The folder to start in is not there.
+  | NoFolder(String)
+
+  /// It did not end with the exit code 0. `errors` is what it wrote to its error output,
+  /// with `U+FFFD` for bytes that are no UTF-8.
+  | Failed { exit: Exit, errors: String }
+
+  /// It wrote more bytes than `most_bytes` of its command.
+  | TooMuchOutput(usize)
+
+  /// It ran longer than `within` of its command.
+  | TimedOut(Duration)
+
+  /// It reads no more input.
+  | InputEnded
+
+  /// Its output is not UTF-8.
+  | NotText
+
+  /// Another problem, with the message of the system.
+  | Other(String)
+  deriving (Eq, Debug)
+
+/// The text of an end: `ended with the exit code 1`.
+impl Display for Exit {
+  fn display(self) -> String {
+    match self {
+      Code(code) => "ended with the exit code ${code}"
+      Signal(1) => "was ended by the signal SIGHUP"
+      Signal(2) => "was ended by the signal SIGINT"
+      Signal(6) => "was ended by the signal SIGABRT"
+      Signal(9) => "was ended by the signal SIGKILL"
+      Signal(11) => "was ended by the signal SIGSEGV"
+      Signal(13) => "was ended by the signal SIGPIPE"
+      Signal(15) => "was ended by the signal SIGTERM"
+      Signal(number) => "was ended by the signal ${number}"
+    }
+  }
+}
+
+/// The text names the program, and never its arguments or variables, which may be secret.
+impl Display for ProcessError {
+  fn display(self) -> String {
+    let program = self.program
+    match self.problem {
+      NotFound => "there is no program `${program}`"
+      NotAllowed => "the program `${program}` may not be run"
+      NoFolder(folder) => "`${program}` cannot start in `${folder}`, which is not a folder"
+
+      Failed { exit, errors } => {
+        let message = errors.trim()
+        if message.is_empty() {
+          "`${program}` ${exit}"
+        } else {
+          "`${program}` ${exit}: ${message}"
+        }
+      }
+
+      TooMuchOutput(most) => "`${program}` was stopped after more than ${most} bytes of output"
+      TimedOut(limit) => "`${program}` was stopped after ${limit}"
+      InputEnded => "`${program}` reads no more input"
+      NotText => "the output of `${program}` is not text in UTF-8"
+      Other(message) => "`${program}`: ${message}"
+    }
+  }
+}
+
+/// The failure of a program that ended like this.
+pub(pkg) fn failure(program: String, finished: Finished) -> ProcessError {
+  ProcessError {
+    program,
+    problem: Failed { exit: finished.exit, errors: text(finished.errors) },
+  }
+}
+
+/// Which program of a pipe failed last: its position. One that was ended because the next one reads
+/// no more, as `yes` in `yes | head`, did not fail.
+pub(pkg) fn failed_one(exits: Array[Exit]) -> Option[usize] {
+  let failed = exits.enumerate().filter_map(fn(found) {
+    let (place, exit) = found
+    let is_fine = exit == Code(0) || place + 1 < exits.len() && exit == Signal(13)
+    if is_fine { None } else { Some(place) }
+  })
+  failed.last()
+}
+
+/// How a pipe of programs ended.
+pub(pkg) fn exit_of_all(exits: Array[Exit]) -> Exit {
+  failed_one(exits).map(fn(place) exits[place]).unwrap_or(Code(0))
+}

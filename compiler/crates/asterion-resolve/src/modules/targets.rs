@@ -77,7 +77,7 @@ impl PackageTargets {
 /// Something that a module uses and that one of its targets does not have (PKG-03).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TargetDenial {
-    /// What it is, as a message says it, such as `` `std/files` ``.
+    /// What it is, as a message says it, such as `` `std/system/files` ``.
     what: String,
     /// The targets that have it.
     has: Vec<PackageTarget>,
@@ -298,11 +298,17 @@ impl Modules {
     }
 }
 
-/// The targets that have a module of the standard library, or an effect of it.
+/// The targets that have a module of the standard library, or an effect of it. A module without a row in
+/// the table is where the nearest one above it is.
 fn only_on(module: &str, effect: Option<&str>) -> Vec<PackageTarget> {
-    let mut rows = OnlyOn::ALL.iter();
-    let row = rows.find(|row| row.module == module && row.effect == effect);
-    match row.and_then(|row| PackageTarget::named(row.target)) {
+    let target = if effect.is_none() {
+        OnlyOn::target_of(module)
+    } else {
+        let mut rows = OnlyOn::ALL.iter();
+        let row = rows.find(|row| row.module == module && row.effect == effect);
+        row.map(|row| row.target)
+    };
+    match target.and_then(PackageTarget::named) {
         Some(target) => vec![target],
         None => PackageTarget::ALL.to_vec(),
     }
@@ -319,7 +325,9 @@ mod tests {
     fn every_row_of_the_table_names_a_target() {
         assert!(!OnlyOn::ALL.is_empty());
         for row in OnlyOn::ALL {
-            assert!(PackageTarget::named(row.target).is_some(), "{row:?}");
+            let is_everywhere = row.target == "everywhere" && row.effect.is_none();
+            let target = PackageTarget::named(row.target);
+            assert!(is_everywhere || target.is_some(), "{row:?}");
         }
     }
 }

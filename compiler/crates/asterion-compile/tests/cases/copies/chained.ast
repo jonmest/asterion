@@ -1,9 +1,10 @@
-// A change that is made to the result of another change copies the array twice in each round.
+// A change that is made to the result of another change copies the array if one of them can panic. Then
+// the variable has to have the old array.
 pub fn doubled(n: i32) -> Array[i32] {
   let mut out: Array[i32] = []
   let mut i = 0
   while i < n {
-    out = out.push(i).push(i)
+    out = out.push(i).set(0, i)
     i = i + 1
   }
   out

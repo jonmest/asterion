@@ -1,6 +1,6 @@
 // Paths as text.
 
-import std/paths
+import std/system/paths
 
 test "the name, and what it is made of" {
   assert(paths.stem("a/b.txt") == "b" && paths.stem("a.tar.gz") == "a.tar")
@@ -24,6 +24,27 @@ test "what paths have in common" {
   assert(paths.common(["a/bc", "a/bd"]) == Some("a"))
   assert(paths.common(["a", "b"]) == None && paths.common(["/a", "a"]) == None)
   assert(paths.common([]) == None && paths.common(["."]) == Some("."))
+}
+
+test "what paths have in common has all of them in it, whichever comes first" {
+  for (one, other, folder) in [
+    (".", "/a", None),
+    (".", "../a", None),
+    ("../a", "../../b", None),
+    ("..", "../..", None),
+    (".", "a", Some(".")),
+    ("../a", "../b", Some("..")),
+  ] {
+    assert(paths.common([one, other]) == folder && paths.common([other, one]) == folder)
+    if let Some(folder) = folder {
+      assert(paths.is_inside(one, folder) && paths.is_inside(other, folder))
+    }
+  }
+}
+
+test "another name stays in the folder of the path" {
+  assert(paths.with_name("a/b", "/etc/c") == "a/etc/c" && paths.with_name("b", "/etc/c") == "etc/c")
+  assert(paths.with_name("/", "c") == "/c" && paths.with_name("/b", "/c") == "/c")
 }
 
 test "in a folder, or not" {

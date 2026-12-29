@@ -10,6 +10,18 @@ fn found(code: &str) -> Vec<String> {
     shown.lines().map(str::to_owned).collect()
 }
 
+// [LEX-16], [ARC-02]
+#[test]
+fn an_escape_with_the_number_of_no_character_says_which_numbers_there_are() {
+    let error = "LEX-16 `\\u{...}` has the number of a character in hexadecimal digits, from 0 to \
+                 10FFFF without D800 to DFFF";
+    for escape in ["{D800}", "{110000}", "{1234567890}", "{zz}", "{}", "0041"] {
+        let shown = found(&format!("let a = \"\\u{escape}\""));
+        assert_eq!(shown, [format!("1:10 {error}")], "{escape}");
+    }
+    assert_eq!(found("let a = \"\\u{D7FF}\\u{E000}\\u{10FFFF}\""), [""; 0]);
+}
+
 // [LEX-16], [LEX-17], [ARC-02]
 #[test]
 fn a_text_over_several_lines_is_one_mistake() {

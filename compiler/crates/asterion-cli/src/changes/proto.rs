@@ -15,7 +15,7 @@ use crate::packages::manifest::{self, ManifestError};
 use crate::{disk, text};
 
 /// The keys of `[proto]`.
-pub(crate) const KEYS: [&str; 2] = ["folders", "files"];
+pub(crate) const KEYS: [&str; 3] = ["folders", "files", "internal"];
 
 /// The folder with the `.proto` files of a package that names no other one.
 const FOLDER: &str = "proto";
@@ -30,6 +30,8 @@ pub(crate) struct Settings {
     folders: Vec<String>,
     /// The files that modules are made from. Without any, those in the first folder.
     files: Vec<String>,
+    /// Whether what the modules declare is for the package only, which passes on what others need.
+    is_internal: bool,
 }
 
 /// What to do with the modules.
@@ -74,9 +76,15 @@ pub(crate) fn parse(table: &Table) -> Result<Settings, ManifestError> {
         let texts = texts.map(|text| text.as_str().map(str::to_owned).ok_or_else(wrong));
         texts.collect::<Result<Vec<String>, ManifestError>>()
     };
+    let is_internal = match table.get("internal") {
+        None => false,
+        Some(Value::Boolean(is_internal)) => *is_internal,
+        Some(_) => return Err(ManifestError::Value("proto.internal".to_owned())),
+    };
     Ok(Settings {
         folders: list("folders")?,
         files: list("files")?,
+        is_internal,
     })
 }
 
@@ -238,6 +246,11 @@ fn changes(path: &Path) -> io::Result<Result<Changes, Failed>> {
     let mut changes = Changes::default();
     let mut names = Vec::new();
     for module in modules {
+        let module = if settings.is_internal {
+            module.internal()
+        } else {
+            module
+        };
         let Ok(text) = asterion_fmt::format(&module.text) else {
             return Ok(Err(Failed::Unreadable(module.path)));
         };

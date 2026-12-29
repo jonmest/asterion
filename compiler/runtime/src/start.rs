@@ -3,7 +3,9 @@
 use std::thread;
 
 use asterion_runtime_fibers::{stack, threads};
+use asterion_runtime_io::machine::clock;
 use asterion_runtime_objects::upward::{self, Upward};
+use asterion_runtime_panics::notes::{self, Level};
 use asterion_runtime_panics::{console, failure};
 
 use crate::coverage;
@@ -25,6 +27,7 @@ pub(crate) fn run() -> ! {
         calls: threads::calls_here,
         native_freed: freeing::freed,
     });
+    clock::start();
     stopping::end_with_asterion();
     coverage::open();
     let image = match load::load() {
@@ -48,7 +51,13 @@ pub(crate) fn run() -> ! {
         .spawn(move || run_image(&image));
     match program.map(thread::JoinHandle::join) {
         Ok(Ok(code)) => failure::end(code),
-        Ok(Err(_)) | Err(_) => failure::end(70),
+        Ok(Err(_)) => failure::end(70),
+        Err(problem) => {
+            let said =
+                "error: the system gives the program no thread with a stack of 1 GiB of addresses";
+            console::print_error_line(format!("{said}: {problem}").as_bytes());
+            failure::end(70)
+        }
     }
 }
 
@@ -67,7 +76,7 @@ fn run_image(image: &Image) -> i32 {
     stopping::after_main();
     let code = match failure::failed(ended) {
         Some(message) => {
-            console::print_error_line(format!("error: {message}").as_bytes());
+            notes::say(Level::Error, &format!("error: {message}"));
             failure::FAILED
         }
         None => i32::try_from(ended.value).unwrap_or(failure::FAILED),

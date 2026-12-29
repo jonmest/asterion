@@ -5,6 +5,7 @@
 
 mod built_in;
 mod calls;
+mod copies;
 mod display;
 mod foreign;
 mod in_place;
@@ -12,15 +13,15 @@ mod pattern;
 mod traits;
 mod tree;
 mod ty;
-mod used;
-mod values;
+mod whole;
 
 pub use built_in::{
-    Arithmetic, AsyncOperation, BitOperation, BuiltIn, Comparison, CompressOperation,
-    CryptoOperation, FloatOperation, GrpcOperation, HttpOperation, RegexOperation, SqliteOperation,
-    TextOperation, WrappingOperation,
+    Arithmetic, AsyncOperation, BitOperation, BuiltIn, CellOperation, CollectionOperation,
+    Comparison, CompressOperation, CountOperation, CryptoOperation, FloatOperation, GrpcOperation,
+    HttpOperation, NumberOperation, RegexOperation, RunOperation, SqliteOperation, TextOperation,
+    WrappingOperation, ZoneOperation,
 };
-pub use calls::{Listed, Place, Places, Point};
+pub use calls::{Inside, Listed, Place, Places, Point};
 pub use foreign::{FieldShape, Foreign, FunctionShape, Shape, VariantShape, Variants};
 pub use in_place::{Around, Holds, InPlace, Reason, Refusal, Repeat};
 pub use pattern::{FieldPattern, Length, Pattern};
@@ -29,10 +30,13 @@ pub use traits::{
 };
 pub use tree::{
     Arm, Body, Clause, Effects, Expr, ExprId, Failure, Field, Function, Handler, Literal, LoopId,
-    PatternId, Program, Return, Start, Step, Test, Variable, VariableId,
+    PatternId, Program, Return, Start, Step, Stopped, Test, Variable, VariableId,
 };
 pub use ty::{
-    Associated, Declared, Definition, EffectDeclaration, FieldType, Fixed, Float, FunctionType,
-    Integer, Number, OperationType, Ty, TypeDeclaration, VariantType,
+    Associated, Choice, Declared, Definition, EffectDeclaration, FieldType, Fixed, Float,
+    FunctionType, Integer, Number, OperationType, Ty, TypeDeclaration, VariantType,
 };
-pub use used::{Entry, Reach, ReachedFrom};
+pub use whole::{
+    CodeOf, Collection, Entry, ForLoop, HandlerOf, Known, LibraryCode, OrderOf, Reach, ReachedFrom,
+    SharedArguments, Unreachable, Walk, Walked, goes_on_after_resume,
+};

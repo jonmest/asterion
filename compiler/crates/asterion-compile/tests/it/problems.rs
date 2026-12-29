@@ -27,9 +27,12 @@ fn problems_with_advice(text: &str) -> String {
     shown.join("\n")
 }
 
+// [TYP-18]
 #[test]
-fn not_supported_yet() {
-    assert_snapshot!(problems(include_str!("../cases/unsupported.ast")));
+fn a_hole_is_no_error() {
+    let compilation = program::compile(include_str!("../cases/hole.ast"));
+    assert!(compilation.program.is_some());
+    assert_snapshot!(program::problems(&compilation).join("\n"));
 }
 
 #[test]
@@ -53,26 +56,56 @@ fn warnings_do_not_stop_the_program() {
     assert!(compilation.program.is_some());
 }
 
-// [PRG-28], [TYP-24]
+// [PRG-28], [PRG-217], [TYP-24]
 #[test]
-fn only_an_open_record_of_columns_can_derive_from_row() {
+fn a_row_is_a_record_of_columns_or_a_type_that_one_column_holds() {
+    let kinds = "a row is read as a record that is not `opaque`, whose fields are the columns, or \
+                 as a type that one column holds";
     for (code, message) in [
-        (
-            "type A = | B deriving (FromRow)",
-            "a row is read as a record that is not `opaque`",
-        ),
-        (
-            "opaque type A = { b: i32 } deriving (FromRow)",
-            "a row is read as a record that is not `opaque`",
-        ),
+        ("type A = | B(i32) deriving (FromRow)", kinds),
+        ("opaque type A = { b: i32 } deriving (FromRow)", kinds),
         (
             "type B = { c: i32 }\ntype A = { b: B } deriving (FromRow)",
-            "FromColumn",
+            "`B` does not implement `FromColumn`",
         ),
-        ("opaque type A = i32 deriving (FromRow)", "FromRow"),
+        (
+            "opaque type A = i32 deriving (FromRow)",
+            "`A` does not implement `FromColumn`",
+        ),
+        (
+            "type A = { b: Array[i32] } deriving (ToRow)",
+            "`Array[i32]` does not implement `ToSql`",
+        ),
     ] {
         let problems = problems(code);
         assert!(problems.contains(message), "{code}\n{problems}");
+    }
+}
+
+// [PRG-215]
+#[test]
+fn text_is_no_query_and_the_message_shows_one() {
+    let code = "import std/database with Query\n\n\
+                fn f(name: String) -> Query { \"select '${name}'\" }\n";
+    let problems = problems_with_advice(code);
+    assert!(
+        problems.contains("a query has `sql` before its text"),
+        "{problems}"
+    );
+}
+
+// [PRG-215]
+#[test]
+fn an_array_in_a_query_says_what_to_write_for_it() {
+    let code = "import std/database with Query, sql\n\n\
+                fn f(ids: Array[i64]) -> Query { sql\"select 1 where 1 in (${ids})\" }\n";
+    let problems = problems_with_advice(code);
+    for part in [
+        "`Array[i64]` does not implement `ToSql`",
+        "`Query.list(items)`, as in `where id in (${Query.list(ids)})`",
+        "`Query.array(items)`",
+    ] {
+        assert!(problems.contains(part), "{problems}");
     }
 }
 
@@ -149,36 +182,10 @@ fn a_type_whose_values_are_made_up_is_open_and_has_only_parts_that_can_be() {
     }
 }
 
-// [PRG-32], [TYP-24], [MOD-21]
-#[test]
-fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {
-    for (code, message) in [
-        (
-            "type B = { c: i32 }\ntype A = { b: B } deriving (ToAttribute)",
-            "`B` does not implement `ToAttribute`",
-        ),
-        (
-            "opaque type A = i32 deriving (FromAttribute)",
-            "as in `FromAttribute(parse)`",
-        ),
-        (
-            "type A = { b: i32 } deriving (FromAttribute(parse))",
-            "write `FromAttribute`",
-        ),
-        (
-            "type A = { b: i32 } deriving (ToAttribute(parse))",
-            "`ToAttribute` cannot have a function in parentheses",
-        ),
-    ] {
-        let problems = problems(code);
-        assert!(problems.contains(message), "{code}\n{problems}");
-    }
-}
-
 // [PRG-33]
 #[test]
 fn a_secret_in_a_text_or_json_does_not_compile() {
-    let imports = "import std/secret with Secret\n";
+    let imports = "import std/core/secret with Secret\n";
     for (code, message) in [
         (
             "fn f(key: Secret[String]) -> String { \"${key}\" }",
@@ -198,8 +205,8 @@ fn a_secret_in_a_text_or_json_does_not_compile() {
 // [PRG-33]
 #[test]
 fn a_type_without_debug_in_a_log_gets_told_what_to_write() {
-    let imports = "import std/log with Log\n";
-    let log = "fn f(a: A) -> Unit does Log { log.info(\"a\", [log.field(\"a\", a)]) }";
+    let imports = "import std/observe/log with Field, Log\n";
+    let log = "fn f(a: A) -> Unit does Log { log.info(\"a\", [Field.new(\"a\", a)]) }";
     let compilation = program::compile(&format!("{imports}type A = {{ b: i32 }}\n{log}"));
     let problems = program::problems(&compilation).join("\n");
     assert!(
@@ -356,6 +363,47 @@ fn warnings_do_not_stop_the_program_but_errors_do() {
 
 // [ARC-21]
 #[test]
+fn a_module_that_gives_only_implementations_is_used_by_its_import() {
+    let shapes = "//! file: shapes\npub trait Area { fn area(self) -> i32 }\n\
+                  pub type Square = { side: i32 }\n\
+                  //! file: areas\nimport shapes with Area, Square\n";
+    let given = "impl Area for Square { fn area(self) -> i32 { self.side * self.side } }\n";
+    let main = "//! file: main\nimport areas\nimport shapes with Area, Square\n\
+                fn f(square: Square) -> i32 { square.area() }\n";
+    let found =
+        |areas: &str| program::problems(&program::compile(&format!("{shapes}{areas}{main}")));
+    assert_eq!(found(given), [""; 0]);
+    let more = format!("{given}pub fn one() -> i32 {{ 1 }}\n");
+    assert_eq!(
+        found(&more),
+        ["main.ast:1 warning[ARC-21] `areas` is imported but not used"]
+    );
+}
+
+// [ARC-21]
+#[test]
+fn an_import_is_not_called_unused_in_a_file_that_is_not_right_yet() {
+    let unused = "import std/core/list\nimport std/time\n";
+    let found = |main: &str| {
+        let other = format!("//! file: other\n{unused}pub fn one() -> i32 {{ 1 }}\n");
+        let main = format!("{other}//! file: main\n{unused}import other\n{main}");
+        program::problems(&program::compile(&main))
+    };
+    let warnings = |file: &str| {
+        ["list", "time"].map(|name| {
+            let line = if name == "list" { 1 } else { 2 };
+            format!("{file}.ast:{line} warning[ARC-21] `{name}` is imported but not used")
+        })
+    };
+    let right = "fn main() { print_line(other.one()) }\n";
+    assert_eq!(found(right), [warnings("main"), warnings("other")].concat());
+    let wrong = found("fn main() { print_line(other.two()) }\n");
+    assert_eq!(wrong.len(), 3, "{wrong:?}");
+    assert_eq!(wrong[1..], warnings("other"));
+}
+
+// [ARC-21]
+#[test]
 fn unused_parameters_and_variables_that_only_get_values() {
     let compilation = program::compile(
         "import std/foreign with IO\n\
@@ -410,7 +458,7 @@ fn system_effects_are_not_in_the_prelude() {
     for code in [
         "fn main() -> Unit does Clock { let _ = Clock.now() }\n",
         "fn main() -> Unit does Random { let _ = Random.bytes(1) }\n",
-        "fn main() -> Unit does Env { let _ = Env.args() }\n",
+        "fn main() -> Unit does Env { let _ = Env.arguments() }\n",
         "fn main() -> Unit does Files { Files.remove(\"a\") }\n",
     ] {
         let found = problems(code);
@@ -431,7 +479,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
             "import std/async with Async\n\
              fn run() -> Unit does Async {\n  \
                let mut total = 0\n  \
-               async.scope(fn(s) { s.start(fn() { total = total + 1 }) })\n\
+               async.scope(fn(s) { s.spawn(fn() { total = total + 1 }) })\n\
              }\n",
             "EFF-31",
             "total",
@@ -449,7 +497,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
             "import std/async with Async\n\
              fn run() -> i32 does Async {\n  \
                let mut total = 0\n  \
-               async.scope(fn(s) { async.spawn(s, fn() total).wait() })\n\
+               async.scope(fn(s) { s.spawn(fn() total).wait() })\n\
              }\n",
             "EFF-31",
             "total",
@@ -458,7 +506,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
             "import std/async with Async\n\
              type Tx = { id: i32 }\n\
              fn run(tx: local Tx) -> Unit does Async {\n  \
-               async.scope(fn(s) { s.start(fn() { let _ = tx.id }) })\n\
+               async.scope(fn(s) { s.spawn(fn() { let _ = tx.id }) })\n\
              }\n",
             "EFF-31",
             "tx",
@@ -466,7 +514,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
         (
             "import std/async with Async\n\
              fn run(work: fn() -> Unit does Async) -> Unit does Async {\n  \
-               async.scope(fn(s) { s.start(work) })\n\
+               async.scope(fn(s) { s.spawn(work) })\n\
              }\n",
             "EFF-31",
             "work",
@@ -474,7 +522,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
         (
             "import std/async with Async\n\
              fn run() -> Unit does Async {\n  \
-               async.scope(fn(s) { s.start(fn() { s.start(fn() ()) }) })\n\
+               async.scope(fn(s) { s.spawn(fn() { s.spawn(fn() ()) }) })\n\
              }\n",
             "EFF-31",
             "s",
@@ -540,7 +588,7 @@ fn scopes_cannot_escape_or_use_inner_only_effects() {
            async.scope(fn(s) {\n    \
              handle {\n      \
                Inner.ping()\n      \
-               s.start(fn() Inner.ping())\n    \
+               s.spawn(fn() Inner.ping())\n    \
              } { Inner.ping() => resume(()) }\n  \
            })\n\
          }\n",
@@ -564,10 +612,10 @@ fn scope_and_type_row_arguments_are_checked() {
         "import std/async with Async, Scope\n\
          effect Log { fn write(msg: String) -> Unit }\n\
          fn helper[E](s: local Scope[(Log, E)]) -> Unit does Async {\n  \
-           s.start(fn() Log.write(\"ok\"))\n\
+           s.spawn(fn() Log.write(\"ok\"))\n\
          }\n\
          fn only_scope[E](s: local Scope[E]) -> Unit does Async {\n  \
-           s.start(fn() ())\n\
+           s.spawn(fn() ())\n\
          }\n\
          fn run() -> Unit does Async, Log {\n  \
            async.scope(fn(s) {\n    \
@@ -722,7 +770,7 @@ fn a_field_called_type_is_an_error_where_json_has_the_name_of_a_variant() {
         format!("{ty}\n  deriving ({traits})\n")
     };
     let problems = |code: &str| program::problems(&program::compile(code));
-    for traits in ["Encode", "Decode", "Codec", "ToAttribute", "FromAttribute"] {
+    for traits in ["Encode", "Decode", "Codec"] {
         let found = problems(&code(traits));
         assert!(found.contains(&field.to_owned()), "{traits}: {found:?}");
         assert!(found.iter().all(|problem| problem == field), "{found:?}");
@@ -730,7 +778,7 @@ fn a_field_called_type_is_an_error_where_json_has_the_name_of_a_variant() {
     assert_eq!(problems(&code("Eq, Debug")), Vec::<String>::new());
     let record = "type Event = { type: i32 } deriving (Codec)";
     assert_eq!(problems(record), Vec::<String>::new());
-    let effect = "import std/remote with Api\n\
+    let effect = "import std/net/remote with Api\n\
                   effect Log { fn add(type: String) -> i32 } deriving (Remote)\n\
                   fn api() -> Api { Api { path: \"/api/log\", version: \"1\" } }";
     let found = problems(effect);
@@ -782,9 +830,69 @@ fn a_name_for_the_outside_is_one_that_something_uses() {
     );
 }
 
-// [TYP-24], [PRG-28], [PRG-50]
+// [TYP-80], [TYP-81], [TYP-82], [EXP-15]
 #[test]
-fn one_value_of_a_database_or_of_csv_is_a_type_whose_variants_all_hold_nothing() {
+fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() {
+    let one = "so there is only one, and it is the last variant";
+    let holds = "holds nothing, or the name that came, as in `Other(String) as _`";
+    for (code, message) in [
+        ("type A = Other as _ | B deriving (Decode)", one),
+        ("type A = B | C as _ | D as _ deriving (Decode)", one),
+        (
+            "type A = B | Other as \"other\" (String) as _ deriving (Decode)",
+            "so it has no name of its own; leave one of the two out",
+        ),
+        (
+            "type A = B | Other(i32) as _ deriving (Decode, FromColumn)",
+            holds,
+        ),
+        (
+            "type A = B | Other(String, u8) as _ deriving (Codec, ToSql)",
+            holds,
+        ),
+        (
+            "type A = B | Other { name: String } as _ deriving (Decode)",
+            holds,
+        ),
+        ("type A[T] = B | Other(T) as _ deriving (Decode)", holds),
+        (
+            "type A = B | Other(Text) as _ deriving (Decode)",
+            "`Text` is not imported here",
+        ),
+        (
+            "type A = B | Other as _ deriving (Codec)",
+            "write `Other(String) as _`, which keeps it, or derive only `Decode`",
+        ),
+        (
+            "type A = B | Other as _ deriving (ToSql)",
+            "which keeps it, or derive only `FromColumn`",
+        ),
+        (
+            "type A = B(u8) | Other(String) as _ deriving (Codec)",
+            "`Other` keeps only the name of what came and not its fields",
+        ),
+        (
+            "type A = B | Other(String) as _ deriving (Arguments)",
+            "`Other` would take every other word too",
+        ),
+        (
+            "type A = B | Other(String) as _ deriving (Eq, Debug)",
+            "nothing reads or writes values of this type with its names for the outside",
+        ),
+        (
+            "type A = B | Other as _ deriving (Decode)\nfn f(a: A) -> u8 { match a { B => 1 } }",
+            "this `match` does not cover `Other`",
+        ),
+    ] {
+        let problems = program::problems(&program::compile(code));
+        assert_eq!(problems.len(), 1, "{code}\n{problems:?}");
+        assert!(problems[0].contains(message), "{code}\n{problems:?}");
+    }
+}
+
+// [TYP-24], [PRG-28]
+#[test]
+fn one_value_of_a_database_is_a_type_whose_variants_all_hold_nothing() {
     let refused = |ty: &str, of: &str| {
         let problems = program::problems(&program::compile(&format!("{ty} deriving ({of})\n")));
         assert!(problems.len() <= 1, "{problems:?}");
@@ -792,8 +900,7 @@ fn one_value_of_a_database_or_of_csv_is_a_type_whose_variants_all_hold_nothing()
     };
     for (of, takes) in [
         ("FromColumn", "a column is read as one value"),
-        ("ToPart", "a query takes one value"),
-        ("FromField", "a field of CSV is one text"),
+        ("ToSql", "a query takes one value"),
     ] {
         assert_eq!(refused("type A = Open | Closed", of), "");
         for other in ["type A = Open | Paid(i32)", "type A = { id: i32 }"] {
@@ -808,23 +915,153 @@ fn one_value_of_a_database_or_of_csv_is_a_type_whose_variants_all_hold_nothing()
 fn a_name_that_another_module_has_names_the_import_to_write() {
     assert_snapshot!(problems_with_advice(
         "//! file: main\n\
-         import std/web with Route\n\
-         import std/http/server with serve\n\
-         import std/clock with Request, sleep, Json, print_line, Some, Nowhere\n\
-         import std/json with Null, encode\n\
-         import std/jsn as j with Decode\n\
+         import std/sky with Route\n\
+         import std/net/http/server with serve\n\
+         import std/time with Request, sleep, Shape, print_line, Some, Nowhere\n\
+         import std/encoding with Null, encode\n\
+         import std/encodng as j with Decode\n\
          import json\n\
-         import std/compress with Gzip\n\
+         import std/encoding/compress with Gzip\n\
          fn f() -> Unit {}\n\
          //! file: uses\n\
-         import std/http with Request\n\
+         import std/net/http with Request\n\
          fn a(request: Request) -> Route { request }\n\
          fn b() -> Unit { sleep(1) }\n\
          fn c() -> Unit { let _ = [1, 2] |> sum(); let _ = sum([1]); let _ = filled(1, 2) }\n\
-         fn d() -> Unit { let _ = http.Json; let _ = http.sleep(1) }\n\
+         fn d() -> Unit { let _ = http.Shape; let _ = http.sleep(1) }\n\
          fn e() -> Unit { let _ = Gzip }\n\
          fn g() -> Unit { count = 1 }\n"
     ));
+}
+
+// [EXP-64], [MOD-32]
+#[test]
+fn a_function_of_the_type_itself_is_named_before_one_of_its_module() {
+    let advice = |body: &str| {
+        problems_with_advice(&format!(
+            "import std/net/http with Request, Response\n\
+             fn read(page: Response, request: Request) -> Unit {{ let _ = {body} }}\n"
+        ))
+    };
+    for (written, wanted) in [
+        (
+            "page.text()",
+            "`text` is called `read_text` here, as in `value.read_text()`",
+        ),
+        (
+            "page.json()",
+            "`json` is called `read_json` here, as in `value.read_json()`",
+        ),
+        ("page.body()", "`body` is a field, so write `value.body`"),
+        (
+            "request.text()",
+            "`text` is called `read_text` here, as in `value.read_text()`",
+        ),
+        (
+            "request.json()",
+            "`json` is called `read_json` here, as in `value.read_json()`",
+        ),
+        ("request.body()", "`body` is a field, so write `value.body`"),
+        // Nothing that an answer can do has this name.
+        (
+            "page.html()",
+            "this function is called as `http.html(page)`",
+        ),
+    ] {
+        let told = advice(written);
+        assert!(told.contains(wanted), "{written}: {told}");
+    }
+}
+
+// [EFF-44], [EFF-19], [EFF-06], [EXP-45]
+#[test]
+fn a_failure_in_a_clause_is_given_to_the_code_that_called_the_operation() {
+    // With `?`, one save that failed ended two services: the handler stood around the server.
+    let advice = |error: &str, row: &str, code: &str| {
+        problems_with_advice(&format!(
+            "type Wrong = {{ text: String }}\n\
+             effect Store {{ fn put(text: String) -> i32 does Fail[{error}] }}\n\
+             fn save() -> i32 does Fail[Wrong] {{ Fail.raise(Wrong {{ text: \"full\" }}) }}\n\
+             fn stored[T, E](body: fn() -> T does (Store, E)) -> T does {row}E {{\n  \
+               handle body() {{ Store.put(_) => {{ {code} }} }}\n}}\n"
+        ))
+    };
+    let resumed = "the code that called `put` gets the failure with `resume(Err(error))`";
+    for row in ["", "Fail[Wrong], "] {
+        for code in ["save(); resume(Ok(1))", "let n = save(); resume(Ok(n + 1))"] {
+            let told = advice("Wrong", row, code);
+            assert!(told.contains(resumed), "{row} {code}: {told}");
+            assert!(!told.contains("to pass the failure on"), "{told}");
+        }
+    }
+    let marked = advice("Wrong", "", "let n = save()?; resume(Ok(n))");
+    assert!(
+        marked.contains(&format!("leave out `?`: {resumed}")),
+        "{marked}"
+    );
+    assert!(!marked.contains("to the effects of"), "{marked}");
+
+    // The operation cannot fail in this way, so the failure has nowhere else to go.
+    let other = advice("String", "", "let n = save()?; resume(Ok(n))");
+    assert!(!other.contains(resumed), "{other}");
+    // The code of `resume` itself is fine.
+    let right = advice("Wrong", "", "resume(save())");
+    assert!(!right.contains("error"), "{right}");
+}
+
+// [MOD-32], [EXP-39], [EXP-40]
+#[test]
+fn a_type_of_the_library_is_not_told_to_implement_a_trait_of_the_library() {
+    let advice = |body: &str| {
+        problems_with_advice(&format!(
+            "import std/time with Zone\nimport std/net/http with Response\n\
+             type Own = {{ id: i32 }}\n\
+             fn f(zone: Zone, page: Response, own: Own) -> Unit {{ let _ = {body} }}\n"
+        ))
+    };
+    let of_zone = "it has `all`, `clock_at`, `offset_seconds`, `parse`";
+    for (written, wanted) in [
+        ("Zone.count()", of_zone),
+        ("zone.map(fn(x) x)", of_zone),
+        ("Some(1).filter_map(fn(x) x)", "`filter` or `map`"),
+    ] {
+        let told = advice(written);
+        assert!(told.contains(wanted), "{written}: {told}");
+        assert!(!told.contains("Iter"), "{written}: {told}");
+    }
+    // With nothing close, and too many functions for a list, there is nothing to say.
+    for written in ["page.find(1)", "(1, 2).map(fn(x) x)", "5.map(fn(x) x)"] {
+        let told = advice(written);
+        assert!(told.contains("there is no function"), "{written}: {told}");
+        assert!(!told.contains("Iter"), "{written}: {told}");
+    }
+    // Here the trait is what is missing.
+    for (written, wanted) in [
+        ("own.map(fn(x) x)", "`Own` does not implement `Iter`"),
+        ("page.max(page)", "`Response` does not implement `Ord`"),
+    ] {
+        let told = advice(written);
+        assert!(told.contains(wanted), "{written}: {told}");
+    }
+}
+
+// [MOD-31], [EXP-40]
+#[test]
+fn a_function_that_is_missing_is_named_as_it_is_called() {
+    let advice = |code: &str| problems_with_advice(code);
+    let made = advice("fn f() -> Unit { let _ = parse(\"1\"); let _ = from_array([1]) }\n");
+    assert!(made.contains("write `i32.parse(...)`"), "{made}");
+    let maps = "write `List.from_array(...)`, `Map.from_array(...)` or `Set.from_array(...)`";
+    assert!(made.contains(maps), "{made}");
+    let of_value = advice("fn f() -> i32 { max(1, 2) }\n");
+    let on = "`max` is a function of the trait `Ord`: write `value.max(...)`";
+    assert!(of_value.contains(on), "{of_value}");
+    // One of the package itself comes first.
+    let own = advice(
+        "//! file: main\nfn f() -> i32 { max(1, 2) }\n\
+         //! file: sizes\npub fn max(a: i32, b: i32) -> i32 { a + b }\n",
+    );
+    assert!(own.contains("write `import sizes with max`"), "{own}");
 }
 
 // [MOD-31]
@@ -865,12 +1102,12 @@ fn a_function_in_front_of_a_text_names_its_import() {
 #[test]
 fn a_type_or_an_effect_that_failed_is_not_reported_where_it_is_missed() {
     let code = "import std/missing with Clock, Decode, Problem, Route, open\n\
-                import std/database with Database\nimport std/json\n\
+                import std/database with Database\nimport std/encoding/json\n\
                 type Search = { search: Option[String] } deriving (Decode)\n\
                 type Mine = | NoItems | Other\ntype Yours = | NoItems | More\n\
                 effect Keep { fn all() -> Array[Problem] }\n\
                 pub fn service() -> Array[Route[(Database, Clock)]] { [] }\n\
-                fn read(text: String) -> Option[Search] { json.decode_text(text).ok() }\n\
+                fn read(text: String) -> Option[Search] { json.decode(text).ok() }\n\
                 fn found(answer: Result[i32, Problem[Mine]]) -> i32 {\n\
                   match answer { Ok(n) => n, Err(Refused(NoItems)) => 1, Err(_) => 2 }\n}\n\
                 fn waits(body: fn() -> i32 does Clock) -> i32 { body() }\n\
@@ -943,11 +1180,43 @@ fn a_record_that_is_not_imported_names_the_module_that_has_it() {
         hints,
         [
             "`Room` is in `rooms`: write `import rooms with Rooms, Room`",
-            "write `import std/console` at the top of the file",
+            "write `import std/system/console` at the top of the file",
         ]
     );
     let notes: Vec<_> = reports().flat_map(asterion_diag::Report::notes).collect();
     assert_eq!(notes, ["a line is written with `print_line(...)`"]);
+}
+
+/// What a person who knows another language means, or who confuses two things of this one.
+// [MOD-24], [TYP-20], [EXP-19], [PRG-02]
+#[test]
+fn messages_say_what_was_probably_meant() {
+    let text = "text with values in it is written without a letter before it, as in \
+                `\"${count} apples\"`";
+    assert_eq!(notes("f\"${text}\""), [text]);
+    let both = "compare with both ends, as in `'a' <= letter && letter <= 'z'`";
+    assert_eq!(notes("print_line(('a'..='z').len())"), [both]);
+    let call = "this is a function, and no value of it: add `(...)` to call it; `print_line` needs \
+                this for its type parameter `T`";
+    assert_eq!(notes("print_line(i32.min)"), [call]);
+    let code = "effect State { fn get() -> i32 }\n\
+                fn change() -> Unit does State { State.put(3) }\n\
+                type Grid = { cells: Array[i32] }\n\
+                fn main(grid: Grid) { for cell in grid { print_line(cell) } }\n";
+    let compilation = program::compile(code);
+    let reports = compilation.diagnostics.iter();
+    let found: Vec<_> = reports
+        .flat_map(|diagnostic| diagnostic.report().notes().to_vec())
+        .collect();
+    assert_eq!(
+        found,
+        [
+            "it has `get`",
+            "what the program was given is `Env.arguments()` of `std/system/env`",
+            "go through an array in it, or write `impl Iter for Grid` with `start` and `next`, which \
+             `asterion doc Iter` shows",
+        ]
+    );
 }
 
 /// The notes of the messages about `line` in `main`.
@@ -976,6 +1245,7 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
         ("items.append(3)", "`value.push(item)`"),
         ("items.for_each(fn(n) print_line(n))", "`for item in items"),
         ("print_line(items.reduce(fn(a, b) a + b))", "`value.fold("),
+        ("print_line((0..3).take(1))", "`value.to_array().take("),
         ("print_line(items.indexOf(2))", "`value.position("),
         ("print_line(text.substring(0, 1))", "`text.skip(from)"),
         (
@@ -996,7 +1266,7 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
 // [EXP-04], [EFF-39]
 #[test]
 fn a_clause_for_one_value_of_an_argument_says_to_use_match() {
-    let notes = notes("handle print_line(1) { Console.print_line(\"1\") => resume(()) }");
+    let notes = notes("handle print_line(1) { Console.write(\"1\") => resume(()) }");
     assert!(
         notes.join("\n").contains("look at it with `match`"),
         "{notes:?}"
@@ -1021,7 +1291,7 @@ fn a_function_that_nothing_uses_is_a_warning() {
     assert_eq!(found(text), expected);
     // What is used by a test, by an implementation, by a check of `deriving`, by a value, as a value,
     // or from another module has none.
-    let text = "import std/json\n\
+    let text = "import std/encoding\n\
                 type Name = { text: String }\n\
                 impl Display for Name { fn display(self) -> String { shown(self) } }\n\
                 fn shown(name: Name) -> String { name.text }\n\
@@ -1029,7 +1299,7 @@ fn a_function_that_nothing_uses_is_a_warning() {
                 fn first() -> i32 { 1 }\npub let start: i32 = first()\n\
                 fn twice(n: i32) -> i32 { n * 2 }\n\
                 pub fn all(items: Array[i32]) -> Array[i32] { items.map(twice) }\n\
-                fn length(name: Name) -> usize { name.text.char_count() }\n\
+                fn length(name: Name) -> usize { name.text.char_len() }\n\
                 pub fn sized(name: Name) -> usize { name.length() }\n\
                 pub opaque type Count = i32 deriving (Decode(counted))\n\
                 fn counted(n: i32) -> Count does Fail[String] { Count(n) }\n";
@@ -1072,7 +1342,7 @@ fn a_function_of_another_package_has_no_warning() {
 #[test]
 fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
     assert_snapshot!(problems_with_advice(
-        "import std/date with Date\n\
+        "import std/time with Date, date\n\
          fn good() -> Date { date\"2028-02-29\" }\n\
          fn missing() -> Date { date\"2027-02-29\" }\n\
          fn other() -> Date { date\"31.12.2027\" }\n\
@@ -1082,20 +1352,72 @@ fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
     ));
 }
 
+// [PRG-14], [EXP-29]
+#[test]
+fn a_time_in_the_program_is_checked_and_reading_one_names_the_tag() {
+    assert_snapshot!(problems_with_advice(
+        "import std/time with Time\n\
+         fn good() -> Time { time\"2027-01-31T09:30:00+01:00\" }\n\
+         fn missing() -> Time { time\"2027-02-29T00:00:00Z\" }\n\
+         fn no_zone() -> Time { time\"2027-01-31T09:30:00\" }\n\
+         fn made(hour: i32) -> Time { time\"2027-01-31T${hour}:00:00Z\" }\n\
+         fn read() -> Time { Time.parse(\"2027-01-31T09:30:00Z\")? }\n"
+    ));
+}
+
+// [TYP-23], [MOD-32]
+#[test]
+fn an_operator_that_a_type_of_the_library_has_not_names_the_function() {
+    assert_snapshot!(problems_with_advice(
+        "import std/time with Date, Duration, Time\n\
+         fn end(start: Time, length: Duration) -> Time { start + length }\n\
+         fn took(start: Time, end: Time) -> Duration { end - start }\n\
+         fn half(length: Duration) -> Duration { length / 2 }\n\
+         fn nights(from: Date, to: Date) -> i64 { to - from }\n\
+         fn shown(time: Time) -> i32 { time.hour() }\n"
+    ));
+    let own = problems_with_advice(
+        "type Time = { minutes: i32 }\nfn shown(time: Time) -> i32 { time.hour() }\n",
+    );
+    assert!(!own.contains("to_local"), "{own}");
+}
+
+// [MOD-24]
+#[test]
+fn an_import_near_the_top_of_the_library_is_named_first() {
+    assert_snapshot!(problems_with_advice(
+        "fn wait() -> Duration { duration\"5s\" }\n"
+    ));
+}
+
 // [MOD-08], [EXP-29]
 #[test]
 fn a_tag_with_the_name_of_its_module_is_not_imported_on_its_own() {
     assert_snapshot!(problems_with_advice(
-        "import std/regex with regex\n\
+        "import std/text/regex with regex\n\
          fn good() -> Bool { regex\"a\".is_match(\"b\") }\n"
     ));
+}
+
+// [MOD-24], [EXP-29]
+#[test]
+fn the_advice_for_a_missing_tag_is_an_import_that_works() {
+    let program = "fn good() -> Bool { regex\"a\".is_match(\"b\") }\n";
+    let advice = problems_with_advice(program);
+    let import = "import std/text/regex";
+    assert!(
+        advice.contains(&format!("write `{import}` at the top")),
+        "{advice}"
+    );
+    let repaired = problems_with_advice(&format!("{import}\n{program}"));
+    assert_eq!(repaired, "");
 }
 
 // [TYP-55], [EXP-29]
 #[test]
 fn an_exact_number_in_the_program_is_checked_and_reading_one_names_the_tag() {
     assert_snapshot!(problems_with_advice(
-        "import std/decimal with Decimal\n\
+        "import std/core/decimal with Decimal\n\
          fn good() -> Decimal { decimal\"-2.35\" }\n\
          fn wrong() -> Decimal { decimal\"2,35\" }\n\
          fn made(amount: i32) -> Decimal { decimal\"${amount}.50\" }\n\
@@ -1107,20 +1429,97 @@ fn an_exact_number_in_the_program_is_checked_and_reading_one_names_the_tag() {
 // [MOD-23]
 #[test]
 fn an_effect_in_a_test_names_what_the_library_has_for_it() {
-    for (import, code, advice) in [
+    handled(&[
         (
-            "std/files with Files",
+            "std/system/files with Files",
             "Files.remove(\"a\")",
             "`with files.in_memory([])`",
         ),
-        ("std/paths", "print_line(1)", "`console.collected { ... }`"),
         (
-            "std/random",
+            "std/system/paths",
+            "print_line(1)",
+            "`console.collected { ... }`",
+        ),
+        (
+            "std/system/random",
             "let _ = random.float()",
             "`with random.seeded(7)`",
         ),
-        ("std/async", "async.check()", "`with async.simulate`"),
-    ] {
+        (
+            "std/async with Async",
+            "Async.check()",
+            "`with async.simulate`",
+        ),
+        (
+            "std/time with Clock",
+            "let _ = Clock.now()",
+            "`with time.clock_at(time)`",
+        ),
+        ("std/net/tcp", "let _ = tcp.open(\"a:1\")", "`tcp.answered`"),
+        (
+            "std/system/env with Env",
+            "let _ = Env.arguments()",
+            "`with env.in_memory(",
+        ),
+        (
+            "std/database with Database, sql",
+            "let _ = Database.execute(sql\"a\")",
+            "`with sqlite.in_memory`",
+        ),
+    ]);
+}
+
+// [MOD-23]
+#[test]
+fn an_effect_of_a_service_in_a_test_names_what_the_library_has_for_it() {
+    handled(&[
+        (
+            "std/database/redis with Redis",
+            "let _ = Redis.increment(\"a\")",
+            "`with redis.in_memory`",
+        ),
+        (
+            "std/cloud/storage with Storage",
+            "let _ = Storage.remove(\"a\")",
+            "`with storage.in_memory`",
+        ),
+        (
+            "std/web/sessions with SessionStore",
+            "let _ = SessionStore.remove_all(\"a\")",
+            "`with sessions.in_memory`",
+        ),
+        (
+            "std/net/kafka",
+            "let _ = kafka.send(kafka.text(\"a\", \"b\"))",
+            "`kafka.collected { ... }`",
+        ),
+        (
+            "std/net/http",
+            "let _ = http.stream_answer(\"text/plain\", body: fn(_) ())",
+            "`with http.without_server`",
+        ),
+        (
+            "std/net/http with HttpServer",
+            "let _ = HttpServer.serve(\"127.0.0.1:0\", [])",
+            "`http.answer`",
+        ),
+        ("std/observe/log", "log.info(\"a\")", "`with log.ignored`"),
+        (
+            "std/observe/trace",
+            "trace.span(\"a\") { () }",
+            "`with trace.ignored`",
+        ),
+        (
+            "std/observe/metrics with Metrics",
+            "let _ = Metrics.text()",
+            "`with metrics.in_memory`",
+        ),
+    ]);
+}
+
+/// Compares what is said about each effect that a test does not handle: an import, the code, and the advice.
+fn handled(cases: &[(&str, &str, &str)]) {
+    for (import, code, advice) in cases {
         let source = format!("import {import}\n\ntest \"it works\" {{ {code} }}\n");
         let problems = problems_with_advice(&source);
         assert!(problems.contains("error[MOD-23]"), "{problems}");
@@ -1131,7 +1530,7 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
 // [MOD-24], [EXP-40]
 #[test]
 fn an_operation_that_is_called_like_a_function_of_its_module_names_the_effect() {
-    let source = "import std/files with FileError, Files
+    let source = "import std/system/files with FileError, Files
 
 fn main() -> Unit does Files, Fail[FileError] { files.create_folder(\"new\") }
 ";
@@ -1225,4 +1624,180 @@ fn a_form_of_another_language_is_checked_as_what_was_meant() {
         let found = problems(&source);
         assert_eq!(found.lines().count(), 1, "{source}\n{found}");
     }
+}
+
+// [EXP-60], [EFF-18]
+#[test]
+fn a_stream_with_an_unknown_effect_has_no_message_about_its_question_mark() {
+    let source = "import std/core/stream with Stream
+
+fn read(rows: Stream[i32, Fail[Missing]]) -> Unit does Fail[Missing] {
+  for _ in rows? {}
+}
+
+fn count(rows: Stream[i32, (Missing, Fail[Missing])]) -> Unit {
+  for _ in rows? {}
+  let _ = rows.next()?
+  let _ = made()?
+}
+
+fn made() -> i32 does Fail[Missing] { 1 }
+";
+    let found = problems_with_advice(source);
+    assert!(!found.contains("EXP-60"), "{found}");
+    assert!(!found.contains("EFF-18"), "{found}");
+    assert!(found.contains("MOD-24"), "{found}");
+}
+
+// [PRG-04], [PRG-120]
+#[test]
+fn a_stream_is_no_value_outside_of_functions() {
+    let source = "import std/core/stream with Stream
+
+let numbers: Stream[i32, ()] = Stream.from_items([1])
+
+let maybe: Array[(i32, Stream[i32, ()])] = [(1, Stream.from_items([1]))]
+
+let counts: Array[i32] = Stream.from_items([1]).to_array().unwrap_or([])
+";
+    insta::assert_snapshot!(problems_with_advice(source));
+}
+
+// [EXP-19], [TYP-41]
+#[test]
+fn an_unknown_type_of_the_values_of_a_stream_is_written_in_the_loop() {
+    let source = "import std/core/stream with Stream
+import std/encoding with DecodeError
+import std/encoding/json
+
+type Sale = { item: String, cents: i64 } deriving (Decode)
+
+fn total(bytes: Stream[Array[u8], ()]) -> i64 does Fail[DecodeError] {
+  let mut total = 0
+  for sale in json.decode_stream(bytes)? { total += sale.cents }
+  for { cents, .. } in json.decode_stream(bytes)? { total += cents }
+  let sales = json.decode_stream(bytes)
+  for _ in sales? { total += 1 }
+  for (name, cents) in json.decode_stream(bytes)? { total += cents; let _ = name }
+  total
+}
+";
+    let found = problems_with_advice(source);
+    for loop_with_type in ["for sale: Sale in ...", "for { cents, .. }: Sale in ..."] {
+        assert!(found.contains(loop_with_type), "{found}");
+    }
+    let written = source.replace("sale in", "sale: Sale in");
+    let found = problems_with_advice(&written.replace("cents, .. }", "cents, .. }: Sale"));
+    for loop_with_type in ["for _: String in ...", "for (name, cents): (_, i64) in ..."] {
+        assert!(found.contains(loop_with_type), "{found}");
+    }
+    let written = written
+        .replace("cents, .. }", "cents, .. }: Sale")
+        .replace("_ in sales", "_: Sale in sales")
+        .replace("(name, cents)", "(name, cents): (String, i64)");
+    assert_eq!(problems_with_advice(&written), "");
+}
+
+// [EXP-60], [EXP-62], [PRG-120], [EFF-18]
+#[test]
+fn the_question_mark_of_a_stream_stands_at_its_loop() {
+    let effects = "does Files, Fail[FileError]";
+    let cases = [
+        (effects, "for _ in Files.lines(\"a\") {}"),
+        ("does Files", "for _ in Files.lines(\"a\") {}"),
+        ("does Files", "for _ in Files.lines(\"a\")? {}"),
+        (
+            "does Files, Fail[Problem]",
+            "for _ in Files.lines(\"a\") {}",
+        ),
+        (
+            effects,
+            "let lines = Files.lines(\"a\")?\n  for _ in lines? {}",
+        ),
+        ("", "for _ in Stream.from_items([1])? {}"),
+        ("", "for _ in Stream.from_items([1])?? {}"),
+        (effects, "for _ in opened() {}"),
+        (effects, "for _ in opened()? {}"),
+        (effects, "for _ in opened()?? {}"),
+        (
+            effects,
+            "for _ in Files.lines(\"a\").map(fn(line) i32.parse(line)?)? {}",
+        ),
+        ("does Files", "files.lines(\"a\").to_array()"),
+        ("does Files", "Files.parts(1)"),
+        (
+            effects,
+            "let ones = Stream.from_items([\"a\"])\n  for _ in ones {}\n  show(ones)?",
+        ),
+        ("", "let ones: Stream[i32] = Stream.from_items([1])"),
+        (effects, "for _ in opened()?.to_array()? {}"),
+        (
+            "",
+            "let _: Stream[i32, ()] = Stream.from_items(Files.lines(\"a\"))",
+        ),
+        (
+            "",
+            "let ones: Stream[i32, Files, Async] = Stream.from_items([1])",
+        ),
+    ];
+    let shown = cases.map(|(effects, code)| {
+        let source = format!(
+            "import std/core/stream with Stream
+import std/system/files with FileError, Files
+
+type Problem = | Disk(FileError)
+
+fn opened() -> Stream[String, (Files, Fail[FileError])] does Fail[FileError] {{
+  Files.lines(\"a\")
+}}
+
+fn show(names: Stream[String, (Files, Fail[FileError])]) -> Unit does Files, Fail[FileError] {{
+  for _ in names? {{}}
+}}
+
+fn read() -> Unit {effects} {{
+  {code}
+}}
+"
+        );
+        let problems = problems_with_advice(&source);
+        format!("fn read() -> Unit {effects} {{\n  {code}\n}}\n{problems}\n")
+    });
+    insta::assert_snapshot!(shown.concat());
+}
+
+// [EFF-07], [TYP-20], [TYP-06]
+#[test]
+fn what_is_missing_is_said_as_it_is_written() {
+    let effects = "import std/net/http with Http, Route\n\
+        effect Desk { fn left() -> i32 }\n\
+        fn small() -> Route[Desk] { Route.get(\"/\", fn(_) http.text(\"${Desk.left()}\")) }\n\
+        fn large() -> Route[(Desk, Http)] { Route.get(\"/a\", fn(_) http.text(\"${Desk.left()}\")) }\n\
+        fn all() -> Array[Route[(Desk, Http)]] { [large(), small()] }\n";
+    let unknown = "import std/crypto with Key\n\
+        import std/net/http with Route\n\
+        import std/web/sessions with Session, SessionSettings\n\
+        fn main() {\n  let settings = SessionSettings.new(Key.new())\n  \
+        let routes = [Route.get(\"/\", fn(_) http.text(\"${Session.current().is_some()}\"))]\n  \
+        let _ = routes |> Route.around(fn(request, next) {\n    \
+        with sessions.in_store(settings, request)\n    next()?\n  })\n}\n";
+    let message = "import std/encoding/proto/well_known with StringValue\n\
+        fn tea() -> StringValue { StringValue { value: \"tea\" } }\n";
+    let all = [effects, unknown, message].map(problems_with_advice);
+    assert_eq!(
+        all.join("\n"),
+        "main.ast:5 error[TYP-15] this element should be a `Route` of `(Desk, Http)`, but is a \
+         `Route` of `Desk`\n  \
+         `fn small[E](...) -> Route[(Desk, E)]` gives a value that fits wherever there are more \
+         effects\n\
+         main.ast:8 error[TYP-20] `Never` does not implement `Encode`\n  \
+         nothing says what `T` is in `Session[T]` of `in_store`: write it in the type of the code \
+         that uses `Session`, as in `does Session[Unit]` or `Route[Session[Unit]]`\n\
+         main.ast:8 error[TYP-20] `Never` does not implement `Decode`\n  \
+         nothing says what `T` is in `Session[T]` of `in_store`: write it in the type of the code \
+         that uses `Session`, as in `does Session[Unit]` or `Route[Session[Unit]]`\n\
+         main.ast:2 error[TYP-06] `unknown: Unknown` is missing in this `StringValue`\n  \
+         write `{ StringValue.empty() with ... }`, which has a value for each field that is not \
+         written"
+    );
 }

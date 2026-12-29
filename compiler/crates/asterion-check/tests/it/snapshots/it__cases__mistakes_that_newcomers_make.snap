@@ -40,7 +40,7 @@ fn l() -> i32 { async.sleep(1) 2 }
 => main:9 error[EXP-08] `items.map()`: `map` needs 1 argument besides the value before the dot, but gets none (`change: fn(i32) -> _` is missing)
 => main:10 error[EXP-08] `1`: two arguments of `Named` are swapped [line 10: this fits where `String` is needed]
 => main:11 error[TYP-15] `1`: `new` of `replace` should be `String`, but is `i32` (a number can be shown as text: write `value.display()` or `"${value}"`)
-=> main:12 error[MOD-24] `Clock`: `Clock` is not imported here (hint: `Clock` is in `std/clock`: write `import std/clock with Clock` at the top of the file)
+=> main:12 error[MOD-24] `Clock`: `Clock` is not imported here (hint: `Clock` is in `std/time`: write `import std/time with Clock` at the top of the file)
 => main:12 error[GRM-01] `None`: expected a new line or `;` before `None`
 => main:13 error[MOD-24] `async`: `async` is not imported here (hint: write `import std/async` at the top of the file)
 => main:13 error[GRM-01] `2`: expected a new line or `;` before `2`
@@ -103,12 +103,12 @@ fn g(items: Array[i32]) -> i32 { items.length() }
 fn h(text: String) -> i32 { text.size }
 => main:2 error[EXP-39] `user.greet()`: there is no function `greet` for the type `User`
 => main:3 error[EXP-39] `items.length()`: there is no function `length` for the type `Array[i32]` (`length` is called `len` here, as in `value.len()`)
-=> main:4 error[TYP-06] `text`: this is `String`, which is not a record (`size` is called `byte_len()` or `char_count()` here)
+=> main:4 error[TYP-06] `text`: this is `String`, which is not a record (`size` is called `byte_len()` or `char_len()` here)
 
 fn main() -> Unit does Async { Async.sleep(Duration.millis(5)) }
 => main:1 error[MOD-24] `Async`: `Async` is not imported here (hint: `Async` is in `std/async`: write `import std/async with Async` at the top of the file)
 => main:1 error[MOD-24] `Async`: `Async` is not imported here (hint: `Async` is in `std/async`: write `import std/async with Async` at the top of the file)
-=> main:1 error[MOD-24] `Duration`: `Duration` is not imported here (hint: `Duration` is in `std/clock`: write `import std/clock with Duration` at the top of the file)
+=> main:1 error[MOD-24] `Duration`: `Duration` is not imported here (hint: `Duration` is in `std/time`: write `import std/time with Duration` at the top of the file)
 
 type User = { name: String }
 fn find(id: i32) -> User { if id == 1 { User { name: "a" } } else { null } }
@@ -168,13 +168,13 @@ fn read(text: String) -> i32 does Fail[String] {
 fn both() -> Unit { let _ = read("${i32.parse("1")?}") }
 => main:2 error[TYP-15] `Err("empty")`: this should be `i32`, but is `Result[_, String]` (a function fails with `Fail.raise(...)`, and not with a value) [line 1: the type of the result]
 => main:3 error[TYP-15] `Ok(2)`: this should be `i32`, but is `Result[i32, _]` (a function that can fail gives the value itself, without `Ok(...)`) [line 1: the type of the result]
-=> main:4 error[EFF-06] `i32.parse(text)`: `parse` can fail with `ParseError`, but the type of `read` does not say so (add `Fail[ParseError]` to the effects of `read` to pass it on, or leave out `?`, and look at the `Result` of the call) (hint: turn it into the `String` that this function can fail with: `i32.parse(...).map_err(fn(error) ...)?`)
-=> main:6 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `both` does not say so (write `does Fail[ParseError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call)
+=> main:4 error[EFF-06] `i32.parse(text)`: `Integer.parse` can fail with `NumberError`, but the type of `read` does not say so (add `Fail[NumberError]` to the effects of `read` to pass it on, or leave out `?`, and look at the `Result` of the call) (hint: turn it into the `String` that this function can fail with: `i32.parse(...).map_err(fn(error) ...)?`)
+=> main:6 error[EFF-06] `i32.parse("1")`: `Integer.parse` can fail with `NumberError`, but the type of `both` does not say so (write `does Fail[NumberError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call)
 
 fn mask(i: usize) -> u64 = 1.shift_left(i)
 fn wide(n: i32) -> u64 = n.shift_left(2)
 => main:1 error[TYP-17] `1.shift_left(i)`: this should be `u64`, but is `i32` (`1` is an `i32` here, and everything after its dot as well: for `u64`, write `1u64`) [line 1: the type of the result]
-=> main:2 error[TYP-17] `n.shift_left(2)`: this should be `u64`, but is `i32` (numbers are never converted on their own) (the conversion is `try_to_u64()`: not every `i32` fits `u64`, so it gives `None` for a value that does not fit) [line 2: the type of the result]
+=> main:2 error[TYP-17] `n.shift_left(2)`: this should be `u64`, but is `i32` (numbers are never converted on their own) (the conversion is `to_u64()`, which stops the program if the number does not fit; `try_to_u64()` gives `None` there) [line 2: the type of the result]
 
 type Draft = { note: String }
 type Paid = { receipt: String }
@@ -200,3 +200,141 @@ test "a" { print_line("a"); echo(Hidden { a: 1 }) }
 => main:9 error[MOD-23] `print_line("a")`: `print_line` can use the effect `Console`, but this test does not handle it (`console.collected { ... }` around it gives what was written) (to look at a value while you find a mistake, `echo(value)` needs no effect)
 => main:9 error[TYP-20] `echo`: `Hidden` does not implement `Debug` (`echo` needs this for its type parameter `T`) [line 8: add `deriving (Debug)` to this type]
 => main:9 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built
+
+fn letters(text: String) -> Unit { for letter in text { print_line("${letter}") } }
+fn counted(words: Array[String]) -> Map[String, i32] {
+  let mut counts: Map[String, i32] = Map.new()
+  for word in words { counts[word] += 1 }
+  counts["a"] = 1
+  counts
+}
+fn both(one: Array[i32], two: Array[i32]) -> Array[i32] { one + two }
+fn sets(one: Set[i32], two: Set[i32]) -> Set[i32] { one.bit_or(two) }
+fn without(one: Set[i32], two: Set[i32]) -> Set[i32] { one - two }
+fn all(items: Array[i32]) -> Array[i32] { items.filter(true) }
+=> main:1 error[TYP-20] `text`: `String` does not implement `Iter` (the characters of a text are `text.chars()`, and its lines `text.lines()`: both are arrays)
+=> main:1 error[EFF-06] `print_line("${letter}")`: `print_line` can use the effect `Console`, but the type of `letters` does not say so (write `does Console` after the type of the result) (to look at a value while you find a mistake, `echo(value)` needs no effect)
+=> main:4 error[EXP-42] `counts[word]`: only an `Array` has elements with positions, and this is `Map[String, i32]` (the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and `map = map.insert(key, value)` gives it another one)
+=> main:5 error[EXP-42] `counts["a"]`: only an `Array` has elements with positions, and this is `Map[String, i32]` (the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and `map = map.insert(key, value)` gives it another one)
+=> main:8 error[TYP-23] `one + two`: it is not possible to calculate with values of type `Array[i32]` (write `value.push(item)` or `value.concat(others)`)
+=> main:9 error[EXP-39] `one.bit_or(two)`: there is no function `bit_or` for the type `Set` (`bit_or` is called `union` here, as in `value.union(other)`)
+=> main:10 error[TYP-23] `one - two`: it is not possible to calculate with values of type `Set[i32]` (write `value.difference(other)`)
+=> main:11 error[TYP-15] `true`: `condition` of `filter` should be `fn(i32) -> Bool`, but is `Bool` (this is one value, and a function is needed that gives one each time: `fn(_) ...` always gives the same)
+
+fn array(items: Array[i32]) -> Unit {
+  let _ = items.unshift(1)
+  let _ = items.mean()
+  let _ = items.to_set()
+}
+fn map(map: Map[String, i32]) -> Unit {
+  let _ = map.set_default("a", 1)
+  let _ = map.sort()
+}
+fn set(set: Set[i32]) -> Unit {
+  let _ = set.pop()
+  let _ = set.is_superset(set)
+}
+fn text(text: String) -> Unit {
+  let _ = text.last_index_of("a")
+  let _ = text.count("a")
+  let _ = text.capitalize()
+  let _ = text.is_digit()
+}
+=> main:2 error[EXP-39] `items.unshift(1)`: there is no function `unshift` for the type `Array[i32]` (`items.insert(0, item)` puts an element before all others, which moves them)
+=> main:3 error[EXP-39] `items.mean()`: there is no function `mean` for the type `Array[i32]` (the mean of an array of `f64` is `items.sum() / items.len().to_f64()`)
+=> main:4 error[EXP-39] `items.to_set()`: there is no function `to_set` for the type `Array[i32]` (a set of the elements is `Set.from_array(items)`)
+=> main:7 error[EXP-39] `map.set_default("a", 1)`: there is no function `set_default` for the type `Map` (`map.update(key, fn(old) old.unwrap_or(value))` puts a value where there is none)
+=> main:8 error[EXP-39] `map.sort()`: there is no function `sort` for the type `Map` (a map is always in the order of its keys, and `map.to_array().sort_by(fn((_, value)) value)` is an array in the order of the values)
+=> main:11 error[EXP-39] `set.pop()`: there is no function `pop` for the type `Set` (the smallest element is `set.first()`, and `set.remove(item)` takes it away)
+=> main:12 error[EXP-39] `set.is_superset(set)`: there is no function `is_superset` for the type `Set` (ask the other one: `other.is_subset(set)`)
+=> main:15 error[EXP-39] `text.last_index_of("a")`: there is no function `last_index_of` for the type `String` (`text.split_last(part)` gives what is before and after the last one)
+=> main:16 error[EXP-39] `text.count("a")`: there is no function `count` for the type `String` (the number of characters is `text.char_len()`, and a part is there `text.split(part).len() - 1` times)
+=> main:17 error[EXP-39] `text.capitalize()`: there is no function `capitalize` for the type `String` (a text with a capital letter at its start is `"${text.take(1).to_upper()}${text.skip(1)}"`)
+=> main:18 error[EXP-39] `text.is_digit()`: there is no function `is_digit` for the type `String` (ask each character, as in `text.chars().all(Char.is_digit)`)
+
+import std/core/queue with Queue
+fn beside(map: Map[String, i32], set: Set[i32], queue: Queue[i32], text: String) -> Unit {
+  let _ = map.max_by(fn((_, value)) value)
+  let _ = set.enumerate()
+  let _ = set.each_slice(2)
+  let _ = queue.sort_by(fn(item) item)
+  let _ = (0..10).take(3)
+  let _ = text.filter(fn(letter) letter != ' ')
+  let _ = text.take_last(4)
+  let _ = map.len + set.len
+  let _ = map.size
+}
+fn others(items: Array[i32], option: Option[i32]) -> Unit {
+  let _ = items.clone()
+  let _ = items.iter()
+  let _ = items.tail()
+  let _ = items.sum_by(fn(item) item)
+  let _ = items.split_at(1)
+  let _ = option.map_or(0, fn(value) value + 1)
+  let _ = option.contains(1)
+}
+fn joined(numbers: Array[i32], options: Array[Option[i32]]) -> Array[String] {
+  [numbers.join(", "), [1, 2].join(" "), options.join(" "), [fn() 1].join(" ")]
+}
+=> main:3 error[EXP-39] `map.max_by(fn((_, value)) value)`: there is no function `max_by` for the type `Map` (an array has it: `value.to_array().max_by(fn(...) ...)`)
+=> main:4 error[EXP-39] `set.enumerate()`: there is no function `enumerate` for the type `Set` (an array has it: `value.to_array().enumerate()`)
+=> main:5 error[EXP-39] `set.each_slice(2)`: there is no function `each_slice` for the type `Set` (an array has it: `value.to_array().chunks(size)`)
+=> main:6 error[EXP-39] `queue.sort_by(fn(item) item)`: there is no function `sort_by` for the type `Queue` (an array has it: `value.to_array().sort_by(fn(...) ...)`)
+=> main:7 error[EXP-39] `(0..10).take(3)`: there is no function `take` for the type `Range` (an array has it: `value.to_array().take(count)`)
+=> main:8 error[EXP-39] `text.filter(fn(letter) letter != ' ')`: there is no function `filter` for the type `String` (the characters are an array: `value.chars().filter(fn(...) ...)`)
+=> main:9 error[EXP-39] `text.take_last(4)`: there is no function `take_last` for the type `String` (the characters are an array: `value.chars().take_last(count)`)
+=> main:10 error[MOD-14] `map`: only the module that declares `Map` can create or open it (`len` is a function, so write `.len()`)
+=> main:10 error[MOD-14] `set`: only the module that declares `Set` can create or open it (`len` is a function, so write `.len()`)
+=> main:11 error[MOD-14] `map`: only the module that declares `Map` can create or open it (`size` is called `len()` here)
+=> main:14 error[EXP-39] `items.clone()`: there is no function `clone` for the type `Array[i32]` (a value never changes, so nothing has to be copied: write `let other = value`)
+=> main:15 error[EXP-39] `items.iter()`: there is no function `iter` for the type `Array[i32]` (`for` goes through the value itself, and functions such as `map` are called on it)
+=> main:16 error[EXP-39] `items.tail()`: there is no function `tail` for the type `Array[i32]` (`tail` is called `skip` or `take_last` here)
+=> main:17 error[EXP-39] `items.sum_by(fn(item) item)`: there is no function `sum_by` for the type `Array[i32]` (the sum of what each element has is `items.map(fn(item) ...).sum()`)
+=> main:18 error[EXP-39] `items.split_at(1)`: there is no function `split_at` for the type `Array[i32]` (the two parts are `items.take(count)` and `items.skip(count)`)
+=> main:19 error[EXP-39] `option.map_or(0, fn(value) value + 1)`: there is no function `map_or` for the type `Option` (the changed value or a default is `value.map(change).unwrap_or(default)`)
+=> main:20 error[EXP-39] `option.contains(1)`: there is no function `contains` for the type `Option` (compare the option: `value == Some(other)`, or ask `value.filter(condition).is_some()`)
+=> main:23 error[TYP-15] `numbers`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `i32` {expected `Array[String]`, actual `Array[i32]`} (the texts of the elements are `items.map(fn(item) "${item}")`)
+=> main:23 error[TYP-15] `[1, 2]`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `i32` {expected `Array[String]`, actual `Array[i32]`} (the texts of the elements are `items.map(fn(item) "${item}")`)
+=> main:23 error[TYP-15] `options`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `Option[i32]` {expected `Array[String]`, actual `Array[Option[i32]]`} (the texts of the elements are `items.map(fn(item) item.debug())`)
+=> main:23 error[TYP-15] `[fn() 1]`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `fn() -> i32` {expected `Array[String]`, actual `Array[fn() -> i32]`}
+
+fn made() -> Unit {
+  let _ = Map()
+  let _ = Set([1, 2])
+}
+fn parts(items: Array[i32], text: String) -> Unit {
+  let _ = items[-1]
+  let _ = [0, ..items]
+  let _ = items.sort(fn(a, b) b - a)
+  let _ = items.first() > 1
+  let _ = text * 3
+}
+=> main:2 error[MOD-14] `Map`: only the module that declares `Map` can create or open it (write `Map.new(...)` or `Map.from_array(...)`)
+=> main:3 error[MOD-14] `Set`: only the module that declares `Set` can create or open it (write `Set.new(...)` or `Set.from_array(...)`)
+=> main:6 error[EXP-42] `-1`: a position is counted from the start, so it is never below 0 (the last element is `items.last()`, and `items.take_last(count)` gives several)
+=> main:7 error[TYP-15] `items`: this should be `List[i32]`, but is `Array[i32]` (`..` adds the elements of a list; an array gets more with `items.push(item)` and `items.concat(others)`)
+=> main:8 error[EXP-08] `fn(a, b) b - a`: `sort` needs no arguments besides the value before the dot, but gets 1 (`sort_by(key)` sorts by what a function gives for each element, and `sort_with(compare)` by a comparison of two)
+=> main:9 error[TYP-23] `1`: this should be `Option[i32]`, but is `i32` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases) (write `Some(...)` around it) [line 9: this is `Option[i32]`]
+=> main:10 error[TYP-23] `text * 3`: it is not possible to calculate with values of type `String` (write `value.repeat(count)`)
+
+//! file: answers
+import std/encoding with Encode
+pub type Page = { status: i32, body: Array[u8] }
+/// also: json, decode
+pub fn read_json(page: Page) -> Array[i32] { [page.status] }
+pub fn read_text(page: Page) -> String { "${page.status}" }
+pub fn json[T: Encode](_value: T) -> Page { Page { status: 200, body: [] } }
+pub fn text(content: String) -> Page { Page { status: 200, body: content.to_bytes() } }
+pub fn html(content: String) -> Page { text(content) }
+//! file: main
+import answers with Page
+fn read(page: Page) -> Unit {
+  let _ = page.text()
+  let _ = page.json()
+  let _ = page.body()
+  let _ = page.html()
+}
+=> main:3 error[EXP-39] `page.text()`: there is no function `text` for the type `Page` (`text` is called `read_text` here, as in `value.read_text()`)
+=> main:4 error[EXP-39] `page.json()`: there is no function `json` for the type `Page` (`json` is called `read_json` here, as in `value.read_json()`)
+=> main:5 error[EXP-39] `page.body()`: there is no function `body` for the type `Page` (`body` is a field, so write `value.body`)
+=> main:6 error[EXP-64] `page.html()`: `answers.html` takes a value of `String` first, so it cannot be called on this `Page` (this function is called as `answers.html(content)`)

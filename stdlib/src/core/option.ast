@@ -1,0 +1,174 @@
+/// A value that may be missing.
+///
+/// ```ml
+/// let ports = [("web", 80), ("mail", 25)]
+/// let port = ports.find(fn((name, _)) name == "web").map(fn((_, port)) port)
+/// assert(port == Some(80))
+/// assert(port.unwrap_or(8080) == 80)
+/// ```
+
+import std/debug
+
+/// A value that may be missing. `None` comes before every `Some`.
+/// also: Optional, Maybe, Nullable
+pub(pkg) type Option[T] =
+  /// also: Just
+  | Some(T)
+  /// also: Nothing, Null, Nil
+  | None
+  deriving (Eq)
+
+/// Whether there is a value.
+/// also: is_present, has_value
+pub fn is_some[T](option: local Option[T]) -> Bool {
+  match option {
+    Some(_) => true
+    None => false
+  }
+}
+
+/// Whether there is no value.
+/// also: is_empty, is_null
+pub fn is_none[T](option: local Option[T]) -> Bool {
+  !option.is_some()
+}
+
+/// Changes the value, if there is one.
+///
+/// ```ml
+/// assert(Some(2).map(fn(number) number + 1) == Some(3))
+/// ```
+pub fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Option[B] does E {
+  match option {
+    Some(value) => Some(change(value))
+    None => None
+  }
+}
+
+/// What `next` gives for the value, if there is one. For a step that may give nothing itself.
+/// also: flat_map, bind, chain
+///
+/// ```ml
+/// assert(Some("7").and_then(fn(text) i32.parse(text).ok()) == Some(7))
+/// ```
+pub fn and_then[A, B, E](
+  option: local Option[A],
+  next: fn(A) -> Option[B] does E,
+) -> Option[B] does E {
+  match option {
+    Some(value) => next(value)
+    None => None
+  }
+}
+
+/// Keeps the value only if `condition` is true for it.
+///
+/// ```ml
+/// assert(Some("").filter(fn(name) !name.is_empty()) == None)
+/// ```
+pub fn filter[T, E](option: local Option[T], condition: fn(T) -> Bool does E) -> Option[T] does E {
+  match option {
+    Some(value) => if condition(value) { Some(value) } else { None }
+    None => None
+  }
+}
+
+/// The option inside of an option.
+///
+/// ```ml
+/// assert(["a"].first().map(fn(name) name.chars().get(1)).flatten() == None)
+/// ```
+pub fn flatten[T](option: local Option[Option[T]]) -> Option[T] {
+  match option {
+    Some(inner) => inner
+    None => None
+  }
+}
+
+/// This option, or `other` if this one is `None`.
+pub fn or[T](option: local Option[T], other: Option[T]) -> Option[T] {
+  match option {
+    Some(value) => Some(value)
+    None => other
+  }
+}
+
+/// This option, or what `make` gives if this one is `None`.
+pub fn or_else[T, E](option: local Option[T], make: fn() -> Option[T] does E) -> Option[T] does E {
+  match option {
+    Some(value) => Some(value)
+    None => make()
+  }
+}
+
+/// The value, or `default` if there is none.
+/// also: get_or, with_default, value_or
+///
+/// ```ml
+/// assert(["a"].get(4).unwrap_or("none") == "none")
+/// ```
+pub fn unwrap_or[T](option: local Option[T], default: T) -> T {
+  match option {
+    Some(value) => value
+    None => default
+  }
+}
+
+/// The value, or what `make` gives if there is none.
+/// also: get_or_else
+pub fn unwrap_or_else[T, E](option: local Option[T], make: fn() -> T does E) -> T does E {
+  match option {
+    Some(value) => value
+    None => make()
+  }
+}
+
+/// The value as `Ok`, or `error` as `Err` if there is none. A `?` after it passes the error on.
+/// also: to_result, ok_or_else
+///
+/// ```ml
+/// assert(["a"].get(4).ok_or("too few") == Err("too few"))
+/// ```
+pub fn ok_or[T, X](option: local Option[T], error: X) -> Result[T, X] {
+  match option {
+    Some(value) => Ok(value)
+    None => Err(error)
+  }
+}
+
+/// The value. Panics with `message` if there is none.
+/// also: unwrap, get
+///
+/// Only for a value that can be missing because of a bug. For a value that input can make missing,
+/// `unwrap_or` gives a default, and `ok_or` an error.
+pub fn expect[T](option: local Option[T], message: local String) -> T {
+  expect_at("", option, message)
+}
+
+/// `expect`, for a caller that says where the call is.
+fn expect_at[T](place: local String, option: local Option[T], message: local String) -> T {
+  match option {
+    Some(value) => value
+    None => panic_at(place, message)
+  }
+}
+
+/// As `deriving` writes it, but the value of `Some` stands for itself in a log.
+impl[T: Debug] Debug for Option[T] {
+  fn debug(self) -> String {
+    match self {
+      Some(value) => "Some(${Debug.debug(value)})"
+      None => "None"
+    }
+  }
+
+  fn debug_parts(self) -> debug.DebugParts {
+    match self {
+      Some(value) => match Debug.debug_parts(value) {
+        Null => Object([("some", Null)])
+        parts => parts
+      }
+      None => Null
+    }
+  }
+}

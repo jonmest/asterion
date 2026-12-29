@@ -14,10 +14,10 @@
 //! makes no object.
 
 use asterion_abi::NumberType;
-use asterion_core::{Expr, ExprId, Integer, Ty};
+use asterion_core::{Expr, ExprId, ForLoop, Integer, Ty};
 
 use crate::code::function::{Lowering, Valued};
-use crate::control::loops::{ForLoop, RangeEnd};
+use crate::control::loops::RangeEnd;
 use crate::effects::Exit;
 use crate::problem::Lowered;
 use crate::types;
@@ -57,14 +57,14 @@ struct Counter {
 impl Lowering<'_, '_> {
     /// The loop of a `for` over a range of whole numbers.
     pub(super) fn counting_loop(&mut self, found: &ForLoop, integer: Integer) -> Lowered<Valued> {
-        if let Some((from, to, end)) = self.range_ends(found.items) {
+        if let Some((from, to, end)) = self.range_ends(found.kept.value) {
             return match end {
                 RangeEnd::Excluded => self.direct_counting_loop(found, integer, from, to),
                 RangeEnd::Included => self.inclusive_counting_loop(found, integer, from, to),
             };
         }
         let ty = Ty::Integer(integer);
-        let items = self.expression(found.items)?;
+        let items = self.expression(found.kept.value)?;
         let layout = self.context.fields_of(&items.ty, None)?;
         let read = |this: &mut Self, name: &str, ty: Ty| -> Lowered<LocalId> {
             let (position, _) = layout.field(name)?;
@@ -98,7 +98,14 @@ impl Lowering<'_, '_> {
         if used.member.is_some() {
             return None;
         }
-        let end = self.context.iterations.range_end(used.function)?;
+        let known = &self.context.core.known;
+        let end = if Some(used.function) == known.range_without_end {
+            RangeEnd::Excluded
+        } else if Some(used.function) == known.range_with_end {
+            RangeEnd::Included
+        } else {
+            return None;
+        };
         let [from, to] = &arguments[..] else {
             return None;
         };

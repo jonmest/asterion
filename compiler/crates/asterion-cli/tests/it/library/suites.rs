@@ -4,6 +4,7 @@
 mod bytes;
 mod cases;
 mod chance;
+mod collections;
 mod data;
 mod lists;
 mod program;

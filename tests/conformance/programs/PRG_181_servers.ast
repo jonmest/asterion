@@ -1,0 +1,93 @@
+// The server of a URL is the one that a browser goes to, however it is written.
+
+import std/net/urls with Url, UrlError
+
+fn host(server: String) -> Result[String, UrlError] {
+  Url.parse("http://${server}/").map(fn(url) url.host())
+}
+
+test "a name is in small letters, and its % codes are read" {
+  assert(host("WWW.Example.COM")? == "www.example.com")
+  assert(host("%65xample.com")? == "example.com")
+  assert(host("a-b_c.example.")? == "a-b_c.example.")
+  assert(host("xn--bcher-kva.de")? == "xn--bcher-kva.de")
+}
+
+test "every way to write an address of IPv4 gives the same" {
+  for text in [
+    "127.0.0.1",
+    "0x7f.1",
+    "2130706433",
+    "0177.0.0.1",
+    "127.1",
+    "0x7F000001",
+    "%31%32%37.1",
+  ] {
+    assert(host(text) == Ok("127.0.0.1"))
+  }
+
+  assert(host("192.168.257")? == "192.168.1.1")
+  for text in [
+    "256.1.1.1",
+    "1.2.3.4.5",
+    "4294967296",
+    "1.2.3.08",
+    "0x7g.1.1.9",
+    "1..2",
+  ] {
+    assert(host(text) == Err(BadHost))
+  }
+}
+
+test "an address of IPv6 has its shortest form" {
+  assert(host("[2001:DB8:0:0:0:0:0:1]")? == "[2001:db8::1]")
+  assert(host("[::]")? == "[::]" && host("[1:0::]")? == "[1::]")
+  assert(host("[::ffff:192.0.2.1]")? == "[::ffff:c000:201]")
+  assert(host("[1:0:0:2:0:0:0:3]")? == "[1:0:0:2::3]")
+
+  for text in [
+    "[1]",
+    "[::1",
+    "[1::2::3]",
+    "[12345::]",
+    "[::1.2.3.]",
+    "[::1%25eth0]",
+    "[www.example.com]",
+  ] {
+    assert(host(text).is_err())
+  }
+}
+
+test "what no name has is refused" {
+  for text in [
+    "a<b",
+    "a>b",
+    "a^b",
+    "a|b",
+    "a%00b",
+    "a%2Fb",
+    "a%40b",
+    "a%3Ab",
+    "%",
+    "a%zz",
+  ] {
+    assert(host(text) == Err(BadHost))
+  }
+}
+
+test "a name in another alphabet is refused, whichever way it is written" {
+  for text in [
+    "bücher.de",
+    "b%C3%BCcher.de",
+    "bu\u{308}cher.de",
+    "faß.de",
+    "exаmple.com",
+  ] {
+    assert(host(text) == Err(BadHost))
+  }
+}
+
+test "a scheme that browsers do not know keeps its server as it is" {
+  assert(Url.parse("redis://Cache-1:6379/0")?.host() == "Cache-1")
+  assert(Url.parse("git+ssh://code.example/x")?.scheme() == "git+ssh")
+}

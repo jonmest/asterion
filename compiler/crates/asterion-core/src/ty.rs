@@ -1,8 +1,10 @@
 //! Types in Core.
 
-use std::fmt;
+use std::convert::Infallible;
 
 use asterion_span::ItemId;
+
+use crate::traits::ChosenType;
 
 /// `I.Item`, which is known only where the function is called.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -94,6 +96,24 @@ impl Ty {
         matches!(self, Self::Row(effects) if effects.is_empty())
     }
 
+    /// Whether this is `Fail[Never]`, whose handler nobody asks, because there is no value to fail
+    /// with (EFF-54).
+    #[must_use]
+    pub fn never_fails(&self) -> bool {
+        matches!(self, Self::Effect { name, arguments, .. }
+            if name == "Fail" && matches!(arguments[..], [Self::Never]))
+    }
+
+    /// Whether a value of this type may be a function that shares a variable (MODE-20): a function, or a type that is
+    /// not known here, for which a trait can be implemented for functions.
+    #[must_use]
+    pub fn can_be_function(&self) -> bool {
+        matches!(
+            self,
+            Self::Function { .. } | Self::Parameter(_) | Self::Associated(_)
+        )
+    }
+
     /// The types that this one consists of.
     pub fn parts(&self) -> impl Iterator<Item = &Self> {
         let (parts, others) = match self {
@@ -118,6 +138,77 @@ impl Ty {
             | Self::Parameter(_) => (&[][..], [None, None]),
         };
         parts.iter().chain(others.into_iter().flatten())
+    }
+
+    /// The type with the type parameters of these names replaced by these types.
+    #[must_use]
+    pub fn with_types(&self, names: &[String], arguments: &[Ty]) -> Ty {
+        let mut leaf = |ty: &Ty| -> Result<Option<Ty>, Infallible> {
+            let Ty::Parameter(name) = ty else {
+                return Ok(None);
+            };
+            let position = names.iter().position(|other| other == name);
+            Ok(position
+                .and_then(|position| arguments.get(position))
+                .cloned())
+        };
+        let Ok(found) = self.rebuild(&mut leaf);
+        found
+    }
+
+    /// A type with every type parameter and every chosen type that `leaf` gives something for
+    /// replaced. `leaf` is asked about the parts that have no parts of their own to replace first.
+    ///
+    /// # Errors
+    ///
+    /// The first one that `leaf` gives.
+    pub fn rebuild<E>(&self, leaf: &mut impl FnMut(&Ty) -> Result<Option<Ty>, E>) -> Result<Ty, E> {
+        let mut all = |types: &[Ty]| -> Result<Box<[Ty]>, E> {
+            types.iter().map(|ty| ty.rebuild(leaf)).collect()
+        };
+        Ok(match self {
+            Ty::Parameter(_) | Ty::Associated(_) => match leaf(self)? {
+                Some(found) => found,
+                None => self.clone(),
+            },
+            Ty::Named {
+                id,
+                name,
+                arguments: inner,
+            } => Ty::Named {
+                id: *id,
+                name: name.clone(),
+                arguments: all(inner)?,
+            },
+            Ty::Array(element) => Ty::Array(Box::new(element.rebuild(leaf)?)),
+            Ty::Tuple(parts) => Ty::Tuple(all(parts)?),
+            Ty::Function {
+                parameters,
+                result,
+                effects,
+            } => Ty::Function {
+                parameters: all(parameters)?,
+                result: Box::new(result.rebuild(leaf)?),
+                effects: Box::new(effects.rebuild(leaf)?),
+            },
+            Ty::Row(effects) => Ty::Row(all(effects)?),
+            Ty::Effect {
+                id,
+                name,
+                arguments: inner,
+            } => Ty::Effect {
+                id: *id,
+                name: name.clone(),
+                arguments: all(inner)?,
+            },
+            Ty::Integer(_)
+            | Ty::Float(_)
+            | Ty::Char
+            | Ty::Bool
+            | Ty::String
+            | Ty::Unit
+            | Ty::Never => self.clone(),
+        })
     }
 }
 
@@ -173,70 +264,22 @@ impl Integer {
             Self::Usize => "usize",
         }
     }
-}
 
-impl fmt::Display for Ty {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    /// The smallest and the largest number of it. `usize` holds 53 bits everywhere (TYP-45).
+    #[must_use]
+    pub fn range(self) -> (i128, i128) {
         match self {
-            Self::Integer(integer) => f.write_str(integer.name()),
-            Self::Float(integer) => f.write_str(integer.name()),
-            Self::Char => f.write_str("Char"),
-            Self::Bool => f.write_str("Bool"),
-            Self::String => f.write_str("String"),
-            Self::Unit => f.write_str("Unit"),
-            Self::Never => f.write_str("Never"),
-            Self::Parameter(name) => f.write_str(name),
-            Self::Named {
-                name, arguments, ..
-            }
-            | Self::Effect {
-                name, arguments, ..
-            } => write!(f, "{name}{}", TypeArguments(arguments)),
-            Self::Array(element) => write!(f, "Array[{element}]"),
-            Self::Associated(ty) => write!(f, "{}.{}", ty.of, ty.name),
-            Self::Tuple(parts) => write!(f, "({})", list(parts)),
-            Self::Function {
-                parameters,
-                result,
-                effects,
-            } => {
-                write!(f, "fn({}) -> {result}{}", list(parameters), After(effects))
-            }
-            Self::Row(effects) => match &effects[..] {
-                [only] => write!(f, "{only}"),
-                _ => write!(f, "({})", list(effects)),
-            },
+            Self::I8 => (i8::MIN.into(), i8::MAX.into()),
+            Self::I16 => (i16::MIN.into(), i16::MAX.into()),
+            Self::I32 => (i32::MIN.into(), i32::MAX.into()),
+            Self::I64 => (i64::MIN.into(), i64::MAX.into()),
+            Self::U8 => (0, u8::MAX.into()),
+            Self::U16 => (0, u16::MAX.into()),
+            Self::U32 => (0, u32::MAX.into()),
+            Self::U64 => (0, u64::MAX.into()),
+            Self::Usize => (0, (1 << 53) - 1),
         }
     }
-}
-
-/// ` does Fail[i32]`, or nothing if there are no effects.
-pub(crate) struct After<'types>(pub(crate) &'types Ty);
-
-impl fmt::Display for After<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.0.is_pure() {
-            return Ok(());
-        }
-        write!(f, " does {}", self.0)
-    }
-}
-
-/// `[i32, Bool]`, or nothing if there are none.
-pub(crate) struct TypeArguments<'types>(pub(crate) &'types [Ty]);
-
-impl fmt::Display for TypeArguments<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.0.is_empty() {
-            return Ok(());
-        }
-        write!(f, "[{}]", list(self.0))
-    }
-}
-
-fn list(types: &[Ty]) -> String {
-    let types: Vec<_> = types.iter().map(Ty::to_string).collect();
-    types.join(", ")
 }
 
 /// The types for floating-point numbers (TYP-02).
@@ -304,6 +347,32 @@ pub struct Declared {
     pub types: Vec<TypeDeclaration>,
     /// All effects.
     pub effects: Vec<EffectDeclaration>,
+    /// What implementations choose, also those that no code calls any more: a field can have the
+    /// type `I.Item`.
+    pub choices: Vec<Choice>,
+}
+
+impl Declared {
+    /// Adds what comes after it in the program.
+    pub(crate) fn extend(&mut self, more: Self) {
+        self.functions.extend(more.functions);
+        self.types.extend(more.types);
+        self.effects.extend(more.effects);
+        self.choices.extend(more.choices);
+    }
+}
+
+/// The types that an implementation chooses (TYP-34).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
+    /// The trait.
+    pub of: ItemId,
+    /// The type that the implementation is for, written with its type parameters.
+    pub target: Ty,
+    /// The names of its type parameters.
+    pub type_parameters: Vec<String>,
+    /// The types.
+    pub types: Vec<ChosenType>,
 }
 
 /// The types of the parameters and the result of a function.

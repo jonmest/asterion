@@ -25,6 +25,11 @@ pub fn parse(text: &str) -> Option<Address> {
         }
         (host, port)
     };
+    // No host has such characters, and the system would ask the network for it.
+    let is_wrong = |byte: u8| !byte.is_ascii_graphic() || b"/\\?#@\"<>".contains(&byte);
+    if host.bytes().any(is_wrong) {
+        return None;
+    }
     if host.is_empty() || port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
@@ -35,10 +40,11 @@ pub fn parse(text: &str) -> Option<Address> {
     })
 }
 
-/// The text of an address of a socket.
+/// The text of an address of a socket. A server that listens for IPv6 as well sees a client with IPv4 as
+/// `::ffff:192.0.2.7`, whose address is `192.0.2.7`.
 #[must_use]
 pub fn text(address: SocketAddr) -> String {
-    match address {
+    match SocketAddr::new(address.ip().to_canonical(), address.port()) {
         SocketAddr::V4(address) => format!("{}:{}", address.ip(), address.port()),
         SocketAddr::V6(address) => format!("[{}]:{}", address.ip(), address.port()),
     }
@@ -64,5 +70,6 @@ mod tests {
         assert_eq!(parse("host:99999"), None);
         assert_eq!(parse("host:8a"), None);
         assert_eq!(text("[::1]:8".parse().unwrap()), "[::1]:8");
+        assert_eq!(text("[::ffff:192.0.2.7]:8".parse().unwrap()), "192.0.2.7:8");
     }
 }

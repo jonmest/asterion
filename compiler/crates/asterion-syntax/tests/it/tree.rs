@@ -1,7 +1,7 @@
 //! The typed view of the tree, and where comments go.
 
-use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{AstNode, Expr, Item, SourceFile, Statement};
+use asterion_syntax::{Identity, SyntaxKind, Walk};
 
 const CODE: &str = "\
 /// About the module.
@@ -94,4 +94,20 @@ fn a_closure_parameter_is_a_pattern_with_alternatives() {
         .filter(|node| node.kind() == SyntaxKind::ClosureParam);
     let texts: Vec<String> = parameters.map(|node| node.text().to_string()).collect();
     assert_eq!(texts, ["A(x) | B(x)", "y: i32"]);
+}
+
+// [ARC-05]
+#[test]
+fn a_walk_comes_to_the_same_elements_as_the_tree() {
+    let file = file();
+    let elements = file.syntax().descendants_with_tokens();
+    let mut walk = Walk::new(file.syntax());
+    for element in elements {
+        let step = walk.next().unwrap();
+        assert_eq!(step.identity, Identity::of(&element));
+        assert_eq!(step.range, element.text_range());
+        assert_eq!(step.kind, element.kind());
+        assert_eq!(step.is_node, element.as_node().is_some());
+    }
+    assert!(walk.next().is_none());
 }

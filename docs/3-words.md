@@ -19,12 +19,12 @@ Every technical word we use, sorted by where you meet it.
 | **Bound** | What a type parameter has to offer: the `Show` in `[T: Show]` |
 | **Closure** | A function without a name, written where it is needed: `fn(x) x + 1` |
 | **Range** | Whole numbers in a row: `0..3` is 0, 1, and 2 |
-| **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.alone { ... }` |
+| **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.run { ... }` |
 | **`with`** (a statement) | A statement that passes the rest of its block to a call, as the block after the call: `with routes.counting_requests`. With names before `=`, the rest is a closure with these parameters: `with scope = async.scope` |
 | **Callback** | A function that you give to another function, which then calls it |
 | **Module** | One file. `lib.ast` is the module of its folder |
 | **Index** (of a folder) | A module that passes on declarations of other modules with `pub import`, so that others do not have to know those. Most are the `lib.ast` of a folder |
-| **Part** (of a folder) | A module behind an index |
+| **Part** (of a folder) | A module behind an index. Other packages cannot import it, only what the index passes on |
 | **Package** | A folder with the modules of one program or one library |
 | **Dependency** | A package that another package uses |
 | **Content hash** | A short text that is calculated from the content of files. If one byte changes, the text is different |
@@ -35,14 +35,14 @@ Every technical word we use, sorted by where you meet it.
 | **JSON** | A common text format for data, such as `{"name": "Tea", "count": 2}` |
 | **API** | What one program can ask of another, such as what a page can ask of its service. In Asterion it is an effect |
 | **Call** | One use of an operation of an API by another program, sent as a request |
-| **Long form**, **short form** (of an API) | The long form joins the parts of `std/remote` by hand, as `Stock.through(fn(call) remote.send(api, address, call)) { ... }`. A short form says the same in one phrase, as `Stock.at(address) { ... }`, which `deriving (Remote)` writes next to `api` |
+| **Long form**, **short form** (of an API) | The long form joins the parts of `std/net/remote` by hand, as `Stock.through(fn(call) calling.send(api, address, call)) { ... }`. A short form says the same in one phrase, as `Stock.at(address) { ... }`, which `deriving (Remote)` writes next to `api` |
 | **Read** (an operation that only reads) | An operation that changes nothing, so that sending it again does no harm, as `list`. It is named after `Remote`, and sent with `GET` |
 | **Request ID** | A random text that a page sends with each request in the header `request-id`, which the answer and the log of the service show, so that a problem that a person reports can be found |
 | **Time limit** | How long a caller waits for an answer before it stops, as the 30 seconds of a command of a page |
 | **Accepted API** | The description of the APIs of a package in its file `api.lock`: what another program sees of them, as it was when a person last accepted it with `asterion api accept`. `asterion api check` compares the APIs with it |
 | **Older caller**, **newer caller** | A program that was built with an earlier state of an API than the service that it calls, such as a page that stayed open while the service was updated; or with a later one, such as a page that was loaded while a copy of the service was not updated yet |
 | **UTC** | The time of the zero line of longitude, without summer time. Times of the library are in UTC |
-| **ISO 8601**, **RFC 3339** | Standards for writing a time as text, such as `2026-12-18T19:31:52.004Z`. RFC 3339 is the smaller one |
+| **ISO 8601**, **RFC 3339** | Standards for writing a time as text, such as `2026-12-18T19:31:52.004000Z`. RFC 3339 is the smaller one |
 | **Prelude** | What every file can use without an import, such as `Option` |
 | **Pure** | Only calculates. The same input always gives the same output |
 | **In place** | Changed without making a copy, when no other variable or value can see the old one |
@@ -58,15 +58,20 @@ Every technical word we use, sorted by where you meet it.
 | **Generator** | A JavaScript function that can wait in the middle and go on later |
 | **`Fail`** | The effect of functions that can fail. A call of one gives a `Result`, and `?` after it passes the failure on |
 | **Panic** | The program ends because of a bug, or, if a request to its server ran into it, that request |
-| **Checked function** | A function such as `checked_div` or `checked_add` that gives `None` where the plain function would stop the program |
+| **Checked function** | A function such as `try_div` or `try_add` that gives `None` where the plain function would stop the program |
 | **Slice** | A part of an array from one position up to another, without the upper end, as `items.slice(from, to)` gives |
 | **Task** | Code that runs while other code goes on |
 | **Scheduler** | The part of the runtime library that decides which task runs next |
 | **Scope** | A place where tasks run, which ends only when all of them have ended or been cancelled |
-| **Lock** | A value that lets only one task at a time run a piece of code. A lock on a *file* does this for several programs |
+| **Lock** | A value that lets only one task at a time run a piece of code, or as many as it has places. A lock on a *file* does this for several programs |
 | **Turn** | The time in which a clause of a handler that tasks share deals with one operation alone, from its start until it calls `resume`, ends, or waits |
 | **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
+| **Simulation** | A run of code that waits, in a test, where the clock jumps to the next moment at which something happens: `async.simulate { ... }` |
+| **Trying again**, **`CanRetry`** | Doing something once more after it failed. A failure with `CanRetry` says whether that is safe and can help |
+| **Repeatable** | Doing it twice does no more than doing it once, such as asking for a page, or a payment with a key by which the other side knows it again |
+| **Rate** | How often something may happen in a time, for each key: five tries to sign in, in a quarter of an hour |
 | **Channel** | A line of values that tasks send each other. Its *capacity* is how many values can wait in it |
+| **Stream**, **writer** | Values that come one after the other, such as the lines of a file, where only one is in memory: a `Stream` of `std/core/stream`. A loop goes through it and closes it. A `Writer` is the other way around: it takes bytes in parts |
 | **Publisher**, **subscriber** | A publisher hands each value to every task that asked for it, its subscribers, each through a channel of its own. A subscriber that falls too far behind is dropped |
 | **Mode** | A restriction on how a value is used. There is one: `local`, which means "do not keep it" |
 | **Kept** | A function argument that is still used after the call, such as what happens on a click |
@@ -83,40 +88,47 @@ Every technical word we use, sorted by where you meet it.
 | **Response** | What a server sends back: a status, headers, and a body |
 | **Status** | The number in a response that says how it went: 200 is fine, 404 is "not found", 500 is "the server failed" |
 | **Header** | A name and a value sent with a request or a response: `content-type: text/plain` |
-| **Compressed**, **gzip**, **deflate**, **brotli**, **zstd** | A body that is packed smaller before it is sent, and unpacked after it comes. `gzip`, `deflate`, `brotli`, and `zstd` are formats for this; `deflate` is also the compression inside `gzip`. A server names it in the header `content-encoding`, and a client asks for it with `accept-encoding`. `std/compress` makes and reads all of them |
-| **Object storage**, **object**, **bucket** | A server that keeps files, each under a *key* such as `photos/tea.png`, for many programs at once. A file there is an *object*, and a *bucket* is a named collection of them. S3 of AWS was the first one that many people used, and others speak the same protocol. `std/objects` uses them |
-| **CORS** | The rule of browsers that a page can send requests to another server only if that server allows the address of the page |
-| **Zip file** | One file with many files in it, each of them packed smaller, and a list of them at its end. `std/compress/zip` reads and writes them |
+| **Compressed**, **gzip**, **deflate**, **brotli**, **zstd** | A body that is packed smaller before it is sent, and unpacked after it comes. `gzip`, `deflate`, `brotli`, and `zstd` are formats for this; `deflate` is also the compression inside `gzip`. A server names it in the header `content-encoding`, and a client asks for it with `accept-encoding`. `std/encoding/compress` makes and reads all of them |
+| **Object storage**, **object**, **bucket** | A server that keeps files, each under a *key* such as `photos/tea.png`, for many programs at once. A file there is an *object*, and a *bucket* is a named collection of them. S3 of AWS was the first one that many people used, and others speak the same protocol. `std/cloud/storage` uses them |
+| **CORS** | The rule of browsers that a page can send requests to another server, and read its answers, only if headers of that server allow the address of the page |
+| **Zip file** | One file with many files in it, each of them packed smaller, and a list of them at its end. `std/system/zip` reads and writes them |
+| **Tar file** | One file with many files in it, one after the other, with their folders, permissions, and links. It has no list and nothing is packed, so it is often in a `gzip` file: `.tar.gz`. `std/system/tar` reads and writes them |
 | **CRC-32** | A number of four bytes made of many bytes, which shows that they were changed by accident. It shows nothing about a change on purpose, for which a digest is there |
 | **Body** (of a request) | The data that a request or a response carries |
-| **In parts**, **stream**, **writer** | A body that is read or sent a piece at a time, so that it is never in memory at once. A `Stream` reads one, and a `Writer` sends one. Without a length in its head, HTTP/1.1 sends it in *chunks*, each with its own length |
+| **In parts** | A body of HTTP that is read or sent a piece at a time, so that it is never in memory at once. A `Stream` reads one, and a `Writer` sends one. Without a length in its head, HTTP/1.1 sends it in *chunks*, each with its own length |
 | **TLS**, **`https`** | The encryption of a connection between a client and a server. A URL with `https` asks for HTTP over TLS. The *handshake* at the start agrees on keys, and the server shows its certificate |
 | **Certificate**, **root certificate** | A signed statement that a key belongs to a name such as `example.com`, valid for some time. A client accepts it only if a chain of signatures leads to a root certificate that it trusts; the system keeps those in a file such as `/etc/ssl/certs/ca-certificates.crt` |
 | **CSV** | A text format for tables in which a line is a row and commas separate its fields. A field can be in quotes, and then it can hold commas, quotes, and line ends |
 | **Byte order mark** | The character U+FEFF at the start of a text, which says that it is UTF-8 and is not part of the first value |
-| **Regular expression** | A pattern for parts of text, such as `[0-9]+` for a row of digits. `std/regex` matches it in time that grows at most with the pattern and the text |
+| **White space** | The characters that are only a gap: spaces of all kinds, tabs, and line ends. Unicode has a list of them |
+| **Scalar value** | The number that Unicode gives a character, such as 97 for `a`. A `Char` is one, and what people see as one character can be several |
+| **Regular expression** | A pattern for parts of text, such as `[0-9]+` for a row of digits. `std/text/regex` searches for it in time that grows at most with the pattern and the text |
 | **Tag**, **tagged template** | A tag is a name directly before the quotes of a text, such as `regex` in `regex"\d+"`. Together they are a tagged template: the tag is a function that gets the text and the values in it apart from each other |
 | **Capture group**, **capture** | A part of a regular expression in parentheses whose match is remembered. A named group has a name before its `?`, such as `(?P<year>[0-9]{4})` |
 | **PEM**, **private key** | PEM is the form of text in which certificates and keys are kept in files, between lines such as `-----BEGIN CERTIFICATE-----`. The private key of a certificate is the secret part of its key: whoever has it can show the certificate as their own, so a server keeps it in a file that only it reads |
 | **HTTP/2**, **ALPN** | A newer form of HTTP that sends many requests over one connection at once, with the same methods, headers, and bodies. Over TLS, client and server pick HTTP/2 or HTTP/1.1 during the handshake, which is called ALPN |
 | **Hash of a password**, **salt**, **Argon2id**, **PBKDF2** | What a service keeps instead of a password: a text made from it by a function that is slow on purpose, and that nobody can turn back. Argon2id also needs much memory for each try; PBKDF2 is older and needs none. The *salt* is random bytes that go into it, so that two people with the same password have different hashes |
-| **Postgres**, **SQL** | A database server that many services use, and the language in which it is asked. `std/postgres` is its client |
-| **Redis**, **Valkey** | Two servers that keep values in memory for all programs of a system, each value under a key and with an end if it needs one. They speak the same language. `std/redis` is the client |
-| **SQLite** | A database in SQL that is a file and a part of the program instead of a server. `std/sqlite` has it |
+| **Postgres**, **SQL** | A database server that many services use, and the language in which it is asked. `std/database/postgres` is its client |
+| **Redis**, **Valkey** | Two servers that keep values in memory for all programs of a system, each value under a key and with an end if it needs one. They speak the same language. `std/database/redis` is the client |
+| **Cluster**, **Sentinel** (of Redis) | Two ways to run several servers of Redis. In a *cluster*, each server has a part of the keys. A *Sentinel* is a program that watches a server and its copies, and says which of them takes writes now |
+| **Set aside** | To put work that cannot be done where it stops nobody and nobody loses it, such as an entry of a stream into a second stream. Others call such a place a dead letter queue |
+| **SQLite** | A database in SQL that is a file and a part of the program instead of a server. `std/database/sqlite` has it |
 | **Parameter** (of a statement) | A value that goes to a database apart from the text of the statement, so that it cannot change what the statement does. The text has `$1` in its place |
 | **Transaction** | Several changes of a database that are kept together or not at all. A *savepoint* is a point inside one to which it can go back |
 | **Migration** | A change of the tables of a database, applied once and remembered there |
-| **DynamoDB**, **AWS** | The database that Amazon runs for others, and the name of all its services. DynamoDB has no SQL: a program sends JSON over HTTPS. `std/dynamo` is its client |
+| **DynamoDB**, **AWS** | The database that Amazon runs for others, and the name of all its services. DynamoDB has no SQL: a program sends JSON over HTTPS. The package `dynamodb` is its client |
 | **Item**, **attribute** | What a table of DynamoDB has in place of rows and columns. An *item* is a set of names with values, its *attributes*, and each item can have other ones |
 | **Partition key**, **sort key**, **index** | The one or two attributes that name an item of DynamoDB. A query reads the items with one partition key in the order of their sort keys. An *index* is the same table with another key |
 | **Placeholder** | A short name such as `:v0` in the text of a request, which says where a value belongs that is sent next to the text |
-| **Digest**, **SHA-256**, **HMAC** | A *digest* is a few bytes made of many, so that any change of the many changes it, and nobody can find other bytes with the same one. SHA-256 makes one of 32 bytes. HMAC makes one with a secret key, which shows that the sender knows the key. `std/crypto/digest` has both |
+| **Digest**, **SHA-256**, **HMAC** | A *digest* is a few bytes made of many, so that any change of the many changes it, and nobody can find other bytes with the same one. SHA-256 makes one of 32 bytes. HMAC makes one with a secret key, which shows that the sender knows the key. `std/crypto` has both |
 | **Time zone**, **offset** | The places whose clocks show the same time, and how far these clocks are ahead of UTC at a moment. In most of Europe the *offset* is one hour in winter and two in summer |
 | **IANA**, **TZif** | The organization that keeps the list of all time zones, their names, such as `Europe/Stockholm`, and every change of their clocks. *TZif* is the form of a file with the changes of one zone |
-| **Log**, **entry**, **field** | What a program writes about its work. An *entry* has a level, which says how much it matters, a message, and *fields*, which are names with values. `std/log` writes them |
-| **Option**, **positional argument**, **command** (of a program) | What a person writes after the name of a program. An *option* has a name, as in `--port 80`, a *positional argument* has only its place, as the files of `cat a.txt b.txt`, and a *command* says what to do, as `add` in `notes add`. `std/args` reads them |
-| **Process**, **signal**, **session** | A *process* is a program that runs. A *signal* is a short message of the system to one: `SIGTERM` asks it to end, and `SIGKILL` ends it at once. A *session* is a process with those that it started and that did not leave it, so that a signal can reach all of them |
-| **Shell** | A program such as `sh` that reads commands as text, in which characters such as `*`, `;`, and `$` mean something. `std/process` runs programs without one |
+| **Log**, **entry**, **field** | What a program writes about its work. An *entry* has a level, which says how much it matters, a message, and *fields*, which are names with values. `std/observe/log` writes them |
+| **Option**, **positional argument**, **command** (of a program) | What a person writes after the name of a program. An *option* has a name, as in `--port 80`, a *positional argument* has only its place, as the files of `cat a.txt b.txt`, and a *command* says what to do, as `add` in `notes add`. `std/system/args` reads them |
+| **Process**, **signal**, **session** | A *process* is a program that runs. A *signal* is a short message of the system to one, such as that of Ctrl-C: `SIGTERM` asks it to end, and `SIGKILL` ends it at once. `kill` sends one. A *session* is a process with those that it started and that did not leave it, so that a signal can reach all of them |
+| **Shell** | A program such as `sh` that reads commands as text, in which characters such as `*`, `;`, and `$` mean something. `std/system/processes` runs programs without one |
+| **Pipe** (of programs) | What `|` is in a shell: the output of one program is the input of the next one while both run |
+| **Completion** (in a shell) | What the Tab key offers for the rest of a word: options, commands, and files |
 | **Exit code** | The number with which a program ends. 0 means that all went well |
 | **Environment variable** | A name with a text that a program gets from whoever starts it, such as `SHOP_ADDRESS` |
 | **systemd** | The part of most Linux systems that starts services with the machine, and again after they ended |
@@ -125,62 +137,70 @@ Every technical word we use, sorted by where you meet it.
 | **Pattern** (of a path) | Text with signs that stand for others, such as `src/**/*.md`: `*` for any characters of a name, `**` for any folders |
 | **Named pipe**, **socket**, **device** | Things in a folder that are no files: two programs talk through a *named pipe*, a program answers others at a *socket*, and a *device* is a part of the machine, such as a disk |
 | **Watch** (a folder) | To wait for changes in it, as `Files.watch` does |
-| **Packed file** | A file whose content is put into the program when it is built (`std/packed`) |
+| **Packed file** | A file whose content is put into the program when it is built (`std/system/embed`) |
 | **Standard error** | The second output of a program, for what is about its work and not its result. A terminal shows both |
 | **Prometheus**, **label** | A server that reads the measurements of services from a page of theirs every few seconds and keeps them. A *label* is a name with a value that tells the numbers of one measurement apart, such as `status="404"` |
 | **Counter**, **gauge**, **histogram** | A number that only grows, a number that goes up and down, and how often values were in each of several ranges |
 | **Trace**, **span**, **`traceparent`** | A *span* is a named piece of work with its start and its end, and a *trace* is all spans that belong to one request, also those of other services. The header `traceparent` names both on the way from one service to the next |
 | **Profile**, **sample**, **pprof** | A *profile* says where a program uses the processor or the memory. It is made of *samples*: looking a hundred times in a second is enough to see where most of the time goes. pprof is the format of a file for it, and the name of the tool of Go that shows it; speedscope shows it in a browser |
-| **Signal** | A short message from the system to a program, such as the one of Ctrl-C. `kill` sends one to a program with a number |
 | **OpenTelemetry**, **collector**, **OTLP** | A standard for traces and measurements, the program that takes them from services, and the form in which they are sent to it. Jaeger is a program that takes and shows traces |
 | **Checksum** | A digest of a file, written beside it, that shows whether the file came as it was made |
 | **Attestation** | A statement signed by GitHub that says which commit and which workflow a file was made from. `gh attestation verify <file> --repo jonmest/asterion` checks it |
-| **Sealing**, **nonce**, **AEAD** | *Sealing* hides bytes with a key, and protects them and other bytes next to them from changes, which others call AEAD. AES-GCM and ChaCha20-Poly1305 do it. A *nonce* is a few bytes that are another ones each time a key is used, and no secret |
+| **Sealing**, **AES-256-GCM**, **nonce** | *Sealing* hides bytes with a key, and protects them and other bytes next to them from changes, which others call AEAD. *AES-256-GCM* does it with a key of 32 bytes. A *nonce* is a few bytes that are another ones each time a key is used, and no secret; the library makes them |
 | **Public key**, **signature** | Keys that come in pairs: the *private* half stays secret, and everyone can have the *public* half. A *signature* is made with the private half and checked with the public one, so it shows who wrote something. Ed25519, ECDSA, and RSA do it |
-| **Agreeing on a secret**, **HKDF** | Two sides that send each other only their public keys get the same secret, which nobody else can find. X25519 and ECDH do it. HKDF makes keys of such a secret, another one for each use |
+| **Agreeing on a secret**, **HKDF** | Two sides that send each other only their public keys get the same secret, which nobody else can find. X25519 and ECDH do it, as in TLS. *HKDF* makes keys of a secret, another one for each purpose |
 | **Quantum computer**, **ML-KEM**, **X25519MLKEM768** | A *quantum computer* that is large enough could find the secret of X25519 and ECDH from what was sent, also from a connection that was recorded years before. Nobody has one yet. *ML-KEM* agrees on a secret in a way for which no such method is known: one side sends a public key, and the other one hides a secret with it. *X25519MLKEM768* is both together, so that both have to be broken |
-| **Token**, **JWT**, **claim** | A short text that says who someone is and until when, with a signature. JSON Web Tokens (JWT) are the usual form. A *claim* is one thing that it says |
-| **OAuth**, **OpenID Connect**, **provider**, **scope** | OAuth 2 lets a program use a service in the name of a person without their password: a *provider*, which has the account, gives it a token. A *scope* is one thing that the token is good for, such as `orders:read`. OpenID Connect adds an *ID token*, which says who the person is, so that they can sign in with this account elsewhere. `std/oauth` has both |
+| **Token**, **JWT**, **claim**, **issuer**, **audience** | A short text that says who someone is and until when, with a signature. JSON Web Tokens (JWT) are the usual form. A *claim* is one thing that it says. The *issuer* is who made it, and the *audience* the service that it is for. A *JSON Web Key Set* has the public keys of an issuer, so that others can check its tokens |
+| **OAuth**, **OpenID Connect**, **provider**, **scope** | OAuth 2 lets a program use a service in the name of a person without their password: a *provider*, which has the account, gives it a token. A *scope* is one thing that the token is good for, such as `orders:read`. OpenID Connect adds an *ID token*, which says who the person is, so that they can sign in with this account elsewhere. `std/web/oauth` has both |
 | **PKCE**, **state**, **nonce** of a sign-in | Three secrets for one use that tie an answer of a provider to the browser that asked. PKCE shows the provider that the same program asks for the token, `state` shows the program that the answer belongs to this browser, and the nonce that the ID token was made for this sign-in |
-| **Session** | What a service knows of a browser between two requests, above all who is signed in. `std/session` keeps it in a cookie or in a store |
+| **Session** | What a service knows of a browser between two requests, above all who is signed in. `std/web/sessions` keeps it in a cookie or in a store |
 | **DER**, **PKCS#8** | DER is the form in bytes that keys and certificates have inside of PEM. PKCS#8 says how a private key is written in it |
 | **Pool** | Connections that are kept open and used again |
-| **Kafka**, **topic**, **partition** | Servers that keep messages in *topics*, so that programs can read them later, more than once, and each at its own pace. A topic is divided into *partitions*, and messages stay in order only within one. `std/kafka` is its client |
+| **Pooler** | A program between others and a database that shares its few connections between them, such as PgBouncer. Two statements of one program can go through two connections of the server |
+| **Standby**, **failover** | A copy of a database that follows it and can only be read, and the moment when it takes the place of the first one |
+| **Channel binding** | A login that is bound to the certificate of the server, so that nobody in the middle can pass it on |
+| **`libpq`** | The client of Postgres in C, by its own authors. Most others read the same addresses |
+| **Kafka**, **topic**, **partition** | Servers that keep messages in *topics*, so that programs can read them later, more than once, and each at its own pace. A topic is divided into *partitions*, and messages stay in order only within one. `std/net/kafka` is its client |
 | **Group**, **member** (of Kafka) | Programs that share out the messages of topics: each partition belongs to one *member* of the group, and the servers keep how far the group is done with it |
+| **Replica** (of Kafka) | A copy of a partition on another server. One is *in step* if it has everything that was sent so far |
+| **Lag** (of Kafka) | How many messages of a partition a group is not done with yet |
+| **Set aside** (of Kafka) | A message that cannot be handled goes to another topic with the reason, so that the others go on. Others call this a dead letter queue |
+| **CloudEvent** | An event in a form that many services agree on: who says it (`source`), what happened (`type`), its number (`id`), and the data. In Kafka, all of it is in the value, or its attributes are headers |
+| **Schema registry** | A server that keeps the forms of messages. Programs that use one put the number of the form in front of each message |
 | **Protocol Buffers**, **`.proto` file**, **message** | A way to write data as few bytes that programs in all languages read. A *`.proto` file* says which fields each *message* has, each with a number that stands for its name in the bytes. `asterion proto` makes records from it |
 | **gRPC** | Calls between programs in any language, with messages of Protocol Buffers over HTTP/2. A `.proto` file names the calls of a service, and `asterion proto` makes an effect of them |
 | **Metadata**, **trailers** | What goes with a call of gRPC besides its messages, as names and values. *Trailers* are those at the end, where the server says how the call went |
+| **Stub** (of gRPC) | The code that makes a call to another program look like a call of a function, which `asterion proto` writes with `std/net/grpc/stubs` |
 | **Reflection** (of gRPC) | A service that tells tools which other services a server has, and what their messages are |
 | **SASL**, **SCRAM** | The ways in which a program says who it is to a server such as Kafka. With SCRAM, the server never gets the password itself |
 | **rustls**, **ring**, **mlkem-native** | A Rust library for TLS, the library of cryptography in Rust, C, and assembly under it, and the code in C that adds ML-KEM |
-| **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
+| **Values over time**, **feed**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Feed[T]` of `std/net/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
 | **Subscription** | A stream that a page keeps open while a component wants the data that follows it, or a channel that a `Publisher` gives each reader |
-| **Flow** | The code of one event of a page, from the click to its last change, as one piece of code that waits for its calls. The code of a button of `std/page/components` runs as one |
-| **Component** | A part of a page that keeps its own state, loads its own data, and says what happens when people use it, as a function with the effect `View` of `std/page/components`. `examples/notes_components` is a page of them |
-| **State** (of a component) | A value that a component keeps from one draw to the next, as a `Cell` that `state` gives: read with `now`, changed with `set`, `change`, or `send` |
+| **Flow** | The code of one event of a page, from the click to its last change, as one piece of code that waits for its calls. The code of a button of `std/web/page` runs as one |
+| **Component** | A part of a page that keeps its own state, loads its own data, and says what happens when people use it, as a function with the effect `View` of `std/web/page`. `examples/notes_components` is a page of them |
+| **State** (of a component) | A value that a component keeps from one draw to the next, as a `State` that `state` gives: read with `get`, changed with `set` or `update` |
 | **Draw** | One run of the components of a page, which says what is on it. A draw only reads; it changes nothing |
 | **App** | A workspace whose `asterion.toml` has `[app]`: a page and the service that it talks to, which `asterion dev` and `asterion build` put together |
-| **Session** | Everything that the components of a page keep, as one value, with the *log* of the changes that made it. Each change is a value that a pure function applies |
-| **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `std/page/data`, loaded again when its request changes. Live data also follows a stream of changes |
-| **Route** (of a server) | Which requests a function answers, as a value: `route.get("/orders/:id", find)`. An array of routes is a server |
+| **Session** (of a page) | Everything that the components of a page keep, as one value: their states, the data that came, and the history. All code of the page shares it |
+| **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `std/web/page`, loaded again when its request changes. Live data also follows a stream of changes |
+| **Route** (of a server) | Which requests a function answers, as a value: `Route.get("/orders/:id", find)`. An array of routes is a server |
 | **Around** (of routes) | What a server does for several routes in the same way, such as writing a log or finding out who asks. Called middleware elsewhere |
 | **Refusal** | An answer that says why a request does not get what it asked for, with a status such as 404, as a failure of the function of a route |
 | **Multipart** | How a browser sends a form with files: each field is a part with a few headers and its content |
 | **Web socket** | A connection between a page or a program and a server on which both sides send messages whenever they want |
-| **CORS** | The headers with which a server lets pages of other sites read its answers |
 | **Route** (of a page), **link** | An address of an app and the page that it shows, as a value: `route("/", notes_page)`. A link goes to another address of the app without loading the page again |
-| **Version** (of a value that a page keeps live) | The number of changes that a service had made when it made a value, as a `Versioned[T]` of `std/remote`. A page compares versions to put a value that it loaded and the changes of a stream in the right order; a value that is older than what the page shows is *stale* |
+| **Version** (of a value that a page keeps live) | The number of changes that a service had made when it made a value, as a `Versioned[T]` of `std/net/remote`. A page compares versions to put a value that it loaded and the changes of a stream in the right order; a value that is older than what the page shows is *stale* |
 | **Address**, **port** | Where a server listens: a computer and a port, as in `127.0.0.1:8080`. The port is the number that tells the servers on one computer apart |
-| **Connection** | A line between two programs, on which both can send bytes. `Net` makes them |
+| **Connection** | A line between two programs, on which both can send bytes. `std/net/tcp` makes them |
 | **Encrypt** | Change data so that only the other side can read it. HTTPS is HTTP that does this |
 | **HTML** | The text that a browser reads to show a page: `<p class="note">Tea</p>` |
 | **Element**, **attribute** | A part of a page, such as `p`, with what it holds inside; an attribute is a name and a value in its start tag, such as `class="note"` |
 | **Focus** | The one field or button of a page that gets what people type |
 | **Key** (of a list) | A text that says which item an element of a list shows, so that the page keeps the right element when the list changes |
-| **First page**, **take over** | The page as a server sends it, with the HTML of its view and its data already in it, so that people see it before its script runs. The script then *takes over* the elements that are there instead of making them again, as `render.first_page` and `screen.run` of `std/page` do. Elsewhere called server-side rendering and hydration |
-| **Cache** | A copy of an answer that a browser or a server on the way keeps, to give it again without asking. `cache-control: no-store` says to keep none |
-| **Design** | A handler of `Intent` of `std/page/intent`, such as `plain.design`: it decides what the words of intent, such as a section or a field, look like on the page |
+| **First page**, **take over** | The page as a server sends it, with the HTML of its view and its data already in it, so that people see it before its script runs. The script then *takes over* the elements that are there instead of making them again, as `std/web/page/server` and `browser.run` do. Elsewhere called server-side rendering and hydration |
+| **Cache** | A copy that is kept to give it again without asking: values in the memory of a program (`std/async/cache`), or an answer that a browser or a server on the way keeps. `cache-control: no-store` says to keep none |
+| **Draft** | What people typed into a form for a record, with the reasons why its fields are refused, as `draft` of `std/web/page` keeps it |
 | **Renderer** | In React, the part that turns components into something: the page, HTML text, or a value for a test |
 | **Immediate mode** | A way to build a user interface in which the program calls one function per element each time it draws, and keeps no tree of its own |
 | **Tagless final** | A program written against an interface, which runs with several implementations of it |
@@ -199,17 +219,18 @@ Every technical word we use, sorted by where you meet it.
 | **Signature** | The outside of a function: its parameters, result, and effects |
 | **Body** | The inside of a function |
 | **Resolve** | Find out what a name means |
-| **Scope** | The names that can be used at some place |
+| **Scope** (of names) | The names that can be used at some place |
 | **Lowering** | Turning code into a simpler form for the next step |
 | **Inference** | Finding out types that nobody wrote down |
 | **Unify** | Make two types equal, and thereby answer open questions: if `Option[?]` has to equal `Option[i32]`, then `?` is `i32` |
 | **Exhaustive** | A `match` that covers every case |
 | **Diagnostic** | An error or a warning |
 | **Arena** | A list that holds all parts of a tree |
+| **Leaf**, **branch** (of a map) | The parts of the tree in which a map keeps its entries. A leaf has up to 32 keys and their values, and a branch up to 32 leaves or other branches |
 | **Interning** | Storing every name once, and using its number from then on |
 | **Target** | What a program is turned into: machine code, which `asterion.toml` calls `native`, or JavaScript for the `browser` |
 | **Core** | A smaller form of Asterion that a program is turned into after all checks. Every target starts from it |
-| **Stop signal** | The second of the two words that a function of machine code gives back: zero for a normal result, or the mark of a handler or a panic that stopped its code |
+| **Stop signal** | The second of the two words that a function of machine code gives back: zero for a normal result, or the mark of what stopped its code, such as a failure, a handler, or a panic inside `catch_panic` or a request |
 | **`Dup`, `Drop`** | The two steps of a reference count in MIR: `Dup` says that one more owner holds a value, and `Drop` says that one owner lets go of it |
 | **Runtime** | The JavaScript that the compiler adds to a program, such as the checks of arithmetic and the handlers of system effects. A program gets only the parts of it that it uses. On machine code, the **runtime library**: Rust code built once by us for each kind of machine and joined to every program |
 | **Evidence** | How a type implements a trait. A function with a bound gets it from its caller |
@@ -248,7 +269,7 @@ Every technical word we use, sorted by where you meet it.
 | **Root certificates** | The list of those whose signature makes the certificate of a server valid. A system has one, and a program needs it to use TLS |
 | **Program image** | The code, data, and list of runtime functions of a native program, put after the start program in one executable. The runtime library maps it into memory and runs it |
 | **Start program** | `asterion-start`, the part of the runtime library that starts a native program. The image of the program is appended to a copy of it, and it finds the image through a trailer at the end of the file. `asterion-start-plain` is the same without TLS, HTTP/2, the client of Postgres, gRPC, and compression, for a program that needs none of them, and `asterion-start-kafka` also has the client of Kafka. There is one of each for every kind of machine that native programs are built for |
-| **Property**, **seed** (of a test) | A *property* is what a function promises for every input, such as that sorting keeps all elements. `forall` of `std/property` tries it with inputs that are made up. They follow from a number, the *seed*, so the same seed gives the same inputs |
+| **Property**, **seed** (of a test) | A *property* is what a function promises for every input, such as that sorting keeps all elements. `forall` of `std/testing` tries it with inputs that are made up. They follow from a number, the *seed*, so the same seed gives the same inputs |
 | **Test runner** | The part of the start program that runs each test of a native program in a child process |
 | **Trailer** | A short record at the end of a native executable that says where the program image starts and how long it is |
 | **ELF** | The form of the files with programs on Linux. Its header says which parts of the file go where in the memory |
@@ -295,7 +316,6 @@ Every technical word we use, sorted by where you meet it.
 | **Upward call** | A call from a lower crate into a higher one, through a function pointer that the higher one installs at the start, so that the lower crate does not depend on it |
 | **`unsafe`** | Rust code that the Rust compiler cannot prove safe, such as reading memory at an address. The runtime library needs it; the compiler forbids it |
 | **`extern "C"`** | A Rust function that is called the way C calls functions, so that machine code from Cranelift can call it |
-| **Stop signal** | The second word that a function of native code gives back: zero, or what stops the code that called it, such as a failure, or a panic inside `catch_panic` or a request |
 | **Signal handler** | A function that the operating system calls when something goes wrong in a program, such as a read beyond the end of a stack |
 | **Guard area** | Memory at the end of a stack that may not be read or written, so that a stack that is full is noticed instead of overwriting other memory |
 | **Standard output**, **standard input** | Where a program prints text, and where it reads text that comes from outside. A panic writes standard output out before it ends the program |

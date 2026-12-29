@@ -1,0 +1,57 @@
+//! The operations of `Postgres` for what other programs send.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use asterion_runtime_database::Opened;
+use asterion_runtime_io::handles::Handle;
+use asterion_runtime_io::reactor::{self, Work};
+use asterion_runtime_io::results;
+use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::failure;
+use asterion_runtime_values::text;
+
+use crate::listening::Listening;
+
+/// How long the first connection may take.
+const OPEN: Duration = Duration::from_secs(10);
+
+static LISTENING: Opened<Listening> = Opened::new(Handle::Listening);
+
+/// `Postgres.start_listening(url, channel)`.
+#[must_use]
+pub fn start_listening(url: u64, channel: u64) -> Pair {
+    let (url, channel) = (text::string(url), text::string(channel));
+    let work = async move { Listening::open(&url, &channel, OPEN).await };
+    let waited = reactor::wait_there(Work::Database, work);
+    results::answer(waited, |opened| match opened {
+        Ok(listening) => results::ok_object(LISTENING.keep(Arc::new(listening), &[])),
+        Err(problem) => problem.failure(),
+    })
+}
+
+/// `Postgres.next_notification(listening)`: a text, or `None` if the program has to look for itself.
+#[must_use]
+pub fn next_notification(listening: u64) -> Pair {
+    let Some(listening) = LISTENING.find(listening) else {
+        return failure::raised("the program does not listen any more");
+    };
+    let work = async move { listening.next().await };
+    let waited = reactor::wait_there(Work::Database, work);
+    results::answer(waited, |next| match next {
+        Some(next) => results::ok_object(text::new(&next)),
+        None => results::problem(1, None),
+    })
+}
+
+/// `Postgres.stop_listening(listening)`.
+#[must_use]
+pub fn stop_listening(listening: u64) -> Pair {
+    drop(LISTENING.take(listening));
+    results::unit()
+}
+
+/// Stops listening when the last value that stands for it went.
+pub fn unused(number: u64) {
+    drop(LISTENING.remove(number));
+}

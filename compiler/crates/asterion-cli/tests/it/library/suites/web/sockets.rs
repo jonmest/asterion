@@ -364,6 +364,7 @@ fn shown(bytes: &[u8]) -> Vec<String> {
     frames
 }
 
+// [PRG-63], [PRG-190]
 #[test]
 fn web_sockets_in_native_programs() {
     let suite = suite();

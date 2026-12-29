@@ -6,7 +6,7 @@ use asterion_core::{Definition, Expr, ExprId, FieldType, Place, Ty, VariableId};
 use asterion_mir::names::{Form, Held, NamedField, NamedFunction, NamedType, NamedVariant};
 use asterion_mir::names::{Names, Role, TypeId, Variable};
 use asterion_mir::{
-    Block, Class, Convention, Function, FunctionId, Local, LocalId, Statement, Value,
+    Block, Class, Convention, Function, FunctionId, Local, LocalId, SiteId, Statement, Value,
 };
 use asterion_span::{FileId, UnorderedMap};
 
@@ -123,6 +123,20 @@ impl Lowering<'_, '_> {
         self.at_code(id, |this| {
             this.assign("result", value.ty, Value::Copy(value.local))
         })
+    }
+
+    /// The place of the code that computes a value, which names its type if the value is a new
+    /// object, for the profile of the memory (PRG-57).
+    pub(crate) fn place_of_new(&mut self, ty: &Ty, value: &Value) -> Option<SiteId> {
+        let is_typed = matches!(value, Value::New { .. } | Value::Array(_))
+            || matches!((value, ty), (Value::Runtime(..), Ty::Array(_)));
+        if is_typed {
+            return self.context.sites.making(&ty.to_string(), self.at);
+        }
+        if matches!(value, Value::Closure(..)) {
+            return self.context.sites.making("function", self.at);
+        }
+        self.at
     }
 
     /// `()`, which also a block without a value has. For a debugger, it is in no line, because a step

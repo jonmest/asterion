@@ -1,0 +1,130 @@
+// Does the same steps with files in memory and with files on a disk, and prints whether they gave the same.
+
+import std/system/files with FileError, Files
+import std/system/paths
+
+/// Writes, cuts, and reads a file at places around the ends of the blocks that memory keeps, and gives what
+/// it saw.
+fn one_file(folder: String, seed: i64) -> Array[String] does Files, Fail[FileError] {
+  let mut state = seed
+  let below = fn(most: i64) {
+    state = (state * 1103515245 + 12345) % 2147483648
+    state / 65536 % most
+  }
+
+  let path = paths.join(folder, "one")
+  let place = fn() (below(4) * 4096 + below(5) - 2).max(0)
+  let mut seen: Array[String] = []
+
+  let file = files.open(path, ReadWrite)?
+  defer file.close()
+
+  for step in 0..60 {
+    let letter = (97 + step % 26).to_u8()
+    let bytes: Array[u8] = Array.repeat(letter, below(3).to_usize() * 2047).push(10)
+
+    match below(6) {
+      0 => file.write_at(place().to_u64(), bytes)?
+      1 => file.set_size(place().to_u64())?
+      2 => file.seek(place().to_u64())?
+      3 => file.write(bytes)?
+
+      4 => {
+        let line = file.read_line()
+        seen = seen.push(match line {
+          Ok(line) => line.map(String.char_len).debug()
+          Err(_) => "no line"
+        })
+      }
+
+      5 => {
+        let read = file.read((below(9000) + 1).to_usize())?
+        seen = seen.push((read.len(), read.first(), read.last()).debug())
+      }
+
+      _ => {
+        let read = file.read_at(place().to_u64(), 5000)?
+        seen = seen.push((read.len(), read.first(), read.last()).debug())
+      }
+    }
+
+    seen = seen.push("${file.position()?} of ${file.info()?.size}")
+  }
+
+  files.append_text(path, "end")?
+
+  let whole = files.read_bytes(path)?
+  let sum = whole.fold(0, fn(sum, byte) (sum * 31 + byte.to_i64()) % 1000000007)
+  seen.push("${whole.len()} ${sum}")
+}
+
+/// What is in a folder, with the number of the paths that each file has.
+fn listed(folder: String) -> Array[String] does Files, Fail[FileError] {
+  let mut all: Array[String] = []
+  for { path, .. } in files.walk(folder)? {
+    let info = Files.link_info(path)?
+    let links = if info.kind == PlainFile { " ${info.links}" } else { "" }
+    all = all.push("${path.strip_prefix(folder).unwrap_or(path)}${links}")
+  }
+  all
+}
+
+fn many_paths(folder: String) -> Array[Array[String]] does Files, Fail[FileError] {
+  let at = fn(path: String) paths.join(folder, path)
+  let mut seen: Array[Array[String]] = []
+
+  Files.create_folder(at("a/b/c"))?
+  Files.create_folder(at("a.b"))?
+
+  for name in ["a/1", "a/b/2", "a/b/c/3", "a.b/4", "ab"] {
+    files.write_text(at(name), name)?
+  }
+
+  Files.create_hard_link(at("a/again"), at("a/1"))?
+  Files.create_hard_link(at("a/b/again"), at("a/1"))?
+  seen = seen.push(listed(folder)?)
+
+  Files.move(at("a"), at("z"))?
+  seen = seen.push(listed(folder)?)
+
+  Files.move(at("ab"), at("z/1"))?
+  Files.create_folder(at("empty"))?
+  Files.move(at("z/b/c"), at("empty"))?
+  seen = seen.push(listed(folder)?)
+
+  Files.remove(at("z/b/again"))?
+
+  let kept = Files.remove(at("z/b"))
+  Files.remove_all(at("z"))?
+  seen = seen.push(listed(folder)?)
+  seen.push(["${kept.is_err()}", files.read_text(at("empty/3"))?])
+}
+
+fn main() {
+  let mut count = 0
+  for seed in 1..=40 {
+    let in_memory = files.in_memory {
+      files.temporary_folder(fn(folder) one_file(folder, seed)?)
+    }?
+    let on_disk = files.temporary_folder(fn(folder) one_file(folder, seed)?)?
+    for (step, (mine, other)) in in_memory.zip(on_disk).enumerate() {
+      if mine != other {
+        print_line("${seed}, ${step}: ${mine} in memory, and ${other} on the disk")
+      }
+    }
+    count += on_disk.len()
+  }
+
+  print_line("${count > 3000}")
+
+  let in_memory = files.in_memory { files.temporary_folder(fn(folder) many_paths(folder)?) }?
+  let on_disk = files.temporary_folder(fn(folder) many_paths(folder)?)?
+
+  for (mine, other) in in_memory.zip(on_disk) {
+    if mine != other {
+      print_line("${mine.debug()} in memory, and ${other.debug()} on the disk")
+    }
+  }
+
+  print_line("${on_disk[0].contains("/a/1 3")} ${on_disk[4].debug()}")
+}

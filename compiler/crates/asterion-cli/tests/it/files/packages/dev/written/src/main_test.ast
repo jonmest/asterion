@@ -1,0 +1,13 @@
+/// `first.html` is the first page of the app as a service writes it, so that `written.mjs` begins with one.
+
+import std/system/embed
+import std/web/page/visit
+
+import main
+
+let first: String = embed.text("first.html")
+
+test "the first page is the one that a service writes" {
+  let written = visit.without_calls { visit.open(main.app()).html() }
+  if first != "${written}\n" { panic(written) }
+}

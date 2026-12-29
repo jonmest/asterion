@@ -1,0 +1,147 @@
+/// What the operators call: `Add` for `+`, `Sub` for `-`, and so on, and the numbers that change
+/// nothing in a sum and in a product.
+///
+/// ```ml
+/// type Point = { x: i32, y: i32 } deriving (Eq, Debug)
+///
+/// impl Add for Point {
+///   fn add(self, other: Self) -> Self {
+///     Point { x: self.x + other.x, y: self.y + other.y }
+///   }
+/// }
+///
+/// assert(Point { x: 1, y: 2 } + Point { x: 3, y: 4 } == Point { x: 4, y: 6 })
+/// ```
+
+/// Types whose values can be added. `+` calls it.
+pub(pkg) trait Add {
+  fn add(self, other: Self) -> Self
+}
+
+/// Types whose values can be subtracted. `-` calls it.
+pub(pkg) trait Sub {
+  fn sub(self, other: Self) -> Self
+}
+
+/// Types whose values can be multiplied. `*` calls it.
+pub(pkg) trait Mul {
+  fn mul(self, other: Self) -> Self
+}
+
+/// Types whose values can be divided. `/` calls it.
+pub(pkg) trait Div {
+  fn div(self, other: Self) -> Self
+}
+
+/// Types whose values can be divided with a remainder. `%` calls it, and returns the remainder.
+pub(pkg) trait Rem {
+  fn rem(self, other: Self) -> Self
+}
+
+/// Types whose values can be negated. `-` in front of a value calls it.
+pub(pkg) trait Neg {
+  fn neg(self) -> Self
+}
+
+/// Types with a value that changes nothing when it is added: 0 for numbers. It is the `sum` of no
+/// elements.
+pub(pkg) trait Zero: Add {
+  fn zero() -> Self
+}
+
+/// Types with a value that changes nothing when it is multiplied: 1 for numbers. It is the `product`
+/// of no elements.
+pub(pkg) trait One: Mul {
+  fn one() -> Self
+}
+
+impl Add for i8 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for i16 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for i32 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for i64 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for u8 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for u16 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for u32 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for u64 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for usize { fn add(self, other: Self) -> Self { self + other } }
+impl Add for f32 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for f64 { fn add(self, other: Self) -> Self { self + other } }
+
+impl Sub for i8 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for i16 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for i32 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for i64 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for u8 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for u16 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for u32 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for u64 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for usize { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for f32 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for f64 { fn sub(self, other: Self) -> Self { self - other } }
+
+impl Mul for i8 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for i16 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for i32 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for i64 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for u8 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for u16 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for u32 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for u64 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for usize { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for f32 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for f64 { fn mul(self, other: Self) -> Self { self * other } }
+
+impl Div for i8 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for i16 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for i32 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for i64 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for u8 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for u16 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for u32 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for u64 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for usize { fn div(self, other: Self) -> Self { self / other } }
+impl Div for f32 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for f64 { fn div(self, other: Self) -> Self { self / other } }
+
+impl Rem for i8 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for i16 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for i32 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for i64 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for u8 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for u16 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for u32 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for u64 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for usize { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for f32 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for f64 { fn rem(self, other: Self) -> Self { self % other } }
+
+impl Neg for i8 { fn neg(self) -> Self { -self } }
+impl Neg for i16 { fn neg(self) -> Self { -self } }
+impl Neg for i32 { fn neg(self) -> Self { -self } }
+impl Neg for i64 { fn neg(self) -> Self { -self } }
+impl Neg for f32 { fn neg(self) -> Self { -self } }
+impl Neg for f64 { fn neg(self) -> Self { -self } }
+
+impl Zero for i8 { fn zero() -> Self { 0 } }
+impl Zero for i16 { fn zero() -> Self { 0 } }
+impl Zero for i32 { fn zero() -> Self { 0 } }
+impl Zero for i64 { fn zero() -> Self { 0 } }
+impl Zero for u8 { fn zero() -> Self { 0 } }
+impl Zero for u16 { fn zero() -> Self { 0 } }
+impl Zero for u32 { fn zero() -> Self { 0 } }
+impl Zero for u64 { fn zero() -> Self { 0 } }
+impl Zero for usize { fn zero() -> Self { 0 } }
+impl Zero for f32 { fn zero() -> Self { 0 } }
+impl Zero for f64 { fn zero() -> Self { 0 } }
+
+impl One for i8 { fn one() -> Self { 1 } }
+impl One for i16 { fn one() -> Self { 1 } }
+impl One for i32 { fn one() -> Self { 1 } }
+impl One for i64 { fn one() -> Self { 1 } }
+impl One for u8 { fn one() -> Self { 1 } }
+impl One for u16 { fn one() -> Self { 1 } }
+impl One for u32 { fn one() -> Self { 1 } }
+impl One for u64 { fn one() -> Self { 1 } }
+impl One for usize { fn one() -> Self { 1 } }
+impl One for f32 { fn one() -> Self { 1 } }
+impl One for f64 { fn one() -> Self { 1 } }

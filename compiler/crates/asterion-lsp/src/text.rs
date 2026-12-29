@@ -1,7 +1,7 @@
 //! Places in a text: the compiler counts bytes, and the protocol counts lines and, in a line,
 //! UTF-16 code units, or bytes if the editor agrees to that.
 
-use asterion_span::{TextRange, TextSize};
+use asterion_span::{SourceFile, TextRange, TextSize};
 
 /// What the column of a position counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +44,38 @@ pub(crate) struct Range {
     pub(crate) end: Position,
 }
 
+/// A text whose offsets become positions.
+pub(crate) trait Lines {
+    fn text(&self) -> &str;
+
+    /// The line of an offset, counted from zero, and where it starts.
+    fn line_start(&self, offset: usize) -> (usize, usize);
+}
+
+/// Counts the lines each time, so this is for a few positions.
+impl Lines for str {
+    fn text(&self) -> &str {
+        self
+    }
+
+    fn line_start(&self, offset: usize) -> (usize, usize) {
+        let before = self.get(..offset).unwrap_or_default();
+        let start = before.rfind('\n').map_or(0, |newline| newline + 1);
+        (before.matches('\n').count(), start)
+    }
+}
+
+/// Knows where its lines start, so this is for every name of a file.
+impl Lines for SourceFile {
+    fn text(&self) -> &str {
+        SourceFile::text(self)
+    }
+
+    fn line_start(&self, offset: usize) -> (usize, usize) {
+        SourceFile::line_start(self, offset)
+    }
+}
+
 /// The byte offset of a position. A line after the last one is the end of the text, and a column
 /// after the end of its line is the end of the line, as the protocol says.
 pub(crate) fn offset(text: &str, position: Position, encoding: Encoding) -> TextSize {
@@ -70,15 +102,18 @@ pub(crate) fn offset(text: &str, position: Position, encoding: Encoding) -> Text
 }
 
 /// The position of a byte offset. An offset inside a character is the start of that character.
-pub(crate) fn position(text: &str, offset: TextSize, encoding: Encoding) -> Position {
+pub(crate) fn position(
+    lines: &(impl Lines + ?Sized),
+    offset: TextSize,
+    encoding: Encoding,
+) -> Position {
+    let text = lines.text();
     let mut offset = usize::from(offset).min(text.len());
     while !text.is_char_boundary(offset) {
         offset -= 1;
     }
-    let before = text.get(..offset).unwrap_or_default();
-    let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
-    let line = before.matches('\n').count();
-    let column = before.get(line_start..).unwrap_or_default();
+    let (line, start) = lines.line_start(offset);
+    let column = text.get(start..offset).unwrap_or_default();
     let character = column
         .chars()
         .map(|character| encoding.width(character))
@@ -90,10 +125,10 @@ pub(crate) fn position(text: &str, offset: TextSize, encoding: Encoding) -> Posi
 }
 
 /// The range of a byte range.
-pub(crate) fn range(text: &str, range: TextRange, encoding: Encoding) -> Range {
+pub(crate) fn range(lines: &(impl Lines + ?Sized), range: TextRange, encoding: Encoding) -> Range {
     Range {
-        start: position(text, range.start(), encoding),
-        end: position(text, range.end(), encoding),
+        start: position(lines, range.start(), encoding),
+        end: position(lines, range.end(), encoding),
     }
 }
 

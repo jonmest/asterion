@@ -1,0 +1,302 @@
+/// `connect` of `std/web/oauth`, which asks providers and keeps what they say.
+
+import std/async with Async, Channel
+import std/async/cache with Cache
+import std/crypto with digest
+import std/crypto/jwt with TokenKey
+import std/encoding/hex
+import std/net/http with Http
+import std/net/urls
+import std/system/random with Random
+import std/time with Clock, Duration, duration
+import std/web/oauth/app with App
+import std/web/oauth/asking with
+  Answer, Found, Keep, OAuth, Question, answered, content, offered, seconds_in
+import std/web/oauth/error with OAuthError
+import std/web/oauth/inner/requests with read_json, read_with, send_form, told_by
+import std/web/oauth/provider with Addresses, Provider
+
+/// Runs `body`, which can ask providers. It stands in `main`, around the whole program, so that all share what it keeps:
+/// addresses, keys, and tokens, at most 10,000 answers. A request takes at most 10 seconds, and its answer has at most
+/// 1 MiB. Tasks that ask the same at the same time share one request, which goes on if one of them is cancelled.
+///
+/// What is old is renewed behind the requests that use it, so none of them waits for a provider that is slow, and one
+/// that is away is not noticed for hours.
+///
+/// ```ml
+/// import std/net/http with HttpServer, Route
+/// import std/web/oauth with OAuth
+///
+/// fn main() {
+///   let routes: Array[Route[OAuth]] = []
+///   with oauth.connect
+///   HttpServer.serve("127.0.0.1:8080", routes)?
+/// }
+/// ```
+pub(pkg) fn connect[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clock, Random, E {
+  with scope = async.scope
+
+  let desk = Desk {
+    facts: Cache.new(most: 10000, lives: Duration.days(365)),
+    begun: Cache.new(most: 10000, lives: every),
+    jobs: scope.channel(1000),
+  }
+
+  let renewing = scope.spawn {
+    with jobs = async.scope
+    while let Some(job) = desk.jobs.receive() { jobs.spawn(job) }
+  }
+
+  // Nobody waits for what is renewed behind a program that ends.
+  defer renewing.cancel()
+
+  handle body() {
+    OAuth.ask_provider(question) => resume(answer_to(desk, question.content()).map(answered))
+  }
+}
+
+fn answer_to(desk: Desk, question: Question) -> Found does Asking, Fail[OAuthError] {
+  match question {
+    Places(provider) => Places(addresses_of(desk, provider)?)
+    Keys { provider, id } => Keys(keys_of(desk, provider, id)?)
+    Form { app, address, form, keep } => Answered(sent(desk, app, address, form, keep)?)
+    Read { address, token } => Read(read_with(address, token)?)
+  }
+}
+
+/// What asking a provider needs.
+effect Asking = Http, Async, Clock, Random
+
+/// What all tasks share. Values are found by their names.
+type Desk = {
+  facts: Cache[String, Held, OAuthError],
+  /// Which ones were renewed a moment ago.
+  begun: Cache[String, Unit, Never],
+  /// What does not end with the request that needs it.
+  jobs: Channel[fn() -> Unit does Asking],
+}
+
+/// How often at most a provider is asked again: while it is away, and for a key that it did not have.
+let every: Duration = duration"10s"
+
+/// A fact. All times are as `Clock.elapsed` counts them.
+type Held = {
+  fact: Found,
+  /// When it was learned.
+  learned: Duration,
+  /// When the provider was asked for it last, and what went wrong then.
+  asked: Duration,
+  problem: Option[OAuthError],
+  /// From when on it is renewed behind the requests that use it.
+  fresh: Duration,
+  /// From when on nobody gets it any more.
+  good: Duration,
+}
+
+fn after(time: Duration, life: Duration) -> Duration {
+  time.try_add(life).unwrap_or(time)
+}
+
+/// The fact with this name, if it is good and fits, and otherwise what `make` makes, once for all that want it. One that
+/// is good and not fresh is given at once, and renewed behind the request.
+fn kept(
+  desk: Desk,
+  name: String,
+  fits: kept fn(Held) -> Bool,
+  make: kept fn(Option[Held]) -> Held does (Asking, Fail[OAuthError]),
+) -> Held does Asking, Fail[OAuthError] {
+  let now = Clock.elapsed()
+  let is_good = fn(held: Held) now < held.good && fits(held)
+
+  let held = match desk.facts.kept(name, is_good) {
+    Some(held) => held
+    None => to_the_end(desk, fn() desk.facts.get_if(name, is_good, make)?)?
+  }
+
+  // What is over as soon as it is no longer fresh is not renewed for nobody.
+  if held.fresh < held.good && Clock.elapsed() >= held.fresh {
+    desk.begun.get(name) {
+      let asked = held.asked
+      let _ = desk.jobs.send_now(fn() {
+        let _ = desk.facts.get_if(name, fn(held) held.asked > asked, make)
+      })
+    }
+  }
+
+  held
+}
+
+/// What `ask` gives, which goes on if whoever waits for it is cancelled, as a request is whose browser went away. What
+/// was sent may work only once, so its answer must not be lost.
+fn to_the_end(
+  desk: Desk,
+  ask: kept fn() -> Held does (Asking, Fail[OAuthError]),
+) -> Held does Asking, Fail[OAuthError] {
+  let found = desk.jobs.ask(fn(answer) fn() { let _ = answer.send_now(ask()) })
+  found.expect("the jobs run as long as the program that asks")?
+}
+
+/// How long what a provider says of itself counts.
+type Lives = {
+  /// After this it is renewed, and is given meanwhile for as long again.
+  fresh: Duration,
+  /// So long it is given if the provider is away.
+  longest: Duration,
+}
+
+/// What `ask` learns. If the provider does not answer, the old fact is still better than none for a while.
+fn learned(
+  before: Option[Held],
+  lives: Lives,
+  ask: fn() -> Found does (Asking, Fail[OAuthError]),
+) -> Held does Asking, Fail[OAuthError] {
+  let answer = ask()
+  let now = Clock.elapsed()
+
+  match (answer, before) {
+    (Ok(fact), _) => Held {
+      fact,
+      learned: now,
+      asked: now,
+      problem: None,
+      fresh: after(now, lives.fresh),
+      good: after(after(now, lives.fresh), lives.fresh),
+    }
+
+    (Err(error), Some(old)) if now < after(old.learned, lives.longest) => {
+      let end = after(old.learned, lives.longest)
+      let good = after(now, Duration.minutes(10))
+      { old with
+        asked: now,
+        problem: Some(error),
+        fresh: now,
+        good: if good < end { good } else { end },
+      }
+    }
+
+    (Err(error), _) => Fail.raise(error)
+  }
+}
+
+fn addresses_of(desk: Desk, provider: Provider) -> Addresses does Asking, Fail[OAuthError] {
+  let { issuer, addresses, .. } = provider.content()
+  if let Known(addresses) = addresses { return addresses }
+
+  // What Microsoft may tell of itself is no answer for `Provider.openid` with the same address.
+  let way = if addresses == ToldWithIssuer {
+    "of any issuer"
+  } else {
+    "of this issuer"
+  }
+
+  let lives = Lives { fresh: Duration.days(1), longest: Duration.days(7) }
+  let held = kept(desk, "at ${issuer} ${way}", fn(_) true, fn(before) {
+    learned(before, lives, fn() Places(told_by(provider)?))?
+  })?
+
+  match held.fact {
+    Places(addresses) => addresses
+    _ => panic("the addresses of a provider are kept under another name")
+  }
+}
+
+/// Whether the keys have one with this name.
+fn has(fact: Found, id: Option[String]) -> Bool {
+  match (fact, id) {
+    (Keys(keys), Some(_)) => keys.any(fn(key) key.id() == id)
+    _ => true
+  }
+}
+
+fn keys_of(
+  desk: Desk,
+  provider: Provider,
+  id: Option[String],
+) -> Array[TokenKey] does Asking, Fail[OAuthError] {
+  let addresses = addresses_of(desk, provider)?
+  let address = offered(addresses.keys, "its keys")?
+
+  // Whoever makes up names does not make us ask each time.
+  let now = Clock.elapsed()
+  let fits = fn(held: Held) has(held.fact, id) || now < after(held.asked, every)
+
+  let issuer = if addresses.issuer.contains("{") {
+    None
+  } else {
+    Some(addresses.issuer)
+  }
+
+  let lives = Lives { fresh: Duration.hours(1), longest: Duration.days(1) }
+
+  // Several issuers can have their keys at one address, and each key is kept for one of them.
+  let name = "keys at ${address} for ${addresses.issuer}"
+  let held = kept(desk, name, fits, fn(before) {
+    learned(before, lives, fn() Keys(TokenKey.from_set(read_json(address)?, issuer)))?
+  })?
+
+  // The key can be a new one, and nobody knows it while the provider is away.
+  if let (false, Some(problem)) = (has(held.fact, id), held.problem) {
+    Fail.raise(problem)
+  }
+
+  match held.fact {
+    Keys(keys) => keys
+    _ => panic("the keys of a provider are kept under another name")
+  }
+}
+
+fn sent(
+  desk: Desk,
+  app: App,
+  address: String,
+  form: Array[(String, String)],
+  keep: Keep,
+) -> Answer does Asking, Fail[OAuthError] {
+  if keep == Not { return send_form(app, address, form)? }
+
+  // The name is a digest, because the form can have a token in it.
+  let question = "${app.content().id} ${address} ${urls.encode_query(form)}"
+  let name = "answer ${hex.encode(digest(Sha256, question.to_bytes()))}"
+
+  let fits = fn(held: Held) match (keep, held.fact) {
+    (After(asked), Answered(answer)) => answer.asked_at > asked
+    _ => true
+  }
+
+  let held = kept(desk, name, fits, fn(_) {
+    let answer = send_form(app, address, form)?
+    let now = Clock.elapsed()
+
+    let (fresh, good) = match keep {
+      For(time) => (time, time)
+      _ => lives_of(answer)
+    }
+
+    Held {
+      fact: Answered(answer),
+      learned: now,
+      asked: now,
+      problem: None,
+      fresh: after(answer.asked_at, fresh),
+      good: after(answer.asked_at, good),
+    }
+  })?
+
+  match held.fact {
+    Answered(answer) => answer
+    _ => panic("the answer of a provider is kept under another name")
+  }
+}
+
+/// How many seconds a token counts whose provider does not say it. Few live for less.
+let usual: i64 = 300
+
+/// How long after its question an answer with a token is fresh, and how long it is good.
+///
+/// A token is renewed when a fifth of its life is left, or a minute if that is less, and is given until a tenth of that
+/// is left, because a request takes time.
+fn lives_of(answer: Answer) -> (Duration, Duration) {
+  let life = seconds_in(answer.json, "expires_in").unwrap_or(usual).min(86400) * 1000
+  let early = (life / 5).min(60000)
+  (Duration.millis(life - early), Duration.millis(life - early / 10))
+}

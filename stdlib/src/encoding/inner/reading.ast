@@ -1,0 +1,51 @@
+/// What reading a value has in common everywhere: the place of a failure, and own checks.
+
+import std/encoding/error with DecodeError, inside_of, problem
+import std/encoding/value with Value, expected
+
+/// Reads something inside of a field or an element, so that a failure has it in its path.
+pub(pkg) fn inside[T](
+  step: local String,
+  read: fn() -> T does Fail[DecodeError],
+) -> T does Fail[DecodeError] {
+  match read() {
+    Ok(value) => value
+    Err(error) => Fail.raise(inside_of(error, step))
+  }
+}
+
+/// Reads the element at a position of a list.
+pub(pkg) fn inside_position[T](
+  position: usize,
+  read: fn() -> T does Fail[DecodeError],
+) -> T does Fail[DecodeError] {
+  inside("${position}", read)?
+}
+
+/// Passes a value that was read to the function that checks the values of an opaque type. If that
+/// one fails, reading fails with the text of its error, and with `by_check` (MOD-21).
+pub(pkg) fn checked[A, T, X: Display](
+  value: A,
+  check: fn(A) -> T does Fail[X],
+) -> T does Fail[DecodeError] {
+  match check(value) {
+    Ok(checked) => checked
+    Err(error) => {
+      let refused = problem("${error}")
+      let mistakes = refused.mistakes.map(fn(mistake) { mistake with by_check: true })
+      Fail.raise(DecodeError { mistakes })
+    }
+  }
+}
+
+/// Reads a text with a form of its own, whose own function says what is wrong with it.
+pub(pkg) fn formed[T, X: Display](
+  value: local Value,
+  what: local String,
+  parse: fn(String) -> T does Fail[X],
+) -> T does Fail[DecodeError] {
+  match value {
+    Text(text) | Moment(text) => checked(text, parse)?
+    _ => expected(what, value)
+  }
+}

@@ -1,6 +1,6 @@
 //! What each local holds while the reuse pass follows the ways through a function (ARC-14).
 
-use asterion_mir::{Class, Function, LocalId};
+use asterion_mir::{Class, Function, LocalId, Shared};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Held {
@@ -39,7 +39,7 @@ pub(crate) fn new_value(function: &Function, local: LocalId) -> Held {
     }
 }
 
-pub(crate) fn give(flow: &mut [Held], function: &Function, local: LocalId, held: Held) {
+pub(crate) fn give(flow: &mut Shared<Held>, function: &Function, local: LocalId, held: Held) {
     if class(function, local).is_some()
         && let Ok(position) = usize::try_from(local.0)
         && let Some(slot) = flow.get_mut(position)
@@ -48,7 +48,7 @@ pub(crate) fn give(flow: &mut [Held], function: &Function, local: LocalId, held:
     }
 }
 
-pub(crate) fn hand_over(flow: &mut [Held], function: &Function, local: LocalId) {
+pub(crate) fn hand_over(flow: &mut Shared<Held>, function: &Function, local: LocalId) {
     if !counted(function, local) {
         return;
     }
@@ -64,7 +64,7 @@ pub(crate) fn hand_over(flow: &mut [Held], function: &Function, local: LocalId) 
     }
 }
 
-pub(crate) fn dup(flow: &mut [Held], function: &Function, local: LocalId) {
+pub(crate) fn dup(flow: &mut Shared<Held>, function: &Function, local: LocalId) {
     if !counted(function, local) {
         return;
     }
@@ -79,7 +79,7 @@ pub(crate) fn dup(flow: &mut [Held], function: &Function, local: LocalId) {
     }
 }
 
-pub(crate) fn drop_local(flow: &mut [Held], function: &Function, local: LocalId) {
+pub(crate) fn drop_local(flow: &mut Shared<Held>, function: &Function, local: LocalId) {
     if !counted(function, local) {
         return;
     }

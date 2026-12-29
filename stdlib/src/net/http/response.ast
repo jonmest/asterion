@@ -1,0 +1,301 @@
+/// Answers, and why there is none.
+
+import std/async with CanRetry
+import std/debug with DebugParts
+import std/encoding with Decode, DecodeError
+import std/encoding/json
+import std/net/http/cookies with Cookie, text_of
+import std/net/http/headers with Header, added, all, found, replaced
+import std/net/urls with without_password
+import std/time with Duration, Time
+
+/// An answer with its whole body.
+pub(pkg) type Response = {
+  status: u16,
+  headers: Array[Header],
+  body: Array[u8],
+  /// The address that a client asked, for messages. A service leaves it empty.
+  url: String,
+  /// Why a service could not answer, for its own log, as `with_cause` keeps it. Nobody else gets it.
+  cause: Option[String],
+} deriving (Eq)
+
+/// The password of the URL is left out, because the answer is a part of a failure.
+impl Debug for Response {
+  fn debug(self) -> String {
+    let url = without_password(self.url).debug()
+    let { status, headers, body, cause, .. } = self
+    "Response { status: ${status}, headers: ${headers.debug()}, body: ${body.debug()}, url: ${url}, cause: ${cause.debug()} }"
+  }
+
+  fn debug_parts(self) -> DebugParts {
+    Object([
+      ("status", self.status.debug_parts()),
+      ("headers", self.headers.debug_parts()),
+      ("body", self.body.debug_parts()),
+      ("url", Text(without_password(self.url))),
+      ("cause", self.cause.debug_parts()),
+    ])
+  }
+}
+
+/// The value of the first header with `name`, without regard to case.
+pub fn header(response: local Response, name: String) -> Option[String] {
+  found(response.headers, name)
+}
+
+/// The values of all headers with `name`, in order.
+pub fn header_values(response: local Response, name: String) -> Array[String] {
+  all(response.headers, name)
+}
+
+/// The answer with this header, in place of those with the same name. Panics on what no header can have,
+/// such as a line end.
+pub fn with_header(response: Response, name: String, value: String) -> Response {
+  { response with headers: replaced(response.headers, name, value) }
+}
+
+/// The answer with one more header, also if it has one with this name already, as for `set-cookie`. Panics as
+/// `with_header` does.
+pub fn add_header(response: Response, name: String, value: String) -> Response {
+  { response with headers: added(response.headers, name, value) }
+}
+
+/// The answer with the reason why there is no better one, for the people who run the service: the log of
+/// `observed.logged` has it, and whoever asked does not get it. For a refusal, there is `Refusal.with_cause`.
+pub fn with_cause(response: Response, cause: String) -> Response {
+  { response with cause: Some(cause) }
+}
+
+/// The answer that gives the browser this cookie.
+/// also: set_cookie
+pub fn with_cookie(response: Response, cookie: Cookie) -> Response {
+  response.add_header("set-cookie", text_of(cookie))
+}
+
+/// The answer that lets the browser forget a cookie of this host with the path `/`, which `Cookie.new` gives it. One with
+/// another path or a domain, or with `same_site: Anywhere`, needs the same in a cookie that `lives` for no time. Panics if
+/// no cookie can have the name.
+/// also: delete_cookie, clear_cookie
+pub fn without_cookie(response: Response, name: String) -> Response {
+  // Over `http`, a browser takes no notice of a cookie that is only for `https`, and so would forget nothing. Over
+  // `https`, it forgets both kinds, but for the names that it takes only with `Secure`.
+  let https_only = cookies.is_only_for_https(name)
+  response.with_cookie(Cookie.new(name, "", lives: Some(Duration.zero()), https_only:))
+}
+
+/// The JSON of the body as the type that is asked for: `let book: Book = shop.get("/books/7")?.read_json()?`.
+/// An answer without a body is `null`, which `Unit` and an `Option` have.
+/// also: json, decode
+pub fn read_json[T: Decode](response: Response) -> T does Fail[HttpError] {
+  let text = if response.body.is_empty() { "null" } else { response.read_text()? }
+  let read: Result[T, DecodeError] = json.decode(text)
+  read.map_err(fn(error) response.failed(Unreadable(error)))?
+}
+
+/// The body as text in UTF-8.
+/// also: text, body_text
+pub fn read_text(response: Response) -> String does Fail[HttpError] {
+  String.from_bytes(response.body).ok_or(response.failed(NotText))?
+}
+
+/// The answer came whole, so nobody can say from it whether the request may be sent again.
+fn failed(response: Response, problem: HttpProblem) -> HttpError {
+  HttpError { url: response.url, problem, repeatable: false }
+}
+
+/// Why a request got no answer, or one that is of no use, or why a server cannot listen.
+pub(pkg) type HttpError = {
+  url: String,
+  problem: HttpProblem,
+  /// Whether sending the request again does no more than sending it once: it is no `Post` or `Patch`, or
+  /// it has the header `idempotency-key`, by which the server knows it again.
+  repeatable: Bool,
+} deriving (Eq)
+
+/// The password of a URL is left out, as in the message.
+impl Debug for HttpError {
+  fn debug(self) -> String {
+    let url = without_password(self.url).debug()
+    "HttpError { url: ${url}, problem: ${self.problem.debug()}, repeatable: ${self.repeatable} }"
+  }
+
+  fn debug_parts(self) -> DebugParts {
+    Object([
+      ("url", Text(without_password(self.url))),
+      ("problem", self.problem.debug_parts()),
+      ("repeatable", Boolean(self.repeatable)),
+    ])
+  }
+}
+
+/// What went wrong, in an `HttpError`.
+pub(pkg) type HttpProblem =
+  /// There was no connection to the server, so it got nothing. The text says why.
+  | NotConnected(String)
+
+  /// The connection was lost before the answer was whole.
+  | ConnectionLost(String)
+
+  /// The answer was not whole in time.
+  | TimedOut
+
+  /// The status is 400 or higher. It has the whole answer.
+  | Status(Response)
+
+  /// The URL cannot be read, starts with neither `http` nor `https`, or leads out of the address of a
+  /// `Client`.
+  | BadUrl
+  | TooLarge { most_bytes: usize }
+
+  /// The body is not text in UTF-8.
+  | NotText
+
+  /// The body is not JSON of the type that was asked for.
+  | Unreadable(DecodeError)
+
+  /// The program may not do this here, such as listen at this address.
+  | NotAllowed
+
+  /// Another server listens at the address.
+  | InUse
+  | Other(String)
+
+  /// The function of a route failed, with this text. `next` of `Route.around` and `http.answer` fail with it. The client
+  /// gets a 500 without it, and the log all of it.
+  | Failed(String)
+
+  /// As `Failed`, for a reason that goes away again, such as a database that does not answer: `is_temporary` of the
+  /// failure says so. The client gets a 503, with the header `retry-after` if the failure names a time.
+  | Away { reason: String, retry_after: Option[Duration] }
+  deriving (Eq, Debug)
+
+/// The status of the answer, if the failure is about it: `Err(error) if error.status() == Some(404) => None`.
+pub fn status(error: HttpError) -> Option[u16] {
+  match error.problem {
+    Status(response) => Some(response.status)
+    _ => None
+  }
+}
+
+/// How many characters of the body of an answer a message shows.
+let shown: usize = 200
+
+impl Display for HttpError {
+  fn display(self) -> String {
+    let url = if self.url.is_empty() {
+      "the address"
+    } else {
+      "`${without_password(self.url)}`"
+    }
+
+    let is_short = is_of_page(self.url)
+
+    match self.problem {
+      NotConnected(reason) => "${url} cannot be reached: ${reason}"
+      ConnectionLost(reason) => "the connection to ${url} was lost: ${reason}"
+      TimedOut => "${url} did not answer in time"
+
+      Status(response) => {
+        let body = String.from_bytes(response.body).unwrap_or("").trim().take(shown)
+        let start = "${url} answered with status ${response.status}"
+        if body.is_empty() { start } else { "${start}: ${body}" }
+      }
+
+      BadUrl if is_short => "${url} is not a whole URL: only a page in a browser can leave out `https://` and the server"
+
+      BadUrl if !["/", "@"].any(
+        fn(sign) self.url.contains(sign),
+      ) => "${url} is not a URL that can be asked, such as `https://example.com`, nor an address to listen at, such as `127.0.0.1:8080`"
+
+      BadUrl => "${url} is not a URL that can be asked"
+      TooLarge { most_bytes } => "the answer of ${url} has more than ${most_bytes} bytes"
+      NotText => "the answer of ${url} is not text in UTF-8"
+      Unreadable(error) => "the answer of ${url} does not fit: ${error}"
+      NotAllowed => "${url} cannot be used here"
+      InUse => "${url} is already in use"
+      Other(reason) => "${url}: ${reason}"
+      Failed(reason) | Away { reason, .. } => reason
+    }
+  }
+}
+
+/// What went wrong with a request, as the end of a sentence about the service that was asked. It has no
+/// address, because a person who used a page reads it.
+pub(pkg) fn reason(error: HttpError) -> String {
+  match error.problem {
+    NotConnected(reason) | Other(reason) | Failed(reason) | Away { reason, .. } => reason
+    ConnectionLost(reason) => "the connection was lost: ${reason}"
+    TimedOut => "it did not answer in time"
+    Status(response) => "it answered with status ${response.status}"
+    BadUrl => "its address is not a URL that can be asked"
+    TooLarge { most_bytes } => "its answer has more than ${most_bytes} bytes"
+    NotText => "its answer is not text in UTF-8"
+    Unreadable(error) => "its answer does not fit: ${error}"
+    NotAllowed => "its address cannot be used here"
+    InUse => "its address is already in use"
+  }
+}
+
+/// Whether a URL is relative to the address of a page, as `/notes` is.
+pub(pkg) fn is_of_page(url: String) -> Bool {
+  ["/", ".", "?", "#"].any(fn(start) url.starts_with(start))
+}
+
+/// Whether another try helps. A request that never reached the server can always be sent again. Without an
+/// answer, nobody knows whether the server did what was asked, so only one that is `repeatable` can. So
+/// it is after a 503 too, also with a `retry-after`: Varnish gives both when it loses a server that works on
+/// the request.
+impl CanRetry for HttpError {
+  fn can_retry(self) -> Bool {
+    match self.problem {
+      NotConnected(_) | InUse => true
+      TimedOut | ConnectionLost(_) | Other(_) => self.repeatable
+      Status(response) => match response.status {
+        408 | 425 | 429 => true
+        502 | 503 | 504 => self.repeatable
+        _ => false
+      }
+      _ => false
+    }
+  }
+
+  /// Also a login that does not work: somebody repairs it, and the request is right.
+  fn is_temporary(self) -> Bool {
+    match self.problem {
+      NotConnected(_) | InUse | TimedOut | ConnectionLost(_) | Other(_) | Away { .. } => true
+      Status(response) =>
+        response.status >= 500 || [401, 403, 408, 425, 429].contains(response.status)
+      _ => false
+    }
+  }
+
+  /// The header `retry-after` of the answer, as seconds or as a date.
+  fn retry_after(self) -> Option[Duration] {
+    match self.problem {
+      Status(response) => asked_pause(response)
+      Away { retry_after, .. } => retry_after
+      _ => None
+    }
+  }
+}
+
+/// How long an answer asks to be left alone. A date counts from the `date` of the answer, because the clock
+/// of the server can be another one than ours.
+fn asked_pause(response: Response) -> Option[Duration] {
+  let longest = Duration.days(36500)
+  let text = response.header("retry-after").unwrap_or("").trim()
+
+  match i64.parse(text) {
+    Ok(seconds) if seconds < 0 => None
+    Ok(seconds) => Some(Duration.seconds(seconds.min(longest.to_seconds())))
+    Err(OutOfRange) => Some(longest)
+    Err(_) => {
+      let date = fn(text: String) Time.parse_http_date(text).ok()
+      match (date(text), response.header("date").and_then(date)) {
+        (Some(until), Some(now)) => Some(until.since(now))
+        _ => None
+      }
+    }
+  }
+}

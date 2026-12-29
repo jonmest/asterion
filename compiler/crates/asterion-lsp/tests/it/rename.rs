@@ -272,6 +272,50 @@ fn renaming_a_variant_changes_patterns_and_values() {
     compiles_clean(&files, &changed_files);
 }
 
+// [PKG-24], [EXP-65]
+#[test]
+fn renaming_changes_the_names_in_default_values() {
+    let limits = "pub type Kind = | Main | Other
+pub let usual: i32 = 5 * 4
+pub fn tag(text: Array[String], _values: Array[Never]) -> String { text.join(\"\") }
+";
+    let main = "import limits with Kind, tag
+fn all(most: i32 = limits.usual, kind: Kind = Main, name: String = tag\"a\") -> String {
+  \"${most} ${kind == Main} ${name}\"
+}
+fn main() { print_line(all()) }
+";
+    let limits = limits.replace("| Other", "| Other deriving (Eq)");
+    let files = [
+        ("asterion.toml", "[package]\nname = \"shop\"\n"),
+        ("src/main.ast", main),
+        ("src/limits.ast", &limits),
+    ];
+    let cases = [
+        ((1, 9), "normal", "most: i32 = limits.normal"),
+        ((0, 18), "Chief", "kind: Kind = Chief"),
+        ((2, 7), "plain", "name: String = plain\"a\""),
+    ];
+    for ((line, character), name, expected) in cases {
+        let messages = [
+            memory::initialize(&[]),
+            memory::open("src/main.ast", main),
+            memory::open("src/limits.ast", &limits),
+            rename_request(1, "src/limits.ast", line, character, name),
+        ];
+        let answers = memory::session(&mut Memory::new(&files), &messages).0;
+        let answer = memory::answer(&answers, 1);
+        assert!(answer["error"].is_null(), "{answer}");
+        let changed_files = changed(&files, answer);
+        let mut changes = changed_files.iter();
+        assert!(
+            changes.any(|(_, text)| text.contains(expected)),
+            "{changed_files:?}"
+        );
+        compiles_clean(&files[1..], &changed_files);
+    }
+}
+
 // [PKG-24]
 #[test]
 fn renaming_an_import_alias_changes_uses() {
@@ -443,4 +487,31 @@ fn a_name_for_the_outside_stays_when_the_name_in_the_code_changes() {
     let renamed = main.replace("{ as as", "{ kind as");
     assert_eq!(kind, [("src/main.ast".to_owned(), renamed)]);
     compiles_clean(&files, &number);
+}
+
+// [PKG-24], [EXP-19]
+#[test]
+fn renaming_a_type_changes_it_in_a_for() {
+    let main = "import shapes with Shape\n\nfn main() -> Unit {\n  let shapes = []\n  \
+                for shape: Shape in shapes { echo shape }\n}\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", main),
+        memory::open("src/shapes.ast", SHAPES),
+        rename_request(1, "src/shapes.ast", 0, 10, "Form"),
+        memory::at(2, "textDocument/hover", "src/main.ast", 4, 14),
+        memory::at(3, "textDocument/hover", "src/main.ast", 4, 7),
+    ];
+    let files = [("src/main.ast", main), ("src/shapes.ast", SHAPES)];
+    let (answers, _) = memory::session(&mut Memory::new(&files), &messages);
+    let changed_files = changed(&files, memory::answer(&answers, 1));
+    let line = "for shape: Form in shapes { echo shape }";
+    assert!(
+        changed_files.iter().any(|(_, text)| text.contains(line)),
+        "{changed_files:?}"
+    );
+    for (id, shown) in [(2, "pub type Shape"), (3, "shape: Shape")] {
+        let hover = &memory::answer(&answers, id)["result"]["contents"]["value"];
+        assert!(hover.as_str().unwrap().contains(shown), "{hover}");
+    }
 }

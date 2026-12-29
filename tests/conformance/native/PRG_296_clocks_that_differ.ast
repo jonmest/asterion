@@ -1,0 +1,122 @@
+//! A machine whose clock is ahead of the one of AWS, behind it, or set right while the program runs: a refused request is
+//! sent once more with the time of AWS.
+
+import std/async
+import std/cloud/aws with AwsError, AwsKeys, Credentials
+import std/cloud/storage with Storage
+import std/net/http with Http, HttpError, Request, Response
+import std/system/random
+import std/time with Clock, Duration, Time, duration
+
+/// The clock of this machine, which a test sets while the program runs.
+effect Machine { fn set(time: Time) -> Unit }
+
+/// Noon on a day, as AWS sees it.
+fn noon() -> Time { Time.from_unix_seconds(1369396800) }
+
+/// A service that takes only requests that were signed at noon.
+fn service(request: Request) -> Response {
+  let is_in_time = request.header("x-amz-date") == Some("20130524T120000Z") ||
+    request.query("X-Amz-Date") == Some("20130524T120000Z")
+  if is_in_time { return http.text("fine") }
+  http.text("<Code>RequestTimeTooSkewed</Code>", status: 403)
+    .with_header("date", noon().to_http_date())
+}
+
+/// Runs `body` on a machine whose clock shows `here` and stands still, and gives how many requests came.
+fn at[T, E](
+  here: Time,
+  body: fn() -> T does (Machine, AwsKeys, Http, Clock, E),
+) -> (T, usize) does E {
+  let mut now = here
+  let mut count = 0usize
+
+  let result = handle {
+    with http.answered(fn(request) {
+      count += 1
+      service(request)
+    })
+    with aws.keys(Credentials.new("AKIDEXAMPLE", "a secret"))
+    body()
+  } {
+    Machine.set(time) => {
+      now = time
+      resume(())
+    }
+    Clock.now() => resume(now)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(time.Zone.utc()))
+  }
+
+  (result, count)
+}
+
+fn sent() -> Bool does AwsKeys, Http, Clock, Fail[AwsError] {
+  let request = Request.new(Get, "https://sqs.eu-north-1.amazonaws.com/")
+  let answer: Result[Response, HttpError] = aws.send(request, "sqs", "eu-north-1")?
+  answer.is_ok()
+}
+
+// [PRG-296]
+test "a clock that is ahead, or behind, costs one more request, and none after it" {
+  for here in [
+    noon().plus(duration"2h"),
+    noon().minus(duration"2h"),
+    noon().plus(duration"400d"),
+  ] {
+    let result = at(here) { (sent()?, sent()?) }
+    assert(result.map(fn(result) result) == Ok(((true, true), 3)))
+  }
+}
+
+// [PRG-296]
+test "a clock that is set right, or from one side to the other, while the program runs" {
+  let result = at(noon().minus(duration"2h")) {
+    let first = sent()?
+    Machine.set(noon())
+    let second = sent()?
+    Machine.set(noon().plus(duration"3h"))
+    let third = sent()?
+    Machine.set(noon().minus(duration"1h"))
+    (first, second, third, sent()?)
+  }
+  assert(result == Ok(((true, true, true, true), 8)))
+}
+
+// [PRG-296]
+test "a refusal of a clock that is right is no reason for another try" {
+  let result: Result[(Result[Response, HttpError], usize), AwsError] = attempt {
+    let mut count = 0usize
+    let answer: Result[Response, HttpError] = {
+      with time.clock_at(noon())
+      with http.answered(fn(_) {
+        count += 1
+        http.text("AccessDenied", status: 403).with_header("date", noon().to_http_date())
+      })
+
+      with aws.keys(Credentials.new("AKIDEXAMPLE", "a secret"))
+      aws.send(
+        Request.new(Get, "https://sqs.eu-north-1.amazonaws.com/"),
+        "sqs",
+        "eu-north-1",
+      )?
+    }
+
+    (answer, count)
+  }
+
+  assert(result.map(fn(result) (result.0.is_err(), result.1)) == Ok((true, 1)))
+}
+
+// [PRG-296]
+test "a link to an object has the time of AWS as well" {
+  let ahead = noon().plus(duration"2h")
+  let result = at(ahead) {
+    with random.seeded(1)
+    with async.simulate(ahead)
+    with storage.connect_s3("https://storage.test", "letters", "us-east-1")
+    let _ = Storage.find("a")
+    Storage.download_link("a", duration"10m")
+  }
+  assert(result.0.map(fn(url) url.contains("X-Amz-Date=20130524T120000Z")) == Ok(true))
+}

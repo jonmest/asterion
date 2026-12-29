@@ -1,5 +1,4 @@
-import std/decimal with Decimal
-import std/number with ParseError
+import std/core/decimal with Decimal
 
 fn exact(text: String) -> Decimal {
   match Decimal.parse(text) {
@@ -9,19 +8,19 @@ fn exact(text: String) -> Decimal {
 }
 
 fn is_number(text: String) -> Bool {
-  Decimal.parse(text) != Err(ParseError.NotANumber)
+  Decimal.parse(text) != Err(NumberError.NotANumber)
 }
 
 test "zero and negative zero are the same" {
   assert(exact("0") == Decimal.zero() && exact("-0") == Decimal.zero())
   assert(exact("-0") == exact("0") && -Decimal.zero() == Decimal.zero())
-  assert("${exact("-0")}" == "0" && exact("-0").decimal_places() == 0)
+  assert("${exact("-0")}" == "0" && exact("-0").places() == 0)
 }
 
 test "adding gives a carry across one" {
   assert(exact("0.05") + exact("0.95") == exact("1"))
   assert("${exact("0.05") + exact("0.95")}" == "1")
-  assert((exact("0.05") + exact("0.95")).decimal_places() == 0)
+  assert((exact("0.05") + exact("0.95")).places() == 0)
 }
 
 test "a carry goes over many digits" {
@@ -54,7 +53,7 @@ test "products have many decimal places" {
   assert(exact("0.001") * exact("0.002") == exact("0.000002"))
   assert(exact("1.234") * exact("5.678") == exact("7.006652"))
   assert(exact("0.0001") * exact("0.0001") == exact("0.00000001"))
-  assert((exact("0.125") * exact("0.04")).decimal_places() == 3)
+  assert((exact("0.125") * exact("0.04")).places() == 3)
 }
 
 test "very long numbers" {
@@ -63,7 +62,7 @@ test "very long numbers" {
   assert("${large + large}" == "2469135780246913578024691357802469135780")
   assert("${large * exact("9")}" == "11111111011111111101111111110111111111010")
   assert("${large - exact("1")}" == "1234567890123456789012345678901234567889")
-  assert(large.decimal_places() == 0)
+  assert(large.places() == 0)
 }
 
 test "numbers with different decimal places have an order" {
@@ -75,13 +74,13 @@ test "numbers with different decimal places have an order" {
 }
 
 test "text with a number of places" {
-  assert(exact("2.5").with_places(4) == "2.5000")
-  assert(exact("-0.05").with_places(3) == "-0.050")
-  assert(exact("7").with_places(3) == "7.000")
-  assert(Decimal.zero().with_places(2) == "0.00")
-  assert(exact("1.500").with_places(1) == "1.5")
-  assert(exact("1.500").with_places(0) == "2")
-  assert(exact("1.234").with_places(2) == "1.23")
+  assert(exact("2.5").to_fixed(4) == "2.5000")
+  assert(exact("-0.05").to_fixed(3) == "-0.050")
+  assert(exact("7").to_fixed(3) == "7.000")
+  assert(Decimal.zero().to_fixed(2) == "0.00")
+  assert(exact("1.500").to_fixed(1) == "1.5")
+  assert(exact("1.500").to_fixed(0) == "2")
+  assert(exact("1.234").to_fixed(2) == "1.23")
 }
 
 test "the text of numbers below one" {

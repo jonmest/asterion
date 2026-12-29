@@ -1,3 +1,5 @@
+import std/core/list with List
+
 fn sum_all(items: local Array[i32]) -> i32 {
   let mut total = 0
   for item in items { total = total + item }

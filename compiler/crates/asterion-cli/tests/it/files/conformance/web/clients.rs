@@ -1,95 +1,75 @@
 //! Certificates of clients (PRG-16, PRG-18): servers that ask for one, and clients that present
 //! one, none, or one that is not accepted.
 
-use std::process::Command;
-
 use crate::files::conformance::{same, tls};
 
 use super::serving::programs::{by_node, serving};
 
 /// A server that asks for certificates as `CLIENTS` says, and answers with the name of the client.
 const SERVER: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, HttpSetup, Request, Response, Tls, TlsKeys
-import std/http/route
+import std/time with Duration
+import std/net/http with HttpError, HttpServer, Request, Response, Route, Tls
 
 fn answer(request: Request) -> Response {
-  if let Some(url) = http.query(request, "to") { return http.redirect(302, url) }
-  http.response(200, http.client_name(request).debug())
+  if let Some(url) = request.query("to") { return http.redirect(url, status: 302) }
+  http.text(request.certificate_name().debug())
 }
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
-  let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  let tls = Tls { keys, clients: CLIENTS("CERTS/clients.pem") }
-  let settings = { http.settings() with tls: Some(tls) }
-  let missing = Tls { keys, clients: CLIENTS("none.pem") }
-  let tried = HttpSetup.listen("127.0.0.1:0", { settings with tls: Some(missing) })
-  match tried {
-    Ok(_) => print_line("it listens")
-    Err(error) => if error.problem == NoAnswer("the certificate `none.pem` cannot be read") {
-      let server = HttpSetup.listen("127.0.0.1:0", settings)?
-      let address = http.address(server)
-      HttpServer.stop(server)
-      print_line(address)
-      http.serve_with(address, settings, [route.all(answer)])?
-    } else {
-      print_line(error.display())
-    }
+fn main() {
+  let tls = Some(Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" })
+  let serve = fn(clients) HttpServer.serve("127.0.0.1:0", [Route.all(answer)], tls:, clients:)?
+  with url = http.served(fn() serve(CLIENTS("CERTS/clients.pem"))?)?
+  let missing: Result[Unit, HttpError] = serve(CLIENTS("none.pem"))
+  match missing.map_err(fn(error) error.problem) {
+    Err(Other("the certificate `none.pem` cannot be read")) => print_line(url.replace("https://", ""))
+    other => print_line(other.debug())
   }
+  Async.sleep(Duration.days(9))
 }
 "#;
 
 /// Requests to a server where a certificate is optional and to one where it is required.
-const CLIENT: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/http with Http, HttpError, HttpsClient, Response, TlsKeys
+const CLIENT: &str = r#"import std/net/http with Client, HttpError, Request, Response, Tls
+import std/net/urls
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
-    Ok(response) => http.text(response).unwrap_or("?")
-    Err(error) => match error.problem {
-      NoAnswer(message) => message
-      problem => problem.debug()
-    }
+    Ok(response) => response.read_text().unwrap_or("?")
+    Err({ problem: Other(message), .. }) => message
+    Err(error) => error.problem.debug()
   }
 }
 
-/// Whether the server refused the certificate: Node closes the connection without a reason.
+/// Whether the server refused the certificate: its reason can come after the end of the connection.
 fn refused(result: Result[Response, HttpError]) -> Bool {
   match result {
-    Ok(_) => false
-    Err(error) => match error.problem {
-      Closed(_) => true
-      NoAnswer(message) =>
-        message == "no answer came (the server did not accept the certificate of the client)"
-      _ => false
-    }
+    Err({ problem: NotConnected(_) | ConnectionLost(_), .. }) => true
+    Err({ problem: Other(message), .. }) => message.contains("did not accept the certificate of the client")
+    _ => false
   }
 }
 
-fn main() -> Unit does Async, Console, Http, HttpsClient {
+fn main() {
   let optional = "https://localhost:OPTIONAL"
   let required = "https://localhost:REQUIRED"
-  let keys = TlsKeys { certificate: "CERTS/client.pem", key: "CERTS/key.pem" }
+  let keys = Tls { certificate: "CERTS/client.pem", key: "CERTS/key.pem" }
+  let with_keys = fn(address: String, keys: Tls) Client.new(address, certificate: Some(keys))
   let nameless = { keys with certificate: "CERTS/client_without_name.pem" }
   let stranger = { keys with certificate: "CERTS/client_stranger.pem" }
   let missing = { keys with certificate: "none.pem" }
-  while http.get("${optional}/").is_err() { Async.sleep(Duration.millis(10)) }
-  while http.with_certificate(keys, fn() http.get("${required}/")?).is_err() {
-    Async.sleep(Duration.millis(10))
-  }
-  print_line(shown(http.get("${optional}/")))
-  print_line(shown(http.with_certificate(keys, fn() http.get("${optional}/")?)))
-  print_line(shown(http.with_certificate(nameless, fn() http.get("${optional}/")?)))
-  print_line(shown(http.get("${optional}/")))
-  print_line(refused(http.with_certificate(stranger, fn() http.get("${optional}/")?)).debug())
-  print_line(shown(http.with_certificate(missing, fn() http.get("${optional}/")?)))
-  print_line(shown(http.get("${required}/")))
-  print_line(shown(http.with_certificate(keys, fn() http.post("${required}/", "hello")?)))
-  print_line(refused(http.with_certificate(stranger, fn() http.get("${required}/")?)).debug())
-  let to_itself = "${optional}/?to=/"
-  print_line(shown(http.with_certificate(keys, fn() http.get(to_itself)?)))
-  let to_another = "${optional}/?to=${http.encode_segment(required)}"
-  print_line(http.with_certificate(keys, fn() http.get(to_another)?).is_err().debug())
+  print_line(shown(Client.new(optional).get("/")))
+  print_line(shown(with_keys(optional, keys).get("/")))
+  print_line(shown(with_keys(optional, nameless).get("/")))
+  print_line(shown(Client.new(optional).get("/")))
+  print_line(refused(with_keys(optional, stranger).get("/")).debug())
+  print_line(shown(with_keys(optional, missing).get("/")))
+  print_line(shown(Client.new(required).get("/")))
+  let posted = Request.new(Post, "/").with_body("hello".to_bytes(), "text/plain")
+  print_line(shown(with_keys(required, keys).send(posted)))
+  print_line(refused(with_keys(required, stranger).get("/")).debug())
+  print_line(shown(with_keys(optional, keys).get("/?to=/")))
+  let to_another = "/?to=${urls.encode("${required}/")}"
+  print_line(with_keys(optional, keys).get(to_another).is_err().debug())
 }
 "#;
 
@@ -123,73 +103,16 @@ fn a_server_knows_its_clients_by_their_certificates() {
         "{}",
         String::from_utf8_lossy(&ran.stderr)
     );
-}
-
-/// Own handlers give a request function the name of a client, and see the certificate of one.
-const HANDLED: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/http with Http, HttpError, HttpsClient, HttpServer, Request, TlsKeys
-import std/http/route
-
-fn main() -> Unit does Console { print_line("only tests") }
-
-test "an own handler gives the name of a client" {
-  let mut answers: Array[String] = []
-  let result: Result[Option[Unit], HttpError] = async.simulate(fn() {
-    let mut given = false
-    attempt { handle async.timeout(Duration.millis(20), fn() {
-      http.serve("a:1", [route.all(fn(request: Request) http.response(200, http.client_name(request).debug()))])?
-    })? {
-      HttpServer.listen(address) => resume(Ok(http.server(1, address)))
-      HttpServer.next(_) => {
-        if given { Async.sleep(Duration.seconds(1)) }
-        given = true
-        let asked = http.asked(1, http.request(Get, "/"), "b:2").with_client("Ada")
-        assert(http.client(asked) == Some("Ada"))
-        resume(Ok(asked))
-      }
-      HttpServer.read(_, _) => resume(Ok([]))
-    HttpServer.answer(_, response) => {
-        answers = answers.push(http.text(response).unwrap_or("?"))
-        resume(Ok(()))
-      }
-      HttpServer.stop(_) => resume(())
-    } }
-  })
-  assert(result == Ok(None))
-  assert(answers == ["Some(\"Ada\")"])
-}
-
-test "with_certificate sends each request with the certificate" {
-  let keys = TlsKeys { certificate: "a.pem", key: "b.pem" }
-  let result = attempt { handle http.with_certificate(keys, fn() http.get("https://a.test/")?)? {
-    HttpsClient.open(request, given) => {
-      assert(given == keys && request.url == "https://a.test/")
-      resume(Ok(http.stream(1, 204, [])))
-    }
-    Http.open(request) => resume(Err(HttpError { url: request.url, problem: NotAllowed }))
-    Http.read(_, _) => resume(Ok([]))
-    Http.close(_) => resume(())
-  } }
-  assert(result.map(fn(response) response.status) == Ok(204))
-}
-"#;
-
-// [PRG-16], [PRG-18]
-#[test]
-fn own_handlers_know_the_certificates_of_clients() {
-    let place = same::package("clients_handled", HANDLED);
-    let tested = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .arg("test")
-        .arg(&place)
-        .output()
-        .unwrap();
-    assert!(
-        tested.status.success(),
-        "{}{}",
-        String::from_utf8_lossy(&tested.stdout),
-        String::from_utf8_lossy(&tested.stderr)
-    );
+    // Whoever runs the servers sees whom they refused.
+    let line = |port: &str, reason: &str| {
+        format!("warning: 127.0.0.1:{port}: refused a client at 127.0.0.1, {reason}\n")
+    };
+    let stranger = "whose certificate leads to none of those in `clients`";
+    let wanted = line(&optional.port, stranger);
+    assert_eq!(optional.problems(), wanted);
+    let missing = line(&required.port, "which presented no certificate");
+    let both = format!("{missing}{}", line(&required.port, stranger));
+    assert_eq!(required.problems(), both);
 }
 
 /// Asks the server with a certificate for a name with a zero in it, and with one for two names.
@@ -227,4 +150,60 @@ fn a_client_without_exactly_one_clear_name_has_none() {
         .replace("CLIENTS", "Required");
     let server = serving("clients_odd", &source);
     assert_eq!(by_node(ODD, &server.port), "None None\n");
+}
+
+/// A service that says what it read in a header, gives it back in one of an answer, and does the same
+/// with an answer in parts.
+const NAMES_SERVER: &str = r#"import std/async with Async
+import std/net/http with HttpServer, Request, Response, Route
+
+fn said(request: Request) -> String { request.header("x-name").unwrap_or("none") }
+
+fn main() {
+  with address = http.served(fn() HttpServer.serve("127.0.0.1:0", [
+    Route.get("/whole", fn(request) Response.text(said(request)).with_header("x-back", said(request))),
+    Route.get("/parts", fn(request) {
+      let headers = Response.text("").with_header("x-back", said(request)).headers
+      with out = http.stream_answer("text/plain", headers:)
+      out.write_text(said(request))
+    }),
+  ])?)?
+  print_line(address)
+  async.scope(fn(tasks) {
+    let never: async.Channel[Unit] = tasks.channel(1)
+    let _ = never.receive()
+  })
+}
+"#;
+
+const NAMES_CLIENT: &str = r#"import std/net/http with Http, Request
+
+fn main() {
+  for path in ["/whole", "/parts"] {
+    for name in ["plain", "räksmörgås", "attachment; filename=\"ä 👩.txt\"", "a%C3%A4"] {
+      let answer = Http.send(Request.new(Get, "ADDRESS${path}").with_header("x-name", name))?
+      let is_same = answer.read_text()? == name && answer.header("x-back") == Some(name)
+      print_line("${path} ${name}: ${answer.status} ${is_same}")
+    }
+  }
+}
+"#;
+
+// [PRG-16], [PRG-62]
+#[test]
+fn values_of_headers_are_utf_8_on_both_targets_and_in_answers_in_parts() {
+    let serving = same::serving("header_names", NAMES_SERVER, 1);
+    let address = serving.addresses.first().unwrap();
+    let client = NAMES_CLIENT.replace("ADDRESS", address);
+    assert_eq!(
+        same::same_on_both("header_names", &client),
+        "/whole plain: 200 true\n\
+         /whole räksmörgås: 200 true\n\
+         /whole attachment; filename=\"ä 👩.txt\": 200 true\n\
+         /whole a%C3%A4: 200 true\n\
+         /parts plain: 200 true\n\
+         /parts räksmörgås: 200 true\n\
+         /parts attachment; filename=\"ä 👩.txt\": 200 true\n\
+         /parts a%C3%A4: 200 true\n"
+    );
 }

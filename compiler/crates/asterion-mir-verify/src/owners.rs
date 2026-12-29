@@ -38,7 +38,7 @@ impl Walker<'_, '_> {
 
     /// Reads a local, which must have a value that may still be alive.
     pub(super) fn use_local(&mut self, local: LocalId, place: Place) {
-        let Some(slot) = self.slot(local) else {
+        let Some(slot) = self.known(local) else {
             return;
         };
         if slot.in_place {
@@ -51,13 +51,13 @@ impl Walker<'_, '_> {
 
     /// Reads a local for a count or a write of its object, which does not read its value.
     pub(super) fn use_local_for_count(&mut self, local: LocalId, place: Place) {
-        if self.slot(local).is_some() {
+        if self.known(local).is_some() {
             self.use_local_held(local, place);
         }
     }
 
     fn use_local_held(&mut self, local: LocalId, place: Place) {
-        let Some(slot) = self.slot(local) else {
+        let Some(slot) = self.known(local) else {
             return;
         };
         let what = match slot.held {
@@ -178,7 +178,13 @@ impl Walker<'_, '_> {
         let Some(slots) = self.flow.take() else {
             return;
         };
-        for (position, slot) in slots.iter().enumerate() {
+        // Where the last end without a mistake had the same, nothing is owned. Most ways out of a long
+        // function have nearly all locals in common.
+        let mut is_clean = true;
+        for position in slots.differences(&self.without_owned) {
+            let Some(slot) = slots.get(position) else {
+                continue;
+            };
             let owned = slot.held.owned();
             let Ok(id) = u32::try_from(position) else {
                 break;
@@ -189,11 +195,20 @@ impl Walker<'_, '_> {
                     since: slot.since,
                 };
                 self.reporter.about(Some(LocalId(id)), Some(place), what);
+                is_clean = false;
             }
+        }
+        if is_clean {
+            self.without_owned = slots;
         }
     }
 
     /// What a local holds here, if a way reaches here and the local exists.
+    pub(super) fn known(&self, local: LocalId) -> Option<Slot> {
+        self.flow.as_ref()?.get(position(local)?).copied()
+    }
+
+    /// The same, to change it.
     pub(super) fn slot(&mut self, local: LocalId) -> Option<&mut Slot> {
         let position = position(local)?;
         self.flow.as_mut()?.get_mut(position)
@@ -215,6 +230,7 @@ impl Walker<'_, '_> {
             && slot.held == Held::Borrowed
         {
             slot.base = Some(base);
+            self.read_from.entry(base).or_default().insert(local);
         }
     }
 
@@ -232,19 +248,20 @@ impl Walker<'_, '_> {
 
     /// Marks the borrowed locals that depend on `base` as invalidated, and gives them back.
     fn invalidate_base(&mut self, base: LocalId, place: Place) -> Vec<LocalId> {
-        let Some(slots) = self.flow.as_mut() else {
-            return Vec::new();
-        };
-        let since = Since(Some(place));
         let mut found = Vec::new();
-        for (position, slot) in slots.iter_mut().enumerate() {
-            if slot.held == Held::Borrowed && slot.base == Some(base) {
-                slot.held = Held::Invalidated(base);
-                slot.since = since;
-                slot.base = None;
-                if let Ok(id) = u32::try_from(position) {
-                    found.push(LocalId(id));
-                }
+        // Only these can have it as their base here, and there are few of them.
+        for local in self.read_from.get(&base).cloned().unwrap_or_default() {
+            let is_from_base = self
+                .known(local)
+                .is_some_and(|slot| slot.held == Held::Borrowed && slot.base == Some(base));
+            if is_from_base && let Some(slot) = self.slot(local) {
+                *slot = Slot {
+                    held: Held::Invalidated(base),
+                    since: Since(Some(place)),
+                    base: None,
+                    in_place: slot.in_place,
+                };
+                found.push(local);
             }
         }
         found

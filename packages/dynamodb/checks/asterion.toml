@@ -1,0 +1,6 @@
+# A program against a real DynamoDB: `just check-dynamodb`.
+[package]
+name = "checks"
+
+[dependencies]
+dynamodb = { path = ".." }

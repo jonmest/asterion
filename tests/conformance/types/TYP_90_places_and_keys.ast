@@ -1,0 +1,101 @@
+import std/testing with assert_panics
+
+type Order = { id: i32, customer: String, total: i32 } deriving (Eq, Debug)
+
+fn orders() -> Array[Order] {
+  [
+    Order { id: 1, customer: "ada", total: 30 },
+    Order { id: 2, customer: "bob", total: 10 },
+    Order { id: 3, customer: "ada", total: 20 },
+    Order { id: 4, customer: "cy", total: 10 },
+  ]
+}
+
+fn ids(orders: Array[Order]) -> Array[i32] {
+  orders.map(fn(order) order.id)
+}
+
+test "an element is put before another one, and at the end" {
+  let items = [1, 2, 3]
+  assert(items.insert(0, 9) == [9, 1, 2, 3])
+  assert(items.insert(1, 9) == [1, 9, 2, 3])
+  assert(items.insert(3, 9) == [1, 2, 3, 9])
+  let none: Array[String] = []
+  assert(none.insert(0, "a") == ["a"])
+  assert(items == [1, 2, 3])
+}
+
+test "an element is taken out" {
+  let items = ["a", "b", "c"]
+  assert(items.remove(0) == ["b", "c"])
+  assert(items.remove(1) == ["a", "c"])
+  assert(items.remove(2) == ["a", "b"])
+  assert(["a"].remove(0) == [])
+  assert(items == ["a", "b", "c"])
+}
+
+test "a place that is not there" {
+  let place = "there is no place 4 in an array with 3 elements"
+  assert(assert_panics { [1, 2, 3].insert(4, 0) }.contains(place))
+  let element = "there is no element at position 3 in an array with 3 elements"
+  assert(assert_panics { [1, 2, 3].remove(3) }.contains(element))
+  let none: Array[i32] = []
+  assert(assert_panics { none.remove(0) }.contains("no element at position 0"))
+}
+
+test "an array that is changed in a loop keeps what others see" {
+  let mut items = [0]
+  let mut seen: Array[Array[i32]] = []
+  for number in 1..=3 {
+    seen = seen.push(items)
+    items = items.insert(0, number)
+  }
+  assert(items == [3, 2, 1, 0] && seen == [[0], [1, 0], [2, 1, 0]])
+  for _ in 0..3 { items = items.remove(1) }
+  assert(items == [3] && seen[2] == [2, 1, 0])
+}
+
+test "the largest first, and equal ones in their order" {
+  assert([2, 3, 1].sort(descending: true) == [3, 2, 1])
+  assert(["b", "a", "c"].sort(descending: true) == ["c", "b", "a"])
+  assert(ids(orders().sort_by(fn(order) order.total, descending: true)) == [1, 3, 2, 4])
+  assert(ids(orders().sort_by(fn(order) order.total)) == [2, 4, 3, 1])
+  let descending = false
+  assert(ids(orders().sort_by(fn(order) order.customer, descending: descending)) == [1, 3, 2, 4])
+}
+
+test "one element for each key" {
+  let by_customer = orders().index_by(fn(order) order.customer)
+  assert(by_customer.keys() == ["ada", "bob", "cy"])
+  assert(by_customer.get("ada").map(fn(order) order.id) == Some(3))
+  assert(ids(orders().distinct_by(fn(order) order.customer)) == [1, 2, 4])
+  assert(ids(orders().distinct_by(fn(_) 0)) == [1])
+}
+
+test "a key is asked for once for each element, in their order, and can fail" {
+  let mut seen: Array[i32] = []
+  let key = fn(order: Order) {
+    seen = seen.push(order.id)
+    order.total
+  }
+
+  let _ = orders().sort_by(key)
+  let _ = orders().min_by(key)
+  let _ = orders().max_by(key)
+  let _ = orders().distinct_by(key)
+  let _ = orders().index_by(key)
+  assert(seen == Array.repeat([1, 2, 3, 4], 5).flatten())
+
+  let failed = orders().sort_by(fn(order) {
+    if order.id == 3 { Fail.raise("no key") }
+    order.id
+  })
+
+  assert(failed == Err("no key"))
+}
+
+test "the last elements, and all but them" {
+  assert([1, 2, 3].take_last(2) == [2, 3] && [1, 2, 3].skip_last(2) == [1])
+  assert([1, 2, 3].take_last(9) == [1, 2, 3] && [1, 2, 3].skip_last(9) == [])
+  assert([1, 2, 3].take_last(0) == [] && [1, 2, 3].skip_last(0) == [1, 2, 3])
+}

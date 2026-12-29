@@ -1,0 +1,16 @@
+//! Showing a video: a player asks for a part of it, and gets the next one only if nobody replaced it meanwhile.
+
+import std/cloud/storage with About, Storage, StorageError
+
+pub fn run() -> Unit does Storage, Console, Fail[StorageError] {
+  let film = About.new("video/mp4", metadata: [("title", "Té y café"), ("length", "10")])
+  Storage.put("ten/film", "0123456789".repeat(100000).to_bytes(), film)?
+  let first = Storage.get_range("ten/film", 0, 4)?
+  let version = Some(first.info.version)
+  let last = Storage.get_range("ten/film", first.info.size - 4, 100, version:)?
+  print_line("gallery: ${first.read_text()?} ${last.read_text()?} ${first.info.about.metadata.debug()}")
+
+  Storage.put("ten/film", "another".to_bytes(), film)?
+  let gone = Storage.get_range("ten/film", 4, 4, version:)
+  print_line("gallery: ${gone.is_err()}")
+}

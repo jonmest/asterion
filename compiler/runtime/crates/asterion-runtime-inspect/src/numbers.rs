@@ -1,4 +1,4 @@
-//! Numbers of the program and the runtime library: `Inspect.numbers()` (PRG-57). They are read from
+//! Numbers of the program and the runtime library: `Inspect.usage()` (PRG-57). They are read from
 //! the system and counted when the program asks, so nothing keeps them meanwhile.
 
 use std::fs;
@@ -8,7 +8,7 @@ use asterion_runtime_fibers::threads;
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_values::{text, values};
 
-/// The connections to a database, as a `DatabaseNumbers` of the library has them.
+/// The connections to a database, as a `DatabaseUsage` of the library has them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pool {
     /// The host, the port, and the name of the database, without the user and the password.
@@ -23,7 +23,7 @@ pub struct Pool {
     pub most: usize,
 }
 
-/// `Inspect.numbers()`, with the connections to databases, which only the start program knows.
+/// `Inspect.usage()`, with the connections to databases, which only the start program knows.
 #[must_use]
 pub fn numbers(pools: &[Pool]) -> u64 {
     let pools: Vec<u64> = pools.iter().map(pool).collect();

@@ -1,0 +1,32 @@
+/// The type `Gauge` of `std/observe/metrics`.
+
+import std/observe/metrics/metric with Metric, Metrics
+
+/// A number that goes up and down, such as the open connections.
+/// also: UpDownCounter
+pub(pkg) opaque type Gauge = { of: Metric }
+
+/// A gauge. `help` says what it measures, and `labels` are the names of its labels, in the order in
+/// which `set` gives their values. Panics if a name is not allowed.
+pub fn new(name: String, help: String, labels: Array[String] = []) -> Gauge {
+  Gauge { of: metric.described(name, help, labels, Measuring) }
+}
+
+/// Sets the number with these values of the labels. Panics if there are more or fewer values than
+/// labels.
+pub fn set(gauge: Gauge, number: f64, labels: Array[String] = []) -> Unit does Metrics {
+  metric.changed(gauge.of, labels, Set(number))
+}
+
+/// Sets all numbers of the gauge at once, each with the values of its labels. Those that it had with others are gone,
+/// as for a database that is closed.
+pub(pkg) fn replace(gauge: Gauge, numbers: Array[(Array[String], f64)]) -> Unit does Metrics {
+  for (labels, _) in numbers { metric.check_count(gauge.of, labels) }
+  Metrics.change(gauge.of, [], Replaced(numbers))
+}
+
+/// Adds `amount`, which can be negative, to the number. Panics as `set` does.
+/// also: inc, dec, add
+pub fn move_by(gauge: Gauge, amount: f64, labels: Array[String] = []) -> Unit does Metrics {
+  metric.changed(gauge.of, labels, Added(amount))
+}

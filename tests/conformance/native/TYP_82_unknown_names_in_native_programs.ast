@@ -1,0 +1,72 @@
+// A variant for all other names in what only a native program has: settings, and columns of a
+// database.
+
+import std/database with Database, DatabaseError, sql
+import std/database/driver with ColumnValue, rows
+import std/system/env
+import std/system/settings with Settings, SettingsError
+
+type Status as "snake_case" =
+  | Open
+  | InProgress
+  | Other(String) as _
+  deriving (Eq, Debug, Codec, ToSql, FromColumn)
+
+type Shape =
+  | Round { size: u32 }
+  | Rest as _
+  deriving (Eq, Debug, Decode)
+
+type Config = {
+  status: Status,
+  shape: Shape,
+  next: Option[Status],
+} deriving (Eq, Debug, Decode)
+
+fn config(text: String, variables: Array[(String, String)]) -> Result[Config, String] {
+  let read: Result[Config, SettingsError] = env.in_memory(variables: variables) {
+    Settings.new().text("shop.toml", text).env("SHOP").read()
+  }
+
+  read.map_err(fn(error) "${error}")
+}
+
+test "a setting in a file and in a variable" {
+  let text = "status = \"on hold\"\nshape = { type = \"square\", side = 3 }\n"
+  let first = Config { status: Other("on hold"), shape: Rest, next: None }
+  assert(config(text, []) == Ok(first))
+  assert(
+    config(text, [("SHOP_STATUS", "in-progress"), ("SHOP_NEXT", "On-Hold")])
+      == Ok({ first with status: InProgress, next: Some(Other("On-Hold")) }),
+  )
+}
+
+test "a setting whose name is known has its mistakes" {
+  let text = "status = \"open\"\nshape = { type = \"Round\", sise = 3 }\n"
+  let problem = config(text, []).err().unwrap_or("")
+  assert(problem.contains("sise"))
+  assert(problem.contains("size"))
+}
+
+type Ticket = { id: i64, status: Status, all: Array[Status] } deriving (Eq, Debug, FromRow)
+
+test "a column of a database" {
+  let columns = ["id", "status", "all"]
+
+  let row: Array[ColumnValue] = [Integer(7), Text("on hold"), List([Text("open"), Text("new")])]
+  let ticket: Result[Ticket, DatabaseError] =
+    driver.answered(fn(_) driver.rows(columns, [row])) { Database.query_one(sql"")? }
+  assert(ticket == Ok(Ticket { id: 7, status: Other("on hold"), all: [Open, Other("new")] }))
+
+  let without: Result[Ticket, DatabaseError] = driver.answered(
+    fn(_) driver.rows(columns, [[Integer(7), Null, List([])]]),
+  ) {
+    Database.query_one(sql"")?
+  }
+  assert(without.is_err())
+
+  assert(sql"${Status.InProgress}, ${Status.Other("on hold")}".values() == [
+    Text("in_progress"),
+    Text("on hold"),
+  ])
+}

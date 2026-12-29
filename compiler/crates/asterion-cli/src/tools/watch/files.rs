@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::disk::{self, Stamp};
 use crate::packages::manifest;
 use crate::packages::search;
+use crate::tools::watch::clock::Moment;
 
 /// How often the files are compared.
 const LOOK: Duration = Duration::from_millis(50);
@@ -17,6 +18,10 @@ const LOOK: Duration = Duration::from_millis(50);
 /// How long all files have to stay the same after a change. This can be short, as `already` finds what
 /// is saved later.
 const QUIET: Duration = Duration::from_millis(20);
+
+/// How long they have to stay the same if one that changed is empty now: whoever writes a file often empties it
+/// first, and what comes next can take a moment on a busy machine.
+const QUIET_AFTER_EMPTY: Duration = Duration::from_secs(1);
 
 /// Whether the files directly in the folder of a package are watched too, such as `index.html`.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -36,6 +41,8 @@ pub(crate) struct Watched {
     /// The files that changed. This is said once all files stay the same for one look, as an
     /// editor can write a file in several steps.
     changed: Vec<PathBuf>,
+    /// When the last change was seen.
+    last: Moment,
 }
 
 /// A file, and its stamp when it was last looked at.
@@ -55,6 +62,7 @@ impl Watched {
             folders: Vec::new(),
             seen: Vec::new(),
             changed: Vec::new(),
+            last: Moment::now(),
         };
         watched.find_packages();
         watched
@@ -100,13 +108,26 @@ impl Watched {
         let changed = different(&self.seen, &now);
         self.seen = now;
         if changed.is_empty() {
+            if self.is_half_written() {
+                return None;
+            }
             let changed = mem::take(&mut self.changed);
             return (!changed.is_empty()).then_some(changed);
         }
+        self.last = Moment::now();
         self.changed.extend(changed);
         self.changed.sort();
         self.changed.dedup();
         None
+    }
+
+    /// Whether a file that changed is empty, and was so only for a moment.
+    fn is_half_written(&self) -> bool {
+        let mut empty = self.seen.iter().filter(|seen| {
+            let is_empty = seen.stamp.is_some_and(Stamp::is_of_nothing);
+            is_empty && self.changed.contains(&seen.path)
+        });
+        empty.next().is_some() && self.last.passed() < QUIET_AFTER_EMPTY
     }
 
     /// How long to wait before `settled` is asked again.

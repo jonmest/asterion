@@ -1,0 +1,60 @@
+/// Changes, which are values until somebody writes them.
+
+import std/encoding with Encode
+
+import attribute with Attribute, attribute_of
+import expression with Expression, expr
+
+/// A change of one item, or only a condition on it. `put`, `update`, `delete`, and `check` make
+/// one, and nothing happens until it goes to `write` or `transact_write`.
+pub(pkg) type Write = {
+  table: String,
+  /// The key of the item. The whole item for `Put`.
+  item: Attribute,
+  action: WriteAction,
+  /// What has to be true of the item that is there, or the change does not happen.
+  only_if: Option[Expression],
+} deriving (Eq, Debug)
+
+/// What a `Write` does.
+pub(pkg) type WriteAction =
+  /// Keeps the item in place of the one with its key.
+  | Put
+  /// Changes attributes of the item, or makes it.
+  | Update(Expression)
+  | Delete
+  /// Only looks at the condition, in a transaction.
+  | Check
+  deriving (Eq, Debug)
+
+/// Keeps `item` in place of the one that has its key.
+pub(pkg) fn put[T: Encode](table: String, item: T) -> Write {
+  Write { table, item: attribute_of(item), action: Put, only_if: None }
+}
+
+/// Changes the item with `key`, as in `update("links", key("code", code), expr"add visits ${1}")`.
+/// If there is none, it is made.
+pub(pkg) fn update(table: String, key: Attribute, change: Expression) -> Write {
+  Write { table, item: key, action: Update(change), only_if: None }
+}
+
+/// Removes the item with `key`, if there is one.
+pub(pkg) fn delete(table: String, key: Attribute) -> Write {
+  Write { table, item: key, action: Delete, only_if: None }
+}
+
+/// Changes nothing, and lets a transaction happen only if `condition` is true of the item with
+/// `key`.
+pub(pkg) fn check(table: String, key: Attribute, condition: Expression) -> Write {
+  Write { table, item: key, action: Check, only_if: Some(condition) }
+}
+
+/// The write, but only if `condition` is true of the item that is there. Otherwise it fails with
+/// `ConditionFailed`. With a condition already, both have to be true.
+pub(pkg) fn only_if(write: Write, condition: Expression) -> Write {
+  let all = match write.only_if {
+    Some(first) => expr"(${first}) and (${condition})"
+    None => condition
+  }
+  { write with only_if: Some(all) }
+}

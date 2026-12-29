@@ -10,6 +10,7 @@ use crate::context::{Context, Implemented};
 use crate::program::links;
 use crate::program::links::Called;
 use crate::traits::functions;
+use crate::traits::passed_on;
 use crate::traits::search::{Instance, Missing, Search};
 use crate::types::ty::{Associated, TyId, Types};
 use crate::types::unify::{Mismatch, Unifier};
@@ -128,7 +129,11 @@ impl Own<'_> {
     /// The function for one of the trait. Returns `None` if it is missing.
     fn part(&self, wanted: &Member, context: &Context<'_>) -> Option<Part> {
         let mut members = self.found.implementation.members.iter();
-        let source = if let Some((ty, evidence)) = &self.inside {
+        // [MOD-17]
+        let is_made_here = wanted.has_body && passed_on::gives_out_own_type(wanted.item, context);
+        let source = if self.inside.is_some() && is_made_here {
+            Source::Trait
+        } else if let Some((ty, evidence)) = &self.inside {
             let used = Use {
                 item: wanted.item,
                 arguments: [*ty].into(),

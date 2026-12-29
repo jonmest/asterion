@@ -1,0 +1,248 @@
+/// The calls that a program makes, in the log, in numbers, and in traces.
+
+import std/net/grpc/inner/link with Link
+import std/net/grpc/network with Grpc, Outgoing
+import std/net/grpc/observed/names with code_of, ending, ends, is_fault, method_of
+import std/net/grpc/status with Status
+import std/net/http with Header
+import std/net/urls with Url, without_password
+import std/observe/log with Field, Log
+import std/observe/metrics with Histogram, Metrics
+import std/observe/trace with Span, SpanContext, Trace
+import std/time with Clock, Duration, Time, duration
+
+/// A call that runs.
+type Began = {
+  method: String,
+  url: String,
+  /// When it began, as `Clock.elapsed` counts.
+  at: Duration,
+  span: Option[BegunSpan],
+}
+
+/// The span of a call that runs.
+type BegunSpan = { context: SpanContext, parent: Option[SpanContext], start: Time }
+
+/// What becomes of the calls. It is an effect, and not two functions that `watched` gets: a clause that calls a
+/// closure takes turns with itself (`[EFF-33]`), and then no two calls would run at the same time.
+effect Seen {
+  /// A call begins, which gets these headers as well.
+  fn begins(call: Outgoing) -> (Began, Array[Header])
+  fn ends(began: Began, status: Option[Status]) -> Unit
+}
+
+/// The calls that run, by their numbers.
+effect Running {
+  fn keep(number: i32, began: Began) -> Unit
+  fn end(number: i32) -> Option[Began]
+}
+
+fn running[T, E](body: fn() -> T does (Running, E)) -> T does E {
+  let mut calls: Map[i32, Began] = Map.new()
+  handle body() {
+    Running.keep(number, began) => {
+      calls = calls.insert(number, began)
+      resume(())
+    }
+
+    Running.end(number) => {
+      let found = calls.get(number)
+      calls = calls.remove(number)
+      resume(found)
+    }
+  }
+}
+
+/// Runs `body`, and tells `Seen` of all calls that it makes.
+fn watched[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc, Seen, E {
+  with running
+
+  handle body() {
+    Grpc.open(call) => {
+      let (began, headers) = Seen.begins(call)
+      let link: Result[Link, Status] =
+        Grpc.open({ call with headers: call.headers.concat(headers) })
+      match link {
+        Ok(link) => Running.keep(link.number(), began)
+        Err(status) => Seen.ends(began, Some(status))
+      }
+      resume(link)
+    }
+
+    Grpc.ended(link, status) => {
+      if let Some(began) = Running.end(link.number()) {
+        Seen.ends(began, status)
+      }
+      resume(Grpc.ended(link, status))
+    }
+
+    Grpc.listen(address, settings) => resume(Grpc.listen(address, settings))
+    Grpc.next(server) => resume(Grpc.next(server))
+    Grpc.stop(server) => resume(Grpc.stop(server))
+  }
+}
+
+fn began_now(call: Outgoing) -> Began does Clock {
+  Began {
+    method: method_of(call.method),
+    url: call.url,
+    at: Clock.elapsed(),
+    span: None,
+  }
+}
+
+/// Runs `body`, and writes a warning into the log for each of its calls that failed because the other side did not
+/// do its work, as with `Unavailable` or `DeadlineExceeded`, and for one that took longer than `longest`: with the
+/// method, the address of the service, and the time. That there is no such order is no failure here. A call whose
+/// answer is a stream is watched until it has begun.
+///
+/// ```ml
+/// import std/net/grpc with Target
+/// import std/net/grpc/health
+/// import std/net/grpc/observed
+/// import std/observe/log
+///
+/// fn main() {
+///   with log.to_standard_error
+///   with observed.calls_logged
+///   print_line("${health.is_serving(Target.new("http://127.0.0.1:50051"))?}")
+/// }
+/// ```
+pub(pkg) fn calls_logged[T, E](
+  longest: Duration = duration"1s",
+  body: fn() -> T does (Grpc, E),
+) -> T does Grpc, Log, Clock, E {
+  handle watched(body) {
+    Seen.begins(call) => resume((began_now(call), []))
+
+    Seen.ends(began, status) => {
+      let took = Clock.elapsed() - began.at
+      let fields = [
+        Field.new("method", began.method),
+        Field.new("address", without_password(began.url)),
+        Field.new("status", code_of(status)),
+        Field.new("millis", took.to_micros().to_f64() / 1000.0),
+      ]
+
+      match status {
+        Some(status) if is_fault(status) => Log.warning(
+          "a call failed",
+          fields: fields.push(Field.new("failure", status.message)),
+        )
+        _ => if took > longest { Log.warning("slow call", fields:) }
+      }
+
+      resume(())
+    }
+  }
+}
+
+let durations: Histogram = Histogram.new(
+  "rpc_client_call_duration_seconds",
+  "The time from the beginning of a call to its answer.",
+  ends,
+  labels: [
+    "rpc_system_name",
+    "rpc_method",
+    "server_address",
+    "server_port",
+    "rpc_status_code",
+  ],
+)
+
+/// Runs `body`, and measures each of its calls: the histogram `rpc_client_call_duration_seconds` with the labels
+/// `rpc_system_name`, which is `grpc`, `rpc_method`, `server_address`, `server_port`, and `rpc_status_code`, such
+/// as `OK` or `UNAVAILABLE`. A call whose answer is a stream is measured until it has begun.
+pub(pkg) fn calls_measured[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc, Metrics, Clock, E {
+  handle watched(body) {
+    Seen.begins(call) => resume((began_now(call), []))
+
+    Seen.ends(began, status) => {
+      let (name, port) = server_of(began.url).unwrap_or(("", ""))
+      durations.observe((Clock.elapsed() - began.at).to_seconds_f64(), labels: [
+        "grpc",
+        began.method,
+        name,
+        port,
+        code_of(status),
+      ])
+      resume(())
+    }
+  }
+}
+
+/// Runs `body`, and makes a span of each of its calls, with the name of the method. The call gets the header
+/// `traceparent`, so that the spans of the service that is asked are parts of that span. It has failed with every
+/// status but `OK`. A call whose answer is a stream has a span until it has begun.
+///
+/// The spans are parts of the one around this function, and not of one inside of `body`. So in a service it stands
+/// after `traced`: in `main`, each call would begin a trace of its own.
+pub(pkg) fn calls_traced[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc, Trace, E {
+  handle watched(body) {
+    Seen.begins(call) => {
+      let parent = Trace.current()
+      let begun = Trace.begin(parent)
+
+      let span = match begun {
+        Some((context, start, _)) if context.is_kept => Some(BegunSpan { context, parent, start })
+        _ => None
+      }
+
+      // Others hear that nobody keeps the trace, so that they do not begin one of their own.
+      let place = begun.map(fn(begun) begun.0).or(parent)
+      let at = begun.map(fn(begun) begun.2).unwrap_or(Duration.zero())
+      let began = Began { method: method_of(call.method), url: call.url, at, span }
+      resume((began, place.map(headers_of).unwrap_or([])))
+    }
+
+    Seen.ends(began, status) => {
+      if let Some(span) = began.span {
+        Trace.end(span_of(began, span, status))
+      }
+      resume(())
+    }
+  }
+}
+
+/// The place of a trace as the headers of a call.
+fn headers_of(context: SpanContext) -> Array[Header] {
+  let parent = Header { name: "traceparent", value: context.to_text() }
+  if context.state.is_empty() {
+    [parent]
+  } else {
+    [parent, Header { name: "tracestate", value: context.state }]
+  }
+}
+
+fn span_of(began: Began, span: BegunSpan, status: Option[Status]) -> Span {
+  let server = match server_of(began.url) {
+    Some((name, port)) => [Field.new("server.address", name), Field.new("server.port", port)]
+    None => []
+  }
+
+  let why = status.map(fn(status) [Field.new("error.message", status.message)]).unwrap_or([])
+
+  Span {
+    name: began.method,
+    kind: Client,
+    context: span.context,
+    parent: span.parent.map(fn(parent) parent.span),
+    fields: [
+      Field.new("rpc.system.name", "grpc"),
+      Field.new("rpc.method", began.method),
+    ]
+    .concat(server)
+    .concat(ending(status, status.is_some()))
+    .concat(why),
+    start: span.start,
+    begun: began.at,
+    has_failed: status.is_some(),
+  }
+}
+
+/// The name and the port of the server of a call, if its address can be read.
+fn server_of(url: String) -> Option[(String, String)] {
+  let Ok(url) = Url.parse(url) else { return None }
+  let usual: u16 = if url.scheme() == "https" { 443 } else { 80 }
+  Some((url.host(), "${url.port().unwrap_or(usual)}"))
+}

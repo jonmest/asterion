@@ -81,11 +81,18 @@ fn f() -> i32 { let x = missing_name; x + "a" }
 fn g(x: i32) -> i32 { x.0 + x.name }
 fn h(x: (i32, i32)) -> i32 { x.2 }
 ----
-import std/list
-fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
+import std/core/list with List
+fn a(x: List[i32]) -> List[i32] { List.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { x.prepend_reversed([]) }
 fn c(x: List[i32]) -> List[i32] { x.filtr(fn(n) n > 1) }
 fn d(x: List[i32]) -> List[String] { x.map(fn(n) n + 1) }
 ----
+import std/core/list with List
+
 fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { map(x, fn(n) n + 1) }
+----
+fn risky(n: i32) -> i32 does Fail[String] { Fail.raise("no") }
+fn a() -> i32 { if risky(1) { 1 } else { 2 } }
+fn b(x: Option[i32]) -> i32 { let mut n = 0; while x { n += 1 }; n }
+fn c(x: Option[i32]) -> Bool { x && true }

@@ -1,7 +1,5 @@
 // A test gives the program its input, and collects what it writes.
 
-import std/console with Console
-
 fn ask() -> Unit does Console {
   Console.print("Name: ")
   match Console.read_line() {
@@ -14,17 +12,10 @@ fn ask() -> Unit does Console {
 fn typed_lines[E](lines: Array[String], code: fn() -> Unit does (Console, E)) -> String does E {
   let mut next = 0
   handle code() {
-    Console.print(text) => {
+    Console.write(text) => {
       let rest = resume(())
       "${text}${rest}"
     }
-
-    Console.print_line(text) => {
-      let rest = resume(())
-      "${text}\n${rest}"
-    }
-
-    Console.is_terminal() => resume(false)
 
     Console.read_line() => {
       let line = lines.get(next)
@@ -32,15 +23,17 @@ fn typed_lines[E](lines: Array[String], code: fn() -> Unit does (Console, E)) ->
       resume(line)
     }
 
-    Console.read_all() => {
-      let mut rest = ""
-      while let Some(line) = lines.get(next) {
-        rest = "${rest}${line}\n"
-        next = next + 1
-      }
-      resume(rest)
+    // What `Console.read_all` asks for until there is nothing.
+    Console.read_bytes(_) => {
+      let line = lines.get(next)
+      next = next + 1
+      resume(line.map(fn(line) "${line}\n".to_bytes()).unwrap_or([]))
     }
 
+    Console.write_bytes(_) => resume(())
+    Console.write_error(_) => resume(())
+    Console.terminal(_) => resume(None)
+    Console.read_secret() => resume(None)
     return _ => ""
   }
 }

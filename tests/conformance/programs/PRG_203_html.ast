@@ -1,0 +1,52 @@
+/// What a page shows is text, and never code of somebody else.
+
+import std/testing
+import std/web/page with View, attribute, element, link, p, route, text
+import std/web/page/visit
+
+fn html(view: kept fn() -> Unit does View) -> String {
+  visit.without_calls { visit.open([route("/", view)]).html() }
+}
+
+test "text and attributes are written so that a browser reads them as text" {
+  let written = html(
+    fn() p {
+      attribute("title", "\"><script>")
+      text("<b> & </p>")
+    },
+  )
+  assert(written == "<p title=\"&quot;&gt;&lt;script&gt;\">&lt;b&gt; &amp; &lt;/p&gt;</p>")
+}
+
+test "an address that is code leads nowhere" {
+  for address in [
+    "javascript:alert(1)",
+    " JavaScript:alert(1)",
+    "java\nscript:alert(1)",
+    "data:text/html,x",
+  ] {
+    assert(html(fn() link("Go", address)).contains("href=\"about:invalid\""))
+  }
+
+  for address in [
+    "/a?b=c:d",
+    "https://a.example",
+    "mailto:a@a.example",
+    "tel:112",
+    "#top",
+    "a/b:c",
+  ] {
+    assert(html(fn() link("Go", address)) == "<a href=\"${address}\">Go</a>")
+  }
+}
+
+test "an attribute or an element that is code is a panic" {
+  for name in ["onclick", "OnClick", "srcdoc", "a b", ""] {
+    let problem = testing.assert_panics { html(fn() p { attribute(name, "x") }) }
+    assert(problem.contains("attribute"))
+  }
+  for name in ["script", "STYLE", "base", "p onclick=x", ""] {
+    let problem = testing.assert_panics { html(fn() element(name) { text("alert(1)") }) }
+    assert(problem.contains("element"))
+  }
+}

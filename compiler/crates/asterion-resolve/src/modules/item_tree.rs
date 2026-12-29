@@ -2,7 +2,7 @@
 
 use std::iter;
 
-use asterion_span::{FileId, ItemId, NodeId, Symbol, SymbolTable};
+use asterion_span::{FileId, ItemId, NodeId, Symbol, SymbolTable, UnorderedMap};
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
@@ -16,13 +16,34 @@ use crate::source_map::{Declaration, Numbers, Parent};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemTree {
     /// The item that contains the nodes of the imports.
-    pub(crate) imports_id: ItemId,
+    pub imports_id: ItemId,
     /// The imports, in the order of the text.
     pub imports: Vec<Import>,
     /// The declarations, in the order of the text.
     pub items: Vec<Item>,
     /// What people may call them instead, in the order of the text (MOD-32).
     pub other_names: Vec<OtherName>,
+    /// Where each declaration is in `items`.
+    positions: Positions,
+}
+
+/// The positions of the declarations, by their identity and by their name. A name can be there twice
+/// by mistake, and the first one counts.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Positions {
+    by_id: UnorderedMap<ItemId, usize>,
+    by_name: UnorderedMap<Symbol, usize>,
+}
+
+impl Positions {
+    fn of(items: &[Item]) -> Self {
+        let mut positions = Self::default();
+        for (position, item) in items.iter().enumerate().rev() {
+            positions.by_id.insert(item.id, position);
+            positions.by_name.insert(item.id.name, position);
+        }
+        positions
+    }
 }
 
 /// `import domain/order with Order`
@@ -270,30 +291,41 @@ impl ItemTree {
     /// The first declaration called `name`.
     #[must_use]
     pub fn named(&self, name: Symbol) -> Option<&Item> {
-        self.items.iter().find(|item| item.id.name == name)
+        self.items.get(*self.positions.by_name.get(&name)?)
     }
 
     /// The declaration with this identity.
     #[must_use]
     pub fn item(&self, id: ItemId) -> Option<&Item> {
-        self.items.iter().find(|item| item.id == id)
+        self.items.get(*self.positions.by_id.get(&id)?)
     }
 }
 
 /// Lists the imports and declarations of a file.
 pub fn item_tree(source: &ast::SourceFile, file: FileId, symbols: &SymbolTable) -> ItemTree {
-    let imports = source.imports();
-    let imports = imports.flat_map(|import| import.syntax().descendants_with_tokens());
-    let numbers = Numbers::new(imports);
+    let items = source_map::declarations(source, file, symbols);
+    item_tree_with(source, &items, file, symbols)
+}
+
+/// The same for a file whose declarations are known: `items`.
+pub fn item_tree_with(
+    source: &ast::SourceFile,
+    items: &[Declaration],
+    file: FileId,
+    symbols: &SymbolTable,
+) -> ItemTree {
+    let nodes: Vec<_> = source.imports().collect();
+    let numbers = Numbers::of_all(nodes.iter().map(AstNode::syntax));
     let imports = source
         .imports()
         .map(|import| lower_import(&import, &numbers, symbols));
-    let items = source_map::declarations(source, file, symbols);
+    let lowered: Vec<_> = items.iter().map(|item| lower_item(item, symbols)).collect();
     ItemTree {
         imports_id: source_map::imports_id(file, symbols),
         imports: imports.collect(),
-        items: items.iter().map(|item| lower_item(item, symbols)).collect(),
-        other_names: other_names::all(&items, symbols),
+        positions: Positions::of(&lowered),
+        items: lowered,
+        other_names: other_names::all(items, symbols),
     }
 }
 

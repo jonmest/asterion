@@ -3,6 +3,7 @@
 
 use asterion_resolve::{ItemKind, Program};
 use asterion_span::{FileId, ItemId, Symbol, UnorderedMap};
+use asterion_spec::library::paths;
 
 /// Where a value from outside comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +34,8 @@ pub(crate) enum Danger {
     High,
     /// A count of bits: it can be the width of the type or more.
     Width,
+    /// A number: another type may not have it.
+    Fit,
 }
 
 /// What a function does with values from outside.
@@ -50,6 +53,8 @@ pub(crate) enum Does {
     Splits(usize),
     /// It panics for some values of the parameter at this position.
     Stops(usize, Danger),
+    /// The same, and no other function gives `None` there: the program looks at the value first.
+    Refuses(usize, Danger),
     /// It calls the function at this position with a value from outside.
     Calls(usize, Source),
 }
@@ -69,62 +74,62 @@ const fn row(modules: &'static [&'static str], name: &'static str, does: Does) -
     }
 }
 
-const INTEGERS: &[&str] = &[
-    "std/i8",
-    "std/i16",
-    "std/i32",
-    "std/i64",
-    "std/u8",
-    "std/u16",
-    "std/u32",
-    "std/u64",
-    "std/usize",
-];
-const NUMBERS: &[&str] = &[
-    "std/i8",
-    "std/i16",
-    "std/i32",
-    "std/i64",
-    "std/u8",
-    "std/u16",
-    "std/u32",
-    "std/u64",
-    "std/usize",
-    "std/f32",
-    "std/f64",
-];
-const ENV: &[&str] = &["std/env"];
-const CONSOLE: &[&str] = &["std/console"];
-const FILES: &[&str] = &["std/files"];
-const NET: &[&str] = &["std/net"];
-const HTTP: &[&str] = &["std/http"];
-const ROUTE: &[&str] = &["std/http/route"];
-const JSON: &[&str] = &["std/json"];
-const REMOTE: &[&str] = &["std/remote"];
-const STRING: &[&str] = &["std/string"];
-const ARRAY: &[&str] = &["std/array"];
-const RANDOM: &[&str] = &["std/random"];
-const WRAPPERS: &[&str] = &["std/option", "std/result"];
+const NUMERIC: &[&str] = &[paths::NUMERIC];
+const INTEGER: &[&str] = &[paths::INTEGER];
+const FLOAT: &[&str] = &[paths::FLOAT];
+const COMPARE: &[&str] = &[paths::COMPARE];
+const ENV: &[&str] = &[paths::ENV];
+const CONSOLE: &[&str] = &[paths::CONSOLE];
+const FILES: &[&str] = &[paths::FILES, paths::FILES_WHOLE];
+const OPEN_FILE: &[&str] = &[paths::FILES_FILE];
+const TCP: &[&str] = &[paths::TCP];
+const HTTP: &[&str] = &[paths::HTTP];
+const REQUEST: &[&str] = &[paths::HTTP_REQUEST];
+const RESPONSE: &[&str] = &[paths::HTTP_RESPONSE];
+const SENDING: &[&str] = &[paths::HTTP_SENDING];
+const CLIENT: &[&str] = &[paths::HTTP_CLIENT];
+const ROUTE: &[&str] = &[paths::HTTP_ROUTE];
+const URLS: &[&str] = &[paths::URLS];
+const JSON: &[&str] = &[paths::JSON_READ];
+const REMOTE: &[&str] = &[paths::REMOTE_CALLING];
+const STRING: &[&str] = &[paths::STRING];
+const ARRAY: &[&str] = &[paths::ARRAY];
+const RANDOM: &[&str] = &[paths::RANDOM];
+const WRAPPERS: &[&str] = &[paths::OPTION, paths::RESULT];
 
-/// Operations of effects are written as `Effect.operation`.
+/// Operations of effects are written as `Effect.operation`, and functions of traits as
+/// `Trait.function`.
 const ROWS: &[Row] = &[
-    row(ENV, "Env.args", Does::Gives(Source::Argument)),
-    row(ENV, "Env.var", Does::Gives(Source::Variable)),
+    row(ENV, "Env.arguments", Does::Gives(Source::Argument)),
+    row(ENV, "Env.variable", Does::Gives(Source::Variable)),
     row(CONSOLE, "Console.read_line", Does::Gives(Source::Input)),
-    row(CONSOLE, "Console.read_all", Does::Gives(Source::Input)),
-    row(FILES, "Files.read", Does::Gives(Source::File)),
-    row(FILES, "Files.read_line", Does::Gives(Source::File)),
+    row(CONSOLE, "Console.read_bytes", Does::Gives(Source::Input)),
+    row(CONSOLE, "read_all", Does::Gives(Source::Input)),
+    row(CONSOLE, "ask", Does::Gives(Source::Input)),
+    row(OPEN_FILE, "read", Does::Gives(Source::File)),
+    row(OPEN_FILE, "read_line", Does::Gives(Source::File)),
     row(FILES, "read_bytes", Does::Gives(Source::File)),
     row(FILES, "read_text", Does::Gives(Source::File)),
-    row(NET, "Net.read", Does::Gives(Source::Network)),
-    row(NET, "read_line", Does::Gives(Source::Network)),
-    row(HTTP, "Http.open", Does::Gives(Source::Answer)),
-    row(HTTP, "Http.read", Does::Gives(Source::Answer)),
-    row(HTTP, "HttpParts.reply", Does::Gives(Source::Answer)),
-    row(HTTP, "send", Does::Gives(Source::Answer)),
-    row(HTTP, "get", Does::Gives(Source::Answer)),
-    row(HTTP, "post", Does::Gives(Source::Answer)),
-    row(HTTP, "HttpServer.next", Does::Gives(Source::Request)),
+    row(TCP, "Tcp.read_some", Does::Gives(Source::Network)),
+    row(TCP, "read", Does::Gives(Source::Network)),
+    row(TCP, "read_line", Does::Gives(Source::Network)),
+    row(HTTP, "Http.download", Does::Gives(Source::Answer)),
+    row(SENDING, "get", Does::Gives(Source::Answer)),
+    row(SENDING, "post", Does::Gives(Source::Answer)),
+    row(SENDING, "send", Does::Gives(Source::Answer)),
+    row(CLIENT, "get", Does::Gives(Source::Answer)),
+    row(CLIENT, "post", Does::Gives(Source::Answer)),
+    row(CLIENT, "put", Does::Gives(Source::Answer)),
+    row(CLIENT, "patch", Does::Gives(Source::Answer)),
+    row(CLIENT, "delete", Does::Gives(Source::Answer)),
+    row(CLIENT, "send", Does::Gives(Source::Answer)),
+    row(CLIENT, "send_stream", Does::Gives(Source::Answer)),
+    row(CLIENT, "open", Does::Gives(Source::Answer)),
+    row(
+        HTTP,
+        "HttpServer.next_request",
+        Does::Gives(Source::Request),
+    ),
     row(ROUTE, "get", Does::Calls(1, Source::Request)),
     row(ROUTE, "post", Does::Calls(1, Source::Request)),
     row(ROUTE, "put", Does::Calls(1, Source::Request)),
@@ -132,42 +137,57 @@ const ROWS: &[Row] = &[
     row(ROUTE, "delete", Does::Calls(1, Source::Request)),
     row(ROUTE, "on", Does::Calls(2, Source::Request)),
     row(ROUTE, "all", Does::Calls(0, Source::Request)),
-    row(HTTP, "request_of", Does::Takes(0)),
-    row(HTTP, "path", Does::Takes(0)),
-    row(HTTP, "query", Does::Takes(0)),
-    row(HTTP, "part", Does::Takes(0)),
-    row(HTTP, "read_query", Does::Takes(0)),
-    row(HTTP, "read_headers", Does::Takes(0)),
-    row(HTTP, "read_json", Does::Takes(0)),
-    row(HTTP, "read_form", Does::Takes(0)),
-    row(HTTP, "cookie", Does::Takes(0)),
-    row(HTTP, "decode", Does::Takes(0)),
-    row(HTTP, "header", Does::Takes(0)),
-    row(HTTP, "header_values", Does::Takes(0)),
-    row(HTTP, "decode_segment", Does::Takes(0)),
-    row(HTTP, "text", Does::Takes(0)),
-    row(HTTP, "status", Does::Takes(0)),
-    row(HTTP, "headers", Does::Takes(0)),
-    row(JSON, "decode_text", Does::Takes(0)),
+    row(REQUEST, "path", Does::Takes(0)),
+    row(REQUEST, "query", Does::Takes(0)),
+    row(REQUEST, "param", Does::Takes(0)),
+    row(REQUEST, "read_query", Does::Takes(0)),
+    row(REQUEST, "read_json", Does::Takes(0)),
+    row(REQUEST, "read_form", Does::Takes(0)),
+    row(REQUEST, "read_text", Does::Takes(0)),
+    row(REQUEST, "cookie", Does::Takes(0)),
+    row(REQUEST, "header", Does::Takes(0)),
+    row(REQUEST, "header_values", Does::Takes(0)),
+    row(REQUEST, "bearer_token", Does::Takes(0)),
+    row(REQUEST, "body_stream", Does::Takes(0)),
+    row(RESPONSE, "read_json", Does::Takes(0)),
+    row(RESPONSE, "read_text", Does::Takes(0)),
+    row(RESPONSE, "header", Does::Takes(0)),
+    row(RESPONSE, "header_values", Does::Takes(0)),
+    row(URLS, "decode", Does::Takes(0)),
+    row(URLS, "decode_query", Does::Takes(0)),
+    row(JSON, "decode", Does::Takes(0)),
     row(JSON, "parse", Does::Takes(0)),
     row(REMOTE, "call_of", Does::Takes(1)),
-    row(NUMBERS, "parse", Does::Keeps(0)),
-    row(INTEGERS, "to_i16", Does::Keeps(0)),
-    row(INTEGERS, "to_i32", Does::Keeps(0)),
-    row(INTEGERS, "to_i64", Does::Keeps(0)),
-    row(INTEGERS, "to_u16", Does::Keeps(0)),
-    row(INTEGERS, "to_u32", Does::Keeps(0)),
-    row(INTEGERS, "to_u64", Does::Keeps(0)),
-    row(INTEGERS, "to_usize", Does::Keeps(0)),
-    row(INTEGERS, "try_to_i8", Does::Keeps(0)),
-    row(INTEGERS, "try_to_i16", Does::Keeps(0)),
-    row(INTEGERS, "try_to_i32", Does::Keeps(0)),
-    row(INTEGERS, "try_to_i64", Does::Keeps(0)),
-    row(INTEGERS, "try_to_u8", Does::Keeps(0)),
-    row(INTEGERS, "try_to_u16", Does::Keeps(0)),
-    row(INTEGERS, "try_to_u32", Does::Keeps(0)),
-    row(INTEGERS, "try_to_u64", Does::Keeps(0)),
-    row(INTEGERS, "try_to_usize", Does::Keeps(0)),
+    row(INTEGER, "Integer.parse", Does::Keeps(0)),
+    row(INTEGER, "Integer.parse_base", Does::Keeps(0)),
+    row(FLOAT, "Float.parse", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i8", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i8", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_i8", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i16", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i16", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_i16", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i32", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i32", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_i32", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i64", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i64", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_i64", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u8", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u8", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_u8", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u16", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u16", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_u16", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u32", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u32", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_u32", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u64", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u64", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_u64", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_usize", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_usize", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_usize", Does::Keeps(0)),
     row(WRAPPERS, "unwrap_or", Does::Keeps(0)),
     row(WRAPPERS, "unwrap_or", Does::Keeps(1)),
     row(WRAPPERS, "unwrap_or_else", Does::Keeps(0)),
@@ -183,32 +203,40 @@ const ROWS: &[Row] = &[
     row(STRING, "strip_suffix", Does::Keeps(0)),
     row(STRING, "split", Does::Splits(0)),
     row(STRING, "split_once", Does::Takes(0)),
+    row(STRING, "split_last", Does::Takes(0)),
     row(STRING, "lines", Does::Takes(0)),
     row(STRING, "chars", Does::Takes(0)),
     row(STRING, "to_bytes", Does::Takes(0)),
     row(STRING, "from_bytes", Does::Takes(0)),
     row(STRING, "byte_len", Does::Measures(0)),
-    row(STRING, "char_count", Does::Measures(0)),
+    row(STRING, "char_len", Does::Measures(0)),
     row(ARRAY, "first", Does::Takes(0)),
     row(ARRAY, "last", Does::Takes(0)),
     row(ARRAY, "get", Does::Takes(0)),
     row(ARRAY, "len", Does::Measures(0)),
-    row(ARRAY, "slice", Does::Stops(1, Danger::Position)),
-    row(ARRAY, "slice", Does::Stops(2, Danger::Position)),
-    row(ARRAY, "set", Does::Stops(1, Danger::Position)),
-    row(STRING, "split", Does::Stops(1, Danger::Empty)),
-    row(STRING, "split_once", Does::Stops(1, Danger::Empty)),
-    row(STRING, "replace", Does::Stops(1, Danger::Empty)),
-    row(STRING, "repeat", Does::Stops(1, Danger::Large)),
-    row(STRING, "pad_start", Does::Stops(1, Danger::Large)),
-    row(STRING, "pad_end", Does::Stops(1, Danger::Large)),
-    row(NUMBERS, "clamp", Does::Stops(1, Danger::Low)),
-    row(NUMBERS, "clamp", Does::Stops(2, Danger::High)),
-    row(RANDOM, "between", Does::Stops(0, Danger::Low)),
-    row(RANDOM, "between", Does::Stops(1, Danger::High)),
-    row(RANDOM, "text", Does::Stops(1, Danger::Empty)),
-    row(INTEGERS, "shift_left", Does::Stops(1, Danger::Width)),
-    row(INTEGERS, "shift_right", Does::Stops(1, Danger::Width)),
+    row(ARRAY, "slice", Does::Refuses(1, Danger::Position)),
+    row(ARRAY, "slice", Does::Refuses(2, Danger::Position)),
+    row(ARRAY, "set", Does::Refuses(1, Danger::Position)),
+    row(ARRAY, "insert", Does::Refuses(1, Danger::Position)),
+    row(ARRAY, "remove", Does::Refuses(1, Danger::Position)),
+    row(STRING, "split_last", Does::Refuses(1, Danger::Empty)),
+    row(STRING, "split", Does::Refuses(1, Danger::Empty)),
+    row(STRING, "split_once", Does::Refuses(1, Danger::Empty)),
+    row(STRING, "replace", Does::Refuses(1, Danger::Empty)),
+    row(STRING, "repeat", Does::Refuses(1, Danger::Large)),
+    row(STRING, "pad_start", Does::Refuses(1, Danger::Large)),
+    row(STRING, "pad_end", Does::Refuses(1, Danger::Large)),
+    row(COMPARE, "Ord.clamp", Does::Stops(1, Danger::Low)),
+    row(COMPARE, "Ord.clamp", Does::Stops(2, Danger::High)),
+    row(RANDOM, "between", Does::Refuses(0, Danger::Low)),
+    row(RANDOM, "between", Does::Refuses(1, Danger::High)),
+    row(RANDOM, "text", Does::Refuses(1, Danger::Empty)),
+    row(INTEGER, "Integer.shift_left", Does::Stops(1, Danger::Width)),
+    row(
+        INTEGER,
+        "Integer.shift_right",
+        Does::Stops(1, Danger::Width),
+    ),
 ];
 
 /// A function of the standard library, or an operation of an effect.
@@ -247,7 +275,8 @@ impl Table {
     }
 }
 
-/// The key of `name` in `file`, where `Effect.operation` names an operation.
+/// The key of `name` in `file`, where `Effect.operation` names an operation, and `Trait.function` a
+/// function of a trait.
 fn key(program: Program<'_>, file: FileId, name: &str) -> Option<Key> {
     let symbols = program.symbols;
     let Some((effect, operation)) = name.split_once('.') else {
@@ -255,8 +284,32 @@ fn key(program: Program<'_>, file: FileId, name: &str) -> Option<Key> {
         return Some(Key::Function(function.file, function.name));
     };
     let effect = program.given(file, symbols.find(effect)?)?.item;
+    if effect.kind == ItemKind::Trait {
+        let function = (program.trees)(effect.id.file).named(symbols.find(name)?)?;
+        return Some(Key::Function(function.id.file, function.id.name));
+    }
     if !matches!(effect.kind, ItemKind::Effect(_)) {
         return None;
     }
     Some(Key::Operation(effect.id, symbols.find(operation)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ROWS, Row};
+    use crate::Library;
+
+    // [TYP-65]
+    #[test]
+    fn each_function_in_the_table_is_in_the_library() {
+        let library = Library::new();
+        let is_there = |row: &&Row| {
+            row.modules
+                .iter()
+                .any(|module| library.has(module, row.name))
+        };
+        let missing = ROWS.iter().filter(|row| !is_there(row));
+        let missing: Vec<_> = missing.map(|row| (row.modules, row.name)).collect();
+        assert!(missing.is_empty(), "{missing:?}");
+    }
 }

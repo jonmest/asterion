@@ -48,7 +48,7 @@ impl Stalls {
         for (topic, counted) in &counted.topics {
             for (number, counted) in &counted.partitions {
                 let partition = Partition {
-                    topic: topic.clone(),
+                    topic: topic.as_str().into(),
                     number: *number,
                 };
                 let reading = Reading {
@@ -100,7 +100,7 @@ mod tests {
 
     fn partition() -> Partition {
         Partition {
-            topic: "a".to_owned(),
+            topic: "a".into(),
             number: 1,
         }
     }

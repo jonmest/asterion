@@ -2,7 +2,8 @@
 
 use asterion_compile::PackageTarget::{Browser, Native};
 use asterion_compile::{
-    Compilation, Dependency, Origin, Package, PackageTarget, PackageTargets, Source, Used, library,
+    Compilation, Dependency, Library, Origin, Package, PackageTarget, PackageTargets, Source, Used,
+    library,
 };
 use asterion_spec::OnlyOn;
 
@@ -32,7 +33,7 @@ fn problems(package: Package) -> Vec<String> {
     program::problems(&compilation)
 }
 
-const FILES: &str = "import std/files with Files\n\n\
+const FILES: &str = "import std/system/files with Files\n\n\
                      pub fn there(path: String) -> Bool does Files {\n  \
                      Files.info(path).is_ok()\n}\n";
 
@@ -49,13 +50,13 @@ fn a_module_that_a_target_does_not_have_is_an_error_at_its_import() {
     assert_eq!(
         problems(package(&[Browser], &[], &[("lib", FILES)])),
         [
-            "lib.ast:1 error[PKG-03] `std/files` works only in native programs, and this module is for the browser"
+            "lib.ast:1 error[PKG-03] `std/system/files` works only in native programs, and this module is for the browser"
         ]
     );
     assert_eq!(
         problems(package(&[Native, Browser], &[], &[("lib", FILES)])),
         [
-            "lib.ast:1 error[PKG-03] `std/files` works only in native programs, and this module is for native programs and the browser"
+            "lib.ast:1 error[PKG-03] `std/system/files` works only in native programs, and this module is for native programs and the browser"
         ]
     );
 }
@@ -63,11 +64,11 @@ fn a_module_that_a_target_does_not_have_is_an_error_at_its_import() {
 // [PKG-03]
 #[test]
 fn an_effect_that_a_target_does_not_have_is_an_error_wherever_it_is_named() {
-    let imported = "import std/http with HttpServer\n\n\
-                    pub fn stop(server: http.Server) -> Unit does HttpServer { HttpServer.stop(server) }\n";
-    let qualified = "import std/http\n\n\
-                     pub fn stop(server: http.Server) -> Unit does http.HttpServer {\n  \
-                     http.HttpServer.stop(server)\n}\n";
+    let imported = "import std/async with Async\nimport std/net/http with HttpServer\n\n\
+                    pub fn start() -> Unit does HttpServer, Async { let _ = HttpServer.serve(\"a:1\", []) }\n";
+    let qualified = "import std/async with Async\nimport std/net/http\n\n\
+                     pub fn start() -> Unit does http.HttpServer, Async {\n  \
+                     let _ = http.HttpServer.serve(\"a:1\", [])\n}\n";
     for code in [imported, qualified] {
         assert_eq!(problems(package(&[Native], &[], &[("lib", code)])), [""; 0]);
         let found = problems(package(&[Browser], &[], &[("lib", code)]));
@@ -195,35 +196,95 @@ fn a_dependency_has_every_target_of_the_module_that_imports_it() {
 // [PKG-03], [PRG-20]
 #[test]
 fn an_api_with_derived_calls_works_everywhere() {
-    let api = "import std/remote with Api\n\n\
+    let api = "import std/net/remote with Api\n\n\
                pub effect Notes {\n  fn count() -> i32\n} deriving (Remote)\n\n\
                pub fn api() -> Api { Api { path: \"/api/notes\", version: \"1\" } }\n";
     let found = problems(package(&[Native, Browser], &[], &[("lib", api)]));
     assert_eq!(found, [""; 0]);
 }
 
+// [PKG-03], [PRG-216]
+#[test]
+fn a_type_of_a_page_can_be_a_column() {
+    let both = |module: &str| problems(package(&[Native, Browser], &[], &[("lib", module)]));
+    let found = both(
+        "import std/database with FromColumn, ToSql\n\n\
+         pub type Status = | Waiting | Paid deriving (Codec, ToSql, FromColumn)\n",
+    );
+    assert_eq!(found, [""; 0]);
+    // A page has no database.
+    let found = both(
+        "import std/database with Database, DatabaseError, sql\n\n\
+         pub fn clear() -> Unit does Database, Fail[DatabaseError] {\n  \
+         let _ = Database.execute(sql\"delete from notes\")?\n}\n",
+    );
+    let message = "error[PKG-03] `Database` works only in native programs, and this module is for";
+    assert!(
+        found.iter().any(|problem| problem.contains(message)),
+        "{found:?}"
+    );
+}
+
+// [PKG-03]
+#[test]
+fn a_part_of_a_folder_is_where_the_folder_is() {
+    for path in [
+        "std/net/grpc/status",
+        "std/net/grpc/health/service",
+        "std/net/kafka/message",
+        "std/database/redis",
+        "std/database/redis/memory/store",
+    ] {
+        let found = problems(package(
+            &[Browser],
+            &[],
+            &[("lib", &format!("import {path}\n"))],
+        ));
+        let message = format!(
+            "lib.ast:1 error[PKG-03] `{path}` works only in native programs, and this module is for the browser"
+        );
+        assert!(found.contains(&message), "{found:?}");
+        let found = problems(package(
+            &[Native],
+            &[],
+            &[("lib", &format!("import {path}\n"))],
+        ));
+        assert!(
+            !found.iter().any(|problem| problem.contains("PKG-03")),
+            "{found:?}"
+        );
+    }
+}
+
 // [PKG-03]
 #[test]
 fn a_module_of_the_library_that_needs_a_target_is_in_the_table() {
-    let target = |module: &str, effect: Option<&str>| {
-        let mut rows = OnlyOn::ALL.iter();
-        let row = rows.find(|row| row.module == module && row.effect == effect);
-        row.map(|row| row.target)
-    };
     let modules: Vec<_> = library().collect();
+    let whole = Library::new();
     for row in OnlyOn::ALL {
-        let found = modules.iter().find(|(module, _)| *module == row.module);
-        let (_, text) = found.unwrap_or_else(|| panic!("there is no module `{}`", row.module));
-        if let Some(effect) = row.effect {
-            assert!(text.contains(&format!("pub effect {effect} ")), "{row:?}");
-        }
+        assert!(whole.has_module(row.module), "{row:?}");
+        assert!(
+            row.effect
+                .is_none_or(|effect| whole.has(row.module, effect)),
+            "{row:?}"
+        );
+        // A row says something that the folder of the module does not say already.
+        let folder = row.module.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let target = OnlyOn::target_of(row.module);
+        assert!(
+            row.effect.is_some() || OnlyOn::target_of(folder) != target,
+            "{row:?}"
+        );
     }
     for (module, text) in &modules {
-        let imports = text.lines().filter_map(|line| line.strip_prefix("import "));
+        let imports = text
+            .lines()
+            .map(|line| line.strip_prefix("pub ").unwrap_or(line))
+            .filter_map(|line| line.strip_prefix("import "));
         for import in imports.filter_map(|line| line.split_whitespace().next()) {
-            let needed = target(import, None);
+            let needed = OnlyOn::target_of(import);
             assert!(
-                needed.is_none() || target(module, None) == needed,
+                needed.is_none() || OnlyOn::target_of(module) == needed,
                 "`{module}` imports `{import}`, so it belongs in the table of `[PKG-03]` too"
             );
         }

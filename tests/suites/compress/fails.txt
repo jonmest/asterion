@@ -1,6 +1,4 @@
 # The cases that fail today, and what comes out. A case that passes has to leave this list.
 # Nobody adds a line without the approval of a person (WFL-10): `compiler/ratchet.toml` counts them.
-wrong-check.zst unpack -- is taken, as 377d2c2070726963653b2061206f662061206f7264657220377d2c20c3a9e697a5e69cac20612063616b652074..
-wrong-check.zst unpack in parts -- is taken, as 377d2c2070726963653b2061206f662061206f7264657220377d2c20c3a9e697a5e69cac20612063616b652074..
 zstd/huf_weights_symbol12.zst unpack -- is taken, as 00000000
 zstd/huf_weights_symbol20.zst unpack -- is taken, as 00000000

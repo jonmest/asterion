@@ -1,2 +1,5 @@
 [package]
 name = "links_database"
+
+[dependencies]
+dynamodb = { path = "../../packages/dynamodb" }

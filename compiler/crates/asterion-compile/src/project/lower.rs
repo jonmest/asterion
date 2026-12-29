@@ -1,22 +1,140 @@
 //! Turns the checked declarations into Core.
 
 use asterion_check::{ClauseTypes, Context, Need};
-use asterion_core::{Foreign, Function, Point, Program, Test};
+use asterion_core::{Body, Foreign, Function, InPlace, Point, Program, Reach, Start, Test};
 use asterion_diag::{Diagnostics, Location, ice};
 use asterion_resolve as resolve;
 use asterion_resolve::{Generic, ItemKind, PackageId, Signature, SignatureKind};
-use asterion_span::{Anchor, ItemId, NodeId, UnorderedMap};
+use asterion_span::{Anchor, FileId, ItemId, NodeId, UnorderedMap};
 
 use crate::code::lowering;
 use crate::code::lowering::{Code, Lowered, Places};
+use crate::code::scans::known;
 use crate::code::types::Translation;
 use crate::code::{traits, types};
+use crate::compilation::Wanted;
 use crate::project::checking::{FindChecked, Known};
 use crate::project::declared;
-use crate::project::{Project, Resolved};
+use crate::project::library::reuse::Reuse;
+use crate::project::program::Whole;
+use crate::project::{Prepared, Project, Resolved};
 use crate::start;
+use crate::warnings::{copies, tasks};
+
+/// The steps that look at all of the Core of a program. For a debugger, a changed value that got a name for a
+/// moment keeps it, because a person looks for that name.
+pub(crate) fn with_steps_for_all(program: Program, wanted: Wanted) -> InPlace {
+    let joined = |program: Program| {
+        if wanted == Wanted::Debugger {
+            program
+        } else {
+            program.with_names_joined()
+        }
+    };
+    let rounds = program
+        .with_functions_for_types()
+        .with_states_in_place()
+        .with_rounds();
+    joined(joined(rounds).with_parts())
+        .with_loops_over_leaves()
+        .with_ordered_values()
+        .arrays_changed_in_place()
+}
 
 impl Project<'_> {
+    /// Turns the program into Core, with what it reaches of the standard library, and runs the steps
+    /// that look at all of it.
+    pub(super) fn lower_all(
+        &self,
+        whole: &Whole<'_>,
+        main: Option<Start>,
+        context: &Context<'_>,
+        found: &mut Vec<Diagnostics>,
+    ) -> Program {
+        let mut own = Program::default();
+        let mut lowered = self.lower(whole.known, whole.own, whole.checked, &mut own);
+        found.append(&mut lowered.found);
+        own.main = main;
+        let is_test_file = |file| whole.known.program.modules.is_test_file(file);
+        let async_effect = context.async_effect();
+        let needed = self.needed_for_problems(&own, async_effect, &is_test_file);
+        if needed.as_ref().is_some_and(Vec::is_empty) {
+            return own;
+        }
+        let program = match whole.reuse {
+            Reuse::Checked => {
+                let library = whole.library;
+                let reach = match needed {
+                    Some(starts) => own.reach_of_some(&starts, library),
+                    None => own.reach_of(library),
+                };
+                behind_library(own, library, &reach, context, found)
+            }
+            Reuse::Again => self.behind_checked_library(whole, own, context, found),
+        };
+        found.push(tasks::errors(&program, &lowered, async_effect));
+        // The steps below take longer than all others together if they look at the whole library.
+        let changed = with_steps_for_all(program, self.wanted);
+        found.push(copies::warnings(
+            self,
+            &changed,
+            &lowered.places,
+            &is_test_file,
+        ));
+        changed.program
+    }
+
+    /// The functions about which the steps on Core can say something, if nobody runs the program: those
+    /// that can change an array again and again. Nobody then needs what the others call. `None` if
+    /// somebody needs all of it, also to ask which foreign code of its dependencies it reaches.
+    fn needed_for_problems(
+        &self,
+        own: &Program,
+        async_effect: Option<ItemId>,
+        is_test_file: &dyn Fn(FileId) -> bool,
+    ) -> Option<Vec<ItemId>> {
+        let has_foreign = own.foreign.iter().any(|foreign| foreign.package > 0);
+        // What a task of the program uses can be known only with the functions that it calls.
+        let tests = own.tests.iter().map(|test| &test.body);
+        let mut bodies = own.functions.iter().map(|one| &one.body).chain(tests);
+        let mut functions = own.functions.iter();
+        let has_tasks_to_follow = bodies.any(Body::has_later_handler)
+            || functions.any(|one| one.body.passes_shared_variables(async_effect));
+        if !self.wanted.is_only_read() || has_foreign || has_tasks_to_follow {
+            return None;
+        }
+        let functions = own.functions.iter();
+        let functions = functions.filter(|function| {
+            function.body.can_repeat_changes() || function.body.calls_itself_with_more(function.id)
+        });
+        let items = functions.map(|function| function.id);
+        let items = items.filter(|item| {
+            self.file(item.file).package == PackageId::PROGRAM && !is_test_file(item.file)
+        });
+        Some(items.collect())
+    }
+
+    /// The program after what it reaches of the standard library, which was checked again with it.
+    fn behind_checked_library(
+        &self,
+        whole: &Whole<'_>,
+        own: Program,
+        context: &Context<'_>,
+        found: &mut Vec<Diagnostics>,
+    ) -> Program {
+        let count = whole.declarations.len().saturating_sub(whole.own.len());
+        let declarations = whole.declarations.get(..count).unwrap_or_default();
+        let mut library = Program::default();
+        let lowered = self.lower(whole.known, declarations, whole.checked, &mut library);
+        found.extend(lowered.found);
+        let implementations = library.implementations.iter().chain(&own.implementations);
+        let known = known::find(implementations, context);
+        Program {
+            known,
+            ..own.after(&library)
+        }
+    }
+
     /// Turns declarations into Core, and adds them to `program`. Returns the problems with them.
     pub(crate) fn lower<'program>(
         &self,
@@ -27,15 +145,12 @@ impl Project<'_> {
     ) -> LoweredAll {
         let mut found = Vec::new();
         let mut places = UnorderedMap::default();
+        let mut tests = Vec::new();
         for declaration in declarations {
             let (id, signature) = (declaration.item, declaration.signature);
             let context = known.context(declaration);
-            self.lower_trait(declaration, &context, program, &mut found);
+            self.describe(declaration, &context, program, &mut found);
             program.foreign.extend(self.foreign(declaration, &context));
-            if let Err(problem) = declared::add(self, declaration, &context, &mut program.declared)
-            {
-                found.push(problem);
-            }
             let (Some(body), Some(checked)) = (declaration.body, checked(id)) else {
                 continue;
             };
@@ -68,7 +183,10 @@ impl Project<'_> {
             places.insert(id, own);
             if signature.kind == SignatureKind::Test {
                 match self.test(declaration, body, code) {
-                    Ok(test) => program.tests.extend(test),
+                    Ok(test) => {
+                        tests.extend(test.is_some().then_some(id));
+                        program.tests.extend(test);
+                    }
                     Err(problem) => found.push(problem),
                 }
                 continue;
@@ -76,11 +194,15 @@ impl Project<'_> {
             let fixed = self.fixed(declaration, &needs, &context);
             self.add_code(declaration, (&needs, fixed), body, program);
         }
-        LoweredAll { found, places }
+        LoweredAll {
+            found,
+            places,
+            tests,
+        }
     }
 
-    /// Adds a trait or an implementation to `program`, if the declaration is one.
-    fn lower_trait(
+    /// Adds what a declaration says without its code to `program`: a trait, an implementation, or types.
+    pub(super) fn describe(
         &self,
         declaration: &Resolved<'_>,
         context: &Context<'_>,
@@ -94,7 +216,10 @@ impl Project<'_> {
                 Err(problems) => found.extend(problems),
             },
             SignatureKind::Impl(_) => match traits::implementation(self, id, signature, context) {
-                Ok(implementation) => program.implementations.push(implementation),
+                Ok(implementation) => {
+                    program.declared.choices.extend(implementation.choice());
+                    program.implementations.push(implementation);
+                }
                 Err(problems) => found.push(problems),
             },
             SignatureKind::Function(_)
@@ -105,13 +230,15 @@ impl Project<'_> {
             | SignatureKind::EffectName(_)
             | SignatureKind::Unsupported => {}
         }
+        let types = declared::add(self, declaration, context, &mut program.declared);
+        found.extend(types.err());
     }
 
     /// Whether the code of a declaration notes when it is reached (CMD-03). That of tests and of
     /// other packages does not.
     fn is_covered(&self, declaration: &Resolved<'_>) -> bool {
         let file = self.file(declaration.item.file);
-        self.has_coverage
+        self.wanted == Wanted::Coverage
             && file.package == PackageId::PROGRAM
             && !file.is_test()
             && declaration.signature.kind != SignatureKind::Test
@@ -203,7 +330,7 @@ impl Project<'_> {
     fn test(
         &self,
         declaration: &Resolved<'_>,
-        body: asterion_core::Body,
+        body: Body,
         code: Code<'_, '_>,
     ) -> Result<Option<Test>, Diagnostics> {
         let id = declaration.item;
@@ -237,7 +364,7 @@ impl Project<'_> {
         &self,
         declaration: &Resolved<'_>,
         given: (&[Need], Vec<asterion_core::Fixed>),
-        body: asterion_core::Body,
+        body: Body,
         program: &mut Program,
     ) {
         let (needs, fixed) = given;
@@ -259,11 +386,35 @@ impl Project<'_> {
     }
 }
 
+/// The program after what it reaches of the standard library.
+fn behind_library(
+    own: Program,
+    library: &Prepared,
+    reach: &Reach,
+    context: &Context<'_>,
+    found: &mut Vec<Diagnostics>,
+) -> Program {
+    let traits = ["Ord", "Iter"].map(|name| context.item_in_prelude(name));
+    let traits = traits.into_iter().flatten();
+    let of_library = traits.flat_map(|of| library.implementations_of(of));
+    let of_library: Vec<_> = of_library.collect();
+    let implementations = of_library.into_iter().chain(&own.implementations);
+    let known = known::find(implementations, context);
+    let core = library.core_for(reach);
+    found.extend(core.found);
+    Program {
+        known,
+        ..core.program.with(own)
+    }
+}
+
 /// What turning declarations into Core gave besides the Core.
 pub(crate) struct LoweredAll {
     pub(crate) found: Vec<Diagnostics>,
     /// For each function and test, where its loops, assignments, and reads are in the code.
     pub(crate) places: UnorderedMap<ItemId, Places>,
+    /// The declarations of the tests that were added, in their order.
+    pub(crate) tests: Vec<ItemId>,
 }
 
 /// The text between the quotes of `test "name"`, which identifies a test.

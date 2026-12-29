@@ -1,0 +1,84 @@
+/// Sessions that are in the cookie itself.
+
+import std/crypto with digest
+import std/encoding with Decode, Encode
+import std/encoding/base64
+import std/encoding/hex
+import std/encoding/json
+import std/net/http with Request, Response
+import std/system/random with Random
+import std/time with Clock, Time
+import std/web/sessions/running with Changed, Current, Place, run, too_large
+import std/web/sessions/session with Session
+import std/web/sessions/settings with SessionSettings, cookie_name, key_for
+
+/// A browser throws a cookie away without a word if its name and its value have more than 4096 bytes.
+let most_bytes: usize = 3900
+
+/// Runs `body` with the session in the cookie, sealed so that nobody can read or change it. It needs no store. If a
+/// session does not fit into a cookie, the request gets 500, and `observed.logged` around this writes how large it is.
+///
+/// Signing out makes the browser forget it, but whoever took a copy can use that until its end. `since` ends such
+/// copies too: a session that began before the moment that it gives for its person does not count. So a program signs
+/// somebody out everywhere when it writes `Clock.now()` into their account.
+///
+/// Of two requests at the same time, the answer that comes last says what is in the session. Where that loses
+/// something, as with a basket in two tabs, `in_store` is right.
+pub(pkg) fn in_cookie[T: Encode + Decode, E](
+  settings: SessionSettings,
+  request: Request,
+  since: Option[fn(String) -> Option[Time] does E] = None,
+  body: fn() -> Response does (Session[T], E),
+) -> Response does Clock, Random, E {
+  let name = cookie_name(settings)
+  let key = key_for(settings, "cookie")
+
+  // It does not go on with a request whose session does not fit: that clause does not resume.
+  let sealed = fn(session: Current) {
+    let text = base64.encode_url(key.seal(json.encode(session).to_bytes(), bound: name))
+    if text.byte_len() > most_bytes {
+      Err(too_large(text.byte_len(), most_bytes))
+    } else {
+      Ok(text)
+    }
+  }
+
+  let first = fn(person: String) match since {
+    Some(since) => since(person)
+    None => None
+  }
+
+  handle run(settings, request, first, body) {
+    Place.find(cookie) => {
+      let bytes = base64.decode(cookie).and_then(fn(sealed) key.open(sealed, bound: name))
+      let text = bytes.and_then(fn(bytes) String.from_bytes(bytes))
+      resume(text.and_then(fn(text) json.decode(text).ok()))
+    }
+
+    Place.add(session) => match sealed(session) {
+      Ok(cookie) => resume(cookie)
+      Err(answer) => answer
+    }
+
+    Place.change(session, next) => {
+      let before = session.content
+      let after = { session with content: next(before) }
+      if after.content == before {
+        resume(Changed { before, after, cookie: None })
+      } else {
+        match sealed(after) {
+          Ok(cookie) => resume(Changed { before, after, cookie: Some(cookie) })
+          Err(answer) => answer
+        }
+      }
+    }
+
+    Place.renew(session) => match sealed(session) {
+      Ok(cookie) => resume(cookie)
+      Err(answer) => answer
+    }
+
+    Place.remove(_) => resume(())
+    Place.name_of(session) => resume(hex.encode(digest(Sha256, session.id.to_bytes())))
+  }
+}

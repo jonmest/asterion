@@ -1,0 +1,56 @@
+//! A file of CSV with mistakes, whose other rows are still read.
+
+import std/core/stream with Stream
+import std/encoding with DecodeError
+import std/encoding/csv
+
+type Visit = { page: String, seconds: i32 } deriving (Eq, Debug, Codec)
+
+/// What `csv.decode_results` gives for a text that comes in parts of `size` bytes: the seconds of the right
+/// rows, and the first words about the others.
+fn visits(text: String, size: usize) -> Array[String] does Fail[DecodeError] {
+  let mut found: Array[String] = []
+  let parts = Stream.from_items(text.to_bytes().chunks(size))
+  for visit: Result[Visit, DecodeError] in csv.decode_results(parts)? {
+    found = found.push(match visit {
+      Ok(visit) => "${visit.page} ${visit.seconds}"
+      Err(error) => "${error}"
+    })
+  }
+  found
+}
+
+test "rows after a wrong one are read, wherever the parts end" {
+  let text = "page,seconds\r\na,1\r\nb\r\n\"c\nd\",2\r\ne,much\r\n\"f\"x,3\r\ng\"h,4\r\ni,5,\"6\r\n7\"\r\nj,8"
+  let expected = [
+    "a 1",
+    "line 3, column 1: the row has 1 field, and the header has 2",
+    "c\nd 2",
+    "line 6, column 3: seconds: expected a number",
+    "line 7, column 4: expected the separator or a new line after the quote",
+    "line 8, column 2: a field with a quote has to be in quotes, and the quote is written twice",
+    "line 9, column 5: the row has 3 fields, and the header has 2",
+    "j 8",
+  ]
+
+  for size in [1, 2, 3, 7, 1000] {
+    assert(visits(text, size)? == expected)
+  }
+}
+
+test "a quote without a partner takes only its line, and a wrong header everything" {
+  assert(visits("page,seconds\n\"a,1\nb,2\n", 5)? == [
+    "line 2, column 1: the quote is not closed",
+    "b 2",
+  ])
+  assert(visits("page,\"seconds\na,1\n", 5).is_err())
+  assert(visits("name,seconds\na,1\n", 5).is_err())
+}
+
+// Counting from the start of the text for the place of each mistake would take minutes.
+test "fifty thousand wrong rows in one part know their lines" {
+  let text = "page,seconds\n${"a\n".repeat(50000)}b,2\n"
+  let found = visits(text, 10000000)?
+  assert(found.len() == 50001 && found.last() == Some("b 2"))
+  assert(found[49999] == "line 50001, column 1: the row has 1 field, and the header has 2")
+}

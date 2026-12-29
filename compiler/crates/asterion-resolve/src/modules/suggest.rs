@@ -1,8 +1,11 @@
 //! Suggestions for misspelled names.
 
+use std::fmt::Display;
 use std::mem;
 
 use asterion_diag::{Fix, Report};
+use asterion_syntax::ast::{self, AstNode};
+use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 /// Words that people write who know other languages, and what to write instead.
 const FOREIGN: &[(&str, &str)] = &[
@@ -10,7 +13,19 @@ const FOREIGN: &[(&str, &str)] = &[
     ("nil", ABSENT),
     ("undefined", ABSENT),
     ("Null", ABSENT),
-    ("console", "a line is written with `print_line(...)`"),
+    ("console", LINE),
+    ("println", LINE),
+    ("printf", LINE),
+    ("puts", LINE),
+    ("format", JOINED),
+    ("sprintf", JOINED),
+    (
+        "f",
+        "text with values in it is written without a letter before it, as in `\"${count} apples\"`",
+    ),
+    ("lambda", CLOSURE),
+    ("func", CLOSURE),
+    ("function", CLOSURE),
     ("assert_eq", EQUAL),
     ("assertEquals", EQUAL),
     ("expect", EQUAL),
@@ -22,7 +37,7 @@ const FOREIGN: &[(&str, &str)] = &[
     ),
     (
         "len",
-        "how many elements there are is `items.len()`, and `text.char_count()` counts characters",
+        "how many elements there are is `items.len()`, and `text.char_len()` counts characters",
     ),
     ("parseInt", READ),
     ("parseFloat", READ),
@@ -54,6 +69,9 @@ const FOREIGN: &[(&str, &str)] = &[
 
 const ABSENT: &str = "there is no `null`: a value that may be missing is an `Option`, which is \
                       `None` or `Some(value)`";
+const LINE: &str = "a line is written with `print_line(...)`";
+const JOINED: &str = "text with values in it is written as in `\"${count} apples\"`";
+const CLOSURE: &str = "a function without a name is written with `fn`, as in `fn(n) n * 2`";
 const ENDS: &str = "a program ends when `main` ends; with `Fail.raise(...)`, `main` prints the \
                     failure and ends with the exit code 1";
 const READ: &str = "a number is read with `i32.parse(text)` or `f64.parse(text)`, which can fail";
@@ -66,6 +84,31 @@ const ARRAY: &str = "values in a row have the type `Array`, as in `Array[i32]`";
 pub(crate) fn foreign(written: &str) -> Option<&'static str> {
     let found = FOREIGN.iter().find(|(word, _)| *word == written);
     found.map(|(_, advice)| *advice)
+}
+
+/// What to do about a name in the value of the `let` that gives it.
+pub(crate) fn in_its_own_let(token: &SyntaxToken) -> Option<String> {
+    let name = token.text();
+    let mut is_in_function = false;
+    for node in token.parent_ancestors() {
+        is_in_function |= node.kind() == SyntaxKind::ClosureExpr;
+        let Some(statement) = ast::LetStmt::cast(node) else {
+            continue;
+        };
+        let given = statement.pattern();
+        if given.is_none_or(|pattern| pattern.syntax().text() != name) {
+            continue;
+        }
+        return Some(if is_in_function {
+            format!(
+                "a function in a `let` cannot call itself: write `fn {name}(...) {{ ... }}` outside of this \
+                 function, with a parameter for each variable that it uses"
+            )
+        } else {
+            format!("`{name}` is there only after its `let`")
+        });
+    }
+    None
 }
 
 /// The type of this language for one of another language, if one is meant most of the time.
@@ -164,7 +207,8 @@ pub fn nearest(report: Report, written: &str, names: &[String], listing: Listing
 }
 
 /// Names in a sentence, as `` `a`, `b` or `c` ``.
-pub(crate) fn either(names: &[String]) -> String {
+#[must_use]
+pub fn either(names: &[impl Display]) -> String {
     let mut names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
     let last = names.pop().unwrap_or_default();
     if names.is_empty() {

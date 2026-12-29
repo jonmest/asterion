@@ -31,7 +31,20 @@ pub(crate) fn update(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let (out, err) = (&mut text::output(), &mut text::errors());
     match update::Wanted::read(all("packages"), all("accept")) {
         Ok(mut wanted) => {
-            let place = Place::around(&wanted.folder).map_err(io::Error::other)?;
+            let place = match Place::around(&wanted.folder) {
+                Ok(place) => place,
+                Err(error) => {
+                    let Some(folder) = wanted.named_folder() else {
+                        return Err(io::Error::other(error));
+                    };
+                    writeln!(
+                        err,
+                        "`{folder}` is a folder here, and `asterion update` takes a name for that of \
+                         a dependency: write `asterion update ./{folder}`"
+                    )?;
+                    return Ok(ExitCode::from(2));
+                }
+            };
             wanted.folder = place.path;
             update::run(&wanted, out, err)
         }

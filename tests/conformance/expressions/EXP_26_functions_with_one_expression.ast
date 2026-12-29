@@ -1,5 +1,6 @@
 // A function whose body is one expression can be written with `=` instead of a block.
 
+import std/core/list with List
 import std/testing with assert_panics
 
 pub effect Log {
@@ -92,7 +93,7 @@ fn first_positive(numbers: List[i32]) -> i32 = match numbers {
   [] => 0
 }
 
-fn pushed(items: Array[i32]) -> Array[i32] = items.push(items.len().try_to_i32().unwrap_or(0))
+fn pushed(items: Array[i32]) -> Array[i32] = items.push(items.len().to_i32())
 
 test "a body with `=` is a block with one expression" {
   assert(first_positive([-1, 0, 4, 5]) == 4 && first_positive([]) == 0)
@@ -103,5 +104,5 @@ fn broken(items: Array[i32], position: usize) -> i32 = items[position]
 
 test "a panic in the expression shows its line" {
   let message = assert_panics { broken([1, 2, 3], 9) }
-  assert(message.contains("EXP_26_functions_with_one_expression.ast:102"))
+  assert(message.contains("EXP_26_functions_with_one_expression.ast:103"))
 }

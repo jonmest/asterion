@@ -1,0 +1,127 @@
+//! A lock in Redis is given up in time, also if somebody sets the clock of the system back.
+
+import std/async with Async
+import std/database/redis with Answers, Redis, RedisError, Reply
+import std/database/redis/locks with LockError
+import std/time with Clock, Duration, Time
+
+/// Runs `body` with a server that gives the first lock and is gone after that, and with a system
+/// whose clock goes back by an hour with each look. Gives how long it took as well.
+fn alone_with_a_lost_server[T](body: fn() -> T does (Redis, Async, Clock)) -> (T, i64) {
+  let mut hours = 0
+  let mut left = 2
+
+  async.simulate {
+    let start = Clock.elapsed()
+    let result = handle body() {
+      Redis.send_commands(_, _) => {
+        left -= 1
+        let answers: Result[Answers, RedisError] = if left >= 0 {
+          Ok(Answers { replies: [Count(1)], waited: Duration.millis(0) })
+        } else {
+          Err(ConnectionLost("gone"))
+        }
+        resume(answers)
+      }
+
+      Redis.subscribe(_) => resume(Err(NotConnected("gone")))
+      Redis.next_messages(_) => resume(Err(ConnectionLost("gone")))
+      Redis.unsubscribe(_) => resume(())
+
+      Clock.now() => {
+        hours += 1
+        resume(Time.from_unix_millis(1767225600000 - hours * 3600000))
+      }
+
+      Clock.elapsed() => resume(Clock.elapsed())
+      Clock.zone() => resume(Clock.zone())
+    }
+
+    (result, (Clock.elapsed() - start).to_millis())
+  }
+}
+
+/// Ten minutes of work under a lock that lasts 10 seconds.
+fn held() -> Result[Unit, LockError] does Redis, Async, Clock, Fail[RedisError] {
+  locks.alone("a", lives: Duration.seconds(10), wait: Duration.seconds(5), body: fn(_) {
+    Async.sleep(Duration.seconds(600))
+  })?
+}
+
+test "code under a lock is stopped before the lock can have ended" {
+  let (lost, millis) = alone_with_a_lost_server {
+    let ended: Result[Result[Unit, LockError], RedisError] = held()
+    ended
+  }
+  assert(lost == Ok(Err(Lost("a"))))
+  assert(millis > 5000 && millis < 10000)
+}
+
+test "a lock is asked for again while a server only reads" {
+  let mut refusals = 3
+
+  let ended = async.simulate {
+    with redis.in_memory
+
+    let work = fn() {
+      let number: Result[i64, LockError] = locks.alone("a", body: fn(number) number)?
+      number.is_ok()
+    }
+
+    let result: Result[Bool, RedisError] = handle work() {
+      Redis.send_commands(commands, wait) => {
+        refusals -= 1
+        if refusals >= 0 {
+          let reply = Reply.Refused { code: "READONLY", message: "" }
+          resume(Ok(Answers { replies: [reply], waited: Duration.millis(0) }))
+        } else {
+          resume(Redis.send_commands(commands, wait))
+        }
+      }
+
+      Redis.subscribe(topics) => resume(Redis.subscribe(topics))
+      Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
+      Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+    }
+
+    result
+  }
+
+  assert(ended == Ok(true))
+}
+
+test "a lock is given back once more if the first try did not get through" {
+  let ended = async.simulate {
+    with redis.in_memory
+    let mut asked = 0
+
+    let work = fn() {
+      let first: Result[Unit, LockError] = locks.alone("a", body: fn(_) ())?
+      let second: Result[Unit, LockError] = locks.alone("a", wait: Duration.zero(), body: fn(_) ())?
+      (first, second)
+    }
+
+    let result: Result[
+      (Result[Unit, LockError], Result[Unit, LockError]),
+      RedisError,
+    ] = handle work() {
+      Redis.send_commands(commands, wait) => {
+        asked += 1
+        // The ticket, the lock, and giving it back.
+        if asked == 3 {
+          resume(Err(ConnectionLost("cut")))
+        } else {
+          resume(Redis.send_commands(commands, wait))
+        }
+      }
+
+      Redis.subscribe(topics) => resume(Redis.subscribe(topics))
+      Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
+      Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+    }
+
+    result
+  }
+
+  assert(ended == Ok((Ok(()), Ok(()))))
+}

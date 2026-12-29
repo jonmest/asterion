@@ -43,7 +43,7 @@ fn l(x: (i32, i32)) -> i32 { x.sum() }
 => main:2 error[EXP-39] `x.totl()`: there is no function `totl` for the type `Order` (did you mean `total`?)
 => main:3 error[EXP-39] `x.secret()`: `secret` is private to the module of `Order`
 => main:4 error[EXP-39] `x.run(1)`: there is no function `run` for the type `Order` (to call the function in the field, write `(value.run)(...)`)
-=> main:5 error[EXP-39] `x.new()`: `new` has no parameters, so it cannot be called on a value
+=> main:5 error[EXP-64] `x.new()`: `order.new` takes no arguments, so it cannot be called on this `Order` (this function is called as `order.new()`)
 => main:6 error[EXP-08] `1`: `total` needs no arguments besides the value before the dot, but gets 1
 => main:7 error[EXP-08] `order: x`: `order` is given twice
 => main:8 error[EXP-08] `2`: `x` needs no arguments, but gets 1
@@ -68,3 +68,13 @@ fn f() -> String { apply(fn(x) { if x > 1 { return 2 }; "a" }) }
 => main:6 error[TYP-15] `Never`: this parameter should be `i32`, but is `Never`
 => main:7 error[TYP-15] `a`: `f` of `apply` takes 0 parameters, but should take 1 {expected `fn(i32) -> String`, actual `fn() -> String`}
 => main:8 error[TYP-15] `2`: this should be `String`, but is `i32` (this is the result of the closure) (a number can be shown as text: write `value.display()` or `"${value}"`)
+
+fn may(n: i32) -> i32 does Fail[String] { if n == 0 { Fail.raise("no") }; n }
+fn a(n: i32) -> Unit { if n == 1 { may(n) } else { () } }
+fn b(n: i32) -> Unit { match n { 1 => may(n), 2 => (), _ => 4 }; if n == 1 { () } else { [n].push(1) }; () }
+fn c(n: i32) -> Unit { let mut items = [n]; if n == 1 { items.push(1) } else { items = [] }; let _ = items; () }
+=> main:2 error[EXP-45] `may(n)`: `may` can fail, and nobody looks at its `Result` (hint: write `let _ =` before it and `?` after it to pass the failure on without the value, and write `does Fail[String]` after the type of the result of `a`) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:3 error[EXP-45] `may(n)`: `may` can fail, and nobody looks at its `Result` (hint: write `let _ =` before it and `?` after it to pass the failure on without the value, and write `does Fail[String]` after the type of the result of `b`) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:3 error[EXP-45] `4`: this number is not used (write `let _ = ...` to ignore it on purpose)
+=> main:3 error[EXP-45] `[n].push(1)`: this `Array[i32]` is not used (write `let _ = ...` to ignore it on purpose)
+=> main:4 error[EXP-45] `items.push(1)`: this `Array[i32]` is not used (the function gives back a new array; write `items = items.push(...)`)

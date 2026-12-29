@@ -1,0 +1,248 @@
+/// What a page consists of, and the one writer of it as HTML.
+
+import std/text/html/addresses
+import std/text/html/markup as safe
+import std/web/page/inner/effects with Attribute
+import std/web/page/inner/names
+
+pub(pkg) type Html =
+  | Text(String)
+  | Element {
+    name: String,
+
+    /// The item of a list that the element shows: unlike that of every other element of the draw.
+    key: Option[String],
+
+    /// The key as the list of the page gives it, such as `3` for the note 3.
+    row: Option[String],
+    attributes: Array[Attribute],
+    children: Array[Html],
+  }
+
+/// Elements that have no children and no end tag in HTML.
+pub(pkg) fn is_void(name: String) -> Bool {
+  match name {
+    "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link" | "meta" | "source" | "track" | "wbr" =>
+      true
+    _ => false
+  }
+}
+
+/// `name` as a browser has it, if a page can have an element with it. What is in a `script` or a `style` is code, which is
+/// not written as text is, and `base` changes where every link leads. So they are in `index.html`, and
+/// drawing one is a panic.
+pub(pkg) fn element_name(name: String) -> String {
+  let is_letter = fn(one: Char) one >= 'a' && one <= 'z' || one >= 'A' && one <= 'Z'
+  let is_name = name.chars().first().map(is_letter).unwrap_or(false)
+    && name.chars().all(fn(one) is_letter(one) || one >= '0' && one <= '9' || one == '-')
+
+  if !is_name {
+    panic("an element cannot have the name ${name.debug()}")
+  }
+
+  let small = name.to_lower()
+  match small {
+    "script" | "style" | "base" | "noscript" | "plaintext" | "xmp" | "noembed" | "noframes" => {
+      panic("a page cannot draw the element `${name}`: write it into `index.html`")
+    }
+    _ => names.element(small)
+  }
+}
+
+/// `name` and `value` as an attribute that a page can have. An address that is code, such as
+/// `javascript:alert(1)`, becomes `about:invalid`, because it can come from somebody else. An
+/// attribute whose value is code, such as `onclick`, is a panic, and so is a name that is none.
+pub(pkg) fn property(name: String, value: String) -> Attribute {
+  let small = name.to_lower()
+  if small.is_empty() || small.chars().any(fn(one) one <= ' ' || "\"'<>/=".contains("${one}")) {
+    panic("an attribute cannot have the name ${name.debug()}")
+  }
+
+  if addresses.is_code(small) {
+    panic("the value of the attribute `${name}` would be code: use a function such as `on_click`")
+  }
+
+  Property {
+    name: names.attribute(small),
+    value: addresses.safe_value(small, value),
+  }
+}
+
+/// The value of the attribute `name`.
+pub(pkg) fn value_of(node: Html, name: String) -> Option[String] {
+  attributes(node).find_map(fn(attribute) match attribute {
+    Property { name: other, value } if other == name => Some(value)
+    _ => None
+  })
+}
+
+pub(pkg) fn attributes(node: Html) -> Array[Attribute] {
+  match node {
+    Element { attributes, .. } => attributes
+    Text(_) => []
+  }
+}
+
+pub(pkg) fn children(node: Html) -> Array[Html] {
+  match node {
+    Element { children, .. } => children
+    Text(_) => []
+  }
+}
+
+/// The nodes as HTML, as a service sends them and as a browser would write them.
+pub(pkg) fn written(nodes: Array[Html]) -> String {
+  nodes.map(fn(node) text_of_node(node, None)).join("")
+}
+
+/// `chosen` is the value of the `select` around the node.
+fn text_of_node(node: Html, chosen: Option[String]) -> String {
+  let Element { name, attributes, children, .. } = node else {
+    return match node {
+      Text(content) => safe.escaped(content)
+      Element { .. } => ""
+    }
+  }
+
+  let value = value_of(node, "value")
+  let shown = attributes.map(fn(attribute) match attribute {
+    // The value of these two is not an attribute in HTML, but what is in them.
+    Property { name: "value", .. } if name == "textarea" || name == "select" => ""
+    Property { name, value: "" } => " ${name}"
+    Property { name, value } => " ${name}=\"${safe.escaped(value)}\""
+    _ => ""
+  })
+
+  // The value of an option without one is its text.
+  let is_chosen = fn(chosen: String) value.unwrap_or_else(fn() text_of(children)) == chosen
+  let mark = if name == "option" && chosen.map(is_chosen).unwrap_or(false) {
+    " selected"
+  } else {
+    ""
+  }
+
+  let start = "<${name}${shown.join("")}${mark}>"
+  if is_void(name) { return start }
+
+  let inside = match name {
+    "textarea" => safe.escaped(value.unwrap_or_else(fn() text_of(children)))
+    "select" => children.map(fn(child) text_of_node(child, value)).join("")
+    _ => children.map(fn(child) text_of_node(child, chosen)).join("")
+  }
+
+  // HTML leaves out a line end right after these two begin.
+  let line = if (name == "textarea" || name == "pre") && inside.starts_with("\n") {
+    "\n"
+  } else {
+    ""
+  }
+
+  "${start}${line}${inside}</${name}>"
+}
+
+/// The text of the nodes, without the elements.
+pub(pkg) fn text_of(nodes: Array[Html]) -> String {
+  nodes
+    .map(fn(node) match node {
+      Text(content) => content
+      Element { children, .. } => text_of(children)
+    })
+    .join("")
+}
+
+/// Elements that stand inside of a line. Every other one has lines of its own.
+let inside_a_line: Array[String] = [
+  "a",
+  "abbr",
+  "b",
+  "bdi",
+  "cite",
+  "code",
+  "del",
+  "em",
+  "i",
+  "img",
+  "ins",
+  "kbd",
+  "label",
+  "mark",
+  "q",
+  "s",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "sup",
+  "time",
+  "u",
+  "var",
+]
+
+/// A piece of what people read: words, or the end of a line.
+type Piece = Words(String) | LineEnd
+
+fn pieces(nodes: Array[Html]) -> Array[Piece] {
+  nodes.flat_map(fn(node) match node {
+    Text(content) => [Words(content)]
+    Element { name, children, .. } if inside_a_line.contains(name) => pieces(children)
+    Element { children, .. } => [LineEnd].concat(pieces(children)).push(LineEnd)
+  })
+}
+
+/// What people read, a line for each part of the page that has one. So a word of one part never seems to
+/// go on in the next one, as `10` in two cells with `1` and `0`.
+pub(pkg) fn read_text(nodes: Array[Html]) -> String {
+  let mut lines: Array[String] = []
+  let mut line: Array[String] = []
+
+  for piece in pieces(nodes).push(LineEnd) {
+    match piece {
+      Words(content) => line = line.push(content)
+      LineEnd => {
+        let whole = line.join("")
+        if !whole.is_empty() { lines = lines.push(whole) }
+        line = []
+      }
+    }
+  }
+
+  lines.join("\n")
+}
+
+fn made(name: String, attributes: Array[Attribute], children: Array[Html]) -> Html {
+  Element { name, key: None, row: None, attributes, children }
+}
+
+// [PRG-203]
+test "nodes are written as HTML, with the value of a field where HTML has it" {
+  let value = fn(text: String) Attribute.Property { name: "value", value: text }
+  let off = Attribute.Property { name: "disabled", value: "" }
+
+  let nodes = [
+    made("p", [property("class", "a \"b\"")], [Text("a < b & c")]),
+    made("input", [value("<x>"), off], []),
+    made("textarea", [value("\nline")], []),
+    made("select", [value("2")], [
+      made("option", [value("1")], [Text("One")]),
+      made("option", [value("2")], [Text("Two")]),
+    ]),
+  ]
+
+  assert(
+    written(nodes)
+      == "<p class=\"a &quot;b&quot;\">a &lt; b &amp; c</p><input value=\"&lt;x&gt;\" disabled><textarea>\n\nline</textarea><select><option value=\"1\">One</option><option value=\"2\" selected>Two</option></select>",
+  )
+
+  assert(text_of(nodes) == "a < b & cOneTwo")
+}
+
+// [PRG-213]
+test "words of two parts of a page are on lines of their own" {
+  let cell = fn(text: String) made("td", [], [Text(text)])
+  let nodes = [
+    made("h1", [], [Text("Tea "), made("em", [], [Text("today")])]),
+    made("table", [], [made("tr", [], [cell("1"), cell(""), cell("0")])]),
+    Text("cups"),
+  ]
+  assert(read_text(nodes) == "Tea today\n1\n0\ncups")
+}

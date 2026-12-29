@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::str;
 
-use crate::build::dev::request::Request;
+use crate::build::dev::request::{self, Request};
 use crate::build::page;
 use crate::disk;
 
@@ -62,6 +62,9 @@ pub(crate) fn answer(request: &Request, folder: &Folder, api: Api) -> Answer {
     let mut file = parts
         .iter()
         .fold(root.clone(), |file, part| file.join(part));
+    if api == Api::None && is_address_of_page(request, &parts, &file) {
+        return first_page(root, &request.method);
+    }
     if !folder.has(&parts) {
         return missing(path, api);
     }
@@ -69,8 +72,8 @@ pub(crate) fn answer(request: &Request, folder: &Folder, api: Api) -> Answer {
         if !path.ends_with('/') {
             return Answer::Response(moved(&format!("{path}/")));
         }
-        if path == "/" && !disk::is_file(&file.join("index.html")) {
-            return made_index(root, &request.method);
+        if path == "/" {
+            return first_page(root, &request.method);
         }
         file.push("index.html");
     }
@@ -83,14 +86,34 @@ pub(crate) fn answer(request: &Request, folder: &Folder, api: Api) -> Answer {
     }
 }
 
-/// What answers `/` for a package without an `index.html`: the page that the build makes (PKG-21), at
-/// the address `/`, which is the first one of the routes of a page.
-fn made_index(root: &Path, method: &str) -> Answer {
-    let file = root.join("dist/index.html");
-    match read(&file, root) {
+/// Whether a person opened an address that is no file, as `/notes/3` of a page with that route: a
+/// browser that opens a page asks for HTML. A name with a point is a file that is missing.
+fn is_address_of_page(request: &Request, parts: &[String], file: &Path) -> bool {
+    let is_name = parts.last().is_some_and(|last| !last.contains('.'));
+    let is_hidden = parts.iter().any(|part| part.starts_with('.'));
+    is_name
+        && !is_hidden
+        && !file.exists()
+        && request::header(&request.headers, "accept")
+            .is_some_and(|accept| accept.contains("text/html"))
+}
+
+/// What answers `/` and every address of the page that is no file: `index.html`, or the page that the
+/// build makes for a package without one (PKG-21).
+fn first_page(root: &Path, method: &str) -> Answer {
+    let own = root.join("index.html");
+    match read(&own, root) {
+        Found::File(content) => return Answer::Response(file_response(&own, content, method)),
+        Found::Outside => {
+            return Answer::Response(status("403 Forbidden", "this file is outside the folder"));
+        }
+        Found::Missing => {}
+    }
+    let made = root.join("dist/index.html");
+    match read(&made, root) {
         Found::File(content) => {
             let page = page::index_at_root(&String::from_utf8_lossy(&content));
-            Answer::Response(file_response(&file, page.into_bytes(), method))
+            Answer::Response(file_response(&made, page.into_bytes(), method))
         }
         Found::Outside | Found::Missing => missing("/", Api::None),
     }

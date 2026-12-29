@@ -18,9 +18,13 @@ pub fn create_link(path: u64, to: u64) -> Pair {
     let work = move || {
         let place = Place::of("create the link", &path)?;
         let target = Place::of("create a link to", &to)?;
+        // The system says the same as for a missing folder of the link.
+        if to.is_empty() {
+            return Err(target.problem(problems::FileProblem::NotFound));
+        }
         symlink(&target.path, &place.path).map_err(|error| place.not_made(&error))
     };
-    problems::wait(work, |()| results::ok_number(0))
+    problems::change(work, |()| results::ok_number(0))
 }
 
 /// `Files.create_hard_link(path, to)`.
@@ -38,7 +42,7 @@ pub fn create_hard_link(path: u64, to: u64) -> Pair {
         }
         fs::hard_link(&target.path, &place.path).map_err(|error| place.not_made(&error))
     };
-    problems::wait(work, |()| results::ok_number(0))
+    problems::change(work, |()| results::ok_number(0))
 }
 
 /// `Files.read_link(path)`.

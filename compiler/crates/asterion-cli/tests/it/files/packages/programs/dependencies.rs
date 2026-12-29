@@ -9,7 +9,6 @@ use crate::program;
 const MAIN: &str = "import money
 import money/rates
 import numbers
-import std/console with Console
 
 fn main() -> Unit does Console {
   Console.print_line(\"${money.euros(2).cents + rates.standard() + numbers.one()}\")
@@ -193,6 +192,15 @@ fn a_mistake_in_the_file_of_a_package_is_reported() {
 ";
     assert_eq!(problem("packages_key", key), expected);
 
+    // Whoever adds a line at the end of a new file writes it under `[package]`.
+    let below = "[package]\nname = \"shop\"\n\nmoney = { git = \"../money\", version = \"1\" }\n";
+    let below = problem("packages_dependency_elsewhere", below);
+    let expected =
+        "error[PKG-01]: `money` is not a key of `[package]`\n --> shop/asterion.toml:4:1\n";
+    assert!(below.starts_with(expected), "{below}");
+    let note = "  = note: a dependency belongs under `[dependencies]`\n";
+    assert!(below.contains(note), "{below}");
+
     let version = "[package]\nname = \"shop\"\n[dependencies]\njson = \"1.8\"\n";
     let version = problem("packages_version", version);
     let expected = "error[PKG-13]: a version needs the repository that has it: write `json = { git \
@@ -235,7 +243,7 @@ fn a_package_for_another_asterion_is_refused_before_anything_else() {
 #[test]
 fn test_files_and_dependencies_for_tests_are_only_for_tests() {
     let toml = "[package]\nname = \"shop\"\n\n[dev_dependencies]\nfake_clock = { path = \"../fake_clock\" }\n";
-    let main = "import std/console with Console\n\npub(pkg) fn inside() -> i32 { 1 }\n\n\
+    let main = "pub(pkg) fn inside() -> i32 { 1 }\n\n\
                 fn main() -> Unit does Console { Console.print_line(\"runs\") }\n";
     let beside = "import main\nimport fake_clock\n\n\
                   test \"beside the code\" { assert(main.inside() + fake_clock.now() == 8) }\n";
@@ -335,6 +343,12 @@ fn an_import_of_an_unknown_first_part_says_what_the_first_part_names() {
     // A first part with a small mistake is matched to the dependency.
     let close = shop("mony/rates");
     assert!(close.contains("note: did you mean `money`?"), "{close}");
+    // Also if the library has a module with the same last word.
+    let as_in_library = shop("mony/locks");
+    assert!(
+        as_in_library.contains("note: did you mean `money`?") && !as_in_library.contains("std/"),
+        "{as_in_library}"
+    );
     // The first part exists, so the rest is what is wrong, and the note would not help.
     let known = shop("money/rates");
     assert!(

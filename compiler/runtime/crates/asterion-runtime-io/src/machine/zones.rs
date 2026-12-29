@@ -4,7 +4,7 @@
 //! The data of a zone is a list of moments at which its offset changed, and a rule for all moments
 //! after the last one, such as `CET-1CEST,M3.5.0,M10.5.0/3`.
 
-use asterion_runtime_values::text;
+use asterion_runtime_values::{text, values};
 
 const HOUR: i64 = 3600;
 const DAY: i64 = 86_400;
@@ -27,6 +27,15 @@ pub fn offset(name: u64, seconds: i64) -> i64 {
     data(name)
         .and_then(|data| offset_at(data, seconds))
         .unwrap_or(0)
+}
+
+/// The names of all zones in their order, as an `Array[String]`.
+#[must_use]
+pub fn names() -> u64 {
+    let mut names: Vec<&str> = jiff_tzdb::available().collect();
+    names.sort_unstable();
+    let names: Vec<u64> = names.into_iter().map(text::new).collect();
+    values::object_array(&names)
 }
 
 /// The data of a zone. The database finds a name in any letters, and here only its own counts.

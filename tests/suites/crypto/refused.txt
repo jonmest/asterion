@@ -1,3 +1,0 @@
-# What the library refuses on purpose. A `*` stands for any text.
-*, nonce of * bits, open -- a nonce has 12 bytes, as the standards recommend: with others, two that are different can do the same
-*, nonce of * bits, seal -- the same

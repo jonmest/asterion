@@ -13,7 +13,7 @@ fn e() -> i32 { let count = 5; count { 1 } }
 fn f() -> i32 { twice(1) { "a" } }
 => main:4 error[EXP-08] `2`: `twice` needs 2 arguments, but gets 3 (the block after the call is its last argument)
 => main:5 error[EXP-50] `{ 2 }`: `times` of `repeat` is `i32`, not a function, so no block can follow the call (a block after a call is a function without parameters)
-=> main:6 error[EXP-50] `{ 2 }`: `change` of `each` takes 1 parameter, but a block after a call has none (a block after a call is a function without parameters)
+=> main:6 error[EXP-50] `{ 2 }`: `change` of `each` takes 1 parameter, but a block after a call has none (write the function as the last argument, as in `fn(item) { ... }`, or `with item = ` before the call, which passes it the rest of the block)
 => main:7 error[EXP-08] `twice { 1 }`: `twice` needs 2 arguments, but gets 1 (`count: i32` is missing)
 => main:8 error[EXP-08] `count`: this is `i32`, not a function (a block after a name calls it, with the block as the last argument)
 => main:9 error[TYP-15] `"a"`: this should be `i32`, but is `String` (this is the value of the block after the call)

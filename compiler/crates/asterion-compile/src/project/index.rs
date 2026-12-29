@@ -3,7 +3,8 @@
 
 use asterion_check::{Checked, Creator, Ty, TyId};
 use asterion_resolve::{
-    Body, EffectRef, Expr, ExprId, LocalId, Pattern, PatternId, Signature, SignatureKind, TypeRef,
+    Body, DefaultValue, EffectRef, Expr, ExprId, LocalId, Parameter, Pattern, PatternId, Signature,
+    SignatureKind, TypeRef,
 };
 use asterion_span::{
     Anchor, FileId, ItemId, NodeId, Span, Symbol, TextRange, TextSize, UnorderedMap, UnorderedSet,
@@ -21,7 +22,10 @@ use crate::project::{Project, Resolved};
 /// What the language server can ask about the code of a program.
 #[derive(Debug, Default)]
 pub struct Index {
+    /// In the order in which they start.
     pub(crate) entries: UnorderedMap<FileId, Vec<Spot>>,
+    /// The last place that each of these entries or one before it reaches.
+    reach: UnorderedMap<FileId, Vec<TextSize>>,
     outlines: UnorderedMap<FileId, Vec<Outline>>,
     inlays: UnorderedMap<FileId, Vec<Inlay>>,
     /// What completion needs of the program, which only [`analyze`](crate::analyze) keeps.
@@ -49,19 +53,29 @@ impl Index {
     /// the name.
     #[must_use]
     pub fn at(&self, file: FileId, offset: TextSize) -> Option<&Spot> {
-        let entries = self.entries.get(&file)?.iter();
-        let mut around = entries.filter(|entry| entry.range.contains_inclusive(offset));
-        let first = around.next()?;
-        Some(around.fold(first, |best, entry| {
-            if entry.range.len() <= best.range.len() {
-                entry
-            } else {
-                best
-            }
-        }))
+        let entries = self.entries.get(&file)?;
+        let begun = entries.partition_point(|entry| entry.range.start() <= offset);
+        let reach = self.reach.get(&file)?.iter();
+        // From the last one that has begun back to where none reaches the place any more.
+        let near = entries.iter().zip(reach).take(begun).rev();
+        let near = near.take_while(|(_, reach)| **reach >= offset);
+        let near = near.map(|(entry, _)| entry);
+        let around = near.filter(|entry| entry.range.contains_inclusive(offset));
+        around.min_by_key(|entry| entry.range.len())
     }
 
-    /// All entries of `file`, in an order that is not defined.
+    /// Puts the entries of a file into order, for `at`.
+    fn sort(&mut self, file: FileId) {
+        let entries = self.entries.or_default(file);
+        entries.sort_by_key(|entry| entry.range.start());
+        let ends = entries.iter().scan(TextSize::default(), |reach, entry| {
+            *reach = (*reach).max(entry.range.end());
+            Some(*reach)
+        });
+        self.reach.insert(file, ends.collect());
+    }
+
+    /// All entries of `file`, in the order in which they start.
     #[must_use]
     pub fn spots(&self, file: FileId) -> &[Spot] {
         self.entries.get(&file).map_or(&[], Vec::as_slice)
@@ -101,7 +115,7 @@ pub(crate) fn build<'program>(
     let mut wanted = UnorderedSet::default();
     for file in project.indexed() {
         wanted.insert(file.id);
-        index.outlines.insert(file.id, outline::of(&file.syntax));
+        index.outlines.insert(file.id, outline::of(file.syntax()));
         let imports = imports(project, &modules, file);
         index.entries.insert(file.id, imports);
     }
@@ -133,13 +147,16 @@ pub(crate) fn build<'program>(
         index.entries.or_default(file.id).extend(entries);
         index.inlays.or_default(file.id).extend(hints);
     }
+    for file in project.indexed() {
+        index.sort(file.id);
+    }
     index
 }
 
 /// The imported modules of a file, and the names that it imports from them.
 fn imports(project: &Project<'_>, modules: &asterion_resolve::Modules, file: &File) -> Vec<Spot> {
     let mut entries = Vec::new();
-    for import in file.syntax.imports() {
+    for import in file.syntax().imports() {
         let path = tokens::path_of(&import);
         let (Some(first), Some(last)) = (path.first(), path.last()) else {
             continue;
@@ -220,7 +237,7 @@ impl Builder<'_> {
     /// The name of a declaration, and the types and effects in its signature.
     fn signature(&mut self, declared: &Declared<'_>) -> Vec<Spot> {
         let mut entries = Vec::new();
-        let mut declarations = declared.file.declarations.iter();
+        let mut declarations = declared.file.declarations().iter();
         let declaration = declarations.find(|declaration| declaration.id == declared.item);
         // Code that `deriving` writes has the place of the type, which has an entry of its own.
         let is_type = matches!(declared.signature.kind, SignatureKind::Type(..));
@@ -242,8 +259,34 @@ impl Builder<'_> {
             for effect in &function.effects.effects {
                 entries.extend(self.effect(declared, effect));
             }
+            for parameter in &function.parameters {
+                entries.extend(self.default_value(declared, parameter));
+            }
         }
         entries
+    }
+
+    /// The name in a default value: a variant, a top-level `let`, or the function of a tag.
+    // [EXP-65]
+    fn default_value(&mut self, declared: &Declared<'_>, parameter: &Parameter) -> Option<Spot> {
+        let default = parameter.default?;
+        let referred = match default.value {
+            DefaultValue::Constant(item) | DefaultValue::Tagged { tag: item, .. } => {
+                self.item(item, None)
+            }
+            DefaultValue::Variant(name) => {
+                let TypeRef::Named(of, _) = declared.signature.types[parameter.ty].content else {
+                    return None;
+                };
+                self.item(of, Some(name))
+            }
+            DefaultValue::Literal(_)
+            | DefaultValue::Negative(_)
+            | DefaultValue::Empty
+            | DefaultValue::Caller
+            | DefaultValue::Error(_) => None,
+        };
+        Some(spot(range(declared, default.name?)?, None, None, referred))
     }
 
     /// A type that is written in the code, if it names a declaration.
@@ -440,7 +483,7 @@ fn range(declared: &Declared<'_>, node: NodeId) -> Option<TextRange> {
         item: declared.item,
         node,
     };
-    declared.file.map.find(anchor)
+    declared.file.parsed.find(anchor)
 }
 
 /// The text of a name.

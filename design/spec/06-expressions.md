@@ -3,7 +3,8 @@
 ## 1. Expression-Oriented Semantics & Blocks
 - **[EXP-01]** Asterion is expression-oriented: blocks, `if`/`else`, `match`, and `handle` evaluate to a value.
 - **[EXP-02]** A block `{ stmt1; stmt2; expr }` evaluates each statement in order and yields the value of its final expression; if the block ends with a statement or is empty (`{}`), it yields `()` (`Unit`). A separator after the final expression changes nothing.
-- **[EXP-45]** **No ignored results:** An expression used as a statement, other than the final one, SHALL have type `Unit` or `Never`. To discard a value on purpose, write `let _ = expr`. Only the value of `echo(value)` may be left alone (`[PRG-77]`). So a `Result` that nobody looks at is a compile-time error, and a failure never gets lost without a word. For a call that can fail (`[EFF-19]`), the message says to pass the failure on with `?`, or to write `let _ =` if it does not matter.
+- **[EXP-45]** **No ignored results:** An expression used as a statement, other than the final one, SHALL have type `Unit` or `Never`. If the expression is an `if`, a `match`, or a block, this holds for the value of each branch. To discard a value on purpose, write `let _ = expr`. Only the value of `echo(value)` may be left alone (`[PRG-77]`). So a `Result` that nobody looks at is a compile-time error, and a failure never gets lost without a word. For a call that can fail (`[EFF-19]`), the message says to pass the failure on with `?`, or to write `let _ =` if it does not matter.
+- **[EXP-63]** **A task that gives nothing** may stand alone as a statement, also at the end of code whose value is `Unit`, so `scope.spawn { ... }` needs no `let _ =` if it gives a `Task[Unit]` or a `Task[Never]` (`[EFF-21]`), or a task whose value is one of these, as `scope.spawn { async.scope(fn(inner) { inner.spawn { ... } }) }` does. Nothing gets lost: the scope waits for the task and passes its failure on (`[EFF-35]`). Any other `Task` has a result that somebody wants, or it would not make one, so `[EXP-45]` holds for it. If that is the `Result` of a call without a `?`, as in `scope.spawn { save(note) }`, the message SHALL say to write the `?`, so that the failure is not lost.
 - **[EXP-03]** Evaluation order is strictly left-to-right for function arguments, tuple elements, record fields, binary operands, and pipeline stages.
 
 ## 2. Bindings & Local Mutability
@@ -21,11 +22,11 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-07]** Assignment has type `Unit` and requires its leftmost variable to be declared `mut`. `[GRM-10]` defines where it may appear.
   - `x = v` replaces the value of `x`.
   - `x.f = v` means `x = { x with f: v }`, and `x[i] = v` replaces `x` with an array that has `v` at index `i`. Other holders of the old value SHALL NOT see the change. The compiler MAY change the value in place if nobody can tell the difference.
-  - **Proposed:** A change of an array that the compiler cannot change in place SHOULD get a warning if it is in a loop (`for`, `while`, `while let`) or in a clause of a handler, and the variable is declared outside of that loop or handler. The changes are `x = x.push(v)`, `x = x.concat(v)`, `x = x.set(i, v)`, `x = x.take(n)`, and `x[i] = v`, also through fields and elements, as in `x.f = x.f.push(v)` and `x[i].f = x[i].f.push(v)`. The warning says that each step copies the whole array, so that the time grows with the square of its length. It says in one sentence why this change is not in place, such as that the position is a `mut` variable, that the array is inside a variant, or that the value comes from a call that can change `x`, and what to do about it, such as keeping the position in a `let` before the change. It is about time only: the program means the same either way. There is no warning for a change outside of every loop and clause, for an array that the loop or handler makes new in each round, for an array that the same loop or handler also makes shorter or replaces, as a stack does, for the code of a `test` or of a test file (`[MOD-03]`), for the code of other packages, or if the compiler has no reason to give. Loops that run a few times get no exception, because a change that copies in such a loop is rare.
+  - **Proposed:** A change of an array that the compiler cannot change in place SHOULD get a warning if it is in a loop (`for`, `while`, `while let`) or in a clause of a handler, and the variable is declared outside of that loop or handler. The changes are `x = x.push(v)`, `x = x.concat(v)`, `x = x.set(i, v)`, `x = x.insert(i, v)`, `x = x.remove(i)`, `x = x.take(n)`, and `x[i] = v`, also through fields and elements, as in `x.f = x.f.push(v)` and `x[i].f = x[i].f.push(v)`, and `x = f(x, v)` where `f` is a function of the program that makes such a change of its parameter, directly or through another one. The warning says that each step copies the whole array, so that the time grows with the square of its length. It says in one sentence why this change is not in place, such as that the position is a `mut` variable, that the array is inside a variant, that a function makes the change, which cannot know that nobody else needs the old array, or that the value comes from a call that can change `x`, and what to do about it, such as keeping the position in a `let` before the change. It is about time only: the program means the same either way. A function that calls itself other than at its end with the array that it changed, and gives the array back, as in `visit(right, visit(left, all).push(value))` over a tree, gets the warning as well, unless it needs the old array for another call. There is no warning for a change that is in neither a loop, a clause, nor such a function, for an array that the loop or handler makes new in each round, for an array that the same loop or handler also makes shorter or replaces, as a stack does, for the code of a `test` or of a test file (`[MOD-03]`), for the code of other packages, or if the compiler has no reason to give. Loops that run a few times get no exception, because a change that copies in such a loop is rare.
 - **[EXP-54]** **Assignment with an operator:** `a += b` means `a = a + b`, and `-=`, `*=`, `/=`, and `%=` mean the same with their operator. The place `a` is worked out once, so in `counts[next()] += 1`, `next` is called once. Everything else follows `[EXP-07]` and the operator (`[TYP-23]`): the variable is declared `mut`, other holders of the old value do not see the change, the old value of the place is read before `b` is evaluated, and `a` and `b` have one type, whose trait does the calculation. There is no `++`, `--`, `&&=`, or `||=`: the message says what to write instead.
   ```ml
   state.count += 1
-  counts[word.length()] += 1
+  counts[word.char_len()] += 1
   ```
 
 ## 3. Function Calls, Labeled Arguments & Pipelines
@@ -43,18 +44,45 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
       button("Delete", kind: Danger, disabled: busy) { delete() }
     }
     ```
-  - A parameter with a default value is given only by its name. Arguments without a name go to the parameters without a default value, in their order, so a reader counts only those, and the meaning of a call does not depend on which parameters with a default it leaves out. A block after a call goes to the last parameter (`[EXP-50]`).
-  - A default value is a literal as `[TYP-16]` lists them (a number, also with a minus sign in front of it, a text without `${}`, `true`, `false`, or a character), a variant without fields of the type of the parameter, written by its name alone, as `Main` or `None` (`[TYP-40]`), `[]` for an array or a list without elements, or `caller`. Nothing else is one: not a call, a constant, a record, an array with elements, or another parameter. So a default value has no effects, is the same value at every call, and the signature shows all of it. It SHALL be a value of the type of the parameter, which may contain type parameters, as in `fallback: Option[T] = None`.
-  - `caller` is the place of the call as a `String`: the path of the file in its package, its line, and its column, as `src/app.ast:42:15`. The parameter has the type `String`. A library uses it to tell calls apart by where they are written, as `state` of `std/page/components` does (`fn state[T](first: T, at: String = caller)`). A function that passes its own place on writes it as an argument: `state(first, at: at)`.
+  - A parameter with a default value is given only by its name, except for the first one (`[EXP-66]`). Arguments without a name go to the parameters without a default value, in their order, so a reader counts only those, and the meaning of a call does not depend on which parameters with a default it leaves out. A block after a call goes to the last parameter (`[EXP-50]`).
+  - A default value SHALL be a value of the type of the parameter. `[EXP-65]` says what can be one.
+  - `caller` is the place of the call as a `String`: the path of the file in its package, its line, and its column, as `src/app.ast:42:15`. The parameter has the type `String`. A library uses it to tell calls apart by where they are written, as `state` of `std/web/page` does (`fn state[T](first: T, at: String = caller)`). A function that passes its own place on writes it as an argument: `state(first, at: at)`.
   - The default values are filled in after the arguments that the call writes, which are evaluated first, in the order of the code (`[EXP-03]`). Only a call by the name of the function, or as a method (`[EXP-39]`), fills them in. A function that has a parameter with a default value SHALL NOT be used as a value, as in `items.map(format)`, because the type of the value would have to say which parameters it can leave out: the error says to write a closure, `items.map(fn(item) format(item))`.
   - Only functions declared with `fn`, also in an `extern` block, have default values. The parameters of an operation of an effect have none, because its handlers get every argument; those of a function of a trait or an implementation have none, because every implementation would have to give the same ones; a closure and a function type have no names for their parameters.
   - The formatter writes `name: Type = value`. Hover and the signature of a function show the default value as it is written. Which changes of default values other packages notice is in `[PKG-14]`.
+- **[EXP-65]** **What a default value can be:** One word or one text, so that a signature stays readable and shows all of it:
+
+  | Default value | Example |
+  |---|---|
+  | A literal as `[TYP-16]` lists them: a number, also with a minus sign, a text without `${}`, `true`, `false`, or a character | `most: usize = 100` |
+  | A text with a tag (`[EXP-29]`), without `${}`, between two `"` | `since: Date = date"2027-01-31"` |
+  | A variant without fields of the type of the parameter, by its name alone (`[TYP-40]`) | `only: Option[T] = None` |
+  | `[]`, for an array or a list without elements | `headers: Array[Header] = []` |
+  | The name of a top-level `let`, alone or after its module | `limits: Limits = usual` |
+  | `caller` (`[EXP-08]`) | `at: String = caller` |
+
+  - Any other value gets a name first: `let usual: Limits = Limits { most: 100, wait: 5 }`. That `let`, or the function of a tag, SHALL be visible to everyone who can see the function (`[MOD-12]`), so that they can look it up. Another parameter is no default value.
+  - The function of a tag SHALL have no effects and no type parameters, and take two arrays, the first of `String`. If the compiler checks the texts of a tag, as for `date"..."` (`[PRG-58]`), it checks this one too. So a default value has no effects, and is the same value at every call.
+- **[EXP-66]** **A first argument without a name:** If a call has one argument without a name more than there are parameters without a default value for them, the first one goes to the first parameter. This is for functions whose first parameter is what they are about, but which can also do without:
+  ```ml
+  fn in_memory[T, E](files: Array[(String, String)] = [], failing: Array[String] = [], body: fn() -> T does (Files, E)) -> T does E
+  ```
+  ```ml
+  in_memory { main() }
+  in_memory([("a.txt", "old")]) { main() }
+  in_memory([("a.txt", "old")], failing: ["b.txt"]) { main() }
+  in_memory([("a.txt", "old")], main)
+  in_memory([("a.txt", "old")], body: main)
+  ```
+  - A parameter that gets its argument by name does not wait for one without a name, as `body` in the last of these calls.
+  - No other parameter with a default value can be given without its name, so a reader never counts them. In `value.name(arguments)` (`[EXP-39]`), the value is the first argument, so none of the others is.
+  - If a parameter without a default value misses its argument because of this, as in `in_memory([("a.txt", "old")])` alone, the message SHALL say which one.
 - **[EXP-09]** Shorthand punning is permitted when the variable name matches the parameter label (`transfer(from:, to:, amount:)`).
 - **[EXP-10]** The pipeline operator `lhs |> f(args...)` desugars to passing `lhs` as the first unlabeled argument of `f` (`f(lhs, args...)`).
 - **[EXP-11]** A placeholder `_` MAY be used in a pipeline stage to position `lhs` in a non-first or labeled argument slot (`x |> clamp(_, min: 0, max: 10)`).
 - **[EXP-50]** **A block after a call:** `f(a, b) { body }` means `f(a, b, fn() { body })`. The block is a closure without parameters (`[EXP-26]`), and it is the last argument. When it is the only argument, the parentheses are left out: `f { body }`.
   ```ml
-  async.alone(lock) {
+  lock.run {
     let count = load()
     save(count + 1)
   }
@@ -63,7 +91,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     h2 { text("New note") }
   }
   ```
-  - Without parentheses, the function SHALL be named by a lower-case name, alone or after `.`: `div`, `html.div`, `Ui.section`, and the method call `lock.alone` (`[EXP-39]`). `Name { ... }` with an upper-case name creates a record. `f() { body }` is a compile-time error, because `f { body }` says the same.
+  - Without parentheses, the function SHALL be named by a lower-case name, alone or after `.`: `div`, `html.div`, `Ui.section`, and the method call `lock.run` (`[EXP-39]`). `Name { ... }` with an upper-case name creates a record. `f() { body }` is a compile-time error, because `f { body }` says the same.
   - The `{` SHALL be on the same line as the end of the call. A `{` at the start of a line begins a new statement (`[GRM-02]`).
   - Between `if`, `while`, `match`, `handle`, or `in` and their `{`, a block never follows a call (`[GRM-13]`): `if ready(x) { a }` runs `a` when `ready(x)` is true.
   - The block is the argument of the last parameter of the function, whatever the arguments before it are, with names or without: `button("Add", disabled: busy) { ... }` gives the block to `run`, the last parameter of `button`, and the other arguments go to the parameters before it as `[EXP-08]` says, so that parameters with a default value between them can be left out. An argument with the name of the last parameter as well as a block is the error that the parameter is given twice. A function whose last parameter does not take a function cannot have a block after a call, as before.
@@ -74,21 +102,21 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     with storage.file_notes(folder)
     with routes.counting_requests
     with scope = async.scope
-    http.serve(address(), routes())?
+    HttpServer.serve(address(), routes())?
   }
   // means
   fn main() {
     storage.file_notes(folder) {
       routes.counting_requests {
         async.scope(fn(scope) {
-          http.serve(address(), routes())?
+          HttpServer.serve(address(), routes())?
         })?
       }?
     }?
   }
   ```
   - It is only another way to write the nested form, and it means exactly the same, except that a failure of the rest needs no `?` at each call around it: the types, the effects, the modes, and the order of evaluation are those of the nested form. The call is the last statement of the block, so its value is the value of the block, and the value of the rest is its last expression, which the call gets from the closure.
-  - What follows `with` (and `=`) SHALL be a call with its arguments in parentheses or a function named by a name, alone or after `.`, as before a block (`[EXP-50]`): `with f(a)`, `with f`, `with lock.alone`, `with Ui.section`. `with f()` is a compile-time error, because `with f` says the same. The rest is the argument of the last parameter, as a block after a call is (`[EXP-50]`), so it MAY follow arguments with names, as in `with framed(before: "<", after: ">")`. The call SHALL NOT have a block after it, because the rest is its block. A `?` may follow the call, as in `with postgres.connect(url)?`. Anything else after `with`, such as `with x + 1`, is a compile-time error.
+  - What follows `with` (and `=`) SHALL be a call with its arguments in parentheses or a function named by a name, alone or after `.`, as before a block (`[EXP-50]`): `with f(a)`, `with f`, `with lock.run`, `with Ui.section`. `with f()` is a compile-time error, because `with f` says the same. The rest is the argument of the last parameter, as a block after a call is (`[EXP-50]`), so it MAY follow arguments with names, as in `with framed(before: "<", after: ">")`. The call SHALL NOT have a block after it, because the rest is its block. A `?` may follow the call, as in `with postgres.connect(url)?`. Anything else after `with`, such as `with x + 1`, is a compile-time error.
   - **`?` after a `with`** is about the function that is called, and not about the rest. If the effects that this function declares name a `Fail`, as those of `postgres.connect` do, the call SHALL have a `?`, and otherwise it SHALL NOT. The failures that only the rest passes on, through a type parameter for effects, were marked there with a `?`, and go on without another one. So the call of a `with` never gives a `Result`: `with` is the one place where a failure of a call is not in its value, because the value is that of the block around the `with`. To look at a failure of the whole, put the `with` and the rest into a block of `attempt` (`[EFF-49]`).
   - A `with` SHALL have at least one statement after it in its block. Otherwise it is a compile-time error, because it would pass nothing to the call.
   - The rest follows every rule of a block after a call (`[EXP-50]`), also with parameters: `return`, `break`, and `continue` SHALL NOT leave it, because they would look as if they left the function or loop around the `with`. `?` and `Fail` leave it as from any closure.
@@ -117,7 +145,28 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-18]** `if cond { a }` without an `else` branch requires `a: Unit` and evaluates to `()`.
 - **[EXP-46]** `if let pat = expr { a } else { b }` runs `a` when the pattern matches, with its variables bound, and otherwise `b`. It desugars to a `match`, and `[EXP-18]` applies when `else` is missing.
 - **[EXP-47]** `&&` and `||` evaluate the right side only when the left side does not decide the result.
-- **[EXP-19]** `for pat in items { body }` iterates over any type implementing the `Iter` trait `[TYP-34]`; `body` has type `Unit`. `a..b` and `a..=b` create a `Range` of integers, without and with the upper end; if the start is greater than the end, the range is empty. `[TYP-66]` has the functions of a range. `for pat in channel { body }` goes through the values of a `Channel` until it is closed and empty (`[EFF-23]`): it means `while let Some(pat) = channel.receive() { body }`, so the function needs `Async`. In the same way, `for pat in stream { body }` goes through a `Stream` of `std/files`, such as the lines of a file (`[PRG-13]`), and means `while let Some(pat) = stream.next() { body }`, so the function needs `Files` and `Fail[FileError]`. The value after `in` has a `?` if its call can fail, as in `for line in Files.lines(path)? { ... }`. A failure of `next` goes on from the loop without another one, because there is no `Result` to look at.
+- **[EXP-19]** `for pat in items { body }` iterates over any type implementing the `Iter` trait `[TYP-34]`; `body` has type `Unit`. `a..b` and `a..=b` create a `Range` of integers, or of days (`[TYP-100]`), without and with the upper end; if the start is greater than the end, the range is empty. `[TYP-66]` has the functions of a range. A stream has its own rules (`[EXP-60]`).
+  - `for pat: T in items { body }` says the type of each value, as `let pat: T = value` does. It decides what `items` leaves open, such as what a row or a line is read as. The type is that of the whole value, also for a pattern with several names: `for (name, count): (String, i32) in pairs { ... }`.
+  - The values SHALL have this type, and nothing is converted on the way. If they have another one, the message is at `items` and shows the type.
+  - If nothing says what the values of a stream are, the message SHALL say to write the type there.
+  ```ml
+  for sale: Sale in Database.query_stream(sql"select item, cents from sales")? { cents += sale.cents }
+  ```
+- **[EXP-60]** **`for` through a stream:** `for pat in stream { body }` goes through a `Stream` of `std/core/stream` (`[PRG-120]`): the values that come one after the other from a file, a query, or another task. It reads one value, runs `body` with it, and then reads the next one, so the function has the effects `E` of the `Stream[T, E]`.
+  - If `E` names a `Fail`, reading can fail, and a `?` SHALL follow the stream: `for pat in stream? { body }`. It passes on what goes wrong at any value, also at the first one, and stands there because the loop reads the values. If `E` names none, there SHALL be no `?`. A `Fail` that only a type parameter of the function hides is not seen, as with a call (`[EFF-19]`).
+  - A function that gives a stream does not fail itself (`[PRG-120]`), so there is one `?`, whether the stream is made in this line or before it. If a call gives a stream and can fail as well, each has its own: `for pat in open(name)?? { body }`.
+  - `for pat in channel { body }` goes through `channel.stream()` (`[EFF-23]`).
+  ```ml
+  for line in Files.lines("server.log")? {
+    if line.contains("ERROR") { print_line(line) }
+  }
+  ```
+- **[EXP-61]** **The loop closes its stream** (`[PRG-121]`) however it ends, so nothing stays open after a `break`:
+  - After the last value, `break`, or `return`, the stream is closed, and then the program goes on. If closing fails, that failure goes on through the `?` of the loop. After a `return`, it takes the place of the value.
+  - If a failure, a cancelled task (`[EFF-36]`), or a panic in a request (`[PRG-100]`) ends the loop, the stream is closed as well, and that goes on. A failure of closing is then left out: the first one says what went wrong, and only one can go on.
+  - A task that is cancelled while it closes a stream does so to the end, as with `defer`, and stops then.
+  - The value of a `return` is worked out before the stream is closed, and the pending `defer` expressions of `body` run before that too.
+  - A stream that the program goes through with `next` itself is closed with `close`.
 - **[EXP-20]** `while cond { body }` and `while let pat = expr { body }` repeat while the condition or pattern holds; `body` has type `Unit`.
 - **[EXP-21]** `break` exits the innermost enclosing loop; `continue` advances to the next iteration; both have type `Never` and run pending `defer` expressions per `[EXP-33]`.
 - **[EXP-22]** `return expr` exits the enclosing function or closure immediately (type `Never`) and runs pending `defer` expressions per `[EXP-33]`. `return expr` can leave a `handle` body, but `return`, `break`, and `continue` SHALL NOT leave a handler clause. `break` and `continue` SHALL NOT leave a closure.
@@ -133,7 +182,8 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 ## 8. String Interpolation & Tagged Templates
 - **[EXP-28]** Plain interpolated strings (`"Hello, ${name}!"`) require each interpolated expression to implement `Display`, and evaluate to `String`. `value.display()` gives the same text as `"${value}"`. There is no third way, such as `to_string()`, and the message for a call of `to_string` that does not exist names these two.
 - **[EXP-29]** A tagged template calls the function named by its tag with two arguments: an `Array[String]` of the static fragments and an `Array[V]` of the interpolated values, where the function's second parameter determines `V`. If the module that defines `V` has a function `embed`, each value is passed through `V.embed` first, so values of different types can be mixed. There is always one more fragment than there are values. The two SHALL NOT be joined before the call.
-  - A tag that is the name of an imported module calls the function of that name in the module, so `import std/regex` is enough for `regex"[0-9]+"`.
+  - A tag that is the name of an imported module calls the function of that name in the module, so `import std/text/regex` is enough for `regex"[0-9]+"`.
+  - A tag is a function of the file or an import, also where a variable has the same name: `time < time"2027-01-31T08:30:00Z"` compares the variable with the moment in the text. Only if there is neither, the tag is a variable with a function in it.
   - Between `"`, a `\` that begins none of the escapes of `[LEX-16]` stays as it is, together with the character after it, because it can mean something to the tag: `regex"\w+@\w+\.com"` has the fragment `\w+@\w+\.com`. `\u` begins an escape only before a `{`.
   - The escapes mean what they mean in every string. So `\\` is one `\`, and `regex"\\$"` is the pattern `\$`, which matches a dollar sign, while `regex"\$"` is the pattern `$`, which matches the end of the text.
   ```ml
@@ -145,7 +195,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   ```
 
 ## 9. Tail-Call Optimization
-- **[EXP-30]** **Self-Tail-Calls:** Direct self-recursive calls in tail position SHALL execute in constant stack space.
+- **[EXP-30]** **Self-Tail-Calls:** Direct self-recursive calls in tail position SHALL execute in constant stack space. If they pass the types that the function got, the parameters are the variables of a loop, so `collect(rest, all.push(item))` changes the array in place where that loop does (`[EXP-07]`), except in a parameter that a closure keeps. That is also so if the new value has a name before the call, as in `let more = all.push(item)` and then `collect(rest, more)`, and nobody needs the old one after that.
 - **[EXP-48]** Running out of stack or memory is a `panic`, never undefined behavior.
 
 ## 10. Cleanup with `defer`
@@ -166,7 +216,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-38]** A call made while its function has pending deferred expressions is not a tail call, so `[EXP-30]` does not apply to it.
 
 ## 11. Method Calls & Indexing
-- **[EXP-39]** `value.name(args)` calls the function `name` from the module that defines the type of `value`, passing `value` as the first argument. If that module has no visible function `name`, it looks in the index that passes the type on (`[MOD-33]`), and then in the next one. If none of them has one, it calls the trait method `name` implemented for the type. A trait takes part in this only if the calling module can name it: it is declared in that module, imported into it (directly, or through an imported module whose name can be written before the trait's name, as in `shapes.Area`, when the trait is visible), or in the prelude. A trait that the calling module cannot name is not used, even when it is public and implemented for the type. If several traits that the calling module can name offer one, the call is a compile-time error; write `Trait.name(value, args)` instead, and the message lists them and shows how to write the call with each. If a trait that the calling module cannot name has the function, the message SHALL say which trait and module it belongs to, and SHALL show the `import` line that would make it nameable when it can be imported. If the calling module, or one that it imports, has a function `name` that takes such a value first, the message SHALL show the call without a dot, `name(value, args)`. `tx.commit()` and `Tx.commit(tx)` are therefore the same call.
+- **[EXP-39]** `value.name(args)` calls the function `name` from the module that defines the type of `value`, passing `value` as the first argument. If that module has no visible function `name` for such a value (`[EXP-64]`), it looks in the index that passes the type on (`[MOD-33]`), and then in the next one. If none of them has one, it calls a function beside a trait of the type (`[TYP-83]`), and then the trait method `name` implemented for the type. A trait takes part in this only if the calling module can name it: it is declared in that module, imported into it (directly, or through an imported module whose name can be written before the trait's name, as in `shapes.Area`, when the trait is visible), or in the prelude. One of the prelude takes part also if the module has something else with its name, so `items.map(f)` works in a module with a type `Iter`; if two traits offer a function and the module hides the name of one of them, it calls the other. A trait that the calling module cannot name is not used, even when it is public and implemented for the type. If several traits that the calling module can name offer one, the call is a compile-time error; write `Trait.name(value, args)` instead, and the message lists them and shows how to write the call with each. If a trait that the calling module cannot name has the function, the message SHALL say which trait and module it belongs to, and SHALL show the `import` line that would make it nameable when it can be imported. If the calling module, or one that it imports, has a function `name` that takes such a value first, the message SHALL show the call without a dot, `name(value, args)`. `tx.commit()` and `Tx.commit(tx)` are therefore the same call.
   - The type of `value` SHALL be known at that point; otherwise the compiler asks for an annotation, at the parameter if `value` is a parameter of a closure (`[TYP-41]`).
   - The module does not need to be imported.
   - **Behind an index:** To a module of another package, the functions of a type are therefore those that `yaml` has if they are written `yaml.name(value)`: `document.get("name")` works if the index `yaml` passes on both `Document` and `get`, whatever files they are in. If two types of a folder need functions with the same name, such as `parse`, one index cannot have both. Then these functions are `pub` in the module of their type, and only the type is passed on. `day.plus(1)` and `time.plus(1)` find them there. `src/date/time.ast` and `src/date/lib.ast`:
@@ -178,13 +228,15 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     pub import date/day with Day
     pub import date/time with Time
     ```
-- **[EXP-40]** `Type.name(args)` calls the function `name` from the module that defines `Type`, if that function takes or gives a `Type`: one of its parameters or its result has the type, or contains it, as `Option[Type]` does. An index that passes the type on comes after that module, as in `[EXP-39]`. If none of them has such a visible function, it calls the one of a trait that `Type` implements, as in `[EXP-39]`. A type of the standard library whose module has other types as well can have a module of its own (`[MOD-19]`), whose functions with this type in their signature come first, here and in `[EXP-39]`: so `Duration.parse(text)` reads a length of time, although `std/clock` also has a `parse` that reads a `Time`. `Effect.name(args)` performs an effect operation; if the effect has no operation `name`, it calls the function `name` that `deriving (Remote)` wrote for the effect (`[PRG-20]`), or else the function `name` from the module that defines the effect, or from an index that passes it on, if that function has the effect. So the name before the dot says what a call is about, also when a module has several types and effects:
+- **[EXP-64]** **What can be called on a value:** A function of these modules counts only if it has a first parameter that takes the type of `value`, whatever is in the brackets of the type, or a value of any type. Another one is passed over, as if it was not there: with `fn text(status: i32, text: String) -> Response` in `http`, `response.text()` finds the `text` of a trait or of the next index. If nothing has one, the message SHALL name the function that was passed over, what it takes first, and how it is called. But if the type itself has a function that people may call by this name (`[MOD-32]`), or one whose name has it as a word, that one is what was meant, and the message SHALL name it: `page.text()` names `read_text`. The same goes for a function that takes a value of any type with a trait that the type of `value` does not have.
+- **[EXP-40]** `Type.name(args)` calls the function `name` from the module that defines `Type`, if that function takes or gives a `Type`: one of its parameters or its result has the type, or contains it, as `Option[Type]` does. An index that passes the type on comes after that module, as in `[EXP-39]`. If none of them has such a visible function, it calls the one beside a trait (`[TYP-83]`) or of a trait that `Type` implements, as in `[EXP-39]`. The functions of a type of the standard library that has a module of its own (`[MOD-41]`) come first, here and in `[EXP-39]`. So `Duration.parse(text)` and `Date.parse(text)` are two functions, although one import has both types. `Effect.name(args)` performs an effect operation; if the effect has no operation `name`, it calls the function `name` that `deriving (Remote)` wrote for the effect (`[PRG-20]`), or else the function `name` from the module that defines the effect, or from an index that passes it on, if that function has the effect. So the name before the dot says what a call is about, also when a module has several types and effects:
   ```ml
   Duration.seconds(5)          // fine: `seconds` gives a `Duration`
   Time.seconds(5)              // error: it neither takes nor gives a `Time`
   Files.read_text(path)        // fine: `read_text` has the effect `Files`
-  StandardError.print("40%")   // error: `print` of the module has the effect `Console`
+  Random.print("40%")          // error: `print` has the effect `Console`
   ```
+- **[EXP-62]** **What gives something with an effect:** After the name of an effect, a function counts as well if the effect is in the type of what it gives. `Files.lines(path)` gives a `Stream[String, (Files, Fail[FileError])]` (`[PRG-120]`). It does nothing with files itself, but whoever reads the lines does, so the call begins with `Files` as every other one that is about files.
 - **[EXP-41]** To call a function stored in a record field, put the field access in parentheses: `(button.on_click)(event)`.
 - **[EXP-42]** `items[i]` reads the element at index `i` of an `Array`, where `i: usize`. An index out of range is a `panic`. `items.get(i)` returns an `Option` instead.
 - **[EXP-52]** **A position that is not in the array in the code:** `[1, 2, 3][3]`, an array written in the code with an index that is a number written in the code and is not less than the number of its elements, always panics (`[EXP-42]`). The compiler gives a warning at it (`[ARC-21]`), which says how many elements the array has and names `get` as the function that gives `None`. It is a warning and not an error, because the program is valid.

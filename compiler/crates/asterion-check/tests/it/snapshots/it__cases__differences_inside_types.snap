@@ -42,7 +42,7 @@ fn r(x: Result[i32, String]) -> Result[i32, Bool] { x }
 fn l(x: Array[i32]) -> Array[String] { x }
 => main:1 error[TYP-15] `x`: this `Option` should hold `i32`, but holds `String` {expected `Option[i32]`, actual `Option[String]`} [line 1: the type of the result]
 => main:2 error[TYP-15] `x`: `E` of this `Result` should be `Bool`, but is `String` {expected `Result[i32, Bool]`, actual `Result[i32, String]`} [line 2: the type of the result]
-=> main:3 error[TYP-15] `x`: this `Array` should hold `String`, but holds `i32` {expected `Array[String]`, actual `Array[i32]`} [line 3: the type of the result]
+=> main:3 error[TYP-15] `x`: this `Array` should hold `String`, but holds `i32` {expected `Array[String]`, actual `Array[i32]`} (the texts of the elements are `items.map(fn(item) "${item}")`) [line 3: the type of the result]
 
 type Point = { x: i32, y: i32 }
 type Size = { width: i32, height: i32 }

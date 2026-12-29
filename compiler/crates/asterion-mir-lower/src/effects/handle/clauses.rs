@@ -7,6 +7,8 @@
 //! clause that does something after `resume` runs its code on a fiber (`later`); its clauses are
 //! closures as well, with the fiber in place of the token.
 
+use std::rc::Rc;
+
 use asterion_abi::HANDLERS;
 use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return, Ty, VariableId};
 use asterion_span::ItemId;
@@ -19,15 +21,6 @@ use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{TypeScope, TypeText};
 use asterion_mir::{Class, LocalId, Statement};
 use asterion_mir::{TypeBit, Value};
-
-/// Where an expression is in a clause.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Position {
-    /// Its value is the value of the clause.
-    Last,
-    /// Something happens after it.
-    Inside,
-}
 
 /// How the clauses of a `handle` give back their value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,7 +62,7 @@ impl Lowering<'_, '_> {
         on_return: Option<&Return>,
         result: &Ty,
     ) -> Lowered<Valued> {
-        if is_later(self.body, handlers) {
+        if asterion_core::goes_on_after_resume(self.body, handlers) {
             return self.handle_later(handlers, value, on_return, result);
         }
         let token = self.local_value("token", Class::Number, Value::Token(Class::Number))?;
@@ -189,7 +182,7 @@ impl Lowering<'_, '_> {
             return Err(Problem::NotYet(Feature::ManyParameters));
         }
         let is_now = matches!(mode, Mode::Now { .. });
-        if is_now && resumes_later(self.body, clause.value, Position::Last) {
+        if is_now && clause.goes_on_after_resume(self.body) {
             return Err(Problem::NotYet(Feature::ResumeLater));
         }
         let mut free = self.free_variables(&clause.parameters, clause.value)?;
@@ -221,7 +214,7 @@ impl Lowering<'_, '_> {
             texts: &texts,
         };
         let body = self.body;
-        let mut inner = Lowering::new(self.context, body);
+        let mut inner = Lowering::inside(self.context, body, Rc::clone(&self.cells));
         inner.start = body.places.of_code(clause.value).map(|(place, _)| place);
         let (parameters, ty) = inner.clause_body(clause, &outside)?;
         inner.finish(id, format!("clause {}", clause.operation), parameters)?;
@@ -367,7 +360,7 @@ impl Lowering<'_, '_> {
         all.extend(from(Some(own), names.len(), 0)?);
         all.extend(from(self.scope.bits, chosen, outer)?);
         if all.len() > 64 {
-            return Err(Problem::NotYet(Feature::LargeObject));
+            return Err(Problem::NotYet(Feature::ManyTypeParameters));
         }
         let wide = self.local_value("types", Class::Number, Value::Types(all))?;
         self.scope.bits = Some(wide);
@@ -384,46 +377,6 @@ impl Lowering<'_, '_> {
         }
         self.context.class(&declared.ty, &self.scope)
     }
-}
-
-/// Whether a clause of these handlers calls `resume` and then does something more.
-pub(crate) fn is_later(body: &Body, handlers: &[Handler]) -> bool {
-    let mut clauses = handlers.iter().flat_map(|handler| handler.clauses.iter());
-    clauses.any(|clause| resumes_later(body, clause.value, Position::Last))
-}
-
-/// Whether a clause calls `resume` and then does something more.
-fn resumes_later(body: &Body, id: ExprId, position: Position) -> bool {
-    let expression = &body.expressions[id];
-    let later = |inside: ExprId, position: Position| resumes_later(body, inside, position);
-    if let Expr::Resume(answer) = expression {
-        return position == Position::Inside || later(*answer, Position::Inside);
-    }
-    if let Expr::Block { steps, value } = expression {
-        let deferred = steps
-            .iter()
-            .any(|step| matches!(body.expressions[step.value], Expr::Defer(_)));
-        let last = if deferred { Position::Inside } else { position };
-        return steps.iter().any(|step| later(step.value, Position::Inside)) || later(*value, last);
-    }
-    if let Expr::Match { value, arms } = expression {
-        let mut inside = arms.iter().filter_map(|arm| arm.condition).chain([*value]);
-        return inside.any(|inside| later(inside, Position::Inside))
-            || arms.iter().any(|arm| later(arm.value, position));
-    }
-    // A closure cannot `resume`, and the clauses of another `handle` resume their own code.
-    if let Expr::Closure { .. } = expression {
-        return false;
-    }
-    if let Expr::Handle {
-        value, on_return, ..
-    } = expression
-    {
-        let mut inside = on_return.iter().map(|finish| finish.value).chain([*value]);
-        return inside.any(|inside| later(inside, Position::Inside));
-    }
-    let mut inside = children::children(expression).into_iter();
-    inside.any(|inside| later(inside, Position::Inside))
 }
 
 /// The variables of handlers that the calls and operations of an expression use, outside of

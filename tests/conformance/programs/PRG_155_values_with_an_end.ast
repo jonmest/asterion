@@ -1,0 +1,57 @@
+// `get_if` of a cache makes a value anew that is not good any more, and shows the old one to who makes it.
+
+import std/async with Async
+import std/async/cache with Cache
+import std/time with Clock, Duration
+
+effect Shop {
+  fn price(name: String) -> i32 does Fail[String]
+}
+
+/// Runs `body` with a shop that needs 100 milliseconds for an answer, which is how often it was asked,
+/// and fails for `"none"`. Gives the names that it was asked for as well.
+fn with_shop[T](body: fn() -> T does (Async, Clock, Shop)) -> (T, Array[String]) {
+  async.simulate {
+    let mut asked: Array[String] = []
+    handle body() {
+      Shop.price(name) => {
+        asked = asked.push(name)
+        let answer = asked.len().try_to_i32().unwrap_or(0)
+        Async.sleep(Duration.millis(100))
+        resume(if name == "none" { Err("no ${answer}") } else { Ok(answer) })
+      }
+      return value => (value, asked)
+    }
+  }
+}
+
+type Token = { text: String, until: i64 } deriving (Eq, Debug)
+
+test "a value with an end of its own, and an old one if there is no new one" {
+  let (found, asked) = with_shop {
+    let tokens: Cache[String, Token, String] = Cache.new(most: 3, lives: Duration.hours(1))
+    let get = fn(name: String) {
+      let now = Clock.elapsed().to_millis()
+      tokens.get_if("key", fn(token) now < token.until, fn(old) match (Shop.price(name), old) {
+        (Ok(number), _) => Token { text: "t${number}", until: now + 1000 }
+        (Err(_), Some(token)) => { token with until: now + 200 }
+        (Err(problem), None) => Fail.raise(problem)
+      }).map(fn(token) token.text)
+    }
+
+    let missing = get("none")
+    let first = get("tea")
+    Async.sleep(Duration.millis(500))
+
+    let same = get("tea")
+    Async.sleep(Duration.millis(500))
+
+    let old = get("none")
+    let still = get("none")
+    Async.sleep(Duration.millis(200))
+    [missing, first, same, old, still, get("tea")]
+  }
+
+  assert(found == [Err("no 1"), Ok("t2"), Ok("t2"), Ok("t2"), Ok("t2"), Ok("t4")])
+  assert(asked == ["none", "tea", "none", "tea"])
+}

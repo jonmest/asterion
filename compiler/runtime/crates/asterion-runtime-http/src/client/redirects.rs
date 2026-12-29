@@ -5,14 +5,21 @@
 //! is, and no certificate of the client is presented: any other header can be a key. A request can
 //! say that it is only for its address; then the answer that points elsewhere is the answer.
 
+use std::fmt::Write as _;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{
-    ACCEPT_ENCODING, HOST, HeaderMap, HeaderName, HeaderValue, LOCATION, USER_AGENT,
+    ACCEPT_ENCODING, HOST, HeaderMap, HeaderName, HeaderValue, LOCATION, PROXY_AUTHORIZATION,
+    USER_AGENT,
 };
 use hyper::{Method, Request, Response, Uri};
 
 use super::pool::Origin;
-use super::target::{Target, target};
+use super::proxies;
+use super::target::{Scheme, Target, target, without_dots};
+use super::tls::Identity;
 use crate::outgoing::Outgoing;
 use crate::problems::HttpProblem;
 use crate::shapes::{self, Header};
@@ -77,6 +84,12 @@ pub(super) struct Asked {
     pub(super) body: Sent,
     /// Whether an answer that points elsewhere is followed.
     pub(super) follows: bool,
+    /// The roots that the program trusts, without its certificate, for another server than the first one.
+    pub(super) elsewhere: Option<Identity>,
+    /// The proxy that the program names, for the addresses after the first one.
+    pub(super) proxy: Option<String>,
+    /// Whether something was sent, so that the server may have done what was asked.
+    pub(super) is_sent: Arc<AtomicBool>,
 }
 
 /// The body of a request.
@@ -92,16 +105,22 @@ impl Asked {
     pub(super) fn request(&mut self) -> Result<Request<Outgoing>, HttpProblem> {
         let body = match &mut self.body {
             Sent::Whole(bytes) => Outgoing::Whole(bytes.clone()),
-            Sent::Parts(parts) => parts.take().ok_or_else(|| {
-                HttpProblem::NoAnswer("no answer came (a body in parts was sent already)".into())
-            })?,
+            Sent::Parts(parts) => parts
+                .take()
+                .ok_or_else(|| HttpProblem::Other("a body in parts cannot be sent twice".into()))?,
         };
         let mut request = Request::new(body);
         *request.method_mut() = self.method.clone();
-        let path = Uri::try_from(&self.target.path).map_err(|_| HttpProblem::BadUrl)?;
-        *request.uri_mut() = path;
+        // A proxy gets the whole URL, unless it only passes on the bytes of a connection.
+        let proxy = self.target.proxy.as_ref();
+        let proxy = proxy.filter(|_| self.target.scheme == Scheme::Plain && !self.target.goes_on);
+        let uri = match proxy {
+            Some(_) => format!("http://{}{}", self.target.authority, self.target.path),
+            None => self.target.path.clone(),
+        };
+        *request.uri_mut() = Uri::try_from(uri).map_err(|_| HttpProblem::BadUrl)?;
         let unsendable =
-            || HttpProblem::NoAnswer("no answer came (the request is not valid)".into());
+            || HttpProblem::Other("the request has a header that cannot be sent".into());
         shapes::into_map(&self.headers, request.headers_mut()).ok_or_else(unsendable)?;
         if !request.headers().contains_key(ACCEPT_ENCODING) {
             request.headers_mut().insert(
@@ -115,6 +134,9 @@ impl Asked {
                 .insert(USER_AGENT, HeaderValue::from_static("asterion"));
         }
         defaults(request.headers_mut());
+        if let Some(login) = proxy.and_then(|proxy| proxy.authorization()) {
+            request.headers_mut().insert(PROXY_AUTHORIZATION, login);
+        }
         if !request.headers().contains_key(HOST) {
             let authority = HeaderValue::from_str(&self.target.authority);
             let host = authority.map_err(|_| HttpProblem::BadUrl)?;
@@ -138,7 +160,33 @@ impl Asked {
             self.method,
             Method::GET | Method::HEAD | Method::OPTIONS | Method::PUT | Method::DELETE
         );
-        same && matches!(self.body, Sent::Whole(_))
+        same && self.is_whole()
+    }
+
+    /// Whether its body can be sent again.
+    pub(super) fn is_whole(&self) -> bool {
+        matches!(self.body, Sent::Whole(_))
+    }
+}
+
+/// What came from the address that an answer pointed to, for a request that must not be sent twice. The
+/// first server may have done what was asked, as one that answers a `POST` with 303 does. So this never
+/// says that nothing was done, which a refused connection or the status 429 of the second one would
+/// (PRG-152).
+pub(super) fn after_answer(
+    answered: Result<Response<Incoming>, HttpProblem>,
+) -> Result<Response<Incoming>, HttpProblem> {
+    let elsewhere = |what: String| {
+        HttpProblem::Other(format!(
+            "no answer came from the address that the server pointed to ({what})"
+        ))
+    };
+    match answered {
+        Err(HttpProblem::NotConnected(message)) => Err(elsewhere(message)),
+        Ok(response) if matches!(response.status().as_u16(), 408 | 425 | 429) => {
+            Err(elsewhere(format!("status {}", response.status().as_u16())))
+        }
+        answered => answered,
     }
 }
 
@@ -154,14 +202,14 @@ pub(super) fn next(
     let Some(location) = response.headers().get(LOCATION) else {
         return Ok(None);
     };
-    let invalid = || HttpProblem::NoAnswer("no answer came (Invalid URL)".into());
-    let location = location.to_str().map_err(|_| invalid())?;
-    let url = resolve(&asked.url, location).ok_or_else(invalid)?;
+    let invalid = || HttpProblem::Other("it points to an address that cannot be read".into());
+    let location = readable(location.as_bytes());
+    let url = resolve(&asked.url, &location).ok_or_else(invalid)?;
     let mut next = match target(&url) {
         Ok(next) => next,
         Err(HttpProblem::BadUrl) if has_scheme(&url) && !is_http(&url) => {
-            let message = "no answer came (URL scheme must be a HTTP(S) scheme)";
-            return Err(HttpProblem::NoAnswer(message.into()));
+            let message = "it points to an address that is not one of the web";
+            return Err(HttpProblem::Other(message.into()));
         }
         Err(HttpProblem::BadUrl) => return Err(invalid()),
         Err(problem) => return Err(problem),
@@ -175,12 +223,13 @@ pub(super) fn next(
             .headers
             .retain(|header| !is_one_of(header, &OF_BODIES));
     } else if matches!(asked.body, Sent::Parts(_)) {
-        let message = "no answer came (a body in parts cannot be sent again to another address)";
-        return Err(HttpProblem::NoAnswer(message.into()));
+        let message = "it points to another address, and a body in parts cannot be sent twice";
+        return Err(HttpProblem::Other(message.into()));
     }
+    next.proxy = proxies::of(&next, asked.proxy.as_deref())?;
     next.identity.clone_from(&asked.target.identity);
     if Origin::of(&next) != Origin::of(&asked.target) {
-        next.identity = None;
+        next.identity.clone_from(&asked.elsewhere);
         asked
             .headers
             .retain(|header| is_one_of(header, &FOR_EVERYBODY));
@@ -216,6 +265,20 @@ fn is_http(url: &str) -> bool {
     })
 }
 
+/// The value of a header `location` with each byte that is not ASCII as a `%` code, as in browsers: many
+/// servers write letters there as they are.
+fn readable(location: &[u8]) -> String {
+    let mut text = String::with_capacity(location.len());
+    for byte in location {
+        if byte.is_ascii() {
+            text.push(char::from(*byte));
+        } else {
+            write!(text, "%{byte:02X}").ok();
+        }
+    }
+    text
+}
+
 /// `location` read relative to `base`, as a URL is read on the web, without its fragment.
 fn resolve(base: &str, location: &str) -> Option<String> {
     let location = location.trim();
@@ -229,6 +292,10 @@ fn resolve(base: &str, location: &str) -> Option<String> {
     let parsed = Uri::try_from(base).ok()?;
     let scheme = parsed.scheme_str()?;
     let authority = parsed.authority()?.as_str();
+    // A browser reads a `\` as a `/`, so this can be the address of another server. In a query it stays.
+    let (place, query) = location.split_at(location.find('?').unwrap_or(location.len()));
+    let location = format!("{}{query}", place.replace('\\', "/"));
+    let location = location.as_str();
     if location.starts_with("//") {
         return Some(format!("{scheme}:{location}"));
     }
@@ -254,31 +321,27 @@ fn resolve(base: &str, location: &str) -> Option<String> {
     Some(format!("{scheme}://{authority}{path}{query}"))
 }
 
-/// A path without its segments `.` and `..`.
-fn without_dots(path: &str) -> String {
-    let mut segments: Vec<&str> = Vec::new();
-    let parts: Vec<&str> = path.split('/').skip(1).collect();
-    let count = parts.len();
-    for (index, segment) in parts.into_iter().enumerate() {
-        let last = index + 1 == count;
-        match segment {
-            "." if last => segments.push(""),
-            "." => {}
-            ".." => {
-                segments.pop();
-                if last {
-                    segments.push("");
-                }
-            }
-            other => segments.push(other),
-        }
-    }
-    format!("/{}", segments.join("/"))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::resolve;
+    use super::{readable, resolve};
+
+    // [PRG-16]
+    #[test]
+    fn a_backslash_is_a_slash_in_a_path_and_stays_in_a_query() {
+        let from = "http://a.test/x/y";
+        let found = |location| resolve(from, location).unwrap_or_default();
+        assert_eq!(found("z\\..\\w?file=C:\\x"), "http://a.test/x/w?file=C:\\x");
+        assert_eq!(found("?file=C:\\x"), "http://a.test/x/y?file=C:\\x");
+        assert_eq!(found("\\\\b.test\\x"), "http://b.test/x");
+    }
+
+    // [PRG-16]
+    #[test]
+    fn letters_in_a_location_become_codes_of_their_bytes() {
+        assert_eq!(readable("/ä?q=ö#x".as_bytes()), "/%C3%A4?q=%C3%B6#x");
+        // Not UTF-8, and what is a code already.
+        assert_eq!(readable(b"/\xe4/%C3%A4"), "/%E4/%C3%A4");
+    }
 
     // [PRG-16]
     #[test]

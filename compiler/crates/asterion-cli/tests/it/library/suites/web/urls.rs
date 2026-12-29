@@ -57,31 +57,13 @@ fn urls() -> Vec<Case> {
     cases.collect()
 }
 
-/// What is wrong with the parts of a URL. The library keeps a port that is named, also if it is the
-/// usual one of the scheme, and a fragment that is empty, which the suite does not show.
+/// What is wrong with the parts of a URL. The library keeps a fragment that is empty, which the suite does not
+/// show.
 fn wrong_parts(text: &str, right: &Value) -> Option<String> {
     let mut given: Value = serde_json::from_str(text).unwrap();
-    let is_usual = {
-        let field = |name| given.get(name).and_then(Value::as_str);
-        let usual = [
-            ("http", "80"),
-            ("https", "443"),
-            ("ws", "80"),
-            ("wss", "443"),
-            ("ftp", "21"),
-        ];
-        usual
-            .iter()
-            .any(|(scheme, port)| field("scheme") == Some(*scheme) && field("port") == Some(*port))
-    };
     let is_empty = given.get("fragment").and_then(Value::as_str) == Some("");
-    if let Some(fields) = given.as_object_mut() {
-        if is_usual {
-            fields.insert("port".to_owned(), Value::Null);
-        }
-        if is_empty {
-            fields.insert("fragment".to_owned(), Value::Null);
-        }
+    if let (true, Some(fields)) = (is_empty, given.as_object_mut()) {
+        fields.insert("fragment".to_owned(), Value::Null);
     }
     cases::difference(&given, right, "")
 }
@@ -219,11 +201,13 @@ fn decoded(text: &str, plus: u8) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+// [PRG-180], [PRG-181]
 #[test]
 fn urls_in_native_programs() {
     report::check(&suite(), Target::Native);
 }
 
+// [PRG-180], [PRG-181]
 #[test]
 fn urls_in_a_page() {
     report::check(&suite(), Target::Browser);

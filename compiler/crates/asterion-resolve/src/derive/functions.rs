@@ -2,10 +2,12 @@
 
 use asterion_diag::ErrorReported;
 use asterion_span::{ItemId, NodeId};
-
-use super::signature::{
-    self, ARGS, CSV, DATABASE, DATABASE_TYPES, DEBUG, DYNAMO, Derivable, JSON, PROPERTY,
+use asterion_spec::library::paths::{
+    ARGS_READER, DATABASE, DATABASE_CELL, DATABASE_QUERY, DATABASE_ROW, DEBUG, ENCODING,
+    TESTING_ARBITRARY,
 };
+
+use super::signature::{self, Derivable};
 use crate::lowering::Lowering;
 use crate::modules::names::{Definition, Primitive};
 use crate::signature::{FunctionSignature, Parameter};
@@ -36,37 +38,21 @@ impl Lowering<'_> {
                 let ordering = signature::in_prelude(&self.names, "Ordering");
                 (target, self.derived_type(ordering, stated, node))
             }
-            Derivable::Encode => (target, self.library_type(JSON, "Json", place)),
+            Derivable::Encode => (target, self.library_type(ENCODING, "Value", place)),
             Derivable::Decode => {
-                effects = self.failing_as(JSON, "DecodeError", place);
-                (self.library_type(JSON, "Json", place), target)
+                effects = self.failing_as(ENCODING, "DecodeError", place);
+                (self.library_type(ENCODING, "Value", place), target)
             }
-            Derivable::FromRow => {
+            Derivable::FromRow | Derivable::FromColumn => {
                 effects = self.failing_as(DATABASE, "DatabaseError", place);
-                (self.library_type(DATABASE, "Row", place), target)
+                (self.of_database(of, place), target)
             }
-            Derivable::FromColumn => {
-                effects = self.failing_with(text, node);
-                (self.library_type(DATABASE_TYPES, "Cell", place), target)
-            }
-            Derivable::ToPart => (target, self.library_type(DATABASE, "Part", place)),
-            Derivable::FromField => {
-                effects = self.failing_with(text, node);
-                (text, target)
-            }
-            Derivable::FromCsv => {
-                effects = self.failing_as(CSV, "CsvError", place);
-                (self.library_type(CSV, "Row", place), target)
-            }
+            Derivable::ToRow | Derivable::ToSql => (target, self.of_database(of, place)),
+            Derivable::Shaped => (target, self.library_type(ENCODING, "Shape", place)),
             Derivable::Arguments => (target, self.reader(place)),
             Derivable::Arbitrary => {
                 effects = self.choosing(node);
                 (target, target)
-            }
-            Derivable::ToAttribute => (target, self.library_type(DYNAMO, "Attribute", place)),
-            Derivable::FromAttribute => {
-                effects = self.failing_as(JSON, "DecodeError", place);
-                (self.library_type(DYNAMO, "Attribute", place), target)
             }
         };
         let names = signature::parameters(of, self.names.program.symbols).into_iter();
@@ -84,24 +70,18 @@ impl Lowering<'_> {
         }
     }
 
-    /// The signature of `shape` of `Decode`.
-    pub(super) fn shape_function(&mut self, place: Place) -> FunctionSignature {
-        FunctionSignature {
-            parameters: Vec::new(),
-            result: self.library_type(JSON, "Shape", place),
-            effects: Row::default(),
-            finds_effects: false,
-        }
-    }
-
-    /// The signature of `is_text` of `Encode`.
-    pub(super) fn is_text_function(&mut self, place: Place) -> FunctionSignature {
-        FunctionSignature {
-            parameters: Vec::new(),
-            result: self.add_type(TypeRef::Primitive(Primitive::Bool), place.node),
-            effects: Row::default(),
-            finds_effects: false,
-        }
+    /// The type of `std/database` that a trait reads from or writes.
+    fn of_database(&mut self, of: Derivable, place: Place) -> TypeId {
+        let (module, name) = if of == Derivable::FromRow {
+            (DATABASE_ROW, "Row")
+        } else if of == Derivable::FromColumn {
+            (DATABASE_CELL, "ColumnCell")
+        } else if of == Derivable::ToRow {
+            (DATABASE_QUERY, "WrittenRow")
+        } else {
+            (DATABASE_QUERY, "SqlPart")
+        };
+        self.library_type(module, name, place)
     }
 
     /// The signature of `debug_parts` of `Debug`.
@@ -145,10 +125,13 @@ impl Lowering<'_> {
         self.derived_type(found, place.of, place.node)
     }
 
-    /// `Reader[Options]` of `std/args`.
+    /// `Reader[Options]` of `std/system/args`.
     fn reader(&mut self, place: Place) -> TypeId {
         let Place { target, node, of } = place;
-        let reader = match (signature::in_library(&self.names, ARGS, "Reader"), of) {
+        let reader = match (
+            signature::in_library(&self.names, ARGS_READER, "Reader"),
+            of,
+        ) {
             (Some(item), _) => TypeRef::Named(item, Box::new([target])),
             (None, Err(error)) => TypeRef::Error(error),
             (None, Ok(_)) => TypeRef::Error(self.missing(node)),
@@ -156,9 +139,9 @@ impl Lowering<'_> {
         self.add_type(reader, node)
     }
 
-    /// `Choices` of `std/property`.
+    /// `Choices` of `std/testing`.
     fn choosing(&mut self, node: NodeId) -> Row {
-        match signature::in_library(&self.names, PROPERTY, "Choices") {
+        match signature::in_library(&self.names, TESTING_ARBITRARY, "Choices") {
             Some(effect) => Row {
                 effects: Box::new([EffectRef {
                     effect,

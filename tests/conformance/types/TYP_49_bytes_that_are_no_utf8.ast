@@ -1,0 +1,22 @@
+// Bytes that are no UTF-8, or in the encoding of old programs.
+
+import std/text/encodings
+
+test "broken bytes are shown as one character for each group" {
+  assert(String.from_bytes_lossy("tea ☕".to_bytes()) == "tea ☕")
+  assert(String.from_bytes_lossy([]) == "")
+  assert(String.from_bytes_lossy([116, 255, 101]) == "t\u{fffd}e")
+  // The first two bytes of `☕`, and the first one of `é`.
+  assert(String.from_bytes_lossy([226, 152, 101, 195]) == "\u{fffd}e\u{fffd}")
+}
+
+test "each byte of Windows-1252 is a character" {
+  let bytes = (0..256).map(fn(byte: i32) byte.to_u8())
+  let text = encodings.from_windows_1252(bytes)
+  assert(text.char_len() == 256)
+  assert(
+    text.contains("ÀÁÂÃÄÅÆÇÈÉÊË")
+      && text.contains("€\u{81}‚ƒ„…†‡ˆ‰Š‹Œ\u{8d}Ž\u{8f}\u{90}‘’“”•–—˜™š›œ\u{9d}žŸ"),
+  )
+  assert(text.starts_with("\u{0}") && text.ends_with("ýþÿ"))
+}

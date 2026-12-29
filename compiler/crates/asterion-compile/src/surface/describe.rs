@@ -3,10 +3,11 @@
 use std::collections::BTreeMap;
 
 use asterion_resolve::{
-    Item, Operation, PackageId, Payload as Contents, Sent, Signature, SignatureKind,
+    Item, Operation, PackageId, Payload as Contents, Sent, Signature, SignatureKind, Takes,
     TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::ItemId;
+use asterion_spec::library::names;
 
 use crate::project::Resolved;
 use crate::surface::public::View;
@@ -17,7 +18,7 @@ use crate::surface::wire::{
 
 /// The names of the types of the standard library whose JSON can be `null`, so that a field of
 /// one of them may be missing (TYP-39).
-const NULLABLE: [&str; 3] = ["Option", "Unit", "Json"];
+const NULLABLE: [&str; 3] = ["Option", "Unit", "Value"];
 
 /// How deep aliases are followed.
 const DEPTH: usize = 32;
@@ -80,10 +81,8 @@ fn by_hand(view: View<'_>, declarations: &[Resolved<'_>]) -> Vec<Hand> {
         let Ok(of) = implementation.of else {
             continue;
         };
-        let is_json = matches!(
-            view.name(of).as_str(),
-            "@std/json.Encode" | "@std/json.Decode"
-        );
+        let is = |known| view.modules.is(of, known, view.project.symbols);
+        let is_json = is(names::ENCODE) || is(names::DECODE);
         let target = &declaration.signature.types[implementation.target].content;
         if let TypeRef::Named(target, _) = target
             && is_json
@@ -149,7 +148,7 @@ impl Describer<'_, '_> {
         }
     }
 
-    /// The type of the values of `Stream[T]`, the result of an operation (PRG-24).
+    /// The type of the values of `Feed[T]`, the result of an operation (PRG-24).
     fn stream_values(&mut self, signature: &Signature, operation: &Operation) -> Ty {
         let result = operation.function.result;
         if let TypeRef::Named(_, arguments) = &signature.types[result].content
@@ -233,7 +232,10 @@ impl Describer<'_, '_> {
         match definition {
             TypeDefinition::Record(fields) => Shape::Record(self.fields(signature, fields)),
             TypeDefinition::Sum(variants) => {
-                let variants = variants.iter().map(|variant| Variant {
+                let (named, others): (Vec<_>, Vec<_>) = variants
+                    .iter()
+                    .partition(|it| it.takes != Ok(Takes::AllOthers));
+                let named = named.into_iter().map(|variant| Variant {
                     name: self.view.project.text(variant.outside),
                     payload: match &variant.payload {
                         Contents::Nothing => Payload::Nothing,
@@ -246,8 +248,12 @@ impl Describer<'_, '_> {
                         }
                     },
                 });
-                let mut variants: Vec<_> = variants.collect();
+                let mut variants: Vec<_> = named.collect();
                 variants.sort_by(|left, right| left.name.cmp(&right.name));
+                variants.extend(others.iter().map(|_| Variant {
+                    name: String::new(),
+                    payload: Payload::OtherNames,
+                }));
                 Shape::Sum(variants)
             }
             TypeDefinition::Alias(ty) | TypeDefinition::Wrapper(ty) => {
@@ -316,7 +322,7 @@ pub(crate) fn is_nullable(types: &BTreeMap<String, Declared>, ty: &Ty, depth: us
 }
 
 /// The name of an operation in the path of a call: that of its variant in lower case with `_`
-/// between its words, as `std/remote` writes it (PRG-21).
+/// between its words, as `std/net/remote` writes it (PRG-21).
 fn wire_name(operation: &str) -> String {
     let mut written = String::new();
     for part in operation.split('_') {

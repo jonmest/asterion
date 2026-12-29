@@ -106,17 +106,17 @@ fn the_documentation_has_the_index_and_not_its_parts() {
         "{modules}"
     );
     assert!(
-        !modules.contains("text/parser") && !modules.contains("std/yaml/"),
+        !modules.contains("text/parser") && !modules.contains("std/encoding/yaml/"),
         "{modules}"
     );
     assert_eq!(
         doc(&["notes/text"]),
-        "notes/text\n\nNotes as text.\n\nReading\n  Note        What a text holds.\n  text.parse\n"
+        "notes/text\n\nNotes as text.\n\nReading\n  Note        What a text holds.\n  Note.parse\n"
     );
     let yaml = doc(&["yaml"]);
     let (reading, writing) = (yaml.find("\nReading\n"), yaml.find("\nWriting\n"));
     assert!(reading.is_some() && reading < writing, "{yaml}");
-    assert!(doc(&["yaml.parse"]).starts_with("std/yaml\n\nfn parse("));
+    assert!(doc(&["yaml.parse"]).starts_with("std/encoding/yaml\n\nfn parse("));
 }
 
 // [FFI-01], [MOD-01]

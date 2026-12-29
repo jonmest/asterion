@@ -2,6 +2,8 @@
 //! protocol.
 
 mod connections;
+mod lasting;
 pub(crate) mod upgraded;
 
 pub(crate) use connections::Io;
+pub(crate) use lasting::Lasting;

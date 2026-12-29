@@ -1,6 +1,7 @@
 //! The inside of functions, constants, and tests.
 
 pub(crate) mod body;
+mod conditions;
 pub(crate) mod control;
 pub(crate) mod expressions;
 pub(crate) mod literals;

@@ -10,10 +10,17 @@ publish.workspace = true
 asterion-doc.workspace = true
 asterion-fmt.workspace = true
 asterion-proto.workspace = true
+# Only `rename` needs the compiler, which cannot be built while a generated file is wrong.
+asterion-rename = { workspace = true, optional = true }
+asterion-spec.workspace = true
 asterion-syntax.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 toml.workspace = true
+
+[features]
+# The command `rename`: `cargo run -p xtask --features rename -- rename`.
+rename = ["dep:asterion-rename"]
 
 [lints]
 workspace = true

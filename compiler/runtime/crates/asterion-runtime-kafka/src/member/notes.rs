@@ -4,6 +4,7 @@
 //! sharing out the partitions again, so it is sent until they take it.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::lines::Partition;
@@ -25,6 +26,8 @@ pub(crate) struct Done {
 /// The notes that the servers do not have yet.
 pub(super) struct Notes {
     open: BTreeMap<Partition, Note>,
+    /// Since when the oldest of them waits.
+    oldest: Option<Instant>,
     /// When notes were sent last, and how many answers are missing.
     sent: Option<Instant>,
     unanswered: usize,
@@ -40,6 +43,7 @@ impl Notes {
     pub(super) const fn new() -> Notes {
         Notes {
             open: BTreeMap::new(),
+            oldest: None,
             sent: None,
             unanswered: 0,
         }
@@ -53,6 +57,7 @@ impl Notes {
             .entry(partition)
             .or_insert(Note { next, since: now });
         note.next = next;
+        self.oldest.get_or_insert(now);
     }
 
     /// Whether the servers have every note.
@@ -67,8 +72,18 @@ impl Notes {
 
     /// Whether the servers have not heard for so long that no new messages should begin.
     pub(super) fn are_late(&self, now: Instant) -> bool {
-        let mut notes = self.open.values();
-        notes.any(|note| now.saturating_duration_since(note.since) > LATE)
+        self.waiting(now) > LATE
+    }
+
+    /// How long the oldest note waits.
+    pub(super) fn waiting(&self, now: Instant) -> Duration {
+        self.oldest
+            .map_or(Duration::ZERO, |since| now.saturating_duration_since(since))
+    }
+
+    /// Finds the oldest note again after some went.
+    fn look_for_oldest(&mut self) {
+        self.oldest = self.open.values().map(|note| note.since).min();
     }
 
     /// The notes to send now, if it is time.
@@ -103,18 +118,21 @@ impl Notes {
                 note.since = sent;
             }
         }
+        self.look_for_oldest();
     }
 
     /// Forgets notes about partitions that belong to another member now.
     pub(super) fn forget(&mut self, partitions: &[Partition]) {
         self.open
             .retain(|partition, _| !partitions.contains(partition));
+        self.look_for_oldest();
     }
 
     /// Forgets notes about topics, whose ends another member notes from now on.
-    pub(super) fn forget_topics(&mut self, topics: &[String]) {
+    pub(super) fn forget_topics(&mut self, topics: &[Arc<str>]) {
         self.open
             .retain(|partition, _| !topics.contains(&partition.topic));
+        self.look_for_oldest();
     }
 }
 
@@ -127,7 +145,7 @@ mod tests {
 
     fn done(number: i32, next: i64) -> Done {
         let partition = Partition {
-            topic: "a".to_owned(),
+            topic: "a".into(),
             number,
         };
         Done { partition, next }

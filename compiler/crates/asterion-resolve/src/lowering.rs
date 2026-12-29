@@ -20,7 +20,7 @@ use crate::modules::passed_on::Given;
 use crate::modules::suggest::Listing;
 use crate::modules::{names, other_names, suggest};
 use crate::signature::Binding;
-use crate::source_map::{Declaration, Numbers, Parent};
+use crate::source_map::{Declaration, Numbers, Parent, Read};
 use crate::types::{ParamId, TypeId, TypeRef};
 
 /// Whether `node` has `kind` as a token. Then the parser reported what is wrong after it.
@@ -67,11 +67,12 @@ impl<'program> Lowering<'program> {
         names: &Names<'program>,
         declaration: &Declaration,
         syntax_error: Option<ErrorReported>,
+        read: Read,
     ) -> Self {
         let mut lowering = Self {
             names: *names,
             item: declaration.id,
-            numbers: declaration.numbers(),
+            numbers: declaration.numbers(read),
             type_params: Vec::new(),
             outer_params: 0,
             self_type: None,
@@ -213,6 +214,9 @@ impl<'program> Lowering<'program> {
         let place = self.place(self.node(token.clone()));
         let message = format!("there is no {what} called `{text}` here");
         let report = Report::new(SpecRule::MOD_24, place, message);
+        if let Some(note) = suggest::in_its_own_let(token) {
+            return self.diagnostics.error(report.note(note));
+        }
         if let Some(report) = self.told_apart(token, &report) {
             return self.diagnostics.error(report);
         }
@@ -293,7 +297,9 @@ impl<'program> Lowering<'program> {
         if let Some(called) = other_names::called_in(file, written, &program, from) {
             return called.on(report);
         }
-        if let Some(advice) = missing.operation_of(file) {
+        let known = missing.operation_of(file);
+        let known = known.or_else(|| missing.function_of_a_part(file));
+        if let Some(advice) = known.or_else(|| missing.function_of_a_trait(file)) {
             return advice.on(report);
         }
         let mut names = other_names::names_of(file, &program, from);
@@ -302,9 +308,19 @@ impl<'program> Lowering<'program> {
         if close != report {
             return close;
         }
-        match missing.advice_in(file) {
-            Some(advice) => advice.on(report),
-            None => suggest::nearest(report, written, &names, Listing::Few),
+        if let Some(advice) = missing.advice_in(file).filter(|_| more.is_empty()) {
+            return advice.on(report);
+        }
+        // What another module has is no operation of this effect, and neither is a function beside it.
+        if !more.is_empty() {
+            names = more.iter().map(|name| self.text(*name)).collect();
+        }
+        let report = suggest::nearest(report, written, &names, Listing::Few);
+        match program.modules.path_of(file) {
+            Some(path) if !more.is_empty() && program.modules.is_in_library(file) => report.note(
+                format!("`asterion doc {path}` shows the functions beside its operations"),
+            ),
+            _ => report,
         }
     }
 
@@ -443,7 +459,10 @@ pub(crate) fn not_imported(
     place: Location,
 ) -> Option<Report> {
     let text = names.program.text(name);
-    let missing = Missing::used(names.program, from, name);
+    let missing = Missing {
+        called: (after == After::Arguments).then_some(place),
+        ..Missing::used(names.program, from, name)
+    };
     let is_upper = text.starts_with(|first: char| first.is_ascii_uppercase());
     let advice = match after {
         After::Dot if !is_upper => missing.as_module()?,

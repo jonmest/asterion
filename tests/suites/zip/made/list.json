@@ -92,7 +92,9 @@
  "name-root.zip": null,
  "name-drive.zip": null,
  "name-backslash.zip": null,
- "name-here.zip": null,
+ "name-here.zip": {
+  "evil": "x"
+ },
  "name-line.zip": null,
  "name-no-name.zip": null,
  "name-zero.zip": null,
@@ -118,10 +120,7 @@
   "a.txt": null,
   "b.txt": "cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake "
  },
- "two-names-for-one-place.zip": {
-  "a.txt": "tea",
-  "b.txt": null
- },
+ "two-names-for-one-place.zip": null,
  "no-zip.zip": null,
  "empty-file.zip": null
 }

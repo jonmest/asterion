@@ -1,0 +1,49 @@
+/// What the text of a path asks for, before anybody looks for it.
+
+import std/system/files/kinds with FileError, FileProblem
+import std/system/paths
+import std/system/paths/inner/bytes with is_path
+
+/// The folder that the program was started in.
+pub(pkg) let current: String = "/work"
+
+/// A path from the root on, as text.
+pub(pkg) fn from_root(path: String) -> String {
+  if paths.is_absolute(path) { path } else { paths.join(current, path) }
+}
+
+/// Fails for a path that no disk of Linux has.
+pub(pkg) fn check_names(path: String) -> Unit does Fail[FileProblem] {
+  if !is_path(path) {
+    Fail.raise(Other("no path can have a zero character"))
+  }
+
+  // A byte that is no UTF-8 is three characters here.
+  let size = fn(text: String) text.byte_len() - 2 * (text.split("\u{0}").len() - 1)
+  if size(path) > 4095 || path.byte_len() > 255 && path.split("/").any(fn(name) size(name) > 255) {
+    Fail.raise(Other("the name is too long"))
+  }
+}
+
+/// Fails for what no link can lead to.
+pub(pkg) fn check_target(to: String) -> Unit does Fail[FileError] {
+  let refuse = fn(problem: FileProblem) {
+    Fail.raise(FileError { path: to, tried: "create a link to", problem })
+  }
+  if to.is_empty() { refuse(NotFound) }
+  if !is_path(to) { refuse(Other("no path can have a zero character")) }
+}
+
+/// Whether a path is only for a folder, as `a/` and `a/.`.
+pub(pkg) fn asks_for_folder(path: String) -> Bool {
+  path.ends_with("/") || path.ends_with("/.")
+}
+
+/// The path of a link itself, where `link/` leads to what it points to.
+pub(pkg) fn itself(path: String) -> String {
+  let end = ["/.", "/"].find_map(fn(end) path.strip_suffix(end))
+  match end.filter(fn(short) !short.is_empty()) {
+    Some(short) => itself(short)
+    None => path
+  }
+}

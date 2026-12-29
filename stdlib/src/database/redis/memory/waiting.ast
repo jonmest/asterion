@@ -1,0 +1,90 @@
+/// Waiting for something that another task does: for how long, as `blpop` says it, and until when.
+
+import std/async with Async, Channel
+import std/core/cell with Cell
+import std/database/redis/command with RedisCommand, parts
+import std/database/redis/memory/store with as_text, refuse
+import std/database/redis/reply with Reply
+import std/time with Duration, duration
+
+/// What stands for ever in a command, and nobody waits for in a test.
+pub(pkg) let for_ever: Duration = Duration.days(365)
+
+/// How many changes there were, and a bell for each task that waits for the next one. It is in a cell and
+/// not in a variable of the handler, because those who wait have no turn (`[EFF-33]`).
+pub(pkg) type Changes = { count: usize, bells: Array[Channel[Unit]] }
+
+pub(pkg) fn no_changes() -> Cell[Changes] {
+  Cell { value: Changes { count: 0, bells: [] } }
+}
+
+/// Counts a change, and wakes those who wait for one, in the order in which they came.
+pub(pkg) fn ring(changes: Cell[Changes]) -> Unit does Async {
+  let bells = changes.change(fn(now) (Changes { count: now.count + 1, bells: [] }, now.bells))
+  for bell in bells { let _ = bell.send_now(()) }
+}
+
+/// Waits for a change, for at most `most`, and says whether there was one. `seen` is how many there were
+/// before this task looked, because one can come between looking and waiting.
+pub(pkg) fn wait_for_change(
+  changes: Cell[Changes],
+  seen: usize,
+  most: Duration,
+) -> Bool does Async {
+  async.scope(fn(scope) {
+    let bell: Channel[Unit] = scope.channel(1)
+    let is_late = changes.change(fn(now) {
+      if now.count != seen { return (now, true) }
+      ({ now with bells: now.bells.push(bell) }, false)
+    })
+    is_late || async.timeout(most, fn() bell.receive()).is_some()
+  })
+}
+
+/// The time that a command itself says, or 0 for one that does not wait. Among several commands, none
+/// waits.
+pub(pkg) fn asked_time(commands: local Array[RedisCommand]) -> Duration {
+  let [command] = commands else { return duration"0s" }
+  let given = command.parts()
+  let asked: Result[Duration, Reply] = match as_text(given.first().unwrap_or([])).to_lower() {
+    "blpop" => attempt { seconds(given.last().unwrap_or([]))? }
+    "xread" | "xreadgroup" => attempt { of_stream(given)? }
+    _ => Ok(duration"0s")
+  }
+
+  // The command itself is refused for it.
+  asked.unwrap_or(duration"0s")
+}
+
+/// The time of `block`, which stands before `streams`.
+fn of_stream(given: local Array[Array[u8]]) -> Duration does Fail[Reply] {
+  let words = given.map(fn(part) as_text(part).to_lower())
+  let options = words.take_while(fn(word) word != "streams")
+  match options.position(fn(word) word == "block") {
+    Some(place) => millis(given.get(place + 1).unwrap_or([]))?
+    None => duration"0s"
+  }
+}
+
+/// Reads the milliseconds of `block`.
+pub(pkg) fn millis(digits: Array[u8]) -> Duration does Fail[Reply] {
+  match i64.parse(as_text(digits)) {
+    Err(_) => refuse("ERR", "timeout is not an integer or out of range")
+    Ok(count) if count < 0 => refuse("ERR", "timeout is negative")
+    Ok(0) => for_ever
+    Ok(count) => Duration.millis(count.min(for_ever.to_millis()))
+  }
+}
+
+/// Reads the seconds of `blpop`, which can have a part of one.
+pub(pkg) fn seconds(digits: Array[u8]) -> Duration does Fail[Reply] {
+  match f64.parse(as_text(digits)) {
+    Err(_) => refuse("ERR", "timeout is not a float or out of range")
+    Ok(count) if count < 0.0 => refuse("ERR", "timeout is negative")
+    Ok(count) if count == 0.0 => for_ever
+    Ok(count) => {
+      let most = for_ever.to_millis()
+      Duration.millis((count.min(most.to_f64() / 1000.0) * 1000.0).try_to_i64().unwrap_or(most))
+    }
+  }
+}

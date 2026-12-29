@@ -1,0 +1,161 @@
+/// The file `index.html` of a page, and the first page in it.
+
+import std/text/html/markup as safe
+import std/web/page/inner/tree with Html
+
+/// A tag that begins an element: its name, and its attributes with their values, in small letters.
+type Tag = { name: String, attributes: Array[(String, String)] }
+
+/// `index` with `nodes` and `script` in and after its element with the id `app`, and with `title`. Without such an
+/// element, it stays as it is, and the script of the page says so.
+pub(pkg) fn filled(
+  index: String,
+  nodes: Array[Html],
+  title: Option[String],
+  script: String,
+) -> String {
+  let is_app = fn(tag: Tag) tag.attributes.contains(("id", "app"))
+  let Some((before, tag, inside)) = found(index, is_app) else { return index }
+  let after = after_end(inside, tag.name)
+  "${titled(before, title)}${tree.written(nodes)}</${tag.name}>${script}${after}"
+}
+
+fn titled(head: String, title: Option[String]) -> String {
+  let (Some(title), Some((before, _, inside))) =
+    (title, found(head, fn(tag) tag.name == "title")) else { return head }
+  let own = inside.split_once("</").map(fn(parts) parts.0).unwrap_or("")
+  let after = after_end(inside, "title")
+  let start = before.strip_suffix(">").unwrap_or(before)
+  // The script needs that of the file for a page without one of its own.
+  "${start} data-own=\"${own.replace("\"", "&quot;")}\">${safe.escaped(title)}</title>${after}"
+}
+
+/// The first tag that `is_it` takes, with the text up to its end and the text after it. What is in a comment, a
+/// script, or a style is no tag.
+fn found(text: String, is_it: fn(Tag) -> Bool) -> Option[(String, Tag, String)] {
+  let mut rest = text
+
+  while let Some((_, after)) = rest.split_once("<") {
+    if let Some(comment) = after.strip_prefix("!--") {
+      rest = comment.split_once("-->").map(fn(parts) parts.1).unwrap_or("")
+      continue
+    }
+
+    let Some((inside, after)) = whole_tag(after) else { return None }
+    let tag = tag_of(inside)
+
+    if is_it(tag) {
+      return Some((text.strip_suffix(after).unwrap_or(text), tag, after))
+    }
+
+    rest = if tag.name == "script" || tag.name == "style" {
+      after_end(after, tag.name)
+    } else {
+      after
+    }
+  }
+
+  None
+}
+
+/// The text of a tag up to its `>`, which can also stand in a value, and what comes after it.
+fn whole_tag(text: String) -> Option[(String, String)] {
+  let Some((first, after_first)) = text.split_once(">") else { return None }
+  let mut inside = first
+  let mut rest = after_first
+  while is_in_value(inside) {
+    let Some((more, after)) = rest.split_once(">") else { return None }
+    inside = "${inside}>${more}"
+    rest = after
+  }
+  Some((inside, rest))
+}
+
+/// Whether a value that began with `"` or `'` has not ended.
+fn is_in_value(inside: String) -> Bool {
+  let open = inside.chars().fold(None, fn(open: Option[Char], one) match open {
+    Some(quote) => if one == quote { None } else { open }
+    None => if one == '"' || one == '\'' { Some(one) } else { None }
+  })
+  open.is_some()
+}
+
+fn tag_of(inside: String) -> Tag {
+  let mut words: Array[String] = [""]
+  let mut quote: Option[Char] = None
+
+  for one in inside.chars() {
+    let last = words.len() - 1
+    match quote {
+      Some(open) if one == open => quote = None
+      Some(_) => words = words.set(last, "${words[last]}${one}")
+      None if one == '"' || one == '\'' => quote = Some(one)
+      None if one <= ' ' || one == '/' => words = words.push("")
+      None => words = words.set(last, "${words[last]}${one}")
+    }
+  }
+
+  let attributes = words.skip(1).filter_map(fn(word) {
+    let (name, value) = word.split_once("=").unwrap_or((word, ""))
+    if name.is_empty() { None } else { Some((name.to_lower(), value)) }
+  })
+
+  Tag { name: words[0].to_lower(), attributes }
+}
+
+/// What comes after the end of the element `name`, whose inside `text` begins with.
+fn after_end(text: String, name: String) -> String {
+  let mut rest = text
+  while let Some((_, after)) = rest.split_once("</") {
+    if after.take(name.char_len()).to_lower() == name {
+      return after.split_once(">").map(fn(parts) parts.1).unwrap_or("")
+    }
+    rest = after
+  }
+  text
+}
+
+// [PRG-211]
+test "the first page is in the element with the id `app`, however the file writes it" {
+  let nodes = [Html.Text("page")]
+  let put = fn(index: String) filled(index, nodes, Some("<T>"), "<script>1</script>")
+  let head = "<title data-own=\"A\">&lt;T&gt;</title>"
+
+  for (index, wanted) in [
+    (
+      "<main id='app'></main>x",
+      "<main id='app'>page</main><script>1</script>x",
+    ),
+    (
+      "<main id=app>\n</main>",
+      "<main id=app>page</main><script>1</script>",
+    ),
+    (
+      "<MAIN class=\"a>b\" ID=\"app\"></MAIN>",
+      "<MAIN class=\"a>b\" ID=\"app\">page</main><script>1</script>",
+    ),
+    (
+      "<main id=\"app\" class='>'/ ></main>",
+      "<main id=\"app\" class='>'/ >page</main><script>1</script>",
+    ),
+    (
+      "<body data-id=\"app\"><!-- id=\"app\" --><p id=\"app\"><noscript><b>No</b></noscript></p>",
+      "<body data-id=\"app\"><!-- id=\"app\" --><p id=\"app\">page</p><script>1</script>",
+    ),
+    (
+      "<script>\"<p id=app>\"</script><i id=\"app\"></i>",
+      "<script>\"<p id=app>\"</script><i id=\"app\">page</i><script>1</script>",
+    ),
+  ] {
+    assert(put("<title>A</title>${index}") == "${head}${wanted}")
+  }
+
+  assert(
+    put("<title lang=\"de\">\"A\"</title><i id=app></i>")
+      .starts_with("<title lang=\"de\" data-own=\"&quot;A&quot;\">"),
+  )
+
+  assert(put("<main id=\"other\"></main>") == "<main id=\"other\"></main>")
+  assert(put("<main id=\"app") == "<main id=\"app")
+  assert(put("") == "")
+}

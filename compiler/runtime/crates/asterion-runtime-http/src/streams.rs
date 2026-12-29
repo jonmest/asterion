@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
@@ -15,13 +16,13 @@ use hyper::body::{Bytes, Frame, Incoming};
 use tokio::sync::Mutex as Lock;
 use tokio::time;
 
-use crate::client::{AnswerBody, Leaving};
+use crate::client::{AnswerBody, Leaving, Limit};
 use crate::io::upgraded::Came;
-use crate::kept;
-use crate::problems::HttpProblem;
+use crate::problems::{About, HttpProblem};
 use crate::server::answers;
 use crate::server::arrived::SILENCE;
 use crate::server::ending::gone::Gone;
+use crate::server::limits::unread::Unread;
 
 /// Where the bytes of a body come from.
 enum Body {
@@ -39,20 +40,52 @@ struct Reading {
     /// What came and was not read yet.
     buffered: Bytes,
     ended: bool,
+    /// How many bytes came, and how long the program waited for them.
+    came: usize,
+    waited: Duration,
 }
+
+impl Reading {
+    /// How long the client of a server may still take: it has to send something every 10 seconds, and in all that time at
+    /// least 240 bytes in a second, so that one that sends byte by byte does not hold a request for hours.
+    fn patience(&self) -> Duration {
+        let bytes = u32::try_from(self.came / BYTES_IN_A_SECOND).unwrap_or(u32::MAX);
+        let allowed = SILENCE.saturating_add(Duration::from_secs(1).saturating_mul(bytes));
+        allowed.saturating_sub(self.waited).min(SILENCE)
+    }
+}
+
+/// The slowest client that a server waits for.
+const BYTES_IN_A_SECOND: usize = 240;
 
 /// Whose body a stream is.
 enum Of {
     /// Of a request of a server, so it ends with its request function. A body, but not a connection,
     /// knows whether its client went away.
-    Request(Option<Arc<Gone>>),
-    /// Of an answer to the client, with what closes the connection of a body.
-    Client(Option<Leaving>),
+    Request(Option<OfRequest>),
+    /// Of an answer to the client.
+    Client(OfClient),
+}
+
+/// What the server knows of the body of a request.
+pub(super) struct OfRequest {
+    /// Whether its client went away.
+    pub(super) gone: Arc<Gone>,
+    /// Whether the body was read to its end.
+    pub(super) unread: Unread,
+}
+
+/// What the client knows of the body of an answer.
+pub(crate) struct OfClient {
+    /// What closes its connection, if it has one of its own.
+    pub(crate) leaving: Option<Leaving>,
+    /// How long it may take.
+    pub(crate) limit: Limit,
 }
 
 /// A stream that is open.
 struct Open {
-    url: String,
+    about: About,
     of: Of,
     reading: Lock<Reading>,
 }
@@ -66,10 +99,14 @@ impl Drop for Open {
             // The writer of a connection closes it.
             Body::Request(_) | Body::Connection(_) => false,
         };
-        if let Of::Client(leaving) = &mut self.of
-            && let Some(leaving) = leaving.take_if(|_| is_cut)
+        if let Of::Client(of) = &mut self.of
+            && let Some(leaving) = of.leaving.take()
         {
-            leaving.leave();
+            if is_cut {
+                leaving.leave();
+            } else {
+                leaving.is_read();
+            }
         }
     }
 }
@@ -78,34 +115,50 @@ impl Drop for Open {
 static OPEN: Mutex<BTreeMap<u64, Arc<Open>>> = Mutex::new(BTreeMap::new());
 
 /// Keeps the body of the request `number` of a server in parts as an open stream.
-pub(super) fn keep_request(number: u64, url: &str, body: Incoming, gone: Arc<Gone>) {
-    insert(number, url, Body::Request(body), Of::Request(Some(gone)));
+pub(super) fn keep_request(number: u64, url: &str, body: Incoming, of: OfRequest) {
+    insert(
+        number,
+        About::server(url),
+        Body::Request(body),
+        Of::Request(Some(of)),
+    );
 }
 
 /// Keeps what comes from the connection of the request `number` in place of its body.
 pub(super) fn keep_connection(number: u64, url: &str, came: Came) {
-    insert(number, url, Body::Connection(came), Of::Request(None));
+    insert(
+        number,
+        About::server(url),
+        Body::Connection(came),
+        Of::Request(None),
+    );
 }
 
 /// Keeps what comes from a connection of the client as the open stream `number`.
-pub(super) fn keep_client_connection(number: u64, url: &str, came: Came) {
-    insert(number, url, Body::Connection(came), Of::Client(None));
+pub(super) fn keep_client_connection(number: u64, about: About, came: Came) {
+    let of = OfClient {
+        leaving: None,
+        limit: Limit::None,
+    };
+    insert(number, about, Body::Connection(came), Of::Client(of));
 }
 
 /// Keeps the answer `body` of the client as the open stream `number`.
-pub(super) fn keep_answer(number: u64, url: &str, body: AnswerBody, leaving: Option<Leaving>) {
-    insert(number, url, Body::Answer(body), Of::Client(leaving));
+pub(super) fn keep_answer(number: u64, about: About, body: AnswerBody, of: OfClient) {
+    insert(number, about, Body::Answer(body), Of::Client(of));
 }
 
 /// Keeps a body as the open stream `number`.
-fn insert(number: u64, url: &str, body: Body, of: Of) {
+fn insert(number: u64, about: About, body: Body, of: Of) {
     let reading = Reading {
         body,
         buffered: Bytes::new(),
         ended: false,
+        came: 0,
+        waited: Duration::ZERO,
     };
     let open = Open {
-        url: url.to_owned(),
+        about,
         of,
         reading: Lock::new(reading),
     };
@@ -116,7 +169,8 @@ fn insert(number: u64, url: &str, body: Body, of: Of) {
 /// The message of the panic for the use of a stream that was closed.
 const CLOSED: &str = "the stream was closed";
 
-/// `Http.read(stream, count)`, or the same for the body of a request of a server: the next bytes, at most `count`, and none at the end.
+/// `Http.download(incoming, count)`, or the same for the body of a request of a server: the next bytes, at most
+/// `count`, and none at the end.
 pub fn read(stream: u64, count: u64) -> Pair {
     let number = objects::field(stream, 0);
     let found = {
@@ -126,27 +180,73 @@ pub fn read(stream: u64, count: u64) -> Pair {
     let Some(found) = found else {
         return failure::raised(CLOSED);
     };
-    let url = found.url.clone();
+    let about = found.about.clone();
     if count == 0 {
         return results::answer(Waited::Done(()), |()| results::ok_object(bytes::array(&[])));
     }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let waited = reactor::wait(Work::BodyRead, async move {
         let mut reading = found.reading.lock().await;
-        let Of::Request(Some(gone)) = &found.of else {
-            return next(&mut reading, count).await;
-        };
-        let read = time::timeout(SILENCE, next(&mut reading, count)).await;
-        read.unwrap_or_else(|_| {
-            answers::cut_off(number);
-            gone.left();
-            Err(HttpProblem::client_gone())
-        })
+        match &found.of {
+            Of::Request(None) => next(&mut reading, count).await,
+            Of::Request(Some(of)) => of_request(&mut reading, count, of, number).await,
+            Of::Client(OfClient { leaving, limit }) => {
+                let read = limit.of(next(&mut reading, count)).await;
+                if let (Err(HttpProblem::TimedOut), Some(leaving)) = (&read, leaving) {
+                    leaving.is_late();
+                }
+                if reading.ended
+                    && let Some(leaving) = leaving
+                {
+                    if read.is_ok() {
+                        leaving.is_read();
+                    } else {
+                        leaving.leave();
+                    }
+                }
+                read
+            }
+        }
     });
     results::answer(waited, |read| match read {
         Ok(bytes) => results::ok_object(bytes::array(&bytes)),
-        Err(problem) => problem.failure(&url),
+        Err(problem) => problem.failure(&about),
     })
+}
+
+/// How many bytes of the body of a request a program reads at once in parts. If it wants more, it wants the whole body.
+const PART: usize = 64 * 1024;
+
+/// The next bytes of the body of the request `number` of a server. If the program wants the whole body, this waits until
+/// it is here or has `count` bytes: in the program each byte takes eight, and a client can take long for a body.
+async fn of_request(
+    reading: &mut Reading,
+    count: usize,
+    of: &OfRequest,
+    number: u64,
+) -> Result<Bytes, HttpProblem> {
+    let mut whole = Vec::new();
+    loop {
+        let begun = Instant::now();
+        let patience = reading.patience();
+        let read = time::timeout(patience, next(reading, count - whole.len())).await;
+        reading.waited += begun.elapsed();
+        if reading.ended {
+            of.unread.is_read();
+        }
+        let part = read.unwrap_or_else(|_| {
+            answers::cut_off(number);
+            of.gone.left();
+            Err(HttpProblem::client_gone())
+        })?;
+        if count <= PART {
+            return Ok(part);
+        }
+        whole.extend_from_slice(&part);
+        if part.is_empty() || whole.len() >= count {
+            return Ok(Bytes::from(whole));
+        }
+    }
 }
 
 /// The next bytes of a body, at most `count`.
@@ -178,6 +278,7 @@ async fn next(reading: &mut Reading, count: usize) -> Result<Bytes, HttpProblem>
                     reading.buffered = data.split_off(count);
                 }
                 if !data.is_empty() {
+                    reading.came += data.len();
                     return Ok(data);
                 }
             }
@@ -186,7 +287,7 @@ async fn next(reading: &mut Reading, count: usize) -> Result<Bytes, HttpProblem>
     Ok(Bytes::new())
 }
 
-/// `Http.close(stream)`: stops the transfer if the body has not ended. Closing a stream that was
+/// `Http.drop_answer(incoming)`: stops the transfer if the body has not ended. Closing a stream that was
 /// closed is a panic.
 #[must_use]
 pub fn close(stream: u64) -> Pair {
@@ -201,14 +302,13 @@ pub fn close(stream: u64) -> Pair {
     results::unit()
 }
 
-/// Closes the stream `number` if it is open, when the last reference to its `Stream` went.
+/// Closes the stream `number` if it is open, when the last reference to it went.
 pub(crate) fn unused(number: u64) {
     let removed = OPEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&number);
     drop(removed);
-    kept::forget(number);
 }
 
 /// Forgets the body of the request `number` of a server in parts, when its request function ends.

@@ -3,6 +3,30 @@
 use super::TokenSet;
 use super::generated::{KEYWORDS, KINDS, SyntaxKind, WORDS};
 
+/// Tokens without a meaning for the parser.
+const TRIVIA: TokenSet = TokenSet::new(&[
+    SyntaxKind::ByteOrderMark,
+    SyntaxKind::Whitespace,
+    SyntaxKind::LineComment,
+    SyntaxKind::DocComment,
+    SyntaxKind::BlockComment,
+]);
+
+const COMMENTS: TokenSet = TokenSet::new(&[
+    SyntaxKind::LineComment,
+    SyntaxKind::DocComment,
+    SyntaxKind::BlockComment,
+]);
+
+const ASSIGNMENTS: TokenSet = TokenSet::new(&[
+    SyntaxKind::Eq,
+    SyntaxKind::PlusEq,
+    SyntaxKind::MinusEq,
+    SyntaxKind::StarEq,
+    SyntaxKind::SlashEq,
+    SyntaxKind::PercentEq,
+]);
+
 impl SyntaxKind {
     /// The words that describe a token in error messages.
     #[must_use]
@@ -14,35 +38,20 @@ impl SyntaxKind {
     /// Whether a token has no meaning for the parser.
     #[must_use]
     pub const fn is_trivia(self) -> bool {
-        TokenSet::new(&[
-            Self::ByteOrderMark,
-            Self::Whitespace,
-            Self::LineComment,
-            Self::DocComment,
-            Self::BlockComment,
-        ])
-        .contains(self)
+        TRIVIA.contains(self)
     }
 
     /// Whether a token is a comment of any sort.
     #[must_use]
     pub const fn is_comment(self) -> bool {
-        TokenSet::new(&[Self::LineComment, Self::DocComment, Self::BlockComment]).contains(self)
+        COMMENTS.contains(self)
     }
 
     /// Whether a token stands between a place and its new value: `=`, or an operator with it
     /// (GRM-10).
     #[must_use]
     pub const fn is_assignment(self) -> bool {
-        TokenSet::new(&[
-            Self::Eq,
-            Self::PlusEq,
-            Self::MinusEq,
-            Self::StarEq,
-            Self::SlashEq,
-            Self::PercentEq,
-        ])
-        .contains(self)
+        ASSIGNMENTS.contains(self)
     }
 
     /// Whether this token is one of the words that cannot be a name.

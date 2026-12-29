@@ -1,0 +1,10 @@
+---
+source: crates/asterion-compile/tests/it/problems.rs
+expression: "problems_with_advice(\"import std/time with Time\\n\\\n         fn good() -> Time { time\\\"2027-01-31T09:30:00+01:00\\\" }\\n\\\n         fn missing() -> Time { time\\\"2027-02-29T00:00:00Z\\\" }\\n\\\n         fn no_zone() -> Time { time\\\"2027-01-31T09:30:00\\\" }\\n\\\n         fn made(hour: i32) -> Time { time\\\"2027-01-31T${hour}:00:00Z\\\" }\\n\\\n         fn read() -> Time { Time.parse(\\\"2027-01-31T09:30:00Z\\\")? }\\n\")"
+---
+main.ast:3 error[PRG-14] `2027-02-29T00:00:00Z` is not a time such as `2027-01-31T08:30:00Z`
+main.ast:4 error[PRG-14] `2027-01-31T09:30:00` is not a time such as `2027-01-31T08:30:00Z`
+main.ast:5 error[PRG-14] `time` takes no values, because the compiler checks the time: write `Time.parse(text)`
+main.ast:6 error[EFF-06] `parse` can fail with `TimeError`, but the type of `read` does not say so
+  write `does Fail[TimeError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call
+  a time that is written in the program cannot fail as `time"2027-01-31T09:30:00Z"`

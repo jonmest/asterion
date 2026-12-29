@@ -6,7 +6,7 @@ use asterion_compile::asterion_syntax::ast::{AstNode, SourceFile};
 use asterion_compile::asterion_syntax::parse;
 use asterion_compile::asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 use asterion_compile::{Compilation, Outline, OutlineKind};
-use asterion_span::{FileId, TextSize};
+use asterion_span::{FileId, SourceFile as Source, TextSize};
 use serde_json::{Value, json};
 
 use crate::text::{self, Encoding};
@@ -75,8 +75,8 @@ struct State<'analysis> {
 /// The answer to `textDocument/semanticTokens/full`.
 pub(crate) fn answer(analyzed: &Analyzed<'_>, encoding: Encoding) -> Value {
     let compilation = analyzed.compilation;
-    let source = compilation.files[analyzed.file].text();
-    let parsed = parse(source);
+    let source = &compilation.files[analyzed.file];
+    let parsed = parse(source.text());
     let Some(file) = SourceFile::cast(parsed.syntax()) else {
         return json!({ "data": [] });
     };
@@ -429,7 +429,11 @@ fn byte(offset: usize) -> TextSize {
 }
 
 /// The tokens as rows of numbers in the protocol's order.
-fn encode(source: &str, found: Vec<(TextSize, TextSize, Class)>, encoding: Encoding) -> Vec<u32> {
+fn encode(
+    source: &Source,
+    found: Vec<(TextSize, TextSize, Class)>,
+    encoding: Encoding,
+) -> Vec<u32> {
     let mut data = Vec::new();
     let mut previous_line = 0;
     let mut previous_character = 0;

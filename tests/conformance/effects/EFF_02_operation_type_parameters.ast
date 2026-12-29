@@ -2,7 +2,7 @@
 // clause, the type is not known, and only its bounds say what can be done with it.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 effect Store {
   fn put[T: Debug](key: String, value: T) -> Unit

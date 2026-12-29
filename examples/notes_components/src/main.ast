@@ -1,4 +1,4 @@
-/// The notes page, written as components (`std/page/components`), with a second page for one note at its
+/// The notes page, written as components (`std/web/page`), with a second page for one note at its
 /// own address. The notes service of `examples/notes_api` serves it, and writes its first page, for
 /// every address of its routes. From the root of the repository:
 ///
@@ -10,8 +10,8 @@
 ///
 /// `asterion test examples/notes_components` runs the tests, which need no browser and no network.
 
-import std/page/screen
+import std/web/page/browser
 
 import app
 
-fn main() { screen.run(app.app()) }
+fn main() { browser.run(app.app()) }

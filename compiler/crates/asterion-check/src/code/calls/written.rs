@@ -70,7 +70,7 @@ impl Checker<'_, '_> {
         format!("{owner}.{}", self.text(name))
     }
 
-    /// How a function is called by its own name: `clock.parse_duration`, or only its name if this
+    /// How a function is called by its own name: `time.clock_at`, or only its name if this
     /// module declares or imports that.
     pub(crate) fn item_text(&self, item: ItemId) -> String {
         let name = self.text(item.name);

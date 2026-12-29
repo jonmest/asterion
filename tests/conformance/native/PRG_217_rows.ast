@@ -1,0 +1,103 @@
+import std/database with Database, DatabaseError, FromRow, Row, sql
+import std/database/driver with ColumnValue
+import std/database/sqlite
+
+type Shop = {
+  id: i64,
+  name as "shop_name": String,
+  city: Option[String],
+} deriving (Eq, Debug, FromRow)
+
+/// What a query gives if the database answers with these rows.
+fn asked[T: FromRow](
+  columns: Array[String],
+  rows: Array[Array[ColumnValue]],
+) -> Result[Array[T], DatabaseError] {
+  driver.answered(fn(_) driver.rows(columns, rows)) { Database.query(sql"")? }
+}
+
+test "a record is read by the names of its columns, in any order" {
+  let shops = asked(["city", "more", "shop_name", "id"], [[Null, Unread, Text("Tea"), Integer(7)]])
+  assert(shops == Ok([Shop { id: 7, name: "Tea", city: None }]))
+}
+
+test "a column that is missing, there twice, or null is told with its name" {
+  let shops: Result[Array[Shop], DatabaseError] = asked(["id", "city"], [[Integer(1), Null]])
+  let problem = "the answer has no such column"
+  assert(shops == Err(BadColumn { column: "shop_name", problem }))
+
+  let shops: Result[Array[Shop], DatabaseError] = asked(["shop_name", "id", "city", "id"], [[
+    Text("a"),
+    Integer(1),
+    Null,
+    Integer(2),
+  ]])
+
+  let problem = "the answer has more than one; give them names with `as`"
+  assert(shops == Err(BadColumn { column: "id", problem }))
+}
+
+test "a tuple is read by place, and one value from one column" {
+  let pairs = asked(["a", "a"], [[Integer(1), Text("x")], [Integer(2), Null]])
+  assert(pairs == Ok([(1_i64, Some("x")), (2, None)]))
+
+  let numbers = asked(["n"], [[Integer(3)]])
+  assert(numbers == Ok([3_i32]))
+
+  let one: Result[Array[i32], DatabaseError] = asked(["n", "m"], [[Integer(3), Integer(4)]])
+  assert(one == Err(BadColumn { column: "m", problem: "only one column was expected" }))
+
+  let two: Result[Array[(i32, i32)], DatabaseError] = asked(["n"], [[Integer(3)]])
+  assert(two == Err(BadColumn { column: "2", problem: "the answer has no such column" }))
+
+  let two: Result[Array[(i32, i32)], DatabaseError] =
+    asked(["n", "m", "o"], [[Integer(3), Integer(4), Integer(5)]])
+  assert(two == Err(BadColumn { column: "o", problem: "only 2 columns were expected" }))
+}
+
+type Customer = { id: i64, name: String } deriving (Eq, Debug)
+
+type Order = { id: i64, customer: Customer } deriving (Eq, Debug)
+
+impl FromRow for Order {
+  fn from_row(row: Row) -> Self does Fail[DatabaseError] {
+    let customer = Customer { id: row.column("customer_id")?, name: row.column("name")? }
+    Order { id: row.column("id")?, customer }
+  }
+}
+
+test "a row by hand can be two records" {
+  let orders = asked(["id", "customer_id", "name"], [[Integer(1), Integer(9), Text("Ada")]])
+  assert(orders == Ok([Order { id: 1, customer: Customer { id: 9, name: "Ada" } }]))
+}
+
+test "one row, perhaps one, and too many" {
+  let first = driver.answered(
+    fn(query) {
+      let count = match query.values() {
+        [Integer(count)] => count
+        _ => 0
+      }
+      driver.rows(["n"], (0..count).map(fn(number) [Integer(number)]))
+    },
+  ) {
+    let none: Result[i64, DatabaseError] = Database.query_one(sql"${0}")
+    let one: Result[i64, DatabaseError] = Database.query_one(sql"${1}")
+    let two: Result[i64, DatabaseError] = Database.query_one(sql"${2}")
+    let perhaps: Result[Option[i64], DatabaseError] = Database.query_optional(sql"${0}")
+    let some: Result[Option[i64], DatabaseError] = Database.query_optional(sql"${2}")
+    (none, one, two, perhaps, some)
+  }
+
+  assert(first == (Err(NoRow), Ok(0), Err(ManyRows), Ok(None), Err(ManyRows)))
+}
+
+test "an answer that is too large is a failure, and the database goes on" {
+  with sqlite.in_memory
+  let large: Result[
+    Array[Array[u8]],
+    DatabaseError,
+  ] = Database.query(sql"with recursive n (i) as (select 1 union all select i + 1 from n where i < 300) select zeroblob(1048576) from n")
+  assert(large == Err(TooLarge { most_bytes: 268435456 }))
+  assert(Database.query_one(sql"select 1") == Ok(1))
+}

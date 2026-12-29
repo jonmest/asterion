@@ -1,0 +1,92 @@
+// What services keep for longer than one version of Asterion, as the version of December 2026 wrote it. If one of these
+// tests fails, whoever updates loses it: people are signed out, and passwords and sealed values cannot be read. Then a
+// new version has to read both forms. The texts stay as they are, and a new form gets a test beside them.
+
+import std/async
+import std/crypto with Key
+import std/crypto/passwords
+import std/encoding/base64
+import std/encoding/json
+import std/net/http with Request, Response
+import std/system/random
+import std/time
+import std/web/oauth/tokens with Tokens
+import std/web/sessions with Session, SessionSettings, SessionStore, StoredSession
+
+type Basket = { items: Array[String] } deriving (Eq, Debug, Codec)
+
+fn key() -> Key {
+  Key.parse("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8").expect("a key")
+}
+
+fn shown() -> Response does Session[Basket] {
+  let person = Session.current().map(fn(found) found.person).unwrap_or("nobody")
+  let items = Session.data().map(fn(basket) basket.items).unwrap_or([])
+  http.text("${person} ${items.join(" ")} ${Session.take_flash().join(" ")}")
+}
+
+test "a session in a cookie, and a text for a form in it" {
+  let form = "AeAhzBlezGM8AK4w7pluOL7bcD3Qk_eOznEcAPg"
+  let cookie = [
+    "AdU4f_Qg2kOLk5Buttb3VFgiH6rR1LxK4NPngRc2Vk5UAqvoQJR1NPMrqOyTf3-woyctdmCfR0qKZZ57OqGLxAEyQn",
+    "Utj-lBdBd54T022ehZVmM2VzfZpZUO9tBg44U8fKecDlhML1jD_HTPB2BT6N2XqS9ikRfV6dPq_HY88CQNa0A4rlUw",
+    "5S27-f53yIAdcR5HbPpEXWLQf7B7AqEAKj_qxHvzpo02FrSx4W9lxi-7pXU-76sSUh0xQQmoSMurWZ7BGXQxhGDCMK",
+    "4Zung-vtetq8ytTm6HXp33593Gks814ERrQ32A-13uI_2rKahoVZJAYtZsO34Cc9LMIluvRcP3DpZuKzdPnPRUEOjc",
+    "HyEk9A",
+  ].join("")
+
+  with time.clock_at(time"2026-12-26T12:00:00Z")
+  with random.seeded(1)
+
+  let request = Request.new(Get, "/").with_header("cookie", "__Host-session=${cookie}")
+  let answer = sessions.in_cookie(SessionSettings.new(key()), request) {
+    assert(Session.is_form_token(form) && !Session.is_form_token("${form}A"))
+    shown()
+  }
+
+  assert(answer.read_text() == Ok("ada tea hello"))
+}
+
+test "a session in a store" {
+  with time.clock_at(time"2026-12-26T12:00:00Z")
+  with random.seeded(1)
+
+  let name = "gABcvf1oelPdJalvOiuyKmK33GW0-tL-h1gCCDHwOx8"
+  let stored = """
+    {"person":"ada","value":"{\"data\":{\"some\":{\"items\":[\"tea\"]}},\"flash\":[\"hello\"]}",
+    "started":"2026-12-25T12:00:00.000000Z","used":"2026-12-25T12:00:00.000000Z","ends":"2027-01-01T12:00:00.000000Z"}
+    """
+
+  let stored: StoredSession = json.decode(stored).expect("a session")
+  let id = "58e3e3ab7c31625ce69295247108f94bdb50cf3820be9a2dcfb25a75fe186678"
+
+  with sessions.in_memory
+  assert(SessionStore.add(id, stored) == Ok(()))
+
+  let request = Request.new(Get, "/").with_header("cookie", "__Host-session=${name}")
+  let answer = sessions.in_store(SessionSettings.new(key()), request, body: shown)
+  assert(answer.read_text() == Ok("ada tea hello"))
+}
+
+test "sealed values, passwords, and tokens" {
+  let sealed = base64.decode("AWKA0HmpdRiV4lQ7sCZiKkt/cftzObnVdy+BWT/v7ss=").expect("bytes")
+  assert(key().open(sealed, bound: "note 7") == Some("tea".to_bytes()))
+
+  let first =
+    "ASSSiMC5JtsdBWYu8R9yMTLhKEtAaDAoTkZJ7bQOc4Kd68k6ui2Enhj-kJWU2M_TcXic7oSaJfkM8YLinDp_M"
+  let rest = "ZgTpAPqM5aPVOvXeOxLyo3SN34nBsAg2EmhUiPte2R6Uf-WF_zVunNhTASMeiKPM7dcaidCJtoTZvgYTTg"
+  let tokens = Tokens.open("${first}${rest}", key()).expect("tokens")
+  assert(tokens.access.reveal() == "a" && tokens.refresh.map(fn(text) text.reveal()) == Some("r"))
+  assert(tokens.expires == Some(time"2027-01-01T00:00:00Z") && tokens.scopes == ["mail"])
+
+  let argon = "$argon2id$v=19$m=8192,t=1,p=1$zKSvf1mpjjOnvKlDw98akg$X6d3juGqrfrtghHtUDLlm3x3rua7J3jreE/uwnFZ05g"
+  with async.simulate
+  assert(passwords.matches("tea", Some(argon)) && !passwords.matches("Tea", Some(argon)))
+}
+
+test "the table of sessions is made by the same text" {
+  // A database keeps the text of each migration, and refuses one that changed.
+  let made = sessions.migration()
+  let digest = crypto.digest(Sha256, made.sql.to_bytes()).take(8)
+  assert(made.name == "asterion-web-sessions-1" && digest == [14, 215, 197, 7, 37, 127, 168, 47])
+}

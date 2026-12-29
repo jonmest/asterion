@@ -11,6 +11,7 @@ use crate::in_place::Holds;
 use crate::pattern::Pattern;
 use crate::traits::{Evidence, Implementation, Need, Trait, Used};
 use crate::ty::{Declared, Fixed, Float, Integer, Number, Ty};
+use crate::whole::Known;
 
 /// An expression in a [`Body`].
 pub type ExprId = ArenaIndex<Expr>;
@@ -43,6 +44,8 @@ pub struct Program {
     pub waiting_effects: Vec<ItemId>,
     /// What the declarations say about types, for targets that lay out values in memory.
     pub declared: Declared,
+    /// What targets know of the standard library.
+    pub known: Known,
     /// Where the code notes that it was reached, if it was compiled for that (CMD-03).
     pub points: Vec<Point>,
 }
@@ -326,7 +329,12 @@ pub enum Expr {
     Resume(ExprId),
     /// Runs this code when the block ends, however it ends except by a panic (EXP-33). The code that
     /// was deferred last runs first. This is only the value of a step whose pattern is `Any`.
-    Defer(ExprId),
+    Defer {
+        /// The code.
+        value: ExprId,
+        /// What happens if a handler further out stops the code, as a failure in it does.
+        stopped: Stopped,
+    },
     /// Catches a failure. The result is `Ok` or `Err` (EFF-19).
     Try {
         /// The handler, whose type is the effect that it catches. Only the code in `value` uses it.
@@ -357,6 +365,19 @@ pub enum Expr {
     Return(ExprId),
     /// Stops the program with a message.
     Panic(ExprId),
+}
+
+/// What happens if a handler further out stops deferred code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stopped {
+    /// The program panics (EXP-36).
+    Panic,
+    /// Only the deferred code ends, and what ended the block goes on: closing a stream after a loop
+    /// that did not come to its end (EXP-61).
+    Ends,
+    /// It goes on: closing a stream after a loop, in a block that has nothing else (EXP-61). As all
+    /// deferred code, it is not cancelled (EFF-36).
+    GoesOn,
 }
 
 /// The effects of a call, and who handles them.

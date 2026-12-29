@@ -59,6 +59,25 @@ proptest! {
     }
 }
 
+// [ARC-02], [GRM-21]
+#[test]
+fn operators_for_bits_around_code_without_its_brace_are_read() {
+    // The message about the outer `~` takes the place of the one about the inner `~`, which was there
+    // before the open `{`.
+    for text in [
+        "\\\n\\~^[~a${aa",
+        "~[~a, {b",
+        "let a = ~f(~b, ~c, if d {\n  e",
+    ] {
+        let parsed = asterion_syntax::parse_as(Entry::Fragment, text);
+        assert_eq!(parsed.syntax().text().to_string(), text);
+        let messages: Vec<_> = parsed.errors().iter().map(|error| &error.message).collect();
+        let about = |part: &str| messages.iter().filter(|text| text.contains(part)).count();
+        assert_eq!(about("is never closed"), 1, "{text}: {messages:?}");
+        assert_eq!(about("bit_"), 1, "{text}: {messages:?}");
+    }
+}
+
 // [ARC-20]
 #[test]
 fn deep_nesting_is_an_error_and_not_a_crash() {

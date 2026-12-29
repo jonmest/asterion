@@ -68,6 +68,10 @@ fn removing_or_changing_a_public_declaration_needs_the_first_number() {
                 "pub type A = B | C deriving (Codec)",
                 "pub type A as \"snake_case\" = B | C deriving (Codec)",
             ),
+            (
+                "pub type A = B | C(String) deriving (Decode)",
+                "pub type A = B | C(String) as _ deriving (Decode)",
+            ),
             ("pub type A = | B(i32)", "pub type A = | B(i32, i32)"),
             (
                 "pub type A = { a: i32 } deriving (Eq)",
@@ -357,7 +361,7 @@ fn giving_a_trait_function_a_default_body_breaks_nobody() {
 fn an_implementation_that_contains_a_private_type_is_not_public() {
     let trait_only = "pub trait Show { fn show(self) -> String }\ntype Hidden = { a: i32 }\n";
     let list = format!(
-        "{trait_only}impl Show for List[Hidden] {{ fn show(self) -> String {{ \"\" }} }}\n"
+        "{trait_only}impl Show for Array[Hidden] {{ fn show(self) -> String {{ \"\" }} }}\n"
     );
     let tuple = format!(
         "{trait_only}impl Show for (Hidden, i32) {{ fn show(self) -> String {{ \"\" }} }}\n"
@@ -398,7 +402,7 @@ fn system_effects_inside_the_types_of_public_declarations_are_noticed() {
     let cases = [
         (
             "Files",
-            "import std/files with Files\n\npub fn f() -> i32 { 1 }\n\
+            "import std/system/files with Files\n\npub fn f() -> i32 { 1 }\n\
              pub fn g() -> fn() -> String does Files { fn() -> String does Files { \"\" } }",
         ),
         (
@@ -408,7 +412,7 @@ fn system_effects_inside_the_types_of_public_declarations_are_noticed() {
         ),
         (
             "Files",
-            "import std/files with Files\n\npub fn f() -> i32 { 1 }\n\
+            "import std/system/files with Files\n\npub fn f() -> i32 { 1 }\n\
              pub let g: fn() -> String does Files = fn() -> String does Files { \"\" }",
         ),
         (
@@ -516,7 +520,7 @@ fn the_reasons_name_what_changed() {
 #[test]
 fn using_a_system_effect_for_the_first_time_is_listed() {
     let old = "pub fn f() -> i32 { 1 }";
-    let new = "import std/console with Console\n\npub fn f() -> i32 { 1 }\n\
+    let new = "pub fn f() -> i32 { 1 }\n\
                pub fn show() -> Unit does Console { Console.print_line(\"a\") }";
     let (number, reasons) = changes(old, new);
     assert_eq!(number, Number::Second);
@@ -528,7 +532,7 @@ fn using_a_system_effect_for_the_first_time_is_listed() {
         ]
     );
     // A private function shows nothing.
-    let hidden = "import std/console with Console\n\npub fn f() -> i32 { 1 }\n\
+    let hidden = "pub fn f() -> i32 { 1 }\n\
                   fn show() -> Unit does Console { Console.print_line(\"a\") }";
     assert_eq!(changes(old, hidden), (Number::Third, Vec::new()));
 }
@@ -691,6 +695,11 @@ fn default_values_are_part_of_a_function() {
             (
                 with_one,
                 "pub fn f(a: i32, b: i32 = 1, run: fn() -> i32, c: i32 = 0) -> i32 { a + b + c }",
+            ),
+            // A new default first: an argument without a name would go to it.
+            (
+                "pub fn f(a: i32 = 1, run: fn() -> i32) -> i32 { a + run() }",
+                "pub fn f(b: i32 = 0, a: i32 = 1, run: fn() -> i32) -> i32 { a + b + run() }",
             ),
             // The first default: the function could be used as a value before.
             (

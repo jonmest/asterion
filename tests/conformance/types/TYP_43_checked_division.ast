@@ -3,58 +3,58 @@ test "checked division and remainder for signed types" {
   let zero8: i8 = 0
   let minus8: i8 = -1
   let min8: i8 = -128
-  assert(a8.checked_div(2) == Some(3) && a8.checked_rem(2) == Some(1))
-  assert(a8.checked_div(zero8) == None && a8.checked_rem(zero8) == None)
-  assert(min8.checked_div(minus8) == None && min8.checked_rem(minus8) == Some(0))
+  assert(a8.try_div(2) == Some(3) && a8.try_rem(2) == Some(1))
+  assert(a8.try_div(zero8) == None && a8.try_rem(zero8) == None)
+  assert(min8.try_div(minus8) == None && min8.try_rem(minus8) == Some(0))
 
   let a16: i16 = 7
   let zero16: i16 = 0
   let minus16: i16 = -1
   let min16: i16 = -32768
-  assert(a16.checked_div(2) == Some(3) && a16.checked_rem(2) == Some(1))
-  assert(a16.checked_div(zero16) == None && a16.checked_rem(zero16) == None)
-  assert(min16.checked_div(minus16) == None && min16.checked_rem(minus16) == Some(0))
+  assert(a16.try_div(2) == Some(3) && a16.try_rem(2) == Some(1))
+  assert(a16.try_div(zero16) == None && a16.try_rem(zero16) == None)
+  assert(min16.try_div(minus16) == None && min16.try_rem(minus16) == Some(0))
 
   let a32: i32 = 7
   let zero32: i32 = 0
   let minus32: i32 = -1
   let min32: i32 = -2147483648
-  assert(a32.checked_div(2) == Some(3) && a32.checked_rem(2) == Some(1))
-  assert(a32.checked_div(zero32) == None && a32.checked_rem(zero32) == None)
-  assert(min32.checked_div(minus32) == None && min32.checked_rem(minus32) == Some(0))
+  assert(a32.try_div(2) == Some(3) && a32.try_rem(2) == Some(1))
+  assert(a32.try_div(zero32) == None && a32.try_rem(zero32) == None)
+  assert(min32.try_div(minus32) == None && min32.try_rem(minus32) == Some(0))
 
   let a64: i64 = 7
   let zero64: i64 = 0
   let minus64: i64 = -1
   let min64: i64 = -9223372036854775808
-  assert(a64.checked_div(2) == Some(3) && a64.checked_rem(2) == Some(1))
-  assert(a64.checked_div(zero64) == None && a64.checked_rem(zero64) == None)
-  assert(min64.checked_div(minus64) == None && min64.checked_rem(minus64) == Some(0))
+  assert(a64.try_div(2) == Some(3) && a64.try_rem(2) == Some(1))
+  assert(a64.try_div(zero64) == None && a64.try_rem(zero64) == None)
+  assert(min64.try_div(minus64) == None && min64.try_rem(minus64) == Some(0))
 }
 
 test "checked division and remainder for unsigned types" {
   let a8: u8 = 200
   let zero8: u8 = 0
-  assert(a8.checked_div(7) == Some(28) && a8.checked_rem(7) == Some(4))
-  assert(a8.checked_div(zero8) == None && a8.checked_rem(zero8) == None)
+  assert(a8.try_div(7) == Some(28) && a8.try_rem(7) == Some(4))
+  assert(a8.try_div(zero8) == None && a8.try_rem(zero8) == None)
 
   let a16: u16 = 200
   let zero16: u16 = 0
-  assert(a16.checked_div(7) == Some(28) && a16.checked_rem(7) == Some(4))
-  assert(a16.checked_div(zero16) == None && a16.checked_rem(zero16) == None)
+  assert(a16.try_div(7) == Some(28) && a16.try_rem(7) == Some(4))
+  assert(a16.try_div(zero16) == None && a16.try_rem(zero16) == None)
 
   let a32: u32 = 200
   let zero32: u32 = 0
-  assert(a32.checked_div(7) == Some(28) && a32.checked_rem(7) == Some(4))
-  assert(a32.checked_div(zero32) == None && a32.checked_rem(zero32) == None)
+  assert(a32.try_div(7) == Some(28) && a32.try_rem(7) == Some(4))
+  assert(a32.try_div(zero32) == None && a32.try_rem(zero32) == None)
 
   let a64: u64 = 200
   let zero64: u64 = 0
-  assert(a64.checked_div(7) == Some(28) && a64.checked_rem(7) == Some(4))
-  assert(a64.checked_div(zero64) == None && a64.checked_rem(zero64) == None)
+  assert(a64.try_div(7) == Some(28) && a64.try_rem(7) == Some(4))
+  assert(a64.try_div(zero64) == None && a64.try_rem(zero64) == None)
 
   let size: usize = 200
   let zero_size: usize = 0
-  assert(size.checked_div(7) == Some(28) && size.checked_rem(7) == Some(4))
-  assert(size.checked_div(zero_size) == None && size.checked_rem(zero_size) == None)
+  assert(size.try_div(7) == Some(28) && size.try_rem(7) == Some(4))
+  assert(size.try_div(zero_size) == None && size.try_rem(zero_size) == None)
 }

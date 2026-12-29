@@ -1,0 +1,93 @@
+//! 4. Accounts with a password. A new password signs the person out on all machines, except for the one in front of
+//! them.
+
+import std/async with Async
+import std/crypto/passwords
+import std/database with Database, sql
+import std/database/sqlite
+import std/net/http with Refusal, Request, Route
+import std/system/random with Random
+import std/time with Clock
+import std/web/sessions with Session, SessionSettings, SessionStore
+
+import browser
+
+type SignInForm = { name: String, password: String } deriving (Codec)
+
+type NewPassword = { password: String } deriving (Codec)
+
+fn who() -> String does Session[Unit], Fail[Refusal] {
+  match Session.current() {
+    Some(found) => found.person
+    None => http.refuse(401, "sign in first")
+  }
+}
+
+fn routes() -> Array[Route[(Session[Unit], SessionStore, Database, Random, Async)]] {
+  [
+    Route.post("/in", fn(request) {
+      let form: SignInForm = request.read_form()?
+      let hash: Option[String] =
+        Database.query_optional(sql"select hash from accounts where name = ${form.name}")?
+      if !passwords.matches(form.password, hash) {
+        http.refuse(401, "the name or the password is wrong")
+      }
+      Session.start(form.name)
+      http.redirect("/me")
+    }),
+    Route.get("/me", fn(_) http.text(who()?)),
+    Route.post("/password", fn(request) {
+      let name = who()?
+      let form: NewPassword = request.read_form()?
+      let hash = passwords.hash(form.password)
+      Database.execute(sql"update accounts set hash = ${hash} where name = ${name}")?
+      SessionStore.remove_all(name)?
+      Session.start(name)
+      http.redirect("/me")
+    }),
+  ]
+}
+
+fn service(
+  settings: SessionSettings,
+) -> Array[Route[(SessionStore, Database, Clock, Random, Async)]] {
+  routes() |> Route.around(fn(request, next) {
+    with sessions.in_store(settings, request)
+    next()?
+  })
+}
+
+test "a new password signs somebody out on all other machines" {
+  with random.seeded(7)
+  with browser.world
+  with sqlite.in_memory
+
+  Database.migrate([sessions.migration()])?
+  Database.execute(sql"create table accounts (name text primary key, hash text not null)")?
+  Database.execute(sql"insert into accounts values ('ada', ${passwords.hash("old")})")?
+
+  with sessions.in_database
+  let settings = SessionSettings.new(browser.key())
+  let serve = fn(request: Request) http.answer(service(settings), request).expect("no failure")
+
+  let sign_in = fn(password: String) {
+    let form = SignInForm { name: "ada", password }
+    browser.send(serve, Request.new(Post, "/in").with_form(form)).status
+  }
+
+  let me = fn() browser.get(serve, "/me").status
+
+  with browser.opened
+  assert(sign_in("wrong") == 401 && me() == 401)
+  assert(sign_in("old") == 303 && me() == 200)
+
+  let there = browser.opened {
+    assert(sign_in("old") == 303)
+    let form = NewPassword { password: "new" }
+    let _ = browser.send(serve, Request.new(Post, "/password").with_form(form))
+    me()
+  }
+
+  assert(there == 200 && me() == 401)
+  assert(sign_in("old") == 401 && sign_in("new") == 303)
+}

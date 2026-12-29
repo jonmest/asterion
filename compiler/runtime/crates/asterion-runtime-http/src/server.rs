@@ -3,14 +3,12 @@
 
 pub(crate) mod answers;
 pub(crate) mod arrived;
+#[cfg(feature = "tls")]
+pub(crate) mod certificates;
 pub(crate) mod ending;
 pub(crate) mod freeing;
-#[cfg(feature = "tls")]
-mod idle;
-#[cfg(feature = "tls")]
-pub(crate) mod keys;
-#[cfg(feature = "tls")]
-mod names;
+mod lengths;
+pub(crate) mod limits;
 mod open_files;
 pub(crate) mod requests;
 #[cfg(feature = "tls")]

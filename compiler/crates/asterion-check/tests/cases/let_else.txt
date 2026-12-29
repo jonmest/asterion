@@ -8,6 +8,8 @@ fn f(x: Option[i32]) -> i32 { let Some(n) = x else { Log.write("none"); return 0
 fn g(x: Option[i32]) -> i32 { let Some(n) = x else { Fail.raise("none") }; n }
 fn h(x: Option[i32]) -> i32 { let [n] = x else { return 0 }; n }
 ----
+import std/core/list with List
+
 fn a(x: Option[i32]) -> i32 { let Some(n) = x; n }
 fn b(x: i32) -> i32 { let n = x else { return 0 }; n }
 fn c(x: (i32, i32)) -> i32 { let (n, _) = x else { return 0 }; n }

@@ -38,6 +38,73 @@ fn shop(main: &str) -> String {
     format!("//! package: shop -> data\n//! file: main\n{main}{DATA}")
 }
 
+// [MOD-40]
+#[test]
+fn what_nobody_can_reach_in_a_part_has_a_warning() {
+    let text = "\
+//! package: calendar
+//! file: lib
+pub import day with Day, Clock
+//! file: day
+pub(pkg) opaque type Day = i32
+pub(pkg) effect Clock { fn now() -> i32 }
+pub fn parse(text: String) -> Option[Day] { i32.parse(text).ok().map(fn(day) Day(day)) }
+pub fn today() -> i32 does Clock { Clock.now() }
+pub type Later[E] = fn() -> i32 does E
+pub fn tomorrow(days: i32) -> Later[Clock] { fn() Clock.now() + days }
+pub fn helper(day: i32) -> i32 { day }
+pub type Lost = { day: i32 }
+//! file: route
+pub fn go() -> i32 { 1 }
+";
+    let compilation = compile(text);
+    let note = "a type or effect";
+    let found = compilation.diagnostics.iter().map(|found| {
+        let report = found.report();
+        assert!(report.notes().iter().any(|text| text.contains(note)));
+        report.message().to_owned()
+    });
+    let found: Vec<_> = found.collect();
+    assert_eq!(
+        found,
+        [
+            "`Later` is `pub`, but no other package can use it",
+            "`helper` is `pub`, but no other package can use it",
+            "`Lost` is `pub`, but no other package can use it",
+        ]
+    );
+}
+
+// [MOD-40], [TYP-83]
+#[test]
+fn a_function_beside_a_trait_that_the_index_passes_on_can_be_reached() {
+    let text = "\
+//! package: shapes
+//! file: lib
+pub import shape with Shape
+//! file: shape
+pub(pkg) trait Shape {
+  fn area(local self) -> i32
+  fn sized(area: i32) -> Self
+}
+pub trait Hidden { fn hide(local self) -> i32 }
+pub fn doubled[S: Shape](shape: local S) -> i32 { shape.area() * 2 }
+pub fn unit[S: Shape]() -> S { S.sized(1) }
+pub fn count[S: Shape](more: i32, shape: S) -> i32 { shape.area() + more }
+pub fn hidden[H: Hidden](value: H) -> i32 { value.hide() }
+";
+    let compilation = compile(text);
+    let found = compilation.diagnostics.iter();
+    let found: Vec<_> = found.map(|found| found.report().message()).collect();
+    assert_eq!(
+        found,
+        [
+            "`Hidden` is `pub`, but no other package can use it",
+            "`count` is `pub`, but no other package can use it",
+        ]
+    );
+}
+
 // [MOD-33], [MOD-34], [EXP-39], [EXP-40], [PKG-06]
 #[test]
 fn another_package_uses_what_an_index_passes_on() {
@@ -139,7 +206,7 @@ fn only_what_a_package_has_for_itself_is_passed_on() {
 //! package: shop -> data
 //! file: main
 pub import data/yaml with Document
-pub import std/list with List, first
+pub import std/core/list with List, first
 pub import order with Order
 
 fn main() -> Unit {}
@@ -288,7 +355,7 @@ fn an_effect_with_remote_is_passed_on_with_what_was_written_for_it() {
 //! package: page -> notes
 //! file: main
 import notes with Notes
-import std/http with Http, HttpError
+import std/net/http with Http, HttpError
 
 fn count() -> i32 does Http, Fail[HttpError] {
   Notes.through(\"http://localhost\") { Notes.count() + Notes.twice() }
@@ -298,7 +365,7 @@ fn main() -> Unit { let _ = count }
 //! file: lib
 pub import board/notes with Notes, twice
 //! file: board/notes
-import std/remote with Api
+import std/net/remote with Api
 
 pub(pkg) effect Notes { fn count() -> i32 } deriving (Remote)
 pub(pkg) fn api() -> Api { Api { path: \"/api\", version: \"1\" } }

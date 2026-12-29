@@ -101,10 +101,18 @@ struct Reach<'ends> {
 impl Reach<'_> {
     /// Whether the end of a block is reached.
     fn block(&mut self, Block(statements): &Block) -> bool {
-        for statement in statements {
-            if !self.statement(statement) {
-                return false;
+        let mut statements = statements.iter();
+        while let Some(statement) = statements.next() {
+            if self.statement(statement) {
+                continue;
             }
+            // A call that never comes back can still be stopped, and a `handle` goes on from there.
+            if let (Statement::Let(..), Some(Statement::Stopped { then, .. })) =
+                (statement, statements.next())
+            {
+                self.block(then);
+            }
+            return false;
         }
         true
     }
@@ -165,7 +173,7 @@ pub enum Panics {
     EndProgram,
     /// A call of `catch_panic`, which runs no deferred code (MOD-30).
     EndCatch,
-    /// A request that the program answers, whose deferred code runs (PRG-100). The lowering made the
+    /// A request or a call of gRPC that the program answers, whose deferred code runs (PRG-100). The lowering made the
     /// ways out where there is some.
     EndRequest,
 }
@@ -179,7 +187,9 @@ pub fn panics(program: &Program) -> Panics {
     };
     if calls(RuntimeFunction::CatchPanic) {
         Panics::EndCatch
-    } else if program.tests.is_empty() && calls(RuntimeFunction::HttpCallHandler) {
+    } else if program.tests.is_empty()
+        && (calls(RuntimeFunction::HttpCallHandler) || calls(RuntimeFunction::GrpcCallHandler))
+    {
         Panics::EndRequest
     } else {
         Panics::EndProgram

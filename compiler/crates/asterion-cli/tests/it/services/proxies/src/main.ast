@@ -1,0 +1,113 @@
+//! `serve <address>` is a service, and `ask <url>` asks it through a proxy and prints what comes. What it prints is the
+//! same for every proxy, and without one.
+
+import std/async with Async
+import std/core/stream with Stream
+import std/net/http with
+  Client, Http, HttpError, HttpServer, HttpStream, Refusal, Request, Response, Route
+import std/net/http/events with Event
+import std/net/http/socket
+import std/system/env with Env
+import std/system/random with Random
+import std/time with Clock, Duration, duration
+
+fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
+  let mut size: usize = 0
+  for part in request.body_stream()? { size += part.len() }
+  http.text("${size} bytes")
+}
+
+fn half(_request: Request) -> Response does HttpStream, Fail[String] {
+  with out = http.stream_answer("text/plain")
+  out.write_text("the first half")
+  Fail.raise("the disk is full")
+}
+
+fn ticks(_request: Request) -> Response does Async, HttpStream {
+  events.answer(Stream.unfold(
+    1,
+    fn(number) {
+      if number > 1 { Async.sleep(Duration.seconds(1)) }
+      Some((Event.json(number), number + 1))
+    },
+    fn(_) (),
+  ))
+}
+
+fn repeat(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
+  with chat = socket.accept(request)?
+  for message in chat.messages()? { chat.send(message)? }
+}
+
+fn routes() -> Array[Route[(Async, HttpStream)]] {
+  [
+    Route.get("/address", fn(request) http.text(request.client_address().unwrap_or("nobody"))),
+    Route.post("/count", count).streamed(),
+    Route.post("/small", fn(_) http.text("small")).at_most(1000),
+    Route.post("/refused", fn(_) http.text("not for you", status: 403)).streamed(),
+    Route.get("/half", half),
+    Route.get("/ticks", ticks),
+    Route.get("/socket", repeat),
+  ]
+}
+
+/// The status and the text of an answer, or how it failed.
+fn shown(answer: Result[Response, HttpError]) -> String {
+  match answer {
+    Ok(response) => "${response.status} ${response.read_text().unwrap_or("?")}"
+    Err({ problem: Status(response), .. }) =>
+      "${response.status} ${response.read_text().unwrap_or("?")}"
+    Err({ problem: ConnectionLost(_), .. }) => "broken off"
+    Err(error) => error.debug()
+  }
+}
+
+fn ask(address: String) -> Unit does Http, Async, Clock, Console, Random {
+  let client = Client.new(address, headers: [http.Header {
+    name: "x-forwarded-for",
+    value: "203.0.113.7",
+  }])
+
+  let large = Request.new(Post, "").with_body(Array.repeat(1, 20000000), "application/octet-stream")
+  let to = fn(path: String) shown(client.send({ large with url: path }))
+
+  print_line("address: ${shown(client.get("/address"))}")
+  print_line("20 MB: ${to("/count")}")
+
+  // More than once: whether an answer is lost depends on who is faster.
+  for path in ["/small", "/refused"] {
+    let answers = (0..10).to_array().map(fn(_) to(path).take(3))
+    print_line("${path}: ${answers.join(" ")}")
+  }
+
+  print_line("half: ${shown(client.get("/half"))}")
+
+  let start = Clock.elapsed()
+  let heard = attempt {
+    let mut heard: Array[String] = []
+    for event in events.listen(client, "/ticks").take(2)? {
+      heard = heard.push(event.data)
+    }
+    heard
+  }
+
+  let is_at_once = Clock.elapsed() - start < duration"1900ms"
+  print_line("events: ${heard.debug()}, each when it happens: ${is_at_once}")
+
+  let echoed = attempt {
+    with chat = socket.connect("${address.replace("http", "ws")}/socket")?
+    chat.send_text("hello")?
+    chat.messages().next()?
+  }
+
+  print_line("web socket: ${echoed.debug()}")
+}
+
+fn main() {
+  let arguments = Env.arguments()
+  match (arguments.first(), arguments.get(1)) {
+    (Some("serve"), Some(address)) => HttpServer.serve(address, routes(), proxies: ["127.0.0.1"])?
+    (Some("ask"), Some(address)) => ask(address)
+    _ => print_line("serve <address>, or ask <url>")
+  }
+}

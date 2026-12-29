@@ -1,9 +1,13 @@
 //! One standard library for many compilations.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
+use std::thread;
 
 use asterion_compile::{Compilation, Indexed, Library, LibraryChange, Origin, Source};
 use asterion_diag::Location;
+use asterion_spec::deriving;
+use asterion_spec::library::{self, Known};
 
 use crate::program;
 
@@ -12,7 +16,6 @@ use crate::program;
 /// one in the standard library, which the standard library cannot name (EXP-39).
 const PROGRAMS: [&str; 5] = [
     r#"
-import std/console with Console
 
 fn main() -> Unit does Console {
   Console.print_line("${[1, 2].len()}")
@@ -38,7 +41,6 @@ impl Debug for Option[i32] {
 }
 "#,
     r#"
-import std/console with Console
 
 effect App = Console
 
@@ -68,53 +70,79 @@ fn compile(library: &Library, text: &str) -> Compilation {
 /// Everything that a compilation gives, as text.
 fn everything(compilation: &Compilation) -> String {
     let program = compilation.program.as_ref().map(ToString::to_string);
-    format!("{program:?}\n{compilation:?}")
+    renumbered(&format!("{program:?}\n{compilation:?}"))
 }
 
-/// Compiles one of the programs with a library of its own, and with one that compiled the others
-/// before, in both orders, and itself. Each gives the same.
-fn is_the_same_after_others(wanted: usize) {
-    let alone = everything(&compile(&Library::new(), PROGRAMS[wanted]));
-    let library = Library::new();
-    let others = (0..PROGRAMS.len()).filter(|index| *index != wanted);
-    let orders: [Vec<usize>; 3] = [others.clone().collect(), others.rev().collect(), Vec::new()];
-    for before in orders {
-        for index in &before {
-            compile(&library, PROGRAMS[*index]);
-        }
-        let compilation = compile(&library, PROGRAMS[wanted]);
-        assert_eq!(everything(&compilation), alone, "after {before:?}");
+/// The text with other numbers for names: each has the number of those that come before it. The programs
+/// of one library share its table of names, so the number of a name in it depends on what came before.
+fn renumbered(text: &str) -> String {
+    const NAME: &str = "Symbol(#";
+    let mut numbers = BTreeMap::new();
+    let mut parts = text.split(NAME);
+    let mut renumbered = parts.next().unwrap().to_owned();
+    for part in parts {
+        let (number, rest) = part.split_once(')').unwrap();
+        let next = numbers.len();
+        let number = numbers.entry(number).or_insert(next);
+        write!(renumbered, "{NAME}{number}){rest}").unwrap();
     }
+    renumbered
 }
 
-// [STD-14]
-#[test]
-fn what_was_compiled_before_does_not_change_program_one() {
-    is_the_same_after_others(0);
+/// Compiles one of the programs with a library of its own, and with one that compiled the others before
+/// in this order. Both give the same. They run at the same time, because each reads the whole library.
+fn is_the_same_after(wanted: usize, others: impl Iterator<Item = usize> + Send) {
+    let (alone, after) = thread::scope(|scope| {
+        let alone = scope.spawn(|| everything(&compile(&Library::new(), PROGRAMS[wanted])));
+        let library = Library::new();
+        for index in others.filter(|index| *index != wanted) {
+            compile(&library, PROGRAMS[index]);
+        }
+        let after = everything(&compile(&library, PROGRAMS[wanted]));
+        (alone.join().unwrap(), after)
+    });
+    assert_eq!(after, alone);
 }
 
-// [STD-14]
-#[test]
-fn what_was_compiled_before_does_not_change_program_two() {
-    is_the_same_after_others(1);
+/// The tests for one of the programs: after the others in their order, in the other one, and after
+/// itself. Each is a test of its own, so that none of them takes long.
+macro_rules! the_same_after_others {
+    ($($name:ident = $wanted:literal;)*) => {
+        $(
+            mod $name {
+                use super::{Library, PROGRAMS, compile, everything, is_the_same_after};
+
+                // [STD-14]
+                #[test]
+                fn is_the_same_after_the_others() {
+                    is_the_same_after($wanted, 0..PROGRAMS.len());
+                }
+
+                // [STD-14]
+                #[test]
+                fn is_the_same_after_the_others_from_the_last_one() {
+                    is_the_same_after($wanted, (0..PROGRAMS.len()).rev());
+                }
+
+                // [STD-14]
+                #[test]
+                fn is_the_same_after_itself() {
+                    let library = Library::new();
+                    let first = everything(&compile(&library, PROGRAMS[$wanted]));
+                    let second = everything(&compile(&library, PROGRAMS[$wanted]));
+                    assert_eq!(second, first);
+                }
+            }
+        )*
+    };
 }
 
-// [STD-14]
-#[test]
-fn what_was_compiled_before_does_not_change_program_three() {
-    is_the_same_after_others(2);
-}
-
-// [STD-14]
-#[test]
-fn what_was_compiled_before_does_not_change_program_four() {
-    is_the_same_after_others(3);
-}
-
-// [STD-14]
-#[test]
-fn what_was_compiled_before_does_not_change_program_five() {
-    is_the_same_after_others(4);
+the_same_after_others! {
+    program_one = 0;
+    program_two = 1;
+    program_three = 2;
+    program_four = 3;
+    program_five = 4;
 }
 
 // [EXP-39]
@@ -132,9 +160,9 @@ fn a_trait_of_the_program_does_not_change_the_standard_library() {
 /// methods of a type. The last one has a warning.
 const REACHING: [&str; 4] = [
     r#"
-import std/json with Json
+import std/encoding with Value
 
-fn main() -> Unit does Console { print_line(Json.List([Text("a")]).debug()) }
+fn main() -> Unit does Console { print_line(Value.List([Text("a")]).debug()) }
 "#,
     r"
 type Point = { x: i32 } deriving (Encode, Decode)
@@ -145,7 +173,7 @@ fn main() -> Unit does Console { print_line(Point { x: 1 }.x.debug()) }
 fn main() -> Unit does Console { print_line([3, 1].sort().debug()) }
 ",
     r"
-import std/regex
+import std/text/regex
 
 fn main() -> Unit does Console { print_line(1.debug()) }
 ",
@@ -184,6 +212,13 @@ fn lines(compilation: &Compilation) -> BTreeSet<String> {
     text.lines().map(ToOwned::to_owned).collect()
 }
 
+/// How many modules of the standard library a compilation had.
+fn modules(compilation: &Compilation) -> usize {
+    let files = compilation.files.iter();
+    let modules = files.filter(|(file, _)| compilation.library_module(*file).is_some());
+    modules.count()
+}
+
 /// Compiles each program with the modules that it can reach, and with all of them. Both say the same,
 /// and make the same code. Gives back how many got fewer modules, which are those without an error.
 fn smaller(programs: &[&str]) -> usize {
@@ -193,9 +228,10 @@ fn smaller(programs: &[&str]) -> usize {
         let few = compile(&Library::for_few(), text);
         let all = compile(&whole, text);
         assert_eq!(said(&few), said(&all), "{text}");
+        let has_fewer = few.program.is_some() && modules(&few) < modules(&all);
+        smaller += usize::from(has_fewer);
         let (few, all) = (lines(&few), lines(&all));
         assert_eq!(few.difference(&all).next(), None, "{text}");
-        smaller += usize::from(few.len() < all.len());
     }
     smaller
 }
@@ -218,23 +254,39 @@ fn a_program_that_reaches_modules_without_an_import_becomes_the_same() {
     assert_eq!(smaller(&REACHING), 4);
 }
 
+// [STD-14]
+#[test]
+fn several_programs_share_what_any_of_them_can_reach() {
+    let first = "import std/time with Duration\nfn a() -> Duration { Duration.seconds(1) }\n";
+    let second =
+        "import std/system/random with Random\nfn b() -> i32 does Random { Random.int(0..6) }\n";
+    let whole = Library::new();
+    let shared = Library::for_texts([first, second].into_iter());
+    for text in [first, second] {
+        let (few, all) = (compile(&shared, text), compile(&whole, text));
+        assert_eq!(said(&few), said(&all), "{text}");
+        assert_eq!(lines(&few), lines(&all), "{text}");
+        assert!(modules(&few) < modules(&all), "{text}");
+    }
+}
+
 /// Programs with a mistake whose message names a module that the program does not reach.
 const NAMING: [(&str, &str); 5] = [
     (
         "fn text() -> String { Files.read_text(\"a\") }",
-        "`Files` is in `std/files`",
+        "`Files` is in `std/system/files`",
     ),
     (
         "fn text() -> String { paths.name(\"a/b\") }",
-        "write `import std/paths`",
+        "write `import std/system/paths`",
     ),
-    ("import std/filez with Files\n", "std/files"),
+    ("import std/filez with Files\n", "std/system/files"),
     (
         "fn text() -> Json { 1.encode() }",
-        "import std/json with Encode",
+        "import std/encoding with Encode",
     ),
     (
-        "import std / paths\n\nfn text() -> String { paths.nme(\"a/b\") }",
+        "import std / system / paths\n\nfn text() -> String { paths.nme(\"a/b\") }",
         "`name`",
     ),
 ];
@@ -256,15 +308,7 @@ fn a_message_names_a_module_that_the_program_does_not_reach() {
 #[test]
 fn a_trait_after_deriving_is_found_in_a_program_that_reaches_few_modules() {
     let whole = Library::new();
-    for name in [
-        "Codec",
-        "Encode",
-        "Decode",
-        "Arbitrary",
-        "FromRow",
-        "FromCsv",
-        "ToAttribute",
-    ] {
+    for name in ["Codec", "Encode", "Decode", "Arbitrary", "FromRow"] {
         let text = format!("pub type Named = {{ name: String }} deriving ({name})\n");
         let few = compile(&Library::for_few(), &text);
         assert_eq!(said(&few), said(&compile(&whole, &text)), "{name}");
@@ -303,6 +347,8 @@ fn a_function_that_the_library_runs_as_a_body_is_the_last_argument() {
     };
     let mut bodies = 0;
     for (module, text) in asterion_compile::library() {
+        // What a part has for its folder is `pub(pkg)`.
+        let text = text.replace("\npub(pkg) fn ", "\npub fn ");
         for function in text.split("\npub fn ").skip(1) {
             let name = function.split(['(', '[']).next().unwrap_or("");
             let Some((_, rest)) = function.split_once('(') else {
@@ -354,7 +400,10 @@ fn is_the_same_alone(module: &str, added: &str) {
 // [PKG-24], [TST-17]
 #[test]
 fn a_changed_module_of_the_library_gives_the_same_alone() {
-    is_the_same_alone("std/paths", "\nfn _added(a: i32) -> i32 { a + true }\n");
+    is_the_same_alone(
+        "std/system/paths/paths",
+        "\nfn _added(a: i32) -> i32 { a + true }\n",
+    );
 }
 
 // [PKG-24], [TST-17]
@@ -367,7 +416,7 @@ fn a_changed_prelude_gives_the_same_alone() {
 // [PKG-24], [TST-17]
 #[test]
 fn a_module_of_the_library_that_cannot_be_parsed_gives_the_same_alone() {
-    is_the_same_alone("std/csv", "\nfn broken(\n");
+    is_the_same_alone("std/encoding/csv", "\nfn broken(\n");
 }
 
 // [PKG-24], [PAT-02]
@@ -375,18 +424,24 @@ fn a_module_of_the_library_that_cannot_be_parsed_gives_the_same_alone() {
 fn only_a_changed_declaration_matters_to_other_files_of_the_library() {
     let library = Library::for_few();
     let compare = |module: &str, added: &str| library.compare(&sources(module, added));
-    assert_eq!(compare("std/paths", ""), LibraryChange::Nothing);
     assert_eq!(
-        compare("std/paths", "\n// A comment.\n"),
+        compare("std/system/paths/paths", ""),
+        LibraryChange::Nothing
+    );
+    assert_eq!(
+        compare("std/system/paths/paths", "\n// A comment.\n"),
         LibraryChange::Inside
     );
     assert_eq!(
-        compare("std/paths", "\nfn broken(\n"),
+        compare("std/system/paths/paths", "\nfn broken(\n"),
         LibraryChange::Inside
     );
     let function = "\nfn _added() -> i32 { 1 }\n";
-    assert_eq!(compare("std/paths", function), LibraryChange::Declarations);
-    let mut fewer = sources("std/paths", "");
+    assert_eq!(
+        compare("std/system/paths/paths", function),
+        LibraryChange::Declarations
+    );
+    let mut fewer = sources("std/system/paths/paths", "");
     fewer.pop();
     assert_eq!(library.compare(&fewer), LibraryChange::Files);
     assert!(library.analyze(fewer, Indexed::All).is_none());
@@ -395,7 +450,24 @@ fn only_a_changed_declaration_matters_to_other_files_of_the_library() {
 // [PKG-24]
 #[test]
 fn a_library_without_a_prelude_gives_nothing() {
-    let library = Library::of(sources("std/paths", "").split_off(1));
-    let rest = sources("std/paths", "").split_off(1);
+    let library = Library::of(sources("std/system/paths/paths", "").split_off(1));
+    let rest = sources("std/system/paths/paths", "").split_off(1);
     assert!(library.analyze(rest, Indexed::All).is_none());
+}
+
+// [WS-16]
+#[test]
+fn everything_that_the_compiler_knows_of_the_library_is_there() {
+    let whole = Library::new();
+    for module in library::all_modules() {
+        assert!(whole.has_module(module), "there is no module `{module}`");
+    }
+    let mut known = library::all_names().to_vec();
+    for written in deriving::WRITTEN {
+        let module = written.module;
+        known.extend(written.names.iter().map(|name| Known { module, name }));
+    }
+    for Known { module, name } in known {
+        assert!(whole.has(module, name), "`{module}` has no `{name}`");
+    }
 }

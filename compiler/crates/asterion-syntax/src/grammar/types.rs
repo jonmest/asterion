@@ -226,5 +226,9 @@ pub(super) fn starts_variants(p: &Parser<'_>) -> bool {
             break;
         }
     }
+    // It takes all other names: `as _`. It is not the last variant, which is reported later.
+    if p.nth(ahead) == SyntaxKind::LowerIdent && p.nth(ahead + 1) == SyntaxKind::Underscore {
+        ahead += 2;
+    }
     p.nth(ahead) == SyntaxKind::Pipe
 }

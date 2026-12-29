@@ -1,0 +1,211 @@
+/// The side that calls: the request for a call, and what the response says.
+
+import std/async with Async, CanRetry
+import std/core/stream with Stream
+import std/encoding with DecodeError, Encode, Mistake, Value
+import std/encoding/json
+import std/net/http with Http, HttpError, HttpOpen, Request, Response
+import std/net/http/events
+import std/net/http/headers with kind_of
+import std/net/http/inner/event_reading with Reader, reader
+import std/net/http/response with reason
+import std/net/http/sending with Ways, body_of, prepared_call, usual_ways, whole
+import std/net/remote/answer with Answer
+import std/net/remote/api with Api, CallProblem, answered, start_of
+import std/net/remote/caller with Call
+import std/net/remote/feed as feeds
+import std/net/remote/inner/names with parts
+import std/net/urls
+import std/time with Duration
+
+/// How many bytes the URL of a read may have. A longer one is sent with `POST`, because servers
+/// and proxies refuse URLs that are much longer.
+let longest_url: usize = 8000
+
+/// The request for `call` to the service at `address`: `POST <address><path>/<operation>` with the
+/// arguments as a JSON object, or `GET` with each argument in the query for an operation that only
+/// reads. `address` is empty for a page that calls the service it came from.
+pub(pkg) fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request {
+  let (operation, arguments) = parts(call.encode())
+
+  // The address of a service often comes from outside with a `/` at its end.
+  let url = "${address.strip_suffix("/").unwrap_or(address)}${start_of(api)}${operation}"
+
+  let read = if arguments.is_empty() {
+    url
+  } else {
+    "${url}?${urls.encode_query(arguments.map(fn(argument) (argument.0, json.encode(argument.1))))}"
+  }
+
+  let request = if C.reads(operation) && read.byte_len() <= longest_url {
+    Request.new(Get, read)
+  } else {
+    Request.new(Post, url)
+      .with_body(json.encode(Value.Object(arguments)).to_bytes(), "application/json")
+  }
+
+  request.with_header("api-version", api.version)
+}
+
+/// The text of the field `problem` of a refusal, or the `detail` that a route of another kind gives, or one that names
+/// the status.
+fn problem_text(parsed: Result[Value, String], status: u16) -> String {
+  match parsed {
+    Ok(json) => match json.field("problem").or(json.field("detail")) {
+      Some(Text(text)) => text
+      _ => answered(status)
+    }
+    Err(_) => answered(status)
+  }
+}
+
+/// The values that the checks of the service refused, if a refusal with status 400 says so.
+fn invalid_in(parsed: Result[Value, String]) -> Option[CallProblem] {
+  let refused = parsed.ok().and_then(fn(json) json.field("invalid"))
+  let Some(List(values)) = refused else { return None }
+  let mistakes = values.filter_map(fn(value) refused_value(value).ok())
+  if mistakes.is_empty() { None } else { Some(Invalid(mistakes)) }
+}
+
+fn refused_value(value: Value) -> Mistake does Fail[DecodeError] {
+  Mistake {
+    path: value.read(["at"])?,
+    line: None,
+    column: None,
+    problem: value.read(["reason"])?,
+    by_check: true,
+  }
+}
+
+/// Why a call has no answer. One that is too long is not `Unreachable`, because another try does not make it
+/// shorter. The log of a service has the address, so it is without a password.
+pub(pkg) fn lost(error: HttpError) -> CallProblem {
+  match error.problem {
+    TooLarge { most_bytes } => Unreadable("it has more than ${most_bytes} bytes")
+    _ => Unreachable {
+      address: urls.without_password(error.url),
+      reason: error.reason(),
+      repeatable: error.can_retry(),
+    }
+  }
+}
+
+/// `lost` for `call`: one that only reads can be made again, also if it was sent with `POST` because it is long.
+pub(pkg) fn lost_for[C: Encode + Call](call: C, error: HttpError) -> CallProblem {
+  match lost(error) {
+    Unreachable { address, reason, repeatable } => {
+      let (operation, _) = parts(call.encode())
+      Unreachable { address, reason, repeatable: repeatable || C.reads(operation) }
+    }
+    problem => problem
+  }
+}
+
+/// What the response of the service to a call says, or why the caller cannot use it.
+pub(pkg) fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem] {
+  let response = match response {
+    Ok(response) => response
+    Err(error) => return Err(lost(error))
+  }
+
+  let parsed = match String.from_bytes(response.body) {
+    Some(text) => json.parse(text).map_err(fn(error) error.display())
+    None => Err("the answer is not text in UTF-8")
+  }
+
+  match (response.status, parsed) {
+    (200, Ok(json)) => Ok(Value(json))
+    (422, Ok(json)) => Ok(Refusal(json))
+    (200, Err(reason)) | (422, Err(reason)) => Err(Unreadable(reason))
+
+    // Every answer of the service has its version, also one with which the code of the service refuses a call.
+    (409, _) if response.header("api-version").unwrap_or(api.version) != api.version => {
+      let service = response.header("api-version").unwrap_or("")
+      Err(OtherVersion { caller: api.version, service })
+    }
+
+    (401, _) => Err(SignedOut)
+    (403, parsed) => Err(Denied(problem_text(parsed, 403)))
+
+    (400, parsed) => match invalid_in(parsed) {
+      Some(invalid) => Err(invalid)
+      None => Err(Refused { status: 400, message: problem_text(parsed, 400) })
+    }
+
+    (status, parsed) => Err(Refused { status, message: problem_text(parsed, status) })
+  }
+}
+
+/// Whether an answer is the start of a stream: status 200 and `text/event-stream`.
+pub(pkg) fn opens_stream(incoming: local HttpOpen) -> Bool {
+  incoming.status() == 200 && kind_of(incoming.headers()) == "text/event-stream"
+}
+
+/// The JSON values in the events of an answer, which ends when the service has ended it.
+fn events_of[E](incoming: HttpOpen) -> Stream[Value, (Http, Async, Fail[CallProblem], E)] {
+  let next = fn(coming: Reader) match events.next_of(coming) {
+    Ok(Some(event)) => {
+      let value = json.parse(event.data).map_err(fn(error) CallProblem.Unreadable(error.display()))?
+      Some((value, coming))
+    }
+    Ok(None) => None
+    Err(NoAnswer(error)) => Fail.raise(lost(error))
+    Err(error) => Fail.raise(CallProblem.Unreadable(error.display()))
+  }
+
+  Stream.unfold(reader(body_of(incoming)), next, fn(coming) coming.close().map_err(lost)?)
+}
+
+/// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
+/// `Feed`, the answer has the feed, whose values are read as they come.
+pub(pkg) fn send[C: Encode + Call](
+  api: Api,
+  address: String,
+  call: C,
+) -> Answer does Http, Fail[CallProblem] {
+  sent(api, address, waiting_time(), call)?
+}
+
+fn sent[C: Encode + Call](
+  api: Api,
+  address: String,
+  within: Duration,
+  call: C,
+) -> Answer does Http, Fail[CallProblem] {
+  // The time between two parts of a stream is another one: the service says every 15 seconds that it is there.
+  let within = if call.gives_stream() { within.max(waiting_time()) } else { within }
+  let ways: Ways = { usual_ways() with within }
+  let request = request(api, address, call)
+  let incoming = Http.ask(prepared_call(request, ways, !call.gives_stream()))
+    .map_err(fn(error) lost_for(call, error))?
+
+  if opens_stream(incoming) {
+    return Values(feeds.of_body(events_of(incoming)))
+  }
+
+  defer Http.drop_answer(incoming)
+
+  let whole = whole(request, incoming, ways.most_bytes).map_err(fn(error) lost_for(call, error))?
+  read(api, Ok(whole))?
+}
+
+/// How long a call that `at` sends waits for its answer, unless `send_within` is given another
+/// limit: 30 seconds, as a page waits.
+pub(pkg) fn waiting_time() -> Duration { Duration.seconds(30) }
+
+/// `send`, waiting at most `within` for the answer. A service that does not answer in time is
+/// `Unreachable`. For an operation that gives a `Feed`, that time is for the start of the answer, not for
+/// its values.
+pub(pkg) fn send_within[C: Encode + Call](
+  api: Api,
+  address: String,
+  within: Duration,
+  call: C,
+) -> Answer does Http, Async, Fail[CallProblem] {
+  let late = HttpError {
+    url: request(api, address, call).url,
+    problem: TimedOut,
+    repeatable: false,
+  }
+  async.timeout(within, fn() sent(api, address, within, call)).unwrap_or(Err(lost_for(call, late)))?
+}

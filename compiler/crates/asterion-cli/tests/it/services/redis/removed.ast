@@ -1,0 +1,40 @@
+//! An entry that goes from a stream while a program works on it, as `streams.add(most: ..)` takes the oldest ones away.
+//! From Redis 7 on, the server forgets who had it when somebody claims it. The work goes on to its end all the same.
+
+import std/async with Async, Task
+import std/database/redis with Redis, RedisError, Reply, cmd
+import std/database/redis/lists
+import std/database/redis/streams
+import std/system/env with Env
+import std/time with duration
+
+/// Takes an entry away, and claims it for whoever has it, as the program itself does after ten seconds.
+fn take_away(id: String) -> Unit does Redis, Fail[RedisError] {
+  let _: i64 = Redis.ask(cmd"xdel work ${id}")?
+  let held: Array[Array[String]] = Redis.ask(cmd"xpending work all - + 1")?
+  Redis.ask(cmd"xclaim work all ${held[0][1]} 0 ${id} justid")?
+}
+
+fn main() {
+  with redis.connect(Env.arguments()[0])?
+  let _: Reply = Redis.ask(cmd"flushdb")?
+  let first = streams.add("work", "first")?
+
+  let _ = async.timeout(duration"14s") {
+    async.scope(fn(tasks) {
+      let _: Task[Unit] = tasks.spawn {
+        Async.sleep(duration"500ms")
+        take_away(first)?
+      }
+
+      let ended: Result[Unit, RedisError] = streams.consume("work", "all", each: fn(_) {
+        Async.sleep(duration"12s")
+        let _ = lists.push("done", "first")?
+      })
+      ended
+    })
+  }
+
+  let done: Array[String] = lists.items("done")?
+  print_line(done.debug())
+}

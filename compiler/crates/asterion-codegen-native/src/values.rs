@@ -2,6 +2,7 @@
 
 use asterion_abi::{FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE, TOKEN_MARK};
 use asterion_mir::{Class, Compared, Comparison, LocalId, Statement, TypeBit, Value as MirValue};
+use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{Inst, InstBuilder, StackSlotData, StackSlotKind, Value};
 
@@ -112,6 +113,9 @@ impl Translator<'_, '_> {
         arguments: &[LocalId],
     ) -> Made<Value> {
         let arguments = self.all(arguments)?;
+        if let (RuntimeFunction::TextUnit, [text, position]) = (function, arguments.as_slice()) {
+            return Ok(self.text_unit(*text, *position));
+        }
         match function.returns() {
             Returns::Pair => self.runtime_pair(local, function, &arguments),
             Returns::Panic => {
@@ -123,6 +127,28 @@ impl Translator<'_, '_> {
             }
             Returns::Nothing | Returns::Word => self.runtime(function, &arguments),
         }
+    }
+
+    /// The byte of a text at a position, or the largest `u32` from its end on, as `ast_text_unit` of
+    /// the runtime library gives it. The readers of all formats ask for it at every step (PRG-140), so
+    /// it is written here without a call and without a jump. From the end on, the first byte of the
+    /// object is read and left out, because what is behind the text can belong to nobody.
+    fn text_unit(&mut self, text: Value, position: Value) -> Value {
+        let length = self
+            .builder
+            .ins()
+            .load(I64, function::trusted(), text, LENGTH);
+        let less = IntCC::UnsignedLessThan;
+        let is_inside = self.builder.ins().icmp(less, position, length);
+        let place = self.builder.ins().iadd(text, position);
+        let place = self.builder.ins().iadd_imm(place, i64::from(FIELDS));
+        let place = self.builder.ins().select(is_inside, place, text);
+        let byte = self
+            .builder
+            .ins()
+            .uload8(I64, function::trusted(), place, 0);
+        let end = self.builder.ins().iconst(I64, i64::from(u32::MAX));
+        self.builder.ins().select(is_inside, byte, end)
     }
 
     /// The word at `offset` in the object in a local.

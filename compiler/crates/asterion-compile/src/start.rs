@@ -86,7 +86,7 @@ pub(crate) fn failures_in_core(
     failures.collect()
 }
 
-/// The system effects whose real handler in `main` waits on JavaScript (PRG-11, PRG-16, PRG-90).
+/// The system effects whose real handler in `main` waits on JavaScript (PRG-11, PRG-16, PRG-200).
 pub(crate) fn waiting_effects(program: &Program, context: &Context<'_>) -> Vec<ItemId> {
     let Some(start) = &program.main else {
         return Vec::new();

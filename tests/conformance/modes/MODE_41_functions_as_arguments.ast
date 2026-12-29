@@ -1,3 +1,5 @@
+import std/core/list with List
+
 type Button = { text: String, on_click: fn() -> i32 }
 
 fn button(text: String, on_click: kept fn() -> i32) -> Button {

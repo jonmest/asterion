@@ -1,0 +1,12 @@
+fn work(n: i32) -> i32 does Fail[String] { if n == 0 { Fail.raise("no") } else { n } }
+fn within[T, E](body: fn() -> T does (Fail[String], E)) -> T does Fail[String], E { body()? }
+fn stored(n: i32) -> Result[i32, String] does Fail[Bool] { if work(n).unwrap_or(0) > 3 { Err("large") } else { Ok(n) } }
+fn shown[T, X: Display](found: Result[T, X]) -> String { match found { Ok(_) => "it worked", Err(error) => "${error}" } }
+fn a() -> String { shown(within { work(0) }) }
+fn b() -> Bool { let found = within { work(0) }; found.is_ok() }
+fn c() -> Bool { within { work(0) }.is_ok() }
+fn d() -> String { match (within { work(0) }) { Ok(_) => "it worked", Err(error) => error } }
+fn e() -> String { if let Err(error) = (within { work(0) }) { error } else { "it worked" } }
+fn f() -> Bool { let found = within { work(0) }; let same = found; same.is_err() }
+fn g() -> String { let found = within { work(0) }; match found { Ok(_) => "it worked", Err(error) => error } }
+fn h() -> String { let found = within { work(0) }; shown(found) }

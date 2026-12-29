@@ -1,6 +1,7 @@
 //! The traits that can be derived, and what the compiler writes for each.
 
 use asterion_span::{Symbol, SymbolTable};
+use asterion_spec::library::names;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::source_map;
@@ -13,29 +14,27 @@ pub(crate) enum Derivable {
     Debug,
     /// Only for `opaque` types, which do not need a function for it. For others, this is a mistake.
     Display,
-    /// `Encode` of `std/json`.
+    /// `Encode` of `std/encoding`.
     Encode,
-    /// `Decode` of `std/json`.
+    /// `Decode` of `std/encoding`.
     Decode,
-    /// `FromRow` of `std/database`, only for records.
+    /// `Shaped` of `std/encoding`, which `Encode` and `Decode` need. The compiler writes it with the
+    /// first of them, and nobody names it after `deriving`.
+    Shaped,
+    /// `FromRow` of `std/database`, for records, whose fields are the columns, and for types that
+    /// one column holds.
     FromRow,
-    /// `FromColumn` of `std/database/types`, only for `opaque` types around another and for sum
-    /// types whose variants all hold nothing.
+    /// `FromColumn` of `std/database`, only for `opaque` types around another and for sum types
+    /// whose variants all hold nothing.
     FromColumn,
-    /// `ToPart` of `std/database`, only for sum types whose variants all hold nothing. Those around
+    /// `ToRow` of `std/database`, only for records.
+    ToRow,
+    /// `ToSql` of `std/database`, only for sum types whose variants all hold nothing. Those around
     /// another type pass it on.
-    ToPart,
-    /// `Arguments` of `std/args`.
+    ToSql,
+    /// `Arguments` of `std/system/args`.
     Arguments,
-    /// `FromCsv` of `std/csv`, only for records.
-    FromCsv,
-    /// `FromField` of `std/csv`, only for sum types whose variants all hold nothing.
-    FromField,
-    /// `ToAttribute` of `std/dynamo`, which is written as `Encode` is.
-    ToAttribute,
-    /// `FromAttribute` of `std/dynamo`, which is written as `Decode` is.
-    FromAttribute,
-    /// `Arbitrary` of `std/property`.
+    /// `Arbitrary` of `std/testing`.
     Arbitrary,
 }
 
@@ -44,10 +43,8 @@ pub(crate) enum Derivable {
 pub(crate) enum DerivedFunction {
     /// The one that `Derivable::function` names.
     Main,
-    /// `shape` of `Decode`: what the type is read from (TYP-39).
+    /// `shape` of `Shaped`: what the type looks like outside of the program (TYP-39).
     Shape,
-    /// `is_text` of `Encode`, only for a sum type whose variants all hold nothing (TYP-26).
-    IsText,
     /// `debug_parts` of `Debug`: the value as data (TYP-50).
     Parts,
 }
@@ -55,37 +52,11 @@ pub(crate) enum DerivedFunction {
 impl DerivedFunction {
     pub(crate) fn name(self, of: Derivable) -> &'static str {
         match self {
-            Self::Main => of.function(),
-            Self::Shape => "shape",
-            Self::IsText => "is_text",
+            Self::Main | Self::Shape => of.function(),
             Self::Parts => "debug_parts",
         }
     }
 }
-
-/// The module with `Json` and the traits for it.
-pub(crate) const JSON: &str = "std/json";
-
-/// The module with the data that `Debug` makes of a value.
-pub(crate) const DEBUG: &str = "std/debug";
-
-/// The module with the rows of a database and the trait for them.
-pub(crate) const DATABASE: &str = "std/database";
-
-/// The module with the values of a database and the trait for a column.
-pub(crate) const DATABASE_TYPES: &str = "std/database/types";
-
-/// The module with the options of a program and the trait for them.
-pub(crate) const ARGS: &str = "std/args";
-
-/// The module with the rows of CSV and the trait for them.
-pub(crate) const CSV: &str = "std/csv";
-
-/// The module with the attributes of a database and the traits for them.
-pub(crate) const DYNAMO: &str = "std/dynamo";
-
-/// The module with the trait for values that are made up for tests.
-pub(crate) const PROPERTY: &str = "std/property";
 
 impl Derivable {
     const ALL: &[Self] = &[
@@ -97,18 +68,23 @@ impl Derivable {
         Self::Decode,
         Self::FromRow,
         Self::FromColumn,
-        Self::ToPart,
+        Self::ToRow,
+        Self::ToSql,
         Self::Arguments,
-        Self::FromCsv,
-        Self::FromField,
-        Self::ToAttribute,
-        Self::FromAttribute,
         Self::Arbitrary,
     ];
 
     /// The trait with this name.
     pub(crate) fn named(name: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|this| this.name() == name)
+    }
+
+    /// Whether it is about the rows, columns, and values of a database.
+    pub(crate) const fn is_in_a_table(self) -> bool {
+        matches!(
+            self,
+            Self::FromRow | Self::FromColumn | Self::ToRow | Self::ToSql
+        )
     }
 
     pub(crate) fn name(self) -> &'static str {
@@ -119,14 +95,12 @@ impl Derivable {
             Self::Display => "Display",
             Self::Encode => "Encode",
             Self::Decode => "Decode",
+            Self::Shaped => "Shaped",
             Self::FromRow => "FromRow",
             Self::FromColumn => "FromColumn",
-            Self::ToPart => "ToPart",
+            Self::ToRow => "ToRow",
+            Self::ToSql => "ToSql",
             Self::Arguments => "Arguments",
-            Self::FromCsv => "FromCsv",
-            Self::FromField => "FromField",
-            Self::ToAttribute => "ToAttribute",
-            Self::FromAttribute => "FromAttribute",
             Self::Arbitrary => "Arbitrary",
         }
     }
@@ -135,33 +109,33 @@ impl Derivable {
     pub(crate) fn module(self) -> Option<&'static str> {
         match self {
             Self::Eq | Self::Ord | Self::Debug | Self::Display => None,
-            Self::Encode | Self::Decode => Some(JSON),
-            Self::FromRow | Self::ToPart => Some(DATABASE),
-            Self::FromColumn => Some(DATABASE_TYPES),
-            Self::Arguments => Some(ARGS),
-            Self::FromCsv | Self::FromField => Some(CSV),
-            Self::ToAttribute | Self::FromAttribute => Some(DYNAMO),
-            Self::Arbitrary => Some(PROPERTY),
+            Self::Encode => Some(names::ENCODE.module),
+            Self::Decode => Some(names::DECODE.module),
+            Self::Shaped => Some(names::SHAPED.module),
+            Self::FromRow => Some(names::FROM_ROW.module),
+            Self::ToRow => Some(names::TO_ROW.module),
+            Self::ToSql => Some(names::TO_SQL.module),
+            Self::FromColumn => Some(names::FROM_COLUMN.module),
+            Self::Arguments => Some(names::ARGUMENTS.module),
+            Self::Arbitrary => Some(names::ARBITRARY.module),
         }
     }
 
     /// The functions that the compiler writes for it, if they fit the type.
     pub(crate) fn functions(self) -> &'static [DerivedFunction] {
         match self {
-            Self::Decode => &[DerivedFunction::Main, DerivedFunction::Shape],
-            Self::Encode => &[DerivedFunction::Main, DerivedFunction::IsText],
             Self::Debug => &[DerivedFunction::Main, DerivedFunction::Parts],
+            Self::Shaped => &[DerivedFunction::Shape],
             Self::Eq
             | Self::Ord
             | Self::Display
+            | Self::Encode
+            | Self::Decode
             | Self::FromRow
             | Self::FromColumn
-            | Self::ToPart
+            | Self::ToRow
+            | Self::ToSql
             | Self::Arguments
-            | Self::FromCsv
-            | Self::FromField
-            | Self::ToAttribute
-            | Self::FromAttribute
             | Self::Arbitrary => &[DerivedFunction::Main],
         }
     }
@@ -175,14 +149,12 @@ impl Derivable {
             Self::Display => "display",
             Self::Encode => "encode",
             Self::Decode => "decode",
+            Self::Shaped => "shape",
             Self::FromRow => "from_row",
             Self::FromColumn => "from_column",
-            Self::ToPart => "to_part",
+            Self::ToRow => "to_row",
+            Self::ToSql => "to_sql",
             Self::Arguments => "reader",
-            Self::FromCsv => "from_csv",
-            Self::FromField => "from_field",
-            Self::ToAttribute => "to_attribute",
-            Self::FromAttribute => "from_attribute",
             Self::Arbitrary => "arbitrary",
         }
     }
@@ -193,28 +165,48 @@ impl Derivable {
             Self::Eq | Self::Ord | Self::Debug | Self::Display | Self::Arbitrary => false,
             Self::Encode
             | Self::Decode
+            | Self::Shaped
             | Self::FromRow
             | Self::FromColumn
-            | Self::ToPart
-            | Self::Arguments
-            | Self::FromCsv
-            | Self::FromField
-            | Self::ToAttribute
-            | Self::FromAttribute => true,
+            | Self::ToRow
+            | Self::ToSql
+            | Self::Arguments => true,
         }
     }
 
     /// Whether what is written for a variant has its name in `type` (TYP-26).
     pub(super) fn is_tagged(self) -> bool {
-        matches!(
-            self,
-            Self::Encode | Self::Decode | Self::ToAttribute | Self::FromAttribute
-        )
+        matches!(self, Self::Encode | Self::Decode)
+    }
+
+    /// The trait that reads what this one writes with the names for the outside, if it writes.
+    pub(in crate::derive) fn reading_half(self) -> Option<&'static str> {
+        let half = match self {
+            Self::Encode => Self::Decode,
+            Self::ToSql => Self::FromColumn,
+            Self::ToRow => Self::FromRow,
+            Self::Eq
+            | Self::Ord
+            | Self::Debug
+            | Self::Display
+            | Self::Decode
+            | Self::Shaped
+            | Self::FromRow
+            | Self::FromColumn
+            | Self::Arguments
+            | Self::Arbitrary => return None,
+        };
+        Some(half.name())
+    }
+
+    /// Whether it needs `Shaped`.
+    pub(crate) fn is_shaped(self) -> bool {
+        matches!(self, Self::Encode | Self::Decode)
     }
 
     /// Whether an `opaque` type names a function that checks what is read (MOD-21).
     pub(crate) fn is_checked(self) -> bool {
-        matches!(self, Self::Decode | Self::FromAttribute | Self::FromColumn)
+        matches!(self, Self::Decode | Self::FromColumn)
     }
 }
 
@@ -246,14 +238,12 @@ pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
         Derivable::Debug
         | Derivable::Display
         | Derivable::Encode
-        | Derivable::ToPart
-        | Derivable::ToAttribute => &["self"],
-        Derivable::Decode => &["json"],
-        Derivable::FromRow | Derivable::FromCsv => &["row"],
+        | Derivable::ToRow
+        | Derivable::ToSql => &["self"],
+        Derivable::Decode => &["value"],
+        Derivable::FromRow => &["row"],
         Derivable::FromColumn => &["cell"],
-        Derivable::FromField => &["text"],
-        Derivable::Arguments | Derivable::Arbitrary => &[],
-        Derivable::FromAttribute => &["attribute"],
+        Derivable::Arguments | Derivable::Arbitrary | Derivable::Shaped => &[],
     };
     names.iter().map(|name| symbols.intern(name)).collect()
 }

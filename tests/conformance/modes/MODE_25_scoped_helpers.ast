@@ -1,5 +1,7 @@
 // A scoped helper passes a resource as `local` and releases it with `defer`.
 
+import std/core/list with List
+
 opaque type Tx = i32
 
 effect Db {
@@ -72,7 +74,7 @@ fn pretend_db[T, E](
         events = ["commit-fail ${id}", ..events]
         resume(Err("commit failed"))
       } else {
-        open = open.filter(fn(entry) entry != id)
+        open = List.from_array(open.filter(fn(entry) entry != id))
         events = ["commit ${id}", ..events]
         resume(Ok(()))
       }
@@ -81,7 +83,7 @@ fn pretend_db[T, E](
     Db.rollback_if_open(tx) => {
       let id = id_of(tx)
       if open.any(fn(entry) entry == id) {
-        open = open.filter(fn(entry) entry != id)
+        open = List.from_array(open.filter(fn(entry) entry != id))
         events = ["rollback ${id}", ..events]
       } else {
         events = ["noop ${id}", ..events]

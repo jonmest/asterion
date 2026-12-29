@@ -1,5 +1,8 @@
 //! What code becomes in Core.
 
+use std::collections::BTreeMap;
+use std::iter;
+
 use asterion_core::{
     Body, Definition, EffectDeclaration, Entry, Expr, FieldType, FunctionType, Program,
     ReachedFrom, Ty, TypeDeclaration, Used,
@@ -9,25 +12,53 @@ use insta::assert_snapshot;
 
 use crate::program;
 
-/// The program in Core, without the prelude.
+/// The program in Core, without the declarations of the library.
 fn core(text: &str) -> String {
     let compilation = program::compile(text);
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
-    let core = compilation.program.unwrap().to_string();
-    let prelude = program::compile("").program.unwrap().to_string();
-    // The functions of all modules come first, then their values, and then the implementations.
-    let (before, implementations) = prelude.split_at(prelude.find("\nimpl ").unwrap() + 1);
-    let (functions, values) = before.split_at(before.find("\nlet ").unwrap() + 1);
-    let rest = core.strip_prefix(functions).unwrap();
-    assert!(rest.contains(values) && rest.contains(implementations));
-    rest.replacen(values, "", 1)
-        .replacen(implementations, "", 1)
+    let core = compilation.program.clone().unwrap();
+    let mut library = core.clone();
+    let is_library = |id: ItemId| compilation.is_library(id.file);
+    library.functions.retain(|one| is_library(one.id));
+    library.values.retain(|id| is_library(*id));
+    library.foreign.retain(|one| is_library(one.id));
+    library.traits.retain(|one| is_library(one.id));
+    library.implementations.retain(|one| is_library(one.id));
+    library.tests.clear();
+    library.main = None;
+    let mut left: BTreeMap<String, usize> = BTreeMap::new();
+    for declaration in declarations(&library.to_string()) {
+        *left.entry(declaration).or_default() += 1;
+    }
+    let is_own = |declaration: &String| match left.get_mut(declaration) {
+        Some(count) if *count > 0 => {
+            *count -= 1;
+            false
+        }
+        _ => true,
+    };
+    let core = declarations(&core.to_string());
+    core.into_iter().filter(is_own).collect()
+}
+
+/// The declarations in the text of a program. The first line of each is not indented.
+fn declarations(text: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for line in text.split_inclusive('\n') {
+        let goes_on = line.starts_with([' ', '}', '\n']);
+        match found.last_mut().filter(|_| goes_on) {
+            Some(last) => last.push_str(line),
+            None => found.push(line.to_owned()),
+        }
+    }
+    found
 }
 
 #[test]
 fn the_prelude_is_compiled() {
-    let program = program::compile("").program.unwrap();
-    assert_snapshot!(program.to_string());
+    let compilation = program::compile("");
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    assert_snapshot!(program::library().program.to_string());
 }
 
 #[test]
@@ -167,6 +198,45 @@ fn passed() -> fn(i32) -> i32 does Store { Store.load }
     ));
 }
 
+// [TYP-70]
+#[test]
+fn a_function_of_a_trait_is_made_for_each_implementation_and_type_of_number() {
+    let compilation = program::compile(
+        "
+pub fn total(numbers: Array[u8], words: Array[String]) -> usize {
+  let joined = words.fold(\"\", fn(all, word) \"${all}${word}\")
+  numbers.fold(joined.byte_len(), fn(all, number) all + number.to_usize())
+}
+pub fn squares(end: i64) -> i64 { (0..end).fold(0, fn(all, number) all + number * number) }
+pub fn any[I: Iter[Item = i32]](items: local I) -> i32 { items.fold(0, fn(all, item) all + item) }
+",
+    );
+    let core = compilation.program.unwrap().to_string();
+    let made = |name: &str| core.matches(&format!("\nfn {name}[")).count();
+    // One for all arrays, one for the ranges of `i64`, and one that asks the evidence.
+    assert_eq!(made("impl Iter for Array[T].fold"), 1);
+    assert_eq!(made("impl Iter for Range[i64].fold"), 1);
+    assert_eq!(made("Iter.fold"), 1);
+}
+
+// [EXP-07], [TYP-70]
+#[test]
+fn a_function_of_iter_does_not_keep_the_array_that_changes_in_a_loop() {
+    let compilation = program::compile(
+        "
+pub fn firsts(items: Array[i32]) -> Array[i32] {
+  let mut found: Array[i32] = []
+  for item in items {
+    if !found.any(fn(other) other == item) { found = found.push(item) }
+  }
+  found
+}
+",
+    );
+    // It would be warned about if each step copied the array.
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+}
+
 // [EXP-07]
 #[test]
 fn arrays_that_only_one_variable_has_change_in_place() {
@@ -193,6 +263,164 @@ fn shared() -> Array[i32] {
 }
 "
     ));
+}
+
+// [TYP-90], [TYP-91]
+#[test]
+fn what_the_library_promises_to_change_in_place_changes_in_place() {
+    let array = "Array[i32]";
+    let map = "Map[i32, i32]";
+    let steps = [
+        (array, "push(1)", "array_push_owned"),
+        (array, "set(0, 1)", "array_with_owned"),
+        (array, "insert(0, 1)", "array_insert_owned"),
+        (array, "remove(0)", "array_remove_owned"),
+        (array, "concat([1])", "array_concat_owned"),
+        (array, "take(1)", "array_take_owned"),
+        (array, "skip_last(1)", "array_take_owned"),
+        (map, "insert(1, 2)", "map_put_owned"),
+        (map, "insert_with(1, 2, i32.wrapping_add)", "map_put_owned"),
+        (map, "update(1, fn(_) 2)", "map_put_owned"),
+        (map, "remove(1)", "map_without_owned"),
+        ("Set[i32]", "insert(1)", "map_put_owned"),
+        ("Set[i32]", "remove(1)", "map_without_owned"),
+    ];
+    let functions = steps.map(|(ty, step, owned)| {
+        let body = format!("value = value.{step}");
+        (format!("(start: {ty}) -> {ty}"), body, owned)
+    });
+    assert_each_changes_in_place("", &functions);
+}
+
+// [TYP-91], [TYP-92]
+#[test]
+fn a_field_of_a_record_changes_in_place_however_the_step_is_written() {
+    let mut functions = Vec::new();
+    for (kind, change, owned) in [
+        ("Array[i32]", ".push(1)", "array_push_owned"),
+        ("Map[i32, i32]", ".insert(1, 2)", "map_put_owned"),
+        ("Set[i32]", ".remove(1)", "map_without_owned"),
+        ("String", "", "text_append_owned"),
+    ] {
+        let new = |place: &str| match change {
+            "" => format!("\"${{{place}}}a\""),
+            _ => format!("{place}{change}"),
+        };
+        let (one, inner) = (new("value.held"), new("value.state.held"));
+        for step in [
+            format!("value.held = {one}"),
+            format!("value = {{ value with held: {one} }}"),
+            format!("value = {{ value with held: {one}, count: value.count + 1 }}"),
+            format!("value = State {{ words: value.words, held: {one}, count: 1 }}"),
+            format!("value = {{ value with words: value.words.insert(1, 1), held: {one} }}"),
+            format!(
+                "value = if value.count > 3 {{ {{ value with held: {one} }} }} else {{ value }}"
+            ),
+        ] {
+            let state = format!("State[{kind}]");
+            functions.push((format!("(start: {state}) -> {state}"), step, owned));
+        }
+        for step in [
+            format!("value.state.held = {inner}"),
+            format!("value = {{ value with state: {{ value.state with held: {inner} }} }}"),
+        ] {
+            let around = format!("Around[{kind}]");
+            functions.push((format!("(start: {around}) -> {around}"), step, owned));
+        }
+    }
+    let kept = "{ value with words: value.words.insert(1, 1), held: value.held.insert(item) }";
+    functions.push((
+        "[T: Ord](start: State[Set[T]], item: T) -> State[Set[T]]".to_owned(),
+        format!("value = {kept}"),
+        "map_put_owned",
+    ));
+    let types = "pub type State[T] = { words: Map[i32, i32], held: T, count: i32 }
+pub type Around[T] = { state: State[T], name: String }
+pub fn name(around: Around[i32]) -> String { around.name }
+";
+    assert_each_changes_in_place(types, &functions);
+}
+
+/// Checks for functions, each with its parameter `start`, a step that changes `value`, and the built-in
+/// function that makes the change in place, that this one is in its code, in a loop and in a closure.
+fn assert_each_changes_in_place(types: &str, functions: &[(String, String, &str)]) {
+    assert_each_changes(types, functions, ["for _ in 0..9 {", "}"]);
+    assert_each_changes(types, functions, ["let change = fn() {", "}\n  change()"]);
+}
+
+/// The same for steps between two texts.
+fn assert_each_changes(types: &str, functions: &[(String, String, &str)], around: [&str; 2]) {
+    let [before, after] = around;
+    let written = functions.iter().enumerate().map(|(position, (signature, step, _))| {
+        format!(
+            "fn f{position}{signature} {{\n  let mut value = start\n  {before} {step} {after}\n  value\n}}\n"
+        )
+    });
+    let program: Vec<String> = iter::once(types.to_owned()).chain(written).collect();
+    let declarations = declarations(&core(&program.concat()));
+    for (position, (_, step, owned)) in functions.iter().enumerate() {
+        let starts = [format!("fn f{position}("), format!("fn f{position}[")];
+        let is_it = |text: &&String| starts.iter().any(|start| text.starts_with(start));
+        let found = declarations.iter().find(is_it);
+        let text = found.unwrap();
+        let has_copy = text.contains("map_put(") || text.contains("map_without(");
+        assert!(
+            text.contains(&format!("{owned}(")) && !has_copy,
+            "{before} {step}: {text}"
+        );
+    }
+}
+
+// [EXP-07], [EXP-30]
+#[test]
+fn a_changed_array_with_a_name_of_its_own_changes_in_place() {
+    let code = core(
+        "
+pub fn collected(left: i32, all: Array[i32]) -> Array[i32] {
+  if left == 0 { return all }
+  let more = all.push(left)
+  let both = more.push(left)
+  if left % 2 == 0 { collected(left - 1, both) } else { collected(left - 1, both.push(0)) }
+}
+pub fn folded(count: i32, start: Array[i32]) -> Array[i32] {
+  (0..count).fold(start, fn(all, step) {
+    let more = all.push(step)
+    more
+  })
+}
+pub fn emptied(start: Array[i32]) -> i32 {
+  let mut all = start
+  let mut sum = 0
+  while let Some(last) = all.last() {
+    let rest = all.take(all.len() - 1)
+    sum = (sum + last) % 7
+    all = rest
+  }
+  sum
+}
+",
+    );
+    let changes = |name: &str| code.matches(name).count();
+    // Each of them would copy the array in each round if it had another name.
+    assert_eq!(changes("array_push_owned("), 4, "{code}");
+    assert_eq!(changes("push[i32]("), 0, "{code}");
+    assert_eq!(changes("array_take_owned("), 1, "{code}");
+    assert_eq!(changes("take[i32]("), 0, "{code}");
+}
+
+// [EXP-07], [EXP-30]
+#[test]
+fn a_changed_array_keeps_its_name_where_the_old_one_is_needed() {
+    let code = core(
+        "
+pub fn both(left: i32, all: Array[i32], before: Array[i32]) -> Array[i32] {
+  if left == 0 { return before }
+  let more = all.push(left)
+  both(left - 1, more, all)
+}
+",
+    );
+    assert!(code.contains("more: Array[i32] = push[i32](#1"), "{code}");
 }
 
 // [EXP-07]
@@ -282,7 +510,7 @@ fn work() -> i32 does Log { defer Log.write(2); Log.write(1); defer { let x = 3;
     ));
 }
 
-// [TYP-20] [TYP-35] [TYP-36]
+// [TYP-20], [TYP-35], [TYP-36], [TYP-70]
 #[test]
 fn traits_and_implementations() {
     assert_snapshot!(core(
@@ -435,23 +663,19 @@ fn run(tx: Tx) -> i32 {
     );
 }
 
-// [TYP-46]
+// [TYP-46], [TYP-84]
 #[test]
-fn each_number_type_converts_to_each_other_one_in_one_way() {
-    let numbers = [
-        "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64",
-    ];
-    let library: Vec<_> = asterion_compile::library().collect();
-    for from in numbers {
-        let module = format!("std/{from}");
-        let (_, text) = library.iter().find(|(name, _)| *name == module).unwrap();
-        for to in numbers.iter().filter(|to| **to != from) {
-            let ways = ["to", "try_to", "round_to"];
-            let found = ways.map(|way| text.contains(&format!("pub fn {way}_{to}(")));
-            let count = found.iter().filter(|found| **found).count();
-            assert_eq!(count, 1, "{from} to {to}");
-        }
-    }
+fn a_conversion_that_cannot_fail_is_one_step() {
+    let program = program::compile("fn wide(number: i32) -> i64 { number.to_i64() }");
+    let copies = program.program.unwrap().with_functions_for_types();
+    let text = copies.to_string();
+    let mut lines = text.lines();
+    let conversion = lines.find(|line| line.starts_with("fn impl Numeric for i32._to_i64_at("));
+    let conversion = conversion.unwrap();
+    assert!(
+        conversion.ends_with("convert_i32_to_i64(#1)"),
+        "{conversion}"
+    );
 }
 
 // [EXP-07]
@@ -826,4 +1050,65 @@ fn each_function_type_and_effect_that_core_names_is_declared_once() {
         assert_eq!(not_declared_once(&named.types, &types), [], "{text}");
         assert_eq!(not_declared_once(&named.effects, &effects), [], "{text}");
     }
+}
+
+// [PRG-121]
+#[test]
+fn what_the_library_keeps_in_a_cell_is_an_object() {
+    // The native target reads the value as an address, so a number would crash there.
+    let found = without_objects(&program::library().program);
+    assert_eq!(found, Vec::<String>::new());
+
+    let own = "type Side = Left | Right\n\ntype Cell[T] = { value: T }\n\n\
+               fn f() -> (Cell[usize], Cell[Side], Cell[Option[usize]]) {\n  \
+               let number = Cell { value: 1 }\n  let side = Cell { value: Left }\n  \
+               (number, side, Cell { value: None })\n}\n";
+    let own = program::compile(own).program.unwrap();
+    assert_eq!(without_objects(&own), ["f: Cell[usize]", "f: Cell[Side]"]);
+}
+
+/// The types of the cells in the variables of a program whose value is no object.
+fn without_objects(program: &Program) -> Vec<String> {
+    let has_fields = |id: ItemId| {
+        let mut types = program.declared.types.iter();
+        let found = types.find(|declared| declared.id == id).unwrap();
+        match &found.definition {
+            Definition::Sum(variants) => variants.iter().any(|variant| !variant.fields.is_empty()),
+            Definition::Record(_) | Definition::Wrapper(_) => true,
+        }
+    };
+    let is_object = |ty: &Ty| match ty {
+        Ty::Integer(_) | Ty::Float(_) | Ty::Char | Ty::Bool | Ty::Unit => false,
+        Ty::Named { id, .. } => has_fields(*id),
+        Ty::String
+        | Ty::Never
+        | Ty::Parameter(_)
+        | Ty::Array(_)
+        | Ty::Associated(_)
+        | Ty::Tuple(_)
+        | Ty::Function { .. }
+        | Ty::Row(_)
+        | Ty::Effect { .. } => true,
+    };
+    let mut found = Vec::new();
+    for function in &program.functions {
+        for (_, variable) in function.body.variables.iter() {
+            let mut left = vec![&variable.ty];
+            while let Some(ty) = left.pop() {
+                left.extend(ty.parts());
+                let Ty::Named {
+                    name, arguments, ..
+                } = ty
+                else {
+                    continue;
+                };
+                let line = format!("{}: {ty}", function.name);
+                let is_wrong = name == "Cell" && !arguments.iter().all(is_object);
+                if is_wrong && !found.contains(&line) {
+                    found.push(line);
+                }
+            }
+        }
+    }
+    found
 }

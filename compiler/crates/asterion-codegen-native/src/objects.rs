@@ -1,6 +1,6 @@
 //! New objects: records, variants, tuples, closures, and arrays.
 
-use asterion_abi::{COUNT, Kind, MASK, MAX_FIELDS, RuntimeFunction, SHAPE, Shape};
+use asterion_abi::{COUNT, Kind, MASK, MASKED, RuntimeFunction, SHAPE, Shape};
 use asterion_mir::{Class, FunctionId, LocalId};
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::I64;
@@ -73,9 +73,6 @@ impl Translator<'_, '_> {
         tag: u16,
         fields: &[LocalId],
     ) -> Made<Value> {
-        if fields.len() > MAX_FIELDS {
-            return Err(Problem::TooLarge);
-        }
         let count = u32::try_from(fields.len()).map_err(|_| Problem::TooLarge)?;
         let shape = Shape {
             kind: Kind::Fields,
@@ -94,27 +91,47 @@ impl Translator<'_, '_> {
             .load(I64, function::trusted(), base, SHAPE);
         let any = self.builder.ins().icmp_imm(IntCC::Equal, references, 1);
         let same_shape = self.builder.ins().icmp(IntCC::Equal, actual_shape, shape);
-        let mask = self.mask_of(fields)?;
-        let actual_mask = self
-            .builder
-            .ins()
-            .load(I64, function::trusted(), base, MASK);
-        let same_mask = self.builder.ins().icmp(IntCC::Equal, actual_mask, mask);
-        let count_matches = self.builder.ins().band(any, same_shape);
-        let all = self.builder.ins().band(count_matches, same_mask);
+        let mut all = self.builder.ins().band(any, same_shape);
+        for (mask, offset) in self.masks_of(0, fields)? {
+            // An object of another shape can end before the masks after the fields of this one.
+            let place = if offset == MASK {
+                base
+            } else {
+                let there = self.builder.ins().iadd_imm(base, i64::from(offset - MASK));
+                self.builder.ins().select(same_shape, there, base)
+            };
+            let actual = self
+                .builder
+                .ins()
+                .load(I64, function::trusted(), place, MASK);
+            let same_mask = self.builder.ins().icmp(IntCC::Equal, actual, mask);
+            all = self.builder.ins().band(all, same_mask);
+        }
         Ok(self.builder.ins().uextend(I64, all))
     }
 
-    /// The mask of fields whose classes say they hold objects.
-    fn mask_of(&mut self, fields: &[LocalId]) -> Made<Value> {
-        let mut mask = self.builder.ins().iconst(I64, 0);
-        for (position, local) in fields.iter().enumerate() {
-            let bit = self.is_object(*local)?;
-            let at = i64::try_from(position).map_err(|_| Problem::TooLarge)?;
-            let bit = self.builder.ins().ishl_imm(bit, at);
-            mask = self.builder.ins().bor(mask, bit);
+    /// The masks of an object, and where each of them is. Its fields are `first` numbers, and then
+    /// the values of `counted`, whose classes say which are objects.
+    fn masks_of(&mut self, first: usize, counted: &[LocalId]) -> Made<Vec<(Value, i32)>> {
+        let fields = u32::try_from(first + counted.len()).map_err(|_| Problem::TooLarge)?;
+        let mut masks = Vec::new();
+        let mut next = u32::try_from(first).map_err(|_| Problem::TooLarge)?;
+        let mut counted = counted.iter();
+        for group in 0..fields.div_ceil(MASKED).max(1) {
+            let mut mask = self.builder.ins().iconst(I64, 0);
+            let end = (group + 1) * MASKED;
+            while next < end
+                && let Some(local) = counted.next()
+            {
+                let bit = self.is_object(*local)?;
+                let bit = self.builder.ins().ishl_imm(bit, i64::from(next % MASKED));
+                mask = self.builder.ins().bor(mask, bit);
+                next += 1;
+            }
+            let offset = asterion_abi::mask_offset(fields, group * MASKED);
+            masks.push((mask, offset.ok_or(Problem::TooLarge)?));
         }
-        Ok(mask)
+        Ok(masks)
     }
 
     /// An object of a kind with these fields. The last of them are the values of `counted`, whose
@@ -126,11 +143,8 @@ impl Translator<'_, '_> {
         values: Vec<Value>,
         counted: &[LocalId],
     ) -> Made<Value> {
-        if values.len() > MAX_FIELDS {
-            return Err(Problem::TooLarge);
-        }
         let count = u32::try_from(values.len()).map_err(|_| Problem::TooLarge)?;
-        let bytes = i64::from(values::field_offset(count)?);
+        let bytes = i64::from(values::field_offset(asterion_abi::words_of(count))?);
         let bytes = self.builder.ins().iconst(I64, bytes);
         let object = self.runtime(RuntimeFunction::Alloc, &[bytes])?;
         let one = self.builder.ins().iconst(I64, 1);
@@ -146,17 +160,11 @@ impl Translator<'_, '_> {
         self.builder
             .ins()
             .store(function::trusted(), shape, object, SHAPE);
-        let first = values.len() - counted.len();
-        let mut mask = self.builder.ins().iconst(I64, 0);
-        for (position, local) in counted.iter().enumerate() {
-            let bit = self.is_object(*local)?;
-            let at = i64::try_from(first + position).map_err(|_| Problem::TooLarge)?;
-            let bit = self.builder.ins().ishl_imm(bit, at);
-            mask = self.builder.ins().bor(mask, bit);
+        for (mask, offset) in self.masks_of(values.len() - counted.len(), counted)? {
+            self.builder
+                .ins()
+                .store(function::trusted(), mask, object, offset);
         }
-        self.builder
-            .ins()
-            .store(function::trusted(), mask, object, MASK);
         for (position, value) in values.into_iter().enumerate() {
             let offset =
                 values::field_offset(u32::try_from(position).map_err(|_| Problem::TooLarge)?)?;

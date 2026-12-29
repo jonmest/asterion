@@ -1,0 +1,20 @@
+//! Sends two messages and works on each: `WORK` says for how many milliseconds, and what is printed says
+//! how far the block came.
+
+import std/async with Async
+import std/net/kafka
+import std/system/env with Env
+import std/time with Clock, Duration, duration
+
+fn main() {
+  let work = i64.parse(Env.variable("WORK")?).unwrap_or(0)
+  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
+  kafka.send_all([kafka.text("orders", "tea"), kafka.text("orders", "milk")])?
+  defer print_line("left")
+  with received = kafka.consume("billing", ["orders"], within: duration"1h")?
+  print_line("begin ${received.place}")
+  let begun = Clock.elapsed()
+  defer print_line("over after ${(Clock.elapsed() - begun).to_seconds()} s")
+  Async.sleep(Duration.millis(work))
+  print_line("end ${received.place}")
+}

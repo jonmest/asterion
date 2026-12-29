@@ -151,7 +151,7 @@ fn name_or_code(code: &str, links: &Links<'_>) -> String {
             let address = found.first().map(pages::address).unwrap_or_default();
             format!("<a href=\"{}{address}\">{shown}</a>", links.root)
         }
-        Answer::Named(_) | Answer::Similar(_) => shown,
+        Answer::Named(_) | Answer::Known { .. } | Answer::Similar { .. } | Answer::Nothing => shown,
     }
 }
 

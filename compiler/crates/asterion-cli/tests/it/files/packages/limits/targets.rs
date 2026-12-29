@@ -27,7 +27,7 @@ fn asterion(arguments: &[&str], folder: &Path) -> Said {
     }
 }
 
-const FILES: &str = "import std/files with Files\n\n\
+const FILES: &str = "import std/system/files with Files\n\n\
                      fn main() -> Unit does Console, Files {\n  \
                      print_line(\"${Files.info(\"none\").is_ok()}\")\n}\n";
 
@@ -58,7 +58,7 @@ fn a_program_is_native_unless_its_package_is_for_the_browser() {
 
     // The other target is an error where the program needs what it does not have.
     let refused = asterion(&["build", "--target", "browser"], &service);
-    let expected = "error[PKG-03]: `std/files` works only in native programs, and this module is \
+    let expected = "error[PKG-03]: `std/system/files` works only in native programs, and this module is \
                     for the browser\n --> ./src/main.ast:1:1\n";
     assert!(!refused.is_good);
     assert!(refused.errors.starts_with(expected), "{}", refused.errors);
@@ -74,7 +74,7 @@ fn a_program_is_native_unless_its_package_is_for_the_browser() {
 // [PKG-03]
 #[test]
 fn a_library_works_everywhere_unless_it_says_otherwise() {
-    let library = "import std/files with Files\n\n\
+    let library = "import std/system/files with Files\n\n\
                    pub fn there(path: String) -> Bool does Files { Files.info(path).is_ok() }\n\n\
                    test \"two\" { assert(1 + 1 == 2) }\n";
     let folder = helpers::folder_with(
@@ -88,7 +88,7 @@ fn a_library_works_everywhere_unless_it_says_otherwise() {
     let refused = asterion(&["test"], &disk);
     assert!(!refused.is_good);
     for part in [
-        "`std/files` works only in native programs, and this module is for native programs and the \
+        "`std/system/files` works only in native programs, and this module is for native programs and the \
          browser",
         "if this package is only for native programs, write `targets = [\"native\"]`",
     ] {
@@ -191,6 +191,63 @@ fn a_page_that_becomes_a_native_program_needs_another_asterion_dev() {
     }
 }
 
+// [PKG-22]
+#[test]
+fn a_page_whose_file_cannot_be_read_says_what_is_wrong_with_the_file() {
+    let page = helpers::page_manifest("shop", &[]);
+    let folder = helpers::folder_with(
+        "targets_dev_broken",
+        &[("shop/asterion.toml", &page), ("shop/src/main.ast", PLAIN)],
+    );
+    let shop = folder.join("shop");
+    let dev = dev::helpers::start(&shop, &[]);
+    fs::write(shop.join("asterion.toml"), format!("{page}name = \n")).unwrap();
+    assert!(dev.prints("asterion.toml:"), "{}", dev.printed());
+    assert!(
+        !dev.printed().contains("only for native programs"),
+        "{}",
+        dev.printed()
+    );
+}
+
+// [PKG-30]
+#[test]
+fn a_mistake_in_an_app_is_told_by_check_as_well() {
+    let app = "[workspace]\npackages = [\"page\", \"service\"]\n\n[app]\npage = \"page\"\n\
+               service = \"service\"\naddress = \"ADDRESS\"\nfiles = \"FILES\"\n";
+    let page = "import std/web/page with View\n\nfn main() -> Unit does View {}\n";
+    let folder = helpers::folder_with(
+        "app_check",
+        &[
+            ("asterion.toml", app),
+            ("page/asterion.toml", &helpers::manifest("page", &[])),
+            ("page/src/main.ast", page),
+            ("service/asterion.toml", &helpers::manifest("service", &[])),
+            ("service/src/main.ast", FILES),
+        ],
+    );
+    for (from, to, expected) in [
+        ("service = \"service\"\n", "", "`[app]` needs `service`"),
+        (
+            "page = \"page\"",
+            "pgae = \"page\"",
+            "`pgae` is not a key of `[app]`",
+        ),
+        (
+            "\"FILES\"",
+            "\"ADDRESS\"",
+            "`ADDRESS` is both `address` and `files`",
+        ),
+    ] {
+        fs::write(folder.join("asterion.toml"), app.replace(from, to)).unwrap();
+        for at in [folder.clone(), folder.join("page")] {
+            let checked = asterion(&["check"], &at);
+            assert!(checked.errors.contains(expected), "{}", checked.errors);
+            assert!(!checked.errors.contains("PKG-03"), "{}", checked.errors);
+        }
+    }
+}
+
 // [PKG-03], [PKG-30]
 #[test]
 fn the_page_of_an_app_is_for_the_browser_without_a_line_about_it() {
@@ -211,7 +268,7 @@ fn the_page_of_an_app_is_for_the_browser_without_a_line_about_it() {
         "false\n"
     );
     let refused = asterion(&["run"], &folder.join("page"));
-    let expected = "error[PKG-03]: `std/files` works only in native programs, and this module is \
+    let expected = "error[PKG-03]: `std/system/files` works only in native programs, and this module is \
                     for the browser\n";
     assert!(refused.errors.starts_with(expected), "{}", refused.errors);
 }
@@ -234,7 +291,7 @@ fn an_editor_shows_what_a_target_does_not_have() {
     let found = server.receive_with("publishDiagnostics");
     assert!(found.contains(r#""code":"PKG-03""#), "{found}");
     assert!(
-        found.contains("`std/files` works only in native programs"),
+        found.contains("`std/system/files` works only in native programs"),
         "{found}"
     );
 }

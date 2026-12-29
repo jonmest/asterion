@@ -1,6 +1,8 @@
 // A `for` over an array or a list goes through the value that it had when the loop started, and
 // every element once, whatever the body does with the variable that the value came from.
 
+import std/core/list with List
+
 test "an array that the body changes is still gone through as it was" {
   let mut names = ["a", "b", "c"]
   let mut seen = ""

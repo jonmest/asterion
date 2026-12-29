@@ -137,8 +137,12 @@ impl Target<'_> {
 pub(crate) enum Code {
     /// Nothing.
     Plain,
+    /// Nobody runs it, so it can lack what it calls of the standard library.
+    Unused,
     /// It notes where it was (CMD-03).
     Covered,
+    /// Every variable keeps its name and its value, for a debugger (PRG-76).
+    Named,
 }
 
 /// How a package is compiled.

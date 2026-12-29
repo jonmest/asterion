@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo install --locked just cargo-deny@0.19.4
       - run: just advisories
         env:
@@ -20,14 +20,108 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: leanprover/lean-action@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
         with:
           lake-package-directory: design/formal
+  # The client of Postgres with real servers, which `just check` leaves out.
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo install --locked just cargo-nextest@0.9.128
+      - run: just check-postgres
+        env:
+          NEXTEST_PROFILE: ci
+  redis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo install --locked just cargo-nextest@0.9.128
+      - run: just check-redis
+        env:
+          NEXTEST_PROFILE: ci
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo install --locked just cargo-nextest@0.9.128
+      - run: just check-storage
+        env:
+          NEXTEST_PROFILE: ci
+      - run: just check-dynamodb
+  proxies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo install --locked just@1.46.0
+      - run: just check-proxies
+      - run: just check-clients
+  # The files of a release, made and installed, so that a tag does not end in an error that nobody has seen
+  # (decision 0040). Nothing of this is published.
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install --yes clang
+      - run: cargo install --locked just@1.46.0
+      - run: just dist
+      - run: sh compiler/target/dist/install.sh --from "file://$PWD/compiler/target/dist" --to "$PWD/bin"
+      - run: |
+          bin/asterion new hello
+          bin/asterion test hello
+          bin/asterion build --target linux-arm64 hello
   random:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: PROPTEST_RNG_SEED=$RANDOM PROPTEST_CASES=200000 cargo test --release --locked properties
         working-directory: compiler
+      # The parser reads a text in microseconds, and a mistake in it can need a million of them.
+      - run: PROPTEST_RNG_SEED=$RANDOM PROPTEST_CASES=3000000 cargo test --release --locked --package asterion-syntax properties
+        working-directory: compiler
+  # The memory of objects with other orders of its threads (`just miri`).
+  miri:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo install --locked just@1.46.0
+      - run: rustup toolchain install nightly-2026-02-23 --profile minimal --component miri,rust-src
+      - run: just miri
+  # Comparisons by chance with other programs, and of both targets with each other (tests/suites/chance).
+  chance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: cargo install --locked just@1.46.0
+      - run: just runtime
+      - run: just chance $RANDOM
+  # Programs that change values in place, beside a reader that copies everything. Both targets share that part of the
+  # compiler, so a comparison of them cannot find a mistake there.
+  states:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: cargo install --locked just@1.46.0
+      - run: just runtime
+      - run: just states $RANDOM 100000 browser
+      - run: just states $RANDOM 20000 native
+      - run: just long

@@ -1,0 +1,126 @@
+import std/async with Async, CanRetry
+import std/net/kafka with Kafka, KafkaError, Message, Received
+import std/time with Clock, duration
+
+type BatchError = Away | Wrong deriving (Eq, Debug)
+
+impl Display for BatchError {
+  fn display(self) -> String {
+    if self == Away { "the disk is away" } else { "this is wrong" }
+  }
+}
+
+impl CanRetry for BatchError {
+  fn is_temporary(self) -> Bool { self == Away }
+}
+
+effect Seen {
+  fn add(batch: Array[String]) -> Unit
+}
+
+fn numbers(count: i32) -> Array[Message] {
+  let mut messages: Array[Message] = []
+  for number in 0..count {
+    messages = messages.push(kafka.text("orders", "${number}").with_key("${number}"))
+  }
+  messages
+}
+
+fn values(batch: Array[Received]) -> Array[String] {
+  batch.map(fn(one) String.from_bytes(one.value.unwrap_or([])).unwrap_or("?"))
+}
+
+/// The batches that `body` saw, how it ended, and what it sent.
+fn seen(
+  given: Array[Message],
+  body: fn() -> Unit does (Kafka, Async, Clock, Seen, Fail[KafkaError], Fail[BatchError]),
+) -> (Array[Array[String]], String, Array[Message]) {
+  let mut seen: Array[Array[String]] = []
+  let mut ended = "ended"
+
+  let (_, sent) = async.simulate {
+    handle kafka.collected(given: given, body: fn() {
+      handle body()? {
+        Fail[KafkaError].raise(problem) => ended = "${problem}"
+        Fail[BatchError].raise(problem) => ended = "${problem}"
+      }
+    }) {
+      Seen.add(batch) => {
+        seen = seen.push(batch)
+        resume(())
+      }
+    }
+  }
+
+  (seen, ended, sent)
+}
+
+test "a batch has up to `most` messages, and all come once" {
+  let (seen, ended, _) = seen(numbers(25)) {
+    with batch = kafka.consume_batches("archive", ["orders"], most: 10)?
+    Seen.add(values(batch))
+  }
+  assert(ended == "ended")
+  assert(seen.map(fn(batch) batch.len()) == [10, 10, 5])
+  assert(
+    seen.flatten().sort()
+      == numbers(25).map(fn(one) one.key.and_then(String.from_bytes).unwrap_or("")).sort(),
+  )
+}
+
+test "a batch is tried again while something is away, with what came meanwhile" {
+  let (seen, ended, sent) = seen(numbers(5)) {
+    with batch = kafka.consume_batches("archive", ["orders"], most: 100, set_aside: Some("failed"))?
+    Seen.add(values(batch))
+    if Clock.elapsed() < duration"10m" {
+      Fail.raise(BatchError.Away)
+    }
+  }
+
+  assert(ended == "ended")
+  assert(seen.len() > 10)
+  assert(seen.all(fn(batch) batch.sort() == ["0", "1", "2", "3", "4"]))
+  assert(sent.is_empty())
+}
+
+test "a batch is halved until what is wrong is alone" {
+  let (seen, ended, sent) = seen(numbers(1000)) {
+    with batch =
+      kafka.consume_batches("archive", ["orders"], most: 1000, set_aside: Some("failed"))?
+    if values(batch).contains("617") { Fail.raise(BatchError.Wrong) }
+    Seen.add(values(batch))
+  }
+  assert(ended == "ended")
+  assert(seen.len() <= 11)
+  assert(seen.flatten().len() == 999)
+  assert(sent.map(fn(one) one.key) == [Some("617".to_bytes())])
+}
+
+test "when all are wrong, ten are set aside and `consume_batches` ends" {
+  let (seen, ended, sent) = seen(numbers(100)) {
+    with _ = kafka.consume_batches("archive", ["orders"], most: 100, set_aside: Some("failed"))?
+    Fail.raise(BatchError.Wrong)
+  }
+  assert(seen.is_empty())
+  assert(ended == "this is wrong")
+  assert(sent.len() == 10)
+}
+
+test "in a chain, a batch waits for others, but not for longer than `wait`" {
+  let (seen, ended, _) = seen(numbers(4)) {
+    let _ = async.both(
+      fn() {
+        with received = kafka.consume("first", ["orders"], at_once: 1)?
+        Async.sleep(duration"10s")
+        kafka.send(received.forward("slow"))?
+      },
+      fn() {
+        with batch = kafka.consume_batches("second", ["slow"], most: 100, wait: duration"15s")?
+        Seen.add(values(batch))
+      },
+    )
+  }
+
+  assert(ended == "ended")
+  assert(seen.map(fn(batch) batch.len()) == [2, 2])
+}

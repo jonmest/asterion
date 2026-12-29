@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package google.protobuf;
 
-// A JSON object. `to_json` and `from_json` of `std/proto/json` go between it and `Json`.
+// A JSON object. `to_value` and `from_value` of `std/encoding/proto` go between it and a value of JSON.
 message Struct {
   map<string, Value> fields = 1;
 }

@@ -1,7 +1,7 @@
 /// Tests of the account under `async.simulate`, so they take no time and run the same each time.
 
 import std/async with Async, Channel
-import std/clock with Duration
+import std/time with Duration
 
 import account with Message, Refused
 
@@ -10,7 +10,7 @@ fn open_account[T](body: fn(Channel[Message]) -> T does Async) -> T {
   async.simulate(fn() {
     async.scope(fn(s) {
       let inbox: Channel[Message] = s.channel(4)
-      s.start(fn() account.serve(inbox))
+      s.spawn(fn() account.serve(inbox))
       defer inbox.close()
       body(inbox)
     })
@@ -35,11 +35,19 @@ test "a withdrawal of more than the balance is refused and changes nothing" {
   assert(result == (Some(Err(Refused.TooLittleMoney)), Some(10)))
 }
 
+test "the whole balance can be taken out" {
+  let result = open_account(fn(inbox) {
+    let _ = account.deposit(inbox, 10)
+    (account.withdraw(inbox, 10), account.balance(inbox))
+  })
+  assert(result == (Some(Ok(0)), Some(0)))
+}
+
 test "deposits from a hundred tasks at once are all counted" {
   let total = open_account(fn(inbox) {
     async.scope(fn(s) {
       for i in 1..=100 {
-        s.start(fn() {
+        s.spawn(fn() {
           Async.sleep(Duration.millis(i % 7))
           let _ = account.deposit(inbox, i)
         })
@@ -55,7 +63,7 @@ test "an account whose inbox is closed answers nothing" {
   let result = async.simulate(fn() {
     async.scope(fn(s) {
       let inbox: Channel[Message] = s.channel(4)
-      s.start(fn() account.serve(inbox))
+      s.spawn(fn() account.serve(inbox))
       inbox.close()
       (account.deposit(inbox, 5), account.balance(inbox))
     })

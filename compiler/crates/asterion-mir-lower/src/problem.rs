@@ -14,8 +14,6 @@ pub enum Problem {
 /// A part of the language that the native target cannot compile yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Feature {
-    /// Clauses of handlers for operations with type parameters (EFF-02).
-    Handlers,
     /// Clauses that do something after `resume` (EFF-12).
     ResumeLater,
     /// Operations with more than eight parameters, in a `handle` whose clauses go on after
@@ -25,7 +23,7 @@ pub enum Feature {
     /// variable, which has to keep the effects of the variable apart from those that are caught
     /// (EFF-30).
     HiddenEffects,
-    /// An effect of the system other than `Console`, or an operation of `Console`.
+    /// An effect of the system, or an operation of one, that the runtime library does not have.
     SystemEffect(String),
     /// An effect whose key depends on a type parameter.
     EffectOfTypeParameter,
@@ -33,8 +31,11 @@ pub enum Feature {
     BuiltIn(String),
     /// A type that an implementation chooses (TYP-34).
     AssociatedType,
-    /// An object with more than 64 fields.
-    LargeObject,
+    /// More than 64 type parameters that the same code can see, with the types that implementations
+    /// choose for them.
+    ManyTypeParameters,
+    /// More functions, fields, or other parts than the numbers for them can count.
+    LargeProgram,
     /// A closure that uses a variable from outside that can change (MODE-20).
     SharedVariable,
     /// Evidence of a trait that the own implementation requires (TYP-36).
@@ -43,8 +44,6 @@ pub enum Feature {
     ForeignCode,
     /// Values outside of functions that need effects.
     Program,
-    /// The text of a failure of a type that ends a test (MOD-23).
-    FailureText(String),
 }
 
 impl fmt::Display for Problem {
@@ -61,7 +60,6 @@ impl fmt::Display for Problem {
 impl fmt::Display for Feature {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
-            Feature::Handlers => "clauses of operations with type parameters",
             Feature::ResumeLater => "clauses that do something after `resume`",
             Feature::ManyParameters => {
                 "operations with more than eight parameters in a `handle` whose clauses go on after `resume`"
@@ -71,14 +69,12 @@ impl fmt::Display for Feature {
             Feature::EffectOfTypeParameter => "effects whose type depends on a type parameter",
             Feature::BuiltIn(name) => return write!(formatter, "the built-in function `{name}`"),
             Feature::AssociatedType => "types that implementations choose",
-            Feature::LargeObject => "values with more than 64 fields",
+            Feature::ManyTypeParameters => "code with more than 64 type parameters",
+            Feature::LargeProgram => "programs with billions of parts",
             Feature::SharedVariable => "closures that use variables that can change",
             Feature::RequiredTrait => "traits that other traits require",
             Feature::ForeignCode => "foreign code",
             Feature::Program => "this kind of program",
-            Feature::FailureText(ty) => {
-                return write!(formatter, "failures of the type `{ty}` that end a test");
-            }
         };
         formatter.write_str(text)
     }

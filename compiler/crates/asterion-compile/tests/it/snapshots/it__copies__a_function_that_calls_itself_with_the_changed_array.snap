@@ -1,0 +1,31 @@
+---
+source: crates/asterion-compile/tests/it/copies.rs
+expression: "warnings(include_str!(\"../cases/copies/calls_itself.ast\"))"
+---
+main.ast:7 warning[EXP-07] each call of this function copies `all`, because `in_order` calls itself with the changed array, and cannot know that nobody else needs the old one
+  main.ast:7: `in_order` calls itself here
+  note: give the function a closure in place of the array, such as `fn(item) { all = all.push(item) }`, and keep `let mut all` where the first call is
+main.ast:15 warning[EXP-07] each call of this function copies `all`, because `node_first` calls itself with the changed array, and cannot know that nobody else needs the old one
+  main.ast:15: `node_first` calls itself here
+  note: give the function a closure in place of the array, such as `fn(item) { all = all.push(item) }`, and keep `let mut all` where the first call is
+main.ast:24 warning[EXP-07] each call of this function copies `all`, because `node_last` calls itself with the changed array, and cannot know that nobody else needs the old one
+  main.ast:24: `node_last` calls itself here
+  note: give the function a closure in place of the array, such as `fn(item) { all = all.push(item) }`, and keep `let mut all` where the first call is
+main.ast:32 warning[EXP-07] each call of this function copies `all`, because `in_a_variable` calls itself with the changed array, and cannot know that nobody else needs the old one
+  main.ast:31: `in_a_variable` calls itself here
+  note: give the function a closure in place of the array, such as `fn(item) { all = all.push(item) }`, and keep `let mut all` where the first call is
+main.ast:45 warning[EXP-07] each call of this function copies `found`, because `in_a_record` calls itself with the changed array, and cannot know that nobody else needs the old one
+  main.ast:44: `in_a_record` calls itself here
+  note: give the function a closure in place of the array, such as `fn(item) { all = all.push(item) }`, and keep `let mut all` where the first call is
+main.ast:55 warning[EXP-07] each step of this loop copies `all`, because `names` makes the change, and cannot know that nobody else needs the old one
+  main.ast:55: the loop repeats the change
+  note: give the function a closure in place of the array, such as `fn(item) { all = all.push(item) }`, and keep `let mut all` where the first call is
+main.ast:64 warning[EXP-07] each call of this function copies `all`, because `through_another` calls itself with the changed array, and cannot know that nobody else needs the old one
+  main.ast:64: `through_another` calls itself here
+  note: give the function a closure in place of the array, such as `fn(item) { all = all.push(item) }`, and keep `let mut all` where the first call is
+main.ast:70 warning[EXP-07] each call of this function copies `all`, because `only_leaves` calls itself with the changed array, and cannot know that nobody else needs the old one
+  main.ast:71: `only_leaves` calls itself here
+  note: give the function a closure in place of the array, such as `fn(item) { all = all.push(item) }`, and keep `let mut all` where the first call is
+main.ast:81 warning[EXP-07] each call of this function copies `all`, because `above` calls itself with the changed array, and cannot know that nobody else needs the old one
+  main.ast:80: `above` calls itself here
+  note: give the function a closure in place of the array, such as `fn(item) { all = all.push(item) }`, and keep `let mut all` where the first call is

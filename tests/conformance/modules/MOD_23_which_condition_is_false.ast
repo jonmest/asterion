@@ -1,0 +1,77 @@
+// The panic of an assertion with `&&` says which condition is false, and one about a value shows the
+// value.
+
+import std/web/page with p, route, text
+import std/web/page/visit
+
+fn is_even(number: i32) -> Bool { number % 2 == 0 }
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_which_condition_is_false.ast:14: assert(is_even(2) && is_even(3) && is_even(4))
+// |     is false: is_even(3)
+// |   modules/MOD_23_which_condition_is_false.ast:13 in test "the first one that is false"
+test "the first one that is false" {
+  assert(is_even(2) && is_even(3) && is_even(4))
+}
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_which_condition_is_false.ast:24: assert(is_even(2) && (1 == 1 && 1 + 1 == 3))
+// |     is false: 1 + 1 == 3
+// |     left:  2
+// |     right: 3
+// |   modules/MOD_23_which_condition_is_false.ast:23 in test "a comparison among others"
+test "a comparison among others" {
+  assert(is_even(2) && (1 == 1 && 1 + 1 == 3))
+}
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_which_condition_is_false.ast:33: assert(found.is_ok())
+// |     found: Err("the service is away")
+// |   modules/MOD_23_which_condition_is_false.ast:33 in test "a question to a value"
+test "a question to a value" {
+  let found: Result[i32, String] = Err("the service is away")
+  assert(found.is_ok())
+}
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_which_condition_is_false.ast:42: assert(!"tea,,milk".split(",").contains("") && is_even(2))
+// |     is false: !"tea,,milk".split(",").contains("")
+// |     "tea,,milk".split(","): ["tea", "", "milk"]
+// |   modules/MOD_23_which_condition_is_false.ast:42 in test "a question with a no before it"
+test "a question with a no before it" {
+  assert(!"tea,,milk".split(",").contains("") && is_even(2))
+}
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_which_condition_is_false.ast:59: assert(page.shows("Green") && page.shows("Black"))
+// |     is false: page.shows("Black")
+// |     page:
+// |       Teas
+// |       Green
+// |   modules/MOD_23_which_condition_is_false.ast:59 in test "what a page shows"
+test "what a page shows" {
+  let page = visit.without_calls {
+    visit.open([route("/", fn() {
+      p { text("Teas") }
+      p { text("Green") }
+    })])
+  }
+  assert(page.shows("Green") && page.shows("Black"))
+}
+
+effect Count {
+  fn next() -> i32
+}
+
+test "each value is calculated once, and what follows a false one never" {
+  let mut count = 0
+  handle {
+    assert([Count.next()].contains(1) && Count.next() == 2 && !(is_even(1) && Count.next() == 0))
+  } {
+    Count.next() => {
+      count += 1
+      resume(count)
+    }
+  }
+  assert(count == 2)
+}

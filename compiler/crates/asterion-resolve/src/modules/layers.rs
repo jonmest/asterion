@@ -1,6 +1,8 @@
 //! The layers of a package, and what they forbid (PKG-09).
 
+use asterion_diag::{Location, Report};
 use asterion_span::FileId;
+use asterion_spec::SpecRule;
 
 use crate::modules::packages::{Modules, PackageId};
 
@@ -170,4 +172,49 @@ pub(super) fn covers(prefix: &str, module: &str) -> bool {
 /// Whether an import path belongs to the standard library (PKG-05).
 fn is_standard(path: &str) -> bool {
     path == "std" || path.starts_with("std/")
+}
+
+/// An error about the layers of a package (PKG-09).
+pub(crate) fn report(denial: LayerDenial, place: Location) -> Report {
+    match denial {
+        LayerDenial::Unlayered { module } => Report::new(
+            SpecRule::PKG_09,
+            place,
+            format!("the module `{module}` is in no layer"),
+        )
+        .note(format!(
+            "add `{module}` to `modules` of a layer under `[layers]` in `asterion.toml`"
+        )),
+        LayerDenial::Uses { layer, target } => Report::new(
+            SpecRule::PKG_09,
+            place,
+            format!("the layer `{layer}` cannot import from the layer `{target}`"),
+        )
+        .note(format!(
+            "add `{target}` to `uses` of `{layer}` in `[layers]` in `asterion.toml`"
+        )),
+        LayerDenial::Package { layer, package } => Report::new(
+            SpecRule::PKG_09,
+            place,
+            format!("the layer `{layer}` cannot import the dependency `{package}`"),
+        )
+        .note(format!(
+            "add `{package}` to `packages` of `{layer}` in `[layers]` in `asterion.toml`"
+        )),
+        LayerDenial::ForeignOutside => Report::new(
+            SpecRule::PKG_09,
+            place,
+            "this module is in no layer, so it cannot contain `extern` declarations",
+        )
+        .note("move the declaration to a module of a layer with `foreign = true`"),
+        LayerDenial::Foreign { layer } => Report::new(
+            SpecRule::PKG_09,
+            place,
+            format!("the layer `{layer}` cannot contain `extern` declarations"),
+        )
+        .note(format!(
+            "set `foreign = true` on `{layer}` in `[layers]` in `asterion.toml`, or move the \
+             declaration to a layer that has it"
+        )),
+    }
 }

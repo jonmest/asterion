@@ -1,3 +1,5 @@
+import std/core/list with List
+
 opaque type Money = i64
 
 impl Add for Money {
@@ -84,8 +86,8 @@ test "generic code calculates with numbers and other types" {
 }
 
 // panics: the result does not fit `i8`
-// |   traits/TYP_23_calculations.ast:72 in TYP_23_calculations.sum
-// |   traits/TYP_23_calculations.ast:91 in test "generic code finds numbers that are too large"
+// |   traits/TYP_23_calculations.ast:74 in TYP_23_calculations.sum
+// |   traits/TYP_23_calculations.ast:93 in test "generic code finds numbers that are too large"
 test "generic code finds numbers that are too large" {
   let large: i8 = 127
   let _ = sum([large], 1)

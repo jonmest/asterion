@@ -164,10 +164,10 @@ fn shortest_double(value: f64) -> Decimal {
 
 /// The digits of an `f32` as JavaScript finds them: rounded to 1, 2, 3, ... significant digits,
 /// with a half going away from zero, until the `f64` of the digits, rounded to an `f32`, gives the
-/// number back. That is not always the shortest text. JavaScript writes zero without a sign.
+/// number back. That is not always the shortest text.
 fn shortest_single(value: f32) -> Decimal {
     if value == 0.0 {
-        return decimal("0e0");
+        return decimal(&format!("{value:e}"));
     }
     let exact = decimal(&format!("{:.EXACT_SINGLE$e}", f64::from(value)));
     for count in 1..SINGLE_DIGITS {
@@ -334,7 +334,7 @@ mod tests {
         assert_eq!(single(1_820_327_936), "1.23794004e27");
         assert_eq!(single(897_988_541), "0.000001");
         assert_eq!(single(3_045_472_189), "-0.000001");
-        assert_eq!(single((-0.0f32).to_bits()), "0.0");
+        assert_eq!(single((-0.0f32).to_bits()), "-0.0");
         assert_eq!(single(f32::MAX.to_bits()), "3.4028235e38");
         assert_eq!(single(1), "1e-45");
         assert_eq!(single(f32::NAN.to_bits()), "NaN");

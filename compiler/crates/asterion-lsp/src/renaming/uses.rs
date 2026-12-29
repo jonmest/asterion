@@ -125,7 +125,7 @@ fn place(path: &str, source: &Arc<str>, found: Use, encoding: Encoding) -> Place
         path: path.to_owned(),
         source: Arc::clone(source),
         name: found.range,
-        range: text::range(source, found.range, encoding),
+        range: text::range(source.as_ref(), found.range, encoding),
         replaced: replaced(source, &found),
         found,
         is_declaration: false,

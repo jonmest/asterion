@@ -1,6 +1,7 @@
 //! `asterion dev` for a native program (CMD-08). The runtime library of the native target has to be
 //! next to `asterion`: `just runtime`.
 
+use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::process::ExitStatusExt;
@@ -30,12 +31,11 @@ fn dev(folder: &Path, passed: &[&str]) -> Watch {
 /// A service at the address of its first argument, which answers with a word.
 fn service(word: &str) -> String {
     format!(
-        "import std/async with Async\nimport std/env with Env\n\
-         import std/http with HttpError, HttpParts, HttpServer\nimport std/http/route\n\n\
-         fn main() -> Unit does Async, Console, Env, HttpParts, HttpServer, Fail[HttpError] {{\n  \
+        "import std/system/env with Env\nimport std/net/http with HttpServer, Route\n\n\
+         fn main() {{\n  \
          defer print_line(\"{word} ends\")\n  \
          print_line(\"{word} starts\")\n  \
-         http.serve(Env.args().join(\"\"), [route.all(fn(_) http.response(200, \"{word}\"))])?\n}}\n"
+         HttpServer.serve(Env.arguments().join(\"\"), [Route.all(fn(_) http.text(\"{word}\"))])?\n}}\n"
     )
 }
 
@@ -130,12 +130,48 @@ fn the_same_program_goes_on() {
     assert_eq!(status.signal(), Some(15));
 }
 
+/// Copies `asterion` and what it needs beside it to `to`, in place of files that are there, as an installation
+/// does.
+fn install(to: &Path) {
+    let from = Path::new(env!("CARGO_BIN_EXE_asterion"));
+    for name in ["asterion", "asterion-start", "asterion-start-plain"] {
+        let new = to.join("new");
+        fs::copy(from.with_file_name(name), &new).unwrap();
+        fs::rename(&new, to.join(name)).unwrap();
+    }
+}
+
+// [CMD-08], [CMD-02]
+#[test]
+fn another_version_can_be_installed_while_asterion_waits_for_a_change() {
+    let main =
+        |word: &str| format!("fn main() {{ print_line(\"{word}\") }}\n\ntest \"{word}\" {{}}\n");
+    let installed = folder::empty("dev_installed");
+    install(&installed);
+    for (name, passed) in [
+        ("dev_again", ["dev", "."].as_slice()),
+        ("watch_again", &["test", "--watch", "."]),
+    ] {
+        let folder = watch::package(name, &[("main.ast", &main("first"))]);
+        let mut command = Command::new(installed.join("asterion"));
+        let watch = Watch::of(command.args(passed).current_dir(&folder));
+        watch.until(WAITS);
+        install(&installed);
+        folder::write(&folder.join("src/main.ast"), &main("second"));
+        let lines = watch.until(WAITS);
+        assert!(
+            lines.iter().any(|line| line.contains("second")),
+            "{lines:#?}"
+        );
+    }
+}
+
 // [CMD-08]
 #[test]
 fn a_program_that_ends_is_started_again_by_the_next_change() {
-    let main = "import std/env with Env\n\n\
+    let main = "import std/system/env with Env\n\n\
                 fn main() -> Unit does Console, Env {\n  \
-                print_line(Env.args().join(\" and \"))\n  \
+                print_line(Env.arguments().join(\" and \"))\n  \
                 let input = Console.read_line()\n  \
                 if input.is_some() { panic(\"there is an input\") }\n  \
                 panic(\"no input\")\n}\n";
@@ -150,6 +186,32 @@ fn a_program_that_ends_is_started_again_by_the_next_change() {
             assert!(lines.iter().any(|line| line == expected), "{lines:#?}");
         }
     }
+}
+
+// [CMD-08], [CMD-02]
+#[test]
+fn a_file_that_is_empty_until_the_rest_of_it_comes_is_no_program_yet() {
+    let main = |word: &str| format!("fn main() {{ print_line(\"{word}\") }}\n");
+    let folder = watch::package("dev_empty", &[("main.ast", &main("first"))]);
+    let file = folder.join("src/main.ast");
+    let watch = dev(&folder, &[]);
+    watch.until(WAITS);
+    folder::write(&file, "");
+    sleep(Duration::from_millis(300));
+    folder::write(&file, &main("second"));
+    let lines = watch.until("second");
+    assert!(
+        !lines.iter().any(|line| line.contains("needs")),
+        "{lines:#?}"
+    );
+    // One that stays empty is told, after a moment.
+    watch.until(WAITS);
+    folder::write(&file, "");
+    let lines = watch.until(WAITS);
+    assert!(
+        lines.iter().any(|line| line.contains("needs")),
+        "{lines:#?}"
+    );
 }
 
 // [CMD-08], [PKG-03]
@@ -167,7 +229,7 @@ fn a_program_that_becomes_a_page_needs_another_asterion_dev() {
 // [CMD-08]
 #[test]
 fn a_program_that_does_not_end_is_ended_by_force() {
-    let stubborn = "import std/async with Async\nimport std/clock with Duration\n\n\
+    let stubborn = "import std/async with Async\nimport std/time with Duration\n\n\
                     fn main() -> Unit does Async, Console {\n  \
                     defer Async.sleep(Duration.seconds(600))\n  \
                     print_line(\"one starts\")\n  \

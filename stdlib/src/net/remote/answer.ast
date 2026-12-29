@@ -1,0 +1,73 @@
+/// The answer to a call, before it is a response and after it was one.
+
+import std/encoding with Decode, Encode, Value
+import std/net/remote/api with CallProblem
+import std/net/remote/feed as feeds with Feed
+
+/// What the code of the service gave for one call: the result of the operation, the failure that
+/// its type declares, or the values of an operation that gives a `Feed`.
+pub(pkg) type Answer =
+  | Value(Value)
+  | Refusal(Value)
+  | Values(Feed[Value])
+  deriving (Debug)
+
+/// The answer with the result of an operation that cannot fail.
+pub(pkg) fn reply[T: Encode](value: T) -> Answer {
+  Value(value.encode())
+}
+
+/// The answer with the result of `body`, or with the failure that it raised.
+pub(pkg) fn reply_failing[T: Encode, X: Encode, E](
+  body: fn() -> T does (Fail[X], E),
+) -> Answer does E {
+  match body() {
+    Ok(value) => Value(value.encode())
+    Err(failure) => Refusal(failure.encode())
+  }
+}
+
+fn decoded[T: Decode](json: Value) -> T does Fail[CallProblem] {
+  match T.decode(json) {
+    Ok(value) => value
+    Err(error) => Fail.raise(Unreadable(error.display()))
+  }
+}
+
+/// The text of `Unreadable` for a stream where one value was expected.
+fn not_one() -> String {
+  "the service gave a stream where the operation gives one value"
+}
+
+/// The result in the answer to an operation that cannot fail.
+pub(pkg) fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem] {
+  match answer {
+    Value(json) => decoded(json)?
+    Refusal(_) => Fail.raise(Unreadable("the service refused an operation that cannot fail"))
+    Values(_) => Fail.raise(Unreadable(not_one()))
+  }
+}
+
+/// The result or the failure in the answer to an operation that can fail.
+pub(pkg) fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[CallProblem] {
+  match answer {
+    Value(json) => Ok(decoded(json)?)
+    Refusal(json) => Err(decoded(json)?)
+    Values(_) => Fail.raise(Unreadable(not_one()))
+  }
+}
+
+/// The answer with the values of `feed`, for an operation that gives a `Feed`.
+pub(pkg) fn reply_feed[T: Encode](feed: Feed[T]) -> Answer {
+  Values(feeds.encoded(feed))
+}
+
+/// The feed in the answer to an operation that gives a `Feed`.
+pub(pkg) fn feed[T: Decode](answer: Answer) -> Feed[T] does Fail[CallProblem] {
+  match answer {
+    Values(feed) => feeds.decoded(feed)
+    Value(_) | Refusal(_) => {
+      Fail.raise(Unreadable("the service gave one value where the operation gives a feed"))
+    }
+  }
+}

@@ -1,6 +1,7 @@
 //! What the lowering of one function keeps track of.
 
 use std::mem;
+use std::rc::Rc;
 
 use asterion_core::{Body, ExprId, LoopId, Place, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
@@ -55,7 +56,7 @@ pub(crate) struct Lowering<'context, 'core> {
     /// The place that a variable stands for, which has no local (`places.rs`).
     pub(crate) places: UnorderedMap<VariableId, ExprId>,
     /// The label of each Core loop.
-    loops: UnorderedMap<usize, LabelId>,
+    pub(crate) loops: UnorderedMap<usize, LabelId>,
     /// Blocks whose end is where a `continue` of a loop goes, instead of its header.
     continue_blocks: Vec<(LoopId, LabelId)>,
     /// How many labels there are.
@@ -75,7 +76,7 @@ pub(crate) struct Lowering<'context, 'core> {
     /// What went wrong while a check was added, which `finish` gives back.
     pub(crate) problem: Option<Problem>,
     /// The variables that can change and that clauses share, which live in cells.
-    cells: Vec<VariableId>,
+    pub(crate) cells: Rc<[VariableId]>,
     /// In a clause that can go on after `resume`: the fiber of its `handle` (EFF-12).
     pub(crate) resumed: Option<Resumed>,
     /// In the code of a `handle` on a fiber: the ways out of it into the function around it, with
@@ -137,6 +138,16 @@ struct FoundHandlers {
 impl<'context, 'core> Lowering<'context, 'core> {
     /// Starts to lower a function with this code.
     pub(crate) fn new(context: &'context mut Context<'core>, body: &'core Body) -> Self {
+        Lowering::inside(context, body, effects::shared_variables(body).into())
+    }
+
+    /// Starts to lower a closure or a clause inside of such a function, which has the same cells. They
+    /// are not looked for again, because a function can have thousands of closures.
+    pub(crate) fn inside(
+        context: &'context mut Context<'core>,
+        body: &'core Body,
+        cells: Rc<[VariableId]>,
+    ) -> Self {
         Lowering {
             context,
             body,
@@ -154,7 +165,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             exits: Vec::new(),
             unchecked: None,
             problem: None,
-            cells: effects::shared_variables(body),
+            cells,
             resumed: None,
             leaving: Vec::new(),
             turn: None,
@@ -212,20 +223,6 @@ impl<'context, 'core> Lowering<'context, 'core> {
         Ok(Valued { local, ty })
     }
 
-    /// The place of the code that computes a value, which names its type if the value is a new
-    /// object, for the profile of the memory (PRG-57).
-    fn place_of_new(&mut self, ty: &Ty, value: &Value) -> Option<SiteId> {
-        let is_typed = matches!(value, Value::New { .. } | Value::Array(_))
-            || matches!((value, ty), (Value::Runtime(..), Ty::Array(_)));
-        if is_typed {
-            return self.context.sites.making(&ty.to_string(), self.at);
-        }
-        if matches!(value, Value::Closure(..)) {
-            return self.context.sites.making("function", self.at);
-        }
-        self.at
-    }
-
     /// A new local with a number.
     pub(crate) fn number(&mut self, ty: Ty, bits: u64) -> Lowered<Valued> {
         self.assign("number", ty, Value::Number(bits))
@@ -275,12 +272,12 @@ impl<'context, 'core> Lowering<'context, 'core> {
         LabelId(self.labels)
     }
 
-    /// The label of a Core loop, which is new the first time.
     /// Whether a loop of this function has a label: whether it is in this function.
     pub(crate) fn has_loop(&self, id: LoopId) -> bool {
         self.loops.get(&id.0).is_some()
     }
 
+    /// The label of a Core loop, which is new the first time.
     pub(crate) fn loop_label(&mut self, id: LoopId) -> LabelId {
         if let Some(label) = self.loops.get(&id.0) {
             return *label;
@@ -494,5 +491,5 @@ impl<'context, 'core> Lowering<'context, 'core> {
 }
 
 fn too_many() -> Problem {
-    Problem::NotYet(Feature::LargeObject)
+    Problem::NotYet(Feature::LargeProgram)
 }

@@ -9,12 +9,12 @@ const STORE: &str =
 
 const MAIN: &str = "\
 import ^store with Store
-import std/list
+import std/core/list
 
 pub fn count(start: i32) -> i32 {
   let kept: Store = store.empty()
   let again: store.Store = kept
-  again.count + list.len([1].to_list()).try_to_i32().unwrap_or(start)
+  again.count + list.len([1]).try_to_i32().unwrap_or(start)
 }
 ";
 

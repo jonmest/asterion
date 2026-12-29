@@ -1,0 +1,61 @@
+//! Moments: calculating with them, and the numbers that other programs have for them.
+
+import std/testing with assert_panics
+import std/time with Duration, Time, duration
+
+fn at(micros: i64) -> Time { Time.from_unix_micros(micros) }
+
+test "moments and lengths of time" {
+  let start = at(1797622312004005)
+  let later = start.plus(duration"90s")
+  assert("${later}" == "2026-12-18T19:33:22.004005Z")
+  assert(later.since(start) == duration"90s" && start.since(later) == Duration.zero())
+  assert(
+    at(-500).plus(duration"1500us") == at(1000) && at(1000).minus(duration"1500us") == at(-500),
+  )
+  assert(at(-1) < at(0))
+}
+
+test "seconds and milliseconds are rounded down, also before 1970" {
+  let after = at(1999999)
+  assert((after.to_unix_seconds(), after.to_unix_millis()) == (1, 1999))
+
+  let before = at(-1)
+  assert(
+    (
+      before.to_unix_seconds(),
+      before.to_unix_millis(),
+      before.to_unix_micros(),
+    )
+      == (-1, -1, -1),
+  )
+
+  assert(Time.from_unix_seconds(-1) == at(-1000000) && Time.from_unix_millis(5) == at(5000))
+}
+
+test "a moment that is too far away is a panic, or `None`" {
+  let last = at(9223372036854775807)
+  let first = at(-9223372036854775808)
+  assert(last.try_plus(duration"1us") == None && first.try_minus(duration"1us") == None)
+
+  assert(
+    last.try_plus(Duration.zero()) == Some(last) && first.try_minus(Duration.zero()) == Some(first),
+  )
+
+  assert(Time.try_from_unix_millis(9223372036854776) == None)
+  assert(Time.try_from_unix_seconds(9223372036854) == Some(at(9223372036854000000)))
+  assert(Time.try_from_unix_seconds(-9223372036855) == None)
+
+  // The two ends are further apart than the longest length of time.
+  assert(last.since(first) == Duration.micros(9223372036854775807))
+
+  let message = "the moment is out of range"
+  for wrong in [
+    fn() last.plus(duration"1us"),
+    fn() first.minus(duration"1us"),
+    fn() Time.from_unix_millis(9223372036854776),
+    fn() Time.from_unix_seconds(9223372036855),
+  ] {
+    assert(assert_panics { let _ = wrong() } == message)
+  }
+}

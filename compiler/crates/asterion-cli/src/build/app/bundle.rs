@@ -46,7 +46,7 @@ pub(crate) fn build_at(
 ) -> io::Result<Option<ExitCode>> {
     match app::at(path) {
         Ok(None) => Ok(None),
-        Ok(Some(app)) => build(&app, target, &Session::new(), err).map(Some),
+        Ok(Some(app)) => build(&app, target, &Session::at(path), err).map(Some),
         Err(error) => {
             writeln!(err, "{error}")?;
             Ok(Some(ExitCode::FAILURE))

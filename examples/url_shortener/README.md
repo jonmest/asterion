@@ -2,7 +2,7 @@
 
 A small web server that gives each valid URL a short code and counts visits. Run it with `asterion run examples/url_shortener` and try:
 
-    curl -s -X POST http://127.0.0.1:8083/links -d '{"url":"https://example.com"}'
+    curl -s -H 'content-type: application/json' http://127.0.0.1:8083/links -d '{"url":"https://example.com"}'
     curl -i http://127.0.0.1:8083/1
     curl -s http://127.0.0.1:8083/links/1/stats
 

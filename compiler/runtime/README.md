@@ -13,14 +13,14 @@ and ends the process. `just runtime` builds it twice and copies each next to the
   regular expressions, the client of Postgres, and SQLite.
 - `asterion-start-plain`, built with `--no-default-features`: without them, about half the size.
   `asterion build --target native` takes it for a program that needs none of them, as
-  `build/starts.rs` of `asterion-cli` says. `ASTERION_RUNTIME` names one file for every program
+  `build/native/starts.rs` of `asterion-cli` says. `ASTERION_RUNTIME` names one file for every program
   instead.
 
 `just runtime-kafka` builds it once more. Nobody else needs that, and it takes minutes the first
 time, because it compiles `librdkafka` and OpenSSL, which are C:
 
 - `asterion-start-kafka`, with the feature `kafka`: `asterion-start` and the client of Kafka, for a
-  program that can perform an operation of `Kafka` (decision 0036).
+  program that can perform an operation of `KafkaClient` (decision 0036).
 
 There are three and no more. Something new that not every program needs goes into the full one.
 
@@ -28,7 +28,8 @@ SQLite, `ring`, and ML-KEM are C as well, but need nothing besides the C compile
 headers of musl that they need are in `musl/`.
 
 `with-musl.sh` runs a command in which such C can be compiled: it gets the headers of musl and
-makes a compiler that finds them, and makes our one change to `librdkafka` (`patches/`). It needs
+makes a compiler that finds them, and makes our changes to `librdkafka` (`patches/`), each in a file
+with the name of the one that it changes. It needs
 `clang`, `curl`, `ar`, `tar`, `xz`, `perl`, `make`, and `patch`.
 `just runtime-kafka linux-arm64` builds it for the other machine.
 
@@ -50,7 +51,7 @@ asterion-runtime-grpc               servers and calls of gRPC                   
 asterion-runtime-http               web servers and the client                     hyper, rustls, tokio
 asterion-runtime-inspect            what tasks do, profiles, numbers               flate2, tokio
 asterion-runtime-compress           making bytes smaller and back                  flate2, brotli, ruzstd
-asterion-runtime-postgres           the client of Postgres                         tokio-postgres, rustls, tokio
+asterion-runtime-postgres           the client of Postgres                         postgres-protocol, rustls, tokio
 asterion-runtime-sqlite             SQLite                                         rusqlite (SQLite), tokio
 asterion-runtime-database           what all databases have in common              tokio
 asterion-runtime-kafka              the client of Kafka                            rdkafka (librdkafka), tokio

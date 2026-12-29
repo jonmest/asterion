@@ -1,4 +1,6 @@
-//! The messages of `std/kafka`, as Rust values and as objects of the program.
+//! The messages of `std/net/kafka`, as Rust values and as objects of the program.
+
+use std::sync::Arc;
 
 use asterion_abi::{SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
@@ -7,6 +9,7 @@ use rdkafka::message::{self, BorrowedMessage, Message as _, OwnedHeaders};
 
 use crate::member::Partition;
 use crate::native;
+use crate::notices::{Level, Notice};
 
 /// A message to send.
 pub(crate) struct Record {
@@ -20,7 +23,7 @@ pub(crate) struct Record {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Received {
     pub(crate) place: Place,
-    /// In milliseconds since the start of 1970.
+    /// The microseconds since 1970, as a `Time` counts them. Kafka has milliseconds.
     time: i64,
     key: Option<Vec<u8>>,
     pub(crate) value: Option<Vec<u8>>,
@@ -37,7 +40,7 @@ pub(crate) struct Header {
 /// The place of a message: a topic, one of its partitions, and the number of the message there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Place {
-    pub(crate) topic: String,
+    pub(crate) topic: Arc<str>,
     pub(crate) partition: i32,
     pub(crate) offset: i64,
 }
@@ -45,6 +48,40 @@ pub(crate) struct Place {
 /// The variant of an object.
 pub(crate) fn tag(object: u64) -> u16 {
     Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
+}
+
+/// The notice in a `Notice` of the program.
+pub(crate) fn notice(notice: u64) -> Notice {
+    let part = |position| text::string(objects::field(notice, position));
+    let level = match tag(objects::field(notice, 0)) {
+        0 => Level::Debug,
+        1 => Level::Info,
+        2 => Level::Warning,
+        _ => Level::Error,
+    };
+    let made = Notice::new(level, &part(1), &part(2));
+    made.of_group(&part(3))
+        .of_topic(&part(4))
+        .of_message(&part(5))
+}
+
+/// A new `Notice` of the program.
+pub(crate) fn notice_object(notice: &Notice) -> u64 {
+    let level = match notice.level {
+        Level::Debug => 0,
+        Level::Info => 1,
+        Level::Warning => 2,
+        Level::Error => 3,
+    };
+    let made = [
+        values::fields(level, &[], 0),
+        text::new(&notice.about),
+        text::new(&notice.text),
+        text::new(&notice.group),
+        text::new(&notice.topic),
+        text::new(&notice.message),
+    ];
+    values::fields(0, &made, 0b11_1111)
 }
 
 /// The elements of an array of objects.
@@ -60,6 +97,11 @@ fn some_bytes(option: u64) -> Option<Vec<u8>> {
     (tag(option) == 0).then(|| bytes::to_vec(objects::field(option, 0)))
 }
 
+/// The text in an `Option[String]`.
+pub(crate) fn some_text(option: u64) -> Option<String> {
+    (tag(option) == 0).then(|| text::string(objects::field(option, 0)))
+}
+
 /// An `Option[Array[u8]]`.
 fn bytes_object(found: Option<&[u8]>) -> u64 {
     match found {
@@ -68,19 +110,30 @@ fn bytes_object(found: Option<&[u8]>) -> u64 {
     }
 }
 
+/// The headers in an `Array[Header]`.
+fn headers(array: u64) -> Vec<Header> {
+    let headers = elements(array).into_iter().map(|header| Header {
+        name: text::string(objects::field(header, 0)),
+        value: bytes::to_vec(objects::field(header, 1)),
+    });
+    headers.collect()
+}
+
 /// The message in a `Message` of the program.
 pub(crate) fn record(message: u64) -> Record {
-    let headers = elements(objects::field(message, 3)).into_iter();
     Record {
         topic: text::string(objects::field(message, 0)),
         key: some_bytes(objects::field(message, 1)),
         value: some_bytes(objects::field(message, 2)),
-        headers: headers
-            .map(|header| Header {
-                name: text::string(objects::field(header, 0)),
-                value: bytes::to_vec(objects::field(header, 1)),
-            })
-            .collect(),
+        headers: headers(objects::field(message, 3)),
+    }
+}
+
+impl Record {
+    /// How many bytes its key and its value have.
+    pub(crate) fn size(&self) -> usize {
+        let length = |bytes: &Option<Vec<u8>>| bytes.as_ref().map_or(0, Vec::len);
+        length(&self.key) + length(&self.value)
     }
 }
 
@@ -101,7 +154,7 @@ impl Place {
     pub(crate) fn from_object(place: u64) -> Place {
         let partition = objects::field(place, 1).cast_signed();
         Place {
-            topic: text::string(objects::field(place, 0)),
+            topic: text::string(objects::field(place, 0)).into(),
             partition: i32::try_from(partition).unwrap_or(-1),
             offset: objects::field(place, 2).cast_signed(),
         }
@@ -110,7 +163,7 @@ impl Place {
     /// Where a message that we sent is kept. The server may no longer know the offset of one that was sent again.
     pub(crate) fn of(message: &BorrowedMessage<'_>) -> Place {
         Place {
-            topic: message.topic().to_owned(),
+            topic: message.topic().into(),
             partition: message.partition(),
             offset: message.offset().max(-1),
         }
@@ -118,7 +171,7 @@ impl Place {
 
     pub(crate) fn partition(&self) -> Partition {
         Partition {
-            topic: self.topic.clone(),
+            topic: Arc::clone(&self.topic),
             number: self.partition,
         }
     }
@@ -140,15 +193,38 @@ impl Received {
     pub(crate) fn of(partition: &Partition, message: &BorrowedMessage<'_>) -> Option<Received> {
         Some(Received {
             place: Place {
-                topic: partition.topic.clone(),
+                topic: Arc::clone(&partition.topic),
                 partition: partition.number,
                 offset: message.offset(),
             },
-            time: message.timestamp().to_millis().unwrap_or_default(),
+            time: message
+                .timestamp()
+                .to_millis()
+                .unwrap_or_default()
+                .saturating_mul(1000),
             key: message.key().map(<[u8]>::to_vec),
             value: message.payload().map(<[u8]>::to_vec),
             headers: native::headers(message)?,
         })
+    }
+
+    /// How many bytes its key, its value, and its headers have.
+    pub(crate) fn size(&self) -> usize {
+        let length = |bytes: &Option<Vec<u8>>| bytes.as_ref().map_or(0, Vec::len);
+        let headers = self.headers.iter();
+        let headers: usize = headers.map(|one| one.name.len() + one.value.len()).sum();
+        length(&self.key) + length(&self.value) + headers
+    }
+
+    /// The message in a `Received` of the program, which gives it back.
+    pub(crate) fn from_object(received: u64) -> Received {
+        Received {
+            place: Place::from_object(objects::field(received, 0)),
+            time: objects::field(received, 1).cast_signed(),
+            key: some_bytes(objects::field(received, 2)),
+            value: some_bytes(objects::field(received, 3)),
+            headers: headers(objects::field(received, 4)),
+        }
     }
 
     /// A new `Received` of the program.
@@ -196,7 +272,7 @@ mod tests {
         assert_eq!((native.key, native.value), ("kind", Some(&[7][..])));
 
         let place = Place {
-            topic: "orders".to_owned(),
+            topic: "orders".into(),
             partition: 3,
             offset: 9,
         };
@@ -207,7 +283,9 @@ mod tests {
             value: sent.value,
             headers: sent.headers,
         };
-        let came = came.object();
+        let given = came.object();
+        assert_eq!(Received::from_object(given), came);
+        let came = given;
         assert_eq!(Place::from_object(objects::field(came, 0)), place);
         assert_eq!(objects::field(came, 1), 5);
         let bytes_in = |position| super::some_bytes(objects::field(came, position));

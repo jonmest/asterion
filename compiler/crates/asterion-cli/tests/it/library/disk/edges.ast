@@ -1,0 +1,109 @@
+/// Does the same at the edges of what a file can be, on the disk and in memory, and writes what differs.
+
+import std/system/console with Written
+import std/system/files with FileError, FileMode, Files
+
+fn tell[T: Debug, E](act: fn() -> Result[T, FileError] does E) -> Unit does Console, E {
+  print_line(act().debug())
+}
+
+/// Reads, writes, and cuts at places that no file reaches.
+fn far() -> Unit does Console, Files, Fail[FileError] {
+  Files.write_text("f", "0123456789")?
+
+  let places: Array[u64] = [
+    8,
+    10,
+    3000000000000,
+    9007199254740991,
+    1152921504606846976,
+    9223372036854775807,
+    18446744073709551615,
+  ]
+
+  for place in places {
+    let file = files.open("f", ReadWrite)?
+    print_line(place)
+    tell(fn() file.read_at(place, 5))
+    tell(fn() file.seek(place))
+    tell(fn() file.position())
+    tell(fn() file.read(5))
+    tell(fn() file.read_line())
+    file.close()
+  }
+
+  for place in places.skip(4) {
+    let file = files.open("f", ReadWrite)?
+    print_line(place)
+    tell(fn() file.write_at(place, [1]))
+    tell(fn() file.set_size(place))
+    file.seek(place)?
+    tell(fn() file.write([1]))
+    file.close()
+  }
+
+  tell(fn() Files.read_text("f"))
+}
+
+/// A file that is much longer than what was written to it.
+fn long() -> Unit does Console, Files, Fail[FileError] {
+  let file = files.open("long", ReadWrite)?
+  file.write([1, 2, 3])?
+  file.set_size(1000000000000)?
+  file.write_at(999999999990, [7, 8])?
+  tell(fn() file.info().map(fn(info) info.size))
+  tell(fn() file.read_at(999999999988, 100))
+  tell(fn() file.read_at(500000000000, 4))
+  tell(fn() file.read_at(1, 4))
+  file.set_size(1025)?
+  file.set_size(2)?
+  file.set_size(1030)?
+  tell(fn() file.read_at(0, 5))
+  tell(fn() file.read_at(1020, 100))
+  file.close()
+  Files.remove("long")?
+}
+
+fn others() -> Unit does Console, Files, Fail[FileError] {
+  Files.create_link("one", "f")?
+  Files.create_hard_link("two", "one")?
+  tell(fn() Files.link_info("two").map(fn(info) (info.kind, info.links)))
+  tell(fn() Files.set_owner("f", 4294967295, 1))
+  tell(fn() Files.set_owner("f", 1, 4294967295))
+}
+
+/// Asks for another kind of lock, and still has the old one if that was refused.
+fn locks() -> Unit does Console, Files, Fail[FileError] {
+  let one = files.open("f", ReadWrite)?
+  let other = files.open("f", ReadWrite)?
+  tell(fn() one.lock_now(Shared))
+  tell(fn() other.lock_now(Shared))
+  tell(fn() one.lock_now(Alone))
+  tell(fn() other.lock_now(Alone))
+  other.unlock()?
+  tell(fn() one.lock_now(Alone))
+  tell(fn() other.lock_now(Shared))
+  tell(fn() one.lock_now(Shared))
+  tell(fn() other.lock_now(Shared))
+  one.close()
+  other.close()
+}
+
+fn all() -> Unit does Console, Files, Fail[FileError] {
+  far()?
+  long()?
+  others()?
+  locks()?
+}
+
+fn main() -> Unit does Console, Files, Fail[FileError] {
+  let (_, disk): (Unit, Written) = console.collected { all()? }?
+  let (_, memory): (Unit, Written) = console.collected {
+    with files.in_memory([])
+    all()?
+  }?
+  for (left, right) in disk.output.lines().zip(memory.output.lines()) {
+    if left != right { print_line("disk:   ${left}\nmemory: ${right}") }
+  }
+  print_line("${disk.output.lines().len()} ${memory.output.lines().len()}")
+}

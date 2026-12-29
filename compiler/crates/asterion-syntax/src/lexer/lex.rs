@@ -4,6 +4,7 @@ use asterion_span::{TextRange, TextSize};
 use asterion_spec::SpecRule;
 
 use super::cursor::Cursor;
+use super::direction;
 use super::token::{Token, slice};
 use crate::kind::PUNCTUATION;
 use crate::{SyntaxError, SyntaxKind};
@@ -68,7 +69,8 @@ pub(crate) fn lex(text: &str) -> Lexed {
         unclosed: Vec::new(),
         cursor: Cursor::new(text),
         modes: Vec::new(),
-        tokens: Vec::new(),
+        // A token has about four letters.
+        tokens: Vec::with_capacity(text.len() / 4),
         errors: Vec::new(),
     };
     while !lexer.cursor.rest().is_empty() {
@@ -190,14 +192,17 @@ impl Lexer<'_> {
         if start == TextSize::new(0) && self.cursor.eat("\u{feff}") {
             return SyntaxKind::ByteOrderMark;
         }
-        let found = PUNCTUATION.iter().find(|(text, _)| self.cursor.eat(text));
+        let mut possible = PUNCTUATION
+            .iter()
+            .filter(|(text, _)| text.starts_with(first));
+        let found = possible.find(|(text, _)| self.cursor.eat(text));
         let Some(&(_, kind)) = found else {
             self.cursor.next();
             if first.is_alphanumeric() {
                 self.cursor.eat_while(char::is_alphanumeric);
                 let message = "names consist of the letters a to z, digits, and `_`";
                 self.error_from(SpecRule::LEX_07, start, message);
-            } else if !BIT_OPERATORS.contains(first) {
+            } else if !BIT_OPERATORS.contains(first) && !direction::turns(first) {
                 let advice = match first {
                     '#' => ": a comment starts with `//`",
                     '`' => {

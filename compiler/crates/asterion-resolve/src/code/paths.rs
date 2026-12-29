@@ -168,6 +168,22 @@ impl BodyLowering<'_> {
         })
     }
 
+    /// What stands before the text of a template. A variable does not hide a function of the file or an
+    /// import here, so that `time < time"2027-01-31T08:30:00Z"` is right for a variable `time`.
+    pub(crate) fn tag(&mut self, token: SyntaxToken) -> ExprId {
+        let node = self.base.node(token.clone());
+        match self.base.find(&token) {
+            Some(Definition::Function(item)) => self.add(Expr::Function(item), node),
+            // `regex"..."` after `import std/text/regex` is `regex.regex"..."`.
+            Some(Definition::Module(_)) => {
+                let tag = Segment { token, node };
+                let start = self.in_module(&tag, slice::from_ref(&tag));
+                self.add(start.content, node)
+            }
+            _ => self.path(&[Segment { token, node }]),
+        }
+    }
+
     /// Resolves the part of a path that is not a field, and returns the rest.
     fn start_of_path<'s>(&mut self, segments: &'s [Segment]) -> (ExprId, &'s [Segment]) {
         let start = match segments {
@@ -271,6 +287,8 @@ impl BodyLowering<'_> {
         let is_own = matches!(owner, [name] if name.kind() == SyntaxKind::SelfTypeKw);
         let of = if is_own && self.base.self_type.is_some() {
             FunctionOwner::Own
+        } else if let Some(error) = self.function_of_variant(owner, function) {
+            return Expr::Error(error);
         } else {
             match self.base.owner(owner) {
                 Ok(Owner::Param(of)) => FunctionOwner::Param(of),
@@ -293,6 +311,26 @@ impl BodyLowering<'_> {
             }
         };
         Expr::FunctionOf { of, name }
+    }
+
+    /// Reports `None.map(f)`: before a function of a value stands a type here, and only a variant has the
+    /// name.
+    fn function_of_variant(
+        &mut self,
+        owner: &[SyntaxToken],
+        function: &SyntaxToken,
+    ) -> Option<ErrorReported> {
+        let [variant] = owner else { return None };
+        let name = self.base.symbol(variant);
+        let is_free = self.base.names.find(name).is_none() && self.base.type_param(name).is_none();
+        let ty = is_free.then(|| self.base.names.owner_of_variant(name))??;
+        let node = self.base.node(variant.clone());
+        let ty = self.base.text(ty.name);
+        let message = format!(
+            "`{variant}` is a variant of `{ty}`, and here stands a type: write \
+             `{ty}.{variant}.{function}(...)`"
+        );
+        Some(self.base.error(SpecRule::EXP_40, node, message))
     }
 
     /// Resolves an operation, or a function in the module that declares the effect.

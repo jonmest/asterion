@@ -236,7 +236,7 @@ impl Texts {
                 | Expr::Field { .. }
                 | Expr::Text { .. }
                 | Expr::Resume(_)
-                | Expr::Defer(_)
+                | Expr::Defer { .. }
                 | Expr::Try { .. }
                 | Expr::Assign { .. }
                 | Expr::Return(_)

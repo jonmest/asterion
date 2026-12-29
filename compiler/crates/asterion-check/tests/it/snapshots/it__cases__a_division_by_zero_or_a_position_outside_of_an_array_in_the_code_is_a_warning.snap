@@ -8,11 +8,11 @@ fn c(total: i64) -> i64 { let zero = 0x0
   total / 0 + total % zero }
 fn d() -> i32 { 7 / 0 }
 fn e(total: usize) -> usize { total / 0 }
-=> main:1 warning[TYP-64] `total / 0`: this divides by zero, so it always stops the program (`checked_div` gives `None` for a divisor of zero)
-=> main:2 warning[TYP-64] `total % 0u8`: this takes the remainder by zero, so it always stops the program (`checked_rem` gives `None` for a divisor of zero)
-=> main:4 warning[TYP-64] `total / 0`: this divides by zero, so it always stops the program (`checked_div` gives `None` for a divisor of zero)
-=> main:5 warning[TYP-64] `7 / 0`: this divides by zero, so it always stops the program (`checked_div` gives `None` for a divisor of zero)
-=> main:6 warning[TYP-64] `total / 0`: this divides by zero, so it always stops the program (`checked_div` gives `None` for a divisor of zero)
+=> main:1 warning[TYP-64] `total / 0`: this divides by zero, so it always stops the program (`try_div` gives `None` for a divisor of zero)
+=> main:2 warning[TYP-64] `total % 0u8`: this takes the remainder by zero, so it always stops the program (`try_rem` gives `None` for a divisor of zero)
+=> main:4 warning[TYP-64] `total / 0`: this divides by zero, so it always stops the program (`try_div` gives `None` for a divisor of zero)
+=> main:5 warning[TYP-64] `7 / 0`: this divides by zero, so it always stops the program (`try_div` gives `None` for a divisor of zero)
+=> main:6 warning[TYP-64] `total / 0`: this divides by zero, so it always stops the program (`try_div` gives `None` for a divisor of zero)
 
 fn f() -> i32 { [1, 2, 3][3] }
 fn g() -> i32 { [1, 2, 3][0x10] }

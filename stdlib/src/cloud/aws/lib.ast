@@ -1,0 +1,47 @@
+/// Asking a service of AWS, or a server that takes the same signatures, as each one that speaks S3 does. What
+/// it takes is here: keys and where they come from, and requests that are signed with them.
+///
+/// ```ml
+/// import std/cloud/aws with AwsError, AwsKeys
+/// import std/net/http with Http, HttpError, Request
+/// import std/time with Clock
+///
+/// fn queues(region: String) -> String does (
+///   AwsKeys,
+///   Http,
+///   Clock,
+///   Fail[AwsError],
+///   Fail[HttpError],
+/// ) {
+///   let request = Request.new(Post, aws.address("sqs", region)?)
+///     .with_body("{}".to_bytes(), "application/x-amz-json-1.0")
+///     .with_header("x-amz-target", "AmazonSQS.ListQueues")
+///   aws.send(request, "sqs", region)?.read_text()?
+/// }
+///
+/// fn main() {
+///   with aws.connect?
+///   print_line(queues(aws.region()?)?)
+/// }
+/// ```
+///
+/// Files are in `std/cloud/storage`, and DynamoDB in the package `dynamodb`.
+
+/// Keys
+pub import std/cloud/aws/connect with connect
+
+pub import std/cloud/aws/credentials with Credentials
+
+pub import std/cloud/aws/error with AwsError
+
+pub import std/cloud/aws/keys with AwsKeys, keys
+
+/// Services
+pub import std/cloud/aws/regions with address, region
+
+pub import std/cloud/aws/sending with send
+
+/// Signatures alone
+pub import std/cloud/aws/signing with sign, sign_url
+
+pub import std/cloud/aws/streams with PartSigner, SignedStream, sign_stream

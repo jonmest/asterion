@@ -1,0 +1,46 @@
+/// What the requests to a provider for tests bring.
+
+import std/encoding/base64
+import std/net/http with Request
+import std/net/urls
+
+/// Names and values, as in a query or a form.
+pub(pkg) type Form = Array[(String, String)]
+
+/// The value with this name, or an empty text.
+pub(pkg) fn value(form: Form, name: String) -> String {
+  form.find(fn(pair) pair.0 == name).map(fn(pair) pair.1).unwrap_or("")
+}
+
+pub(pkg) fn query_of(request: Request) -> Form {
+  urls.decode_query(request.url.split_once("?").unwrap_or(("", "")).1)
+}
+
+pub(pkg) fn form_of(request: Request) -> Form {
+  urls.decode_query(String.from_bytes(request.body).unwrap_or(""))
+}
+
+/// Whether `asked`, which has no query, is this address. An address of `Provider.new` can have one.
+pub(pkg) fn is_same(address: Option[String], asked: String) -> Bool {
+  address.map(fn(address) address.split("?")[0]) == Some(asked)
+}
+
+pub(pkg) fn is_told_at(address: String, issuer: String) -> Bool {
+  let issuer = issuer.strip_suffix("/").unwrap_or(issuer)
+  address == "${issuer}/.well-known/openid-configuration"
+}
+
+/// The name and the secret in a header `authorization`.
+pub(pkg) fn basic(sent: String) -> Option[(String, String)] {
+  let bytes = sent.strip_prefix("Basic ").and_then(fn(text) base64.decode(text))
+  let both = bytes.and_then(fn(bytes) String.from_bytes(bytes))
+  both
+    .and_then(fn(text) text.split_once(":"))
+    .map(fn(pair) (urls.decode(pair.0), urls.decode(pair.1)))
+}
+
+/// Which service a token is asked for, by RFC 8707 or as Auth0 and Keycloak have it.
+pub(pkg) fn audience_of(form: Form) -> String {
+  let resource = value(form, "resource")
+  if resource.is_empty() { value(form, "audience") } else { resource }
+}

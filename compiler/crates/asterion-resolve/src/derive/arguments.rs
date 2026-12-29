@@ -2,6 +2,7 @@
 //! comment above it, and a closure that makes the value.
 
 use asterion_span::{ItemId, NodeId, Symbol, SymbolTable, UnorderedMap};
+use asterion_spec::library::paths::ARGS_READER;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::pattern_tree::{Pattern, Sign};
@@ -9,10 +10,10 @@ use crate::code::tree::{
     Argument, ClosureParameter, Expr, ExprId, FieldValue, Literal, LocalId, Statement,
 };
 use crate::derive::code::{Definition, Parts, RecordField, Writer};
-use crate::derive::signature::{self, ARGS};
+use crate::derive::signature;
 use crate::modules::names::{Constructor, Names};
 
-/// What the code uses of `std/args`.
+/// What the code uses of `std/system/args`.
 pub(super) struct Args {
     part: ItemId,
     described: ItemId,
@@ -25,7 +26,7 @@ pub(super) struct Args {
 
 impl Args {
     pub(super) fn find(names: &Names<'_>) -> Option<Self> {
-        let find = |name| signature::in_library(names, ARGS, name);
+        let find = |name| signature::in_library(names, ARGS_READER, name);
         Some(Self {
             part: find("part")?,
             described: find("described")?,
@@ -39,7 +40,7 @@ impl Args {
 }
 
 /// The comments above a type and its parts.
-pub(super) struct Comments {
+struct Comments {
     own: String,
     /// Those of the fields of a record, and of the variants of a sum type.
     parts: UnorderedMap<Symbol, String>,
@@ -48,7 +49,7 @@ pub(super) struct Comments {
 }
 
 impl Comments {
-    pub(super) fn of(item: &ast::TypeDecl, symbols: &SymbolTable) -> Self {
+    fn of(item: &ast::TypeDecl, symbols: &SymbolTable) -> Self {
         let mut comments = Self {
             own: asterion_syntax::documentation(item.syntax()),
             parts: UnorderedMap::default(),
@@ -80,7 +81,7 @@ impl Comments {
 /// A field, and the variable that holds its description.
 struct Described {
     name: Symbol,
-    /// The name that `std/args` gets. Empty for what a variant holds without a name.
+    /// The name that `std/system/args` gets. Empty for what a variant holds without a name.
     text: String,
     local: LocalId,
     node: NodeId,
@@ -98,9 +99,10 @@ impl Writer<'_> {
     pub(super) fn reader(
         &mut self,
         definition: &Definition,
-        comments: &Comments,
+        item: &ast::TypeDecl,
         args: &Args,
     ) -> ExprId {
+        let comments = &Comments::of(item, self.symbols);
         let mut statements = Vec::new();
         let own = self.string(&comments.own);
         let value = match definition {

@@ -1,26 +1,20 @@
 // A test gives the program its own arguments and variables.
 
-import std/clock with Time
-import std/env with Env, EnvError
-import std/zone with ZoneError
+import std/system/env with Env, EnvError
 
 fn port() -> String does Env, Fail[EnvError] {
-  match Env.args() {
+  match Env.arguments() {
     [first, ..] => first
-    _ => Env.var("PORT")?
+    _ => Env.variable("PORT")?
   }
 }
 
-fn started[T, E](arguments: Array[String], code: fn() -> T does (Env, E)) -> T does E {
-  handle code() {
-    Env.args() => resume(arguments)
-    Env.zone() => resume(zone.named("Asia/Tokyo"))
-    Env.var(name) => if name == "PORT" {
-      resume(Ok("80"))
-    } else {
-      resume(Err(Missing(name)))
-    }
-  }
+fn started[T, E](args: Array[String], code: fn() -> T does (Env, E)) -> T does E {
+  env.in_memory(
+    variables: [("PORT", "80"), ("EMPTY", "")],
+    arguments: args,
+    body: code,
+  )
 }
 
 test "the arguments come first" {
@@ -32,16 +26,19 @@ test "a variable is read" {
 }
 
 test "a variable that is not set is a failure" {
-  let found = started([], fn() Env.var("HOME")?)
+  let found = started([], fn() Env.variable("HOME")?)
   assert(found == Err(Missing("HOME")))
 }
 
-fn hour() -> i32 does Env, Fail[ZoneError] {
-  Env.zone()?.at(Time.from_unix_millis(0)).time.hour()
+test "all variables, in the order of their names" {
+  assert(started([], Env.variables) == [("EMPTY", ""), ("PORT", "80")])
+  assert(started([], fn() Env.variable("EMPTY")?) == Ok(""))
 }
 
-test "times are shown in the zone that the test chooses" {
-  assert(started([], hour) == Ok(9))
+test "a name that is not UTF-8 is written as in a path" {
+  let odd = [("A\u{0}e9", "1"), ("AA", "2")]
+  with env.in_memory(variables: odd)
+  assert(Env.variables() == odd && Env.variable("A\u{0}e9") == Ok("1"))
 }
 
 test "the failure says which variable" {

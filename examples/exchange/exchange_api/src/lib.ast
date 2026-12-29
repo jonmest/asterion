@@ -10,10 +10,9 @@
 /// `Trader`, `ClientId`). The page checks them before sending, and the service checks them again
 /// when it reads the call, with the same functions.
 
-import std/decimal with Decimal
-import std/json
-import std/number with ParseError
-import std/remote with Api, Stream, Versioned
+import std/core/decimal with Decimal
+import std/encoding/json
+import std/net/remote with Api, Feed, Versioned
 
 /// Which way an order goes.
 pub type Side =
@@ -110,7 +109,7 @@ pub opaque type Price = Decimal deriving (Eq, Ord, Debug, Display, Encode, Decod
 pub fn price(amount: Decimal) -> Price does Fail[String] {
   if amount <= Decimal.zero() {
     Fail.raise("a price must be greater than zero")
-  } else if amount.decimal_places() > 2 {
+  } else if amount.places() > 2 {
     Fail.raise("a price has at most two decimal places")
   } else {
     Price(amount)
@@ -319,6 +318,9 @@ pub type OrderProblem =
 
   /// The clearing house could not be reached or could not hold the order's money or shares.
   | ClearingUnavailable(String)
+
+  /// The exchange could not save the order, so there is none. It can be sent again.
+  | NotSaved(String)
   deriving (Eq, Debug, Codec)
 
 impl Display for OrderProblem {
@@ -333,6 +335,7 @@ impl Display for OrderProblem {
       CannotFill { wanted, available } =>
         "cannot fill all ${wanted} shares now; only ${available} are available at this price"
       ClearingUnavailable(reason) => "the clearing house is unavailable: ${reason}"
+      NotSaved(reason) => "the exchange could not save the order: ${reason}"
     }
   }
 }
@@ -343,8 +346,10 @@ pub type CancelProblem =
   | NoOrder { id: i32 }
   /// The order is not open any more.
   | NotOpen { id: i32, status: OrderStatus }
-  /// The clearing house could not be reached to free the order's hold.
+  /// The exchange has stopped, so nobody can say whether the order was cancelled.
   | ClearingUnavailable(String)
+  /// The exchange could not save this, so the order is still open.
+  | NotSaved(String)
   deriving (Eq, Debug, Codec)
 
 impl Display for CancelProblem {
@@ -353,6 +358,7 @@ impl Display for CancelProblem {
       NoOrder { id } => "there is no order ${id}"
       NotOpen { id, status } => "order ${id} is ${status}, not open"
       ClearingUnavailable(reason) => "the clearing house is unavailable: ${reason}"
+      NotSaved(reason) => "the exchange could not save this: ${reason}"
     }
   }
 }
@@ -392,19 +398,19 @@ pub effect Exchange {
   fn stats() -> Versioned[Stats]
 
   /// Every change from now on, in order, while the stream is open.
-  fn changes() -> Stream[Versioned[Change]]
+  fn changes() -> Feed[Versioned[Change]]
 } deriving (Remote(book, orders, tape, account, stats))
 
 /// Where the exchange service answers calls of `Exchange`. The version changes with every change
 /// of `Exchange` or of its types that an older page cannot use.
-pub fn api() -> Api { Api { path: "/api/exchange", version: "1" } }
+pub fn api() -> Api { Api { path: "/api/exchange", version: "2" } }
 
 test "a symbol, a price, a quantity, a trader, and a client id are checked" {
   assert(symbol("TEA").is_ok())
   assert(symbol("tea").is_err())
   assert(symbol("TOOLONGSYMBOL").is_err())
   assert(is_known("TEA") && !is_known("RUM"))
-  assert(price(Decimal.from(0)).is_err())
+  assert(price(Decimal.new(0)).is_err())
   assert(price(unwrap_decimal(Decimal.parse("1.234"))).is_err())
   assert(price(unwrap_decimal(Decimal.parse("12.50"))).is_ok())
   assert(quantity(0).is_err())
@@ -416,7 +422,7 @@ test "a symbol, a price, a quantity, a trader, and a client id are checked" {
 }
 
 /// Unwraps a decimal that the test just wrote, or stops the test.
-fn unwrap_decimal(result: Result[Decimal, ParseError]) -> Decimal {
+fn unwrap_decimal(result: Result[Decimal, NumberError]) -> Decimal {
   match result {
     Ok(amount) => amount
     Err(_) => panic("the test decimal is not a number")
@@ -435,12 +441,12 @@ test "an order input and a view have the JSON that a caller reads" {
   }
 
   assert(
-    json.encode_text(input)
+    json.encode(input)
       == "{\"client_id\":\"c1\",\"trader\":\"ada\",\"symbol\":\"TEA\",\"side\":\"Buy\",\"kind\":\"Resting\",\"price\":\"12.5\",\"quantity\":3}",
   )
 
   let problem = CannotFill { wanted: 5, available: 2 }
-  assert(json.encode_text(problem) == "{\"type\":\"CannotFill\",\"wanted\":5,\"available\":2}")
+  assert(json.encode(problem) == "{\"type\":\"CannotFill\",\"wanted\":5,\"available\":2}")
   assert("${problem}" == "cannot fill all 5 shares now; only 2 are available at this price")
 }
 

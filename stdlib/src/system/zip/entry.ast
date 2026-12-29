@@ -1,0 +1,58 @@
+/// What is in a zip file, and what can be wrong with one: types of `std/system/zip`.
+
+import std/time with Time
+
+/// One file in a zip file, or a folder.
+pub(pkg) type ZipEntry = {
+  /// The path, with `/` between folders. That of a folder ends with `/`.
+  name: String,
+  is_folder: Bool,
+
+  /// Whether it is a program, on a system that says so with permissions.
+  is_executable: Bool,
+  size: u64,
+
+  /// How many bytes it takes in the zip file.
+  packed_size: u64,
+
+  /// When it was changed last, if the zip file says so. Old programs write their local time.
+  changed: Option[Time],
+} deriving (Eq, Debug)
+
+/// Why a zip file could not be read or written.
+pub(pkg) type ZipError =
+  /// The bytes are not a whole zip file, with the reason.
+  | NotZip(String)
+
+  /// The name leads out of the folder, or is one that no file can have.
+  | BadName(String)
+
+  /// The name is there twice.
+  | Repeated(String)
+
+  /// There is no file with this name.
+  | Missing(String)
+
+  /// The file with this name is kept in a way that this module does not read.
+  | Unsupported { name: String, reason: String }
+
+  /// The bytes of the file with this name are broken.
+  | Damaged { name: String, reason: String }
+
+  /// The files have more bytes than the limit.
+  | TooLarge { most_bytes: usize }
+  deriving (Eq, Debug)
+
+impl Display for ZipError {
+  fn display(self) -> String {
+    match self {
+      NotZip(reason) => "this is not a zip file: ${reason}"
+      BadName(name) => "a file in a zip file cannot have the name ${name.debug()}"
+      Repeated(name) => "`${name}` is there twice"
+      Missing(name) => "there is no `${name}` in the zip file"
+      Unsupported { name, reason } => "`${name}` cannot be used: ${reason}"
+      Damaged { name, reason } => "`${name}` is broken: ${reason}"
+      TooLarge { most_bytes } => "there are more bytes than the limit of ${most_bytes} bytes"
+    }
+  }
+}

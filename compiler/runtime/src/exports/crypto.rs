@@ -14,8 +14,8 @@ pub(crate) extern "C" fn ast_crypto_hmac(algorithm: u64, key: u64, bytes: u64) -
     crypto::hmac(algorithm, key, bytes)
 }
 
-pub(crate) extern "C" fn ast_crypto_digest_start(algorithm: u64, key: u64, keyed: u64) -> u64 {
-    crypto::start(algorithm, key, keyed)
+pub(crate) extern "C" fn ast_crypto_digest_start(algorithm: u64) -> u64 {
+    crypto::start(algorithm)
 }
 
 pub(crate) extern "C" fn ast_crypto_digest_add(digest: u64, bytes: u64) -> u64 {
@@ -26,24 +26,12 @@ pub(crate) extern "C" fn ast_crypto_digest_end(digest: u64) -> u64 {
     crypto::end(digest)
 }
 
-pub(crate) extern "C" fn ast_crypto_seal(
-    algorithm: u64,
-    key: u64,
-    nonce: u64,
-    bound: u64,
-    bytes: u64,
-) -> u64 {
-    crypto::seal(algorithm, key, nonce, bound, bytes)
+pub(crate) extern "C" fn ast_crypto_seal(key: u64, nonce: u64, bound: u64, bytes: u64) -> u64 {
+    crypto::seal(key, nonce, bound, bytes)
 }
 
-pub(crate) extern "C" fn ast_crypto_open(
-    algorithm: u64,
-    key: u64,
-    nonce: u64,
-    bound: u64,
-    bytes: u64,
-) -> u64 {
-    crypto::open(algorithm, key, nonce, bound, bytes)
+pub(crate) extern "C" fn ast_crypto_open(key: u64, nonce: u64, bound: u64, bytes: u64) -> u64 {
+    crypto::open(key, nonce, bound, bytes)
 }
 
 pub(crate) extern "C" fn ast_crypto_public_key(kind: u64, private: u64) -> u64 {
@@ -68,18 +56,8 @@ pub(crate) extern "C" fn ast_crypto_verify(
     u64::from(crypto::verify(algorithm, public, bytes, signature))
 }
 
-pub(crate) extern "C" fn ast_crypto_agree(kind: u64, private: u64, public: u64) -> u64 {
-    crypto::agree(kind, private, public)
-}
-
-pub(crate) extern "C" fn ast_crypto_hkdf(
-    algorithm: u64,
-    secret: u64,
-    salt: u64,
-    info: u64,
-    length: u64,
-) -> u64 {
-    crypto::hkdf(algorithm, secret, salt, info, length)
+pub(crate) extern "C" fn ast_crypto_hkdf(secret: u64, salt: u64, info: u64, length: u64) -> u64 {
+    crypto::hkdf(secret, salt, info, length)
 }
 
 pub(crate) extern "C" fn ast_crypto_slow_key(

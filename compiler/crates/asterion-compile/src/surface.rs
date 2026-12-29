@@ -2,7 +2,9 @@
 //! can be compared: its public declarations (PKG-14), and its APIs (PRG-25).
 
 mod changes;
+mod defaults;
 mod describe;
+mod numbers;
 mod public;
 mod reading;
 pub(crate) mod shapes;

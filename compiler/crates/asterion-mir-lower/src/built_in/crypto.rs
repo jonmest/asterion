@@ -33,7 +33,6 @@ impl Lowering<'_, '_> {
             CryptoOperation::PublicKey => (RuntimeFunction::CryptoPublicKey, maybe),
             CryptoOperation::Sign => (RuntimeFunction::CryptoSign, maybe),
             CryptoOperation::Verify => (RuntimeFunction::CryptoVerify, Ty::Bool),
-            CryptoOperation::Agree => (RuntimeFunction::CryptoAgree, maybe),
             CryptoOperation::Hkdf => (RuntimeFunction::CryptoHkdf, maybe),
             CryptoOperation::SlowKey => (RuntimeFunction::CryptoSlowKey, maybe),
             CryptoOperation::Hide => (RuntimeFunction::CryptoHide, bytes),

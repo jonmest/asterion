@@ -31,7 +31,21 @@ pub(crate) fn report(warning: &Warning, program: Program<'_>) -> Report {
                 name(through.caller)
             )),
     };
-    report.note(format!("`{}` gives `None` instead", sink.safe))
+    report.note(match &sink.safe {
+        Some(safe) => format!("`{safe}` gives `None` instead"),
+        None => first(sink.danger).to_owned(),
+    })
+}
+
+/// How the program looks at the value first, where no other function does.
+fn first(danger: Danger) -> &'static str {
+    match danger {
+        Danger::Position => "compare it with `len()` first",
+        Danger::Empty => "ask `is_empty()` first",
+        Danger::Zero | Danger::Large | Danger::Low | Danger::High | Danger::Width | Danger::Fit => {
+            "compare it with a limit first"
+        }
+    }
 }
 
 /// Whether a report is a warning about a value from outside, which the language server shows
@@ -77,6 +91,7 @@ fn can(danger: Danger) -> &'static str {
         Danger::Low => "can be larger than `high`",
         Danger::High => "can be smaller than `low`",
         Danger::Width => "can be as large as the number of bits of the type",
+        Danger::Fit => "can be a number that the other type does not have",
     }
 }
 
@@ -89,6 +104,7 @@ fn noun(danger: Danger) -> &'static str {
         | Danger::Large
         | Danger::Low
         | Danger::High
-        | Danger::Width => "this number",
+        | Danger::Width
+        | Danger::Fit => "this number",
     }
 }

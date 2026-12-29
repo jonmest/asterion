@@ -8,7 +8,7 @@
 //! references each local owns; what else they disagree on becomes `Mixed`, which may not be used.
 //! A loop is walked again until what holds at its start no longer changes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
 use crate::check::{Reporter, Stage};
@@ -17,11 +17,11 @@ use crate::mistake::{Place, Since, What};
 use crate::owners;
 
 use crate::changes;
-use crate::state::{self, Disagreement, Flow, Held, Slot};
+use crate::state::{self, Disagreement, Flow, Frame, Held, Home, Slot};
 use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ownership;
-use asterion_mir::{Block, Class, LabelId, LocalId, Statement};
+use asterion_mir::{Block, Class, Homes, LabelId, LocalId, Shared, Statement};
 
 /// How often a loop is walked at most until what holds at its start settles.
 const ROUNDS: usize = 4;
@@ -36,7 +36,8 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
         base: None,
         in_place: false,
     };
-    let mut slots = vec![nothing; code.locals.len()];
+    let mut slots = Shared::default();
+    slots.grow(code.locals.len(), &nothing);
     for parameter in &code.parameters {
         let slot = owners::position(*parameter).and_then(|position| slots.get_mut(position));
         if let Some(slot) = slot {
@@ -48,6 +49,8 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
         stage,
         flow: Some(slots),
         frames: Vec::new(),
+        homes: Homes::of(code),
+        around: Vec::new(),
         next: 0,
         last_call: None,
         ending: false,
@@ -55,22 +58,13 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
         cells: info.cells,
         pending: BTreeMap::new(),
         active: Vec::new(),
+        read_from: BTreeMap::new(),
+        without_owned: Shared::default(),
     };
     walker.block(&code.body);
     if walker.flow.is_some() {
         walker.reporter.about(None, None, What::NoReturn);
     }
-}
-
-/// A loop or block around the current statement.
-struct Frame {
-    label: LabelId,
-    /// The loop or block itself.
-    place: Place,
-    /// What holds on the ways that `Break` leaves it.
-    breaks: Flow,
-    /// What holds on the ways that `Continue` starts its next round.
-    continues: Flow,
 }
 
 /// The state of the walk.
@@ -81,6 +75,10 @@ pub(crate) struct Walker<'reporter, 'program> {
     pub(super) flow: Flow,
     /// The loops and blocks around it, the innermost last.
     frames: Vec<Frame>,
+    /// Where the locals of the function are at home.
+    homes: Homes,
+    /// The blocks around the current statement, the innermost last.
+    around: Vec<Home>,
     /// The number of the next statement.
     next: u32,
     /// The local of the last call that gives a stop signal, which a `Stopped` after it is about.
@@ -95,6 +93,10 @@ pub(crate) struct Walker<'reporter, 'program> {
     pending: BTreeMap<LocalId, Since>,
     /// The reuse checks whose true branch is being walked, innermost last.
     pub(crate) active: Vec<ActiveGuard>,
+    /// The locals that were read from a field or an element of each local, or copied from it.
+    pub(super) read_from: BTreeMap<LocalId, BTreeSet<LocalId>>,
+    /// What held at the last end of the function where no local owned a reference.
+    pub(super) without_owned: Shared<Slot>,
 }
 
 /// A reuse check whose true branch is being walked.
@@ -107,13 +109,20 @@ pub(crate) struct ActiveGuard {
 }
 
 impl Walker<'_, '_> {
-    fn block(&mut self, Block(statements): &Block) {
-        for statement in statements {
+    fn block(&mut self, block: &Block) {
+        self.around.push(Home {
+            locals: self.homes.in_block(block).to_vec(),
+            start: self.flow.clone(),
+        });
+        for statement in &block.0 {
             let place = Place(self.next);
             self.next = self.next.saturating_add(1);
             self.statement(statement, place);
         }
         self.end_way();
+        if let Some(home) = self.around.pop() {
+            home.leave(&mut self.flow, &self.read_from);
+        }
     }
 
     /// After a call that never comes back, no way goes on except into the `Stopped` after it.
@@ -264,7 +273,7 @@ impl Walker<'_, '_> {
         fields: &[LocalId],
         place: Place,
     ) {
-        let since = self.slot(object).map_or(Since(None), |slot| slot.since);
+        let since = self.known(object).map_or(Since(None), |slot| slot.since);
         self.pending.insert(condition, since);
         if self.reporter.class(object) != Some(Class::Object) {
             self.reporter
@@ -275,7 +284,7 @@ impl Walker<'_, '_> {
                 .about(Some(object), Some(place), What::ReusableParameter);
         }
         if self.stage == Stage::Counted {
-            let held = self.slot(object).map(|slot| slot.held);
+            let held = self.known(object).map(|slot| slot.held);
             if let Some(held) = held
                 && !matches!(held, Held::Owned(_))
             {
@@ -314,7 +323,7 @@ impl Walker<'_, '_> {
             }
             return;
         }
-        let held = self.slot(object).map(|slot| (slot.held, slot.since));
+        let held = self.known(object).map(|slot| (slot.held, slot.since));
         let value_class = self.reporter.class(value);
         let mut same_object = false;
         for active in self.active.iter().rev() {
@@ -346,6 +355,7 @@ impl Walker<'_, '_> {
         self.frames.push(Frame {
             label,
             place,
+            outside: self.around.len(),
             breaks: None,
             continues: None,
         });
@@ -409,6 +419,7 @@ impl Walker<'_, '_> {
             self.frames.push(Frame {
                 label,
                 place,
+                outside: self.around.len(),
                 breaks: None,
                 continues: None,
             });
@@ -433,11 +444,15 @@ impl Walker<'_, '_> {
 
     /// `Break` or `Continue`: what holds goes to the end or the start of the loop or block.
     fn leave(&mut self, statement: &Statement, label: LabelId) {
-        let flow = self.flow.take();
+        let mut flow = self.flow.take();
         let found = self.frames.iter().rposition(|frame| frame.label == label);
         let Some(position) = found else {
             return;
         };
+        let outside = self.frames.get(position).map_or(0, |frame| frame.outside);
+        for home in self.around.iter().skip(outside).rev() {
+            home.leave(&mut flow, &self.read_from);
+        }
         let Some(frame) = self.frames.get_mut(position) else {
             return;
         };

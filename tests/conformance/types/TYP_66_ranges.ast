@@ -125,3 +125,28 @@ test "a function that a range calls can have effects" {
 
   assert(failed == Err("one"))
 }
+
+test "how many numbers, and the ends" {
+  assert((0..5).len() == 5 && (0..=5).len() == 6 && (0..10).reverse().step_by(4).len() == 3)
+  assert((5..5).len() == 0 && (5..1).is_empty() && !(5..=5).is_empty())
+  assert((2..5).first() == Some(2) && (2..5).last() == Some(4))
+  assert((2..5).reverse().first() == Some(4) && (5..1).first() == None && (5..1).last() == None)
+  let i8s: Range[i8] = -128..=127
+  assert(i8s.len() == 256)
+  let i64s: Range[i64] = -9223372036854775808..=9223372036854775807
+  assert(assert_panics { i64s.len() }.contains("does not fit `usize`"))
+}
+
+test "equal ranges have the same numbers" {
+  assert((0..5) == (0..=4) && (3..3) == (5..1) && (0..9).step_by(20) == (0..=0))
+  assert((0..5) != (0..5).reverse() && (0..9).step_by(2) != (0..9).step_by(4))
+  assert((0..0) != (0..1))
+}
+
+test "the text for developers makes the range again" {
+  assert((0..5).debug() == "0..=4" && (5..1).debug() == "5..5")
+  assert((0..=5).reverse().step_by(2).debug() == "(1..=5).reverse().step_by(2)")
+  assert((1..=5).reverse().step_by(2) == (0..=5).reverse().step_by(2))
+  assert((0..5).step_by(2).debug() == "(0..=4).step_by(2)")
+  assert((0..2).reverse().debug() == "(0..=1).reverse()")
+}

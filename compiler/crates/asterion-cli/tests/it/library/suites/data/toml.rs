@@ -78,19 +78,21 @@ fn scalar(value: &Value) -> Option<(&str, &str)> {
     ))
 }
 
-/// The words of a value of the suite for `shared/values.ast`. A date is a text, because the values
-/// of the library have none.
+/// The words of a value of the suite for `shared/values.ast`.
 fn words(value: &Value) -> String {
     if let Some((kind, text)) = scalar(value) {
         return match kind {
             "bool" => text.to_owned(),
+            // The suite leaves out the point of some, by which TOML tells the two types apart.
+            "float" if !text.contains(['.', 'e', 'n']) => format!("#{text}.0"),
             "integer" | "float" => format!(
                 "#{}",
                 text.replace("+inf", "inf")
                     .replace("+nan", "nan")
                     .replace("-nan", "nan")
             ),
-            _ => format!("\"{}", program::hex(text.as_bytes())),
+            "string" => format!("\"{}", program::hex(text.as_bytes())),
+            _ => format!("@{text}"),
         };
     }
     match value {
@@ -126,7 +128,8 @@ fn wrong_when_read(text: &str, right: &Value) -> Option<String> {
         }
         _ => {
             let given = given
-                .as_str()
+                .get("@")
+                .and_then(Value::as_str)
                 .and_then(|text| text.parse::<Datetime>().ok());
             given.is_some() && given == right.parse().ok()
         }

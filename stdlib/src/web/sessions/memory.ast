@@ -1,0 +1,95 @@
+/// Sessions in the memory of the program.
+
+import std/time with Time
+import std/web/sessions/store with SessionStore, StoredSession
+
+/// The sessions, and their names by their ends, so that no search goes through all of them.
+type Kept = {
+  all: Map[String, StoredSession],
+  of_people: Set[(Time, String)],
+  of_visitors: Set[(Time, String)],
+}
+
+fn without(kept: Kept, id: String) -> Kept {
+  let Some({ person, ends, .. }) = kept.all.get(id) else { return kept }
+  let kept = { kept with all: kept.all.remove(id) }
+  if person.is_some() {
+    { kept with of_people: kept.of_people.remove((ends, id)) }
+  } else {
+    { kept with of_visitors: kept.of_visitors.remove((ends, id)) }
+  }
+}
+
+fn with_one(kept: Kept, id: String, session: StoredSession) -> Kept {
+  let kept = without(kept, id)
+  let end = (session.ends, id)
+  let kept = if session.person.is_some() {
+    { kept with of_people: kept.of_people.insert(end) }
+  } else {
+    { kept with of_visitors: kept.of_visitors.insert(end) }
+  }
+  { kept with all: kept.all.insert(id, session) }
+}
+
+/// The session that makes room: one that is over, then that of a visitor, and then the one that ends first. So
+/// nobody signs people out by visiting often.
+fn next_to_go(kept: Kept, now: Time) -> Option[String] {
+  let person = kept.of_people.first()
+  let is_over = person.map(fn(first) first.0 <= now).unwrap_or(false)
+  let first = if is_over { person } else { kept.of_visitors.first().or(person) }
+  first.map(fn(first) first.1)
+}
+
+/// Runs `body` with a store of at most `most` sessions in memory, for a test and for a service with one
+/// machine. When it is full, one of a visitor makes room before one of a person. They are gone when the
+/// program ends. Panics if `most` is zero.
+pub(pkg) fn in_memory[T, E](
+  most: usize = 10000,
+  body: fn() -> T does (SessionStore, E),
+) -> T does E {
+  if most == 0 { panic("a store needs room for at least one session") }
+
+  let mut kept = Kept { all: Map.new(), of_people: Set.new(), of_visitors: Set.new() }
+
+  handle body() {
+    SessionStore.find(id) => resume(Ok(kept.all.get(id)))
+
+    SessionStore.add(id, session) => {
+      if kept.all.len() >= most {
+        if let Some(first) = next_to_go(kept, session.used) {
+          kept = without(kept, first)
+        }
+      }
+      kept = with_one(kept, id, session)
+      resume(Ok(()))
+    }
+
+    SessionStore.change(id, before, after) => {
+      let found = kept.all.get(id).filter(fn(session) session.value == before)
+      if let Some(session) = found {
+        kept = { kept with all: kept.all.insert(id, { session with value: after }) }
+      }
+      resume(Ok(found.is_some()))
+    }
+
+    SessionStore.renew(id, used, ends) => {
+      if let Some(session) = kept.all.get(id) {
+        kept = with_one(kept, id, { session with used, ends })
+      }
+      resume(Ok(()))
+    }
+
+    SessionStore.remove(id) => {
+      kept = without(kept, id)
+      resume(Ok(()))
+    }
+
+    SessionStore.remove_all(person) => {
+      let theirs = kept.of_people.to_array().filter(fn((_, id)) {
+        kept.all.get(id).and_then(fn(session) session.person) == Some(person)
+      })
+      for (_, id) in theirs { kept = without(kept, id) }
+      resume(Ok(()))
+    }
+  }
+}

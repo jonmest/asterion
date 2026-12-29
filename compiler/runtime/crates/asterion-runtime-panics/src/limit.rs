@@ -6,6 +6,7 @@
 
 use std::mem;
 use std::ptr::{self, NonNull};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::failure;
@@ -43,8 +44,25 @@ pub(crate) fn start() {
     unsafe { libc::alarm(SECONDS) };
 }
 
-/// The handler of the alarm. What waits in standard output is lost: another thread may hold it.
-extern "C" fn time_is_up(_: libc::c_int) {
+/// What is still done when the program ends at once after a panic.
+static LAST: OnceLock<fn()> = OnceLock::new();
+
+/// Has `last` called when the program ends at once after a panic, where `failure::at_end` is not. It runs in a signal
+/// handler, so it may only use what is safe there. The first one stays.
+pub fn at_once(last: fn()) {
+    LAST.get_or_init(|| last);
+}
+
+/// Ends the process at once. Safe in a signal handler.
+pub(crate) fn end_now() -> ! {
+    if let Some(last) = LAST.get() {
+        last();
+    }
     // SAFETY: `_exit` ends the process at once and is safe in a signal handler.
     unsafe { libc::_exit(failure::PANICKED) }
+}
+
+/// The handler of the alarm. What waits in standard output is lost: another thread may hold it.
+extern "C" fn time_is_up(_: libc::c_int) {
+    end_now()
 }

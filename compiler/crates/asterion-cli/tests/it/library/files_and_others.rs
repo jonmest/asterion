@@ -1,8 +1,10 @@
 //! Files that other programs and other tasks use at the same time: watches, locks, and pipes.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::Duration;
 
 use crate::commands::{self, Outcome};
 use crate::files::folder;
@@ -26,8 +28,8 @@ fn run(executable: &Path, place: &Path, arguments: &[&str]) -> Outcome {
 #[test]
 fn a_task_sees_what_another_one_changes_and_can_be_cancelled() {
     let main = "import std/async with Async
-import std/clock with Duration
-import std/files with FileError, Files
+import std/system/files with FileError, Files
+import std/time with Duration
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   Files.create_folder(\"in\")?
@@ -36,52 +38,58 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   }?
   print_line((nothing == None).debug())
 
-  let changes = Files.watch(\"in\")?
+  let changes = Files.watch(\"in\")
   with scope = async.scope
-  scope.start {
-    for changes in changes {
+  scope.spawn {
+    for changes in changes? {
       for change in changes { print_line(\"${change.kind.debug()} ${change.path}\") }
       if changes.any(fn(change) change.path == \"in/last\") { break }
-      print_line(\"--\")
     }
   }
-  scope.start {
+  scope.spawn {
     Files.create_folder(\"in/a/b\")?
-    Files.save_text(\"in/a/b/1\", \"1\")?
+    Files.write_text(\"in/a/b/1\", \"1\")?
     Async.sleep(Duration.millis(200))
     // The folder is watched since it was found.
-    for number in 0..5 { Files.save_text(\"in/a/b/2\", \"${number}\")? }
+    for number in 0..5 { Files.write_text(\"in/a/b/2\", \"${number}\")? }
     Files.remove(\"in/a/b/1\")?
     Async.sleep(Duration.millis(200))
-    Files.save_text(\"in/last\", \"\")?
+    Files.write_text(\"in/last\", \"\")?
   }
 }
 ";
     let (executable, place) = built("watching", main);
     let ran = run(&executable, &place, &[]);
     assert_eq!(ran.errors, "");
-    let expected = "true
-Created in/a
-Created in/a/b
-Created in/a/b/1
---
-Removed in/a/b/1
-Created in/a/b/2
---
-Created in/last
-";
-    assert_eq!(ran.output, expected);
+    // How many changes come at once depends on how busy the machine is, and with it whether the saves of
+    // `2` are one change or several. What each path went through does not.
+    let of = |path: &str| {
+        let lines = ran.output.lines();
+        let kinds = lines.filter_map(|line| line.strip_suffix(path)?.strip_suffix(' '));
+        let mut kinds: Vec<&str> = kinds.collect();
+        kinds.dedup();
+        kinds.join(", ")
+    };
+    assert_eq!(ran.output.lines().next(), Some("true"));
+    assert_eq!(of("in/a"), "Created");
+    assert_eq!(of("in/a/b"), "Created");
+    assert_eq!(of("in/a/b/1"), "Created, Removed");
+    let saved = of("in/a/b/2");
+    assert!(
+        ["Created", "Created, Changed"].contains(&saved.as_str()),
+        "{saved}"
+    );
+    assert_eq!(ran.output.lines().last(), Some("Created in/last"));
 }
 
 /// Takes the lock and holds it until its input ends, or says what `locked_now` gives, or waits for
 /// the lock for a short time, or for as long as it takes.
 const LOCKING: &str = "import std/async with Async
-import std/clock with Duration
-import std/env with Env
-import std/files with FileError, Files
+import std/system/env with Env\nimport std/system/files with FileError, Files
+import std/time with Duration
 
 fn main() -> Unit does Async, Console, Env, Files, Fail[FileError] {
-  match Env.args() {
+  match Env.arguments() {
     [\"hold\"] => Files.locked(\"lock\") {
       print_line(\"holds\")
       let _ = Console.read_line()
@@ -139,7 +147,7 @@ fn a_lock_holds_back_other_programs_until_its_program_ends_in_any_way() {
 // [PRG-13], [PRG-53]
 #[test]
 fn a_named_pipe_is_told_apart_and_holds_nobody_up() {
-    let main = "import std/files with FileError, Files
+    let main = "import std/system/files with FileError, Files
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   for entry in Files.walk(\"in\")? { print_line(\"${entry.path} ${entry.kind.debug()}\") }
@@ -169,7 +177,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 // [PRG-13]
 #[test]
 fn small_pieces_of_a_saved_file_are_written_together() {
-    let main = "import std/files with FileError, Files
+    let main = "import std/system/files with FileError, Files
 
 fn calls() -> i64 does Files, Fail[FileError] {
   let mut count: i64 = 0
@@ -184,7 +192,7 @@ fn calls() -> i64 does Files, Fail[FileError] {
 fn main() -> Unit does Console, Files, Fail[FileError] {
   let before = calls()?
   {
-    with file = Files.save(\"numbers\")?
+    with file = files.write(\"numbers\")?
     for number in 0..20000 { file.write_text(\"${number}\\n\")? }
   }
   let after = calls()?
@@ -198,4 +206,135 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
     let ran = run(&executable, &place, &[]);
     assert_eq!(ran.errors, "");
     assert_eq!(ran.output, "true\n199990000\n");
+}
+
+/// Stops to wait for a line more often than there are threads for work that blocks, reads a file, and then a line.
+const GIVES_UP: &str = "import std/async with Async
+import std/system/files with Files
+import std/time with Duration
+
+fn main() {
+  for _ in 0..600 {
+    let _ = async.timeout(Duration.millis(1)) { Console.read_line() }
+  }
+  let read = async.timeout(Duration.seconds(5)) { Files.exists(\"asterion.toml\") }
+  print_line(\"${read.is_some()}\")
+  print_line(Console.read_line().unwrap_or(\"nothing\"))
+  print_line(Console.read_line().unwrap_or(\"nothing\"))
+}
+";
+
+// [PRG-11]
+#[test]
+fn a_line_that_nobody_waits_for_any_more_takes_no_thread_from_files() {
+    let (executable, place) = built("gives_up", GIVES_UP);
+    let mut child = Command::new(executable)
+        .current_dir(place)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
+    assert_eq!(output.next().unwrap().unwrap(), "true");
+    // What comes later is for whoever waits then.
+    child.stdin.take().unwrap().write_all(b"one\ntwo").unwrap();
+    assert_eq!(output.next().unwrap().unwrap(), "one");
+    assert_eq!(output.next().unwrap().unwrap(), "two");
+    assert!(child.wait().unwrap().success());
+}
+
+/// Forty tasks print more than a pipe holds, and another one goes on meanwhile and says so on the standard error.
+const MANY_PRINT: &str = "import std/async with Async
+import std/system/files with Files
+import std/time with Duration
+
+fn main() {
+  async.scope(fn(scope) {
+    for number in 0..40 {
+      scope.spawn {
+        for line in 0..100 { print_line(\"${number} ${line} ${\"x\".repeat(line * 70)}\") }
+      }
+    }
+    for _ in 0..5 { Async.sleep(Duration.millis(50)) }
+    let found = Files.exists(\"none\")?
+    Console.write_error(\"${found}\\n\")
+  })?
+}
+";
+
+// [PRG-11]
+#[test]
+fn tasks_that_print_for_a_reader_that_stopped_hold_up_no_others() {
+    let (executable, place) = built("many_print", MANY_PRINT);
+    let mut child = Command::new(executable)
+        .current_dir(place)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Nobody reads the output before this comes.
+    let errors = BufReader::new(child.stderr.take().unwrap()).lines().next();
+    assert_eq!(errors.unwrap().unwrap(), "false");
+    let mut next = vec![0; 40];
+    for line in BufReader::new(child.stdout.take().unwrap()).lines() {
+        let line = line.unwrap();
+        let words: Vec<&str> = line.split(' ').collect();
+        let [number, count, rest] = words[..] else {
+            panic!("{line}")
+        };
+        let (number, count): (usize, usize) = (number.parse().unwrap(), count.parse().unwrap());
+        assert_eq!((next[number], count * 70), (count, rest.len()));
+        next[number] += 1;
+    }
+    assert_eq!(next, [100; 40]);
+    assert!(child.wait().unwrap().success());
+}
+
+/// Forty tasks write more to the standard error than its reader takes, and another one waits twenty times.
+const MANY_ERRORS: &str = "import std/async with Async
+import std/time with Duration
+
+fn main() {
+  async.scope(fn(scope) {
+    for number in 0..40 {
+      scope.spawn { for _ in 0..30 { Console.print_error(\"${number} ${\"x\".repeat(1000)}\") } }
+    }
+    for _ in 0..20 { Async.sleep(Duration.millis(10)) }
+    print_line(\"waited\")
+  })
+}
+";
+
+// [PRG-11], [PRG-172]
+#[test]
+fn a_slow_reader_of_the_errors_is_no_clock_for_other_tasks() {
+    let (executable, place) = built("many_errors", MANY_ERRORS);
+    let mut child = Command::new(executable)
+        .current_dir(place)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut errors = child.stderr.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
+    let (parts, written) = thread::scope(|scope| {
+        let waited = scope.spawn(move || output.next().unwrap().unwrap());
+        let mut all = Vec::new();
+        let mut parts = None;
+        let mut part = [0; 4096];
+        while let Ok(count @ 1..) = errors.read(&mut part) {
+            all.extend_from_slice(&part[..count]);
+            if waited.is_finished() {
+                parts.get_or_insert(all.len() / 4096);
+            } else {
+                thread::sleep(Duration::from_millis(100));
+            }
+        }
+        assert_eq!(waited.join().unwrap(), "waited");
+        (parts.unwrap(), String::from_utf8(all).unwrap())
+    });
+    // The wait takes a fifth of a second. If each of its steps waited for the reader, it would take two.
+    assert!(parts < 12, "{parts}");
+    assert_eq!(written.lines().count(), 1200);
+    assert!(child.wait().unwrap().success());
 }

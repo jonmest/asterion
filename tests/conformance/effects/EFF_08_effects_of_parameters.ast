@@ -1,11 +1,11 @@
-import std/list with filter, fold, map
+import std/core/list with List
 
 fn positive(number: i32) -> i32 does Fail[i32] {
   if number < 0 { Fail.raise(number) } else { number }
 }
 
 fn sum(numbers: List[i32]) -> i32 does Fail[i32] {
-  fold(map(numbers, positive)?, 0, fn(total, number) total + number)
+  Array.fold(List.map(numbers, positive)?, 0, fn(total, number) total + number)
 }
 
 fn sum_or_error(numbers: List[i32]) -> i32 {
@@ -22,8 +22,8 @@ test "functions of lists pass on failures" {
 
 test "a closure can fail" {
   let numbers: List[i32] = [1, 2, 3]
-  let result: Result[List[i32], Bool] = attempt {
-    filter(numbers, fn(number) if number == 2 { Fail.raise(true) } else { true })?
+  let result: Result[Array[i32], Bool] = attempt {
+    List.filter(numbers, fn(number) if number == 2 { Fail.raise(true) } else { true })?
   }
   match result {
     Err(error) => assert(error)
@@ -33,5 +33,5 @@ test "a closure can fail" {
 
 test "the same function without effects" {
   let numbers: List[i32] = [1, 2]
-  assert(fold(numbers, 0, fn(total, number) total + number) == 3)
+  assert(List.fold(numbers, 0, fn(total, number) total + number) == 3)
 }

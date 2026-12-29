@@ -13,10 +13,10 @@ const KEYWORDS: [&str; 22] = [
 ];
 
 /// The types and variants that every module has, and those that the made code uses.
-const TAKEN: [&str; 27] = [
-    "Array", "Async", "Bool", "Channel", "Char", "Console", "Debug", "Display", "Eq", "Err",
-    "Fail", "List", "Map", "Never", "None", "Ok", "Option", "Ord", "Range", "Result", "Self",
-    "Set", "Some", "String", "Unit", "Json", "ExitCode",
+const TAKEN: [&str; 28] = [
+    "Array", "Async", "Bool", "CanRetry", "Channel", "Char", "Console", "Debug", "Display", "Eq",
+    "Err", "Fail", "List", "Map", "Never", "None", "Ok", "Option", "Ord", "Range", "Result",
+    "Self", "Set", "Some", "String", "Unit", "Json", "ExitCode",
 ];
 
 /// A name that is not a word of the language: with `_` after it if it would be one.

@@ -29,6 +29,8 @@ jobs:
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "asterion-cli").version')
           echo "the version is $version, and the tag is $GITHUB_REF_NAME"
           test "$GITHUB_REF_NAME" = "v$version"
+      - name: The documents may not say any more that there is no release
+        run: if grep --recursive "There is no release" README.md docs; then exit 1; fi
       - run: sudo apt-get update && sudo apt-get install --yes clang
       - run: cargo install --locked just@1.46.0
       - run: just dist-programs ${{ matrix.machine }}
@@ -97,6 +99,7 @@ jobs:
           bin/asterion new hello
           bin/asterion test --target native hello
           bin/asterion run --target native hello
+          bin/asterion build --image hello
           for machine in linux-x64 linux-arm64; do
             bin/asterion build --target "$machine" hello
             sha256sum hello/dist/hello

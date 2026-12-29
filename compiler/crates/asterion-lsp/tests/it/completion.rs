@@ -103,6 +103,21 @@ fn a_dot_after_a_value_offers_its_fields_and_functions() {
     assert_eq!(item(&answer, "x")["kind"], 5);
 }
 
+// [PKG-24], [TYP-83]
+#[test]
+fn a_dot_offers_functions_beside_traits_but_none_that_are_for_the_module_only() {
+    let answer = complete_at_end("  let items = [1, 2]; items.");
+    let sum = item(&answer, "sum");
+    let detail = "pub fn sum[I: Iter[Item = T], T: Zero](items: local I) -> T";
+    assert_eq!(sum["detail"], detail);
+    let answer = complete_at_end("  point.x.");
+    let labels = labels(&answer);
+    let has = |label: &str| labels.iter().any(|other| other == label);
+    assert!(has("round") && has("to_i32") && has("max"), "{labels:?}");
+    let mut hidden = labels.iter().filter(|label| label.starts_with('_'));
+    assert_eq!(hidden.next(), None);
+}
+
 // [PKG-24], [EXP-39]
 #[test]
 fn a_dot_after_code_that_is_not_checked_is_answered_without_the_dot() {
@@ -162,14 +177,23 @@ fn a_dot_after_a_module_an_effect_or_a_type_offers_what_it_has() {
     assert_eq!(
         effect,
         [
+            "write",
+            "write_bytes",
+            "write_error",
+            "read_line",
+            "read_bytes",
+            "read_secret",
+            "terminal",
             "print",
             "print_line",
-            "is_terminal",
-            "read_line",
-            "read_all"
+            "print_error",
+            "read_all",
+            "styled",
+            "ask",
+            "ask_secret"
         ]
     );
-    assert_eq!(item(memory::answer(&answers, 2), "print")["kind"], 2);
+    assert_eq!(item(memory::answer(&answers, 2), "write")["kind"], 2);
     // `Point.` offers every function of its module, as `Point.origin()` calls it as well.
     let ty = labels(memory::answer(&answers, 3));
     assert_eq!(ty[..2], ["length", "origin"]);
@@ -179,7 +203,7 @@ fn a_dot_after_a_module_an_effect_or_a_type_offers_what_it_has() {
 #[test]
 fn a_dot_after_an_effect_also_offers_the_functions_that_have_it() {
     let main = main_with("  Files.");
-    let import = "import std/files with Files\nimport geometry with";
+    let import = "import std/system/files with Files\nimport geometry with";
     let main = main.replacen("import geometry with", import, 1);
     let messages = [
         memory::initialize(&[]),
@@ -190,7 +214,7 @@ fn a_dot_after_an_effect_also_offers_the_functions_that_have_it() {
     let names = labels(memory::answer(&answers, 1));
     assert!(names.contains(&"list".to_owned()), "{names:?}");
     assert!(names.contains(&"read_text".to_owned()), "{names:?}");
-    // A record of `std/files`, and a function without the effect, are only behind `files.`.
+    // A record of `std/system/files`, and a function without the effect, are only behind `files.`.
     assert!(!names.contains(&"Entry".to_owned()), "{names:?}");
 }
 
@@ -277,14 +301,23 @@ fn signature_help_shows_the_parameters_and_marks_the_current_one() {
     );
     assert_eq!(named["activeParameter"], 0);
     // The value before the dot is the first argument.
-    let method = signature_at_end("  let a = point.x.max(");
+    let method = signature_at_end("  let a = point.x.pow(");
     assert_eq!(
         method["signatures"][0]["label"],
-        "pub fn max(value: f64, other: f64) -> f64"
+        "fn pow(self, exponent: Self) -> Self"
     );
     assert_eq!(method["activeParameter"], 1);
     let second = signature_at_end("  let a = point.x.clamp(0.0, ");
     assert_eq!(second["activeParameter"], 2);
     // Outside of a call there is none.
     assert_eq!(signature_at_end("  let a = (1, 2)"), Value::Null);
+}
+
+// [PKG-24], [EXP-19]
+#[test]
+fn the_type_of_a_loop_is_offered_after_its_colon() {
+    for line in ["  for shape: ", "  for shape: Sh"] {
+        let answer = complete_at_end(line);
+        assert!(labels(&answer).contains(&"Shape".to_owned()), "{line}");
+    }
 }

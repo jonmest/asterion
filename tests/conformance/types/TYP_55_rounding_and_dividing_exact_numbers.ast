@@ -1,15 +1,15 @@
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 
 fn exact(text: String) -> Decimal {
   Decimal.parse(text).expect("a number")
 }
 
 fn rounded(text: String, places: usize) -> String {
-  "${exact(text).rounded(places)}"
+  "${exact(text).round(places: places)}"
 }
 
 fn divided(value: String, divisor: String, places: usize) -> Option[String] {
-  exact(value).divided(exact(divisor), places).map(fn(result) "${result}")
+  exact(value).divide(exact(divisor), places).map(fn(result) "${result}")
 }
 
 test "a number is rounded to the nearest one, and away from zero in the middle" {
@@ -18,7 +18,7 @@ test "a number is rounded to the nearest one, and away from zero in the middle" 
   assert(rounded("0.5", 0) == "1" && rounded("0.49", 0) == "0" && rounded("-0.4", 0) == "0")
   assert(rounded("99.995", 2) == "100" && rounded("1099.5", 0) == "1100")
   assert(rounded("1.5", 9) == "1.5" && rounded("0", 0) == "0")
-  assert(exact("1.005").rounded(2).with_places(2) == "1.01")
+  assert(exact("1.005").round(places: 2).to_fixed(2) == "1.01")
 }
 
 test "a division says how many places it keeps" {
@@ -45,13 +45,13 @@ test "exact numbers come from floating-point numbers and go back" {
 
   assert(Decimal.from_f64(0.0 / 0.0) == None && Decimal.from_f64(1.0 / 0.0) == None)
   for number in [0.1, -2.5, 1.0e300, 5.0e-324, f64.largest()] {
-    assert(Decimal.from_f64(number).map(fn(exact) exact.round_to_f64()) == Some(number))
+    assert(Decimal.from_f64(number).map(fn(exact) exact.to_f64()) == Some(number))
   }
 
-  assert(exact("0.1000000000000000055").round_to_f64() == 0.1)
+  assert(exact("0.1000000000000000055").to_f64() == 0.1)
 
   let large = Decimal.from_f64(f64.largest()).expect("a finite number") * exact("10")
-  assert(large.round_to_f64() == 1.0 / 0.0 && (-large).round_to_f64() == -1.0 / 0.0)
+  assert(large.to_f64() == 1.0 / 0.0 && (-large).to_f64() == -1.0 / 0.0)
 }
 
 test "a number without its sign" {
@@ -62,5 +62,5 @@ test "a number without its sign" {
 test "an exact number that is written in the program" {
   assert(decimal"2.35" == exact("2.35") && decimal"-0.50" == exact("-0.5"))
   let prices = Map.from_array([("tea", decimal"2.35"), ("bread", decimal"3")])
-  assert(prices.get("bread") == Some(Decimal.from(3)))
+  assert(prices.get("bread") == Some(Decimal.new(3)))
 }

@@ -1,0 +1,82 @@
+/// Tests of the orders against real SQL, so that a wrong statement is noticed.
+
+import std/database with Database, DatabaseError, sql
+import std/database/sqlite
+
+import orders with Line, NewOrder, OrderError, find, place
+
+/// Runs `body` with 10 pieces of tea and 2 cups in a SQLite in memory, whose tables are those of
+/// `tables` in the words of SQLite.
+fn with_stock[T](body: fn() -> T does Database) -> T {
+  sqlite.in_memory {
+    let made = attempt {
+      Database.execute(sql"""
+        create table stock (
+          item text primary key,
+          available integer not null constraint enough_stock check (available >= 0)
+        )
+        """)?
+
+      Database.execute(sql"""
+        create table orders (
+          id integer primary key,
+          customer text not null,
+          placed_at text not null default '2026-12-25T10:00:00Z'
+        )
+        """)?
+
+      Database.execute(sql"""
+        create table order_lines (
+          order_id integer not null references orders (id),
+          item text not null references stock (item),
+          quantity integer not null constraint some_quantity check (quantity > 0)
+        )
+        """)?
+
+      Database.execute(sql"insert into stock (item, available) values ('tea', 10), ('cups', 2)")?
+    }
+
+    let _ = made.expect("the tables")
+    body()
+  }
+}
+
+/// How much of `item` is left.
+fn left(item: String) -> i32 does Database {
+  let found: Result[i32, DatabaseError] =
+    Database.query_one(sql"select available from stock where item = ${item}")
+  found.expect("the item")
+}
+
+/// Places an order of Ada.
+fn placed(lines: Array[Line]) -> Result[i64, OrderError] does Database {
+  let done = attempt {
+    let placed: Result[i64, OrderError] = place("Ada", NewOrder { lines })?
+    placed
+  }
+  done.expect("the database")
+}
+
+test "an order takes each of its lines from the stock, and nothing else" {
+  with with_stock
+  let lines = [
+    Line { item: "tea", quantity: 3 },
+    Line { item: "cups", quantity: 2 },
+  ]
+
+  let id = placed(lines).expect("an order")
+  assert((left("tea"), left("cups")) == (7, 0))
+
+  let order = find(id).expect("the database").expect("the order")
+  assert(order.lines == lines.reverse() && order.customer == "Ada")
+}
+
+test "an order for more than there is takes nothing at all" {
+  with with_stock
+  let lines = [
+    Line { item: "cups", quantity: 2 },
+    Line { item: "tea", quantity: 11 },
+  ]
+  assert(placed(lines) == Err(NotEnough))
+  assert((left("tea"), left("cups")) == (10, 2))
+}

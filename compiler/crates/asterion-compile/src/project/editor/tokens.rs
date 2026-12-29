@@ -33,7 +33,7 @@ pub(super) fn module_place(file: FileId) -> Span {
 
 /// The name at exactly `range`.
 pub(crate) fn token_at(file: &File, range: TextRange) -> Option<SyntaxToken> {
-    let root = file.syntax.syntax();
+    let root = file.syntax().syntax();
     let token = root.token_at_offset(range.start()).right_biased()?;
     (token.text_range() == range && is_identifier(&token)).then_some(token)
 }

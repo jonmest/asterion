@@ -16,7 +16,7 @@ fn labels(items: &[Value]) -> Vec<&str> {
 }
 
 const REMOTE: &str = "\
-import std/remote with Api
+import std/net/remote with Api
 
 pub effect Notes {
   fn count() -> i32
@@ -65,7 +65,7 @@ fn a_type_brings_its_import() {
             "pub fn half(price: Dec^) -> Unit { let _ = price }\n",
             "Decimal"
         ),
-        "import std/decimal with Decimal\n\npub fn half(price: Decimal) -> Unit { let _ = price }\n"
+        "import std/core/decimal with Decimal\n\npub fn half(price: Decimal) -> Unit { let _ = price }\n"
     );
 }
 
@@ -74,17 +74,17 @@ fn a_type_brings_its_import() {
 fn a_name_joins_the_import_that_is_there() {
     let text = "\
 import std/async with Async
-import std/http with Http, Response
-import std/list
+import std/core/list
+import std/net/http with Http, Response
 
 pub fn ask(request: Req^) -> Response does Http, Async { Http.send(request)? }
 
-pub fn none() -> usize { list.len([1].to_list()) }
+pub fn none() -> usize { list.len([1]) }
 ";
     let changed = chosen(&World::file(text), "Request");
     let main = changed.module("shop", "main");
     assert!(
-        main.contains("import std/http with Http, Request, Response\n"),
+        main.contains("import std/net/http with Http, Request, Response\n"),
         "{main}"
     );
 }
@@ -94,13 +94,13 @@ pub fn none() -> usize { list.len([1].to_list()) }
 fn a_new_import_has_its_place_in_the_order() {
     let text = "\
 import std/async with Async
-import std/json
+import std/encoding
 
 pub fn wait() -> Unit does Async, Clo^ { let _ = json.parse }
 ";
     let main = chosen(&World::file(text), "Clock");
     assert!(main.module("shop", "main").starts_with(
-        "import std/async with Async\nimport std/clock with Clock\nimport std/json\n"
+        "import std/async with Async\nimport std/encoding\nimport std/time with Clock\n"
     ));
 }
 
@@ -108,8 +108,8 @@ pub fn wait() -> Unit does Async, Clo^ { let _ = json.parse }
 #[test]
 fn imports_stay_as_the_formatter_leaves_them() {
     for imports in [
-        "import std/http/route\n\n",
-        "import std/async with Async\nimport std/http\n\nimport prices\n\n",
+        "import std/net/http/events\n\n",
+        "import std/async with Async\nimport std/net/http\n\nimport prices\n\n",
         "import prices\n\n",
         "",
     ] {
@@ -130,23 +130,23 @@ fn imports_stay_as_the_formatter_leaves_them() {
 fn a_function_of_another_module_is_written_with_the_module() {
     assert_eq!(
         chosen_in(
-            "pub fn wait() -> Unit { let _ = second^ }\n",
-            "clock.seconds"
+            "pub fn wait() -> Unit { let _ = normali^ }\n",
+            "paths.normalize"
         ),
-        "import std/clock\n\npub fn wait() -> Unit { let _ = clock.seconds }\n"
+        "import std/system/paths\n\npub fn wait() -> Unit { let _ = paths.normalize }\n"
     );
     // The module is there already.
-    let text = "import std/clock as time\n\npub fn wait() -> Unit { let _ = second^ }\n";
-    let changed = chosen_in(text, "time.seconds");
+    let text = "import std/system/paths as places\n\npub fn wait() -> Unit { let _ = normali^ }\n";
+    let changed = chosen_in(text, "places.normalize");
     assert!(
-        changed.starts_with("import std/clock as time\n\n"),
+        changed.starts_with("import std/system/paths as places\n\n"),
         "{changed}"
     );
     // The file calls functions of the module without it.
-    let text = "import std/clock with minutes\n\npub fn wait() -> Unit {\n  let _ = minutes\n  let _ = second^\n}\n";
-    let changed = chosen_in(text, "seconds");
+    let text = "import std/system/paths with extension\n\npub fn wait() -> Unit {\n  let _ = extension\n  let _ = normali^\n}\n";
+    let changed = chosen_in(text, "normalize");
     assert!(
-        changed.starts_with("import std/clock with minutes, seconds\n"),
+        changed.starts_with("import std/system/paths with extension, normalize\n"),
         "{changed}"
     );
 }
@@ -155,20 +155,20 @@ fn a_function_of_another_module_is_written_with_the_module() {
 #[test]
 fn what_follows_a_name_without_an_import_brings_it() {
     let module = chosen(
-        &World::file("pub fn wait() -> Unit { let _ = clock.sec^ }\n"),
-        "seconds",
+        &World::file("pub fn wait() -> Unit { let _ = paths.norm^ }\n"),
+        "normalize",
     );
     assert!(
         module
             .module("shop", "main")
-            .starts_with("import std/clock\n")
+            .starts_with("import std/system/paths\n")
     );
     let text = "pub fn read() -> String does Files { Files.read_te^ }\n";
     let effect = chosen(&World::file(text), "read_text");
     assert!(
         effect
             .module("shop", "main")
-            .starts_with("import std/files with Files\n")
+            .starts_with("import std/system/files with Files\n")
     );
 }
 
@@ -179,7 +179,7 @@ fn a_function_of_a_trait_brings_the_trait() {
     let main = chosen(&World::file(text), "encode");
     assert!(
         main.module("shop", "main")
-            .starts_with("import std/json with Encode\n")
+            .starts_with("import std/encoding with Encode\n")
     );
 }
 

@@ -1,6 +1,6 @@
 /// What the shop can do with orders, independent of database and network.
 
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 
 import domain/order with Command, Event
 import shop_api with Item, NewOrder, OrderError, OrderId, OrderStatus
@@ -58,14 +58,14 @@ pub fn in_memory[T, E](body: fn() -> T does (OrderStore, E)) -> T does E {
 }
 
 fn test_id(number: i32) -> OrderId {
-  match shop_api.order_id("${number}".pad_start(26, '0')) {
+  match shop_api.order_id("${number}".pad_start(26, fill: '0')) {
     Ok(id) => id
     Err(problem) => panic(problem)
   }
 }
 
 fn test_item() -> Item {
-  match (shop_api.quantity(1), shop_api.money(Decimal.from(5))) {
+  match (shop_api.quantity(1), shop_api.money(Decimal.new(5))) {
     (Ok(quantity), Ok(price)) => Item { product: "tea", quantity, price }
     _ => panic("the test item is broken")
   }

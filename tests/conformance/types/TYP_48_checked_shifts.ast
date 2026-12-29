@@ -1,28 +1,26 @@
-// Every integer type has `checked_shift_left` and `checked_shift_right`, which give `None` where
+// Every integer type has `try_shift_left` and `try_shift_right`, which give `None` where
 // `shift_left` and `shift_right` panic.
 
 test "a shift by less than the width is the shift" {
-  assert(1.checked_shift_left(31) == Some(-2147483648) && 8.checked_shift_right(3) == Some(1))
+  assert(1.try_shift_left(31) == Some(-2147483648) && 8.try_shift_right(3) == Some(1))
   let byte: u8 = 0b1000_0001
-  assert(byte.checked_shift_left(1) == Some(2) && byte.checked_shift_right(7) == Some(1))
-  assert(byte.checked_shift_left(0) == Some(byte) && (-8).checked_shift_right(1) == Some(-4))
+  assert(byte.try_shift_left(1) == Some(2) && byte.try_shift_right(7) == Some(1))
+  assert(byte.try_shift_left(0) == Some(byte) && (-8).try_shift_right(1) == Some(-4))
 }
 
 test "a shift by the width or more is None" {
-  assert(1.checked_shift_left(32) == None && 1.checked_shift_right(32) == None)
+  assert(1.try_shift_left(32) == None && 1.try_shift_right(32) == None)
   let byte: u8 = 1
-  assert(byte.checked_shift_left(8) == None && byte.checked_shift_right(9) == None)
+  assert(byte.try_shift_left(8) == None && byte.try_shift_right(9) == None)
   let long: i64 = 1
-  assert(long.checked_shift_left(63) == Some(-9223372036854775808))
-  assert(long.checked_shift_left(64) == None && long.checked_shift_right(1000) == None)
+  assert(long.try_shift_left(63) == Some(-9223372036854775808))
+  assert(long.try_shift_left(64) == None && long.try_shift_right(1000) == None)
 }
 
 test "usize has the width of 53 bits" {
   let size: usize = 1
-  assert(
-    size.checked_shift_left(52) == Some(4503599627370496) && size.checked_shift_left(53) == None,
-  )
-  assert(size.checked_shift_right(53) == None && size.checked_shift_right(0) == Some(1))
+  assert(size.try_shift_left(52) == Some(4503599627370496) && size.try_shift_left(53) == None)
+  assert(size.try_shift_right(53) == None && size.try_shift_right(0) == Some(1))
 }
 
 test "every type gives None at its own width" {
@@ -31,9 +29,9 @@ test "every type gives None at its own width" {
   let c: u16 = 1
   let d: u32 = 1
   let e: u64 = 1
-  assert(a.checked_shift_left(8) == None && a.checked_shift_left(7) == Some(-128))
-  assert(b.checked_shift_left(16) == None && b.checked_shift_right(16) == None)
-  assert(c.checked_shift_left(16) == None && c.checked_shift_left(15) == Some(32768))
-  assert(d.checked_shift_left(32) == None && d.checked_shift_left(31) == Some(2147483648))
-  assert(e.checked_shift_left(64) == None && e.checked_shift_right(63) == Some(0))
+  assert(a.try_shift_left(8) == None && a.try_shift_left(7) == Some(-128))
+  assert(b.try_shift_left(16) == None && b.try_shift_right(16) == None)
+  assert(c.try_shift_left(16) == None && c.try_shift_left(15) == Some(32768))
+  assert(d.try_shift_left(32) == None && d.try_shift_left(31) == Some(2147483648))
+  assert(e.try_shift_left(64) == None && e.try_shift_right(63) == Some(0))
 }

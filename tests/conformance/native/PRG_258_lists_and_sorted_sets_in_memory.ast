@@ -1,0 +1,133 @@
+// Lists and sorted sets of the server in memory do what arrays do that are changed and sorted each time.
+
+import std/async with Async
+import std/database/redis with Redis, RedisError
+import std/database/redis/lists
+import std/database/redis/sorted_sets
+import std/system/random with Random
+import std/time with Clock
+
+fn in_memory(
+  body: fn() -> Unit does (Redis, Async, Clock, Random, Fail[RedisError]),
+) -> Unit does Random {
+  with async.simulate
+  let ended = redis.in_memory { body() }
+  if let Err(error) = ended { panic("${error}") }
+}
+
+/// The part of an array from one position to another, which is included, as Redis counts.
+fn part[T](items: Array[T], from: i64, to: i64) -> Array[T] {
+  let count = items.len().to_i64()
+  let place = fn(at: i64) if at < 0 { at + count } else { at }
+  let (start, end) = (place(from).max(0), place(to).min(count - 1) + 1)
+  if start >= end {
+    []
+  } else {
+    items.slice(start.to_usize(), end.to_usize())
+  }
+}
+
+test "a list that grows and shrinks at both ends" {
+  for seed in 1..=6 {
+    with random.seeded(seed)
+    in_memory {
+      let mut items: Array[i32] = []
+      for step in 0..400 {
+        match random.between(0, 9) {
+          0 | 1 | 2 => {
+            items = items.concat([step, step + 1000])
+            assert(lists.push_all("a", [step, step + 1000])? == items.len())
+          }
+
+          3 | 4 => {
+            items = [step].concat(items)
+            assert(lists.push_first("a", step)? == items.len())
+          }
+
+          5 | 6 => {
+            assert(lists.take_first("a")? == items.first())
+            items = items.skip(1)
+          }
+
+          7 => {
+            assert(lists.take_last("a")? == items.last())
+            items = items.take(items.len().max(1) - 1)
+          }
+
+          8 => if random.between(0, 5) == 0 {
+            let most = random.between(0, 40).to_usize()
+            lists.keep_last("a", most)?
+            items = items.skip(items.len().max(most) - most)
+          }
+
+          _ => {
+            let (from, to) = (random.between(-60, 60).to_i64(), random.between(-60, 60).to_i64())
+            let found: Array[i32] = lists.items("a", from:, to:)?
+            assert(found == part(items, from, to))
+          }
+        }
+      }
+
+      let all: Array[i32] = lists.items("a")?
+      assert(all == items && lists.len("a")? == items.len())
+    }
+  }
+}
+
+test "a sorted set whose scores change" {
+  for seed in 1..=6 {
+    with random.seeded(seed)
+    in_memory {
+      let mut scores: Map[String, f64] = Map.new()
+      for _ in 0..500 {
+        let value = "v${random.between(0, 60)}"
+
+        // The same score often stands for several values.
+        let score = random.between(-9, 9).to_f64() / 2.0
+
+        // `Redis` keeps a text as JSON, so the values are in the order of these texts.
+        let sorted = scores.to_array().sort_by(fn((_, score)) score)
+
+        match random.between(0, 9) {
+          0 | 1 | 2 | 3 => {
+            assert(sorted_sets.set("s", value, score)? == !scores.contains(value))
+            scores = scores.insert(value, score)
+          }
+
+          4 => {
+            assert(sorted_sets.remove("s", value)? == scores.contains(value))
+            scores = scores.remove(value)
+          }
+
+          5 | 6 => {
+            let place = sorted.reverse().position(fn(pair) pair.0 == value)
+            assert(sorted_sets.rank("s", value)? == place)
+            assert(sorted_sets.get("s", value)? == scores.get(value))
+          }
+
+          7 => {
+            let count = random.between(0, 70).to_usize()
+            let top: Array[(String, f64)] = sorted_sets.top("s", count)?
+            assert(top == sorted.reverse().take(count))
+          }
+
+          8 => {
+            let most = random.between(1, 20).to_usize()
+            let found: Array[(String, f64)] = sorted_sets.between("s", score, score + 2.0, most:)?
+            let wanted = sorted.filter(fn((_, other)) other >= score && other <= score + 2.0)
+            assert(found == wanted.take(most))
+          }
+
+          _ => if random.between(0, 5) == 0 {
+            let gone = sorted_sets.remove_between("s", score, score + 1.0)?
+            let left = scores.filter(fn((_, other)) other < score || other > score + 1.0)
+            assert(gone == scores.len() - left.len())
+            scores = left
+          }
+        }
+
+        assert(sorted_sets.len("s")? == scores.len())
+      }
+    }
+  }
+}

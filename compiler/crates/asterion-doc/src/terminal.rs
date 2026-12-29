@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::modules::{self, Kind, Module};
+use crate::modules::{self, Item, Kind, Module};
 use crate::search::Found;
 
 /// How long a line of a list may be.
@@ -48,16 +48,36 @@ pub fn page(found: &Found<'_>) -> String {
                 if !section.text.is_empty() {
                     out.push('\n');
                 }
-                let items = section.items.into_iter();
-                let items: Vec<_> = items.map(|item| Found::Item(module, item)).collect();
-                out.push_str(&indented(&list(&items), "  "));
+                let operations = section.operations();
+                let operations =
+                    operations.filter_map(|it| Some(Found::Member(module, section.effect?, it)));
+                let operations: Vec<_> = operations.collect();
+                out.push_str(&indented(&list(&operations), "  "));
+                add_items(&mut out, module, section.items);
+            }
+            let inner = module.for_handlers();
+            if !inner.is_empty() {
+                let names: Vec<_> = inner.iter().map(|item| &*item.name).collect();
+                write!(out, "\nFor a handler of your own: {}\n", names.join(", ")).ok();
             }
         }
         Found::Item(module, item) => {
             write!(out, "{}{place}\n\n{}\n", module.path, item.code).ok();
             add_text(&mut out, &item.comment);
+            let functions = module.functions_of(item);
+            // The first paragraph says what the type is, as its own comment does.
+            let more = functions
+                .iter()
+                .filter_map(|group| group.text.split_once("\n\n"));
+            for (_, more) in more {
+                add_text(&mut out, more);
+            }
             if !item.traits.is_empty() {
                 write!(out, "\nTraits: {}\n", item.traits.join(", ")).ok();
+            }
+            if let Some(functions) = functions {
+                write!(out, "\nFunctions\n").ok();
+                add_items(&mut out, module, functions.items);
             }
         }
         Found::Member(module, item, member) => {
@@ -69,6 +89,13 @@ pub fn page(found: &Found<'_>) -> String {
         }
     }
     out
+}
+
+/// Adds a line for each declaration.
+fn add_items(out: &mut String, module: &Module, items: Vec<&Item>) {
+    let items = items.into_iter().map(|item| Found::Item(module, item));
+    let items: Vec<_> = items.collect();
+    out.push_str(&indented(&list(&items), "  "));
 }
 
 /// Adds a comment after an empty line, if there is one. Its code is indented instead of marked.
@@ -89,6 +116,27 @@ fn add_text(out: &mut String, comment: &str) {
     }
 }
 
+/// A paragraph, in lines that a terminal has room for.
+#[must_use]
+pub fn paragraph(text: &str) -> String {
+    let mut out = String::new();
+    let mut width = 0;
+    for word in text.split_whitespace() {
+        let length = word.chars().count();
+        if width > 0 && width + 1 + length > WIDEST {
+            out.push('\n');
+            width = 0;
+        } else if width > 0 {
+            out.push(' ');
+            width += 1;
+        }
+        out.push_str(word);
+        width += length;
+    }
+    out.push('\n');
+    out
+}
+
 /// Text without the marks for bold words, which only get in the way.
 fn plain(text: &str) -> String {
     text.replace("**", "")
@@ -107,4 +155,68 @@ fn shortened(text: &str, width: usize) -> String {
     let kept: String = text.chars().take(width.saturating_sub(3)).collect();
     let kept = kept.rsplit_once(' ').map_or(&*kept, |(kept, _)| kept);
     format!("{kept}...")
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Answer, ModuleText};
+
+    // [CMD-06]
+    #[test]
+    fn what_only_a_handler_needs_is_named_at_the_end() {
+        let text = "/// Letters.\n\n/// The post.\npub effect Post {\n  /// Sends one.\n  \
+                    fn send(text: String) -> Unit\n\n  /// Opens a box.\n  fn open() -> Box\n}\n\n\
+                    /// For a handler of `Post`: a box that is open.\npub opaque type Box = i32\n\n\
+                    /// Sends two.\npub fn send_both(first: String, other: String) -> Unit does Post {}\n\n\
+                    /// How letters are lost.\npub type Loss = Fire | Rain\n";
+        let modules = crate::read(&[ModuleText {
+            package: "shop",
+            path: "shop/post",
+            text,
+        }]);
+        let page = |name: &str| match crate::find(&modules, name) {
+            Answer::Named(found) => found.iter().map(super::page).collect::<String>(),
+            Answer::Known { .. } | Answer::Similar { .. } | Answer::Nothing => String::new(),
+        };
+        let expected = "shop/post\n\nLetters.\n\nFunctions\n  post.send_both  Sends two.\n\n\
+                        Operations of `Post`\n  Post.send  Sends one.\n\n\
+                        Types\n  Loss  How letters are lost.\n\nEffects\n  Post  The post.\n\n\
+                        For a handler of your own: Box\n";
+        assert_eq!(page("shop/post"), expected);
+        // Somebody who has the name finds it.
+        assert!(
+            page("Box").contains("a box that is open"),
+            "{}",
+            page("Box")
+        );
+        assert!(page("Post.open").contains("Opens a box."));
+    }
+
+    // [CMD-06]
+    #[test]
+    fn an_effect_names_the_functions_that_are_called_with_its_name() {
+        let text = "/// Chance.\n\n/// What nobody can guess.\npub effect Chance {\n  \
+                    fn bytes(count: i32) -> Array[u8]\n}\n\n/// The one or the other.\n\
+                    pub fn coin() -> Bool does Chance { Chance.bytes(1)[0] > 127 }\n\n\
+                    fn both() -> Bool does Chance { Chance.coin() && Chance.coin() }\n";
+        let modules = crate::read(&[ModuleText {
+            package: "shop",
+            path: "shop/chance",
+            text,
+        }]);
+        let Answer::Named(found) = crate::find(&modules, "Chance") else {
+            panic!("the effect is found");
+        };
+        let page: String = found.iter().map(super::page).collect();
+        let functions = "\nFunctions\n  Chance.coin  The one or the other.\n";
+        assert!(page.ends_with(functions), "{page}");
+    }
+
+    #[test]
+    fn a_paragraph_has_lines_that_fit() {
+        let text = "word ".repeat(30);
+        let lines = super::paragraph(&text);
+        let lengths: Vec<_> = lines.lines().map(str::len).collect();
+        assert_eq!(lengths, [99, 49]);
+    }
 }

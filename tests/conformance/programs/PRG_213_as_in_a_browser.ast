@@ -1,0 +1,226 @@
+/// A visit does what a browser does with the same steps. Each of these was compared with Chrome, Firefox, and
+/// WebKit.
+
+import std/async with Async
+import std/testing
+import std/time with Duration
+import std/web/page with
+  View, a, attribute, button, dialog, div, each, field, file_field, focus, form, go, h1, input, li,
+  link, on_check, on_click, p, param, route, start, state, text, title
+import std/web/page/visit with Visit
+
+fn opened(view: kept fn() -> Unit does View) -> Visit {
+  visit.without_calls { visit.open([route("/", view), route("/notes/:name", note)]) }
+}
+
+fn note() -> Unit does View {
+  let count = state(0)
+  let name: String = param("name")
+  h1 { text(name) }
+  button("Count") { count.update(fn(old) old + 1) }
+  p { text("count ${count.get()}") }
+  link("Same", "/notes/%C3%A4%20b")
+  link("Other", "/notes/other")
+}
+
+fn things() -> Unit does View {
+  let heard = state("")
+  let chosen = state("a")
+  let say = fn(word: String) heard.update(fn(old) "${old}${word} ")
+
+  title("Two  words\n")
+
+  for name in ["a", "b"] {
+    input(kind: "radio") {
+      attribute("name", "letter")
+      attribute("aria-label", name)
+      if chosen.get() == name { attribute("checked", "") }
+      on_check(fn(is_on) {
+        chosen.set(name)
+        say("${name} ${is_on}")
+      })
+    }
+  }
+
+  input {
+    attribute("aria-label", "Fixed")
+    attribute("ReadOnly", "")
+  }
+
+  div {
+    on_click { say("clicked") }
+    text("Area")
+  }
+
+  button("Press") { say("pressed") }
+  file_field("Files", run: fn(files) for file in files { say(file.media_type()) })
+  link("Place", "#place")
+  link("Code", "javascript:alert(1)")
+  link("Odd", "/notes/ä b")
+  link("Up", "/notes/../notes/up")
+  button("Go to the place") { go("#place") }
+
+  a("/notes/file") {
+    attribute("download", "")
+    text("Load")
+  }
+
+  p { text("heard ${heard.get()}") }
+}
+
+// [PRG-213], [PRG-204]
+test "a radio button that is ticked stays so, and Tab passes the others of its group" {
+  visit.without_calls {
+    let page = opened(things).click("b").click("b")
+    assert(page.shows("heard b true") && !page.shows("false"))
+    assert(page.press("Shift+Tab").focused() == Some("Load"))
+    assert(page.press("Tab").focused() == Some("Fixed"))
+    assert(page.press("Tab").press("Tab").focused() == Some("Press"))
+
+    assert(
+      page.press("Tab")
+        .press("Tab")
+        .press(" ")
+        .shows("heard b true pressed"),
+    )
+  }
+}
+
+// [PRG-213]
+test "an element that only hears clicks does not have the focus, and a field that is read takes no text" {
+  visit.without_calls {
+    let page = opened(things).click("Press").click("Area")
+    assert(page.shows("pressed clicked") && page.focused() == None)
+    let wrong = testing.assert_panics { let _ = page.type_into("Fixed", "x") }
+    assert(wrong.starts_with("the field `Fixed` cannot be changed"))
+  }
+}
+
+// [PRG-213], [PRG-210]
+test "a file has the type that a browser guesses from its name" {
+  visit.without_calls {
+    let choose = fn(name: String) opened(things).choose_files("Files", [(name, [1])])
+    assert(choose("a.PNG").shows("heard image/png"))
+    assert(choose("a.txt").text().contains("heard text/plain "))
+    assert(!choose("a.unknown").shows("application"))
+  }
+}
+
+// [PRG-208], [PRG-203]
+test "a link to a place, to code, and to a download leaves the page where it is" {
+  visit.without_calls {
+    let page = opened(things).click("Press")
+    let there = page.click("Place")
+      .click("Go to the place")
+      .click("Code")
+      .click("Load")
+      .click("Press")
+    assert(there.shows("pressed pressed") && there.address() == "/")
+
+    // The place has one entry of its own in the history.
+    let back = there.back()
+    assert(back.shows("pressed pressed"))
+    assert(testing.assert_panics { let _ = back.back() }.starts_with("the history has no page"))
+  }
+}
+
+// [PRG-208], [PRG-201]
+test "a page has one address, however a link writes it" {
+  visit.without_calls {
+    let page = opened(things).click("Odd").click("Count")
+    assert(page.address() == "/notes/%C3%A4%20b" && page.shows("ä b"))
+    assert(page.html().contains("<a href=\"/notes/%C3%A4%20b\" aria-current=\"page\">"))
+    assert(page.click("Same").shows("count 1"))
+    assert(page.click("Other").back().shows("count 1"))
+    assert(opened(things).click("Up").address() == "/notes/up")
+    assert(opened(things).title() == "Two words")
+  }
+}
+
+/// A form without a button, with one field or with two.
+fn sending(count: i32) -> Unit does View {
+  let sent = state(0)
+  form(fn() sent.update(fn(old) old + 1)) {
+    each(0..count, fn(number) number, fn(number) field("Field ${number}", state("")))
+  }
+  p { text("sent ${sent.get()}") }
+}
+
+// [PRG-205]
+test "without a button, Enter sends a form with one field, and not one with several" {
+  visit.without_calls {
+    let one = visit.open([route("/", fn() sending(1))]).type_into("Field 0", "x")
+    assert(one.press("Enter").shows("sent 1"))
+    let two = visit.open([route("/", fn() sending(2))]).type_into("Field 0", "x")
+    let nothing = testing.assert_panics { let _ = two.press("Enter") }
+    assert(nothing.starts_with("nothing hears the key `Enter`"))
+  }
+}
+
+fn asking() -> Unit does View {
+  let is_open = state(false)
+  let is_there = state(false)
+  button("First") {}
+  button("Ask") { is_open.set(true) }
+
+  dialog("Really?", is_open) {
+    p { text("It is gone then.") }
+    button("Yes") { is_open.set(false) }
+  }
+
+  button("Late") {
+    focus("Comes")
+    start {
+      Async.sleep(Duration.millis(100))
+      is_there.set(true)
+    }
+  }
+
+  if is_there.get() { field("Comes", state("")) }
+
+  field("Name", state("the first"))
+  each(["a", "b"], fn(name) name, row)
+}
+
+fn row(name: String) -> Unit does View {
+  let is_editing = state(false)
+  li {
+    if is_editing.get() {
+      field("Name", state(name))
+    } else {
+      button("Edit ${name}") {
+        is_editing.set(true)
+        focus("Name")
+      }
+    }
+  }
+}
+
+// [PRG-209]
+test "a dialog takes the focus, and gives it back" {
+  visit.without_calls {
+    let page = opened(asking).click("Ask")
+    assert(page.focused() == Some("Yes"))
+    assert(page.press("Enter").focused() == Some("Ask"))
+    assert(page.press("Escape").focused() == Some("Ask"))
+  }
+}
+
+// [PRG-204]
+test "the focus waits for a field that code beside the event shows, unless the person goes on" {
+  visit.without_calls {
+    let page = opened(asking).click("Late")
+    assert(page.focused() == Some("Late"))
+    assert(page.wait(Duration.seconds(1)).focused() == Some("Comes"))
+    assert(page.click("First").wait(Duration.seconds(1)).focused() == Some("First"))
+  }
+}
+
+// [PRG-204]
+test "a field in the row of the button that made place for it is the nearest one" {
+  visit.without_calls {
+    let page = opened(asking).click("Edit b")
+    assert(page.focused() == Some("Name"))
+    assert(page.press("Shift+Tab").focused() == Some("Edit a"))
+  }
+}

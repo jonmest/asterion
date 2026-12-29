@@ -1,4 +1,4 @@
-//! Digests of bytes, with a secret key or without one, at once or in parts (PRG-37).
+//! Digests of bytes, with a secret key or without one, and digests of bytes in parts (PRG-37).
 
 use std::sync::Arc;
 
@@ -6,19 +6,13 @@ use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::{bytes, text};
-use ring::{digest, hmac};
+use ring::digest::{self, Context};
+use ring::hmac;
 
 use super::secrets::secret;
 
 /// The first word of a digest in parts, which no `Held` and no value of the tasks has.
 const DIGEST: u64 = 201;
-
-/// A digest whose bytes come in parts, which never changes: adding a part makes another one.
-#[derive(Clone)]
-enum Unfinished {
-    Plain(digest::Context),
-    Keyed(hmac::Context),
-}
 
 /// The digest with this name.
 fn plain(name: u64) -> &'static digest::Algorithm {
@@ -55,18 +49,14 @@ pub fn hmac(name: u64, key: u64, of: u64) -> u64 {
     bytes::array(hmac::sign(&key, &bytes::to_vec(of)).as_ref())
 }
 
-/// A new digest whose bytes come in parts, with the key if `has_key` is not zero.
+/// A new digest whose bytes come in parts. The value never changes: adding a part makes another one.
 #[must_use]
-pub fn start(name: u64, key: u64, has_key: u64) -> u64 {
-    if has_key == 0 {
-        return object(Unfinished::Plain(digest::Context::new(plain(name))));
-    }
-    let key = hmac::Key::new(keyed(name), &secret(key));
-    object(Unfinished::Keyed(hmac::Context::with_key(&key)))
+pub fn start(name: u64) -> u64 {
+    object(Context::new(plain(name)))
 }
 
 /// The value of the program for a digest in parts.
-fn object(unfinished: Unfinished) -> u64 {
+fn object(unfinished: Context) -> u64 {
     let object = objects::allocate(40);
     memory::write(object, COUNT, 1);
     let shape = Shape {
@@ -83,29 +73,22 @@ fn object(unfinished: Unfinished) -> u64 {
 }
 
 /// The digest in parts that a value of the program holds.
-fn held(digest: u64) -> Unfinished {
-    Unfinished::clone(&memory::arc_clone(objects::field(digest, 1)))
+fn held(digest: u64) -> Context {
+    Context::clone(&memory::arc_clone(objects::field(digest, 1)))
 }
 
 /// A digest that has the bytes `part` as well.
 #[must_use]
 pub fn add(digest: u64, part: u64) -> u64 {
     let mut unfinished = held(digest);
-    let part = bytes::to_vec(part);
-    match &mut unfinished {
-        Unfinished::Plain(context) => context.update(&part),
-        Unfinished::Keyed(context) => context.update(&part),
-    }
+    unfinished.update(&bytes::to_vec(part));
     object(unfinished)
 }
 
 /// The digest of all the bytes that were added, as a new array.
 #[must_use]
 pub fn end(digest: u64) -> u64 {
-    match held(digest) {
-        Unfinished::Plain(context) => bytes::array(context.finish().as_ref()),
-        Unfinished::Keyed(context) => bytes::array(context.sign().as_ref()),
-    }
+    bytes::array(held(digest).finish().as_ref())
 }
 
 /// Lets go of a digest whose last reference went. It is `false` for another value.
@@ -114,6 +97,6 @@ pub fn freed(object: u64) -> bool {
     if objects::field(object, 0) != DIGEST {
         return false;
     }
-    drop(memory::arc_take::<Unfinished>(objects::field(object, 1)));
+    drop(memory::arc_take::<Context>(objects::field(object, 1)));
     true
 }

@@ -1,0 +1,79 @@
+//! 3. A service that asks another one in its own name, and the other one, which looks at the token.
+
+import std/async with Async
+import std/core/secret with Secret
+import std/net/http with Client, Http, Request, Route
+import std/system/random
+import std/time with Clock
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/bearer with Bearer, Guard
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/tokens with TokenService
+
+import browser
+
+let address: String = "https://parcels.test"
+
+/// The shop, which knows where a parcel is by asking.
+fn shop(app: App) -> Array[Route[(Http, OAuth, Clock, Async)]] {
+  let parcels = TokenService.new(app, address, scopes: ["parcels:read"], more: [(
+    "resource",
+    address,
+  )])
+
+  let client = Client.new(address)
+
+  [Route.get("/orders/:id", fn(request) {
+    let id: u32 = request.param("id")?
+    let place = async.retry {
+      with tokens.sent_to(parcels)
+      client.get("/parcels/${id}")?.read_text()?
+    }?
+    http.text("order ${id} is in ${place}")
+  })]
+}
+
+/// The service with the parcels.
+fn parcels() -> Array[Route[(OAuth, Clock)]] {
+  let guard = Guard.new(Provider.openid("https://id.test"), address)
+  let own: Array[Route[Bearer]] = [Route.get("/parcels/:id", fn(_) {
+    bearer.needs("parcels:read")?
+    http.text("Oslo, for ${Bearer.access().client.unwrap_or("nobody")}")
+  })]
+  own |> Route.around(fn(request, next) {
+    with bearer.required(guard, request)?
+    next()?
+  })
+}
+
+test "the shop knows where a parcel is" {
+  with random.seeded(7)
+  let id = Provider.openid("https://id.test")
+  let app = App.new(id, "shop", secret: Some(Secret.new("s")))
+  let there = Pretend.new(app, ["https://shop.test/back"], [])
+
+  with browser.world
+
+  // Two services with one provider: the shop reaches the other one over the network.
+  with pretend.in_memory(
+    [there],
+    instead: Some(fn(request) {
+      if !request.url.starts_with(address) { return None }
+      // It asks the provider for its keys by itself.
+      with pretend.in_memory([there])
+      Some(http.answer(parcels(), request).expect("no failure"))
+    }),
+  )
+
+  let answer = http.answer(shop(app), Request.new(Get, "/orders/7"))?
+  assert(answer.read_text()? == "order 7 is in Oslo, for shop")
+
+  // Without a token, nobody is told anything.
+  assert(
+    Client.new(address)
+      .get("/parcels/7")
+      .map_err(fn(error) error.status())
+      .err()
+      == Some(Some(401)),
+  )
+}

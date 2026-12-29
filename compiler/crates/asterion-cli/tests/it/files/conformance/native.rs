@@ -3,21 +3,19 @@
 //! `rules.rs` checks what they print. The runtime library counts the objects, so
 //! a program that leaves one alive fails. Needs the runtime library next to `asterion`: `just runtime`.
 //!
-//! One test runs the listed files of one folder, and the three large folders are cut in four parts,
-//! so that no test comes near the time limit of the test runner.
+//! One test runs the listed files of one folder, and large folders are cut in parts, so that no test
+//! comes near the time limit of the test runner, also on the slow machines of GitHub.
 //!
 //! `just native-on` runs them for another machine: `ASTERION_TEST_TARGET` names its target, and
 //! `ASTERION_RUN_WITH` what runs its programs here.
 
 use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Output;
-use std::slice;
-use std::thread;
+use std::path::PathBuf;
 
 use crate::program;
 
+use super::same::{listed_names, part, same_as_javascript, tests_folder};
 use super::{parts, same};
 
 /// The folders of `tests/conformance`. A listed file must be in one of them.
@@ -33,140 +31,6 @@ const FOLDERS: [&str; 10] = [
     "traits",
     "types",
 ];
-
-/// The folder `tests`.
-fn tests_folder() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests")
-}
-
-/// The lines of a list in `tests/`: files below `tests/conformance`.
-fn listed_names(list: &str) -> Vec<String> {
-    let list = fs::read_to_string(tests_folder().join(list)).unwrap();
-    let lines = list.lines().map(str::trim);
-    let files = lines.filter(|line| !line.is_empty() && !line.starts_with('#'));
-    files.map(str::to_owned).collect()
-}
-
-/// The files of `folder` that both targets run, sorted, of which every `of`th one from `index` on.
-fn part(folder: &str, index: usize, of: usize) -> Vec<PathBuf> {
-    let mut names: Vec<String> = listed_names("native.txt")
-        .into_iter()
-        .filter(|name| {
-            name.split_once('/')
-                .is_some_and(|(first, _)| first == folder)
-        })
-        .collect();
-    names.sort();
-    let root = tests_folder().join("conformance");
-    let taken = names.into_iter().skip(index).step_by(of);
-    taken.map(|name| root.join(name)).collect()
-}
-
-/// What to run for the file at `path`: the file itself, or when it imports files of
-/// `tests/conformance`, a package with the file and those files, because alone it would not compile.
-fn subject(path: &Path) -> PathBuf {
-    let root = parts::root();
-    let Some(name) = path
-        .strip_prefix(&root)
-        .ok()
-        .and_then(|name| name.with_extension("").to_str().map(str::to_owned))
-    else {
-        return path.to_owned();
-    };
-    let names = parts::with_imports(slice::from_ref(&name));
-    if names.len() == 1 {
-        return path.to_owned();
-    }
-    let package = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("native-{}", name.replace('/', "-")));
-    parts::copy_package(&package, &names);
-    package
-}
-
-/// Why the JavaScript run did not run the tests, if it did not: the compiler refused the program
-/// (two runs that fail to compile in the same way would be equal, but test nothing).
-fn not_run(output: &Output) -> Option<String> {
-    let text = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let refused = text
-        .lines()
-        .any(|line| line.starts_with("error[") || line.contains("there is no module"));
-    refused.then_some(text)
-}
-
-/// Results of tests without the calls in the message that every task waits: JavaScript does not know
-/// those of the tasks (EFF-43).
-fn without_calls_of_waiting_tasks(results: &str) -> String {
-    let mut is_waiting = false;
-    let mut kept = String::new();
-    for line in results.lines() {
-        if !line.starts_with(' ') {
-            is_waiting = line.contains("every task waits, and nothing can wake one");
-        }
-        if !is_waiting || !line.contains(".ast:") {
-            kept.push_str(line);
-            kept.push('\n');
-        }
-    }
-    kept
-}
-
-/// What is different when the program at `path` runs on the native target, if anything.
-fn difference(path: &Path) -> Option<String> {
-    let subject = subject(path);
-    let subject = subject.to_str().unwrap();
-    let expected = program::asterion(&["test", "--target", "browser", subject]);
-    if let Some(text) = not_run(&expected) {
-        return Some(format!(
-            "{subject}\nthe JavaScript run did not run the tests:\n{text}"
-        ));
-    }
-    let target = env::var("ASTERION_TEST_TARGET").unwrap_or_else(|_| "native".to_owned());
-    let native = program::asterion(&["test", "--target", &target, subject]);
-    let printed = |output: &Output| {
-        let results = program::without_times(&String::from_utf8_lossy(&output.stdout));
-        without_calls_of_waiting_tasks(&results)
-    };
-    if printed(&native) == printed(&expected) && native.status.code() == expected.status.code() {
-        return None;
-    }
-    Some(format!(
-        "{subject}\n--- JavaScript ({:?})\n{}--- native ({:?})\n{}{}",
-        expected.status.code(),
-        printed(&expected),
-        native.status.code(),
-        printed(&native),
-        String::from_utf8_lossy(&native.stderr),
-    ))
-}
-
-/// Runs the files on both targets, on a few threads, and fails with every difference.
-fn same_as_javascript(files: &[PathBuf]) {
-    let Some(size) = Some(files.len().div_ceil(4)).filter(|size| *size > 0) else {
-        return;
-    };
-    let differences: Vec<String> = thread::scope(|scope| {
-        let running: Vec<_> = files
-            .chunks(size)
-            .map(|chunk| {
-                scope.spawn(|| {
-                    chunk
-                        .iter()
-                        .filter_map(|file| difference(file))
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        running
-            .into_iter()
-            .flat_map(|thread| thread.join().unwrap())
-            .collect()
-    });
-    assert!(differences.is_empty(), "{}", differences.join("\n"));
-}
 
 #[test]
 fn every_native_file_is_run() {
@@ -317,73 +181,103 @@ fn native_opaque_types_do_what_javascript_does() {
 }
 
 #[test]
-fn native_programs_1_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 0, 14));
+fn native_programs_1_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 0, 20));
 }
 
 #[test]
-fn native_programs_2_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 1, 14));
+fn native_programs_2_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 1, 20));
 }
 
 #[test]
-fn native_programs_3_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 2, 14));
+fn native_programs_3_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 2, 20));
 }
 
 #[test]
-fn native_programs_4_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 3, 14));
+fn native_programs_4_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 3, 20));
 }
 
 #[test]
-fn native_programs_5_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 4, 14));
+fn native_programs_5_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 4, 20));
 }
 
 #[test]
-fn native_programs_6_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 5, 14));
+fn native_programs_6_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 5, 20));
 }
 
 #[test]
-fn native_programs_7_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 6, 14));
+fn native_programs_7_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 6, 20));
 }
 
 #[test]
-fn native_programs_8_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 7, 14));
+fn native_programs_8_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 7, 20));
 }
 
 #[test]
-fn native_programs_9_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 8, 14));
+fn native_programs_9_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 8, 20));
 }
 
 #[test]
-fn native_programs_10_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 9, 14));
+fn native_programs_10_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 9, 20));
 }
 
 #[test]
-fn native_programs_11_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 10, 14));
+fn native_programs_11_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 10, 20));
 }
 
 #[test]
-fn native_programs_12_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 11, 14));
+fn native_programs_12_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 11, 20));
 }
 
 #[test]
-fn native_programs_13_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 12, 14));
+fn native_programs_13_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 12, 20));
 }
 
 #[test]
-fn native_programs_14_of_14_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 13, 14));
+fn native_programs_14_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 13, 20));
+}
+
+#[test]
+fn native_programs_15_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 14, 20));
+}
+
+#[test]
+fn native_programs_16_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 15, 20));
+}
+
+#[test]
+fn native_programs_17_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 16, 20));
+}
+
+#[test]
+fn native_programs_18_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 17, 20));
+}
+
+#[test]
+fn native_programs_19_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 18, 20));
+}
+
+#[test]
+fn native_programs_20_of_20_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 19, 20));
 }
 
 #[test]
@@ -449,7 +343,7 @@ fn native_types_8_of_8_do_what_javascript_does() {
 /// Changes arrays 200,000 times each in variables that a closure or a clause of a handler shares,
 /// and prints whether that took less than 10 seconds. Copying the array for each change takes
 /// minutes.
-const SHARED: &str = "import std/clock with Clock, Duration
+const SHARED: &str = "import std/time with Clock, Duration
 
 effect Emit {
   fn item(n: usize) -> Unit
@@ -482,4 +376,100 @@ fn an_array_in_a_shared_variable_is_changed_in_place_on_the_native_target() {
     let ran = same::run(&place, &["--target", "native"]);
     let errors = String::from_utf8_lossy(&ran.stderr);
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "true\n", "{errors}");
+}
+
+/// Reads long inputs with the library, and prints which of them took longer than five seconds. Each one copied
+/// all that was read so far at each step once, and took between 9 seconds and minutes for these.
+const LONG: &str = "import std/core/stream with Stream
+import std/encoding with Value
+import std/encoding/json
+import std/encoding/yaml
+import std/time with Clock, Duration
+import std/web/page as ui with View, p, route, text
+import std/web/page/visit
+
+fn is_soon(name: String, wanted: usize, work: fn() -> usize) -> Unit does Clock, Console {
+  let start = Clock.elapsed()
+  assert(work() == wanted)
+  if Clock.elapsed() - start > Duration.seconds(5) { print_line(\"${name} took too long\") }
+}
+
+fn many(count: i32) -> Unit does View {
+  for _ in 0..count { text(\"a\"); p { text(\"b\") } }
+}
+
+fn main() {
+  let count: usize = 40000
+  let names = (0..count).to_array().map(fn(n) \"\\\"k${n}\\\": ${n}\")
+  let fields = fn(value: Value) match value {
+    Object(fields) => fields.len()
+    _ => 0
+  }
+
+  let text = \"{${names.join(\",\")}}\"
+  is_soon(\"json\", count, fn() json.parse(text).map(fields).unwrap_or(0))
+  let text = names.join(\"\\n\")
+  is_soon(\"yaml\", count, fn() yaml.parse(text).map(fields).unwrap_or(0))
+
+  let part: Array[u8] = Array.repeat(97, 20)
+  is_soon(\"a line in many parts\", count * 20) {
+    let parts = Stream.from_items(Array.repeat(part, count))
+    let lines = parts.lines(most_bytes: 1000000).to_array().unwrap_or([])
+    lines.map(fn(line) line.byte_len()).sum()
+  }
+
+  is_soon(\"a page\", count * 4 - 1) {
+    with visit.without_calls
+    visit.open([route(\"/\", fn() many(40000))]).text().byte_len()
+  }
+}
+";
+
+// [EXP-07]
+#[test]
+fn long_inputs_are_read_without_copying_what_was_read_before() {
+    let place = same::package("native_long_inputs", LONG);
+    for target in ["native", "browser"] {
+        let ran = same::run(&place, &["--target", target]);
+        let errors = String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success(), "{target}: {errors}");
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), "", "{target}");
+    }
+}
+
+/// The same for what only native programs have.
+const LONG_NATIVE: &str = "import std/database with Query, sql
+import std/system/args with Arguments, Program, Stop
+import std/time with Clock, Duration
+
+type Input = { tag: Array[String], files: Array[String] } deriving (Arguments)
+
+fn main() {
+  let start = Clock.elapsed()
+  let count: usize = 20000
+  let given = Array.repeat([\"--tag\", \"a\", \"b\"], count).flatten()
+  let read: Result[Input, Stop] = args.parse(Program.new(\"tool\").positional(\"files\"), given)
+  assert(read.map(fn(input) (input.tag.len(), input.files.len())) == Ok((count, count)))
+  print_line(\"${Clock.elapsed() - start < Duration.seconds(5)}\")
+
+  let start = Clock.elapsed()
+  let none: Array[i32] = []
+  let conditions = Array.repeat(sql\"a not in (${Query.list(none)})\", 5000)
+  let query = conditions.fold(sql\"\", fn(all, one) sql\"${all} and ${one}\")
+  assert(query.text().ends_with(\"a not in (null)\"))
+  print_line(\"${Clock.elapsed() - start < Duration.seconds(5)}\")
+}
+";
+
+// [EXP-07]
+#[test]
+fn long_arguments_and_queries_are_read_without_copying_what_was_read_before() {
+    let place = same::package("native_long_arguments", LONG_NATIVE);
+    let ran = same::run(&place, &["--target", "native"]);
+    let errors = String::from_utf8_lossy(&ran.stderr);
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "true\ntrue\n",
+        "{errors}"
+    );
 }

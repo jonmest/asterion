@@ -4,28 +4,23 @@ use std::mem;
 
 use asterion_diag::Report;
 use asterion_resolve::{
-    Argument, BinaryOperator, Expr, ExprId, Item, PackageId, Primitive, Signature, SignatureKind,
-    Visibility,
+    BinaryOperator, Expr, Item, PackageId, ParamId, Primitive, Signature, SignatureKind, TypeRef,
 };
-use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
+use asterion_span::{ItemId, NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
+use asterion_spec::library::names;
 
-use super::absent::Absent;
-use crate::checked::{Evidence, Placed, Use};
+use super::absent::{Absent, HOW_TO_ASK_WITH_AN_ARRAY};
+use crate::checked::{Evidence, Use};
 use crate::checker::Checker;
 use crate::code::effects::generics;
-use crate::found::{PlacedAt, UseAt};
+use crate::found::UseAt;
 use crate::traits::associated::WithoutTrait;
 use crate::traits::calls::Within;
 use crate::traits::named;
 use crate::traits::search;
 use crate::traits::search::{Missing, Need, Search};
 use crate::types::ty::{Associated, Ty, TyId};
-
-/// A secret has no text for people and no JSON on purpose (PRG-33).
-const HOW_TO_WRITE_A_SECRET: &str = "a secret is never written without being asked for: \
-     `secret.reveal()` gives the value for the one place that needs it, a field of a log shows \
-     `***` in its place, and for all others, leave the field out";
 
 impl Checker<'_, '_> {
     /// Finds out how all type arguments implement the traits that are needed.
@@ -72,191 +67,55 @@ impl Checker<'_, '_> {
         self.check_named();
     }
 
-    /// Notes what each call of `assert` from the prelude calls when its condition is false, so
-    /// that the message says which assertion it is and, for a comparison of values that implement
-    /// `Debug`, what they are (MOD-23). The same for `panic` outside of the standard library, so
-    /// that the message says where it is (MODE-26).
-    pub(crate) fn note_placed_calls(&mut self) {
-        self.note_placed_library_calls();
-        let assert = self.context.prelude_function("assert");
-        let panic = self.context.prelude_function("panic");
-        let modules = self.context.program().modules;
-        let is_library = modules.package_of(self.item.file) == PackageId::LIBRARY;
-        let mut calls = Vec::new();
-        for (id, expr) in self.body.expressions.iter() {
-            if let Expr::Call {
-                function,
-                arguments,
-            } = &expr.content
-                && let Expr::Function(item) = self.body.expressions[*function].content
-                && let [Argument { value, .. }] = &arguments[..]
-            {
-                calls.push((id, item, *value));
-            }
-        }
-        for (id, item, argument) in calls {
-            let node = self.node(id);
-            let placed = if Some(item) == assert {
-                self.assertion(argument, node)
-            } else if Some(item) == panic && !is_library {
-                self.plain_use("panic_at", node).map(Placed::Panic)
-            } else {
-                None
-            };
-            if let Some(placed) = placed {
-                self.found.placed.push(PlacedAt { id, placed });
-            }
-        }
-    }
-
     /// Whether this is the code of a test, or of a test file, which a program leaves out.
-    fn is_in_test(&self) -> bool {
+    pub(super) fn is_in_test(&self) -> bool {
         let modules = self.context.program().modules;
         matches!(self.signature.kind, SignatureKind::Test) || modules.is_test_file(self.item.file)
     }
 
-    /// Reports a use of `assert_panics` or `forall` outside of a test and of a test file, because a
-    /// program cannot catch a panic (MOD-30, MOD-25).
+    /// Reports a use of `assert_panics`, `forall`, or `in_test` outside of a test and of a test file
+    /// (MOD-30, MOD-25, PRG-224, PRG-258), and of `random.seeded`, because its values are no secrets (PRG-160).
+    /// The library has functions for tests that use the last one.
     pub(crate) fn check_test_only_functions(&mut self) {
         if self.is_in_test() {
             return;
         }
         let modules = self.context.program().modules;
+        let is_library = modules.package_of(self.item.file) == PackageId::LIBRARY;
         let mut reports = Vec::new();
         for UseAt { used, .. } in &self.found.functions {
-            let is_library = modules.package_of(used.item.file) == PackageId::LIBRARY;
-            let module = modules.path_to(used.item);
-            let name = self.text(used.item.name);
-            let rule = match (module.as_deref(), name.as_str()) {
-                (Some("std/testing"), "assert_panics") => SpecRule::MOD_30,
-                (Some("std/property"), "forall") => SpecRule::MOD_25,
-                _ => continue,
-            };
-            if is_library {
-                let message = format!("`{name}` can only be used in a test");
-                let report = Report::new(rule, self.place(used.node), message);
-                reports.push(
-                    report.note(
-                        "a program cannot catch a panic; call it in a `test` or in a test file",
-                    ),
-                );
+            if modules.package_of(used.item.file) != PackageId::LIBRARY {
+                continue;
             }
+            let catches = "a program cannot catch a panic; call it in a `test` or in a test file";
+            let (rule, why) = if self.context.is(used.item, names::ASSERT_PANICS) {
+                (SpecRule::MOD_30, catches)
+            } else if self.context.is(used.item, names::FORALL) {
+                (SpecRule::MOD_25, catches)
+            } else if self.context.is(used.item, names::IN_TEST) {
+                let made = "it makes a database for a test and removes it again; a program has \
+                            `postgres.connect`";
+                (SpecRule::PRG_224, made)
+            } else if self.context.is(used.item, names::REDIS_IN_TEST) {
+                let emptied =
+                    "it empties a database of the server for a test; a program has `redis.connect`";
+                (SpecRule::PRG_258, emptied)
+            } else if self.context.is(used.item, names::RANDOM_SEEDED) && !is_library {
+                let guessed = "whoever knows the seed knows every value, so a key or a password \
+                               made with it is no secret; a simulation can handle `Random` itself, and a \
+                               function for tests stands in a file such as `orders_test.ast`";
+                (SpecRule::PRG_160, guessed)
+            } else {
+                continue;
+            };
+            let name = self.text(used.item.name);
+            let message = format!("`{name}` can only be used in a test");
+            let report = Report::new(rule, self.place(used.node), message);
+            reports.push(report.note(why));
         }
         for report in reports {
             self.report(report);
         }
-    }
-
-    /// Notes the calls of functions of the standard library that stop the program on behalf of
-    /// their caller, such as `expect`, so that the message says where the call is (MODE-26). Such
-    /// a function has a twin in the same file, with the name of the function and `_at` after it,
-    /// and the place as its first parameter. The twin has the same type parameters, and only its
-    /// module can use it: a function that programs can call is another one, such as `transaction_at`.
-    fn note_placed_library_calls(&mut self) {
-        let modules = self.context.program().modules;
-        if modules.package_of(self.item.file) == PackageId::LIBRARY {
-            return;
-        }
-        // A function that is called by name is used by the expression of its name, and the twin
-        // belongs to the call.
-        let mut calls = UnorderedMap::default();
-        for (call, expr) in self.body.expressions.iter() {
-            if let Expr::Call { function, .. } = &expr.content {
-                calls.insert(*function, call);
-            }
-        }
-        let mut twins = Vec::new();
-        for UseAt { id, used } in &self.found.functions {
-            if modules.package_of(used.item.file) != PackageId::LIBRARY {
-                continue;
-            }
-            let name = format!("{}_at", self.text(used.item.name));
-            let twin = ItemId {
-                file: used.item.file,
-                name: self.context.program().symbols.intern(&name),
-                earlier_duplicates: 0,
-            };
-            let declared = self.context.program().item(twin);
-            if declared.is_some_and(|item| item.visibility == Visibility::Private) {
-                let twin = Use {
-                    item: twin,
-                    ..used.clone()
-                };
-                twins.push(PlacedAt {
-                    id: calls.get(id).copied().unwrap_or(*id),
-                    placed: Placed::Library(twin),
-                });
-            }
-        }
-        self.found.placed.extend(twins);
-    }
-
-    /// What a call of `assert` calls when its condition is false.
-    fn assertion(&mut self, condition: ExprId, node: NodeId) -> Option<Placed> {
-        let compared = self.compared_type(condition);
-        match compared.and_then(|ty| self.shown(ty, node)) {
-            Some(used) => Some(Placed::Comparison(used)),
-            None => self
-                .plain_use("assertion_failed", node)
-                .map(Placed::Assertion),
-        }
-    }
-
-    /// The use of a function of the prelude without type parameters.
-    fn plain_use(&self, name: &str, node: NodeId) -> Option<Use> {
-        let item = self.context.prelude_function(name)?;
-        Some(Use {
-            item,
-            arguments: Box::default(),
-            evidence: Box::default(),
-            node,
-        })
-    }
-
-    /// The type of the values that a condition compares, if it is a comparison.
-    fn compared_type(&self, condition: ExprId) -> Option<TyId> {
-        let Expr::Binary { operator, left, .. } = self.body.expressions[condition].content else {
-            return None;
-        };
-        let is_comparison = matches!(
-            operator,
-            BinaryOperator::Equal
-                | BinaryOperator::NotEqual
-                | BinaryOperator::Less
-                | BinaryOperator::LessOrEqual
-                | BinaryOperator::Greater
-                | BinaryOperator::GreaterOrEqual
-        );
-        is_comparison.then(|| self.found.type_of(left)).flatten()
-    }
-
-    /// The use of the function that shows two values of a type in the message of an assertion, if
-    /// the type implements `Debug`.
-    fn shown(&mut self, ty: TyId, node: NodeId) -> Option<Use> {
-        let ty = self.unifier.resolve(ty);
-        let is_known = self.unifier.error_in(ty).is_none()
-            && !matches!(
-                self.unifier.get(ty),
-                Ty::Variable(_) | Ty::Primitive(Primitive::Never)
-            );
-        let function = if self.is_in_test() {
-            "comparison_in_test_failed"
-        } else {
-            "comparison_failed"
-        };
-        let item = self.context.prelude_function(function)?;
-        let debug = self.context.prelude_trait("Debug")?;
-        if !is_known {
-            return None;
-        }
-        let found = Search::new(self.context, self.signature, &mut self.unifier).find(ty, debug);
-        let evidence = found.ok().filter(|found| *found != Evidence::Error)?;
-        Some(Use {
-            item,
-            arguments: [ty].into(),
-            evidence: [evidence].into(),
-            node,
-        })
     }
 
     /// The bounds of the types and effects that the code names or creates values of (TYP-20).
@@ -367,7 +226,7 @@ impl Checker<'_, '_> {
             ..
         } = content
         {
-            let message = format!("ranges are only for whole numbers, and not for `{text}`");
+            let message = format!("ranges are for whole numbers and days, and not for `{text}`");
             return Some(Report::new(SpecRule::EXP_19, place, message));
         }
         let mut report = Report::new(rule, place, message);
@@ -380,8 +239,13 @@ impl Checker<'_, '_> {
         if let Ty::Param(parameter) = *self.unifier.get(ty) {
             report = self.with_bounds_to_add(report, parameter, together);
         }
-        let note = self.why_needed(ty, of, together, || {
-            self.what_needs(used.item, signature, need, of)
+        // Nothing decided the type, so it became `Never` (EFF-09).
+        let is_unknown = self.unifier.is(ty, Primitive::Never);
+        let unknown = is_unknown.then(|| self.unknown_in_effect(used.item, signature, need));
+        let note = unknown.flatten().or_else(|| {
+            self.why_needed(ty, of, together, || {
+                self.what_needs(used.item, signature, need, of)
+            })
         });
         Some(match note {
             Some(note) => report.note(note),
@@ -400,14 +264,16 @@ impl Checker<'_, '_> {
         match *self.unifier.get(ty) {
             Ty::Param(parameter) => Some(self.how_to_ask_for(parameter, together)),
             Ty::Associated(associated) => self.how_to_ask_for_associated(associated, of),
-            Ty::Named(item, _)
-                if Some(item) == self.context.module_type("std/secret", "Secret") =>
-            {
-                Some(HOW_TO_WRITE_A_SECRET.to_owned())
+            Ty::Named(item, _) => self.instead_of(item, of).or_else(needs),
+            Ty::Array(_) if self.context.is(of, names::TO_SQL) => {
+                Some(HOW_TO_ASK_WITH_AN_ARRAY.to_owned())
             }
+            Ty::Function(_) if !self.is_in_derived_code() => Some(format!(
+                "this is a function, and no value of it: add `(...)` to call it{}",
+                needs().map_or_else(String::new, |needs| format!("; {needs}"))
+            )),
             Ty::Primitive(_)
             | Ty::Array(_)
-            | Ty::Named(..)
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)
@@ -417,10 +283,15 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Whether `deriving` wrote this code.
+    fn is_in_derived_code(&self) -> bool {
+        let own = self.context.program().item(self.item);
+        own.is_some_and(Item::is_derived)
+    }
+
     /// The rule that the code breaks whose type does not implement a trait.
     fn rule_of_missing(&self, content: &Expr) -> SpecRule {
-        let own = self.context.program().item(self.item);
-        if own.is_some_and(Item::is_derived) {
+        if self.is_in_derived_code() {
             SpecRule::TYP_25
         } else if matches!(content, Expr::Binary { .. } | Expr::Unary { .. }) {
             SpecRule::TYP_23
@@ -449,6 +320,40 @@ impl Checker<'_, '_> {
         let (function, parameter) = (self.text(function.name), self.text(generic.name));
         Some(format!(
             "`{function}` needs this for its type parameter `{parameter}`"
+        ))
+    }
+
+    /// Where to write a type that nothing decides, if a function has it in an effect of its parameter, such as
+    /// `Session[T]`.
+    fn unknown_in_effect(
+        &self,
+        function: ItemId,
+        signature: &Signature,
+        need: Need,
+    ) -> Option<String> {
+        let generic = signature.generics.get(need.parameter)?;
+        let rows = signature.types.iter().filter_map(|(_, ty)| {
+            if let TypeRef::Function(function) = &ty.content {
+                Some(&function.effects)
+            } else if let TypeRef::Row(row) = &ty.content {
+                Some(row)
+            } else {
+                None
+            }
+        });
+        let mut effects = rows.flat_map(|row| row.effects.iter());
+        let wanted = ParamId::new(need.parameter);
+        let found = effects.find(|effect| {
+            let mut arguments = effect.arguments.iter();
+            arguments.any(|argument| {
+                matches!(signature.types[*argument].content, TypeRef::Param(found) if found == wanted)
+            })
+        })?;
+        let (function, parameter) = (self.text(function.name), self.text(generic.name));
+        let effect = self.text(found.effect.name);
+        Some(format!(
+            "nothing says what `{parameter}` is in `{effect}[{parameter}]` of `{function}`: write it in the \
+             type of the code that uses `{effect}`, as in `does {effect}[Unit]` or `Route[{effect}[Unit]]`"
         ))
     }
 

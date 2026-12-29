@@ -2,7 +2,8 @@
 
 use asterion_diag::{Diagnostics, ErrorReported};
 use asterion_span::{ItemId, NodeId};
-use asterion_spec::SpecRule;
+use asterion_spec::library::Known;
+use asterion_spec::{SpecRule, deriving};
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::derive::form;
@@ -29,17 +30,25 @@ pub(crate) fn in_prelude(names: &Names<'_>, name: &str) -> Option<ItemId> {
     }
 }
 
-/// A public declaration of a module of the library, even if the module does not import it.
+/// What the code that `deriving` writes names in a module of the library, even if the module of the
+/// type does not import it.
 pub(crate) fn in_library(names: &Names<'_>, module: &str, name: &str) -> Option<ItemId> {
-    let file = names.program.modules.find(module)?;
-    let name = names.program.symbols.intern(name);
+    declared_in(names, deriving::written(module, name)?)
+}
+
+fn declared_in(names: &Names<'_>, known: Known) -> Option<ItemId> {
+    let file = names.program.modules.find(known.module)?;
+    let name = names.program.symbols.intern(known.name);
     Some(names.program.given(file, name)?.item.id)
 }
 
 /// The trait that `deriving` means.
 pub(crate) fn home(names: &Names<'_>, of: Derivable) -> Option<ItemId> {
     match of.module() {
-        Some(module) => in_library(names, module, of.name()),
+        Some(module) => {
+            let name = of.name();
+            declared_in(names, Known { module, name })
+        }
         None => in_prelude(names, of.name()),
     }
 }
@@ -71,9 +80,9 @@ pub(crate) fn signature(
     let kind = if let (Some(written), Some(_)) = (derivation.of, derivation.implementation) {
         let place = Place { target, node, of };
         SignatureKind::Function(match derivation.function {
-            DerivedFunction::Main => lowering.derived_function(written, place),
-            DerivedFunction::Shape => lowering.shape_function(place),
-            DerivedFunction::IsText => lowering.is_text_function(place),
+            DerivedFunction::Main | DerivedFunction::Shape => {
+                lowering.derived_function(written, place)
+            }
             DerivedFunction::Parts => lowering.parts_function(place),
         })
     } else {
@@ -121,6 +130,11 @@ impl Lowering<'_> {
         let Some(written) = derivation.of else {
             return Ok(of);
         };
+        // The trait that brought it has the messages about the type.
+        if written == Derivable::Shaped {
+            let found = home(&self.names, written).filter(|_| !form::is_alias(&declaration.syntax));
+            return found.ok_or_else(|| self.reported_elsewhere(|lowering| lowering.missing(node)));
+        }
         let name = written.name();
         let problem = if home(&self.names, written) != Some(of) {
             let module = written
@@ -131,13 +145,12 @@ impl Lowering<'_> {
             "an alias has all implementations of its type already".to_owned()
         } else if written == Derivable::Display {
             "text for people cannot be generated, so write `impl Display for ...`".to_owned()
-        } else if matches!(written, Derivable::FromRow | Derivable::FromCsv)
-            && !form::is_open_record(&declaration.syntax)
-        {
-            "a row is read as a record that is not `opaque`, whose fields are the columns"
-                .to_owned()
+        } else if let Some(problem) = form::not_a_row(&declaration.syntax, written) {
+            problem.to_owned()
         } else if let Some(problem) = form::not_one_value(&declaration.syntax, written) {
             problem.to_owned()
+        } else if let Some(problem) = form::not_with_other_names(&declaration.syntax, written) {
+            return Err(self.refused(derivation, problem.rule, node, problem.message));
         } else if written == Derivable::Arguments && form::is_opaque(&declaration.syntax) {
             "arguments are read as a type that is not `opaque`; write `impl Arguments for ...` with \
              `args.value`, which can check the value"
@@ -157,20 +170,29 @@ impl Lowering<'_> {
             self.checking_function(declaration, derivation, node)?;
             return Ok(of);
         };
-        let error = self.error(SpecRule::TYP_24, node, problem);
+        Err(self.refused(derivation, SpecRule::TYP_24, node, problem))
+    }
+
+    /// Reports why a trait cannot be derived, once: for a function in the implementation, the
+    /// implementation reports it.
+    fn refused(
+        &mut self,
+        derivation: &Derivation,
+        rule: SpecRule,
+        node: NodeId,
+        problem: String,
+    ) -> ErrorReported {
+        let error = self.error(rule, node, problem);
         if derivation.implementation.is_some() {
-            // The implementation reports it.
             self.diagnostics = Diagnostics::default();
         }
-        Err(error)
+        error
     }
 
     /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
-    /// traits of `std/json`, `FromRow` and `ToPart` those of `std/database`, `FromColumn` that of
-    /// `std/database/types`, `FromCsv` and `FromField` those of `std/csv`,
-    /// `Arguments` that of `std/args`, and `ToAttribute` and `FromAttribute` those of `std/dynamo`, and
-    /// `Arbitrary` that of `std/property`, if the module has no such name of its own (TYP-39, PRG-28,
-    /// PRG-32, PRG-50, PRG-52, MOD-25).
+    /// traits of `std/encoding`, `FromRow`, `ToRow`, `FromColumn`, and `ToSql` those of
+    /// `std/database`, `Arguments` that of `std/system/args`, and `Arbitrary` that of `std/testing`, if the
+    /// module has no such name of its own (TYP-39, PRG-28, PRG-52, MOD-25).
     /// `part` is the half of `Codec` that is asked for. Without it, `Codec` gives `Decode`, which is
     /// the half that can have a function.
     pub(crate) fn trait_after_deriving(
@@ -239,12 +261,7 @@ impl Lowering<'_> {
                 }
             }
         };
-        let error = self.error(SpecRule::MOD_21, node, problem);
-        if derivation.implementation.is_some() {
-            // The implementation reports it.
-            self.diagnostics = Diagnostics::default();
-        }
-        Err(error)
+        Err(self.refused(derivation, SpecRule::MOD_21, node, problem))
     }
 
     /// The type that an `opaque` type wraps.

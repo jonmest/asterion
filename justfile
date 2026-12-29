@@ -18,7 +18,8 @@ quick:
     typos
     cargo xtask check
     python3 ../design/tools/spec_check/check.py
-    cargo run --quiet --package asterion-cli -- fmt --check ../design/examples ../examples ../tests ../stdlib/src
+    cargo run --quiet --package asterion-cli -- fmt --check ../design/examples ../examples ../packages ../tests ../stdlib/src
+    cargo run --quiet --package asterion-cli -- check ../stdlib/src
 
 # The client of Kafka is left out here and in `test`: it has `check-kafka`.
 lint:
@@ -28,19 +29,27 @@ lint:
     cargo deny --manifest-path runtime/Cargo.toml check --config deny.toml licenses sources
     cargo machete
 
-# The browser test passes without a browser, and those of Kafka without its start programs, so the
-# last lines say whether they ran.
+# The browser test passes without a browser, those of Kafka without its start programs, and those with a
+# real Postgres, Redis, or server for files without its address, so the last lines say whether they ran.
 test: runtime
-    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/debugger-*.txt target/tmp/h2spec.txt
+    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/redis-tests.txt target/tmp/storage-tests.txt target/tmp/sign-in-tests.txt target/tmp/debugger-*.txt target/tmp/h2spec.txt
     @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     @# The same for the start programs of the other machine.
     if [ -e target/debug/asterion-start-linux-arm64 ]; then just runtime-for linux-arm64; fi
+    @# Some tests start these with cargo, which would build them first if they were built only as a part of the
+    @# workspace, with other features.
+    cargo build --quiet --locked --package xtask
+    cargo build --quiet --locked --package asterion-cli
     cargo nextest run --workspace --locked
     cd runtime && cargo test --workspace --exclude asterion-runtime-kafka --locked --target {{musl}} --quiet
     cargo test --workspace --locked --doc --quiet
     @cat target/tmp/browser-test.txt 2>/dev/null || echo "the browser test did not run: it wrote no report"
     @cat target/tmp/kafka-tests.txt 2>/dev/null || echo "the tests of programs with Kafka did not run: they wrote no report"
+    @cat target/tmp/postgres-tests.txt 2>/dev/null || echo "the tests with a real Postgres did not run: they wrote no report"
+    @cat target/tmp/redis-tests.txt 2>/dev/null || echo "the tests with a real Redis did not run: they wrote no report"
+    @cat target/tmp/storage-tests.txt 2>/dev/null || echo "the tests with a real server for files did not run: they wrote no report"
+    @cat target/tmp/sign-in-tests.txt 2>/dev/null || echo "the tests with a real Keycloak did not run: they wrote no report"
     @cat target/tmp/debugger-*.txt 2>/dev/null || echo "the tests with a debugger did not run: they wrote no report"
     @cat target/tmp/h2spec.txt 2>/dev/null || echo "h2spec did not run: its test wrote no report"
 
@@ -129,8 +138,52 @@ check-kafka: runtime-kafka
     cd runtime && ./with-musl.sh {{arch()}} cargo test --package asterion-runtime-kafka --locked --target {{musl}} --target-dir target/kafka --quiet
     cargo nextest run --package asterion-cli --locked kafka
 
+# What `check-kafka` leaves out: the client of Kafka and programs that use it, with real servers, Apache
+# Kafka and Redpanda. Needs Docker, and loads the images once, 850 MB. It starts containers whose names
+# begin with `asterion-kafka-check-`, on ports that are free, and removes them at the end.
+check-kafka-servers: runtime-kafka
+    ./runtime/crates/asterion-runtime-kafka/with-servers.sh {{arch()}}
+
+# What `test` leaves out: the client of Postgres and programs that use it, with real servers. Needs Docker, and
+# loads the images once. It starts containers whose names begin with `asterion-pg-check-`, on ports
+# that are free, and removes them at the end.
+check-postgres: runtime
+    ./runtime/crates/asterion-runtime-postgres/with-servers.sh {{musl}}
+
+# The tests of `std/database/redis` with real servers: Redis 6.2, 7.2, and 8, and Valkey 9 (decision
+# 0090). Needs Docker.
+check-redis: runtime
+    ./crates/asterion-cli/tests/it/services/redis/with-servers.sh
+
+# The tests of `std/cloud/storage` with real servers that speak S3: MinIO, Garage, the Versity gateway, and
+# RustFS (decision 0092). Needs Docker and `curl`, and loads the images once, 1.1 GB.
+check-storage: runtime
+    ./crates/asterion-cli/tests/it/library/storage/with-servers.sh
+
+# The package `dynamodb` with the DynamoDB that AWS gives for tests (decision 0092). Needs Docker.
+check-dynamodb: runtime
+    cargo build --package asterion-cli --locked
+    ../packages/dynamodb/checks/with-server.sh target/debug/asterion
+
+# A service of ours and its client with nginx, HAProxy, Caddy, Traefik, and Envoy between them: what a client gets has to be
+# the same as without one (decision 0085). Needs Docker, and loads the images once, 500 MB.
+check-proxies: runtime
+    cargo build --package asterion-cli --locked
+    ./crates/asterion-cli/tests/it/services/proxies/with-proxies.sh target/debug/asterion
+
+# Clients of others, curl, Node, Go, and Java, with a service of ours, and our client with our service while a proxy cuts
+# their connections by chance (decision 0085). Needs Docker and Node, and loads the images once, 830 MB.
+check-clients: runtime
+    cargo build --package asterion-cli --locked
+    ./crates/asterion-cli/tests/it/services/clients/with-clients.sh target/debug/asterion
+
+# The tests of `std/web/oauth` with a real provider, Keycloak 26.4, or the version in `KEYCLOAK` (decision
+# 0091). Needs Docker, and loads the image once, 460 MB.
+check-sign-in: runtime
+    ./crates/asterion-cli/tests/it/services/sign_in/with-keycloak.sh
+
 # The files of a release, in `target/dist` (decision 0040): an archive for each machine, the
-# extension for VS Code, `install.sh`, and the checksums. Needs `clang` and `npm`.
+# extension for VS Code, `install.sh`, the list of what is inside, and the checksums. Needs `clang` and `npm`.
 dist: (dist-programs "linux-x64") (dist-programs "linux-arm64") dist-extension dist-archives
 
 # The first part of `just dist`: `asterion` and the start programs for one machine, in
@@ -171,7 +224,8 @@ dist-extension:
     done
     out=$PWD/target/dist-extension/asterion-vscode.vsix
     cd target/dist-vscode
-    ../dist-pack/node_modules/.bin/vsce package --allow-missing-repository --out "$out"
+    npm run --silent test:programs
+    ../dist-pack/node_modules/.bin/vsce package --out "$out"
 
 # The last part: packs the programs of both machines, and takes the extension if it is there. Each start program is built once and is in
 # both archives, so `asterion build` writes the same executable on both machines.
@@ -196,6 +250,10 @@ dist-archives:
             done
         done
         cp ../LICENSE-MIT ../LICENSE-APACHE "$dist/$name/"
+        if grep --recursive --files-with-matches --binary-files=text --fixed-strings "$(dirname "$PWD")" "$dist/$name"; then
+            echo "these programs name the folder that they were built in" >&2
+            exit 1
+        fi
         cargo xtask licenses >"$dist/$name/LICENSES.txt"
         cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$dist/$name/LICENSES-RUST.html"
         tar --create --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
@@ -208,6 +266,8 @@ dist-archives:
         echo "there is no extension for VS Code: \`just dist-extension\` packs it"
     fi
     cp ../install.sh "$dist/"
+    # What is inside, for programs that look for known problems in it.
+    cargo xtask parts >"$dist/asterion.cdx.json"
     cd "$dist"
     sha256sum -- * >SHA256SUMS
     cat SHA256SUMS
@@ -249,8 +309,8 @@ autobahn:
     cp target/tmp/suite_sockets_native/dist/main "$folder/server"
     docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$folder:/work" \
         --workdir /work "$image" sh -c '
-            ./server >address & sleep 1
-            echo "{\"outdir\": \"/work\", \"servers\": [{\"agent\": \"asterion\", \"url\": \"ws://$(cat address)\"}],
+            ./server 127.0.0.1:9001 & sleep 1
+            echo "{\"outdir\": \"/work\", \"servers\": [{\"agent\": \"asterion\", \"url\": \"ws://127.0.0.1:9001\"}],
                 \"cases\": [\"*\"], \"exclude-cases\": [\"9.*\", \"12.*\", \"13.*\"]}" >client.json
             wstest --mode fuzzingclient --spec client.json >/dev/null'
     jq -r '.asterion | "\(length) cases", (to_entries[]
@@ -260,6 +320,53 @@ autobahn:
 # Runs random programs on JavaScript and on the native target and compares them (not nextest, whose time limit would stop a long run).
 random-native seed="1" count="500":
     ASTERION_RANDOM_SEED={{seed}} ASTERION_RANDOM_COUNT={{count}} cargo test -p asterion-cli --locked random_programs_do_the_same -- --nocapture
+
+# Runs the tests of the memory of objects in Miri, with `seeds` different orders of the threads. It finds an order of
+# memory that is too weak, which x86-64 hides and arm64 does not. Left out is what Miri cannot run or see: tasks on their
+# own stacks, the reserved region, which freed block comes next, and an object that is never freed on purpose. The compiler of the project has no Miri, so this needs
+# `rustup toolchain install nightly-2026-02-23 --component miri,rust-src`.
+miri toolchain="nightly-2026-02-23" seeds="64":
+    cd runtime && RUSTFLAGS="--cap-lints warn" CARGO_TARGET_DIR=target/miri \
+        MIRIFLAGS="-Zmiri-permissive-provenance -Zmiri-disable-isolation -Zmiri-many-seeds=0..{{seeds}}" \
+        cargo +{{toolchain}} miri test --locked --package asterion-runtime-objects --lib -- objects:: \
+        --skip is_overwritten_when_it_is_freed --skip in_the_same_order --skip as_the_inline_code_does
+
+# Comparisons by chance that take longer than a test may (tests/suites/chance): both targets with each other for every
+# function, changes in place with a reader that copies everything, dates and streams with Python, the formats that the
+# library writes with Ruby and Python, programs of the tests that are changed, and those that are formatted. Needs
+# `node`, `python3`, and `ruby`.
+chance seed="1":
+    cargo build --quiet --locked --package asterion-cli
+    rm -rf target/tmp/chance
+    mkdir -p target/tmp/chance
+    python3 ../tests/suites/chance/both.py target/debug/asterion target/tmp/chance {{seed}} 10
+    python3 ../tests/suites/chance/every.py target/debug/asterion target/tmp/chance/every {{seed}} 24
+    python3 ../tests/suites/chance/states.py $PWD/target/debug/asterion target/tmp/chance/states {{seed}} 1200
+    python3 ../tests/suites/chance/model.py target/debug/asterion target/tmp/chance {{seed}} 20
+    python3 ../tests/suites/chance/written.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 2000
+    python3 ../tests/suites/chance/urls.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 8000
+    python3 ../tests/suites/chance/templates.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 6000
+    python3 ../tests/suites/chance/files.py $PWD/target/debug/asterion target/tmp/chance/files {{seed}} 5000
+    python3 ../tests/suites/chance/requests.py $PWD/target/debug/asterion target/tmp/chance/requests {{seed}} 5000
+    python3 ../tests/suites/chance/connections.py $PWD/target/debug/asterion target/tmp/chance/connections {{seed}} 5000
+    python3 ../tests/suites/chance/races.py $PWD/target/debug/asterion target/tmp/chance/races {{seed}} 90
+    python3 ../tests/suites/chance/editor.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 200 ../tests/conformance/programs/PRG_1[6-8]*.ast
+    python3 ../tests/suites/chance/renamed.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 25 ../tests/conformance/programs/PRG_1[2-5]*.ast
+    python3 ../tests/suites/chance/fixed.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 25 ../tests/conformance/programs/PRG_1[2-5]*.ast
+    python3 ../tests/suites/chance/shaken.py target/debug/asterion target/tmp/chance/shaken {{seed}} 3000
+    python3 ../tests/suites/chance/mutants.py $PWD/target/debug/asterion $PWD/target/tmp/chance/mutants {{seed}} 300
+
+# Many more programs of `states.py` than `just chance` has, for `target` alone: arrays, records, and texts that change in
+# place, beside a reader that copies everything. A hundred thousand take ten minutes for `browser`, and a quarter of that
+# number for `native`.
+states seed="1" count="20000" target="browser":
+    cargo build --quiet --locked --package asterion-cli
+    python3 ../tests/suites/chance/states.py $PWD/target/debug/asterion target/tmp/states-{{target}} {{seed}} {{count}} {{target}}
+
+# Builds functions of a tenth of `lines` and of `lines`, which may take a time that grows with them and not with their square.
+long lines="100000":
+    cargo build --quiet --locked --package asterion-cli
+    python3 ../tests/suites/chance/long.py $PWD/target/debug/asterion target/tmp/long {{lines}}
 
 # Runs the programs of tests/native.txt for the other machine and compares them with JavaScript.
 # `emulator` is a program that runs them here, such as `qemu-aarch64-static`. Needs `just runtime-for`.

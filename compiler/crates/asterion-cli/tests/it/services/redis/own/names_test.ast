@@ -1,0 +1,48 @@
+/// What `redis.in_test` gives a test: a database that is empty, and nothing of the test itself is taken away.
+
+import std/async with Async
+import std/database/redis with Redis, RedisError
+import std/system/env with Env
+import std/time with duration
+
+fn take(name: String, person: String) -> Bool does Redis, Fail[RedisError] {
+  let script = "return redis.call('set', KEYS[1], ARGV[1], 'nx') and 1 or 0"
+  let is_new: i64 = Redis.script(script, ["name:${name}"], [person])?
+  is_new == 1
+}
+
+test "a script runs, and a name is taken once" {
+  with redis.in_test
+  assert(take("tea", "Ada")? && !take("tea", "Grace")?)
+}
+
+test "nothing of another test is there" {
+  with redis.in_test
+  assert(!Redis.contains("name:tea")?)
+}
+
+fn own(person: String) -> String does Fail[RedisError] {
+  with redis.in_test
+  assert(take("tea", person)?)
+  Async.sleep(duration"100ms")
+  Redis.get("name:tea")?.unwrap_or("")
+}
+
+test "two at once have two databases" {
+  with redis.in_test
+  assert(async.both(fn() own("Ada")?, fn() own("Grace")?)? == ("Ada", "Grace"))
+}
+
+test "a failure of the code is one of the test" {
+  let ended: Result[Unit, RedisError] = redis.in_test {
+    Redis.set("name", "tea")?
+    let _ = Redis.increment("name")?
+  }
+  assert(ended.is_err())
+}
+
+test "the variables of the test stay its own" {
+  with env.in_memory([("NAME", "tea")])
+  with redis.in_test
+  assert(Env.variable("NAME") == Ok("tea"))
+}

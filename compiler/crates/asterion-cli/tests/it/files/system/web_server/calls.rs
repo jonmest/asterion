@@ -1,4 +1,4 @@
-//! Calls of `std/remote` over a real connection: a program that calls itself, and a raw client
+//! Calls of `std/net/remote` over a real connection: a program that calls itself, and a raw client
 //! that sends a call as `curl` would.
 
 use super::basics::{self, Client, Server};
@@ -17,14 +17,14 @@ type NotesCall =
   | Count
   deriving (Eq, Debug, Codec)
 
-impl remote.Call for NotesCall {}
+impl calling.Call for NotesCall {}
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 fn serve(call: NotesCall) -> Answer does Notes {
   match call {
-    Add { title } => remote.reply_failing(fn() Notes.add(title)?)
-    Count => remote.reply(Notes.count())
+    Add { title } => calling.reply_failing(fn() Notes.add(title)?)
+    Count => calling.reply(Notes.count())
   }
 }
 
@@ -42,9 +42,9 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
 }
 
 fn answer(request: Request) -> Response does Notes {
-  match remote.answer(api(), request, serve) {
+  match calling.answer(api(), request, serve) {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 "#;
@@ -56,16 +56,15 @@ fn through[T, E](
   body: fn() -> T does (Notes, E),
 ) -> T does Fail[CallProblem], E {
   handle body() {
-    Notes.add(title) => resume(remote.outcome(send(Add { title })?)?)
-    Notes.count() => resume(remote.value(send(Count)?)?)
+    Notes.add(title) => resume(calling.outcome(send(Add { title })?)?)
+    Notes.count() => resume(calling.value(send(Count)?)?)
   }
 }
 ";
 
-const CALLER: &str = r#"import std/async with Async
-import std/console with Console
-import std/http with Http, HttpError, HttpServer, Request, Response
-import std/remote with Answer, Api, CallProblem
+const CALLER: &str = r#"import std/net/http with Http, HttpServer, Request, Response, Route
+import std/net/remote with Api, CallProblem
+import std/net/remote/calling with Answer
 
 fn work() -> (Result[i32, NoteProblem], Result[i32, NoteProblem], usize) does Notes {
   let first = Notes.add("tea")
@@ -74,45 +73,32 @@ fn work() -> (Result[i32, NoteProblem], Result[i32, NoteProblem], usize) does No
 }
 
 fn calls(api: Api, address: String) -> String does Http {
-  let result = through(fn(call) remote.send(api, address, call)?, work)
+  let result = through(fn(call) calling.send(api, address, call)?, work)
   result.debug()
 }
 
-fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")?
-  let address = "http://${http.address(server)}"
-  in_memory {
-    async.scope(fn(scope) {
-      scope.start {
-        for _ in 0..4 {
-          let asked = HttpServer.next(server)?
-          let body = HttpServer.read(asked, 65536)?
-          HttpServer.answer(asked, answer(http.request_of(asked).with_body(body)))?
-        }
-        HttpServer.stop(server)
-      }
-      Console.print_line(calls(api(), address))
-      Console.print_line(calls(Api { path: "/api/notes", version: "0" }, address))
-    })?
+fn main() {
+  let address = in_memory {
+    with address = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?)?
+    Console.print_line(calls(api(), address))
+    Console.print_line(calls(Api { path: "/api/notes", version: "0" }, address))
+    address
   }?
   Console.print_line(calls(api(), address))
 }
 "#;
 
-const SERVICE: &str = r#"import std/async with Async
-import std/console with Console
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
-import std/remote with Answer, Api
+const SERVICE: &str = r"import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
+import std/net/remote with Api
+import std/net/remote/calling with Answer
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
-  in_memory { http.serve(address, [route.all(answer)])? }?
+  in_memory { HttpServer.serve(address, [Route.all(answer)])? }?
 }
-"#;
+";
 
 // [PRG-20], [PRG-21]
 #[test]
@@ -132,7 +118,7 @@ fn a_program_calls_its_own_service_over_a_connection() {
     );
     let unreachable = lines.get(2).copied().unwrap_or_default();
     assert!(
-        unreachable.starts_with("Err(Unreachable("),
+        unreachable.starts_with("Err(Unreachable {"),
         "after the service stopped: {unreachable}"
     );
     assert_eq!(lines.len(), 3);

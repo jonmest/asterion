@@ -7,7 +7,6 @@ use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
-use crate::code::effects::missing::LOOK_AT_RESULT;
 use crate::code::effects::scopes::Performed;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::Comparison;
@@ -50,7 +49,8 @@ impl Checker<'_, '_> {
                 "{can}, which cannot end the program, because `{error}` does not implement \
                  `Display`"
             );
-            let note = format!("{LOOK_AT_RESULT}, or write `impl Display for {error}`");
+            let look = self.how_to_look(&source, effect);
+            let note = format!("{look}, or write `impl Display for {error}`");
             (message, note)
         } else {
             let effect = self.writer().text(effect);

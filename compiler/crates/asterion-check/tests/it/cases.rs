@@ -119,6 +119,12 @@ fn conversions_that_do_not_exist() {
     assert_snapshot!(report(include_str!("../cases/conversions.txt")));
 }
 
+// [TYP-64], [TYP-73], [TYP-83], [TYP-85]
+#[test]
+fn numbers_and_functions_for_any_type() {
+    assert_snapshot!(report(include_str!("../cases/generic_numbers.txt")));
+}
+
 // [EXP-29]
 #[test]
 fn templates() {
@@ -161,6 +167,24 @@ fn arrays() {
 #[test]
 fn calls() {
     assert_snapshot!(report(include_str!("../cases/calls.txt")));
+}
+
+// [EXP-64]
+#[test]
+fn functions_that_take_another_type_first() {
+    assert_snapshot!(report(include_str!("../cases/calls_on_values.txt")));
+}
+
+// [EFF-50], [EFF-51]
+#[test]
+fn calls_with_several_failures() {
+    assert_snapshot!(report(include_str!("../cases/several_failures.txt")));
+}
+
+// [EFF-52]
+#[test]
+fn results_in_results() {
+    assert_snapshot!(report(include_str!("../cases/results_in_results.txt")));
 }
 
 // [TYP-06], [TYP-11], [TYP-40], [MOD-14]
@@ -296,7 +320,7 @@ fn handlers() {
     assert_snapshot!(report(include_str!("../cases/handlers.txt")));
 }
 
-// [EFF-18], [EFF-19], [EXP-45], [EXP-51]
+// [EFF-18], [EFF-19], [EFF-54], [EXP-45], [EXP-51]
 #[test]
 fn failures() {
     assert_snapshot!(report(include_str!("../cases/failures.txt")));
@@ -441,6 +465,14 @@ fn a_function_after_a_type_or_an_effect_is_about_it() {
     assert_snapshot!(report(include_str!("../cases/functions_after_a_name.txt")));
 }
 
+// [EXP-40]
+#[test]
+fn a_function_after_a_variant_says_how_it_is_written() {
+    assert_snapshot!(report(include_str!(
+        "../cases/a_variant_before_a_function.txt"
+    )));
+}
+
 // [EXP-39], [EXP-40], [TYP-13], [TYP-19], [TYP-20], [TYP-37]
 #[test]
 fn trait_calls() {
@@ -562,8 +594,8 @@ fn valid_let_with_else() {
 fn an_arm_that_did_not_parse_takes_no_part_in_the_coverage() {
     let programs = [
         "fn a(x: Option[i32]) -> i32 { match x { Some(n m) => 1, Some(_) => 2, None => 3 } }",
-        "fn a(x: List[i32]) -> i32 { match x { [first, @] => first, [] => 0 } }",
-        "fn a(x: List[i32]) -> i32 { match x { [] => 0, [first, @] => first, [_, ..] => 1 } }",
+        "import std/core/list with List\n\nfn a(x: List[i32]) -> i32 { match x { [first, @] => first, [] => 0 } }",
+        "import std/core/list with List\n\nfn a(x: List[i32]) -> i32 { match x { [] => 0, [first, @] => first, [_, ..] => 1 } }",
     ];
     for program in programs {
         let problems = Project::new(program).problems();
@@ -665,13 +697,14 @@ fn a_value_with_only_debug_where_display_is_needed_says_how_to_show_it() {
 fn numbers_that_do_not_fit_name_the_conversion() {
     let note = |program: &str| Project::new(program).problems().join("\n");
     let program = "fn f(items: Array[i32]) -> i32 { items.len() }";
-    let text = "the conversion is `try_to_i32()`: not every `usize` fits `i32`, so it gives `None`";
+    let text = "the conversion is `to_i32()`, which stops the program if the number does not fit; \
+                `try_to_i32()` gives `None` there";
     assert!(note(program).contains(text), "{}", note(program));
     let program = "fn f(n: i32) -> i64 { n }";
-    let text = "the conversion is `to_i64()`: every `i32` fits `i64`, so it cannot fail";
+    let text = "the conversion is `to_i64()`)";
     assert!(note(program).contains(text), "{}", note(program));
     let program = "fn f(n: i32) -> f32 { n }";
-    let text = "the conversion is `round_to_f32()`";
+    let text = "the conversion is `to_f32()`)";
     assert!(note(program).contains(text), "{}", note(program));
 }
 
@@ -679,7 +712,7 @@ fn numbers_that_do_not_fit_name_the_conversion() {
 #[test]
 fn three_dots_in_a_pattern_are_one_message_and_the_rest_is_bound() {
     let program = "
-fn a(x: List[i32]) -> i32 { match x { [] => 0, [first, ...tail] => first + tail.len().try_to_i32().unwrap_or(0) } }
+import std/core/list with List\n\nfn a(x: List[i32]) -> i32 { match x { [] => 0, [first, ...tail] => first + tail.len().try_to_i32().unwrap_or(0) } }
 fn b(x: List[i32]) -> List[i32] { [0, ...x] }
 fn c(x: List[i32]) -> i32 { match x { [one] => one, [a, b, ...tail] => a, [a, b] => a } }
 ";
@@ -712,7 +745,7 @@ fn a(x: i32) -> i32 = \"text\"
 fn b(x: i32) -> String = match x { 0 => \"zero\", _ => x }
 fn c(x: i32) -> i32 = if x > 0 { return 1 } else { x }
 fn d() -> Unit = Log.write(\"a\")
-fn e(items: List[i32]) -> i32 = items.len()
+fn e(items: Array[i32]) -> i32 = items.len()
 ";
     let expected = [
         "main:3 error[TYP-15] `\"text\"`: this should be `i32`, but is `String` [line 3: the type of \
@@ -722,8 +755,8 @@ fn e(items: List[i32]) -> i32 = items.len()
         "main:6 error[EFF-06] `Log.write(\"a\")`: `write` can use the effect `Log`, but the type of \
          `d` does not say so (write `does Log` after the type of the result)",
         "main:7 error[TYP-17] `items.len()`: this should be `i32`, but is `usize` (numbers are \
-         never converted on their own) (the conversion is `try_to_i32()`: not every `usize` fits \
-         `i32`, so it gives `None` for a value that does not fit) [line 7: the type of the result]",
+         never converted on their own) (the conversion is `to_i32()`, which stops the program if \
+         the number does not fit; `try_to_i32()` gives `None` there) [line 7: the type of the result]",
     ];
     // The `return` in `c` is allowed, as in a block.
     assert_eq!(Project::new(program).problems(), expected);
@@ -751,11 +784,11 @@ fn a_missing_method_suggests_related_names() {
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(
-        problems[0].contains("`len` is called `byte_len` or `char_count` here"),
+        problems[0].contains("`len` is called `byte_len` or `char_len` here"),
         "{}",
         problems[0]
     );
-    let program = "fn f(items: List[i32]) -> usize { items.size() }";
+    let program = "fn f(items: Array[i32]) -> usize { items.size() }";
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(problems[0].contains("`value.len()`"), "{}", problems[0]);
@@ -777,8 +810,8 @@ fn a_missing_function_that_other_languages_have_says_what_to_write() {
         ("[1, 2].unique()", "`value.distinct()`"),
         ("[1, 2].chunked(2)", "`value.chunks(size)`"),
         ("(0..5).rev()", "`value.reverse()`"),
-        ("(0..5).len()", "write `(0..10).to_array()` first"),
-        ("2.5.to_fixed(2)", "`value.with_places(2)`"),
+        ("(0..5).take(2)", "`value.to_array().take(count)`"),
+        ("2.5.with_places(2)", "`value.to_fixed(2)`"),
         ("i32.MAX", "`i32.largest()`"),
         ("i32.MIN", "`i32.smallest()`"),
         ("f64.PI", "`f64.pi()`"),
@@ -838,6 +871,149 @@ fn f() -> Unit {
     );
 }
 
+/// Checks that each statement has one problem, whose message has the answer.
+fn is_answered(statements: &[(&str, &str)]) {
+    for (code, answer) in statements {
+        let program = format!("fn f() -> Unit {{\n  {code}\n  ()\n}}\n");
+        let problems = Project::new(&program).problems();
+        assert_eq!(problems.len(), 1, "{problems:#?}");
+        assert!(problems[0].contains(answer), "{}", problems[0]);
+    }
+}
+
+// [MOD-14], [EXP-49]
+#[test]
+fn a_list_of_its_parts_says_how_a_list_is_written() {
+    let program = "import std/core/list with List\n\nfn f() -> List[i32] { Cons(1, Nil) }\n";
+    let problems = Project::new(program).problems();
+    assert!(
+        problems[0].contains("a list is written `[first, ..rest]`"),
+        "{}",
+        problems[0]
+    );
+}
+
+// [EXP-27], [EXP-39], [EXP-45], [TYP-23]
+#[test]
+fn what_other_languages_do_with_collections_is_answered() {
+    is_answered(&[
+        (
+            "let mut ages = Map.new()\n  ages.insert(\"ada\", 36)",
+            "the function gives back a new `Map`; write `ages = ages.insert(...)`",
+        ),
+        (
+            "let mut text = \"a\"\n  text.trim()",
+            "the function gives back a new text; write `text = text.trim(...)`",
+        ),
+        (
+            "let _ = [3, 1].sort_by(fn(a, b) b.compare(a))",
+            "`sort_by` takes a function that gives the key of one element, as in `fn(item) item.name`; for \
+             a comparison there is `sort_with`",
+        ),
+        (
+            "let _ = Map.from_array([(1, 2)]).map(fn(key, _) key)",
+            "it gets one value, which is a tuple: write `fn((key, _)) ...`",
+        ),
+        (
+            "[1].pop()",
+            "the last element is `items.last()`, and `items = items.skip_last(1)` takes it away",
+        ),
+        (
+            "Map.from_array([(1, 2)]).for_each(fn(_) ())",
+            "to do something with each entry, write `for (key, value) in map { ... }`",
+        ),
+        (
+            "\"a\".reverse()",
+            "the characters in the other order are `String.from_chars(text.chars().reverse())`",
+        ),
+        (
+            "\"a\".char_at(0)",
+            "`text.chars().get(position)` is one of them",
+        ),
+        ("\"a\".last()", "`text.chars().last()`"),
+        (
+            "[(1, \"a\")].to_map()",
+            "a map of pairs is `Map.from_array(pairs)`",
+        ),
+        (
+            "[1].remove_if(fn(x) x > 1)",
+            "`items.filter(fn(item) !...)`",
+        ),
+    ]);
+}
+
+// [EXP-39], [TYP-23], [MOD-32]
+#[test]
+fn what_other_languages_do_with_letters_and_the_values_of_maps_is_answered() {
+    is_answered(&[
+        ("'a'.is_upper()", "`letter.to_lower() != letter`"),
+        (
+            "Map.from_array([(1, 2)]).map_keys(fn(key) key)",
+            "`Map.from_array(map.map(fn((key, value)) ...))`",
+        ),
+        (
+            "Map.from_array([(1, 2)]).contains_value(2)",
+            "`map.any(fn((_, value)) value == wanted)`",
+        ),
+        ("Map.from_array([(1, 2)]).pop_first()", "`map.first()`"),
+        (
+            "[1].last_index_of(1)",
+            "`items.reverse().find(fn(item) ...)`",
+        ),
+        ("[1].shuffle()", "`Random.shuffle(items)`"),
+        ("String.new()", "an empty text is `\"\"`"),
+        ("let _ = 'a' + 'b'", "`character.code()`"),
+        ("let _: Char = \"a\"", "a character has `'` around it"),
+    ]);
+}
+
+// [EXP-17], [EXP-18], [EXP-19], [EXP-45], [TYP-15], [TYP-20]
+#[test]
+fn a_change_that_is_lost_at_the_end_of_a_block_says_what_to_write() {
+    for (code, answer) in [
+        (
+            "let mut found = [1]\n  for item in [2] { found.push(item) }",
+            "a new array; write `found = found.push(...)`",
+        ),
+        (
+            "let mut seen = Set.from_array([1])\n  if seen.is_empty() { seen.insert(2) }",
+            "a new `Set`; write `seen = seen.insert(...)`",
+        ),
+        (
+            "let mut text = \"a\"\n  while text != \"\" { text.skip(1) }",
+            "a new text; write `text = text.skip(...)`",
+        ),
+        (
+            "let mut pair = Pair { all: [1] }\n  for item in [2] { pair.all.push(item) }",
+            "a new array; write `pair.all = pair.all.push(...)`",
+        ),
+        (
+            "let _ = if Map.from_array([(1, 2)]).get(1) { 1 } else { 2 }",
+            "`value.is_some()` says whether there is a value",
+        ),
+        (
+            "let _ = if \"a\" { 1 } else { 2 }",
+            "`!value.is_empty()` says whether something is in it",
+        ),
+        (
+            "for _ in [1].len() { () }",
+            "the numbers of a range, as in `0..count`",
+        ),
+        ("let _: Option[i32] = 1", "write `Some(...)` around it"),
+        (
+            "for i, item in [1] { let _ = item + i }",
+            "`for (position, item) in items.enumerate()`",
+        ),
+        ("let _ = 1 in [1]", "write `items.contains(value)`"),
+    ] {
+        let program =
+            format!("type Pair = {{ all: Array[i32] }}\nfn f() -> Unit {{\n  {code}\n  ()\n}}\n");
+        let problems = Project::new(&program).problems();
+        assert_eq!(problems.len(), 1, "{problems:#?}");
+        assert!(problems[0].contains(answer), "{}", problems[0]);
+    }
+}
+
 // [EFF-18]
 #[test]
 fn a_question_mark_on_an_option_says_to_use_ok_or() {
@@ -850,6 +1026,26 @@ fn a_question_mark_on_an_option_says_to_use_ok_or() {
         "{}",
         problems[0]
     );
+}
+
+// [EXP-39], [ARC-22]
+#[test]
+fn a_missing_function_of_debug_says_where_to_derive_it() {
+    let program = "\
+type Order = { id: i32 }
+fn shown(order: Order) -> String { order.debug() }
+fn of_library(error: ParseError) -> String { error.hash() }
+trait Named { fn name(self) -> String }
+fn named(order: Order) -> String { order.name() }
+";
+    let problems = Project::new(program).problems();
+    let with_fix: Vec<_> = problems
+        .iter()
+        .filter(|problem| problem.contains("to this type]"))
+        .collect();
+    assert_eq!(with_fix.len(), 1, "{problems:#?}");
+    let expected = "[line 1: add `deriving (Debug)` to this type]";
+    assert!(with_fix[0].contains(expected), "{problems:#?}");
 }
 
 // [TYP-23], [EXP-28]

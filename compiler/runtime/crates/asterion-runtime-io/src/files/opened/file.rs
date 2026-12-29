@@ -12,6 +12,7 @@ use crate::files::facts::{self, Facts};
 use crate::files::problems::{self, Failed, FileProblem};
 use crate::files::replacing::Replacing;
 use crate::handles::Table;
+use crate::reactor::{self, Waited, Work};
 use crate::results;
 
 /// A file that is open.
@@ -19,19 +20,28 @@ pub(super) struct OpenFile {
     pub(super) file: File,
     pub(super) path: String,
     pub(super) mode: Mode,
-    /// The place that a file with the mode `Replace` takes with `keep`, if it can take one.
+    /// The place that a file of `Files.replace_file` takes with `Files.keep_file`, if it can take one.
     pub(super) replacing: Option<Replacing>,
     pub(super) is_kept: bool,
     /// Where the system reads or writes next, or `None` if it knows this itself: when it writes at
     /// the end, and in what is no file on a disk, such as a pipe.
     pub(super) position: Option<u64>,
     pub(super) waiting: Waiting,
+    /// The lock that the file has.
+    pub(super) lock: Option<LockKind>,
+}
+
+/// The variants of `LockKind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LockKind {
+    Shared,
+    Alone,
 }
 
 /// Bytes between the program and the system.
 #[derive(Default)]
 pub(super) struct Waiting {
-    /// Bytes that were read for `read_line`, of which the first `used` were given to the program.
+    /// Bytes that were read, of which the first `used` were given to the program.
     pub(super) read: Vec<u8>,
     pub(super) used: usize,
     /// Bytes for a file that nobody else can see yet, which are written together.
@@ -110,6 +120,38 @@ pub(super) fn with_file<T: Send + 'static>(
     problems::wait(work, make)
 }
 
+/// Runs work on an open file as [`with_file`] does, and gives back what it gave, or the answer of an operation that
+/// ends without it.
+pub(super) fn wait_for<T: Send + 'static>(
+    file: u64,
+    work: impl FnOnce(&mut OpenFile) -> Result<T, Failed> + Send + 'static,
+) -> Result<T, Pair> {
+    let Some(file) = file_of(file) else {
+        return Err(failure::raised(CLOSED));
+    };
+    let work = move || work(&mut file.lock().unwrap_or_else(PoisonError::into_inner));
+    match reactor::wait_blocking(Work::File, work) {
+        Waited::Done(Ok(found)) => Ok(found),
+        Waited::Done(Err(failed)) => Err(Pair {
+            value: results::err(failed.object()),
+            status: 0,
+        }),
+        Waited::Stopped(stop) => Err(stop),
+    }
+}
+
+/// The same for work that changes the file, which a task that is cancelled does not leave.
+pub(super) fn change_file(
+    file: u64,
+    work: impl FnOnce(&mut OpenFile) -> Result<(), Failed> + Send + 'static,
+) -> Pair {
+    let Some(file) = file_of(file) else {
+        return failure::raised(CLOSED);
+    };
+    let work = move || work(&mut file.lock().unwrap_or_else(PoisonError::into_inner));
+    problems::change(work, |()| results::ok_number(0))
+}
+
 /// Does something with an open file that needs no work of the system, on this thread. Gives `None` if
 /// the file was closed, if another task uses it at this moment, or if `work` does: then `with_file`
 /// does it.
@@ -119,7 +161,7 @@ pub(super) fn at_once<T>(file: u64, work: impl FnOnce(&mut OpenFile) -> Option<T
     work(&mut file)
 }
 
-/// `Files.seek(file, position)`.
+/// `Files.go_to(file, position)`.
 #[must_use]
 pub fn seek(file: u64, position: u64) -> Pair {
     let work = move |file: &mut OpenFile| {
@@ -133,7 +175,7 @@ pub fn seek(file: u64, position: u64) -> Pair {
     with_file(file, work, |()| results::ok_number(0))
 }
 
-/// `Files.position(file)`.
+/// `Files.place_in(file)`.
 #[must_use]
 pub fn position(file: u64) -> Pair {
     let tried = "ask for the position in";
@@ -165,7 +207,7 @@ pub fn file_info(file: u64) -> Pair {
     with_file(file, work, |facts| facts::object(&facts))
 }
 
-/// `Files.close(file)`. Closing a file that was closed is a panic.
+/// `Files.close_file(file)`. Closing a file that was closed is a panic.
 #[must_use]
 pub fn close(file: u64) -> Pair {
     if OPEN.remove(objects::field(file, 0)) {

@@ -32,8 +32,8 @@ pub(crate) struct Sink {
     /// The name of that value, if it is a variable.
     pub(crate) name: Option<Symbol>,
     pub(crate) danger: Danger,
-    /// The function that gives `None` instead.
-    pub(crate) safe: String,
+    /// The function that gives `None` instead, if there is one.
+    pub(crate) safe: Option<String>,
 }
 
 /// The call that brought a value into the function with the operation.

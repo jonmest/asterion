@@ -1,14 +1,15 @@
-import std/json with Json
+import std/encoding with Number, Value
+import std/encoding/json
 
-fn read(text: String) -> Json {
-  match Json.parse(text) {
+fn read(text: String) -> Value {
+  match json.parse(text) {
     Ok(json) => json
     Err(error) => panic("${error}")
   }
 }
 
 fn problem(text: String) -> String {
-  match Json.parse(text) {
+  match json.parse(text) {
     Ok(_) => "no problem"
     Err(error) => "${error}"
   }
@@ -17,84 +18,99 @@ fn problem(text: String) -> String {
 test "every escape is read" {
   assert(
     read("\"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e5\\uD83D\\uDE00\"")
-      == Json.Text("\"\\/\u{8}\u{c}\n\r\tå😀"),
+      == Value.Text("\"\\/\u{8}\u{c}\n\r\tå😀"),
   )
-  assert(read("\"å😀\"") == Json.Text("å😀"))
+  assert(read("\"å😀\"") == Value.Text("å😀"))
 }
 
 test "a lone surrogate is not a character" {
-  assert(problem("\"\\udc00\"") == "character 3: half of a character, without its other half")
+  assert(problem("\"\\udc00\"") == "line 1, column 2: half of a character, without its other half")
   assert(
-    problem("\"\\ud83d\\u0041\"") == "character 3: half of a character, without its other half",
+    problem("\"\\ud83d\\u0041\"")
+      == "line 1, column 2: half of a character, without its other half",
   )
 }
 
 test "control characters cannot be in text" {
   assert(
     problem("\"\u{0}\"")
-      == "character 2: a string cannot contain this character. Write it as `\\u00XX`",
+      == "line 1, column 2: a string cannot contain this character: write it as `\\u00XX`",
   )
 
   assert(
     problem("\"\u{1}\"")
-      == "character 2: a string cannot contain this character. Write it as `\\u00XX`",
+      == "line 1, column 2: a string cannot contain this character: write it as `\\u00XX`",
   )
 
   assert(
     problem("\"a\nb\"")
-      == "character 3: a string cannot contain this character. Write it as `\\u00XX`",
+      == "line 1, column 3: a string cannot contain this character: write it as `\\u00XX`",
   )
 
   assert(
     problem("\"a\tb\"")
-      == "character 3: a string cannot contain this character. Write it as `\\u00XX`",
+      == "line 1, column 3: a string cannot contain this character: write it as `\\u00XX`",
   )
 
   assert(
     problem("\"a\rb\"")
-      == "character 3: a string cannot contain this character. Write it as `\\u00XX`",
+      == "line 1, column 3: a string cannot contain this character: write it as `\\u00XX`",
   )
 }
 
-test "numbers are read and written" {
-  assert(read("-0") == Json.Number(-0.0) && read("-0").to_text() == "-0")
-  assert(read("1e5") == Json.Number(100000.0) && read("1e5").to_text() == "100000")
-  assert(read("1E+5") == Json.Number(100000.0) && read("1E+5").to_text() == "100000")
-  assert(read("1.5e-3") == Json.Number(0.0015) && read("1.5e-3").to_text() == "0.0015")
+test "numbers are written as they came" {
+  for text in [
+    "-0",
+    "0",
+    "1.0",
+    "1e5",
+    "1E+5",
+    "1.5e-3",
+    "19.90",
+    "9007199254740993",
+    "1e400",
+  ] {
+    assert(json.encode(read(text)) == text)
+  }
+
+  assert(json.decode("1.5e-3")? == 0.0015 && json.decode("1E+5")? == 100000)
 }
 
 test "numbers that are not JSON are rejected" {
-  assert(problem("01") == "character 1: a number has no `0` in front")
-  assert(problem("1.") == "character 1: `1.` is not a number")
-  assert(problem(".5") == "character 1: `.5` is not a number")
-  assert(problem("+1") == "character 1: `+1` is not a number")
-  assert(problem("-") == "character 1: `-` is not a number")
-  assert(problem("0x10") == "character 2: there is more text after the value")
-  assert(problem("NaN") == "character 1: this is not a value")
-  assert(problem("Infinity") == "character 1: this is not a value")
+  assert(problem("01") == "line 1, column 1: a number has no `0` in front")
+  assert(problem("1.") == "line 1, column 3: expected a digit after the point")
+  assert(problem(".5") == "line 1, column 1: this is not a value")
+  assert(problem("+1") == "line 1, column 1: this is not a value")
+  assert(problem("-") == "line 1, column 2: expected a digit")
+  assert(problem("0x10") == "line 1, column 2: there is more text after the value")
+  assert(problem("NaN") == "line 1, column 1: this is not a value")
+  assert(problem("Infinity") == "line 1, column 1: this is not a value")
 }
 
 test "white space can be anywhere" {
-  let json = read(" \t\r\n { \"a\" : [ 1 ,\n 2 ] } \t ")
-  assert(json == Json.Object([("a", Json.List([Json.Number(1.0), Json.Number(2.0)]))]))
-  assert(json.to_text() == "{\"a\":[1,2]}")
+  let value = read(" \t\r\n { \"a\" : [ 1 ,\n 2 ] } \t ")
+  assert(value == Value.Object([(
+    "a",
+    Value.List([Value.Number(Number.new(1)), Value.Number(Number.new(2))]),
+  )]))
+  assert(json.encode(value) == "{\"a\":[1,2]}")
 }
 
 test "empty lists and objects" {
-  assert(read("[ \n ]") == Json.List([]) && read("{ \t }") == Json.Object([]))
-  assert(read("[{}, []]").to_text() == "[{},[]]")
-  assert(read("[]").to_text() == "[]" && read("{}").to_text() == "{}")
+  assert(read("[ \n ]") == Value.List([]) && read("{ \t }") == Value.Object([]))
+  assert(json.encode(read("[{}, []]")) == "[{},[]]")
+  assert(json.encode(read("[]")) == "[]" && json.encode(read("{}")) == "{}")
 }
 
 test "commas cannot be at the end" {
-  assert(problem("[1,]") == "character 4: this is not a value")
-  assert(problem("{\"a\":1,}") == "character 8: expected the name of a field in `\"`")
+  assert(problem("[1,]") == "line 1, column 4: this is not a value")
+  assert(problem("{\"a\":1,}") == "line 1, column 8: expected the name of a field in `\"`")
 }
 
 test "text after a value is rejected" {
-  assert(problem("true false") == "character 6: there is more text after the value")
-  assert(problem("[] []") == "character 4: there is more text after the value")
-  assert(problem("\"a\" x") == "character 5: there is more text after the value")
+  assert(problem("true false") == "line 1, column 6: there is more text after the value")
+  assert(problem("[] []") == "line 1, column 4: there is more text after the value")
+  assert(problem("\"a\" x") == "line 1, column 5: there is more text after the value")
 }
 
 test "128 levels are allowed" {
@@ -111,13 +127,13 @@ test "129 levels of objects are rejected" {
 }
 
 test "a name cannot be in an object twice" {
-  assert(problem("{\"x\":1,\"y\":2,\"x\":3}") == "character 14: the field `x` is there twice")
-  assert(problem("{\"a\":1,\"\\u0061\":2}") == "character 8: the field `a` is there twice")
+  assert(problem("{\"x\":1,\"y\":2,\"x\":3}") == "line 1, column 14: the field `x` is there twice")
+  assert(problem("{\"a\":1,\"\\u0061\":2}") == "line 1, column 8: the field `a` is there twice")
 }
 
 test "a mixed value is read and written back" {
   let input = " { \"a\" : [ true , null , -0 , 1e5 , 1.5e-3 , \"x\\n\\t\\\"\\\\\\u0001å😀\" ] , \"b\" : { \"x\" : false } } "
   let expected =
-    "{\"a\":[true,null,-0,100000,0.0015,\"x\\n\\t\\\"\\\\\\u0001å😀\"],\"b\":{\"x\":false}}"
-  assert(read(input).to_text() == expected)
+    "{\"a\":[true,null,-0,1e5,1.5e-3,\"x\\n\\t\\\"\\\\\\u0001å😀\"],\"b\":{\"x\":false}}"
+  assert(json.encode(read(input)) == expected)
 }

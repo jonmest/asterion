@@ -33,7 +33,7 @@ fn package(name: &str, operations: &str, version: &str) -> PathBuf {
 
 fn write(folder: &Path, operations: &str, version: &str) {
     let text = format!(
-        "import std/remote with Api\n\n\
+        "import std/net/remote with Api\n\n\
          pub type Stats = {{ notes: usize }} deriving (Eq, Debug, Codec)\n\n\
          pub effect Notes {{\n{operations}\n}} deriving (Remote)\n\n\
          pub fn api() -> Api {{ Api {{ path: \"/api/notes\", version: \"{version}\" }} }}\n"

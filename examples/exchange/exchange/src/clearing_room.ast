@@ -4,7 +4,7 @@
 /// if the clearing house were having a bad day. A test uses it to see that trades stay unsettled
 /// until the clearing house works again, and that settling twice moves nothing twice.
 
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 
 import clearing_api with Clearing, ClearingProblem
 import exchange_api with TradeView, Trader, known_traders
@@ -75,7 +75,7 @@ test "the memory clearing house starts every known trader with cash and all the 
       Ok(account) => account
       Err(problem) => panic("the memory clearing house should have the account: ${problem}")
     }
-    assert(account.cash == Decimal.from(100000))
+    assert(account.cash == Decimal.new(100000))
     assert(account.positions.len() == 3)
   })
 }

@@ -1,3 +1,5 @@
+import std/core/list with List
+
 extern "js" from "./page.js" {
   fn no_effects_written(text: String) -> Unit
   fn handled(text: String) -> Unit does Fail[String]
@@ -49,6 +51,8 @@ extern "js" from "./page.js" {
   fn with_effects(run: fn() -> Unit does Fail[String]) -> Unit does ()
 }
 ----
+import std/core/list with List
+
 type Handler = { run: fn(String) -> String }
 type Wrapped[T] = | One(T) | Other { inside: List[Wrapped[T]] }
 type Later[M] = { time: i32, message: fn() -> M }

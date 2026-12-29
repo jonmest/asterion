@@ -49,7 +49,7 @@ Waiting, timers, scopes, tasks, tasks in parallel and the handlers that they sha
 Channels need no `once` either. A value that is sent cannot change, so the sender and the receiver can both keep it. An array that the sender changed in place loses its mark when it is passed to `send` (`decisions/0022-arrays-changed-in-place.md`), so the next change on either side copies it once. A `local` value, and a closure that shares a `mut` variable, cannot be passed to `send` at all (`[MODE-05]`, `[MODE-20]`). So the worst that sending does is one copy, never two tasks that change the same array.
 
 What stays here needs more:
-- Replies: a reply is a function that is stored and called once, which needs `once`. What `once` adds is that the compiler sees when the reply goes away without being called, so the one who asked gets `None` at once. Until then, a question carries a channel for its answer, as `examples/account_actor` does. An actor that forgets to answer leaves the asker waiting, which `[EFF-43]` reports only if nothing else can wake the program.
+- Replies: a reply is a function that is stored and called once, which needs `once`. What `once` adds is that the compiler sees when the reply goes away without being called, so the one who asked gets `None` at once. Until then, `inbox.ask` (`[EFF-56]`) makes a question with a channel for its answer, as `examples/account_actor` does. An actor that forgets to answer leaves the asker waiting, which `[EFF-43]` reports only if nothing else can wake the program.
 - Saved `resume`, and handlers for `Async` that do more than answer `sleep`.
 - Whether clauses that go on after `resume` may handle code that runs tasks (`[EFF-34]`).
 

@@ -2,6 +2,8 @@ trait Shape { fn area(self) -> i32; fn sides(self) -> i32; fn name() -> String {
 impl Shape for i32 { fn name() -> String { "" } }
 impl Shape for Option[i32] {}
 ----
+import std/core/list with List
+
 trait Show { fn show(self) -> String }
 impl Show for i32 { fn show(self) -> String { "" } }
 impl Show for i32 { fn show(self) -> String { "" } }
@@ -14,10 +16,14 @@ trait Show { fn show(self) -> String }
 impl[T] Show for T { fn show(self) -> String { "" } }
 impl Show for i32 { fn show(self) -> String { "" } }
 ----
+import std/core/list with List
+
 trait Show { fn show(self) -> String }
 impl[T, U] Show for Option[T] { fn show(self) -> String { "" } }
 impl[T, T] Show for List[T] { fn show(self) -> String { "" } }
 ----
+import std/core/list with List
+
 impl NoFail for i32 {}
 trait Safe: NoFail {}
 trait Show { fn show(self) -> String }
@@ -29,6 +35,8 @@ trait B: C {}
 trait C: B {}
 trait D: D {}
 ----
+import std/core/list with List
+
 trait Show { fn show(self, other: Self) -> String }
 impl Show for Option { fn show(self, other: Self) -> String { "" } }
 impl Show for List[Option] { fn show(self, other: Self) -> String { "" } }
@@ -37,6 +45,7 @@ trait Wrong { fn wrong(self) -> Option }
 //! file: std/show
 pub trait Show { fn show(self) -> String }
 //! file: main
+import std/core/list with List
 import std/show with Show
 type Own = { x: i32 }
 impl Show for Own { fn show(self) -> String { "" } }
@@ -44,6 +53,8 @@ impl Show for List[Own] { fn show(self) -> String { "" } }
 impl Show for i32 { fn show(self) -> String { "" } }
 impl[T] Show for T { fn show(self) -> String { "" } }
 ----
+import std/core/list with List
+
 type Number[T] = i32
 trait Show { fn show(self) -> String }
 impl[T] Show for Number[T] { fn show(self) -> String { "" } }

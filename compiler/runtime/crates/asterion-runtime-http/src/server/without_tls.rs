@@ -7,7 +7,7 @@ use std::sync::Arc;
 use tokio::net::TcpStream;
 
 use super::arrived::Arrival;
-use super::ending::finishing::Finishing;
+use super::servers::Around;
 use crate::problems::HttpProblem;
 use crate::shapes::Tls;
 
@@ -17,7 +17,7 @@ pub(crate) enum Keys {}
 /// Why there are no keys.
 pub(crate) fn keys(_: &Tls) -> Result<Keys, HttpProblem> {
     let message = "this start program has no TLS";
-    Err(HttpProblem::NoAnswer(message.into()))
+    Err(HttpProblem::Other(message.into()))
 }
 
 /// Never called, as there are no keys.
@@ -26,7 +26,7 @@ pub(crate) fn serve(
     _: TcpStream,
     _: Arc<str>,
     _: Arc<Arrival>,
-    _: Arc<Finishing>,
+    _: Around,
 ) -> Ready<()> {
     match **keys {}
 }

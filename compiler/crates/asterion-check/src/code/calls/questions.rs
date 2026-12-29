@@ -8,7 +8,7 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Creator;
 use crate::checker::Checker;
-use crate::code::calls::Callable;
+use crate::code::calls::{Call, Callable};
 use crate::code::constructors::{self, Content};
 use crate::code::effects::scopes::{Limit, Scope};
 use crate::types::ty::{Ty, TyId};
@@ -31,6 +31,10 @@ impl Checker<'_, '_> {
     /// How to pass a failure with `error` on from the code `of`: a `?` after it, and what the
     /// function around it needs for that. `None` if the code here may not fail.
     pub(crate) fn question_hint(&mut self, of: ExprId, error: TyId, start: &str) -> Option<Hint> {
+        if let Some(message) = self.advice_for_failure(error) {
+            let edits = Vec::new();
+            return Some(Hint { message, edits });
+        }
         let way = self.way_out(error);
         let text = match &way {
             WayOut::Other(change) => format!("{change}?"),
@@ -44,6 +48,15 @@ impl Checker<'_, '_> {
             }
             WayOut::Nowhere => return None,
         };
+        // An effect cannot be written while its error is not known.
+        if matches!(way, WayOut::Closed(_)) && self.is_undecided(error) {
+            let message = format!(
+                "{start}, and say in the type of `{}` with what it fails",
+                self.text(self.item.name)
+            );
+            let edits = Vec::new();
+            return Some(Hint { message, edits });
+        }
         let question = Edit::Insert {
             location: self.place(self.node(of)),
             side: Edge::After,
@@ -184,7 +197,9 @@ impl Checker<'_, '_> {
         } else {
             format!("`?` needs a `Result`, but this is `{text}`")
         };
-        let advice = if is_option {
+        let advice = if let Some(advice) = self.advice_for_stream(ty) {
+            advice
+        } else if is_option {
             "write `.ok_or(error)?`, which fails with `error` if there is no value"
         } else if is_call {
             "leave out `?`"
@@ -205,6 +220,9 @@ impl Checker<'_, '_> {
     /// `resume(save(order)?)` for an operation that can fail.
     pub(crate) fn report_question_too_much(&mut self, id: ExprId) -> TyId {
         let called = self.called_text(id);
+        if let Some(several) = self.found.several.get(&id).copied() {
+            return self.report_question_of_several(id, several);
+        }
         let message = format!(
             "the `Result` of `{called}` is needed here, but `?` takes the value out and passes the \
              failure on"
@@ -224,28 +242,37 @@ impl Checker<'_, '_> {
 
     /// Reports a call without a `?` whose function can fail in two ways.
     // [EFF-19]
-    pub(crate) fn report_two_failures(&mut self, id: ExprId, first: TyId, second: TyId) -> TyId {
+    pub(crate) fn report_two_failures(
+        &mut self,
+        call: &Call<'_>,
+        given: TyId,
+        failures: [TyId; 2],
+    ) -> TyId {
+        let id = call.id;
         let called = self.called_text(id);
-        let errors = [first, second].map(|effect| self.error_of(effect).unwrap_or(effect));
-        let (one, other) = self.writer().both(errors[0], errors[1]);
+        let is_wanted = self.wanted_of(call, &failures).is_some();
+        let [first, second] = failures.map(|effect| self.error_of(effect).unwrap_or(effect));
+        let (one, other) = self.writer().both(first, second);
         let message = format!(
             "`{called}` can fail with `{one}` and with `{other}`, and a `Result` has one error"
         );
         let place = self.place(self.node(id));
         let hint = Hint {
-            message: "write `?` after it to pass both on".to_owned(),
+            message: if is_wanted {
+                format!("write `?` after it: the `Result` keeps `{one}`, and `{other}` goes on")
+            } else {
+                "write `?` after it to pass both on".to_owned()
+            },
             edits: vec![Edit::Insert {
                 location: place,
                 side: Edge::After,
                 text: "?".to_owned(),
             }],
         };
-        let report = Report::new(SpecRule::EFF_19, place, message).hint(hint);
-        let call = self.call_text(id);
-        let report = report.note(format!(
-            "to look at one of them, write `let found: Result[_, {one}] = attempt {{ {call}? }}?`, \
-             which passes the other one on"
-        ));
+        let mut report = Report::new(SpecRule::EFF_19, place, message).hint(hint);
+        if !is_wanted {
+            report = report.note(self.advice_for_one(id, given, &one));
+        }
         let error = self.report(report);
         self.poison(error)
     }

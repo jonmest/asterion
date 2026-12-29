@@ -1,10 +1,11 @@
 //! Expressions and blocks.
 
-use asterion_check::TyId;
-use asterion_core::{Arm, BuiltIn, Effects, Expr, Float, Literal, Pattern, Step};
+use asterion_check::{Placed, TyId};
+use asterion_core::{Arm, BuiltIn, Effects, Expr, Float, Integer, Literal, Pattern, Step, Stopped};
 use asterion_diag::ErrorReported;
-use asterion_resolve::{ExprId, PatternId, Statement};
+use asterion_resolve::{ExprId, PatternId, Sign, Statement};
 use asterion_span::NodeId;
+use asterion_spec::library;
 
 use crate::code::effects::handlers::Operation;
 use crate::code::lowering::Lowering;
@@ -14,12 +15,24 @@ const NO_CURRENT: &str = "the value of a place was not read before its assignmen
 
 impl Lowering<'_, '_> {
     pub(crate) fn expr(&mut self, id: ExprId) -> Result<asterion_core::ExprId, ErrorReported> {
+        if let Some(variable) = self.asked.get(&id) {
+            return Ok(self.expressions.alloc(Expr::Variable(*variable)));
+        }
         let expr = match self.code.checked.caught.get(&id).copied() {
             Some(failure) if !self.is_operation(id) => self.kept(id, failure)?,
             Some(_) | None => self.content(id)?,
         };
-        let value = self.expressions.alloc(expr);
+        let mut value = self.expressions.alloc(expr);
         self.place(id, value);
+        if self.code.checked.alone.contains(&id) {
+            let pattern = self.patterns.alloc(Pattern::Any);
+            let steps = [Step { pattern, value }].into();
+            let nothing = self.optional(None)?;
+            value = self.expressions.alloc(Expr::Block {
+                steps,
+                value: nothing,
+            });
+        }
         let value = match self.code.checked.widened.get(&id).copied() {
             Some(wanted) => self.widen(id, value, wanted)?,
             None => value,
@@ -47,6 +60,9 @@ impl Lowering<'_, '_> {
             return Ok(Expr::Literal(Literal::String(content.clone())));
         }
         if let asterion_resolve::Expr::Literal(literal) = content {
+            if self.code.checked.functions.get(&id).is_some() {
+                return self.generic_number(id, *literal, Sign::Plus);
+            }
             let ty = self.code.checked.expressions.get(&id).copied();
             return self.literal(*literal, ty, node).map(Expr::Literal);
         }
@@ -167,6 +183,9 @@ impl Lowering<'_, '_> {
                 effects: Effects::none(),
             });
         }
+        if let asterion_resolve::Expr::Hole(_) = content {
+            return self.hole(id);
+        }
         if let asterion_resolve::Expr::List { elements, rest } = content {
             return self.list(id, elements, *rest);
         }
@@ -179,6 +198,20 @@ impl Lowering<'_, '_> {
         }
         let node = self.node(id);
         Err(self.broken(node, "this code should have been reported as not supported"))
+    }
+
+    /// A hole, which stops the program as `todo()` does (TYP-18).
+    fn hole(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
+        let node = self.node(id);
+        let Some(Placed::Library(todo)) = self.code.checked.placed.get(&id) else {
+            return Err(self.broken(node, "nothing says what this hole does"));
+        };
+        let place = self.place_of(id).unwrap_or_default();
+        Ok(Expr::Call {
+            used: self.used(todo, node)?,
+            arguments: [self.value(Literal::String(place))].into(),
+            effects: Effects::none(),
+        })
     }
 
     // [EXP-46]
@@ -335,6 +368,48 @@ impl Lowering<'_, '_> {
         ))
     }
 
+    /// A number of the type of a type parameter: a call of the function of a trait that gives it
+    /// (TYP-85).
+    pub(crate) fn generic_number(
+        &mut self,
+        id: ExprId,
+        literal: asterion_resolve::Literal,
+        sign: Sign,
+    ) -> Result<Expr, ErrorReported> {
+        let used = self.used_function(id)?;
+        let is_float = self
+            .code
+            .context
+            .function_in_prelude(library::FLOAT_LITERAL.of, library::FLOAT_LITERAL.name)
+            == Some(used.function);
+        let number = match literal {
+            asterion_resolve::Literal::Integer { value, .. } if is_float => {
+                Literal::Float(format!("{value}.0"), Float::F64)
+            }
+            asterion_resolve::Literal::Integer { value, .. } => {
+                Literal::Integer(value.into(), Integer::U64)
+            }
+            asterion_resolve::Literal::Float { digits, .. } => {
+                let value = self.code.project.text(digits).parse::<f64>();
+                Literal::Float(format!("{:?}", value.unwrap_or_default()), Float::F64)
+            }
+            asterion_resolve::Literal::Bool(_)
+            | asterion_resolve::Literal::String(_)
+            | asterion_resolve::Literal::Char(_) => {
+                return Err(self.broken(self.node(id), "this is not a number"));
+            }
+        };
+        let number = match sign {
+            Sign::Plus => number,
+            Sign::Minus => negative(number),
+        };
+        Ok(Expr::Call {
+            used,
+            arguments: [self.value(number)].into(),
+            effects: Effects::none(),
+        })
+    }
+
     fn block(
         &mut self,
         statements: &[Statement],
@@ -402,7 +477,10 @@ impl Lowering<'_, '_> {
                 let value = self.expr(*value)?;
                 Ok(Step {
                     pattern: self.patterns.alloc(Pattern::Any),
-                    value: self.expressions.alloc(Expr::Defer(value)),
+                    value: self.expressions.alloc(Expr::Defer {
+                        value,
+                        stopped: Stopped::Panic,
+                    }),
                 })
             }
         }

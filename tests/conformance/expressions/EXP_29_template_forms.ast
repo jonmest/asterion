@@ -1,4 +1,4 @@
-import std/console with Console
+import std/system/console
 
 import expressions/template_log
 
@@ -76,18 +76,7 @@ test "values of different types are embedded through the type they become" {
 }
 
 test "the embed function of a template value can have an effect" {
-  let mut seen = ""
-  let result = handle logged"a${1}b${2}c" {
-    Console.print(_) => resume(())
-    Console.is_terminal() => resume(false)
-    Console.read_line() => resume(None)
-    Console.read_all() => resume("")
-    Console.print_line(text) => {
-      seen = "${seen}[${text}]"
-      resume(())
-    }
-  }
-
+  let (result, written) = console.collected { logged"a${1}b${2}c" }
   assert(result.0 == ["a", "b", "c"] && result.1 == [1, 2])
-  assert(seen == "[1][2]")
+  assert(written.output == "1\n2\n")
 }

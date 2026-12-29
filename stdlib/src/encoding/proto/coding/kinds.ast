@@ -1,0 +1,249 @@
+/// How the values of each type of a `.proto` file go into a field and come back.
+
+import std/encoding with DecodeError
+import std/encoding/proto/inner/problems with broken
+import std/encoding/proto/inner/wire with Field, Wire, deepest, too_deep
+import std/encoding/proto/message as messages with Enumeration, ProtoMessage
+
+/// How the values of a type go into a field and come back. Each type of a `.proto` file has one,
+/// such as `coding.sint32`.
+pub(pkg) opaque type Kind[T] = {
+  /// The number of the form of its bytes, as `wire.form_of` has it.
+  form: u32,
+
+  /// The value of a field that is not there.
+  usual: fn() -> T,
+
+  /// Whether a field with this value is left out.
+  is_usual: fn(T) -> Bool,
+
+  /// Whether several fields with one number are one value together.
+  is_message: Bool,
+  write: fn(T) -> Wire,
+
+  /// Reads a value that has so many messages around it.
+  read: fn(Wire, u32) -> T does Fail[DecodeError],
+}
+
+pub(pkg) fn form[T](kind: local Kind[T]) -> u32 { kind.form }
+
+pub(pkg) fn usual[T](kind: Kind[T]) -> T {
+  let usual = kind.usual
+  usual()
+}
+
+pub(pkg) fn is_message[T](kind: local Kind[T]) -> Bool {
+  kind.is_message
+}
+
+pub(pkg) fn is_usual[T](kind: Kind[T], value: T) -> Bool {
+  let is_usual = kind.is_usual
+  is_usual(value)
+}
+
+pub(pkg) fn write[T](kind: Kind[T], value: T) -> Wire {
+  let write = kind.write
+  write(value)
+}
+
+pub(pkg) fn read[T](kind: Kind[T], value: Wire, depth: u32) -> T does Fail[DecodeError] {
+  let read = kind.read
+  read(value, depth)?
+}
+
+fn other(found: Wire) -> Never does Fail[DecodeError] {
+  let name = match found {
+    Varint(_) => "a number"
+    Fixed64(_) => "64 bits"
+    Fixed32(_) => "32 bits"
+    Bytes(_) => "bytes"
+    Group(_) => "a group"
+  }
+  broken("a field has ${name} where the message has something else")
+}
+
+/// A kind of numbers, with what makes a number of a value and how it comes back.
+fn numbers[T: Eq](
+  form: u32,
+  zero: T,
+  is_usual: kept fn(T) -> Bool,
+  write: kept fn(T) -> Wire,
+  read: kept fn(Wire) -> Option[T],
+) -> Kind[T] {
+  Kind {
+    form,
+    usual: fn() zero,
+    is_usual,
+    is_message: false,
+    write,
+    read: fn(found: Wire, _: u32) match read(found) {
+      Some(value) => value
+      None => other(found)
+    },
+  }
+}
+
+/// A kind whose numbers have any length. A number that is too large for the type loses its high
+/// bits, as in the libraries of others.
+fn varints[T: Eq](zero: T, to: kept fn(T) -> u64, from: kept fn(u64) -> T) -> Kind[T] {
+  numbers(0, zero, fn(value) value == zero, fn(value) Varint(to(value)), fn(found) match found {
+    Varint(number) => Some(from(number))
+    _ => None
+  })
+}
+
+// `-0.0` is not the usual value, so the numbers of these two are compared as bits.
+fn fixed64s[T: Eq](zero: T, to: kept fn(T) -> u64, from: kept fn(u64) -> T) -> Kind[T] {
+  numbers(1, zero, fn(value) to(value) == 0, fn(value) Fixed64(to(value)), fn(found) match found {
+    Fixed64(number) => Some(from(number))
+    _ => None
+  })
+}
+
+fn fixed32s[T: Eq](zero: T, to: kept fn(T) -> u32, from: kept fn(u32) -> T) -> Kind[T] {
+  numbers(5, zero, fn(value) to(value) == 0, fn(value) Fixed32(to(value)), fn(found) match found {
+    Fixed32(number) => Some(from(number))
+    _ => None
+  })
+}
+
+/// The number with the same 64 bits, which is above all of `i64` for one below zero.
+fn unsigned(value: i64) -> u64 {
+  value.try_to_u64().unwrap_or_else {
+    18446744073709551615 - (-(value + 1)).to_u64()
+  }
+}
+
+fn signed(value: u64) -> i64 {
+  value.try_to_i64().unwrap_or_else {
+    -(18446744073709551615 - value).to_i64() - 1
+  }
+}
+
+/// The last 32 bits.
+fn low(value: u64) -> u32 {
+  (value % 4294967296).to_u32()
+}
+
+/// The last 32 bits as a number with a sign.
+pub(pkg) fn signed_low(value: u64) -> i32 { signed_32(low(value)) }
+
+fn signed_32(value: u32) -> i32 {
+  let whole = value.to_i64()
+  let whole = if whole > 2147483647 { whole - 4294967296 } else { whole }
+  whole.to_i32()
+}
+
+/// Numbers near zero as small numbers, also those below it: 0, -1, 1, -2 as 0, 1, 2, 3.
+fn zigzag(value: i64) -> u64 {
+  let double = unsigned(value).shift_left(1)
+  if value < 0 { double.bit_not() } else { double }
+}
+
+fn from_zigzag(value: u64) -> i64 {
+  let half = signed(value / 2)
+  if value % 2 == 1 { -half - 1 } else { half }
+}
+
+pub(pkg) let int32: Kind[i32] = varints(0, fn(value: i32) unsigned(value.to_i64()), signed_low)
+pub(pkg) let int64: Kind[i64] = varints(0, unsigned, signed)
+pub(pkg) let uint32: Kind[u32] = varints(0, fn(value: u32) value.to_u64(), low)
+pub(pkg) let uint64: Kind[u64] = varints(0, fn(value: u64) value, fn(value: u64) value)
+
+pub(pkg) let sint32: Kind[i32] = varints(
+  0,
+  fn(value: i32) zigzag(value.to_i64()),
+  fn(value: u64) from_zigzag(low(value).to_u64()).to_i32(),
+)
+
+pub(pkg) let sint64: Kind[i64] = varints(0, zigzag, from_zigzag)
+
+pub(pkg) let bool: Kind[Bool] =
+  varints(false, fn(value: Bool) if value { 1 } else { 0 }, fn(value: u64) value != 0)
+
+pub(pkg) let fixed64: Kind[u64] = fixed64s(0, fn(value: u64) value, fn(value: u64) value)
+pub(pkg) let sfixed64: Kind[i64] = fixed64s(0, unsigned, signed)
+pub(pkg) let double: Kind[f64] = fixed64s(0.0, fn(value: f64) value.to_bits(), f64.from_bits)
+pub(pkg) let fixed32: Kind[u32] = fixed32s(0, fn(value: u32) value, fn(value: u32) value)
+
+pub(pkg) let sfixed32: Kind[i32] =
+  fixed32s(0, fn(value: i32) low(unsigned(value.to_i64())), signed_32)
+
+pub(pkg) let float: Kind[f32] = fixed32s(0.0, fn(value: f32) value.to_bits(), f32.from_bits)
+
+pub(pkg) let bytes: Kind[Array[u8]] = Kind {
+  form: 2,
+  usual: fn() [],
+  is_usual: fn(value: Array[u8]) value.is_empty(),
+  is_message: false,
+  write: fn(value: Array[u8]) Bytes(value),
+  read: fn(found: Wire, _: u32) match found {
+    Bytes(bytes) => bytes
+    _ => other(found)
+  },
+}
+
+pub(pkg) let string: Kind[String] = Kind {
+  form: 2,
+  usual: fn() "",
+  is_usual: fn(value: String) value.is_empty(),
+  is_message: false,
+  write: fn(value: String) Bytes(value.to_bytes()),
+  read: fn(found: Wire, _: u32) match found {
+    Bytes(bytes) => match String.from_bytes(bytes) {
+      Some(text) => text
+      None => broken("a text is not UTF-8")
+    }
+    _ => other(found)
+  },
+}
+
+/// The kind of an `enum`.
+pub(pkg) fn enumeration[T: Enumeration]() -> Kind[T] {
+  Kind {
+    form: 0,
+    usual: fn() T.from_number(0),
+    is_usual: fn(value: T) value.number() == 0,
+    is_message: false,
+    write: fn(value: T) Varint(unsigned(value.number().to_i64())),
+    read: fn(found: Wire, _: u32) match found {
+      Varint(number) => T.from_number(signed_low(number))
+      _ => other(found)
+    },
+  }
+}
+
+/// The kind of a message.
+pub(pkg) fn message[T: ProtoMessage]() -> Kind[T] {
+  Kind {
+    form: 2,
+    usual: fn() T.empty(),
+    is_usual: fn(_: T) false,
+    is_message: true,
+    write: fn(value: T) Bytes(wire.join(value.to_fields())),
+    read: fn(found: Wire, depth: u32) match found {
+      Bytes(bytes) => read_inside(wire.split(bytes)?, depth)?
+      _ => other(found)
+    },
+  }
+}
+
+/// The kind of a message in the old form of `proto2` that is called a group.
+pub(pkg) fn group[T: ProtoMessage]() -> Kind[T] {
+  Kind {
+    form: 3,
+    usual: fn() T.empty(),
+    is_usual: fn(_: T) false,
+    is_message: true,
+    write: fn(value: T) Group(value.to_fields()),
+    read: fn(found: Wire, depth: u32) match found {
+      Group(fields) => read_inside(fields, depth)?
+      _ => other(found)
+    },
+  }
+}
+
+fn read_inside[T: ProtoMessage](all: Array[Field], depth: u32) -> T does Fail[DecodeError] {
+  if depth >= deepest { too_deep() }
+  messages.of_fields(all, depth + 1)?
+}

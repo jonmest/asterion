@@ -1,0 +1,28 @@
+/// Handling `Dynamo` with DynamoDB itself.
+
+import std/async with Async
+import std/cloud/aws with AwsKeys
+import std/net/http with Http
+import std/system/random with Random
+import std/time with Clock, Duration, duration
+
+import client/asking with Server
+import client/running with run
+import driver with Dynamo
+
+/// Runs `body` with the DynamoDB of a region, such as `eu-north-1`, and with the keys of `aws.connect` or `aws.keys` around
+/// it. Nothing is sent before the first operation.
+///
+/// `endpoint` is another address, such as `http://127.0.0.1:8000` for DynamoDB on your machine, and `within` how long one
+/// request can take. A request that was not taken is sent again after a growing pause, 8 times together. When
+/// nobody knows whether a request was done, only one is sent again that is the same if it is done twice: a
+/// read, a put or a delete without a condition whose old item nobody asked for, and a transaction, which has a token.
+pub(pkg) fn connect[T, E](
+  region: String,
+  endpoint: Option[String] = None,
+  within: Duration = duration"5s",
+  body: fn() -> T does (Dynamo, E),
+) -> T does AwsKeys, Http, Async, Clock, Random, E {
+  let server = Server { region, endpoint, within }
+  handle body() { Dynamo.run(request) => resume(run(server, request)) }
+}

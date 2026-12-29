@@ -4,10 +4,9 @@
 
 use std::cell::RefCell;
 
-use asterion_core::{Body, Expr, ExprId, Float, Function, Literal, Number, VariableId};
+use asterion_core::{Body, Expr, ExprId, Float, Function, Known, Literal, Number, VariableId};
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
-use crate::code::iterations::Iterations;
 use crate::code::loops;
 use crate::code::loops::{Around, Frame, FrameState, Written};
 use crate::code::matches;
@@ -70,8 +69,8 @@ pub(crate) struct Shared {
     pub(crate) traits: UnorderedMap<ItemId, String>,
     pub(crate) signatures: Signatures,
     pub(crate) waiting: WaitingPlan,
-    /// The prelude implementations of `Iter` that loops know (EXP-19).
-    pub(crate) iterations: Iterations,
+    /// The declarations of the library that loops know (EXP-19).
+    pub(crate) known: Known,
     /// The places of calls, whose marks are in the code while it is written.
     pub(crate) marks: Marks,
 }
@@ -120,7 +119,8 @@ impl<'program> Code<'program> {
         let mut names = Names::default();
         let mut variables = UnorderedMap::default();
         for (id, variable) in body.variables.iter() {
-            variables.insert(id, names.unique(&variable.name));
+            // The part of a tuple is called `state.0`.
+            variables.insert(id, names.unique(&variable.name.replace('.', "_")));
         }
         let named_values = matches::name_values(body, &mut names);
         let deferred = cleanup::name_lists(body, &mut names);
@@ -212,13 +212,13 @@ impl<'program> Code<'program> {
     pub(crate) fn statements(&self, id: ExprId, target: Target, depth: usize) -> String {
         match &self.body.expressions[id] {
             Expr::Block { steps, value } => {
-                if let Some(found) = self.known_loop(steps, *value) {
+                if let Some(found) = self.shared.known.for_loop(self.body, steps, *value) {
                     return self.emit_known_loop(&found, depth) + &nothing(target, depth);
                 }
                 if let Some(list) = self.deferred.get(&id) {
                     let value = *value;
                     let block = Deferring { list, steps, value };
-                    return self.block_with_cleanup(block, target, depth);
+                    return self.deferring(id, block, target, depth);
                 }
                 let steps = steps.iter().map(|step| self.step(*step, depth));
                 steps.collect::<String>() + &self.statements(*value, target, depth)
@@ -266,10 +266,20 @@ impl<'program> Code<'program> {
             | Expr::Perform { .. }
             | Expr::Handle { .. }
             | Expr::Resume(_)
-            | Expr::Defer(_)
+            | Expr::Defer { .. }
             | Expr::Try { .. }
             | Expr::Panic(_) => self.last(id, target, depth),
         }
+    }
+
+    fn deferring(&self, id: ExprId, block: Deferring<'_>, target: Target, depth: usize) -> String {
+        // The deferred code sees the value that the variable had before, so the block is an expression.
+        if let Target::Variable(variable) = target
+            && self.body.variables[variable].is_mutable
+        {
+            return self.last(id, target, depth);
+        }
+        self.block_with_cleanup(block, target, depth)
     }
 
     fn assign(&self, variable: VariableId, value: ExprId, target: Target, depth: usize) -> String {
@@ -345,7 +355,7 @@ impl<'program> Code<'program> {
                 self.calculation(id, depth)
             }
             // The block around it takes care of this.
-            Expr::Defer(_) => String::new(),
+            Expr::Defer { .. } => String::new(),
             Expr::Not(operand) => format!("!{}", self.operand(*operand, depth)),
             Expr::Text { .. } => self.template(id, &[id], depth),
             Expr::BuiltIn { .. } => self.built_in_expr(id, depth),
@@ -444,7 +454,7 @@ impl<'program> Code<'program> {
             | Expr::Perform { .. }
             | Expr::Handle { .. }
             | Expr::Resume(_)
-            | Expr::Defer(_)
+            | Expr::Defer { .. }
             | Expr::Try { .. }
             | Expr::Loop { .. }
             | Expr::Break(_)

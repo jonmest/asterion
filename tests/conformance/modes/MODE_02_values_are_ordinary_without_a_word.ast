@@ -1,3 +1,5 @@
+import std/core/list with List
+
 type Kept = { number: i32, text: String }
 
 fn keep(number: i32, text: String) -> Kept { Kept { number, text } }

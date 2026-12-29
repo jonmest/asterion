@@ -6,6 +6,7 @@
 mod effect_functions;
 #[macro_use]
 mod functions;
+mod generated;
 mod image;
 mod layout;
 mod lines;
@@ -13,14 +14,16 @@ mod machine;
 mod places;
 mod signals;
 mod table;
+mod variants;
 
 pub use image::{HEADER_SIZE, Header, IMAGE_MAGIC, TRAILER_MAGIC, TRAILER_SIZE, Trailer};
 pub use layout::{
-    COUNT, FIELDS, HANDLERS, Kind, LENGTH, MASK, MAX_FIELDS, NumberType, SHAPE, STATIC,
-    SYSTEM_ASYNC, Shape, WORD,
+    COUNT, FIELDS, HANDLERS, Kind, LENGTH, MASK, MASKED, NumberType, Order, SHAPE, STATIC,
+    SYSTEM_ASYNC, Shape, WORD, mask_offset, words_of,
 };
 pub use lines::{Line, Lines, Place, write_lines};
 pub use machine::Machine;
 pub use places::PlaceStep;
 pub use signals::{FAILED, FIBER_MARK, PANICKED, TOKEN_MARK};
 pub use table::{FINGERPRINT, Returns, RuntimeFunction, StartMark};
+pub use variants::{is_variant, variant};

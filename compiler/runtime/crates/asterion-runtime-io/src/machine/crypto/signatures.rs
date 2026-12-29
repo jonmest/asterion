@@ -22,7 +22,9 @@ pub fn sign(algorithm: u64, private: u64, public: u64, of: u64) -> u64 {
             .map(|key| key.sign(&of).as_ref().to_vec()),
         name => match (elliptic(name), padding(name)) {
             (Some(algorithm), _) => sign_elliptic(algorithm, &private, &public, &of),
-            (None, Some(padding)) => sign_rsa(padding, &private, &of),
+            (None, Some(padding)) => rsa::KeyPair::from_der(&private)
+                .ok()
+                .and_then(|key| sign_rsa(padding, &key, &of)),
             (None, None) => None,
         },
     };
@@ -65,8 +67,12 @@ fn sign_elliptic(
     Some(signature.as_ref().to_vec())
 }
 
-fn sign_rsa(padding: &'static dyn RsaEncoding, private: &[u8], of: &[u8]) -> Option<Vec<u8>> {
-    let key = rsa::KeyPair::from_der(private).ok()?;
+/// A signature with an RSA key, or `None` if its numbers do not belong together.
+pub(super) fn sign_rsa(
+    padding: &'static dyn RsaEncoding,
+    key: &rsa::KeyPair,
+    of: &[u8],
+) -> Option<Vec<u8>> {
     let mut made = vec![0; key.public().modulus_len()];
     key.sign(padding, &SystemRandom::new(), of, &mut made)
         .ok()?;

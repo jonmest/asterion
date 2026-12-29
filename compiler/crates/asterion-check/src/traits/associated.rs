@@ -3,7 +3,7 @@
 use std::mem;
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{ParamId, Signature, TypeId};
+use asterion_resolve::{ParamId, Primitive, Signature, TypeId};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -176,7 +176,9 @@ impl Search<'_, '_> {
     fn of_type(&mut self, of: TyId, wanted: Associated) -> Result<Answer, Missing> {
         let Associated { by, name, .. } = wanted;
         let mut found = None;
-        for item in self.context.implementations.of(by) {
+        let implementations = self.context.implementations;
+        let known = self.unifier.resolve(of);
+        for item in &*implementations.that_can_be_for(by, self.unifier.get(known)) {
             if !self.could_be(*item, of)? {
                 continue;
             }
@@ -451,9 +453,27 @@ impl Checker<'_, '_> {
         }
         match *missing {
             Missing::Implementation { ty, of } => {
+                let advice = if let Ty::Named(item, _) = *self.unifier.get(ty) {
+                    self.instead_of(item, of)
+                } else if self.unifier.is(ty, Primitive::String)
+                    && self.context.prelude_trait("Iter") == Some(of)
+                {
+                    let advice = "the characters of a text are `text.chars()`, and its lines \
+                                  `text.lines()`: both are arrays";
+                    Some(advice.to_owned())
+                } else if self.is_number(ty) && self.context.prelude_trait("Iter") == Some(of) {
+                    Some("a loop goes through the numbers of a range, as in `0..count`".to_owned())
+                } else {
+                    None
+                };
                 let (ty, of) = (self.writer().text(ty), self.text(of.name));
                 let message = format!("`{ty}` does not implement `{of}`");
-                self.fail(SpecRule::TYP_20, node, message)
+                let mut report = Report::new(SpecRule::TYP_20, self.place(node), message);
+                if let Some(advice) = advice {
+                    report = report.note(advice);
+                }
+                let error = self.report(report);
+                self.poison(error)
             }
             Missing::TooLarge | Missing::Unclear { .. } => {
                 self.fail(missing.rule(), node, missing.message())

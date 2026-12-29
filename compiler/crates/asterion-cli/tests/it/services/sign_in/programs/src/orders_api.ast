@@ -1,0 +1,89 @@
+//! 2. An API for other programs: everybody sees their own orders, and only who may write can add one.
+
+import std/core/secret with Secret
+import std/database with Database, sql
+import std/database/sqlite
+import std/net/http with Refusal, Request, Response, Route
+import std/system/random
+import std/time with Clock
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/bearer with Bearer, Guard
+import std/web/oauth/pretend with Pretend
+
+import browser
+
+type Order = { id: i64, item: String } deriving (Eq, Debug, Codec, FromRow)
+
+type NewOrder = { item: String } deriving (Codec)
+
+/// Who has the orders: a person, and not a program that asks in its own name.
+fn owner() -> String does Bearer, Fail[Refusal] {
+  let { subject, client, .. } = Bearer.access()
+  match subject {
+    Some(person) if subject != client => person
+    _ => http.refuse(403, "this is only for the token of a person")
+  }
+}
+
+fn routes() -> Array[Route[(Bearer, Database)]] {
+  [
+    Route.get("/orders", fn(_) {
+      bearer.needs("orders:read")?
+      let who = owner()?
+      let all: Array[Order] = Database.query(sql"select id, item from orders where owner = ${who}")?
+      http.json(all)
+    }),
+    Route.post("/orders", fn(request) {
+      bearer.needs("orders:write")?
+      let who = owner()?
+      let new: NewOrder = request.read_json()?
+      Database.execute(sql"insert into orders (owner, item) values (${who}, ${new.item})")?
+      http.empty(status: 201)
+    }),
+  ]
+}
+
+fn service(guard: Guard) -> Array[Route[(OAuth, Clock, Database)]] {
+  routes() |> Route.around(fn(request, next) {
+    with bearer.required(guard, request)?
+    next()?
+  })
+}
+
+test "everybody has their own orders" {
+  with random.seeded(7)
+  let name = "https://orders.test"
+
+  let app = App.new(
+    Provider.openid("https://id.test"),
+    "shop",
+    secret: Some(Secret.new("s")),
+  )
+
+  let there = Pretend.new(app, ["https://shop.test/back"], [])
+  let guard = Guard.new(Provider.openid("https://id.test"), name)
+
+  with browser.world
+  with pretend.in_memory([there])
+  with sqlite.in_memory
+
+  Database.execute(sql"create table orders (id integer primary key, owner text, item text)")?
+
+  let ask = fn(request: Request, who: String, scopes: Array[String]) -> Response {
+    let token = pretend.token_for(there, who, name, scopes)
+    let request = request.with_header("authorization", "Bearer ${token}")
+    http.answer(service(guard), request).expect("no failure")
+  }
+
+  let all = Request.new(Get, "/orders")
+  let tea = Request.new(Post, "/orders").with_json(NewOrder { item: "tea" })
+  assert(ask(tea, "ada", ["orders:read"]).status == 403)
+  assert(ask(tea, "ada", ["orders:read", "orders:write"]).status == 201)
+
+  let own: Array[Order] = ask(all, "ada", ["orders:read"]).read_json()?
+  let other: Array[Order] = ask(all, "bo", ["orders:read"]).read_json()?
+  assert(own == [Order { id: 1, item: "tea" }] && other == [])
+
+  // The program itself has no orders.
+  assert(ask(all, "shop", ["orders:read"]).status == 403)
+}

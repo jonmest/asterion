@@ -1,0 +1,85 @@
+/// Why DynamoDB did not do something.
+
+import std/async with CanRetry
+import std/cloud/aws with AwsError
+import std/encoding with DecodeError
+
+/// Why something could not be done in DynamoDB.
+pub(pkg) type DynamoError =
+  /// The condition of a write is not true for the item that is there. `write` is its position in a
+  /// transaction, and 0 for a write alone.
+  | ConditionFailed { write: usize }
+
+  /// Too many requests at once for the table. Nothing was done.
+  | Throttled(String)
+
+  /// Another transaction was in the way. Nothing was done.
+  | Conflict(String)
+
+  /// There is no table or index with this name.
+  | NoTable(String)
+
+  /// The keys do not allow it, or are wrong.
+  | NotAllowed(String)
+
+  /// There are no keys or no region.
+  | NotSetUp(AwsError)
+
+  /// Nobody reached DynamoDB, so nothing was done.
+  | NotConnected(String)
+
+  /// The connection was lost before the answer was whole. Whether a change was made is not known, also after the next
+  /// one.
+  | ConnectionLost(String)
+  | TimedOut(String)
+
+  /// DynamoDB refused it for another reason, with its name for it.
+  | Rejected { code: String, message: String }
+
+  /// An item cannot be read as the type that the program asked for.
+  | Unreadable(DecodeError)
+  deriving (Eq, Debug)
+
+impl Display for DynamoError {
+  fn display(self) -> String {
+    match self {
+      ConditionFailed { write: 0 } => "the condition of the write is not true"
+      ConditionFailed { write } => "the condition of the write ${write} is not true"
+      Throttled(message) => "DynamoDB got too many requests: ${message}"
+      Conflict(message) => "another transaction was in the way: ${message}"
+      NoTable(message) => "there is no such table or index: ${message}"
+      NotAllowed(message) => "DynamoDB did not allow it: ${message}"
+      NotSetUp(error) => "${error}"
+      NotConnected(reason) => "DynamoDB cannot be reached: ${reason}"
+      ConnectionLost(reason) => "the connection to DynamoDB was lost: ${reason}"
+      TimedOut(reason) => "DynamoDB did not answer in time: ${reason}"
+      Rejected { code, message } => "${message} (${code})"
+      Unreadable(error) => "the item does not fit: ${error}"
+    }
+  }
+}
+
+/// Whether the name of a failure says that DynamoDB itself has a problem.
+pub(pkg) fn is_of_server(code: String) -> Bool {
+  ["InternalServerError", "InternalFailure", "ServiceUnavailable"].contains(code) ||
+    code.starts_with("5") && code.char_len() == 3
+}
+
+/// Another try helps where nothing was done. After the others, nobody knows whether it was.
+impl CanRetry for DynamoError {
+  fn can_retry(self) -> Bool {
+    match self {
+      Throttled(_) | Conflict(_) | NotConnected(_) => true
+      _ => false
+    }
+  }
+
+  /// Also a login that does not work, and a table that is not there yet.
+  fn is_temporary(self) -> Bool {
+    match self {
+      ConditionFailed { .. } | Unreadable(_) => false
+      Rejected { code, .. } => is_of_server(code)
+      _ => true
+    }
+  }
+}

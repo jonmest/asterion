@@ -114,8 +114,18 @@ pub(crate) fn matches(mut words: Vec<OsString>) -> io::Result<Option<ArgMatches>
     };
     match Mistyped::of(&error, &words, command()) {
         Some(mistyped) => writeln!(text::errors(), "error: {mistyped}").map(|()| None),
-        None => error.exit(),
+        None => without_commands(&words).unwrap_or(error).exit(),
     }
+}
+
+/// The error for `words` when each character that a terminal takes for a command is written as in code (ARC-22),
+/// because `clap` shows the words as they came.
+fn without_commands(words: &[OsString]) -> Option<clap::Error> {
+    let shown = words.iter().map(|word| match word.to_str() {
+        Some(word) => OsString::from(asterion_render::visible(word).as_ref()),
+        None => word.clone(),
+    });
+    command().try_get_matches_from(shown).err()
 }
 
 fn build_command() -> Command {

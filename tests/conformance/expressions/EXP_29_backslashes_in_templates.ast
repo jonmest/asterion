@@ -18,5 +18,5 @@ test "an escape means what it means in every string" {
 }
 
 test "a value in a template is ordinary code" {
-  assert(tag"\w${"\\w".byte_len().try_to_i32().unwrap_or(0)}\w" == "\\w|\\w1")
+  assert(tag"\w${"\\w".byte_len().to_i32()}\w" == "\\w|\\w1")
 }

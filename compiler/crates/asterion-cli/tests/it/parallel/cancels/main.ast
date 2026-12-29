@@ -3,7 +3,7 @@
 // no value is let go of twice or kept.
 
 import std/async with Async, Channel
-import std/clock with Duration
+import std/time with Duration
 
 fn round() -> Unit does Async {
   let _ = async.timeout(Duration.millis(1), fn() {
@@ -11,14 +11,14 @@ fn round() -> Unit does Async {
       let numbers: Channel[String] = s.channel(2)
       let mut pair = 0
       while pair < 4 {
-        s.start {
+        s.spawn {
           let mut n = 0
           while n < 1000 {
             let _ = numbers.send("v${n}")
             n = n + 1
           }
         }
-        s.start {
+        s.spawn {
           let mut seen = 0
           while let Some(text) = numbers.receive() { if text == "v1" { seen = seen + 1 } }
         }

@@ -7,7 +7,7 @@ use asterion_span::ItemId;
 
 use crate::traits::Implementation;
 use crate::tree::{Function, Program, Test};
-use crate::used::Search;
+use crate::whole::Search;
 
 /// A part of a program as text, which does not say where the code is.
 struct Text<'program> {

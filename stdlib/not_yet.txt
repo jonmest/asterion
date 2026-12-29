@@ -1,0 +1,22 @@
+# What in the standard library breaks a principle and is not repaired yet, checked by
+# `cargo xtask library`. No line may be added: `cargo xtask library --shorten` takes out what is right by now.
+std/debug: it begins without an example
+std/debug: it is in none of the folders of the library
+std/encoding/proto/coding/file.File: another module has a type of this name
+std/encoding/proto/inner/wire.Field: another module has a type of this name
+std/encoding/proto/well_known/messages.Duration: another module has a type of this name
+std/encoding/proto/well_known/messages.Value: another module has a type of this name
+std/encoding/value.Value: another module has a type of this name
+std/foreign: it begins without an example
+std/foreign: it is in none of the folders of the library
+std/net/grpc/network.Settings: another module has a type of this name
+std/net/grpc/service.Call: another module has a type of this name
+std/net/http/events.Event: another module has a type of this name
+std/net/remote/caller.Call: another module has a type of this name
+std/net/remote/live.Load: another module has a type of this name
+std/net/remote/page.Event: another module has a type of this name
+std/observe/log.Field: another module has a type of this name
+std/system/files/file.File: another module has a type of this name
+std/system/settings/sources.Settings: another module has a type of this name
+std/time/duration.Duration: another module has a type of this name
+std/web/page/data.Load: another module has a type of this name

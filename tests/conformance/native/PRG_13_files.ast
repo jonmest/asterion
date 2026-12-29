@@ -1,6 +1,6 @@
 // Opening, reading, and writing files, with files in memory instead of a disk.
 
-import std/files with FileError, FileProblem, Files
+import std/system/files with FileError, FileProblem, Files
 
 fn missing(path: String) -> FileError {
   FileError { path, tried: "open", problem: NotFound }
@@ -8,10 +8,9 @@ fn missing(path: String) -> FileError {
 
 fn copy_twice() -> Unit does Files, Fail[FileError] {
   let text = Files.read_text("notes.txt")?
-  files.opened("notes.txt", Write, fn(file) {
-    file.write_text(text)?
-    file.write_text(text)?
-  })?
+  let file = Files.open("notes.txt", Write)?
+  file.write_text(text)?
+  file.write_text(text)?
 }
 
 test "text is read and written through a handler of the test" {
@@ -22,13 +21,15 @@ test "text is read and written through a handler of the test" {
 
 test "a file is closed however the code ends" {
   with files.in_memory([("notes.txt", "")])
-  let failed = files.opened("notes.txt", Append, fn(file) {
+  let failed: Result[Unit, FileError] = attempt {
+    let file = Files.open("notes.txt", Append)?
+    defer file.close()
     file.write_text("a")?
     // The lock ends when the file is closed.
-    Files.lock(file, Alone)?
+    file.lock(Alone)?
     let _ = Files.read_text("other.txt")?
     file.write_text("b")?
-  })
+  }
 
   assert(failed == Err(missing("other.txt")))
   assert(Files.read_text("notes.txt")? == "a")
@@ -37,7 +38,7 @@ test "a file is closed however the code ends" {
 
 test "bytes that are not UTF-8 are not text" {
   with files.in_memory([])
-  Files.save_bytes("notes.txt", [255])?
+  Files.write_bytes("notes.txt", [255])?
   let read = Files.read_text("notes.txt")
   assert(read == Err(FileError { path: "notes.txt", tried: "read", problem: NotText }))
 }
@@ -59,42 +60,39 @@ test "a failure says what was tried, with which path, and why it failed" {
 
 test "one file is read and written at once" {
   with files.in_memory([("data", "0123456789")])
-  with file = files.opened("data", ReadWrite)?
+  let file = Files.open("data", ReadWrite)?
 
-  assert(Files.read(file, 2)? == "01".to_bytes())
+  assert(file.read(2)? == "01".to_bytes())
   file.write_text("ab")?
-  assert(Files.position(file)? == 4)
-  Files.write_at(file, 8, "xyz".to_bytes())?
-  assert(Files.read_at(file, 7, 9)? == "7xyz".to_bytes())
-  assert(Files.position(file)? == 4)
-  assert(Files.file_info(file)?.size == 11)
+  assert(file.position()? == 4)
+  file.write_at(8, "xyz".to_bytes())?
+  assert(file.read_at(7, 9)? == "7xyz".to_bytes())
+  assert(file.position()? == 4)
+  assert(file.info()?.size == 11)
 
-  Files.set_size(file, 5)?
-  assert(Files.read(file, 9)? == "4".to_bytes())
-  Files.set_size(file, 7)?
-  Files.sync(file)?
+  file.set_size(5)?
+  assert(file.read(9)? == "4".to_bytes())
+  file.set_size(7)?
+  file.sync()?
   assert(Files.read_bytes("data")? == "01ab4\u{0}\u{0}".to_bytes())
 }
 
 test "a new file for reading and writing is created, and one that is there stays" {
   with files.in_memory([])
-  files.opened("new", ReadWrite, fn(file) file.write_text("a")?)?
-  files.opened("new", ReadWrite, fn(file) assert(Files.read(file, 9)? == "a".to_bytes()))?
+  Files.open("new", ReadWrite)?.write_text("a")?
+  assert(Files.open("new", ReadWrite)?.read(9)? == "a".to_bytes())
 }
 
 test "what a file was not opened for fails" {
   with files.in_memory([("a", "1")])
   let tried = fn(result: Result[Unit, FileError]) result.err().map(fn(error) error.display())
 
-  files.opened("a", Read, fn(file) {
-    let changed = tried(Files.set_size(file, 0))
-    assert(changed == Some("cannot set the size of `a`: it was not opened for this"))
-  })?
+  let changed = tried(Files.open("a", Read)?.set_size(0))
+  assert(changed == Some("cannot set the size of `a`: it was not opened for this"))
 
-  files.opened("a", Append, fn(file) {
-    let written = tried(Files.write_at(file, 0, [1]))
-    assert(written == Some("cannot write at a place in `a`: it was not opened for this"))
-    assert(Files.read_at(file, 0, 1).is_err())
-    assert(Files.position(file)? == 1)
-  })?
+  let file = Files.open("a", Append)?
+  let written = tried(file.write_at(0, [1]))
+  assert(written == Some("cannot write at a place in `a`: it was not opened for this"))
+  assert(file.read_at(0, 1).is_err())
+  assert(file.position()? == 1)
 }

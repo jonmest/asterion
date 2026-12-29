@@ -8,7 +8,7 @@ use asterion_syntax::{SyntaxNode, SyntaxToken};
 use crate::modules::elsewhere::{Advice, Missing};
 use crate::modules::item_tree::Item;
 use crate::modules::names::Program;
-use crate::modules::suggest;
+use crate::modules::suggest::{self, Listing};
 use crate::source_map::{Declaration, Parent};
 
 /// Whether the names of variants and operations count.
@@ -105,8 +105,16 @@ pub(crate) fn called_in(
     program: &Program<'_>,
     from: FileId,
 ) -> Option<Advice> {
-    let others = program.known_as(file, written, from).into_iter();
-    let names: Vec<_> = others.map(|other| other.real(program.symbols)).collect();
+    let mut others = program.known_as(file, written, from);
+    if others.is_empty() {
+        // Functions that are called by the dot stay in the parts of an index (MOD-40).
+        let parts = program.modules.parts_of(file);
+        others = parts
+            .flat_map(|part| program.known_as(part, written, from))
+            .collect();
+    }
+    let names = others.iter().map(|other| other.real(program.symbols));
+    let names: Vec<_> = names.collect();
     Some(Advice::Names {
         note: called(written, &names)?,
         written: written.to_owned(),
@@ -209,7 +217,7 @@ pub fn with_variant(
         return suggest::with_names(report.note(called), written, &others);
     }
     let names = item.variants(from).iter().map(|name| program.text(*name));
-    suggest::did_you_mean(report, written, names)
+    suggest::nearest(report, written, &names.collect::<Vec<_>>(), Listing::Few)
 }
 
 /// Says what `written` is called here, if one of these is it.

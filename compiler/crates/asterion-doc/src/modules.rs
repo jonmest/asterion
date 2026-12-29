@@ -1,9 +1,10 @@
 //! What a module offers to others.
 
 use asterion_spec::OnlyOn;
-use asterion_syntax::ast::{AstNode, Fn, TypeDecl};
+use asterion_syntax::ast::{AstNode, TypeDecl};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
+use crate::members;
 use crate::names::Names;
 
 /// The source of a module.
@@ -12,7 +13,7 @@ pub struct ModuleText<'text> {
     /// The package that it is in, or nothing for the program itself, whose modules are imported
     /// without its name.
     pub package: &'text str,
-    /// How others import it, such as `std/list`.
+    /// How others import it, such as `std/core/list`.
     pub path: &'text str,
     /// Its code.
     pub text: &'text str,
@@ -21,7 +22,7 @@ pub struct ModuleText<'text> {
 /// The documentation of a module.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Module {
-    /// How others import it, such as `std/list`. The prelude, which nobody imports, is `prelude`.
+    /// How others import it, such as `std/core/list`. The prelude, which nobody imports, is `prelude`.
     pub path: String,
     /// What the comment at its top says, as Markdown. Empty if there is none.
     pub about: String,
@@ -69,8 +70,18 @@ pub struct Item {
     pub traits: Vec<String>,
     /// The operations of an effect, or the functions of a trait.
     pub members: Vec<Member>,
+    /// The names of the variants of a type that others can see.
+    pub(crate) variants: Vec<String>,
+    /// The types that implement a trait.
+    pub(crate) types: Vec<String>,
     /// Where it comes from, if the module only passes it on.
     pub(crate) passed_on: Option<PassedOn>,
+    /// The type that it is called on or with, if it is a function in a part of an index, which others
+    /// cannot import (MOD-40).
+    pub(crate) of: Option<String>,
+    /// The type or the effect that code writes before a function which others can also import, such as `Regex` for
+    /// `find`, because it takes one first. `None` for one that is called with the name of its module.
+    pub(crate) written_with: Option<String>,
 }
 
 /// What is known of a declaration that an index passes on.
@@ -95,11 +106,24 @@ pub struct Member {
     pub other_names: Vec<String>,
     /// Its signature.
     pub code: String,
+    /// Who has to know it.
+    pub(crate) role: Role,
+}
+
+/// Who has to know an operation of an effect or a function of a trait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Role {
+    /// Who calls the operation, or who writes the trait for a type.
+    Own,
+    /// Who calls the function: a type gets it from the trait and does not have to write it (TYP-70).
+    Given,
+    /// Who writes a handler. Programs do not call the operation.
+    ForHandlers,
 }
 
 impl Module {
     /// The last part of the path, which code writes before the names of the module: `list` for
-    /// `std/list`.
+    /// `std/core/list`.
     #[must_use]
     pub fn name(&self) -> &str {
         self.path.rsplit('/').next().unwrap_or(&self.path)
@@ -112,16 +136,40 @@ pub(crate) struct Group<'module> {
     /// What the comment says after its first paragraph.
     pub(crate) text: String,
     pub(crate) items: Vec<&'module Item>,
+    /// The effect whose operations are here, and no items then.
+    pub(crate) effect: Option<&'module Item>,
 }
 
-/// The headings of declarations that are in no group of an index.
-const KINDS: [(&str, &[Kind]); 5] = [
+impl<'module> Group<'module> {
+    fn new(heading: String, items: Vec<&'module Item>) -> Self {
+        Self {
+            heading,
+            text: String::new(),
+            items,
+            effect: None,
+        }
+    }
+
+    /// The operations that programs call.
+    pub(crate) fn operations(&self) -> impl Iterator<Item = &'module Member> + use<'module> {
+        let members = self.effect.into_iter().flat_map(|effect| &effect.members);
+        members.filter(|member| member.role != Role::ForHandlers)
+    }
+}
+
+/// The headings of declarations that are no functions and in no group of an index.
+const KINDS: [(&str, &[Kind]); 4] = [
     ("Types", &[Kind::Type, Kind::Opaque]),
     ("Effects", &[Kind::Effect]),
     ("Traits", &[Kind::Trait]),
     ("Values", &[Kind::Value]),
-    ("Functions", &[Kind::Function]),
 ];
+
+/// How the comment of something begins that only a handler of an effect needs.
+const FOR_HANDLERS: &str = "For a handler of ";
+
+/// What the comment of an effect says if programs do not call its operations.
+const OPERATIONS_FOR_HANDLERS: &str = "Its operations are for a handler";
 
 impl Module {
     /// The groups that an index makes (CMD-06), without what is in none of them.
@@ -142,8 +190,24 @@ impl Module {
                 .split_once("\n\n")
                 .map_or(String::new(), |(_, text)| text.to_owned()),
             items,
+            effect: None,
         });
         groups.collect()
+    }
+
+    /// The functions that are called on or with a type of this module.
+    pub(crate) fn functions_of(&self, ty: &Item) -> Option<Group<'_>> {
+        let heading = format!("Functions of `{}`", ty.name);
+        let mut sections = self.sections().into_iter();
+        let section = sections.find(|section| ty.is_type() && section.heading == heading);
+        section.or_else(|| {
+            // Those of the effect of a module are among all functions of its page.
+            let own = self.items.iter().filter(|item| {
+                item.kind == Kind::Function && item.written_with.as_ref() == Some(&ty.name)
+            });
+            let own: Vec<_> = own.collect();
+            (ty.is_type() && !own.is_empty()).then(|| Group::new(heading, own))
+        })
     }
 
     /// The declarations that are in no group.
@@ -151,29 +215,103 @@ impl Module {
         self.items.iter().filter(|item| item.heading().is_none())
     }
 
-    /// The groups, and then the others by what they are.
+    /// What a page shows, in this order: the groups that an index names, the functions that are called with the
+    /// name of the module or of its effect, those of each type, and then the types and the rest.
     pub(crate) fn sections(&self) -> Vec<Group<'_>> {
-        let mut sections = self.groups();
-        for (heading, kinds) in KINDS {
-            let items = self.others().filter(|item| kinds.contains(&item.kind));
-            let items: Vec<_> = items.collect();
-            if !items.is_empty() {
-                sections.push(Group {
-                    heading: heading.to_owned(),
-                    text: String::new(),
-                    items,
-                });
+        let (of_types, mut sections): (Vec<_>, Vec<_>) = self
+            .groups()
+            .into_iter()
+            .partition(|group| group.items.iter().any(|item| item.of.is_some()));
+        let others = || self.others().filter(|item| !item.is_for_handlers());
+        let mut by_type = of_types;
+        let mut own = Vec::new();
+        let functions = others().filter(|item| item.kind == Kind::Function);
+        for item in functions {
+            let ty = item
+                .written_with
+                .as_ref()
+                .filter(|name| !self.is_effect(name));
+            let Some(ty) = ty else {
+                own.push(item);
+                continue;
+            };
+            let heading = format!("Functions of `{ty}`");
+            match by_type.iter_mut().find(|group| group.heading == heading) {
+                Some(group) => group.items.push(item),
+                None => by_type.push(Group::new(heading, vec![item])),
             }
         }
+        if !own.is_empty() {
+            sections.push(Group::new("Functions".to_owned(), own));
+        }
+        let effects = self.items.iter().filter(|item| item.kind == Kind::Effect);
+        let effects = effects.filter(|item| !item.is_for_handlers());
+        sections.extend(effects.map(|effect| Group {
+            effect: Some(effect),
+            ..Group::new(format!("Operations of `{}`", effect.name), Vec::new())
+        }));
+        sections.extend(by_type);
+        for (heading, kinds) in KINDS {
+            let items: Vec<_> = others().filter(|item| kinds.contains(&item.kind)).collect();
+            if !items.is_empty() {
+                sections.push(Group::new(heading.to_owned(), items));
+            }
+        }
+        for section in &mut sections {
+            section.items.retain(|item| !item.is_for_handlers());
+        }
+        sections.retain(|it| !it.items.is_empty() || it.operations().next().is_some());
         sections
+    }
+
+    /// What only a handler of an effect needs. A page has only the names of it.
+    pub(crate) fn for_handlers(&self) -> Vec<&Item> {
+        self.items
+            .iter()
+            .filter(|item| item.is_for_handlers())
+            .collect()
+    }
+
+    fn is_effect(&self, name: &str) -> bool {
+        let mut items = self.items.iter();
+        items.any(|item| item.kind == Kind::Effect && item.name == name)
     }
 }
 
 impl Item {
+    /// The type that code writes before a function which nobody can import, as `Date` in
+    /// `Date.parse(text)` (MOD-40).
+    #[must_use]
+    pub fn is_written_with(&self) -> Option<&str> {
+        self.of.as_deref()
+    }
+
     /// The comment that starts its group in an index, if it is in one.
     fn heading(&self) -> Option<&str> {
         let passed_on = self.passed_on.as_ref()?;
         Some(&*passed_on.heading).filter(|heading| !heading.is_empty())
+    }
+
+    /// Whether only a handler of an effect needs it, as its comment says at the start.
+    pub(crate) fn is_for_handlers(&self) -> bool {
+        self.comment.starts_with(FOR_HANDLERS)
+    }
+
+    /// Notes which operations of an effect are only for its handler: all if its comment says so, and otherwise
+    /// those that take or give one of the types `inner`, which only a handler needs.
+    pub(crate) fn note_operations(&mut self, inner: &[String]) {
+        // The comment can go on in the next line there.
+        let words: Vec<_> = self.comment.split_whitespace().collect();
+        let all = words.join(" ").contains(OPERATIONS_FOR_HANDLERS);
+        if self.kind != Kind::Effect {
+            return;
+        }
+        for member in &mut self.members {
+            let mut words = member.code.split(|letter: char| !letter.is_alphanumeric());
+            if all || words.any(|word| inner.iter().any(|name| name == word)) {
+                member.role = Role::ForHandlers;
+            }
+        }
     }
 
     /// Whether it is a type, an effect, or a trait, which share their names.
@@ -183,7 +321,7 @@ impl Item {
 }
 
 /// The comment above a declaration, and then its other names.
-fn comment(node: &SyntaxNode) -> String {
+pub(crate) fn comment(node: &SyntaxNode) -> String {
     let comment = asterion_syntax::documentation(node);
     match also_known_as(&asterion_syntax::other_names(node)) {
         Some(others) if comment.is_empty() => others,
@@ -220,17 +358,20 @@ pub(crate) fn item(node: &SyntaxNode, text: &str, traits: Vec<String>) -> Option
         other_names: asterion_syntax::other_names(node),
         code: match kind {
             Kind::Function | Kind::Value => without_pub.to_owned(),
-            Kind::Type | Kind::Opaque | Kind::Effect | Kind::Trait => {
-                format!("pub {without_pub}")
-            }
+            Kind::Type | Kind::Opaque | Kind::Effect => format!("pub {without_pub}"),
+            Kind::Trait => members::without_bodies(node, &format!("pub {without_pub}"), text),
         },
         traits,
-        members: members(node, text),
+        members: members::members(node, text),
+        variants: members::variants(node),
+        types: Vec::new(),
         passed_on: None,
+        of: None,
+        written_with: None,
     })
 }
 
-fn kind(node: &SyntaxNode) -> Option<Kind> {
+pub(crate) fn kind(node: &SyntaxNode) -> Option<Kind> {
     let of_type = if is_opaque(node) {
         Kind::Opaque
     } else {
@@ -256,42 +397,6 @@ pub(crate) fn name(node: &SyntaxNode) -> Option<String> {
     Some(name.text().to_owned())
 }
 
-/// The operations of an effect, or the functions of a trait. Other nodes have none.
-fn members(node: &SyntaxNode, text: &str) -> Vec<Member> {
-    if !matches!(kind(node), Some(Kind::Effect | Kind::Trait)) {
-        return Vec::new();
-    }
-    let lists = node.children();
-    let lists = lists.filter(|child| child.kind() == SyntaxKind::MemberList);
-    let functions = lists.flat_map(|list| list.children().filter_map(Fn::cast));
-    let members = functions.filter_map(|function| {
-        let node = function.syntax();
-        let code = shown(node, text)?;
-        Some(Member {
-            name: name(node)?,
-            comment: comment(node),
-            other_names: asterion_syntax::other_names(node),
-            code: without_indent(code, column(text, code)),
-        })
-    });
-    members.collect()
-}
-
-/// The column in which `code` starts, which is a part of `text`.
-fn column(text: &str, code: &str) -> usize {
-    let before = text.split_once(code).map_or("", |(before, _)| before);
-    before.len() - before.rfind('\n').map_or(0, |at| at + 1)
-}
-
-/// Code that starts in the column `indent`, as if it started at the left.
-fn without_indent(code: &str, indent: usize) -> String {
-    let lines = code.lines().enumerate().map(|(number, line)| match number {
-        0 => line,
-        _ => line.get(indent..).unwrap_or_default(),
-    });
-    lines.collect::<Vec<_>>().join("\n")
-}
-
 /// What the comment at the top of a module says about the module. A comment there is about the
 /// module only if an empty line follows it (LEX-05).
 pub(crate) fn about(text: &str) -> String {
@@ -310,28 +415,32 @@ pub(crate) fn about(text: &str) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
-/// Which target has a module, such as `std/crypto/digest`, or its effects, if only one has them.
+/// Which target has a module, such as `std/crypto/keys`, or its effects, if only one has them.
 pub(crate) fn place(module: &str) -> Option<String> {
-    let rows: Vec<_> = (OnlyOn::ALL.iter())
-        .filter(|row| row.module == module)
-        .collect();
-    let program = match rows.first()?.target {
+    let program = |target| match target {
         "browser" => "in the browser",
         _ => "in native programs",
     };
+    if let Some(target) = OnlyOn::target_of(module) {
+        return Some(format!("Works only {}.", program(target)));
+    }
+    let rows = OnlyOn::ALL.iter();
+    let rows: Vec<_> = rows
+        .filter(|row| row.module == module && row.effect.is_some())
+        .collect();
+    let program = program(rows.first()?.target);
     let effects = rows.iter().filter_map(|row| row.effect);
     let effects: Vec<_> = effects.map(|effect| format!("`{effect}`")).collect();
-    Some(match effects.split_last() {
-        None => format!("Works only {program}."),
-        Some((only, [])) => format!("{only} works only {program}."),
-        Some((last, before)) => {
-            format!("{}, and {last} work only {program}.", before.join(", "))
-        }
+    let (last, before) = effects.split_last()?;
+    Some(match before {
+        [] => format!("{last} works only {program}."),
+        [first] => format!("{first} and {last} work only {program}."),
+        before => format!("{}, and {last} work only {program}.", before.join(", ")),
     })
 }
 
 /// The text of a declaration up to where its code begins, without the comments before it.
-fn shown<'text>(node: &SyntaxNode, text: &'text str) -> Option<&'text str> {
+pub(crate) fn shown<'text>(node: &SyntaxNode, text: &'text str) -> Option<&'text str> {
     let mut tokens = asterion_syntax::descendant_tokens(node);
     let first = tokens.find(|token| !token.kind().is_trivia())?;
     let start = usize::from(first.text_range().start());
@@ -373,12 +482,20 @@ fn cut(node: &SyntaxNode) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Item, Kind, Module, ModuleText};
+    use super::{Item, Kind, Module, ModuleText, place};
+
+    #[test]
+    fn the_target_of_a_module_is_said_in_a_sentence() {
+        let text = "`HttpServer` and `HttpStream` work only in native programs.";
+        assert_eq!(place("std/net/http").as_deref(), Some(text));
+        let text = "Works only in the browser.";
+        assert_eq!(place("std/web/page/browser").as_deref(), Some(text));
+    }
 
     fn read(text: &str) -> Module {
         let module = ModuleText {
             package: "std",
-            path: "std/clock",
+            path: "std/time",
             text,
         };
         crate::read(&[module]).pop().unwrap()

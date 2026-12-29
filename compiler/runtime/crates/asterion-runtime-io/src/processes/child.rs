@@ -12,16 +12,17 @@ use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use asterion_runtime_panics::failure;
+use asterion_runtime_panics::{failure, limit};
 use tokio::sync::{oneshot, watch};
 use tokio::time;
 
-use super::command::Command;
+use super::command::{Command, Source};
 use super::pipes::Pipes;
 use super::problems::Problem;
-use super::start;
+use super::{start, terminal};
+use crate::machine::leaving;
 use crate::reactor;
 
 /// How long programs that were asked to end have for it, before they are ended.
@@ -29,6 +30,10 @@ const GRACE: Duration = Duration::from_secs(5);
 
 /// How long to wait until the system has cleared away processes that `SIGKILL` ended.
 const AFTER_KILL: Duration = Duration::from_secs(1);
+
+/// How often a signal handler tries to see which programs run, and how long it waits in between.
+const TRIES: u32 = 50;
+const BETWEEN_TRIES: Duration = Duration::from_millis(1);
 
 /// The stack of the thread of a program. It only calls the system.
 const STACK: usize = 256 * 1024;
@@ -82,6 +87,7 @@ pub(super) type Answer = oneshot::Receiver<Result<Launched, Problem>>;
 /// Starts a program on a thread that stays until nothing of the program is left.
 pub(super) fn launch(command: Command) -> (Arc<Child>, Answer) {
     failure::at_end(end_all);
+    limit::at_once(end_all_from_signal);
     let child = Arc::new(Child {
         group: Mutex::new(None),
         asked: AtomicBool::new(false),
@@ -93,7 +99,7 @@ pub(super) fn launch(command: Command) -> (Arc<Child>, Answer) {
     let thread = thread::Builder::new()
         .name("asterion-process".to_owned())
         .stack_size(STACK)
-        .spawn(move || own.live(&command, sender));
+        .spawn(move || own.live(command, sender));
     if thread.is_err() {
         // The answer never comes, which `launched` finds.
         child.gone.send_replace(true);
@@ -111,11 +117,18 @@ impl Child {
     /// The life of a program, on a thread of its own.
     fn live(
         self: &Arc<Self>,
-        command: &Command,
+        command: Command,
         sender: oneshot::Sender<Result<Launched, Problem>>,
     ) {
+        let has_terminal = matches!(command.input, Source::Terminal);
+        let modes = has_terminal.then(terminal::Modes::now).flatten();
         match start::start(command) {
-            Ok(started) => self.follow(started, sender),
+            Ok(started) => {
+                self.follow(started, sender);
+                if let Some(modes) = modes {
+                    modes.give_back(*self.exit.borrow());
+                }
+            }
             Err(problem) => drop(sender.send(Err(problem))),
         }
         self.gone.send_replace(true);
@@ -147,7 +160,7 @@ impl Child {
     }
 
     /// Sends a signal to everything of the program that is there.
-    fn signal(&self, signal: libc::c_int) {
+    pub(super) fn signal(&self, signal: libc::c_int) {
         let group = self.group.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(group) = *group {
             send(group, signal);
@@ -186,13 +199,13 @@ impl Child {
 }
 
 /// Stops every program and waits until nothing of them is left, because this program ends.
-pub fn end_all() {
+fn end_all() {
     for (signal, limit) in [(libc::SIGTERM, GRACE), (libc::SIGKILL, AFTER_KILL)] {
         let left: Vec<_> = running(|all| all.values().cloned().collect());
         for child in &left {
             child.signal(signal);
         }
-        if until(limit, || left.iter().all(|child| child.is_gone())) {
+        if leaving::until(limit, || left.iter().all(|child| child.is_gone())) {
             return;
         }
     }
@@ -206,19 +219,45 @@ pub fn end_all_now() {
     }
 }
 
+/// The same in a signal handler, where the program ends after a panic (EFF-35). The thread that it interrupted may hold a lock, so
+/// it waits for none of them for long.
+fn end_all_from_signal() {
+    for _ in 0..TRIES {
+        if let Ok(all) = RUNNING.try_lock() {
+            for child in all.values() {
+                if let Ok(group) = child.group.try_lock()
+                    && let Some(group) = *group
+                {
+                    send(group, libc::SIGKILL);
+                }
+            }
+            return;
+        }
+        thread::sleep(BETWEEN_TRIES);
+    }
+}
+
 fn running<T>(change: impl FnOnce(&mut BTreeMap<libc::pid_t, Arc<Child>>) -> T) -> T {
     change(&mut RUNNING.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
-/// Waits until the first process of a group has ended, and leaves its end to be asked for.
+/// Waits until the first process of a group has ended, and leaves its end to be asked for. One that
+/// has the terminal can be stopped with Ctrl-Z, and goes on at once: nobody else could wake it.
 fn wait_until_ended(group: libc::pid_t) {
     let id = libc::id_t::try_from(group).unwrap_or_default();
     loop {
         // SAFETY: an all-zero `siginfo_t` is a valid value.
         let mut info: libc::siginfo_t = unsafe { mem::zeroed() };
-        let flags = libc::WEXITED | libc::WNOWAIT;
+        let flags = libc::WEXITED | libc::WSTOPPED | libc::WNOWAIT;
         // SAFETY: `info` is valid for `waitid` to write.
         let waited = unsafe { libc::waitid(libc::P_PID, id, &raw mut info, flags) };
+        if waited == 0 && info.si_code == libc::CLD_STOPPED {
+            let flags = libc::WSTOPPED | libc::WNOHANG;
+            // SAFETY: `info` is valid for `waitid` to write.
+            unsafe { libc::waitid(libc::P_PID, id, &raw mut info, flags) };
+            send(group, libc::SIGCONT);
+            continue;
+        }
         if waited == 0 || !is_error(libc::EINTR) {
             return;
         }
@@ -227,11 +266,11 @@ fn wait_until_ended(group: libc::pid_t) {
 
 /// Ends what a program left running, after it was asked to end and the program itself is gone.
 fn clear(group: libc::pid_t) {
-    if until(GRACE, || is_empty(group)) {
+    if leaving::until(GRACE, || is_empty(group)) {
         return;
     }
     send(group, libc::SIGKILL);
-    until(AFTER_KILL, || is_empty(group));
+    leaving::until(AFTER_KILL, || is_empty(group));
 }
 
 /// Whether no process of a group is left.
@@ -253,20 +292,6 @@ fn is_error(code: i32) -> bool {
 fn send(group: libc::pid_t, signal: libc::c_int) {
     // SAFETY: `kill` has no conditions. The group is one that this program started.
     unsafe { libc::kill(-group, signal) };
-}
-
-/// Asks again and again until something is so, at most for `limit`, and says whether it is.
-fn until(limit: Duration, is_so: impl Fn() -> bool) -> bool {
-    let end = Instant::now() + limit;
-    let mut pause = Duration::from_millis(1);
-    while !is_so() {
-        if Instant::now() >= end {
-            return false;
-        }
-        thread::sleep(pause);
-        pause = (pause * 2).min(Duration::from_millis(50));
-    }
-    true
 }
 
 fn exit_of(status: ExitStatus) -> Exit {

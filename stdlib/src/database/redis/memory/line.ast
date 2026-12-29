@@ -1,0 +1,83 @@
+/// The items of a list or the entries of a stream, by their places: they grow and shrink at both ends, and an
+/// array would copy all of them each time.
+
+/// Items, whose places go up by one from `first` on.
+pub(pkg) opaque type Items[T] = { first: i64, items: Map[i64, T] } deriving (Eq, Debug)
+
+/// A list without items.
+pub(pkg) fn empty[T]() -> Items[T] {
+  Items { first: 0, items: Map.new() }
+}
+
+pub(pkg) fn len[T](line: local Items[T]) -> usize { line.items.len() }
+
+pub(pkg) fn is_empty[T](line: local Items[T]) -> Bool {
+  line.items.is_empty()
+}
+
+/// The list with more items at its end.
+pub(pkg) fn followed[T](line: Items[T], more: Array[T]) -> Items[T] {
+  let mut items = line.items
+  for item in more {
+    items = items.insert(line.first + items.len().to_i64(), item)
+  }
+  Items { first: line.first, items }
+}
+
+/// The list with more items at its beginning, each one before the last.
+pub(pkg) fn preceded[T](line: Items[T], more: Array[T]) -> Items[T] {
+  let mut items = line.items
+  let mut first = line.first
+  for item in more {
+    first -= 1
+    items = items.insert(first, item)
+  }
+  Items { first, items }
+}
+
+/// The first item, and the list without it.
+pub(pkg) fn without_first[T](line: Items[T]) -> Option[(T, Items[T])] {
+  let Some((place, item)) = line.items.first() else { return None }
+  Some((item, Items { first: place + 1, items: line.items.remove(place) }))
+}
+
+/// The last item, and the list without it.
+pub(pkg) fn without_last[T](line: Items[T]) -> Option[(T, Items[T])] {
+  let Some((place, item)) = line.items.last() else { return None }
+  Some((item, { line with items: line.items.remove(place) }))
+}
+
+/// The items from one position to before another one.
+pub(pkg) fn slice[T](line: local Items[T], from: usize, to: usize) -> Array[T] {
+  (from..to).to_array().filter_map(fn(at) line.items.get(line.first + at.to_i64()))
+}
+
+/// Only the items from one position to before another one.
+pub(pkg) fn kept[T](line: Items[T], from: usize, to: usize) -> Items[T] {
+  let count = line.items.len()
+  let place = fn(at: usize) line.first + at.to_i64()
+  if to - from.min(to) < count / 2 {
+    return followed(empty(), slice(line, from, to))
+  }
+
+  let gone = (0..from).to_array().concat((to..count).to_array())
+  let items = gone.fold(line.items, fn(items, at) items.remove(place(at)))
+  Items { first: place(from), items }
+}
+
+/// How many items at the beginning fit, of which none fits after the first that does not.
+pub(pkg) fn count[T](line: local Items[T], fits: fn(T) -> Bool) -> usize {
+  let mut from: usize = 0
+  let mut to = line.items.len()
+
+  while from < to {
+    let middle = (from + to) / 2
+    let is_in = line.items
+      .get(line.first + middle.to_i64())
+      .map(fits)
+      .unwrap_or(false)
+    if is_in { from = middle + 1 } else { to = middle }
+  }
+
+  from
+}

@@ -1,0 +1,4 @@
+[package]
+name = "dynamodb"
+version = "0.1.0"
+targets = ["native"]

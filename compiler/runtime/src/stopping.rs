@@ -2,9 +2,10 @@
 //! `SIGTERM`, or `SIGHUP`, or text for the standard output is lost. `main` is stopped as a task that
 //! is cancelled (`tasks::ask`), so its pending `defer` expressions run, and then the program ends by
 //! the same signal, or with exit code 1. Before that, its web servers finish the requests that run
-//! (PRG-18). A second signal ends the program at once, and so does code that goes on calculating. There is no time limit for the `defer` expressions. And `SIGQUIT`
-//! (PRG-55): a person asks what every task does, which is written to the standard error, and the
-//! program goes on.
+//! (PRG-18), its servers of gRPC the calls (PRG-237), and its members of groups of Kafka the messages
+//! that are in work (PRG-131). A second signal ends the program at once, and so does code that goes on
+//! calculating. There is no time limit for the `defer` expressions. And `SIGQUIT` (PRG-55): a person
+//! asks what every task does, which is written to the standard error, and the program goes on.
 //!
 //! The signals are blocked on every thread, and one thread of its own waits for them.
 
@@ -20,6 +21,8 @@ use asterion_runtime_io as io;
 use asterion_runtime_panics::{console, failure};
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Request;
+
+use crate::exports;
 
 /// What happens on Ctrl-C.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,11 +125,22 @@ fn wait_for_signals(interrupts: Interrupts) {
     }
 }
 
-/// Has the servers finish the requests that run, and then stops the program. The thread that waits
-/// for signals goes on meanwhile.
+/// Has the servers finish the requests and the calls of gRPC that run, and the members of groups of Kafka
+/// their messages, all at the same time, and then stops the program. The thread that waits for signals goes on meanwhile.
 fn finish_and_ask(request: Request) {
     let finishing = move || {
+        let beside = |name: &str, finish: fn()| {
+            let thread = thread::Builder::new().name(format!("asterion-finish-{name}"));
+            thread.spawn(finish).ok()
+        };
+        let others = [
+            beside("kafka", exports::finish_kafka),
+            beside("grpc", exports::finish_grpc),
+        ];
         http::finish();
+        for other in others.into_iter().flatten() {
+            drop(other.join());
+        }
         ask(request);
     };
     let started = thread::Builder::new()
@@ -168,7 +182,7 @@ fn end_what_calculates(request: Request) {
 pub(crate) fn after_main() {
     tasks::main_ended();
     if let Some(request) = tasks::asked() {
-        io::end_processes();
+        failure::last_things();
         end(request);
     }
 }

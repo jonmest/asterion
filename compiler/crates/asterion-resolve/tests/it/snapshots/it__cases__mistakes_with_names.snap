@@ -11,7 +11,7 @@ fn f(x: Strings) -> Lisst[i32] { f(x) }
 => main:1 error[MOD-24] `Lisst`: there is no type called `Lisst` here (did you mean `List`?)
 
 fn f() -> i32 { let x = x; x }
-=> main:1 error[MOD-24] `x`: there is no name called `x` here
+=> main:1 error[MOD-24] `x`: there is no name called `x` here (`x` is there only after its `let`)
 
 fn f() -> i32 { if true { let y = 1 } ; y }
 => main:1 error[MOD-24] `y`: there is no name called `y` here

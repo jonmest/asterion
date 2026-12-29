@@ -4,6 +4,8 @@
 
 **Status:** decided. The library for pages was the package `examples/ui`. It is now `std/page` and the modules below it. What components are and why is in [0028](0028-components.md).
 
+**Later:** the library is `std/web/page` now, written anew ([0086](0086-one-module-for-pages.md)). `Intent` is gone.
+
 ## Context
 A page needed `ui` as a dependency with a path into a copy of this repository, and a line under `[trust]`, because `ui` had JavaScript of its own. `asterion new --page` could not use it. A person who tried it said that a page without it is not what "batteries included" promises.
 

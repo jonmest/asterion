@@ -1,6 +1,6 @@
 /// What the service tells others, as messages of the topic `orders`.
 
-import std/kafka with Message
+import std/net/kafka with Message
 
 /// The topic of the events.
 pub fn topic() -> String { "orders" }

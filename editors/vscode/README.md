@@ -1,24 +1,17 @@
 # Asterion for VS Code
 
-Syntax highlighting, the messages of the compiler while you type with fixes for them, names with their imports, renaming, and debugging for Asterion (`.ast`) files. [What the editor does](../../docs/7-tools.md#in-your-editor) shows it.
+Syntax highlighting, the messages of the compiler while you type with fixes for them, names with their imports, renaming, and debugging for Asterion (`.ast`) files. [What the editor does](https://github.com/jonmest/asterion/blob/main/docs/7-tools.md#in-your-editor) shows it.
 
-## Local installation
+## Install
 
-Symlink or copy this directory into your VS Code extensions folder:
-
-```bash
-npm --prefix editors/vscode ci
-ln -s "$(pwd)/editors/vscode" ~/.vscode/extensions/asterion-0.1.0
-```
-
-Reload VS Code (`Developer: Reload Window`). Any `.ast` file will now use Asterion highlighting.
-
-## Packaging as a `.vsix`
+Each [release](https://github.com/jonmest/asterion/releases) of Asterion has the extension as a file:
 
 ```bash
-just dist-extension
-code --install-extension compiler/target/dist-extension/asterion-vscode.vsix
+curl -fsSLO https://github.com/jonmest/asterion/releases/latest/download/asterion-vscode.vsix
+code --install-extension asterion-vscode.vsix
 ```
+
+It starts the `asterion` that is in your PATH, in `~/.local/bin`, or in `~/.cargo/bin`. The setting `asterion.server.path` names another one. Without any, there are colors and nothing else, and a message says so. [Install](https://github.com/jonmest/asterion/blob/main/docs/0-start.md#1-install) says how to get it. Take both from the same release.
 
 ## Debugging
 
@@ -53,3 +46,14 @@ The extension runs `asterion debug --dap <path>`, which speaks the Debug Adapter
 ## Reuse in other tools
 
 `syntaxes/asterion.tmLanguage.json` is a standard TextMate grammar and also works with Shiki, Sublime Text, JetBrains IDEs (TextMate Bundles), and documentation generators.
+
+## Work on the Extension
+
+In a copy of the repository, `just dist-extension` tests and packs it into `compiler/target/dist-extension/asterion-vscode.vsix`. To use the files as they are:
+
+```bash
+npm --prefix editors/vscode ci
+ln -s "$(pwd)/editors/vscode" ~/.vscode/extensions/asterion-0.1.0
+```
+
+`npm --prefix editors/vscode test` also checks the colors.

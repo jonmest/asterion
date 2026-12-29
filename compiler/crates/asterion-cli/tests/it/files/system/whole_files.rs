@@ -7,8 +7,7 @@ use std::process::Command;
 use crate::files::folder;
 
 /// Saves files, and makes saving fail in three ways. A test adds its imports and its `main`.
-const SAVING: &str = r#"import std/console with Console
-import std/files with FileError, Files
+const SAVING: &str = r#"import std/system/files with FileError, Files
 
 fn shown(result: Result[Unit, FileError]) -> String {
   match result {
@@ -19,14 +18,14 @@ fn shown(result: Result[Unit, FileError]) -> String {
 
 fn save() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("data/folder")?
-  files.save_text("data/a.txt", "old text that is longer")?
-  files.save_text("data/a.txt", "new")?
+  Files.write_text("data/a.txt", "old text that is longer")?
+  Files.write_text("data/a.txt", "new")?
   Console.print_line(files.read_text("data/a.txt")?)
-  files.save_bytes("data/b", [0, 255])?
+  files.write_bytes("data/b", [0, 255])?
   Console.print_line(files.read_bytes("data/b")?.debug())
-  Console.print_line(shown(files.save_text("none/a.txt", "x")))
-  Console.print_line(shown(files.save_text("data/folder", "x")))
-  let lost = files.save("data/a.txt", fn(file) {
+  Console.print_line(shown(Files.write_text("none/a.txt", "x")))
+  Console.print_line(shown(Files.write_text("data/folder", "x")))
+  let lost = files.write("data/a.txt", fn(file) {
     file.write_text("lost")?
     let _ = Files.info("missing")?
   })
@@ -86,4 +85,22 @@ fn saving_leaves_the_whole_old_file_or_the_whole_new_one_when_files_wait() {
     let main = "\nfn main() -> Unit does Async, Console, Files, Fail[FileError] { save()? }\n";
     let folder = run_saving("system_whole_files_waiting", imports, main);
     assert_no_new_files(&folder);
+}
+
+// [PRG-13]
+#[test]
+fn files_in_memory_do_what_those_on_a_disk_do() {
+    let folder = folder::empty("system_same_files");
+    folder::write(
+        &folder.join("src/main.ast"),
+        include_str!("same_files/main.ast"),
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .arg("run")
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    let printed = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(printed, "true\ntrue [\"true\", \"a/b/c/3\"]\n");
 }

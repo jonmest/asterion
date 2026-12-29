@@ -1,4 +1,4 @@
-import std/secret with Secret
+import std/core/secret with Secret
 
 type Problem =
   | NotFound

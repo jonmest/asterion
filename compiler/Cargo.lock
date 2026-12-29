@@ -140,6 +140,7 @@ dependencies = [
  "asterion-diag",
  "asterion-fmt",
  "asterion-span",
+ "asterion-spec",
  "serde_json",
 ]
 
@@ -167,6 +168,7 @@ dependencies = [
  "asterion-core",
  "asterion-mir",
  "asterion-span",
+ "asterion-spec",
 ]
 
 [[package]]
@@ -179,6 +181,22 @@ dependencies = [
 [[package]]
 name = "asterion-proto"
 version = "0.1.0"
+dependencies = [
+ "asterion-spec",
+]
+
+[[package]]
+name = "asterion-rename"
+version = "0.1.0"
+dependencies = [
+ "asterion-compile",
+ "asterion-diag",
+ "asterion-doc",
+ "asterion-span",
+ "asterion-spec",
+ "asterion-syntax",
+ "toml",
+]
 
 [[package]]
 name = "asterion-render"
@@ -1009,6 +1027,8 @@ dependencies = [
  "asterion-doc",
  "asterion-fmt",
  "asterion-proto",
+ "asterion-rename",
+ "asterion-spec",
  "asterion-syntax",
  "serde_json",
  "sha2",

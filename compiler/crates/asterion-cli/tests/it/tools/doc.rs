@@ -1,7 +1,7 @@
 //! `asterion doc`, and the examples in comments.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use crate::commands::{self, Outcome};
 use crate::files::folder;
@@ -61,11 +61,15 @@ fn a_name_is_shown_with_its_code_and_its_comment() {
     let expected =
         "money/all\n\npub opaque type Cents\n\nAn amount in cents.\n\nTraits: Eq, Debug\n";
     assert_eq!(cents.output, expected);
-    let module = doc(&folder, &["std/uuid"]);
-    assert!(module.output.starts_with("std/uuid\n"), "{}", module.output);
-    let operation = doc(&folder, &["Files.close"]).output;
+    let module = doc(&folder, &["std/system/uuid"]);
     assert!(
-        operation.contains("fn close(file: File) -> Unit"),
+        module.output.starts_with("std/system/uuid\n"),
+        "{}",
+        module.output
+    );
+    let operation = doc(&folder, &["Files.move"]).output;
+    assert!(
+        operation.contains("fn move(from: String, to: String) -> Unit"),
         "{operation}"
     );
     // [MOD-32]
@@ -75,9 +79,41 @@ fn a_name_is_shown_with_its_code_and_its_comment() {
         "{deleted}"
     );
     let dropped = doc(&folder, &["drop"]).output;
-    assert!(dropped.contains("\nlist.skip") && dropped.contains("\nstring.skip"));
+    assert!(dropped.starts_with("array.skip") && dropped.contains("\nstring.skip"));
+    // Types that are declared nowhere have a module.
+    for (name, about) in [
+        ("Array", "Values in a row"),
+        ("String", "Text: taking it apart"),
+        ("Char", "Single characters"),
+    ] {
+        let page = doc(&folder, &[name]).output;
+        assert!(page.contains(about), "{page}");
+    }
     let several = doc(&folder, &["map"]).output;
-    assert!(several.contains("\nlist.map") && several.contains("\noption.map"));
+    assert!(several.starts_with("Iter.map") && several.contains("\nOption.map"));
+}
+
+// [CMD-06], [TYP-73], [TYP-83]
+#[test]
+fn functions_of_numbers_and_beside_traits_are_found() {
+    let folder = workspace("doc_numbers");
+    let round = doc(&folder, &["f64.round"]).output;
+    let expected =
+        "prelude, trait Float\n\npub fn round[F: Float](number: F, places: usize = 0) -> F\n";
+    assert!(round.starts_with(expected), "{round}");
+    let sum = doc(&folder, &["Array.sum"]).output;
+    assert!(
+        sum.starts_with("prelude, trait Iter\n\npub fn sum["),
+        "{sum}"
+    );
+    // A type of numbers has no module of its own.
+    let whole = doc(&folder, &["i32"]).output;
+    assert!(
+        whole.contains("Integer") && whole.contains("Numeric"),
+        "{whole}"
+    );
+    let hidden = doc(&folder, &["Numeric"]).output;
+    assert!(!hidden.contains("_to_i32_at"), "{hidden}");
 }
 
 // [CMD-06]
@@ -200,7 +236,7 @@ fn a_rule_comes_after_a_wrong_and_a_right_program() {
     assert!(text.starts_with(start), "{text}");
     let (example, rule) = text.split_once("\n\nThe rule:\n").unwrap();
     assert!(
-        example.contains("does Console, Fail[ParseError] {"),
+        example.contains("does Console, Fail[NumberError] {"),
         "{text}"
     );
     assert!(rule.contains("SHALL NOT"), "{text}");
@@ -218,4 +254,16 @@ fn an_unknown_rule_is_no_name_either() {
             .unwrap()
             .contains("nothing is called `MODE-999`")
     );
+}
+
+// [CMD-06], [PRG-05]
+#[test]
+fn who_reads_only_the_first_lines_gets_no_message() {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+    let command = command.arg("doc").stdout(Stdio::piped());
+    let mut child = command.stderr(Stdio::piped()).spawn().unwrap();
+    drop(child.stdout.take());
+    let ended = child.wait_with_output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&ended.stderr), "");
+    assert_eq!(ended.status.code(), Some(141));
 }

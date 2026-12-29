@@ -1,0 +1,153 @@
+/// What the code that `deriving` writes calls (TYP-39). It reads every field before it fails, so
+/// that the failure has all mistakes, and makes nothing on the way that a right value does not need.
+
+import std/encoding/error with DecodeError, inside_of, problem, together, wrong
+import std/encoding/inner/near with hint
+import std/encoding/shape with Shape
+import std/encoding/value with Decode, Shaped, Value, expected, field
+
+/// The shape of the type that the function takes.
+pub(pkg) fn shape_of[T: Shaped](_type: fn(T) -> Unit) -> Shape {
+  T.shape()
+}
+
+/// Reads the field `name`, which is at `position` if the fields have the order of the type. A field
+/// that is not there is read as `Null`, which only fits a type that has it.
+pub(pkg) fn try_field[T: Decode](
+  value: local Value,
+  name: local String,
+  position: usize,
+) -> Result[T, DecodeError] {
+  let Object(fields) = value else { return not_an_object(value) }
+  if position < fields.len() && fields[position].0 == name {
+    return placed(T.decode(fields[position].1), name)
+  }
+
+  match value.field(name) {
+    Some(inside) => placed(T.decode(inside), name)
+    None if T.shape().takes_null() => placed(T.decode(Null), name)
+    None => Err(DecodeError { mistakes: [wrong(["${name}"], "the field is missing")] })
+  }
+}
+
+/// What was read inside of the field or the element `step`.
+fn placed[T](read: Result[T, DecodeError], step: local String) -> Result[T, DecodeError] {
+  match read {
+    Ok(_) => read
+    Err(error) => Err(inside_of(error, step))
+  }
+}
+
+fn not_an_object[T](value: local Value) -> Result[T, DecodeError] {
+  attempt { expected("an object", value) }
+}
+
+/// Reads the field `name`, for a type that has only one.
+pub(pkg) fn decode_field[T: Decode](
+  value: local Value,
+  name: local String,
+  position: usize,
+) -> T does Fail[DecodeError] {
+  try_field(value, name, position)?
+}
+
+/// Where the mistakes of a record begin.
+pub(pkg) fn no_mistakes() -> Option[DecodeError] { None }
+
+/// The mistakes `before`, and those of one more field.
+pub(pkg) fn mistakes_with[T](
+  before: Option[DecodeError],
+  read: local Result[T, DecodeError],
+) -> Option[DecodeError] {
+  match read {
+    Ok(_) => before
+    Err(error) => match before {
+      Some(others) => Some(together(others.mistakes.concat(error.mistakes)))
+      None => Some(error)
+    }
+  }
+}
+
+/// The value of a field that was read, unless there are mistakes.
+pub(pkg) fn without[T](
+  wrong: Option[DecodeError],
+  read: Result[T, DecodeError],
+) -> T does Fail[DecodeError] {
+  if let Some(error) = wrong { Fail.raise(error) }
+  read?
+}
+
+/// The name of the variant in a value of a sum type whose variants all hold nothing (TYP-26). It is
+/// also read from the form that it has in a type with other variants.
+pub(pkg) fn decode_choice(value: local Value) -> String does Fail[DecodeError] {
+  match (value, value.field("type")) {
+    (Text(name), _) | (Object(_), Some(Text(name))) => name
+    _ => expected("a string", value)
+  }
+}
+
+/// A value of a sum type with the name of its variant in `type`, also if it is only the name, as
+/// when no variant held anything before (TYP-26).
+pub(pkg) fn as_object(value: Value) -> Value {
+  match value {
+    Text(_) => Object([("type", value)])
+    other => other
+  }
+}
+
+/// The name of the variant in a value of a sum type (TYP-26).
+pub(pkg) fn decode_variant(value: local Value) -> String does Fail[DecodeError] {
+  decode_field(value, "type", 0)?
+}
+
+/// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
+pub(pkg) fn try_value[T: Decode](
+  value: local Value,
+  position: usize,
+  count: usize,
+) -> Result[T, DecodeError] {
+  match value.field("values") {
+    Some(values) => placed(
+      attempt { try_element(elements(values, count)?, position)? },
+      "values",
+    )
+    None => Err(DecodeError { mistakes: [wrong(["values"], "the field is missing")] })
+  }
+}
+
+/// Reads the value of a variant that has only one without a name.
+pub(pkg) fn decode_value[T: Decode](value: local Value) -> T does Fail[DecodeError] {
+  try_value(value, 0, 1)?
+}
+
+/// The elements of a list that has as many as a tuple or a variant.
+pub(pkg) fn elements(value: Value, count: usize) -> Array[Value] does Fail[DecodeError] {
+  match value {
+    List(items) if items.len() == count => items
+    List(items) => {
+      Fail.raise(problem("expected a list with ${count} values, found one with ${items.len()}"))
+    }
+    _ => expected("a list with ${count} values", value)
+  }
+}
+
+/// Reads one of the elements that `elements` gave.
+pub(pkg) fn try_element[T: Decode](items: Array[Value], position: usize) -> Result[T, DecodeError] {
+  placed(T.decode(items[position]), "${position}")
+}
+
+/// Fails because the type has no variant with the name that `value` has (TYP-39).
+pub(pkg) fn unknown_variant[T: Shaped](
+  value: local Value,
+  name: local String,
+) -> T does Fail[DecodeError] {
+  let known = match T.shape() {
+    Variants(variants, _) => variants().map(fn(variant) variant.0)
+    _ => []
+  }
+  let error = problem("there is no variant `${name}`${hint("${name}", known)}")
+  Fail.raise(match value {
+    Object(_) => inside_of(error, "type")
+    _ => error
+  })
+}

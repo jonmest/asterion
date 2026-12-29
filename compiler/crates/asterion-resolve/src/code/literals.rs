@@ -7,9 +7,8 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
 use crate::code::body::BodyLowering;
-use crate::code::paths::Segment;
 use crate::code::tree::{Argument, Expr, Literal, Located, TextPart};
-use crate::modules::names::{Definition, Primitive};
+use crate::modules::names::Primitive;
 
 impl BodyLowering<'_> {
     /// The value of the number, character, or `Bool` in `parent`.
@@ -46,18 +45,7 @@ impl BodyLowering<'_> {
         let (Some(tag), Some(text)) = (template.tag(), template.text()) else {
             return Expr::Error(self.base.missing(node));
         };
-        let is_module = self.local(self.base.symbol(&tag)).is_none()
-            && matches!(self.base.find(&tag), Some(Definition::Module(_)));
-        let tag = Segment {
-            node: self.base.node(tag.clone()),
-            token: tag,
-        };
-        // `regex"..."` after `import std/regex` is `regex.regex"..."`.
-        let function = if is_module {
-            self.path(&[tag.clone(), tag])
-        } else {
-            self.path(&[tag])
-        };
+        let function = self.tag(tag);
         let mut fragments = vec![String::new()];
         let mut values = Vec::new();
         for part in self.text_parts(&text, OtherEscapes::Kept) {
@@ -149,10 +137,22 @@ impl BodyLowering<'_> {
 /// The text of a string without `${ }`, such as the one after `extern`.
 #[must_use]
 pub fn plain_text(text: &ast::StringLit) -> Option<String> {
+    fixed_text_in(text, OtherEscapes::Wrong)
+}
+
+fn fixed_text_in(text: &ast::StringLit, others: OtherEscapes) -> Option<String> {
     let mut parts = text.syntax().children_with_tokens();
     let is_fixed = text.syntax().children().next().is_none();
     let found = parts.find_map(|part| fixed_text(&part));
-    is_fixed.then(|| unescaped(&found.unwrap_or_default(), OtherEscapes::Wrong))
+    is_fixed.then(|| unescaped(&found.unwrap_or_default(), others))
+}
+
+/// The text between two `"` after a tag if there are no values in it, as the function of the tag gets
+/// it (EXP-29).
+pub(crate) fn plain_text_for_tag(text: &ast::StringLit) -> Option<String> {
+    let first = text.syntax().first_child_or_token()?;
+    let is_plain = first.kind() != SyntaxKind::RawQuote;
+    is_plain.then(|| fixed_text_in(text, OtherEscapes::Kept))?
 }
 
 fn fixed_text(element: &SyntaxElement) -> Option<String> {

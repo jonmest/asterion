@@ -18,7 +18,10 @@ path = "src/main.rs"
 [dependencies]
 # Named here without `workspace = true`: `cargo machete` looks for the workspace of a manifest in
 # the folders above it, so it would read `compiler/Cargo.toml` for this one and skip it.
-asterion-abi = { path = "../crates/asterion-abi" }
+#
+# `crates/asterion-abi` is a link to the crate of the compiler. Cargo names a crate outside of the workspace by its
+# full path, and then the start programs were others in each folder that they were built in (decision 0040).
+asterion-abi = { path = "crates/asterion-abi" }
 asterion-runtime-compress = { path = "crates/asterion-runtime-compress", features = ["full"], optional = true }
 asterion-runtime-database = { path = "crates/asterion-runtime-database", optional = true }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
@@ -53,7 +56,7 @@ full = [
     "dep:asterion-runtime-sqlite",
     "regex",
 ]
-# `regex` gives it `std/regex` (decision 0043).
+# `regex` gives it `std/text/regex` (decision 0043).
 regex = ["asterion-runtime-values/regex"]
 kafka = ["full", "dep:asterion-runtime-kafka"]
 
@@ -71,7 +74,7 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-asterion-abi = { path = "../crates/asterion-abi" }
+asterion-abi = { path = "crates/asterion-abi" }
 asterion-runtime-compress = { path = "crates/asterion-runtime-compress", default-features = false }
 asterion-runtime-database = { path = "crates/asterion-runtime-database" }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
@@ -108,7 +111,9 @@ rdkafka = { version = "=0.40.0", default-features = false, features = ["libz-sta
 ring = { version = "=0.17.14", default-features = false, features = ["alloc"] }
 rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "=0.8.5"
-tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
+postgres-protocol = "=0.6.13"
+fallible-iterator = "=0.2.0"
+socket2 = { version = "=0.6.7", features = ["all"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "cache", "hooks"] }

@@ -1,12 +1,12 @@
 //! What can be found out about each file of a program alone.
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
-use asterion_resolve::{Declaration, ItemTree, PackageId, SourceMap};
+use asterion_resolve::{Declaration, ItemTree, PackageId};
 use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextRange, TextSize};
-use asterion_syntax::SyntaxError;
 use asterion_syntax::ast::{AstNode, SourceFile};
+use asterion_syntax::{SyntaxElement, SyntaxError};
 
-use crate::files::{Added, Excerpt, Origin, Source, module_path};
+use crate::files::{Added, Excerpt, Origin, Parsed, Source, module_path};
 
 /// What the compiler reads as a file.
 pub(crate) struct Read {
@@ -27,12 +27,10 @@ pub(crate) struct File {
     /// Where each line starts, from the second one on.
     lines: Vec<TextSize>,
     pub(crate) origin: Origin,
-    pub(crate) syntax: SourceFile,
-    pub(crate) map: SourceMap,
+    pub(crate) parsed: Parsed,
     /// What the compiler added to the text, if it is no whole file.
     pub(crate) added: Option<Added>,
     pub(crate) tree: ItemTree,
-    pub(crate) declarations: Vec<Declaration>,
     /// Proof that the parser reported errors, if it did.
     pub(crate) syntax_error: Option<ErrorReported>,
 }
@@ -108,6 +106,8 @@ impl File {
             let place = Location::Text(Span { file, range });
             return Err(ice!(diagnostics, place, "parsing a file gives no file"));
         };
+        let declarations = asterion_resolve::declarations(&syntax, file, symbols);
+        let tree = asterion_resolve::item_tree_with(&syntax, &declarations, file, symbols);
         Ok(Self {
             id: file,
             package,
@@ -116,17 +116,24 @@ impl File {
             folder,
             lines,
             origin,
-            map: SourceMap::new(&syntax, file, symbols),
+            parsed: Parsed::new(syntax, declarations, tree.imports_id),
             added,
-            tree: asterion_resolve::item_tree(&syntax, file, symbols),
-            declarations: asterion_resolve::declarations(&syntax, file, symbols),
-            syntax,
+            tree,
             syntax_error,
         })
     }
 }
 
 impl File {
+    pub(crate) fn syntax(&self) -> &SourceFile {
+        self.parsed.syntax()
+    }
+
+    /// Its declarations, in the order of the text.
+    pub(crate) fn declarations(&self) -> &[Declaration] {
+        self.parsed.declarations()
+    }
+
     /// Whether only tests use it (MOD-03).
     pub(crate) fn is_test(&self) -> bool {
         self.origin != Origin::Source || self.module.ends_with("_test")
@@ -140,7 +147,7 @@ impl File {
 
     /// The line that a node starts in, counted from 1.
     pub(crate) fn line_number(&self, anchor: Anchor) -> Option<u32> {
-        let start = self.map.find(anchor)?.start();
+        let start = self.parsed.find(anchor)?.start();
         let before = self.lines.partition_point(|line| *line <= start);
         u32::try_from(before + 1).ok()
     }
@@ -148,20 +155,35 @@ impl File {
     /// The path of the file in its package, the line, and the column of `anchor`, as
     /// `src/app.ast:42:15`: the place of a call that `caller` gives (EXP-08).
     pub(crate) fn site(&self, anchor: Anchor) -> Option<String> {
-        let range = self.map.find(anchor)?;
-        let text = self.syntax.syntax().text().to_string();
-        let before = text.get(..usize::from(range.start()))?;
-        let line_start = before.rfind('\n').map_or(0, |at| at + 1);
-        let column = before.get(line_start..)?.chars().count() + 1;
+        let range = self.parsed.find(anchor)?;
+        let line = self.lines.partition_point(|line| *line <= range.start());
+        let line = line.checked_sub(1).and_then(|line| self.lines.get(line));
+        let before = TextRange::new(line.copied().unwrap_or_default(), range.start());
+        let column = self.text_at(before).chars().count() + 1;
         Some(format!("{}:{column}", self.line(anchor)?))
     }
 
     /// The same, and then the code there, on one line (MOD-23).
     pub(crate) fn place(&self, anchor: Anchor) -> Option<String> {
-        let range = self.map.find(anchor)?;
-        let text = self.syntax.syntax().text().to_string();
-        let code = text.get(usize::from(range.start())..usize::from(range.end()))?;
-        Some(format!("{}: {}", self.line(anchor)?, one_line(code)))
+        Some(format!("{}: {}", self.line(anchor)?, self.code(anchor)?))
+    }
+
+    /// The code at a place, on one line.
+    pub(crate) fn code(&self, anchor: Anchor) -> Option<String> {
+        Some(one_line(&self.text_at(self.parsed.find(anchor)?)))
+    }
+
+    /// The text of a range, without a look at all of the file.
+    fn text_at(&self, range: TextRange) -> String {
+        let all = self.syntax().syntax();
+        let around = match all.covering_element(range) {
+            SyntaxElement::Node(node) => Some(node),
+            SyntaxElement::Token(token) => token.parent(),
+        };
+        let around = around.unwrap_or_else(|| all.clone());
+        let start = around.text_range().start();
+        let inside = TextRange::new(range.start() - start, range.end() - start);
+        around.text().slice(inside).to_string()
     }
 }
 

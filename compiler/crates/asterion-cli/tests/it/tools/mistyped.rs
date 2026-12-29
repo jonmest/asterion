@@ -23,6 +23,22 @@ fn the_version_says_what_asterion_was_built_from() {
     assert!(text.starts_with(start) && text.ends_with(")\n"), "{text}");
 }
 
+// [ARC-22]
+#[test]
+fn a_wrong_value_of_an_option_sends_no_command_to_the_terminal() {
+    for arguments in [
+        ["build", "--target", "\u{1b}[31mred"],
+        ["test", "--seed", "\u{1b}[31mred"],
+        ["check", "--color", "\u{1b}[31mred"],
+    ] {
+        let output = program::asterion(&arguments);
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(text.contains("\\u{1b}[31mred"), "{text}");
+        assert!(!text.contains('\u{1b}'), "{text}");
+    }
+}
+
 // [CMD-09]
 #[test]
 fn a_mistyped_command_does_nothing_and_says_what_was_meant() {

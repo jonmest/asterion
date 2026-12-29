@@ -8,13 +8,14 @@
 //! result into Asterion values after, on its own thread.
 
 use std::future::{Future, poll_fn};
+use std::pin::Pin;
 use std::task::{Context, Poll, Waker};
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_tasks as tasks;
-use asterion_runtime_tasks::Parked;
 pub use asterion_runtime_tasks::Work;
+use asterion_runtime_tasks::{Deliver, Parked};
 use tokio::runtime::{Handle, Runtime};
 use tokio::task;
 
@@ -45,6 +46,29 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
     }
 }
 
+/// Polls the future once for the task that waits for it, and gives it the result. It is over when that came, and when
+/// the task was cancelled. A cancel cannot come between the two, or what the future took would be lost.
+fn step<T: Send + 'static>(
+    deliver: &Deliver,
+    future: Pin<&mut impl Future<Output = T>>,
+    context: &mut Context<'_>,
+) -> Poll<()> {
+    {
+        let Some(_running) = deliver.step() else {
+            return Poll::Ready(());
+        };
+        if let Poll::Ready(value) = future.poll(context) {
+            deliver.give(Box::new(value));
+            return Poll::Ready(());
+        }
+    }
+    if deliver.is_wanted() {
+        Poll::Pending
+    } else {
+        Poll::Ready(())
+    }
+}
+
 /// Waits until `future`, which does `work`, is done, and gives back what it gave.
 pub fn wait<T, F>(work: Work, future: F) -> Waited<T>
 where
@@ -59,17 +83,13 @@ where
         // Work that can be done at once, such as a part that fits into its channel, is done here,
         // on the stack of the task, without a task of Tokio. Otherwise Tokio polls it again.
         let mut future = Box::pin(future);
-        if let Poll::Ready(value) = future
-            .as_mut()
-            .poll(&mut Context::from_waker(Waker::noop()))
-        {
-            deliver(Box::new(value));
+        let mut there = Context::from_waker(Waker::noop());
+        if step(&deliver, future.as_mut(), &mut there).is_ready() {
             return Box::new(|| {});
         }
-        let handle = tokio().spawn(async move {
-            let value = future.await;
-            deliver(Box::new(value));
-        });
+        let handle = tokio().spawn(poll_fn(move |context| {
+            step(&deliver, future.as_mut(), context)
+        }));
         let abort = handle.abort_handle();
         Box::new(move || abort.abort())
     });
@@ -114,14 +134,22 @@ where
 }
 
 /// Runs `code`, which does `work` and blocks its thread, on a thread of Tokio for such work, and
-/// waits for it. Outside of every task, only input is worth that: it can take for ever, and the
-/// program can be asked to stop meanwhile.
+/// waits for it. Outside of every task, it runs on the thread of `main`.
 pub fn wait_blocking<T, W>(work: Work, code: W) -> Waited<T>
 where
     T: Send + 'static,
     W: FnOnce() -> T + Send + 'static,
 {
-    if !tasks::in_task() && work != Work::Input {
+    wait_boxed(work, Box::new(code))
+}
+
+/// The same for code of one type, so that the program has the code that waits once for each type of result,
+/// and not once for each thing that is done.
+fn wait_boxed<T: Send + 'static>(
+    work: Work,
+    code: Box<dyn FnOnce() -> T + Send + 'static>,
+) -> Waited<T> {
+    if !tasks::in_task() {
         return match tasks::stop_main_here() {
             Some(stop) => Waited::Stopped(stop),
             None => Waited::Done(code()),
@@ -131,6 +159,26 @@ where
         Waited::Done(Ok(value)) => Waited::Done(value),
         Waited::Done(Err(_)) => failure::panic("work for the file system stopped"),
         Waited::Stopped(stop) => Waited::Stopped(stop),
+    }
+}
+
+/// Runs `code`, which changes something outside of the program, as [`wait_blocking`] does. A task that is cancelled
+/// meanwhile stops after it. `code` hears of that, so that it can end where it can be left.
+pub fn change_blocking<T, W>(work: Work, code: W) -> Waited<T>
+where
+    T: Send + 'static,
+    W: FnOnce(&tasks::Asked) -> T + Send + 'static,
+{
+    change_boxed(work, Box::new(code))
+}
+
+/// Code that changes something, and hears whether its task was asked to stop.
+type Change<T> = Box<dyn FnOnce(&tasks::Asked) -> T + Send>;
+
+fn change_boxed<T: Send + 'static>(work: Work, code: Change<T>) -> Waited<T> {
+    match tasks::to_the_end(|asked| wait_boxed(work, Box::new(move || code(&asked)))) {
+        Ok((_, Some(stop))) | Err(stop) => Waited::Stopped(stop),
+        Ok((waited, None)) => waited,
     }
 }
 

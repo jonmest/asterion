@@ -12,25 +12,34 @@ use asterion_runtime_objects::pair::Pair;
 
 use super::super::cells::Cell;
 use super::super::{Id, World, locks, registry, scheduler, turns, with};
-use super::task::{Outcome, State, finish};
+use super::task::{Outcome, State, finish_one};
 
 /// The code of a task was left by a panic.
 pub(crate) fn left_by_panic(task: &Arc<Cell>) {
-    with(|world| end(world, task));
+    with(|world| end(world, Some(Arc::clone(task))));
 }
 
-/// Ends a task as one that panicked. What it holds goes to other tasks only after they were
-/// cancelled, so that they do not start anything new with it.
-pub(super) fn end(world: &mut World, task: &Cell) {
+/// Ends a task as one that panicked, and then the one that waits for its scope, if that ended, and so
+/// on outward. What they hold goes to other tasks only after they were cancelled, so that those do not
+/// start anything new with it. This is a loop, because scopes can be nested more deeply than a thread
+/// has room for calls.
+pub(super) fn end(world: &mut World, task: Option<Arc<Cell>>) {
     let panicked = Pair {
         value: 0,
         status: PANICKED,
     };
-    finish(world, task, Outcome::Failed(panicked));
-    locks::release_all(world, task.id);
-    turns::pass_all_on(world, task.id);
-    if task.scope.is_none() {
-        scheduler::check_end(world, task.scheduler);
+    let mut ended = Vec::new();
+    let mut next = task;
+    while let Some(task) = next {
+        next = finish_one(world, &task, Outcome::Failed(panicked));
+        ended.push(task);
+    }
+    for task in ended.iter().rev() {
+        locks::release_all(world, task.id);
+        turns::pass_all_on(world, task.id);
+        if task.scope.is_none() {
+            scheduler::check_end(world, task.scheduler);
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 //! Warnings about changes of arrays that copy the whole array in a loop or a clause.
 
+use asterion_core::InPlace;
 use asterion_diag::Location;
 use insta::assert_snapshot;
 
@@ -9,6 +10,9 @@ use crate::program;
 fn warnings(text: &str) -> String {
     let compilation = program::compile(text);
     assert!(compilation.program.is_some());
+    // The warnings need what the loops call, also if nobody runs the program.
+    let checked = program::all_problems(&program::check(text));
+    assert_eq!(checked, program::all_problems(&compilation));
     let line_of = |location: Location| {
         let span = match location {
             Location::Text(span) => span,
@@ -44,6 +48,25 @@ fn warnings(text: &str) -> String {
 #[test]
 fn a_value_from_a_call_that_can_change_the_array() {
     assert_snapshot!(warnings(include_str!("../cases/copies/call_between.ast")));
+}
+
+// [EXP-07]
+#[test]
+fn a_function_of_the_program_that_changes_the_array() {
+    assert_snapshot!(warnings(include_str!("../cases/copies/in_function.ast")));
+}
+
+// [EXP-07]
+#[test]
+fn a_function_that_calls_itself_with_the_changed_array() {
+    assert_snapshot!(warnings(include_str!("../cases/copies/calls_itself.ast")));
+}
+
+// [EXP-07]
+#[test]
+fn nothing_is_said_of_a_function_that_calls_itself_and_copies_little_or_needs_the_old_array() {
+    let quiet = include_str!("../cases/copies/calls_itself_quiet.ast");
+    assert_eq!(warnings(quiet), "");
 }
 
 // [EXP-07]
@@ -115,7 +138,7 @@ fn nothing_is_said_where_the_cost_is_small_or_the_change_is_in_place() {
 fn a_test_file_gets_no_warning() {
     let text = "//! file: main\npub fn f() -> i32 { 1 }\n\
                 //! file: main_test\npub fn g(n: i32) -> Array[i32] {\n  let mut out: Array[i32] = []\n  \
-                for i in 0..n { out = out.push(i).push(i) }\n  out\n}\n";
+                for i in 0..n { out = out.push(i).set(0, i) }\n  out\n}\n";
     assert_eq!(warnings(text), "");
 }
 
@@ -123,6 +146,33 @@ fn a_test_file_gets_no_warning() {
 #[test]
 fn the_same_code_in_a_function_gets_a_warning() {
     let text = "pub fn g(n: i32) -> Array[i32] {\n  let mut out: Array[i32] = []\n  \
-                for i in 0..n { out = out.push(i).push(i) }\n  out\n}\n";
+                for i in 0..n { out = out.push(i).set(0, i) }\n  out\n}\n";
     assert!(warnings(text).starts_with("main.ast:3 warning[EXP-07]"));
+}
+
+// [EXP-07]
+#[test]
+fn the_library_copies_no_array_in_a_loop() {
+    // One function that copies shows that the others would be found.
+    let copying = "pub fn g(n: i32) -> Array[i32] {\n  let mut out: Array[i32] = []\n  \
+                   for i in 0..n { out = out.push(i).set(0, i) }\n  out\n}\n";
+    let own = program::compile(copying).program.unwrap();
+    assert_eq!(copies(&own.arrays_changed_in_place()), ["g: out, Chained"]);
+    // What the first run says: a second one does not see the changes that the first one made in place, nor who
+    // gets those arrays.
+    assert_eq!(copies(&program::library()), Vec::<String>::new());
+}
+
+/// The arrays that loops copy, with the functions around them and the reasons.
+fn copies(looked_at: &InPlace) -> Vec<String> {
+    let copies = looked_at.refusals.iter();
+    let copies = copies.filter(|refusal| refusal.is_worth_saying());
+    let copies = copies.map(|refusal| {
+        let mut functions = looked_at.program.functions.iter();
+        let function = functions.find(|function| function.id == refusal.function);
+        let function = function.unwrap();
+        let array = &function.body.variables[refusal.variable].name;
+        format!("{}: {array}, {:?}", function.name, refusal.reason)
+    });
+    copies.collect()
 }

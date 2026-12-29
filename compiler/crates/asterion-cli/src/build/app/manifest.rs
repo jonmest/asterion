@@ -56,6 +56,8 @@ enum Problem {
     NoPackage { key: &'static str, name: String },
     /// One package that is both.
     Same(String),
+    /// One variable for both the address and the files.
+    SameVariable(String),
     /// A file that is outside of the folder of the page, or not there.
     Asset(String),
 }
@@ -99,6 +101,7 @@ impl Problem {
                 (At::Value(keys(&["app", key])), None)
             }
             Self::Same(_) => (At::Value(keys(&["app", "service"])), None),
+            Self::SameVariable(_) => (At::Value(keys(&["app", "files"])), None),
             Self::Asset(name) => (At::Value(keys(&["app", "assets", name])), None),
         };
         let mistake = Mistake {
@@ -123,6 +126,10 @@ impl Display for Problem {
             Self::Same(name) => write!(
                 f,
                 "`{name}` is both the page and the service: make a package for each"
+            ),
+            Self::SameVariable(name) => write!(
+                f,
+                "`{name}` is both `address` and `files`: the service needs a variable for each"
             ),
             Self::Asset(name) => write!(
                 f,
@@ -171,6 +178,9 @@ fn app(root: &Path, file: &Path, table: &Table) -> Result<App, AppError> {
     )?;
     if page == service {
         return Err(Problem::Same(page).at(file));
+    }
+    if address == files {
+        return Err(Problem::SameVariable(files).at(file));
     }
     let members = workspace::at(root).map_err(AppError::Workspace)?;
     let members = members.map_or_else(Vec::new, |workspace| workspace.members);

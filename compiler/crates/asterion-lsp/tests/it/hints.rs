@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::memory::{self, Memory};
 
-const ALL: &str = r#"import std/random with Random
+const ALL: &str = r#"import std/system/random with Random
 
 pub fn divide(left: i32, right: i32) -> i32 { left / right }
 
@@ -39,11 +39,11 @@ pub fn clamp_to(value: i32, low: i32, high: i32) -> i32 {
 }
 
 pub fn between(low: i32, high: i32) -> i32 does Random {
-  random.between(low, high)
+  Random.between(low, high)
 }
 
 pub fn random_text(length: usize, characters: String) -> String does Random {
-  random.text(length, characters)
+  Random.text(length, characters)
 }
 
 pub fn clamp_assoc(value: i32, low: i32, high: i32) -> i32 {
@@ -95,16 +95,14 @@ test "a test block gets no hints" {
 const ZERO: &str =
     "pub fn zero(value: i32) -> i32 { value / 0 }\n\nfn main() -> Unit { let _ = 1 }\n";
 
-const REQUEST: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+const REQUEST: &str = r#"import std/net/http with HttpServer, Request, Response, Route
 
 fn answer(request: Request) -> Response {
-  let count = i32.parse(http.query(request, "count").unwrap_or("1")).unwrap_or(1)
-  http.response(200, "${120 / count} ${count / 2}")
+  let count = i32.parse(request.query("count").unwrap_or("1")).unwrap_or(1)
+  http.text("${120 / count} ${count / 2}")
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] { http.serve("127.0.0.1:8080", [route.all(answer)])? }
+fn main() { HttpServer.serve("127.0.0.1:8080", [Route.all(answer)])? }
 "#;
 
 const BROKEN: &str = r#"fn divide(left: i32, right: i32) -> i32 { left / right }
@@ -116,12 +114,12 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "left / right",
         "/",
-        "can stop the program when the divisor is 0; `checked_div` gives `None`",
+        "can stop the program when the divisor is 0; `try_div` gives `None`",
     ),
     (
         "left % right",
         "%",
-        "can stop the program when the divisor is 0; `checked_rem` gives `None`",
+        "can stop the program when the divisor is 0; `try_rem` gives `None`",
     ),
     (
         "items[position]",
@@ -141,47 +139,47 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "items.slice(from, to)",
         "slice",
-        "stops the program when the range is not in the array; `checked_slice` gives `None` instead",
+        "stops the program when the range is not in the array",
     ),
     (
         "text.split(separator)",
         "split",
-        "stops the program when the separator is empty; `checked_split` gives `None` instead",
+        "stops the program when the separator is empty",
     ),
     (
         "text.split_once(separator)",
         "split_once",
-        "stops the program when the separator is empty; `checked_split_once` gives `None` instead",
+        "stops the program when the separator is empty",
     ),
     (
         "text.replace(part, \"x\")",
         "replace",
-        "stops the program when the part is empty; `checked_replace` gives `None` instead",
+        "stops the program when the part is empty",
     ),
     (
         "value.clamp(low, high)",
         "clamp",
-        "stops the program when low is above high; `checked_clamp` gives `None` instead",
+        "stops the program when low is above high; `try_clamp` gives `None` instead",
     ),
     (
-        "random.between(low, high)",
+        "Random.between(low, high)",
         "between",
-        "stops the program when low is above high; `checked_between` gives `None` instead",
+        "stops the program when low is above high",
     ),
     (
-        "random.text(length, characters)",
+        "Random.text(length, characters)",
         "text",
-        "stops the program when there are no characters; `checked_text` gives `None` instead",
+        "stops the program when there are no characters",
     ),
     (
         "i32.clamp(value, low, high)",
         "clamp",
-        "stops the program when low is above high; `checked_clamp` gives `None` instead",
+        "stops the program when low is above high; `try_clamp` gives `None` instead",
     ),
     (
         "String.split(text, separator)",
         "split",
-        "stops the program when the separator is empty; `checked_split` gives `None` instead",
+        "stops the program when the separator is empty",
     ),
 ];
 
@@ -260,7 +258,7 @@ fn a_zero_in_the_code_gets_a_hint_after_its_warning() {
     assert_eq!(diagnostics[1]["severity"], 4);
     assert_eq!(
         diagnostics[1]["message"],
-        "can stop the program when the divisor is 0; `checked_div` gives `None`"
+        "can stop the program when the divisor is 0; `try_div` gives `None`"
     );
     assert_eq!(diagnostics[1]["range"], range_of(ZERO, "value / 0", "/"));
 }
@@ -396,24 +394,24 @@ fn division_and_remainder_get_checked_calls() {
     let divide = action_at(ALL, "left / right", "/");
     assert_fix(
         &divide,
-        "Use `checked_div`, which gives `None`",
+        "Use `try_div`, which gives `None`",
         &range_of(ALL, "left / right", "left / right"),
-        "left.checked_div(right)",
+        "left.try_div(right)",
     );
     assert_eq!(
         apply_edit(ALL, &divide),
-        ALL.replacen("left / right", "left.checked_div(right)", 1)
+        ALL.replacen("left / right", "left.try_div(right)", 1)
     );
     let remainder = action_at(ALL, "left % right", "%");
     assert_fix(
         &remainder,
-        "Use `checked_rem`, which gives `None`",
+        "Use `try_rem`, which gives `None`",
         &range_of(ALL, "left % right", "left % right"),
-        "left.checked_rem(right)",
+        "left.try_rem(right)",
     );
     assert_eq!(
         apply_edit(ALL, &remainder),
-        ALL.replacen("left % right", "left.checked_rem(right)", 1)
+        ALL.replacen("left % right", "left.try_rem(right)", 1)
     );
 }
 
@@ -423,39 +421,39 @@ fn operands_keep_their_text_and_get_parentheses_when_they_need_them() {
     let grouped = action_at(OTHER, "(left + offset) / right", "/");
     assert_fix(
         &grouped,
-        "Use `checked_div`, which gives `None`",
+        "Use `try_div`, which gives `None`",
         &range_of(OTHER, "(left + offset) / right", "(left + offset) / right"),
-        "(left + offset).checked_div(right)",
+        "(left + offset).try_div(right)",
     );
     assert_eq!(
         apply_edit(OTHER, &grouped),
         OTHER.replacen(
             "(left + offset) / right",
-            "(left + offset).checked_div(right)",
+            "(left + offset).try_div(right)",
             1
         )
     );
     let negative = action_at(OTHER, "-left / right", "/");
     assert_fix(
         &negative,
-        "Use `checked_div`, which gives `None`",
+        "Use `try_div`, which gives `None`",
         &range_of(OTHER, "-left / right", "-left / right"),
-        "(-left).checked_div(right)",
+        "(-left).try_div(right)",
     );
     assert_eq!(
         apply_edit(OTHER, &negative),
-        OTHER.replacen("-left / right", "(-left).checked_div(right)", 1)
+        OTHER.replacen("-left / right", "(-left).try_div(right)", 1)
     );
     let right_group = action_at(OTHER, "left / (right + 1)", "/");
     assert_fix(
         &right_group,
-        "Use `checked_div`, which gives `None`",
+        "Use `try_div`, which gives `None`",
         &range_of(OTHER, "left / (right + 1)", "left / (right + 1)"),
-        "left.checked_div((right + 1))",
+        "left.try_div((right + 1))",
     );
     assert_eq!(
         apply_edit(OTHER, &right_group),
-        OTHER.replacen("left / (right + 1)", "left.checked_div((right + 1))", 1)
+        OTHER.replacen("left / (right + 1)", "left.try_div((right + 1))", 1)
     );
 }
 
@@ -494,69 +492,20 @@ struct CallFix {
     new: &'static str,
 }
 
-const CALL_FIXES: [CallFix; 9] = [
-    CallFix {
-        context: "items.slice(from, to)",
-        part: "slice",
-        name: "checked_slice",
-        old: "items.slice(from, to)",
-        new: "items.checked_slice(from, to)",
-    },
-    CallFix {
-        context: "text.split(separator)",
-        part: "split",
-        name: "checked_split",
-        old: "text.split(separator)",
-        new: "text.checked_split(separator)",
-    },
-    CallFix {
-        context: "text.split_once(separator)",
-        part: "split_once",
-        name: "checked_split_once",
-        old: "text.split_once(separator)",
-        new: "text.checked_split_once(separator)",
-    },
-    CallFix {
-        context: "text.replace(part, \"x\")",
-        part: "replace",
-        name: "checked_replace",
-        old: "text.replace(part, \"x\")",
-        new: "text.checked_replace(part, \"x\")",
-    },
+const CALL_FIXES: [CallFix; 2] = [
     CallFix {
         context: "value.clamp(low, high)",
         part: "clamp",
-        name: "checked_clamp",
+        name: "try_clamp",
         old: "value.clamp(low, high)",
-        new: "value.checked_clamp(low, high)",
-    },
-    CallFix {
-        context: "random.between(low, high)",
-        part: "between",
-        name: "checked_between",
-        old: "random.between(low, high)",
-        new: "random.checked_between(low, high)",
-    },
-    CallFix {
-        context: "random.text(length, characters)",
-        part: "text",
-        name: "checked_text",
-        old: "random.text(length, characters)",
-        new: "random.checked_text(length, characters)",
+        new: "value.try_clamp(low, high)",
     },
     CallFix {
         context: "i32.clamp(value, low, high)",
         part: "clamp",
-        name: "checked_clamp",
+        name: "try_clamp",
         old: "i32.clamp(value, low, high)",
-        new: "i32.checked_clamp(value, low, high)",
-    },
-    CallFix {
-        context: "String.split(text, separator)",
-        part: "split",
-        name: "checked_split",
-        old: "String.split(text, separator)",
-        new: "String.checked_split(text, separator)",
+        new: "i32.try_clamp(value, low, high)",
     },
 ];
 
@@ -586,6 +535,13 @@ fn a_range_that_touches_no_hint_gives_no_actions() {
 // [PKG-24]
 #[test]
 fn expect_and_an_index_assignment_get_no_action() {
+    // No other function takes the same and gives `None`.
+    for (call, name) in [
+        ("items.slice(from, to)", "slice"),
+        ("text.split(separator)", "split"),
+    ] {
+        assert_eq!(actions_at(ALL, call, name), Vec::<Value>::new());
+    }
     assert_eq!(
         actions_at(ALL, "option.expect(message)", "expect"),
         Vec::<Value>::new()
@@ -616,7 +572,7 @@ fn a_division_by_a_value_from_a_request_is_a_warning_without_a_hint() {
     );
     assert_eq!(
         warning["message"],
-        "a request can cause a panic here\n`checked_div` gives `None` instead"
+        "a request can cause a panic here\n`try_div` gives `None` instead"
     );
     let label = &warning["relatedInformation"][0];
     assert_eq!(
@@ -633,13 +589,13 @@ fn the_quick_fix_of_a_warned_operation_is_offered_anywhere_on_the_warning() {
         let action = action_at(REQUEST, "120 / count", part);
         assert_fix(
             &action,
-            "Use `checked_div`, which gives `None`",
+            "Use `try_div`, which gives `None`",
             &expected,
-            "120.checked_div(count)",
+            "120.try_div(count)",
         );
         assert_eq!(
             apply_edit(REQUEST, &action),
-            REQUEST.replacen("120 / count", "120.checked_div(count)", 1)
+            REQUEST.replacen("120 / count", "120.try_div(count)", 1)
         );
     }
 }
@@ -686,34 +642,36 @@ fn fixed(source: &str, part: &str) -> (Vec<String>, String) {
 fn an_import_that_is_missing_can_be_added() {
     let code = "fn f(a: Route) -> Unit {}\n\nfn main() -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
-    let wanted = [
-        "Import `Route` from `std/http`",
-        "Import `Route` from `std/page/routes`",
-    ];
-    assert_eq!(titles, wanted);
-    assert_eq!(changed, format!("import std/http with Route\n\n{code}"));
+    assert_eq!(titles, ["Import `Route` from `std/net/http`"]);
+    assert_eq!(changed, format!("import std/net/http with Route\n\n{code}"));
     let code = "/// About this module.\n\n/// About f.\nfn f(a: Route) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
     assert!(
-        changed.starts_with("/// About this module.\n\nimport std/http with Route\n\n/// About f.")
+        changed.starts_with(
+            "/// About this module.\n\nimport std/net/http with Route\n\n/// About f."
+        )
     );
-    let code =
-        "import std/clock\nimport std/json with Json\n\nfn f(a: Route, b: Json) -> Unit {}\n";
+    let code = "import std/crypto\nimport std/encoding with Value\n\nfn f(a: Route, b: Value) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
-    let start = "import std/clock\nimport std/http with Route\nimport std/json with Json\n\n";
+    let start =
+        "import std/crypto\nimport std/encoding with Value\nimport std/net/http with Route\n\n";
     assert!(changed.starts_with(start), "{changed}");
     // The standard library comes before other modules, as the formatter puts it.
     let code = "import app\n\nfn f(a: Route) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
-    let start = "import std/http with Route\n\nimport app\n\n";
+    let start = "import std/net/http with Route\n\nimport app\n\n";
     assert!(changed.starts_with(start), "{changed}");
-    let code = "import std/http as web with Request\n\nfn f(a: Route, b: Request) -> Unit {}\n";
+    let code = "import std/net/http as web with Request\n\nfn f(a: Route, b: Request) -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
-    let line = "import std/http as web with Request, Route";
-    assert_eq!(titles, wanted);
+    let line = "import std/net/http as web with Request, Route";
+    assert_eq!(titles, ["Import `Route` from `std/net/http`"]);
     assert!(changed.starts_with(&format!("{line}\n\n")), "{changed}");
     let code = "fn f() -> Unit { let _ = json.parse(\"1\") }\n";
-    assert!(fixed(code, "json").1.starts_with("import std/json\n\nfn"));
+    assert!(
+        fixed(code, "json")
+            .1
+            .starts_with("import std/encoding/json\n\nfn")
+    );
 }
 
 // [PKG-24], [MOD-31]
@@ -722,40 +680,40 @@ fn an_import_that_is_wrong_can_be_changed() {
     let end = "\nfn main() -> Unit {}\n";
     for (before, part, after) in [
         (
-            "import std/web with Route\n",
+            "import std/sky with Route\n",
             "import std",
-            "import std/http with Route\n",
+            "import std/net/http with Route\n",
         ),
         (
-            "import std/jsn as j\n",
+            "import std/encoding/jsn as j\n",
             "import std",
-            "import std/json as j\n",
+            "import std/encoding/json as j\n",
         ),
         (
-            "import std/clock with Route, Time\n",
+            "import std/time with Route, Time\n",
             "Route",
-            "import std/clock with Time\nimport std/http with Route\n",
+            "import std/net/http with Route\nimport std/time with Time\n",
         ),
         (
-            "import std/clock with Route\n",
+            "import std/time with Route\n",
             "Route",
-            "import std/http with Route\n",
+            "import std/net/http with Route\n",
         ),
         (
-            "import std/compress with Gzip\n",
+            "import std/encoding/compress with Gzip\n",
             "Gzip",
-            "import std/compress with Format\n",
+            "import std/encoding/compress with Format\n",
         ),
         (
-            "import std/clock with sleep\n",
+            "import std/time with sleep\n",
             "sleep",
             "import std/async with Async\n",
         ),
-        ("import std/console with Some\n", "Some", ""),
+        ("import std/system/console with Some\n", "Some", ""),
         (
-            "import std/clock with Json\nimport std/json with parse\n",
-            "Json",
-            "import std/json with Json, parse\n",
+            "import std/time with DecodeError\nimport std/encoding with Value\n",
+            "DecodeError",
+            "import std/encoding with DecodeError, Value\n",
         ),
     ] {
         let (_, changed) = fixed(&format!("{before}{end}"), part);
@@ -780,10 +738,10 @@ fn a_statement_after_a_block_can_go_on_its_own_line() {
 // [PKG-24], [TYP-41]
 #[test]
 fn a_type_that_has_to_be_written_can_be_added() {
-    let code = "import std/json with Decode, DecodeError\n\n\
+    let code = "import std/encoding with Decode, DecodeError\nimport std/encoding/json\n\n\
                 type User = { name: String } deriving (Decode)\n\n\
                 fn f(text: String) -> String {\n  \
-                  let found = json.decode_text(text)\n  \
+                  let found = json.decode(text)\n  \
                   match found { Ok(it) => it.name, Err(_) => \"\" }\n}\n";
     let (titles, changed) = fixed(code, "it.name");
     let line = "let found: Result[User, DecodeError] = ";

@@ -1,7 +1,8 @@
-/// The value that `Debug` shows as data, of which `std/log` makes the JSON of a log.
+/// The value that `Debug` shows, taken apart: `std/observe/log` makes the JSON of a log from it. A
+/// program needs this module only for a `Debug` by hand, which `deriving (Debug)` makes unnecessary.
 ///
-/// The type has the variants of `Json`, and is not `Json` itself, because every program has the
-/// prelude, and would have all of `std/json` with it.
+/// The type `DebugParts` has the variants of `Value`, and is not `Value` itself, because every program has the
+/// prelude, and would have all of `std/encoding` with it.
 
 /// A value in the parts that `debug_parts` of `Debug` gives. `deriving (Debug)` writes that function.
 /// An implementation by hand needs it only if the value is more than one text in a log.
@@ -14,7 +15,7 @@ pub type DebugParts =
   | List(Array[DebugParts])
   /// Names with values, as those of a record.
   | Object(Array[(String, DebugParts)])
-  deriving (Eq)
+  deriving (Eq, Debug)
 
 /// A whole number, as text if it has so many digits that a reader could lose some.
 pub(pkg) fn of_whole(number: f64, digits: String) -> DebugParts {

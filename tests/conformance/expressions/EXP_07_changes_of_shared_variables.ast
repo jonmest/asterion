@@ -16,9 +16,9 @@ test "a change can read the variable that it changes" {
   run(fn() {
     items = items.push(items[0])
     items = items.concat(items)
-    items = items.push(items.len().try_to_i32().unwrap_or(0))
+    items = items.push(items.len().to_i32())
     items[items.len() - 1] = items[1] + 5
-    items = items.take(items.len() - 1).push(items.len().try_to_i32().unwrap_or(0))
+    items = items.take(items.len() - 1).push(items.len().to_i32())
     counts = counts.push(counts.len()).push(counts.len())
   })
 

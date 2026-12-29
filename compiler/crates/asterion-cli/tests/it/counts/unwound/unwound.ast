@@ -4,7 +4,7 @@ import std/testing with assert_panics
 fn deep(depth: i32) -> usize {
   let text = "level ${depth}"
   if depth == 0 { panic(text) }
-  deep(depth - 1) + text.char_count()
+  deep(depth - 1) + text.char_len()
 }
 
 test "a panic deep inside of code lets go of what each level holds" {

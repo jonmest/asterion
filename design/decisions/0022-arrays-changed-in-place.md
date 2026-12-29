@@ -26,10 +26,10 @@ The program marks, while it runs, the arrays that only one variable can reach, a
 - **Which changes:** `x = x.push(v)`, `x = x.set(i, v)`, `x = x.concat(other)`, `x = x.take(n)` (since the step for arrays in records in an array below), and `x[i] = v`, where nothing between the read of the old array and the change can change `x`. They become `array_push_owned` and the others like it: if the old array has the mark, it is changed and kept; otherwise the result is a copy with the mark. What "nothing can change `x`" means depends on who changes it:
   - Only the code of its own block: no change of `x` is inside.
   - Also clauses of a handler: in addition, no operation, no `resume`, no `handle`, no `defer`, and no call that has effects. A clause runs only for an operation, and a call without effects cannot reach one. A task that waits does so through an operation of `Async`, so two clauses cannot take turns between the read and the change.
-  - Also closures or `defer`: in addition, no call at all, because any call may get the closure.
-- **Every other read** of such a variable goes through `array_share`, which takes the mark away: passing it to a function, putting it into a record or another array, giving it to foreign code or to `resume`, `let a = x`, and returning it. A read that only gives the array to `items[i]`, `len`, or a function that only reads elements or the length of its first parameter, such as `get` and `contains`, keeps nothing and leaves the mark, if nothing can change `x` during that call by the same measure as above. Otherwise `items.any(fn(x) { items = items.push(x); false })` would see its own changes.
+  - Also closures or `defer`: in addition, no call that may get the closure. Since `[MODE-20]`, that is a call with effects, one of a function as a value that is not known, and one that gets such a function; a closure that is known is looked at itself.
+- **Every other read** of such a variable goes through `array_share`, which takes the mark away: passing it to a function, putting it into a record or another array, giving it to foreign code or to `resume`, `let a = x`, and returning it. A read that only gives the array to `items[i]`, `len`, or a function that only reads elements or the length of that parameter, such as `get` and `contains`, keeps nothing and leaves the mark, if nothing can change `x` during that call by the same measure as above. Otherwise `items.any(fn(x) { items = items.push(x); false })` would see its own changes.
 - An array starts without the mark, so the first change after the variable gets an array, from wherever, makes one copy.
-- The mark is membership in a `WeakSet` of the runtime: a set of JavaScript that does not keep its members alive. The arrays themselves get no extra field, so foreign code sees ordinary JavaScript arrays (`[FFI-23]`).
+- The mark is a `true` in a `WeakMap` of the runtime: a map of JavaScript that does not keep its keys alive. The arrays themselves get no extra field, so foreign code sees ordinary JavaScript arrays (`[FFI-23]`). Taking the mark away writes `false`. It was `delete` in a `WeakSet` until 2026-12-29: V8 never makes the table of one smaller, and goes through all of it after every few calls of `delete`. Once a page had 20,000 arrays with the mark, giving away 200,000 others took 7 seconds, and after 100,000 arrays 55 seconds. It takes 0.05 seconds now.
 
 This is in `asterion-core/src/in_place/`, after a program becomes Core, so every target gets it. The tests in `tests/conformance/expressions/EXP_07_changes_in_place.ast`, `EXP_07_changes_in_place_by_handlers.ast`, and `tests/conformance/ffi/FFI_23_arrays_that_javascript_keeps.ast` change an array after it went to each kind of place, and three tests in `asterion-cli` fail if 200,000 changes, one of them from a closure, take too long.
 
@@ -133,6 +133,87 @@ The same change found a mistake in the pass: `let old = items; items = old.push(
 | `s.inner.items = s.inner.items.push(i)` | 700 ms | 1 ms |
 | `stack[0].children = stack[0].children.push(i)` | 700 ms | 1 ms |
 
+### Functions that read an array after another argument
+Added on 2026-12-24. A function that only reads an array counted as one only if the array was its first parameter. So `if !has(names, fields, name) { fields = fields.push(..) }` gave `fields` away at each step, and reading an object in JSON copied all fields before each one in a browser. The compiler now looks at each parameter on its own.
+
+The test about loops of the library that copy looked at a second run of this pass over the library, which no longer sees who gets the arrays that the first run changed in place. It looks at the first run now, and that showed more places. Each copied at every step, so the warning that users get for such code is right. They were written anew. Before and after, with 20,000 steps, or as many as the row says:
+
+| | native before | native now | browser before | browser now |
+|---|---|---|---|---|
+| an object in JSON | 124 ms | 81 ms | 4,872 ms | 143 ms |
+| a map in YAML | 529 ms | 194 ms | 3,299 ms | 304 ms |
+| a line of text that comes in parts of 20 bytes | 44 ms | 23 ms | 47,387 ms | 78 ms |
+| drawing a page with twice as many children | 32,401 ms | 76 ms | 19,747 ms | 96 ms |
+| a query with 2,000 lists without items | 3,566 ms | 16 ms | | |
+| 60,000 arguments of a program | 12,869 ms | 201 ms | | |
+
+The machine was busy with other work, so only the size of the differences says something. The elements of a page are in a `List` now: the open elements around one wait in a stack, and an array of children that went there could not be changed in place any more. What the arguments of a program cost was not in the test: there, functions gave each other the array, and the pass looks at one function at a time.
+
+### Functions of the library that change a field of a record
+Added on 2026-12-25. `map = map.insert(key, value)` is in place because the code of `insert` is put into the step that calls it. `response = response.add_header(name, value)` was not: its value is a new record with a changed array, `{ response with headers: response.headers.push(..) }`, and the pass only knew functions whose value is the changed array itself. So each call copied all headers. The code of such a function is put into the step as well now, and after that, everything is as for a step that somebody wrote in this form. A function that calls another one of them, as `with_cookie` calls `add_header`, counts too.
+
+This is for functions of the library that only calculate and have no loops, closures, or early ends. A function of a program is not among them: a panic lists the calls with their lines, and code that was put elsewhere this way has none. So `state = with_item(state, item)` still copies the array of `state`.
+
+Others were quadratic for other reasons, and are repaired in the library:
+- **Files in memory** kept each file as one array, and all files in another one. A file is in blocks of 1 KiB now, in a map, and what is in a folder is known without looking through all paths.
+- **`kafka.collected`** kept the messages of a partition in an array that the state before the change had as well. They are in a map.
+- **HTML** keeps its text in parts that get longer towards the front, so `html"${page}<li>..</li>"` in a loop joins short parts and leaves the long ones.
+- **Settings, and a row of CSV by name,** looked for each name in all others.
+- **`split_last` in a browser** compared a long separator at each place.
+
+Time of the processor for 8,000 steps, natively, with `growing`, the program of the test. The last three rows are of programs of their own, by the clock.
+
+| | before | now |
+|---|---|---|
+| 8,000 headers with `add_header` | 162 ms | 1 ms |
+| 8,000 cookies | 171 ms | 9 ms |
+| appending to a file in memory | 547 ms | 65 ms |
+| writing one in parts | 525 ms | 13 ms |
+| reading its lines | 60 ms | 11 ms |
+| 16,000 files in two folders | 228 ms | 77 ms |
+| `kafka.send`, one by one | 315 ms | 18 ms |
+| settings with 8,000 names that nobody asked for | 519 ms | 84 ms |
+| `html` in a loop | 47 ms | 17 ms |
+| 100,000 fields of a row with 5,000 columns, by name | 1,191 ms | 16 ms |
+| the same in a browser | 3,806 ms | 39 ms |
+| `split_last` of 40,000 letters by 20,000 that almost fit, in a browser | 168 ms | 0.6 ms |
+
+**The test does not measure time.** With `ASTERION_CHECK_OBJECTS=1`, a native program says how many bytes all of its objects had. `growing` does each of 20 things 500 and 4,000 times. Copying everything at each step takes 64 times as many bytes then, and without that it is about 8 times. It sees natively what is copied, but no search through all names, and nothing of JavaScript.
+
+Later on the same day, the tool that looks for such functions went through the other modules. Lists, sorted sets, and streams of Redis in memory copied or sorted all they had at each command, and are trees by their places now. A pattern for paths with many `{` without a `}` looked at the rest of the text for each of them. Two packages, the labels of a metric, and the claims of a token had loops of the same kind.
+
+`with_header` is still quadratic, on purpose: it looks at all headers for one with the same name, and gives a new array. With the few dozen headers of a request nobody can measure that.
+
+**`fold` changes its state in place.** Added on 2026-12-25. `items.fold([], fn(all, item) all.push(item))` copied the array for each element, because the variable of the loop in `fold` and the parameter `all` were two names for it. In a language of this family that is what people write first. The code of `fold` and that of the closure now come to the place of the call before the step for arrays in place, as they did later for native programs, and `all` is the variable of the loop. Nobody can tell the difference, because `fold` reads that variable only for the next round and at the end. This is done for the functions of the library that have a step `state = combine(state, item)`, which are the two `fold`, and only if
+
+- the closure is written in the call,
+- the type of the state has an array or text in it,
+- and no closure in it keeps the state for later. That one needs the state of its time.
+
+32,000 elements:
+
+| State | native before | after | in a page before | after |
+|---|---|---|---|---|
+| an array | 1,490 ms | 1.2 ms | 2,770 ms | 1.6 ms |
+| an array in a record | 1,519 ms | 2.4 ms | 2,381 ms | 1.2 ms |
+| a map | 19 ms | 4 ms | 13 ms | 7 ms |
+| a set | 17 ms | 4 ms | 13 ms | 6 ms |
+| text | 286 ms | 3 ms | 1.7 ms | 1.5 ms |
+
+A state that a loop copies is copied here as well: an array that a pattern takes out of a record, and one that a function of the program changes. What a panic lists in a page now also has the calls that code came to the place of.
+
+**Recursion changes its arrays in place too.** Added on 2026-12-25. `go(rest, all.push(x))` at the end of `go` copied the array in each call: 32,000 elements took 1,366 ms natively and 2,415 ms in a page, and take 0.5 ms and 1.3 ms now. With a map, 22 ms and 20 ms became 7 ms and 11 ms. Both targets went back to the start of the code for such a call (`[EXP-30]`), but each by itself, and after the step for arrays. Core now makes the loop before that step, and the parameters are its variables. The arguments keep their order: one whose variable a later argument reads waits until all are calculated. If a closure keeps a parameter, each round has a variable of its own, and an array in it is copied. For the same reason, an array in a parameter that is `mut` changes in place now. The first change copies it, because the caller can still have it, and in a page its mark is gone then.
+
+This is only done if a parameter that changes can have an array or text in it, and if all of these calls pass the types that the function got. All other functions stay as they were, so the loops that the targets make are still needed: only they can pass other types, evidence, and handlers to the next round. A walk through a tree, as `visit(right, visit(left, all).push(value))`, still copies the array in each inner call, which is not at the end: the caller could still have it. A tree with 32,767 nodes takes 1.6 seconds natively and 3 in a page. That needs what a function of a program needs in a loop: a caller that says that it gives the array away.
+
+**An array in a tuple changes in place too.** Added on 2026-12-25. `state = (state.0.push(x), state.1 + 1)` and `let (all, sum) = state` before `state = (all.push(x), sum + x)` copied the array in each step, because this step only knows fields of records. Core now gives each part of such a tuple a variable of its own before it (`whole/parts.rs`): that is what a person would write, and nothing else has to know about tuples. 32,000 elements took 2.6 seconds natively and 3.2 in a page, and take 1.4 ms and 2.8 ms now. The tuple is made again only where the program uses it as a whole. A variable stays one tuple if
+
+- a closure, a clause, or deferred code has it as well,
+- it gets a value that is not written as a tuple, such as the result of a function,
+- or it gets one in code whose failure is caught in the same function, where a person could see one part changed and another one not.
+
+If a later part can `break` or `continue` out of the step, or needs the old value of an earlier one, the earlier one waits in a variable, and is copied in the second case. A debugger shows `state.0` and `state.1` instead of `state`. A tuple with no array, map, or text in it stays as it is.
+
 ## What we did not choose
 - **Only at compile time:** a change happens in place only where the compiler can prove that the array is fresh and nobody has it. That needs the order of all reads and changes through loops, `break`, and handlers, and a variable that gets its array from a call, as in `let mut grid = zeros.to_array()`, could never be changed in place, because nothing says that the result is fresh. The mark gets both with less code: the compiler only finds the reads that give the array away.
 - **A mark per variable instead of per array:** a second hidden variable would have to change at every read that gives the array away. Core has no expression for "do this, then read", and a block in an argument becomes a function in JavaScript.
@@ -142,6 +223,7 @@ The same change found a mistake in the pass: `let old = items; items = old.push(
 
 ## Costs
 - **A warning says so.** Added on 2026-12-19. A change in a loop or in a clause that copies the array gets a warning from `[EXP-07]` with the reason and what to do, if the variable is declared outside of the loop or handler and the same code does not also shorten or replace the array, as a stack does. The pass for arrays in place records each change that it did not make in place, and why, and the compiler turns the record into the warning. There is none for tests, test files, other packages, or a change for which the pass has no reason. The shapes below that are not covered each have a reason: a variant, a deeper array, two positions, a position that is a `mut` variable or calculated, and a value from a call that can change the variable.
+- **The warning also sees functions.** Added on 2026-12-25. `state = with_item(state, item)`, where the program itself has `with_item`, copied the array in silence, although the same change in the loop gets a warning if it copies. The pass now knows which functions of a program change an array of a parameter, and the warning names the function. How often that happens was counted in the 41 packages of `examples/`, the 3 of `packages/`, and 609 programs of the conformance tests: in no loop, clause, `fold`, or recursion of the examples and tests, and in 6 loops of 2 packages, which are written anew. 10 functions of the examples are of this kind, but nothing repeats them there. `fold` and recursion with such a function copy as well and get no warning; the comment of `fold` says it.
 - An array that is never changed in this way costs nothing: no mark, and no code.
 - A variable that is changed in place pays a look into the set for each change, and a removal from it for each read that gives the array away.
 - A loop that gives the array away in each round, as in `for i in 0..n { items = items.push(i); log(items) }`, still copies in each round. So does a change of an array in a variant, in a record in a record in an array, or in a record in an array in a record in an array. A loop or a clause that changes such an array copies it each time, and nothing says so; a warning could say it for exactly these shapes: `x = match x { V(.., a) => V(.., a.push(v)) }`, `s[i].r.a = ..` or `s[i] = { s[i] with r: { s[i].r with a: .. } }`, and `s[i].a[j].b = ..`, each in a loop or a clause, and `s[i] = { s[j] with a: s[j].a.push(v) }` with two different positions. The stack of open elements is not among them any more.
@@ -151,7 +233,7 @@ The same change found a mistake in the pass: `let old = items; items = old.push(
 - A function that changes an array in a record in place pays a removal from the set for each changed field at each read that gives the record away.
 - A change whose new value comes from a call with effects, in a variable that a clause changes, copies, as in `items = items.push(render(x))` where `render` performs an operation. So does every change of a variable that a closure changes, if the new value comes from a call. Writing `let next = render(x)` first, and then `items = items.push(next)`, makes it in place.
 - A clause that reads the variable, resumes or waits, and then changes it, as in `let old = items; resume(()); items = old.push(n)`, copies, because `old` is given away.
-- The compiler knows the functions that only read their first parameter by looking at their Core, not at their type. A function of another kind, such as one that takes a `local` array, is treated as one that keeps it. Core has no modes, and a `local` parameter would not be enough by itself: the function may put the array into a `mut` variable of its own (`[MODE-05]`) and change that in place, which would change the array of the caller.
+- The compiler knows the functions that only read a parameter by looking at their Core, not at their type. A function of another kind, such as one that takes a `local` array, is treated as one that keeps it. Core has no modes, and a `local` parameter would not be enough by itself: the function may put the array into a `mut` variable of its own (`[MODE-05]`) and change that in place, which would change the array of the caller.
 - Core has nine more built-in functions, which only this step makes, and the library one more, `array_take`. Every target needs them.
 - **Other targets:** a target for machine code would count the names of each array and record, as Lean, Koka, and Swift do. An array is then changed in place if its count is one, and an array in a record in an array if the counts of the outer array, the record, and the inner array are each one. It needs no notes: `array_share` and `array_release` do nothing there, `array_push_held` ignores its first argument, and the compiler marks the same places. The steps of this decision still say where a target may change an array at all, and the rule that nothing may leave a step after a change holds for every target.
 

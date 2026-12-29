@@ -21,9 +21,8 @@ use super::super::cells::{Cell, NewTask, Origin, Thread};
 use super::super::scheduler::{self, Place, Timer, TimerKey};
 use super::super::waking::wake_cell;
 use super::super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
-use super::super::{hand_fiber_to, hand_over, publishers, registry, suspend, with};
+use super::super::{hand_fiber_to, hand_over, registry, suspend, with};
 use super::ending::{Ending, reply};
-use super::panicked;
 use super::task::{self, Cancel, Closure, Code, Reason, State};
 
 /// How many parts the tasks of a scope are in.
@@ -49,7 +48,7 @@ pub(crate) struct Scope {
     cancelling: AtomicBool,
     /// For a body on the fiber of the task that opened the scope: that task, which gets the fiber
     /// back when the body ended.
-    on_fiber_of: Option<Arc<Cell>>,
+    pub(crate) on_fiber_of: Option<Arc<Cell>>,
     /// The call that opened it, which waits until its tasks ended.
     pub(crate) opener: Frame,
     details: Mutex<Details>,
@@ -62,8 +61,8 @@ pub(crate) struct Details {
     /// Whether a task of it waited, so that the task that opened it goes on after the others.
     pub(crate) suspended: bool,
     pub(super) failure: Option<Pair>,
-    pub(crate) channels: Vec<Id>,
-    pub(crate) publishers: Vec<Id>,
+    /// The channels that still have to be closed with it, in the order in which they were made.
+    pub(crate) channels: BTreeSet<Id>,
 }
 
 /// Whether a scope is the time of `async.timeout`.
@@ -156,8 +155,7 @@ impl Scope {
                 timeout,
                 suspended: false,
                 failure: None,
-                channels: Vec::new(),
-                publishers: Vec::new(),
+                channels: BTreeSet::new(),
             }),
         })
     }
@@ -172,7 +170,7 @@ impl Scope {
 pub(crate) struct Opening {
     pub(crate) body: u64,
     pub(crate) handlers: u64,
-    /// The milliseconds of `async.timeout`.
+    /// The microseconds of `async.timeout`.
     pub(crate) limit: Option<i64>,
     pub(crate) results: Results,
     /// The call of the program that opens the scope.
@@ -184,12 +182,12 @@ pub(crate) fn open(world: &mut World, running: &Running, opening: &Opening) {
     let ids = (registry::next(), registry::next());
     let closure = closure(running, opening, ids.0, Fiber::Own);
     let timeout = match opening.limit {
-        Some(millis) => {
+        Some(micros) => {
             let timer = Timer::Timeout(ids.0);
             Timeout::Running(Some(scheduler::set_timer(
                 world,
                 running.scheduler,
-                millis,
+                micros,
                 timer,
             )))
         }
@@ -223,8 +221,8 @@ pub(crate) fn open_on_fiber(running: &Running, opening: &Opening, fiber: u64) ->
     let ids = (registry::next(), registry::next());
     let closure = closure(running, opening, ids.0, Fiber::Parent);
     let timeout = match opening.limit {
-        Some(millis) => Timeout::Waiting(
-            scheduler::real_now(running.cell.counts.started).saturating_add(millis.max(0)),
+        Some(micros) => Timeout::Waiting(
+            scheduler::real_now(running.cell.counts.started).saturating_add(micros.max(0)),
         ),
         None => Timeout::None,
     };
@@ -241,12 +239,10 @@ pub(crate) fn open_on_fiber(running: &Running, opening: &Opening, fiber: u64) ->
         hot.thread = Thread::On;
         hot.fiber = fiber;
     }
-    // A cancel finds the body running from here on, and the parent waiting for its scope.
-    {
-        let mut parent = running.cell.hot();
-        parent.state = State::Waiting(Reason::Scope);
-        parent.child = Some(scope.id);
-        parent.thread = Thread::Off;
+    if let Some(stop) = wait_for(&running.cell, &scope) {
+        forget(&scope, &body);
+        closure.release();
+        return stop;
     }
     hand_fiber_to(Running {
         scheduler: running.scheduler,
@@ -277,8 +273,22 @@ pub(crate) fn open_on_fiber(running: &Running, opening: &Opening, fiber: u64) ->
     }
 }
 
+/// Lets a parent wait for a scope whose body is about to run on its fiber. A cancel finds the body running
+/// from here on, and the parent waiting for its scope. One that came just before found neither, so the
+/// scope must not begin, because nobody would stop its body: then this gives the signal of the parent.
+fn wait_for(parent: &Cell, scope: &Scope) -> Option<Pair> {
+    let mut parent = parent.hot();
+    let stopped = parent.stop();
+    if stopped.is_none() {
+        parent.state = State::Waiting(Reason::Scope);
+        parent.child = Some(scope.id);
+        parent.thread = Thread::Off;
+    }
+    stopped
+}
+
 /// Ends a scope whose body on the fiber of its parent ended with its value, when the body was its
-/// last task and it has no channels, publishers, failure, or timer: then nothing else can reach
+/// last task and it has no channels, failure, or timer: then nothing else can reach
 /// the scope, and the parent goes on without the table. Gives back what the parent gets, or the
 /// result of the body for the way under the table.
 fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Result<Pair, Pair> {
@@ -288,8 +298,7 @@ fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Resu
     {
         let details = scope.details();
         let timer = matches!(details.timeout, Timeout::Running(_) | Timeout::Up);
-        let shared = !details.channels.is_empty() || !details.publishers.is_empty();
-        if timer || shared || details.failure.is_some() {
+        if timer || !details.channels.is_empty() || details.failure.is_some() {
             return Err(ended);
         }
     }
@@ -297,15 +306,7 @@ fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Resu
     if scope.left.load(Ordering::SeqCst) != 1 {
         return Err(ended);
     }
-    scope.leave(body.id);
-    {
-        let mut hot = body.hot();
-        hot.state = State::Done;
-        hot.code = Code::Ended;
-    }
-    registry::remove_task(body.id);
-    registry::remove_scope(scope.id);
-    objects::release(scope.handlers);
+    forget(scope, body);
     let (cancel, signal) = {
         let mut hot = running.cell.hot();
         hot.child = None;
@@ -325,13 +326,25 @@ fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Resu
     Ok(answer(ended.value))
 }
 
+/// Takes a scope away that has no task but its body, whose code ended or never began.
+fn forget(scope: &Scope, body: &Cell) {
+    scope.leave(body.id);
+    {
+        let mut hot = body.hot();
+        hot.state = State::Done;
+        hot.code = Code::Ended;
+    }
+    registry::remove_task(body.id);
+    registry::remove_scope(scope.id);
+    objects::release(scope.handlers);
+}
+
 /// Sets the timers of the time limits that wait for the task to wait: of the task, if it is a body
 /// on the fiber of its parent, and so on outward while the parent is one too.
 pub(crate) fn set_waiting_timers(task: &Cell) {
     let mut task = task;
     while let Some(scope) = &task.scope
-        && scope.body == task.id
-        && let Some(parent) = &scope.on_fiber_of
+        && let Some(parent) = task.on_fiber_of()
     {
         if matches!(scope.details().timeout, Timeout::Waiting(_)) {
             with(|world| {
@@ -414,14 +427,14 @@ fn add(running: &Running, opening: &Opening, new: NewScope) -> (Arc<Scope>, Arc<
     (opened, task)
 }
 
-/// All tasks of a scope ended: the task that opened it goes on.
-pub(crate) fn finish_scope(world: &mut World, ended: &Scope) {
+/// All tasks of a scope ended: the task that opened it goes on. If a panic ends that one as well, gives
+/// it back instead.
+pub(super) fn finish_scope(world: &mut World, ended: &Scope) -> Option<Arc<Cell>> {
     registry::remove_scope(ended.id);
-    let (channels, publishers, timeout, failure, result, suspended) = {
+    let (channels, timeout, failure, result, suspended) = {
         let mut details = ended.details();
         (
             mem::take(&mut details.channels),
-            mem::take(&mut details.publishers),
             details.timeout,
             details.failure.take(),
             details.result.take(),
@@ -431,21 +444,15 @@ pub(crate) fn finish_scope(world: &mut World, ended: &Scope) {
     for channel in &channels {
         channels::drop_channel(world, *channel);
     }
-    for publisher in &publishers {
-        publishers::drop_publisher(world, *publisher);
-    }
     if let Timeout::Running(Some(key)) = timeout {
         scheduler::remove_timer(world, ended.origin.scheduler, key);
     }
     world.released.push(ended.handlers);
-    let Some(parent) = registry::task(ended.parent) else {
-        return;
-    };
+    let parent = registry::task(ended.parent)?;
     // A panic goes on also to a task that is cancelled, as it does on JavaScript (MOD-30).
     let panicked = failure.is_some_and(|failed| failed.status == PANICKED);
     if panicked && ended.caught == Caught::No {
-        panicked::end(world, &parent);
-        return;
+        return Some(parent);
     }
     let (cancel, signal) = {
         let mut hot = parent.hot();
@@ -463,4 +470,5 @@ pub(crate) fn finish_scope(world: &mut World, ended: &Scope) {
     };
     let (reply, results) = reply(world, ended, ending);
     wake_cell(world, &parent, reply, results, place);
+    None
 }

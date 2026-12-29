@@ -161,6 +161,7 @@ impl Parser<'_> {
             imports: Vec::new(),
             messages: Vec::new(),
             enums: Vec::new(),
+            extensions: Vec::new(),
             services: Vec::new(),
             features: Features::default(),
         };
@@ -187,7 +188,7 @@ impl Parser<'_> {
                 }
                 "message" => file.messages.push(self.message(comment, DEEPEST)?),
                 "enum" => file.enums.push(self.enumeration(comment)?),
-                "extend" => self.extend(DEEPEST)?,
+                "extend" => file.extensions.extend(self.extend(DEEPEST)?),
                 "service" => file.services.push(self.service(comment)?),
                 // Who can use what follows, which only `protoc` checks.
                 "export" | "local" => {}

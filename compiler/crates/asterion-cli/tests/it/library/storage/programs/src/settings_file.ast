@@ -1,0 +1,33 @@
+//! One file that several programs change: nobody writes over what another one wrote meanwhile.
+
+import std/async with Async
+import std/cloud/storage with About, Storage, StorageError
+import std/encoding/json
+
+fn change(
+  key: String,
+  step: fn(Map[String, i32]) -> Map[String, i32],
+) -> Unit does Storage, Fail[StorageError] {
+  while true {
+    let (now, only) = match Storage.get(key) {
+      Ok(found) => {
+        let now: Map[String, i32] = json.decode(found.read_text()?).unwrap_or(Map.new())
+        (now, storage.PutCondition.IfVersion(found.info.version))
+      }
+      Err(NotFound(_)) => (Map.new(), IfAbsent)
+      Err(error) => Fail.raise(error)
+    }
+    let after = json.encode(step(now)).to_bytes()
+    match Storage.put(key, after, About.new("application/json"), only:) {
+      Err(Changed(_)) => {}
+      done => return done?
+    }
+  }
+}
+
+pub fn run() -> Unit does Storage, Async, Console, Fail[StorageError] {
+  let _ = async.map((0..5).to_array(), 5, fn(number) {
+    change("ten/settings.json", fn(settings) settings.insert("program ${number}", number))?
+  })?
+  print_line("settings: ${Storage.get("ten/settings.json")?.read_text()?}")
+}

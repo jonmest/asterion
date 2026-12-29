@@ -1,6 +1,6 @@
 // `with` passes the rest of its block to a call, as the block after the call would be.
 
-import std/async
+import std/async with Lock
 
 effect Log { fn write(step: i32) -> Unit }
 
@@ -173,8 +173,8 @@ test "`with` works in branches, loops, and closures, and with a method" {
   assert(seen == 3 && doubled == 6 && add(1) == 2)
 
   let pages = async.simulate {
-    let lock = async.lock()
-    with lock.alone
+    let lock = Lock.new()
+    with lock.run
     "alone"
   }
 

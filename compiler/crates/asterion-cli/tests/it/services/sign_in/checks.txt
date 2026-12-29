@@ -1,0 +1,27 @@
+with a secret: Ada Lovelace, Some("ada@board.test"), to /orders, true true
+with a key: Ada Lovelace, Some("ada@board.test"), to /orders, true true
+who says no: the person did not agree
+without either: Ada Lovelace, Some("ada@board.test"), to /orders, true true
+sent there first: Ada Lovelace, Some("ada@board.test"), to /orders, true true
+a moment ago: Ada Lovelace, Some("ada@board.test"), to /orders, true true
+once: Ada Lovelace, Some("ada@board.test"), to /orders, true true
+twice: refused: invalid_grant
+a code of another sign-in: refused: invalid_grant
+an address that is not in the list: 400
+the same person: true true
+an ID token of another app: the ID token does not hold: the token is for someone else
+signed out, and on to https://board.test/
+five tasks renew: true true
+another program renews the old ones: refused: invalid_grant
+and then the new ones are over: refused: invalid_grant
+after `revoke`: refused: invalid_grant
+by its keys: board may orders:read
+by asking: board may orders:read
+for another API: 401 the token is for someone else
+by its keys: signs may orders:read
+by asking: signs may orders:read
+for another API: 401 the token is for someone else
+kept, and new before its end: true true
+an ID token: 401 the token is for another use
+a wrong secret: Some(true)
+on another machine: Ada Lovelace

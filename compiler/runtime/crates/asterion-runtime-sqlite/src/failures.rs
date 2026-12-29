@@ -5,12 +5,16 @@
 use asterion_runtime_database::{Constraint, Problem};
 use rusqlite::ffi::{
     SQLITE_CONSTRAINT_CHECK, SQLITE_CONSTRAINT_FOREIGNKEY, SQLITE_CONSTRAINT_NOTNULL,
-    SQLITE_CONSTRAINT_PRIMARYKEY, SQLITE_CONSTRAINT_ROWID, SQLITE_CONSTRAINT_UNIQUE,
+    SQLITE_CONSTRAINT_PRIMARYKEY, SQLITE_CONSTRAINT_ROWID, SQLITE_CONSTRAINT_TRIGGER,
+    SQLITE_CONSTRAINT_UNIQUE,
 };
 use rusqlite::{Connection, Error};
 
 use crate::problems;
 use crate::settings::Settings;
+
+/// What `SQLite` says of a reference that is `restrict`.
+const RESTRICTED: &str = "FOREIGN KEY constraint failed";
 
 /// The problem of an error, with the rule that was broken if there is one.
 pub(crate) fn explained(connection: &Connection, error: &Error, settings: &Settings) -> Problem {
@@ -20,6 +24,10 @@ pub(crate) fn explained(connection: &Connection, error: &Error, settings: &Setti
             Constraint::Unique
         }
         Some(SQLITE_CONSTRAINT_FOREIGNKEY) => Constraint::ForeignKey,
+        // `on delete restrict` is a trigger of its own.
+        Some(SQLITE_CONSTRAINT_TRIGGER) if problems::message(error) == RESTRICTED => {
+            Constraint::ForeignKey
+        }
         Some(SQLITE_CONSTRAINT_CHECK) => Constraint::Check,
         Some(SQLITE_CONSTRAINT_NOTNULL) => Constraint::NotNull,
         Some(_) | None => return problems::of(error, settings),
@@ -48,7 +56,8 @@ pub(crate) fn explained(connection: &Connection, error: &Error, settings: &Setti
 /// The table and the name of a rule of `orders.customer, orders.day` or `index 'by_customer'`.
 fn unique(connection: &Connection, place: &str) -> (String, String) {
     if let Some(index) = place.strip_prefix("index '") {
-        let index = index.trim_end_matches('\'').to_owned();
+        // A quote in the name is there twice.
+        let index = index.strip_suffix('\'').unwrap_or(index).replace("''", "'");
         let table = connection.query_row(
             "select tbl_name from sqlite_schema where type = 'index' and name = ?1",
             [&index],

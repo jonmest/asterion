@@ -10,3 +10,13 @@ fn i() -> Unit { for x in 0..3 { x = 2 } }
 fn j() -> Unit { for x in [] { () } }
 ----
 fn never() -> i32 { let _ = (return 6).."not a number"; 0 }
+----
+fn a(items: Array[i32]) -> Unit { for x: i32 in items { let _: i32 = x }; for x: i64 in 0..3 { let _: i64 = x } }
+fn b(items: Array[i32]) -> Unit { for x: String in items { let _: i32 = x } }
+fn c(items: Array[i32]) -> Unit { for x: i64 in items { () } }
+fn d() -> Unit { let n: i32 = 3; let m = 4; let _: i32 = m; for x: u8 in 0..n { () }; for x: u8 in 0..m { () } }
+fn e(pairs: Array[(i32, String)]) -> Unit { for (a, b): (i32, Bool) in pairs { () }; for (a, b): i32 in pairs { () } }
+fn f(items: Array[fn() -> i32]) -> Unit { for x: fn() -> i32 does Fail[String] in items { () } }
+fn g() -> Unit { for x: Unknown in [1] { x.name }; for x: Array in [[1]] { () } }
+fn h[I: Iter](items: I) -> Unit { for x: I.Item in items { () }; for x: i32 in items { () } }
+fn i() -> Unit { for x: i32 in [] { () }; for f: fn(String) -> usize in [fn(x) x.byte_len()] { let _ = f("a") } }

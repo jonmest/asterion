@@ -6,6 +6,7 @@ use asterion_resolve::{
     TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::{FileId, ItemId, TextRange, TextSize};
+use asterion_spec::library::paths;
 
 use crate::project::completion::{Asked, Owner};
 use crate::project::editor::candidate::{Candidate, CandidateKind, Found};
@@ -224,27 +225,27 @@ fn functions(asked: &Asked<'_>, owner: Owner, form: Form) -> Vec<Candidate> {
     found.all
 }
 
-/// The modules with the functions of a type: its own one, the one that declares it, or that of a
+/// The modules with the functions of a type: its own ones, the one that declares it, or that of a
 /// built-in type, and then the indexes that pass the type on (EXP-39).
 fn homes(asked: &Asked<'_>, owner: Owner) -> Vec<FileId> {
     let modules = &asked.kept.modules;
-    let mut homes: Vec<_> = own_module(asked, owner).into_iter().collect();
+    let mut homes = Vec::new();
     match owner {
-        Owner::Named(item) => homes.extend(modules.homes(item)),
-        Owner::Primitive(primitive) => homes.extend(modules.find(&primitive.module())),
-        Owner::Array => homes.extend(modules.find("std/array")),
+        Owner::Named(item) => {
+            // [MOD-41]
+            homes.extend(modules.of_library_type(item.file, &asked.text_of(item.name)));
+            for home in modules.homes(item) {
+                if !homes.contains(&home) {
+                    homes.push(home);
+                }
+            }
+        }
+        Owner::Primitive(primitive) => {
+            homes.extend(primitive.module().and_then(|path| modules.find(path)));
+        }
+        Owner::Array => homes.extend(modules.find(paths::ARRAY)),
     }
     homes
-}
-
-/// The module of its own that a type of the standard library has, such as `std/option` for
-/// `Option`, which the prelude declares.
-fn own_module(asked: &Asked<'_>, owner: Owner) -> Option<FileId> {
-    let Owner::Named(item) = owner else {
-        return None;
-    };
-    let modules = &asked.kept.modules;
-    modules.of_library_type(item.file, &asked.text_of(item.name))
 }
 
 /// Whether a function takes a value of the type as its first argument, or a value of any type.
@@ -392,7 +393,8 @@ fn all_implemented(asked: &Asked<'_>, owner: Owner) -> Vec<ItemId> {
     traits
 }
 
-/// The functions of a trait: those that take `self` for a value, or all of them for a type.
+/// The functions of a trait, and those beside it: those that take `self` for a value, or all of them
+/// for a type.
 fn trait_functions(asked: &Asked<'_>, of: ItemId, form: Form) -> Vec<Candidate> {
     let Some(SignatureKind::Trait(declared)) = asked.signature(of).map(|it| &it.kind) else {
         return Vec::new();
@@ -404,7 +406,9 @@ fn trait_functions(asked: &Asked<'_>, of: ItemId, form: Form) -> Vec<Candidate> 
         };
         let first = function.parameters.first();
         let takes_self = first.is_some_and(|first| asked.text_of(first.name) == "self");
-        form == Form::Type || takes_self
+        // One whose name begins with `_` is only for the module of the trait.
+        let is_for_others = !asked.text_of(member.name).starts_with('_');
+        (form == Form::Type || takes_self) && (is_for_others || of.file == asked.from)
     });
     let candidates = members.filter_map(|member| {
         let mut candidate = asked.candidate(member.item, None, CandidateKind::Function)?;
@@ -412,5 +416,23 @@ fn trait_functions(asked: &Asked<'_>, of: ItemId, form: Form) -> Vec<Candidate> 
         candidate.label = asked.text_of(member.name);
         Some(candidate)
     });
-    candidates.collect()
+    candidates.chain(beside(asked, of)).collect()
+}
+
+/// The functions beside a trait, whose first parameter is a value of any type with it (TYP-83).
+fn beside(asked: &Asked<'_>, of: ItemId) -> Vec<Candidate> {
+    let functions = asked.given_by(of.file).into_iter().filter(|item| {
+        let signature = asked.signature(item.id);
+        signature.is_some_and(|signature| is_beside(signature, of))
+    });
+    let candidates = functions.map(|item| asked.candidate(item.id, None, CandidateKind::Function));
+    candidates.flatten().collect()
+}
+
+fn is_beside(signature: &Signature, of: ItemId) -> bool {
+    let SignatureKind::Function(function) = &signature.kind else {
+        return false;
+    };
+    let first = function.parameters.first();
+    first.is_some_and(|first| signature.bounds_of(first.ty).any(|bound| bound == of))
 }

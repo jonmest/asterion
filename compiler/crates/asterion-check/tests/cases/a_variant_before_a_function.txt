@@ -1,0 +1,8 @@
+//! file: main
+type Light = Red | Green
+fn next(light: Light) -> Light { match light { Red => Green, Green => Red } }
+fn fine() -> i32 { Option.None.unwrap_or(1) }
+fn also_fine() -> Light { Light.Red.next() }
+fn a() -> i32 { None.unwrap_or_else(fn() 1) }
+fn b() -> Light { Red.next() }
+fn c() -> Light { Rot.next() }

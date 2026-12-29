@@ -4,7 +4,9 @@
 
 mod copied;
 mod packages;
+mod parts;
 mod text;
 
 pub(crate) use copied::check;
+pub(crate) use parts::write_parts;
 pub(crate) use text::write;

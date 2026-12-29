@@ -11,6 +11,7 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Use;
 use crate::checker::Checker;
+use crate::code::literals::generic::Written;
 use crate::context::Context;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
@@ -114,12 +115,13 @@ impl Checker<'_, '_> {
             self.expr(right, Some(Want { ty, because }))
         };
         let is_possible = match self.unifier.get(ty) {
-            Ty::Primitive(Primitive::Never) | Ty::Error(_) => true,
+            // Whether a named type is `Date` of the library (TYP-100) is said by the function in the
+            // prelude, whose trait only the library can give to a type.
+            Ty::Primitive(Primitive::Never) | Ty::Error(_) | Ty::Named(..) => true,
             Ty::Primitive(primitive) => primitive.integer_range().is_some(),
             Ty::Variable(_) => self.unifier.kind(ty) != Some(VariableKind::Float),
+            Ty::Param(parameter) => self.is_whole(*parameter),
             Ty::Array(_)
-            | Ty::Named(..)
-            | Ty::Param(_)
             | Ty::Associated(_)
             | Ty::Tuple(_)
             | Ty::Function(_)
@@ -127,9 +129,13 @@ impl Checker<'_, '_> {
             | Ty::Effect(..) => false,
         };
         if !is_possible {
+            let is_char = matches!(self.unifier.get(ty), Ty::Primitive(Primitive::Char));
             let ty = self.writer().text(ty);
-            let message = format!("ranges are only for whole numbers, and not for `{ty}`");
-            return self.fail(SpecRule::EXP_19, node, message);
+            let message = format!("ranges are for whole numbers and days, and not for `{ty}`");
+            let report = Report::new(SpecRule::EXP_19, self.place(node), message);
+            let advice = "compare with both ends, as in `'a' <= letter && letter <= 'z'`";
+            let error = self.report(if is_char { report.note(advice) } else { report });
+            return self.poison(error);
         }
         if let Some(never) = never {
             return never;
@@ -175,7 +181,8 @@ impl Checker<'_, '_> {
             UnaryOperator::Negate => {
                 // [GRM-17]
                 let ty = if let Expr::Literal(literal) = self.body.expressions[operand].content {
-                    let ty = self.literal(literal, Sign::Minus, self.node(id));
+                    let ty =
+                        self.literal(literal, Sign::Minus, self.node(id), Written::Here(operand));
                     self.record_expr(operand, ty);
                     if matches!(literal, Literal::Integer { .. } | Literal::Float { .. }) {
                         // Whether the type has negative numbers is part of the range check.
@@ -255,14 +262,36 @@ impl Checker<'_, '_> {
         (is_known && !self.implements(ty, function.of)).then_some(function.of)
     }
 
+    /// What to call instead of an operator that a type does not have, if its functions say so with
+    /// `/// also: add` (MOD-32).
+    fn instead_of_operator(&self, ability: Ability, ty: TyId) -> Option<String> {
+        let Ability::Arithmetic(function) = ability else {
+            return None;
+        };
+        if matches!(self.unifier.get(ty), Ty::Primitive(Primitive::Char)) {
+            return Some(
+                "calculate with the number of the character, `character.code()`; \
+                 `Char.from_code(number)` gives the character of one"
+                    .to_owned(),
+            );
+        }
+        let calls = self.calls_for(ty, function.name);
+        (!calls.is_empty()).then(|| format!("write {}", asterion_resolve::either(&calls)))
+    }
+
     /// The place that `a += b` changes, as it is written, if it is short.
     fn changed_place(&self, id: ExprId) -> Option<String> {
         let Expr::Binary { left, .. } = self.body.expressions[id].content else {
             return None;
         };
-        let Expr::Current(mut place) = self.body.expressions[left].content else {
+        let Expr::Current(place) = self.body.expressions[left].content else {
             return None;
         };
+        self.written_place(place)
+    }
+
+    /// A variable or a field of one as it is written, such as `state.items`.
+    pub(crate) fn written_place(&self, mut place: ExprId) -> Option<String> {
         let mut fields = String::new();
         while let Expr::Field { value, name } = self.body.expressions[place].content {
             fields = format!(".{}{fields}", self.text(name));
@@ -317,11 +346,11 @@ impl Checker<'_, '_> {
         let is_text = matches!(content, Ty::Primitive(Primitive::String));
         let adds = ability == Ability::Arithmetic(TraitFunction::new("Add", "add"));
         let mut report = Report::new(rule, self.place(self.node(id)), message);
-        if let Some(name) = missing {
-            let advice = self.advice_for_wrapped(ty);
-            report = report.note(
-                advice.unwrap_or_else(|| format!("the type would have to implement `{name}`")),
-            );
+        let implement = missing.map(|name| format!("the type would have to implement `{name}`"));
+        let wrapped = implement.as_ref().and_then(|_| self.advice_for_wrapped(ty));
+        let advice = wrapped.or_else(|| self.instead_of_operator(ability, ty));
+        if let Some(advice) = advice.or(implement) {
+            report = report.note(advice);
         }
         if is_text && adds {
             let place = self.changed_place(id);

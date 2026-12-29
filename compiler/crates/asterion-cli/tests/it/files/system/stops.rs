@@ -43,9 +43,7 @@ fn run_browser(folder: &Path, before: &str, after: &str) -> Output {
     Command::new("node").arg(&file).output().unwrap()
 }
 
-const DEEP_SYNC: &str = r#"import std/console with Console
-
-fn deep_defer(n: i32) -> i32 does Console {
+const DEEP_SYNC: &str = r#"fn deep_defer(n: i32) -> i32 does Console {
   defer {
     if n == 100000000 { Console.print_line("DEFER_RAN_ON_STACK_OVERFLOW") }
   }
@@ -59,8 +57,7 @@ fn main() -> Unit does Console {
 "#;
 
 const DEEP_WAITING: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/console with Console
+import std/time with Duration
 
 fn deep_defer(n: i32) -> i32 does Async, Console {
   defer {
@@ -89,8 +86,8 @@ fn stack_overflow_skips_ordinary_defer() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: the program ran out of stack\n  src/main.ast:7 in deep_defer\n  ... the same call \
-         many more times\n  src/main.ast:12 in main\n"
+        "panic: the program ran out of stack\n  src/main.ast:5 in deep_defer\n  ... the same call \
+         many more times\n  src/main.ast:10 in main\n"
     );
 }
 
@@ -102,14 +99,13 @@ fn stack_overflow_skips_waiting_defer() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: the program ran out of stack\n  src/main.ast:12 in deep_defer\n  ... the same call \
-         many more times\n  src/main.ast:20 in main\n"
+        "panic: the program ran out of stack\n  src/main.ast:11 in deep_defer\n  ... the same call \
+         many more times\n  src/main.ast:19 in main\n"
     );
 }
 
 const LATE_PANIC: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/console with Console
+import std/time with Duration
 import std/foreign with IO
 
 extern "js" from "./native.js" {
@@ -157,7 +153,7 @@ fn a_foreign_callback_panic_stops_the_sleep_timer() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "buffered:");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: cb_boom\n  src/main.ast:12 in a function in main\n"
+        "panic: cb_boom\n  src/main.ast:11 in a function in main\n"
     );
 }
 
@@ -165,7 +161,7 @@ fn a_foreign_callback_panic_stops_the_sleep_timer() {
 #[test]
 fn a_foreign_callback_panic_stops_the_timers_of_tasks() {
     let one_sleep = "  Async.sleep(Duration.millis(120000))\n";
-    let tasks = "  async.scope(fn(s) {\n    s.start(fn() Async.sleep(Duration.millis(120000)))\n    \
+    let tasks = "  async.scope(fn(s) {\n    s.spawn(fn() Async.sleep(Duration.millis(120000)))\n    \
                  Async.sleep(Duration.millis(180000))\n  })\n";
     assert!(LATE_PANIC.contains(one_sleep));
     let main = LATE_PANIC.replace(one_sleep, tasks);
@@ -175,7 +171,7 @@ fn a_foreign_callback_panic_stops_the_timers_of_tasks() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "buffered:");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: cb_boom\n  src/main.ast:12 in a function in main\n"
+        "panic: cb_boom\n  src/main.ast:11 in a function in main\n"
     );
 }
 
@@ -195,13 +191,12 @@ fn a_foreign_callback_panic_flushes_output_in_a_browser() {
     assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
     assert_eq!(
         String::from_utf8(ran.stdout).unwrap(),
-        "buffered:::panic: cb_boom\n  src/main.ast:12"
+        "buffered:::panic: cb_boom\n  src/main.ast:11"
     );
 }
 
 const THROW_WAIT: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/console with Console
+import std/time with Duration
 import std/foreign with IO
 
 extern "js" from "./native.js" {
@@ -215,8 +210,7 @@ fn main() -> Unit does Async, Console, IO {
 }
 "#;
 
-const THROW_SYNC: &str = r#"import std/console with Console
-import std/foreign with IO
+const THROW_SYNC: &str = r#"import std/foreign with IO
 
 extern "js" from "./native.js" {
   fn throw_js() -> Unit does IO
@@ -253,4 +247,41 @@ fn an_uncaught_foreign_error_flushes_output_in_a_browser() {
             "{name}"
         );
     }
+}
+
+const WAITS: &str = r#"import std/async with Async
+import std/time with Duration
+
+fn main() {
+  print_line("begins")
+  Async.sleep(Duration.millis(1))
+  with scope = async.scope
+  scope.spawn { Async.sleep(Duration.millis(1)) }
+}
+"#;
+
+// [EXP-48], [PRG-05]
+#[test]
+fn a_program_says_what_the_system_does_not_give_it() {
+    let folder = folder::empty("stops_without_room");
+    fs::write(folder.join("src/main.ast"), WAITS).unwrap();
+    let built = program::asterion(&["build", folder.to_str().unwrap()]);
+    assert!(built.status.success());
+    let program = folder.join("dist/main");
+    let under = |limit: &str| {
+        let line = format!("ulimit {limit}; exec {}", program.display());
+        let ran = Command::new("sh").args(["-c", &line]).output().unwrap();
+        let said = String::from_utf8(ran.stderr).unwrap();
+        (
+            ran.status.code(),
+            said.lines().next().unwrap_or("").to_owned(),
+        )
+    };
+    let (code, said) = under("-v 400000");
+    let expected =
+        "error: the system gives the program no thread with a stack of 1 GiB of addresses: ";
+    assert!(code == Some(70) && said.starts_with(expected), "{said}");
+    let (code, said) = under("-n 5");
+    let expected = "panic: the threads for tasks could not start: ";
+    assert!(code == Some(101) && said.starts_with(expected), "{said}");
 }

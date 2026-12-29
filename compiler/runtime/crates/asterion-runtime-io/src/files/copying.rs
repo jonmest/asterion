@@ -3,7 +3,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, FileTimes, Metadata};
-use std::io;
+use std::io::{self, Read};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
@@ -14,8 +14,9 @@ use super::facts::Kind;
 use super::paths::{self, Place};
 use super::permissions::Access;
 use super::problems::{self, Failed, FileProblem};
+use super::replacing::{self, Moment};
 use super::tree::{self, Folder, Identity, Named, text_array};
-use super::{names, opened, replacing};
+use super::{names, opened};
 use crate::results;
 
 /// How many folders inside each other are copied. Every one of them is open, and the stack of a
@@ -44,7 +45,7 @@ pub fn copy_file(from: u64, to: u64, keep_dates: u64) -> Pair {
         let target = Place::of(format!("copy `{from}` to"), &to)?;
         copy_one(&source, &target, dates)
     };
-    problems::wait(work, |()| results::ok_number(0))
+    problems::change(work, |()| results::ok_number(0))
 }
 
 /// Which dates a copy has.
@@ -61,14 +62,25 @@ fn copy_one(source: &Place, target: &Place, dates: Dates) -> Result<(), Failed> 
     let failed = |error: io::Error| target.failed(&error);
     let access = Access::Like(old.mode());
     let (mut copy, replacing) = replacing::open(&target.path, access).map_err(not_made)?;
-    io::copy(&mut file, &mut copy).map_err(failed)?;
+    copy_parts(&mut file, &mut copy).map_err(failed)?;
     let Some(replacing) = replacing else {
         return Ok(());
     };
     if dates == Dates::Kept {
         set_times(&copy, &old).map_err(failed)?;
     }
-    replacing.keep(&copy).map_err(failed)
+    replacing.keep(&copy, Moment::Lasting).map_err(failed)
+}
+
+/// How much is copied before a look at whether anybody still wants it.
+const PART: u64 = 64 << 20;
+
+/// Copies what is left of a file.
+pub(super) fn copy_parts(from: &mut File, to: &mut File) -> io::Result<()> {
+    while io::copy(&mut from.take(PART), to)? == PART {
+        problems::go_on()?;
+    }
+    Ok(())
 }
 
 fn set_times(copy: &File, old: &Metadata) -> io::Result<()> {
@@ -99,7 +111,7 @@ pub fn copy_tree(from: u64, to: u64, links: u64, leave_out: u64) -> Pair {
         };
         copying.start(&source, &target)
     };
-    problems::wait(work, |()| results::ok_number(0))
+    problems::change(work, |()| results::ok_number(0))
 }
 
 /// A folder with all that is in it, while it is copied.
@@ -188,6 +200,7 @@ impl Copying {
         let mut names = both.from.names().map_err(reading)?;
         names.sort_by(|left, right| left.name.cmp(&right.name));
         for named in names {
+            problems::go_on().map_err(reading)?;
             if !names::fits_one(&names::text(&named.name), &self.leave_out) {
                 self.one(both, &named)?;
             }
@@ -284,7 +297,7 @@ impl Copying {
         }
         self.placed(both, name, |new| {
             let mut copy = both.to.new_file(new)?;
-            io::copy(&mut file, &mut copy)?;
+            copy_parts(&mut file, &mut copy)?;
             replacing::take_over(&copy, &old)?;
             set_times(&copy, &old)
         })

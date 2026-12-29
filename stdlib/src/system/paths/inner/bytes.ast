@@ -1,0 +1,52 @@
+/// Paths as bytes. A name on a disk of Linux can have bytes that are no UTF-8, and in a text each of them is a zero
+/// character and two digits.
+
+/// A name as `Files` writes it: bytes that are no UTF-8 are a zero character and two digits.
+pub(pkg) fn name_of(bytes: Array[u8]) -> String {
+  if let Some(name) = String.from_bytes(bytes) { return name }
+
+  let mut parts: Array[String] = []
+  let mut at: usize = 0
+
+  while at < bytes.len() {
+    let lengths: Array[usize] = [1, 2, 3, 4]
+    let found = lengths.filter_map(fn(length) {
+      if at + length > bytes.len() { return None }
+      String.from_bytes(bytes.slice(at, at + length))
+    }).first()
+
+    let part = found.unwrap_or_else(fn() {
+      let byte = bytes[at].to_usize()
+      "\u{0}${digits.skip(byte / 16).take(1)}${digits.skip(byte % 16).take(1)}"
+    })
+
+    at += found.map(fn(part) part.byte_len()).unwrap_or(1)
+    parts = parts.push(part)
+  }
+
+  parts.join("")
+}
+
+let digits: String = "0123456789abcdef"
+
+/// The bytes of a name that `name_of` gave.
+pub(pkg) fn bytes_of(name: String) -> Array[u8] {
+  let parts = name.split("\u{0}")
+  parts.skip(1).fold(parts[0].to_bytes(), fn(all, part) {
+    let byte = part
+      .take(2)
+      .chars()
+      .fold(0, fn(sum: usize, digit) {
+        sum * 16 + digits.chars().position(fn(other) other == digit).unwrap_or(0)
+      })
+    all.push((byte % 256).to_u8()).concat(part.skip(2).to_bytes())
+  })
+}
+
+/// Whether a text is that of a path. A zero character stands only for a byte that is no UTF-8. With any other digits
+/// behind it, as `2e` for `.` or `2f` for `/`, the path would be another one than the text says.
+pub(pkg) fn is_path(text: String) -> Bool {
+  if !text.contains("\u{0}") { return true }
+  let bytes = bytes_of(text)
+  name_of(bytes) == text && !bytes.contains(0)
+}

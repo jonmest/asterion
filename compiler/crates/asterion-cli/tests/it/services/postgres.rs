@@ -1,4 +1,6 @@
 //! Programs that use Postgres (PRG-28).
 
+mod observed;
 mod programs;
-mod server;
+pub(crate) mod server;
+mod ten;

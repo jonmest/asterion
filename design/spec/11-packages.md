@@ -32,87 +32,54 @@
   browser_modules = ["main", "screen"]
   ```
   - Without the key, a package with a module `main` is for `native`, the page of an app (`[PKG-30]`) is for `browser`, and a package without `main` is for both, because it is a library. A single file, and a directory without `asterion.toml`, is for `native`.
-  - Every module of a package SHALL work on each target of the package, whether a program uses it or not, and so SHALL its test files. Importing a module, naming an effect, or declaring a foreign function that one of these targets does not have is an error where it is written. This table says what each target has. What it does not name works everywhere:
+  - Every module of a package SHALL work on each target of the package, whether a program uses it or not, and so SHALL its test files. Importing a module, naming an effect, or declaring a foreign function that one of these targets does not have is an error where it is written. This table says what each target has. A module of the library that it does not name is where the nearest module above it is, so `std/net/grpc/status` is `native`, as `std/net/grpc`; a part that every target has is `everywhere` in the table. What has no such module above it works everywhere:
 
     | Part | Works in |
     |---|---|
-    | `std/args` | `native` |
-    | `std/aws` | `native` |
-    | `std/compress` | `native` |
-    | `std/compress/zip` | `native` |
+    | `std/cloud/aws` | `native` |
+    | `std/cloud/storage` | `native` |
     | `std/crypto` | `native` |
-    | `std/crypto/aead` | `native` |
-    | `std/crypto/agreement` | `native` |
-    | `std/crypto/digest` | `native` |
-    | `std/crypto/key_set` | `native` |
-    | `std/crypto/keys` | `native` |
-    | `std/crypto/password` | `native` |
-    | `std/crypto/signature` | `native` |
-    | `std/crypto/token` | `native` |
-    | `std/csv/table` | `native` |
-    | `std/dynamo` | `native` |
-    | `std/env` | `native` |
-    | `std/files` | `native` |
-    | `std/files/disk` | `native` |
-    | `std/files/kinds` | `native` |
-    | `std/files/memory` | `native` |
-    | `std/files/trees` | `native` |
-    | `HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` of `std/http` | `native` |
-    | `std/inspect` | `native` |
-    | `std/http/around` | `native` |
-    | `std/http/route` | `native` |
-    | `std/http/static` | `native` |
-    | `std/http/socket` | `native` |
-    | `std/grpc` | `native` |
-    | `std/grpc/health` | `native` |
-    | `std/grpc/link` | `native` |
-    | `std/grpc/reflection` | `native` |
-    | `std/kafka` | `native` |
-    | `std/net` | `native` |
-    | `std/objects` | `native` |
-    | `std/objects/folder` | `native` |
-    | `std/objects/links` | `native` |
-    | `std/objects/memory` | `native` |
-    | `std/objects/requests` | `native` |
-    | `std/objects/server` | `native` |
-    | `std/database` | `native` |
-    | `std/database/types` | `native` |
-    | `std/oauth` | `native` |
-    | `std/oauth/access` | `native` |
-    | `std/oauth/api` | `native` |
-    | `std/oauth/pretend` | `native` |
-    | `std/oauth/providers` | `native` |
-    | `std/oauth/shared` | `native` |
-    | `std/oauth/sign_in` | `native` |
-    | `std/page/browser` | `browser` |
-    | `std/page/screen` | `browser` |
-    | `std/postgres` | `native` |
-    | `std/process` | `native` |
-    | `std/redis` | `native` |
-    | `std/redis/hashes` | `native` |
-    | `std/redis/lists` | `native` |
-    | `std/redis/locks` | `native` |
-    | `std/redis/memory` | `native` |
-    | `std/redis/scores` | `native` |
-    | `std/redis/sessions` | `native` |
-    | `std/redis/sets` | `native` |
-    | `std/redis/stock` | `native` |
-    | `std/redis/stock_streams` | `native` |
-    | `std/redis/streams` | `native` |
-    | `std/redis/values` | `native` |
-    | `std/redis/wire` | `native` |
-    | `std/session` | `native` |
-    | `std/settings` | `native` |
-    | `std/sqlite` | `native` |
+    | `Database` of `std/database` | `native` |
+    | `std/database/observed` | `native` |
+    | `std/database/postgres` | `native` |
+    | `std/database/redis` | `native` |
+    | `std/database/sqlite` | `native` |
+    | `std/encoding/compress` | `native` |
     | `std/foreign` | `browser` |
+    | `HttpServer` and `HttpStream` of `std/net/http` | `native` |
+    | `std/net/http/around` | `native` |
+    | `std/net/http/inner/frames` | `native` |
+    | `std/net/http/inner/packing` | `native` |
+    | `std/net/http/inner/upgrade` | `native` |
+    | `std/net/http/socket` | `native` |
+    | `std/net/http/static` | `native` |
+    | `std/net/http/upload` | `native` |
+    | `std/net/grpc` | `native` |
+    | `std/net/kafka` | `native` |
+    | `std/net/tcp` | `native` |
+    | `std/observe/inspect` | `native` |
+    | `std/system/args` | `native` |
+    | `std/system/env` | `native` |
+    | `std/system/files` | `native` |
+    | `std/system/processes` | `native` |
+    | `std/system/retry_env` | `native` |
+    | `std/system/settings` | `native` |
+    | `std/system/tar` | `native` |
+    | `std/system/zip` | `native` |
+    | `std/web/page/browser` | `browser` |
+    | `std/web/page/server` | `native` |
+    | `std/web/oauth` | `native` |
+    | `std/web/sessions` | `native` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 
-    What `deriving (Remote)` writes for a service may use `HttpParts` in a package for both, because a page does not call it.
+    The traits for columns, such as `ToSql` and `FromColumn`, are in every target, so a type that a page shows and a database keeps is written once, in a package for both.
+
+    What `deriving (Remote)` writes for a service may use `HttpStream` in a package for both, because a page does not call it.
   - `browser_modules` names modules that only the browser has, in a package for both, each with everything below it. So a library can have a part that shows its components in a page, and a service can write the same components as HTML. They are checked and compiled only for `browser`, and only modules like them can import them. If `main` is one of them, the package is a page whose other modules a service can use.
   - A module can import a module of a dependency only if that one has every target that the first one has. If the dependency is only for the browser and the imported module uses nothing of the browser, the message SHALL show the lines `targets` and `browser_modules` for the dependency.
   - `asterion run` and `asterion build` use the target `native` if `main` has it, and `browser` otherwise. `asterion test` uses `native` if the package has it, and `browser` otherwise. The tests of a library for both therefore run as machine code, while each command checks the library for both. `--target browser` runs them as JavaScript, too. Tests in `browser_modules` run only there.
   - `--target` chooses `browser`, `native`, or the name of a machine (`[ARC-18]`). A target that the package does not have is an error. If nothing but the first rule above says what a package is for, `--target` says it instead.
-  - Node runs the JavaScript of `asterion run` and `asterion test`, so it is needed only by those who write pages. The JavaScript of a program is made for browsers, and is no way to run a service.
+  - Node runs the JavaScript of `asterion run` and `asterion test`, so it is needed only by those who write pages, in version 20.11 or later. The JavaScript of a program is made for browsers, and is no way to run a service. It shows no page, so `asterion run` of a program that needs the effect `Browser` is an error that names `asterion dev`.
 - **[PKG-04]** A **workspace** is a directory whose `asterion.toml` lists several packages. They share one lock file and one set of dependency versions.
   ```toml
   [workspace]
@@ -126,12 +93,12 @@
   - The packages of a workspace use each other by `path`, like other packages. `[trust]` stays with each program (`[PKG-11]`).
 - **[PKG-20]** **A new package:** `asterion new <name>` makes the directory `<name>` with a package of that name in it. `asterion new .` makes one in the current directory, and the name of the directory is the name of the package. Either writes:
   - `asterion.toml` with `name`, the version `0.1.0`, the version of `asterion` (`[PKG-33]`), and no dependencies;
-  - `src/main.ast` with a `main` that prints a greeting, and a test. With `--library`, `src/lib.ast` with a public function, an example in its comment (`[CMD-05]`), and a test instead, and no `main`. With `--page`, a page (`[PKG-21]`) instead, with `targets = ["browser"]`: `src/main.ast` with a page of `std/page` (`[PRG-90]`), a list of things to do that the browser keeps, with a form and boxes to tick, and a test that needs no browser;
+  - `src/main.ast` with a `main` that prints a greeting, and a test. With `--library`, `src/lib.ast` with a public function, an example in its comment (`[CMD-05]`), and a test instead, and no `main`. With `--page`, a page (`[PKG-21]`) instead, with `targets = ["browser"]`: `src/main.ast` with a page of `std/web/page` (`[PRG-200]`), a list of things to do that the browser keeps, with a form and boxes to tick, and a test that needs no browser;
   - `.gitignore` with `dist/`, which `asterion build` writes (`[PKG-19]`).
 
   A name that is not the name of a package (`[PKG-02]`) is an error, and so is a `<name>` that exists, or an `asterion.toml` in the current directory for `asterion new .`. Then nothing is written. `asterion new .` keeps every file that exists. Inside a workspace folder, `asterion new` adds the package's path to `packages` in the workspace's `asterion.toml`, keeping the file's formatting and comments (`[PKG-04]`). It does not use the network, and does not write outside the directory except for that workspace file.
 
-  With `--app`, the directory becomes a workspace for an app (`[PKG-30]`) instead: it has `asterion.toml` with `packages = ["<name>_api", "<name>_page", "<name>_service"]` and `[app]` with `page = "<name>_page"`, `service = "<name>_service"`, `address = "<NAME>_ADDRESS"`, and `files = "<NAME>_FILES"`, where `<NAME>` is `<name>` in capital letters, and `.gitignore` with `dist/`. The API package declares the effect `Tasks` with `all`, which only reads, and `add`, which can fail, writes `api()` and the check of a title, and has a test. The page package depends on the API and makes a page of `std/page` (`[PRG-90]`): it loads the tasks and has a form that adds one. It has `index.html`, `style.css`, which `assets` names, and a test that uses the page with a service in the same process. The service package depends on the API, keeps the tasks in memory, sends the files of the page with `route.files`, and has a test. Each package has a `version` of `0.1.0`, and `--app` conflicts with `--library` and `--page`.
+  With `--app`, the directory becomes a workspace for an app (`[PKG-30]`) instead: it has `asterion.toml` with `packages = ["<name>_api", "<name>_page", "<name>_service"]` and `[app]` with `page = "<name>_page"`, `service = "<name>_service"`, `address = "<NAME>_ADDRESS"`, and `files = "<NAME>_FILES"`, where `<NAME>` is `<name>` in capital letters, and `.gitignore` with `dist/`. The API package declares the effect `Tasks` with `all`, which only reads, and `add`, which can fail, writes `api()` and the check of a title, and has a test. The page package depends on the API and makes a page of `std/web/page` (`[PRG-200]`): it loads the tasks and has a form that adds one. It has `index.html`, `style.css`, which `assets` names, and a test that uses the page with a service in the same process. The service package depends on the API, keeps the tasks in memory, sends the files of the page with `route.files`, and has a test. Each package has a `version` of `0.1.0`, and `--app` conflicts with `--library` and `--page`.
 
 ## 2. Importing from Packages
 - **[PKG-05]** The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error.
@@ -164,7 +131,7 @@
 - **[PKG-08]** `asterion.lock`, next to the `asterion.toml` of the program that is built, records the version, the commit, and the content hash of every package from Git, including indirect ones, and the Git tag of those that were chosen by version. Builds use it unchanged, and only add packages that it does not have yet; only `asterion update` changes what it says about a package. A package whose content does not match its hash is rejected before any of its files is used. The hash is SHA-256.
 - **[PKG-07]** **One version of each package:** A program contains one version of each package, also if several packages need it. If they ask for versions that are compatible, they all get the same one, which is at least the highest that one of them asks for. If no version is enough for all of them, or one of them names another commit, the build fails. The message shows each package that asks, the way to it from the program, and what it asks for. The packages of a workspace count as one program (`[PKG-04]`).
 - **[PKG-15]** **Versions are chosen once:** A package that is asked for by `version`, and that `asterion.lock` does not have yet, gets the newest version that `[PKG-13]` allows. Later builds use the version in the file, and do not look at the Git tags. If a package asks for a version that the one in the file is not enough for, the build fails and names the command that chooses again. `asterion update [<folder>] [<package> ...]` chooses again:
-  - Without a package, all packages move to the newest version that is allowed. With some, only these move, and what they need in a higher version than the file has. A package that is given by its commit always moves to that commit.
+  - Without a package, all packages move to the newest version that is allowed. With some, only these move, and what they need in a higher version than the file has. If nothing moves, the command says so. A package that is given by its commit always moves to that commit.
   - `asterion update json@2` changes what the program asks for to `version = "2"`, in the `asterion.toml` of every package of the workspace that asks for a version of `json`, and moves there. Nothing else in the file changes.
   - If a package that the program itself asks for has a newer version that is not compatible, the command says so. It says it only for packages whose Git tags it had to read, and not for versions with a tag after `-`.
   - A Git tag that points to another commit than `asterion.lock` has for its version is an error, because a version never changes. A build that cannot fetch the commit any more says so too. `asterion update --accept json` uses the new commit.
@@ -201,22 +168,22 @@
 
   | Change | Number |
   |---|---|
-  | Removing or changing a public declaration, including any change to an effect row or to a name for the outside (`[TYP-67]`) | first |
+  | Removing or changing a public declaration, including any change to an effect row or to a name for the outside (`[TYP-67]`) or an `as _` (`[TYP-80]`) | first |
   | Adding a variant, a field of a record that is not `opaque`, an effect operation, or a trait function without a default | first |
   | Taking the default away from a trait function | first |
   | Containing `extern` declarations for the first time | first |
   | Taking away a target of the package or of one of its public modules (`[PKG-03]`) | first |
   | Moving to an incompatible version of a dependency whose declarations appear in the public ones | first |
   | Being for an incompatible version of Asterion (`[PKG-33]`) | first |
-  | Changing, adding, or taking away the default value of a parameter, or adding a parameter with one to a function that has none, or as its last parameter | first |
-  | Adding a parameter with a default value to a function that has one already, other than as its last parameter | second |
+  | Changing, adding, or taking away the default value of a parameter, or adding a parameter with one to a function that has none, or as its first or last parameter | first |
+  | Adding a parameter with a default value to a function that has one already, other than as its first or last parameter | second |
   | Public functions use a system effect for the first time | second |
   | Adding a public declaration | second |
   | Everything else | third |
 
   A declaration that an index passes on (`[MOD-33]`) is compared as one of the index. So moving it to another file behind the same index changes nothing, and leaving it out of the index removes it.
 
-  A change that the compiler cannot show to be harmless counts as a change of the first number. The names of parameters are part of a function, because a call can use them, and so are their default values, because a call can leave them out (`[EXP-08]`): a call that leaves out a parameter whose default changed means something else without a change in its code, which the compiler cannot show to be harmless. A new parameter with a default value is harmless only where no call can notice it: a function with a default value already cannot be used as a value, arguments without names never go to a parameter with a default, and a block after a call goes to the last parameter (`[EXP-50]`). The names of type parameters and the order of the effects in a row are not. What `deriving (Remote)` writes is part of its effect (`[PRG-20]`), so a change of the effect is one change. An implementation is a public declaration if other packages can name its trait and its type. This table is about code that imports the package. What two programs that were built at different times can still send each other through an effect with `deriving (Remote)` is compared by `[PRG-26]`, with another table: an added operation breaks every handler of the effect, and no caller.
+  A change that the compiler cannot show to be harmless counts as a change of the first number. The names of parameters are part of a function, because a call can use them, and so are their default values, because a call can leave them out (`[EXP-08]`): a call that leaves out a parameter whose default changed means something else without a change in its code, which the compiler cannot show to be harmless. If the default value is the name of a top-level `let`, only another name is a change, so whoever gives that `let` another value says so in the notes about the version. A new parameter with a default value is harmless only where no call can notice it: a function with a default value already cannot be used as a value, arguments without names never go to a parameter with a default other than the first (`[EXP-66]`), and a block after a call goes to the last parameter (`[EXP-50]`). The names of type parameters and the order of the effects in a row are not. What `deriving (Remote)` writes is part of its effect (`[PRG-20]`), so a change of the effect is one change. An implementation is a public declaration if other packages can name its trait and its type. This table is about code that imports the package. What two programs that were built at different times can still send each other through an effect with `deriving (Remote)` is compared by `[PRG-26]`, with another table: an added operation breaks every handler of the effect, and no caller.
 
   After a change of the first number, the first number goes up, and the other two are 0. After a change of the second number, the second one goes up, and the third is 0. Two versions are compatible if they have the same first number, and before `1.0.0` the same first two. Before `1.0.0`, each number does the work of the one in front of it: `0.4.2` becomes `0.5.0` after a change of the first number, and `0.4.3` after one of the second. A version with a tag promises nothing until it is finished: from `2.0.0-beta.1` to a later version with the numbers `2.0.0`, every change is allowed. Compared with other versions, it counts as its three numbers.
 - **[PKG-17]** **Updates are compared:** When `asterion update` (`[PKG-15]`) moves a package from Git to another commit, it compares the two commits by the table of `[PKG-14]`, and lists each change with the number it needs. The list also says when the public functions of the package use a system effect for the first time, and when it contains `extern` declarations for the first time. The versions are read in the order of the move: the new commit needs the version that the changes ask for after the version of the old commit. So a package that changed, and that kept its version or moves back to a lower one, changed more than its versions say. If the package changed more than its two versions say, nothing is updated. `asterion update --accept <name>` updates such a package anyway.
@@ -228,11 +195,11 @@
   The versions before it are the Git tags that the repository on this machine has. `asterion publish --check` does everything but the Git tag.
 
 ## 7. Pages
-- **[PKG-21]** **A page:** `asterion build` writes a page as `dist/main.js`, with its foreign code in folders next to it. It also writes `dist/index.html`, a page that loads `main.js`, unless the directory of the package has a file `index.html`. That file is then the page, and the build leaves it as it is. So a program needs no HTML to run in a browser. This is about a build for the target `browser` (`[PKG-03]`).
+- **[PKG-21]** **A page:** `asterion build` writes a page as `dist/main.js`, with its foreign code in folders next to it. It also writes `dist/index.html`, a page that loads `/main.js` from the root of its server, because a page also has addresses such as `/notes/3`, unless the directory of the package has a file `index.html`. That file is then the page, and the build leaves it as it is. So a program needs no HTML to run in a browser. This is about a build for the target `browser` (`[PKG-03]`).
 - **[PKG-22]** **Working on a page:** `asterion dev [<directory>]` builds the package as `asterion build` does, and serves its directory at `http://127.0.0.1:<port>/` until it is ended with Ctrl-C:
   - The port is 8080, or the next one that is free. `--port <number>` chooses one, and it is an error if that one is taken. The address is printed once, when the server starts.
-  - A path is a file in the directory. `/` is `index.html`, or the page that the build makes if the package has none (`[PKG-21]`). A path to a directory is its `index.html`. A path that leaves the directory, with `..` or through a link, is refused with the status 403, and a file or directory whose name starts with `.` is not served. The type of a file is said by its extension, and the browser is told not to keep a copy.
-  - Every HTML file is served with a short script added, which no file on disk contains. It keeps a connection open to the server, so that the page loads again after each good build, and shows the messages of a failed build over the page. The panic that ends the program of a page is shown there too, with its calls (`[PRG-94]`).
+  - A path is a file in the directory. `/` is `index.html`, or the page that the build makes if the package has none (`[PKG-21]`). A path to a directory is its `index.html`. An address of the page that is no file, such as `/notes/3`, is the page of `/` when a browser opens it, so that it can be loaded again there. A path that leaves the directory, with `..` or through a link, is refused with the status 403, and a file or directory whose name starts with `.` is not served. The type of a file is said by its extension, and the browser is told not to keep a copy.
+  - Every HTML file is served with a short script added, which no file on disk contains. It keeps a connection open to the server, so that the page loads again after each good build, and shows the messages of a failed build over the page. A tab that nobody sees closes its connection, because a browser has six for all tabs of a server together, and loads the page again when somebody looks at it, if there was a good build meanwhile. The panic that ends the program of a page is shown there too, with its calls (`[PRG-94]`).
   - The server watches `asterion.toml` and the files in `src/` of the package and of every dependency from a directory (`[PKG-13]`), and the files directly in the directory of the package, such as `index.html`. Files whose names start with `.` or end with `~`, as editors keep them, are not watched. It compares their times of change and sizes many times a second. After a change it builds again. A good build loads open pages again. A failed build prints its messages as `asterion build` does and shows them in open pages until the next good build; meanwhile the files of the last good build are served.
   - `--api <url>` names a server, such as `http://127.0.0.1:8082`, that gets every request that the directory has no file for, and every request other than `GET` and `HEAD`, with the path of the request after the path of `<url>`. Its answer is passed back as it is, each part as it comes, so that a stream (`[PRG-24]`) arrives while it is open. So a page can use relative URLs (`[PRG-16]`) for both its files and its server. Without `--api`, such a request gets the status 404 or 405. If the server cannot be reached, the status is 502.
   - The command is for one package whose `main` is for the browser (`[PKG-03]`), or a workspace that is an app (`[PKG-30]`), and no other workspace (`[PKG-04]`). A native program is run instead (`[CMD-08]`), and a package without `main` is an error. For a page, it starts no other program. When it ends, nothing is left of it but what the builds wrote into `dist`.
@@ -251,7 +218,7 @@
   assets = ["icon.svg", "images"]
   ```
   - `page` and `service` are two entries of `packages`, each with a `main`. The page is for the browser without a line about it, and the service is a native program (`[PKG-03]`). The page needs a file `index.html` in its directory, because the service sends that file too.
-  - `address` and `files` are the names of two variables of the environment that the service reads (`[PRG-12]`): the address to listen at, such as `127.0.0.1:8082`, and the directory with the files of the page. Whoever starts the service sets them, and nothing else is passed to it. The service serves the files itself, `/` as `index.html`, as any other route.
+  - `address` and `files` are the names of two variables of the environment that the service reads (`[PRG-12]`): the address to listen at, such as `127.0.0.1:8082`, and the directory with the files of the page. They are two different ones. Whoever starts the service sets them, and nothing else is passed to it. The service serves the files itself, `/` as `index.html`, as any other route.
   - `assets` MAY name more files and directories in the directory of the page that belong to it. The files of the page are `index.html`, the JavaScript in `dist`, and these. A file or directory inside of an asset whose name starts with `.` is left out, and the build says so.
   - `asterion build <workspace>` writes a directory `dist` in the workspace that can be put on a server as it is: the executable of the service, named after its package, and `page` with the files of the page. The service is a native program, for this machine or the one that `--target` names. The command prints how to start it. The two packages have their own `dist` as well, with `build.json` (`[PKG-19]`).
   - `asterion dev <workspace>` serves the files of the page as `[PKG-22]` says, starts the service at a free port of `127.0.0.1`, with the workspace as its working directory, and passes every other request on to it. An HTML answer of the service gets the script of `asterion dev` too. `--api` cannot be given, because the app has its own service.
@@ -282,7 +249,7 @@
   - For a place in a file, it shows the type of the code there and, for a name, the declaration that the name refers to with its doc comment (`[LEX-05]`). It leads from a name to its declaration, also to one of the standard library. It lists the declarations of a file, and formats a file as `asterion fmt` does (`[ARC-24]`), unless the file does not parse.
   - The sources of the standard library that the program brings are written into the folder `<version>-<hash>/stdlib` in the folder for files that can be made again: `ASTERION_CACHE` if it is set, and otherwise `asterion` in `XDG_CACHE_HOME`, or in `~/.cache` if that is not set either. `<version>` is that of the program, and `<hash>` the first 12 hexadecimal digits of the SHA-256 of all modules of the library, so that a program with other sources uses another folder. They are written when the server starts, as files that cannot be changed, and a file that is missing or differs is written again.
   - A server that writes a new such folder removes the older ones that nobody used for a day, so that updates do not fill the disk. A server uses the folder of its own version for as long as it runs, and one of another version from the moment that the editor opens a file of it. It says so with a lock on the file `used` in `<version>-<hash>`, whose time is that of the last use. A folder without this file was used when its `stdlib` was made. A folder that another program has locked stays, and so does everything else in the folder around them, such as `git` with the packages that were fetched, and every link. What is removed by mistake is written again when its server starts.
-  - A file of the standard library is a module of it and no program, wherever it is: a file in or below a folder that has `prelude.ast`, `array.ast`, `i32.ast`, and `string.ast`, unless that folder or the one around it has an `asterion.toml`. The modules that are in this folder count, and not those inside the program, so that the folder of another version is read as what it is. The server gives the same answers in such a file as in a program and leads from one file of the folder to another, but it renames nothing there. It gives no hints about code that can stop the program, which are for the code of programs.
+  - A file of the standard library is a module of it and no program, wherever it is: a file in or below a folder that has `prelude.ast`, `core/compare.ast`, and `core/iter.ast`, unless that folder or the one around it has an `asterion.toml`. The modules that are in this folder count, and not those inside the program, so that the folder of another version is read as what it is. The server gives the same answers in such a file as in a program and leads from one file of the folder to another, but it renames nothing there. It gives no hints about code that can stop the program, which are for the code of programs.
   - The errors and warnings of the library are shown like those of a package, so that people can work on it. After a change, those of the changed files come first. If a declaration changed and not only the code in it, the whole library is checked once the editor waits for nothing else. In a folder `<version>-<hash>/stdlib`, no errors and warnings are shown, because nobody changes the library there.
   - It offers the names that `import` can write after `import`: after a `/`, the modules below the part before it, and after `with`, the names that the module makes visible to the file. Inside the braces of a record, it offers the fields of the type of the record.
   - From a name, it lists every use of its declaration, `textDocument/references`, and renames it, `textDocument/rename`. Both find the same places: in the files of the package that declares it, of the package that asks, and of the packages of their workspaces, with their tests. This includes the clauses of `handle` for an operation, the implementations for a function of a trait, imports, fields and arguments that are written as one name with a variable, and names in `${...}`, but never comments. `textDocument/implementation` leads from an operation to the clauses that handle it, and from a trait or its function to the implementations.

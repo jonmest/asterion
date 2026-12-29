@@ -1,0 +1,112 @@
+/// Objects that are being read, and where their bytes come from.
+
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/kinds with ObjectInfo, Sum
+import std/core/cell with Cell
+import std/core/stream with Stream
+import std/net/http with Http, HttpError
+import std/observe/trace with SpanContext
+import std/system/files with File
+import std/time with Duration, Time
+
+/// An object that is being read. `Storage.open_object` gives one, and `Storage.close_object` ends its use.
+pub(pkg) opaque type OpenObject = {
+  info: ObjectInfo,
+  /// The sum of the whole object, if all of it is read and the storage knows one.
+  sum: Option[Sum],
+  source: Source,
+}
+
+pub(pkg) fn opened(info: ObjectInfo, sum: Option[Sum], source: Source) -> OpenObject {
+  OpenObject { info, sum, source }
+}
+
+/// What is known about the object.
+pub fn info(open: local OpenObject) -> ObjectInfo { open.info }
+
+pub(pkg) fn sum(open: OpenObject) -> Option[Sum] { open.sum }
+
+pub(pkg) fn source(open: OpenObject) -> Source { open.source }
+
+/// Where the bytes come from, and how far reading is.
+pub(pkg) type Source =
+  | OnServer(Cell[Transfer])
+  | OnDisk(File, Cell[Place])
+  | InMemory(Array[u8], Cell[Place])
+  /// One of another handler, which a module of `std/cloud/storage/observed` looks at.
+  | Watched(OpenObject, Cell[Reading])
+
+/// The next position and the one after the last byte.
+pub(pkg) type Place = { at: u64, end: u64 }
+
+/// An answer of a server that is read.
+pub(pkg) type Transfer = {
+  at: u64,
+  end: u64,
+  /// `None` after the connection was lost.
+  body: Option[Stream[Array[u8], (Http, Fail[HttpError])]],
+}
+
+/// What was seen of reading until now.
+pub(pkg) type Reading = { began: Began, bytes: u64, failure: Option[StorageError] }
+
+/// Something that a program does with a storage, at its start.
+pub(pkg) type Began = {
+  /// What it does, such as `put`.
+  operation: String,
+  key: String,
+  /// What `Clock.elapsed()` was.
+  at: Duration,
+  /// Its span, if somebody keeps the trace.
+  span: Option[BegunSpan],
+}
+
+/// The place of a span, that of the one around it, and when it began.
+pub(pkg) type BegunSpan = { context: SpanContext, parent: Option[SpanContext], start: Time }
+
+/// An object whose bytes are in memory, for a handler of your own: those of `bytes` from the position `from` on, and
+/// at most `count` of them.
+pub(pkg) fn object_of(
+  info: ObjectInfo,
+  bytes: Array[u8],
+  from: u64 = 0,
+  count: Option[u64] = None,
+  sum: Option[Sum] = None,
+) -> OpenObject {
+  let place = place_of(from, count, bytes.len().to_u64())
+  let is_whole = place.at == 0 && place.end == bytes.len().to_u64()
+  let sum = if is_whole { sum } else { None }
+  OpenObject { info, sum, source: InMemory(bytes, Cell { value: place }) }
+}
+
+/// The next bytes of one that `object_of` made, and none at the end.
+pub(pkg) fn next_of(open: OpenObject) -> Array[u8] {
+  match open.source {
+    InMemory(bytes, place) => {
+      let (from, to) = next_place(place)
+      bytes.slice(from.to_usize(), to.to_usize())
+    }
+    _ => panic("this object is of another storage")
+  }
+}
+
+/// How many bytes one step of reading gives at most.
+let step: u64 = 65536
+
+/// The part of an object with `size` bytes that is wanted.
+pub(pkg) fn place_of(from: u64, count: Option[u64], size: u64) -> Place {
+  let at = from.min(size)
+  let end = match count {
+    Some(count) => at + count.min(size - at)
+    None => size
+  }
+  Place { at, end }
+}
+
+/// Where the next step begins and ends. The place is after it from now on.
+pub(pkg) fn next_place(place: Cell[Place]) -> (u64, u64) {
+  place.change(fn(place) {
+    let to = place.at + step.min(place.end - place.at)
+    ({ place with at: to }, (place.at, to))
+  })
+}

@@ -15,6 +15,8 @@ pub(crate) enum Outcome {
 #[derive(Default)]
 pub(crate) struct Pages {
     streams: Vec<TcpStream>,
+    /// How many good builds were told, by which a page that comes back finds that it is an old one.
+    builds: u64,
 }
 
 /// The start of the answer that stays open. A page that lost it asks again after half a second.
@@ -22,9 +24,14 @@ const HEAD: &str = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\
                     cache-control: no-store\r\n\r\nretry: 500\n\n";
 
 impl Pages {
-    /// Keeps `stream` open as a page that waits for events, and tells it about a failed build.
-    pub(crate) fn add(&mut self, mut stream: TcpStream, outcome: &Outcome) {
+    /// Keeps `stream` open as a page that waits for events, and tells it about a failed build. Our
+    /// script asks at `target` with `?builds` for the number of good ones as well.
+    pub(crate) fn add(&mut self, mut stream: TcpStream, target: &str, outcome: &Outcome) {
         let mut start = HEAD.to_owned();
+        if target.ends_with("?builds") {
+            let builds = format!("event: builds\ndata: {}\n\n", self.builds);
+            start.push_str(&builds);
+        }
         if let Outcome::Failed(_) = outcome {
             start.push_str(&event(outcome));
         }
@@ -35,6 +42,9 @@ impl Pages {
 
     /// Tells every page how the build went. A page that was closed is forgotten.
     pub(crate) fn tell(&mut self, outcome: &Outcome) {
+        if let Outcome::Good = outcome {
+            self.builds = self.builds.saturating_add(1);
+        }
         self.send(&event(outcome));
     }
 

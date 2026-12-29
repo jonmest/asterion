@@ -1,0 +1,48 @@
+/// Where the values of a text begin. The readers note no positions, so the text is read once more
+/// for this, and only after a mistake.
+
+/// A value, and what is inside of it.
+pub(pkg) type Place = { at: usize, inside: Array[Inside] }
+
+/// A field or an element, whose name is its position. A name can be there several times, as `a` in
+/// `a.b = 1` and `a.c = 2`.
+pub(pkg) type Inside = { name: String, name_at: usize, value: Place }
+
+/// A value with nothing inside.
+pub(pkg) fn single(at: usize) -> Place { Place { at, inside: [] } }
+
+/// A list with these elements.
+pub(pkg) fn list(at: usize, items: Array[Place]) -> Place {
+  let inside = items.enumerate().map(fn(item) {
+    let (position, value) = item
+    Inside { name: "${position}", name_at: value.at, value }
+  })
+  Place { at, inside }
+}
+
+/// Where a path leads: how many of its steps there are, and where the last of them begins.
+type Found = { steps: usize, name_at: usize, at: usize }
+
+/// Where the value at a path begins, or its name if `is_name`. If there is none, as for a field that
+/// is missing, it is the last value around it that is there.
+pub(pkg) fn start_of(place: Place, path: Array[String], is_name: Bool) -> usize {
+  let found = found(place, path, Found { steps: 0, name_at: place.at, at: place.at })
+  if is_name && found.steps == path.len() {
+    found.name_at
+  } else {
+    found.at
+  }
+}
+
+fn found(place: Place, path: Array[String], before: Found) -> Found {
+  let Some(step) = path.get(before.steps) else { return before }
+  let mut best = before
+  for inside in place.inside {
+    if inside.name == step {
+      let { name_at, value, .. } = inside
+      let next = found(value, path, Found { steps: before.steps + 1, name_at, at: value.at })
+      if next.steps > best.steps { best = next }
+    }
+  }
+  best
+}

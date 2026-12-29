@@ -1,0 +1,88 @@
+/// Lists of Redis: a line of values that programs share. A list that has nothing in it is not there, so
+/// the first value makes it.
+///
+/// A value that was taken is gone from the list, also if the program that took it stops before it is
+/// done with it. Work that must not be lost belongs into a stream of `std/database/redis/streams`.
+///
+/// ```ml
+/// import std/database/redis with Redis, RedisError
+/// import std/database/redis/lists
+///
+/// /// The last 20 searches of somebody.
+/// fn note_search(person: String, text: String) -> Unit does Redis, Fail[RedisError] {
+///   let _count = lists.push("searches:${person}", text)?
+///   lists.keep_last("searches:${person}", 20)?
+/// }
+/// ```
+
+import std/database/redis/asking with ask
+import std/database/redis/command with cmd
+import std/database/redis/driver with Redis
+import std/database/redis/encoded with read_all, read_optional, stored
+import std/database/redis/error with RedisError
+import std/encoding with Decode, Encode
+import std/time with Duration
+
+/// Adds a value at the end, and gives how many there are then.
+pub fn push[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"rpush ${list} ${stored(value)}")?
+}
+
+/// Adds several values at the end, in order.
+pub fn push_all[T: Encode](list: String, values: Array[T]) -> usize does Redis, Fail[RedisError] {
+  if values.is_empty() { return len(list)? }
+  ask(cmd"rpush ${list} ${values.map(fn(value) stored(value))}")?
+}
+
+/// Adds a value at the beginning.
+pub fn push_first[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"lpush ${list} ${stored(value)}")?
+}
+
+/// Takes the first value away. Only one of those who ask at the same time gets it.
+pub fn take_first[T: Decode](list: String) -> Option[T] does Redis, Fail[RedisError] {
+  read_optional(ask(cmd"lpop ${list}")?)?
+}
+
+/// Takes the last value away.
+pub fn take_last[T: Decode](list: String) -> Option[T] does Redis, Fail[RedisError] {
+  read_optional(ask(cmd"rpop ${list}")?)?
+}
+
+/// Takes the first value away, or waits for one for at most `wait`. Those who wait get one in the
+/// order in which they came. While it waits, it has a connection beside the others.
+/// also: blpop, pop_wait
+pub fn wait_for_first[T: Decode](
+  list: String,
+  wait: Duration,
+) -> Option[T] does Redis, Fail[RedisError] {
+  // Without a time, the server would wait forever, and Redis 6.2 does so with one millisecond too.
+  let seconds = wait.to_millis().max(2).to_f64() / 1000.0
+  let found: Option[Array[Array[u8]]] = ask(cmd"blpop ${list} ${seconds}", wait:)?
+  read_optional(found.and_then(fn(pair) pair.get(1)))?
+}
+
+/// The values from one position to another, which is included. The first one has the position 0, and
+/// the last one -1.
+pub fn items[T: Decode](
+  list: String,
+  from: i64 = 0,
+  to: i64 = -1,
+) -> Array[T] does Redis, Fail[RedisError] {
+  let found: Array[Array[u8]] = ask(cmd"lrange ${list} ${from} ${to}")?
+  read_all(found)?
+}
+
+/// Keeps only the last `count` values, as for a log that must not grow.
+pub fn keep_last(list: String, count: usize) -> Unit does Redis, Fail[RedisError] {
+  if count == 0 {
+    ask(cmd"unlink ${list}")?
+  } else {
+    ask(cmd"ltrim ${list} -${count} -1")?
+  }
+}
+
+/// How many values there are.
+pub fn len(list: String) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"llen ${list}")?
+}

@@ -214,7 +214,7 @@ pub fn is_crossed(book: Book) -> Bool {
 
 /// The number of resting orders on the book.
 pub fn resting_count(book: Book) -> i32 {
-  (book.bids.len() + book.asks.len()).try_to_i32().unwrap_or(0)
+  (book.bids.len() + book.asks.len()).to_i32()
 }
 
 test "a buy crosses asks from the best price down, and the maker sets the price" {

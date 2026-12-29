@@ -1,0 +1,82 @@
+//! 7. A program for the command line: somebody agrees in a browser on any machine, and the next time the program knows
+//! them.
+
+import std/async with Async
+import std/crypto with Key
+import std/system/random with Random
+import std/time with Clock, duration
+import std/web/oauth with App, OAuth, OAuthError, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in
+import std/web/oauth/tokens with DeviceCode, Tokens
+
+import browser
+
+/// The file in the folder of the person that has their tokens.
+effect Notebook {
+  fn read() -> Option[String]
+  fn write(text: String) -> Unit
+}
+
+/// The tokens of the last time, or new ones.
+fn tokens_for[E](
+  app: App,
+  key: Key,
+  show: fn(DeviceCode) -> Unit does E,
+) -> Tokens does (Notebook, OAuth, Async, Clock, Random, Fail[OAuthError], E) {
+  let known = match Notebook.read().and_then(fn(text) Tokens.open(text, key)) {
+    Some(old) => match old.renewed(app) {
+      Ok(new) => Some(new)
+      // They were away for too long, or took the program out of their account.
+      Err(Refused(_, _)) => None
+      Err(error) => Fail.raise(error)
+    }
+    None => None
+  }
+
+  let found = match known {
+    Some(found) => found
+    None => tokens.on_device(app, ["openid", "orders:read"], show)?
+  }
+
+  Notebook.write(found.seal(key))
+  found
+}
+
+/// A file for a test.
+fn noted[T, E](body: fn() -> T does (Notebook, E)) -> T does E {
+  let mut file: Option[String] = None
+  handle body() {
+    Notebook.read() => resume(file)
+    Notebook.write(text) => {
+      file = Some(text)
+      resume(())
+    }
+  }
+}
+
+test "somebody agrees once" {
+  with random.seeded(7)
+  let app = App.new(Provider.openid("https://id.test"), "tool")
+  let there = Pretend.new(app, [], [pretend.person("7", "Ada", "ada@shop.test")])
+  let mut said: Array[String] = []
+
+  let show = fn(code: DeviceCode) {
+    said = said.push("Go to ${code.address} and type ${code.code}")
+  }
+
+  with browser.world
+  with pretend.in_memory([there])
+  with noted
+
+  let found = tokens_for(app, browser.key(), show).expect("she agrees")
+  assert(sign_in.person_of(app, found).map(fn(person) person.name) == Ok(Some("Ada")))
+  assert(said == ["Go to https://id.test/device and type TEST-CODE"])
+
+  // An hour later, the first ones are over.
+  Async.sleep(duration"1h")
+
+  let later = tokens_for(app, browser.key(), show).expect("they are renewed")
+  assert(said.len() == 1 && later.access != found.access)
+  assert(!Notebook.read().unwrap_or("").contains(later.access.reveal()))
+}

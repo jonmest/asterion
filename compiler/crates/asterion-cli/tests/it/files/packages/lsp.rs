@@ -11,8 +11,7 @@ const PRICES: &str = "/// The price of `count` items, in cents.
 pub fn price(count: i32) -> i32 { count * 250 }
 ";
 
-const MAIN: &str = "import std/console with Console
-import prices with price
+const MAIN: &str = "import prices with price
 
 fn main() -> Unit does Console {
   let total = price(3)
@@ -157,7 +156,7 @@ fn diagnostics(server: &mut Server, main: &str) {
     let found = server.receive_with("publishDiagnostics");
     assert!(found.contains(r#""code":"TYP-15""#), "{found}");
     assert!(
-        found.contains(r#""start":{"character":20,"line":4}"#),
+        found.contains(r#""start":{"character":20,"line":3}"#),
         "{found}"
     );
     server.send(&change(main, 2, MAIN));
@@ -167,14 +166,14 @@ fn diagnostics(server: &mut Server, main: &str) {
 
 /// Asks about `price` in `main.ast`, and formats it.
 fn questions(server: &mut Server, main: &str, prices: &str) {
-    server.send(&at(2, "textDocument/hover", main, 4, 15));
+    server.send(&at(2, "textDocument/hover", main, 3, 15));
     let hover = server.receive_with(r#""id":2"#);
     assert!(hover.contains("fn price(count: i32) -> i32"), "{hover}");
     assert!(
         hover.contains("The price of `count` items, in cents."),
         "{hover}"
     );
-    server.send(&at(3, "textDocument/definition", main, 4, 15));
+    server.send(&at(3, "textDocument/definition", main, 3, 15));
     let definition = server.receive_with(r#""id":3"#);
     assert!(
         definition.contains(&format!(r#""uri":"{prices}""#)),
@@ -190,10 +189,8 @@ fn questions(server: &mut Server, main: &str, prices: &str) {
     );
     server.send(&formatting);
     let formatted = server.receive_with(r#""id":4"#);
-    // The standard library is a group of its own among the imports.
-    let tidy = MAIN.replace("\nimport prices", "\n\nimport prices");
     assert!(
-        formatted.contains(&format!(r#""newText":{}"#, quoted(&tidy))),
+        formatted.contains(&format!(r#""newText":{}"#, quoted(MAIN))),
         "{formatted}"
     );
 }

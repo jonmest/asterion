@@ -1,0 +1,94 @@
+/// Why a storage did not do something.
+
+import std/async with CanRetry
+
+/// Why something could not be done with an object. After the variants up to `TimedOut`, doing the same again
+/// is safe, and can help.
+pub(pkg) type StorageError =
+  /// Nobody reached the storage, with the reason.
+  | NotConnected(String)
+
+  /// The connection was lost before the answer was whole. What was asked for may have been done, and doing it
+  /// twice does no more than doing it once.
+  | ConnectionLost(String)
+
+  /// The storage did not answer in time.
+  | TimedOut(String)
+
+  /// The storage refused it, with its name for the reason, such as `NoSuchBucket`.
+  | Rejected { code: String, message: String }
+
+  /// There is no object with this key.
+  | NotFound(String)
+
+  /// Somebody else wrote the object with this key: it is there, or it is another one than the condition says.
+  | Changed(String)
+
+  /// The storage does not let this program do it, or the program has no keys for it.
+  | NotAllowed(String)
+  | TooLarge { key: String, most_bytes: usize }
+
+  /// The bytes of the object with this key are not those that were written.
+  | Damaged(String)
+
+  /// What was asked for is not possible in any storage, such as a key without a text.
+  | Invalid(String)
+
+  /// Anything else, such as a full disk, or a write with a condition of which nobody knows whether it was done.
+  | Other(String)
+  deriving (Eq, Debug)
+
+impl Display for StorageError {
+  fn display(self) -> String {
+    match self {
+      NotConnected(reason) => "the storage cannot be reached: ${reason}"
+      ConnectionLost(reason) => "the connection to the storage was lost: ${reason}"
+      TimedOut(reason) => "the storage did not answer in time: ${reason}"
+      Rejected { code, message } => "the storage refused it: ${message} (${code})"
+      NotFound(key) => "there is no object `${key}`"
+      Changed(key) => "somebody else wrote the object `${key}`"
+      NotAllowed(reason) => "the storage does not allow it: ${reason}"
+      TooLarge { key, most_bytes } => "the object `${key}` has more than ${most_bytes} bytes"
+      Damaged(key) => "the bytes of the object `${key}` are not those that were written"
+      Invalid(reason) | Other(reason) => reason
+    }
+  }
+}
+
+/// What a server says when it has too much to do or something else is in the way for a moment.
+let passing: Array[String] = [
+  "SlowDown",
+  "SlowDownRead",
+  "SlowDownWrite",
+  "InternalError",
+  "ServiceUnavailable",
+  "RequestTimeout",
+  "TooManyRequests",
+  "ConditionalRequestConflict",
+  "OperationAborted",
+  "408",
+  "425",
+  "429",
+  "500",
+  "502",
+  "503",
+  "504",
+]
+
+impl CanRetry for StorageError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NotConnected(_) | ConnectionLost(_) | TimedOut(_) => true
+      Rejected { code, .. } => passing.contains(code)
+      _ => false
+    }
+  }
+
+  /// Also a login that does not work, a bucket that is not there yet, and a full disk.
+  fn is_temporary(self) -> Bool {
+    match self {
+      NotAllowed(_) | Other(_) | Rejected { code: "NoSuchBucket", .. } => true
+      _ => self.can_retry()
+    }
+  }
+}

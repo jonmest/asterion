@@ -36,6 +36,14 @@ macro_rules! with_runtime_functions {
             /// Marks an object and everything that it holds as shared between tasks, after it
             /// was stored into an object that is shared already.
             fn ast_share(object) -> Nothing = Share;
+            /// Puts the object `value` into the cell, an object with one field, and gives back the
+            /// one that was there, in one step for all tasks (PRG-121).
+            fn ast_cell_swap(cell, value) -> Word = CellSwap;
+            /// The object that is in the cell now, while other tasks change it.
+            fn ast_cell_read(cell) -> Word = CellRead;
+            /// Puts the object `after` into the cell if `before` is still there, in one step for all
+            /// tasks, and gives back whether it was.
+            fn ast_cell_replace(cell, before, after) -> Word = CellReplace;
             /// Makes an object and everything that it holds static: they are never freed, and no
             /// longer count as alive. Used for the values outside of functions (PRG-04).
             fn ast_make_static(object) -> Nothing = MakeStatic;
@@ -62,49 +70,56 @@ macro_rules! with_runtime_functions {
             fn ast_fiber_free(fiber) -> Nothing = FiberFree;
             /// `Async.sleep(duration)` of a handler of the runtime library (EFF-41). `closure` is
             /// the closure of the clause, which says whose scheduler it is.
-            fn ast_async_sleep(closure, millis) -> Pair = AsyncSleep;
+            fn ast_async_sleep(closure, micros) -> Pair = AsyncSleep;
             /// `async.scope(body)` with the handlers of the call and the key of `Async`. `objects`
             /// is 1 if the result is an object (EFF-21).
             fn ast_async_scope(body, handlers, key, objects) -> Pair = AsyncScope;
-            /// `async.spawn(scope, task)`: a new task. `objects` is 1 if its result is an object.
+            /// `scope.spawn(task)`: a new task. `objects` is 1 if its result is an object.
             fn ast_async_spawn(scope, task, objects) -> Pair = AsyncSpawn;
-            /// `async.start(scope, task)`: starts a task that nothing waits for.
-            fn ast_async_start(scope, task) -> Pair = AsyncStart;
-            /// `async.wait(task)`.
+            /// `task.wait()`.
             fn ast_async_wait(task) -> Pair = AsyncWait;
-            /// `async.cancel(task)` (EFF-36).
+            /// `task.cancel()` (EFF-36).
             fn ast_async_cancel(task) -> Nothing = AsyncCancel;
-            /// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
+            /// `Async.check()` with the handlers of the call and the key of `Async` (EFF-36).
             fn ast_async_check(handlers, key) -> Pair = AsyncCheck;
             /// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).
-            fn ast_async_timeout(millis, body, handlers, key, objects) -> Pair = AsyncTimeout;
+            fn ast_async_timeout(micros, body, handlers, key, objects) -> Pair = AsyncTimeout;
             /// `async.simulate(body)` (EFF-24). `system` is the handler of `Async` of the system,
             /// whose clause it uses with a scheduler of its own.
             fn ast_async_simulate(body, handlers, key, system) -> Pair = AsyncSimulate;
-            /// `async.lock()` (EFF-47).
-            fn ast_async_lock() -> Word = AsyncLock;
-            /// `async.alone(lock, body)` with the handlers of the call and the key of `Async`.
-            fn ast_async_alone(lock, body, handlers, key) -> Pair = AsyncAlone;
-            /// `async.channel(scope, capacity)` (EFF-23).
+            /// Runs a closure with handlers of the system besides those of the call, for a test. `added` has
+            /// the key and the handler of each (PRG-224).
+            fn ast_with_system(body, handlers, added) -> Pair = WithSystem;
+            /// A number by chance from 0 to a million, for `Async.sleep_about`.
+            fn ast_async_chance(handlers, key) -> Word = AsyncChance;
+            /// `Lock.new(at_once)` (EFF-47).
+            fn ast_async_lock(places) -> Word = AsyncLock;
+            /// `lock.run(body)` with the handlers of the call and the key of `Async`.
+            fn ast_async_locked(lock, body, handlers, key) -> Pair = AsyncLocked;
+            /// `lock.run_now(body)`, which gives back an `Option`.
+            fn ast_async_locked_now(lock, body, handlers, key, objects) -> Pair = AsyncLockedNow;
+            /// `scope.channel(capacity)` (EFF-23).
             fn ast_async_channel(scope, capacity) -> Pair = AsyncChannel;
+            /// A channel for the answer to what goes into `inbox` (EFF-56).
+            fn ast_async_answer(inbox) -> Word = AsyncAnswer;
             /// `async_send(channel, value)`, which gives back whether the value went in. `objects`
             /// is 1 if the value is an object.
             fn ast_async_send(channel, value, objects) -> Pair = AsyncSend;
-            /// `async.receive(channel)`, which gives back an `Option`.
+            /// `channel.receive()`, which gives back an `Option`.
             fn ast_async_receive(channel) -> Pair = AsyncReceive;
-            /// `async.close(channel)`.
+            /// `channel.close()`.
             fn ast_async_close(channel) -> Nothing = AsyncClose;
-            /// `async.try_send(channel, value)`.
+            /// `channel.send_now(value)`.
             fn ast_async_try_send(channel, value, objects) -> Word = AsyncTrySend;
-            /// `async.publisher(scope)` (EFF-48).
+            /// `scope.publisher()` (EFF-48).
             fn ast_async_publisher(scope) -> Word = AsyncPublisher;
-            /// `async.subscribe(publisher, capacity)`.
+            /// `publisher.subscribe(capacity)`.
             fn ast_async_subscribe(publisher, capacity) -> Pair = AsyncSubscribe;
-            /// `async.publish(publisher, value)`.
+            /// `publisher.publish(value)`.
             fn ast_async_publish(publisher, value, objects) -> Nothing = AsyncPublish;
-            /// `async.subscribers(publisher)`.
+            /// `publisher.subscribers()`.
             fn ast_async_subscribers(publisher) -> Word = AsyncSubscribers;
-            /// The milliseconds that the simulation around the code has run (EFF-24).
+            /// The microseconds that the simulation around the code has run (EFF-24).
             fn ast_async_elapsed() -> Word = AsyncElapsed;
             /// Deferred code with effects starts: its task is not cancelled until it ends (EFF-36).
             fn ast_defer_enter() -> Nothing = DeferEnter;
@@ -128,28 +143,26 @@ macro_rules! with_runtime_functions {
             /// Notes that the program came to the point with this number (CMD-03). Only a program
             /// that is compiled for its coverage calls it.
             fn ast_reached(point) -> Nothing = Reached;
-            /// Writes text and a line break to standard output. Like the next two, it gives back the
-            /// stop signal if the program was asked to stop, also because the text is lost (PRG-11).
-            fn ast_print_line(text) -> Pair = PrintLine;
-            /// Writes text to standard output.
+            /// Writes text to standard output. Like the next three, it gives back the stop signal if
+            /// the program was asked to stop, also because the text is lost (PRG-11).
             fn ast_print(text) -> Pair = Print;
+            /// Writes an array of `u8` to standard output.
+            fn ast_print_bytes(bytes) -> Pair = PrintBytes;
             /// Writes text and a line break to the standard error, in one piece (PRG-33).
             fn ast_print_error_line(text) -> Pair = PrintErrorLine;
             /// Writes text to the standard error at once (PRG-33).
             fn ast_print_error(text) -> Pair = PrintError;
-            /// One if the standard output is a terminal (PRG-11).
-            fn ast_is_output_terminal() -> Word = IsOutputTerminal;
-            /// One if the standard error is a terminal (PRG-33).
-            fn ast_is_error_terminal() -> Word = IsErrorTerminal;
+            /// `Some` of a `Terminal` if the `ConsolePart` leads to one (PRG-11).
+            fn ast_terminal(part) -> Word = Terminal;
             /// `Inspect.tasks()`: what every task does now, as text (PRG-55).
             fn ast_inspect_tasks() -> Word = InspectTasks;
             /// Text for a debugger, with a line for each task that has not ended (PRG-76).
             fn ast_debugger_tasks() -> Word = DebuggerTasks;
-            /// `Inspect.processor(time)`: the profile, or why there is none, as a `Result` (PRG-56).
+            /// `Inspect.cpu_profile(time)`: the profile, or why there is none, as a `Result` (PRG-56).
             fn ast_inspect_processor(millis) -> Pair = InspectProcessor;
-            /// `Inspect.memory()`: the profile of the objects that live, as bytes (PRG-57).
+            /// `Inspect.memory_profile()`: the profile of the objects that live, as bytes (PRG-57).
             fn ast_inspect_memory() -> Word = InspectMemory;
-            /// `Inspect.numbers()`: a new `Numbers` (PRG-57).
+            /// `Inspect.usage()`: a new `Usage` (PRG-57).
             fn ast_inspect_numbers() -> Word = InspectNumbers;
             /// A panic with a message (EXP-34).
             fn ast_panic(message) -> Panic = Panic;
@@ -165,6 +178,9 @@ macro_rules! with_runtime_functions {
             fn ast_no_element(position, length, place) -> Panic = NoElement;
             /// Two texts after each other, as new text.
             fn ast_text_join(left, right) -> Word = TextJoin;
+            /// `ast_text_join`, but in place if nothing else refers to the first text (TYP-92). It may give
+            /// back the same object, with one more reference.
+            fn ast_text_append_owned(text, more) -> Word = TextAppendOwned;
             /// Three texts after each other, as new text: a template of more parts needs fewer
             /// steps between, which each copy what came before.
             fn ast_text_join_three(first, second, third) -> Word = TextJoinThree;
@@ -200,6 +216,8 @@ macro_rules! with_runtime_functions {
             fn ast_text_split(text, separator) -> Word = TextSplit;
             /// The two pieces around the first separator, or only the text if there is none.
             fn ast_text_split_first(text, separator) -> Word = TextSplitFirst;
+            /// The same around the last separator.
+            fn ast_text_split_last(text, separator) -> Word = TextSplitLast;
             /// The lines of the text, each ending with a line end.
             fn ast_text_lines(text) -> Word = TextLines;
             /// The pieces of the text between spaces, tabs, and line ends, without empty ones.
@@ -212,12 +230,18 @@ macro_rules! with_runtime_functions {
             fn ast_text_join_parts(separator, parts) -> Pair = TextJoinParts;
             /// The text repeated a number of times, or a panic if that is too long.
             fn ast_text_repeat(text, count) -> Pair = TextRepeat;
-            /// The text with its characters in the opposite order.
-            fn ast_text_reverse(text) -> Word = TextReverse;
             /// The text with the escapes of a string of JSON, or the text itself if it needs none.
             fn ast_text_json_escaped(text) -> Word = TextJsonEscaped;
-            /// A value of `Json` of `std/json` as text without spaces, written into one buffer.
+            /// A value of `Value` of `std/encoding` as text without spaces, written into one buffer.
             fn ast_json_text(json) -> Word = JsonText;
+            /// The byte of the text at a position, or the largest `u32` from the end on.
+            fn ast_text_unit(text, at) -> Word = TextUnit;
+            /// The text between two positions in bytes.
+            fn ast_text_part(text, from, to) -> Word = TextPart;
+            /// The first position from `at` on with one of the marks or a byte below the space.
+            fn ast_text_until(text, at, marks) -> Word = TextUntil;
+            /// One if another text stands at a position, otherwise zero.
+            fn ast_text_stands_at(text, at, other) -> Word = TextStandsAt;
             /// The text in capital letters, by Unicode rules.
             fn ast_text_to_upper(text) -> Word = TextToUpper;
             /// The text in small letters, by Unicode rules.
@@ -278,63 +302,103 @@ macro_rules! with_runtime_functions {
             fn ast_array_take(array, count) -> Word = ArrayTake;
             /// The same, in place, as `ast_array_push_owned`.
             fn ast_array_take_owned(array, count) -> Word = ArrayTakeOwned;
+            /// A copy of an array with an element before the one at a position, which is at most the length
+            /// (TYP-90). `objects` is 1 if elements are objects.
+            fn ast_array_insert(array, position, item, objects) -> Word = ArrayInsert;
+            /// The same in place if nothing else refers to the array.
+            fn ast_array_insert_owned(array, position, item, objects) -> Word = ArrayInsertOwned;
+            /// A copy of an array without the element at a position, which it has.
+            fn ast_array_remove(array, position) -> Word = ArrayRemove;
+            /// The same in place if nothing else refers to the array.
+            fn ast_array_remove_owned(array, position) -> Word = ArrayRemoveOwned;
+            /// The positions of the elements in the order of a closure, or the other way round if
+            /// `descending` is 1. `compare` and `how` are as for `ast_array_sort_by`.
+            fn ast_array_places(array, compare, descending, how) -> Pair = ArrayPlaces;
+            /// The place of a key in a map, or the one where it would be (TYP-91, decision 0079).
+            /// `compare` and `how` are as for `ast_array_sort_by`.
+            fn ast_map_find(map, key, compare, how) -> Pair = MapFind;
+            /// The value at a place where a key is. `objects` is 1 if values are objects.
+            fn ast_map_value(map, place, objects) -> Word = MapValue;
+            /// The map with a value at the place that `ast_map_find` gave for the key. Bit 0 of `kinds` says
+            /// whether keys are objects, and bit 1 whether values are.
+            fn ast_map_put(map, place, key, value, kinds) -> Word = MapPut;
+            /// The same in place if nothing else refers to the map. It cannot fail.
+            fn ast_map_put_owned(map, place, key, value, kinds) -> Word = MapPutOwned;
+            /// The map without what is at a place, or the same map if nothing is there.
+            fn ast_map_without(map, place) -> Word = MapWithout;
+            /// The same in place if nothing else refers to the map. It cannot fail.
+            fn ast_map_without_owned(map, place) -> Word = MapWithoutOwned;
+            /// The leaf that a place is in.
+            fn ast_map_leaf(map, place) -> Word = MapLeaf;
+            /// The place of the first entry in the leaf after the one that a place is in, or 0.
+            fn ast_map_next_leaf(map, place) -> Word = MapNextLeaf;
             /// Takes an array out of its place in `object`, right before it changes (`places.rs`).
             fn ast_empty_place(object, path, position) -> Nothing = EmptyPlace;
-            /// A copy of an array, ordered by a closure that gives an `Ordering`, whose variant
-            /// `Greater` is at position `greater`. Equal elements keep their order. If the closure
-            /// panics inside `catch_panic` or a request, the panic goes on.
-            fn ast_array_sort_by(array, compare, greater) -> Pair = ArraySortBy;
+            /// A copy of an array, ordered by `compare`, which gives an `Ordering`. Equal elements keep
+            /// their order. Bits 0 to 15 of `how` are the position of the variant `Greater`. If the bits
+            /// above are 0, `compare` is a closure, and otherwise the evidence for `Ord` that has the
+            /// closure at this position, counted from 1. If it panics inside `catch_panic` or a request,
+            /// the panic goes on.
+            fn ast_array_sort_by(array, compare, how) -> Pair = ArraySortBy;
             /// The next line of the standard input as `Some`, or `None` at the end (PRG-11). It gives
             /// back the stop signal of a task that was cancelled meanwhile (EFF-36).
             fn ast_read_line() -> Pair = ReadLine;
-            /// The rest of the standard input, as text (PRG-11), or a stop signal in the same way.
-            fn ast_read_all() -> Pair = ReadAll;
+            /// The next bytes of the standard input, at most `count` and none at the end (PRG-11), or a
+            /// stop signal in the same way.
+            fn ast_read_bytes(count) -> Pair = ReadBytes;
+            /// The next line, which the terminal does not show, as `ast_read_line` gives it.
+            fn ast_read_secret() -> Pair = ReadSecret;
             /// The arguments of the program, without its name, as an array of text (PRG-12).
             fn ast_env_args() -> Word = EnvArgs;
             /// A variable of the environment as `Ok`, or `Err` with `Missing` (PRG-12).
             fn ast_env_var(name) -> Word = EnvVar;
-            /// `Env.zone()` as a `Result` (PRG-12).
-            fn ast_env_zone() -> Word = EnvZone;
-            /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
+            /// All variables of the environment, as an array of pairs (PRG-12).
+            fn ast_env_vars() -> Word = EnvVars;
+            /// The moment of the call in microseconds since the start of 1970 in UTC (PRG-14).
             fn ast_clock_now() -> Word = ClockNow;
-            /// The nanoseconds of a clock that never goes back (PRG-14).
-            fn ast_clock_elapsed_nanos() -> Word = ClockElapsedNanos;
+            /// The microseconds of a clock that never goes back (PRG-135).
+            fn ast_clock_elapsed() -> Word = ClockElapsed;
+            /// `Clock.zone()` as a `Result` (PRG-135).
+            fn ast_clock_zone() -> Word = ClockZone;
             /// One if the database of time zones has the name, otherwise zero (PRG-58).
             fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
+            /// The names of the time zones that the database lists, as an array of texts (PRG-137).
+            fn ast_zone_names() -> Word = ZoneNames;
             /// The seed of the inputs that tests make up (MOD-25).
             fn ast_test_seed() -> Word = TestSeed;
+            /// Notes what the test found out so far, for the message if it does not end (MOD-22).
+            fn ast_note_failure(text) -> Nothing = NoteFailure;
             /// The seconds that a time zone is ahead of UTC at a moment, which is given in seconds
             /// since the start of 1970 in UTC (PRG-58).
             fn ast_zone_offset(name, seconds) -> Word = ZoneOffset;
             /// `count` bytes from the secure source of the system, as an array of `u8` (PRG-15).
             fn ast_random_bytes(count) -> Word = RandomBytes;
-            // Cryptography (PRG-30, PRG-36 to PRG-41). An algorithm is a text such as `sha256`, and
+            // Cryptography (PRG-30, PRG-36, PRG-37, PRG-39). An algorithm is a text such as `sha256`, and
             // keys, messages, and signatures are arrays of `u8`. A function that can refuse its
             // arguments gives back an `Option`, without a reason.
             /// The digest of `bytes`.
             fn ast_crypto_digest(algorithm, bytes) -> Word = CryptoDigest;
             /// The HMAC of `bytes` with `key`.
             fn ast_crypto_hmac(algorithm, key, bytes) -> Word = CryptoHmac;
-            /// A digest whose bytes come in parts. `keyed` is 1 for the HMAC with `key`.
-            fn ast_crypto_digest_start(algorithm, key, keyed) -> Word = CryptoDigestStart;
+            /// A digest whose bytes come in parts.
+            fn ast_crypto_digest_start(algorithm) -> Word = CryptoDigestStart;
             /// A digest that has more bytes, which leaves the one before it as it is.
             fn ast_crypto_digest_add(digest, bytes) -> Word = CryptoDigestAdd;
             /// What the digest is after all of its bytes.
             fn ast_crypto_digest_end(digest) -> Word = CryptoDigestEnd;
-            /// `bytes` hidden, with the 16 bytes at the end that protect them and `bound`.
-            fn ast_crypto_seal(algorithm, key, nonce, bound, bytes) -> Word = CryptoSeal;
+            /// `bytes` hidden with AES-256-GCM, with the 16 bytes at the end that protect them and
+            /// `bound`.
+            fn ast_crypto_seal(key, nonce, bound, bytes) -> Word = CryptoSeal;
             /// What `ast_crypto_seal` hid.
-            fn ast_crypto_open(algorithm, key, nonce, bound, bytes) -> Word = CryptoOpen;
+            fn ast_crypto_open(key, nonce, bound, bytes) -> Word = CryptoOpen;
             /// The public key of a private one.
             fn ast_crypto_public_key(kind, private) -> Word = CryptoPublicKey;
             /// The signature of `bytes`. `public` is the public key of `private`.
             fn ast_crypto_sign(algorithm, private, public, bytes) -> Word = CryptoSign;
             /// Whether `signature` is one of `bytes` with the private key of `public`.
             fn ast_crypto_verify(algorithm, public, bytes, signature) -> Word = CryptoVerify;
-            /// The secret that a private key and the public key of someone else have in common.
-            fn ast_crypto_agree(kind, private, public) -> Word = CryptoAgree;
-            /// `length` bytes that HKDF makes of a secret.
-            fn ast_crypto_hkdf(algorithm, secret, salt, info, length) -> Word = CryptoHkdf;
+            /// `length` bytes that HKDF makes of a secret with SHA-256.
+            fn ast_crypto_hkdf(secret, salt, info, length) -> Word = CryptoHkdf;
             /// `length` bytes that a slow function makes of a password, with an array of `u32` that
             /// says how much work it is. It works on a thread of the reactor, so other tasks run.
             fn ast_crypto_slow_key(algorithm, password, salt, costs, length) -> Pair = CryptoSlowKey;
@@ -342,12 +406,13 @@ macro_rules! with_runtime_functions {
             fn ast_crypto_hide(bytes) -> Word = CryptoHide;
             /// Whether two arrays of bytes are the same, compared in constant time.
             fn ast_crypto_same(bytes, others) -> Word = CryptoSame;
-            /// Why the pattern of `std/regex` is not valid, or empty text if it is (PRG-51).
+            /// Why the pattern of `std/text/regex` is not valid, or empty text if it is (PRG-51).
             fn ast_regex_valid(pattern) -> Word = RegexValid;
-            /// The character offsets of the matches of a pattern in a text, as pairs (PRG-51).
-            fn ast_regex_find_all(pattern, text) -> Word = RegexFindAll;
-            /// Pairs of the offsets of the groups of the first match in characters, or -1 (PRG-51).
-            fn ast_regex_capture(pattern, text) -> Word = RegexCapture;
+            /// Whether a part of the text fits the pattern.
+            fn ast_regex_is_match(pattern, text) -> Word = RegexIsMatch;
+            /// The matches, `most` at most: a pair with the places of their groups in characters, and
+            /// the texts between and in them.
+            fn ast_regex_matches(pattern, text, most) -> Word = RegexMatches;
             /// The names of the groups of a pattern in order, or empty text for none (PRG-51).
             fn ast_regex_group_names(pattern) -> Word = RegexGroupNames;
 
@@ -364,13 +429,12 @@ macro_rules! with_runtime_functions {
             /// The CRC-32 of bytes that come after others with the CRC-32 `before`.
             fn ast_compress_crc32(before, bytes) -> Word = CompressCrc32;
 
-            // The request that a task of a web server answers, and what a reader of a stream gives
-            // back (PRG-19, PRG-24).
-            /// `http_call_handler(asked, handler)` with the handlers of the call: notes the
+            // The request that a task of a web server answers (PRG-19).
+            /// `http_call_handler(request, handler)` with the handlers of the call: notes the
             /// request of the task, calls the closure with it, and gives back `Some` with the
             /// response, `None` if it was answered in parts, or the stop signal of the closure. An
             /// `Err` of the closure is an answer with the status 500, and so is a panic (PRG-100).
-            fn ast_http_call_handler(asked, handler, handlers) -> Pair = HttpCallHandler;
+            fn ast_http_call_handler(request, handler, handlers) -> Pair = HttpCallHandler;
             /// The clause of an operation stopped with this signal. If that is a panic, and the
             /// clause is of a `handle` outside of the request that runs, the program ends.
             fn ast_http_clause_stopped(clause, signal) -> Nothing = HttpClauseStopped;
@@ -378,10 +442,6 @@ macro_rules! with_runtime_functions {
             fn ast_http_asked() -> Word = HttpAsked;
             /// The same as `ast_http_asked`, once: the request is then answered in parts.
             fn ast_http_answering() -> Word = HttpAnswering;
-            /// The bytes given back for a stream, as an array of `u8`, which are then forgotten.
-            fn ast_http_kept(stream) -> Word = HttpKept;
-            /// Gives back bytes for a stream, which the next `ast_http_kept` gives.
-            fn ast_http_keep(stream, bytes) -> Nothing = HttpKeep;
             /// Writes why a request or a connection failed to the standard error, except in a test.
             fn ast_http_write_failure(text) -> Nothing = HttpWriteFailure;
 
@@ -393,8 +453,6 @@ macro_rules! with_runtime_functions {
             fn ast_read_integer(text, number) -> Word = ReadInteger;
             /// The floating-point number of the type `number` nearest to the text (TYP-53).
             fn ast_read_float(text, number) -> Word = ReadFloat;
-            /// The converted number as an `Option`, given the types `from` and `to` (TYP-46).
-            fn ast_try_convert(value, from, to) -> Word = TryConvert;
             /// The bits of a floating-point number as a whole number, or back: the same word, which
             /// only its type tells apart.
             fn ast_float_bits(word) -> Word = FloatBits;
@@ -412,16 +470,28 @@ macro_rules! with_runtime_functions {
             fn ast_float_exp(value, number) -> Word = FloatExp;
             /// The natural logarithm of the number (TYP-47).
             fn ast_float_ln(value, number) -> Word = FloatLn;
+            /// The logarithm of the number to the base 2 (TYP-47).
+            fn ast_float_log2(value, number) -> Word = FloatLog2;
+            /// The logarithm of the number to the base 10 (TYP-47).
+            fn ast_float_log10(value, number) -> Word = FloatLog10;
+            /// The angle in radians with this sine (TYP-47).
+            fn ast_float_asin(value, number) -> Word = FloatAsin;
+            /// The angle in radians with this cosine (TYP-47).
+            fn ast_float_acos(value, number) -> Word = FloatAcos;
+            /// The angle in radians with this tangent (TYP-47).
+            fn ast_float_atan(value, number) -> Word = FloatAtan;
+            /// The angle in radians of the point `(x, y)` (TYP-47).
+            fn ast_float_atan2(y, x, number) -> Word = FloatAtan2;
+            /// The length of the longest side of a triangle with a right angle (TYP-47).
+            fn ast_float_hypot(value, other, number) -> Word = FloatHypot;
+            /// How many bits of a whole number are 1 (TYP-48).
+            fn ast_count_ones(value, number) -> Word = CountOnes;
+            /// How many bits of a whole number are 0 before the first 1 (TYP-48).
+            fn ast_leading_zeros(value, number) -> Word = LeadingZeros;
+            /// How many bits of a whole number are 0 after the last 1 (TYP-48).
+            fn ast_trailing_zeros(value, number) -> Word = TrailingZeros;
             /// A panic because a shift is by the width of its type or more (TYP-48).
             fn ast_shift_too_wide(count, number) -> Panic = ShiftTooWide;
-            /// `ast_text_replace`, but `None` when the text cannot be that long (TYP-62).
-            fn ast_text_replace_checked(text, part, by) -> Word = TextReplaceChecked;
-            /// `ast_text_repeat`, but `None` when the text cannot be that long (TYP-62).
-            fn ast_text_repeat_checked(text, count) -> Word = TextRepeatChecked;
-            /// `ast_text_pad_start`, but `None` when the text cannot be that long (TYP-62).
-            fn ast_text_pad_start_checked(text, count, fill) -> Word = TextPadStartChecked;
-            /// `ast_text_pad_end`, but `None` when the text cannot be that long (TYP-62).
-            fn ast_text_pad_end_checked(text, count, fill) -> Word = TextPadEndChecked;
         }
     };
 }

@@ -1,7 +1,6 @@
-import std/array
 import std/async with Async
-import std/clock with Duration
-import std/list
+import std/core/list with List
+import std/time with Duration
 
 fn collect[T](body: fn() -> T does Async) -> (T, Array[i64]) {
   let mut seen: Array[i64] = []
@@ -138,8 +137,8 @@ test "function values in records and parameters work for waiting and pure functi
 }
 
 test "polymorphic function stored as a value uses the right copy" {
-  let async_map: fn(Array[i32], fn(i32) -> i32 does Async) -> Array[i32] does Async = array.map
-  let pure_list_map: fn(List[i32], fn(i32) -> i32) -> List[i32] = list.map
+  let async_map: fn(Array[i32], fn(i32) -> i32 does Async) -> Array[i32] does Async = Array.map
+  let pure_list_map: fn(List[i32], fn(i32) -> i32) -> Array[i32] = List.map
   let (result, seen) = collect(fn() async_map([1, 2], delayed))
   assert(result == [3, 4])
   assert(seen == [1, 2])
@@ -340,7 +339,7 @@ test "same function works under both waiting and plain handlers, including store
   let shared = find
   let shared_closure = fn() find(2)
   let wrapped = wrap_db(fn() find(3))
-  let db_map: fn(Array[i32], fn(i32) -> String does Db) -> Array[String] does Db = array.map
+  let db_map: fn(Array[i32], fn(i32) -> String does Db) -> Array[String] does Db = Array.map
   assert(sync_db(fn() shared(1)) == "mem 1")
   assert(sync_db(shared_closure) == "mem 2")
   assert(sync_db(wrapped) == "mem 3")

@@ -165,9 +165,9 @@ mod tests {
     // [CMD-04]
     #[test]
     fn statements_become_main_and_keep_their_lines() {
-        let text = "import std/list\n\n// First.\nlet a = 1\nprint_line(\"${a}\")\n";
+        let text = "import std/core/list\n\n// First.\nlet a = 1\nprint_line(\"${a}\")\n";
         let excerpt = Excerpt::program(source(text)).unwrap();
-        let expected = "import std/list\n\n// First.\nfn main() { let a = 1\n\
+        let expected = "import std/core/list\n\n// First.\nfn main() { let a = 1\n\
                         print_line(\"${a}\")\n\n}\n";
         assert_eq!(excerpt.code, expected);
         let range = |start: usize, end: usize| {
@@ -181,7 +181,7 @@ mod tests {
             let found = excerpt.added.in_text(range(at, at + word.len()));
             text.get(usize::from(found.start())..usize::from(found.end()))
         };
-        for word in ["std/list", "let a", "print_line"] {
+        for word in ["std/core/list", "let a", "print_line"] {
             assert_eq!(place(word), Some(word));
         }
         assert_eq!(place("main"), Some(""));

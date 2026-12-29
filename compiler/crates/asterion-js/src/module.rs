@@ -3,7 +3,6 @@
 use asterion_core::{Body, Failure, Function, Program, Test, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::code::iterations;
 use crate::code::statements::{Code, Shared};
 use crate::effects::calls::HANDLERS;
 use crate::effects::handlers::{PAUSE, STOP};
@@ -114,7 +113,7 @@ fn shared(program: &Program) -> Shared {
         traits: traits::names(program),
         signatures: Signatures::new(program),
         waiting: WaitingPlan::new(program),
-        iterations: iterations::find_iterations(program),
+        known: program.known.clone(),
         marks: Marks::default(),
     }
 }
@@ -142,6 +141,11 @@ fn declarations(program: &Program, shared: &Shared, folders: &[String]) -> Decla
             text.push('\n');
             text.push_str(&declaration(function, waiting, shared));
         }
+        if let Some(sign) = sign_of(program, function.id) {
+            let name = shared.functions.get(&function.id);
+            let name = name.map_or("", String::as_str);
+            text.extend([name, ".sign = ", sign, ";\n"]);
+        }
     }
     for implementation in &program.implementations {
         text.push('\n');
@@ -155,6 +159,31 @@ fn declarations(program: &Program, shared: &Shared, folders: &[String]) -> Decla
     Declarations {
         imports,
         code: text,
+    }
+}
+
+/// For `compare` of whole numbers and texts, a function that gives the order as a number, which the
+/// runtime calls where it compares many values (decision 0079).
+fn sign_of(program: &Program, function: ItemId) -> Option<&'static str> {
+    let mut orders = program.known.orders.iter();
+    let found = orders.find(|known| known.compare == function)?;
+    match found.ty {
+        Ty::Integer(_) | Ty::Bool => {
+            Some("(self, other) => (self < other ? -1 : self > other ? 1 : 0)")
+        }
+        Ty::Char | Ty::String => Some("$.compareText"),
+        // `NaN` has a place in the order, which `<` does not know.
+        Ty::Float(_) => Some("$.compareFloats"),
+        Ty::Unit
+        | Ty::Never
+        | Ty::Parameter(_)
+        | Ty::Named { .. }
+        | Ty::Array(_)
+        | Ty::Associated(_)
+        | Ty::Tuple(_)
+        | Ty::Function { .. }
+        | Ty::Row(_)
+        | Ty::Effect { .. } => None,
     }
 }
 

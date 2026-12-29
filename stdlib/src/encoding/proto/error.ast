@@ -1,0 +1,26 @@
+/// The type `ProtoJsonError` of `std/encoding/proto`.
+
+import std/async with CanRetry
+import std/encoding/error with text_of
+
+/// Why a message has no JSON: a time after the year 9999, a name in a `FieldMask` that would not come
+/// back, `NaN` in a `Value`, or an `Any` with a message whose type is not known. Its bytes always
+/// can be written.
+pub(pkg) type ProtoJsonError = {
+  /// Where the value is, as in a `Mistake`, such as `["orders", "3", "placedAt"]`.
+  path: Array[String],
+  problem: String,
+} deriving (Eq, Debug)
+
+impl Display for ProtoJsonError {
+  fn display(self) -> String {
+    if self.path.is_empty() {
+      self.problem
+    } else {
+      "${text_of(self.path)}: ${self.problem}"
+    }
+  }
+}
+
+/// The same message has no JSON at every try.
+impl CanRetry for ProtoJsonError {}

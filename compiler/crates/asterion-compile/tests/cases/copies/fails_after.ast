@@ -1,12 +1,10 @@
-// A field of the new record is calculated after the change, and the change cannot move behind it.
-pub type State = { items: Array[i32], count: i32 }
+// Both arrays change, and the second change could fail after the first one.
+pub type State = { items: Array[i32], others: Array[i32] }
 
-pub fn count_of(n: i32) -> i32 { n + 1 }
-
-pub fn grow(n: i32) -> State {
-  let mut state = State { items: [], count: 0 }
+pub fn fill(n: usize) -> State {
+  let mut state = State { items: [0], others: [0] }
   for i in 0..n {
-    state = { state with items: state.items.push(i * 2), count: count_of(i) }
+    state = { state with items: state.items.set(i, 1), others: state.others.set(i, 2) }
   }
   state
 }

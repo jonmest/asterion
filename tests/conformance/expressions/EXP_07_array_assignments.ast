@@ -1,3 +1,5 @@
+import std/core/list with List
+
 type Cart = { items: Array[Item], count: i32 } deriving (Eq)
 type Item = { name: String, amount: i32 } deriving (Eq)
 

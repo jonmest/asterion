@@ -73,9 +73,10 @@ pub(crate) fn check(
     diagnostics.error(report.note("an `opaque` type passes on what the type inside of it has"));
 }
 
-/// The first function of a trait that gives out values of the type that implements it.
+/// The first function of a trait that gives out values of the type that implements it, and that the
+/// type inside would have to provide. One with a body is not passed on (see [`gives_out_own_type`]).
 fn creator(declared: &Trait, context: &Context<'_>) -> Option<Symbol> {
-    let mut members = declared.members.iter();
+    let mut members = declared.members.iter().filter(|member| !member.has_body);
     let found = members.find(|member| gives_out_own_type(member.item, context));
     found.map(|member| member.name)
 }
@@ -104,7 +105,13 @@ fn is_circle(start: Implemented<'_>, context: &Context<'_>) -> bool {
 }
 
 /// Whether a function of a trait returns or fails with a `Self` value, or calls a function with one.
-fn gives_out_own_type(item: ItemId, context: &Context<'_>) -> bool {
+///
+/// If it has a body, an `opaque` type gets the function of the trait and not the one of the type
+/// inside, which could be another one. The body does not know what `Self` is, so it gets values of
+/// it only from its parameters and from other functions of the traits. Those without a body give
+/// none, or the trait cannot be derived, and those of required traits are the ones that the module
+/// has for the `opaque` type.
+pub(crate) fn gives_out_own_type(item: ItemId, context: &Context<'_>) -> bool {
     let Some(signature) = (context.signatures)(item) else {
         return false;
     };

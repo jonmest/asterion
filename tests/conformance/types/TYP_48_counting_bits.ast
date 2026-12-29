@@ -1,0 +1,16 @@
+test "bits that are 1" {
+  assert(0.count_ones() == 0 && 12.count_ones() == 2 && (-1).count_ones() == 32)
+  assert((-1i8).count_ones() == 8 && u64.largest().count_ones() == 64)
+}
+
+test "bits that are 0 before the first 1 and after the last one" {
+  assert(1.leading_zeros() == 31 && 0.leading_zeros() == 32 && (-1i64).leading_zeros() == 0)
+  assert(
+    8.trailing_zeros() == 3 && 0u16.trailing_zeros() == 16 && i64.smallest().trailing_zeros() == 63,
+  )
+}
+
+test "a `usize` has 53 bits on every target" {
+  assert(1usize.leading_zeros() == 52 && 0usize.trailing_zeros() == 53)
+  assert(usize.largest().count_ones() == 53)
+}

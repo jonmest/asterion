@@ -1,0 +1,112 @@
+//! What the library has for tar files, for the harness of the suites.
+
+import std/core/stream with Stream
+import std/encoding with Value
+import std/system/files with FileError, Files
+import std/system/tar with TarEntry, TarError
+
+import cases
+import values
+
+fn main() {
+  cases.answer_all(fn(fields) {
+    let answer = match cases.text(fields, 0) {
+      "read" => entries(fields[1]).map_err(fn(problem) "${problem}")
+      "extract" => unpacked(fields[1])
+      "write" => written(values.read(cases.text(fields, 1)))
+      other => panic("there is no ${other}")
+    }
+    answer.map(values.written)
+  })
+}
+
+/// Every entry with its bytes as a text.
+fn entries(bytes: Array[u8]) -> Value does Fail[TarError] {
+  let mut all: Array[Value] = []
+  for (entry, content) in tar.read(in_parts(bytes))? {
+    let mut text: Array[u8] = []
+    for part in content? { text = text.concat(part) }
+    all = all.push(shown(entry, text))
+  }
+  List(all)
+}
+
+/// A stream with parts of a size that fits no block.
+fn in_parts(bytes: Array[u8]) -> Stream[Array[u8], ()] {
+  Stream.unfold(
+    0,
+    fn(at) {
+      if at >= bytes.len() { return None }
+      let end = (at + 333).min(bytes.len())
+      Some((bytes.slice(at, end), end))
+    },
+    fn(_) (),
+  )
+}
+
+fn shown(entry: TarEntry, bytes: Array[u8]) -> Value {
+  let kind = match entry.kind {
+    Link(to) => "Link ${to}"
+    HardLink(to) => "HardLink ${to}"
+    other => other.debug()
+  }
+
+  let text = String.from_bytes(bytes).filter(fn(text) text.byte_len() <= 1000)
+  Object([
+    ("name", Text(entry.name)),
+    ("kind", Text(kind)),
+    ("permissions", entry.permissions.encode()),
+    ("changed", entry.changed.to_unix_millis().encode()),
+    ("size", entry.size.encode()),
+    ("text", Text(text.unwrap_or("${bytes.len()} bytes"))),
+  ])
+}
+
+/// Unpacks a tar file into a folder.
+fn unpack(bytes: Array[u8]) -> Unit does Files, Fail[String], Fail[FileError] {
+  let done: Result[Unit, TarError] = tar.extract(in_parts(bytes), "out")?
+  done.map_err(fn(error) "${error}")?
+}
+
+/// What is in a folder after a tar file was unpacked into it.
+fn unpacked(bytes: Array[u8]) -> Value does Fail[String] {
+  with files.in_memory([("secret", "x7f")])
+  let done: Result[Unit, FileError] = unpack(bytes)?
+  done.map_err(fn(error) "${error}")?
+
+  if Files.list(".") != Ok(["out", "secret"]) || Files.read_text("secret") != Ok("x7f") {
+    panic("something outside of the folder changed")
+  }
+
+  let found: Result[Value, FileError] = attempt {
+    let mut all: Array[(String, Value)] = []
+    for entry in Files.walk("out")? {
+      let about: Value = match entry.kind {
+        Folder => Null
+        Link => Text("-> ${Files.read_link(entry.path)?}")
+        _ => Text(Files.read_text(entry.path)?)
+      }
+      all = all.push((entry.path.skip(4), about))
+    }
+    Object(all)
+  }
+
+  found.map_err(fn(error) "${error}")?
+}
+
+/// The files of an object, written and read again.
+fn written(files: Value) -> Value does Fail[String] {
+  let files = match files {
+    Object(fields) => fields.map(fn(field) (field.0, text_of(field.1).to_bytes()))
+    _ => []
+  }
+  let packed = tar.pack(files).map_err(fn(problem) "${problem}")?
+  unpacked(packed)?
+}
+
+fn text_of(value: Value) -> String {
+  match value {
+    Text(text) => text
+    _ => ""
+  }
+}

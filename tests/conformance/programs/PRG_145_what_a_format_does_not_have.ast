@@ -1,0 +1,67 @@
+//! `None`, bytes, and times in formats that have no form for them.
+
+import std/encoding with Value
+import std/encoding/csv
+import std/encoding/json
+import std/encoding/toml
+import std/encoding/yaml
+import std/time with Date, Time
+
+type Photo = {
+  title: Option[String],
+  bytes: Array[u8],
+  taken: Time,
+  day: Date,
+} deriving (Eq, Debug, Codec)
+
+fn photo() -> Photo {
+  Photo {
+    title: None,
+    bytes: [0, 255, 16],
+    taken: Time.from_unix_millis(1797622312004),
+    day: Date.parse("2026-12-23").expect("a date"),
+  }
+}
+
+test "`None` is `null`, or the field is left out" {
+  assert(json.encode(photo()).starts_with("{\"title\":null,"))
+  assert(yaml.encode(photo()).starts_with("title: null\n"))
+  assert(!toml.encode(photo())?.contains("title"))
+  assert(csv.encode([photo()]).contains("\r\n,"))
+}
+
+test "bytes are base64, and a time is one where the format has it" {
+  assert(json.encode(photo()).contains("\"bytes\":\"AP8Q\""))
+  assert(toml.encode(photo())?.contains("day = 2026-12-23\n"))
+  assert(toml.encode(photo())?.contains("taken = 2026-12-18T19:31:52.004000Z\n"))
+  assert(json.decode(json.encode(photo()))? == photo())
+  assert(yaml.decode(yaml.encode(photo()))? == photo())
+  assert(toml.decode(toml.encode(photo())?)? == photo())
+  assert(csv.decode(csv.encode([photo()]))? == [photo()])
+
+  let numbers: Array[u8] = json.decode("[1, 2]")?
+  assert(numbers == [1, 2])
+
+  let empty: Array[u8] = []
+  assert(json.encode(empty) == "\"\"" && json.decode("\"\"")? == empty)
+}
+
+test "TOML says what it cannot write, and where" {
+  let problem =
+    fn(value: Value) toml.encode(value).map_err(fn(error) "${error}").err().unwrap_or("")
+  let list: Array[Option[i32]] = [Some(1), None]
+  let failed = toml.encode(Map.from_array([("counts", list)]))
+  let error = failed.err().expect("TOML has no null")
+  assert(error.path == ["counts", "1"] && "${error}".starts_with("counts[1]: "))
+  assert(problem(Value.List([])).contains("an object"))
+  assert(problem(Value.Null) != "" && problem(Value.Object([])) == "")
+}
+
+type Limit = { most: Option[Option[i32]] } deriving (Eq, Debug, Codec)
+
+test "TOML gives back what it leaves out, also inside of an `Option`" {
+  for most in [None, Some(None), Some(Some(5))] {
+    let limit = Limit { most }
+    assert(toml.decode(toml.encode(limit)?)? == limit)
+  }
+}

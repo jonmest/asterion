@@ -1,0 +1,62 @@
+/// What is in a tar file, and what can be wrong with one: types of `std/system/tar`.
+
+import std/time with Time
+
+/// One file, folder, or link in a tar file.
+pub(pkg) type TarEntry = {
+  /// The path, with `/` between folders. That of a folder has no `/` at its end.
+  name: String,
+  kind: TarKind,
+
+  /// Who may do what with it, as `Files.info` has it: `0o644`.
+  permissions: u32,
+
+  /// The bytes of a file, and 0 for everything else.
+  size: u64,
+  changed: Time,
+} deriving (Eq, Debug)
+
+/// What something in a tar file is.
+pub(pkg) type TarKind =
+  | PlainFile
+  | Folder
+
+  /// A symbolic link, and where it leads, seen from its folder.
+  | Link(String)
+
+  /// Another name for a file that came before, whose name is here.
+  | HardLink(String)
+
+  /// A device or a named pipe, which `extract` refuses.
+  | Special
+  deriving (Eq, Debug)
+
+/// Why a tar file could not be read or written.
+pub(pkg) type TarError =
+  /// The bytes are not a tar file, or not a whole one, with the reason.
+  | NotTar(String)
+
+  /// The name leads out of the folder, or is one that no file can have.
+  | BadName(String)
+
+  /// There is something in this form that is not known.
+  | Unsupported { name: String, reason: String }
+
+  /// The file with this name is broken.
+  | Damaged { name: String, reason: String }
+
+  /// The files have more bytes than the limit.
+  | TooLarge { most_bytes: usize }
+  deriving (Eq, Debug)
+
+impl Display for TarError {
+  fn display(self) -> String {
+    match self {
+      NotTar(reason) => "this is not a tar file: ${reason}"
+      BadName(name) => "a file in a tar file cannot have the name ${name.debug()}"
+      Unsupported { name, reason } => "`${name}` cannot be used: ${reason}"
+      Damaged { name, reason } => "`${name}` is broken: ${reason}"
+      TooLarge { most_bytes } => "there are more bytes than the limit of ${most_bytes} bytes"
+    }
+  }
+}

@@ -1,0 +1,293 @@
+/// The two requests of a sign-in, and signing out.
+
+import std/async with CanRetry
+import std/core/secret with Secret
+import std/crypto with digest
+import std/encoding with Decode, Value
+import std/encoding/base64
+import std/net/http with Header, Refusal, Request, Response, Route
+import std/net/http/refusals with or_refused
+import std/net/http/streaming with adding_headers
+import std/net/urls with Url
+import std/system/random with Random
+import std/time with Clock
+import std/web/oauth with App, OAuth, OAuthError
+import std/web/oauth/asking with check_address, offered, shown_address
+import std/web/oauth/error with shown
+import std/web/oauth/provider with Addresses
+import std/web/oauth/sign_in/attempts with
+  Attempt, attempt_of, ended, new_attempt, text_for, with_one
+import std/web/oauth/sign_in/person with Expected, Person, person_with
+import std/web/oauth/sign_in/plan with Plan, SignIn, content, jar_of
+import std/web/oauth/tokens with Tokens, tokens_of
+
+/// Somebody who came back from the provider.
+pub(pkg) type Returned = {
+  person: Person,
+  /// For requests to the services of the provider. Most programs need none.
+  tokens: Tokens,
+  /// The path of this service that the person wanted to go to.
+  to: String,
+} deriving (Eq, Debug)
+
+/// The two routes of a sign-in. `Get` at `path` starts it: a link to `/sign-in/google?to=/orders` leads to the provider,
+/// and after it to `body`, with the person or why there is none, and with `to`, which is only ever a path of this
+/// service. `body` also hears why nobody could be sent there.
+pub(pkg) fn routes[X: Display + CanRetry, E](
+  sign_in: SignIn,
+  path: String,
+  body: kept fn(Request, Result[Returned, OAuthError]) -> Response does (
+    OAuth,
+    Clock,
+    Random,
+    Fail[Refusal],
+    Fail[X],
+    E,
+  ),
+) -> Array[Route[(OAuth, Clock, Random, E)]] {
+  let plan = sign_in.content()
+  let back = match Url.parse(plan.back) {
+    Ok(back) => back.path_text()
+    Err(error) => panic("the address `${plan.back}` to come back to is wrong: ${error}")
+  }
+
+  let method = if jar_of(plan).posts_back {
+    http.Method.Post
+  } else {
+    http.Method.Get
+  }
+
+  if method == Get && back == path {
+    panic("a sign-in starts at `${path}` and comes back to it as well: give the two different paths")
+  }
+
+  [
+    Route.get(path, fn(request) {
+      let to = request.query("to").unwrap_or("/")
+      match start(plan, request, to) {
+        Ok(answer) => answer
+        Err(problem) => body(request, Err(problem))?
+      }
+    }),
+    Route.on(method, back, fn(request) {
+      with found = finish(plan, request)
+      body(request, found)?
+    }),
+  ]
+}
+
+fn away(error: OAuthError) -> Refusal {
+  http.refusal(502, "signing in does not work at the moment").with_cause("${error}")
+}
+
+/// What the browser of somebody gets for a failed sign-in: 502 if nobody can sign in at the moment, and otherwise 403, or
+/// 400 for `NotStarted`. Nothing in it is from the provider: what went wrong is for the log of the service, as
+/// `Refusal.with_cause` says.
+pub(pkg) fn refusal(error: OAuthError) -> Refusal {
+  match error {
+    Cancelled => http.refusal(403, "you did not agree to sign in")
+    NotStarted => http.refusal(400, "this sign-in is over or was started elsewhere: start again")
+    TooLongAgo => http.refusal(403, "sign in again at your provider: it was too long ago")
+    NoAnswer(_) | Unreadable(_) | NotOffered(_) | NotSecure(_) => away(error)
+    Refused(_, _) if error.is_temporary() => away(error)
+    WrongIssuer(_, _) | Refused(_, _) | BadToken(_) | WrongPerson | TooLate =>
+      http.refusal(403, "this sign-in cannot be trusted: start again").with_cause("${error}")
+  }
+}
+
+/// Sends the browser to the provider, from where it comes back to `finish`.
+fn start(
+  plan: Plan,
+  request: Request,
+  to: String,
+) -> Response does OAuth, Clock, Random, Fail[OAuthError] {
+  let { provider, id, .. } = plan.app.content()
+  let addresses = OAuth.addresses(provider)?
+  let address = offered(addresses.start, "signing in")?
+  check_address(address)?
+  check_address(plan.back)?
+
+  let now = Clock.now()
+  let attempt = new_attempt(to, now)
+  let challenge = digest(Sha256, text_for(attempt, "verifier").to_bytes())
+  let jar = jar_of(plan)
+
+  let asked = [
+    ("response_type", "code"),
+    ("client_id", id),
+    ("redirect_uri", plan.back),
+    ("scope", plan.scopes.join(" ")),
+    ("state", attempt.state),
+    ("nonce", text_for(attempt, "nonce")),
+    ("code_challenge", base64.encode_url(challenge)),
+    ("code_challenge_method", "S256"),
+  ].concat(if jar.posts_back { [("response_mode", "form_post")] } else { [] })
+
+  // What is above is not for `more` to change.
+  let asked = asked.concat(plan.more.filter(fn(pair) !asked.any(fn(own) own.0 == pair.0)))
+  let asked = if plan.pushed || addresses.needs_push {
+    [("client_id", id), ("request_uri", pushed(plan, addresses, asked)?)]
+  } else {
+    asked
+  }
+
+  let answer = http.redirect(with_query(address, asked)).with_header("cache-control", "no-store")
+  with_one(jar, request, attempt).fold(answer, fn(answer, cookie) answer.with_cookie(cookie))
+}
+
+/// Sends what is asked to the provider, and gives the name that it has for it.
+fn pushed(
+  plan: Plan,
+  addresses: Addresses,
+  asked: Array[(String, String)],
+) -> String does OAuth, Fail[OAuthError] {
+  let address = offered(addresses.push, "sending it the start of a sign-in")?
+  let answer = OAuth.send(plan.app, address, asked, Not)?
+  match Value.field(answer.json, "request_uri") {
+    Some(Text(name)) => name
+    _ => Fail.raise(Unreadable("it gave no `request_uri`"))
+  }
+}
+
+fn with_query(address: String, query: Array[(String, String)]) -> String {
+  "${address}${if address.contains("?") { "&" } else { "?" }}${urls.encode_query(query)}"
+}
+
+/// What a browser brings from the provider.
+type Back = {
+  state: Option[String],
+  code: Option[String],
+  iss: Option[String],
+  error: Option[String],
+  error_description: Option[String],
+  /// The name of the person, which Apple gives here and only once.
+  user: Option[String],
+} deriving (Decode)
+
+/// Finishes what `start` began, when the browser comes back: checks that it is the same browser and the right provider,
+/// gets the tokens, checks the ID token, and gives `body` the person. Nothing of the sign-in is left in the browser then,
+/// so that the same link works only once.
+fn finish[E](
+  plan: Plan,
+  request: Request,
+  body: fn(Result[Returned, OAuthError]) -> Response does (OAuth, Clock, Random, Fail[Refusal], E),
+) -> Response does OAuth, Clock, Random, E {
+  let jar = jar_of(plan)
+  let read: Result[Back, Refusal] = if jar.posts_back {
+    request.read_form()
+  } else {
+    request.read_query()
+  }
+
+  let read = read.ok().filter(fn(_) !says_twice(request, jar.posts_back))
+
+  let now = Clock.now()
+  let attempt = read
+    .and_then(fn(back) back.state)
+    .and_then(fn(state) attempt_of(jar, request, state, now))
+
+  let found = match (read, attempt) {
+    (Some(back), Some(attempt)) => complete(plan, back, attempt)
+    _ => Err(NotStarted)
+  }
+
+  // The address of this request has the code in it, so no other site and no cache gets it.
+  let answer = http.empty(status: 200)
+  let answer = attempt.map(fn(attempt) answer.with_cookie(ended(jar, attempt))).unwrap_or(answer)
+
+  let headers = answer.headers
+    .push(Header { name: "cache-control", value: "no-store" })
+    .push(Header { name: "referrer-policy", value: "no-referrer" })
+
+  with adding_headers(headers)
+  with or_refused
+
+  body(found)?
+}
+
+/// Whether the browser brings something twice, of which nobody knows which one counts (RFC 6749, 3.1).
+fn says_twice(request: Request, is_form: Bool) -> Bool {
+  let text = if is_form {
+    String.from_bytes(request.body)
+  } else {
+    request.url.split_once("?").map(fn(parts) parts.1)
+  }
+  let names = urls.decode_query(text.unwrap_or("")).map(fn(pair) pair.0)
+  Set.from_array(names).len() != names.len()
+}
+
+fn complete(
+  plan: Plan,
+  back: Back,
+  attempt: Attempt,
+) -> Returned does OAuth, Clock, Fail[OAuthError] {
+  let app = plan.app
+  let addresses = OAuth.addresses(app.content().provider)?
+
+  // Without this, one provider could make us send it the code of another one.
+  match back.iss {
+    Some(issuer) if issuer != addresses.issuer && !addresses.issuer.contains("{") =>
+      Fail.raise(WrongIssuer(shown_address(addresses.issuer), shown_address(issuer)))
+    None if addresses.names_issuer =>
+      Fail.raise(WrongIssuer(shown_address(addresses.issuer), "nobody"))
+    _ => ()
+  }
+
+  match back.error {
+    Some("access_denied") | Some("user_cancelled_authorize") => Fail.raise(Cancelled)
+    Some(code) => {
+      let words = back.error_description.unwrap_or("")
+      Fail.raise(Refused(shown(code), shown(words)))
+    }
+    None => ()
+  }
+
+  let form = [
+    ("grant_type", "authorization_code"),
+    ("code", back.code.ok_or(OAuthError.Unreadable("it sent no code"))?),
+    ("redirect_uri", plan.back),
+    ("code_verifier", text_for(attempt, "verifier")),
+  ]
+
+  let address = offered(addresses.tokens, "tokens")?
+  let tokens = tokens_of(OAuth.send(app, address, form, Not)?, plan.scopes)?
+
+  let expected = Expected {
+    nonce: Some(text_for(attempt, "nonce")),
+    max_age: plan.max_age,
+    asked_by: [],
+  }
+
+  let person = person_with(app, addresses, tokens, expected, back.user).map_err(after_the_code)?
+  Returned { person, tokens, to: attempt.to }
+}
+
+/// A failure that came after the code was used, which works only once: a request that could be sent again on its own does
+/// not make it right to do all of this again.
+fn after_the_code(error: OAuthError) -> OAuthError {
+  match error {
+    NoAnswer(error) if error.can_retry() =>
+      NoAnswer({ error with problem: ConnectionLost("${error}"), repeatable: false })
+    _ => error
+  }
+}
+
+/// Sends the browser to the provider to sign out there as well, and from there to `to`, a whole address that the provider
+/// has in its list. `id` is the ID token of the sign-in, without which some providers ask the person first. Where a
+/// provider offers no signing out, as Google, the browser goes to `to` at once. The own session of the service ends with
+/// `Session.stop`.
+/// also: end_session, logout
+pub(pkg) fn sign_out(
+  app: App,
+  id: Option[Secret[String]],
+  to: String,
+) -> Response does OAuth, Fail[OAuthError] {
+  let { provider, id: app_id, .. } = app.content()
+  let Some(address) = OAuth.addresses(provider)?.sign_out else {
+    return http.redirect(to)
+  }
+  check_address(address)?
+  let hint = id.map(fn(id) [("id_token_hint", id.reveal())]).unwrap_or([])
+  let asked = [("client_id", app_id), ("post_logout_redirect_uri", to)].concat(hint)
+  http.redirect(with_query(address, asked)).with_header("cache-control", "no-store")
+}

@@ -5,16 +5,16 @@
 /// the old one, and tells every page that listens what changed. If that fails, nothing changed, and
 /// only the call that wanted the change fails.
 
-import std/async with Async, Channel, Publisher
-import std/clock with Clock
-import std/files with FileError, Files
-import std/json
-import std/remote with Versioned
-import std/session with Kept, SessionStore
+import std/async with Async, Channel, Lock, Publisher
+import std/encoding/json
+import std/net/remote with Versioned
+import std/system/files with FileError, Files
+import std/time with Clock, Time
+import std/web/sessions with SessionError, SessionStore, StoredSession
 
 import board_api with Change, Project, Stage
 
-/// An account, with the hash of its password (`std/crypto/password`), or with who it is at the
+/// An account, with the hash of its password (`std/crypto/passwords`), or with who it is at the
 /// provider that they sign in at.
 pub type Account = {
   name: String,
@@ -22,9 +22,9 @@ pub type Account = {
   person: Option[String],
 } deriving (Eq, Debug, Codec)
 
-/// Somebody who is signed in, as `std/session` keeps it. `id` is a digest, so that who reads the file
-/// cannot sign in with it.
-pub type Entry = { id: String, record: Kept } deriving (Eq, Debug, Codec)
+/// Somebody who is signed in, as `std/web/sessions` keeps it. `id` is a digest, so that who reads the
+/// file cannot sign in with it.
+pub type Entry = { id: String, session: StoredSession } deriving (Eq, Debug, Codec)
 
 /// The failed sign-in tries of one name since its last success, and when it may try again.
 pub type Try = { name: String, failures: i32, until_ms: i64 } deriving (Eq, Debug, Codec)
@@ -91,43 +91,56 @@ pub fn for_person(stored: Stored, person: String, wanted: String) -> (Stored, St
   panic("unreachable")
 }
 
-/// Runs `body` with the sessions of `std/session` among what is stored. Those that are over go when a
-/// new one comes. If a session cannot be saved, `body` ends with the failure, so this stands around
-/// the code of one request and not around the server.
-pub fn sessions[T, E](
-  body: fn() -> T does (SessionStore, E),
-) -> T does Store, Clock, Fail[String], E {
-  let change = fn(next: kept fn(Array[Entry]) -> Array[Entry]) {
-    Store.change(fn(stored) ({ stored with sessions: next(stored.sessions) }, ()))?
-  }
-
-  let change_one = fn(id: String, next: kept fn(Kept) -> Kept) change(fn(all) {
-    all.map(fn(one) if one.id == id { { one with record: next(one.record) } } else { one })
-  })?
-
+/// Runs `body` with the sessions of `std/web/sessions` among what is stored. Those that are over go when
+/// a new one comes. If a session cannot be saved, only the request that needs it ends, so this stands
+/// around the server.
+pub fn keeping_sessions[T, E](body: fn() -> T does (SessionStore, E)) -> T does Store, Clock, E {
   handle body() {
     SessionStore.find(id) => {
       let found = Store.now().value.sessions.find(fn(one) one.id == id)
-      resume(found.map(fn(one) one.record))
+      resume(Ok(found.map(fn(one) one.session)))
     }
 
-    SessionStore.add(id, record) => {
+    SessionStore.add(id, session) => {
       let now = Clock.now()
-      resume(change(fn(all) all.filter(fn(one) one.record.ends > now).push(Entry { id, record }))?)
+      resume(changed(fn(all) {
+        all.filter(fn(one) one.session.ends > now).push(Entry { id, session })
+      }))
     }
 
-    SessionStore.change(id, value) => resume(change_one(id, fn(record) { record with value })?)
-
-    SessionStore.renew(id, used, ends) => {
-      resume(change_one(id, fn(record) { record with used, ends })?)
+    SessionStore.change(id, before, after) => {
+      let is_it = fn(one: Entry) one.id == id && one.session.value == before
+      resume(
+        Store.change(fn(stored) {
+          let sessions = stored.sessions.map(fn(one) if is_it(one) {
+            { one with session: { one.session with value: after } }
+          } else {
+            one
+          })
+          ({ stored with sessions }, stored.sessions.any(is_it))
+        }).map_err(NoStore),
+      )
     }
 
-    SessionStore.delete(id) => resume(change(fn(all) all.filter(fn(one) one.id != id))?)
+    SessionStore.renew(id, used, ends) => resume(changed(fn(all) {
+      all.map(fn(one) if one.id == id {
+        { one with session: { one.session with used, ends } }
+      } else {
+        one
+      })
+    }))
 
-    SessionStore.delete_all(person) => {
-      resume(change(fn(all) all.filter(fn(one) one.record.person != person))?)
+    SessionStore.remove(id) => resume(changed(fn(all) all.filter(fn(one) one.id != id)))
+
+    SessionStore.remove_all(person) => {
+      resume(changed(fn(all) all.filter(fn(one) one.session.person != Some(person))))
     }
   }
+}
+
+/// Stores other sessions.
+fn changed(next: kept fn(Array[Entry]) -> Array[Entry]) -> Unit does Store, Fail[SessionError] {
+  Store.change(fn(stored) ({ stored with sessions: next(stored.sessions) }, ())).map_err(NoStore)?
 }
 
 /// How many failed tries a name may make before it has to wait.
@@ -225,14 +238,14 @@ pub fn holding[T, E](
 ) -> T does Async, E {
   let mut stored = start
   let mut version: u64 = 0
-  let changing = async.lock()
+  let changing = Lock.new()
   let mut watching: Array[(String, Channel[Versioned[Change]])] = []
 
   handle body() {
     Store.now() => resume(Versioned { version, value: stored })
 
     Store.change(next) => resume(
-      async.alone(changing) {
+      changing.run {
         let (changed, learned) = next(stored)
         if changed != stored { save(changed)? }
 
@@ -244,7 +257,7 @@ pub fn holding[T, E](
           if still.contains(id) {
             active = active.push((id, channel))
           } else {
-            async.close(channel)
+            channel.close()
           }
         }
 
@@ -271,7 +284,7 @@ pub fn holding[T, E](
 /// What the file at `path` holds, or nothing if there is no file yet.
 pub fn read(path: String) -> Stored does Files, Fail[FileError] {
   match Files.read_text(path) {
-    Ok(text) => json.decode_text(text).map_err(fn(error) FileError {
+    Ok(text) => json.decode(text).map_err(fn(error) FileError {
       path,
       tried: "read",
       problem: Other("not a board: ${error}"),
@@ -299,4 +312,87 @@ test "a name is taken once, and somebody from a provider gets an account of thei
   let (first, name) = for_person(added, "7@id.test", "Ada")
   assert(name == "Ada 2" && for_person(first, "7@id.test", "Anna") == (first, "Ada 2"))
   assert(for_person(first, "8@id.test", "Ada").1 == "Ada 3")
+}
+
+/// `stored` after `count` wrong passwords for `name`, all at the same moment.
+fn after_failures(stored: Stored, name: String, count: i32, now_ms: i64) -> Stored {
+  (0..count).fold(stored, fn(stored, _) failed_try(stored, name, now_ms))
+}
+
+test "five wrong passwords keep one name out for a minute, and nobody else" {
+  let four = after_failures(nothing(), "Ada", 4, 1000)
+  assert(may_try(four, "Ada", 1000))
+
+  let five = failed_try(four, "Ada", 1000)
+  assert(!may_try(five, "Ada", 1000) && !may_try(five, "Ada", 60999))
+  assert(may_try(five, "Bo", 1000))
+
+  // A try of somebody else begins at one, and changes nothing for Ada.
+  let both = failed_try(five, "Bo", 2000)
+  assert(may_try(both, "Bo", 2000) && !may_try(both, "Ada", 2000))
+
+  // After the minute, Ada has all five again, and what is over is no longer kept.
+  assert(may_try(five, "Ada", 61000))
+  assert(failed_try(five, "Bo", 61000).tries == [Try { name: "Bo", failures: 1, until_ms: 121000 }])
+}
+
+test "the right password forgets the wrong ones of its name, and of no other" {
+  let tried = after_failures(after_failures(nothing(), "Ada", 4, 1000), "Bo", 5, 1000)
+  let entered = successful_try(tried, "Ada")
+  assert(may_try(after_failures(entered, "Ada", 4, 2000), "Ada", 2000))
+  assert(!may_try(entered, "Bo", 2000))
+}
+
+/// A session of `person` that is over at `ends_ms`.
+fn session(person: String, ends_ms: i64) -> StoredSession {
+  StoredSession {
+    person: Some(person),
+    value: "",
+    started: Time.from_unix_millis(0),
+    used: Time.from_unix_millis(0),
+    ends: Time.from_unix_millis(ends_ms),
+  }
+}
+
+test "a session that is over goes when the next one comes" {
+  let kept = async.simulate(start: Time.from_unix_millis(1000)) {
+    with scope = async.scope
+    let entries = [
+      Entry { id: "over", session: session("Ada", 1000) },
+      Entry { id: "still there", session: session("Ada", 1001) },
+    ]
+    with holding({ nothing() with sessions: entries }, fn(_) (), scope.publisher())
+    with keeping_sessions
+    assert(SessionStore.add("new", session("Ada", 9000)).is_ok())
+    Store.now().value.sessions.map(fn(one) one.id)
+  }
+
+  assert(kept == ["still there", "new"])
+}
+
+test "a session is changed, renewed, and removed alone, or with all others of its person" {
+  let mut saves = 0
+  async.simulate {
+    with scope = async.scope
+    with holding(nothing(), fn(_) saves += 1, scope.publisher())
+    with keeping_sessions
+
+    for (id, person) in [("a1", "Ada"), ("a2", "Ada"), ("b", "Bo")] {
+      assert(SessionStore.add(id, session(person, 1000)).is_ok())
+    }
+
+    // Only who knows the value of now can change it, and what changes nothing is not saved.
+    assert(SessionStore.change("a1", "", "1") == Ok(true) && saves == 4)
+    assert(SessionStore.change("a1", "", "2") == Ok(false) && saves == 4)
+
+    let (used, ends) = (Time.from_unix_millis(5), Time.from_unix_millis(2000))
+    assert(SessionStore.renew("a1", used, ends) == Ok(()))
+
+    let renewed = { session("Ada", 2000) with value: "1", used }
+    assert(SessionStore.find("a1") == Ok(Some(renewed)))
+    assert(SessionStore.find("a2") == Ok(Some(session("Ada", 1000))))
+
+    assert(SessionStore.remove_all("Ada") == Ok(()))
+    assert(Store.now().value.sessions == [Entry { id: "b", session: session("Bo", 1000) }])
+  }
 }

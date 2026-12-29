@@ -103,20 +103,3 @@ test "elements before and after the first one that does not fit" {
   assert([9].take_while(fn(number) number < 5) == [])
   assert([9].skip_while(fn(number) number < 5) == [9])
 }
-
-test "lists have the same groups" {
-  let items = [3, 1, 4, 1, 5].to_list()
-  assert(
-    items.group_by(fn(number) number % 2).to_array()
-      == [(0, [4].to_list()), (1, [3, 1, 1, 5].to_list())],
-  )
-
-  assert(items.count_by(fn(number) number % 2).to_array() == [(0, 1), (1, 4)])
-  assert(items.distinct().to_array() == [3, 1, 4, 5])
-  assert(items.chunks(2).map(fn(part) part.to_array()).to_array() == [[3, 1], [4, 1], [5]])
-  assert(items.windows(4).map(fn(part) part.to_array()).to_array() == [[3, 1, 4, 1], [1, 4, 1, 5]])
-  assert(items.take_while(fn(number) number != 4).to_array() == [3, 1])
-  assert(items.skip_while(fn(number) number != 4).to_array() == [4, 1, 5])
-  assert(assert_panics { items.chunks(0) }.contains("a group needs at least one element"))
-  assert(assert_panics { items.windows(0) }.contains("a group needs at least one element"))
-}

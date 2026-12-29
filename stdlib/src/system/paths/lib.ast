@@ -1,0 +1,22 @@
+/// Paths of files as text, with `/` between folders. Nothing here looks at the disk, so it works in
+/// a page as well.
+///
+/// A name on a disk of Linux can have bytes that are not UTF-8. In a path, each of them is a zero
+/// character and two digits, which no name has, so such a path works as every other one. `shown` is
+/// for people.
+///
+/// ```ml
+/// import std/system/paths
+///
+/// fn main() {
+///   let page = paths.join("site", "news/today.md")
+///   assert(paths.with_extension(page, "html") == "site/news/today.html")
+///   assert(paths.matches(page, "site/**/*.{md,txt}"))
+///   // A name from outside, which cannot lead out of the folder.
+///   assert(paths.inside("site", "../secrets") == None)
+/// }
+/// ```
+
+pub import std/system/paths/paths with
+  common, extension, inside, is_absolute, is_inside, join, matches, name, normalize, parent, parts,
+  relative, shown, stem, with_extension, with_name

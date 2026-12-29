@@ -1,0 +1,70 @@
+/// The types `Weekday` and `Week` of `std/time`.
+
+import std/time/calendar
+
+/// A day of the week. The week starts with Monday, as in ISO 8601.
+/// also: DayOfWeek
+pub(pkg) type Weekday =
+  | Monday
+  | Tuesday
+  | Wednesday
+  | Thursday
+  | Friday
+  | Saturday
+  | Sunday
+  deriving (Eq, Ord, Debug)
+
+/// The name in English, such as `Monday`.
+impl Display for Weekday {
+  fn display(self) -> String { self.debug() }
+}
+
+/// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first days
+/// of January can be in the last week of the year before.
+pub(pkg) type Week = { year: i32, number: i32 } deriving (Eq, Ord, Debug)
+
+/// `2027-W05`
+impl Display for Week {
+  fn display(self) -> String {
+    "${calendar.year_text(self.year.to_i64())}-W${calendar.two(self.number.to_i64())}"
+  }
+}
+
+/// The number of the day in ISO 8601, from 1 for Monday to 7 for Sunday. Cron and some databases count Sunday as
+/// 0, which is `day.number() % 7`.
+/// also: isoweekday, iso_weekday, to_number, getDay
+pub fn number(day: local Weekday) -> i32 {
+  match day {
+    Monday => 1
+    Tuesday => 2
+    Wednesday => 3
+    Thursday => 4
+    Friday => 5
+    Saturday => 6
+    Sunday => 7
+  }
+}
+
+/// The day with a number from 1 for Monday to 7 for Sunday, or `None` for another number.
+pub fn from_number(number: i32) -> Option[Weekday] {
+  match number {
+    1 => Some(Monday)
+    2 => Some(Tuesday)
+    3 => Some(Wednesday)
+    4 => Some(Thursday)
+    5 => Some(Friday)
+    6 => Some(Saturday)
+    7 => Some(Sunday)
+    _ => None
+  }
+}
+
+/// How many days it is after Monday.
+pub(pkg) fn after_monday(day: local Weekday) -> i64 {
+  day.number().to_i64() - 1
+}
+
+/// The day that is so many days after Monday, from 0 to 6.
+pub(pkg) fn weekday(days: i64) -> Weekday {
+  Weekday.from_number(days.to_i32() + 1).expect("a week has seven days")
+}

@@ -4,7 +4,9 @@
 
 mod connections;
 mod decoding;
+mod limit;
 mod pool;
+mod proxies;
 mod redirects;
 #[cfg(feature = "tls")]
 mod refusals;
@@ -18,8 +20,9 @@ mod tls;
 #[path = "client/without_tls.rs"]
 mod tls;
 
-pub(crate) use connections::Leaving;
+pub(crate) use connections::opening::Leaving;
 pub(crate) use decoding::AnswerBody;
+pub(crate) use limit::Limit;
 pub use pool::close_all;
 pub(crate) use requests::stream_of;
-pub use requests::{open, open_tls, send};
+pub use requests::{ask, begin};

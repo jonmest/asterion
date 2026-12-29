@@ -78,10 +78,7 @@ pub(crate) fn write(test: &str, suite: &str, target: Target) -> PathBuf {
 
 /// Makes the modules for the `.proto` files of a package.
 pub(crate) fn make_messages(place: &Path) {
-    folder::write(
-        &place.join("asterion.toml"),
-        "[package]\nname = \"suite\"\n",
-    );
+    folder::write(&place.join("asterion.toml"), "[package]\nname = \"main\"\n");
     let made = program::asterion(&["proto", place.to_str().unwrap()]);
     let errors = String::from_utf8_lossy(&made.stderr);
     assert!(made.status.success(), "{errors}");

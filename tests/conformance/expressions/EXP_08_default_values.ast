@@ -1,5 +1,7 @@
 // A parameter with a default value can be left out of a call, and is then given only by its name.
 
+import std/core/list with List
+
 type Kind =
   | Main
   | Plain
@@ -78,7 +80,7 @@ test "a method call fills in defaults too" {
 test "caller is the place of each call" {
   let one = place()
   let two = place()
-  assert(one.contains("EXP_08_default_values.ast:79:"))
+  assert(one.contains("EXP_08_default_values.ast:81:"))
   assert(one != two)
   assert(place(at: "here") == "here")
 }

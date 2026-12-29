@@ -151,22 +151,36 @@ const $ = (() => {
     throw error;
   };
 
-  // Runs the deferred code of a block, the last one first. A handler further out cannot stop it.
-  const cleanUp = (deferred) => {
-    while (deferred.length > 0 && !hasPanicked) {
-      try {
-        deferred.pop()();
-      } catch (error) {
-        if (error instanceof Stop) panic("a handler stopped the code of a `defer`");
-        throw error;
-      }
-    }
+  // Marks deferred code that a handler further out can stop, and with it the block (EXP-61).
+  const leaves = Symbol("leaves");
+  const goingOn = (run) => {
+    run[leaves] = true;
+    return run;
+  };
+  const checkStop = (error, run) => {
+    if (!(error instanceof Stop)) throw error;
+    if (!run[leaves]) panic("a handler stopped the code of a `defer`");
+    return error;
   };
 
-  // A request from a generator to wait for `millis` milliseconds.
+  // Runs the deferred code of a block, the last one first. A handler further out cannot stop it.
+  const cleanUp = (deferred) => {
+    let stop;
+    while (deferred.length > 0 && !hasPanicked) {
+      const run = deferred.pop();
+      try {
+        run();
+      } catch (error) {
+        stop = checkStop(error, run);
+      }
+    }
+    if (stop !== undefined) throw stop;
+  };
+
+  // A request from a generator to wait for `micros` microseconds.
   class Wait {
-    constructor(millis, scheduler = undefined) {
-      this.millis = millis;
+    constructor(micros, scheduler = undefined) {
+      this.micros = micros;
       this.scheduler = scheduler;
     }
   }
@@ -177,10 +191,9 @@ const $ = (() => {
 
   // A request from a generator to wait until `promise` is settled.
   class PromiseWait {
-    constructor(promise, cancel = undefined, waitsForFinish = false, foreignName = undefined) {
+    constructor(promise, cancel = undefined, foreignName = undefined) {
       this.promise = promise;
       this.cancel = cancel;
-      this.waitsForFinish = waitsForFinish;
       // The foreign function that returned the promise, if one did.
       this.foreignName = foreignName;
       this.scheduler = REAL;
@@ -223,12 +236,35 @@ const $ = (() => {
     return dual(wrapped, (...values) => marker(...bound, ...values));
   };
 
+  // Deferred code that a handler further out can stop. What ended the block then goes on.
+  const ending = (run) => {
+    const end = (error) => {
+      if (!(error instanceof Stop)) throw error;
+    };
+    if (run[waits] !== undefined) {
+      return waiting(function* () {
+        try {
+          yield* call(run);
+        } catch (error) {
+          end(error);
+        }
+      });
+    }
+    return () => {
+      try {
+        run();
+      } catch (error) {
+        end(error);
+      }
+    };
+  };
+
   const escapes = { "\n": "\\n", "\r": "\\r", "\t": "\\t", '"': '\\"', "\\": "\\\\", "${": "\\${" };
 
   // Text as it is written in Asterion.
   const quote = (text) => {
     const escape = (found) => escapes[found] ?? `\\u{${found.codePointAt(0).toString(16)}}`;
-    return `"${text.replace(/["\\]|\$\{|\p{Cc}/gu, escape)}"`;
+    return `"${text.replace(/["\\]|\$\{|[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, escape)}"`;
   };
 
   const FULL_STACK = "the program ran out of stack";
@@ -272,14 +308,18 @@ const $ = (() => {
       return number % 2 === 1 ? -(number - 1) / 2 : number / 2;
     };
     let [line, column, place] = [calls.firstLine, 0, 0];
+    let own;
     while (at < calls.marks.length) {
       const lines = next();
       line += lines;
-      column = (lines === 0 ? column : 0) + next();
+      const columns = next();
+      column = (lines === 0 ? column : 0) + columns;
       const name = 2 * next();
       place += next();
       const file = calls.files[calls.functions[name + 1]];
-      places.set(`${line}:${column}`, { at: `  ${file}:${place}`, name: calls.functions[name] });
+      // One in the same place as the one before it is the call that the code of that one is in.
+      if (lines !== 0 || columns !== 0) places.set(`${line}:${column}`, (own = []));
+      own.push({ at: `  ${file}:${place}`, name: calls.functions[name] });
     }
     return places;
   };
@@ -374,8 +414,7 @@ const $ = (() => {
   // The places in the code of the program of the calls that had not ended when an error was made.
   const placesOf = (error) => {
     const places = callPlaces();
-    const known = (error.calls ?? callsOf(error)).map((call) => places.get(call));
-    return known.filter((place) => place !== undefined);
+    return (error.calls ?? callsOf(error)).flatMap((call) => places.get(call) ?? []);
   };
   const callLine = ({ at, name }) => `${at} in ${name}`;
 
@@ -461,29 +500,40 @@ const $ = (() => {
     return { tag: "Err", _0: { tag, ...Object.fromEntries(fields) } };
   };
 
-  // Bytes from the secure source of the system, which gives at most 65536 at once.
+  // Bytes from the secure source of the system, which gives at most 65536 at once. For a few, it is
+  // asked for many at once.
+  const ahead = [];
   const randomBytes = (count) => {
     const bytes = [];
     while (bytes.length < count) {
-      const part = new Uint8Array(Math.min(count - bytes.length, 65536));
-      bytes.push(...crypto.getRandomValues(part));
+      if (ahead.length === 0) {
+        const size = Math.min(Math.max(count - bytes.length, 1024), 65536);
+        ahead.push(...crypto.getRandomValues(new Uint8Array(size)));
+      }
+      bytes.push(...ahead.splice(-(count - bytes.length)));
     }
     return bytes;
   };
 
-  // The standard output. Only Node can write text without a line end, so elsewhere such text
-  // waits for the next line end, or for the end of the program.
-  const output = { waiting: "" };
-  const print = (text) => {
-    if (globalThis.process?.stdout === undefined) output.waiting += text;
-    else process.stdout.write(text);
+  // The standard output and the standard error. The console of a browser has only whole lines, so
+  // text without a line end waits there for one, or for the end of the program.
+  const output = { waiting: "", stream: "stdout", line: (text) => console.log(text) };
+  const errorOutput = { waiting: "", stream: "stderr", line: (text) => console.error("%s", text) };
+  const writeTo = (to, text) => {
+    const stream = globalThis.process?.[to.stream];
+    if (stream !== undefined) {
+      stream.write(text);
+      return;
+    }
+    to.waiting += text;
+    const end = to.waiting.lastIndexOf("\n");
+    if (end < 0) return;
+    to.line(to.waiting.slice(0, end));
+    to.waiting = to.waiting.slice(end + 1);
   };
-  const printLine = (text) => {
-    console.log(output.waiting + text);
-    output.waiting = "";
-  };
+  const print = (text) => writeTo(output, text);
   const printRest = () => {
-    if (output.waiting !== "") printLine("");
+    for (const to of [output, errorOutput]) if (to.waiting !== "") writeTo(to, "\n");
   };
 
   // What the parts below close when the program ends, such as open files and connections, and
@@ -507,11 +557,34 @@ const $ = (() => {
   // blocking.
   const system = {};
   const systemWaiting = {};
+  // `Date.now` has whole milliseconds, and `performance.now` has parts of them but does not know when
+  // somebody sets the clock. So the second one counts on from the first, and what it gives is always in
+  // the millisecond that `Date.now` says.
+  let clockStart = performance.timeOrigin;
+  const clockNow = () => {
+    const millis = Date.now();
+    const since = performance.now();
+    const at = clockStart + since;
+    if (at < millis || at >= millis + 1) clockStart = millis + (at < millis ? 0 : 0.999) - since;
+    return BigInt(Math.floor((clockStart + since) * 1000));
+  };
   Object.assign(system, {
-    // An `i64` is a BigInt.
+    // A `Time` and a `Duration` are microseconds, and an `i64` is a BigInt.
     Clock: {
-      now: () => BigInt(Date.now()),
-      elapsed_nanos: () => BigInt(Math.round(performance.now() * 1e6)),
+      now: clockNow,
+      elapsed: () => BigInt(Math.floor(performance.now() * 1000)),
+      zone: () => {
+        const name = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+        try {
+          // A browser that does not know its zone calls it `Etc/Unknown`, which it does not take.
+          new Intl.DateTimeFormat("en", { timeZone: name });
+          return ok(name);
+        } catch {
+          // What `Zone.parse` says about it.
+          const form = "a time zone such as `Europe/Stockholm`";
+          return { tag: "Err", _0: { text: name, form, problem: { tag: "NotRead" } } };
+        }
+      },
     },
     Random: { bytes: randomBytes },
     IO: {},
@@ -539,6 +612,8 @@ const $ = (() => {
     write_note: (text) => console.error("%s", text),
     handle,
     cleanUp,
+    ending,
+    goingOn,
     rethrow,
     waiting,
     dual,
@@ -559,12 +634,30 @@ const $ = (() => {
         (value) => ({ tag: "Ok", _0: value }),
       ),
 
+    // The mark of a type parameter for effects that stands for none.
+    none: Symbol("no effects"),
+
     // Makes the handlers of a caller findable under `mark`, also after code inside has added its own.
     mark: (handlers = {}, mark) => {
       if (mark in handlers) return handlers;
       const marked = { ...handlers };
       marked[mark] = marked;
       return marked;
+    },
+
+    // Puts a value into a cell of `std/core/cell` and gives the one that was there.
+    cell_swap: (cell, value) => {
+      const before = cell.value;
+      cell.value = value;
+      return before;
+    },
+    cell_read: (cell) => cell.value,
+    // Nothing else runs between reading a cell and this, but the function for the new value can have
+    // changed the same cell.
+    cell_replace: (cell, before, after) => {
+      if (cell.value !== before) return false;
+      cell.value = after;
+      return true;
     },
 
     // The text of several effects, in which their order does not matter.
@@ -621,7 +714,15 @@ const $ = (() => {
       this.data = data;
     }
   }
+  // Yielded where deferred code ends. `return()` stops a generator, but what runs in its `finally` may
+  // wait, and a generator that is called with `yield*` then goes on as if nothing had stopped it. So
+  // whoever stopped it stops it here once more: the scheduler, if the task is cancelled, and
+  // `closeRunning`, if a clause is closed. For all others it means nothing.
   const CANCEL_CHECK = new TaskOp(OP_CANCEL, undefined, undefined);
+  const CLOSE_CHECK = new TaskOp(OP_CANCEL, undefined, undefined);
+  // How many clauses are closed right now, and the depth of the deferred code outside of tasks.
+  let closings = 0;
+  const outsideOfTasks = { deferDepth: 0, unwinding: false, stopsAfterDefers: false };
 
   // Wraps the value passed to `resume` inside `handleWaiting`, apart from `Wait` requests.
   class Resume {
@@ -632,7 +733,8 @@ const $ = (() => {
 
   // Runs a generator that handles `Async` inside code without `Async`.
   const drain = (generator) => {
-    const step = generator.next();
+    let step = generator.next();
+    while (step.value === CLOSE_CHECK) step = generator.next();
     if (!step.done) {
       if (step.value instanceof TaskOp) {
         panic("tasks cannot run under a handler for `Async` alone");
@@ -642,19 +744,30 @@ const $ = (() => {
     return step.value;
   };
 
-  // Finishes a stopped generator when its `finally` block itself waits.
-  function* finishClosed(running, first) {
-    let step = first;
-    while (!step.done) {
-      let value;
-      let throwing = false;
-      try {
-        value = yield step.value;
-      } catch (error) {
-        value = error;
-        throwing = true;
+  // Stops a generator, also when its `finally` blocks wait.
+  function* closeRunning(running) {
+    const depth = (currentTask ?? outsideOfTasks).deferDepth;
+    closings += 1;
+    try {
+      let step = running.return();
+      while (!step.done) {
+        if (step.value === CLOSE_CHECK) {
+          const isIts = (currentTask ?? outsideOfTasks).deferDepth === depth;
+          step = isIts ? running.return() : running.next();
+          continue;
+        }
+        let value;
+        let throwing = false;
+        try {
+          value = yield step.value;
+        } catch (error) {
+          value = error;
+          throwing = true;
+        }
+        step = throwing ? running.throw(value) : running.next(value);
       }
-      step = throwing ? running.throw(value) : running.next(value);
+    } finally {
+      closings -= 1;
     }
   }
 
@@ -685,10 +798,7 @@ const $ = (() => {
     } catch (error) {
       rethrow(error);
     } finally {
-      if (!kept && !hasPanicked) {
-        const closed = running.return();
-        if (!closed.done) yield* finishClosed(running, closed);
-      }
+      if (!kept && !hasPanicked) yield* closeRunning(running);
     }
   }
 
@@ -752,9 +862,7 @@ const $ = (() => {
       rethrow(error);
     } finally {
       while (waitingClauses.length > 0 && !hasPanicked) {
-        const clause = waitingClauses.pop();
-        const closed = clause.return();
-        if (!closed.done) yield* finishClosed(clause, closed);
+        yield* closeRunning(waitingClauses.pop());
       }
     }
   }
@@ -762,23 +870,26 @@ const $ = (() => {
   // Like `cleanUp`, when any deferred expression can wait. Keeps `deferDepth` on the current task
   // so cancellation waits for pending `defer` expressions to finish (EFF-36, EXP-36).
   function* cleanUpWaiting(deferred) {
-    const task = currentTask;
-    if (task !== null) task.deferDepth += 1;
+    const task = currentTask ?? outsideOfTasks;
+    task.deferDepth += 1;
+    let stop;
     try {
       while (deferred.length > 0 && !hasPanicked) {
+        const run = deferred.pop();
         try {
-          yield* call(deferred.pop());
+          yield* call(run);
         } catch (error) {
-          if (error instanceof Stop) panic("a handler stopped the code of a `defer`");
-          throw error;
+          stop = checkStop(error, run);
         }
       }
     } finally {
-      if (task !== null) task.deferDepth -= 1;
+      task.deferDepth -= 1;
     }
-    if (task !== null && task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
-      yield CANCEL_CHECK;
-    }
+    // A panic goes on, whatever else stops the task.
+    if (hasPanicked) return;
+    if ((task.unwinding || task.stopsAfterDefers) && task.deferDepth === 0) yield CANCEL_CHECK;
+    if (closings > 0) yield CLOSE_CHECK;
+    if (stop !== undefined) throw stop;
   }
 
   Object.assign(exported, {
@@ -818,42 +929,94 @@ const $ = (() => {
 
   const fromBigInt = (type, value) => (integers[type].big ? value : Number(value));
 
-  const within = (type, value) => {
-    const { smallest, largest } = integers[type];
-    return value >= smallest && value <= largest;
+  // The number that the last bits of a type are (TYP-43). JavaScript calculates with 32 bits itself.
+  const lastBits = {
+    i8: (value) => (value << 24) >> 24,
+    i16: (value) => (value << 16) >> 16,
+    i32: (value) => value | 0,
+    u8: (value) => value & 0xff,
+    u16: (value) => value & 0xffff,
+    u32: (value) => value >>> 0,
   };
 
-  // Keeps a value within its type by going around at the ends (TYP-43).
-  const wrap = (type, value) => {
-    const { largest, bits } = integers[type];
-    const modulus = 1n << BigInt(bits);
-    let result = value % modulus;
-    if (result < 0n) result += modulus;
-    if (result > largest) result -= modulus;
-    return fromBigInt(type, result);
+  const onesOf = (word) => {
+    let ones = 0;
+    // Each round takes the last 1 away.
+    for (let left = word; left !== 0; left &= left - 1) ones += 1;
+    return ones;
   };
 
-  const wrappingOf = (type) => ({
-    [`wrapping_add_${type}`]: (value, other) => wrap(type, asBigInt(value) + asBigInt(other)),
-    [`wrapping_sub_${type}`]: (value, other) => wrap(type, asBigInt(value) - asBigInt(other)),
-    [`wrapping_mul_${type}`]: (value, other) => wrap(type, asBigInt(value) * asBigInt(other)),
-  });
+  const lastZerosOf = (word) => 31 - Math.clz32(word & -word);
 
-  // The integerOperations on the bits of a whole number (TYP-48).
-  const bitsOf = (type) => {
+  const checkedShift = (type) => {
     const { bits } = integers[type];
     const article = type.startsWith("i") ? "an" : "a";
-    const checked = (count) => {
+    return (count) => {
       if (count >= bits) panic(`cannot shift ${article} \`${type}\` by ${count} bits`);
-      return BigInt(count);
+      return count;
     };
+  };
+
+  // Going around at the ends (TYP-43) and the bits (TYP-48) of a type with up to 32 bits, without a
+  // BigInt.
+  const smallBitsOf = (type) => {
+    const { bits } = integers[type];
+    const own = lastBits[type];
+    const checked = checkedShift(type);
+    const word = (value) => (bits < 32 ? value & (2 ** bits - 1) : value >>> 0);
     return {
-      [`bit_and_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) & asBigInt(other)),
-      [`bit_or_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) | asBigInt(other)),
-      [`bit_xor_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) ^ asBigInt(other)),
-      [`shift_left_${type}`]: (value, count) => wrap(type, asBigInt(value) << checked(count)),
+      [`wrapping_add_${type}`]: (value, other) => own(value + other),
+      [`wrapping_sub_${type}`]: (value, other) => own(value - other),
+      [`wrapping_mul_${type}`]: (value, other) => own(Math.imul(value, other)),
+      [`bit_and_${type}`]: (value, other) => own(value & other),
+      [`bit_or_${type}`]: (value, other) => own(value | other),
+      [`bit_xor_${type}`]: (value, other) => own(value ^ other),
+      [`shift_left_${type}`]: (value, count) => own(value << checked(count)),
       [`shift_right_${type}`]: (value, count) =>
-        fromBigInt(type, asBigInt(value) >> checked(count)),
+        type === "u32" ? value >>> checked(count) : value >> checked(count),
+      [`count_ones_${type}`]: (value) => onesOf(word(value)),
+      [`leading_zeros_${type}`]: (value) => Math.clz32(word(value)) - (32 - bits),
+      [`trailing_zeros_${type}`]: (value) =>
+        value === 0 ? bits : lastZerosOf(word(value)),
+    };
+  };
+
+  // The same for `i64`, `u64`, and `usize`.
+  const largeBitsOf = (type) => {
+    const { bits } = integers[type];
+    const checked = checkedShift(type);
+    const last = type.startsWith("i") ? BigInt.asIntN : BigInt.asUintN;
+    const both = (calculate) => (value, other) =>
+      fromBigInt(type, last(bits, calculate(asBigInt(value), asBigInt(other))));
+    // The first bits, and the last 32.
+    const halves = (value) =>
+      typeof value === "bigint"
+        ? [Number(BigInt.asUintN(64, value) >> 32n), Number(BigInt.asUintN(32, value))]
+        : [Math.floor(value / 2 ** 32), value >>> 0];
+    return {
+      [`wrapping_add_${type}`]: both((value, other) => value + other),
+      [`wrapping_sub_${type}`]: both((value, other) => value - other),
+      [`wrapping_mul_${type}`]: both((value, other) => value * other),
+      [`bit_and_${type}`]: both((value, other) => value & other),
+      [`bit_or_${type}`]: both((value, other) => value | other),
+      [`bit_xor_${type}`]: both((value, other) => value ^ other),
+      [`shift_left_${type}`]: (value, count) =>
+        fromBigInt(type, last(bits, asBigInt(value) << BigInt(checked(count)))),
+      [`shift_right_${type}`]: (value, count) =>
+        fromBigInt(type, asBigInt(value) >> BigInt(checked(count))),
+      [`count_ones_${type}`]: (value) => {
+        const [high, low] = halves(value);
+        return onesOf(high) + onesOf(low);
+      },
+      [`leading_zeros_${type}`]: (value) => {
+        const [high, low] = halves(value);
+        return (high === 0 ? 32 + Math.clz32(low) : Math.clz32(high)) - (64 - bits);
+      },
+      [`trailing_zeros_${type}`]: (value) => {
+        const [high, low] = halves(value);
+        if (low !== 0) return lastZerosOf(low);
+        return high === 0 ? bits : 32 + lastZerosOf(high);
+      },
     };
   };
 
@@ -890,14 +1053,12 @@ const $ = (() => {
     return negative ? -result : result;
   };
 
-  const wholeToWhole = (from, to) => ({
-    [`convert_${from}_to_${to}`]: (value) => fromBigInt(to, asBigInt(value)),
-    [`try_convert_${from}_to_${to}`]: (value) => {
-      const number = asBigInt(value);
-      if (!within(to, number)) return { tag: "None" };
-      return { tag: "Some", _0: fromBigInt(to, number) };
-    },
-  });
+  // The same number in another type, which it fits.
+  const wholeToWhole = (from, to) => {
+    const kept = Boolean(integers[from].big) === Boolean(integers[to].big);
+    const convert = kept ? (value) => value : integers[to].big ? BigInt : Number;
+    return { [`convert_${from}_to_${to}`]: convert, [`narrow_${from}_to_${to}`]: convert };
+  };
 
   const wholeToFloat = (from, to) => ({
     [`convert_${from}_to_${to}`]: (value) => {
@@ -906,13 +1067,10 @@ const $ = (() => {
     },
   });
 
+  // Without its fraction. There is no `-0` among the whole numbers.
   const floatToWhole = (from, to) => ({
-    [`try_convert_${from}_to_${to}`]: (value) => {
-      if (!Number.isFinite(value)) return { tag: "None" };
-      const number = BigInt(Math.trunc(value));
-      if (!within(to, number)) return { tag: "None" };
-      return { tag: "Some", _0: fromBigInt(to, number) };
-    },
+    [`narrow_${from}_to_${to}`]: (value) =>
+      integers[to].big ? BigInt(Math.trunc(value)) : Math.trunc(value) + 0,
   });
 
   const conversions = { convert_f32_to_f64: (value) => value, convert_f64_to_f32: Math.fround };
@@ -931,7 +1089,9 @@ const $ = (() => {
   // The functions of floating-point numbers (TYP-47).
   const floatOperations = {
     sqrt: Math.sqrt,
-    pow: Math.pow,
+    // JavaScript has `NaN` for 1 raised to `NaN` or to an infinite number, and IEEE 754 has 1.
+    pow: (value, power) =>
+      value === 1 || (value === -1 && Math.abs(power) === Infinity) ? 1 : Math.pow(value, power),
     abs: Math.abs,
     floor: Math.floor,
     ceil: Math.ceil,
@@ -942,6 +1102,13 @@ const $ = (() => {
     tan: Math.tan,
     exp: Math.exp,
     ln: Math.log,
+    log2: Math.log2,
+    log10: Math.log10,
+    asin: Math.asin,
+    acos: Math.acos,
+    atan: Math.atan,
+    atan2: Math.atan2,
+    hypot: Math.hypot,
   };
 
   // The bits of a floating-point number (TYP-48). An `f64` has them as a `BigInt`, as `u64` is.
@@ -984,7 +1151,8 @@ const $ = (() => {
 
   const integerOperations = {};
   for (const type of Object.keys(integers)) {
-    Object.assign(integerOperations, wrappingOf(type), bitsOf(type));
+    const operations = type in lastBits ? smallBitsOf(type) : largeBitsOf(type);
+    Object.assign(integerOperations, operations);
   }
 
   const readings = {};
@@ -1015,7 +1183,7 @@ const $ = (() => {
 
   // JavaScript would write all digits of the `f64` with the same value.
   const shortText = (value) => {
-    if (!Number.isFinite(value)) return floatText(value);
+    if (!Number.isFinite(value) || value === 0) return floatText(value);
     let digits = 1;
     while (Math.fround(Number(value.toPrecision(digits))) !== value) digits += 1;
     return floatText(Number(value.toPrecision(digits)));
@@ -1130,28 +1298,17 @@ const $ = (() => {
   // part: text needs: core
   // Says with a negative number, zero, or a positive number how two texts are ordered. JavaScript
   // has two halves for characters above U+FFFF, which are smaller than U+E000 to U+FFFF.
+  const rank = (half) => (half >= 0xe000 ? half - 0x800 : half >= 0xd800 ? half + 0x2000 : half);
   const compareText = (left, right) => {
-    const rank = (half) => (half >= 0xe000 ? half - 0x800 : half >= 0xd800 ? half + 0x2000 : half);
     const length = Math.min(left.length, right.length);
-    for (let index = 0; index < length; index += 1) {
-      const [first, second] = [left.charCodeAt(index), right.charCodeAt(index)];
-      if (first !== second) return rank(first) - rank(second);
-    }
-    return left.length - right.length;
+    let index = 0;
+    while (index < length && left.charCodeAt(index) === right.charCodeAt(index)) index += 1;
+    if (index === length) return left.length - right.length;
+    return rank(left.charCodeAt(index)) - rank(right.charCodeAt(index));
   };
 
   // The most units that a text can have is the limit of the engine, which refuses a longer one with
   // a `RangeError` that `panicText` turns into the panic of the program.
-
-  // Runs `make` and gives back `Some` with its text, or `None` if the engine refuses the length.
-  const checkedText = (make) => {
-    try {
-      return { tag: "Some", _0: make() };
-    } catch (error) {
-      if (error instanceof RangeError) return { tag: "None" };
-      throw error;
-    }
-  };
 
   // The position in `text` after `count` characters, starting at `from`. A character above U+FFFF
   // takes two units.
@@ -1164,6 +1321,61 @@ const $ = (() => {
       left -= 1;
     }
     return position;
+  };
+
+  // Whether a unit is white space of Unicode, all of which is one unit long.
+  const isSpace = (unit) => (unit < 128 ? unit === 32 || (unit >= 9 && unit <= 13) : /\p{White_Space}/u.test(String.fromCharCode(unit)));
+
+  // A call of `TextEncoder` or `TextDecoder` takes about a microsecond, which is most of the time for a
+  // text of fewer units than this.
+  const SHORT = 256;
+
+  // Where `part` is last in `text`, or -1. `lastIndexOf` compares the whole part at each place, which takes long
+  // if a long one almost fits everywhere. So for a long one, this goes from the end and never looks at a unit of
+  // the text twice (Knuth, Morris, and Pratt).
+  const lastPlace = (text, part) => {
+    const { length } = part;
+    if (length < 32) return text.lastIndexOf(part);
+    const unit = (index) => part.charCodeAt(length - 1 - index);
+    // How many of the last units of the part are found again right before each place in it.
+    const again = [0];
+    for (let index = 1, fits = 0; index < length; index += 1) {
+      while (fits > 0 && unit(index) !== unit(fits)) fits = again[fits - 1];
+      if (unit(index) === unit(fits)) fits += 1;
+      again.push(fits);
+    }
+    let fits = 0;
+    for (let index = text.length - 1; index >= 0; index -= 1) {
+      const here = text.charCodeAt(index);
+      while (fits > 0 && here !== unit(fits)) fits = again[fits - 1];
+      if (here === unit(fits)) fits += 1;
+      if (fits === length) return index;
+    }
+    return -1;
+  };
+
+  // How many bytes `text` has in UTF-8. Each half of a character above U+FFFF counts for two.
+  const byteLength = (text) => {
+    if (text.length >= SHORT) return new TextEncoder().encode(text).length;
+    let bytes = text.length;
+    for (let index = 0; index < text.length; index += 1) {
+      const unit = text.charCodeAt(index);
+      if (unit >= 0x80) bytes += unit < 0x800 || (unit >= 0xd800 && unit <= 0xdfff) ? 1 : 2;
+    }
+    return bytes;
+  };
+
+  // The bytes of `text` in UTF-8. An array of what `TextEncoder` gives takes three times as long.
+  const toBytes = (text) => {
+    const bytes = [];
+    for (const character of text) {
+      const code = character.codePointAt(0);
+      if (code < 0x80) bytes.push(code);
+      else if (code < 0x800) bytes.push(0xc0 | (code >> 6), 0x80 | (code & 63));
+      else if (code < 0x10000) bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+      else bytes.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 63), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+    }
+    return bytes;
   };
 
   // How many characters `text` has. A character above U+FFFF takes two units.
@@ -1186,11 +1398,14 @@ const $ = (() => {
       code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
         ? { tag: "None" }
         : { tag: "Some", _0: String.fromCodePoint(code) },
-    byte_length: (text) => new TextEncoder().encode(text).length,
+    byte_length: byteLength,
     text_chars: (text) => Array.from(text),
     text_from_chars: (characters) => characters.join(""),
-    text_bytes: (text) => Array.from(new TextEncoder().encode(text)),
+    text_bytes: toBytes,
     text_from_bytes: (bytes) => {
+      if (bytes.length < SHORT && bytes.every((byte) => byte < 0x80)) {
+        return { tag: "Some", _0: String.fromCharCode(...bytes) };
+      }
       try {
         const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
         return { tag: "Some", _0: text.decode(Uint8Array.from(bytes)) };
@@ -1214,26 +1429,26 @@ const $ = (() => {
       if (last !== "") lines.push(last);
       return lines;
     },
-    text_words: (text) => text.split(/[ \t\n\r]+/).filter((word) => word !== ""),
-    // `trimStart` and `trimEnd` of JavaScript remove more kinds of space.
+    text_split_last: (text, separator) => {
+      const at = lastPlace(text, separator);
+      return at < 0 ? [text] : [text.slice(0, at), text.slice(at + separator.length)];
+    },
+    // White space is what Unicode calls so. `trim` of JavaScript removes U+FEFF too, and leaves U+0085.
+    text_words: (text) => text.split(/\p{White_Space}+/u).filter((word) => word !== ""),
     text_trim_start: (text) => {
       let start = 0;
-      while (start < text.length && " \t\n\r".includes(text[start])) start += 1;
+      while (start < text.length && isSpace(text.charCodeAt(start))) start += 1;
       return text.slice(start);
     },
     text_trim_end: (text) => {
       let end = text.length;
-      while (end > 0 && " \t\n\r".includes(text[end - 1])) end -= 1;
+      while (end > 0 && isSpace(text.charCodeAt(end - 1))) end -= 1;
       return text.slice(0, end);
     },
     // A function, because `$&` in a text would stand for what was found.
     text_replace: (text, part, replacement) => text.replaceAll(part, () => replacement),
-    text_replace_checked: (text, part, replacement) =>
-      checkedText(() => text.replaceAll(part, () => replacement)),
     text_join: (separator, parts) => parts.join(separator),
     text_repeat: (text, count) => text.repeat(count),
-    text_repeat_checked: (text, count) => checkedText(() => text.repeat(count)),
-    text_reverse: (text) => Array.from(text).reverse().join(""),
     text_to_upper: (text) => text.toUpperCase(),
     text_to_lower: (text) => text.toLowerCase(),
     text_char_count: (text) => textCount(text),
@@ -1244,37 +1459,34 @@ const $ = (() => {
       if (length >= count) return text;
       return fill.repeat(count - length) + text;
     },
-    text_pad_start_checked: (text, count, fill) =>
-      checkedText(() => {
-        const length = textCount(text);
-        if (length >= count) return text;
-        return fill.repeat(count - length) + text;
-      }),
     text_pad_end: (text, count, fill) => {
       const length = textCount(text);
       if (length >= count) return text;
       return text + fill.repeat(count - length);
     },
-    text_pad_end_checked: (text, count, fill) =>
-      checkedText(() => {
-        const length = textCount(text);
-        if (length >= count) return text;
-        return text + fill.repeat(count - length);
-      }),
+    // Positions in units of 16 bits, for the readers of `std/encoding` (PRG-140).
+    text_units: (text) => text.length,
+    text_unit: (text, at) => (at < text.length ? text.charCodeAt(at) : 0xffffffff),
+    text_part: (text, from, to) => (from < to ? text.slice(from, to) : ""),
+    text_until: (text, at, marks) => {
+      while (at < text.length && text.charCodeAt(at) >= 32 && !marks.includes(text[at])) at += 1;
+      return Math.min(at, text.length);
+    },
+    text_stands_at: (text, at, other) => text.startsWith(other, at),
     text_without_start: (text, start) => text.slice(start.length),
     text_without_end: (text, end) => text.slice(0, text.length - end.length),
     compareText,
   });
 
   // part: json needs: core, decimals
-  // The escapes of a string of JSON, as `std/json` writes it.
+  // The escapes of a string of JSON, as `std/encoding/json` writes it.
   const jsonEscaped = (text) =>
     text.replace(/["\\\u0000-\u001f]/g, (character) => {
       const named = { '"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t" }[character];
       return named ?? `\\u00${character.charCodeAt(0).toString(16).padStart(2, "0")}`;
     });
 
-  // A value of `Json` as text without spaces, as `to_text` of `std/json` says.
+  // A `Value` of `std/encoding` as text without spaces.
   const jsonText = (json) => {
     const parts = [];
     const write = (value) => {
@@ -1287,13 +1499,21 @@ const $ = (() => {
           break;
         case "Number": {
           const number = value._0;
-          if (!Number.isFinite(number)) parts.push("null");
-          else if (Object.is(number, -0)) parts.push("-0");
-          else if (Number.isInteger(number) && Math.abs(number) < 1e15) parts.push(String(number));
-          else parts.push(floatText(number));
+          if (number.tag === "Written") parts.push(number._0);
+          else if (number.tag === "Whole") parts.push(String(number._0));
+          else if (Number.isFinite(number._0)) parts.push(floatText(number._0));
+          else parts.push(`"${floatText(number._0)}"`);
+          break;
+        }
+        case "Bytes": {
+          // `btoa` takes characters, and not too many can go into one call of `fromCharCode`.
+          const characters = [];
+          for (const byte of value._0) characters.push(String.fromCharCode(byte));
+          parts.push(`"${btoa(characters.join(""))}"`);
           break;
         }
         case "Text":
+        case "Moment":
           parts.push(`"${jsonEscaped(value._0)}"`);
           break;
         case "List":
@@ -1326,8 +1546,9 @@ const $ = (() => {
   // part: regex needs: core
   // Regular expressions (PRG-51). On JavaScript only the part whose meaning is the same as the
   // crate `regex` works: a pattern between `^` and `$`, with characters, exact classes, dot,
-  // groups and at most one of `*`, `+`, and `?`, and no escapes, `|`, or `{}`. Any other pattern
-  // says that only the native target has it.
+  // groups and at most one of `*`, `+`, and `?`, and no `|` or `{}`. A `\` only stands before a sign or
+  // a space that means itself then, or before `u{}`, as in what the library makes of a text in a
+  // pattern. Any other pattern says that only the native target has it.
   const regexBrowser = (pattern) => {
     const chars = Array.from(pattern);
     if (chars[0] !== "^" || chars[chars.length - 1] !== "$") return null;
@@ -1335,6 +1556,19 @@ const $ = (() => {
     let repeats = 0;
     const names = [];
     const isRangeChar = (character) => /^[A-Za-z0-9]$/.test(character);
+    const literal = (character) => `\\u{${character.codePointAt(0).toString(16)}}`;
+    // The character after a `\` that means itself. `\<` and `\>` are the ends of a word.
+    const parseEscape = () => {
+      if (/^[ !-/:;=?@[-`{-~]$/.test(chars[at + 1])) {
+        at += 2;
+        return literal(chars[at - 1]);
+      }
+      const [found, code] = /^\\u\{([0-9A-Fa-f]{1,6})\}/.exec(chars.slice(at, at + 10).join("")) ?? [];
+      const number = Number.parseInt(code, 16);
+      if (found === undefined || number > 0x10ffff || (number >= 0xd800 && number < 0xe000)) return null;
+      at += found.length;
+      return `\\u{${code}}`;
+    };
     const parseClass = () => {
       at += 1;
       let body = "";
@@ -1345,8 +1579,13 @@ const $ = (() => {
           at += 1;
           return `[${body}]`;
         }
-        if (character === "[" || character === "\\" || character === "^") return null;
-        if (isRangeChar(character)) {
+        // Two of the last three are a sign of their own.
+        if ("[^-&~".includes(character)) return null;
+        if (character === "\\") {
+          const escaped = parseEscape();
+          if (escaped === null) return null;
+          body += escaped;
+        } else if (isRangeChar(character)) {
           const end = chars[at + 2];
           if (chars[at + 1] === "-" && end !== undefined) {
             if (!isRangeChar(end) || character.charCodeAt(0) > end.charCodeAt(0)) return null;
@@ -1356,11 +1595,9 @@ const $ = (() => {
             body += character;
             at += 1;
           }
-        } else if (character === "_" || character === " " || character === "," || character === ":") {
-          body += character;
-          at += 1;
         } else {
-          return null;
+          body += literal(character);
+          at += 1;
         }
       }
       return null;
@@ -1405,7 +1642,11 @@ const $ = (() => {
         at += 1;
         return { text: "[^\\n]", group: false };
       }
-      if ("\\|{}]*+?^$)".includes(character) || character === undefined) return null;
+      if (character === "\\") {
+        const escaped = parseEscape();
+        return escaped === null ? null : { text: escaped, group: false };
+      }
+      if ("|{}]*+?^$)".includes(character) || character === undefined) return null;
       at += 1;
       return { text: character, group: false };
     };
@@ -1445,7 +1686,9 @@ const $ = (() => {
       return null;
     }
   };
-  const regexNotHere = "this pattern needs a part that only the native target has";
+  const regexNotHere =
+    "in JavaScript, a pattern starts with `^`, ends with `$`, and has between them only characters, classes " +
+    "such as `[0-9]`, `.`, groups, and at most one `*`, `+`, or `?`; only the native target has all others";
   const regexValid = (pattern) => {
     const built = regexBrowser(pattern);
     if (built === null) return regexNotHere;
@@ -1466,29 +1709,27 @@ const $ = (() => {
     }
     return count;
   };
-  const regexFindAll = (pattern, text) => {
+  // A pattern here is between `^` and `$`, so it has one match at most.
+  const regexMatch = (pattern, text) => {
     const built = regexBrowser(pattern);
-    if (built === null) return [];
-    const found = new RegExp(built.source, "u").exec(text);
-    if (found === null) return [];
-    const start = regexPlace(text, found.index);
-    const end = regexPlace(text, found.index + found[0].length);
-    return [start, end];
+    return built === null ? null : new RegExp(built.source, "du").exec(text);
   };
-  const regexCapture = (pattern, text) => {
-    const built = regexBrowser(pattern);
-    if (built === null) return [];
-    const found = new RegExp(built.source, "du").exec(text);
-    if (found === null || found.indices === undefined) return [];
-    const offsets = [];
+  const regexMatches = (pattern, text, most) => {
+    const found = most > 0 ? regexMatch(pattern, text) : null;
+    if (found === null) return [[], [text]];
+    const places = [];
+    const pieces = [text.slice(0, found.index)];
     for (const span of found.indices) {
       if (span === undefined) {
-        offsets.push(-1, -1);
+        places.push(-1n, -1n);
+        pieces.push("");
       } else {
-        offsets.push(regexPlace(text, span[0]), regexPlace(text, span[1]));
+        places.push(BigInt(regexPlace(text, span[0])), BigInt(regexPlace(text, span[1])));
+        pieces.push(text.slice(span[0], span[1]));
       }
     }
-    return offsets;
+    pieces.push(text.slice(found.index + found[0].length));
+    return [places, pieces];
   };
   const regexGroupNames = (pattern) => {
     const built = regexBrowser(pattern);
@@ -1497,8 +1738,8 @@ const $ = (() => {
 
   Object.assign(exported, {
     regex_valid: regexValid,
-    regex_find_all: regexFindAll,
-    regex_capture: regexCapture,
+    regex_is_match: (pattern, text) => regexMatch(pattern, text) !== null,
+    regex_matches: regexMatches,
     regex_group_names: regexGroupNames,
   });
 
@@ -1506,9 +1747,20 @@ const $ = (() => {
   // Time zones, from the database of the browser (PRG-58). A format of it is slow to make, so each
   // zone keeps its own.
   const zoneFormats = new Map();
+  // How the database writes the second name of a zone. A browser takes a name in any letters, and only says
+  // how the first one is written. It also takes `PST` and others that no database has.
+  const SECOND_NAME = new RegExp(
+    "^(?:(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Brazil|Canada|Chile|Europe|Indian|Mexico|Pacific|US)" +
+      "(?:[/_-](?:[A-Z][a-z]+|au|es|of|IN|ACT|LHI|NSW|McMurdo|DumontDUrville|ComodRivadavia|DeNoronha|EasterIsland|Baja[A-Z][a-z]+))+" +
+      "|Etc/(?:GMT(?:0|[+-]\\d\\d?)?|UCT|UTC|Greenwich|Universal|Zulu)" +
+      "|CET|CST6CDT|Cuba|EET|EST(?:5EDT)?|Egypt|Eire|GB(?:-Eire)?|GMT(?:[+-]?0)?|Greenwich|HST|Hongkong|Iceland|Iran|Israel" +
+      "|Jamaica|Japan|Kwajalein|Libya|MET|MST(?:7MDT)?|NZ(?:-CHAT)?|Navajo|PRC|PST8PDT|Poland|Portugal|ROC|ROK|Singapore" +
+      "|Turkey|UCT|UTC|Universal|W-SU|WET|Zulu)$",
+  );
   const zoneFormat = (name) => {
     const known = zoneFormats.get(name);
-    if (known !== undefined || !/^[A-Za-z]/.test(name)) return known;
+    // `+01:00` and `SystemV/PST8` are zones for a browser too.
+    if (known !== undefined || !/^(?!SystemV)[A-Z]/.test(name)) return known;
     const parts = ["year", "month", "day", "hour", "minute", "second"];
     const options = Object.fromEntries(parts.map((part) => [part, "numeric"]));
     let format;
@@ -1522,19 +1774,20 @@ const $ = (() => {
     } catch {
       return undefined;
     }
-    // A browser takes a name in any letters, but only the one of the database counts.
     const found = format.resolvedOptions().timeZone;
-    if (found !== name && found.toLowerCase() === name.toLowerCase()) return undefined;
+    if (found !== name && (found.toLowerCase() === name.toLowerCase() || !SECOND_NAME.test(name))) return undefined;
     zoneFormats.set(name, format);
     return format;
   };
-  // The last second that a `Date` can hold in every zone.
+  // The last second that a `Date` can hold in every zone. Times after it are looked up in an earlier
+  // year of the same form: the calendar, with its days of the week, is the same again after 400 years.
   const LAST_SECOND = 8_640_000_000_000n - 86_400n;
+  const SECONDS_OF_400_YEARS = 146_097n * 86_400n;
   const zoneOffset = (name, seconds) => {
     const format = zoneFormat(name);
     if (format === undefined) return 0n;
-    let at = seconds > LAST_SECOND ? LAST_SECOND : seconds;
-    if (at < -LAST_SECOND) at = -LAST_SECOND;
+    let at = seconds < -LAST_SECOND ? -LAST_SECOND : seconds;
+    if (at > LAST_SECOND) at -= ((at - LAST_SECOND) / SECONDS_OF_400_YEARS + 1n) * SECONDS_OF_400_YEARS;
     const start = Number(at) * 1000;
     const part = {};
     for (const { type, value } of format.formatToParts(start)) part[type] = value;
@@ -1547,6 +1800,8 @@ const $ = (() => {
 
   Object.assign(exported, {
     zone_is_known: (name) => zoneFormat(name) !== undefined,
+    // The list of the browser can leave out UTC.
+    zone_names: () => [...new Set([...Intl.supportedValuesOf("timeZone"), "UTC"])].sort(),
     zone_offset: zoneOffset,
   });
 
@@ -1557,12 +1812,24 @@ const $ = (() => {
     return panicAt(`there is no element at position ${position} in an array with ${count}`, place);
   };
 
+  // A function that compares two values as JavaScript wants it. `compare` of numbers and texts has one,
+  // which makes no `Ordering`.
+  const signBy = (compare) =>
+    compare.sign ??
+    ((left, right) => {
+      const order = compare(left, right).tag;
+      return order === "Less" ? -1 : order === "Greater" ? 1 : 0;
+    });
+
   // The arrays that only one variable can reach, which may therefore be changed in place
   // (EXP-07). The compiler takes an array out with `array_share` whenever the variable gives it to
   // someone else. The arrays themselves stay as they are, so foreign code sees nothing of this.
-  const owned = new WeakSet();
+  // An array that was taken out has `false` here. V8 never makes the table of a `WeakMap` or `WeakSet`
+  // smaller, and goes through all of it after every few calls of `delete`: once 20,000 arrays were in
+  // it, each call took 35 microseconds, for as long as the page was open.
+  const owned = new WeakMap();
   const owning = (copy) => {
-    owned.add(copy);
+    owned.set(copy, true);
     return copy;
   };
 
@@ -1574,10 +1841,10 @@ const $ = (() => {
   const held = new WeakMap();
   const isHeld = (array, outer) => {
     const token = tokens.get(outer);
-    return token !== undefined && held.get(array) === token && owned.has(outer);
+    return token !== undefined && held.get(array) === token && owned.get(outer);
   };
   const holding = (copy, outer) => {
-    if (!owned.has(outer)) return copy;
+    if (!owned.get(outer)) return copy;
     let token = tokens.get(outer);
     if (token === undefined) {
       token = {};
@@ -1605,29 +1872,56 @@ const $ = (() => {
     array_slice: (array, from, to) => array.slice(from, to),
     array_take: (array, count) => array.slice(0, count),
     array_share: (array) => {
-      owned.delete(array);
+      if (owned.get(array)) owned.set(array, false);
       return array;
     },
     array_push_owned: (array, element) => {
-      if (!owned.has(array)) return owning([...array, element]);
+      if (!owned.get(array)) return owning([...array, element]);
       array.push(element);
       return array;
     },
     array_with_owned: (array, position, value, place) => {
       const at = checkedPosition(array, position, place);
-      if (!owned.has(array)) return owning(array.with(at, value));
+      if (!owned.get(array)) return owning(array.with(at, value));
       array[at] = value;
       return array;
     },
     array_concat_owned: (array, others) => {
-      if (!owned.has(array)) return owning(array.concat(others));
+      if (!owned.get(array)) return owning(array.concat(others));
       for (const element of others) array.push(element);
       return array;
     },
     array_take_owned: (array, count) => {
-      if (!owned.has(array)) return owning(array.slice(0, count));
+      if (!owned.get(array)) return owning(array.slice(0, count));
       if (count < array.length) array.length = count;
       return array;
+    },
+    array_insert: (array, position, element) => {
+      const copy = array.slice();
+      copy.splice(position, 0, element);
+      return copy;
+    },
+    array_insert_owned: (array, position, element) => {
+      const changed = owned.get(array) ? array : owning(array.slice());
+      changed.splice(position, 0, element);
+      return changed;
+    },
+    array_remove: (array, position) => {
+      const copy = array.slice();
+      copy.splice(position, 1);
+      return copy;
+    },
+    array_remove_owned: (array, position) => {
+      const changed = owned.get(array) ? array : owning(array.slice());
+      changed.splice(position, 1);
+      return changed;
+    },
+    array_places: (array, compare, descending) => {
+      const sign = signBy(compare);
+      const places = Array.from(array.keys());
+      return places.sort((left, right) =>
+        descending ? sign(array[right], array[left]) : sign(array[left], array[right]),
+      );
     },
     array_push_held: (outer, array, element) => {
       if (!isHeld(array, outer)) return holding([...array, element], outer);
@@ -1646,14 +1940,10 @@ const $ = (() => {
       return array;
     },
     array_release: (array) => {
-      held.delete(array);
+      if (held.get(array)) held.set(array, undefined);
       return array;
     },
-    array_sort_by: (array, compare) =>
-      array.slice().sort((left, right) => {
-        const order = compare(left, right).tag;
-        return order === "Less" ? -1 : order === "Greater" ? 1 : 0;
-      }),
+    array_sort_by: (array, compare) => array.slice().sort(signBy(compare)),
     array_from_list: (list) => {
       const array = [];
       for (let rest = list; rest.tag === "Link"; rest = rest._1) array.push(rest._0);
@@ -1662,10 +1952,204 @@ const $ = (() => {
 
   });
 
+  // part: maps needs: arrays, core
+  // The trees of maps and sets (decision 0079), as `std/core/map` declares them: `Leaf` has keys and
+  // values, and `Branch` a key for each child and the children. A place is a number: the lowest bit says
+  // whether the key is there, six bits are the position in the leaf, and each five bits after them the
+  // position of the child in a branch, first in the root. `runtime/crates/asterion-runtime-values/src/maps`
+  // does the same for native programs.
+  const WIDTH = 32;
+  const FEW = WIDTH / 4;
+  const positionIn = (place) => (place % 128) >> 1;
+  const pathOf = (place) => Math.floor(place / 128);
+  const childOf = (path) => path % WIDTH;
+  const belowOf = (path) => Math.floor(path / WIDTH);
+
+  // How many keys, from `from` on, are not larger than `key`, or the position of an equal one, as a
+  // number below 0 with all its bits turned.
+  const searchKeys = (keys, from, key, sign) => {
+    let low = from;
+    let high = keys.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      const order = sign(key, keys[middle]);
+      if (order < 0) high = middle;
+      else if (order > 0) low = middle + 1;
+      else return ~middle;
+    }
+    return low;
+  };
+  // The same for numbers. A loop that calls nothing takes half the time, and most keys are numbers or texts.
+  const searchNumbers = (keys, from, key) => {
+    let low = from;
+    let high = keys.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      const other = keys[middle];
+      if (key < other) high = middle;
+      else if (key > other) low = middle + 1;
+      else return ~middle;
+    }
+    return low;
+  };
+  const mapFind = (map, key, compare) => {
+    const sign = signBy(compare);
+    // `NaN` is a key as well, which `<` does not know. A comparison that knows it says that it is greater.
+    const isWhole = typeof key === "number" && compare.sign?.(Number.NaN, 0) === 0;
+    const search = isWhole ? searchNumbers : searchKeys;
+    let node = map.root;
+    let path = 0;
+    let scale = 128;
+    while (node.tag === "Branch") {
+      const found = search(node._0, 1, key, sign);
+      const child = found < 0 ? ~found : found - 1;
+      path += child * scale;
+      scale *= WIDTH;
+      node = node._1[child];
+    }
+    const found = search(node._0, 0, key, sign);
+    return path + (found < 0 ? ~found * 2 + 1 : found * 2);
+  };
+  // The way to a place of another map can end at a branch, which is the answer then.
+  const leafAt = (map, place) => {
+    let node = map.root;
+    for (let path = pathOf(place); node.tag === "Branch"; path = belowOf(path)) {
+      const child = node._1[childOf(path)];
+      if (child === undefined) break;
+      node = child;
+    }
+    return node;
+  };
+
+  // A map that `owned` has can change in place, and with it each node that has its `owner`, which is an
+  // object of its own for each such map. Others can reach the nodes with another one, or without one.
+  const makeNode = (tag, keys, rest, owner) => ({ tag, _0: keys, _1: rest, owner });
+  const ownNode = (node, owner) =>
+    owner !== null && node.owner === owner ? node : makeNode(node.tag, node._0.slice(), node._1.slice(), owner);
+
+  // Puts an entry into a node that can change, and gives the second half of it if it got too long. `isLast`
+  // says whether the node is the last one of all that are as deep.
+  const putIn = (node, place, path, key, value, owner, isLast) => {
+    let added = positionIn(place);
+    if (node.tag === "Leaf") {
+      if (place % 2 === 1) {
+        node._1[added] = value;
+        return null;
+      }
+      node._0.splice(added, 0, key);
+      node._1.splice(added, 0, value);
+    } else {
+      const child = childOf(path);
+      node._1[child] = ownNode(node._1[child], owner);
+      const isLastChild = isLast && child + 1 === node._1.length;
+      const half = putIn(node._1[child], place, belowOf(path), key, value, owner, isLastChild);
+      if (half === null) return null;
+      added = child + 1;
+      node._0.splice(added, 0, half._0[0]);
+      node._1.splice(added, 0, half);
+    }
+    if (node._0.length <= WIDTH) return null;
+    // Keys that come in their order would leave every node half empty. Anywhere else, a node with one key
+    // would stay one, because the keys after it go to the next.
+    const at = isLast && added === WIDTH ? WIDTH : WIDTH / 2;
+    return makeNode(node.tag, node._0.splice(at), node._1.splice(at), owner);
+  };
+  const putRoot = (map, place, key, value, owner) => {
+    const root = ownNode(map.root, owner);
+    const half = putIn(root, place, pathOf(place), key, value, owner, true);
+    return half === null ? root : makeNode("Branch", [root._0[0], half._0[0]], [root, half], owner);
+  };
+
+  // Puts a child of a branch that can change together with the one after it, or gives both the same number
+  // of keys if that would be too many for one.
+  const joinNodes = (branch, position, owner) => {
+    const [first, second] = [ownNode(branch._1[position], owner), branch._1[position + 1]];
+    const keys = second._0.slice();
+    // The first key of a branch can be any smaller one, but between others it has to be the right one.
+    if (keys.length > 0) keys[0] = second.tag === "Branch" ? branch._0[position + 1] : keys[0];
+    first._0.push(...keys);
+    first._1.push(...second._1);
+    branch._1[position] = first;
+    if (first._0.length <= WIDTH) {
+      branch._0.splice(position + 1, 1);
+      branch._1.splice(position + 1, 1);
+      return;
+    }
+    const half = first._0.length >> 1;
+    const other = makeNode(first.tag, first._0.splice(half), first._1.splice(half), owner);
+    branch._1[position + 1] = other;
+    branch._0[position + 1] = other._0[0];
+  };
+  const removeFrom = (node, place, path, owner) => {
+    if (node.tag === "Leaf") {
+      node._0.splice(positionIn(place), 1);
+      node._1.splice(positionIn(place), 1);
+      return;
+    }
+    const child = childOf(path);
+    node._1[child] = ownNode(node._1[child], owner);
+    removeFrom(node._1[child], place, belowOf(path), owner);
+    const left = node._1[child]._0.length;
+    if (left < FEW && node._0.length > 1) {
+      joinNodes(node, child === 0 ? 0 : child - 1, owner);
+    } else if (left === 0) {
+      node._0.splice(child, 1);
+      node._1.splice(child, 1);
+    }
+  };
+  const removeRoot = (map, place, owner) => {
+    let root = ownNode(map.root, owner);
+    removeFrom(root, place, pathOf(place), owner);
+    while (root.tag === "Branch" && root._1.length <= 1) root = root._1[0] ?? makeNode("Leaf", [], [], owner);
+    return root;
+  };
+
+  // The map itself with another root, if only one variable can reach it, or else a new one that only one
+  // variable can reach.
+  const changedMap = (map, more, change) => {
+    if (owned.get(map)) {
+      map.root = change(map.owner);
+      map.count += more;
+      return map;
+    }
+    const owner = {};
+    return owning({ root: change(owner), count: map.count + more, owner });
+  };
+
+  Object.assign(exported, {
+    map_find: mapFind,
+    map_value: (map, place) => leafAt(map, place)._1[positionIn(place)],
+    map_leaf: leafAt,
+    map_next_leaf: (map, place) => {
+      let next = 0;
+      let passed = 0;
+      let scale = 128;
+      let node = map.root;
+      for (let path = pathOf(place); node.tag === "Branch"; path = belowOf(path)) {
+        const child = childOf(path);
+        if (child + 1 < node._1.length) next = passed + (child + 1) * scale + 1;
+        passed += child * scale;
+        scale *= WIDTH;
+        node = node._1[child];
+      }
+      return next;
+    },
+    map_put: (map, place, key, value) => ({
+      root: putRoot(map, place, key, value, null),
+      count: map.count + (place % 2 === 1 ? 0 : 1),
+    }),
+    map_put_owned: (map, place, key, value) =>
+      changedMap(map, place % 2 === 1 ? 0 : 1, (owner) => putRoot(map, place, key, value, owner)),
+    map_without: (map, place) =>
+      place % 2 === 1 ? { root: removeRoot(map, place, null), count: map.count - 1 } : map,
+    map_without_owned: (map, place) =>
+      place % 2 === 1 ? changedMap(map, -1, (owner) => removeRoot(map, place, owner)) : map,
+  });
+
   // part: tasks needs: core, generators
   // `setTimeout` takes a signed 32-bit number of milliseconds.
   const MAX_WAIT = 2147483647n;
-  const sleepCancelable = (millis, done) => {
+  const sleepCancelable = (micros, done) => {
     const handle = { timer: undefined, cancelled: false };
     const schedule = (left) => {
       if (handle.cancelled) return;
@@ -1677,7 +2161,8 @@ const $ = (() => {
         handle.timer = globalThis.setTimeout(done, Number(left));
       }
     };
-    schedule(millis);
+    // A part of a millisecond counts as a whole one, because nobody wakes up too early.
+    schedule((micros + 999n) / 1000n);
     return () => {
       handle.cancelled = true;
       globalThis.clearTimeout(handle.timer);
@@ -1771,9 +2256,10 @@ const $ = (() => {
     state: "waiting",
     started: false,
     cancelRequested: false,
-    stopped: false,
     unwinding: false,
     deferDepth: 0,
+    // Whether it was cancelled in deferred code, and stops where that ends.
+    stopsAfterDefers: false,
     nextKind: "next",
     nextInput: undefined,
     nextIsPanic: false,
@@ -1812,10 +2298,13 @@ const $ = (() => {
     finishers: null,
   });
 
-  const scheduleTimer = (scheduler, millis, fire) => {
-    const delay = millis < 0n ? 0n : millis;
+  const scheduleTimer = (scheduler, micros, fire) => {
+    const delay = micros < 0n ? 0n : micros;
     if (scheduler.isSim) {
-      const entry = { due: scheduler.now + delay, seq: scheduler.nextSeq, cancelled: false, fire };
+      // The clock stops at the longest `Duration`.
+      const latest = 2n ** 63n - 1n;
+      const due = delay > latest - scheduler.now ? latest : scheduler.now + delay;
+      const entry = { due, seq: scheduler.nextSeq, cancelled: false, fire };
       scheduler.nextSeq += 1;
       heapPush(scheduler.timers, entry);
       return () => {
@@ -1843,26 +2332,31 @@ const $ = (() => {
     return cancel;
   };
 
+  // Puts a task that goes on into the line: at its end, or at its start if it has not waited.
+  const enqueue = (scheduler, task, front) => {
+    if (front) pushFront(scheduler.ready, task);
+    else pushBack(scheduler.ready, task);
+  };
+
   const enqueueNext = (scheduler, task, value, front = false) => {
     if (task.state !== "waiting") return;
     task.state = "ready";
     task.nextKind = "next";
     task.nextInput = value;
     task.nextIsPanic = false;
-    if (front) pushFront(scheduler.ready, task);
-    else pushBack(scheduler.ready, task);
+    enqueue(scheduler, task, front);
   };
 
-  const enqueueThrow = (scheduler, task, error, isPanic) => {
+  const enqueueThrow = (scheduler, task, error, isPanic, front = false) => {
     if (task.state !== "waiting") return;
     task.state = "ready";
     task.nextKind = "throw";
     task.nextInput = error;
     task.nextIsPanic = isPanic;
-    pushBack(scheduler.ready, task);
+    enqueue(scheduler, task, front);
   };
 
-  const enqueueReturn = (scheduler, task) => {
+  const enqueueReturn = (scheduler, task, front = false) => {
     if (task.state !== "waiting") return;
     if (!task.started) {
       finishTask(scheduler, task, "cancelled", undefined, false);
@@ -1872,30 +2366,45 @@ const $ = (() => {
     task.nextKind = "return";
     task.nextInput = undefined;
     task.nextIsPanic = false;
-    pushBack(scheduler.ready, task);
+    enqueue(scheduler, task, front);
   };
 
-  const cancelTask = (scheduler, task) => {
-    if (task.state === "done" || task.unwinding) return;
+  // Whether a task that was cancelled stops where it is. Deferred code goes on to its end.
+  const stopsNow = (task) =>
+    task !== null && task.cancelRequested && !task.unwinding && task.deferDepth === 0;
+
+  const cancelTask = (scheduler, task) => cancelAll(scheduler, [task]);
+
+  // Cancels tasks, the last one first, each with the tasks of the scope that it waits for. This is a
+  // loop, because scopes can be nested more deeply than there is room for calls.
+  const cancelAll = (scheduler, tasks) => {
+    while (tasks.length > 0) {
+      const child = cancelOne(scheduler, tasks.pop());
+      if (child !== null) for (const task of beginCancel(child)) tasks.push(task);
+    }
+  };
+
+  // Cancels a task alone, and gives back the scope that it waits for, which is cancelled next.
+  const cancelOne = (scheduler, task) => {
+    if (task.state === "done" || task.unwinding) return null;
     task.cancelRequested = true;
-    if (task.deferDepth > 0) return;
+    if (task.deferDepth > 0) {
+      task.stopsAfterDefers = true;
+      return null;
+    }
     for (const close of taskClosers) close(task);
     if (task.state === "waiting") {
-      if (task.childScope !== null) {
-        cancelScope(scheduler, task.childScope);
-        return;
-      }
-      let finishLater = false;
+      if (task.childScope !== null) return task.childScope;
       if (task.onCancelWait !== null) {
         const stop = task.onCancelWait;
         task.onCancelWait = null;
-        finishLater = stop() === true;
+        stop();
       }
-      if (!finishLater) enqueueReturn(scheduler, task);
+      enqueueReturn(scheduler, task);
     } else if (task.state === "ready") {
       if (!task.started) {
         finishTask(scheduler, task, "cancelled", undefined, false);
-        return;
+        return null;
       }
       if (!(task.nextKind === "throw" && task.nextIsPanic)) {
         if (task.handed !== null) {
@@ -1908,26 +2417,51 @@ const $ = (() => {
         task.nextIsPanic = false;
       }
     }
+    return null;
   };
 
-  // `cancel` of the program. A task that waits for this one panics then, because its own scope goes
-  // on (EFF-36).
-  const asyncCancel = (task) => {
-    task.stopped = true;
-    cancelTask(task.scheduler, task);
+  // Whether a scope around the task was cancelled, which reaches the task in a moment. Nothing cancels
+  // what runs in deferred code.
+  const isStoppedFromOutside = (task) => {
+    let around = task;
+    while (around !== null && around.scope !== null) {
+      if (around.deferDepth > 0) return false;
+      if (around.scope.cancelling) return true;
+      around = around.scope.parentTask;
+    }
+    return false;
   };
 
-  const cancelScope = (scheduler, scope) => {
-    if (scope.closed || scope.cancelling) return;
+  // What a task gets that waits for `ended`, which has no result: it stops if it is about to be
+  // cancelled as well. Otherwise it panics, because it would go on without a value, or end and nobody
+  // would learn why (EFF-36).
+  const withoutResult = (task, ended) => {
+    if (isStoppedFromOutside(task)) {
+      task.cancelRequested = true;
+      task.nextKind = "return";
+      return;
+    }
+    task.nextKind = "throw";
+    task.nextInput = new Panic(
+      `waited on a task that ${ended.status === "failed" ? "failed" : "was cancelled"}`,
+    );
+    task.nextIsPanic = true;
+  };
+
+  const asyncCancel = (task) => cancelTask(task.scheduler, task);
+
+  const cancelScope = (scheduler, scope) => cancelAll(scheduler, beginCancel(scope));
+
+  // Notes that a scope is cancelled, and gives back the tasks to cancel in it, the last one first.
+  const beginCancel = (scope) => {
+    if (scope.closed || scope.cancelling) return [];
     scope.cancelling = true;
     if (scope.cancelTimer !== null) {
       const stop = scope.cancelTimer;
       scope.cancelTimer = null;
       stop();
     }
-    for (const task of [...scope.tasks]) {
-      cancelTask(scheduler, task);
-    }
+    return [...scope.tasks].reverse();
   };
 
   const finishScope = (scheduler, scope) => {
@@ -1944,36 +2478,37 @@ const $ = (() => {
     }
     const parent = scope.parentTask;
     parent.childScope = null;
-    const cancelParent = parent.cancelRequested && !parent.unwinding && parent.deferDepth === 0;
+    const cancelParent = stopsNow(parent);
+    const front = !scope.suspended;
     if (scope.hasFailure) {
       if (cancelParent && !scope.failureIsPanic) {
-        enqueueReturn(scheduler, parent);
+        enqueueReturn(scheduler, parent, front);
       } else {
-        enqueueThrow(scheduler, parent, scope.failure, scope.failureIsPanic);
+        enqueueThrow(scheduler, parent, scope.failure, scope.failureIsPanic, front);
       }
     } else if (cancelParent) {
-      enqueueReturn(scheduler, parent);
+      enqueueReturn(scheduler, parent, front);
     } else if (scope.isTimeout) {
       const value = scope.timedOut ? { tag: "None" } : { tag: "Some", _0: scope.bodyResult };
-      enqueueNext(scheduler, parent, value, !scope.suspended);
+      enqueueNext(scheduler, parent, value, front);
     } else {
-      enqueueNext(scheduler, parent, scope.bodyResult, !scope.suspended);
+      enqueueNext(scheduler, parent, scope.bodyResult, front);
     }
   };
 
-  // Gives `lock` to its first waiting task, if nobody holds it. The lock is free again however
-  // the body ended (EFF-47).
-  const releaseLock = (lock) => {
-    lock.holder = null;
+  // Gives the place of `holder` under `lock` to the first task that waits for one. The place is free
+  // again however the body ended (EFF-47).
+  const releaseLock = (lock, holder) => {
+    lock.holders.delete(holder);
     while (lock.waiters.length > 0) {
       const waiter = lock.waiters.shift();
       if (waiter.state !== "waiting") continue;
       waiter.onCancelWait = null;
-      if (waiter.cancelRequested) {
+      if (stopsNow(waiter)) {
         enqueueReturn(waiter.scheduler, waiter);
         continue;
       }
-      lock.holder = waiter;
+      lock.holders.add(waiter);
       enqueueNext(waiter.scheduler, waiter, undefined);
       return;
     }
@@ -2018,15 +2553,14 @@ const $ = (() => {
         if (waiter.state !== "waiting") continue;
         waiter.onCancelWait = null;
         if (status === "ok") {
-          if (waiter.cancelRequested && !waiter.unwinding && waiter.deferDepth === 0) {
+          if (stopsNow(waiter)) {
             enqueueReturn(scheduler, waiter);
           } else {
             enqueueNext(scheduler, waiter, valueOrError);
           }
-        } else if (waiter.deferDepth === 0 && !waiter.unwinding && !task.stopped) {
-          cancelTask(scheduler, waiter);
         } else {
-          enqueueThrow(scheduler, waiter, new Panic("waited on a task that was cancelled"), true);
+          enqueueNext(scheduler, waiter, undefined);
+          withoutResult(waiter, task);
         }
       }
     }
@@ -2044,11 +2578,15 @@ const $ = (() => {
 
   // Ends the tasks below `task` that have not ended, without the rest of their deferred code, so
   // that a panic goes on from the scopes that wait for them. Skips those that got the panic already.
-  const giveUpTasks = (scheduler, task) => {
-    if (task.childScope !== null) {
-      for (const child of [...task.childScope.tasks]) giveUpTasks(scheduler, child);
-    } else if (task !== scheduler.rootTask && !task.nextIsPanic) {
-      finishTask(scheduler, task, "cancelled");
+  const giveUpTasks = (scheduler, first) => {
+    const left = [first];
+    while (left.length > 0) {
+      const task = left.pop();
+      if (task.childScope !== null) {
+        for (const child of [...task.childScope.tasks].reverse()) left.push(child);
+      } else if (task !== scheduler.rootTask && !task.nextIsPanic) {
+        finishTask(scheduler, task, "cancelled");
+      }
     }
   };
 
@@ -2060,7 +2598,7 @@ const $ = (() => {
   };
 
   const handleRequest = (scheduler, task, req) => {
-    if (task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
+    if (stopsNow(task)) {
       task.state = "ready";
       task.nextKind = "return";
       task.nextInput = undefined;
@@ -2071,7 +2609,7 @@ const $ = (() => {
       if (task.scope !== null) task.scope.suspended = true;
       task.state = "waiting";
       task.waitsFor = "for a timer";
-      task.onCancelWait = scheduleTimer(scheduler, req.millis, () => {
+      task.onCancelWait = scheduleTimer(scheduler, req.micros, () => {
         task.onCancelWait = null;
         enqueueNext(scheduler, task, undefined);
       });
@@ -2091,11 +2629,7 @@ const $ = (() => {
         scheduler.stops.delete(stop);
         if (req.cancel !== undefined) req.cancel();
       };
-      task.onCancelWait = () => {
-        if (req.waitsForFinish) return true;
-        stop();
-        return false;
-      };
+      task.onCancelWait = stop;
       scheduler.activePromises += 1;
       scheduler.stops.add(stop);
       const settle = (succeeded, value) => {
@@ -2105,7 +2639,7 @@ const $ = (() => {
         scheduler.activePromises -= 1;
         scheduler.stops.delete(stop);
         task.onCancelWait = null;
-        if (task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
+        if (stopsNow(task)) {
           enqueueReturn(scheduler, task);
         } else if (succeeded) {
           enqueueNext(scheduler, task, value);
@@ -2135,8 +2669,8 @@ const $ = (() => {
         return null;
       case OP_LOCK: {
         const { lock } = req.data;
-        if (lock.holder === null) {
-          lock.holder = task;
+        if (lock.holders.size < lock.places) {
+          lock.holders.add(task);
           task.state = "ready";
           task.nextInput = undefined;
           return task;
@@ -2183,14 +2717,7 @@ const $ = (() => {
             return task;
           }
           task.state = "ready";
-          if (task.deferDepth > 0 || task.unwinding || target.stopped) {
-            task.nextKind = "throw";
-            task.nextInput = new Panic("waited on a task that was cancelled");
-            task.nextIsPanic = true;
-          } else {
-            task.cancelRequested = true;
-            task.nextKind = "return";
-          }
+          withoutResult(task, target);
           return task;
         }
         if (task.scope !== null) task.scope.suspended = true;
@@ -2217,10 +2744,10 @@ const $ = (() => {
         return bodyTask;
       }
       case OP_TIMEOUT: {
-        const { millis, body, handlers } = req.data;
+        const { micros, body, handlers } = req.data;
         const scope = createScope(scheduler, task, handlers, true);
         // Register the deadline before starting `body` so ties at the same time fire it first.
-        scope.cancelTimer = scheduleTimer(scheduler, millis, () => {
+        scope.cancelTimer = scheduleTimer(scheduler, micros, () => {
           scope.cancelTimer = null;
           if (!scope.closed && !scope.cancelling) {
             scope.timedOut = true;
@@ -2257,15 +2784,18 @@ const $ = (() => {
   // is the task that opened it, and a task that waits for its scope has no line of its own.
   const waitLines = (scheduler) => {
     const lines = [];
-    const visit = (task, number) => {
+    const left = scheduler.rootTask === null ? [] : [{ task: scheduler.rootTask, number: 0 }];
+    while (left.length > 0) {
+      const { task, number } = left.pop();
       if (task.childScope !== null) {
-        const scope = task.childScope;
-        for (const child of scope.tasks) visit(child, child === scope.bodyTask ? number : child.number);
+        const { bodyTask, tasks } = task.childScope;
+        for (const child of [...tasks].reverse()) {
+          left.push({ task: child, number: child === bodyTask ? number : child.number });
+        }
       } else if (task.state === "waiting") {
         lines.push({ number, waitsFor: task.waitsFor });
       }
-    };
-    if (scheduler.rootTask !== null) visit(scheduler.rootTask, 0);
+    }
     lines.sort((left, right) => left.number - right.number);
     const first = scheduler.isSim ? "the body of `async.simulate`" : "`main`";
     const name = (number) => (number === 0 ? first : `task ${number}`);
@@ -2314,7 +2844,8 @@ const $ = (() => {
         return null;
       }
       const req = step.value;
-      if (task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
+      const stops = !task.unwinding || req === CANCEL_CHECK;
+      if (task.cancelRequested && stops && task.deferDepth === 0) {
         task.state = "ready";
         task.nextKind = "return";
         continue;
@@ -2463,36 +2994,58 @@ const $ = (() => {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
     return yield new TaskOp(OP_CHECK, scheduler, undefined);
   }
-  function* asyncTimeout(millis, body, handlers, asyncKey) {
+  function* asyncTimeout(micros, body, handlers, asyncKey) {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
     try {
-      return yield new TaskOp(OP_TIMEOUT, scheduler, { millis, body, handlers });
+      return yield new TaskOp(OP_TIMEOUT, scheduler, { micros, body, handlers });
     } catch (error) {
       throw passOn(error);
     }
   }
-  const asyncLock = () => ({ holder: null, waiters: [] });
-  function* asyncAlone(lock, body, handlers, asyncKey) {
+  const asyncChance = (handlers, asyncKey) =>
+    handlers?.[asyncKey]?.[schedulerOf] === REAL ? BigInt(Math.floor(Math.random() * 1000001)) : 1000000n;
+  const asyncLock = (places) => ({ places, holders: new Set(), waiters: [] });
+  // Whether a task has a place already. The body of `async.scope` and `async.timeout` belongs to the
+  // task that called it, and would wait for that one forever.
+  const hasPlace = (lock, task) => {
+    let holder = task;
+    while (holder !== null && !lock.holders.has(holder)) {
+      const { scope } = holder;
+      holder = scope !== null && scope.bodyTask === holder ? scope.parentTask : null;
+    }
+    return holder !== null;
+  };
+  function* asyncLocked(lock, body, handlers, asyncKey) {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
     if (scheduler === undefined) panic("tasks cannot run under a handler for `Async` alone");
     const task = currentTask;
     if (scheduler !== REAL && (task === null || task.scheduler !== scheduler)) {
       panic("tasks cannot run under a handler for `Async` alone");
     }
-    if (task !== null && lock.holder === task) panic("this task already holds the lock");
+    if (hasPlace(lock, task)) panic("this task already holds the lock");
     try {
-      yield new TaskOp(OP_LOCK, scheduler === REAL ? (task?.scheduler ?? REAL) : scheduler, { lock });
+      // A task that gets a place at once goes on without its scheduler, unless it has to stop here.
+      if (task !== null && !stopsNow(task) && lock.holders.size < lock.places) {
+        lock.holders.add(task);
+      } else {
+        yield new TaskOp(OP_LOCK, scheduler === REAL ? (task?.scheduler ?? REAL) : scheduler, { lock });
+      }
       return yield* call(body, handlers);
     } finally {
       const holder = currentTask;
-      if (holder !== null && lock.holder === holder) releaseLock(lock);
+      if (holder !== null && lock.holders.has(holder)) releaseLock(lock, holder);
     }
+  }
+  function* asyncLockedNow(lock, body, handlers, asyncKey) {
+    const isFull = lock.holders.size >= lock.places && !hasPlace(lock, currentTask);
+    if (isFull && !stopsNow(currentTask)) return { tag: "None" };
+    return { tag: "Some", _0: yield* asyncLocked(lock, body, handlers, asyncKey) };
   }
 
   Object.assign(system, {
     Async: {
-      sleep: waiting(function* (millis) {
-        yield new Wait(millis, REAL);
+      sleep: waiting(function* (micros) {
+        yield new Wait(micros, REAL);
       }),
       [schedulerOf]: REAL,
     },
@@ -2505,7 +3058,9 @@ const $ = (() => {
     async_check: asyncCheck,
     async_timeout: asyncTimeout,
     async_lock: asyncLock,
-    async_alone: asyncAlone,
+    async_locked: asyncLocked,
+    async_locked_now: asyncLockedNow,
+    async_chance: asyncChance,
 
     // Runs a `main` that waits with `Async`, keeping the program alive via `setTimeout`.
     startWaiting: (main, values) => {
@@ -2546,7 +3101,7 @@ const $ = (() => {
           if (next.done) code = exitCodeOf(next.value);
           if (!next.done) {
             if (next.value instanceof Wait) {
-              cancelWait = sleepCancelable(next.value.millis, () => step());
+              cancelWait = sleepCancelable(next.value.micros, () => step());
               return;
             }
             if (next.value instanceof PromiseWait) {
@@ -2620,8 +3175,8 @@ const $ = (() => {
   const startSimulation = (body, handlers, asyncKey) => {
     const scheduler = createScheduler(true);
     const simAsync = {
-      sleep: waiting(function* (millis) {
-        yield new Wait(millis, scheduler);
+      sleep: waiting(function* (micros) {
+        yield new Wait(micros, scheduler);
       }),
       [schedulerOf]: scheduler,
     };
@@ -2704,9 +3259,7 @@ const $ = (() => {
         }
         suspended = null;
         resumeForwarded(scheduler, forwarded.task, value, throwing);
-        if (outer !== null && outer.cancelRequested && !outer.unwinding && outer.deferDepth === 0) {
-          yield CANCEL_CHECK;
-        }
+        if (stopsNow(outer)) yield CANCEL_CHECK;
       }
     } finally {
       if (!scheduler.done && !deadlocked) {
@@ -2812,6 +3365,8 @@ const $ = (() => {
         channel.count += 1;
         channel.senders.delete(sender);
         wakeWith(channel, sender, true);
+      } else if (channel.closed && channel.count === 0) {
+        channel.whenOver();
       }
       return { value: { tag: "Some", _0: value } };
     }
@@ -2828,6 +3383,7 @@ const $ = (() => {
     if (channel.closed) return;
     channel.closed = true;
     if (channel.whenClosed !== null) channel.whenClosed();
+    if (channel.count === 0) channel.whenOver();
     const receivers = [...channel.receivers.keys()];
     channel.receivers.clear();
     for (const receiver of receivers) wakeWith(channel, receiver, { tag: "None" });
@@ -2836,11 +3392,13 @@ const $ = (() => {
     for (const sender of senders) wakeWith(channel, sender, false);
   };
 
-  // A channel of no scope. Its owner says with `whenClosed` what happens when it is closed, and
-  // drops it with `dropChannel` when the owner ends.
-  const makeChannel = (scheduler, capacity) => {
+  const asyncChannel = (scope, capacity) => {
+    if (capacity < 1) panic("a channel needs room for at least one value");
+    if (scope.closed) panic("the scope has already ended");
+    const { scheduler } = scope;
     scheduler.channels = (scheduler.channels ?? 0) + 1;
-    return {
+    const finish = () => dropChannel(channel);
+    const channel = {
       scheduler,
       number: scheduler.channels,
       capacity,
@@ -2851,7 +3409,13 @@ const $ = (() => {
       closed: false,
       dropped: false,
       whenClosed: null,
+      // What runs when it is closed and empty: a scope can go on for long, and forgets it.
+      whenOver: () => scope.finishers.delete(finish),
+      scope,
     };
+    scope.finishers ??= new Set();
+    scope.finishers.add(finish);
+    return channel;
   };
 
   // Closes the channel and drops the values in it, as the end of its scope does.
@@ -2860,15 +3424,6 @@ const $ = (() => {
     channel.dropped = true;
     channel.values = makeQueue();
     channel.count = 0;
-  };
-
-  const asyncChannel = (scope, capacity) => {
-    if (capacity < 1) panic("a channel needs room for at least one value");
-    if (scope.closed) panic("the scope has already ended");
-    const channel = makeChannel(scope.scheduler, capacity);
-    if (scope.finishers === null) scope.finishers = [];
-    scope.finishers.push(() => dropChannel(channel));
-    return channel;
   };
 
   function* asyncSend(channel, value) {
@@ -2903,26 +3458,26 @@ const $ = (() => {
     return false;
   };
 
+  // A channel for the answer to what goes into `channel` (EFF-56). It is in the scope of `channel`, so
+  // nobody waits for the answer after that scope. If the scope has ended, it is `channel` itself, which
+  // is closed and empty.
+  const asyncAnswer = (channel) => (channel.scope.closed ? channel : asyncChannel(channel.scope, 1));
+
   // A publisher keeps the channels of its subscribers in the order in which they came. A channel
-  // leaves the publisher as soon as it is closed, by its subscriber or by `publish`, so a
-  // subscriber that leaves keeps nothing in the publisher or its scope. When the scope of the
-  // publisher ends, it drops the channels that are left.
+  // leaves the publisher and the scope as soon as it is closed, by its subscriber, by `publish`, or by
+  // the end of the scope, also if there are values in it that nobody receives any more. The scope does
+  // not know the publisher itself, which would stay in there.
   const asyncPublisher = (scope) => {
     if (scope.closed) panic("the scope has already ended");
-    const publisher = { scope, subscribers: new Set() };
-    if (scope.finishers === null) scope.finishers = [];
-    scope.finishers.push(() => {
-      for (const channel of [...publisher.subscribers]) dropChannel(channel);
-    });
-    return publisher;
+    return { scope, subscribers: new Set() };
   };
 
   const asyncSubscribe = (publisher, capacity) => {
-    const { scope } = publisher;
-    if (capacity < 1) panic("a channel needs room for at least one value");
-    if (scope.closed) panic("the scope has already ended");
-    const channel = makeChannel(scope.scheduler, capacity);
-    channel.whenClosed = () => publisher.subscribers.delete(channel);
+    const channel = asyncChannel(publisher.scope, capacity);
+    channel.whenClosed = () => {
+      publisher.subscribers.delete(channel);
+      channel.whenOver();
+    };
     publisher.subscribers.add(channel);
     return channel;
   };
@@ -2940,6 +3495,7 @@ const $ = (() => {
 
   Object.assign(exported, {
     async_try_send: trySend,
+    async_answer: asyncAnswer,
     async_publisher: asyncPublisher,
     async_subscribe: asyncSubscribe,
     async_publish: asyncPublish,
@@ -2976,8 +3532,12 @@ const $ = (() => {
     return { tag: "None" };
   }
 
+  // Notes what a test found out so far, for the message if it does not end (MOD-22).
+  let noteFailure = () => {};
+
   Object.assign(exported, {
     catch_panic: catchPanic,
+    note_failure: (text) => noteFailure(text),
     // `asterion test --seed` gives the seed in this variable (MOD-25).
     test_seed: () => BigInt(globalThis.process?.env?.ASTERION_TEST_SEED ?? 0),
     catch_panic_waiting: catchPanicWaiting,
@@ -3077,7 +3637,7 @@ const $ = (() => {
         panic(`the foreign function \`${border.name}\` waits for a promise, which \`async.simulate\` cannot do`);
       }
       const promise = callForeign(border, { parameters: border.parameters, result: shapes.any }, run, values, handlers);
-      const value = yield new PromiseWait(Promise.resolve(promise), undefined, false, border.name);
+      const value = yield new PromiseWait(Promise.resolve(promise), undefined, border.name);
       return returned(border, border.result, value, "resolved its promise with");
     },
   };
@@ -3312,8 +3872,38 @@ const $ = (() => {
   });
 
   // part: console needs: core
-  // The standard input, which only Node has. `bytes` were read, and not used yet.
-  const inputBytes = { bytes: new Uint8Array(0), isDone: false };
+  // Reading a line stops everything until one comes. So what was written before has to be out by then:
+  // Node would keep it while the pipe is full, and write it only after the program.
+  globalThis.process?.stdout?._handle?.setBlocking?.(true);
+  // The standard input, which only Node has. The bytes of `buffer` from `start` to `end` were read, and not
+  // used yet. The first `searched` of them have no line end.
+  const inputBytes = { buffer: new Uint8Array(0), start: 0, end: 0, searched: 0, isDone: false };
+  const unread = () => inputBytes.end - inputBytes.start;
+  const addInput = (part) => {
+    const length = unread();
+    if (inputBytes.end + part.length > inputBytes.buffer.length) {
+      // Twice the room that is needed, so that a long line is not copied with each part of it.
+      const all = new Uint8Array(2 * (length + part.length));
+      all.set(inputBytes.buffer.subarray(inputBytes.start, inputBytes.end));
+      Object.assign(inputBytes, { buffer: all, start: 0, end: length });
+    }
+    inputBytes.buffer.set(part, inputBytes.end);
+    inputBytes.end += part.length;
+  };
+  // The first bytes, at most `count` of them, which are valid until more is read.
+  const takeInput = (count) => {
+    const from = inputBytes.start;
+    inputBytes.start += Math.min(count, unread());
+    inputBytes.searched = 0;
+    return inputBytes.buffer.subarray(from, inputBytes.start);
+  };
+  // How many bytes come before the next line end, or -1 if none is there yet.
+  const lineLength = () => {
+    const { buffer, start, end, searched } = inputBytes;
+    const at = buffer.subarray(start, end).indexOf(10, searched);
+    if (at < 0) inputBytes.searched = end - start;
+    return at;
+  };
   const readMore = () => {
     const files = globalThis.process?.getBuiltinModule?.("node:fs");
     const part = new Uint8Array(65536);
@@ -3330,62 +3920,63 @@ const $ = (() => {
       }
     }
     if (count === 0) inputBytes.isDone = true;
-    const all = new Uint8Array(inputBytes.bytes.length + count);
-    all.set(inputBytes.bytes);
-    all.set(part.subarray(0, count), inputBytes.bytes.length);
-    inputBytes.bytes = all;
+    addInput(part.subarray(0, count));
   };
-  // Takes the first `count` bytes as text. What is not UTF-8 becomes U+FFFD.
-  const takeText = (count) => {
-    const text = new TextDecoder().decode(inputBytes.bytes.subarray(0, count));
-    inputBytes.bytes = inputBytes.bytes.subarray(count);
-    return text;
+  // Takes the line that has `length` bytes before its end, or what is left for -1, as text. What is not
+  // UTF-8 becomes U+FFFD.
+  const takeLine = (length) => {
+    if (length < 0 && unread() === 0) return { tag: "None" };
+    const bytes = takeInput(length < 0 ? unread() : length + 1);
+    const line = new TextDecoder("utf-8", { ignoreBOM: true }).decode(length < 0 ? bytes : bytes.subarray(0, length));
+    return { tag: "Some", _0: line.endsWith("\r") && length >= 0 ? line.slice(0, -1) : line };
   };
   const readLine = () => {
-    let end = inputBytes.bytes.indexOf(10);
-    while (end < 0 && !inputBytes.isDone) {
-      const from = inputBytes.bytes.length;
+    let length = lineLength();
+    while (length < 0 && !inputBytes.isDone) {
       readMore();
-      end = inputBytes.bytes.indexOf(10, from);
+      length = lineLength();
     }
-    if (end < 0 && inputBytes.bytes.length === 0) return { tag: "None" };
-    const line = end < 0 ? takeText(inputBytes.bytes.length) : takeText(end + 1).slice(0, -1);
-    return { tag: "Some", _0: line.endsWith("\r") && end >= 0 ? line.slice(0, -1) : line };
+    return takeLine(length);
   };
-  const isOutputTerminal = () => globalThis.process?.stdout?.isTTY === true;
-  const readAll = () => {
-    while (!inputBytes.isDone) readMore();
-    return takeText(inputBytes.bytes.length);
+  const readBytes = (count) => {
+    while (count > 0 && unread() === 0 && !inputBytes.isDone) readMore();
+    return Array.from(takeInput(count));
+  };
+  // Only a program of the native target can hide what is typed.
+  const refuseSecret = () => {
+    if (globalThis.process?.stdin?.isTTY === true)
+      panic("a program for the browser cannot hide what is typed; build it for this machine");
+  };
+  // Bytes for the output. Bytes of a character can come one after the other.
+  const outputText = new TextDecoder("utf-8", { ignoreBOM: true });
+  const writeBytes = (bytes) => {
+    if (globalThis.process?.stdout === undefined)
+      print(outputText.decode(Uint8Array.from(bytes), { stream: true }));
+    else process.stdout.write(Uint8Array.from(bytes));
+  };
+  const terminal = (part) => {
+    const names = { Input: "stdin", Output: "stdout", Errors: "stderr" };
+    const stream = globalThis.process?.[names[part.tag]];
+    if (stream?.isTTY !== true) return { tag: "None" };
+    const { NO_COLOR, TERM } = process.env;
+    const has_colors = !NO_COLOR && TERM !== "dumb";
+    return { tag: "Some", _0: { columns: stream.columns ?? 80, has_colors } };
+  };
+  const consoleOperations = {
+    write: print,
+    write_bytes: writeBytes,
+    write_error: (text) => writeTo(errorOutput, text),
+    terminal,
   };
   Object.assign(system, {
     Console: {
-      print,
-      print_line: printLine,
-      is_terminal: isOutputTerminal,
+      ...consoleOperations,
       read_line: readLine,
-      read_all: readAll,
-    },
-  });
-
-  // part: errors needs: core
-  // The standard error, which is the console in a browser. `console.error` writes a line in one
-  // piece. A console writes only whole lines, so text without a line end waits there.
-  const errorOutput = { waiting: "" };
-  const printErrorLine = (text) => {
-    console.error("%s", errorOutput.waiting + text);
-    errorOutput.waiting = "";
-  };
-  closers.push(() => {
-    if (errorOutput.waiting !== "") printErrorLine("");
-  });
-  Object.assign(system, {
-    StandardError: {
-      print: (text) => {
-        if (globalThis.process?.stderr === undefined) errorOutput.waiting += text;
-        else process.stderr.write(text);
+      read_bytes: readBytes,
+      read_secret: () => {
+        refuseSecret();
+        return readLine();
       },
-      print_line: printErrorLine,
-      is_terminal: () => globalThis.process?.stderr?.isTTY === true,
     },
   });
 
@@ -3404,13 +3995,6 @@ const $ = (() => {
     inputSource.waiters = [];
     for (const wake of waiters) wake();
   };
-  const appendInput = (chunk) => {
-    const part = chunk instanceof Uint8Array ? chunk : Uint8Array.from(chunk);
-    const all = new Uint8Array(inputBytes.bytes.length + part.length);
-    all.set(inputBytes.bytes);
-    all.set(part, inputBytes.bytes.length);
-    inputBytes.bytes = all;
-  };
   const startInput = () => {
     if (inputSource.started) return;
     const stdin = globalThis.process?.stdin;
@@ -3424,7 +4008,7 @@ const $ = (() => {
       return;
     }
     inputSource.onData = (chunk) => {
-      appendInput(chunk);
+      addInput(chunk);
       wakeInput();
     };
     inputSource.onEnd = () => {
@@ -3457,40 +4041,33 @@ const $ = (() => {
     wakeInput();
   };
   const waitInput = () => new Promise((resolve) => inputSource.waiters.push(resolve));
-  const lineText = (end) => {
-    if (end < 0 && inputBytes.bytes.length === 0) return { tag: "None" };
-    const line = end < 0 ? takeText(inputBytes.bytes.length) : takeText(end + 1).slice(0, -1);
-    return {
-      tag: "Some",
-      _0: line.endsWith("\r") && end >= 0 ? line.slice(0, -1) : line,
-    };
-  };
   const readLineWaiting = waiting(function* () {
     while (true) {
-      const end = inputBytes.bytes.indexOf(10);
-      if (end >= 0) return lineText(end);
+      const length = lineLength();
+      if (length >= 0) return takeLine(length);
       if (inputFailure !== undefined) throw inputFailure;
-      if (inputBytes.isDone) return lineText(-1);
+      if (inputBytes.isDone) return takeLine(-1);
       startInput();
       if (inputBytes.isDone || inputFailure !== undefined) continue;
       yield new PromiseWait(waitInput());
     }
   });
-  const readAllWaiting = waiting(function* () {
+  const readBytesWaiting = waiting(function* (count) {
     startInput();
-    while (!inputBytes.isDone) {
+    while (count > 0 && unread() === 0 && !inputBytes.isDone) {
       if (inputFailure !== undefined) throw inputFailure;
       yield new PromiseWait(waitInput());
     }
-    if (inputFailure !== undefined) throw inputFailure;
-    return takeText(inputBytes.bytes.length);
+    return Array.from(takeInput(count));
   });
   const systemConsoleWaiting = {
-    print,
-    print_line: printLine,
-    is_terminal: isOutputTerminal,
+    ...consoleOperations,
     read_line: readLineWaiting,
-    read_all: readAllWaiting,
+    read_bytes: readBytesWaiting,
+    read_secret: waiting(function* () {
+      refuseSecret();
+      return yield* readLineWaiting();
+    }),
   };
 
   Object.assign(systemWaiting, {
@@ -3504,7 +4081,12 @@ const $ = (() => {
   // read in parts. An open stream has a number, like a file.
   const openStreams = new Map();
   let lastStream = 0;
-  const httpError = (url, problem) => ({ tag: "Err", _0: { url, problem } });
+  const httpError = ({ url, repeatable }, problem) => ({ tag: "Err", _0: { url, problem, repeatable } });
+  // Whether sending a request again does no more than sending it once: its method says so, or it has a
+  // key by which the server knows it again.
+  const isRepeatable = ({ method, headers }) =>
+    !["Post", "Patch"].includes(method.tag) ||
+    headers.some((header) => header.name.toLowerCase() === "idempotency-key");
   const systemMessage = (error) => {
     const cause = error?.cause;
     if (typeof cause?.message === "string" && cause.message !== "") return cause.message;
@@ -3521,30 +4103,38 @@ const $ = (() => {
         : systemMessage(error);
     switch (cause?.code ?? error?.code) {
       case "ECONNREFUSED":
-        return { tag: "Refused", _0: message };
-      case "ENOTFOUND":
+        return { tag: "NotConnected", _0: "nobody listens there" };
       case "EAI_AGAIN":
+        return { tag: "NotConnected", _0: "no name server says where it is" };
+      case "ENOTFOUND":
       case "EAI_NONAME":
       case "EAI_NODATA":
-        return { tag: "NameNotFound", _0: message };
+        return { tag: "NotConnected", _0: "there is no server with this name" };
       case "ETIMEDOUT":
       case "UND_ERR_CONNECT_TIMEOUT":
       case "UND_ERR_HEADERS_TIMEOUT":
       case "UND_ERR_BODY_TIMEOUT":
-        return { tag: "TimedOut", _0: message };
+        return { tag: "TimedOut" };
       case "ECONNRESET":
+        if (message.includes("before secure TLS connection")) {
+          return { tag: "NotConnected", _0: "it closed the connection before it was encrypted" };
+        }
+        return { tag: "ConnectionLost", _0: "the other side closed it" };
       case "EPIPE":
       case "UND_ERR_SOCKET":
       case "UND_ERR_CLOSED":
-        return { tag: "Closed", _0: message };
+        return { tag: "ConnectionLost", _0: "the other side closed it" };
       default:
-        return { tag: "NoAnswer", _0: `no answer came (${message})` };
+        return { tag: "Other", _0: `no answer came (${message})` };
     }
   };
   // A URL with `http` or `https`. In a browser, one without a scheme is relative to the page, as
-  // for `fetch`; elsewhere there is no page, so it cannot be read.
+  // for `fetch`; elsewhere there is no page, so it cannot be read. As in a program, a host of another
+  // alphabet is written as `xn--...`, and a password does not belong into a URL.
   const httpUrl = (text) => {
     const page = globalThis.location?.href;
+    const host = /^[a-z][a-z0-9+.-]*:[\\/]*([^\\/?#]*)/i.exec(text)?.[1] ?? "";
+    if (/[^\0-\x7f]|@/.test(host)) return null;
     try {
       const parsed = new URL(text, typeof page === "string" ? page : undefined);
       return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
@@ -3559,6 +4149,7 @@ const $ = (() => {
     const wasEnded = stream.ended;
     stream.closed = true;
     stream.ended = true;
+    stream.limit.end();
     stream.buffered = new Uint8Array(0);
     if (!wasEnded) {
       stream.controller.abort();
@@ -3585,6 +4176,19 @@ const $ = (() => {
     stream.buffered = stream.buffered.subarray(count);
     return ok(Array.from(part));
   };
+  // `fetch` takes and gives the bytes of the value of a header as one character each, and they are UTF-8,
+  // as on the native target.
+  const isPlain = (text) => /^[\x00-\x7f]*$/.test(text);
+  const headerToBytes = (text) =>
+    isPlain(text)
+      ? text
+      : Array.from(new globalThis.TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join("");
+  const headerFromBytes = (bytes) =>
+    isPlain(bytes)
+      ? bytes
+      : new globalThis.TextDecoder("utf-8", { ignoreBOM: true }).decode(
+          Uint8Array.from(bytes, (byte) => byte.charCodeAt(0)),
+        );
   // Whether `fetch` can send these headers. Its message about one that it cannot send has the value
   // of the header, which can be a secret.
   const canSend = (headers) => {
@@ -3608,19 +4212,28 @@ const $ = (() => {
     const lower = name.toLowerCase();
     return !forEverybody.has(lower) && !leftOut.has(lower);
   };
-  // `fetch` that follows an answer to another address. It gives headers such as `x-api-key` to every
-  // address, so with one of them each step is a request of its own.
-  const fetchOn = async (target, options) => {
-    if (options.redirect !== "follow" || !options.headers.some(isOwn)) {
-      return globalThis.fetch(target, options);
+  // `fetch` that follows an answer to another address, and notes in `about` that it did. It gives headers
+  // such as `x-api-key` to every address, so with one of them each step is a request of its own. So it is
+  // for a request that must not be sent twice, to know at which step it failed. In a browser that would
+  // not work, because a page there does not see where an answer points to.
+  const fetchOn = async (target, options, about) => {
+    const isPage = globalThis.location !== undefined;
+    const isStepwise = options.headers.some(isOwn) || (!about.repeatable && !isPage);
+    if (options.redirect !== "follow" || !isStepwise) {
+      const response = await globalThis.fetch(target, options);
+      about.isElsewhere = response.redirected;
+      return response;
     }
     let url = new globalThis.URL(target);
     let next = { ...options, redirect: "manual" };
     for (let count = 0; count <= 20; count += 1) {
+      about.isElsewhere = count > 0;
       const response = await globalThis.fetch(url.href, next);
       const place = response.headers.get("location");
       if (![301, 302, 303, 307, 308].includes(response.status) || place === null) return response;
-      const to = new globalThis.URL(place, url);
+      // One character for each byte, as in `readable` of `redirects.rs`.
+      const readable = place.replace(/[\x80-\xff]/g, (byte) => `%${byte.charCodeAt(0).toString(16).toUpperCase()}`);
+      const to = new globalThis.URL(readable, url);
       if (to.protocol !== "http:" && to.protocol !== "https:") {
         throw new TypeError("URL scheme must be a HTTP(S) scheme");
       }
@@ -3640,27 +4253,63 @@ const $ = (() => {
     }
     throw new TypeError("redirect count exceeded");
   };
+  // The same as `after_answer` in `redirects.rs`: a server that pointed elsewhere may have done what was
+  // asked, so for a request that must not be sent twice, what comes after never says the opposite.
+  const isAfterAnswer = (about) => about.isElsewhere && !about.repeatable;
+  const elsewhere = (what) => ({
+    tag: "Other",
+    _0: `no answer came from the address that the server pointed to (${what})`,
+  });
+  // Ends a request that takes longer than its time: until the body was read if the program wants all of it, and
+  // otherwise until the next thing comes. `signal` says that the time ran out, and not that somebody stopped it.
+  const limited = (controller, { within, is_whole: isWhole }) => {
+    const millis = Number(within);
+    const limit = { controller, millis, isWhole, isOver: false, timer: null };
+    limit.start = () => {
+      if (millis === 0 || (isWhole && limit.timer !== null)) return;
+      clearTimeout(limit.timer);
+      limit.timer = setTimeout(() => {
+        limit.isOver = true;
+        controller.abort();
+      }, Math.min(millis, 2147483647));
+    };
+    limit.pause = () => {
+      if (!isWhole) limit.end();
+    };
+    limit.end = () => {
+      clearTimeout(limit.timer);
+      limit.timer = null;
+    };
+    return limit;
+  };
+  const timedOut = { tag: "TimedOut" };
   // Sends a request with `fetch`.
   const openStream = waiting(function* (request) {
     const url = request.url;
+    const about = { url, repeatable: isRepeatable(request), isElsewhere: false };
     const target = httpUrl(url);
-    if (target === null) return httpError(url, { tag: "BadUrl" });
+    if (target === null) return httpError(about, { tag: "BadUrl" });
     if (typeof globalThis.fetch !== "function") {
-      return httpError(url, {
-        tag: "NoAnswer",
-        _0: "no answer came, because there is no fetch on this platform",
+      return httpError(about, {
+        tag: "Other",
+        _0: "this platform has no `fetch`",
       });
+    }
+    const { certificate, roots, proxy } = request;
+    if ([certificate, roots, proxy].some((one) => one.tag === "Some")) {
+      const message = "only a program on the native target has certificates and a proxy of its own";
+      return httpError(about, { tag: "Other", _0: message });
     }
     const controller = new globalThis.AbortController();
     const method = request.method.tag.toUpperCase();
-    const headers = request.headers.map((header) => [header.name, header.value]);
+    const headers = request.headers.map(({ name, value }) => [name, headerToBytes(value)]);
     const has = (name) => request.headers.some((header) => header.name.toLowerCase() === name);
     if (!has("accept-encoding")) headers.push(["accept-encoding", "gzip, deflate, br, zstd"]);
     if (!has("user-agent")) headers.push(["user-agent", "asterion"]);
     if (!canSend(headers)) {
-      return httpError(url, {
-        tag: "NoAnswer",
-        _0: "no answer came (the request is not valid)",
+      return httpError(about, {
+        tag: "Other",
+        _0: "the request has a header that cannot be sent",
       });
     }
     const options = {
@@ -3672,36 +4321,65 @@ const $ = (() => {
     if (request.body.length > 0 && method !== "GET" && method !== "HEAD") {
       options.body = Uint8Array.from(request.body);
     }
+    const limit = limited(controller, request);
+    limit.start();
     let response;
     try {
-      response = yield new PromiseWait(fetchOn(target, options), () => controller.abort());
+      response = yield new PromiseWait(fetchOn(target, options, about), () => {
+        limit.end();
+        controller.abort();
+      });
+      limit.pause();
     } catch (error) {
-      return httpError(url, httpProblem(error));
+      limit.end();
+      if (limit.isOver) return httpError(about, timedOut);
+      const problem = httpProblem(error);
+      const isUnsent = problem.tag === "NotConnected";
+      return httpError(about, isUnsent && isAfterAnswer(about) ? elsewhere(problem._0) : problem);
     }
-    return answerStream(response, controller, url);
+    if (isAfterAnswer(about) && [408, 425, 429].includes(response.status)) {
+      limit.end();
+      controller.abort();
+      return httpError(about, elsewhere(`status ${response.status}`));
+    }
+    return answerStream(response, controller, about, limit);
   });
+  // Whether `fetch` decodes the body. Its headers are then about a body that nobody has any more.
+  const isDecoded = (response) => {
+    const named = (response.headers.get("content-encoding") ?? "").toLowerCase().split(",");
+    const codings = named.map((coding) => coding.trim()).filter((coding) => coding !== "");
+    return codings.length > 0 && codings.every((coding) => decodedByFetch.has(coding));
+  };
+  const decodedByFetch = new Set(["gzip", "x-gzip", "deflate", "br", "zstd"]);
   // Keeps the answer of `fetch` as an open stream of the current task, whose body is read later.
-  const answerStream = (response, controller, url) => {
+  const answerStream = (response, controller, about, limit) => {
     // An answer that points to another address, which a browser does not let a page see.
     if (response.type === "opaqueredirect") {
-      const message = "no answer came, because it points to another address";
-      return httpError(url, { tag: "NoAnswer", _0: message });
+      limit.end();
+      const message = "it points to another address";
+      return httpError(about, { tag: "Other", _0: message });
     }
     lastStream = newNumber(lastStream, openStreams);
     const number = lastStream;
     const headers = [];
-    response.headers.forEach((value, name) => headers.push({ name, value }));
     const body = response.body;
+    const isAsItCame = body === null || !isDecoded(response);
+    response.headers.forEach((value, name) => {
+      if (isAsItCame || (name !== "content-encoding" && name !== "content-length")) {
+        headers.push({ name, value: headerFromBytes(value) });
+      }
+    });
     const owner = currentTask;
     const state = {
       number,
       owner,
       closed: false,
       controller,
+      limit,
       reader: body === null ? null : body.getReader(),
       status: response.status,
       headers,
-      url,
+      about,
       buffered: new Uint8Array(0),
       ended: body === null,
     };
@@ -3710,7 +4388,7 @@ const $ = (() => {
       owner.streams.add(state);
     }
     openStreams.set(number, state);
-    return ok({ number, status: response.status, headers });
+    return ok({ number, status: response.status, headers, address: "", held: { number } });
   };
   const readStream = waiting(function* (stream, count) {
     const state = openStreams.get(stream.number);
@@ -3720,14 +4398,18 @@ const $ = (() => {
     if (state.ended) return ok([]);
     while (true) {
       let step;
+      state.limit.start();
       try {
         step = yield new PromiseWait(state.reader.read(), () => state.controller.abort());
+        state.limit.pause();
       } catch (error) {
         state.ended = true;
-        return httpError(state.url, httpProblem(error));
+        state.limit.end();
+        return httpError(state.about, state.limit.isOver ? timedOut : httpProblem(error));
       }
       if (step.done) {
         state.ended = true;
+        state.limit.end();
         return ok([]);
       }
       const chunk = step.value;
@@ -3743,294 +4425,42 @@ const $ = (() => {
     openStreams.delete(stream.number);
     stopStream(state);
   };
-  // Bytes that a reader of a stream read and gave back, as `std/remote` gives back what came after
-  // an event (PRG-24), by the value of the stream, which a handler of `Http` may have made too.
-  const keptBytes = new WeakMap();
-  const httpKept = (stream) => {
-    const kept = keptBytes.get(stream);
-    if (kept === undefined) return [];
-    keptBytes.delete(stream);
-    return kept;
-  };
-  const httpKeep = (stream, bytes) => {
-    if (bytes.length === 0) keptBytes.delete(stream);
-    else keptBytes.set(stream, bytes.slice());
-  };
-  Object.assign(exported, {
-    http_kept: httpKept,
-    http_keep: httpKeep,
-  });
-  const systemHttp = {
-    open: openStream,
-    read: readStream,
-    close: closeStream,
-  };
+  // `fetch` of a browser has no way to send a body in parts that every browser knows.
+  const notInParts = ({ url }) =>
+    httpError({ url, repeatable: false }, {
+      tag: "Other",
+      _0: "only a program on the native target can send a body in parts",
+    });
+  const noUpload = () => panic("there is no body that is sent in parts");
   Object.assign(system, {
-    Http: systemHttp,
+    Http: {
+      ask: openStream,
+      begin_call: notInParts,
+      upload: noUpload,
+      reply: noUpload,
+      drop_call: noUpload,
+      download: readStream,
+      drop_answer: closeStream,
+    },
   });
   closers.push(abortAllStreams);
   taskClosers.push(abortTaskStreams);
 
-  // part: page needs: core
-  // The window of a browser with a page of `std/page`: its elements, which look like a value of the type
-  // `Html`, and what people do with them.
-  // The events of the page that `nextEvents` has not given yet.
-  let inbox = [];
-  // Resolves the promise of `nextEvents`, while the program waits for an event.
-  let wakePage = null;
-
-  // Whether the next `show` is the first, which takes over the elements that the server wrote.
-  let isFirst = true;
-
-  // Gives the element its attributes and events, and gives back the attributes that it should have.
-  const setAttributes = (node, html) => {
-    const wanted = new Map();
-    node.onclick = null;
-    node.oninput = null;
-    node.onchange = null;
-    node.onsubmit = null;
-    node.asterionKeys = new Map();
-    node.asterionLeft = [];
-    for (const attribute of html.attributes) {
-      if (attribute.tag === "Property") wanted.set(attribute.name, attribute.value);
-      else if (attribute.tag === "Flag" && attribute.is_on) wanted.set(attribute.name, "");
-      else if (attribute.tag === "OnClick") {
-        node.onclick = (event) => {
-          // The innermost element that hears a click is the one that it is for.
-          event.stopPropagation();
-          post(attribute._0);
-        };
-      } else if (attribute.tag === "OnInput") node.oninput = () => post(attribute._0(node.value));
-      else if (attribute.tag === "OnCheck") node.onchange = () => post(attribute._0(node.checked));
-      else if (attribute.tag === "OnSubmit") node.onsubmit = () => post(attribute._0);
-      else if (attribute.tag === "OnKey") node.asterionKeys.set(attribute.key, attribute.event);
-      else if (attribute.tag === "OnLeave") node.asterionLeft.push(attribute._0);
-    }
-    for (const name of node.getAttributeNames()) {
-      if (!wanted.has(name)) node.removeAttribute(name);
-    }
-    for (const [name, value] of wanted) {
-      if (node.getAttribute(name) !== value) node.setAttribute(name, value);
-    }
-    return wanted;
-  };
-
-  // What a choice of the server shows before anybody chooses.
-  const firstChoice = (node) =>
-    ([...node.options].find((option) => option.defaultSelected) ?? node.options[0])?.value;
-
-  // After a person used a field, its attributes no longer say what it shows; its properties do. What
-  // people typed, ticked, or chose in a field of the server before the script ran is kept, and the page
-  // hears it as if it had happened now. The options of a choice are there already.
-  const setValue = (node, wanted, adopting) => {
-    if (node.type === "checkbox" || node.type === "radio") {
-      const checked = wanted.has("checked");
-      if (node.checked === checked) return;
-      if (adopting && node.checked !== node.defaultChecked && node.onchange !== null) node.onchange();
-      else node.checked = checked;
-      return;
-    }
-    if (!wanted.has("value") || node.value === wanted.get("value")) return;
-    const first = node.nodeName === "SELECT" ? firstChoice(node) : node.defaultValue;
-    if (adopting && node.value !== first && node.oninput !== null) node.oninput();
-    else node.value = wanted.get("value");
-  };
-
-  const nameOf = (html) => (html.tag === "Text" ? "#text" : html.name);
-
-  // The key of an element (`page.key`), or null.
-  const keyOf = (html) => {
-    if (html.tag === "Text") return null;
-    const key = html.attributes.find((attribute) => attribute.tag === "Key");
-    return key === undefined ? null : key._0;
-  };
-
-  // An element that the server wrote has no key: when the page takes it over, it is the one at the
-  // same place, as the same view wrote it.
-  const fitsNode = (node, name, key, adopting) =>
-    node !== undefined &&
-    node.nodeName.toLowerCase() === name &&
-    ((node.asterionKey ?? null) === key || (adopting && node.asterionKey === undefined));
-
-  // Puts `node` before `next`. Moving an element takes the focus from what is inside it, so the
-  // focus and the selected part of a field are given back.
-  const placeNode = (parent, node, next) => {
-    const active = document.activeElement;
-    const isInside = active !== null && node.contains(active);
-    const selection = isInside && "selectionStart" in active
-      ? [active.selectionStart, active.selectionEnd]
-      : null;
-    parent.insertBefore(node, next ?? null);
-    if (isInside && document.activeElement !== active) {
-      active.focus();
-      if (selection !== null) active.setSelectionRange(selection[0], selection[1]);
-    }
-  };
-
-  // Makes the children of `parent` look like `wanted`. A child with a key keeps its node wherever it
-  // moves; one without a key keeps the node at its place if the node fits. So a field keeps the focus
-  // and what people typed into it. `adopting` is true for the first time, when the children are
-  // those that the server wrote.
-  const draw = (parent, wanted, adopting) => {
-    const wantedKeys = new Set(wanted.map(keyOf).filter((key) => key !== null));
-    const keyed = new Map();
-    // The nodes of items that are gone are removed first, so that the others need not move.
-    for (const node of [...parent.childNodes]) {
-      if (node.asterionKey === undefined) continue;
-      if (wantedKeys.has(node.asterionKey)) keyed.set(node.asterionKey, node);
-      else node.remove();
-    }
-    wanted.forEach((html, index) => {
-      const old = parent.childNodes[index];
-      const name = nameOf(html);
-      const key = keyOf(html);
-      let node = key === null ? old : keyed.get(key) ?? (adopting ? old : undefined);
-      if (!fitsNode(node, name, key, adopting)) {
-        if (key !== null && node !== undefined) node.remove();
-        node = html.tag === "Text" ? document.createTextNode("") : document.createElement(name);
-        if (key !== null) node.asterionKey = key;
-        parent.insertBefore(node, parent.childNodes[index] ?? null);
-      } else if (node !== old) {
-        placeNode(parent, node, old);
-      } else if (key !== null) {
-        node.asterionKey = key;
-      }
-      if (html.tag === "Text") {
-        if (node.data !== html._0) node.data = html._0;
-        return;
-      }
-      const attributes = setAttributes(node, html);
-      draw(node, html.children, adopting);
-      setValue(node, attributes, adopting);
-    });
-    while (parent.childNodes.length > wanted.length) parent.lastChild.remove();
-  };
-
-  // Whether the page is being drawn, when elements that go away lose the focus.
-  let isDrawing = false;
-
-  const container = () => document.getElementById("app");
-
-  const showPage = (view) => {
-    if (isFirst) listen();
-    isDrawing = true;
-    draw(container(), view, isFirst);
-    isDrawing = false;
-    isFirst = false;
-  };
-
-  // The elements from `node` up to the container of the page, or none if it is outside.
-  const upFrom = (node) => {
-    const found = [];
-    const top = container();
-    for (; node !== null && node !== top; node = node.parentNode) found.push(node);
-    return node === null ? [] : found;
-  };
-
-  // The name of a key, as `std/page/keys` has them. Shift is a part of the name of a letter: `k` and `K`.
-  const nameOfKey = (event) =>
-    (event.ctrlKey ? "Control+" : "") + (event.altKey ? "Alt+" : "") +
-    (event.shiftKey && [...event.key].length > 1 ? "Shift+" : "") + (event.metaKey ? "Meta+" : "") +
-    event.key;
-
-  const isTyped = (node) =>
-    node.nodeName === "TEXTAREA" ||
-    (node.nodeName === "INPUT" && !["checkbox", "radio", "submit", "button"].includes(node.type));
-
-  const listen = () => {
-    document.addEventListener("keydown", (event) => {
-      if (event.isComposing) return;
-      const name = nameOfKey(event);
-      const around = upFrom(event.target);
-      if (around.length > 0 && isTyped(event.target) && [...name].length === 1) return;
-      const hearing = around.length > 0 ? around : [...container().children];
-      const found = hearing.find((node) => node.asterionKeys?.has(name));
-      if (found === undefined) return;
-      event.preventDefault();
-      post(found.asterionKeys.get(name));
-    });
-    document.addEventListener("focusout", (event) => {
-      // The focus comes back when a person comes back to the window.
-      if (isDrawing || !document.hasFocus()) return;
-      for (const node of upFrom(event.target)) {
-        if (!node.contains(event.relatedTarget)) for (const left of node.asterionLeft ?? []) post(left);
-      }
-    });
-    document.addEventListener("click", (event) => {
-      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (link === null || link.onclick === null) return;
-      if (isPlain(event)) event.preventDefault();
-      else event.stopPropagation();
-    }, true);
-    globalThis.addEventListener("popstate", () => post({ tag: "Back" }));
-    globalThis.addEventListener("storage", ({ key, newValue, storageArea }) => {
-      if (key === null || storageArea !== storage()) return;
-      const text = newValue === null ? { tag: "None" } : { tag: "Some", _0: newValue };
-      post({ tag: "Kept", name: key, text });
-    });
-    // Only a form that says where it goes leaves the page.
-    document.addEventListener("submit", (event) => {
-      if (upFrom(event.target).length > 0 && !event.target.hasAttribute("action")) {
-        event.preventDefault();
-      }
-    });
-  };
-
-  // The text of a label, without what is in the fields inside of it.
-  const words = (node) => {
-    if (node.nodeType === Node.TEXT_NODE) return node.data;
-    if (["SELECT", "TEXTAREA", "BUTTON"].includes(node.nodeName)) return "";
-    return [...node.childNodes].map(words).join("");
-  };
-
-  // What people call a field or a button, the best name first, as `std/page/find` does it.
-  const namesOf = (node) => {
-    const own = node.nodeName === "BUTTON" ? node.textContent : [...(node.labels ?? [])].map(words)[0];
-    const given = ["aria-label", "placeholder", "name"].map((name) => node.getAttribute(name));
-    return [own, ...given].map((name) => name?.trim() ?? "");
-  };
-
-  // Gives `node` the focus, with the cursor after its text.
-  const giveFocus = (node) => {
-    node.focus();
-    try {
-      if (isTyped(node)) node.setSelectionRange(node.value.length, node.value.length);
-    } catch {
-      // A field for something like a number has no cursor that can be moved.
-    }
-  };
-
-  // Puts the focus on the field or the button `label` that is nearest to what has it now. Gives
-  // whether there is one.
-  const focusOn = (label) => {
-    const all = [...container().querySelectorAll("input, textarea, select, button")];
-    const kinds = all.map((node) => namesOf(node).indexOf(label));
-    const best = Math.min(...kinds.filter((kind) => kind >= 0));
-    const named = all.filter((_, index) => kinds[index] === best);
-    if (named.length === 0) return false;
-    for (let around = document.activeElement; around !== null; around = around.parentElement) {
-      const near = named.find((node) => around.contains(node));
-      if (near === undefined) continue;
-      giveFocus(near);
-      return true;
-    }
-    giveFocus(named[0]);
-    return true;
-  };
-
-  const takeInbox = () => {
-    const events = inbox;
-    inbox = [];
-    return events;
-  };
-
-  // The events that are there, or the next ones.
-  const nextEvents = waiting(function* () {
-    if (inbox.length > 0) return takeInbox();
-    return yield new PromiseWait(new Promise((resolve) => {
-      wakePage = resolve;
-    }));
+  // part: answering needs: core
+  // Nothing answers requests in a page, so no task has one. A test of a service without a server asks.
+  Object.assign(exported, {
+    http_asked: () => ({ tag: "None" }),
+    http_answering: () => ({ tag: "None" }),
   });
+
+  // part: page needs: core
+  // The window of a browser with a page of `std/web/page`. Elements look like a value of the type `Html`
+  // of its module `inner/tree`, and events like one of `Event` of `inner/effects`.
+
+  // What happened and `nextHappenings` has not given yet.
+  let inbox = [];
+  // Resolves the promise of `nextHappenings`, while the program waits for something.
+  let wakePage = null;
 
   const post = (event) => {
     inbox.push(event);
@@ -4041,8 +4471,719 @@ const $ = (() => {
     }
   };
 
-  // The answers that the server wrote into the page for its first calls, as `std/page/answers`
-  // writes them, or null before the first call of `takeAnswer`.
+  const takeInbox = () => {
+    const events = inbox;
+    inbox = [];
+    return events;
+  };
+
+  // What is there, or what comes next.
+  const nextHappenings = waiting(function* () {
+    if (inbox.length > 0) return takeInbox();
+    return yield new PromiseWait(new Promise((resolve) => {
+      wakePage = resolve;
+    }));
+  });
+
+  // Unlike a timer, a message comes at once, but after everything that is ready to run.
+  let soonPort = null;
+  const soon = [];
+  const postSoon = (event) => {
+    if (soonPort === null) {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => post(soon.shift());
+      soonPort = channel.port2;
+    }
+    soon.push(event);
+    soonPort.postMessage(null);
+  };
+
+  const container = () => document.getElementById("app");
+
+  // Each node of the page has the element that it shows (`asterionHtml`), and an element the nodes of
+  // its children (`asterionNodes`). Other scripts may have put nodes of their own between them.
+  const attributesOf = (node) => node.asterionHtml?.attributes ?? [];
+  const attributeOf = (node, tag) => attributesOf(node).find((attribute) => attribute.tag === tag);
+
+  const isField = (node) => ["INPUT", "TEXTAREA", "SELECT"].includes(node.nodeName);
+
+  // What a field shows is a property of it. Its attributes only say what it began with.
+  const isShown = (node, attribute) =>
+    isField(node) && (attribute.name === "value" || attribute.name === "checked");
+
+  // SVG finds `xlink:href` only with the name of its space, which a browser adds where it reads HTML.
+  const setAttribute = (node, name, value) => {
+    if (name.startsWith("xlink:")) node.setAttributeNS("http://www.w3.org/1999/xlink", name, value);
+    else node.setAttribute(name, value);
+  };
+
+  const slowlySetAttributes = (node, old, wanted) => {
+    const before = new Map();
+    for (const { tag, name, value } of old) if (tag === "Property") before.set(name, value);
+    for (const attribute of wanted) {
+      if (attribute.tag !== "Property" || isShown(node, attribute)) continue;
+      const { name, value } = attribute;
+      if (before.get(name) !== value) setAttribute(node, name, value);
+      before.delete(name);
+    }
+    for (const name of before.keys()) if (!isShown(node, { name })) node.removeAttribute(name);
+  };
+
+  const setAttributes = (node, old, wanted) => {
+    if (old.length !== wanted.length) return slowlySetAttributes(node, old, wanted);
+    for (let index = 0; index < wanted.length; index += 1) {
+      const attribute = wanted[index];
+      const before = old[index];
+      if (before.tag !== attribute.tag || before.name !== attribute.name) {
+        return slowlySetAttributes(node, old, wanted);
+      }
+      if (attribute.tag === "Property" && attribute.value !== before.value && !isShown(node, attribute)) {
+        setAttribute(node, attribute.name, attribute.value);
+      }
+    }
+  };
+
+  // Whether a person used a field of the server before the script ran. What the server wrote says what the
+  // field began with, so this is asked before anything of it changes.
+  const isUsed = (node) => {
+    if (node.nodeName === "SELECT") {
+      const first = Math.max(0, [...node.options].findIndex((option) => option.defaultSelected));
+      return node.options.length > 0 && node.selectedIndex !== first;
+    }
+    if (node.type === "file") return node.files.length > 0;
+    if (node.type === "checkbox" || node.type === "radio") return node.checked !== node.defaultChecked;
+    return node.value !== node.defaultValue;
+  };
+
+  // The field in which an input method, as for Japanese, puts a word together. Writing into it would end that
+  // in the middle of the word, so the field gets its text afterwards.
+  let composing = null;
+
+  // Makes a field show what the page says. What people typed, ticked, or chose in a field of the
+  // server before the script ran (`wasUsed`) is kept, and the page hears it as if it had happened now.
+  const setShown = (node, html, wasUsed) => {
+    if (node.type === "file") {
+      if (wasUsed) hearChange({ target: node });
+      return;
+    }
+    const property = (name) =>
+      html.attributes.find((attribute) => attribute.tag === "Property" && attribute.name === name);
+    if (node.type === "checkbox" || node.type === "radio") {
+      const checked = property("checked") !== undefined;
+      if (node.checked === checked) return;
+      const heard = attributeOf(node, "OnCheck");
+      if (wasUsed && heard) post(heard._0(node.checked));
+      else node.checked = checked;
+      return;
+    }
+    const value = property("value")?.value;
+    if (node.value === value || node === composing) return;
+    const heard = attributeOf(node, "OnInput");
+    if (wasUsed && heard) post(heard._0(node.value));
+    else if (value !== undefined) setText(node, value);
+  };
+
+  // Another text moves the cursor to the end. If a person types into the field and the page writes it
+  // in another way, as in capital letters, the cursor stays before what it was before.
+  const setText = (node, value) => {
+    // A field has some texts in another form, such as one with line ends of Windows. It has this one already
+    // if nobody changed it since, and writing it again would only take the selection away.
+    const known = node.asterionText;
+    if (known?.wanted === value && known.shown === node.value && known.type === node.type) return;
+    const isOpen = node === document.activeElement && isTyped(node) && node.selectionEnd !== null;
+    const after = isOpen ? node.value.length - node.selectionEnd : 0;
+    node.value = value;
+    node.asterionText = { wanted: value, shown: node.value, type: node.type };
+    if (after > 0) {
+      const cursor = Math.max(0, node.value.length - after);
+      node.setSelectionRange(cursor, cursor);
+    }
+  };
+
+  const nameOf = (html) => (html.tag === "Text" ? "#text" : html.name);
+  const keyOf = (html) => (html.tag === "Text" || html.key.tag === "None" ? null : html.key._0);
+  const isSame = (one, other) => nameOf(one) === nameOf(other) && keyOf(one) === keyOf(other);
+
+  const spaces = { svg: "http://www.w3.org/2000/svg", math: "http://www.w3.org/1998/Math/MathML" };
+
+  // A picture of lines and a formula have elements of their own kind.
+  const newNode = (html, parent) => {
+    if (html.tag === "Text") return document.createTextNode("");
+    const around = parent.nodeName === "foreignObject" ? null : parent.namespaceURI;
+    const space = spaces[html.name] ?? (Object.values(spaces).includes(around) ? around : null);
+    return space === null ? document.createElement(html.name) : document.createElementNS(space, html.name);
+  };
+
+  // An element as the server wrote it.
+  const readNode = (node) => ({
+    tag: "Element",
+    name: node.localName,
+    key: { tag: "None" },
+    attributes: [...node.attributes].map(({ name, value }) => ({ tag: "Property", name, value })),
+  });
+
+  // Makes `node` show `html`. `adopting` is true for a node that the server wrote.
+  const show = (node, html, adopting) => {
+    const old = node.asterionHtml;
+    node.asterionHtml = html;
+    if (html.tag === "Text") {
+      if (node.data !== html._0) node.data = html._0;
+      return;
+    }
+    const wasUsed = adopting && isField(node) && isUsed(node);
+    setAttributes(node, old?.attributes ?? (adopting ? readNode(node).attributes : []), html.attributes);
+    showChildren(node, html.children, adopting);
+    if (isField(node)) setShown(node, html, wasUsed);
+  };
+
+  // Puts `node` before `next`. Moving an element takes the focus from what is inside of it, unless the
+  // browser can move it whole, so the focus and the selected part of a field are given back.
+  const putBefore = (parent, node, next) => {
+    if (node.parentNode === parent && parent.isConnected && parent.moveBefore !== undefined) {
+      parent.moveBefore(node, next);
+      return;
+    }
+    const active = document.activeElement;
+    const isInside = active !== null && node.contains(active);
+    const selection = isInside && isTyped(active) ? [active.selectionStart, active.selectionEnd] : null;
+    parent.insertBefore(node, next);
+    if (isInside && document.activeElement !== active) {
+      active.focus({ preventScroll: true });
+      // A field for something like a number has no cursor that can be moved.
+      if (selection !== null && selection[0] !== null) active.setSelectionRange(...selection);
+    }
+  };
+
+  const remove = (node) => {
+    // A dialog that closes gives the focus back to where it was.
+    for (const dialog of [node, ...(node.querySelectorAll?.("dialog") ?? [])]) {
+      if (dialog.nodeName === "DIALOG" && dialog.open) dialog.close();
+    }
+    node.remove();
+  };
+
+  // The positions of the longest part of `order` that only grows: these nodes stay where they are.
+  const staying = (order) => {
+    const ends = [];
+    const before = new Array(order.length);
+    order.forEach((value, index) => {
+      if (value < 0) return;
+      let [low, high] = [0, ends.length];
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (order[ends[middle]] < value) low = middle + 1;
+        else high = middle;
+      }
+      before[index] = low > 0 ? ends[low - 1] : -1;
+      ends[low] = index;
+    });
+    const found = new Set();
+    for (let index = ends.at(-1) ?? -1; index >= 0; index = before[index]) found.add(index);
+    return found;
+  };
+
+  // The names by which nodes that changed their place are found again: the key, or for one without a
+  // key, which one of its kind it is.
+  const namesIn = (all) => {
+    const counts = new Map();
+    return all.map((html) => {
+      const key = keyOf(html);
+      if (key !== null) return `${html.name} ${key}`;
+      const name = nameOf(html);
+      const count = (counts.get(name) ?? 0) + 1;
+      counts.set(name, count);
+      return ` ${name} ${count}`;
+    });
+  };
+
+  // Makes the children of `parent` look like `wanted`. A child with a key keeps its node wherever it
+  // moves, so a field keeps the focus and what people typed into it.
+  const showChildren = (parent, wanted, adopting) => {
+    if (adopting) return adoptChildren(parent, wanted);
+    const old = parent.asterionNodes ?? [];
+    const nodes = new Array(wanted.length);
+    let start = 0;
+    while (start < wanted.length && start < old.length && isSame(old[start].asterionHtml, wanted[start])) {
+      nodes[start] = old[start];
+      start += 1;
+    }
+    let [oldEnd, end] = [old.length, wanted.length];
+    while (oldEnd > start && end > start && isSame(old[oldEnd - 1].asterionHtml, wanted[end - 1])) {
+      oldEnd -= 1;
+      end -= 1;
+      nodes[end] = old[oldEnd];
+    }
+    if (oldEnd > start || end > start) {
+      bringBack(parent, old);
+      const left = old.slice(start, oldEnd);
+      const names = namesIn(left.map((node) => node.asterionHtml));
+      const known = new Map(names.map((name, index) => [name, index]));
+      const order = namesIn(wanted.slice(start, end)).map((name) => {
+        const found = known.get(name) ?? -1;
+        known.delete(name);
+        return found;
+      });
+      for (const index of known.values()) remove(left[index]);
+      const stays = staying(order);
+      let next = nodes[end] ?? afterLast(parent, old);
+      for (let index = order.length - 1; index >= 0; index -= 1) {
+        const html = wanted[start + index];
+        const isOld = order[index] >= 0;
+        const node = isOld ? left[order[index]] : newNode(html, parent);
+        if (!isOld) {
+          // All of it is there before it is seen.
+          show(node, html, false);
+          parent.insertBefore(node, next);
+        } else if (!stays.has(index)) putBefore(parent, node, next);
+        nodes[start + index] = node;
+        next = node;
+      }
+    }
+    parent.asterionNodes = nodes;
+    nodes.forEach((node, index) => {
+      const html = wanted[index];
+      if (html.tag === "Text" && html._0 !== node.data && node.parentNode !== parent) bringBack(parent, nodes);
+      if (node.asterionHtml !== html) show(node, html, false);
+    });
+  };
+
+  // A browser that translates a page puts elements `font` in place of its texts. Where the page changes
+  // something, they go and the texts come back, which the browser then translates again.
+  const bringBack = (parent, nodes) => {
+    if (nodes.every((node) => node.parentNode === parent)) return;
+    for (const node of [...parent.childNodes]) {
+      if (node.nodeName === "FONT" && node.asterionHtml === undefined) node.remove();
+    }
+    let next = afterLast(parent, nodes);
+    for (const node of nodes.toReversed()) {
+      if (node.parentNode !== parent) parent.insertBefore(node, next);
+      next = node;
+    }
+  };
+
+  // What stands after the last node of the page in `parent`, which another script may have put there.
+  const afterLast = (parent, old) => {
+    const last = old.findLast((node) => node.parentNode === parent);
+    return last === undefined ? null : last.nextSibling;
+  };
+
+  // The nodes that the server wrote stay if they fit what the page draws at the same place.
+  const adoptChildren = (parent, wanted) => {
+    const there = [...parent.childNodes];
+    parent.asterionNodes = wanted.map((html, index) => {
+      const old = there[index];
+      const fits = old !== undefined && (old.localName ?? old.nodeName) === nameOf(html);
+      const node = fits ? old : newNode(html, parent);
+      if (!fits) {
+        if (old === undefined) parent.append(node);
+        else old.replaceWith(node);
+      }
+      show(node, html, fits);
+      return node;
+    });
+    for (const extra of there.slice(wanted.length)) extra.remove();
+  };
+
+  // Whether the page is being drawn, when elements that go away lose the focus.
+  let isDrawing = false;
+  let isFirst = true;
+  // The title of `index.html`, for a page without one of its own.
+  let ownTitle = "";
+  // The field or button that is to get the focus once the page shows it.
+  let wantedFocus = null;
+
+  // What has the focus, or had it last, and the elements around it, the innermost first. A button that puts a
+  // field in its place is gone when the field is there.
+  let focusedIn = [];
+  const noteFocus = () => {
+    const around = upFrom(document.activeElement);
+    if (around.length > 0) focusedIn = around;
+  };
+
+  // A title as `document.title` gives it.
+  const collapsed = (title) => title.replace(/[\t\n\f\r ]+/g, " ").replace(/^ | $/g, "");
+
+  const showScreen = ({ nodes, title, orders }) => {
+    if (isFirst) {
+      if (container() === null) {
+        panic("index.html has no element with the id `app` before the script of the page, which draws it there");
+      }
+      ownTitle = document.querySelector("title")?.dataset.own ?? document.title;
+      listen();
+    }
+    noteFocus();
+    isDrawing = true;
+    showChildren(container(), nodes, isFirst);
+    for (const dialog of container().querySelectorAll("dialog:not([open])")) dialog.showModal();
+    isDrawing = false;
+    isFirst = false;
+    const wantedTitle = title.tag === "Some" ? title._0 : ownTitle;
+    // The same title written again is another one for programs that read the page aloud.
+    if (document.title !== collapsed(wantedTitle)) document.title = wantedTitle;
+    for (const order of orders) {
+      try {
+        obey[order.tag](order);
+      } catch (error) {
+        // An address that is none, or a browser that has enough of new addresses. The page goes on.
+        console.warn(`the browser refused what the page asked for: ${error.message}`);
+      }
+    }
+    if (wantedFocus !== null && wantedFocus()) wantedFocus = null;
+    scrollBack();
+  };
+
+  // What the page orders besides showing elements, by the variants of `Order` of `inner/session`.
+  const obey = {
+    Rename: ({ _0: address }) => {
+      globalThis.history.replaceState(entryState(), "", address);
+      shownAddress = pageAddress();
+    },
+    Arrive: ({ address, entry: name }) => {
+      atEntry = name;
+      atPlace = name;
+      // As in a browser, a link to the address that is shown makes no new entry.
+      const isShown = new URL(address, globalThis.location.href).href === globalThis.location.href;
+      globalThis.history[isShown ? "replaceState" : "pushState"](entryState(), "", address);
+      shownAddress = pageAddress();
+      wantedScroll = null;
+      wantedPlace = globalThis.location.hash.slice(1);
+      globalThis.scrollTo(0, 0);
+      tellArrival();
+    },
+    Return: () => {
+      wantedPlace = "";
+      wantedScroll = scrolled.get(atPlace) ?? [0, 0];
+      tellArrival();
+    },
+    Leave: ({ _0: address }) => globalThis.location.assign(address),
+    Store: ({ name, content }) => store(name, content),
+    Focus: ({ _0: label }) => {
+      wantedFocus = () => focusOn(label);
+    },
+    FocusField: ({ _0: place }) => {
+      const field = [...container().querySelectorAll("input, textarea, select")].find(
+        (node) => attributeOf(node, "FieldOf")?._0 === place,
+      );
+      if (field !== undefined) giveFocus(field);
+    },
+    Copy: ({ _0: content }) => {
+      const failed = () => console.warn("the browser does not let the page use the clipboard");
+      if (navigator.clipboard === undefined) failed();
+      else navigator.clipboard.writeText(content).catch(failed);
+    },
+    Download: ({ name, bytes }) => {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
+      link.download = name;
+      link.click();
+      globalThis.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    },
+  };
+
+  // The element that the last part of an address names, as a browser finds it: by the text as it is, or
+  // with its percent signs decoded.
+  const placeOf = (name) => {
+    if (name === "") return null;
+    const found = document.getElementById(name);
+    if (found !== null) return found;
+    try {
+      return document.getElementById(decodeURIComponent(name));
+    } catch {
+      return null;
+    }
+  };
+
+  // After another page of the app appeared, the focus is on its heading, so that people who do not see
+  // it hear where they are, and the next Tab begins there. Where a browser loads a page, it does that.
+  let arrival = null;
+  const tellArrival = () => {
+    const heading = container().querySelector("h1") ?? container();
+    arrival = heading;
+    if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+    heading.focus({ preventScroll: true });
+  };
+
+  // The names of the entry of the history that is shown: `atEntry` is that of its page, and `atPlace`
+  // another one for each link to a place on the page, which has an entry of its own in the browser.
+  let atEntry = "";
+  let atPlace = "";
+  let shownAddress = "";
+  const entryState = () => ({ asterion: atEntry, place: atPlace });
+
+  // Where people were on the pages of the history, by `atPlace`, and where they were on the one that
+  // they come back to.
+  const SCROLLED = "asterion-scrolled";
+  let scrolled = new Map();
+  let wantedScroll = null;
+  // The name of the element that the address wants to be seen, until it is there.
+  let wantedPlace = "";
+
+  // The page can be too short until its data is there.
+  const scrollBack = () => {
+    const target = placeOf(wantedPlace);
+    if (target !== null) {
+      wantedPlace = "";
+      target.scrollIntoView();
+    }
+    if (wantedScroll === null) return;
+    const [x, y] = wantedScroll;
+    globalThis.scrollTo(x, y);
+    if (Math.abs(globalThis.scrollY - y) < 2) wantedScroll = null;
+  };
+
+  const readScrolled = () => {
+    try {
+      return new Map(JSON.parse(globalThis.sessionStorage.getItem(SCROLLED) ?? "[]"));
+    } catch {
+      return new Map();
+    }
+  };
+
+  // The path and the query of the address, and the name of the entry of the history.
+  const pageAddress = () => globalThis.location.pathname + globalThis.location.search;
+
+  const startHistory = () => {
+    const known = globalThis.history.state;
+    // Entries of one visit are sorted by their names in the order in which they were made.
+    atEntry = known?.asterion ?? `${Date.now().toString(36)}-00000000`;
+    atPlace = known?.place ?? atEntry;
+    shownAddress = pageAddress();
+    globalThis.history.replaceState(entryState(), "");
+    globalThis.history.scrollRestoration = "manual";
+    scrolled = readScrolled();
+    wantedScroll = scrolled.get(atPlace) ?? null;
+    // The browser went there already if a service wrote the element.
+    const place = globalThis.location.hash.slice(1);
+    if (wantedScroll === null && placeOf(place) === null) wantedPlace = place;
+    return [shownAddress, atEntry];
+  };
+
+  const listenToHistory = () => {
+    globalThis.addEventListener("scroll", () => {
+      scrolled.delete(atPlace);
+      scrolled.set(atPlace, [globalThis.scrollX, globalThis.scrollY]);
+    }, { passive: true });
+    // A person who goes on is where that person wants to be.
+    for (const name of ["wheel", "touchmove", "pointerdown", "keydown"]) {
+      globalThis.addEventListener(name, () => {
+        wantedScroll = null;
+        wantedPlace = "";
+        wantedFocus = null;
+      }, { passive: true, capture: true });
+    }
+    globalThis.addEventListener("popstate", ({ state }) => {
+      if (state?.asterion === undefined) {
+        // A link to a place on this page, which the browser went to.
+        atPlace = `${atEntry}#${Date.now().toString(36)}`;
+        globalThis.history.replaceState(entryState(), "");
+        return;
+      }
+      const isShown = state.asterion === atEntry && pageAddress() === shownAddress;
+      atEntry = state.asterion;
+      atPlace = state.place;
+      shownAddress = pageAddress();
+      if (isShown) {
+        wantedScroll = scrolled.get(atPlace) ?? [0, 0];
+        scrollBack();
+      } else post({ tag: "Back", address: shownAddress, entry: atEntry });
+    });
+    globalThis.addEventListener("pagehide", () => {
+      globalThis.history.scrollRestoration = "auto";
+      try {
+        globalThis.sessionStorage.setItem(SCROLLED, JSON.stringify([...scrolled].slice(-50)));
+      } catch {
+        // Only the place on the page is lost.
+      }
+    });
+    globalThis.addEventListener("pageshow", () => {
+      globalThis.history.scrollRestoration = "manual";
+    });
+  };
+
+  // The elements from `node` up to the container of the page, or none if it is outside.
+  const upFrom = (node) => {
+    const found = [];
+    const top = container();
+    for (; node !== null && node !== top; node = node.parentNode) found.push(node);
+    return node === null ? [] : found;
+  };
+
+  // The name of a key, as `inner/keys` has them. Shift is a part of the name of a letter: `k` and `K`.
+  const nameOfKey = (event) =>
+    (event.ctrlKey ? "Control+" : "") + (event.altKey ? "Alt+" : "") +
+    (event.shiftKey && [...event.key].length > 1 ? "Shift+" : "") + (event.metaKey ? "Meta+" : "") +
+    event.key;
+
+  const isTyped = (node) =>
+    node.nodeName === "TEXTAREA" ||
+    (node.nodeName === "INPUT" && !["checkbox", "radio", "submit", "button", "file"].includes(node.type));
+
+  // A click with a key held or with another button opens a link in another tab, and so do some links.
+  const isForPage = (event, link) =>
+    event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
+    !link.hasAttribute("download") && [null, "", "_self"].includes(link.getAttribute("target"));
+
+  // Passes a click on to the innermost element that hears one.
+  const hearClick = (event) => {
+    if (event.defaultPrevented) return;
+    for (const node of upFrom(event.target)) {
+      const heard = attributeOf(node, "OnClick");
+      const isLink = node.localName === "a" && node.hasAttribute("href");
+      // What an address becomes that is code. The browser would show an empty page.
+      if (isLink && node.getAttribute("href") === "about:invalid") event.preventDefault();
+      if (heard !== undefined) {
+        if (isLink && !isForPage(event, node)) return;
+        if (isLink) event.preventDefault();
+        post(heard._0);
+        return;
+      }
+      // It does something of its own, which is not the matter of the elements around it.
+      if (isLink || isField(node) || ["BUTTON", "LABEL", "SUMMARY"].includes(node.nodeName)) return;
+    }
+  };
+
+  // The elements that hear a key while nothing has the focus, the innermost first: all but those in an
+  // item of a list, because nothing says which item is meant. An open dialog is in front of the others.
+  const hearingAlways = () => {
+    const below = (node) =>
+      (node.asterionNodes ?? [])
+        .filter((child) => keyOf(child.asterionHtml) === null)
+        .flatMap((child) => [...below(child), child]);
+    const top = [...container().querySelectorAll("dialog[open]")].at(-1) ?? container();
+    return [...below(top), top];
+  };
+
+  const hearKey = (event) => {
+    // Safari sends the Enter that ends an input method after it, and only this old number says so.
+    if (event.isComposing || event.keyCode === 229) return;
+    const name = nameOfKey(event);
+    const { target } = event;
+    if ((isTyped(target) || target.isContentEditable) && [...name].length === 1) return;
+    // On the heading of a page that appeared, the focus is where no person put it.
+    const isNowhere = [document.body, document.documentElement, arrival].includes(target);
+    for (const node of isNowhere ? hearingAlways() : upFrom(target)) {
+      const heard = attributesOf(node).find(({ tag, key }) => tag === "OnKey" && key === name);
+      if (heard === undefined) continue;
+      event.preventDefault();
+      post(heard.event);
+      return;
+    }
+  };
+
+  // The files that people chose, by their number.
+  const chosenFiles = [];
+
+  const hearChange = ({ target }) => {
+    const ticked = attributeOf(target, "OnCheck");
+    if (ticked !== undefined) post(ticked._0(target.checked));
+    const chosen = attributeOf(target, "OnFiles");
+    if (chosen === undefined) return;
+    post(chosen._0([...target.files].map((file) => ({
+      number: chosenFiles.push(file) - 1,
+      name: file.name,
+      media_type: file.type,
+      size: BigInt(file.size),
+    }))));
+  };
+
+  const listen = () => {
+    listenToHistory();
+    const hear = (name, heard, options) => document.addEventListener(name, heard, options);
+    hear("click", hearClick);
+    hear("keydown", hearKey);
+    hear("change", hearChange);
+    hear("compositionstart", ({ target }) => {
+      composing = target;
+    });
+    hear("compositionend", () => {
+      composing = null;
+      // Firefox tells of the new text after this, so the field shows its state once that was heard.
+      postSoon({ tag: "Quiet" });
+    });
+    hear("input", ({ target }) => {
+      const heard = attributeOf(target, "OnInput");
+      if (heard !== undefined) post(heard._0(target.value));
+    });
+    hear("focusout", (event) => {
+      // The focus comes back when a person comes back to the window.
+      if (isDrawing || !document.hasFocus()) return;
+      for (const node of upFrom(event.target)) {
+        const left = attributeOf(node, "OnLeave");
+        if (left !== undefined && !node.contains(event.relatedTarget)) post(left._0);
+      }
+    });
+    // Only a form that says where it goes leaves the page.
+    hear("submit", (event) => {
+      if (upFrom(event.target).length === 0) return;
+      const heard = attributeOf(event.target, "OnSubmit");
+      if (heard !== undefined) post(heard._0);
+      if (!event.target.hasAttribute("action")) event.preventDefault();
+    });
+    // A dialog goes when the page no longer draws it. These two events do not go up to the document.
+    for (const name of ["cancel", "close"]) {
+      hear(name, (event) => {
+        const heard = attributeOf(event.target, "OnClose");
+        if (heard === undefined || isDrawing) return;
+        event.preventDefault();
+        post(heard._0);
+      }, { capture: true });
+    }
+    globalThis.addEventListener("storage", ({ key, newValue, storageArea }) => {
+      if (storageArea !== storage()) return;
+      const content = newValue === null ? { tag: "None" } : { tag: "Some", _0: newValue };
+      // Without a key, all of it was taken away.
+      for (const name of key === null ? [...keptNames] : [key]) post({ tag: "Kept", name, content });
+      if (key === null) keptNames.clear();
+      else keptNames.add(key);
+    });
+  };
+
+  // The text of an element as the page says it, also where the browser shows a translation.
+  const said = (html) => (html.tag === "Text" ? html._0 : html.children.map(said).join(""));
+
+  // The text of a label, without what is in the fields inside of it.
+  const words = (html) => {
+    if (html.tag === "Text") return html._0;
+    if (["select", "textarea", "button"].includes(html.name)) return "";
+    return html.children.map(words).join("");
+  };
+
+  // What people call a field or a button, the best name first, as `inner/find` does it.
+  const namesOf = (node) => {
+    const label = node.labels?.[0]?.asterionHtml;
+    const own = node.nodeName === "BUTTON" ? said(node.asterionHtml) : label && words(label);
+    const given = ["aria-label", "placeholder", "name"].map((name) =>
+      attributesOf(node).find((one) => one.tag === "Property" && one.name === name)?.value);
+    return [own, ...given].map((name) => name?.trim() ?? "");
+  };
+
+  // Gives `node` the focus, with the cursor after its text.
+  const giveFocus = (node) => {
+    node.focus();
+    try {
+      if (isTyped(node)) node.setSelectionRange(node.value.length, node.value.length);
+    } catch {
+      // A field for something like a day has no cursor that can be moved.
+    }
+  };
+
+  // Puts the focus on the field or the button `label` that is nearest to what has it now, or had it until
+  // the page took that away. Gives whether there is one.
+  const focusOn = (label) => {
+    const all = [...container().querySelectorAll("input, textarea, select, button")]
+      .filter((node) => node.asterionHtml !== undefined);
+    const kinds = all.map((node) => namesOf(node).indexOf(label));
+    const best = Math.min(...kinds.filter((kind) => kind >= 0));
+    const named = all.filter((_, index) => kinds[index] === best);
+    if (named.length === 0) return false;
+    noteFocus();
+    const around = focusedIn.find((one) => one.isConnected && named.some((node) => one.contains(node)));
+    giveFocus(named.find((node) => around?.contains(node)) ?? named[0]);
+    return true;
+  };
+
+  // The answers that the server wrote into the page for its first calls, as `inner/answers` writes
+  // them, or null before the first call of `takeAnswer`.
   let firstAnswers = null;
 
   const readAnswers = () => {
@@ -4081,6 +5222,12 @@ const $ = (() => {
     return { tag: "Some", _0: { status: Number(found.status), headers, body: bytes } };
   };
 
+  const bytesOfFile = waiting(function* (number) {
+    const read = chosenFiles[number].arrayBuffer().catch(() => null);
+    const buffer = yield new PromiseWait(read);
+    return buffer === null ? { tag: "None" } : { tag: "Some", _0: Array.from(new Uint8Array(buffer)) };
+  });
+
   // What the browser keeps for this server, or null if a person or a setting forbids it.
   const storage = () => {
     try {
@@ -4090,23 +5237,25 @@ const $ = (() => {
     }
   };
 
-  const store = (name, text) => {
+  // The names of the texts that the page knows of what is kept.
+  const keptNames = new Set();
+
+  const readStored = () => {
+    const all = Object.entries(storage() ?? {});
+    for (const [name] of all) keptNames.add(name);
+    return all;
+  };
+
+  const store = (name, content) => {
+    keptNames.add(name);
     try {
-      if (text.tag === "None") storage()?.removeItem(name);
-      else storage()?.setItem(name, text._0);
+      if (content.tag === "None") storage()?.removeItem(name);
+      else storage()?.setItem(name, content._0);
     } catch (error) {
       // The storage is full. The page still has the value.
       console.warn(`the browser does not keep \`${name}\`: ${error.message}`);
     }
   };
-
-  const pageAddress = () => globalThis.location.pathname + globalThis.location.search;
-
-  // A click on a link of `components.link` is handled by the page, which goes to the address without
-  // loading again. A click with a key held, or with another button, is left to the browser, which
-  // may open the address in another tab, as it does for every link.
-  const isPlain = (event) =>
-    event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
   // Covers a page whose program has ended with a panic, because nothing on it works any more.
   showEnd = () => {
@@ -4121,25 +5270,25 @@ const $ = (() => {
     button.textContent = "Load the page again";
     button.onclick = () => globalThis.location.reload();
     cover.append(text, button);
-    document.body.append(cover);
+    // A script in the head can end before there is a body.
+    (document.body ?? document.documentElement).append(cover);
     button.focus();
   };
 
   Object.assign(system, {
     Browser: {
-      show: showPage,
-      next: nextEvents,
+      address: startHistory,
+      stored: readStored,
+      show: showScreen,
+      next: nextHappenings,
       post,
-      focus: focusOn,
-      address: pageAddress,
-      go: (to, isNew) => globalThis.history[isNew ? "pushState" : "replaceState"](null, "", to),
-      stored: () => Object.entries(storage() ?? {}),
-      store,
+      post_soon: postSoon,
       answer: takeAnswer,
+      bytes_of: bytesOfFile,
     },
   });
 
-  // part: tests needs: core
+  // part: tests needs: catching, core
   // Waits until the timers that foreign code has started are done, so that what they call belongs
   // to the test that started them. Only Node says which timers there are. What waits for a promise
   // that is ready, as the code after an `await`, runs before the first look at the timers.
@@ -4187,8 +5336,17 @@ const $ = (() => {
     const threads = globalThis.process?.getBuiltinModule?.("node:worker_threads");
     if (threads === undefined) return () => {};
     const running = new Int32Array(new SharedArrayBuffer(4)).fill(-1);
+    // What the test found out so far: how many bytes, and the text in UTF-8, the first 64 KiB of it.
+    const length = new Int32Array(new SharedArrayBuffer(4));
+    const found = new Uint8Array(new SharedArrayBuffer(65536));
+    noteFailure = (text) => {
+      const bytes = new TextEncoder().encode(text).subarray(0, found.length);
+      Atomics.store(length, 0, 0);
+      found.set(bytes);
+      Atomics.store(length, 0, bytes.length);
+    };
     const seconds = Number(process.env.ASTERION_TEST_LIMIT ?? 60);
-    const watching = ({ running, names, seconds, failed }) => {
+    const watching = ({ running, length, found, names, seconds, failed }) => {
       const { writeSync } = require("node:fs");
       while (true) {
         const test = Atomics.load(running, 0);
@@ -4201,12 +5359,13 @@ const $ = (() => {
           if (!isOver((seconds * 5) / 6)) continue;
           const time = `${seconds} second${seconds === 1 ? "" : "s"}`;
           const why = `it did not end within ${time}, and the tests after it did not run`;
-          writeSync(1, `${failed} ${name} (${seconds.toFixed(1)}s): ${why}\n`);
+          const noted = new TextDecoder().decode(found.slice(0, Atomics.load(length, 0)));
+          writeSync(1, `${failed} ${name} (${seconds.toFixed(1)}s): ${why}${noted}\n`);
           process.kill(process.pid, "SIGTERM");
         }
       }
     };
-    const data = { running, names, seconds, failed: painted("1;31", "failed") };
+    const data = { running, length, found, names, seconds, failed: painted("1;31", "failed") };
     const code = `(${watching})(require("node:worker_threads").workerData)`;
     new threads.Worker(code, { eval: true, execArgv: [], workerData: data }).unref();
     return (test) => {

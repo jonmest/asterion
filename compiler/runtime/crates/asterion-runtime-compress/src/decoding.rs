@@ -6,6 +6,8 @@ mod chain;
 mod deflate;
 mod gzip;
 #[cfg(feature = "full")]
+mod xxh64;
+#[cfg(feature = "full")]
 mod zstd;
 
 pub use chain::{Decoder, Encoding};

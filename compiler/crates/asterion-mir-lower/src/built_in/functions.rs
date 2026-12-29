@@ -1,8 +1,12 @@
 //! Lowers the functions that every target has itself, and the text of values.
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_core::{BuiltIn, Definition, ExprId, Integer, RegexOperation, TextOperation, Ty};
+use asterion_core::{
+    BuiltIn, CellOperation, Definition, ExprId, Integer, RegexOperation, TextOperation, Ty,
+    ZoneOperation,
+};
 
+use crate::built_in::tasks;
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types;
@@ -12,9 +16,9 @@ use asterion_mir::{Block, Class, LocalId, Statement, Value};
 fn is_of_system(function: BuiltIn) -> bool {
     matches!(
         function,
-        BuiltIn::ZoneIsKnown
-            | BuiltIn::ZoneOffset
+        BuiltIn::Zone(_)
             | BuiltIn::TestSeed
+            | BuiltIn::NoteFailure
             | BuiltIn::Reached
             | BuiltIn::WriteNote
     )
@@ -26,20 +30,21 @@ impl Lowering<'_, '_> {
         if let Some(array) = self.array_built_in(function, arguments) {
             return array;
         }
+        if let BuiltIn::Collection(operation) = function {
+            return self.collection(operation, arguments);
+        }
         let mut values = Vec::new();
         for argument in arguments {
             values.push(self.expression(*argument)?);
         }
         match (function, values.as_slice()) {
-            (BuiltIn::ArrayLength | BuiltIn::ByteLength, [value]) => {
-                let usize = Ty::Integer(Integer::Usize);
-                self.assign("length", usize, Value::Length(value.local))
-            }
+            (BuiltIn::ArrayLength | BuiltIn::ByteLength, _) => self.length_of(&values),
             (BuiltIn::Text(operation), _) => self.text_operation(operation, &values),
             (BuiltIn::Quote, [text]) => {
                 let quoted = Value::Runtime(RuntimeFunction::Quote, vec![text.local]);
                 self.assign("quoted", Ty::String, quoted)
             }
+            (BuiltIn::Cell(operation), _) => self.cell_built_in(operation, &values),
             (BuiltIn::JsonText, [json]) => {
                 let written = Value::Runtime(RuntimeFunction::JsonText, vec![json.local]);
                 self.assign("written", Ty::String, written)
@@ -69,9 +74,9 @@ impl Lowering<'_, '_> {
             (
                 BuiltIn::Fits(_)
                 | BuiltIn::Read(_)
-                | BuiltIn::ReadFloat(_)
                 | BuiltIn::Convert(..)
-                | BuiltIn::TryConvert(..)
+                | BuiltIn::Narrow(..)
+                | BuiltIn::Count(..)
                 | BuiltIn::Wrapping(..)
                 | BuiltIn::Bits(..)
                 | BuiltIn::Float(..),
@@ -81,7 +86,40 @@ impl Lowering<'_, '_> {
         }
     }
 
-    /// A function of `std/regex` (PRG-51).
+    /// How many elements an array or bytes a text has. The units of text are its bytes here.
+    fn length_of(&mut self, values: &[Valued]) -> Lowered<Valued> {
+        let [value] = values else {
+            return Err(Problem::Broken(
+                "the length of something other than one value",
+            ));
+        };
+        let usize = Ty::Integer(Integer::Usize);
+        self.assign("length", usize, Value::Length(value.local))
+    }
+
+    /// A function of `std/core/cell`, whose cells hold objects (PRG-121).
+    fn cell_built_in(&mut self, operation: CellOperation, values: &[Valued]) -> Lowered<Valued> {
+        match (operation, values) {
+            (CellOperation::Swap, [cell, value]) => {
+                let arguments = vec![cell.local, value.local];
+                let before = Value::Runtime(RuntimeFunction::CellSwap, arguments);
+                self.assign("before", value.ty.clone(), before)
+            }
+            (CellOperation::Read, [cell]) => {
+                let ty = tasks::argument_of(&cell.ty)?;
+                let now = Value::Runtime(RuntimeFunction::CellRead, vec![cell.local]);
+                self.assign("now", ty, now)
+            }
+            (CellOperation::Replace, [cell, before, after]) => {
+                let arguments = vec![cell.local, before.local, after.local];
+                let is_done = Value::Runtime(RuntimeFunction::CellReplace, arguments);
+                self.assign("is_done", Ty::Bool, is_done)
+            }
+            _ => Err(Problem::Broken("a function of a cell with other arguments")),
+        }
+    }
+
+    /// A function of `std/text/regex` (PRG-51).
     fn regex_built_in(&mut self, operation: RegexOperation, values: &[Valued]) -> Lowered<Valued> {
         match operation {
             RegexOperation::Valid => match values {
@@ -91,12 +129,22 @@ impl Lowering<'_, '_> {
                 }
                 _ => Self::regex_not_yet(operation),
             },
-            RegexOperation::FindAll => match values {
-                [pattern, text] => self.regex_offsets(RuntimeFunction::RegexFindAll, pattern, text),
+            RegexOperation::IsMatch => match values {
+                [pattern, text] => {
+                    let locals = vec![pattern.local, text.local];
+                    let found = Value::Runtime(RuntimeFunction::RegexIsMatch, locals);
+                    self.assign("is_match", Ty::Bool, found)
+                }
                 _ => Self::regex_not_yet(operation),
             },
-            RegexOperation::Capture => match values {
-                [pattern, text] => self.regex_offsets(RuntimeFunction::RegexCapture, pattern, text),
+            RegexOperation::Matches => match values {
+                [pattern, text, most] => {
+                    let places = Ty::Array(Box::new(Ty::Integer(Integer::I64)));
+                    let ty = Ty::Tuple([places, Ty::Array(Box::new(Ty::String))].into());
+                    let locals = vec![pattern.local, text.local, most.local];
+                    let found = Value::Runtime(RuntimeFunction::RegexMatches, locals);
+                    self.assign("matches", ty, found)
+                }
                 _ => Self::regex_not_yet(operation),
             },
             RegexOperation::GroupNames => match values {
@@ -111,33 +159,20 @@ impl Lowering<'_, '_> {
         }
     }
 
-    /// The character offsets that a function of `std/regex` gives.
-    fn regex_offsets(
-        &mut self,
-        function: RuntimeFunction,
-        pattern: &Valued,
-        text: &Valued,
-    ) -> Lowered<Valued> {
-        let ty = Ty::Array(Box::new(Ty::Integer(Integer::I64)));
-        let locals = vec![pattern.local, text.local];
-        self.assign("offsets", ty, Value::Runtime(function, locals))
-    }
-
-    /// A function of `std/regex` whose arity does not fit.
+    /// A function of `std/text/regex` whose arity does not fit.
     fn regex_not_yet(operation: RegexOperation) -> Lowered<Valued> {
         Err(Problem::NotYet(Feature::BuiltIn(
             BuiltIn::Regex(operation).name(),
         )))
     }
 
-    /// `zone_is_known(name)`, or `zone_offset(name, seconds)`, from the database of time zones, or
-    /// `test_seed()`, which `asterion test` was given, or `reached(point)` for the coverage, or
-    /// `write_note(text)` on the standard error.
+    /// A question to the database of time zones, or `test_seed()`, which `asterion test` was given, or
+    /// `reached(point)` for the coverage, or `write_note(text)` on the standard error, or
+    /// `note_failure(text)` for the message of a test that does not end.
     fn of_system(&mut self, function: BuiltIn, values: &[Valued]) -> Lowered<Valued> {
         let locals = values.iter().map(|value| value.local).collect();
-        if function == BuiltIn::ZoneIsKnown {
-            let is_known = Value::Runtime(RuntimeFunction::ZoneIsKnown, locals);
-            return self.assign("is_known", Ty::Bool, is_known);
+        if let BuiltIn::Zone(operation) = function {
+            return self.zone(operation, locals);
         }
         if function == BuiltIn::WriteNote {
             let written = Value::Runtime(RuntimeFunction::PrintErrorLine, locals);
@@ -147,13 +182,30 @@ impl Lowering<'_, '_> {
             let seed = Value::Runtime(RuntimeFunction::TestSeed, locals);
             return self.assign("seed", Ty::Integer(Integer::U64), seed);
         }
-        if function == BuiltIn::Reached {
-            let noted = Value::Runtime(RuntimeFunction::Reached, locals);
-            self.local_value("noted", Class::Number, noted)?;
-            return self.unit();
-        }
-        let offset = Value::Runtime(RuntimeFunction::ZoneOffset, locals);
-        self.assign("offset", Ty::Integer(Integer::I64), offset)
+        let noting = if function == BuiltIn::NoteFailure {
+            RuntimeFunction::NoteFailure
+        } else {
+            RuntimeFunction::Reached
+        };
+        let noted = Value::Runtime(noting, locals);
+        self.local_value("noted", Class::Number, noted)?;
+        self.unit()
+    }
+
+    /// `zone_is_known(name)`, `zone_offset(name, seconds)`, or `zone_names()`.
+    fn zone(&mut self, operation: ZoneOperation, locals: Vec<LocalId>) -> Lowered<Valued> {
+        let (name, ty, function) = match operation {
+            ZoneOperation::IsKnown => ("is_known", Ty::Bool, RuntimeFunction::ZoneIsKnown),
+            ZoneOperation::Offset => {
+                let ty = Ty::Integer(Integer::I64);
+                ("offset", ty, RuntimeFunction::ZoneOffset)
+            }
+            ZoneOperation::Names => {
+                let ty = Ty::Array(Box::new(Ty::String));
+                ("names", ty, RuntimeFunction::ZoneNames)
+            }
+        };
+        self.assign(name, ty, Value::Runtime(function, locals))
     }
 
     /// A built-in function of characters or bytes, or text as characters or bytes.
@@ -235,6 +287,7 @@ impl Lowering<'_, '_> {
             TextOperation::EndsWith => (RuntimeFunction::TextEndsWith, Ty::Bool),
             TextOperation::Split => (RuntimeFunction::TextSplit, elements()),
             TextOperation::SplitFirst => (RuntimeFunction::TextSplitFirst, elements()),
+            TextOperation::SplitLast => (RuntimeFunction::TextSplitLast, elements()),
             TextOperation::Lines => (RuntimeFunction::TextLines, elements()),
             TextOperation::Words => (RuntimeFunction::TextWords, elements()),
             TextOperation::TrimStart => (RuntimeFunction::TextTrimStart, Ty::String),
@@ -242,35 +295,23 @@ impl Lowering<'_, '_> {
             TextOperation::Replace => (RuntimeFunction::TextReplace, Ty::String),
             TextOperation::Join => (RuntimeFunction::TextJoinParts, Ty::String),
             TextOperation::Repeat => (RuntimeFunction::TextRepeat, Ty::String),
-            TextOperation::Reverse => (RuntimeFunction::TextReverse, Ty::String),
             TextOperation::JsonEscaped => (RuntimeFunction::TextJsonEscaped, Ty::String),
             TextOperation::ToUpper => (RuntimeFunction::TextToUpper, Ty::String),
             TextOperation::ToLower => (RuntimeFunction::TextToLower, Ty::String),
             TextOperation::CharCount => {
                 (RuntimeFunction::TextCharCount, Ty::Integer(Integer::Usize))
             }
+            TextOperation::Unit => (RuntimeFunction::TextUnit, Ty::Integer(Integer::U32)),
+            TextOperation::Part => (RuntimeFunction::TextPart, Ty::String),
+            TextOperation::Until => (RuntimeFunction::TextUntil, Ty::Integer(Integer::Usize)),
+            TextOperation::StandsAt => (RuntimeFunction::TextStandsAt, Ty::Bool),
+            TextOperation::Units => return self.length_of(values),
             TextOperation::Take => (RuntimeFunction::TextTake, Ty::String),
             TextOperation::Skip => (RuntimeFunction::TextSkip, Ty::String),
             TextOperation::PadStart => (RuntimeFunction::TextPadStart, Ty::String),
             TextOperation::PadEnd => (RuntimeFunction::TextPadEnd, Ty::String),
             TextOperation::WithoutStart => (RuntimeFunction::TextWithoutStart, Ty::String),
             TextOperation::WithoutEnd => (RuntimeFunction::TextWithoutEnd, Ty::String),
-            TextOperation::CheckedReplace => (
-                RuntimeFunction::TextReplaceChecked,
-                self.option_type(Ty::String)?,
-            ),
-            TextOperation::CheckedRepeat => (
-                RuntimeFunction::TextRepeatChecked,
-                self.option_type(Ty::String)?,
-            ),
-            TextOperation::CheckedPadStart => (
-                RuntimeFunction::TextPadStartChecked,
-                self.option_type(Ty::String)?,
-            ),
-            TextOperation::CheckedPadEnd => (
-                RuntimeFunction::TextPadEndChecked,
-                self.option_type(Ty::String)?,
-            ),
         };
         let arguments = values.iter().map(|value| value.local).collect();
         self.assign("text", ty, Value::Runtime(runtime, arguments))

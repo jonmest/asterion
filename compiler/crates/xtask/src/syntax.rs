@@ -139,7 +139,13 @@ impl Schema {
 
     /// A method that finds one part of a node.
     fn accessor(&self, name: &str, part: &str) -> Result<String> {
-        // `Block#2@1` is the second block after the first node, which could be a block as well.
+        // `Block@Expr` is the first block after the first expression, which could be a block as well.
+        let is_group = |name: &str| self.groups.iter().any(|(group, _)| group == name);
+        let (part, behind) = match part.split_once('@') {
+            Some((which, group)) if is_group(group) => (which, Some(group)),
+            Some(_) | None => (part, None),
+        };
+        // `Block#2@1` is the second block after the first node.
         let (which, before) = match part.split_once('@') {
             Some((which, before)) => (which, before.parse::<usize>()?),
             None => (part, 0),
@@ -148,8 +154,7 @@ impl Schema {
             Some((kind, number)) => (kind, number.parse::<usize>()? - 1),
             None => (which.trim_end_matches('*'), 0),
         };
-        let is_node = self.nodes.iter().any(|(node, _)| node == kind)
-            || self.groups.iter().any(|(group, _)| group == kind);
+        let is_node = self.nodes.iter().any(|(node, _)| node == kind) || is_group(kind);
         let (result, body) = match (is_node, part.ends_with('*')) {
             (true, true) => (
                 format!("Children<{kind}>"),
@@ -157,7 +162,9 @@ impl Schema {
             ),
             (true, false) => (
                 format!("Option<{kind}>"),
-                if before == 0 {
+                if let Some(group) = behind {
+                    format!("support::child_behind::<{group}, _>(&self.syntax)")
+                } else if before == 0 {
                     format!("support::child(&self.syntax, {position})")
                 } else {
                     format!("support::child_after(&self.syntax, {before}, {position})")

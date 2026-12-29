@@ -1,0 +1,18 @@
+// The `Debug` text of a `String` is code, which cannot have these signs as they are.
+
+test "signs that turn text around are escapes" {
+  let text = "a\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}b"
+  assert(text.char_len() == 11)
+  assert(
+    text.debug()
+      == "\"a\\u{202a}\\u{202b}\\u{202c}\\u{202d}\\u{202e}\\u{2066}\\u{2067}\\u{2068}\\u{2069}b\"",
+  )
+  assert('\u{202e}'.debug() == "'\\u{202e}'")
+  assert("${text}" == text)
+}
+
+test "letters and marks of other languages stay" {
+  let text =
+    "\u{5e9}\u{5dc}\u{5d5}\u{5dd}\u{200f}! \u{645}\u{631}\u{62d}\u{628}\u{627}\u{61c} C++\u{200e}"
+  assert(text.debug() == "\"${text}\"")
+}

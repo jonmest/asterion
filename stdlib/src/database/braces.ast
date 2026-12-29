@@ -1,0 +1,63 @@
+/// Reads an array of Postgres whose elements Asterion has no type for, such as `inet`: it comes as text such as
+/// `{10.0.0.1,NULL,"a b"}`.
+
+import std/database/value with ColumnValue
+
+/// The elements as texts, or `None` if there is more than one dimension, or something else than a comma between them,
+/// as in an array of `box`.
+pub(pkg) fn read(text: String) -> Option[Array[ColumnValue]] {
+  // The position of the first element stands before it if it is not 1, as in `[0:1]={a,b}`.
+  let text = if text.starts_with("[") {
+    text.split_once("]=").map(fn(parts) parts.1).unwrap_or("")
+  } else {
+    text
+  }
+
+  let Some(content) = text.strip_prefix("{").and_then(fn(rest) rest.strip_suffix("}")) else {
+    return None
+  }
+  if content.is_empty() { return Some([]) }
+
+  let signs = content.chars().to_array()
+  let mut found: Array[ColumnValue] = []
+  let mut item: Array[Char] = []
+  let mut is_open = false
+  let mut was_quoted = false
+  let mut at = 0
+
+  while at < signs.len() {
+    match signs[at] {
+      '\\' if at + 1 < signs.len() => {
+        at += 1
+        item = item.push(signs[at])
+      }
+
+      '"' => {
+        is_open = !is_open
+        was_quoted = true
+      }
+
+      ',' if !is_open => {
+        found = found.push(element(item, was_quoted))
+        item = []
+        was_quoted = false
+      }
+
+      '{' | '}' | ';' if !is_open => return None
+      other => item = item.push(other)
+    }
+
+    at += 1
+  }
+
+  if is_open {
+    None
+  } else {
+    Some(found.push(element(item, was_quoted)))
+  }
+}
+
+fn element(signs: Array[Char], was_quoted: Bool) -> ColumnValue {
+  let text = String.from_chars(signs)
+  if text == "NULL" && !was_quoted { Null } else { Text(text) }
+}

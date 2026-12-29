@@ -1,0 +1,74 @@
+/// Text in the encodings of old programs. Everything new is UTF-8, which `String.from_bytes` reads.
+///
+/// ```ml
+/// import std/text/encodings
+///
+/// // A line of a file that may be in either.
+/// fn line(bytes: Array[u8]) -> String {
+///   String.from_bytes(bytes).unwrap_or_else(fn() encodings.from_windows_1252(bytes))
+/// }
+///
+/// assert(line([84, 101, 101, 58, 32, 53, 32, 128]) == "Tee: 5 €")
+/// ```
+
+/// The text of bytes in Windows-1252, which old programs of Windows write in Western Europe, and Excel when it is
+/// asked for a plain CSV. Text in Latin-1 (ISO 8859-1) is the same but for control characters that nobody uses,
+/// so this is for both, as in browsers. Each byte is a character of its own, so bytes that come in parts
+/// can be read part by part. Nothing in the bytes says that they are in this encoding: `String.from_bytes` gives
+/// `None` for most of them, and somebody has to know the rest.
+///
+/// ```ml
+/// import std/text/encodings
+///
+/// let bytes: Array[u8] = [74, 252, 114, 103, 101, 110, 58, 32, 53, 32, 128]
+/// assert(String.from_bytes(bytes) == None)
+/// assert(encodings.from_windows_1252(bytes) == "Jürgen: 5 €")
+/// ```
+/// also: latin1, iso_8859_1, cp1252
+pub fn from_windows_1252(bytes: local Array[u8]) -> String {
+  String.from_chars(bytes.map(fn(byte) character(byte)))
+}
+
+fn character(byte: u8) -> Char {
+  if byte >= 128 && byte < 160 {
+    return others[(byte - 128).to_usize()]
+  }
+  Char.from_code(byte.to_u32()).unwrap_or('\u{fffd}')
+}
+
+/// The characters of the bytes from 128 to 159. The five that have none are control characters, as the standard
+/// of the web says.
+let others: Array[Char] = [
+  '€',
+  '\u{81}',
+  '‚',
+  'ƒ',
+  '„',
+  '…',
+  '†',
+  '‡',
+  'ˆ',
+  '‰',
+  'Š',
+  '‹',
+  'Œ',
+  '\u{8d}',
+  'Ž',
+  '\u{8f}',
+  '\u{90}',
+  '‘',
+  '’',
+  '“',
+  '”',
+  '•',
+  '–',
+  '—',
+  '˜',
+  '™',
+  'š',
+  '›',
+  'œ',
+  '\u{9d}',
+  'ž',
+  'Ÿ',
+]

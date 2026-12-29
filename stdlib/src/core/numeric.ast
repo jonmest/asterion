@@ -1,0 +1,262 @@
+/// What all types of numbers have in common: their ends, and the way from one type to another.
+///
+/// ```ml
+/// fn mean[N: Numeric](numbers: Array[N]) -> f64 {
+///   numbers.sum().to_f64() / numbers.len().to_f64()
+/// }
+///
+/// assert(mean([1, 2, 4, 5]) == 3.0)
+/// assert(mean([0.5f32, 1.5]) == 1.0)
+/// ```
+
+// What a number is made of depends on its type, so a function with one of these is made for each of
+// them (TYP-84). They are only for functions with a body in a trait, and for `Self`.
+extern "intrinsic" {
+  fn number_smallest[N]() -> N does ()
+  fn number_largest[N]() -> N does ()
+  fn number_takes_u64[N](number: u64, like: N) -> Bool does ()
+  fn number_from_u64[N](number: u64) -> N does ()
+  fn number_fits_i8[N](number: N) -> Bool does ()
+  fn number_fits_i16[N](number: N) -> Bool does ()
+  fn number_fits_i32[N](number: N) -> Bool does ()
+  fn number_fits_i64[N](number: N) -> Bool does ()
+  fn number_fits_u8[N](number: N) -> Bool does ()
+  fn number_fits_u16[N](number: N) -> Bool does ()
+  fn number_fits_u32[N](number: N) -> Bool does ()
+  fn number_fits_u64[N](number: N) -> Bool does ()
+  fn number_fits_usize[N](number: N) -> Bool does ()
+  fn number_to_i8[N](number: N) -> i8 does ()
+  fn number_to_i16[N](number: N) -> i16 does ()
+  fn number_to_i32[N](number: N) -> i32 does ()
+  fn number_to_i64[N](number: N) -> i64 does ()
+  fn number_to_u8[N](number: N) -> u8 does ()
+  fn number_to_u16[N](number: N) -> u16 does ()
+  fn number_to_u32[N](number: N) -> u32 does ()
+  fn number_to_u64[N](number: N) -> u64 does ()
+  fn number_to_usize[N](number: N) -> usize does ()
+  fn number_to_f32[N](number: N) -> f32 does ()
+  fn number_to_f64[N](number: N) -> f64 does ()
+}
+
+/// Types of numbers: those of `Integer` and of `Float`, and no others.
+/// also: Num, Number
+pub(pkg) trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Debug {
+  /// The smallest number of the type, such as -2147483648 for `i32` and 0 for `u32`. That of `f64` is
+  /// the finite number that is furthest below 0, -1.7976931348623157e308.
+  /// also: MIN, MIN_VALUE, min_value
+  fn smallest() -> Self { number_smallest() }
+
+  /// The largest number of the type, such as 2147483647 for `i32`. That of `f64` is the finite one,
+  /// 1.7976931348623157e308.
+  /// also: MAX, MAX_VALUE, max_value
+  fn largest() -> Self { number_largest() }
+
+  /// The remainder of a division, with the sign of `divisor`, for what goes around in a circle. That
+  /// of `%` has the sign of the number itself. Panics as `%` does.
+  /// also: mod, floorMod, rem_euclid, positiveModulo
+  ///
+  /// ```ml
+  /// assert((-1).modulo(7) == 6 && -1 % 7 == -1)
+  /// assert((-90.0).modulo(360.0) == 270.0)
+  /// ```
+  fn modulo(self, divisor: Self) -> Self {
+    let rest = self % divisor
+    if rest == 0 {
+      Self.zero()
+    } else if (rest < 0) != (divisor < 0) {
+      rest + divisor
+    } else {
+      rest
+    }
+  }
+
+  /// The number of the type that is equal to `number`, or the nearest one of a type with fractions.
+  /// Panics if it does not fit. A `2` in generic code calls it.
+  fn from_u64(number: u64) -> Self {
+    if number_takes_u64(number, Self.zero()) {
+      number_from_u64(number)
+    } else {
+      panic("${number} is larger than ${Self.largest()}, the largest number of its type")
+    }
+  }
+
+  /// The same number as an `i8`, without its fraction. Panics if it does not fit; `try_to_i8` gives
+  /// `None` instead.
+  fn to_i8(self) -> i8 { Self._to_i8_at("", self) }
+
+  /// The same number as an `i8`, without its fraction, or `None` if it does not fit.
+  fn try_to_i8(self) -> Option[i8] {
+    if number_fits_i8(self) { Some(number_to_i8(self)) } else { None }
+  }
+
+  fn _to_i8_at(place: local String, number: Self) -> i8 {
+    if number_fits_i8(number) {
+      number_to_i8(number)
+    } else {
+      does_not_fit(place, number, "i8")
+    }
+  }
+
+  /// The same number as an `i16`, without its fraction. Panics if it does not fit; `try_to_i16` gives
+  /// `None` instead.
+  fn to_i16(self) -> i16 { Self._to_i16_at("", self) }
+
+  /// The same number as an `i16`, without its fraction, or `None` if it does not fit.
+  fn try_to_i16(self) -> Option[i16] {
+    if number_fits_i16(self) { Some(number_to_i16(self)) } else { None }
+  }
+
+  fn _to_i16_at(place: local String, number: Self) -> i16 {
+    if number_fits_i16(number) {
+      number_to_i16(number)
+    } else {
+      does_not_fit(place, number, "i16")
+    }
+  }
+
+  /// The same number as an `i32`, without its fraction. Panics if it does not fit; `try_to_i32` gives
+  /// `None` instead.
+  fn to_i32(self) -> i32 { Self._to_i32_at("", self) }
+
+  /// The same number as an `i32`, without its fraction, or `None` if it does not fit.
+  fn try_to_i32(self) -> Option[i32] {
+    if number_fits_i32(self) { Some(number_to_i32(self)) } else { None }
+  }
+
+  fn _to_i32_at(place: local String, number: Self) -> i32 {
+    if number_fits_i32(number) {
+      number_to_i32(number)
+    } else {
+      does_not_fit(place, number, "i32")
+    }
+  }
+
+  /// The same number as an `i64`, without its fraction. Panics if it does not fit; `try_to_i64` gives
+  /// `None` instead.
+  fn to_i64(self) -> i64 { Self._to_i64_at("", self) }
+
+  /// The same number as an `i64`, without its fraction, or `None` if it does not fit.
+  fn try_to_i64(self) -> Option[i64] {
+    if number_fits_i64(self) { Some(number_to_i64(self)) } else { None }
+  }
+
+  fn _to_i64_at(place: local String, number: Self) -> i64 {
+    if number_fits_i64(number) {
+      number_to_i64(number)
+    } else {
+      does_not_fit(place, number, "i64")
+    }
+  }
+
+  /// The same number as a `u8`, without its fraction. Panics if it does not fit; `try_to_u8` gives
+  /// `None` instead.
+  fn to_u8(self) -> u8 { Self._to_u8_at("", self) }
+
+  /// The same number as a `u8`, without its fraction, or `None` if it does not fit.
+  fn try_to_u8(self) -> Option[u8] {
+    if number_fits_u8(self) { Some(number_to_u8(self)) } else { None }
+  }
+
+  fn _to_u8_at(place: local String, number: Self) -> u8 {
+    if number_fits_u8(number) {
+      number_to_u8(number)
+    } else {
+      does_not_fit(place, number, "u8")
+    }
+  }
+
+  /// The same number as a `u16`, without its fraction. Panics if it does not fit; `try_to_u16` gives
+  /// `None` instead.
+  fn to_u16(self) -> u16 { Self._to_u16_at("", self) }
+
+  /// The same number as a `u16`, without its fraction, or `None` if it does not fit.
+  fn try_to_u16(self) -> Option[u16] {
+    if number_fits_u16(self) { Some(number_to_u16(self)) } else { None }
+  }
+
+  fn _to_u16_at(place: local String, number: Self) -> u16 {
+    if number_fits_u16(number) {
+      number_to_u16(number)
+    } else {
+      does_not_fit(place, number, "u16")
+    }
+  }
+
+  /// The same number as a `u32`, without its fraction. Panics if it does not fit; `try_to_u32` gives
+  /// `None` instead.
+  fn to_u32(self) -> u32 { Self._to_u32_at("", self) }
+
+  /// The same number as a `u32`, without its fraction, or `None` if it does not fit.
+  fn try_to_u32(self) -> Option[u32] {
+    if number_fits_u32(self) { Some(number_to_u32(self)) } else { None }
+  }
+
+  fn _to_u32_at(place: local String, number: Self) -> u32 {
+    if number_fits_u32(number) {
+      number_to_u32(number)
+    } else {
+      does_not_fit(place, number, "u32")
+    }
+  }
+
+  /// The same number as a `u64`, without its fraction. Panics if it does not fit; `try_to_u64` gives
+  /// `None` instead.
+  fn to_u64(self) -> u64 { Self._to_u64_at("", self) }
+
+  /// The same number as a `u64`, without its fraction, or `None` if it does not fit.
+  fn try_to_u64(self) -> Option[u64] {
+    if number_fits_u64(self) { Some(number_to_u64(self)) } else { None }
+  }
+
+  fn _to_u64_at(place: local String, number: Self) -> u64 {
+    if number_fits_u64(number) {
+      number_to_u64(number)
+    } else {
+      does_not_fit(place, number, "u64")
+    }
+  }
+
+  /// The same number as a `usize`, without its fraction. Panics if it does not fit; `try_to_usize` gives
+  /// `None` instead.
+  fn to_usize(self) -> usize { Self._to_usize_at("", self) }
+
+  /// The same number as a `usize`, without its fraction, or `None` if it does not fit.
+  fn try_to_usize(self) -> Option[usize] {
+    if number_fits_usize(self) {
+      Some(number_to_usize(self))
+    } else {
+      None
+    }
+  }
+
+  fn _to_usize_at(place: local String, number: Self) -> usize {
+    if number_fits_usize(number) {
+      number_to_usize(number)
+    } else {
+      does_not_fit(place, number, "usize")
+    }
+  }
+
+  /// The nearest `f32`. A number beyond the largest one becomes infinity.
+  fn to_f32(self) -> f32 { number_to_f32(self) }
+
+  /// The nearest `f64`. Each whole number up to 2^53 has an equal one.
+  /// also: to_float, to_double
+  fn to_f64(self) -> f64 { number_to_f64(self) }
+}
+
+fn does_not_fit[N: Display](place: local String, number: N, name: local String) -> Never {
+  panic_at(place, "${number} does not fit `${name}`")
+}
+
+impl Numeric for i8 {}
+impl Numeric for i16 {}
+impl Numeric for i32 {}
+impl Numeric for i64 {}
+impl Numeric for u8 {}
+impl Numeric for u16 {}
+impl Numeric for u32 {}
+impl Numeric for u64 {}
+impl Numeric for usize {}
+impl Numeric for f32 {}
+impl Numeric for f64 {}

@@ -50,6 +50,8 @@ pub(crate) enum Waiting {
     ForMore,
     /// An effect could be equal to several others.
     ForTypes,
+    /// Two effects could be the same one, once their numbers have a type.
+    ForNumbers,
 }
 
 /// The result of an [`Inclusion`].
@@ -64,7 +66,7 @@ pub(crate) struct Included {
 }
 
 /// The type parameter `name` of the function `of`, where `of` is used.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct UsedParameter {
     pub(crate) name: Symbol,
     pub(crate) of: Symbol,
@@ -229,6 +231,51 @@ impl Unifier {
         None
     }
 
+    /// Whether a number in these types has no type yet, as in `Fail.raise(6)`.
+    fn has_open_numbers(&self, types: &[TyId]) -> bool {
+        let mut variables = types.iter().flat_map(|ty| self.variables_in(*ty));
+        variables.any(|variable| {
+            matches!(
+                self.kind(variable),
+                Some(VariableKind::Integer | VariableKind::Float)
+            )
+        })
+    }
+
+    /// Whether nothing tells the effects of `others` apart that `effect` could be: they are failures
+    /// whose types are type parameters that are all used in the same way (EFF-51).
+    fn are_alike(&mut self, effect: TyId, others: &[TyId]) -> bool {
+        let mut group = None;
+        for other in others {
+            if self.compare(effect, *other) != Comparison::Possible {
+                continue;
+            }
+            let Some(own) = self.like(*other) else {
+                return false;
+            };
+            if *group.get_or_insert(own) != own {
+                return false;
+            }
+        }
+        group.is_some()
+    }
+
+    /// The type parameter that stands for all that are used like the one in an effect, and the
+    /// function that declares it.
+    pub(crate) fn like(&self, effect: TyId) -> Option<UsedParameter> {
+        let Ty::Effect(_, arguments) = self.get(effect) else {
+            return None;
+        };
+        let [only] = arguments[..] else { return None };
+        let Ty::Variable(variable) = self.get(only) else {
+            return None;
+        };
+        if let Origin::OfEffect { of, like, .. } = self.variables[*variable].origin {
+            return like.map(|name| UsedParameter { name, of });
+        }
+        None
+    }
+
     /// The effects that are not among `except`.
     fn without(&mut self, effects: &[TyId], except: &[TyId]) -> Vec<TyId> {
         let mut left = Vec::new();
@@ -263,7 +310,7 @@ impl Unifier {
     pub(crate) fn parameter_in(&self, ty: TyId) -> Option<UsedParameter> {
         for variable in self.variables_in(ty) {
             if let Ty::Variable(id) = self.get(variable)
-                && let Origin::Generic { name, of } | Origin::OfEffect { name, of } =
+                && let Origin::Generic { name, of } | Origin::OfEffect { name, of, .. } =
                     self.variables[*id].origin
             {
                 return Some(UsedParameter { name, of });
@@ -313,15 +360,24 @@ impl Unifier {
                 }
                 (Found::Possible(first, Number::One), Some(_)) if inclusion.when == When::Last => {
                     let others = self.without(&from.known, except);
-                    if let Some(second) = self.rival(effect, first, &others, &target.known) {
-                        let unclear = Unclear {
-                            first: effect,
-                            second,
-                            target: first,
-                        };
-                        included.unclear = Some(unclear);
-                        return Ok(included);
+                    match self.rival(effect, first, &others, &target.known) {
+                        None => self.unify(effect, first)?,
+                        Some(second) if self.has_open_numbers(&[effect, second]) => {
+                            included.waiting = Waiting::ForNumbers;
+                        }
+                        Some(second) => {
+                            included.unclear = Some(Unclear {
+                                first: effect,
+                                second,
+                                target: first,
+                            });
+                            return Ok(included);
+                        }
                     }
+                }
+                (Found::Possible(first, Number::Several), _)
+                    if inclusion.when == When::Last && self.are_alike(effect, &target.known) =>
+                {
                     self.unify(effect, first)?;
                 }
                 (Found::Possible(..), _) => included.waiting = Waiting::ForTypes,

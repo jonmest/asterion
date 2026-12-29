@@ -1,3 +1,5 @@
+import std/core/list with List
+
 type Queue[T] = { items: List[T] }
 type Square = { side: i32 }
 type Phantom[T] = Square

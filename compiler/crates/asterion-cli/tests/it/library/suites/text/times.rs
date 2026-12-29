@@ -41,30 +41,30 @@ fn text(number: i64) -> Right {
     Right::Text(number.to_string())
 }
 
-/// The milliseconds since 1970.
-fn millis(day: Day, hour: i64, minute: i64, second: i64) -> i64 {
-    ((day.since_1970() * 24 + hour) * 60 + minute) * 60_000 + second * 1000
+/// The microseconds since 1970.
+fn micros(day: Day, hour: i64, minute: i64, second: i64) -> i64 {
+    (((day.since_1970() * 24 + hour) * 60 + minute) * 60 + second) * 1_000_000
 }
 
 /// Moments of RFC 3339. The first five are its examples.
 fn right_moments() -> Vec<Case> {
     let texts = [
-        ("1985-04-12T23:20:50.52Z", 482_196_050_520),
-        ("1996-12-19T16:39:57-08:00", 851_042_397_000),
-        ("1990-12-31T23:59:60Z", 662_688_000_000),
-        ("1990-12-31T15:59:60-08:00", 662_688_000_000),
-        ("1937-01-01T12:00:27.87+00:20", -1_041_337_172_130),
+        ("1985-04-12T23:20:50.52Z", 482_196_050_520_000),
+        ("1996-12-19T16:39:57-08:00", 851_042_397_000_000),
+        ("1990-12-31T23:59:60Z", 662_688_000_000_000),
+        ("1990-12-31T15:59:60-08:00", 662_688_000_000_000),
+        ("1937-01-01T12:00:27.87+00:20", -1_041_337_172_130_000),
         ("1970-01-01T00:00:00Z", 0),
         ("1970-01-01t00:00:00z", 0),
         ("1970-01-01T00:00:00-00:00", 0),
-        ("1970-01-01T00:00:00.1Z", 100),
-        ("1970-01-01T00:00:00.001999999999999999999999Z", 1),
-        ("1969-12-31T23:59:59.999Z", -1),
-        ("1970-01-01T00:00:00+23:59", -86_340_000),
-        ("2000-02-29T00:00:00Z", 951_782_400_000),
-        ("0001-01-01T00:00:00Z", -62_135_596_800_000),
-        ("0000-01-01T00:00:00Z", -62_167_219_200_000),
-        ("9999-12-31T23:59:59.999Z", 253_402_300_799_999),
+        ("1970-01-01T00:00:00.1Z", 100_000),
+        ("1970-01-01T00:00:00.001999999999999999999999Z", 1999),
+        ("1969-12-31T23:59:59.999000Z", -1_000),
+        ("1970-01-01T00:00:00+23:59", -86_340_000_000),
+        ("2000-02-29T00:00:00Z", 951_782_400_000_000),
+        ("0001-01-01T00:00:00Z", -62_135_596_800_000_000),
+        ("0000-01-01T00:00:00Z", -62_167_219_200_000_000),
+        ("9999-12-31T23:59:59.999000Z", 253_402_300_799_999_000),
     ];
     let cases = texts.map(|(moment, right)| {
         let fields: [&[u8]; 2] = [b"moment", moment.as_bytes()];
@@ -132,7 +132,7 @@ fn wrong_moments() -> Vec<Case> {
 /// Dates in the headers of HTTP: a program that reads them has to take all three forms (RFC 9110,
 /// part 5.6.7).
 fn headers() -> Vec<Case> {
-    let moment = 784_111_777_000;
+    let moment = 784_111_777_000_000;
     let texts = [
         ("Sun, 06 Nov 1994 08:49:37 GMT", text(moment)),
         ("Sunday, 06-Nov-94 08:49:37 GMT", text(moment)),
@@ -158,9 +158,9 @@ fn headers() -> Vec<Case> {
 fn others() -> Vec<Case> {
     let times = [
         ("00:00", Some(0)),
-        ("09:30", Some(34_200_000)),
-        ("23:59:59", Some(86_399_000)),
-        ("09:30:00.25", Some(34_200_250)),
+        ("09:30", Some(34_200_000_000)),
+        ("23:59:59", Some(86_399_000_000)),
+        ("09:30:00.25", Some(34_200_250_000)),
         ("24:00", None),
         ("23:60", None),
         ("23:59:60", None),
@@ -257,11 +257,11 @@ fn by_chance(index: usize, chance: &mut Chance) -> Vec<Case> {
     let moment = Moment::by_chance(first, years, &mut number);
     let day = moment.day;
     let (date, clock, header) = (day.text(), moment.clock(), moment.header());
-    let utc = millis(day, moment.hour, moment.minute, moment.second);
-    let (fraction, ahead) = (number(1000), number(48 * 30) - 24 * 30);
+    let utc = micros(day, moment.hour, moment.minute, moment.second);
+    let (fraction, ahead) = (number(1_000_000), number(48 * 30) - 24 * 30);
     let sign = if ahead < 0 { '-' } else { '+' };
     let zone = format!("{sign}{:02}:{:02}", ahead.abs() / 60, ahead.abs() % 60);
-    let written = format!("{date}T{clock}.{fraction:03}{zone}");
+    let written = format!("{date}T{clock}.{fraction:06}{zone}");
     let (year, week) = day.week();
     let weekday = WEEKDAYS[day.weekday()];
     let about = format!("{date} {} {weekday} {year} {week}", day.since_1970());
@@ -278,9 +278,14 @@ fn by_chance(index: usize, chance: &mut Chance) -> Vec<Case> {
         let name = format!("by chance {index} {operation} {text} {count}");
         Case::new(name, &fields, right)
     };
-    let in_utc = Right::Text(format!("{date}T{clock}.000Z"));
+    let in_utc = Right::Text(format!("{date}T{clock}.000000Z"));
     vec![
-        case("moment", &written, 0, text(utc + fraction - ahead * 60_000)),
+        case(
+            "moment",
+            &written,
+            0,
+            text(utc + fraction - ahead * 60_000_000),
+        ),
         case("moment written", &start, 0, in_utc),
         case("http", &header, 0, text(utc)),
         case("http written", &start, 0, Right::Text(header.clone())),

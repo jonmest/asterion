@@ -1,0 +1,87 @@
+/// What a test needs of `Console`: what a function wrote, and what it reads.
+///
+/// ```ml
+/// import std/system/console
+///
+/// fn greet() -> Unit does Console {
+///   let name = Console.ask("Who are you?").unwrap_or("nobody")
+///   print_line("Hello, ${name}!")
+/// }
+///
+/// test "a person is greeted" {
+///   let (_, written) = console.collected(input: "Ada\n") { greet() }
+///   assert(written.output == "Hello, Ada!\n" && written.errors == "Who are you? ")
+/// }
+/// ```
+
+import std/core/output with Terminal
+import std/core/stream/text_lines with text, until_end
+
+/// What a function wrote to the standard output and to the standard error. Bytes that are no UTF-8
+/// are `U+FFFD` here.
+pub type Written = { output: String, errors: String } deriving (Eq, Debug)
+
+/// Runs `body` for a test, and gives its result and what it wrote. It reads `input` as its standard
+/// input. Nothing leads to a terminal, or with `columns: Some(80)` all of it to one that has this
+/// many and shows colors.
+/// also: capture, capsys
+pub fn collected[T, E](
+  input: String = "",
+  columns: Option[usize] = None,
+  body: fn() -> T does (Console, E),
+) -> (T, Written) does E {
+  let mut output: Array[u8] = []
+  let mut errors = ""
+  let input = input.to_bytes()
+
+  // How many of its bytes were read.
+  let mut at: usize = 0
+
+  let next_line = fn() {
+    if at == input.len() { return None }
+
+    let end = at + until_end(input, at, input.len() - at)
+    let line = text(input.slice(at, end))
+    let is_ended = end < input.len()
+    at = if is_ended { end + 1 } else { end }
+
+    // The last line has no line end that this could be a part of.
+    Some(if is_ended {
+      line.strip_suffix("\r").unwrap_or(line)
+    } else {
+      line
+    })
+  }
+
+  let result = handle body() {
+    Console.write(text) => {
+      output = output.concat(text.to_bytes())
+      resume(())
+    }
+
+    Console.write_bytes(bytes) => {
+      output = output.concat(bytes)
+      resume(())
+    }
+
+    Console.write_error(text) => {
+      errors = "${errors}${text}"
+      resume(())
+    }
+
+    Console.read_line() => resume(next_line())
+    Console.read_secret() => resume(next_line())
+
+    Console.read_bytes(count) => {
+      let from = at
+      at += count.min(input.len() - at)
+      resume(input.slice(from, at))
+    }
+
+    Console.terminal(_) => {
+      resume(columns.map(fn(columns) Terminal { columns, has_colors: true }))
+    }
+  }
+
+  (result, Written { output: text(output), errors })
+}

@@ -3,11 +3,10 @@
 //! source arrays by position and gives the pattern the two parts of each pair directly.
 
 use asterion_abi::NumberType;
-use asterion_core::{Expr, ExprId, Integer, Pattern, PatternId, Ty};
+use asterion_core::{Expr, ExprId, ForLoop, Integer, Pattern, PatternId, Ty};
 use asterion_mir::{Compared, Comparison, LocalId, Operator, Statement, Value};
 
 use crate::code::function::{Lowering, Valued};
-use crate::control::loops::ForLoop;
 use crate::effects::Exit;
 use crate::problem::{Lowered, Problem};
 use crate::types;
@@ -38,7 +37,7 @@ impl Lowering<'_, '_> {
     /// The loop over an array that is the result of `enumerate` or `zip`, if the items are one of
     /// those calls of the standard library.
     pub(super) fn fused_array_loop(&mut self, found: &ForLoop) -> Lowered<Option<Valued>> {
-        let Some((adaptor, arguments)) = self.adaptor_call(found.items) else {
+        let Some((adaptor, arguments)) = self.adaptor_call(found.kept.value) else {
             return Ok(None);
         };
         let sources = self.adaptor_sources(adaptor, &arguments)?;
@@ -56,10 +55,10 @@ impl Lowering<'_, '_> {
         if used.member.is_some() {
             return None;
         }
-        let known = &self.context.iterations;
-        let adaptor = if Some(used.function) == known.array_enumerate {
+        let known = &self.context.core.known;
+        let adaptor = if Some(used.function) == known.enumerate {
             Adaptor::Enumerate
-        } else if Some(used.function) == known.array_zip {
+        } else if Some(used.function) == known.zip {
             Adaptor::Zip
         } else {
             return None;

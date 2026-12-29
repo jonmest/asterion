@@ -1,0 +1,42 @@
+// Functions that call themselves with an array that they changed, where the call is not the end of the function. Nobody
+// else has the array, so a step that changes arrays in place could go wrong here.
+import std/core/stream with Stream
+
+effect Log { fn write(step: i32) -> i32 }
+
+fn logged[T](run: fn() -> T does Log) -> (T, Array[i32]) {
+  let mut steps: Array[i32] = []
+  let value = handle run() {
+    Log.write(step) => {
+      steps = steps.push(step)
+      resume(step)
+    }
+  }
+  (value, steps)
+}
+
+fn with_handler(left: i32, all: Array[i32]) -> Array[i32] does Log {
+  if left == 0 { return all.push(Log.write(0)) }
+  handle with_handler(left - 1, all.push(left)) {
+    Log.write(step) => resume(Log.write(step + 1))
+  }
+}
+
+fn tree(depth: i32, all: Array[i32]) -> Array[i32] {
+  if depth == 0 { return all }
+  tree(depth - 1, tree(depth - 1, all).push(depth))
+}
+
+fn streamed(left: i32, all: Array[i32]) -> Array[i32] {
+  for item in Stream.from_items([left]) {
+    if item > 0 { return streamed(left - 1, all.push(item)) }
+  }
+  all
+}
+
+fn main() {
+  let (all, steps) = logged(fn() with_handler(2, []))
+  print_line("${all.debug()}, and ${steps.debug()}")
+  print_line(tree(3, []).debug())
+  print_line(streamed(3, []).debug())
+}

@@ -1,3 +1,5 @@
+import std/core/list with List
+
 fn half(n: i32) -> Result[i32, String] {
   if n % 2 == 0 { Ok(n / 2) } else { Err("odd") }
 }
@@ -12,7 +14,7 @@ fn describe(result: Result[i32, String]) -> String {
 test "Result holds success or failure as a value" {
   let results: List[Result[i32, String]] = [half(4), half(3)]
   let described = results.map(describe)
-  let expected: List[String] = ["ok 2", "err odd"]
+  let expected: Array[String] = ["ok 2", "err odd"]
   assert(described == expected)
   let nested: Result[Option[i32], String] = Ok(None)
   assert(nested == Ok(None))

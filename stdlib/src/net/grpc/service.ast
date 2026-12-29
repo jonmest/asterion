@@ -1,0 +1,163 @@
+/// The services of a server, and a call for one of them.
+
+import std/async with Async, CanRetry
+import std/encoding/proto/coding with File
+import std/net/grpc/caller with GrpcCaller
+import std/net/grpc/inner/link as open with Link
+import std/net/grpc/status with Status
+
+/// A call for the code that `asterion proto` writes.
+pub(pkg) opaque type Call = {
+  link: Link,
+  method: String,
+  is_small: Bool,
+  most_bytes: usize,
+}
+
+pub(pkg) fn new_call(link: Link, method: String, is_small: Bool, most_bytes: usize) -> Call {
+  Call { link, method, is_small, most_bytes }
+}
+
+/// The name of the method, such as `Place`.
+pub(pkg) fn method(call: local Call) -> String { call.method }
+
+pub(pkg) fn link(call: Call) -> Link { call.link }
+
+pub(pkg) fn is_small(call: local Call) -> Bool { call.is_small }
+
+pub(pkg) fn most_bytes(call: local Call) -> usize { call.most_bytes }
+
+/// How a call ended, which goes through the handler of a service.
+pub(pkg) opaque type Answered = {
+  status: Option[Status],
+  /// Whether the service has the method.
+  is_known: Bool,
+}
+
+pub(pkg) fn answered(status: Option[Status]) -> Answered {
+  Answered { status, is_known: true }
+}
+
+/// The end of a call of a method that the service does not have.
+pub(pkg) fn unknown(answered: Answered) -> Answered {
+  { answered with is_known: false }
+}
+
+pub(pkg) fn is_known(answered: local Answered) -> Bool {
+  answered.is_known
+}
+
+/// Why the call failed, or `None` if it did not.
+pub(pkg) fn failure(answered: local Answered) -> Option[Status] {
+  answered.status
+}
+
+/// The end of a call whose cause is in the log, so that the server does not write it once more.
+pub(pkg) fn told(answered: Answered) -> Answered {
+  { answered with status: answered.status.map(fn(status) { status with cause: None }) }
+}
+
+/// A service for `serve`. The function of each service that `asterion proto` makes gives one.
+pub(pkg) opaque type Service[E] = {
+  name: String,
+  file: File,
+  answer: fn(Call) -> Answered does (GrpcCaller, Async, E),
+}
+
+/// Makes a service from its whole name, its file, and the function that answers a call. If `answer` fails, only this call
+/// does: with the `Status` that it fails with, or with `Status.from_failure` of another failure.
+pub(pkg) fn service[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  name: String,
+  file: File,
+  answer: kept fn(Call) -> Answered does (
+    GrpcCaller,
+    Async,
+    Fail[Status],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
+    E,
+  ),
+) -> Service[E] {
+  Service { name, file, answer: fn(call) ended(call, fn() answer(call)?) }
+}
+
+/// Runs the code around a call, and ends the call if the code fails.
+fn ended[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  call: Call,
+  body: fn() -> Answered does (Async, Fail[Status], Fail[X], Fail[Y], Fail[Z], E),
+) -> Answered does Async, E {
+  let failed = fn(status: Status) {
+    open.end(call.link, Some(status))
+    answered(Some(status))
+  }
+
+  handle body()? {
+    Fail[Status].raise(status) => failed(status)
+    Fail[X].raise(failure) => failed(Status.from_failure(failure))
+    Fail[Y].raise(failure) => failed(Status.from_failure(failure))
+    Fail[Z].raise(failure) => failed(Status.from_failure(failure))
+  }
+}
+
+/// The same service under another whole name, for clients that know it by an older one.
+pub fn renamed[E](service: Service[E], name: String) -> Service[E] {
+  { service with name: name }
+}
+
+/// The services with `wrap` around the answer to each call, such as a log. `next` answers the call, and what `wrap`
+/// gives back has to come from it. The caller has the answer already when `next` ends, so a failure after it does not
+/// get there: what can refuse a call stands before. A call for a service that is not in the list never gets here.
+///
+/// ```ml
+/// import std/net/grpc with Service
+/// import std/net/grpc/health
+/// import std/net/grpc/observed
+/// import std/observe/log
+///
+/// fn main() {
+///   with log.to_standard_error
+///   let services = health.with_health([]) |> Service.around(fn(next) {
+///     with observed.logged
+///     next()
+///   })
+///   grpc.serve("0.0.0.0:50051", services)?
+/// }
+/// ```
+/// also: interceptor, middleware
+pub fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E, F](
+  services: Array[Service[E]],
+  wrap: kept fn(fn() -> Answered does (GrpcCaller, Async, E)) -> Answered does (
+    GrpcCaller,
+    Async,
+    Fail[Status],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
+    F,
+  ),
+) -> Array[Service[F]] {
+  services.map(fn(service) {
+    let Service { name, file, answer } = service
+    Service {
+      name,
+      file,
+      answer: fn(call: Call) ended(call, fn() wrap(fn() answer(call))?),
+    }
+  })
+}
+
+/// The whole name of a service, such as `shop.v1.Orders`.
+pub(pkg) fn service_name[E](service: local Service[E]) -> String {
+  service.name
+}
+
+/// The `.proto` file of a service.
+pub(pkg) fn service_file[E](service: local Service[E]) -> File {
+  service.file
+}
+
+pub(pkg) fn answer[E](service: Service[E], call: Call) -> Answered does GrpcCaller, Async, E {
+  let answer = service.answer
+  answer(call)
+}

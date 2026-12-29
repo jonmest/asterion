@@ -1,0 +1,53 @@
+/// Streams of messages of `std/net/grpc`.
+
+import std/async with Async, Channel, Closed, Scope
+import std/core/stream with Stream
+import std/net/grpc/status with Status
+
+/// Messages that come one after the other, or are sent so: a `Stream` of the library that waits, and
+/// that fails as the call does.
+pub(pkg) type MessageStream[T] = Stream[T, (Async, Fail[Status])]
+
+/// A stream that fails at once, as the answer of a service that does not have what is asked for.
+pub(pkg) fn failed[T](status: Status) -> MessageStream[T] {
+  Stream.unfold((), fn(_) Fail.raise(status), fn(_) ())
+}
+
+/// A stream whose values need more effects than a call has, such as `Database`, as one for a call: a
+/// task of `scope` reads it, one message ahead.
+///
+/// ```ml
+/// import std/async with Async, Scope
+/// import std/time with Clock
+/// import std/core/stream with Stream
+/// import std/encoding/proto/well_known with Timestamp
+/// import std/net/grpc with MessageStream
+///
+/// fn times[E](scope: local Scope[(Clock, E)]) -> MessageStream[Timestamp] does Async {
+///   grpc.messages(scope, Stream.from_items(0..3).map(fn(_) Timestamp.from_time(Clock.now())))
+/// }
+/// ```
+pub(pkg) fn messages[T, E](
+  scope: local Scope[E],
+  stream: Stream[T, (Async, Fail[Status], E)],
+) -> MessageStream[T] does Async {
+  let channel: Channel[Result[T, Status]] = scope.channel(1)
+  scope.spawn(fn() {
+    defer channel.close()
+    if let Err(status) = send_all(channel, stream) {
+      let _: Result[Unit, Closed] = channel.send(Err(status))
+    }
+  })
+  channel.stream().map(fn(message) message?)
+}
+
+/// Sends the values of a stream until nobody wants more.
+fn send_all[T, E](
+  channel: Channel[Result[T, Status]],
+  stream: Stream[T, (Async, Fail[Status], E)],
+) -> Unit does Async, Fail[Status], E {
+  for message in stream? {
+    let sent: Result[Unit, Closed] = channel.send(Ok(message))
+    if sent.is_err() { return () }
+  }
+}

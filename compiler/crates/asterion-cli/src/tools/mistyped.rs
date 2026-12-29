@@ -1,5 +1,5 @@
 //! What is said about a command or an option that does not exist (CMD-09): in the words of the
-//! compiler and of `std/args`, with the name that was meant, if one is close.
+//! compiler and of `std/system/args`, with the name that was meant, if one is close.
 
 use std::ffi::OsString;
 use std::fmt::{self, Display, Formatter};

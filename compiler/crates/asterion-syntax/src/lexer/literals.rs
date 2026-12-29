@@ -148,14 +148,26 @@ impl<'text> Lexer<'text> {
         if others == OtherEscapes::Kept && !begins_escape(self.cursor.rest(), quote) {
             return;
         }
-        let valid = match self.cursor.next() {
+        let letter = self.cursor.next();
+        let valid = match letter {
             Some('n' | 'r' | 't' | '\\' | '$') => true,
             Some('u') => self.unicode_escape(),
             Some(other) => other == quote,
             None => false,
         };
         if !valid {
-            let message = "unknown escape; use `\\\\` for a backslash";
+            let message = match letter {
+                // Other languages write characters that nobody sees, such as Escape, in these ways.
+                Some('a' | 'b' | 'e' | 'f' | 'v' | 'x' | '0'..='9') => {
+                    "unknown escape; write the number of a character, such as `\\u{1b}` for Escape, \
+                     or `\\\\` for a backslash"
+                }
+                Some('u') => {
+                    "`\\u{...}` has the number of a character in hexadecimal digits, from 0 to 10FFFF \
+                     without D800 to DFFF"
+                }
+                _ => "unknown escape; use `\\\\` for a backslash",
+            };
             self.error_from(SpecRule::LEX_16, start, message);
         }
     }

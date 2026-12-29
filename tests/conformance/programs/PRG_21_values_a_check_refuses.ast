@@ -1,9 +1,11 @@
-// A value of the arguments that the function of an opaque type refuses is answered 400 with the
-// place and the reason as data, which the caller reads as `Invalid`: [PRG-20], [PRG-21], [PRG-23],
+// Values of the arguments that the functions of opaque types refuse are answered 400 with the
+// place and the reason of each as data, which the caller reads as `Invalid`: [PRG-20], [PRG-21], [PRG-23],
 // [MOD-21], [TYP-56]. An answer 400 without them is `Refused`, as from an older service.
 
-import std/http with Request, Response
-import std/remote with Api, CallProblem, Problem
+import std/encoding with Mistake
+import std/net/http with Request, Response
+import std/net/remote with Api, CallProblem, Problem
+import std/net/remote/calling
 
 opaque type Quantity = i32 deriving (Eq, Debug, Encode, Decode(quantity))
 
@@ -26,17 +28,19 @@ effect Shop {
 fn api() -> Api { Api { path: "/api/shop", version: "1" } }
 
 fn route(request: Request) -> Response {
-  let answered = handle remote.answer(api(), request, Shop.serve) {
-    Shop.place(order) => resume(order.items.len().try_to_i32().unwrap_or(0))
+  let answered = handle calling.answer(api(), request, Shop.serve) {
+    Shop.place(order) => resume(order.items.len().to_i32())
   }
   match answered {
     Some(response) => response
-    None => http.response(404, "not found")
+    None => http.text("not found", status: 404)
   }
 }
 
 fn post(body: String) -> Response {
-  route(http.request(Post, "/api/shop/place").with_text(body))
+  route(
+    Request.new(Post, "/api/shop/place").with_body(body.to_bytes(), "text/plain; charset=utf-8"),
+  )
 }
 
 fn text(response: Response) -> String {
@@ -45,6 +49,11 @@ fn text(response: Response) -> String {
 
 fn order(counts: String) -> String {
   "{\"order\":{\"items\":[{\"product\":\"Tea\",\"count\":${counts}}]}}"
+}
+
+/// What a check says about the value at a place.
+fn refused(path: Array[String], problem: String) -> Mistake {
+  Mistake { path, line: None, column: None, problem, by_check: true }
 }
 
 test "a value that a check refuses is answered 400 with its place and reason as data" {
@@ -57,34 +66,44 @@ test "a value that a check refuses is answered 400 with its place and reason as 
 
   assert(
     text(response)
-      == "{\"problem\":\"${place}: the quantity must be 1 to 99\",\"invalid\":${invalid}}",
+      == "{\"problem\":\"${place}: the quantity must be 1 to 99\",\"invalid\":[${invalid}]}",
   )
 
   let at = ["order", "items", "0", "count"]
   assert(
-    remote.read(api(), Ok(response)).err()
-      == Some(Invalid { at, reason: "the quantity must be 1 to 99" }),
+    calling.read(api(), Ok(response)).err()
+      == Some(Invalid([refused(at, "the quantity must be 1 to 99")])),
   )
 }
 
-test "a call of the wrong form is still refused without data" {
+test "all values that a check refuses are told at once" {
+  let two = "{\"order\":{\"items\":[{\"product\":\"Tea\",\"count\":0},{\"product\":\"Jam\",\"count\":100}]}}"
+  let Err(Invalid(mistakes)) = calling.read(api(), Ok(post(two))) else { panic("it is refused") }
+  assert(mistakes.map(fn(mistake) mistake.path[2]) == ["0", "1"])
+}
+
+test "a call of the wrong form is refused without data, also if a check refuses another value" {
+  let mixed =
+    post("{\"order\":{\"items\":[{\"product\":\"Tea\",\"count\":0},{\"product\":7,\"count\":1}]}}")
+  assert(mixed.status == 400 && !text(mixed).contains("invalid"))
+
   let response = post("{\"order\":{\"items\":[{\"product\":\"Tea\",\"count\":\"x\"}]}}")
   assert(
     text(response)
       == "{\"problem\":\"order.items[0].count: expected a whole number, found a string\"}",
   )
 
-  assert(remote.read(api(), Ok(response)).err() == Some(Refused {
+  assert(calling.read(api(), Ok(response)).err() == Some(Refused {
     status: 400,
     message: "order.items[0].count: expected a whole number, found a string",
   }))
 
-  let older = http.response(
-    400,
+  let older = http.text(
     "{\"problem\":\"order.items[0].count: the quantity must be 1 to 99\"}",
+    status: 400,
   )
 
-  assert(remote.read(api(), Ok(older)).err() == Some(Refused {
+  assert(calling.read(api(), Ok(older)).err() == Some(Refused {
     status: 400,
     message: "order.items[0].count: the quantity must be 1 to 99",
   }))
@@ -96,15 +115,15 @@ type Msg = | Placed(Result[i32, Problem[Never]]) deriving (Eq, Debug)
 
 test "a page gets the refused value with its place, apart from the failures of the operation" {
   let (_, placed) =
-    remote.exchange(api(), Shop.through, fn() Shop.place(Order { items: [] }), Placed)
+    calling.exchange(api(), Shop.through, fn() Shop.place(Order { items: [] }), Placed)
   let at = ["order", "items", "0", "count"]
   let reason = "the quantity must be 1 to 99"
-  assert(placed(Ok(post(order("0")))) == Placed(Err(OnTheWay(Invalid { at, reason }))))
+  assert(placed(Ok(post(order("0")))) == Placed(Err(OnTheWay(Invalid([refused(at, reason)])))))
 }
 
 test "a refused value is told with its place" {
-  let problem = CallProblem.Invalid { at: ["input", "title"], reason: "a note needs a title" }
-  assert(problem.display() == "the service refused the value at input.title: a note needs a title")
-  let anywhere = CallProblem.Invalid { at: [], reason: "too long" }
-  assert(anywhere.display() == "the service refused a value: too long")
+  let problem = CallProblem.Invalid([refused(["input", "title"], "a note needs a title")])
+  assert(problem.display() == "The service refused `input.title`: a note needs a title.")
+  let anywhere = CallProblem.Invalid([refused([], "too long")])
+  assert(anywhere.display() == "The service refused a value: too long.")
 }

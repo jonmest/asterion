@@ -1,0 +1,22 @@
+/// What a table looks like.
+
+/// The type of an attribute that is a part of a key.
+pub(pkg) type KeyType =
+  | TextKey
+  | NumberKey
+  | BinaryKey
+  deriving (Eq, Debug)
+
+/// The attributes of the key of a table or an index. `partition` is what `=` asks for in a query,
+/// and `sort` is what the items are in the order of.
+pub(pkg) type KeyShape = {
+  partition: (String, KeyType),
+  sort: Option[(String, KeyType)],
+} deriving (Eq, Debug)
+
+/// A table for `create_table`, with its indexes by name.
+pub(pkg) type Table = {
+  name: String,
+  key: KeyShape,
+  indexes: Array[(String, KeyShape)],
+} deriving (Eq, Debug)

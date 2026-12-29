@@ -1,0 +1,101 @@
+//! 5. A basket that a visitor fills before they sign in, in several tabs, and that is ordered with a form.
+
+import std/async
+import std/net/http with Request, Response, Route
+import std/system/random with Random
+import std/text/html
+import std/time with Clock
+import std/web/sessions with Session, SessionSettings, SessionStore
+
+import browser with Browser
+
+type Basket = { items: Map[String, u32] } deriving (Codec)
+
+fn basket() -> Basket does Session[Basket] {
+  Session.data().unwrap_or(Basket { items: Map.new() })
+}
+
+fn page(_request: Request) -> Response does Session[Basket] {
+  let notes = Session.take_flash().map(fn(text) html"<p>${text}</p>")
+  let lines = basket().items.to_array().map(fn((name, count)) html"<li>${count} ${name}</li>")
+  http.html(html"""
+    ${notes}
+    <ul>${lines}</ul>
+    <form method="post" action="/order">
+      <input type="hidden" name="form_token" value="${Session.form_token()}">
+      <button>Order</button>
+    </form>
+    """)
+}
+
+fn routes() -> Array[Route[Session[Basket]]] {
+  [
+    Route.get("/basket", page),
+    Route.post("/add/:name", fn(request) {
+      let name: String = request.param("name")?
+      Session.update(fn(basket) {
+        let items = basket.map(fn(basket) basket.items).unwrap_or(Map.new())
+        Basket { items: items.insert(name, items.get(name).unwrap_or(0) + 1) }
+      })
+      http.redirect("/basket")
+    }),
+    Route.post("/in", fn(_) {
+      Session.start("ada")
+      http.redirect("/basket")
+    }),
+    Route.post("/order", fn(request) {
+      sessions.check_form(request)?
+      if Session.current().is_none() { http.refuse(401, "sign in first") }
+      Session.flash("${basket().items.len()} things are on their way")
+      Session.keep(Basket { items: Map.new() })
+      http.redirect("/basket")
+    }),
+  ]
+}
+
+fn service(settings: SessionSettings) -> Array[Route[(SessionStore, Clock, Random)]] {
+  routes() |> Route.around(fn(request, next) {
+    with sessions.in_store(settings, request)
+    next()?
+  })
+}
+
+/// The value of the hidden field.
+fn form_token(page: String) -> String {
+  page
+    .split_once("name=\"form_token\" value=\"")
+    .and_then(fn(rest) rest.1.split_once("\""))
+    .expect("a hidden field").0
+}
+
+test "a visitor fills a basket in three tabs, signs in, and orders" {
+  with random.seeded(7)
+  with browser.world
+  with sessions.in_memory
+  with browser.opened
+
+  let settings = SessionSettings.new(browser.key())
+  let serve = fn(request: Request) http.answer(service(settings), request).expect("no failure")
+
+  let _ = browser.post(serve, "/add/tea")
+  let tabs = ["/add/tea", "/add/cup", "/add/pot"].map(fn(path) {
+    Browser.with_cookies(Request.new(Post, path))
+  })
+
+  async.scope(fn(scope) {
+    for tab in tabs { scope.spawn(fn() { let _ = serve(tab) }) }
+  })
+
+  let _ = browser.post(serve, "/in")
+  let page = browser.text(browser.get(serve, "/basket"))
+  assert(["2 tea", "1 cup", "1 pot"].all(fn(line) page.contains("<li>${line}</li>")))
+
+  let order = fn(token: String) {
+    let form = Map.from_array([("form_token", token)])
+    browser.send(serve, Request.new(Post, "/order").with_form(form)).status
+  }
+
+  assert(order("made up") == 403 && order(form_token(page)) == 303)
+  assert(browser.text(browser.get(serve, "/basket")).contains("3 things are on their way"))
+  assert(!browser.text(browser.get(serve, "/basket")).contains("<p>"))
+}

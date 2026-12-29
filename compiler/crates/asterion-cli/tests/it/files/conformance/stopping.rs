@@ -15,66 +15,60 @@ use std::time::Duration;
 use super::same;
 
 /// A web server that says where it listens, with a `defer` outside of the scope of `serve`.
-const SERVER: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+const SERVER: &str = r#"import std/time with Duration
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
 
 fn handler(request: Request) -> Response {
   let _ = request
-  http.response(200, "ok")
+  http.text("ok")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   defer print_line("closed")
   print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)], idle: Duration.seconds(5))?
 }
 "#;
 
 /// A web server whose request function waits, and says when it ends and whether it finished.
 const WAITING: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
+import std/time with Duration
 
 fn handler(request: Request) -> Response does Async, Console {
   defer print_line("ended ${request.url}")
   Async.sleep(Duration.millis(300))
   print_line("finished ${request.url}")
-  http.response(200, "ok")
+  http.text("ok")
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
 "#;
 
 /// A web server whose request function waits, and prints nothing.
-const QUIET: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/http with HttpError, HttpServer, Request, Response
-import std/http/route
+const QUIET: &str = r"import std/async with Async
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
+import std/time with Duration
 
 fn handler(request: Request) -> Response does Async {
   Async.sleep(Duration.millis(300))
-  http.response(200, request.url)
+  http.text(request.url)
 }
 
-fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [route.all(handler)])?
+  HttpServer.serve(address, [Route.all(handler)])?
 }
-"#;
+";
 
 /// Builds the server for the native target, starts it, and gives back the process, its output,
 /// and the address where it listens.
@@ -161,7 +155,7 @@ fn connected(address: &str) -> TcpStream {
     connection.unwrap()
 }
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_native_server_closes_a_connection_that_waits_five_seconds_for_a_request() {
     let (mut server, _, address) = started("native_idle");
@@ -187,7 +181,7 @@ fn a_native_server_closes_a_connection_that_waits_five_seconds_for_a_request() {
     assert_eq!(rest.ok(), Some(0), "the connection was closed");
 }
 
-// [PRG-18]
+// [PRG-19]
 #[test]
 fn a_client_that_goes_away_at_once_cancels_the_task_of_its_request() {
     let (mut server, mut output, address) = started_from("native_gone", WAITING, Memory::Checked);
@@ -222,7 +216,7 @@ fn a_client_that_goes_away_at_once_cancels_the_task_of_its_request() {
 }
 
 /// The resident memory of a process, in kB.
-fn resident(process: u32) -> u64 {
+pub(super) fn resident(process: u32) -> u64 {
     let status = fs::read_to_string(format!("/proc/{process}/status")).unwrap();
     let line = status
         .lines()
@@ -231,9 +225,39 @@ fn resident(process: u32) -> u64 {
     line.split_whitespace().nth(1).unwrap().parse().unwrap()
 }
 
-/// Sends `count` requests from clients that go away at once, 50 at a time.
-fn requests_that_go_away(address: &str, count: u64) {
+/// How many files and connections a process has open.
+fn open_files(process: u32) -> usize {
+    fs::read_dir(format!("/proc/{process}/fd")).unwrap().count()
+}
+
+/// How many connections a server has open at once in the test about its memory.
+const TOGETHER: usize = 300;
+
+/// Opens more connections at once than any round of `requests_that_go_away` has, each with a request, and closes them. A
+/// server keeps the memory that the most connections at once needed, so what it takes from then on is lost.
+fn reach_the_most(address: &str) {
+    for _ in 0..3 {
+        let open: Vec<_> = (0..2 * TOGETHER)
+            .map(|client| {
+                let mut connection = connected(address);
+                let request = format!("GET /{client} HTTP/1.1\r\nhost: here\r\n\r\n");
+                connection.write_all(request.as_bytes()).unwrap();
+                connection
+            })
+            .collect();
+        sleep(Duration::from_millis(200));
+        drop(open);
+        sleep(Duration::from_millis(500));
+    }
+}
+
+/// Sends `count` requests to `server` from clients that go away at once, 50 at a time. The server notices that a moment
+/// later, so the next ones come only when most of those before are gone.
+fn requests_that_go_away(server: u32, address: &str, count: u64) {
     for first in (0..count).step_by(50) {
+        while open_files(server) > TOGETHER {
+            sleep(Duration::from_millis(5));
+        }
         let clients: Vec<_> = (first..first + 50)
             .map(|client| {
                 let address = address.to_owned();
@@ -256,14 +280,13 @@ fn requests_that_go_away(address: &str, count: u64) {
 fn requests_whose_clients_went_away_leave_nothing_behind() {
     let (mut server, _output, address) =
         started_from("native_gone_memory", QUIET, Memory::Measured);
-    // The memory grows until as many requests were open at the same time as ever will be, which takes
-    // longer on a busy machine. Each round of 3000 requests kept about 800 kB when the requests stayed
-    // in the table of those that wait for an answer: 3200 kB in any four rounds, however many came
-    // before.
+    // Each round of 3000 requests kept about 800 kB when the requests stayed in the table of those that wait for an
+    // answer: 3200 kB in any four rounds, however many came before. 900,000 requests left nothing.
+    reach_the_most(&address);
     let mut sizes = Vec::new();
     let mut grown = u64::MAX;
     while grown >= 1000 && sizes.len() < 10 {
-        requests_that_go_away(&address, 3000);
+        requests_that_go_away(server.id(), &address, 3000);
         sizes.push(resident(server.id()));
         if let [.., _, first, _, _, _, last] = sizes[..] {
             grown = last.saturating_sub(first);

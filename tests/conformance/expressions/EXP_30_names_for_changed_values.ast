@@ -1,0 +1,213 @@
+// A changed value can have a name of its own for a moment, as in `let more = all.push(item)`. The
+// change then happens in place all the same if nobody needs the old value after it (EXP-07,
+// EXP-30). Each test here has somebody who does, on some way through the code.
+
+type State = { items: Array[i32], count: i32 } deriving (Eq, Debug)
+
+effect Ask {
+  fn number(step: i32) -> i32
+}
+
+fn evens(left: i32, all: Array[i32]) -> Array[i32] {
+  if left == 0 { return all }
+  let all = if left % 2 == 0 { all.push(left) } else { all }
+  evens(left - 1, all)
+}
+
+fn odd_twice(left: i32, all: Array[i32]) -> Array[i32] {
+  if left == 0 { return all }
+  let more = all.push(left)
+  if left % 2 == 0 {
+    odd_twice(left - 1, more)
+  } else {
+    odd_twice(left - 1, more.push(left))
+  }
+}
+
+test "whoever has the first array keeps it" {
+  let start = [9]
+  let found = evens(5, start)
+  assert(start == [9] && found == [9, 4, 2] && odd_twice(3, start) == [9, 3, 3, 2, 1, 1])
+  // With a copy in each round, these take minutes.
+  assert(evens(400000, []).len() == 200000 && odd_twice(400000, []).len() == 600000)
+}
+
+fn oldest(left: i32, all: Array[i32], before: Array[i32]) -> (Array[i32], Array[i32]) {
+  if left == 0 { return (all, before) }
+  let more = all.push(left)
+  oldest(left - 1, more, all)
+}
+
+test "the next round gets the old value as well" {
+  assert(oldest(3, [], []) == ([3, 2, 1], [3, 2]))
+}
+
+test "the old value is read before it is replaced" {
+  let mut all = [1]
+  let mut seen: Array[usize] = []
+  for step in 0..3 {
+    let more = all.push(step)
+    seen = seen.push(all.len())
+    all = more
+  }
+  assert(all == [1, 0, 1, 2] && seen == [1, 2, 3])
+}
+
+test "the variable gets the new value on some ways only" {
+  let mut all: Array[i32] = []
+  for step in 0..6 {
+    let more = all.push(step)
+    if step % 2 == 0 { all = more }
+  }
+
+  assert(all == [0, 2, 4])
+
+  let mut left = [7]
+  for step in 0..6 {
+    let more = left.push(step)
+    if step == 1 { continue }
+    if step == 4 { break }
+    left = more
+  }
+
+  assert(left == [7, 0, 2, 3])
+}
+
+test "the condition of an arm gives the variable the new value" {
+  let mut all: Array[i32] = []
+  let mut lengths: Array[usize] = []
+
+  for step in 0..4 {
+    let more = all.push(step)
+    match step {
+      0 => ()
+      other if {
+        all = more
+        other == 2
+      } => { lengths = lengths.push(more.len()) }
+      _ => { lengths = lengths.push(all.len() * 10) }
+    }
+  }
+
+  assert(all == [1, 2, 3] && lengths == [10, 2, 30])
+
+  // The arm reads the new value after its condition changed the variable once more.
+  let mut other: Array[i32] = []
+  let mut seen: Array[Array[i32]] = []
+
+  for step in 0..3 {
+    let more = other.push(step)
+    match step {
+      1 if {
+        other = more
+        other = other.push(100)
+        true
+      } => { seen = seen.push(more) }
+      _ => ()
+    }
+    other = more
+  }
+
+  assert(other == [0, 1, 2] && seen == [[0, 1]])
+}
+
+test "the new value is read after the variable got another one" {
+  let mut all = [1]
+  let mut kept: Array[Array[i32]] = []
+  for step in 0..2 {
+    let more = all.push(step)
+    all = more
+    all = all.push(9)
+    kept = kept.push(more)
+  }
+  assert(all == [1, 0, 9, 1, 9] && kept == [[1, 0], [1, 0, 9, 1]])
+}
+
+test "a loop inside gives the variable a value again and again" {
+  let mut all = [1]
+  let more = all.push(2)
+
+  for step in 0..2 {
+    all = more.push(step)
+  }
+
+  assert(all == [1, 2, 1] && more == [1, 2])
+
+  // Here nobody reads the old variable before it gets another value.
+  let mut other = [1]
+  let longer = other.push(2)
+
+  for step in 0..2 {
+    other = longer.push(step)
+  }
+
+  let seen = longer
+  other = []
+  assert(seen == [1, 2] && other == [])
+}
+
+test "a closure has the old variable" {
+  let mut all = [1]
+  let length = fn() all.len()
+  let more = all.push(2)
+  let before = length()
+  all = more
+  assert(before == 1 && length() == 2)
+}
+
+fn small(number: i32) -> i32 does Fail[String] {
+  if number > 2 { Fail.raise("large") }
+  number
+}
+
+test "a failure comes between the new value and the variable" {
+  let mut all: Array[i32] = []
+  for step in 1..5 {
+    let _ = attempt {
+      let more = all.push(step)
+      let _ = small(step)?
+      all = more
+    }
+  }
+  assert(all == [1, 2])
+}
+
+test "a clause ends the code between the new value and the variable" {
+  let mut all: Array[i32] = []
+  let end = handle {
+    for step in 0..5 {
+      let more = all.push(step)
+      let answer = Ask.number(step)
+      all = more.push(answer)
+    }
+    0
+  } {
+    Ask.number(step) => if step == 2 { step } else { resume(step * 10) }
+  }
+
+  assert(end == 2 && all == [0, 0, 1, 10])
+}
+
+test "a record, a tuple, a text, and the state of a fold" {
+  let mut state = State { items: [], count: 0 }
+  let mut pair: (Array[i32], i32) = ([], 0)
+  let mut text = ""
+
+  for step in 0..3 {
+    let next = { state with items: state.items.push(step), count: state.count + 1 }
+    let both = (pair.0.push(step), pair.1 + state.count)
+    let longer = "${text}${step}"
+    state = next
+    pair = both
+    text = longer
+  }
+
+  let start: Array[i32] = [5]
+  let folded = (0..3).fold(start, fn(all, step) {
+    let more = all.push(step)
+    if step == 1 { more.push(9) } else { more }
+  })
+
+  assert(state == State { items: [0, 1, 2], count: 3 } && pair == ([0, 1, 2], 3))
+  assert(text == "012" && folded == [5, 0, 1, 9, 2] && start == [5])
+}

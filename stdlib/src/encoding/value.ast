@@ -1,0 +1,216 @@
+/// The type `Value` of `std/encoding`, into which every format is read, and the traits `Encode` and
+/// `Decode`, which go from the types of a program to it and back.
+
+import std/debug with DebugParts
+import std/encoding/error with
+  DecodeError, Mistake, inside_of, most_mistakes, problem, text_of, together, wrong
+import std/encoding/number with Number
+import std/encoding/shape with Shape
+
+/// A value of a file, of a request, or of another program, whatever its format is. The fields of an
+/// object keep their order.
+/// also: Json, JsonValue, JsonNode
+pub(pkg) type Value =
+  /// also: nil, none
+  | Null
+
+  /// also: Bool, true, false
+  | Boolean(Bool)
+  | Number(Number)
+
+  /// also: string, String
+  | Text(String)
+
+  /// JSON, TOML, YAML, and CSV write bytes as a text in base64, so reading gives a `Text`.
+  /// also: Blob
+  | Bytes(Array[u8])
+
+  /// A date or a time in the form of RFC 3339. TOML writes it without quotes, and the others as a
+  /// text, so only TOML gives one when it reads.
+  /// also: Date, Time, DateTime, Timestamp
+  | Moment(String)
+
+  /// also: array
+  | List(Array[Value])
+
+  /// also: object, dict, table
+  | Object(Array[(String, Value)])
+  deriving (Eq)
+
+/// The text is what `deriving` writes. In a log, the value is its data.
+impl Debug for Value {
+  fn debug(self) -> String {
+    match self {
+      Null => "Null"
+      Boolean(value) => "Boolean(${value.debug()})"
+      Number(number) => "Number(${number.debug()})"
+      Text(text) => "Text(${text.debug()})"
+      Bytes(bytes) => "Bytes(${bytes.debug()})"
+      Moment(text) => "Moment(${text.debug()})"
+      List(items) => "List(${items.debug()})"
+      Object(fields) => "Object(${fields.debug()})"
+    }
+  }
+
+  fn debug_parts(self) -> DebugParts {
+    match self {
+      Null => Null
+      Boolean(value) => Boolean(value)
+      Number(number) => number.debug_parts()
+      Text(text) | Moment(text) => text.debug_parts()
+      Bytes(bytes) => bytes.debug_parts()
+      List(items) => items.debug_parts()
+      Object(fields) => Object(fields.map(fn(field) ("${field.0}", field.1.debug_parts())))
+    }
+  }
+}
+
+/// Types that say what their values look like outside of the program, which `deriving` writes with
+/// `Encode` and with `Decode`. So whoever reads a setting, a column of CSV, or a file knows what fits
+/// before it reads.
+pub(pkg) trait Shaped {
+  fn shape() -> Shape
+
+  /// The shape of an array of values of this type. Only bytes have one of their own.
+  fn shape_of_many() -> Shape { Elements(fn() Self.shape()) }
+}
+
+/// Types whose values can be written in every format (TYP-26).
+/// also: Serialize, Serializable, ToJson
+pub(pkg) trait Encode: Shaped {
+  fn encode(self) -> Value
+
+  /// An array of values of this type. Only bytes have a form of their own.
+  fn encode_many(items: Array[Self]) -> Value {
+    List(items.map(fn(item) item.encode()))
+  }
+}
+
+/// Types whose values can be read from every format (TYP-26).
+/// also: Deserialize, Deserializable, FromJson
+pub(pkg) trait Decode: Shaped {
+  /// Fails if the value is none of this type. `expected` words the failure.
+  fn decode(value: Value) -> Self does Fail[DecodeError]
+
+  /// An array of values of this type. Only bytes have a form of their own.
+  fn decode_many(value: Value) -> Array[Self] does Fail[DecodeError] {
+    each(value, fn(item) Self.decode(item)?)?
+  }
+}
+
+/// The value of the field `name` of an object. A text of a program has a name once, but a value
+/// that a program made can have it twice, and then the last one counts.
+pub(pkg) fn field(value: local Value, name: local String) -> Option[Value] {
+  match value {
+    Object(fields) => {
+      let mut found: Option[Value] = None
+      for (other, inside) in fields {
+        if other == name { found = Some(inside) }
+      }
+      found
+    }
+    _ => None
+  }
+}
+
+/// The value inside of objects and lists, by the names of the fields and the positions in lists, as
+/// a `Mistake` has them. `None` if there is none.
+///
+/// ```ml
+/// import std/encoding/json
+///
+/// let order = json.parse("{\"items\": [{\"price\": 19.90}]}")?
+/// assert(order.at(["items", "0", "price"]).debug() == "Some(Number(19.90))")
+/// ```
+/// also: get, get_in, pointer
+pub fn at(value: Value, path: local Array[String]) -> Option[Value] {
+  let mut found = Some(value)
+  for step in path {
+    found = match found {
+      Some(List(items)) => usize.parse(step).ok().and_then(fn(position) items.get(position))
+      Some(inside) => inside.field(step)
+      None => return None
+    }
+  }
+  found
+}
+
+/// The value at a place inside of another one, as a type of the program:
+///
+/// ```ml
+/// import std/core/decimal with Decimal
+/// import std/encoding/json
+///
+/// let order = json.parse("{\"items\": [{\"price\": 19.99}]}")?
+/// let price: Decimal = order.read(["items", "0", "price"])?
+/// assert(price == decimal"19.99")
+/// ```
+///
+/// What is not there is read as `Null`, so an `Option` is `None` then.
+pub fn read[T: Decode](value: Value, path: Array[String]) -> T does Fail[DecodeError] {
+  match value.at(path) {
+    Some(found) => match T.decode(found) {
+      Ok(read) => read
+      Err(error) => {
+        let mistakes =
+          error.mistakes.map(fn(mistake) { mistake with path: path.concat(mistake.path) })
+        Fail.raise(DecodeError { mistakes })
+      }
+    }
+
+    None if T.shape().takes_null() => T.decode(Null)?
+    None =>
+      Fail.raise(DecodeError { mistakes: [wrong(path, "there is nothing at `${text_of(path)}`")] })
+  }
+}
+
+/// Fails because the value is not what a type needs, for a `Decode` that is written by hand:
+/// `expected("a color", found)` is the failure `expected a color, found a number`.
+pub(pkg) fn expected(what: local String, found: local Value) -> Never does Fail[DecodeError] {
+  Fail.raise(problem("expected ${what}, found ${found.kind()}"))
+}
+
+/// Reads each element of a list, and fails after the last one with all mistakes.
+pub(pkg) fn each[T](
+  value: Value,
+  read: fn(Value) -> T does Fail[DecodeError],
+) -> Array[T] does Fail[DecodeError] {
+  let List(items) = value else { expected("a list", value) }
+  let mut found: Array[T] = []
+  let mut wrong: Array[Mistake] = []
+  let mut position: usize = 0
+
+  while position < items.len() && wrong.len() < most_mistakes {
+    match read(items[position]) {
+      Ok(item) => found = found.push(item)
+      Err(error) => wrong = wrong.concat(inside_of(error, "${position}").mistakes)
+    }
+    position += 1
+  }
+
+  if !wrong.is_empty() { Fail.raise(together(wrong)) }
+  found
+}
+
+/// What the value is, for a message.
+pub(pkg) fn kind(value: local Value) -> String {
+  match value {
+    Null => "null"
+    Boolean(_) => "true or false"
+    Number(number) if !number.has_digits() => "${number}"
+    Number(_) => "a number"
+    Text(_) => "a string"
+    Bytes(_) => "bytes"
+    Moment(_) => "a date or a time"
+    List(_) => "a list"
+    Object(_) => "an object"
+  }
+}
+
+/// Whether the value is a number with digits, and neither `NaN` nor infinite.
+pub(pkg) fn has_digits(value: local Value) -> Bool {
+  match value {
+    Number(number) => number.has_digits()
+    _ => false
+  }
+}

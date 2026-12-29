@@ -75,12 +75,6 @@ pub(crate) fn check_together<'program>(
     found.push(asterion_check::circular_values(&items, &context, checked));
 }
 
-/// Which types have which traits.
-pub(crate) fn implementations(declarations: &[Resolved<'_>]) -> Implementations {
-    let all = declarations.iter();
-    Implementations::new(all.map(|declaration| (declaration.item, declaration.signature)))
-}
-
 /// The signature of each declaration.
 pub(crate) fn signatures<'program>(
     declarations: &[Resolved<'program>],

@@ -2,16 +2,27 @@
 const vscode = require("vscode");
 const { LanguageClient } = require("vscode-languageclient/node");
 const debugging = require("./debugging.js");
+const program = require("./program.js");
 
 let client;
 
-/** `asterion` on the PATH, unless the setting names another program. */
+/** The setting, which names `asterion` unless somebody changed it. */
+function setting() {
+  return vscode.workspace.getConfiguration("asterion").get("server.path");
+}
+
+/** The program to start. If it is nowhere, its name, so that what fails names it. */
 function command() {
-  return vscode.workspace.getConfiguration("asterion").get("server.path") || "asterion";
+  return program.find(setting()) || setting() || "asterion";
 }
 
 function activate(context) {
   context.subscriptions.push(...debugging.register(vscode, command));
+  if (!program.find(setting())) {
+    // Not waited for: the extension is ready, also while nobody answers.
+    program.missing(vscode, setting());
+    return undefined;
+  }
   const server = { command: command(), args: ["lsp"] };
   const options = {
     documentSelector: [{ scheme: "file", language: "asterion" }],

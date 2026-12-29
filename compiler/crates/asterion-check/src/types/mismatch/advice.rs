@@ -1,11 +1,19 @@
 //! What was probably meant by code whose type is not the one that is needed.
 
 use asterion_diag::Report;
-use asterion_resolve::{Constructor, Expr, Literal, Primitive};
+use asterion_resolve::{Constructor, Expr, ItemKind, Literal, Primitive};
 use asterion_span::NodeId;
+use asterion_spec::library::names;
 
 use crate::checker::Checker;
+use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
+use crate::types::unify::VariableKind;
+
+/// Text with values in it is not a query, because they would become a part of the SQL (PRG-215).
+const HOW_TO_WRITE_A_QUERY: &str = "a query has `sql` before its text, as in \
+     `sql\"select name from notes where id = ${id}\"`: then a value in `${}` goes to the database \
+     apart from the text, and cannot change what the statement does";
 
 impl Checker<'_, '_> {
     /// Says that numbers are not converted on their own, and which function converts.
@@ -34,6 +42,23 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// The same for the numbers that a loop goes through, where the call would be in its block.
+    pub(super) fn advice_for_items(
+        &self,
+        report: Report,
+        found: TyId,
+        want: TyId,
+        node: NodeId,
+    ) -> Report {
+        if !self.is_number(want) || !self.is_number(found) {
+            return report;
+        }
+        self.where_fixed(report, found, node).note(
+            "numbers are never converted on their own: write the type that they have, and convert \
+             each one in the loop",
+        )
+    }
+
     /// The number without a suffix that a call such as `1.shift_left(3)` starts with.
     fn number_before_dots(&self, node: NodeId) -> Option<u64> {
         let mut expressions = self.body.expressions.iter();
@@ -55,9 +80,19 @@ impl Checker<'_, '_> {
     }
 
     /// What was probably meant by the code at `node`.
-    pub(super) fn advice(&mut self, want: TyId, found: TyId, node: NodeId) -> Option<String> {
+    pub(super) fn advice(&mut self, want: Want, found: TyId, node: NodeId) -> Option<String> {
+        let advice = self.advice_for_types(want.ty, found, node);
+        advice.or_else(|| self.advice_for_whole_value(found, want))
+    }
+
+    fn advice_for_types(&mut self, want: TyId, found: TyId, node: NodeId) -> Option<String> {
         if let Some(advice) = self.advice_for_made_result(want, node) {
             return Some(advice.to_owned());
+        }
+        if self.unifier.is(want, Primitive::Unit)
+            && let Some(advice) = self.advice_for_lost_change(found, node)
+        {
+            return Some(advice);
         }
         // Code that has no value, such as that of a `defer`, has no use for the value inside.
         if self.wraps(found, want)
@@ -66,43 +101,246 @@ impl Checker<'_, '_> {
         {
             return Some(advice);
         }
-        if self.is_character(node) && self.unifier.is(want, Primitive::String) {
-            let advice = "text has `\"` around it, also with one character, as in `\"a\"`";
+        if let Some(advice) = self.advice_for_literal(want, found, node) {
             return Some(advice.to_owned());
         }
         if let Some(advice) = self.text_advice(found, want) {
             return Some(advice);
         }
+        if let Some(advice) = self.texts_advice(found, want) {
+            return Some(advice);
+        }
+        if let Some(advice) = self.bound_for_number(want, node) {
+            return Some(advice);
+        }
+        if let Some(advice) = self.advice_for_array(want, found) {
+            return Some(advice.to_owned());
+        }
         let same =
             |left: TyId, right: TyId| self.unifier.resolve(left) == self.unifier.resolve(right);
-        if let (Ty::Function(function), Ty::Function(wanted)) =
-            (self.unifier.get(found), self.unifier.get(want))
-            && function.local.len() == wanted.local.len()
-            && function.parameters.len() == wanted.parameters.len()
-            && let mut modes = function.local.iter().zip(&wanted.local)
-            && modes.any(|(own, wanted)| !own && *wanted)
-        {
-            let advice = "a function that may keep an argument does not fit where that argument \
-                          is `local`";
-            return Some(advice.to_owned());
+        if let Some(advice) = self.advice_for_kept(want, found) {
+            return Some(advice);
         }
         if let Ty::Function(function) = self.unifier.get(found)
             && same(function.result, want)
         {
             return Some("this is a function; add `(...)` to call it".to_owned());
         }
-        if let Ty::Named(item, arguments) = self.unifier.get(want)
-            && let [first, ..] = arguments[..]
-            && same(first, found)
+        if let Ty::Function(function) = self.unifier.get(want)
+            && let [_] = function.parameters[..]
+            && same(function.result, found)
         {
-            let wrap = match self.text(item.name).as_str() {
-                "Option" => "Some",
-                "Result" => "Ok",
-                _ => return None,
-            };
-            return Some(format!("write `{wrap}(...)` around it"));
+            let advice = "this is one value, and a function is needed that gives one each time: \
+                          `fn(_) ...` always gives the same";
+            return Some(advice.to_owned());
+        }
+        let advice = self.wrap_advice(want, found);
+        advice.or_else(|| self.advice_for_more_effects(want, found, node))
+    }
+
+    /// How a function promises not to keep an argument, if that is all that is missing.
+    fn advice_for_kept(&self, want: TyId, found: TyId) -> Option<String> {
+        let (Ty::Function(function), Ty::Function(wanted)) =
+            (self.unifier.get(found), self.unifier.get(want))
+        else {
+            return None;
+        };
+        if function.local.len() != wanted.local.len()
+            || function.parameters.len() != wanted.parameters.len()
+        {
+            return None;
+        }
+        let mut modes = function.local.iter().zip(&wanted.local);
+        let place = modes.position(|(own, wanted)| !own && *wanted)?;
+        let is_code = matches!(
+            self.unifier.get(*wanted.parameters.get(place)?),
+            Ty::Function(_)
+        );
+        let how = if is_code {
+            "write the type of its parameter without `kept`, as in `fn(body: fn() -> i32) ...`"
+        } else {
+            "write `local` before the type of its parameter"
+        };
+        Some(format!(
+            "a function that may keep an argument does not fit where that argument is `local`: {how}"
+        ))
+    }
+
+    /// The function beside the called one that takes bytes or a text whole, where this one takes code that writes them:
+    /// `write_bytes` beside `write`.
+    fn advice_for_whole_value(&self, found: TyId, want: Want) -> Option<String> {
+        let (Ty::Function(_), Because::Argument { callee, .. }) =
+            (self.unifier.get(want.ty), want.because)
+        else {
+            return None;
+        };
+        let kind = if self.unifier.is(found, Primitive::String) {
+            "text"
+        } else if let Ty::Array(element) = *self.unifier.get(found)
+            && self.unifier.is(element, Primitive::U8)
+        {
+            "bytes"
+        } else {
+            return None;
+        };
+        let (callee, program) = (callee?, self.context.program());
+        let name = format!("{}_{kind}", self.text(callee.name));
+        let beside = (program.trees)(callee.file).named(program.symbols.intern(&name))?;
+        matches!(beside.kind, ItemKind::Function)
+            .then(|| format!("`{name}` takes the {kind} as they are"))
+    }
+
+    /// How something that is no array becomes one: a range and the other collections, and the bytes of a text.
+    fn advice_for_array(&self, want: TyId, found: TyId) -> Option<&'static str> {
+        let Ty::Array(element) = *self.unifier.get(want) else {
+            return None;
+        };
+        if self.unifier.is(found, Primitive::String) {
+            let are_bytes = self.unifier.is(element, Primitive::U8);
+            return are_bytes.then_some("its bytes are `text.to_bytes()`");
+        }
+        let Ty::Named(item, _) = self.unifier.get(found) else {
+            return None;
+        };
+        let collections = ["List", "Map", "Queue", "Range", "Set"];
+        let is_collection = collections.contains(&self.text(item.name).as_str());
+        is_collection.then_some("an array of the same values is `value.to_array()`")
+    }
+
+    /// How a function gives a value that fits code with more effects, where the type of the value names only some of
+    /// them: `Route[Desk]` is no `Route[(Desk, Http)]`, and a stream of files none of files and a database (EFF-07).
+    fn advice_for_more_effects(&self, want: TyId, found: TyId, node: NodeId) -> Option<String> {
+        let fewer = self.fewer_effects(want, found)?;
+        let (text, row) = (self.writer().text(found), self.writer().text(fewer));
+        let more = match row.strip_suffix(')') {
+            Some(row) if row.starts_with('(') => format!("{row}, E)"),
+            _ => format!("({row}, E)"),
+        };
+        let text = text.replacen(&format!("{row}]"), &format!("{more}]"), 1);
+        Some(match self.called_function(node) {
+            Some(name) => format!(
+                "`fn {name}[E](...) -> {text}` gives a value that fits wherever there are more effects"
+            ),
+            None => format!(
+                "the function that it comes from can leave room for more effects, as in \
+                 `fn f[E](...) -> {text}`"
+            ),
+        })
+    }
+
+    /// The name of the function that `node` calls, if it is a call of a declared one.
+    fn called_function(&self, node: NodeId) -> Option<String> {
+        let mut expressions = self.body.expressions.iter();
+        let (_, call) = expressions
+            .find(|(_, expr)| expr.node == node && matches!(expr.content, Expr::Call { .. }))?;
+        let Expr::Call { function, .. } = call.content else {
+            return None;
+        };
+        let Expr::Function(function) = self.body.expressions[function].content else {
+            return None;
+        };
+        Some(self.text(function.name))
+    }
+
+    /// The effects in `found` that are only a part of those in `want`, if the types are the same otherwise.
+    fn fewer_effects(&self, want: TyId, found: TyId) -> Option<TyId> {
+        let types = (self.unifier.get(want), self.unifier.get(found));
+        if let (Ty::Array(want), Ty::Array(found)) = types {
+            return self.fewer_effects(*want, *found);
+        }
+        if let (Ty::Named(item, want), Ty::Named(of, found)) = types
+            && item == of
+        {
+            let mut parts = want.iter().zip(found);
+            return parts.find_map(|(want, found)| self.fewer_effects(*want, *found));
+        }
+        let (Ty::Row(_), Ty::Row(_)) = types else {
+            return None;
+        };
+        // As text, because an effect such as `Fail[_]` can be known by now without being the same entry.
+        let resolved = |ty: TyId| -> Vec<String> {
+            let known = self.unifier.effects(ty).known.into_iter();
+            known.map(|ty| self.writer().text(ty)).collect()
+        };
+        let (want, own) = (resolved(want), resolved(found));
+        let is_part = !own.is_empty() && own.iter().all(|effect| want.contains(effect));
+        (is_part && own.len() < want.len()).then_some(found)
+    }
+
+    /// The constructor for a value of the type `found`, where an `Option` or a `Result` of one is needed.
+    fn wrap_advice(&self, want: TyId, found: TyId) -> Option<String> {
+        let Ty::Named(item, arguments) = self.unifier.get(want) else {
+            return None;
+        };
+        let inside = *arguments.first()?;
+        let is_open_number = self.unifier.kind(found).is_some() && self.is_number(found);
+        let fits = self.unifier.resolve(inside) == self.unifier.resolve(found)
+            || is_open_number && self.is_number(inside);
+        let wrap = match self.text(item.name).as_str() {
+            "Option" if fits => "Some",
+            "Result" if fits => "Ok",
+            _ => return None,
+        };
+        Some(format!("write `{wrap}(...)` around it"))
+    }
+
+    /// What to write for a call such as `items.push(1)` at the end of a block that has no value.
+    // [EXP-45]
+    fn advice_for_lost_change(&self, found: TyId, node: NodeId) -> Option<String> {
+        let expressions = self.body.expressions.iter();
+        expressions
+            .filter(|(_, expr)| expr.node == node)
+            .find_map(|(value, _)| self.change_advice(value, found))
+    }
+
+    /// How to write a text or a query, where a character or a text stands in its place.
+    fn advice_for_literal(
+        &mut self,
+        want: TyId,
+        found: TyId,
+        node: NodeId,
+    ) -> Option<&'static str> {
+        if self.is_character(node) && self.unifier.is(want, Primitive::String) {
+            return Some("text has `\"` around it, also with one character, as in `\"a\"`");
+        }
+        if self.unifier.is(want, Primitive::Char) && self.is_text_of_one_character(node) {
+            return Some("a character has `'` around it, as in `'a'`");
+        }
+        if self.unifier.is(found, Primitive::String)
+            && let Ty::Named(item, _) = *self.unifier.get(want)
+            && self.context.module_type(names::QUERY) == Some(item)
+        {
+            return Some(HOW_TO_WRITE_A_QUERY);
         }
         None
+    }
+
+    /// How to turn the elements of an array into texts where an array of texts is needed, as in
+    /// `[1, 2].join(", ")`.
+    fn texts_advice(&mut self, found: TyId, want: TyId) -> Option<String> {
+        let (Ty::Array(found), Ty::Array(want)) = (self.unifier.get(found), self.unifier.get(want))
+        else {
+            return None;
+        };
+        let (found, want) = (self.unifier.resolve(*found), *want);
+        if !self.unifier.is(want, Primitive::String) {
+            return None;
+        }
+        // A number that is not decided yet is `i32` or `f64`, and both have `Display`.
+        let is_number = self
+            .unifier
+            .kind(found)
+            .is_some_and(|kind| kind != VariableKind::Any);
+        let text = if is_number || self.implements(found, "Display") {
+            "\"${item}\""
+        } else if self.implements(found, "Debug") {
+            "item.debug()"
+        } else {
+            return None;
+        };
+        Some(format!(
+            "the texts of the elements are `items.map(fn(item) {text})`"
+        ))
     }
 
     /// What to write in place of `Ok(...)` and `Err(...)` where no `Result` is needed: a function
@@ -131,6 +369,29 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// How to ask something about a value of the type `ty`, which stands where a `Bool` is needed.
+    pub(super) fn advice_for_condition(&self, ty: TyId) -> &'static str {
+        let name = if let Ty::Named(item, _) = self.unifier.get(ty) {
+            self.text(item.name)
+        } else {
+            String::new()
+        };
+        let has_elements = matches!(self.unifier.get(ty), Ty::Array(_))
+            || self.unifier.is(ty, Primitive::String)
+            || ["Map", "Set", "List", "Queue"].contains(&name.as_str());
+        if name == "Option" {
+            "`value.is_some()` says whether there is a value, `if let Some(value) = ...` takes it \
+             out, and `value.unwrap_or(other)` gives another one if there is none"
+        } else if name == "Result" {
+            "`value.is_ok()` says whether it went well, and `if let Ok(value) = ...` also takes the \
+             value out"
+        } else if has_elements {
+            "`!value.is_empty()` says whether something is in it"
+        } else {
+            "write a comparison, as in `value == 1`"
+        }
+    }
+
     /// How to get the value out of an `Option` or a `Result`, which is what the type `ty` is.
     pub(crate) fn advice_for_wrapped(&self, ty: TyId) -> Option<String> {
         let Ty::Named(item, _) = self.unifier.get(ty) else {
@@ -155,6 +416,40 @@ impl Checker<'_, '_> {
         expressions.any(|(_, expr)| {
             expr.node == node && matches!(expr.content, Expr::Literal(Literal::Char(_)))
         })
+    }
+
+    fn is_text_of_one_character(&self, node: NodeId) -> bool {
+        let mut expressions = self.body.expressions.iter();
+        expressions.any(|(_, expr)| {
+            expr.node == node
+                && matches!(expr.content, Expr::Literal(Literal::String(text))
+                    if self.text(text).chars().count() == 1)
+        })
+    }
+
+    /// The bound that lets a number in the code have the type of a type parameter (TYP-85).
+    fn bound_for_number(&self, want: TyId, node: NodeId) -> Option<String> {
+        let Ty::Param(_) = self.unifier.get(want) else {
+            return None;
+        };
+        let mut expressions = self.body.expressions.iter();
+        let (_, number) = expressions.find(|(_, expr)| expr.node == node)?;
+        let Expr::Literal(literal) = number.content else {
+            return None;
+        };
+        let bound = match literal {
+            Literal::Integer { suffix: None, .. } => "Numeric",
+            Literal::Float { suffix: None, .. } => "Float",
+            Literal::Integer { .. }
+            | Literal::Float { .. }
+            | Literal::Char(_)
+            | Literal::String(_)
+            | Literal::Bool(_) => return None,
+        };
+        let name = self.writer().text(want);
+        Some(format!(
+            "a number such as this one can be a `{name}` with `{name}: {bound}`"
+        ))
     }
 
     /// Whether `ty` is an `Option` or a `Result` with a value of the type `inside`.

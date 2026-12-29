@@ -10,17 +10,18 @@
 //! again: compiled code sees the negative count, as if tasks shared the object, and calls this
 //! library, which finds the mark of a freed object and stops the program.
 
-use std::collections::VecDeque;
-use std::sync::atomic::{self, Ordering};
+use std::sync::atomic::{self, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::{hint, thread};
 
-use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
+use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, MASKED, SHAPE, STATIC, Shape, WORD};
 
 use crate::checks::{self, Checking};
 use crate::left::Left;
+use crate::reuse::Freed;
 use crate::{memory, reuse, samples, upward};
 
-pub use crate::checks::{alive, sample};
+pub use crate::checks::{alive, bytes_made, sample};
 
 /// The words before an object while objects are marked: the mark, and the size of the object.
 const MARKS: u64 = 16;
@@ -35,11 +36,8 @@ const FREED_MARK: u64 = u64::from_le_bytes(*b"ASTFREED");
 /// this library for any change of the count.
 const POISON: u8 = 0xdb;
 
-/// How many freed objects are kept before their memory is reused.
-const KEPT: usize = 1 << 18;
-
-/// The freed objects that are kept, the oldest first.
-static FREED: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
+/// The freed objects that are kept.
+static FREED: Mutex<Freed> = Mutex::new(Freed::new());
 
 /// Reserves memory for an object of `bytes` bytes, or gives `None` when there is none.
 #[must_use]
@@ -65,6 +63,7 @@ pub fn try_allocate(bytes: u64) -> Option<u64> {
         return Some(start);
     }
     checks::count_alive(1);
+    checks::count_bytes(bytes);
     if marks == 0 {
         return Some(start);
     }
@@ -101,9 +100,15 @@ fn check(object: u64) {
     }
 }
 
-/// A new array of `length` elements, which the caller fills in.
+/// The most elements of an array: the place of each one is a number of bytes that fits into an `i32`.
+pub const MOST_ELEMENTS: u64 = 268_435_452;
+
+/// A new array of `length` elements, which the caller fills in. Panics if they are too many (TYP-60).
 #[must_use]
 pub fn new_array(length: u64, kind: Kind) -> u64 {
+    if length > MOST_ELEMENTS {
+        upward::panic("the array is too large");
+    }
     let capacity = u32::try_from(length).unwrap_or(u32::MAX);
     let object = allocate(length.saturating_mul(8).saturating_add(24));
     let shape = Shape {
@@ -196,6 +201,10 @@ fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
                     left.get_or_insert_with(Left::new)
                         .push(memory::read(next, field_offset(field)));
                 }
+                if fields > MASKED {
+                    left.get_or_insert_with(Left::new)
+                        .push_fields(next, fields, MASKED);
+                }
             }
             Some(Kind::Objects) => {
                 let length = memory::read(next, LENGTH);
@@ -220,7 +229,7 @@ fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
     }
 }
 
-/// The bits of a mask of fields that stand for the first `fields` fields, of at most 64.
+/// The bits of the first mask of an object with `fields` fields that stand for one of them.
 fn fields_mask(fields: u32) -> u64 {
     u64::MAX
         .checked_shr(64_u32.saturating_sub(fields))
@@ -268,6 +277,87 @@ pub fn retain(object: u64) {
 #[must_use]
 pub fn field(object: u64, field: u32) -> u64 {
     memory::read(object, field_offset(field))
+}
+
+/// Whether the masks of an object with `fields` fields say that field `field` holds an object.
+#[must_use]
+pub(crate) fn is_marked(object: u64, fields: u32, field: u32) -> bool {
+    asterion_abi::mask_offset(fields, field)
+        .is_some_and(|mask| memory::read(object, mask) & (1 << (field % MASKED)) != 0)
+}
+
+/// Takes the object out of the one field of a cell that tasks share, and gives back the field to put it
+/// or another one in. The field is 0 meanwhile, for a few steps of the processor and never while code
+/// of the program runs, so other tasks just look again.
+fn take_from_cell(cell: u64) -> (&'static AtomicU64, u64) {
+    let field = memory::atomic_word(cell, field_offset(0));
+    let mut looks = 0_u32;
+    loop {
+        let object = field.swap(0, Ordering::Acquire);
+        if object != 0 {
+            return (field, object);
+        }
+        looks += 1;
+        if looks.is_multiple_of(64) {
+            // The thread that has it may not be running.
+            thread::yield_now();
+        } else {
+            hint::spin_loop();
+        }
+    }
+}
+
+/// Puts an object into a cell, takes over its reference, and gives back the object that was there with its
+/// reference. If tasks share the cell, they see this as one step.
+#[must_use]
+pub fn swap_cell(cell: u64, value: u64) -> u64 {
+    if count(cell) > 0 {
+        let before = field(cell, 0);
+        memory::write(cell, field_offset(0), value);
+        return before;
+    }
+    share(value);
+    let (place, before) = take_from_cell(cell);
+    place.store(value, Ordering::Release);
+    before
+}
+
+/// The object in a cell now, with a reference of its own.
+#[must_use]
+pub fn read_cell(cell: u64) -> u64 {
+    if count(cell) > 0 {
+        let now = field(cell, 0);
+        retain(now);
+        return now;
+    }
+    let (place, now) = take_from_cell(cell);
+    retain(now);
+    place.store(now, Ordering::Release);
+    now
+}
+
+/// Puts `after` into a cell if `before` is still there, and gives back whether it was. Who has a
+/// reference to `before` knows that no other object can have its address meanwhile.
+#[must_use]
+pub fn replace_cell(cell: u64, before: u64, after: u64) -> bool {
+    if count(cell) > 0 {
+        let is_there = field(cell, 0) == before;
+        if is_there && before != after {
+            retain(after);
+            release(swap_cell(cell, after));
+        }
+        return is_there;
+    }
+    share(after);
+    let (place, now) = take_from_cell(cell);
+    if now != before || before == after {
+        place.store(now, Ordering::Release);
+        return now == before;
+    }
+    retain(after);
+    place.store(after, Ordering::Release);
+    release(before);
+    true
 }
 
 /// The number of fields of an object with fields.
@@ -356,21 +446,21 @@ fn free(object: u64) {
     memory::write(object, -16, FREED_MARK);
     memory::fill(object, usize::try_from(size).unwrap_or(0), POISON);
     let mut freed = FREED.lock().unwrap_or_else(PoisonError::into_inner);
-    freed.push_back(object - MARKS);
-    if freed.len() > KEPT
-        && let Some(oldest) = freed.pop_front()
-    {
+    freed.keep(object - MARKS, size);
+    while let Some(oldest) = freed.next_to_reuse() {
         reuse::free(memory::pointer(oldest));
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
+    use std::thread;
 
-    use super::field_offset;
+    use asterion_abi::{COUNT, FIELDS, Kind, MASK, SHAPE, Shape, WORD};
+
+    use super::{MOST_ELEMENTS, field, field_offset, is_only};
     use super::{alive, allocate, count, drop_reference, hidden, make_static, new_array, release};
-    use super::{retain, share};
+    use super::{read_cell, replace_cell, retain, share, swap_cell};
     use crate::checks::{self, Checking};
     use crate::memory;
 
@@ -389,6 +479,15 @@ mod tests {
             memory::write(object, field_offset(field), value);
         }
         object
+    }
+
+    // [TYP-60]
+    #[test]
+    fn each_element_of_the_largest_array_has_a_place_of_its_own() {
+        let last = MOST_ELEMENTS - 1;
+        let place = i64::try_from(last).map(|last| i64::from(FIELDS) + last * i64::from(WORD));
+        let offset = u32::try_from(last).map(field_offset).map(i64::from);
+        assert_eq!(offset, place);
     }
 
     // [PRG-36]
@@ -420,6 +519,113 @@ mod tests {
 
     /// The bytes of an object of three fields.
     const THREE: u64 = 48;
+
+    /// The number in the object in a cell of the test below.
+    fn number(object: u64) -> u64 {
+        memory::read(object, field_offset(0))
+    }
+
+    /// Adds one to the number in a cell, as `Cell.change` of the library does.
+    fn add_one(cell: u64) {
+        let mut is_done = false;
+        while !is_done {
+            let before = read_cell(cell);
+            let after = three([number(before) + 1, 0, 0], 0);
+            is_done = replace_cell(cell, before, after);
+            release(before);
+            release(after);
+        }
+    }
+
+    /// Takes what is in the cell, and starts again with 0.
+    fn take(cell: u64) -> u64 {
+        let taken = swap_cell(cell, three([0, 0, 0], 0));
+        let found = number(taken);
+        release(taken);
+        found
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_cell_loses_nothing_that_threads_do_at_the_same_time() {
+        // Miri takes a thousand times as long, and tries other orders each time.
+        const ROUNDS: u64 = if cfg!(miri) { 6 } else { 2000 };
+        let cell = three([three([0, 0, 0], 0), 0, 0], 0b001);
+        share(cell);
+        let round = |_| {
+            for _ in 0..9 {
+                add_one(cell);
+            }
+            take(cell)
+        };
+        let taken: u64 = thread::scope(|scope| {
+            let threads = [(); 4].map(|()| scope.spawn(|| (0..ROUNDS).map(round).sum::<u64>()));
+            threads.map(|thread| thread.join().unwrap()).iter().sum()
+        });
+        let last = read_cell(cell);
+        // Shared, with the reference of the cell and this one.
+        assert_eq!(count(last), -2);
+        assert_eq!(taken + number(last), 4 * 9 * ROUNDS);
+        release(last);
+        release(cell);
+    }
+
+    // [ARC-19]
+    #[test]
+    fn an_object_that_threads_share_is_freed_once_after_its_last_use() {
+        let inner = three([1, 2, 3], 0);
+        let outer = three([inner, 5, 6], 0b001);
+        share(outer);
+        retain(outer);
+        retain(inner);
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                assert_eq!(field(outer, 1), 5);
+                retain(outer);
+                release(outer);
+                drop_reference(outer);
+            });
+            scope.spawn(|| {
+                assert_eq!(field(inner, 0), 1);
+                release(inner);
+            });
+            scope.spawn(|| {
+                // Whoever is alone with an object changes it in its place.
+                if is_only(outer) {
+                    memory::write(outer, field_offset(1), 50);
+                }
+                release(outer);
+            });
+        });
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_value_that_was_read_from_a_cell_stays_while_threads_change_the_cell() {
+        let cell = three([three([1, 0, 0], 0), 0, 0], 0b001);
+        share(cell);
+        let round = |own: u64, count: u64| {
+            let new = three([own * 10 + count, 0, 0], 0);
+            if own == 0 {
+                release(swap_cell(cell, new));
+                return;
+            }
+            let now = read_cell(cell);
+            assert!(number(now) < 30);
+            if own == 1 && !replace_cell(cell, now, new) {
+                // Another one was faster.
+                thread::yield_now();
+            }
+            release(now);
+            release(new);
+        };
+        thread::scope(|scope| {
+            for own in 0..3 {
+                scope.spawn(move || [0, 1, 2].map(|number| round(own, number)));
+            }
+        });
+        release(cell);
+    }
 
     // [ARC-18]
     #[test]

@@ -1,3 +1,5 @@
+import std/core/list with List
+
 effect Ask { fn ask() -> i32 }
 
 type Record = { field: i32 }

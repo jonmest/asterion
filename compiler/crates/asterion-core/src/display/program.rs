@@ -5,13 +5,13 @@ use std::fmt::{self, Display, Formatter};
 use asterion_span::ItemId;
 
 use crate::built_in::{Arithmetic, Comparison};
+use crate::display::types::{After, TypeArguments};
 use crate::foreign::Foreign;
 use crate::pattern::{Length, Pattern};
 use crate::tree::{
     Arm, Body, Clause, Effects, Expr, ExprId, Field, Function, Handler, Literal, PatternId,
     Program, Return, Step, Test, VariableId,
 };
-use crate::ty::{After, TypeArguments};
 
 impl Display for Program {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -125,7 +125,7 @@ impl Code<'_> {
             Expr::Perform { .. } | Expr::Try { .. } | Expr::Handle { .. } | Expr::Resume(_) => {
                 self.effect(f, id, depth)
             }
-            Expr::Defer(_)
+            Expr::Defer { .. }
             | Expr::Assign { .. }
             | Expr::Loop { .. }
             | Expr::Break(_)
@@ -138,8 +138,8 @@ impl Code<'_> {
     /// Assignments, loops, `defer`, and what leaves code.
     fn control(&self, f: &mut Formatter<'_>, id: ExprId, depth: usize) -> fmt::Result {
         let expr = &self.body.expressions[id];
-        if let Expr::Defer(value) = expr {
-            f.write_str("defer ")?;
+        if let Expr::Defer { value, stopped } = expr {
+            write!(f, "defer{stopped} ")?;
             self.write(f, *value, depth)?;
         }
         if let Expr::Assign { variable, value } = expr {

@@ -1,0 +1,44 @@
+/// The partition of a key, as the clients of Kafka choose it.
+
+/// The partitions that a topic in memory has.
+pub(pkg) let numbers: Array[i32] = [0, 1, 2]
+
+/// The partition for a key: the hash `murmur2` of its bytes without the highest bit.
+pub(pkg) fn of_key(key: Array[u8]) -> i32 {
+  in_turn((murmur2(key) % 2147483648).to_usize())
+}
+
+/// The partition for one message after the other, of which this is the number.
+pub(pkg) fn in_turn(count: usize) -> i32 {
+  numbers[count % numbers.len()]
+}
+
+let factor: u32 = 1540483477
+
+pub(pkg) fn murmur2(bytes: Array[u8]) -> u32 {
+  let length = bytes.len()
+  let mut hash = u32.bit_xor(2538058380, length.try_to_u32().unwrap_or(0))
+
+  for part in 0..length / 4 {
+    let mut word: u32 = 0
+    for at in 0..4 {
+      word = word * 256 + bytes[part * 4 + 3 - at].to_u32()
+    }
+
+    word = word.wrapping_mul(factor)
+    word = word.bit_xor(word.shift_right(24)).wrapping_mul(factor)
+    hash = hash.wrapping_mul(factor).bit_xor(word)
+  }
+
+  let rest = bytes.skip(length - length % 4)
+  if !rest.is_empty() {
+    let mut word: u32 = 0
+    for at in 0..rest.len() {
+      word = word * 256 + rest[rest.len() - 1 - at].to_u32()
+    }
+    hash = hash.bit_xor(word).wrapping_mul(factor)
+  }
+
+  hash = hash.bit_xor(hash.shift_right(13)).wrapping_mul(factor)
+  hash.bit_xor(hash.shift_right(15))
+}

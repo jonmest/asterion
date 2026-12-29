@@ -1,10 +1,10 @@
+// The tests of the debugger have the numbers of these lines.
 import std/async with Async
-import std/clock with Duration
-import std/console with Console
-import std/env with Env
-import std/map with Map
-import std/set with Set
+import std/system/env with Env
+import std/time with Duration
 import orders with Line, Order
+
+// The test names the lines of this file. What it looks at are values of many types.
 
 effect Log { fn note(text: String) -> Unit }
 
@@ -46,7 +46,7 @@ fn values(names: Array[String]) -> f64 {
 }
 
 fn main() -> Unit does Console, Async, Env {
-  let sum = values(Env.args())
+  let sum = values(Env.arguments())
   let top = (orders.biggest(["b", "c", "a"], ""), orders.biggest([3, 9, 4], 0))
   let all = noted {
     async.scope(fn(s) {

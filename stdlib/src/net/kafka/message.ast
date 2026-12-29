@@ -1,0 +1,67 @@
+/// Messages to send.
+
+import std/encoding with Encode
+import std/encoding/json as format
+
+/// A name and a value that go with a message, next to its key and its value.
+pub(pkg) type KafkaHeader = { name: String, value: Array[u8] } deriving (Eq, Debug)
+
+/// A message to send. Messages of a topic with the same key stay in order. A topic that keeps only
+/// the last message of each key forgets a key whose `value` is `None`.
+pub(pkg) type Message = {
+  topic: String,
+  key: Option[Array[u8]],
+  value: Option[Array[u8]],
+  headers: Array[KafkaHeader],
+} deriving (Eq, Debug)
+
+/// A message with a value as JSON. Without `with_key`, a later message can overtake it.
+///
+/// ```ml
+/// import std/net/kafka with Message
+///
+/// type Order = { id: i64, customer: String } deriving (Encode)
+///
+/// fn placed(order: Order) -> Message {
+///   kafka.json("orders", order).with_key(order.customer)
+/// }
+/// ```
+pub(pkg) fn json[T: Encode](topic: String, value: T) -> Message {
+  text(topic, format.encode(value))
+}
+
+/// A message with a text.
+pub(pkg) fn text(topic: String, value: local String) -> Message {
+  bytes(topic, value.to_bytes())
+}
+
+/// A message with bytes, such as those of Protocol Buffers.
+pub(pkg) fn bytes(topic: String, value: Array[u8]) -> Message {
+  Message { topic, key: None, value: Some(value), headers: [] }
+}
+
+/// A message that removes `key` from a topic that keeps only the last message of each key.
+/// also: tombstone, delete
+pub(pkg) fn removal(topic: String, key: local String) -> Message {
+  Message { topic, key: Some(key.to_bytes()), value: None, headers: [] }
+}
+
+/// The message with a key.
+pub fn with_key(message: Message, key: local String) -> Message {
+  { message with key: Some(key.to_bytes()) }
+}
+
+/// The message with one more header.
+pub fn with_header(message: Message, name: String, value: local String) -> Message {
+  { message with headers: message.headers.push(KafkaHeader { name, value: value.to_bytes() }) }
+}
+
+/// How many bytes the key, the value, and the headers have.
+pub(pkg) fn size(message: local Message) -> usize {
+  let length = fn(bytes: local Option[Array[u8]]) bytes.map(fn(bytes) bytes.len()).unwrap_or(0)
+  let mut size = length(message.key) + length(message.value)
+  for { name, value } in message.headers {
+    size += name.byte_len() + value.len()
+  }
+  size
+}

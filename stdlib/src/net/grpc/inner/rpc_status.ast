@@ -1,0 +1,59 @@
+/// The status of a call of gRPC with its details, as a message.
+/// `cargo xtask codegen` makes this module from the `.proto` files in
+/// `compiler/crates/asterion-proto/protos/`.
+
+import std/encoding
+import std/encoding/proto
+import std/encoding/proto/coding
+import std/encoding/proto/well_known
+
+/// Why a call failed, as `std/net/grpc` sends it when it has details.
+pub(pkg) type Status = {
+  /// The number of a `Code` of `std/net/grpc`.
+  code: i32,
+  message: String,
+  /// What programs can read about it, such as `BadRequest`.
+  details: Array[well_known.Any],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+impl proto.ProtoMessage for Status {
+  fn full_name() -> String { "google.rpc.Status" }
+  fn file() -> coding.File { status_file }
+
+  fn empty() -> Status {
+    Status {
+      code: 0,
+      message: "",
+      details: [],
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.one(1, coding.int32, self.code),
+        coding.one(2, coding.string, self.message),
+        coding.repeated(3, coding.message(), self.details),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> Status does Fail[encoding.DecodeError] {
+    Status {
+      code: read.read_one(1, coding.int32)?,
+      message: read.read_one(2, coding.string)?,
+      details: read.read_repeated(3, coding.message())?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+/// What `google/rpc/status.proto` says, for JSON and for tools.
+pub(pkg) let status_file: coding.File = coding.file(
+  "Chdnb29nbGUvcnBjL3N0YXR1cy5wcm90bxIKZ29vZ2xlLnJwYxoZZ29vZ2xlL3Byb3RvYnVmL2FueS5wcm90byJmCgZTdGF0dXMSEgoEY29kZRgBIAEoBVIEY29kZRIYCgdtZXNzYWdlGAIgASgJUgdtZXNzYWdlEi4KB2RldGFpbHMYAyADKAsyFC5nb29nbGUucHJvdG9idWYuQW55UgdkZXRhaWxzYgZwcm90bzM=",
+  [well_known.any_file],
+)

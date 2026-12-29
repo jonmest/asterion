@@ -41,6 +41,10 @@ use crate::tools::{check, completions, doc, fmt};
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|error| {
+        if text::nobody_reads(&error) {
+            // As a shell shows a program that `SIGPIPE` ended, which is how other commands end here.
+            return ExitCode::from(141);
+        }
         // There is no other place to say it if this fails too.
         writeln!(text::errors(), "error: {error}").ok();
         ExitCode::FAILURE
@@ -139,7 +143,7 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
             build::image::build(path, machine, std, err)
         }),
         Ok(Some(app)) => {
-            build::image::build_app(&app, machine, &Session::new(), &mut text::errors())
+            build::image::build_app(&app, machine, &Session::at(path), &mut text::errors())
         }
         Err(error) => {
             writeln!(text::errors(), "{error}")?;
@@ -275,7 +279,7 @@ fn each(
     };
     let is_workspace = programs.first().is_some_and(|program| program != path);
     // The programs of a workspace share the standard library.
-    let library = Session::new();
+    let library = Session::at(path);
     let mut all = ExitCode::SUCCESS;
     for (index, program) in programs.iter().enumerate() {
         let replace = if index + 1 == programs.len() && all == ExitCode::SUCCESS {

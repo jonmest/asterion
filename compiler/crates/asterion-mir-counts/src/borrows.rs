@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
-use crate::flow;
+use crate::flow::Ways;
 use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ownership;
@@ -41,9 +41,12 @@ pub fn remove_borrowed_counts(mut program: Program) -> Program {
 fn remove_in_function(function: &mut Function) {
     let reads = scan(function);
     let volatile = volatile_locals(function);
+    let ways = Ways::of(function);
     let safe: BTreeSet<LocalId> = reads
         .iter()
-        .filter_map(|(local, uses)| can_remove(function, &volatile, *local, uses).then_some(*local))
+        .filter_map(|(local, uses)| {
+            can_remove(function, &ways, &volatile, *local, uses).then_some(*local)
+        })
         .collect();
     let removable: BTreeSet<LocalId> = safe
         .iter()
@@ -64,6 +67,7 @@ fn remove_in_function(function: &mut Function) {
 
 fn can_remove(
     function: &Function,
+    ways: &Ways<'_>,
     volatile: &BTreeSet<LocalId>,
     local: LocalId,
     uses: &Uses,
@@ -87,7 +91,7 @@ fn can_remove(
     {
         return false;
     }
-    !flow::changes_before_read(&function.body, &function.parameters, local, base)
+    !ways.changes_before_read(local, base)
 }
 
 fn scan(function: &Function) -> BTreeMap<LocalId, Uses> {

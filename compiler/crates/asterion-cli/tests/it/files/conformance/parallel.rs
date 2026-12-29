@@ -43,11 +43,16 @@ fn seen(output: &Output) -> (Vec<String>, Option<i32>) {
 /// Runs the program on JavaScript once and natively `RUNS` times, and fails with the first run
 /// that differs.
 fn same_in_every_run(name: &str) {
+    same_in_runs(name, RUNS);
+}
+
+/// The same with another number of native runs, for a program that waits.
+fn same_in_runs(name: &str, runs: usize) {
     let expected =
         program::asterion(&["run", "--target", "browser", folder(name).to_str().unwrap()]);
     let expected = seen(&expected);
     let executable = build(name);
-    for run in 0..RUNS {
+    for run in 0..runs {
         let output = Command::new(&executable)
             .env("ASTERION_CHECK_OBJECTS", "2")
             .output()
@@ -79,6 +84,30 @@ fn clauses_that_tasks_on_all_cores_share_take_turns() {
     same_in_every_run("turns");
 }
 
+// [EFF-33]
+#[test]
+fn the_turn_of_a_clause_holds_in_functions_and_ends_while_they_wait() {
+    same_in_every_run("turns_in_functions");
+}
+
+// [EFF-33]
+#[test]
+fn a_clause_that_calls_a_function_behind_a_trait_has_a_turn() {
+    same_in_every_run("turns_in_traits");
+}
+
+// [EFF-33]
+#[test]
+fn clauses_that_wait_at_the_same_time_take_as_long_as_one() {
+    same_in_runs("turns_while_waiting", 1);
+}
+
+// [PRG-123]
+#[test]
+fn tasks_on_all_cores_write_into_one_writer_and_no_byte_is_lost() {
+    same_in_every_run("one_writer");
+}
+
 // [EFF-32]
 #[test]
 fn tasks_on_all_cores_share_the_handlers_that_a_clause_uses() {
@@ -95,6 +124,35 @@ fn tasks_that_fail_at_once_on_all_cores_let_go_of_the_failures_that_do_not_go_on
 #[test]
 fn tasks_that_are_cancelled_while_they_start_to_wait_on_channels_stop() {
     same_in_every_run("cancels");
+}
+
+// [EFF-36]
+#[test]
+fn tasks_that_are_cancelled_while_they_open_a_scope_or_a_time_limit_stop() {
+    same_in_every_run("opening");
+}
+
+// [EFF-36]
+#[test]
+fn tasks_that_are_cancelled_when_they_get_the_turn_of_a_handler_stop_after_it() {
+    same_in_every_run("turns_and_cancels");
+}
+
+// [EFF-36]
+#[test]
+fn tasks_that_wait_for_each_other_when_all_are_cancelled_only_stop() {
+    same_in_every_run("waits_and_cancels");
+}
+
+// [EFF-36], [EFF-47]
+#[test]
+fn an_answer_that_comes_with_a_cancel_does_not_end_a_wait_of_deferred_code() {
+    let executable = build("answers_and_cancels");
+    for run in 0..5 {
+        let output = Command::new(&executable).output().unwrap();
+        let expected = (vec!["one at a time".to_owned()], Some(0));
+        assert_eq!(seen(&output), expected, "run {run}");
+    }
 }
 
 // [EFF-36]
@@ -131,6 +189,12 @@ fn other_tasks_run_their_deferred_code_after_one_ran_out_of_stack() {
 #[test]
 fn arrays_that_tasks_share_change_in_place_and_copies_of_them_stay() {
     same_in_every_run("changes");
+}
+
+// [PRG-153], [PRG-154], [EFF-47]
+#[test]
+fn caches_rates_and_locks_with_places_lose_no_change_of_tasks_on_all_cores() {
+    same_in_every_run("shared");
 }
 
 // [EFF-33]

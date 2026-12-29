@@ -1,0 +1,105 @@
+// The provider for tests says yes and no where a real one does: [PRG-284].
+
+import std/async with Async
+import std/core/secret with Secret
+import std/crypto with Key
+import std/net/http with Cookie, Request
+import std/system/random
+import std/time with Clock, duration
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/bearer with Guard
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in with SignIn
+import std/web/oauth/tokens with TokenService, Tokens
+
+let id_provider: Provider = Provider.openid("https://id.test")
+
+fn shop() -> App {
+  App.new(id_provider, "shop", secret: Some(Secret.new("secret")))
+}
+
+/// Whether an API lets somebody in with this token, or why not.
+fn asked(guard: Guard, token: String) -> String does OAuth, Clock {
+  let request = Request.new(Get, "/").with_header("authorization", "Bearer ${token}")
+  match guard.access_of(request) {
+    Ok(access) => "${access.subject.unwrap_or("nobody")} ${access.scopes.join("+")}"
+    Err(refusal) => "${refusal.status} ${refusal.message}"
+  }
+}
+
+test "an API that asks the provider hears the same as one that has its keys" {
+  with random.seeded(7)
+  with async.simulate
+
+  let there = Pretend.new(shop(), [], [])
+  with pretend.in_memory([there])
+  let by_keys = Guard.new(id_provider, "orders")
+  let by_asking = Guard.asking(shop(), "orders", lives: duration"1ms")
+
+  let good = there.token_for("7", "orders", ["orders:read"])
+  let other = there.token_for("7", "parcels", [])
+
+  for guard in [by_keys, by_asking] {
+    assert(asked(guard, good) == "7 orders:read")
+    assert(asked(guard, other) == "401 the token is for someone else")
+    assert(asked(guard, "nothing") == "401 the token is not genuine")
+  }
+
+  let tokens = Tokens {
+    access: Secret.new(good),
+    expires: None,
+    refresh: None,
+    id: None,
+    scopes: [],
+  }
+
+  // The keys say nothing of a token that ended before its time.
+  tokens.revoke(shop()).expect("it can be ended")
+  Async.sleep(duration"1s")
+  assert(asked(by_asking, good) == "401 the token is not genuine")
+  assert(asked(by_keys, good) == "7 orders:read")
+}
+
+test "an app without a secret gets no token in its own name, and no answer about one" {
+  with random.seeded(7)
+  with async.simulate
+  let tool = App.new(id_provider, "tool")
+  with pretend.in_memory([Pretend.new(tool, [], [])])
+  let made = TokenService.new(tool, "https://api.test").token().map(fn(_) ())
+  assert(made == Err(Refused("unauthorized_client", "")))
+  assert(asked(Guard.asking(tool, "orders"), "any") == "503 tokens cannot be checked at the moment")
+}
+
+test "a provider can have an address with a query" {
+  with random.seeded(7)
+  with async.simulate
+
+  let back = "https://shop.test/back"
+  let own = Provider.new(
+    "own",
+    "https://own.test/start?theme=dark",
+    "https://own.test/tokens?v=2",
+    user: Some("https://own.test/me"),
+  )
+
+  let app = App.new(own, "shop", secret: Some(Secret.new("secret")))
+  with pretend.in_memory([Pretend.new(app, [back], [pretend.person("7", "Ada", "ada@shop.test")])])
+
+  let routes = sign_in.routes(SignIn.new(app, back, Key.new()), "/in", fn(_, found) match found {
+    Ok({ person, .. }) => http.text(person.key())
+    Err(error) => http.text("${error}")
+  })
+
+  let started = http.answer(routes, Request.new(Get, "/in")).expect("a start")
+  let ended = http.answer(routes, pretend.agree(started, "7")).expect("an end")
+  assert(ended.read_text() == Ok("7@own"))
+}
+
+test "a browser for tests keeps what an answer sets, and forgets what it ends" {
+  let request = Request.new(Get, "/").with_header("cookie", "a=1; b=2; c=3")
+  let answer = http.empty()
+    .with_cookie(Cookie.new("a", "9"))
+    .with_cookie(Cookie.new("b", ""))
+    .with_cookie(Cookie.new("c", "over", lives: Some(duration"0s")))
+  assert(pretend.with_cookies_of(request, answer).header("cookie") == Some("a=9; b="))
+}

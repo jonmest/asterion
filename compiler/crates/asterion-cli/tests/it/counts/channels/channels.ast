@@ -1,0 +1,55 @@
+import std/async with Channel, Publisher
+
+type Question = | Number { number: i32, answer: Channel[i32] }
+
+// A scope that goes on for as long as a service, with new channels for each request.
+test "a scope forgets the channels that are over" {
+  let rounds = 1000
+  let answered = async.simulate {
+    with tasks = async.scope
+    let inbox: Channel[Question] = tasks.channel(1)
+    defer inbox.close()
+
+    tasks.spawn {
+      for Number { number, answer } in inbox {
+        let _ = answer.send_now(number)
+      }
+    }
+
+    let mut answered = 0
+    for number in 0..rounds {
+      let line: Channel[i32] = tasks.channel(1)
+      let _ = line.send_now(number)
+      if inbox.ask(fn(answer) Number { number, answer }) == line.receive() {
+        answered += 1
+      }
+    }
+
+    answered
+  }
+
+  assert(answered == rounds)
+}
+
+// Such as one for each room of a chat: everybody has left it, and nobody has it any more. Whoever
+// leaves need not empty the channel.
+test "a scope forgets publishers that nobody has any more" {
+  let rounds = 1000
+  let sent = async.simulate {
+    with tasks = async.scope
+    let mut sent = 0
+
+    for number in 0..rounds {
+      let news: Publisher[i32] = tasks.publisher()
+      let mine = news.subscribe(4)
+      news.publish(number)
+      news.publish(number)
+      if mine.receive() == Some(number) { sent += 1 }
+      mine.close()
+    }
+
+    sent
+  }
+
+  assert(sent == rounds)
+}

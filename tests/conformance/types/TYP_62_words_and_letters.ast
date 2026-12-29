@@ -4,7 +4,7 @@ test "the words of a text" {
   assert("".words() == [] && " \n ".words() == [])
   assert("déjà vu 日本".words() == ["déjà", "vu", "日本"])
   // Only what `trim` removes is between words.
-  assert("a\u{a0}b".words() == ["a\u{a0}b"])
+  assert("a\u{a0}b".words() == ["a", "b"])
 }
 
 test "letters of every language" {
@@ -16,7 +16,16 @@ test "capital and small letters of a character" {
   assert('a'.to_upper() == 'A' && 'é'.to_upper() == 'É' && 'я'.to_upper() == 'Я')
   assert('A'.to_lower() == 'a' && 'É'.to_lower() == 'é' && 'Ω'.to_lower() == 'ω')
   assert('1'.to_upper() == '1' && '日'.to_lower() == '日' && 'A'.to_upper() == 'A')
+
   // They would become two characters.
   assert('ß'.to_upper() == 'ß' && 'ß'.to_lower() == 'ß')
   assert('\u{130}'.to_lower() == '\u{130}')
+
+  // The letters of ASCII go another way than those that need the tables of Unicode.
+  for code in 0..256 {
+    let letter = Char.from_code(code).expect("a character")
+    let (upper, lower) = ("${letter}".to_upper(), "${letter}".to_lower())
+    assert(upper == "${letter.to_upper()}" || upper.char_len() > 1)
+    assert(lower == "${letter.to_lower()}")
+  }
 }

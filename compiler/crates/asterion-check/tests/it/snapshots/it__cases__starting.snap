@@ -3,7 +3,7 @@ source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/starting.txt\"))"
 ---
 fn main(count: i32) -> Unit { let _ = count }
-=> main:1 error[PRG-02] `main`: `main` cannot have parameters
+=> main:1 error[PRG-02] `main`: `main` cannot have parameters (what the program was given is `Env.arguments()` of `std/system/env`)
 
 fn main[T]() -> Unit {}
 => main:1 error[PRG-02] `main`: `main` cannot have type parameters
@@ -11,25 +11,23 @@ fn main[T]() -> Unit {}
 fn main() -> i32 { 0 }
 => main:1 error[PRG-02] `i32`: `main` returns `Unit`, and not `i32`
 
-import std/console with Console
 
 type Code = i32
 
 fn main(count: i32) -> Code does Console { Console.print_line("a"); count }
-=> main:5 error[PRG-02] `main`: `main` cannot have parameters
-=> main:5 error[PRG-02] `Code`: `main` returns `Unit`, and not `i32`
+=> main:4 error[PRG-02] `main`: `main` cannot have parameters (what the program was given is `Env.arguments()` of `std/system/env`)
+=> main:4 error[PRG-02] `Code`: `main` returns `Unit`, and not `i32`
 
 effect Store { fn load() -> i32 }
 
 fn main() -> Unit does Store { let _ = Store.load() }
-=> main:3 error[PRG-03] `Store`: nothing handles `Store` outside of `main` (the system only handles effects of the standard library, such as `Console` from `std/console`)
+=> main:3 error[PRG-03] `Store`: nothing handles `Store` outside of `main` (the system only handles effects of the standard library, such as `Files` from `std/system/files`)
 
 effect Console { fn print_line(text: String) -> Unit }
 
 fn main() -> Unit does Console { Console.print_line("not the one of the system") }
-=> main:3 error[PRG-03] `Console`: nothing handles `Console` outside of `main` (the system only handles effects of the standard library, such as `Console` from `std/console`)
+=> main:3 error[PRG-03] `Console`: nothing handles `Console` outside of `main` (the system only handles effects of the standard library, such as `Files` from `std/system/files`)
 
-import std/console with Console
 
 type Problem = | Missing | Broken
 
@@ -38,12 +36,14 @@ fn main() -> Unit does Console, Fail[String], Fail[Problem] {
   if true { Fail.raise("b") }
   Fail.raise(Missing)
 }
-=> main:5 error[PRG-03] `Fail[Problem]`: a failure of type `Problem` cannot end the program, because `Problem` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
+=> main:4 error[PRG-03] `Fail[Problem]`: a failure of type `Problem` cannot end the program, because `Problem` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
+
+import std/core/list with List
 
 fn main() -> Unit does Fail[List[i32]], Fail[()] { if true { Fail.raise([1]) }; Fail.raise(()) }
-=> main:1 error[PRG-03] `Fail[List[i32]]`: a failure of type `List[i32]` cannot end the program, because `List[i32]` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
-=> main:1 error[PRG-03] `Fail[()]`: a failure of type `Unit` cannot end the program, because `Unit` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
-=> main:1 error[EFF-06] `Fail.raise([1])`: this can fail with `Array[i32]`, but the type of `main` does not say so (add `Fail[Array[i32]]` to the effects of `main`) (`main` can also leave out `does`, and then its code says them)
+=> main:3 error[PRG-03] `Fail[List[i32]]`: a failure of type `List[i32]` cannot end the program, because `List[i32]` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
+=> main:3 error[PRG-03] `Fail[()]`: a failure of type `Unit` cannot end the program, because `Unit` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
+=> main:3 error[EFF-06] `Fail.raise([1])`: this can fail with `Array[i32]`, but the type of `main` does not say so (add `Fail[Array[i32]]` to the effects of `main`) (`main` can also leave out `does`, and then its code says them)
 
 type Odd = { value: i32 }
 effect Store { fn load() -> i32 }
@@ -55,7 +55,7 @@ fn main() {
   let _ = work()?
   handle print_line(work()?) { Store.load() => resume(1), Fail[Odd].raise(_) => (), Fail[String].raise(_) => () }
 }
-=> main:8 error[PRG-03] `work()`: `work` can fail with `Odd`, which cannot end the program, because `Odd` does not implement `Display` (leave out `?`, and look at the `Result` of the call, or write `impl Display for Odd`) [line 7: this call passes it on]
+=> main:8 error[PRG-03] `work()`: `work` can fail with `Odd`, which cannot end the program, because `Odd` does not implement `Display` (look at it: `let found: Result[i32, Odd] = work()?`, or write `impl Display for Odd`) [line 7: this call passes it on]
 => main:8 error[PRG-03] `work()`: `work` can use the effect `Store`, but nothing here handles it (put a `handle` with the operations of `Store` around it, or a function that has one; the system handles only effects of the standard library, such as `Console`) [line 7: this call passes it on]
 
 fn other() -> Unit does Console { main() }
@@ -82,5 +82,5 @@ pub fn main() -> Unit { print_line("a") }
 pub fn main(count: i32) { count }
 //! file: main
 fn main() does Console { print_line("a"); let _ = i32.parse("1")? }
-=> main:1 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `main` does not say so (add `Fail[ParseError]` to the effects of `main` to pass it on, or leave out `?`, and look at the `Result` of the call) (`main` can also leave out `does`, and then its code says them)
+=> main:1 error[EFF-06] `i32.parse("1")`: `Integer.parse` can fail with `NumberError`, but the type of `main` does not say so (add `Fail[NumberError]` to the effects of `main` to pass it on, or leave out `?`, and look at the `Result` of the call) (`main` can also leave out `does`, and then its code says them)
 => other:1 error[TYP-16] `(count: i32)`: a function needs the type of its result: write `-> i32` after the parameters (without `pub`, `main` can leave out its result and its effects)

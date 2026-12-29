@@ -1,8 +1,13 @@
-//! What to write for a type that is missing, when the code next to it shows the type (TYP-16).
+//! What to write for a type that is missing, when the code next to it shows the type (TYP-16), and for a trait
+//! that is none.
 
+use asterion_diag::{ErrorReported, Report};
+use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
+use crate::lowering::Lowering;
+use crate::modules::elsewhere::Missing;
 use crate::modules::names::Primitive;
 
 /// The types that a value can be written with, as text. Two for a list such as `[1, 2]`.
@@ -153,4 +158,22 @@ fn literal_type(literal: &ast::Literal) -> Option<String> {
         return Some("Char".to_owned());
     }
     (kind == SyntaxKind::TrueKw || kind == SyntaxKind::FalseKw).then(|| "Bool".to_owned())
+}
+
+impl Lowering<'_> {
+    /// Reports a name of something else where a trait is needed. A type can have the name that people
+    /// know for a trait (MOD-32).
+    // [TYP-20]
+    pub(crate) fn no_trait(&mut self, name: &ast::TypeName) -> ErrorReported {
+        let node = self.node(name.syntax().clone());
+        let report = Report::new(SpecRule::TYP_20, self.place(node), "this is not a trait");
+        let known = name.name().and_then(|token| {
+            let symbol = self.symbol(&token);
+            Missing::used(self.names.program, self.item.file, symbol).other_name()
+        });
+        self.diagnostics.error(match known {
+            Some(advice) => advice.on(report),
+            None => report,
+        })
+    }
 }

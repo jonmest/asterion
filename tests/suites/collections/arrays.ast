@@ -1,0 +1,139 @@
+//! Scripts on arrays and queues.
+
+import std/core/queue with Queue
+
+/// The result of each step. `items` is what most steps change, `others` a second array, and `kept` an
+/// older state of the first one, which nothing may change.
+pub fn run(steps: Array[Array[String]]) -> Array[String] {
+  let mut items: Array[i64] = []
+  let mut others: Array[i64] = []
+  let mut kept: Array[i64] = []
+  let mut queue: Queue[i64] = Queue.new()
+  let mut answers: Array[String] = []
+
+  for step in steps {
+    let one = number(step, 1)
+    let two = number(step, 2)
+    let count = one.try_to_usize().unwrap_or(0)
+    let len = items.len()
+    let mut answer = None
+
+    match step[0] {
+      "keep" => kept = items
+      "kept" => answer = Some(kept.debug())
+
+      "swap" => {
+        let first = items
+        items = others
+        others = first
+      }
+
+      "push" => items = items.push(one)
+      "grow" => for more in 0..count { items = items.push(more.to_i64()) }
+      "set" => if len > 0 { items = items.set(count % len, two) }
+      "assign" => if len > 0 { items[count % len] = two }
+      "insert" => items = items.insert(count % (len + 1), two)
+      "remove" => if len > 0 { items = items.remove(count % len) }
+      "concat" => items = items.concat(others)
+      "reverse" => items = items.reverse()
+      "take" => items = items.take(count)
+      "skip" => items = items.skip(count)
+      "take_last" => items = items.take_last(count)
+      "skip_last" => items = items.skip_last(count)
+
+      "slice" => {
+        let to = two.try_to_usize().unwrap_or(0).min(len)
+        items = items.slice(count.min(to), to)
+      }
+
+      "sort" => items = items.sort()
+      "sort down" => items = items.sort(descending: true)
+      "sort_by" => items = items.sort_by(fn(item) item % 7)
+      "sort_by down" => items = items.sort_by(fn(item) item % 7, descending: true)
+      "sort_by text" => items = items.sort_by(fn(item) "${item}")
+      "sort_with" => items = items.sort_with(fn(a, b) (b % 5).compare(a % 5).then(a.compare(b)))
+      "distinct" => items = items.distinct()
+      "distinct_by" => items = items.distinct_by(fn(item) item % 9)
+
+      "enqueue" => {
+        queue = queue.push(one)
+        answer = Some("${queue.len()} ${queue.to_array().debug()}")
+      }
+
+      "dequeue" => {
+        let mut taken = ""
+        if let Some((first, rest)) = queue.pop() {
+          taken = "${first} "
+          queue = rest
+        }
+        answer = Some("${taken}${queue.len()} ${queue.to_array().debug()}")
+      }
+
+      name => answer = Some(asked(name, items, others, one, count))
+    }
+
+    answers = answers.push(answer.unwrap_or(items.debug()))
+  }
+
+  answers
+}
+
+/// A step that changes nothing.
+fn asked(name: String, items: Array[i64], others: Array[i64], one: i64, count: usize) -> String {
+  let fits = fn(item: i64) item % 7 == one % 7
+  match name {
+    "ends" => (items.len(), items.is_empty(), items.first(), items.last()).debug()
+    "get" => items.get(count).debug()
+    "contains" => (items.contains(one), items.position(fits), items.find(fits)).debug()
+    "conditions" => (items.any(fits), items.all(fits), items.count(fits)).debug()
+
+    "smallest" => {
+      let by_key = (items.min_by(fn(item) item % 5), items.max_by(fn(item) item % 5))
+      (items.min(), items.max(), by_key).debug()
+    }
+
+    "sum" => (
+      items.sum(),
+      items.fold(one, fn(sum, item) (sum * 3 + item) % 1000003),
+    ).debug()
+
+    "map" => (items.map(fn(item) item * 2), items.filter(fits)).debug()
+
+    "filter_map" => {
+      let halved = fn(item: i64) if item % 2 == 0 { Some(item / 2) } else { None }
+      (items.filter_map(halved), items.find_map(halved)).debug()
+    }
+
+    "flat_map" => items.flat_map(fn(item) [item, -item]).debug()
+    "partition" => items.partition(fits).debug()
+
+    "while" => (
+      items.take_while(fn(item) !fits(item)),
+      items.skip_while(fn(item) !fits(item)),
+    ).debug()
+
+    "zip" => (items.zip(others), others.enumerate()).debug()
+    "group_by" => items.group_by(fn(item) item % 4).to_array().debug()
+
+    "count_by" => {
+      let last = items.index_by(fn(item) item % 4)
+      (items.count_by(fn(item) item % 4).to_array(), last.to_array()).debug()
+    }
+
+    "chunks" => {
+      let chunks = items.chunks(count + 1)
+      (chunks, chunks.flatten() == items).debug()
+    }
+
+    "windows" => items.windows(count + 1).debug()
+    "join" => items.map(fn(item) "${item}").join("--")
+    "order" => (items == others, items.compare(others)).debug()
+    "repeat" => Array.repeat(one, count % 50).debug()
+    other => panic("there is no step ${other}")
+  }
+}
+
+/// An argument that is a number, or 0 if there is none.
+pub fn number(step: local Array[String], at: usize) -> i64 {
+  step.get(at).and_then(fn(text) i64.parse(text).ok()).unwrap_or(0)
+}

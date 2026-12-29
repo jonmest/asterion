@@ -89,7 +89,9 @@ pub fn check_main(
     }
     if !function.parameters.is_empty() {
         let message = "`main` cannot have parameters";
-        diagnostics.error(Report::new(SpecRule::PRG_02, place, message));
+        let report = Report::new(SpecRule::PRG_02, place, message);
+        let note = "what the program was given is `Env.arguments()` of `std/system/env`";
+        diagnostics.error(report.note(note));
     }
     let start = Start {
         context,
@@ -229,8 +231,8 @@ impl Start<'_, '_> {
             let name = self.text(&unifier.types, effect);
             let message = format!("nothing handles `{name}` outside of `main`");
             let report = Report::new(SpecRule::PRG_03, place, message);
-            let help = "the system only handles effects of the standard library, such as `Console` \
-                        from `std/console`";
+            let help = "the system only handles effects of the standard library, such as `Files` \
+                        from `std/system/files`";
             diagnostics.error(report.note(help));
             return None;
         }

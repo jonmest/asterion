@@ -9,9 +9,10 @@ use std::path::Path;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::bytes;
 
-use super::file::{Mode, OpenFile, at_once, with_file};
+use super::file::{Mode, OpenFile, at_once, change_file};
 use crate::files::names;
 use crate::files::problems::Failed;
+use crate::files::replacing::Moment;
 use crate::results;
 
 /// How many bytes wait at most before they are written together.
@@ -60,7 +61,7 @@ impl OpenFile {
     }
 }
 
-/// `Files.write(file, bytes)`: writes all bytes.
+/// `Files.write_part(file, bytes)`: writes all bytes.
 #[must_use]
 pub fn write(file: u64, bytes: u64) -> Pair {
     let bytes = bytes::to_vec(bytes);
@@ -80,10 +81,10 @@ pub fn write(file: u64, bytes: u64) -> Pair {
         let written = file.write_now(&bytes);
         written.map_err(|error| file.failed("write", &error))
     };
-    with_file(file, work, |()| results::ok_number(0))
+    change_file(file, work)
 }
 
-/// `Files.write_at(file, position, bytes)`. The system writes everything at the end of a file with
+/// `Files.write_part_at(file, position, bytes)`. The system writes everything at the end of a file with
 /// the mode `Append`, wherever it is told to.
 #[must_use]
 pub fn write_at(file: u64, position: u64, bytes: u64) -> Pair {
@@ -98,23 +99,27 @@ pub fn write_at(file: u64, position: u64, bytes: u64) -> Pair {
         let written = file.file.write_all_at(&bytes, position);
         written.map_err(|error| file.failed("write", &error))
     };
-    with_file(file, work, |()| results::ok_number(0))
+    change_file(file, work)
 }
 
-/// `Files.set_size(file, size)`.
+/// `Files.resize(file, size)`.
 #[must_use]
 pub fn set_size(file: u64, size: u64) -> Pair {
     let work = move |file: &mut OpenFile| {
         file.check_write("set the size of")?;
         file.write_waiting("write")?;
         file.forget_read();
-        let changed = file.file.set_len(size);
+        // Rust has words of its own for a size that the system cannot be asked for.
+        let changed = match i64::try_from(size) {
+            Ok(_) => file.file.set_len(size),
+            Err(_) => Err(io::Error::from_raw_os_error(libc::EINVAL)),
+        };
         changed.map_err(|error| file.failed("set the size of", &error))
     };
-    with_file(file, work, |()| results::ok_number(0))
+    change_file(file, work)
 }
 
-/// `Files.sync(file)`: waits until the content is on the disk, and the name of a file that this
+/// `Files.sync_file(file)`: waits until the content is on the disk, and the name of a file that this
 /// program may have made.
 #[must_use]
 pub fn sync(file: u64) -> Pair {
@@ -141,7 +146,7 @@ pub fn sync(file: u64) -> Pair {
             Ok(()) | Err(_) => Ok(()),
         }
     };
-    with_file(file, work, |()| results::ok_number(0))
+    change_file(file, work)
 }
 
 /// Waits until the names in the folder of a file are on the disk. A folder that cannot be read is
@@ -155,10 +160,15 @@ fn sync_folder(path: &str) -> io::Result<()> {
     }
 }
 
-/// `Files.keep(file)`: the file takes its place. If that fails, the new file is gone.
+/// `Files.keep_file(file, is_lasting)`: the file takes its place. If that fails, the new file is gone.
 #[must_use]
-pub fn keep(file: u64) -> Pair {
-    let work = |file: &mut OpenFile| {
+pub fn keep(file: u64, is_lasting: u64) -> Pair {
+    let moment = if is_lasting == 0 {
+        Moment::AtOnce
+    } else {
+        Moment::Lasting
+    };
+    let work = move |file: &mut OpenFile| {
         if file.mode != Mode::Replace || file.is_kept {
             return Err(file.wrong_mode("keep"));
         }
@@ -166,10 +176,10 @@ pub fn keep(file: u64) -> Pair {
         file.is_kept = true;
         match file.replacing.take() {
             Some(replacing) => replacing
-                .keep(&file.file)
+                .keep(&file.file, moment)
                 .map_err(|error| file.failed("replace", &error)),
             None => Ok(()),
         }
     };
-    with_file(file, work, |()| results::ok_number(0))
+    change_file(file, work)
 }

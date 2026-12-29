@@ -1,0 +1,84 @@
+// Up to eight tasks share a rate, and do what chance says (PRG-153): in no stretch of time are there more
+// than the rate allows, and nobody who gave up keeps others waiting.
+
+import std/async with Async
+import std/async/rate with Rate
+import std/testing with forall
+import std/time with Clock, Duration
+
+type Step =
+  | Take(u8)
+  | Wait(u8)
+  /// Waits, and gives up after so many milliseconds.
+  | GiveUp { key: u8, limit: u8 }
+  | Pass(u8)
+  deriving (Eq, Debug, Arbitrary)
+
+effect Counted {
+  fn note(key: String, time: i64) -> Unit
+}
+
+let keys: Array[String] = ["ada", "bob"]
+
+fn key_of(number: u8) -> String {
+  if number < 128 { "ada" } else { "bob" }
+}
+
+fn note(key: String) -> Unit does Clock, Counted {
+  Counted.note(key, Clock.elapsed().to_millis())
+}
+
+fn run(rate: Rate, step: Step) -> Unit does Async, Clock, Counted {
+  match step {
+    Take(key) => if rate.take(key_of(key)).is_ok() { note(key_of(key)) }
+
+    Wait(key) => {
+      rate.wait(key_of(key))
+      note(key_of(key))
+    }
+
+    GiveUp { key, limit } => {
+      let limit = Duration.millis(limit.to_i64() % 60)
+      if (async.timeout(limit) { rate.wait(key_of(key)) }).is_some() {
+        note(key_of(key))
+      }
+    }
+
+    Pass(millis) => Async.sleep(Duration.millis(millis.to_i64() % 40))
+  }
+}
+
+test "never more than so many in any stretch of time, whoever waits and gives up" {
+  forall(fn(given: (Array[Array[Step]], u8, u8)) {
+    let (tasks, most, each) = given
+    let most = 1 + most.to_u64().try_to_usize().unwrap_or(0) % 4
+    let each = 1 + each.to_i64() % 50
+    let mut counted: Array[(String, i64)] = []
+
+    handle async.simulate(fn() {
+      let rate = Rate.new(most:, each: Duration.millis(each))
+      async.scope(fn(all) {
+        for steps in tasks.take(8) {
+          all.spawn { for step in steps { run(rate, step) } }
+        }
+      })
+
+      // Whoever comes when all others are gone waits for one turn at most.
+      for key in keys {
+        assert((async.timeout(Duration.millis(each + 1)) { rate.wait(key) }).is_some())
+      }
+    }) {
+      Counted.note(key, time) => {
+        counted = counted.push((key, time))
+        resume(())
+      }
+    }
+
+    for key in keys {
+      let times = counted.filter(fn(one) one.0 == key).map(fn(one) one.1)
+      for (place, time) in times.enumerate() {
+        assert(place < most || time - times[place - most] >= each)
+      }
+    }
+  })
+}

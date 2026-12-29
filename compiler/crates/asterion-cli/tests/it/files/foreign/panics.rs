@@ -7,8 +7,7 @@ use crate::files::foreign::page;
 use crate::files::run;
 use crate::program;
 
-const LATER: &str = r#"import std/console with Console
-import std/foreign with IO
+const LATER: &str = r#"import std/foreign with IO
 
 extern "js" from "./page.js" {
   fn later(run: kept fn(i32) -> Unit does ()) -> Unit does IO
@@ -39,15 +38,13 @@ fn a_panic_in_a_function_that_javascript_calls_later_ends_the_program() {
     let output = "main is done\nfirst undefined\nsecond undefined\nthird undefined\nfourth \
                   undefined\n";
     assert_eq!(outcome.output, output);
-    let errors = "panic: an assertion does not hold\n  src/main.ast:9: assert(number < 2)\n    left:  \
-                  2\n    right: 2\n  src/main.ast:9 in check\n";
+    let errors = "panic: an assertion does not hold\n  src/main.ast:8: assert(number < 2)\n    left:  \
+                  2\n    right: 2\n  src/main.ast:8 in check\n";
     assert_eq!(outcome.errors, errors);
     assert_eq!(outcome.code, Some(101));
 }
 
-const CAUGHT: &str = r#"import std/console with Console
-
-extern "js" from "./page.js" {
+const CAUGHT: &str = r#"extern "js" from "./page.js" {
   fn swallow(run: fn() -> Unit) -> i32 does ()
 }
 
@@ -65,14 +62,12 @@ fn javascript_cannot_catch_a_panic() {
     assert_eq!(outcome.output, "");
     assert_eq!(
         outcome.errors,
-        "panic: foreign code went on after a panic\n  src/main.ast:8 in main\n"
+        "panic: foreign code went on after a panic\n  src/main.ast:6 in main\n"
     );
     assert_eq!(outcome.code, Some(101));
 }
 
-const CAUGHT_DEEP: &str = r#"import std/console with Console
-
-type Point = { x: i32 }
+const CAUGHT_DEEP: &str = r#"type Point = { x: i32 }
 
 extern "js" from "./page.js" {
   fn swallow(run: fn() -> Unit) -> i32 does ()
@@ -101,12 +96,12 @@ fn javascript_cannot_catch_a_panic_in_other_ways() {
     fs::write(folder.join("src/page.js"), page).unwrap();
     let outcome = run::run_page(&folder);
     assert_eq!(outcome.output, "");
-    let message = "panic: foreign code went on after a panic\n  src/main.ast:13 in main\n";
+    let message = "panic: foreign code went on after a panic\n  src/main.ast:11 in main\n";
     assert_eq!(outcome.errors, message);
     assert_eq!(outcome.code, Some(101));
     let tested = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
     let expected = "failed main: in a field: foreign code went on after a panic\n  \
-                    src/main.ast:17 in test \"in a field\"\n0 of 1 tests passed\n";
+                    src/main.ast:15 in test \"in a field\"\n0 of 1 tests passed\n";
     assert_eq!(String::from_utf8(tested.stdout).unwrap(), expected);
 }
 
@@ -139,9 +134,7 @@ fn nothing_runs_after_the_stack_ran_out() {
     assert_eq!(outcome.code, Some(101));
 }
 
-const PASSED: &str = r#"import std/console with Console
-
-extern "js" from "./page.js" {
+const PASSED: &str = r#"extern "js" from "./page.js" {
   fn twice[T](value: T, change: fn(T) -> T) -> T does ()
   fn with_unit(run: fn(Unit) -> Unit) -> Unit does ()
 }
@@ -160,6 +153,6 @@ fn values_that_are_passed_on_are_not_checked() {
     let outcome = page::run_with_page("foreign_passed", PASSED, page);
     assert_eq!(outcome.output, "3\n");
     let message = "panic: the foreign function `with_unit` called a function with a value that \
-                   is not `Unit`\n  src/main.ast:10 in main\n";
+                   is not `Unit`\n  src/main.ast:8 in main\n";
     assert_eq!(outcome.errors, message);
 }

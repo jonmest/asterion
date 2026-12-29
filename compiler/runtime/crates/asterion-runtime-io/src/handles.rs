@@ -1,4 +1,4 @@
-//! What files, connections, listeners, and the servers and bodies of `std/http` hold in a program:
+//! What files, connections, listeners, and the servers and bodies of `std/net/http` hold in a program:
 //! a number of the type `i32`, and a `Held` of the library that keeps the number in use. When the
 //! last reference to a `Held` goes, what has the number is closed if the program did not close it,
 //! and the number may be given again. So a value never means another file or connection than the
@@ -14,38 +14,42 @@ use asterion_runtime_objects::{memory, objects};
 /// What a `Held` keeps open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Handle {
-    /// A `File` of `std/files`.
+    /// A `File` of `std/system/files`.
     File,
-    /// A `Connection` of `std/net`.
+    /// An `Open` of `std/net/tcp`.
     Connection,
-    /// A `Listener` of `std/net`.
+    /// A `Listener` of `std/net/tcp`.
     Listener,
-    /// A `Server` of `std/http`.
+    /// A server of `std/net/http`.
     Server,
-    /// A `Stream` of `std/http` that reads an answer.
+    /// An answer of `std/net/http` that is read.
     Stream,
-    /// An `Asked` of `std/http`, with the stream of its body.
+    /// An `Arrival` of `std/net/http`, with the body of its request.
     Asked,
-    /// A `Writer` of `std/http`.
+    /// A body of `std/net/http` that is written.
     Writer,
-    /// A `Pool` of `std/postgres` or `std/sqlite`.
+    /// A `Pool` of `std/database`.
     Pool,
     /// A `Transaction` of `std/database`.
     Transaction,
-    /// A `Process` of `std/process`.
+    /// The rows of a statement of `std/database`, which come in parts.
+    Rows,
+    /// A `Listening` of `std/database/postgres`.
+    Listening,
+    /// A `Process` of `std/system/processes`.
     Process,
-    /// A `Server` of `std/grpc`.
+    /// A `Server` of `std/net/grpc`.
     GrpcServer,
-    /// A `Link` of `std/grpc`.
+    /// A `Link` of `std/net/grpc`.
     GrpcCall,
-    /// A `Walk` of `std/files`.
+    /// A `FileWalk` of `std/system/files`.
     Walk,
-    /// A `Watch` of `std/files`.
+    /// A `FileWatch` of `std/system/files`.
     Watch,
 }
 
 impl Handle {
-    const ALL: [Handle; 14] = [
+    const ALL: [Handle; 16] = [
         Handle::File,
         Handle::Connection,
         Handle::Listener,
@@ -55,6 +59,8 @@ impl Handle {
         Handle::Writer,
         Handle::Pool,
         Handle::Transaction,
+        Handle::Rows,
+        Handle::Listening,
         Handle::Process,
         Handle::GrpcServer,
         Handle::GrpcCall,
@@ -79,6 +85,8 @@ impl Handle {
             Handle::GrpcCall => 112,
             Handle::Walk => 113,
             Handle::Watch => 114,
+            Handle::Rows => 115,
+            Handle::Listening => 116,
         }
     }
 }
@@ -151,6 +159,12 @@ static POOLS: Numbers = Numbers::after(0);
 /// The numbers of transactions.
 static TRANSACTIONS: Numbers = Numbers::after(0);
 
+/// The numbers of rows that come in parts.
+static ROWS: Numbers = Numbers::after(0);
+
+/// The numbers of those that listen to a channel of a database.
+static LISTENING: Numbers = Numbers::after(0);
+
 /// The numbers of processes.
 static PROCESSES: Numbers = Numbers::after(0);
 
@@ -177,6 +191,8 @@ fn numbers(handle: Handle) -> &'static Numbers {
         Handle::Writer => &WRITERS,
         Handle::Pool => &POOLS,
         Handle::Transaction => &TRANSACTIONS,
+        Handle::Rows => &ROWS,
+        Handle::Listening => &LISTENING,
         Handle::Process => &PROCESSES,
         Handle::GrpcServer => &GRPC_SERVERS,
         Handle::GrpcCall => &GRPC_CALLS,

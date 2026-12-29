@@ -61,6 +61,7 @@ impl<'core> Lowering<'_, 'core> {
             && marks.is_empty()
             && effects.handlers.is_empty()
             && self.marked_handlers == HandlersMark::Plain
+            && !row.iter().any(Ty::never_fails)
         {
             return self.handlers.ok_or(Problem::Broken(
                 "a call with effects in a function without them",

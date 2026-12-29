@@ -83,6 +83,9 @@ fn edits_to_json(edits: &[Edit], sources: &Sources<'_>) -> Vec<Value> {
         Edit::Rename { location, from, to } => {
             json!({ "location": place(location), "rename": from, "to": to })
         }
+        Edit::RenameField { location, from, to } => {
+            json!({ "location": place(location), "rename_field": from, "to": to })
+        }
         Edit::Effects { function, effects } => {
             json!({ "location": place(function), "effects": effects })
         }

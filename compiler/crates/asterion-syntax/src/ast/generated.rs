@@ -1008,10 +1008,15 @@ impl AstNode for ForExpr {
 }
 
 impl ForExpr {
+    /// The annotation, if present.
+    #[must_use]
+    pub fn annotation(&self) -> Option<Type> {
+        support::child(&self.syntax, 0)
+    }
     /// The body, if present.
     #[must_use]
     pub fn body(&self) -> Option<Block> {
-        support::child_after(&self.syntax, 2, 0)
+        support::child_behind::<Expr, _>(&self.syntax)
     }
     /// The items, if present.
     #[must_use]
@@ -1730,6 +1735,22 @@ impl OrPat {
     #[must_use]
     pub fn alternatives(&self) -> Children<Pattern> {
         support::children(&self.syntax)
+    }
+}
+
+/// A `OtherNames` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OtherNames {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for OtherNames {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::OtherNames).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
     }
 }
 
@@ -2692,6 +2713,11 @@ impl Variant {
     #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
+    }
+    /// The other names, if present.
+    #[must_use]
+    pub fn other_names(&self) -> Option<OtherNames> {
+        support::child(&self.syntax, 0)
     }
     /// The outside, if present.
     #[must_use]

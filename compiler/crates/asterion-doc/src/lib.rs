@@ -6,6 +6,7 @@
 
 pub mod examples;
 pub mod markdown;
+mod members;
 mod modules;
 mod names;
 mod reading;
@@ -13,6 +14,7 @@ mod search;
 pub mod terminal;
 mod traits;
 pub mod website;
+mod written;
 
 pub use modules::{Item, Kind, Member, Module, ModuleText};
 pub use reading::read;

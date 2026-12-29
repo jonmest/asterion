@@ -235,11 +235,11 @@ fn a_block_goes_on_from_the_one_before_it() {
         marks: marks.iter().map(|&mark| mark.to_owned()).collect(),
     };
     let blocks = [
-        block(1, "import std/list\nfn f() -> i32 { 1 }\nf()\n", &[]),
+        block(1, "import std/core/list\nfn f() -> i32 { 1 }\nf()\n", &[]),
         block(5, "f(2)\n", &["goes on", "wrong: EXP-08"]),
         block(
             9,
-            "import std/list\nfn g() -> i32 { 2 }\ng()\n",
+            "import std/core/list\nfn g() -> i32 { 2 }\ng()\n",
             &["goes on"],
         ),
         block(12, "fn main() {}\n", &[]),
@@ -249,7 +249,7 @@ fn a_block_goes_on_from_the_one_before_it() {
     assert_eq!(lines, [5, 9, 12]);
     assert_eq!(
         found[1].code,
-        "import std/list\n\nfn f() -> i32 { 1 }\nfn g() -> i32 { 2 }\n\nf()\ng()\n"
+        "import std/core/list\n\nfn f() -> i32 { 1 }\nfn g() -> i32 { 2 }\n\nf()\ng()\n"
     );
     assert_eq!(found[2].used, Use::Compile);
 }

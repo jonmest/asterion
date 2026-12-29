@@ -29,8 +29,10 @@ impl Body {
             let expression = &self.expressions[id];
             let children = in_place::children(expression);
             let mut inside: Vec<_> = children.iter().map(|link| link.expr).collect();
-            if let Expr::Closure { .. } | Expr::Handle { .. } | Expr::Try { .. } | Expr::Defer(_) =
-                expression
+            if let Expr::Closure { .. }
+            | Expr::Handle { .. }
+            | Expr::Try { .. }
+            | Expr::Defer { .. } = expression
             {
                 continue;
             }
@@ -39,7 +41,7 @@ impl Body {
                 continue;
             }
             if let Expr::Block { steps, value } = expression {
-                let is_defer = |id: ExprId| matches!(self.expressions[id], Expr::Defer(_));
+                let is_defer = |id: ExprId| matches!(self.expressions[id], Expr::Defer { .. });
                 let before = steps.iter().map(|step| step.value);
                 inside = before.take_while(|step| !is_defer(*step)).collect();
                 if inside.len() == steps.len() {

@@ -1,0 +1,130 @@
+// [EXP-19] A type after the pattern of a `for` is that of each value, and decides what the items leave
+// open, as the type in a `let` does.
+
+import std/async
+import std/core/stream with Stream
+import std/encoding/csv
+import std/encoding/json
+
+type Sale = { item: String, cents: i64 } deriving (Codec)
+type Name = String
+
+effect Log { fn note(text: String) -> Unit }
+
+fn bytes(text: String) -> Stream[Array[u8], ()] {
+  Stream.from_items([text.to_bytes()])
+}
+
+test "a value of a stream is read as the type in the loop" {
+  let mut cents = 0
+  let text = "{\"item\": \"a\", \"cents\": 5}\n{\"item\": \"b\", \"cents\": 5000000000}"
+
+  for sale: Sale in json.decode_stream(bytes(text))? {
+    cents += sale.cents
+  }
+
+  assert(cents == 5000000005)
+
+  let mut names = []
+  for { item, .. }: Sale in csv.decode_stream(bytes("item,cents\na,1\nb,2\n"))? {
+    names = names.push(item)
+  }
+
+  assert(names == ["a", "b"])
+
+  let failed = attempt {
+    for _: Sale in json.decode_stream(bytes("{\"item\": 1}"))? {
+      panic("this is no sale")
+    }
+  }
+
+  assert(failed.is_err())
+}
+
+test "what is made of the values of a stream has the type in the loop" {
+  let mut sizes = []
+  for part: Array[Sale] in csv.decode_stream(bytes("item,cents\na,1\nb,2\nc,3\n")).chunks(2)? {
+    sizes = sizes.push(part.len())
+  }
+  assert(sizes == [2, 1])
+}
+
+test "numbers without a suffix get the type in the loop" {
+  let mut sum = 0
+  for number: i64 in 0..3 { sum += number * 5000000000 }
+  for number: u8 in 254..=255 { sum += number.to_i64() }
+  assert(sum == 15000000509)
+
+  let mut half = 0.0
+  for number: f32 in [0.5, 0.25] { half += number }
+  assert(half == 0.75_f32)
+}
+
+test "with several names, it is the type of the whole value" {
+  let mut text = ""
+  for (name, count): (Name, i64) in [("a", 1), ("b", 5000000000)] {
+    text = "${text}${name}${count} "
+  }
+  for (key, _): (String, Option[u16]) in Map.new().insert("k", None) {
+    text = "${text}${key}"
+  }
+  assert(text == "a1 b5000000000 k")
+}
+
+test "an empty array has the type in the loop" {
+  for number: i32 in [] { panic("${number}") }
+
+  let mut later = []
+  for number: i64 in later { panic("${number}") }
+  later = later.push(5000000000)
+  assert(later == [5000000000_i64])
+
+  let none: Array[Never] = []
+  for (a, b): (i32, String) in none { panic("${a} ${b}") }
+}
+
+test "functions in an array have the effects of the type in the loop" {
+  let mut notes = []
+  handle {
+    for f: fn(i32) -> Unit does Log in [fn(_) (), fn(n) Log.note("${n.abs()}")] {
+      f(-3)
+    }
+  } {
+    Log.note(text) => {
+      notes = notes.push(text)
+      resume(())
+    }
+  }
+
+  assert(notes == ["3"])
+}
+
+fn shown[I: Iter](items: I, show: fn(I.Item) -> String) -> String {
+  let mut text = ""
+  for item: I.Item in items { text = "${text}${show(item)}" }
+  text
+}
+
+test "the type can be one of a type parameter, and the items can be a block" {
+  assert(shown(["a", "b"], fn(text) "${text}!") == "a!b!")
+
+  let mut sum = 0
+  for number: i32 in { [1, 2] } { sum += number }
+  assert(sum == 3)
+}
+
+test "the values of a channel have the type in the loop" {
+  with async.simulate
+  let sum = async.scope(fn(scope) {
+    let numbers = scope.channel(1)
+    scope.spawn {
+      defer numbers.close()
+      for number in 1..=4 { let _ = numbers.send(number) }
+    }
+    let mut sum = 0
+    for number: i64 in numbers { sum += number }
+    sum
+  })
+
+  assert(sum == 10_i64)
+}

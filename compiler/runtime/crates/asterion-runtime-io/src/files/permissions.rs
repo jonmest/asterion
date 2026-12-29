@@ -3,6 +3,7 @@
 use std::fs::{self, File, Permissions};
 use std::io;
 use std::os::unix::fs::PermissionsExt;
+use std::sync::OnceLock;
 
 /// The bits of the permissions that a program reads and changes.
 pub(super) const PERMISSIONS: u32 = 0o777;
@@ -35,12 +36,13 @@ pub(super) fn set(file: &File, permissions: u32) -> io::Result<()> {
 
 /// The permissions that the system gives a new file. The call `umask` can only read the umask by
 /// changing it, which other threads would notice, so it comes from `/proc`. If it is not there, a
-/// new file stays private.
+/// new file stays private. No program can change it while it runs, so it is read once.
 ///
 /// `wanted` is what the program asks for.
 pub(super) fn of_new_file(wanted: u32) -> u32 {
-    let status = fs::read("/proc/self/status").ok();
-    match status.and_then(|status| umask_in(&status)) {
+    static UMASK: OnceLock<Option<u32>> = OnceLock::new();
+    let umask = *UMASK.get_or_init(|| umask_in(&fs::read("/proc/self/status").ok()?));
+    match umask {
         Some(umask) => wanted & !umask,
         None => wanted & 0o700,
     }

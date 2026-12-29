@@ -1,0 +1,1031 @@
+# Where the names of earlier versions of the library are now. Messages about an import that names
+# something of an earlier version use it (MOD-42), and `cargo xtask rename` changes programs by such
+# lines and then adds them here.
+#
+#   std/clock.Clock -> std/time.Clock             it is there now
+#   std/clock.{Clock Time} -> std/time.*          several names that stay as they are
+#   std/zip.Entry -> std/system/zip.ZipEntry      it has another name as well
+#   std/csv.feed !> std/csv.decode_stream  # why  not the same: a person has to look at it
+#   std/clock.checked_seconds -> -  # why         it is gone
+#   std/page/named.* -> -  # why                  all of the module is gone
+#   std/INT.max -> std/core.max                   the same for each type of whole numbers
+std/ordering.{then} -> std/core.*
+std/range.{reverse step_by contains map filter any all to_array} -> std/core.*
+std/async.{Async Scope Task Lock Channel Publisher Closed scope map first timeout} -> std/async.*
+std/async.{spawn wait cancel check channel send receive close stream publisher subscribe publish subscribers} -> std/async.*
+std/async.lock -> std/async.new
+std/async.alone -> std/async.run
+std/async.try_send -> std/async.send_now
+std/async.start -> std/async.spawn
+std/async.simulate -> std/async.simulate
+std/async.simulate_at -> std/async.simulate
+std/cache.{Lookup Cache in_memory forget forget_all get_or_compute} !> std/async/cache.Cache   # a value: `Cache.new(..)`, `cache.get(key) { .. }`
+std/oauth/shared.* -> -   # `std/async/cache`
+std/grpc/status.is_transient -> std/async.can_retry
+std/resilience.retry !> std/async.retry   # settings are parameters, and the failure says whether it helps
+std/resilience.{Retry retry_policy Decision RetryEvent for_http} !> std/async.retry   # `async.retry { .. }` asks the failure itself
+std/resilience.retry_after !> std/async.CanRetry   # `HttpError.retry_after()`
+std/resilience.at_most !> std/async.Lock   # `Lock.new(at_once: 5)`, and `lock.run { .. }`
+std/resilience.{Rate rate rate_policy Busy} !> std/async/rate.Rate   # a value: `Rate.new(..)`, `rate.take(key)?`
+std/resilience.{Breaker breaker_policy BreakerEvent breaker} -> -   # design/later/breaker.md
+std/resilience.{Shared shared Full LimitEvent Outcome BreakerDecision RateDecision SlotTicket BreakerEnd} -> -   # inside
+std/f32.{parse pi smallest largest sqrt pow abs floor ceil trunc round is_nan is_finite sin cos tan exp ln to_bits from_bits to_f64 try_to_i8 try_to_i16 try_to_i32 try_to_i64 try_to_u8 try_to_u16 try_to_u32 try_to_u64 try_to_usize max min clamp} -> std/core.*
+std/f32.with_places -> std/core.to_fixed
+std/f32.checked_clamp -> std/core.try_clamp
+std/f64.{parse pi smallest largest sqrt pow abs floor ceil trunc round is_nan is_finite sin cos tan exp ln to_bits from_bits try_to_i8 try_to_i16 try_to_i32 try_to_i64 try_to_u8 try_to_u16 try_to_u32 try_to_u64 try_to_usize max min clamp} -> std/core.*
+std/f64.with_places -> std/core.to_fixed
+std/f64.round_to_f32 -> std/core.to_f32
+std/f64.checked_clamp -> std/core.try_clamp
+std/core/integer.Integer.checked_add -> std/core.Integer.try_add
+std/core/integer.Integer.checked_sub -> std/core.Integer.try_sub
+std/core/integer.Integer.checked_mul -> std/core.Integer.try_mul
+std/core/integer.Integer.checked_div -> std/core.Integer.try_div
+std/core/integer.Integer.checked_rem -> std/core.Integer.try_rem
+std/core/integer.Integer.checked_pow -> std/core.Integer.try_pow
+std/core/compare.Ord.checked_clamp -> std/core.Ord.try_clamp
+std/number.ParseError -> std/core.NumberError
+std/prelude.{Add Sub Mul Div Rem Neg} -> std/core.*
+std/prelude.CheckedAdd -> -   # `Integer`
+std/array.sum !> std/core.sum   # gives a T: `.unwrap_or(zero)` after it goes
+std/array.checked_sum -> -   # `fold` with `try_add`
+std/array.{min max} -> std/core.*
+std/list.sum !> std/core.sum   # gives a T: `.unwrap_or(zero)` after it goes
+std/list.checked_sum -> -   # `fold` with `try_add`
+std/list.{min max} -> std/core.*
+std/decimal.{Decimal decimal from_f64 parse abs} -> std/core/decimal.*
+std/decimal.from -> std/core/decimal.new
+std/decimal.zero -> std/core/decimal.zero   # of the trait `Zero`
+std/decimal.round_to_f64 -> std/core/decimal.to_f64
+std/decimal.decimal_places -> std/core/decimal.places
+std/decimal.with_places -> std/core/decimal.to_fixed
+std/decimal.rounded !> std/core/decimal.round   # `price.round(places: 2)`
+std/decimal.divided -> std/core/decimal.divide
+std/INT.{parse smallest largest to_i8 to_i16 to_i32 to_i64 to_u8 to_u16 to_u32 to_u64 to_usize to_f64 to_f32 try_to_i8 try_to_i16 try_to_i32 try_to_i64 try_to_u8 try_to_u16 try_to_u32 try_to_u64 try_to_usize saturating_add saturating_sub saturating_mul wrapping_add wrapping_sub wrapping_mul bit_and bit_or bit_xor bit_not shift_left shift_right max min clamp abs signum pow} -> std/core.*
+std/INT.checked_add -> std/core.try_add
+std/INT.checked_sub -> std/core.try_sub
+std/INT.checked_mul -> std/core.try_mul
+std/INT.checked_div -> std/core.try_div
+std/INT.checked_rem -> std/core.try_rem
+std/INT.checked_pow -> std/core.try_pow
+std/INT.checked_clamp -> std/core.try_clamp
+std/INT.checked_shift_left -> std/core.try_shift_left
+std/INT.checked_shift_right -> std/core.try_shift_right
+std/INT.checked_neg -> -   # `0.try_sub(number)`
+std/INT.checked_abs -> -   # compare with `smallest()` first
+std/INT.{saturating_neg wrapping_neg} -> -   # `0.saturating_sub(number)`, `0.wrapping_sub(number)`
+std/INT.to_hex !> std/core.to_base   # `number.to_base(16)`
+std/INT.parse_hex !> std/core.parse_base   # `i32.parse_base(text, 16)`
+std/INT.round_to_f32 -> std/core.to_f32
+std/INT.round_to_f64 -> std/core.to_f64
+std/grpc.Grpc.* -> -   # only the library handles it
+std/grpc.Target.* !> std/net/grpc.Target   # opaque: the parameters of `Target.new`; `limit` is `within`, `keys` is `certificate`, `most` is `most_bytes`
+std/grpc.{Code Status Grpc header called_with Service renamed serve} -> std/net/grpc.*
+std/grpc.Stream -> std/net/grpc.MessageStream
+std/grpc.status !> std/net/grpc.new   # `Status.new(code, message)`
+std/grpc.Target !> std/net/grpc.Target   # opaque: `Target.new`
+std/grpc.target !> std/net/grpc.new   # `Target.new(url, within: ..)`
+std/grpc.with_headers -> std/net/grpc.request_headers
+std/grpc.within !> std/net/grpc.Target   # `within:` of the Target for one call, `async.timeout` for a block
+std/grpc.Caller -> std/net/grpc.GrpcCaller
+std/grpc.{Replied ask ask_with_headers ask_for_many sending send_many exchange_many Answered failure Call method service service_name service_file answer answer_with_many answer_many answer_many_with_many answer_unknown} -> std/net/grpc/stubs.*
+std/grpc.stream !> std/net/grpc.messages   # `grpc.messages(scope, stream)`, where the stream is `Stream.unfold(..)` or another one
+std/grpc.stream_of !> std/core/stream.from_items   # `Stream.from_items(items)`, without the scope
+std/grpc.from_channel -> std/async.stream
+std/grpc.{Server Outgoing Arrived} -> std/net/grpc.*
+std/grpc.Over -> -   # `sending` stops the tasks of its scope
+std/grpc.{address answer_calls} -> -   # inside
+std/grpc.Settings !> std/net/grpc.serve   # parameters
+std/grpc.settings !> std/net/grpc.serve   # parameters
+std/grpc.serve_with !> std/net/grpc.serve   # parameters
+std/grpc/details.{Status status_file} -> -   # inside
+std/grpc/details.{ErrorInfo RetryInfo DebugInfo QuotaFailure QuotaFailureViolation PreconditionFailure PreconditionFailureViolation BadRequest BadRequestFieldViolation RequestInfo ResourceInfo Help HelpLink LocalizedMessage error_details_file} -> -   # in the package `grpc_extras`
+std/grpc/health.{HealthCheckRequest HealthCheckResponse HealthListRequest HealthListResponse HealthCheckResponseServingStatus health_service health_file} -> -   # inside
+std/grpc/health.Health !> std/net/grpc/health.is_serving   # one call
+std/grpc/health.health_at !> std/net/grpc/health.is_serving   # one call
+std/grpc/health.added -> std/net/grpc/health.with_health
+std/grpc/health.added_with !> std/net/grpc/health.with_health   # `is_well:`
+std/grpc/link.* -> -   # inside now: std/net/grpc/inner/link.ast
+std/grpc/reflection.{ServerReflectionRequest ServerReflectionRequestMessageRequest ExtensionRequest ServerReflectionResponse ServerReflectionResponseMessageResponse FileDescriptorResponse ExtensionNumberResponse ListServiceResponse ServiceResponse ErrorResponse ServerReflection server_reflection_at server_reflection_service reflection_file} -> -   # inside
+std/grpc/reflection.added -> -   # `with_reflection` of the package `grpc_extras`
+std/grpc/status.{Code Status with_detail detail} -> std/net/grpc.*
+std/grpc/status.status !> std/net/grpc.new   # `Status.new(code, message)`
+std/grpc/status.{number code_of received binary sent} -> -   # inside
+std/grpc/stream.Stream -> std/net/grpc.MessageStream
+std/grpc/stream.pulled !> std/core/stream.new   # `Stream.new(next, close)`
+std/grpc/stream.{next close} -> std/core/stream.*
+std/grpc/stream.each !> std/core/stream.Stream   # `for item in stream? { }`
+std/grpc/stream.all !> std/core/stream.to_array   # an Option if there are more than `most`
+std/grpc/stream.Out -> -   # a Channel
+std/grpc/stream.{send} -> std/async.*
+std/grpc/stream.stream !> std/net/grpc.messages   # `grpc.messages(scope, stream)`
+std/grpc/stream.stream_of !> std/core/stream.from_items   # `Stream.from_items(items)`, without the scope
+std/grpc/stream.from_channel -> std/async.stream
+std/proto.{Field File file Kind int32 int64 uint32 uint64 sint32 sint64 bool fixed64 sfixed64 double fixed32 sfixed32 float bytes string enumeration message group fields one always optional repeated packed map Fields fields_of read_optional read_one read_required read_repeated read_map read_which read_unknown} -> std/encoding/proto/coding.*
+std/proto.ProtoError -> std/encoding.DecodeError
+std/proto.Message -> std/encoding/proto.ProtoMessage
+std/proto.{Enumeration encode decode Unknown no_unknown} -> std/encoding/proto.*
+std/proto/json.to_json !> std/encoding/proto.to_value   # it can fail with a `ProtoJsonError`
+std/proto/json.to_text !> std/encoding/proto.encode_json   # it can fail with a `ProtoJsonError`
+std/proto/json.from_json -> std/encoding/proto.from_value
+std/proto/json.from_text -> std/encoding/proto.decode_json
+std/proto/known.{Any Duration Empty FieldMask Struct Value ValueKind ListValue NullValue Timestamp DoubleValue FloatValue Int64Value UInt64Value Int32Value UInt32Value BoolValue StringValue BytesValue any_file duration_file empty_file field_mask_file struct_file timestamp_file wrappers_file type_name} -> std/encoding/proto/well_known.*
+std/proto/known.time !> std/encoding/proto/well_known.to_time   # `message.at.to_time()`, an Option
+std/proto/known.timestamp -> std/encoding/proto/well_known.from_time
+std/proto/known.span !> std/encoding/proto/well_known.to_duration   # an Option
+std/proto/known.duration -> std/encoding/proto/well_known.from_duration
+std/proto/known.any -> std/encoding/proto/well_known.to_any
+std/proto/known.unpacked -> std/encoding/proto/well_known.from_any
+std/proto/schema.{File file path description imports services} -> std/encoding/proto/coding.*
+std/proto/schema.{Shape FieldShape Holds declares message names} -> -   # inside
+std/proto/special.* -> -   # inside now: std/encoding/proto/inner
+std/proto/wire.* -> -   # inside now: std/encoding/proto/inner/wire.ast
+std/remote.Caller.header !> std/net/remote.Caller.request   # `Caller.request().header(name)`
+std/remote.{Api CallProblem Problem Caller Versioned Feed} -> std/net/remote.*
+std/remote.{Answer Call Event Heard Sent reply reply_failing reply_feed value outcome feed Live Load live changed loaded is_current request unavailable call_of request_id operation_of read send waiting_time send_within follow exchange listen answer} -> std/net/remote/calling.*
+std/remote.Feed.{new values} -> std/net/remote.Feed.*
+std/remote.cookie !> std/net/remote.Caller.request   # `Caller.request().cookie(name)`
+std/remote.route -> std/net/remote.route
+std/remote.route_in_parts -> std/net/remote.route
+std/remote.answer_within !> std/net/remote/calling.answer   # `most_bytes:` at the end; a server has `Notes.route(serving, most_bytes: ..)`
+std/remote.answer_from !> std/net/remote/calling.answer   # `origins:` at the end; a server has `Notes.route(serving, origins: ..)`
+std/remote.answer_within_from !> std/net/remote/calling.answer   # `origins:` and `most_bytes:` at the end; a server has `Notes.route(serving, ..)`
+std/remote.answer_in_parts !> std/net/remote.route   # a route of `HttpServer.serve`; `origins:` and `most_bytes:`
+std/remote.answer_in_parts_from !> std/net/remote.route   # a route of `HttpServer.serve`; `origins:` and `most_bytes:`
+std/remote.api_service -> std/net/remote.answered
+std/clock.Clock.elapsed_nanos !> std/time.Clock.elapsed   # gives a Duration
+std/env.Env.zone -> std/time.Clock.zone
+std/clock.TimeProblem.NotATime -> std/time.TimeProblem.NotRead
+std/date.DateError.{NotRead OutOfRange} !> std/time.TimeError.problem   # `Err({ problem: NotRead, .. })`
+std/zone.ZoneError.name -> std/time.TimeError.text
+std/clock.{Time Duration Clock Weekday TimeError TimeProblem from_unix_millis millis seconds minutes hours days DurationParts parts to_millis to_seconds times plus minus since} -> std/time.*
+std/clock.parse -> std/time.Time.parse
+std/clock.at -> std/time.clock_at
+std/clock.unix_millis -> std/time.to_unix_millis
+std/clock.checked_seconds !> std/time.try_times   # `duration"1s".try_times(count)`
+std/clock.DurationError -> std/time.TimeError
+std/clock.checked_add -> std/time.try_add
+std/clock.checked_sub -> std/time.try_sub
+std/clock.checked_plus -> std/time.try_plus
+std/clock.checked_minus -> std/time.try_minus
+std/clock.start_of !> std/time.start_of_day   # `Date.new(y, m, d)?.start_of_day(Zone.utc())`
+std/clock.year !> std/time.year   # `time.to_local(zone).date.year()`
+std/clock.month !> std/time.month   # as `year`
+std/clock.day !> std/time.day   # as `year`
+std/clock.hour !> std/time.hour   # `time.to_local(zone).time.hour()`
+std/clock.minute !> std/time.minute   # as `hour`
+std/clock.second !> std/time.second   # as `hour`
+std/clock.weekday !> std/time.weekday   # as `year`
+std/date.parse -> std/time.Date.parse
+std/date.{Date TimeOfDay Week date year month day weekday week plus_days plus_months plus_years days_since hour minute second} -> std/time.*
+std/date.midnight -> std/time.TimeOfDay.midnight
+std/date.of -> std/time.Date.new
+std/date.after_midnight !> std/time.from_duration   # `TimeOfDay.from_duration(duration)`
+std/date.since_midnight -> std/time.to_duration
+std/date.DateTime -> std/time.LocalDateTime
+std/date.DateError -> std/time.TimeError
+std/date.millis !> std/time.micros   # times 1000
+std/date.in_utc !> std/time.to_local   # `time.to_local(Zone.utc())`
+std/date.as_utc !> std/time.to_time   # `shown.to_time(Zone.utc())`
+std/date_time.parse -> std/time.LocalDateTime.parse
+std/duration.duration -> std/time.duration
+std/duration.parse -> std/time.Duration.parse
+std/format.{DatePart Pattern pattern} -> std/time.*
+std/format.rfc3339 -> std/time.Pattern.rfc3339
+std/format.DatePart.Week -> std/time.DatePart.WeekOfYear
+std/format.http !> std/time.to_http_date   # `time.to_http_date()`, and `Time.parse_http_date(text)` reads all three forms
+std/format.format !> std/time.format   # `pattern.format(time, zone)` is `time.format(pattern, zone)`
+std/format.format_date !> std/time.format   # `date.format(pattern)`
+std/format.format_date_time !> std/time.format   # `shown.format(pattern)`
+std/format.parse !> std/time.Time.parse_as   # `Time.parse_as(text, pattern, zone)`
+std/format.parse_date !> std/time.Date.parse_as   # `Date.parse_as(text, pattern)`
+std/format.parse_date_time !> std/time.LocalDateTime.parse_as   # `LocalDateTime.parse_as(text, pattern)`
+std/time_of_day.of -> std/time.TimeOfDay.new
+std/time_of_day.parse -> std/time.TimeOfDay.parse
+std/zone.Zone -> std/time.Zone
+std/zone.utc -> std/time.Zone.utc
+std/zone.named -> std/time.Zone.parse
+std/zone.ZoneError -> std/time.TimeError
+std/zone.offset -> std/time.offset_seconds
+std/zone.at !> std/time.to_local   # `zone.at(time)` is `time.to_local(zone)`
+std/zone.times !> std/time.to_times   # `shown.to_times(zone)`
+std/zone.time !> std/time.to_time   # `shown.to_time(zone)`
+std/zone.start_of_day !> std/time.start_of_day   # `date.start_of_day(zone)`
+std/compress.{Format CompressError pack unpack crc32} -> std/encoding/compress.*
+std/compress.Level -> std/encoding/compress.CompressLevel
+std/compress.name -> -   # no use outside
+std/compress.pack_parts !> std/encoding/compress.writer   # `with packed = compress.writer(Gzip, out)`
+std/compress.unpack_parts !> std/encoding/compress.unpack_stream   # takes and gives a Stream
+std/crypto.hex -> std/encoding/hex.encode
+std/crypto.from_hex -> std/encoding/hex.decode
+std/crypto.base64 -> std/encoding/base64.encode
+std/crypto.base64_url -> std/encoding/base64.encode_url
+std/crypto.from_base64 -> std/encoding/base64.decode
+std/crypto.from_base64_url -> std/encoding/base64.decode
+std/crypto/digest.hex -> std/encoding/hex.encode
+std/crypto/encoding.hex -> std/encoding/hex.encode
+std/crypto/encoding.from_hex -> std/encoding/hex.decode
+std/crypto/encoding.base64 -> std/encoding/base64.encode
+std/crypto/encoding.base64_url -> std/encoding/base64.encode_url
+std/crypto/encoding.from_base64 -> std/encoding/base64.decode
+std/crypto/encoding.from_base64_url -> std/encoding/base64.decode
+std/csv.Row -> std/encoding/csv.CsvRow
+std/csv.{line values} -> std/encoding/csv.*
+std/csv.{Options options} -> -   # parameters
+std/csv.CsvError -> std/encoding.DecodeError
+std/csv.field -> std/encoding/csv.get
+std/csv.FromField !> std/encoding.Decode   # an own type derives `Decode(parse)`
+std/csv.FromCsv !> std/encoding.Decode   # `deriving (FromCsv)` is `deriving (Decode)`
+std/csv.column !> std/encoding/csv.decode   # a record with `Decode`
+std/csv.{Parser parser feed finish} -> -   # `decode_stream`
+std/csv.parse !> std/encoding/csv.parse   # options are parameters
+std/csv.records !> std/encoding/csv.decode   # takes the text and not rows
+std/csv.parse_records !> std/encoding/csv.decode   # options are parameters
+std/csv.write_row !> std/encoding/csv.encode   # `encode([row], header: false)`
+std/csv.write !> std/encoding/csv.encode   # `header: false` for rows that have one already
+std/csv/table.read !> std/encoding/csv.parse_stream   # `for row in csv.parse_stream(Files.parts(path))? { }`
+std/csv/table.read_records !> std/encoding/csv.decode_stream   # `for row in csv.decode_stream(Files.parts(path))? { }`
+std/json.{parse decode_bytes} -> std/encoding/json.*
+std/json.Json -> std/encoding.Value
+std/json.{DecodeError Encode Decode Shape expected at} -> std/encoding.*
+std/json.mistakes !> std/encoding.DecodeError   # the field `mistakes`
+std/json.to_text -> std/encoding/json.encode
+std/json.field !> std/encoding.at   # `value.at(["name"])`
+std/json.as_text !> std/encoding.read   # `let name: String = value.read(["name"])?`, or a `match`
+std/json.as_number !> std/encoding.read   # as `as_text`
+std/json.as_bool !> std/encoding.read   # as `as_text`
+std/json.as_list !> std/encoding.read   # as `as_text`
+std/json.encode_text -> std/encoding/json.encode
+std/json.decode_text -> std/encoding/json.decode
+std/json.encode_bytes !> std/encoding/json.encode   # `json.encode(value).to_bytes()`
+std/json.{inside inside_element} -> -   # only `deriving` needs it
+std/json.decode_field !> std/encoding.read   # `value.read(["name"])?`
+std/toml.parse -> std/encoding/toml.parse
+std/toml.decode_text -> std/encoding/toml.decode
+std/toml.to_text !> std/encoding/toml.encode   # can fail: `?`
+std/toml.encode_text !> std/encoding/toml.encode   # can fail: `?`
+std/yaml.{parse parse_all} -> std/encoding/yaml.*
+std/yaml.decode_text -> std/encoding/yaml.decode
+std/yaml.to_text -> std/encoding/yaml.encode
+std/yaml.encode_text -> std/encoding/yaml.encode
+std/net.Net.{read write} -> std/net/tcp.*
+std/net.Net.{listen accept stop} !> std/net/tcp.serve   # `tcp.serve(address) fn(connection) { .. }`
+std/net.Net.{connect connect_tls close} !> std/net/tcp.connected   # `with connection = tcp.connected(address, tls: true)?`
+std/http.Http.* !> std/net/http.answered   # a handler by hand
+std/http.HttpServer.* !> std/net/http.answer   # a handler by hand
+std/http.HttpParts.* !> std/net/http.answer   # a handler by hand
+std/http.HttpsClient.* !> std/net/http.answered   # a handler by hand
+std/http.HttpSetup.* !> std/net/http.answer   # a handler by hand
+std/http.Request.parts -> std/net/http.Request.params
+std/http.Request.follows_redirects !> std/net/http.Client   # `Client.new(address, follows_redirects: false)`
+std/http.HttpProblem.{Refused NameNotFound} !> std/net/http.HttpProblem.NotConnected   # both are one
+std/http.HttpProblem.{Closed NoAnswer} !> std/net/http.HttpProblem.ConnectionLost   # both are one
+std/http.HttpProblem.Unexpected -> std/net/http.HttpProblem.Status
+std/http.Cookie.* !> std/net/http.Cookie   # opaque: the parameters of `Cookie.new`; `is_secure` is `https_only`, `is_http_only` is `hidden_from_scripts`
+std/http.Route.* !> std/net/http.Route   # opaque: `Route.get(path, answer)`
+std/http.Tls.keys !> std/net/http.serve   # `tls:`
+std/http.Tls.clients !> std/net/http.serve   # `clients:`
+std/http/client.Client.* !> std/net/http.Client   # opaque: the parameters of `Client.new`
+std/http/events.EventError.Broke -> std/net/http/events.EventError.NoAnswer
+std/http/events.EventError.Overlong -> std/net/http/events.EventError.TooLong
+std/http/form.FormError.{NotAForm Broken TooLarge} !> std/net/http.Refusal.status   # 415, 400, 413
+std/http/socket.SocketError.Broke -> std/net/http/socket.SocketError.NoAnswer
+std/http/url.Url.* !> std/net/urls.Url   # opaque: `url.host()`
+label std/http.at_most most: -> most_bytes:
+label std/http/around.within limit: -> within:
+std/http.{Method Header Request Response HttpError HttpProblem Http HttpServer with_header add_header with_json with_form client_address header header_values SameSite with_cookie without_cookie path query Refusal refusal refuse read_query read_json read_form Route answer serve answered at_most} -> std/net/http.*
+std/http.request !> std/net/http.new   # `Request.new(method, url)`
+std/http.send !> std/net/http.send   # a status from 400 on is a failure now: `error.status()`
+std/http.get !> std/net/http.get   # a status from 400 on is a failure now: `error.status()`
+std/http.is_ok -> -   # a status from 400 on is a failure; `error.status()`
+std/http.cookie !> std/net/http.cookie   # `Cookie.new` makes one; this reads one of a request
+std/http.Cookie !> std/net/http.Cookie   # opaque: `Cookie.new`
+std/http.new_cookie !> std/net/http.new   # `Cookie.new(name, value)`
+std/http.without_server -> std/net/http.without_server
+std/http.Stream !> std/net/http.Download   # or `body_stream`
+std/http.{Server Asked writer writer_number stream number status headers server asked with_client client request_of from address} -> -   # inside; tests use `http.answered`
+std/http.{Writer write write_text} -> std/core/stream.*
+std/http.HttpParts -> std/net/http.HttpStream
+std/http.TlsKeys -> std/net/http.Tls
+std/http.Settings !> std/net/http.serve   # parameters of `serve`
+std/http.Tls !> std/net/http.Tls   # `tls:` and `clients:` of `serve`
+std/http.Clients -> std/net/http.ClientCertificates
+std/http.HttpsClient -> std/net/http.Http
+std/http.HttpSetup -> std/net/http.HttpServer
+std/http.settings !> std/net/http.serve   # parameters of `serve`
+std/http.with_keys !> std/net/http.serve   # `tls: Some(..)`
+std/http.without_redirects !> std/net/http.new   # `Client.new(address, within: .., most_bytes: ..)`
+std/http.HasHeaders -> -   # `Request` and `Response` each have these functions
+std/http.with_body !> std/net/http.with_body   # the kind of the body as well
+std/http.with_text !> std/net/http.with_body   # with "text/plain; charset=utf-8"
+std/http.with_form_parts -> std/net/http/upload.with_files
+std/http.opened !> std/net/http.open   # gives a Download
+std/http.send_at_most !> std/net/http.new   # `Client.new(address, within: .., most_bytes: ..)`
+std/http.with_certificate !> std/net/http.new   # `Client.new(address, within: .., most_bytes: ..)`
+std/http.send_stream !> std/net/http.send_stream   # a function of a Client
+std/http.reading !> std/net/http.body_stream   # a Stream
+std/http.each_part !> std/net/http/upload.parts   # `for (part, bytes) in upload.parts(request)? { }`, or `upload.save`
+std/http.client_name -> std/net/http.certificate_name
+std/http.response_stream !> std/net/http.stream_answer   # `kind` first
+std/http.{go_on adding_headers refused or_refused title Path Step Body most_of_body unmatched_route check is_from_another_site} -> -   # inside
+std/http.post !> std/net/http.post   # takes a value and sends JSON
+std/http.text !> std/net/http.read_text   # `text` makes an answer now
+std/http.decode -> std/net/http.read_json
+std/http.decode_of !> std/net/http.read_json   # a Response knows its URL
+std/http.bytes !> std/net/http.bytes   # (content, kind, status: ..)
+std/http.response !> std/net/http.text   # `http.text(text, status: 404)`
+std/http.html !> std/net/http.html   # (page, status: ..)
+std/http.json !> std/net/http.json   # `http.json(201, x)` is `http.json(x, status: 201)`; 200 goes
+std/http.empty !> std/net/http.empty   # `status:`; 204 goes
+std/http.redirect !> std/net/http.redirect   # `status:`; 303 goes
+std/http.part -> std/net/http.param
+std/http.read_headers -> -   # one use, in a test; `header`
+std/http.media_type !> std/net/http.header   # the header `content-type`
+std/http.{decode_query encode_query} -> std/net/urls.*
+std/http.decode_segment -> std/net/urls.decode
+std/http.encode_segment -> std/net/urls.encode
+std/http.in_parts -> std/net/http.streamed
+std/http.serve_with !> std/net/http.serve   # parameters
+std/http/around.Cors !> std/net/http/around.cors   # parameters
+std/http/around.cors !> std/net/http/around.cors   # `around.cors(request, origins)`, and parameters
+std/http/around.{same_site} -> std/net/http/around.*
+std/http/around.for_pages_of !> std/net/http/around.cors   # `around.cors(request, origins)`
+std/http/around.within -> std/net/http/around.timeout
+std/http/around.safe_headers -> std/net/http/around.secure_headers
+std/http/around.bearer -> std/net/http.bearer_token
+std/http/around.signed_out -> -   # `http.refusal(401, ..)`
+std/http/around.packed -> std/net/http/around.compressed
+std/http/client.Client !> std/net/http.Client   # opaque: `Client.new`
+std/http/client.{with_header with_bearer} -> std/net/http.*
+std/http/client.send !> std/net/http.send   # a status from 400 on is a failure now: `error.status()`
+std/http/client.at !> std/net/http.new   # `Client.new(address, within: .., most_bytes: ..)`
+std/http/client.prepared -> -   # inside
+std/http/client.ask !> std/net/http.send   # then `.read_json()?`
+std/http/client.get !> std/net/http.get   # gives a Response: `.read_json()?` after it
+std/http/client.post !> std/net/http.post   # gives a Response: `.read_json()?` after it
+std/http/client.put !> std/net/http.put   # gives a Response: `.read_json()?` after it
+std/http/client.patch !> std/net/http.patch   # gives a Response: `.read_json()?` after it
+std/http/client.delete !> std/net/http.delete   # gives a Response
+std/http/client.opened !> std/net/http.open   # gives a Download
+std/http/events.{Event text json EventError} -> std/net/http/events.*
+std/http/events.{written headers} -> -   # inside
+std/http/events.response !> std/net/http/events.answer   # takes a Stream, such as `channel.stream()`
+std/http/events.response_from !> std/net/http/events.answer   # takes a Stream
+std/http/events.send_from !> std/net/http/events.answer   # takes a Stream
+std/http/events.next !> std/net/http/events.listen   # a Stream
+std/http/fields.* -> -   # inside now: std/encoding/word.ast and std/net/http/fields.ast
+std/http/form.Part -> std/net/http/upload.FormPart
+std/http/form.Limits !> std/net/http/upload.save   # parameters
+std/http/form.limits !> std/net/http/upload.save   # parameters
+std/http/form.{text file} -> std/net/http/upload.*
+std/http/form.FormError -> std/net/http.Refusal
+std/http/form.read !> std/net/http/upload.parts   # `for (part, bytes) in upload.parts(request)? { }`, or `upload.save`
+std/http/form.{texts Boundary boundary content_type start finish whole} -> -   # inside
+std/http/route.{get post put patch delete on all group around around_all list} -> std/net/http.*
+std/http/route.files !> std/net/http/static.files   # `static.files(path, folder)`
+std/http/socket.Message -> std/net/http/socket.SocketMessage
+std/http/socket.{SocketError Socket send send_text} -> std/net/http/socket.*
+std/http/socket.accept !> std/net/http/socket.accept   # settings are parameters
+std/http/socket.connect !> std/net/http/socket.connect   # settings are parameters
+std/http/socket.Settings !> std/net/http/socket.accept   # parameters
+std/http/socket.settings !> std/net/http/socket.accept   # parameters
+std/http/socket.next !> std/net/http/socket.messages   # `for message in socket.messages()? { }`
+std/http/socket.tried -> std/net/http/socket.collected
+std/http/url.Url !> std/net/urls.Url   # opaque: `url.host()`, `url.path()`
+std/http/url.{UrlError parse join} -> std/net/urls.*
+std/http/url.with_query !> std/net/urls.with_query   # takes pairs: `urls.pairs(value)` for a record
+std/http/url.path !> std/net/urls.encode   # `"/books/${urls.encode(id)}"`; a Client refuses a step `..`
+std/http/url.below !> std/net/urls.below   # can fail: `?`
+std/net.{Listener Connection address peer connected read_line write_text} -> std/net/tcp.*
+std/net.{listener connection number} -> -   # inside
+std/net.NetError -> std/net/tcp.TcpError
+std/net.NetProblem -> std/net/tcp.TcpProblem
+std/net.Net -> std/net/tcp.Tcp
+std/net.serve !> std/net/tcp.serve   # a failure of one connection no longer ends the server
+std/regex.Match.{start end text} -> std/text/regex.*
+std/regex.{RegexError Match ToRegex embed regex find find_all is_match replace split} -> std/text/regex.*
+std/regex.Part -> std/text/regex.RegexPart
+std/regex.named !> std/text/regex.named   # of a Match
+std/regex.Pattern -> std/text/regex.Regex
+std/regex.{Group Captures} -> -   # `Match`
+std/regex.compile -> std/text/regex.parse
+std/regex.text !> std/text/regex.text   # the text of a match; that of a pattern is not public
+std/regex.captures !> std/text/regex.find   # a Match has its groups
+std/list.{List len is_empty first reverse} -> std/core/list.*
+std/list.last !> std/core/array.last   # use an Array
+std/list.find !> std/core/array.find   # use an Array
+std/list.position !> std/core/array.position   # use an Array
+std/list.any !> std/core/array.any   # use an Array
+std/list.all !> std/core/array.all   # use an Array
+std/list.count !> std/core/array.count   # use an Array
+std/list.contains !> std/core/array.contains   # use an Array
+std/list.map !> std/core/array.map   # use an Array
+std/list.filter !> std/core/array.filter   # use an Array
+std/list.flat_map !> std/core/array.flat_map   # use an Array
+std/list.fold !> std/core/array.fold   # use an Array
+std/list.concat !> std/core/array.concat   # use an Array
+std/list.take !> std/core/array.take   # use an Array
+std/list.skip !> std/core/array.skip   # use an Array
+std/list.take_while !> std/core/array.take_while   # use an Array
+std/list.skip_while !> std/core/array.skip_while   # use an Array
+std/list.chunks !> std/core/array.chunks   # use an Array
+std/list.windows !> std/core/array.windows   # use an Array
+std/list.distinct !> std/core/array.distinct   # use an Array
+std/list.group_by !> std/core/array.group_by   # use an Array
+std/list.count_by !> std/core/array.count_by   # use an Array
+std/list.zip !> std/core/array.zip   # use an Array
+std/list.enumerate !> std/core/array.enumerate   # use an Array
+std/list.sort !> std/core/array.sort   # use an Array
+std/list.sort_by !> std/core/array.sort_with   # use an Array
+std/list.to_array -> std/core/iter.*
+std/list.find_map !> std/core/array.find_map   # use an Array
+std/list.filter_map !> std/core/array.filter_map   # use an Array
+std/list.flatten !> std/core/array.flatten   # use an Array
+std/list.partition !> std/core/array.partition   # use an Array
+std/list.sort_by_key !> std/core/array.sort_by   # use an Array
+std/list.min_by !> std/core/array.min_by   # use an Array
+std/list.max_by !> std/core/array.max_by   # use an Array
+std/list.join !> std/core/array.join   # use an Array
+std/array.{len is_empty get first last find position any all count contains map filter flat_map fold repeat concat reverse take skip take_while skip_while chunks windows distinct group_by count_by zip enumerate sort push set slice find_map filter_map flatten partition join} -> std/core/array.*
+std/array.sort_by !> std/core/array.sort_with   # if it compares one field of a and b: `sort_by(key)`, and `descending: true` if b stands first
+std/array.{checked_set checked_slice} -> -   # an `if` before it
+std/array.to_list !> std/core/list.from_array   # `items.to_list()` is `List.from_array(items)`
+std/array.sort_by_key -> std/core/array.sort_by
+std/array.min_by !> std/core/array.min_by   # takes a key now
+std/array.max_by !> std/core/array.max_by   # takes a key now
+std/char.{code from_code is_digit is_whitespace is_letter to_upper to_lower is_ascii_letter to_digit} -> std/core/char.*
+std/map.{Map new from_array insert get get_or update contains remove len is_empty first last merge merge_with to_array keys values} -> std/core/map.*
+std/map.get_or_else -> -   # `get(key).unwrap_or_else(make)`
+std/map.map_values !> std/core/map.map_values   # `fn(key, value)` is `fn(value)`
+std/map.filter !> std/core/map.filter   # `fn(key, value)` is `fn((key, value))`
+std/map.fold !> std/core/map.fold   # `fn(sum, key, value)` is `fn(sum, (key, value))`
+std/option.{is_some is_none map and_then filter or unwrap_or unwrap_or_else ok_or expect or_else flatten} -> std/core/option.*
+std/option.or_fail !> std/core/option.ok_or   # `x.or_fail(e)?` is `x.ok_or(e)?`
+std/option.to_array -> -   # a `match`, or `filter_map`
+std/option.ok_or_else -> -   # `ok_or`, or a `match`
+std/option.zip -> -   # a `match` of the pair
+std/result.{is_ok is_err map map_err and_then unwrap_or unwrap_or_else ok err expect} -> std/core/result.*
+std/result.or_fail -> -   # `?` does it
+std/result.or -> -   # `unwrap_or`, or a `match`
+std/result.or_else -> -   # a `match`
+std/secret.{Secret new reveal} -> std/core/secret.*
+std/set.{Set new from_array insert contains remove len is_empty first last union intersection difference is_subset is_disjoint filter to_array} -> std/core/set.*
+std/set.fold -> std/core/iter.*
+std/set.map !> std/core/set.map   # gives an Array: `Set.from_array(..)` around it if a Set is wanted
+std/string.{byte_len chars from_chars to_bytes from_bytes is_empty contains starts_with ends_with split split_once lines words trim trim_start trim_end replace repeat to_upper to_lower strip_prefix strip_suffix take skip pad_start pad_end} -> std/core/string.*
+std/string.{checked_split checked_split_once checked_replace checked_repeat checked_pad_start checked_pad_end} -> -   # an `if` before it
+std/string.join !> std/core/string.join   # `String.join(", ", names)` is `names.join(", ")`
+std/string.from_part -> -   # only the library uses it
+std/string.reverse -> -   # `String.from_chars(text.chars().reverse())`
+std/string.char_count -> std/core/string.char_len
+std/html.{Html ToHtml embed html trusted} -> std/text/html.*
+std/html.Part -> std/text/html.HtmlPart
+std/redis.{RedisError cmd embed ToParts Topic Redis ask ask_all transaction script read get get_all set set_if_absent take remove remove_all time_left publish connect} -> std/database/redis.*
+std/redis.Parts -> std/database/redis.CommandParts
+std/redis.Heard -> std/database/redis.TopicEvent
+std/redis.Redis.* !> std/database/redis.in_memory   # a handler by hand
+std/redis.Command -> std/database/redis.RedisCommand
+std/redis.{parts Listener listener number} -> -   # inside
+std/redis.Ends -> std/database/redis.Expiry
+std/redis.Ends.AsBefore -> std/database/redis.Expiry.Unchanged
+label std/redis.set ends: -> expires:
+label std/redis.set_if_absent ends: -> expires:
+label std/redis.set_end ends: -> expires:
+label std/redis.cached ends: -> expires:
+std/redis.increase -> std/database/redis.increment
+std/redis.has -> std/database/redis.contains
+std/redis.set_end -> std/database/redis.expire
+std/redis.each_key !> std/database/redis.keys   # a Stream: `for key in redis.keys("user:*")? { }`
+std/redis.cached !> std/database/redis.cached   # does not fail because of Redis any more
+std/redis.listen !> std/database/redis.listen   # a Stream: `for heard in redis.listen(topics)? { }`
+std/redis.{Options options} -> -   # parameters of `redis.connect`
+std/redis.connect_with !> std/database/redis.connect   # `redis.connect(url, connections: 20)`
+std/redis/hashes.{set set_all get all remove len} -> std/database/redis/hashes.*
+std/redis/hashes.increase -> std/database/redis/hashes.increment
+std/redis/hashes.has -> std/database/redis/hashes.contains
+std/redis/lists.{push push_all push_first take_first take_last wait_for_first items keep_last len} -> std/database/redis/lists.*
+std/redis/locks.LockError -> std/database/redis/locks.*
+std/redis/locks.alone !> std/database/redis/locks.alone   # `lives:` and `wait:` have names
+std/redis/memory.keep -> std/database/redis.in_memory
+std/redis/scores.{set get rank top between remove remove_between len} -> std/database/redis/sorted_sets.*
+std/redis/scores.increase -> std/database/redis/sorted_sets.increment
+std/redis/sessions.keep !> std/web/sessions.in_redis   # without `?`
+std/redis/sets.{add remove take items in_all in_any len} -> std/database/redis/sets.*
+std/redis/sets.has -> std/database/redis/sets.contains
+std/redis/stock.* -> -   # inside now
+std/redis/stock_streams.* -> -   # inside now
+std/redis/streams.{decode len} -> std/database/redis/streams.*
+std/redis/streams.Entry -> std/database/redis/streams.StreamEntry
+std/redis/streams.Start -> std/database/redis/streams.GroupStart
+std/redis/streams.{add entries} !> std/database/redis/streams.*   # `most: Some(1000)` and `after: Some(id)`
+std/redis/streams.consume !> std/database/redis/streams.consume   # parameters, and nobody names a member
+std/redis/streams.{Group group} !> std/database/redis/streams.consume   # parameters
+std/redis/values.FromReply -> std/database/redis.*
+std/redis/values.{unfit stored value_of} -> -   # inside
+std/redis/wire.Reply -> std/database/redis.*
+std/redis/wire.{Broken Incoming written reply} -> -   # inside
+std/page.Page.* -> -   # only the library handles it
+std/page/browser.Browser.* -> -   # only the library handles it
+std/page/components.Form.key -> -   # only the library handles it
+std/page/data.Load.Loading !> std/web/page.Load.Loading   # { before }
+std/page/data.Load.Failed !> std/web/page.Load.Failed   # { problem, before }
+std/page/components.Cell.* -> -   # opaque
+std/page/data.Data.* -> -   # opaque
+std/page/data.Listen.* -> -   # opaque
+std/page/routes.Route.* -> -   # opaque
+std/page/routes.Routes.all !> std/web/page.PageRoute   # an Array[PageRoute]
+std/page/visit.Visit.* -> -   # opaque
+std/page.{element div span p h1 h2 ul li section input text attribute} -> std/web/page.*
+std/page.Page -> std/web/page.Drawing
+std/page.button !> std/web/page.element   # `element("button")`; `button` has a label and code
+std/page.label !> std/web/page.element   # `field` has a label
+std/page.textarea !> std/web/page.long_field   # with a label
+std/page.class !> std/web/page.div   # the parameter `class:` of each element
+std/page.placeholder !> std/web/page.field   # `placeholder:`
+std/page.value !> std/web/page.field   # takes a State
+std/page.disabled !> std/web/page.button   # `disabled:`
+std/page.checked !> std/web/page.checkbox   # takes a State
+std/page.selected !> std/web/page.choice   # takes a State
+std/page.on_click !> std/web/page.on_click   # code that runs, not a value
+std/page.on_input !> std/web/page.on_input   # code that runs, not a value
+std/page.on_check !> std/web/page.on_check   # code that runs, not a value
+std/page.on_submit !> std/web/page.form   # `form(run)`
+std/page.on_key !> std/web/page.on_key   # code that runs, not a value
+std/page.on_leave !> std/web/page.on_leave   # code that runs, not a value
+std/page.key !> std/web/page.each   # or `keyed`
+std/page.is_void -> -   # inside
+std/page.late -> -   # attributes may stand anywhere
+std/page/answers.* -> -   # inside now: std/web/page/inner/answers.ast
+std/page/browser.{Browser} -> std/web/page/browser.*
+std/page/browser.Runs -> -   # inside
+std/page/compact.* -> -   # inside now: nowhere: no program could choose it
+std/page/components.{View Action state query stored set keyed Handler Run go focus start Form form submit on_input on_click on_key on_leave link} -> std/web/page.*
+std/page/components.Cell -> std/web/page.State
+std/page/components.now -> std/web/page.get
+std/page/components.change -> std/web/page.update
+std/page/components.{held decoded inside asked} -> -   # inside
+std/page/components.Call !> std/web/page.load_from   # or `Http` in an event
+std/page/components.Exchange -> std/web/page.Calls
+std/page/components.ask !> std/web/page.ask   # a failure is one now: `ask(..) { .. }?`, or match its `Result`
+std/page/components.wait_for !> std/web/page.ask   # or `Http` in an event
+std/page/components.button !> std/web/page.button   # is Plain; `kind: Main` for the main one
+std/page/components.field !> std/web/page.field   # takes the State; no closure
+std/page/components.long_field !> std/web/page.long_field   # takes the State
+std/page/components.secret_field !> std/web/page.field   # `kind: Password`
+std/page/components.checkbox !> std/web/page.checkbox   # takes the State
+std/page/components.choice !> std/web/page.choice   # takes the State
+std/page/data.{Updates Data Load load reload} -> std/web/page.*
+std/page/data.live !> std/web/page.live   # takes Changes
+std/page/data.Listen -> std/web/page.Changes
+std/page/data.Listening -> std/web/page.Streams
+std/page/data.listen !> std/web/page.changes   # the call gives a Feed
+std/page/data.load_call !> std/web/page.load_from   # takes a Request
+std/page/data.{stream key_of} -> -   # inside
+std/page/data.now !> std/web/page.get   # `Loading { before }`, `Failed { problem, before }`; most use `show`
+std/page/data.updates !> std/web/page.updates   # of the Data
+std/page/find.* -> -   # inside now: std/web/page/inner/find.ast
+std/page/flow.* -> -   # inside now: std/web/page/inner/flow.ast
+std/page/html.* -> -   # inside now: std/web/page/inner/tree.ast
+std/page/intent.Kind -> std/web/page.ButtonKind
+std/page/intent.field !> std/web/page.field   # takes the State; no closure
+std/page/intent.long_field !> std/web/page.long_field   # takes the State; no closure
+std/page/intent.checkbox !> std/web/page.checkbox   # takes the State; no closure
+std/page/intent.choice !> std/web/page.choice   # takes the State; no closure
+std/page/intent.{problem} -> std/web/page.*
+std/page/intent.{Part Size Press Ready Piece Intent pressed options name_of} -> -   # the effect Intent is gone
+std/page/intent.screen !> std/web/page.h1   # `h1 { text(title) }`
+std/page/intent.section !> std/web/page.section   # with an `h2` for the title
+std/page/intent.list !> std/web/page.ul   # with `each`
+std/page/intent.row !> std/web/page.each   # `each(items, key, fn(item) li { .. })`
+std/page/intent.actions !> std/web/page.div   # `div(class: "actions")`
+std/page/intent.secret_field !> std/web/page.field   # `kind: Password`
+std/page/intent.action !> std/web/page.button   # `button(label) { .. }`
+std/page/intent.line !> std/web/page.p   # `p { text(..) }`
+std/page/intent.state !> std/web/page.p   # or `show`
+std/page/keys.* -> -   # inside now: std/web/page/inner/keys.ast
+std/page/markup.{escaped_text escaped_value} -> -   # the tag html
+std/page/markup.markup -> -   # `html"..."` of std/text/html
+std/page/named.Named -> -   # `State`
+std/page/named.state_with !> std/web/page.state   # `state` and `update` with your function
+std/page/named.now -> std/web/page.get
+std/page/named.send !> std/web/page.update   # `state.update(fn(old) applied(old, change))`
+std/page/parts.* -> -   # inside now: std/web/page/inner/effects.ast
+std/page/plain.* -> -   # inside now: std/web/page/controls.ast
+std/page/render.{Shown shown written lines as_flow loading most_first_calls settled sent_by} -> -   # inside
+std/page/render.FirstPage !> std/web/page/server.pages   # routes of the service
+std/page/render.first_page !> std/web/page/server.pages   # routes of the service
+std/page/requests.* -> -   # inside now: std/web/page/inner/loop.ast
+std/page/routes.Route -> std/web/page.PageRoute
+std/page/routes.{route} -> std/web/page.*
+std/page/routes.Routes !> std/web/page.PageRoute   # an Array[Route]
+std/page/routes.routes !> std/web/page.PageRoute   # an Array[Route]
+std/page/routes.route_with !> std/web/page.route   # and `param("id")` in the page
+std/page/routes.{view_of has path_of} -> -   # inside
+std/page/screen.run !> std/web/page/browser.run   # an Array[PageRoute]
+std/page/screen.pause_ms -> -   # inside; it grows now
+std/page/session.* -> -   # inside now: std/web/page/inner/session.ast
+std/page/terminal.* -> -   # inside now: nowhere: one test used it
+std/page/tree.* -> -   # inside now: std/web/page/inner/tree.ast
+std/page/visit.{Visit text stored shows focused click type_into choose press} -> std/web/page/visit.*
+std/page/visit.without_calls -> std/web/page/visit.*
+std/page/visit.open !> std/web/page/visit.open   # an Array[PageRoute]
+std/page/visit.Focus -> -   # `in_row:`
+std/page/visit.open_with !> std/web/page/visit.open   # `stored:`
+std/page/visit.written -> std/web/page/visit.html
+std/page/visit.lines -> -   # `shows` or `text`
+std/page/visit.later !> std/web/page/visit.wait   # says how long
+std/page/visit.click_in !> std/web/page/visit.click   # `in_row:`
+std/page/visit.type_in !> std/web/page/visit.type_into   # `in_row:`
+std/page/visit.choose_in !> std/web/page/visit.choose   # `in_row:`
+std/page/visit.follow -> std/web/page/visit.click
+std/page/visit.back_to !> std/web/page/visit.back   # without an address
+std/page/visit.hear !> std/web/page/visit.hears   # only the change, no version
+std/page/visit.listen_again -> -   # `hears` does it
+std/page/visit.Halfway -> -   # a pair
+std/page/visit.halfway !> std/web/page/visit.click_until_call   # gives a pair
+std/page/visit.halfway_while -> -   # no use outside
+std/page/visit.{changes state_at state_in} -> -   # a test sees what a person sees
+std/page/visit.listening -> -   # inside
+std/kafka.Messages.send !> std/net/kafka.send   # one message; `kafka.send_all` for several
+std/kafka.Messages.{join next done again leave} !> std/net/kafka.collected   # a handler by hand
+std/kafka.Kafka.* -> -   # only the library handles it
+std/kafka.{Header Message Place Received KafkaError bytes text json with_key with_header forward key_text header Start send send_all Login connect} -> std/net/kafka.*
+std/kafka.decode !> std/net/kafka.decode   # fails with a DecodeError
+std/kafka.decode_text !> std/net/kafka.content   # bytes, and `String.from_bytes`
+std/kafka.consume !> std/net/kafka.consume   # `kafka.consume(group, topics, at_once: ..)`
+std/kafka.Group !> std/net/kafka.consume   # parameters
+std/kafka.group !> std/net/kafka.consume   # parameters
+std/kafka.{Member member_of number Client} -> -   # inside
+std/kafka.Messages -> std/net/kafka.Kafka
+std/kafka.{Options options} -> -   # parameters
+std/kafka.Kafka -> std/net/kafka.KafkaClient
+std/kafka.connect_with !> std/net/kafka.connect   # parameters
+std/kafka.in_memory !> std/net/kafka.collected   # gives back what was sent, without what was given
+std/crypto.{Key KeyError derive seal open is_same} -> std/crypto.*
+std/crypto.new_key !> std/crypto.new   # `Key.new()`
+std/crypto.key_to_text !> std/crypto.to_text   # `key.to_text()`
+std/crypto.key_to_bytes !> std/crypto.to_bytes   # `key.to_bytes()`
+std/crypto.key_from_text !> std/crypto.parse   # `Key.parse(text)`, which takes several keys as well
+std/crypto.key_from_bytes !> std/crypto.from_bytes   # `Key.from_bytes(bytes)`
+std/crypto.sha256 !> std/crypto.digest   # `crypto.digest(Sha256, bytes)`
+std/crypto.hmac_sha256 !> std/crypto.hmac   # `crypto.hmac(Sha256, key, bytes)`
+std/crypto.SigningKey -> std/crypto/keys.PrivateKey
+std/crypto.VerifyingKey -> std/crypto/keys.PublicKey
+std/crypto.new_signing_key !> std/crypto/keys.new   # `PrivateKey.new(Ed25519)`
+std/crypto.signing_key_to_text !> std/crypto/keys.to_pem   # another form of the text
+std/crypto.signing_key_from_text !> std/crypto/keys.from_pem   # `PrivateKey.from_pem(..)`
+std/crypto.verifying_key -> std/crypto/keys.public_key
+std/crypto.verifying_key_to_text !> std/crypto/keys.to_pem   # another form of the text
+std/crypto.verifying_key_from_text !> std/crypto/keys.from_pem   # `PublicKey.from_pem(..)`
+std/crypto.sign !> std/crypto/keys.sign   # `key.sign(bytes)`, needs Random
+std/crypto.verify !> std/crypto/keys.verify   # `key.verify(bytes, signature)`
+std/crypto/aead.{Algorithm key_length new_key key_to_bytes seal open Key key} -> -   # design/later/key-agreement.md; a `Key` of `std/crypto` hides bytes
+std/crypto/agreement.{shared_secret hkdf agreed_key} -> -   # design/later/key-agreement.md
+std/crypto/digest.{Hash hmac is_same} -> std/crypto.*
+std/crypto/digest.{name length start_hmac} -> -   # inside
+std/crypto/digest.of -> std/crypto.digest
+std/crypto/digest.{Unfinished start add finish} -> -   # `crypto.digest_stream(hash, stream)`
+std/crypto/digest.sha256 !> std/crypto.digest   # `crypto.digest(Sha256, bytes)`
+std/crypto/digest.hmac_sha256 !> std/crypto.hmac   # `crypto.hmac(Sha256, key, bytes)`
+std/crypto/key_set.read !> std/crypto/jwt.from_json   # `TokenKey.from_json(set, issuer)`: needs the issuer now
+std/crypto/key_set.write !> std/crypto/jwt.to_json   # `TokenKey.to_json(keys)`
+std/crypto/keys.{PrivateKey PublicKey public_key rsa_numbers} -> std/crypto/keys.*
+std/crypto/keys.Kind -> std/crypto/keys.KeyKind
+std/crypto/keys.Kind.X25519 -> -   # design/later/key-agreement.md
+std/crypto/keys.private_kind -> std/crypto/keys.kind
+std/crypto/keys.public_kind -> std/crypto/keys.kind
+std/crypto/keys.private_to_bytes -> std/crypto/keys.to_bytes
+std/crypto/keys.public_to_bytes -> std/crypto/keys.to_bytes
+std/crypto/keys.private_to_pem -> std/crypto/keys.to_pem
+std/crypto/keys.public_to_pem -> std/crypto/keys.to_pem
+std/crypto/keys.private_to_der -> std/crypto/keys.to_der
+std/crypto/keys.public_to_der -> std/crypto/keys.to_der
+std/crypto/keys.{new_ed25519 new_p256 new_p384} !> std/crypto/keys.new   # `PrivateKey.new(Ed25519)`
+std/crypto/keys.new_x25519 -> -   # design/later/key-agreement.md
+std/crypto/keys.private_from_bytes !> std/crypto/keys.from_bytes   # `PrivateKey.from_bytes(..)`
+std/crypto/keys.public_from_bytes !> std/crypto/keys.from_bytes   # `PublicKey.from_bytes(..)`
+std/crypto/keys.rsa_public_key !> std/crypto/keys.from_rsa   # `PublicKey.from_rsa(..)`
+std/crypto/keys.private_from_pem !> std/crypto/keys.from_pem   # `PrivateKey.from_pem(..)`, which says why
+std/crypto/keys.public_from_pem !> std/crypto/keys.from_pem   # `PublicKey.from_pem(..)`, which says why
+std/crypto/keys.public_from_der !> std/crypto/keys.from_der   # `PublicKey.from_der(..)`, which says why
+std/crypto/keys.private_from_der !> std/crypto/keys.from_der   # `PrivateKey.from_der(..)`, which says why
+std/crypto/password.Method -> std/crypto/passwords.PasswordMethod
+std/crypto/password.usual -> -   # what is meant without `method:`
+std/crypto/password.{hash matches needs_new} -> std/crypto/passwords.*
+std/crypto/password.key !> std/crypto/passwords.key   # `passwords.key(password, salt, length, method: ..)`, and no Option
+std/crypto/password.hash_with !> std/crypto/passwords.hash   # `method: Some(..)`, and no Option
+std/crypto/password.needs_new_with !> std/crypto/passwords.needs_new   # `method: Some(..)`
+std/crypto/signature.Scheme !> std/crypto/keys.Scheme   # the two forms of `EcDsa` are `EcDsaFixed` and `EcDsaDer`
+std/crypto/signature.Scheme.EcDsa !> std/crypto/keys.Scheme   # `EcDsaFixed` or `EcDsaDer`
+std/crypto/signature.Form !> std/crypto/keys.Scheme   # `EcDsaFixed`, `EcDsaDer`
+std/crypto/signature.Form.Fixed !> std/crypto/keys.Scheme.EcDsaFixed   # in place of `EcDsa(Fixed)`
+std/crypto/signature.Form.Der !> std/crypto/keys.Scheme.EcDsaDer   # in place of `EcDsa(Der)`
+std/crypto/signature.sign !> std/crypto/keys.sign   # `key.sign(bytes, scheme: Some(..))`
+std/crypto/signature.verify !> std/crypto/keys.verify   # `key.verify(bytes, signature, scheme: Some(..))`
+std/crypto/token.{Claims sign TokenError} -> std/crypto/jwt.*
+std/crypto/token.SigningKey -> std/crypto/jwt.TokenKey
+std/crypto/token.CheckingKey -> std/crypto/jwt.TokenKey
+std/crypto/token.shared_key !> std/crypto/jwt.shared   # `TokenKey.shared(secret, issuer)?`
+std/crypto/token.signing_key !> std/crypto/jwt.signing   # `TokenKey.signing(key, issuer, id: ..)`
+std/crypto/token.checking_key !> std/crypto/jwt.checking   # `TokenKey.checking(key, issuer, id: ..)`
+std/crypto/token.checking !> std/crypto/jwt.TokenKey   # a TokenKey does both
+std/crypto/token.{of_any_issuer name_of_key read_without_checking} -> -   # inside, for oauth
+std/crypto/token.named !> std/crypto/jwt.signing   # `TokenKey.signing(key, issuer, id: ..)`
+std/crypto/token.checking_named !> std/crypto/jwt.checking   # `TokenKey.checking(key, issuer, id: ..)`
+std/crypto/token.claims !> std/crypto/jwt.new   # `Claims.new(subject, audience, lives)`
+std/crypto/token.Rules !> std/crypto/jwt.check   # parameters
+std/crypto/token.rules !> std/crypto/jwt.check   # parameters
+std/crypto/token.check !> std/crypto/jwt.check   # (token, keys, audience)
+std/inspect.{Inspect InspectError measure} -> std/observe/inspect.*
+std/inspect.Inspect.processor -> std/observe/inspect.Inspect.cpu_profile
+std/inspect.Inspect.memory -> std/observe/inspect.Inspect.memory_profile
+std/inspect.Inspect.numbers -> std/observe/inspect.Inspect.usage
+std/inspect.Numbers -> std/observe/inspect.Usage
+std/inspect.DatabaseNumbers -> std/observe/inspect.DatabaseUsage
+std/log.Level -> std/observe/log.LogLevel
+std/log.{Field Log name value info warning error collected} -> std/observe/log.*
+std/log.Entry -> std/observe/log.LogEntry
+std/log.field !> std/observe/log.new   # `Field.new(name, value)`
+std/log.with_fields -> std/observe/log.fields
+std/log.to_standard_error !> std/observe/log.to_standard_error   # `least:` and `style:`
+std/log.Shape -> std/observe/log.LogStyle
+std/log.detail -> std/observe/log.debug
+std/log.request -> std/net/http/observed.logged
+std/metrics.{Counter Gauge Histogram Metric Metrics in_memory} -> std/observe/metrics.*
+std/metrics.Change -> std/observe/metrics.MetricChange
+std/metrics.counter !> std/observe/metrics.new   # `Counter.new(name, help, labels: ..)`
+std/metrics.gauge !> std/observe/metrics.new   # `Gauge.new(name, help, labels: ..)`
+std/metrics.histogram !> std/observe/metrics.new   # `Histogram.new(name, help, ends, labels: ..)`
+std/metrics.count !> std/observe/metrics.count   # `counter.count(labels: ..)`
+std/metrics.add !> std/observe/metrics.count   # `counter.count(by: .., labels: ..)`
+std/metrics.set !> std/observe/metrics.set   # `gauge.set(number, labels: ..)`
+std/metrics.move_by !> std/observe/metrics.move_by   # `gauge.move_by(amount, labels: ..)`
+std/metrics.observe !> std/observe/metrics.observe   # `histogram.observe(number, labels: ..)`
+std/metrics.page !> std/observe/metrics.Metrics   # `http.response(200, Metrics.text())`
+std/metrics.request -> std/net/http/observed.measured
+std/trace.{SpanKind Span Trace ignored collected} -> std/observe/trace.*
+std/trace.Place -> std/observe/trace.SpanContext
+std/trace.Span.place -> std/observe/trace.Span.context
+std/trace.span !> std/observe/trace.span   # `fields:`
+std/trace.request -> std/net/http/observed.traced
+std/trace.passed_on -> std/net/http/observed.calls_traced
+std/trace.sent_to -> std/net/http/observed.traces_sent
+std/crypto/encoding.is_same -> std/crypto.is_same
+std/database.Database.{run begin commit finish} !> std/database/driver.answered   # a handler by hand
+std/postgres.Postgres.* -> -   # only the library handles it
+std/sqlite.Sqlite.* -> -   # only the library handles it
+std/database.Isolation.AsSet -> std/database.Isolation.Standard
+std/database.Isolation.ReadOnly !> std/database.transaction   # `read_only: true`
+std/database.Isolation.Migrating -> -   # only `migrate` needs it
+std/database.DatabaseError.ManyRows !> std/database.DatabaseError.ManyRows   # has no number any more
+std/database.Migration.statements !> std/database.Migration.sql   # one text
+std/database/types.Value.Flag -> std/database/driver.ColumnValue.Bool
+std/database/types.Value.Whole -> std/database/driver.ColumnValue.Integer
+std/database/types.Value.Exact -> std/database/driver.ColumnValue.Decimal
+std/database/types.Value.Moment -> std/database/driver.ColumnValue.Timestamp
+std/database/types.Value.Id -> std/database/driver.ColumnValue.Uuid
+std/database/types.Value.Document -> std/database/driver.ColumnValue.JsonText
+std/database/types.Value.Items -> std/database/driver.ColumnValue.List
+std/database/types.Value.Day -> std/database/driver.ColumnValue.Date
+std/database/types.Value.Hours -> std/database/driver.ColumnValue.TimeOfDay
+std/database/types.Value.Shown !> std/database/driver.ColumnValue.LocalDateTime   # holds a LocalDateTime
+std/database.Part.* -> -   # opaque
+std/database/types.Cell.value !> std/database.ColumnCell.value   # `cell.value()`
+std/database/types.Cell.kind !> std/database.ColumnCell.kind   # `cell.kind()`
+std/database.{Query sql embed Row Constraint DatabaseError Isolation Database transaction FromRow Migration} -> std/database.*
+std/database.{query execute migrate} -> std/database.Database.*
+std/database.{text join values} -> std/database.Query.*
+std/database.column -> std/database.Row.column
+std/database.Part -> std/database.SqlPart
+std/database.ToPart -> std/database.ToSql
+std/database.{Rows changed Transaction transaction_of answered} -> std/database/driver.*
+std/database.name -> std/database.Query.identifier
+std/database.Column !> std/database/driver.rows   # a name is a text
+std/database.rows !> std/database/driver.rows   # the names of the columns are texts
+std/database.number -> -   # inside
+std/database.transaction_at !> std/database.transaction   # `isolation:`, `read_only: true`
+std/database.one -> std/database.Database.query_one
+std/database.maybe -> std/database.Database.query_optional
+std/database.column_of -> std/database.Database.query
+std/database.value -> std/database.Database.query_one
+std/database.maybe_value -> std/database.Database.query_optional
+std/database.affected_rows -> std/database.Database.execute_count
+std/database/types.Value -> std/database/driver.ColumnValue
+std/database/types.Cell -> std/database.ColumnCell
+std/database/types.FromColumn -> std/database.*
+std/database/types.unfit !> std/database/driver.expected   # `driver.expected(what, cell)`: the other way round
+std/postgres.{Postgres connect} -> std/database/postgres.*
+std/postgres.{Options options} -> -   # parameters
+std/postgres.Pool -> std/database/postgres.PostgresPool
+std/postgres.connect_with !> std/database/postgres.connect   # parameters
+std/sqlite.{Sqlite connect in_memory} -> std/database/sqlite.*
+std/sqlite.{Options options} -> -   # parameters
+std/sqlite.Pool -> std/database/sqlite.SqlitePool
+std/sqlite.connect_with !> std/database/sqlite.connect   # parameters
+std/session.Session.change -> std/web/sessions.Session.keep
+std/session.Session.start !> std/web/sessions.Session.start   # without the value: `Session.keep(value)` after it
+std/session.{Session check_form SessionStore} -> std/web/sessions.*
+std/session.SessionStore.{find add renew} !> std/web/sessions.SessionStore.*   # can fail: `Result`
+std/session.SessionStore.change !> std/web/sessions.SessionStore.change   # `(id, before, after)`, and gives whether it was `before`
+std/session.SessionStore.delete !> std/web/sessions.SessionStore.remove   # can fail: `Result`
+std/session.SessionStore.delete_all !> std/web/sessions.SessionStore.remove_all   # can fail: `Result`
+std/session.Settings !> std/web/sessions.SessionSettings   # opaque: `SessionSettings.new(key, idle: ..)`
+std/session.Settings.* !> std/web/sessions.SessionSettings   # opaque: the parameters of `SessionSettings.new`; `is_secure` is `https_only`, and `older_keys` are in the text of the key
+std/session.settings !> std/web/sessions.new   # `SessionSettings.new(key)`: 7 days without use and 30 in all
+std/session.SignedIn !> std/web/sessions.SignedIn   # has no `value`: `Session.data()`
+std/session.SignedIn.value !> std/web/sessions.Session.data   # `Session.data()`
+std/session.Kept -> std/web/sessions.StoredSession
+std/session.sealed !> std/web/sessions.in_cookie   # (settings, request)
+std/session.sealed_since !> std/web/sessions.in_cookie   # `since: Some(..)`
+std/session.stored !> std/web/sessions.in_store   # can fail with `TooLarge`: `?`
+std/session.in_memory !> std/web/sessions.in_memory   # `most:`
+std/database/redis.session_store !> std/web/sessions.in_redis   # without `?`
+std/oauth.{OAuthError OAuth connect} -> std/web/oauth.*
+std/oauth.OAuth.* !> std/web/oauth/pretend.in_memory   # a handler by hand: `instead:`
+std/oauth.Provider !> std/web/oauth.Provider   # opaque: `Provider.openid`, `Provider.new`
+std/oauth.Provider.* !> std/web/oauth.Provider   # opaque: the parameters of `Provider.new`; a provider has no name for people
+std/oauth.App -> std/web/oauth.App
+std/oauth.App.* -> -   # opaque
+std/oauth.app !> std/web/oauth.new   # `App.new(provider, id, secret: Some(secret))` with a `Secret`
+std/oauth.public_app !> std/web/oauth.new   # `App.new(provider, id)`
+std/oauth.app_with_key !> std/web/oauth.with_key   # `App.new(provider, id).with_key(key)`
+std/oauth.{PersonSource Renewing Source SecretPlace Addresses Proof Keep Answer shown check_address} -> -   # inside
+std/oauth/providers.{openid google microsoft github apple keycloak auth0} !> std/web/oauth.Provider   # `Provider.google()`
+std/oauth/providers.apple_app !> std/web/oauth.App   # `App.apple_app(..)`
+std/oauth/access.{Tokens token DeviceCode on_device} -> std/web/oauth/tokens.*
+std/oauth/access.Tokens.{access refresh id} !> std/web/oauth/tokens.*   # a `Secret`
+std/oauth/access.Service !> std/web/oauth/tokens.TokenService   # opaque: `TokenService.new`
+std/oauth/access.Service.* !> std/web/oauth/tokens.TokenService   # opaque: the parameters of `TokenService.new`
+std/oauth/access.service !> std/web/oauth/tokens.new   # `TokenService.new(app, address, scopes: ..)`
+std/oauth/access.renewed !> std/web/oauth/tokens.renewed   # `tokens.renewed(app)?`
+std/oauth/access.revoke !> std/web/oauth/tokens.revoke   # `tokens.revoke(app)?`
+std/oauth/access.tokens_of -> -   # inside
+std/oauth/access.to -> std/web/oauth/tokens.sent_to
+std/oauth/api.Guard -> std/web/oauth/bearer.Guard
+std/oauth/api.Guard.* !> std/web/oauth/bearer.Guard   # opaque: the parameters of `Guard.new`
+std/oauth/api.Way -> -   # inside; `Guard.asking`
+std/oauth/api.guard !> std/web/oauth/bearer.new   # `Guard.new(provider, audience)`
+std/oauth/api.asking !> std/web/oauth/bearer.asking   # `Guard.asking(app, audience)`
+std/oauth/api.Access -> std/web/oauth/bearer.TokenAccess
+std/oauth/api.{Bearer needs access_of} -> std/web/oauth/bearer.*
+std/oauth/api.checked -> std/web/oauth/bearer.required
+std/oauth/api.check !> std/web/oauth/bearer.access_of   # or `jwt.check`
+std/oauth/pretend.Pretend -> std/web/oauth/pretend.Pretend
+std/oauth/pretend.Pretend.* !> std/web/oauth/pretend.Pretend   # opaque: the parameters of `Pretend.new`
+std/oauth/pretend.provider !> std/web/oauth/pretend.new   # `Pretend.new(app, [back], people)`
+std/oauth/pretend.{person agree decline with_cookies_of token_for} -> std/web/oauth/pretend.*
+std/oauth/pretend.signing_key !> std/web/oauth/pretend.signing_key   # `there.signing_key()`
+std/oauth/pretend.connect !> std/web/oauth/pretend.in_memory   # `pretend.in_memory([there])`
+std/oauth/sign_in.SignIn !> std/web/oauth/sign_in.SignIn   # opaque: `SignIn.new`
+std/oauth/sign_in.SignIn.* !> std/web/oauth/sign_in.SignIn   # opaque: the parameters of `SignIn.new`
+std/oauth/sign_in.{Person key claim routes refusal sign_out check person_of} -> std/web/oauth/sign_in.*
+std/oauth/sign_in.{at with_renewing} !> std/web/oauth/sign_in.new   # `SignIn.new(app, back, key, renewing: ..)`
+std/oauth/sign_in.SignedIn -> std/web/oauth/sign_in.Returned
+std/oauth/sign_in.{start finish} -> -   # inside; `routes` does it
+std/console.{Console print print_line} -> std/core.*
+std/console.Console.{print print_line} -> std/core/output.*
+std/console.Console.read_all -> std/core/output.read_all
+std/console.Console.is_terminal !> std/core/output.Console.terminal   # `Console.terminal(Output).is_some()`, and `Console.styled(text, Red)` for colors
+std/console.StandardError.print -> std/core/output.Console.write_error
+std/console.StandardError.print_line -> std/core/output.print_error
+std/console.StandardError.is_terminal !> std/core/output.Console.terminal   # `Console.terminal(Errors).is_some()`
+std/console.StandardError -> std/core.Console
+std/console.{Written collected} -> std/system/console.*
+std/env.{EnvError Env} -> std/system/env.*
+std/random.{Random between float pick text seeded} -> std/system/random.*
+std/random.{checked_between checked_text} -> -   # an `if` before it
+std/uuid.{Uuid UuidError parse} -> std/system/uuid.*
+std/uuid.new_random -> std/system/uuid.new
+std/packed.{text bytes} -> std/system/embed.*
+std/property.{Choices Arbitrary forall} -> std/testing.*
+std/property.{variant made} -> -   # only `deriving` needs it
+std/testing.assert_panics -> std/testing.*
+std/paths.{join parent name extension stem with_name with_extension parts is_absolute common is_inside inside matches shown normalize relative} -> std/system/paths.*
+std/paths/pattern.* -> -   # inside now
+std/files.{File FileMode FileKind FileEntry FileInfo FileError FileProblem FileChange ChangeKind LockKind LinkRule DiskSpace FileUse Files} -> std/system/files.*
+std/files.Place -> std/system/files.UserFolder
+std/files.{lines parts read_bytes read_text exists is_same list append_text copy set_dates copy_folder walk walk_results find folder_size watch absolute inside locked locked_now temporary_folder temporary_file in_memory checked only_reading} -> std/system/files.*
+std/files.write_text -> std/system/files/file.write_text
+std/files.save_text -> std/system/files.write_text
+std/files.save_bytes -> std/system/files.write_bytes
+std/files.save -> std/system/files.write
+std/files.opened !> std/system/files.open   # the file closes by itself: `let file = Files.open(path, Read)?`
+std/files.failing !> std/system/files.in_memory   # `files.in_memory(contents, failing: [(path, problem)])`
+std/files.{file number} -> -   # only the library handles `Files`
+std/files.{Walk Watch} -> -   # only the library handles `Files`
+std/files.Files.open -> std/system/files.open
+std/files.Files.read -> std/system/files/file.read
+std/files.Files.read_line -> std/system/files/file.read_line
+std/files.Files.read_at -> std/system/files/file.read_at
+std/files.Files.write -> std/system/files/file.write
+std/files.Files.write_at -> std/system/files/file.write_at
+std/files.Files.seek -> std/system/files/file.seek
+std/files.Files.position -> std/system/files/file.position
+std/files.Files.set_size -> std/system/files/file.set_size
+std/files.Files.sync -> std/system/files/file.sync
+std/files.Files.lock -> std/system/files/file.lock
+std/files.Files.lock_now -> std/system/files/file.lock_now
+std/files.Files.unlock -> std/system/files/file.unlock
+std/files.Files.file_info -> std/system/files/file.info
+std/files.Files.close -> std/system/files/file.close
+std/files.Files.keep !> std/system/files.write   # `files.write(path) { .. }` keeps the file at its end
+std/files/disk.* -> -   # inside now
+std/files/kinds.* -> -   # inside now
+std/files/memory.* -> -   # inside now
+std/files/trees.* -> -   # inside now
+std/compress/zip.Entry -> std/system/zip.ZipEntry
+std/compress/zip.Entry.packed -> std/system/zip.ZipEntry.packed_size
+std/compress/zip.{ZipError open open_file entries read extract pack} -> std/system/zip.*
+std/compress/zip.ZipError.Twice -> std/system/zip.ZipError.Repeated
+std/compress/zip.ZipError.NotThere -> std/system/zip.ZipError.Missing
+std/compress/zip.ZipError.Unknown -> std/system/zip.ZipError.Unsupported
+std/compress/zip.Archive -> std/system/zip.ZipArchive
+std/compress/zip.open_parts -> std/system/zip.open_with
+std/compress/zip.read_parts !> std/system/zip.read_stream   # gives a `Stream`
+std/compress/zip.pack_parts !> std/system/zip.create   # `with archive = zip.create(out)?`, and `archive.add_stream(..)?`
+std/process.{Destination Exit Finished Process ProcessError ProcessProblem Processes output started prints answered} -> std/system/processes.*
+std/process.ProcessProblem.TookTooLong -> std/system/processes.ProcessProblem.TimedOut
+std/process.Command -> std/system/processes.Command
+std/process.Command.{program arguments folder} -> std/system/processes/command.*
+std/process.Command.{variables input output errors most within} !> std/system/processes/command.new   # the parameters of `Command.new`; `most` is `most_bytes`
+std/process.command -> std/system/processes/command.new
+std/process.succeed !> std/system/processes.run   # gives nothing; `Processes.output` gives the text
+std/process.Processes.run -> std/system/processes.finish
+std/process.Processes.start -> std/system/processes/running.Processes.start
+std/process.Processes.stop -> std/system/processes/running.Processes.stop
+std/process.Processes.wait !> std/system/processes/running.wait   # `process.wait()?`
+std/process.Processes.end_input -> std/system/processes/running.end_input
+std/process.Processes.{read read_line} !> std/system/processes/running.output_stream   # `for line in process.output_stream().lines()? { }`
+std/process.Processes.write !> std/system/processes/running.input   # `process.input().write(bytes)?`
+std/process.write_text !> std/system/processes/running.input   # `process.input().write_text(text)?`
+std/process.Source -> -   # `process.output_stream()` and `process.error_stream()`
+std/process.Variables !> std/system/processes/command.new   # `Command.new(program, arguments, variables: ..)`
+std/process.{process number} -> -   # only the library handles `Processes`
+std/args.{Arguments Stop Program run parse value Reader} -> std/system/args.*
+std/args.{version short variable positional} -> std/system/args/program.*
+std/args.program -> std/system/args/program.new
+std/args.default !> std/system/args/program.default   # takes a value: `.default("size", 800)`, not "800"
+std/args.parse_with !> std/system/args.parse   # `variables:`
+std/args.{Variant Part Given Described} -> -   # inside now
+std/settings.Problem -> std/system/settings.SettingsProblem
+std/settings.{SettingsError default read} -> std/system/settings.*
+std/settings.new -> std/system/settings/sources.new
+std/settings.Sources -> std/system/settings.Settings
+std/settings.with_file -> std/system/settings.file
+std/settings.with_optional_file !> std/system/settings.file   # `optional: true`
+std/settings.with_text -> std/system/settings.text
+std/settings.with_env -> std/system/settings.env
+std/settings.with_args !> std/system/settings.args   # without the arguments
+std/objects.Objects.{put info copy} -> std/cloud/storage.*   # the functions, which check
+std/objects.Objects.delete -> std/cloud/storage.remove   # the function, which checks
+std/objects.Objects.{read list link begin add parts finish cancel} !> std/cloud/storage.in_memory   # a handler by hand is of `std/cloud/storage/handler`
+std/objects.About.kind -> std/cloud/storage.About.content_type
+std/objects.ObjectError.NoAnswer !> std/cloud/storage.StorageError.NotConnected   # or `ConnectionLost`, `TimedOut`
+std/objects.{About put put_file get get_file info find copy download_link upload_link part_link} -> std/cloud/storage.*
+std/objects.text -> std/cloud/storage.read_text   # it can fail
+std/objects.Info -> std/cloud/storage.ObjectInfo
+std/objects.Item -> std/cloud/storage.ObjectItem
+std/objects.Page -> std/cloud/storage.ObjectPage
+std/objects.Condition -> std/cloud/storage.PutCondition
+std/objects.Upload -> std/cloud/storage.PartUpload
+std/objects.Part -> std/cloud/storage.UploadedPart
+std/objects.Link -> std/cloud/storage.UploadLink
+std/objects.about !> std/cloud/storage.new   # `About.new(..)`
+std/objects.page !> std/cloud/storage.page   # `Storage.page(prefix, by_folder: ..)?`
+std/objects.Object -> std/cloud/storage.StoredObject
+std/objects.Search !> std/cloud/storage.page   # parameters
+std/objects.{Purpose checked checked_about checked_purpose} -> -   # inside
+std/objects.ObjectError -> std/cloud/storage.StorageError
+std/objects.Objects -> std/cloud/storage.Storage
+std/objects.save_as -> std/cloud/storage.attachment
+std/objects.put_parts !> std/cloud/storage.write   # `with out = Storage.write(key, about)?`
+std/objects.get_parts !> std/cloud/storage.get_stream   # `for part in Storage.get_stream(key)? { }`
+std/objects.delete -> std/cloud/storage.remove
+std/objects.search !> std/cloud/storage.list   # a Stream
+std/objects.each !> std/cloud/storage.list   # `for item in Storage.list(prefix)? { }`
+std/objects/folder.keep -> std/cloud/storage.in_folder
+std/objects/links.Links -> std/cloud/storage.FolderLinks
+std/objects/links.at !> std/cloud/storage.new   # `FolderLinks.new(address, key)`, with a `Key`
+std/objects/links.{make answer} -> -   # inside
+std/objects/links.routes !> std/cloud/storage.routes   # `links.routes()`
+std/objects/memory.keep -> std/cloud/storage.in_memory
+std/objects/memory.page_of -> -   # inside
+std/objects/requests.* -> -   # inside
+std/objects/server.given_keys !> std/cloud/aws.new   # `Credentials.new(id, secret)`, and `with aws.keys(..)`
+std/objects/server.options -> -   # parameters
+std/objects/server.options_from_env -> -   # the names were its own; read them with `std/system/settings`
+std/objects/server.keep !> std/cloud/storage.connect_s3   # parameters, inside of `aws.keys` or `aws.connect`
+std/aws.Keys -> std/cloud/aws.Credentials
+std/aws.keys !> std/cloud/aws.new   # `Credentials.new(id, secret, session: ..)`
+std/aws.{AwsError AwsKeys sign sign_url} -> std/cloud/aws.*
+std/aws.with_session !> std/cloud/aws.new   # `Credentials.new(id, secret, session: ..)`
+std/aws.Source !> std/cloud/aws.connect   # looks everywhere
+std/aws.region_from_env -> std/cloud/aws.region
+std/aws.source_from_env !> std/cloud/aws.connect   # a block, not a value
+std/aws.is_region -> -   # inside
+std/aws.with_keys !> std/cloud/aws.keys   # `with aws.keys(credentials)`; `aws.connect` looks for them
+std/dynamo.{Attribute key and Expression expr embed name join Write put update delete check only_if Search query scan KeyType KeyShape Table Request Answer found nothing DynamoError Dynamo read get get_all transact_get write write_and_get transact_write put_all delete_all Page page create_table answered connect} -> -   # in the package `dynamodb`
+std/dynamo.Action -> -   # `WriteAction` of the package `dynamodb`
+std/dynamo.{ToAttribute FromAttribute} -> -   # `deriving (Codec)`, for the package `dynamodb`
+std/dynamo.{each all} -> -   # `stream` of the package `dynamodb`
+std/dynamo.{Options options options_from_env} -> -   # parameters of `connect` of the package `dynamodb`
+std/dynamo.{object field unfit decode_field decode_variant decode_value unknown_variant checked decode_choice as_object} -> -   # only `deriving` needed it

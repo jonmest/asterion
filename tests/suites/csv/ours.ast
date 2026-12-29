@@ -1,7 +1,7 @@
 //! What the library has for CSV, for the harness of the suites.
 
-import std/csv
-import std/json with Json
+import std/encoding with DecodeError, Value
+import std/encoding/csv with CsvRow
 
 import cases
 import values
@@ -10,31 +10,29 @@ fn main() {
   cases.answer_all(fn(fields) {
     let text = cases.text(fields, 1)
     let answer = match cases.text(fields, 0) {
-      "read" => csv.parse(text, csv.options()).map(fn(rows) records(rows, text))
-      "read rows" => csv.parse(text, { csv.options() with header: false }).map(
-        fn(rows) List(rows.map(fn(row) List(row.values().map(Json.Text)))),
-      )
-      "write" => Ok(Text(csv.write(rows_of(values.read(text)), csv.options())))
+      "read" => csv.parse(text).map(fn(rows) records(rows, text))
+      "read rows" => rows_of(text).map(fn(rows) {
+        List(rows.map(fn(row) Value.List(row.map(Value.Text))))
+      })
+      "write" => {
+        let rows: Array[Array[String]] = values.read(text).read([]).unwrap_or([])
+        Ok(Value.Text(csv.encode(rows)))
+      }
       other => panic("there is no ${other}")
     }
+
     answer.map(values.written).map_err(fn(error) "${error}")
   })
 }
 
-/// Each row as an object with the names of the first row, which the harness puts after it.
-fn records(rows: Array[csv.Row], text: String) -> Json {
-  let header = csv.parse(text, { csv.options() with header: false }).unwrap_or([])
-  let names = header.first().map(fn(row) row.values()).unwrap_or([])
-  List(rows.map(fn(row) {
-    Object(names.map(fn(name) (name, row.field(name).map(Json.Text).unwrap_or(Null))))
-  }))
+fn rows_of(text: String) -> Array[Array[String]] does Fail[DecodeError] {
+  csv.decode(text, header: false)?
 }
 
-fn rows_of(json: Json) -> Array[Array[String]] {
-  json.as_list().unwrap_or([]).map(fn(row) {
-    row
-      .as_list()
-      .unwrap_or([])
-      .map(fn(field) field.as_text().unwrap_or(""))
-  })
+/// Each row as an object with the names of the first row, which the harness puts after it.
+fn records(rows: Array[CsvRow], text: String) -> Value {
+  let names = rows_of(text).unwrap_or([]).first().unwrap_or([])
+  List(rows.map(fn(row) {
+    Object(names.map(fn(name) (name, row.get(name).map(Value.Text).unwrap_or(Null))))
+  }))
 }

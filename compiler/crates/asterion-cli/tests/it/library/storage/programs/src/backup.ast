@@ -1,0 +1,45 @@
+//! A backup of a large file, which nobody can read without the key, and bringing it back.
+
+import std/async with Async
+import std/cloud/storage with About, Storage, StorageError
+import std/crypto with Key, KeyError
+import std/system/files with FileError, Files
+import std/system/random with Random
+
+fn back_up(
+  path: String,
+  name: String,
+  key: Key,
+) -> Unit does Storage, Files, Async, Random, Fail[StorageError], Fail[FileError] {
+  with out = storage.write(name, About.new("application/octet-stream"), size: Some(Files.info(path)?.size))?
+  for part in key.seal_stream(Files.parts(path, size: 1048576), bound: name)? { out.write(part)? }
+}
+
+/// The file is there only if all of it came and nobody changed it.
+fn restore(
+  name: String,
+  path: String,
+  key: Key,
+) -> Unit does Storage, Files, Fail[StorageError], Fail[FileError], Fail[KeyError] {
+  with file = Files.write(path)?
+  for part in key.open_stream(Storage.get_stream(name), bound: name)? { file.write(part)? }
+}
+
+pub fn run(
+  folder: String,
+) -> Unit does Storage, Files, Async, Random, Console, Fail[StorageError], Fail[FileError] {
+  let key = Key.new()
+  let database = "${folder}/orders.db"
+  {
+    with file = Files.write(database)?
+    for _ in 0..19 { file.write("0123456789abcdef".repeat(65536).to_bytes())? }
+  }
+
+  back_up(database, "ten/backup/orders", key)?
+  let restored: Result[Unit, KeyError] = restore("ten/backup/orders", "${folder}/back.db", key)?
+  let is_same = Files.read_bytes(database)? == Files.read_bytes("${folder}/back.db")?
+  print_line("backup: ${restored.is_ok()} ${is_same}")
+
+  let wrong: Result[Unit, KeyError] = restore("ten/backup/orders", "${folder}/no.db", Key.new())?
+  print_line("backup: ${wrong.is_ok()} ${Files.exists("${folder}/no.db")?}")
+}

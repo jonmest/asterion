@@ -130,16 +130,6 @@ impl Parser<'_> {
         self.bump();
     }
 
-    /// Reports an `impl` of a type without a trait, at its `{`. `name` is the type.
-    pub(crate) fn report_impl_without_trait(&mut self, name: &str) {
-        let message = format!(
-            "`impl` is for a trait, as in `impl Display for {name}`; a function of `{name}` stands \
-             beside the type, as in `fn show(value: {name}) -> String`, and is called as \
-             `value.show()`"
-        );
-        self.error(SpecRule::GRM_21, message);
-    }
-
     /// Reports `await` or `new` before an expression, and skips it.
     pub(crate) fn skip_prefix_word(&mut self) {
         let is_followed =
@@ -154,6 +144,38 @@ impl Parser<'_> {
         };
         if is_followed {
             self.error(SpecRule::GRM_21, message);
+            self.skip_token();
+        }
+    }
+
+    /// Reports a string right after a name that a dot is before, as in `redis.cmd"get ${key}"`, and says whether
+    /// there is one: a tag is a name alone (LEX-19).
+    pub(crate) fn report_tag_after_dot(&mut self) -> bool {
+        let is_string = self.at(SyntaxKind::Quote) || self.at(SyntaxKind::RawQuote);
+        if !is_string || self.spacing(0) != Spacing::Joined {
+            return false;
+        }
+        let tag = self.input.text(self.position.saturating_sub(1));
+        let message = format!(
+            "a tag stands alone before its text: import it by its name, with `with {tag}`, and \
+             write `{tag}\"...\"`"
+        );
+        self.error(SpecRule::GRM_21, message);
+        true
+    }
+
+    /// Reports `as i64` after an expression, and skips it.
+    pub(crate) fn skip_cast(&mut self) {
+        let has_type =
+            self.followed_by(SyntaxKind::LowerIdent) || self.followed_by(SyntaxKind::UpperIdent);
+        if self.at_word("as") && has_type && !self.at_new_statement() {
+            self.error(
+                SpecRule::GRM_21,
+                "there is no `as`: a number becomes one of another type with a function, as in \
+                 `count.to_i64()`, and the type of a value is written after its name, as in \
+                 `let count: i64 = 5`",
+            );
+            self.skip_token();
             self.skip_token();
         }
     }
@@ -241,7 +263,7 @@ impl Parser<'_> {
         const WORDS: &[(&str, &str)] = &[
             (
                 "from",
-                "names of other modules are imported with `import std/clock with Time`",
+                "names of other modules are imported with `import std/time with Time`",
             ),
             (
                 "struct",

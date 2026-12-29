@@ -1,11 +1,11 @@
 //! The standard library that programs are compiled with.
 
 mod files;
-mod folders;
+#[rustfmt::skip]
+mod generated;
 mod indexes;
 mod left_out;
 mod looked_at;
-mod pages;
 mod parts;
 mod reached;
 

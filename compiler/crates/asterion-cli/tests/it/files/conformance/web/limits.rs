@@ -6,20 +6,22 @@ use std::net::TcpStream;
 use std::thread;
 use std::time::Duration;
 
-use super::serving::programs::{by_node, serving};
+use super::serving::programs::{by_node, serving, serving_with_files};
 
-/// A server that has two connections open at once.
+/// A server that has two connections open at once. The answer to a path with `slow` takes some time.
 const TWO: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, HttpSetup, Request
-import std/http/route
+import std/net/http with HttpServer, Request, Route
+import std/net/tcp
+import std/time with Duration
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
-  let settings = { http.settings() with connections: 2 }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve_with(address, settings, [route.all(fn(request: Request) http.response(200, request.url))])?
+  let route = Route.all(fn(request: Request) {
+    if request.url.contains("slow") { Async.sleep(Duration.millis(1500)) }
+    http.text(request.url)
+  })
+  HttpServer.serve(address, [route], most: 2)?
 }
 "#;
 
@@ -59,51 +61,101 @@ pub(super) fn connect(port: &str) -> TcpStream {
     panic!("nobody listens at {address}")
 }
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn a_connection_over_the_limit_waits_until_another_one_closes() {
     let long = Duration::from_secs(4);
     let server = serving("limit_connections", TWO);
     let mut first = connect(&server.port);
     let mut second = connect(&server.port);
-    ask(&mut first, "/first");
-    assert!(answer(&mut first, "/first", long));
-    ask(&mut second, "/second");
-    assert!(answer(&mut second, "/second", long));
+    ask(&mut first, "/slow_first");
+    ask(&mut second, "/slow_second");
     let mut third = connect(&server.port);
     let mut fourth = connect(&server.port);
-    ask(&mut third, "/third");
+    ask(&mut third, "/slow_third");
     ask(&mut fourth, "/fourth");
     let short = Duration::from_millis(300);
-    assert!(!answer(&mut third, "/third", short));
+    assert!(!answer(&mut third, "/slow_third", short));
     drop(first);
-    assert!(answer(&mut third, "/third", long));
     assert!(!answer(&mut fourth, "/fourth", short));
-    drop(third);
+    // Somebody waited, so the answer to the second one ended its connection, though its client keeps it.
+    assert!(answer(&mut second, "/slow_second", long));
+    assert_eq!(second.read(&mut [0]).unwrap(), 0);
+    assert!(answer(&mut third, "/slow_third", long));
     assert!(answer(&mut fourth, "/fourth", long));
+}
+
+// [PRG-183]
+#[test]
+fn the_connection_that_is_idle_for_longest_ends_for_one_that_waits() {
+    let long = Duration::from_secs(4);
+    let server = serving("limit_idle", TWO);
+    let mut first = connect(&server.port);
+    let mut second = connect(&server.port);
+    for (connection, path) in [(&mut first, "/first"), (&mut second, "/second")] {
+        ask(connection, path);
+        assert!(answer(connection, path, long));
+    }
+    let mut third = connect(&server.port);
+    ask(&mut third, "/third");
+    assert!(answer(&mut third, "/third", Duration::from_secs(1)));
+    assert_eq!(first.read(&mut [0]).unwrap(), 0);
     ask(&mut second, "/again");
     assert!(answer(&mut second, "/again", long));
 }
 
-/// A server over TLS whose answer to `/slow` takes longer than a connection may be unused.
-const SLOW: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/http with HttpError, HttpServer, HttpSetup, Request, Response, Tls, TlsKeys
-import std/http/route
-
-fn answer(request: Request) -> Response does Async {
-  if http.path(request) == "/slow" { Async.sleep(Duration.millis(5500)) }
-  http.response(200, request.url)
+// [PRG-183]
+#[test]
+fn a_connection_that_says_nothing_ends_for_one_that_waits() {
+    let server = serving("limit_silent", TWO);
+    let silent = [connect(&server.port), connect(&server.port)];
+    let mut third = connect(&server.port);
+    ask(&mut third, "/third");
+    // They have some time for a greeting from far away.
+    assert!(!answer(&mut third, "/third", Duration::from_secs(4)));
+    assert!(answer(&mut third, "/third", Duration::from_secs(4)));
+    drop(silent);
 }
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
-  let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  let settings = { http.settings() with tls: Some(Tls { keys, clients: NotAsked }) }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+// [PRG-183]
+#[test]
+fn a_connection_ends_for_one_that_waits_when_the_program_may_open_no_more_files() {
+    let source = TWO.replace(", most: 2", "");
+    let server = serving_with_files("limit_files", &source, 40);
+    let mut kept = Vec::new();
+    for number in 0..80 {
+        let mut connection = connect(&server.port);
+        let path = format!("/{number}");
+        ask(&mut connection, &path);
+        assert!(
+            answer(&mut connection, &path, Duration::from_secs(4)),
+            "{path}"
+        );
+        kept.push(connection);
+    }
+    let problems = server.problems();
+    assert!(
+        problems.contains("the system gives the program no more connections"),
+        "{problems}"
+    );
+}
+
+/// A server over TLS whose answer to `/slow` takes longer than a connection may be unused.
+const SLOW: &str = r#"import std/async with Async
+import std/net/http with HttpServer, Request, Response, Route, Tls
+import std/net/tcp
+import std/time with Duration
+
+fn answer(request: Request) -> Response does Async {
+  if request.path() == "/slow" { Async.sleep(Duration.millis(5500)) }
+  http.text(request.url)
+}
+
+fn main() {
+  let tls = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve_with(address, settings, [route.all(answer)])?
+  HttpServer.serve(address, [Route.all(answer)], tls: Some(tls), idle: Duration.seconds(5))?
 }
 "#;
 
@@ -146,7 +198,7 @@ const get = (session, path) =>
 })();
 "#;
 
-// [PRG-18]
+// [PRG-183]
 #[test]
 fn an_unused_connection_of_http2_is_closed() {
     let server = serving("limit_unused", SLOW);

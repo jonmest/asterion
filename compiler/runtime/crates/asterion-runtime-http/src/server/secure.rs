@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use asterion_runtime_io::{race, tls};
-use asterion_runtime_panics::console;
+use asterion_runtime_panics::notes::{self, Level};
 use rustls::server::{ServerConfig, WebPkiClientVerifier};
 use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -17,9 +17,13 @@ use tokio_rustls::TlsAcceptor;
 use tokio_rustls::server::TlsStream;
 
 use super::arrived::{Arrival, Peer};
-use super::ending::finishing::Finishing;
-use super::keys::{self, KeyFiles};
-use super::{idle, names, servers};
+
+use super::certificates::keys::{self, KeyFiles};
+use super::certificates::names;
+use super::certificates::refused::Refused;
+use super::limits::idle;
+use super::limits::unread::Unread;
+use super::servers::{self, Around};
 use crate::io::upgraded::Running;
 use crate::problems::HttpProblem;
 use crate::shapes::{Clients, Tls, TlsKeys};
@@ -37,6 +41,7 @@ const LOOKING_AGAIN: Duration = Duration::from_secs(1);
 pub(crate) struct Keys {
     tls: Tls,
     kept: Mutex<Kept>,
+    refused: Refused,
 }
 
 /// What the files of a server had in them, and the settings of TLS that the server uses.
@@ -78,6 +83,7 @@ pub(crate) fn keys(tls: &Tls) -> Result<Keys, HttpProblem> {
     Ok(Keys {
         tls: tls.clone(),
         kept: Mutex::new(kept),
+        refused: Refused::default(),
     })
 }
 
@@ -125,7 +131,7 @@ impl Keys {
                     "error: the server goes on with the keys that it has, because {}",
                     problem.message()
                 );
-                console::print_error_line(line.as_bytes());
+                notes::say(Level::Error, &line);
             }
         }
     }
@@ -137,7 +143,7 @@ fn acceptor(tls: &Tls, files: &Files) -> Result<TlsAcceptor, HttpProblem> {
     let provider = tls::provider();
     let builder = ServerConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()
-        .map_err(|error| HttpProblem::NoAnswer(error.to_string()))?;
+        .map_err(|error| HttpProblem::Other(error.to_string()))?;
     let builder = match tls.clients.roots() {
         None => builder.with_no_client_auth(),
         Some(path) => {
@@ -150,7 +156,7 @@ fn acceptor(tls: &Tls, files: &Files) -> Result<TlsAcceptor, HttpProblem> {
             };
             let checking = checking.build();
             builder.with_client_cert_verifier(
-                checking.map_err(|error| HttpProblem::NoAnswer(error.to_string()))?,
+                checking.map_err(|error| HttpProblem::Other(error.to_string()))?,
             )
         }
     };
@@ -184,10 +190,12 @@ pub(crate) fn client_name(secure: &TlsStream<TcpStream>) -> Option<String> {
 /// TLS.
 pub(crate) async fn accept(keys: Arc<Keys>, stream: TcpStream) -> Option<TlsStream<TcpStream>> {
     drop(stream.set_nodelay(true));
-    let accepting = keys.current().await.accept(stream).into_fallible();
+    let accepting = Arc::clone(&keys).current().await;
+    let accepting = accepting.accept(stream).into_fallible();
     match time::timeout(HANDSHAKE, accepting).await {
         Ok(Ok(secure)) => Some(secure),
-        Ok(Err((_, stream))) => {
+        Ok(Err((error, stream))) => {
+            keys.refused.note(&error, &stream);
             refuse(stream).await;
             None
         }
@@ -196,17 +204,22 @@ pub(crate) async fn accept(keys: Arc<Keys>, stream: TcpStream) -> Option<TlsStre
 }
 
 /// Answers the requests of one connection over TLS, with HTTP/2 or HTTP/1.1. A connection that does
-/// not finish its handshake in time or before the server ends, or does not speak TLS, is closed.
+/// not finish its handshake in time, or is not new any more when the server ends, or does not speak TLS, is closed.
 pub(crate) fn serve(
     keys: &Arc<Keys>,
     stream: TcpStream,
     from: Arc<str>,
     arrival: Arc<Arrival>,
-    finishing: Arc<Finishing>,
+    around: Around,
 ) -> impl Future<Output = ()> + use<> {
     let keys = Arc::clone(keys);
+    let began = Instant::now();
     async move {
-        let accepted = race::unless(accept(keys, stream), finishing.asked()).await;
+        let accepted = {
+            let asked = around.finishing.end().asked_on(|| Some(began.elapsed()));
+            let over = race::either(asked, around.seat.leaves());
+            race::unless(accept(keys, stream), over).await
+        };
         let Some(secure) = accepted.flatten() else {
             return;
         };
@@ -214,12 +227,13 @@ pub(crate) fn serve(
             from,
             client: client_name(&secure),
             running: Running::default(),
+            unread: Unread::default(),
         });
         let http2 = secure.get_ref().1.alpn_protocol() == Some(b"h2");
         if !http2 {
-            servers::serve_http1(secure, peer, arrival, finishing).await;
+            servers::serve_http1(secure, peer, arrival, around).await;
             return;
         }
-        idle::serve_http2(secure, peer, arrival, finishing).await;
+        idle::serve_http2(secure, peer, arrival, around).await;
     }
 }

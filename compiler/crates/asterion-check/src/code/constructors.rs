@@ -7,6 +7,7 @@ use asterion_diag::{ErrorReported, Report};
 use asterion_resolve::{Constructor, Expr, ExprId, Field, Pattern, Payload, TypeDefinition};
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
+use asterion_spec::library::names;
 
 use crate::checked::Creator;
 use crate::checker::Checker;
@@ -241,7 +242,8 @@ impl Checker<'_, '_> {
             }
         };
         if !self.context.is_open(item, self.item) {
-            return Err(self.closed(item, node));
+            let report = self.closed(item, node);
+            return Err(self.report(report));
         }
         if let Some(want) = want {
             // If this is impossible, it is reported with the whole expression.
@@ -367,11 +369,15 @@ impl Checker<'_, '_> {
         false
     }
 
-    /// Reports code that looks into an `opaque` type of another module.
-    pub(crate) fn closed(&mut self, item: ItemId, node: NodeId) -> ErrorReported {
+    /// The report about code that looks into an `opaque` type of another module.
+    pub(crate) fn closed(&self, item: ItemId, node: NodeId) -> Report {
         let name = self.text(item.name);
         let message = format!("only the module that declares `{name}` can create or open it");
-        self.report(Report::new(SpecRule::MOD_14, self.place(node), message))
+        let report = Report::new(SpecRule::MOD_14, self.place(node), message);
+        if self.context.module_type(names::LIST) != Some(item) {
+            return report;
+        }
+        report.note("a list is written `[first, ..rest]`, and an empty one `[]`, also in a pattern")
     }
 
     /// The type that the variant `name` belongs to: the expected one if it has such a variant,
@@ -413,7 +419,8 @@ impl Checker<'_, '_> {
                 self.with_variant(report, &text, found)
             }
             Some(item) if variants.is_empty() && self.context.is_sum(item) => {
-                return Err(self.closed(item, node));
+                let report = self.closed(item, node);
+                return Err(self.report(report));
             }
             _ => {
                 let report = asterion_resolve::unknown_variant(name, &self.context.names, anchor);

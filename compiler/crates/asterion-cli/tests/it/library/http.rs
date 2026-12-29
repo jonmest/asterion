@@ -1,29 +1,24 @@
-//! What the client of `std/http` does with a body that is packed.
+//! What the client of `std/net/http` does with a body that is packed.
 
 use std::process::Command;
 
 use crate::files::folder;
 
 /// A server whose answers are packed, and two requests, of which the second wants them as they are.
-const AS_IT_CAME: &str = r#"import std/async with Async
-import std/compress
-import std/http with Header, Http, HttpError, HttpServer, Response
+const AS_IT_CAME: &str = r#"import std/encoding/compress
+import std/net/http with Header, Http, HttpServer, Request, Response, Route
 
-fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")?
-  defer HttpServer.stop(server)
+fn main() {
   let small = compress.pack(Gzip, "tea".to_bytes())
-  with scope = async.scope
-  async.start(scope, fn() {
-    for _ in 0..2 {
-      let headers = [Header { name: "content-encoding", value: "gzip" }]
-      HttpServer.answer(HttpServer.next(server)?, Response { status: 200, headers, body: small })?
-    }
-  })
-  let request = http.request(Get, "http://${http.address(server)}/")
-  Console.print_line(http.send(request)?.text()?)
-  let plain = http.send(request.with_header("Accept-Encoding", "identity"))?
-  Console.print_line("${plain.body == small} ${plain.header("content-encoding").debug()}")
+  let packed = fn(_) {
+    let headers = [Header { name: "content-encoding", value: "gzip" }]
+    Response { status: 200, headers, body: small, url: "", cause: None }
+  }
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", packed)])?)?
+  let request = Request.new(Get, url)
+  print_line(Http.send(request)?.read_text()?)
+  let plain = Http.send(request.with_header("Accept-Encoding", "identity"))?
+  print_line("${plain.body == small} ${plain.header("content-encoding").debug()}")
 }
 "#;
 
@@ -41,4 +36,229 @@ fn a_request_for_no_encoding_gets_the_bytes_as_they_are_kept() {
     assert!(output.status.success(), "{problem}");
     let printed = String::from_utf8_lossy(&output.stdout);
     assert_eq!(printed, "tea\ntrue Some(\"gzip\")\n");
+}
+
+/// A service as it runs while it is developed, with a provider in memory, and a client that has a network. Its answer
+/// in parts comes whole. Then the same service where somebody put `http.without_server` around it.
+const PRETENDED: &str = r#"import std/async with Async
+import std/net/http with Http, HttpError, HttpServer, HttpStream, Route
+import std/system/random with Random
+import std/time with Clock
+import std/web/oauth/pretend
+
+fn serve() -> Unit does HttpServer, HttpStream, Async, Fail[HttpError] {
+  let numbers: Route[HttpStream] = Route.get("/", fn(_) {
+    http.stream_answer("text/plain", fn(out) for one in 1..=3 { out.write_text("${one}") })
+  })
+  HttpServer.serve("127.0.0.1:0", [numbers])?
+}
+
+fn answer(serve: kept fn() -> Unit does (HttpServer, HttpStream, Async, Clock, Random, Fail[HttpError])) -> String
+  does (HttpServer, HttpStream, Http, Async, Clock, Random, Fail[HttpError])
+{
+  with url = http.served(serve)?
+  match Http.get(url) {
+    Ok(answer) => answer.read_text().unwrap_or("no text")
+    Err(error) => error.status().debug()
+  }
+}
+
+fn main() {
+  print_line(answer(fn() pretend.in_memory([], body: serve)?)?)
+  print_line(answer(fn() http.without_server(serve)?)?)
+}
+"#;
+
+// [PRG-284], [PRG-61]
+#[test]
+fn a_pretended_provider_can_stand_around_a_real_server() {
+    let folder = folder::empty("http_pretended");
+    folder::write(&folder.join("src/main.ast"), PRETENDED);
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", folder.to_str().unwrap()])
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    let problem = String::from_utf8_lossy(&output.stderr);
+    // The handler is around all requests, so its panic ends the program.
+    assert_eq!(output.status.code(), Some(101), "{problem}");
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(printed, "123\n", "{problem}");
+    assert!(
+        problem.contains("`http.without_server` is around a server"),
+        "{problem}"
+    );
+}
+
+/// A server for one connection, and two requests at the same time, of which the second waits for the first.
+const FULL: &str = r#"import std/async with Async
+import std/net/http with Http, HttpServer, Route
+import std/time with Duration
+
+fn main() {
+  let slow = fn(_) {
+    Async.sleep(Duration.millis(300))
+    http.empty()
+  }
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", slow)], most: 1)?)?
+  let answers = async.map([1, 2], at_once: 2, change: fn(_) Http.get(url)?.status)?
+  print_line(answers.debug())
+}
+"#;
+
+// [PRG-182]
+#[test]
+fn a_server_with_no_room_for_more_connections_says_so_once() {
+    let folder = folder::empty("http_full");
+    folder::write(&folder.join("src/main.ast"), FULL);
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", folder.to_str().unwrap()])
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "[204, 204]\n");
+    assert_eq!(said.matches(": 1 connection is open").count(), 1, "{said}");
+}
+
+/// A service whose log is JSON, in which a request panics, two others need the only place, and `main` panics.
+const NOTES: &str = r#"import std/async with Async
+import std/net/http with Http, HttpServer, Route
+import std/observe/log
+import std/time with Duration
+
+fn main() {
+  with log.to_standard_error(style: JsonLines)
+  log.info("starts")
+  let items = [1].filter(fn(item) item > 1)
+  let routes = [
+    Route.get("/panic", fn(_) http.text("${items[0]}")),
+    Route.get("/slow", fn(_) {
+      Async.sleep(Duration.millis(300))
+      http.empty()
+    }),
+  ]
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes, most: 1)?)?
+  let _ = Http.get("${url}/panic")
+  let _ = async.map([1, 2], at_once: 2, change: fn(_) Http.get("${url}/slow").is_ok())
+  panic("over\n\"and\" out")
+}
+"#;
+
+// [PRG-172]
+#[test]
+fn what_the_library_says_is_json_in_a_log_that_is_json() {
+    let folder = folder::empty("http_notes");
+    folder::write(&folder.join("src/main.ast"), NOTES);
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", folder.to_str().unwrap()])
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    let said = String::from_utf8(output.stderr).unwrap();
+    let messages: Vec<&str> = said
+        .lines()
+        .map(|line| {
+            let line = line.strip_prefix("{\"time\":\"20").expect(line);
+            let line = line.strip_suffix("\",\"fields\":{}}").expect(line);
+            line.split_once("Z\",\"level\":\"").expect(line).1
+        })
+        .collect();
+    let starts = [
+        "info\",\"message\":\"starts",
+        "error\",\"message\":\"panic in the request GET /panic: there is no element at position 0",
+        "warning\",\"message\":\"127.0.0.1:",
+        "error\",\"message\":\"panic: over\\n\\\"and\\\" out\\n  src/main.ast:20 in ",
+    ];
+    assert_eq!(messages.len(), starts.len(), "{said}");
+    for (message, start) in messages.iter().zip(starts) {
+        assert!(message.starts_with(start), "{message}\n{start}");
+    }
+}
+
+/// A server of HTTP and one of gRPC, whose log says when they listen and with which address.
+const LISTENS: &str = r#"import std/net/grpc
+import std/net/grpc/health
+import std/net/grpc/observed as calls
+import std/net/http with Http, HttpServer, Route
+import std/net/http/observed
+import std/observe/log
+import std/async
+import std/time with Duration
+
+fn main() {
+  let (_, entries) = log.collected {
+    with observed.servers_logged
+    with url = http.served(fn() HttpServer.serve("0.0.0.0:1", [Route.get("/", fn(_) http.empty())])?)?
+    let _ = Http.get(url)
+    let _ = async.timeout(Duration.millis(100)) {
+      with calls.servers_logged
+      grpc.serve("127.0.0.1:0", health.with_health([]))?
+    }?
+  }?
+  for entry in entries { print_line("${entry.message} ${entry.fields[0].debug().contains("127.0.0.1:")}") }
+}
+"#;
+
+// [PRG-174]
+#[test]
+fn the_log_says_when_a_server_listens_and_when_it_stops() {
+    let folder = folder::empty("http_listens");
+    folder::write(&folder.join("src/main.ast"), LISTENS);
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", folder.to_str().unwrap()])
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "listens true\nlistens true\nlistens no more true\nlistens no more true\n",
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// Settings that mean "without" to somebody who is not asked: no time for a request, and certificates of clients for
+/// servers that nobody shows one to.
+const NOTHING: &str = r#"import std/async with Async
+import std/net/grpc with Status
+import std/net/http with Client, HttpError, HttpServer, Route
+import std/time with Duration
+
+fn main() {
+  let slow = fn(_) {
+    Async.sleep(Duration.seconds(3))
+    http.empty()
+  }
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", slow)])?)?
+  for within in [Duration.zero(), Duration.micros(1)] {
+    print_line(Client.new(url, within:).get("/").err().map(fn(error) error.problem).debug())
+  }
+
+  let secret: Result[Unit, HttpError] =
+    HttpServer.serve("127.0.0.1:0", [], clients: Required("roots.pem"))
+  print_line(secret.err().map(fn(error) error.problem).debug())
+  let calls: Result[Unit, Status] = grpc.serve("127.0.0.1:0", [], clients: Optional("roots.pem"))
+  print_line(calls.err().map(fn(status) (status.code, status.message)).debug())
+}
+"#;
+
+// [PRG-186], [PRG-182], [PRG-75]
+#[test]
+fn a_setting_that_is_nothing_does_not_mean_without() {
+    let folder = folder::empty("http_nothing");
+    folder::write(&folder.join("src/main.ast"), NOTHING);
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", folder.to_str().unwrap()])
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    let reason = "`clients` asks for certificates, and without `tls` nobody can show one";
+    let expected = format!(
+        "Some(TimedOut)\nSome(TimedOut)\nSome(Other(\"{reason}\"))\nSome((InvalidArgument, \"{reason}\"))\n"
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
 }

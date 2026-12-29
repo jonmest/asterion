@@ -1,0 +1,53 @@
+/// DynamoDB, the database of AWS for items under a key. A record with `deriving (Codec)` is an item, conditions and
+/// changes are written with `expr`, whose names and values never become a part of its text, and `connect` handles the
+/// effect `Dynamo` with the keys of `std/cloud/aws`.
+///
+/// ```ml
+/// import std/cloud/aws
+///
+/// import dynamodb with Dynamo, DynamoError, expr, key
+///
+/// type Link = { code: String, url: String, visits: i64 } deriving (Eq, Debug, Codec)
+///
+/// fn visit(code: String) -> Option[Link] does Dynamo, Fail[DynamoError] {
+///   let more = dynamodb.update("links", key("code", code), expr"add visits ${1}")
+///   dynamodb.write_and_get(more.only_if(expr"attribute_exists(code)"))?
+/// }
+///
+/// fn main() {
+///   with aws.connect?
+///   with dynamodb.connect(aws.region()?)
+///   print_line(visit("tea")?.debug())
+/// }
+/// ```
+
+/// Reaching DynamoDB
+pub import client/connect with connect
+
+pub import error with DynamoError
+
+/// Items and keys
+pub import attribute with Attribute, and, key
+
+pub import items with get, get_all, read, transact_get
+
+/// Writing
+pub import write with Write, WriteAction, check, delete, only_if, put, update
+
+pub import writing with delete_all, put_all, transact_write, write, write_and_get
+
+/// Searching
+pub import search with Search, query, scan
+
+pub import searching with Page, count, page, stream
+
+/// Conditions and changes
+pub import expression with Expression, ToExpression, embed, expr, join, name, value
+
+/// Tables
+pub import table with KeyShape, KeyType, Table
+
+pub import creating with create_table
+
+/// The effect, and tests
+pub import driver with Answer, Dynamo, Request, answered, found, nothing

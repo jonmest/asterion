@@ -1,0 +1,81 @@
+import std/async with Async
+import std/net/kafka with Message, Received
+import std/time with Clock, duration
+
+fn given() -> Array[Message] {
+  ["a", "b", "c", "d"].map(fn(key) kafka.text("prices", key).with_key(key))
+}
+
+fn value(received: Received) -> String {
+  String.from_bytes(received.value.unwrap_or([])).unwrap_or("?")
+}
+
+test "`read` gives every message that was there when it began" {
+  let (read, _) = async.simulate {
+    kafka.collected(given()) {
+      let mut read: Array[String] = []
+      for received in kafka.read("prices")? {
+        if read.is_empty() { kafka.send(kafka.text("prices", "later"))? }
+        read = read.push(value(received))
+      }
+      let from_now = kafka.read("prices", from: Newest).to_array()?
+      assert(from_now == Some([]))
+      read
+    }
+  }?
+
+  assert(read.sort() == ["a", "b", "c", "d"])
+}
+
+test "`read` can begin at a time" {
+  let (count, _) = async.simulate {
+    kafka.collected(given()) {
+      Async.sleep(duration"1h")
+      let start = Clock.now()
+      kafka.send(kafka.text("prices", "later"))?
+      kafka.read("prices", from: Since(start)).map(value).to_array()?
+    }
+  }?
+  assert(count == Some(["later"]))
+}
+
+test "`follow` says once that everything came, and goes on" {
+  let (seen, _) = async.simulate {
+    kafka.collected(given()) {
+      let (seen, _) = async.both(
+        fn() {
+          let mut seen: Array[String] = []
+          for step in kafka.follow("prices")? {
+            seen = seen.push(match step {
+              Came(received) => value(received)
+              CaughtUp => "caught up"
+            })
+          }
+          seen
+        },
+        fn() {
+          // Something is in work, so more can come.
+          with received = kafka.consume("others", ["prices"], at_once: 1)?
+          Async.sleep(duration"30s")
+          if value(received) == "a" { kafka.send(kafka.text("prices", "e"))? }
+        },
+      )?
+
+      seen
+    }
+  }?
+
+  assert(seen.take(4).sort() == ["a", "b", "c", "d"])
+  assert(seen.skip(4) == ["caught up", "e"])
+}
+
+test "a loop can end before the topic does" {
+  let (first, _) = async.simulate {
+    kafka.collected(given()) {
+      let mut first = 0
+      for _ in kafka.follow("prices").take(2)? { first += 1 }
+      first
+    }
+  }?
+  assert(first == 2)
+}

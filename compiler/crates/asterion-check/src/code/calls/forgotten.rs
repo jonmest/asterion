@@ -81,7 +81,7 @@ impl Checker<'_, '_> {
     /// Whether `value.name()` finds a function for a value of the type `ty`.
     pub(crate) fn has_function(&mut self, ty: TyId, name: Symbol) -> bool {
         !self.is_undecided(ty)
-            && (self.module_function(ty, name).is_some()
+            && (self.function_on_value(ty, name).is_some()
                 || self.traits_with(name, Form::Value).into_iter().any(|of| {
                     let mut search = Search::new(self.context, self.signature, &mut self.unifier);
                     search.is_possible(ty, of).unwrap_or(true)
@@ -195,7 +195,7 @@ impl Checker<'_, '_> {
     }
 
     /// The value of a block, or the code itself.
-    fn last(&self, id: ExprId) -> ExprId {
+    pub(crate) fn last(&self, id: ExprId) -> ExprId {
         let mut id = id;
         while let Expr::Block {
             value: Some(value), ..
@@ -238,7 +238,7 @@ impl Checker<'_, '_> {
     }
 
     /// Reports that the value in the `Result` of `id` is needed, once for each call.
-    // [EFF-19]
+    // [EFF-19], [EFF-54]
     fn report_forgotten(&mut self, id: ExprId, ok: TyId, error: TyId) {
         let origin = self.origin(id).unwrap_or(Origin {
             of: id,
@@ -258,6 +258,13 @@ impl Checker<'_, '_> {
         let mut report = Report::new(SpecRule::EFF_19, self.place(node), message);
         if origin.of != id {
             report = report.label(self.place(self.node(id)), format!("needed as `{ok}` here"));
+        }
+        if self.is_undecided(error) {
+            let how = "nothing says yet what can go wrong, so it has to be in a type. If nothing can, \
+                       that is `Never`, as in `let prices: Cache[String, i32, Never] = ...`, and then \
+                       this is no `Result`";
+            self.report(report.note(how));
+            return;
         }
         let hint = self.question_hint(
             origin.of,
@@ -305,7 +312,7 @@ impl Checker<'_, '_> {
         };
         let mut report = Report::new(SpecRule::EXP_45, place, message);
         if let Some(mut hint) = self.question_hint(id, error, start) {
-            if !is_unit {
+            if !is_unit && !hint.edits.is_empty() {
                 hint.edits.insert(0, ignored.clone());
             }
             report = report.hint(hint);

@@ -1,8 +1,8 @@
 //! The HTML of a page: the one that `asterion build` writes for a package without its own
 //! (PKG-21), and the script that `asterion dev` adds to every page that it serves (PKG-22).
 
-/// The page of a package without an `index.html`. `#app` is where a page of `std/page` draws
-/// itself.
+/// The page of a package without an `index.html`. `#app` is where a page of `std/web/page` draws
+/// itself. The script has its path from the root, because a page has addresses such as `/notes/3` too.
 const INDEX: &str = "<!doctype html>
 <html lang=\"en\">
   <head>
@@ -12,7 +12,7 @@ const INDEX: &str = "<!doctype html>
   </head>
   <body>
     <main id=\"app\"></main>
-    <script type=\"module\" src=\"main.js\"></script>
+    <script type=\"module\" src=\"/main.js\"></script>
   </body>
 </html>
 ";
@@ -20,7 +20,7 @@ const INDEX: &str = "<!doctype html>
 /// The path that the script of `asterion dev` listens to.
 pub(crate) const EVENTS: &str = "/.asterion/events";
 
-/// Loads the page again after a good build, and shows the messages of a failed one over it, or the
+/// Loads the page again after a good build, also one that came while nobody saw it, and shows the messages of a failed one over it, or the
 /// panic that ended the program of the page (PRG-94). It is no module, so that it runs before the
 /// program does.
 const SCRIPT: &str = "<script>
@@ -37,9 +37,21 @@ const SCRIPT: &str = "<script>
     }
     shown.textContent = text;
   };
-  const events = new EventSource(\"/.asterion/events\");
-  events.addEventListener(\"reload\", () => location.reload());
-  events.addEventListener(\"errors\", (event) => show(event.data));
+  // A browser has six connections for all tabs together, so one that nobody sees gives its own back.
+  let events, builds;
+  const listen = () => {
+    events?.close();
+    if (document.visibilityState !== \"visible\") return;
+    events = new EventSource(\"/.asterion/events?builds\");
+    events.addEventListener(\"reload\", () => location.reload());
+    events.addEventListener(\"errors\", (event) => show(event.data));
+    events.addEventListener(\"builds\", ({ data }) => {
+      if (builds !== undefined && builds !== data) location.reload();
+      builds = data;
+    });
+  };
+  document.addEventListener(\"visibilitychange\", listen);
+  listen();
   addEventListener(\"asterion-ended\", (event) => {
     event.preventDefault();
     show(event.detail);
@@ -59,13 +71,13 @@ pub(crate) fn index(name: Option<&str>) -> String {
 pub(crate) fn index_of_app() -> String {
     INDEX
         .replace("TITLE", "The title")
-        .replace("\"main.js\"", "\"/dist/main.js\"")
+        .replace("\"/main.js\"", "\"/dist/main.js\"")
 }
 
 /// The page that a build made, for the root of the folder of its package, while `asterion dev` serves
 /// that folder (PKG-22).
 pub(crate) fn index_at_root(html: &str) -> String {
-    html.replace("src=\"main.js\"", "src=\"/dist/main.js\"")
+    html.replace("src=\"/main.js\"", "src=\"/dist/main.js\"")
 }
 
 /// `html` with the script of `asterion dev` before its `</body>`, or at its end.
@@ -95,13 +107,13 @@ mod tests {
         assert!(page.starts_with("<html><BODY><p>hi</p><script"), "{page}");
         assert!(page.ends_with("</script>\n</BODY></html>"), "{page}");
         assert!(with_script("<p>").starts_with("<p><script"));
-        assert!(SCRIPT.contains(&format!("new EventSource(\"{EVENTS}\")")));
+        assert!(SCRIPT.contains(&format!("new EventSource(\"{EVENTS}?builds\")")));
     }
 
     // [PKG-21]
     #[test]
     fn the_page_is_named_after_the_program() {
         assert!(index(Some("hello")).contains("<title>hello</title>"));
-        assert!(index(None).contains("src=\"main.js\""));
+        assert!(index(None).contains("src=\"/main.js\""));
     }
 }

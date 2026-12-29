@@ -37,8 +37,8 @@ pub(super) fn alignment_lead(code: &CompiledCode) -> u32 {
     let ranges: Vec<Range<usize>> = blocks
         .iter()
         .map(|start| {
-            let end = starts.iter().copied().find(|after| after > start);
-            *start..end.unwrap_or(bytes.len())
+            let after = starts.partition_point(|other| other <= start);
+            *start..starts.get(after).copied().unwrap_or(bytes.len())
         })
         .collect();
     let step = usize::try_from(code.buffer.alignment.max(1)).unwrap_or(1);
@@ -147,16 +147,17 @@ fn fused(code: &[u8], at: usize) -> usize {
 /// from a block that Cranelift moved to the end of the function, as the one that panics, is not,
 /// and a block that goes to itself is how Cranelift lists a block that does not return.
 pub(super) fn innermost_loop(edges: &[(usize, usize)]) -> Option<Vec<usize>> {
-    let mut next: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    let mut before: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let mut next = Neighbors::new();
+    let mut before = Neighbors::new();
     for (from, to) in edges {
         next.entry(*from).or_default().push(*to);
         before.entry(*to).or_default().push(*from);
     }
+    let cycles = cycles(&next, &before);
     let (from, to) = edges
         .iter()
         .filter(|(from, to)| to < from)
-        .filter(|(from, to)| reachable(&next, *to, None).contains(from))
+        .filter(|(from, to)| cycles.get(from) == cycles.get(to))
         .min_by_key(|(from, to)| (from - to, *to))?;
     // The blocks of the loop reach the jump back without going through its header again.
     let inside = reachable(&before, *from, Some(*to));
@@ -168,13 +169,45 @@ pub(super) fn innermost_loop(edges: &[(usize, usize)]) -> Option<Vec<usize>> {
     )
 }
 
+/// The blocks that go to each block, or that each block goes to.
+type Neighbors = BTreeMap<usize, Vec<usize>>;
+
+/// For each block, a number that it shares with the blocks that it can reach and that can reach it.
+/// It goes along each edge once in each direction (the algorithm of Kosaraju): a function that makes
+/// a long text has thousands of jumps back to blocks at its end.
+fn cycles(next: &Neighbors, before: &Neighbors) -> BTreeMap<usize, usize> {
+    let mut finished = Vec::new();
+    let mut seen = BTreeSet::new();
+    for start in next.keys() {
+        // A block is there once more, to be finished after all that it goes to.
+        let mut open = vec![(*start, false)];
+        while let Some((block, is_done)) = open.pop() {
+            if is_done {
+                finished.push(block);
+            } else if seen.insert(block) {
+                open.push((block, true));
+                let after = next.get(&block).into_iter().flatten();
+                open.extend(after.map(|after| (*after, false)));
+            }
+        }
+    }
+    let mut cycles = BTreeMap::new();
+    for start in finished.into_iter().rev() {
+        let mut open = vec![start];
+        while let Some(block) = open.pop() {
+            if cycles.contains_key(&block) {
+                continue;
+            }
+            cycles.insert(block, start);
+            open.extend(before.get(&block).into_iter().flatten());
+        }
+    }
+    cycles
+}
+
 /// The blocks that can be reached from `start` by the edges, and `start`, without going on from
 /// `stop`.
-fn reachable(
-    next: &BTreeMap<usize, Vec<usize>>,
-    start: usize,
-    stop: Option<usize>,
-) -> BTreeSet<usize> {
+fn reachable(next: &Neighbors, start: usize, stop: Option<usize>) -> BTreeSet<usize> {
     let mut seen = BTreeSet::from([start]);
     let mut open = vec![start];
     while let Some(block) = open.pop() {
@@ -232,6 +265,24 @@ mod tests {
         // that comes from 10 reaches it. A block that goes to itself is no loop either.
         let edges = [(0, 10), (10, 20), (50, 50), (90, 10)];
         assert_eq!(innermost_loop(&edges), None);
+    }
+
+    // [TST-17], [ARC-20]
+    #[test]
+    fn the_innermost_loop_is_found_among_thousands_of_jumps_back() {
+        // Each block of a long line goes to one far behind it, which goes back to the next one, and
+        // only the last blocks are a loop.
+        let count = 20_000;
+        let mut edges = Vec::new();
+        for block in 0..count {
+            edges.push((block, block + 1));
+            edges.push((block, count * 3 - block));
+            edges.push((count * 3 - block, block + 1));
+        }
+        edges.push((count, count - 2));
+        let found = innermost_loop(&edges).unwrap();
+        assert_eq!(found.first(), Some(&(count - 2)));
+        assert!(found.contains(&count) && !found.contains(&(count - 3)));
     }
 
     // [TST-17]

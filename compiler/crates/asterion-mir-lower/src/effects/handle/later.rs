@@ -7,8 +7,11 @@
 //! once its code ends or another clause gives it. A clause that ends without `resume` gives the
 //! result of the `handle`, and the runtime library stops the code that waits on the fiber.
 
+use std::rc::Rc;
+
 use asterion_abi::{HANDLERS, RuntimeFunction};
 use asterion_core::{Clause, ExprId, Handler, Return, Ty, VariableId};
+use asterion_span::ItemId;
 
 use crate::code::function::{Lowering, Valued};
 use crate::effects::Exit;
@@ -31,7 +34,8 @@ pub(crate) struct Resumed {
 struct Captured<'code> {
     leaving: &'code [LeaveTarget],
     scope: &'code TypeScope,
-    evidence: usize,
+    /// The trait of each evidence object that the function has.
+    needs: &'code [ItemId],
     free: &'code [VariableId],
     /// The fiber of the clause around the `handle`, whose `resume` the code can call.
     resumed: Option<&'code Resumed>,
@@ -55,12 +59,12 @@ impl Lowering<'_, '_> {
             }
         }
         let free = self.free_of_code(handlers, value, on_return)?;
-        let scope = self.scope.clone();
+        let (scope, needs) = (self.scope.clone(), self.needs.clone());
         let resumed = self.resumed.clone();
         let captured = Captured {
             leaving: &targets,
             scope: &scope,
-            evidence: self.evidence.len(),
+            needs: &needs,
             free: &free,
             resumed: resumed.as_ref(),
         };
@@ -166,7 +170,7 @@ impl Lowering<'_, '_> {
     ) -> Lowered<FunctionId> {
         let id = self.context.reserve()?;
         let body = self.body;
-        let mut inner = Lowering::new(self.context, body);
+        let mut inner = Lowering::inside(self.context, body, Rc::clone(&self.cells));
         let itself = inner.local("closure", Class::Object)?;
         let handlers = inner.local("handlers", Class::Number)?;
         inner.start = body.places.of_code(value).map(|(place, _)| place);
@@ -204,10 +208,11 @@ impl Lowering<'_, '_> {
             });
         }
         self.scope = self.read_scope(captured.scope, itself, &mut field)?;
-        for _ in 0..captured.evidence {
+        for _ in captured.needs {
             let evidence = next(self, "evidence", Class::Object, &mut field)?;
             self.evidence.push(evidence);
         }
+        self.needs = captured.needs.to_vec();
         for variable in captured.free {
             let declared = &self.body.variables[*variable];
             let class = self.free_class(*variable)?;
@@ -289,7 +294,7 @@ impl Lowering<'_, '_> {
         let id = self.context.reserve()?;
         let body = self.body;
         let scope = self.scope.clone();
-        let mut inner = Lowering::new(self.context, body);
+        let mut inner = Lowering::inside(self.context, body, Rc::clone(&self.cells));
         let own = &clause.type_parameters;
         let itself = inner.local("closure", Class::Object)?;
         let unused = inner.local("handlers", Class::Number)?;

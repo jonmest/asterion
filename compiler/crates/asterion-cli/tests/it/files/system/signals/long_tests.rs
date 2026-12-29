@@ -6,7 +6,7 @@ use crate::program;
 
 /// Tests that never end: one that calculates, and one whose tasks go on for ever.
 const TESTS: &str = r#"import std/async with Async, Channel
-import std/clock with Duration
+import std/time with Duration
 
 fn round(count: i32) -> i32 {
   let mut n = count
@@ -20,7 +20,7 @@ test "polls" {
   async.simulate {
     async.scope(fn(scope) {
       let line: Channel[i32] = scope.channel(1)
-      scope.start {
+      scope.spawn {
         while true { Async.sleep(Duration.seconds(1)) }
       }
       let _ = line.receive()
@@ -31,10 +31,27 @@ test "polls" {
 test "ends" { assert(true) }
 "#;
 
+/// A property that fails, and does not end for a smaller input.
+const PROPERTY: &str = r#"import std/testing with forall
+
+test "is small" {
+  forall(fn(number: i32) {
+    let mut left = number
+    while left == 7 { left = left * 1 }
+    assert(number < 7)
+  })
+}
+"#;
+
 /// The results and the errors of the tests with a limit of two seconds.
 fn results(target: &str) -> (String, String) {
-    let folder = folder::empty(&format!("long_tests_{target}"));
-    folder::write(&folder.join("src/main.ast"), TESTS);
+    results_of("long_tests", target, TESTS)
+}
+
+/// The same for these tests, in a folder with this name.
+fn results_of(name: &str, target: &str, tests: &str) -> (String, String) {
+    let folder = folder::empty(&format!("{name}_{target}"));
+    folder::write(&folder.join("src/main.ast"), tests);
     let path = folder.to_str().unwrap();
     let output = program::asterion(&["test", "--time-limit", "2", "--target", target, path]);
     assert!(!output.status.success());
@@ -71,6 +88,22 @@ fn a_test_that_does_not_end_fails_with_what_it_does() {
         results.ends_with("ok main: ends\n1 of 3 tests passed\n"),
         "{results}"
     );
+}
+
+// [MOD-25]
+#[test]
+fn an_input_that_failed_is_shown_when_the_search_for_a_smaller_one_does_not_end() {
+    for target in ["native", "browser"] {
+        let (results, _) = results_of("long_property", target, PROPERTY);
+        let found = "\n  while it looked for an input that is simpler than this one, for which the \
+                     property does not hold:\n    9\n  an assertion does not hold\n  \
+                     src/main.ast:7: assert(number < 7)\n    left:  9\n    right: 7\n";
+        assert!(
+            results.contains("failed main: is small: it did not end within 2 seconds"),
+            "{results}"
+        );
+        assert!(results.contains(found), "{results}");
+    }
 }
 
 // [MOD-22]

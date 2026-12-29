@@ -78,12 +78,16 @@ fn code_of_other_languages_gives_one_error_that_says_how_to_write_it() {
         "if a { b } c d e",
         "match x { 1 => 2 2 => 3 _ => 4 }",
         "let x: int = 1",
+        "let x = [(1, 450 as i64), (2, -5)]",
+        "(a, b) = (b, a)",
     ];
     let mut shown = String::new();
     for code in mistakes {
         writeln!(shown, "{code}\n>>> {}", errors(Entry::Fragment, code)).unwrap();
     }
     let declarations = [
+        "fn second(_: i32, b: i32) -> i32 { b }",
+        "/// A program.\nimport std/async",
         "def add(a: i32) -> i32 { a }",
         "struct Point { x: i32 }",
         "class Point { x: i32 }",
@@ -96,6 +100,30 @@ fn code_of_other_languages_gives_one_error_that_says_how_to_write_it() {
     insta::assert_snapshot!(shown);
 }
 
+// [ARC-22], [GRM-21]
+#[test]
+fn signs_of_other_languages_give_one_error_that_says_how_to_write_it() {
+    let mistakes = [
+        "println!(\"a\", 1)",
+        "let v = vec![1, 2]",
+        "let a = i32::parse(text)",
+        "print(Color::Red)",
+        "x := 5",
+        "let n, err = load(1)",
+        "match x { 1..=9 => 1, _ => 2 }",
+        "match x { -5..0 => 1, 'a'..='z' => 2, _ => 3 }",
+        // These are right.
+        "match x { [1, ..] => 1, _ => 2 }",
+        "call(name: 1, other: a.b)",
+        "if a != b { c } else { !(d) }",
+    ];
+    let mut shown = String::new();
+    for code in mistakes {
+        writeln!(shown, "{code}\n>>> {}", errors(Entry::Fragment, code)).unwrap();
+    }
+    insta::assert_snapshot!(shown);
+}
+
 // [ARC-22], [GRM-13], [GRM-21], [LEX-23]
 #[test]
 fn operators_and_brackets_of_other_languages_say_what_to_write() {
@@ -104,6 +132,7 @@ fn operators_and_brackets_of_other_languages_say_what_to_write() {
         ("ok or c", 1, "there is no `or`; write `||`"),
         ("let a = not b", 1, "there is no `not`; write `!`"),
         ("if a === b { 1 }", 1, "there is no `===`; write `==`"),
+        ("if a <> b { 1 }", 1, "there is no `<>`; write `!=`"),
         ("a !== b", 1, "there is no `!==`; write `!=`"),
         ("i++", 1, "there is no `++`; write `i += 1`"),
         ("for i in a { n.b-- }", 1, "write `n.b -= 1`"),
@@ -155,6 +184,24 @@ fn operators_and_brackets_of_other_languages_say_what_to_write() {
         assert!(shown.contains(advice), "{code}\n{shown}");
         assert_eq!(shown.lines().count(), count, "{code}\n{shown}");
     }
+}
+
+// [EXP-19], [GRM-21]
+#[test]
+fn a_colon_in_a_for_is_before_a_type() {
+    let in_missing = "`in` goes before what a loop goes through";
+    for (code, advice) in [
+        ("for x : items { f(x) }", in_missing),
+        ("for x : a.items() { f(x) }", in_missing),
+        ("for x: in items { f(x) }", "expected a type, found `in`"),
+        ("for x: int in items { f(x) }", "write `i32`"),
+        ("for (x: A in items) { f(x) }", "write `for item in items"),
+    ] {
+        let shown = errors(Entry::Fragment, code);
+        assert!(shown.contains(advice), "{code}\n{shown}");
+        assert_eq!(shown.lines().count(), 1, "{code}\n{shown}");
+    }
+    assert_eq!(errors(Entry::Fragment, "for x: a.A in items { f(x) }"), "");
 }
 
 // [EFF-19], [EFF-49], [GRM-21]
@@ -269,6 +316,34 @@ fn a_name_for_the_outside_has_one_place_and_quotes() {
     }
 }
 
+// [TYP-80]
+#[test]
+fn all_other_names_are_taken_at_the_end_of_a_variant() {
+    for code in [
+        "type A = B | Other as _",
+        "type A = B | Other(String) as _ deriving (Decode)",
+        "type A =\n  | B\n  | Other(String) as _\n  deriving (Decode)",
+        "type A = | Other as _\n\nlet as_ = 1",
+        // Which variant has it is checked later.
+        "type A = Other(String) as _ | B",
+    ] {
+        assert_eq!(errors(Entry::File, code), "", "{code}");
+    }
+    let only = "only a variant of a sum type has `as _`, with which it takes every name that the \
+                others do not have";
+    for (code, shown) in [
+        (
+            "type A = B | Other as _ (String)",
+            "1:25 TYP-80 `as _` comes at the end of the variant, as in `Other(String) as _`\n"
+                .to_owned(),
+        ),
+        ("type A = { b as _: u32 }", format!("1:17 TYP-80 {only}\n")),
+        ("type A as _ = B | C", format!("1:11 TYP-80 {only}\n")),
+    ] {
+        assert_eq!(errors(Entry::File, code), shown, "{code}");
+    }
+}
+
 // [GRM-12]
 #[test]
 fn a_closure_as_an_operand_needs_parentheses() {
@@ -324,6 +399,8 @@ fn a_block_after_a_call_in_a_header_says_what_to_write() {
         "for x in list(items) { b } { c }",
         "handle run(a) { b } { return x => x }",
         "match Stock.at(u) { b } { _ => 1 }",
+        "if lock.run_now { b } == None { c }",
+        "while go(x) { b } != 1 && d { c }",
     ] {
         assert_eq!(
             errors(Entry::Fragment, code),
@@ -341,6 +418,8 @@ fn a_block_after_a_call_in_a_header_says_what_to_write() {
         "if ready { b }\n{ c }",
         "while match rounds { 2 => true, _ => false } { a }",
         "for x in match f(a) { _ => items } { b }",
+        "while match f(a) { _ => 1 } == 2 { b }",
+        "if go(x) { b } else { c } == 1",
     ] {
         assert_eq!(errors(Entry::Fragment, code), "", "{code}");
     }
@@ -515,6 +594,14 @@ fn three_dots_are_read_as_two() {
     }
 }
 
+// [GRM-19]
+#[test]
+fn the_rest_of_an_array_before_other_elements_says_how_an_array_gets_one_more() {
+    let message = "`..` goes last: an array gets an element at its end with `items.push(item)`";
+    let expected = format!("1:8 GRM-19 {message}\n");
+    assert_eq!(errors(Entry::Fragment, "[..rest, 1]"), expected);
+}
+
 // [EXP-26], [MOD-22], [GRM-21]
 #[test]
 fn only_a_function_with_a_body_has_equals() {
@@ -609,7 +696,62 @@ fn a_format_in_a_text_names_the_functions_for_it() {
     for code in ["\"${share:.2} %\"", "\"${name:>8}\"", "\"${count:05}\""] {
         let found = errors(Entry::Fragment, code);
         assert_eq!(found.lines().count(), 1, "{code}\n{found}");
-        assert!(found.contains("${value.with_places(2)}"), "{code}\n{found}");
-        assert!(found.contains(".pad_start(8, ' ')"), "{code}\n{found}");
+        assert!(found.contains("${value.to_fixed(2)}"), "{code}\n{found}");
+        assert!(
+            found.contains(".pad_start(8, fill: ' ')"),
+            "{code}\n{found}"
+        );
     }
+}
+
+// [LEX-26]
+#[test]
+fn signs_that_turn_text_around_are_an_error_everywhere() {
+    let says = |number: &str| {
+        let escape = number.to_lowercase();
+        format!(
+            "LEX-26 U+{number} turns the direction of the text after it around, so code looks \
+             different from what it does: leave it out, or write `\\u{{{escape}}}` in a string\n"
+        )
+    };
+    let code = "/// Doc \u{202e} here.\n\
+                fn f() -> Unit {\n  \
+                // } if is_admin { \u{2066} only for admins\n  \
+                /* a \u{2069} */\n  \
+                let a = \"b\u{202a}${\"c\u{202b}\"}\"\n  \
+                let d = '\u{202c}'\n  \
+                let e = sql\"f\u{202d}\"\n  \
+                let g = \"\"\"\n    h\u{2067}\n    \"\"\"\n  \
+                f()\u{2068}\n\
+                }\n";
+    let places = [
+        ("1:9", "202E"),
+        ("3:22", "2066"),
+        ("4:8", "2069"),
+        ("5:13", "202A"),
+        ("5:18", "202B"),
+        ("6:12", "202C"),
+        ("7:16", "202D"),
+        ("9:6", "2067"),
+        ("11:6", "2068"),
+    ];
+    let expected = places.map(|(place, number)| format!("{place} {}", says(number)));
+    assert_eq!(errors(Entry::File, code), expected.concat());
+
+    // Only where an escape has a meaning can an editor put it there.
+    let parsed = asterion_syntax::parse(code);
+    let fixes = parsed
+        .errors()
+        .iter()
+        .filter_map(|error| error.fix.as_ref());
+    let fixes: Vec<_> = fixes.map(|fix| fix.text.as_str()).collect();
+    assert_eq!(fixes, ["\\u{202a}", "\\u{202b}", "\\u{202c}", "\\u{202d}"]);
+}
+
+// [LEX-26]
+#[test]
+fn text_from_right_to_left_needs_no_such_sign() {
+    let code = "// \u{5e9}\u{5dc}\u{5d5}\u{5dd}, and \u{645}\u{631}\u{62d}\u{628}\u{627}\u{200f}!\n\
+                let a: String = \"\u{5e9}\u{5dc}\u{5d5}\u{5dd} C++\u{200e} \u{61c}(1) \\u{202e}\"\n";
+    assert_eq!(errors(Entry::File, code), "");
 }

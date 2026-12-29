@@ -3,7 +3,7 @@
 // several cores meet in standard output. The lines of the tasks come in any order; the rest is fixed.
 
 import std/async with Async, Channel, Publisher
-import std/clock with Duration
+import std/time with Duration
 
 /// Work that keeps a processor core busy for a while.
 fn work(seed: usize) -> usize {

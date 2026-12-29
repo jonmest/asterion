@@ -1,16 +1,19 @@
 //! The variables whose arrays may be changed in place, and the code that keeps the mark right.
 
-use asterion_span::{ItemId, UnorderedMap};
+use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::built_in::BuiltIn;
+use crate::copies::Inside;
 use crate::in_place::Holds;
 use crate::in_place::elements::{self, Release};
 use crate::in_place::exits::Reorder;
+use crate::in_place::inlined::changers::Changers;
 use crate::in_place::library::Library;
 use crate::in_place::records::{self, Sharing};
-use crate::in_place::refusals::{self, Refusal};
+use crate::in_place::refusals::found::{self, Refusal};
+use crate::in_place::refusals::reasons;
 use crate::in_place::tree::{self, Tree};
-use crate::in_place::users::{self, Changers, Region};
+use crate::in_place::users::{self, Region};
 use crate::pattern::Pattern;
 use crate::tree::{Body, Effects, Expr, ExprId, Program, Step, Variable, VariableId};
 use crate::ty::Ty;
@@ -26,9 +29,14 @@ impl Program {
     /// reason (EXP-07). Tests have none.
     #[must_use]
     pub fn arrays_changed_in_place(mut self) -> InPlace {
-        let library = Library::new(&self);
+        let mut library = Library::new(&self);
+        reasons::copied_parameters(&self.functions, &mut library);
+        let changers = Changers::new(&self.functions, &library);
         let mut refusals = Vec::new();
         for function in &mut self.functions {
+            let (names, needs) = (&function.type_parameters, &function.needs);
+            let inside = Inside::new(&self.implementations, names, needs);
+            changers.put_into(&mut function.body, &library, &inside);
             refusals.extend(change_in_place(
                 &mut function.body,
                 &library,
@@ -36,6 +44,8 @@ impl Program {
             ));
         }
         for test in &mut self.tests {
+            let inside = Inside::new(&self.implementations, &[], &[]);
+            changers.put_into(&mut test.body, &library, &inside);
             change_in_place(&mut test.body, &library, None);
         }
         InPlace {
@@ -88,7 +98,7 @@ pub(super) struct Plan {
 fn change_in_place(body: &mut Body, library: &Library, function: Option<ItemId>) -> Vec<Refusal> {
     let code = Code::new(body, library);
     let plan = code.plan();
-    let refusals = function.map(|function| refusals::of(&code, &plan, function));
+    let refusals = function.map(|function| found::of(&code, &plan, function));
     let refusals = refusals.unwrap_or_default();
     apply(body, plan);
     refusals
@@ -228,10 +238,12 @@ pub(super) struct Code<'body> {
     pub(super) changes: UnorderedMap<VariableId, Vec<ExprId>>,
     /// The block that declares each variable in one of its steps.
     blocks: UnorderedMap<VariableId, ExprId>,
+    /// The value of each variable that a step gives one and that never changes.
+    pub(super) values: UnorderedMap<VariableId, ExprId>,
 }
 
 impl<'body> Code<'body> {
-    fn new(body: &'body Body, library: &'body Library) -> Self {
+    pub(super) fn new(body: &'body Body, library: &'body Library) -> Self {
         let mut code = Self {
             body,
             library,
@@ -239,7 +251,12 @@ impl<'body> Code<'body> {
             reads: UnorderedMap::default(),
             changes: UnorderedMap::default(),
             blocks: UnorderedMap::default(),
+            values: UnorderedMap::default(),
         };
+        // Whoever calls the function can still have the array of a parameter, which has no mark then.
+        for parameter in &body.parameters {
+            code.blocks.insert(*parameter, body.value);
+        }
         for id in code.tree.all() {
             let (id, expr) = (*id, &body.expressions[*id]);
             if let Expr::Variable(variable) = expr {
@@ -252,6 +269,9 @@ impl<'body> Code<'body> {
                 for variable in tree::declared(body, steps) {
                     code.blocks.insert(variable, id);
                 }
+                for (variable, value) in kept(body, steps) {
+                    code.values.insert(variable, value);
+                }
             }
         }
         code
@@ -263,7 +283,11 @@ impl<'body> Code<'body> {
             let Some(region) = self.region(variable) else {
                 continue;
             };
-            if !matches!(self.body.variables[variable].ty, Ty::Array(_)) {
+            let changes = self.changes.get(&variable).into_iter().flatten();
+            let changes = changes.filter_map(|assign| self.change(&region, *assign));
+            let changes: Vec<Change> = changes.collect();
+            if changes.is_empty() {
+                // An array, or a map in a field of the record.
                 let planned = records::plan(self, &region);
                 plan.changes.extend(planned.changes);
                 plan.sharings.extend(planned.sharings);
@@ -271,14 +295,15 @@ impl<'body> Code<'body> {
                 plan.places.extend(planned.places);
                 continue;
             }
-            let changes = self.changes.get(&variable).into_iter().flatten();
-            let changes = changes.filter_map(|assign| self.change(&region, *assign));
-            let changes: Vec<Change> = changes.collect();
-            if changes.is_empty() {
-                continue;
+            let mut receivers = UnorderedSet::default();
+            for change in &changes {
+                receivers.insert(change.receiver);
             }
-            let receivers: Vec<ExprId> = changes.iter().map(|change| change.receiver).collect();
-            for read in self.reads.get(&variable).into_iter().flatten() {
+            // A text has no mark, and needs none: targets with one never change a text.
+            let is_text = self.body.variables[variable].ty == Ty::String;
+            let reads = self.reads.get(&variable).into_iter().flatten();
+            let marked = reads.filter(|_| !is_text);
+            for read in marked {
                 if !receivers.contains(read) && !self.keeps_nothing(&region, *read) {
                     plan.shared.push(*read);
                 }
@@ -307,13 +332,14 @@ impl<'body> Code<'body> {
         if !reads.map(reached).all(|found| found.is_some()) {
             return None;
         }
-        let mut changers = Changers::Block;
+        let mut changers = users::Changers::Block;
         for assign in self.changes.get(&variable).into_iter().flatten() {
             changers = changers.max(reached(assign)?);
         }
         Some(Region {
             body: self.body,
             library: self.library,
+            values: &self.values,
             variable,
             changers,
         })
@@ -345,7 +371,7 @@ impl<'body> Code<'body> {
             return None;
         };
         let copy = steps.iter().find(|step| {
-            self.body.patterns[step.pattern] == Pattern::Variable(read, None)
+            tree::kept(self.body, **step) == Some(read)
                 && self.body.expressions[step.value] == Expr::Variable(region.variable)
         })?;
         let mut copies = self.reads.get(&read).into_iter().flatten();
@@ -364,7 +390,7 @@ impl<'body> Code<'body> {
     /// Whether an expression runs where it is written in a block, before the end of the step
     /// `last`, and not later, as the code of a closure does. After that step, a copy of the
     /// variable has to have the old array.
-    fn runs_before(&self, expr: ExprId, block: ExprId, last: ExprId) -> bool {
+    pub(super) fn runs_before(&self, expr: ExprId, block: ExprId, last: ExprId) -> bool {
         let Expr::Block { steps, value } = &self.body.expressions[block] else {
             return false;
         };
@@ -380,7 +406,7 @@ impl<'body> Code<'body> {
 
     /// Whether an expression runs where it is written in the code around it.
     pub(super) fn runs_here(&self, expr: ExprId, around: ExprId) -> bool {
-        users::reached(&self.tree, self.body, expr, around) == Some(Changers::Block)
+        users::reached(&self.tree, self.body, expr, around) == Some(users::Changers::Block)
     }
 
     /// The block that declares a variable in one of its steps.
@@ -401,10 +427,7 @@ impl<'body> Code<'body> {
             return None;
         };
         let copy = steps.iter().find(|step| step.value == change.receiver)?;
-        let Pattern::Variable(copy, None) = self.body.patterns[copy.pattern] else {
-            return None;
-        };
-        Some(copy)
+        tree::kept(self.body, *copy)
     }
 
     /// Whether an expression is `outer` or inside of it.
@@ -429,4 +452,10 @@ impl<'body> Code<'body> {
             self.library.only_reads(self.body, parent, read) && !region.may_change(parent, None)
         })
     }
+}
+
+/// The variables that steps declare and that never change, with their values.
+fn kept(body: &Body, steps: &[Step]) -> impl Iterator<Item = (VariableId, ExprId)> {
+    let variable = |step: &Step| Some((tree::kept(body, *step)?, step.value));
+    steps.iter().filter_map(variable)
 }

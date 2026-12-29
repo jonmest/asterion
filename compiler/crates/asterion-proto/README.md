@@ -1,7 +1,7 @@
 # `asterion-proto`
 
 `asterion-proto` makes Asterion code from `.proto` files (`[PRG-74]`, `[PRG-75]`): a record for each
-message, a sum type for each `enum`, an effect for each service, and what `std/proto` and `std/grpc`
+message, a sum type for each `enum`, an effect for each service, and what `std/encoding/proto` and `std/net/grpc`
 need to send them. `asterion proto` calls it for a package, and `cargo xtask codegen` for the modules
 of the standard library that have messages.
 

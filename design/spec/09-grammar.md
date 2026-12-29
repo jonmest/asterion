@@ -33,7 +33,8 @@ bound       = type_name [ "[" list(Upper "=" type) "]" ] ;
 
 type_decl   = [ "opaque" ] "type" Upper [ generics ] [ outside ] "="
               ( fields | variant { variant } | [ "kept" ] type ) [ "deriving" "(" list(type_name [ "(" lower ")" ]) ")" ] ;
-variant     = "|" Upper [ outside ] [ "(" list(type) ")" | fields ] ;
+variant     = "|" Upper ( [ outside ] [ "(" list(type) ")" | fields ]
+              | [ "(" type ")" ] "as" "_" ) ;
 fields      = "{" list(lower [ outside ] ":" type) "}" ;
 outside     = "as" string ;
 
@@ -51,7 +52,7 @@ Every function has a `->` with the type of its result, except a `main` that leav
 - **[GRM-05]** The variants of a sum type have `|` between them: `type Caller = Anyone | Customer(String)`. A `|` MAY also be before the first one, and it SHALL be there if the type has only one variant. `type A = B` is therefore always an alias, and `type A = | B` is always a sum type with one variant. `type A = B(i32)` is an error, because a name followed by `(` cannot be an alias, and the message says that the `|` is missing. If the `B` of `type A = B` is not a name that exists, the message says the same, as the writer may have meant a variant. The formatter writes the first `|` when each variant is on its own line, and leaves it out when all are on one line.
 - **[GRM-06]** **Words with a meaning only at certain places:** Everywhere else, these are ordinary names of variables, fields, parameters, functions, and modules:
   - `import`, `pub`, `type`, `opaque`, `trait`, `impl`, `effect`, `extern`, and `test` begin a declaration, and `type` a type in a `trait` or an `impl`. In code, they are names.
-  - `as` and `from` stand in an import and an `extern` block, `as` also before a name for the outside (`[TYP-67]`), and `pkg` in `pub(pkg)`.
+  - `as` and `from` stand in an import and an `extern` block, `as` also before a name for the outside (`[TYP-67]`) and before the `_` of a variant for everything else (`[TYP-80]`), and `pkg` in `pub(pkg)`.
   - `local`, `kept`, `unique`, and `once` stand before a type, before `self`, or before a type parameter: `items: local Items`, but also `local: i32`.
   - `handle` begins an expression when a value follows it on its line. Before `(` and `[`, where a call of a function `handle` or an element of an array looks the same, it does so only if the `{ }` with the clauses follows as well. So `handle(request)`, `handle.close()`, and `if handle { ... }` use a name.
   - `resume` goes on with the handled code everywhere in the clauses of a `handle`, except after a `.` and as the name of a field or an argument. A variable declared there SHALL NOT have this name.
@@ -123,13 +124,13 @@ match       = "match" header "{" { pattern [ "if" expr ] "=>" body } "}" ;
 handle      = "handle" header "{" { clause } "}" ;
 clause      = effect_ref "." lower "(" list(pattern) ")" "=>" body
             | "return" pattern "=>" body ;
-for         = "for" pattern "in" header block ;
+for         = "for" pattern [ ":" type ] "in" header block ;
 while       = "while" ( "let" pattern "=" header | header ) block ;
 header      = expr ;
 ```
 - **[GRM-11]** **Precedence**, from loosest to tightest: `|>`, `||`, `&&`, comparisons, ranges, `+ -`, `* / %`, unary `-` and `!`, then `.`, calls, indexing, and `?`. Binary operators group to the left. Comparisons and ranges do not chain: `a < b < c` is a compile-time error.
 - **[GRM-12]** A closure, `return`, and everything after them extend as far right as possible. To use a closure as an operand, put it in parentheses.
-- **[GRM-13]** **Headers:** The expression between `if`, `match`, `handle`, `in`, or `while` and its `{` SHALL NOT contain a record creation (`Order { ... }`) or a block after a call (`[EXP-50]`) unless it is inside parentheses or brackets. The first `{` after the expression therefore always belongs to the `if`, `match`, `handle`, `for`, or `while`. When the block that this `{` starts has no `=>` of its own and ends on a line where another `{` follows it, as in `match f(a) { ... } {`, a person meant a block after a call: the error says so, and says to put the call in parentheses, `match (f(a) { ... }) {`, or to give its value a name with `let` first.
+- **[GRM-13]** **Headers:** The expression between `if`, `match`, `handle`, `in`, or `while` and its `{` SHALL NOT contain a record creation (`Order { ... }`) or a block after a call (`[EXP-50]`) unless it is inside parentheses or brackets. The first `{` after the expression therefore always belongs to the `if`, `match`, `handle`, `for`, or `while`. When the block that this `{` starts has no `=>` of its own and ends on a line where another `{`, a comparison, `&&`, or `||` follows it, as in `match f(a) { ... } {` and `if f(a) { ... } == b {`, a person meant a block after a call: the error says so, and says to put the call in parentheses, `match (f(a) { ... }) {`, or to give its value a name with `let` first.
 - **[GRM-23]** **A block after a call** (`call`, `[EXP-50]`) starts on the line where the call ends, and only one block follows a call. A block without `arguments` follows only a `lower` name, alone or after `.`. After an `Upper` name, `{` starts a record creation instead. A `stage` of a pipeline has no block.
 - **[GRM-14]** In an expression, `[ ]` after a value always means indexing. Type arguments are not written in expressions; annotate the binding instead: `let queue: Queue[i32] = Queue.new()`.
 - **[GRM-15]** `?` after an expression is the postfix operator `[EFF-18]`. Where an expression is expected, it starts a typed hole `[LEX-10]`.

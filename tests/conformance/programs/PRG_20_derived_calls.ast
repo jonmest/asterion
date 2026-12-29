@@ -1,7 +1,9 @@
 // The same program as `PRG_20_an_api_as_an_effect.ast`, with the type of the calls, `through`, and
 // `serve` written by `deriving (Remote)` instead of by hand. It has to behave the same.
 
-import std/remote with Api, CallProblem
+import std/core/list with List
+import std/net/remote with Api, CallProblem
+import std/net/remote/calling
 
 /// Why the service did not do what was asked.
 type NoteProblem =
@@ -29,7 +31,7 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
       resume(Err(NoTitle))
     } else {
       titles = titles.push(title)
-      resume(Ok(titles.len().try_to_i32().unwrap_or(0)))
+      resume(Ok(titles.len().to_i32()))
     }
 
     Notes.rename(id, title) => match id.try_to_usize() {
@@ -85,11 +87,11 @@ test "each operation becomes the call with its name and its arguments" {
 
 test "a problem on the way ends the code that made the call, and the failure of an operation does not" {
   let down: Result[usize, CallProblem] = Notes.through(
-    fn(_) Fail.raise(CallProblem.Unreachable("down")),
+    fn(_) Fail.raise(CallProblem.Unreachable { address: "", reason: "down", repeatable: false }),
   ) {
     Notes.count()
   }
-  assert(down == Err(Unreachable("down")))
+  assert(down == Err(Unreachable { address: "", reason: "down", repeatable: false }))
 
   let refused = in_memory {
     Notes.through(fn(call) Notes.serve(call)) {
@@ -104,18 +106,18 @@ test "a problem on the way ends the code that made the call, and the failure of 
 fn refuse() -> usize does Fail[NoteProblem] { Fail.raise(NoTitle) }
 
 test "an answer that does not fit the operation is unreadable" {
-  let wrong: Result[usize, CallProblem] = Notes.through(fn(_) remote.reply("many")) {
+  let wrong: Result[usize, CallProblem] = Notes.through(fn(_) calling.reply("many")) {
     Notes.count()
   }
   assert(wrong.is_err())
 
-  let refusal = Notes.through(fn(_) remote.reply_failing(refuse)) {
+  let refusal = Notes.through(fn(_) calling.reply_failing(refuse)) {
     Notes.count()
   }
   assert(refusal == Err(Unreadable("the service refused an operation that cannot fail")))
 
   assert(
     "${CallProblem.Unreadable("the service refused an operation that cannot fail")}"
-      == "the answer cannot be read: the service refused an operation that cannot fail",
+      == "The answer of the service cannot be read: the service refused an operation that cannot fail.",
   )
 }

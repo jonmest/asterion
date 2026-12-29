@@ -1,0 +1,4 @@
+# A service that clients of others ask, and its own client: `just check-clients`.
+[package]
+name = "clients"
+version = "0.1.0"

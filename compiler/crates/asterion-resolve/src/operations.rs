@@ -36,7 +36,7 @@ pub enum Sent {
     Nothing,
     /// Its parameters, and its result and failure in one answer (PRG-20).
     Answer,
-    /// Its parameters, and each value of its result `Stream[T]` (PRG-24).
+    /// Its parameters, and each value of its result `Feed[T]` (PRG-24).
     Values,
 }
 

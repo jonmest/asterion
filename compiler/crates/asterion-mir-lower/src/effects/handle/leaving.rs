@@ -99,8 +99,15 @@ impl Lowering<'_, '_> {
         Ok(())
     }
 
-    /// Goes on a way out in the function around a `handle` on a fiber.
+    /// Goes on a way out in the function around a `handle` on a fiber. If this is the code of another
+    /// such `handle`, the way can lead out of it as well, with the signal of that one.
     fn leave_to(&mut self, target: LeaveTarget, value: LocalId) -> Lowered<()> {
+        if let Some(token) = self.leaving_token(target) {
+            let left = self.exits.pop();
+            let unwound = self.unwind(value, token);
+            self.exits.extend(left);
+            return unwound;
+        }
         let statement = match target {
             LeaveTarget::Return => {
                 self.leave_deferred(Target::Function)?;

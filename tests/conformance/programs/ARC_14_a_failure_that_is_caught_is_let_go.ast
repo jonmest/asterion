@@ -1,0 +1,29 @@
+//! A function that always fails does not return, but an `attempt` around it does, and what it gives
+//! is let go. The test runner says how many objects are left.
+
+type Wrong = { why: String } deriving (Eq, Debug)
+
+fn refused(what: String) -> Never does Fail[Wrong] {
+  Fail.raise(Wrong { why: "no ${what}" })
+}
+
+fn nothing(what: String) -> Unit does Fail[Wrong] { refused(what) }
+
+fn caught[T](what: String) -> Result[T, Wrong] {
+  attempt { refused(what) }
+}
+
+test "the failure of a function that never returns" {
+  let text: Result[String, Wrong] = caught("tea")
+  let _: Result[i32, Wrong] = caught("cake")
+  assert(text == Err(Wrong { why: "no tea" }))
+}
+
+test "the failure of a function that could return, and never does" {
+  let _ = attempt { nothing("tea")? }
+  assert(nothing("cake") == Err(Wrong { why: "no cake" }))
+}
+
+test "a loop over them" {
+  for _ in 0..3 { let _ = attempt { nothing("tea")? } }
+}

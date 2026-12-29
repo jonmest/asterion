@@ -150,6 +150,34 @@ fn gdb_stops_at_lines_steps_and_shows_calls_and_values() {
 
 // [PRG-76]
 #[test]
+fn gdb_shows_a_changed_value_by_its_own_name_and_the_old_one_as_it_was() {
+    if !has("gdb") {
+        return;
+    }
+    let path = only("debugger_names", &["gdb"]);
+    let program = shop().join("names.ast");
+    let commands = [
+        "break names.ast:5",
+        "run",
+        "continue",
+        "print more",
+        "print all",
+        "info locals",
+    ];
+    let printed = debug(&path, &[program.to_str().unwrap()], &commands);
+    assert_in_order(
+        &printed,
+        &[
+            "collected (left=2, all=[3]) at ",
+            "$1 = [3, 2]\n",
+            "$2 = [3]\n",
+            "length = 2\nmore = [3, 2]\n",
+        ],
+    );
+}
+
+// [PRG-76]
+#[test]
 fn gdb_goes_into_functions_that_libraries_call() {
     if !has("gdb") {
         return;
@@ -181,7 +209,7 @@ fn gdb_goes_into_functions_that_libraries_call() {
             "42\t    short\n",
             "44\t  let known = ",
             "orders.biggest (items=[\"b\", \"c\", \"a\"],",
-            "orders.biggest (items=[3, 9, 4], start=0)",
+            "orders.biggest (items=[3, 9, 4],",
             "items = [3, 9, 4]\nstart = 0\n",
         ],
     );
@@ -272,7 +300,7 @@ fn ctrl_c_shows_where_the_program_waits_in_gdb() {
     }
     let path = only("debugger_gdb_ctrl_c", &["gdb"]);
     let place = folder::empty("debugger_waits");
-    let source = "import std/async with Async\nimport std/clock with Duration\n\n\
+    let source = "import std/async with Async\nimport std/time with Duration\n\n\
                   fn main() -> Unit does Async {\n  let time = 100\n  \
                   Async.sleep(Duration.seconds(time))\n}\n";
     folder::write(&place.join("src/main.ast"), source);

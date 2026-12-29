@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package google.protobuf;
 
-// Any message, with the name of its type. `known.any` makes one, and `unpacked` reads it.
+// Any message, with the name of its type. `message.to_any()` makes one, and `any.from_any()` reads it.
 message Any {
   // The name of the type after the last `/`, such as `type.googleapis.com/shop.v1.Order`.
   string type_url = 1;

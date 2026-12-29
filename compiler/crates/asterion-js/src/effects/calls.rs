@@ -1,6 +1,6 @@
 //! Calls with effects, operations, and what catches a failure.
 
-use asterion_core::{AsyncOperation, BuiltIn, Effects, Expr, ExprId, Ty, VariableId};
+use asterion_core::{Effects, Expr, ExprId, Ty, VariableId};
 
 use crate::code::loops::{Around, FrameState};
 use crate::code::statements;
@@ -8,26 +8,9 @@ use crate::code::statements::{Code, Shared, Target};
 use crate::effects::hidden;
 use crate::effects::hidden::{Hidden, Need};
 use crate::effects::waiting::{self, Branch, CallSite, ClosureKind, Mode, ResumeStyle};
-use crate::keys;
 
 /// The variable with the handlers that a function was called with.
 pub(crate) const HANDLERS: &str = "$handlers";
-
-/// The variable with the mark of a type parameter.
-fn mark(name: &str) -> String {
-    format!("${name}$mark")
-}
-
-impl Hidden {
-    /// The name of the parameter, if the type parameters of the function have these names.
-    pub(crate) fn parameter(self, names: &[String]) -> Option<String> {
-        let name = names.get(self.position)?;
-        Some(match self.need {
-            Need::Text => keys::parameter(name),
-            Need::Mark => mark(name),
-        })
-    }
-}
 
 /// Parameters, body, and indentation of an inline JavaScript arrow or generator function.
 #[derive(Clone, Copy)]
@@ -37,137 +20,24 @@ pub(crate) struct InnerFunction<'code> {
     pub(crate) depth: usize,
 }
 
-/// The arguments of a call, and its mark.
-#[derive(Clone, Copy)]
-struct Written<'code> {
-    args: &'code str,
-    at: &'code str,
-}
-
 impl Shared {
     /// The argument for this parameter.
     pub(crate) fn hidden_argument(&self, hidden: Hidden, types: &[Ty]) -> Option<String> {
         let ty = types.get(hidden.position)?;
         Some(match (hidden.need, hidden::single_parameter(ty)) {
             (Need::Text, _) => self.keys.argument(ty),
-            (Need::Mark, Some(name)) => mark(name),
+            (Need::Mark, Some(name)) => hidden::mark(name),
+            // Nothing is ever looked for under this one, so all such calls share it, and the runtime
+            // library copies the handlers only once.
+            (Need::Mark, None) if matches!(ty, Ty::Row(effects) if effects.is_empty()) => {
+                "$.none".to_owned()
+            }
             (Need::Mark, None) => "Symbol()".to_owned(),
         })
     }
 }
 
 impl Code<'_> {
-    /// Calls a built-in runtime function, passing handlers and `yield*` for waiting async ones.
-    pub(crate) fn built_in_expr(&self, id: ExprId, depth: usize) -> String {
-        let Expr::BuiltIn {
-            function,
-            arguments,
-            effects,
-        } = &self.body.expressions[id]
-        else {
-            return String::new();
-        };
-        let (function, at) = (*function, self.mark(id));
-        let args = self.list(arguments, depth);
-        if function == BuiltIn::CatchPanic {
-            return self.catch_panic_expr(&args, effects, &at);
-        }
-        let BuiltIn::Async(operation) = function else {
-            return format!("$.{}{at}({args})", function.name());
-        };
-        self.async_expr(
-            operation,
-            Written {
-                args: &args,
-                at: &at,
-            },
-            effects,
-        )
-    }
-
-    /// Calls a function of `std/async` with its arguments and the mark of the call.
-    fn async_expr(
-        &self,
-        operation: AsyncOperation,
-        written: Written<'_>,
-        effects: &Effects,
-    ) -> String {
-        let Written { args, at } = written;
-        let async_key = || {
-            self.shared.waiting.async_effect().map_or_else(
-                || "\"Async\"".to_owned(),
-                |id| self.shared.keys.effect_key(id),
-            )
-        };
-        let handlers = || self.handlers(effects);
-        let run = |name: &str| {
-            format!(
-                "yield* $.{name}{at}({args}, {}, {})",
-                handlers(),
-                async_key()
-            )
-        };
-        match operation {
-            AsyncOperation::Scope => run("async_scope"),
-            AsyncOperation::Spawn => format!("yield* $.async_spawn{at}({args})"),
-            AsyncOperation::Start => format!("(yield* $.async_spawn{at}({args}), undefined)"),
-            AsyncOperation::Wait => format!("yield* $.async_wait{at}({args})"),
-            AsyncOperation::Check => {
-                format!("yield* $.async_check{at}({}, {})", handlers(), async_key())
-            }
-            AsyncOperation::Timeout => run("async_timeout"),
-            AsyncOperation::Simulate => {
-                let env = self.env();
-                let site = CallSite {
-                    body: self.body,
-                    effects,
-                    env: &env,
-                };
-                if self.shared.waiting.effects_are_now(site) {
-                    run("async_simulateWaiting")
-                } else {
-                    format!(
-                        "$.async_simulate{at}({args}, {}, {})",
-                        handlers(),
-                        async_key()
-                    )
-                }
-            }
-            AsyncOperation::Alone => run("async_alone"),
-            AsyncOperation::Send => format!("yield* $.async_send{at}({args})"),
-            AsyncOperation::Receive => format!("yield* $.async_receive{at}({args})"),
-            // These do not wait.
-            AsyncOperation::Cancel
-            | AsyncOperation::Lock
-            | AsyncOperation::Channel
-            | AsyncOperation::Close
-            | AsyncOperation::TrySend
-            | AsyncOperation::Publisher
-            | AsyncOperation::Subscribe
-            | AsyncOperation::Publish
-            | AsyncOperation::Subscribers
-            | AsyncOperation::Elapsed => {
-                format!("$.{}{at}({args})", BuiltIn::Async(operation).name())
-            }
-        }
-    }
-
-    /// Runs a function that may panic, and waits if the function can wait (MOD-30).
-    fn catch_panic_expr(&self, arguments: &str, effects: &Effects, at: &str) -> String {
-        let env = self.env();
-        let site = CallSite {
-            body: self.body,
-            effects,
-            env: &env,
-        };
-        let handlers = self.handlers(effects);
-        if self.shared.waiting.effects_are_now(site) {
-            format!("yield* $.catch_panic_waiting{at}({arguments}, {handlers})")
-        } else {
-            format!("$.catch_panic{at}({arguments}, {handlers})")
-        }
-    }
-
     /// Calls a declared function or trait function.
     pub(crate) fn call_expr(&self, id: ExprId, depth: usize) -> String {
         let Expr::Call {
@@ -358,7 +228,7 @@ impl Code<'_> {
 
     /// The handlers for a call: those around it, and otherwise those of the caller.
     pub(crate) fn handlers(&self, effects: &Effects) -> String {
-        let name = hidden::parameter(&effects.row).map(mark);
+        let name = hidden::parameter(&effects.row).map(hidden::mark);
         let mark = name.filter(|name| self.hidden_parameters.contains(name));
         let all = match &mark {
             Some(mark) => format!("$.mark({HANDLERS}, {mark})"),
@@ -367,7 +237,7 @@ impl Code<'_> {
         if let (Some(mark), Some(_)) = (&mark, hidden::single_parameter(&effects.row)) {
             return format!("{all}[{mark}]");
         }
-        if effects.handlers.is_empty() {
+        if effects.handlers.is_empty() && !effects.row.parts().any(Ty::never_fails) {
             return all;
         }
         let mut parts = Vec::new();
@@ -382,7 +252,12 @@ impl Code<'_> {
                 continue;
             }
             let key = self.shared.keys.text(effect);
-            let value = caught.map_or_else(|| format!("{HANDLERS}[{key}]"), str::to_owned);
+            let value = match caught {
+                Some(handler) => handler.to_owned(),
+                // The code around the call may have no handlers at all.
+                None if effect.never_fails() => "{}".to_owned(),
+                None => format!("{HANDLERS}[{key}]"),
+            };
             parts.push(if key.starts_with('"') {
                 format!("{key}: {value}")
             } else {

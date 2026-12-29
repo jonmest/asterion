@@ -2,6 +2,8 @@
 // chooses, as in `I.Item`. Where the type argument is known, such a field has the type that the
 // implementation for it chooses. Where it is not, the field stays `I.Item`.
 
+import std/core/list with List
+
 type Firsts[I: Iter] = { first: Option[I.Item], rest: Array[I.Item] }
 
 fn firsts[I: Iter](items: I) -> Firsts[I] {
@@ -55,7 +57,7 @@ fn total[I: Iter[Item = i32]](of: Firsts[I]) -> i32 {
 
 test "a bound that fixes the type" {
   assert(total(firsts([1, 2, 3])) == 6)
-  assert(total(firsts([4].to_list())) == 4)
+  assert(total(firsts(List.from_array([4]))) == 4)
 }
 
 type Step[I: Iter] = Done | Item(I.Item, I.State) | Named { item: I.Item }

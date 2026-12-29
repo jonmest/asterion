@@ -1,17 +1,18 @@
-//! What a type is read from, for the function `shape` of `Decode` (TYP-56).
+//! What a type looks like outside of the program, for the function `shape` of `Shaped` (TYP-56).
 
 use asterion_span::{Arena, ItemId, Symbol};
+use asterion_spec::library::paths::{ENCODING, ENCODING_DERIVED};
 
 use crate::code::pattern_tree::Pattern;
-use crate::code::tree::{ClosureParameter, Expr, ExprId, Located};
+use crate::code::tree::{ClosureParameter, Expr, ExprId, Literal, Located};
 use crate::derive::code::Writer;
-use crate::derive::signature::{self, JSON};
+use crate::derive::signature;
 use crate::lowering::Lowering;
 use crate::modules::names::Constructor;
-use crate::signature::{Payload, TypeDefinition};
+use crate::signature::{Payload, Takes, TypeDefinition};
 use crate::types::{TypeId, TypeRef};
 
-/// What the code of `shape` uses of `std/json`.
+/// What the code of `shape` uses of `std/encoding`.
 struct Shapes<'types> {
     /// The type `Shape`.
     ty: ItemId,
@@ -22,7 +23,7 @@ struct Shapes<'types> {
 }
 
 impl Writer<'_> {
-    /// What a type is read from: `Shape.Fields(fn() [("id", json.shape_of(fn(id: i32) ()))])`. The
+    /// What a type looks like: `Shape.Fields(fn() [("id", derived.shape_of(fn(id: i32) ()))])`. The
     /// parts are in a function, because a type can have a part of its own type. An `opaque` type
     /// around another has the shape of the type inside (MOD-21).
     pub(in crate::derive) fn shape(
@@ -31,8 +32,8 @@ impl Writer<'_> {
         lowering: &Lowering<'_>,
     ) -> Option<ExprId> {
         let json = Shapes {
-            ty: signature::in_library(&lowering.names, JSON, "Shape")?,
-            shape_of: signature::in_library(&lowering.names, JSON, "shape_of")?,
+            ty: signature::in_library(&lowering.names, ENCODING, "Shape")?,
+            shape_of: signature::in_library(&lowering.names, ENCODING_DERIVED, "shape_of")?,
             types: &lowering.types,
         };
         Some(match definition {
@@ -45,24 +46,33 @@ impl Writer<'_> {
                 self.shape_with("Fields", parts, &json)
             }
             TypeDefinition::Sum(variants) => {
+                let (others, named): (Vec<_>, Vec<_>) = variants
+                    .iter()
+                    .partition(|variant| variant.takes == Ok(Takes::AllOthers));
                 let mut choices = Vec::new();
-                for variant in variants {
+                for variant in named {
                     let parts = match &variant.payload {
                         Payload::Nothing => self.array(Vec::new()),
                         Payload::Labeled(fields) => {
                             let fields = fields.iter().map(|field| (field.outside, field.ty));
                             self.shapes_of(fields, &json)
                         }
-                        Payload::Positional(_) => {
-                            let unknown = self.shape_named("AnyValue", &json);
-                            let values = self.entry("values", unknown);
+                        Payload::Positional(types) => {
+                            let types = types.iter();
+                            let shapes = types.map(|ty| self.shape_of(*ty, &json)).collect();
+                            let shapes = self.array(shapes);
+                            let together = self.shape_with("Together", shapes, &json);
+                            let values = self.entry("values", together);
                             self.array(vec![values])
                         }
                     };
                     choices.push(self.entry(&self.symbols.text(variant.outside), parts));
                 }
                 let choices = self.array(choices);
-                self.shape_with("Variants", choices, &json)
+                let choices = self.function_of(Vec::new(), choices);
+                let takes_others = self.literal(Literal::Bool(!others.is_empty()));
+                let constructor = self.shape_named("Variants", &json);
+                self.apply(constructor, &[choices, takes_others], self.node)
             }
         })
     }

@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 
 use super::body;
 use super::features::Features;
+use super::folds;
 use super::functions;
 use super::numbers::Random;
 use super::types::Decls;
@@ -14,13 +15,24 @@ pub(crate) fn generate(seed: u64) -> String {
     let mut rng = Random::new(seed);
     let decls = Decls::generate(&mut rng, features);
     let functions = functions::plan(&mut rng, features, &decls);
-    let mut text = String::from("import std/console with Console\n\n");
+    let mut text = String::new();
     text.push_str(&decls.records_source());
     text.push_str(&decls.sums_source());
     text.push_str(&functions::render_all(
         &functions, &mut rng, features, &decls,
     ));
-    let main_body = body::body(&mut rng, features, &decls, &functions);
+    let (declared, main_body) = body::body(&mut rng, features, &decls, &functions);
+    text.push_str(&declared);
     writeln!(text, "fn main() -> Unit does Console {{\n{main_body}}}").ok();
-    text
+    let mut head = String::new();
+    if text.contains("List[") {
+        head.push_str("import std/core/list with List\n");
+    }
+    if text.contains("Stream.") {
+        head.push_str("import std/core/stream with Stream\n");
+    }
+    if text.contains("Folded") {
+        text.insert_str(0, folds::TYPES);
+    }
+    format!("{head}\n{text}")
 }

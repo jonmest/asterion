@@ -10,9 +10,11 @@ fn impl Show for Option[T].show[T: Show](#0 self: Option[T]) match #0 {
   _ => ""
 }
 fn impl Named for Option[T].name[T: Named](#0 self: Option[T]) impl Show for Option[T].show[T] by {#0.Show}(#0)
-fn known() Named.name[Bool] by {impl Named for Bool}(true)
-fn open[T: Named](#0 x: T) Named.pair[Option[T], T] by {impl Named for Option[T][T] by {#0}, #0.Show}(Option[T].Some { _0: #0 }, #0)
+fn known() impl Named for Bool.name(true)
+fn open[T: Named](#0 x: T) impl Named for Option[T].pair[T, T] by {#0, #0.Show}(Option[T].Some { _0: #0 }, #0)
 fn value[T: Named]() show[T] by {#0.Show}
+fn impl Named for Bool.name(#0 self: Bool) impl Show for Bool.show(#0)
+fn impl Named for Option[T].pair[T: Named, A: Show](#0 self: Option[T], #1 other: A) (impl Named for Option[T].name[T] by {#0}(#0), show[A] by {#1}(#1))
 impl Show for Bool {
   show = impl Show for Bool.show
 }

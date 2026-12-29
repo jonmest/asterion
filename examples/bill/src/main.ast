@@ -1,6 +1,6 @@
 /// Shares a bill: asks for the total and the number of people, and says what each one pays.
 
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 
 /// Somebody who answers questions.
 effect Ask {
@@ -29,7 +29,7 @@ fn share() -> Decimal does Ask, Fail[Mistake] {
   let amount = Decimal.parse(total).ok_or(NotAnAmount(total))?
   let count = i64.parse(people).unwrap_or(0)
   if count < 1 { Fail.raise(NotAGroup(people)) }
-  amount.divided(Decimal.from(count), 2).ok_or(NotAGroup(people))?
+  amount.divide(Decimal.new(count), 2).ok_or(NotAGroup(people))?
 }
 
 /// Runs `body` with answers from the terminal.

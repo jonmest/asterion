@@ -9,7 +9,7 @@ use crate::packages::lock::Mode;
 use crate::packages::manifest;
 use crate::packages::search::nearest;
 use crate::program::sources::{self, Files};
-use crate::program::{self, Compiled, Request, Session, Target, Trust};
+use crate::program::{self, Code, Compiled, Request, Session, Target, Trust};
 use crate::{disk, text};
 
 /// What `asterion run` is given instead of a path.
@@ -20,22 +20,23 @@ pub(crate) const INPUT: &str = "-";
 pub(crate) fn compile_to_run(
     path: &Path,
     target: PackageTarget,
+    code: Code,
     library: &Session,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
-    if path != Path::new(INPUT) {
-        return program::compile(path, Some(target), library, err);
-    }
-    let Some(text) = text::read_input(err)? else {
-        return Ok(None);
-    };
     let request = Request {
         mode: Mode::Keep,
         files: Files::Program,
         trust: Trust::Checked,
         target: Some(target),
-        code: program::Code::Plain,
+        code,
         library,
+    };
+    if path != Path::new(INPUT) {
+        return program::compile_files(&Target::Program(path), &request, err);
+    }
+    let Some(text) = text::read_input(err)? else {
+        return Ok(None);
     };
     let input = Target::Input {
         text: &text,

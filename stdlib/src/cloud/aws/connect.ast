@@ -1,0 +1,196 @@
+/// Keys that a program finds by itself, and that are renewed while it runs.
+
+import std/async with Async, Channel, Lock
+import std/cloud/aws/credentials with Credentials
+import std/cloud/aws/error with AwsError
+import std/cloud/aws/keys with AwsKeys, ClockThere, difference, same_clock, there
+import std/cloud/aws/loading with Loaded, load
+import std/cloud/aws/sources with Source, found
+import std/core/cell with Cell
+import std/net/http with Http
+import std/system/env with Env
+import std/system/files with Files
+import std/time with Clock, Duration, Time
+
+/// What all tasks share.
+type Keeper = {
+  source: Source,
+  held: Cell[Held],
+  clock: Cell[ClockThere],
+  /// One task at a time asks for keys while there are none.
+  asking: Lock,
+  /// Wakes the task that renews keys that are about to end.
+  bell: Channel[Unit],
+}
+
+type Held = {
+  loaded: Option[Loaded],
+  /// Keys that AWS refused.
+  refused: Option[Credentials],
+  /// Until when nobody asks again, on `Clock.elapsed()`, because the last answer had no better keys.
+  rest: Duration,
+  /// How often nobody gave keys, and why the last time.
+  failures: usize,
+  why: AwsError,
+}
+
+/// Runs `body` with the keys that this machine has for AWS, and fails at once if it has none. It looks where the
+/// tools of AWS look, and takes the first place that has some:
+///
+/// 1. The variables `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN`.
+/// 2. The role `AWS_ROLE_ARN`, for the token in the file `AWS_WEB_IDENTITY_TOKEN_FILE`, as in Kubernetes.
+/// 3. The profile `AWS_PROFILE`, or `default`, in the files `~/.aws/credentials` and `~/.aws/config`.
+/// 4. The role of the container, and then that of the virtual machine.
+///
+/// With `profile`, it is only this profile. Temporary keys are renewed by one task, five minutes before
+/// they end, while all others go on with the old ones.
+///
+/// ```ml
+/// import std/cloud/aws
+/// import std/net/http with Request
+///
+/// fn main() {
+///   with aws.connect?
+///   let region = aws.region()?
+///   let request = Request.new(Get, "${aws.address("lambda", region)?}/2015-03-31/functions/")
+///   print_line(aws.send(request, "lambda", region)?.read_text()?)
+/// }
+/// ```
+pub(pkg) fn connect[T, E](
+  profile: Option[String] = None,
+  body: fn() -> T does (AwsKeys, E),
+) -> T does Http, Env, Files, Clock, Async, Fail[AwsError], E {
+  let source = found(profile)?
+
+  with tasks = async.scope
+  let bell: Channel[Unit] = tasks.channel(1)
+
+  let keeper = Keeper {
+    source,
+    held: Cell {
+      value: Held {
+        loaded: None,
+        refused: None,
+        rest: Duration.zero(),
+        failures: 0,
+        why: NoKeys("nobody asked"),
+      },
+    },
+    clock: same_clock(),
+    asking: Lock.new(),
+    bell,
+  }
+
+  let _ = asked(keeper)?
+  let renewing = tasks.spawn { renew(keeper) }
+  defer renewing.cancel()
+
+  // What changes is in cells, and no clause has a variable that does. So no task waits at a clause for another
+  // one that asks for keys.
+  handle body() {
+    AwsKeys.current() => resume(current(keeper))
+    AwsKeys.refused(credentials) => resume(refused(keeper, credentials))
+    AwsKeys.clock_there(here) => resume(there(keeper.clock.now(), here))
+    AwsKeys.note_clock(here, there) => {
+      let _ = keeper.clock.swap(difference(here, there))
+      resume(())
+    }
+  }
+}
+
+/// How long before their end keys are renewed, and how long before it nobody uses them any more, because a
+/// request takes a while.
+let early: Duration = Duration.minutes(5)
+
+let late: Duration = Duration.seconds(10)
+
+/// How long nobody asks after an answer with keys that are over. A machine gives the same ones until it has others.
+let pause: Duration = Duration.seconds(30)
+
+/// The keys that last for `length` from now on, if there are some.
+fn lasting(keeper: Keeper, length: Duration) -> Option[Loaded] does Clock {
+  let now = there(keeper.clock.now(), Clock.now())
+  keeper.held.now().loaded.filter(fn(loaded) lasts(loaded, now.plus(length)))
+}
+
+fn lasts(loaded: Loaded, time: Time) -> Bool {
+  loaded.until.map(fn(end) time < end).unwrap_or(true)
+}
+
+fn current(keeper: Keeper) -> Credentials does Http, Files, Clock, Async, Fail[AwsError] {
+  if let Some(loaded) = lasting(keeper, early) {
+    return loaded.credentials
+  }
+
+  if let Some(loaded) = lasting(keeper, late) {
+    let _ = keeper.bell.send_now(())
+    return loaded.credentials
+  }
+
+  if let Some(loaded) = over(keeper) { return loaded.credentials }
+
+  let seen = keeper.held.now().failures
+  with keeper.asking.run
+
+  // Another task can have asked meanwhile. Whoever waited for it shares what it got.
+  match lasting(keeper, late).or(over(keeper)) {
+    Some(loaded) => loaded.credentials
+    None => {
+      let { failures, why, .. } = keeper.held.now()
+      if failures != seen { Fail.raise(why) }
+      asked(keeper)?.credentials
+    }
+  }
+}
+
+/// Keys that were over when they came, while nobody asks for others. AWS may still take them, and if not, says so.
+fn over(keeper: Keeper) -> Option[Loaded] does Clock {
+  let { loaded, rest, .. } = keeper.held.now()
+  if Clock.elapsed() < rest { loaded } else { None }
+}
+
+/// Asks for keys, and keeps what came of it.
+fn asked(keeper: Keeper) -> Loaded does Http, Files, Clock, Async, Fail[AwsError] {
+  let answer = load(keeper.source)
+  let soon = there(keeper.clock.now(), Clock.now()).plus(late)
+  let after_pause = Clock.elapsed() + pause
+
+  keeper.held.change(fn(held) match answer {
+    Ok(loaded) => {
+      let is_over = !lasts(loaded, soon) || held.refused == Some(loaded.credentials)
+      let rest = if is_over { after_pause } else { Duration.zero() }
+      ({ held with loaded: Some(loaded), rest }, ())
+    }
+    Err(why) => ({ held with failures: held.failures + 1, why }, ())
+  })
+
+  answer?
+}
+
+/// Renews keys each time that somebody saw that they are about to end.
+fn renew(keeper: Keeper) -> Unit does Http, Files, Clock, Async {
+  for _ in keeper.bell {
+    if lasting(keeper, early).is_some() { continue }
+    let _ = asked(keeper)
+    // The old ones still work, and whoever asks meanwhile rings again.
+    if lasting(keeper, early).is_none() {
+      Async.sleep_about(pause)
+    }
+  }
+}
+
+fn refused(keeper: Keeper, credentials: Credentials) -> Bool does Clock {
+  if let Given(_) = keeper.source { return false }
+
+  let now = Clock.elapsed()
+
+  keeper.held.change(fn(held) {
+    if held.loaded.map(fn(loaded) loaded.credentials) != Some(credentials) {
+      (held, true)
+    } else if now < held.rest {
+      (held, false)
+    } else {
+      ({ held with loaded: None, refused: Some(credentials) }, true)
+    }
+  })
+}

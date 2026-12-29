@@ -1,0 +1,283 @@
+/// The messages of `google/protobuf` around plain values, which can be missing.
+/// `cargo xtask codegen` makes this module from the `.proto` files in
+/// `compiler/crates/asterion-proto/protos/`.
+
+import std/encoding
+import std/encoding/proto
+import std/encoding/proto/coding
+
+/// A `double` that can be missing. Newer `.proto` files say `optional` instead.
+pub(pkg) type DoubleValue = {
+  value: f64,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A `float` that can be missing. Newer `.proto` files say `optional` instead.
+pub(pkg) type FloatValue = {
+  value: f32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A `int64` that can be missing. Newer `.proto` files say `optional` instead.
+pub(pkg) type Int64Value = {
+  value: i64,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A `uint64` that can be missing. Newer `.proto` files say `optional` instead.
+pub(pkg) type UInt64Value = {
+  value: u64,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A `int32` that can be missing. Newer `.proto` files say `optional` instead.
+pub(pkg) type Int32Value = {
+  value: i32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A `uint32` that can be missing. Newer `.proto` files say `optional` instead.
+pub(pkg) type UInt32Value = {
+  value: u32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A `bool` that can be missing. Newer `.proto` files say `optional` instead.
+pub(pkg) type BoolValue = {
+  value: Bool,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A `string` that can be missing. Newer `.proto` files say `optional` instead.
+pub(pkg) type StringValue = {
+  value: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A `bytes` that can be missing. Newer `.proto` files say `optional` instead.
+pub(pkg) type BytesValue = {
+  value: Array[u8],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+impl proto.ProtoMessage for DoubleValue {
+  fn full_name() -> String { "google.protobuf.DoubleValue" }
+  fn file() -> coding.File { wrappers_file }
+
+  fn empty() -> DoubleValue {
+    DoubleValue {
+      value: 0.0,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.double, self.value)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> DoubleValue does Fail[encoding.DecodeError] {
+    DoubleValue {
+      value: read.read_one(1, coding.double)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for FloatValue {
+  fn full_name() -> String { "google.protobuf.FloatValue" }
+  fn file() -> coding.File { wrappers_file }
+
+  fn empty() -> FloatValue {
+    FloatValue {
+      value: 0.0,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.float, self.value)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> FloatValue does Fail[encoding.DecodeError] {
+    FloatValue {
+      value: read.read_one(1, coding.float)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for Int64Value {
+  fn full_name() -> String { "google.protobuf.Int64Value" }
+  fn file() -> coding.File { wrappers_file }
+
+  fn empty() -> Int64Value {
+    Int64Value {
+      value: 0,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.int64, self.value)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> Int64Value does Fail[encoding.DecodeError] {
+    Int64Value {
+      value: read.read_one(1, coding.int64)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for UInt64Value {
+  fn full_name() -> String { "google.protobuf.UInt64Value" }
+  fn file() -> coding.File { wrappers_file }
+
+  fn empty() -> UInt64Value {
+    UInt64Value {
+      value: 0,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.uint64, self.value)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> UInt64Value does Fail[encoding.DecodeError] {
+    UInt64Value {
+      value: read.read_one(1, coding.uint64)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for Int32Value {
+  fn full_name() -> String { "google.protobuf.Int32Value" }
+  fn file() -> coding.File { wrappers_file }
+
+  fn empty() -> Int32Value {
+    Int32Value {
+      value: 0,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.int32, self.value)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> Int32Value does Fail[encoding.DecodeError] {
+    Int32Value {
+      value: read.read_one(1, coding.int32)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for UInt32Value {
+  fn full_name() -> String { "google.protobuf.UInt32Value" }
+  fn file() -> coding.File { wrappers_file }
+
+  fn empty() -> UInt32Value {
+    UInt32Value {
+      value: 0,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.uint32, self.value)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> UInt32Value does Fail[encoding.DecodeError] {
+    UInt32Value {
+      value: read.read_one(1, coding.uint32)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for BoolValue {
+  fn full_name() -> String { "google.protobuf.BoolValue" }
+  fn file() -> coding.File { wrappers_file }
+
+  fn empty() -> BoolValue {
+    BoolValue {
+      value: false,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.bool, self.value)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> BoolValue does Fail[encoding.DecodeError] {
+    BoolValue {
+      value: read.read_one(1, coding.bool)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for StringValue {
+  fn full_name() -> String { "google.protobuf.StringValue" }
+  fn file() -> coding.File { wrappers_file }
+
+  fn empty() -> StringValue {
+    StringValue {
+      value: "",
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.string, self.value)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> StringValue does Fail[encoding.DecodeError] {
+    StringValue {
+      value: read.read_one(1, coding.string)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for BytesValue {
+  fn full_name() -> String { "google.protobuf.BytesValue" }
+  fn file() -> coding.File { wrappers_file }
+
+  fn empty() -> BytesValue {
+    BytesValue {
+      value: [],
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.bytes, self.value)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> BytesValue does Fail[encoding.DecodeError] {
+    BytesValue {
+      value: read.read_one(1, coding.bytes)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+/// What `google/protobuf/wrappers.proto` says, for JSON and for tools.
+pub(pkg) let wrappers_file: coding.File = coding.file(
+  "Ch5nb29nbGUvcHJvdG9idWYvd3JhcHBlcnMucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIjCgtEb3VibGVWYWx1ZRIUCgV2YWx1ZRgBIAEoAVIFdmFsdWUiIgoKRmxvYXRWYWx1ZRIUCgV2YWx1ZRgBIAEoAlIFdmFsdWUiIgoKSW50NjRWYWx1ZRIUCgV2YWx1ZRgBIAEoA1IFdmFsdWUiIwoLVUludDY0VmFsdWUSFAoFdmFsdWUYASABKARSBXZhbHVlIiIKCkludDMyVmFsdWUSFAoFdmFsdWUYASABKAVSBXZhbHVlIiMKC1VJbnQzMlZhbHVlEhQKBXZhbHVlGAEgASgNUgV2YWx1ZSIhCglCb29sVmFsdWUSFAoFdmFsdWUYASABKAhSBXZhbHVlIiMKC1N0cmluZ1ZhbHVlEhQKBXZhbHVlGAEgASgJUgV2YWx1ZSIiCgpCeXRlc1ZhbHVlEhQKBXZhbHVlGAEgASgMUgV2YWx1ZWIGcHJvdG8z",
+  [],
+)

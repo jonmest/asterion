@@ -340,7 +340,7 @@ impl Lowering<'_, '_> {
     }
 
     /// The type that an `opaque` type wraps.
-    fn unwrapped(&self, ty: &Ty) -> Lowered<Ty> {
+    pub(super) fn unwrapped(&self, ty: &Ty) -> Lowered<Ty> {
         let Ty::Named { id, arguments, .. } = ty else {
             return Ok(ty.clone());
         };

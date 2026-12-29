@@ -109,8 +109,8 @@ fn name_or_template(p: &mut Parser<'_>) -> Value {
 
 /// The error for `"${share:.2}"`, which other languages have.
 const NO_FORMAT: &str = "a value in a text has no format after a `:`; two decimal places are \
-                         `${value.with_places(2)}`, and a width of 8 is \
-                         `${value.display().pad_start(8, ' ')}`";
+                         `${value.to_fixed(2)}`, and a width of 8 is \
+                         `${value.display().pad_start(8, fill: ' ')}`";
 
 /// Reads a string. If its end is missing, the lexer has already said so.
 pub(super) fn string(p: &mut Parser<'_>) -> Completed {
@@ -195,7 +195,11 @@ fn element_or_rest(p: &mut Parser<'_>) {
     p.skip_third_dot();
     element(p);
     rest.complete(p, SyntaxKind::RestExpr);
-    patterns::expect_last(p, SyntaxKind::RBracket);
+    patterns::expect_last(
+        p,
+        SyntaxKind::RBracket,
+        "`..` goes last: an array gets an element at its end with `items.push(item)`",
+    );
 }
 
 /// An expression in a list or a condition, where an assignment is a likely mistake.
@@ -315,7 +319,10 @@ pub(super) fn arguments(p: &mut Parser<'_>, placeholders: Placeholders) -> Argum
 fn argument(p: &mut Parser<'_>, placeholders: Placeholders) {
     let argument = p.start();
     let keyword_label = p.current().is_keyword_token() && p.nth(1) == SyntaxKind::Colon;
-    let has_name = keyword_label || p.at(SyntaxKind::LowerIdent) && p.nth(1) == SyntaxKind::Colon;
+    let has_name = keyword_label
+        || p.at(SyntaxKind::LowerIdent)
+            && p.nth(1) == SyntaxKind::Colon
+            && p.nth(2) != SyntaxKind::Colon;
     if keyword_label {
         p.keyword_name(NameCase::Lower);
         p.bump();

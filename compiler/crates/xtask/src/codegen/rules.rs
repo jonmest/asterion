@@ -11,7 +11,7 @@ const TARGETS_RULE: &str = "PKG-03";
 
 /// A part of the standard library that only one target has.
 pub(super) struct OnlyOn<'rules> {
-    /// Such as `std/http`.
+    /// Such as `std/net/http`.
     pub(super) module: &'rules str,
     /// The effect of the module that this is about, or the whole module.
     pub(super) effect: Option<&'rules str>,
@@ -20,7 +20,7 @@ pub(super) struct OnlyOn<'rules> {
 }
 
 /// The rows of the table in `[PKG-03]` that name a module of the standard library, such as
-/// ``| `Http` of `std/http` | `native` |``.
+/// ``| `Http` of `std/net/http` | `native` |``.
 pub(super) fn only_on(rules: &[Rule]) -> Vec<OnlyOn<'_>> {
     let rule = rules.iter().find(|rule| rule.id == TARGETS_RULE);
     let lines = rule.into_iter().flat_map(|rule| rule.text.lines());
@@ -87,11 +87,14 @@ pub(super) fn spec_rules(rules: &[Rule], page: &str) -> Result<String> {
         out,
         "\n    /// All rules, in the order of the specification."
     )?;
-    writeln!(out, "    pub const ALL: &[Self] = &[")?;
+    out.push_str("    pub const ALL: &[Self] = &RULES;\n}\n\n");
+    // A `static`, because a constant of this size would be made on the stack wherever it is used.
+    out.push_str("/// `SpecRule::ALL`.\n");
+    writeln!(out, "static RULES: [SpecRule; {}] = [", rules.len())?;
     for Rule { id, .. } in rules {
-        writeln!(out, "        Self::{},", id.replace('-', "_"))?;
+        writeln!(out, "    SpecRule::{},", id.replace('-', "_"))?;
     }
-    out.push_str("    ];\n}\n\n");
+    out.push_str("];\n\n");
     out.push_str("/// What only one target has, from the table of `[PKG-03]`.\n");
     out.push_str("pub(crate) const ONLY_ON: &[OnlyOn] = &[\n");
     for OnlyOn {
@@ -146,8 +149,8 @@ mod tests {
     fn the_table_of_targets_is_read() {
         let rule = Rule {
             id: "PKG-03".to_owned(),
-            text: "| Part | Works in |\n|---|---|\n| `std/files` | `native` |\n\
-                   | `A` and `B` of `std/http` | `native` |\n\
+            text: "| Part | Works in |\n|---|---|\n| `std/system/files` | `native` |\n\
+                   | `A` and `B` of `std/net/http` | `native` |\n\
                    | Functions in `extern` blocks | `browser` |\n"
                 .to_owned(),
         };
@@ -165,9 +168,9 @@ mod tests {
         assert_eq!(
             rows,
             [
-                ("std/files", None, "native"),
-                ("std/http", Some("A"), "native"),
-                ("std/http", Some("B"), "native"),
+                ("std/system/files", None, "native"),
+                ("std/net/http", Some("A"), "native"),
+                ("std/net/http", Some("B"), "native"),
             ]
         );
     }

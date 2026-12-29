@@ -1,5 +1,5 @@
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/testing with assert_panics
 
 effect Log {
@@ -22,7 +22,7 @@ fn deep(depth: i32, round: i32, items: Array[String]) -> usize {
     let _sum = big + big
   }
   let position: usize = 99
-  more[position].char_count()
+  more[position].char_len()
 }
 
 // A `handle` whose clause keeps what it was given, around the deep code.
@@ -57,13 +57,13 @@ fn later(round: i32) -> usize {
 fn tasks(round: i32) -> usize {
   async.simulate(fn() {
     async.scope(fn(s) {
-      s.start(fn() {
+      s.spawn(fn() {
         let held = ["held ${round}"]
         Async.sleep(Duration.millis(5))
         let _size = held.len()
       })
       let task = s.spawn(fn() { later(round) })
-      async.wait(task)
+      task.wait()
     })
   })
 }

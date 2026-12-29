@@ -1,11 +1,11 @@
 //! A zstd decoder whose input arrives in parts.
 
-use std::fmt::Display;
 use std::io::{self, Read};
 
 use ruzstd::decoding::FrameDecoder;
 use ruzstd::decoding::errors::{FrameDecoderError, ReadFrameHeaderError};
 
+use super::xxh64::Xxh64;
 use crate::input::Input;
 
 /// The largest window that a body may need, which is memory that the decoder takes at once: what
@@ -17,6 +17,10 @@ pub(super) struct Zstd {
     decoder: FrameDecoder,
     input: Input,
     state: State,
+    /// The digest of what the frame gave so far, which `ruzstd` leaves to others.
+    digest: Xxh64,
+    /// How many bytes these are.
+    count: u64,
 }
 
 /// How far the decoder has got.
@@ -41,6 +45,8 @@ impl Zstd {
             decoder,
             input: Input::new(),
             state: State::Waiting,
+            digest: Xxh64::new(),
+            count: 0,
         }
     }
 
@@ -85,9 +91,12 @@ impl Zstd {
                 State::Ready => {}
             }
             if self.decoder.can_collect() > 0 {
-                return self.decoder.read(out);
+                let count = self.decoder.read(out)?;
+                self.note(out.get(..count).unwrap_or_default());
+                return Ok(count);
             }
             if self.decoder.is_finished() {
+                self.check()?;
                 self.state = State::Between;
                 continue;
             }
@@ -104,6 +113,7 @@ impl Zstd {
             }
             self.input.skip(read);
             if written > 0 {
+                self.note(out.get(..written).unwrap_or_default());
                 return Ok(written);
             }
             if read == 0 {
@@ -112,13 +122,38 @@ impl Zstd {
         }
     }
 
+    /// Remembers what is needed of bytes that the frame gave.
+    fn note(&mut self, given: &[u8]) {
+        self.digest.update(given);
+        let count = u64::try_from(given.len()).unwrap_or(u64::MAX);
+        self.count = self.count.saturating_add(count);
+    }
+
+    /// Compares the length at the start of a frame and the check at its end, if it has them, with what came. `ruzstd`
+    /// gives 0 for a length that is not there.
+    fn check(&self) -> io::Result<()> {
+        let length = self.decoder.content_size();
+        if length != 0 && length != self.count {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the length at the start does not fit the bytes",
+            ));
+        }
+        let given = self.decoder.get_checksum_from_data();
+        let right = u32::try_from(self.digest.finish() & 0xffff_ffff).ok();
+        if given.is_some() && given != right {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the check at the end does not fit the bytes",
+            ));
+        }
+        Ok(())
+    }
+
     /// Why no output came: more bytes must come first, or the stream is broken.
     fn more(&self) -> io::Result<usize> {
         if self.input.is_ended() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "unexpected end of zstd stream",
-            ));
+            return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
         }
         Err(would_block())
     }
@@ -131,13 +166,26 @@ impl Zstd {
             (result, header.consumed, header.blocked)
         };
         match result {
-            Ok(()) => self.state = State::Ready,
+            Ok(()) => {
+                self.state = State::Ready;
+                self.digest = Xxh64::new();
+                self.count = 0;
+            }
             Err(_) if waiting => return Err(would_block()),
             Err(FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::SkipFrame {
                 length,
                 ..
             })) => self.state = State::LeavingOut(usize::try_from(length).unwrap_or(usize::MAX)),
-            Err(error) => return Err(invalid(&error)),
+            Err(error) => {
+                let error = invalid(&error);
+                // The end came inside of the header, unless what is there is already wrong.
+                let is_whole = matches!(error.kind(), io::ErrorKind::InvalidData);
+                return Err(if is_whole || consumed < self.input.peek().len() {
+                    error
+                } else {
+                    io::Error::from(io::ErrorKind::UnexpectedEof)
+                });
+            }
         }
         self.input.skip(consumed);
         Ok(())
@@ -208,9 +256,23 @@ fn would_block() -> io::Error {
     io::Error::from(io::ErrorKind::WouldBlock)
 }
 
-/// A broken zstd stream.
-fn invalid(error: &impl Display) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, error.to_string())
+/// Why a zstd stream is broken, in words that need no knowledge of the decoder. `Other` is a failure that a missing
+/// end can be the reason of.
+fn invalid(error: &FrameDecoderError) -> io::Error {
+    let invalid = |text: String| io::Error::new(io::ErrorKind::InvalidData, text);
+    if let FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::BadMagicNumber(_)) = error
+    {
+        return invalid("they do not begin as zstd does".to_owned());
+    }
+    if let FrameDecoderError::WindowSizeTooBig { requested, max } = error {
+        return invalid(format!(
+            "they need a window of {requested} bytes, and {max} are the most"
+        ));
+    }
+    if let FrameDecoderError::DictNotProvided { .. } = error {
+        return invalid("they were packed with a dictionary".to_owned());
+    }
+    io::Error::other("a part of them is wrong")
 }
 
 #[cfg(test)]

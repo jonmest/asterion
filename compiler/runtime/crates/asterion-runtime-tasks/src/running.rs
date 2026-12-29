@@ -13,7 +13,7 @@ use asterion_runtime_values::handlers;
 
 use super::Id;
 use super::shape;
-use super::{cells, scopes};
+use super::{cells, scopes, turns};
 
 /// A task that runs on this thread, and its scheduler.
 #[derive(Clone)]
@@ -125,11 +125,17 @@ pub(super) fn current_of(scheduler: Id) -> Option<Running> {
 
 /// Whose `Async` the handler under the key is. Panics for a handler that the program wrote.
 pub(super) fn target_of(handlers: u64, key: u64) -> Target {
-    let handler = handlers::find(handlers, key).unwrap_or(0);
-    if handler == 0 || shape(handler).is_none_or(|shape| shape.tag != SYSTEM_ASYNC) {
+    let Some(target) = system_target(handlers, key) else {
         failure::panic("tasks cannot run under a handler for `Async` alone");
-    }
-    closure_target(objects::field(handler, 0))
+    };
+    target
+}
+
+/// The same, and nothing for a handler that the program wrote.
+pub(super) fn system_target(handlers: u64, key: u64) -> Option<Target> {
+    let handler = handlers::find(handlers, key).filter(|handler| *handler != 0)?;
+    let is_system = shape(handler).is_some_and(|shape| shape.tag == SYSTEM_ASYNC);
+    is_system.then(|| closure_target(objects::field(handler, 0)))
 }
 
 /// Whose `Async` the closure of `sleep` is.
@@ -154,14 +160,24 @@ pub(super) fn cancelled(fiber: u64) -> Pair {
     }
 }
 
-/// Puts the task aside until its scheduler goes on with it, and gives back the answer.
+/// Puts the task aside until its scheduler goes on with it, and gives back the answer. Other tasks have
+/// the turns of its clauses meanwhile (EFF-33).
 pub(super) fn suspend(running: &Running) -> Pair {
+    let given = turns::give_all(&running.cell);
+    let answer = put_aside(running);
+    let message = running.cell.answered(answer);
+    turns::take_back(running, &given);
+    match message {
+        Some(message) => failure::raised(message),
+        None => answer,
+    }
+}
+
+/// Puts the task aside with all that it has, and gives back what it was woken with.
+pub(super) fn put_aside(running: &Running) -> Pair {
     scopes::set_waiting_timers(&running.cell);
     let Some(answer) = fibers::wait(running.scheduler, 0) else {
         failure::panic("a task waited outside of its fiber")
     };
-    match running.cell.answered(answer) {
-        Some(message) => failure::raised(message),
-        None => answer,
-    }
+    answer
 }

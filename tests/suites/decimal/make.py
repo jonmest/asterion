@@ -30,17 +30,16 @@ def rounded(value, places):
     return value.quantize(decimal.Decimal(1).scaleb(-places), decimal.ROUND_HALF_UP)
 
 
-lines = ["# Made by make.py. The operation, two numbers, how many places, and the result."]
-for index in range(4000):
-    most = 45 if index % 10 == 0 else 12
-    first, second, places = number(most), number(most), chance.randint(0, 12)
-    if index % 25 == 0:
-        second = plain(-decimal.Decimal(first))
-    if index % 25 == 1:
-        first = plain(decimal.Decimal(second) * chance.randint(-5, 5))
+# Numbers where a digit is carried or borrowed from one part of seven digits to the next, where a guess
+# in the long division is too large, and halves.
+EDGES = ["0", "1", "-1", "0.5", "-2.5", "9999999", "10000000", "-10000001", "0.0000001", "99999999999999",
+         "100000000000000", "49999995000000", "-0.00000005", "99999989999999.9999999",
+         "5000000000000000000001", "123456789012345678901234567890.123456789"]
+
+
+def results(first, second, places):
     a, b = decimal.Decimal(first), decimal.Decimal(second)
-    operation = ["add", "sub", "mul", "div", "round", "compare", "f64"][index % 7]
-    result = {
+    return {
         "add": lambda: plain(a + b),
         "sub": lambda: plain(a - b),
         "mul": lambda: plain(a * b),
@@ -49,6 +48,27 @@ for index in range(4000):
         if rounded(a, places) == 0 else format(rounded(a, places), "f"),
         "compare": lambda: "less" if a < b else "equal" if a == b else "greater",
         "f64": lambda: struct.pack(">d", float(first) + 0.0).hex(),
-    }[operation]()
+    }
+
+
+lines = ["# Made by make.py. The operation, two numbers, how many places, and the result."]
+for index in range(4000):
+    most = 45 if index % 10 == 0 else 12
+    first, second, places = number(most), number(most), chance.randint(0, 12)
+    if index % 25 == 0:
+        second = plain(-decimal.Decimal(first))
+    if index % 25 == 1:
+        first = plain(decimal.Decimal(second) * chance.randint(-5, 5))
+    operation = ["add", "sub", "mul", "div", "round", "compare", "f64"][index % 7]
+    result = results(first, second, places)[operation]()
     lines.append(f"{operation} {first} {second} {places} {result}")
+for first in EDGES:
+    for second in EDGES:
+        for operation in ["add", "sub", "mul", "div", "compare"]:
+            places = 8 if operation == "div" else 0
+            result = results(first, second, places)[operation]()
+            lines.append(f"{operation} {first} {second} {places} {result}")
+    for places in range(9):
+        lines.append(f"round {first} 0 {places} {results(first, '0', places)['round']()}")
+    lines.append(f"f64 {first} 0 0 {results(first, '0', 0)['f64']()}")
 pathlib.Path(__file__).with_name("python.txt").write_text("\n".join(lines) + "\n")

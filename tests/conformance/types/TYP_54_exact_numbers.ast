@@ -1,4 +1,4 @@
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 
 fn exact(text: String) -> Decimal {
   match Decimal.parse(text) {

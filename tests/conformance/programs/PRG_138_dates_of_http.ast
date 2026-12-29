@@ -1,0 +1,61 @@
+//! The dates in the headers of HTTP.
+
+import std/time with Time, duration
+
+fn read(text: String) -> Option[String] {
+  Time.parse_http_date(text).ok().map(fn(time) time.to_http_date())
+}
+
+test "a header is written and read" {
+  let time = Time.parse("2026-12-22T08:30:00.75Z")?
+  assert(time.to_http_date() == "Tue, 22 Dec 2026 08:30:00 GMT")
+  assert(Time.parse_http_date("Tue, 22 Dec 2026 08:30:00 GMT")? == time.minus(duration"750ms"))
+  assert(Time.from_unix_seconds(0).to_http_date() == "Thu, 01 Jan 1970 00:00:00 GMT")
+  assert(read("Sat, 31 Dec 2016 23:59:60 GMT") == Some("Sun, 01 Jan 2017 00:00:00 GMT"))
+}
+
+test "a reader takes all three forms" {
+  for text in [
+    "Sun, 06 Nov 1994 08:49:37 GMT",
+    "Sunday, 06-Nov-94 08:49:37 GMT",
+    "Sun Nov  6 08:49:37 1994",
+  ] {
+    assert(read(text) == Some("Sun, 06 Nov 1994 08:49:37 GMT"))
+  }
+  assert(read("Tue Dec 22 08:30:00 2026") == Some("Tue, 22 Dec 2026 08:30:00 GMT"))
+}
+
+test "a year of two digits is the one in which the day of the week is right" {
+  assert(read("Tuesday, 22-Dec-26 08:30:00 GMT") == Some("Tue, 22 Dec 2026 08:30:00 GMT"))
+  assert(read("Wednesday, 22-Dec-26 08:30:00 GMT") == Some("Wed, 22 Dec 1926 08:30:00 GMT"))
+  assert(read("Sunday, 22-Dec-26 08:30:00 GMT") == Some("Sun, 22 Dec 2126 08:30:00 GMT"))
+  assert(read("Thursday, 29-Feb-00 00:00:00 GMT") == None)
+  assert(read("Tuesday, 29-Feb-00 00:00:00 GMT") == Some("Tue, 29 Feb 2000 00:00:00 GMT"))
+}
+
+test "other text is no date" {
+  for text in [
+    "",
+    ",",
+    "Sun, 06 Nov 1994 08:49:37",
+    "Sun, 06 Nov 1994 08:49:37 PST",
+    "Sun, 06 Nov 1994 08:49:37 GMT ",
+    "Sun, 6 Nov 1994 08:49:37 GMT",
+    "Sun, 06 nov 1994 08:49:37 GMT",
+    "Sun, 06 Nov 1994 08:49:37.5 GMT",
+    "Sun, 31 Feb 1994 08:49:37 GMT",
+    "Mon, 06 Nov 1994 08:49:37 GMT",
+    "Sun, 06 Nov 1994 24:49:37 GMT",
+    "Sun, 06-Nov-94 08:49:37 GMT",
+    "Sunday, 06 Nov 1994 08:49:37 GMT",
+    "Sun Nov 6 08:49:37 1994",
+    "Sun Nov 06 08:49:37 1994 GMT",
+    "Sun Nov  6 08:49:37 94",
+    "1994-11-06T08:49:37Z",
+  ] {
+    assert(read(text) == None)
+  }
+
+  let error = Time.parse_http_date("soon").map_err(fn(error) "${error}")
+  assert(error == Err("`soon` is not a date such as `Sun, 06 Nov 1994 08:49:37 GMT`"))
+}

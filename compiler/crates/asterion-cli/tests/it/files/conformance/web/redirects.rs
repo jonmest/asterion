@@ -1,78 +1,67 @@
 //! What of a request only its server gets: answers that point to another address, for requests that
-//! are only for this one, and headers that cannot be sent.
+//! are only for this one or must not be sent twice, and headers that cannot be sent.
 
 use crate::files::conformance::same;
 
-/// A server that sends every request on to `/other`, and says when it is asked for that, and requests of `std/http`,
-/// `std/aws`, and `std/dynamo` to it.
+/// A server that sends every request on to `/other`, and says when it is asked for that, and requests of `std/net/http`,
+/// `std/cloud/aws`, and `std/cloud/storage` to it.
 const SOURCE: &str = r#"import std/async with Async
-import std/aws with AwsKeys, Source
-import std/clock with Clock, Duration
-import std/dynamo
-import std/http with Http, HttpError, HttpParts, HttpServer, Request, Route
-import std/http/route
-import std/random with Random
-
-type Item = { id: String }
-  deriving (ToAttribute)
-
-fn free() -> String does HttpServer, Fail[HttpError] {
-  let server = HttpServer.listen("127.0.0.1:0")?
-  defer HttpServer.stop(server)
-  http.address(server)
-}
+import std/cloud/aws with AwsError, Credentials
+import std/cloud/storage with Storage
+import std/time with Clock, Duration
+import std/net/http with Client, Http, HttpError, HttpServer, Request, Response, Route
+import std/net/tcp
+import std/system/random with Random
 
 fn routes(address: String) -> Array[Route[Console]] {
   [
-    route.get("/other", fn(_) {
+    Route.get("/other", fn(_) {
       print_line("somebody else was asked")
-      http.response(200, "{}")
+      http.text("{}")
     }),
-    route.all(fn(request: Request) {
-      let status: u16 = if http.path(request) == "/302" { 302 } else { 307 }
-      http.redirect(status, "http://${address}/other")
+    Route.all(fn(request: Request) {
+      let status: u16 = if request.path().starts_with("/302") { 302 } else { 307 }
+      http.redirect("http://${address}/other", status: status)
     }),
   ]
 }
 
-fn main() -> Unit
-  does Http, HttpParts, HttpServer, Async, Clock, Random, Console, Fail[HttpError] {
-  let address = free()?
-  let ended = async.scope(fn(tasks) {
-    async.start(tasks, fn() http.serve(address, routes(address))?)
-    while http.get("http://${address}/").is_err() { Async.sleep(Duration.millis(10)) }
-    ask("http://${address}/302")?
-    ask("http://${address}/307")?
-    // Ends the server.
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  with tasks = async.scope
+  let serving = tasks.spawn { HttpServer.serve(address, routes(address))? }
+  Async.sleep(Duration.millis(300))
+  ask("http://${address}/302")?
+  ask("http://${address}/307")?
+  serving.cancel()
 }
 
-fn ask(url: String) -> Unit
-  does Http, HttpParts, Async, Clock, Random, Console, Fail[HttpError] {
-  let response = http.send(http.request(Post, url).with_text("mine").without_redirects())?
+fn ask(url: String) -> Unit does Http, Async, Clock, Random, Console, Fail[HttpError] {
+  let client = Client.new(url, follows_redirects: false)
+  let response = client.send(Request.new(Post, "").with_body("mine".to_bytes(), "text/plain"))?
   print_line("${response.status} ${response.header("location").is_some()}")
-  let request = http.request(Post, url).without_redirects()
-  let response = http.send_stream(request, fn(out) out.write_text("mine")?)?
+  let response = client.send_stream(Request.new(Post, ""), fn(out) out.write_text("mine")?)?
   print_line("${response.status}")
-  let keys = aws.keys("id", "secret").with_session("session")
-  let options = { dynamo.options("eu-north-1", Given(keys)) with endpoint: Some(url) }
-  let written = dynamo.connect(options, fn() dynamo.write(dynamo.put("t", Item { id: "1" })))
-  print_line(written.debug())
-  let source = Source.Container { url, token: Some("t") }
-  let loaded = aws.with_keys(source, fn() AwsKeys.current())
-  print_line(loaded.is_err().debug())
+  with aws.keys(Credentials.new("id", "secret", session: Some("session")))
+  let sent: Result[Result[Response, HttpError], AwsError] = attempt {
+    let sent: Result[Response, HttpError] =
+      aws.send(Request.new(Post, url).with_body("{}".to_bytes(), "text/plain"), "sqs", "eu-north-1")?
+    sent
+  }
+  print_line(sent.map(fn(sent) sent.map_err(fn(error) error.problem).map(fn(answer) answer.status)).debug())
+  with storage.connect_s3(url, "photos", "eu-north-1")
+  print_line(Storage.remove("a").debug())
 }
 "#;
 
 /// A request with a header that cannot be sent.
-const HEADER: &str = r#"import std/http with Http
+const HEADER: &str = r#"import std/net/http with Header, Http, Request
 
-fn main() -> Unit does Http, Console {
+fn main() {
   for value in ["SECRET\nPART", "SECRET\u{0}"] {
-    let request = http.request(Get, "http://127.0.0.1:18399/").with_header("x-token", value)
-    print_line(http.send(request).map_err(fn(error) error.problem).debug())
+    let headers = [Header { name: "x-token", value }]
+    let request = { Request.new(Get, "http://127.0.0.1:18399/") with headers }
+    print_line(Http.send(request).map_err(fn(error) error.problem).debug())
   }
 }
 "#;
@@ -81,24 +70,170 @@ fn main() -> Unit does Http, Console {
 #[test]
 fn the_value_of_a_header_that_cannot_be_sent_is_in_no_message() {
     let printed = same::same_on_both("secret_header", HEADER);
-    let line = "Err(NoAnswer(\"no answer came (the request is not valid)\"))\n";
+    let line = "Err(Other(\"the request has a header that cannot be sent\"))\n";
     assert_eq!(printed, line.repeat(2));
 }
 
-// [PRG-16], [PRG-32]
+// [PRG-16], [PRG-291], [PRG-296]
 #[test]
 fn a_request_for_one_address_is_not_sent_to_another() {
     let printed = same::printed_natively("redirects", SOURCE);
     let each = |status: u16| {
         format!(
-            "{status} true\n{status}\n\
-             Err(Rejected {{ code: \"\", message: \"status {status}\" }})\ntrue\n"
+            "{status} true\n{status}\nOk(Ok({status}))\n\
+             Err(Rejected {{ code: \"{status}\", message: \"it answered with status {status}\" }})\n"
         )
     };
-    let expected = format!(
-        "somebody else was asked\n{}{}Err(\"the end\")\n",
-        each(302),
-        each(307)
-    );
+    let expected = format!("{}{}", each(302), each(307));
     assert_eq!(printed, expected);
+}
+
+/// Answers with the status in the path, and points to `to` if there is one.
+const POINTING: &str = r#"import std/async with Async
+import std/time with Duration
+import std/net/http with HttpServer, Request, Response, Route
+import std/net/tcp
+
+fn answer(request: Request) -> Response {
+  let status = u16.parse(request.path().skip(1)).unwrap_or(200)
+  let answer = http.text("${request.method}", status: status)
+  let answer = match request.query("to") {
+    Some(to) => answer.with_header("location", to)
+    None => answer
+  }
+  match request.query("pause") {
+    Some(pause) => answer.with_header("retry-after", pause)
+    None => answer
+  }
+}
+
+fn main() {
+  let nobody = tcp.served(fn(_) (), fn(address) address)?
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?)?
+  print_line(url.replace("http://", ""))
+  print_line(nobody)
+  Async.sleep(Duration.days(9))
+}
+"#;
+
+/// What the failures of requests to it say about another try, of which some never got an answer from
+/// the address that it pointed to.
+const AGAIN: &str = r#"import std/async with CanRetry
+import std/net/http with Http, Request
+import std/net/urls
+
+fn shown(request: Request) -> String does Http {
+  match Http.send(request) {
+    Ok(response) => "${response.status} ${response.read_text().unwrap_or("?")}"
+    Err(error) => {
+      let what = match error.problem {
+        Status(response) => "${response.status}"
+        NotConnected(_) => "refused"
+        Other(text) if text.contains("the server pointed to") => "elsewhere"
+        other => other.debug()
+      }
+      "${what}: ${error.can_retry()} ${error.is_temporary()}"
+    }
+  }
+}
+
+fn main() {
+  let post = fn(path: String) print_line(shown(Request.new(Post, "http://ADDRESS${path}")))
+  let to = fn(status: i32, url: String) "/${status}?${urls.encode_query([("to", url)])}"
+
+  print_line(shown(Request.new(Post, "http://NOBODY/")))
+  for status in [429, 503] { post("/${status}") }
+  post("/503?pause=1")
+
+  for status in [303, 307] {
+    post(to(status, "/200"))
+    post(to(status, "http://NOBODY/"))
+    for last in ["/429", "/503?pause=1", "/500"] { post(to(status, last)) }
+  }
+
+  // Twice is the same as once, so the last server decides.
+  let put = Request.new(Put, "http://ADDRESS${to(303, "http://NOBODY/")}")
+  print_line(shown(put))
+  let known = Request.new(Post, "http://ADDRESS${to(303, "/429")}").with_header("idempotency-key", "7")
+  print_line(shown(known))
+}
+"#;
+
+// [PRG-152]
+#[test]
+fn a_request_that_a_server_took_is_not_sent_again_for_what_another_one_says() {
+    let serving = same::serving("request_again", POINTING, 2);
+    let [address, nobody] = &serving.addresses[..] else {
+        panic!("the server writes two addresses")
+    };
+    let client = AGAIN.replace("ADDRESS", address);
+    let printed = same::same_on_both("request_again", &client.replace("NOBODY", nobody));
+    let lines: Vec<&str> = printed.lines().collect();
+    let taken = [
+        "elsewhere: false true",
+        "elsewhere: false true",
+        "503: false true",
+        "500: false true",
+    ];
+    let expected = [
+        &["refused: true true", "429: true true", "503: false true"][..],
+        &["503: false true", "200 GET"],
+        &taken,
+        &["200 POST"],
+        &taken,
+        &["refused: true true", "429: true true"],
+    ];
+    assert_eq!(lines, expected.concat());
+}
+
+/// Sends every request to the address in `to`, or says what it was asked for.
+const LETTERS_SERVER: &str = r#"import std/async with Async
+import std/time with Duration
+import std/net/http with HttpServer, Request, Route
+
+fn main() {
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(fn(request: Request) {
+    let answer = http.text("${request.method} ${request.url}", status: 200)
+    match request.query("to") {
+      Some(to) => { answer with status: 307 }.with_header("location", to)
+      None => answer
+    }
+  })])?)?
+  print_line(url)
+  Async.sleep(Duration.days(9))
+}
+"#;
+
+const LETTERS_CLIENT: &str = r#"import std/net/http with Http, Request
+import std/net/urls
+
+fn main() {
+  for to in ["/ä", "ö/👩?q=å", "/%C3%A4", "ADDRESS/ü"] {
+    let path = "ADDRESS/a/b?${urls.encode_query([("to", to)])}"
+    // The browser target follows the first one by itself, and the others step by step.
+    let requests = [
+      Request.new(Get, path),
+      Request.new(Get, path).with_header("x-key", "1"),
+      Request.new(Post, path),
+    ]
+    for request in requests { print_line(Http.send(request)?.read_text()?) }
+  }
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn an_answer_can_point_to_an_address_with_letters_as_they_are() {
+    let serving = same::serving("pointing_letters", LETTERS_SERVER, 1);
+    let address = serving.addresses.first().unwrap();
+    let client = LETTERS_CLIENT.replace("ADDRESS", address);
+    let printed = same::same_on_both("pointing_letters", &client);
+    let asked = [
+        "/%C3%A4",
+        "/a/%C3%B6/%F0%9F%91%A9?q=%C3%A5",
+        "/%C3%A4",
+        "/%C3%BC",
+    ];
+    let lines = asked.map(|path| format!("GET {path}\nGET {path}\nPOST {path}\n"));
+    assert_eq!(printed, lines.concat());
 }

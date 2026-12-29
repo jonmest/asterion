@@ -1,0 +1,135 @@
+/// The answers of a service.
+
+import std/encoding with Encode
+import std/encoding/json as values
+import std/net/http/headers with Header, checked
+import std/net/http/response with Response
+import std/net/inner/codes with encoded
+import std/text/html as markup with Html
+
+/// An answer with `value` in JSON: `http.json(order, status: 201)`.
+pub(pkg) fn json[T: Encode](value: T, status: u16 = 200) -> Response {
+  of_type(values.encode(value).to_bytes(), "application/json", status)
+}
+
+/// An answer with a text. Use `refuse` to say why a request is refused.
+pub(pkg) fn text(text: String, status: u16 = 200) -> Response {
+  of_type(text.to_bytes(), "text/plain; charset=utf-8", status)
+}
+
+/// An answer with a page, which `html"..."` of `std/text/html` makes: no value in it can change the page. A page
+/// that is text already, such as a file, is `html.trusted(text)`.
+///
+/// ```ml
+/// import std/text/html
+/// import std/net/http with Response
+///
+/// fn hello(who: String) -> Response { http.html(html"<p>Hello ${who}</p>") }
+/// ```
+pub(pkg) fn html(page: Html, status: u16 = 200) -> Response {
+  of_type("${page}".to_bytes(), "text/html; charset=utf-8", status)
+}
+
+/// An answer with these bytes. `content_type` says what they are, such as `image/png`. Panics if it cannot be the value
+/// of a header.
+/// also: blob, file
+pub(pkg) fn bytes(content: Array[u8], content_type: String, status: u16 = 200) -> Response {
+  let _ = checked("content-type", content_type)
+  of_type(content, content_type, status)
+}
+
+/// An answer whose `content_type` can be the value of a header.
+fn of_type(body: Array[u8], content_type: String, status: u16) -> Response {
+  Response {
+    status,
+    headers: [Header { name: "content-type", value: content_type }],
+    body,
+    url: "",
+    cause: None,
+  }
+}
+
+/// An answer without a body, for something that is done.
+/// also: no_content
+pub(pkg) fn empty(status: u16 = 204) -> Response {
+  Response { status, headers: [], body: [], url: "", cause: None }
+}
+
+/// An answer that sends the browser to another address. 303 is right after a form, 302 and 307 for an address
+/// that is elsewhere for now, and 308 for one that moved for good. What an address cannot have, such as a
+/// line end, becomes `%` codes.
+pub(pkg) fn redirect(location: String, status: u16 = 303) -> Response {
+  let location = encoded(location, fn(byte) byte > 32 && byte < 127)
+  empty(status:).with_header("location", location)
+}
+
+/// The kinds of files by their extensions.
+let kinds: Array[(String, String)] = [
+  ("html", "text/html; charset=utf-8"),
+  ("htm", "text/html; charset=utf-8"),
+  ("css", "text/css; charset=utf-8"),
+  ("js", "text/javascript; charset=utf-8"),
+  ("mjs", "text/javascript; charset=utf-8"),
+  ("json", "application/json"),
+  ("map", "application/json"),
+  ("webmanifest", "application/manifest+json"),
+  ("txt", "text/plain; charset=utf-8"),
+  ("md", "text/markdown; charset=utf-8"),
+  ("csv", "text/csv; charset=utf-8"),
+  ("svg", "image/svg+xml"),
+  ("png", "image/png"),
+  ("jpg", "image/jpeg"),
+  ("jpeg", "image/jpeg"),
+  ("gif", "image/gif"),
+  ("webp", "image/webp"),
+  ("avif", "image/avif"),
+  ("ico", "image/x-icon"),
+  ("wasm", "application/wasm"),
+  ("xml", "application/xml"),
+  ("pdf", "application/pdf"),
+  ("zip", "application/zip"),
+  ("gz", "application/gzip"),
+  ("woff", "font/woff"),
+  ("woff2", "font/woff2"),
+  ("ttf", "font/ttf"),
+  ("mp4", "video/mp4"),
+  ("webm", "video/webm"),
+  ("mov", "video/quicktime"),
+  ("mp3", "audio/mpeg"),
+  ("m4a", "audio/mp4"),
+  ("ogg", "audio/ogg"),
+  ("wav", "audio/wav"),
+  ("flac", "audio/flac"),
+  ("bmp", "image/bmp"),
+  ("otf", "font/otf"),
+  ("log", "text/plain; charset=utf-8"),
+  ("yaml", "application/yaml"),
+  ("yml", "application/yaml"),
+  ("ics", "text/calendar; charset=utf-8"),
+  ("tar", "application/x-tar"),
+  ("epub", "application/epub+zip"),
+  (
+    "docx",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ),
+  (
+    "xlsx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ),
+  (
+    "pptx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ),
+]
+
+/// The `content-type` of a file by the extension of its name, and `application/octet-stream` for one that is not
+/// known.
+/// also: mime_type, content_type
+pub(pkg) fn media_type(path: String) -> String {
+  let name = path.split("/").last().unwrap_or("").to_lower()
+  let end = name.split(".").last().unwrap_or("")
+  kinds
+    .find(fn(kind) name.contains(".") && kind.0 == end)
+    .map(fn(kind) kind.1)
+    .unwrap_or("application/octet-stream")
+}

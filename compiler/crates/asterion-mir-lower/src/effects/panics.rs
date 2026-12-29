@@ -27,7 +27,7 @@
 use std::mem;
 
 use asterion_abi::{PANICKED, RuntimeFunction};
-use asterion_core::{ExprId, Step};
+use asterion_core::{ExprId, Step, Stopped};
 use asterion_mir::{Block, Class, LabelId, LocalId, Statement, Value, ownership};
 use asterion_mir::{Compared, Comparison};
 
@@ -105,6 +105,7 @@ impl Lowering<'_, '_> {
     pub(crate) fn defer_in_request(
         &mut self,
         code: ExprId,
+        stopped: Stopped,
         rest: &[Step],
         value: ExprId,
     ) -> Lowered<Valued> {
@@ -122,6 +123,7 @@ impl Lowering<'_, '_> {
         let before = deferred.clone();
         deferred.push(Deferred {
             code,
+            stopped,
             landing: Some(landing),
         });
         let done = self.label();
@@ -140,14 +142,20 @@ impl Lowering<'_, '_> {
         self.exits.truncate(position);
         let (outer, ()) = self.block(|this| {
             this.push(Statement::Labeled(landing.label, inner));
-            this.land(landing, before, code)
+            this.land(landing, before, code, stopped)
         })?;
         self.push(Statement::Labeled(done, outer));
         Ok(Valued { local: result, ty })
     }
 
     /// Runs deferred code after a panic, and goes on to that of `before`, which was put off earlier.
-    fn land(&mut self, landing: Landing, before: Vec<Deferred>, code: ExprId) -> Lowered<()> {
+    fn land(
+        &mut self,
+        landing: Landing,
+        before: Vec<Deferred>,
+        code: ExprId,
+        stopped: Stopped,
+    ) -> Lowered<()> {
         let signal = self.local_value("signal", Class::Number, Value::Number(PANICKED))?;
         let stop = Stopping {
             value: landing.message,
@@ -159,7 +167,7 @@ impl Lowering<'_, '_> {
             self.runtime(RuntimeFunction::DeferEnter, Vec::new())?;
         }
         self.exits.push(Exit::Barrier(Some(stop)));
-        self.expression(code)?;
+        self.deferred_code(code, stopped)?;
         self.check_panic();
         self.exits.pop();
         if has_effects {
@@ -249,7 +257,12 @@ impl Lowering<'_, '_> {
                         return Ok(());
                     }
                 }
-                Exit::Barrier(None) | Exit::Handle(_) | Exit::Loop(_) | Exit::Leave(_) => {}
+                Exit::Barrier(None)
+                | Exit::GoesOn { .. }
+                | Exit::Handle(_)
+                | Exit::Loop(_)
+                | Exit::Leave(_)
+                | Exit::Ends(_) => {}
             }
         }
         self.give_turn()?;
@@ -261,7 +274,7 @@ impl Lowering<'_, '_> {
     }
 
     /// Lets go of the value of a stop that another one goes on in place of.
-    fn let_go_of(&mut self, Stopping { value, signal }: Stopping) -> Lowered<()> {
+    pub(super) fn let_go_of(&mut self, Stopping { value, signal }: Stopping) -> Lowered<()> {
         self.runtime(RuntimeFunction::StopReplaced, vec![value, signal])
     }
 
@@ -276,7 +289,11 @@ impl Lowering<'_, '_> {
         self.exits.iter().any(|exit| match exit {
             Exit::Deferred(deferred) => !deferred.is_empty(),
             Exit::Barrier(replaced) => replaced.is_some(),
-            Exit::Handle(_) | Exit::Loop(_) | Exit::Leave(_) => false,
+            Exit::GoesOn { .. }
+            | Exit::Handle(_)
+            | Exit::Loop(_)
+            | Exit::Leave(_)
+            | Exit::Ends(_) => false,
         })
     }
 

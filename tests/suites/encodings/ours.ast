@@ -1,6 +1,7 @@
 //! What the library has for base64 and hexadecimal digits, for the harness of the suites.
 
-import std/crypto/encoding
+import std/encoding/base64
+import std/encoding/hex
 
 import cases
 
@@ -8,12 +9,12 @@ fn main() {
   cases.answer_all(fn(fields) {
     let text = cases.text(fields, 0)
     match text {
-      "base64" => Ok(encoding.base64(fields[1]))
-      "base64 for URLs" => Ok(encoding.base64_url(fields[1]))
-      "hex" => Ok(encoding.hex(fields[1]))
-      "from base64" => bytes(encoding.from_base64(cases.text(fields, 1)))
-      "from base64 for URLs" => bytes(encoding.from_base64_url(cases.text(fields, 1)))
-      "from hex" => bytes(encoding.from_hex(cases.text(fields, 1)))
+      "base64" => Ok(base64.encode(fields[1]))
+      "base64 for URLs" => Ok(base64.encode_url(fields[1]))
+      "hex" => Ok(hex.encode(fields[1]))
+      "from base64" => bytes(base64.decode(cases.text(fields, 1)))
+      "from base64 for URLs" => bytes(base64.decode(cases.text(fields, 1)))
+      "from hex" => bytes(hex.decode(cases.text(fields, 1)))
       other => panic("there is no ${other}")
     }
   })

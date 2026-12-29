@@ -1,3 +1,5 @@
+import std/core/list with List
+
 trait Check {
   fn check(self, is_fine: Bool) -> Self does Fail[Self] {
     if is_fine { self } else { Fail.raise(self) }

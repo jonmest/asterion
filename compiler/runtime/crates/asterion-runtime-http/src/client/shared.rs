@@ -1,6 +1,6 @@
 //! What gRPC has in common with web servers and the client: addresses, connections with TLS or
-//! without it, and headers. So keys, root certificates, and names of clients work the same for
-//! both.
+//! without it, what the calls on a connection have together, and headers. So keys, root certificates, and names of
+//! clients work the same for both.
 
 use std::fmt::{self, Display, Formatter};
 use std::io;
@@ -9,16 +9,19 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use hyper::HeaderMap;
+use hyper::header::{HeaderName, HeaderValue};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio_rustls::{client, server};
 
-use super::connections;
+use super::connections::opening;
+pub use super::connections::together::{Heard, Ride, Together};
+use super::proxies;
 use super::target::{self, Scheme, Target};
 use super::tls::{self, Identity};
 use crate::problems::HttpProblem;
 use crate::server::secure::{self, Keys};
-use crate::shapes;
+use crate::shapes::{self, Trust};
 
 /// Why an address, a server, or keys cannot be used.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,22 +37,40 @@ impl Display for Problem {
 pub struct Address(Target);
 
 impl Address {
-    /// Reads a URL such as `https://shop.example.com:443`. `keys` is a `TlsKeys` of the program.
+    /// Reads a URL such as `https://shop.example.com:443`. `keys` is a `Tls` of the program, and
+    /// `roots` the path of the roots that it trusts, in place of those of the system.
     ///
     /// # Errors
     ///
     /// Says why if the URL or a file cannot be used.
-    pub fn read(url: &str, keys: Option<u64>) -> Result<Address, Problem> {
+    pub fn read(url: &str, keys: Option<u64>, roots: Option<String>) -> Result<Address, Problem> {
         let mut target = target::target(url).map_err(|problem| {
-            if matches!(problem, HttpProblem::NoAnswer(_)) {
+            if matches!(problem, HttpProblem::Other(_)) {
                 return Problem(problem);
             }
-            let text = format!("`{url}` is not a URL such as `https://example.com:443`");
-            Problem(HttpProblem::NoAnswer(text))
+            // Someone may have written a password into it, which no message shows.
+            let text = if url.contains('@') {
+                "the URL of a server of gRPC has no name and no password in front of the server"
+                    .to_owned()
+            } else {
+                format!("`{url}` is not a URL such as `https://example.com:443`")
+            };
+            Problem(HttpProblem::Other(text))
         })?;
-        if let Some(keys) = keys {
-            target.identity = Some(tls::identity(&shapes::tls_keys(keys)).map_err(Problem)?);
+        if target.path != "/" || url.contains('#') {
+            let text = format!(
+                "the URL of a server of gRPC ends after its port, because each method has its own path: `{url}`"
+            );
+            return Err(Problem(HttpProblem::Other(text)));
         }
+        let trust = Trust {
+            keys: keys.map(shapes::tls_keys),
+            roots,
+        };
+        target.identity = tls::identity(&trust).map_err(Problem)?;
+        target.proxy = proxies::of(&target, None).map_err(Problem)?;
+        // A connection of gRPC goes on through a proxy as one that is encrypted does.
+        target.goes_on = true;
         Ok(Address(target))
     }
 
@@ -76,8 +97,7 @@ impl Address {
     ///
     /// Says why if the server cannot be reached, or its certificate is not accepted.
     pub async fn connect(&self) -> Result<Connection, Problem> {
-        let stream = connections::connect(&self.0).await.map_err(Problem)?;
-        drop(stream.set_nodelay(true));
+        let stream = opening::connect(&self.0).await.map_err(Problem)?;
         if self.0.scheme == Scheme::Plain {
             return Ok(Connection::Plain(stream));
         }
@@ -89,7 +109,7 @@ impl Address {
             Ok(Connection::ToServer(Box::new(secure)))
         } else {
             let text = "the server does not speak HTTP/2".to_owned();
-            Err(Problem(HttpProblem::NoAnswer(text)))
+            Err(Problem(HttpProblem::Other(text)))
         }
     }
 }
@@ -102,6 +122,18 @@ pub enum Connection {
     ToServer(Box<client::TlsStream<TcpStream>>),
     /// One of a server.
     ToClient(Box<server::TlsStream<TcpStream>>),
+}
+
+impl Connection {
+    /// The connection of TCP below.
+    #[must_use]
+    pub fn tcp(&self) -> &TcpStream {
+        match self {
+            Connection::Plain(stream) => stream,
+            Connection::ToServer(stream) => stream.get_ref().0,
+            Connection::ToClient(stream) => stream.get_ref().0,
+        }
+    }
 }
 
 impl AsyncRead for Connection {
@@ -153,13 +185,14 @@ impl AsyncWrite for Connection {
 pub struct ServerKeys(Arc<Keys>);
 
 impl ServerKeys {
-    /// Reads the files of a `Tls` of the program.
+    /// Reads the files that the settings of a server of gRPC name: its `Tls`, and its
+    /// `ClientCertificates`.
     ///
     /// # Errors
     ///
     /// Says why if they cannot be used.
-    pub fn read(tls: u64) -> Result<ServerKeys, Problem> {
-        let keys = secure::keys(&shapes::tls(tls)).map_err(Problem)?;
+    pub fn read(tls: u64, clients: u64) -> Result<ServerKeys, Problem> {
+        let keys = secure::keys(&shapes::tls(tls, clients)).map_err(Problem)?;
         Ok(ServerKeys(Arc::new(keys)))
     }
 
@@ -181,9 +214,9 @@ pub fn headers(map: &HeaderMap) -> u64 {
     shapes::headers(&shapes::from_map(map))
 }
 
-/// Adds the headers in an array of `Header` to a map. Gives back `None` if a name or a value is not
-/// allowed.
+/// Each of the headers in an array of `Header`, or `None` for one whose name or value is not allowed.
 #[must_use]
-pub fn add_headers(array: u64, map: &mut HeaderMap) -> Option<()> {
-    shapes::into_map(&shapes::header_list(array), map)
+pub fn header_pairs(array: u64) -> Vec<Option<(HeaderName, HeaderValue)>> {
+    let headers = shapes::header_list(array);
+    headers.iter().map(shapes::pair_of).collect()
 }

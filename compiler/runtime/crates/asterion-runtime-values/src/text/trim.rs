@@ -1,39 +1,26 @@
-//! Removing spaces, tabs, and line ends, and removing parts at the ends.
+//! Removing white space, and removing parts at the ends.
 
 use crate::text::base;
 
-/// Whether this byte is one of the spaces, tabs, and line ends that `trim` removes.
-fn is_trimmed(byte: u8) -> bool {
-    matches!(byte, b' ' | b'\t' | b'\n' | b'\r')
-}
-
-/// The text without spaces, tabs, and line ends at the start.
+/// The text without white space at the start, which is what Unicode calls so.
 #[must_use]
 pub fn trim_start(text: u64) -> u64 {
-    let bytes = base::bytes(text);
-    let skip = bytes.iter().take_while(|byte| is_trimmed(**byte)).count();
-    if skip == 0 {
-        return base::shared(text);
-    }
-    let trimmed = bytes.get(skip..).unwrap_or_default();
-    base::from_bytes(trimmed)
+    trimmed(text, base::as_str(text).trim_start())
 }
 
-/// The text without spaces, tabs, and line ends at the end.
+/// The text without white space at the end.
 #[must_use]
 pub fn trim_end(text: u64) -> u64 {
-    let bytes = base::bytes(text);
-    let skip = bytes
-        .iter()
-        .rev()
-        .take_while(|byte| is_trimmed(**byte))
-        .count();
-    if skip == 0 {
-        return base::shared(text);
+    trimmed(text, base::as_str(text).trim_end())
+}
+
+/// A part of a text as a new one, or the text itself if the part is all of it.
+fn trimmed(text: u64, part: &str) -> u64 {
+    if part.len() == base::bytes(text).len() {
+        base::shared(text)
+    } else {
+        base::new(part)
     }
-    let end = bytes.len().saturating_sub(skip);
-    let trimmed = bytes.get(..end).unwrap_or_default();
-    base::from_bytes(trimmed)
 }
 
 /// The text without its first units, as many as `start` has.
@@ -68,12 +55,17 @@ mod tests {
     use super::{trim_end, trim_start, without_end, without_start};
     use crate::text::base;
 
-    // [TYP-49]
+    // [TYP-92]
     #[test]
-    fn trimming_removes_only_spaces_tabs_and_line_ends() {
+    fn trimming_removes_all_white_space_of_unicode() {
         for (input, start, end) in [
             (" \t\r\n a \n\r\t ", "a \n\r\t ", " \t\r\n a"),
-            ("\u{a0}a\u{2003}", "\u{a0}a\u{2003}", "\u{a0}a\u{2003}"),
+            ("\u{a0}a\u{2003}\u{85}", "a\u{2003}\u{85}", "\u{a0}a"),
+            (
+                "\u{feff}a\u{200b}",
+                "\u{feff}a\u{200b}",
+                "\u{feff}a\u{200b}",
+            ),
             ("   ", "", ""),
         ] {
             let text = base::new(input);

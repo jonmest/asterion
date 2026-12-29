@@ -1,0 +1,94 @@
+//! 10. An app on a phone, where Google signed somebody in already: it sends the ID token, and the service gives it a
+//! session of its own.
+
+import std/core/secret with Secret
+import std/crypto/jwt with Claims
+import std/encoding with Value
+import std/net/http with Request, Route
+import std/system/random with Random
+import std/system/uuid
+import std/time with Clock, duration
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in
+import std/web/sessions with Session, SessionSettings, SessionStore
+
+import browser
+
+type FromPhone = { id_token: Secret[String] } deriving (Decode)
+
+/// The app first asks for a text that counts once, and asks Google for a token with it.
+type Visit = { nonce: Option[String] } deriving (Codec)
+
+fn routes(app: App) -> Array[Route[(OAuth, Clock, Random, Session[Visit])]] {
+  [
+    Route.post("/start", fn(_) {
+      let nonce = "${uuid.new()}"
+      Session.keep(Visit { nonce: Some(nonce) })
+      http.text(nonce)
+    }),
+    Route.post("/in", fn(request) {
+      let sent: FromPhone = request.read_json()?
+      let Some(nonce) = Session.data().and_then(fn(visit) visit.nonce) else {
+        return http.refuse(400, "ask for a start first")
+      }
+      Session.keep(Visit { nonce: None })
+      let found = sign_in.check(app, sent.id_token, nonce: Some(nonce))
+      let person = found.map_err(sign_in.refusal)?
+      Session.start(person.key())
+      http.empty()
+    }),
+    Route.get("/me", fn(_) {
+      http.text(Session.current().map(fn(found) found.person).unwrap_or("nobody"))
+    }),
+  ]
+}
+
+fn service(app: App) -> Array[Route[(OAuth, SessionStore, Clock, Random)]] {
+  let settings = SessionSettings.new(browser.key())
+  routes(app) |> Route.around(fn(request, next) {
+    with sessions.in_store(settings, request)
+    next()?
+  })
+}
+
+test "a token of the app counts once, and one of another app never" {
+  with random.seeded(7)
+  let app = App.new(Provider.google(), "the-phone")
+  let there = Pretend.new(app, [], [pretend.person("7", "Ada", "ada@shop.test")])
+
+  with browser.world
+  with pretend.in_memory([there])
+  with sessions.in_memory
+  with browser.opened
+
+  let serve = fn(request: Request) http.answer(service(app), request).expect("no failure")
+  let token = fn(audience: String, nonce: String) {
+    let claims = Claims.new("7", audience, duration"5m")
+    jwt.sign(
+      { claims with more: [("nonce", Value.Text(nonce))] },
+      there.signing_key(),
+    )
+  }
+
+  let come_in = fn(token: String) {
+    let sent = Map.from_array([("id_token", token)])
+    browser.send(serve, Request.new(Post, "/in").with_json(sent)).status
+  }
+
+  let start = fn() browser.text(browser.post(serve, "/start"))
+  assert(come_in(token("the-phone", "made up")) == 400)
+
+  assert(
+    {
+      let nonce = start()
+      come_in(token("another", nonce))
+    }
+      == 403,
+  )
+
+  let good = token("the-phone", start())
+  assert(come_in(good) == 204)
+  assert(browser.text(browser.get(serve, "/me")) == "7@https://accounts.google.com")
+  assert(come_in(good) == 400)
+}

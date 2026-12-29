@@ -5,17 +5,17 @@ expression: "report(include_str!(\"../cases/effects_several_ways.txt\"))"
 fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> i32 does E { 1 }
 fn both() -> i32 does Fail[String], Fail[i32] { 1 }
 fn a() -> i32 does Fail[i32] { serve(both) }
-=> main:3 error[EFF-07] `both`: `serve` has the effects `Fail[i32]` and `Fail[String]`, and it is not clear which one decides `X` of `serve` and which one goes on with the other effects (write the type of what the call gives, which decides it, or pass a function that has only one of the two)
+=> main:3 error[EFF-07] `both`: `serve` has the effects `Fail[i32]` and `Fail[String]`, and it is not clear which one decides `X` of `serve` and which one goes on with the other effects (write the type of what the call gives if this failure is in it, or pass a function that has only one of the two)
 
 fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> i32 does E { 1 }
 fn both() -> i32 does Fail[String], Fail[i32] { 1 }
 fn a() -> i32 does Fail[String] { serve(both) }
-=> main:3 error[EFF-07] `both`: `serve` has the effects `Fail[String]` and `Fail[i32]`, and it is not clear which one decides `X` of `serve` and which one goes on with the other effects (write the type of what the call gives, which decides it, or pass a function that has only one of the two)
+=> main:3 error[EFF-07] `both`: `serve` has the effects `Fail[String]` and `Fail[i32]`, and it is not clear which one decides `X` of `serve` and which one goes on with the other effects (write the type of what the call gives if this failure is in it, or pass a function that has only one of the two)
 
 fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> i32 does E { 1 }
 fn both() -> i32 does Fail[String], Fail[i32] { 1 }
 fn a() -> i32 does Fail[i32] { serve(fn() { both()? }) }
-=> main:3 error[EFF-07] `both()`: `serve` has the effects `Fail[i32]` and `Fail[String]`, and it is not clear which one decides `X` of `serve` and which one goes on with the other effects (write the type of what the call gives, which decides it, or pass a function that has only one of the two)
+=> main:3 error[EFF-07] `both()`: `serve` has the effects `Fail[i32]` and `Fail[String]`, and it is not clear which one decides `X` of `serve` and which one goes on with the other effects (write the type of what the call gives if this failure is in it, or pass a function that has only one of the two)
 
 effect State[T] { fn get() -> T }
 fn run[T, E](f: fn() -> i32 does (State[T], E)) -> i32 does E { 1 }

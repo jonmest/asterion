@@ -3,7 +3,7 @@
 // without a name, implementations, handlers, tasks, and scopes. Calls that repeat are counted.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 effect Ask {
   fn ask(question: String) -> i64

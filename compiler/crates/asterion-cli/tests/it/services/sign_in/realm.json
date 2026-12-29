@@ -1,0 +1,77 @@
+{
+  "realm": "shop",
+  "enabled": true,
+  "sslRequired": "none",
+  "accessTokenLifespan": 10,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "oauth2DevicePollingInterval": 1,
+  "users": [
+    {
+      "username": "ada",
+      "enabled": true,
+      "email": "ada@board.test",
+      "emailVerified": true,
+      "firstName": "Ada",
+      "lastName": "Lovelace",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "correct horse",
+          "temporary": false
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "board",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "redirectUris": [
+        "http://127.0.0.1:18911/in/back"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://board.test/"
+      },
+      "clientAuthenticatorType": "client-secret",
+      "secret": "s: +%é",
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "signs",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "redirectUris": [
+        "http://127.0.0.1:18911/in/back"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "use.jwks.string": "true",
+        "jwks.string": "{\"keys\":[{\"kty\":\"EC\",\"use\":\"sig\",\"alg\":\"ES256\",\"kid\":\"own\",\"crv\":\"P-256\",\"x\":\"Av8CImi-4w4AADOklCsocqWoFi-N5bTmPSHTNrWx3bE\",\"y\":\"R8JuzFMbx4K0-1O03jIF7A4DIieuo-vfHleIlZlxn3A\"}]}",
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
+      "clientAuthenticatorType": "client-jwt",
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "tool",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "redirectUris": [
+        "http://127.0.0.1:18911/in/back"
+      ],
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "true"
+      },
+      "consentRequired": true
+    }
+  ]
+}

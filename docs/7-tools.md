@@ -63,19 +63,16 @@ Only the tests run whose code, or code that they call, is different, and those t
 <!-- in: examples/bill -->
 ```text
 $ ast doc array.partition
-std/array
+std/core/array
 
 fn partition[T, E](
   items: local Array[T],
   condition: fn(T) -> Bool does E,
 ) -> (Array[T], Array[T]) does E
 
-A pair of the elements for which `condition` is true and those for which it is false, each in
-order.
+The elements for which `condition` is true, and the others.
 
-    let (small, large) = [1, 9, 2].partition(fn(number) number < 5)
-    assert(small == [1, 2])
-    assert(large == [9])
+    assert([1, 9, 2].partition(fn(number) number < 5) == ([1, 2], [9]))
 
 Also known as `split_by`.
 ```
@@ -83,7 +80,7 @@ Also known as `split_by`.
 | You write | You get |
 |---|---|
 | `ast doc` | All modules, with what each is for |
-| `ast doc std/http`, `ast doc http` | A module, with everything in it |
+| `ast doc std/net/http`, `ast doc http` | A module, with everything in it |
 | `ast doc list.map`, `ast doc Files.read` | A function, or an operation of an effect |
 | `ast doc map` | A list of everything that is called `map` |
 | `ast doc mkdir` | What does the same here under another name |
@@ -124,7 +121,7 @@ Nobody can call `subtract`, but the message about it then says that it is called
 <!-- in: compiler/crates/asterion-cli/tests/it/library/documents/right -->
 ```text
 $ ast run - <<'END'
-import std/files with Files
+import std/system/files with Files
 let names = Files.read_text("names.txt")?.lines()
 print_line("${names.len()} names, first ${names.first().unwrap_or("nobody")}")
 END
@@ -221,17 +218,16 @@ An editor that runs `ast lsp`, the **language server**, shows the errors and war
 **It writes the imports.** Type the start of a name that the file does not import, and choose it:
 
 ```text
-let price = Decim            Decimal          std/decimal
-                             DecimalError     std/decimal
+let price = Decim            Decimal          std/core/decimal
 ```
 
-This adds `import std/decimal with Decimal`, or the name to the import of `std/decimal` that is there. A function comes with its module: `minu` offers `clock.minutes`. `json.` offers what `std/json` has before it is imported, and `order.` also the functions of traits that need an import, such as `encode`.
+This adds `import std/core/decimal with Decimal`, or the name to the import of `std/core/decimal` that is there. A function comes with its module: `normali` offers `paths.normalize`. `json.` offers what `std/encoding/json` has before it is imported, and `order.` also the functions of traits that need an import, such as `encode`.
 
 **It repairs mistakes.** Most messages that say what to write can do it. Put the cursor on the message and ask for the fixes, which are called code actions or quick fixes:
 
 | The message | What the fix writes |
 |---|---|
-| `Clock` is not imported | `import std/clock with Clock` |
+| `Clock` is not imported | `import std/time with Clock` |
 | The type of a function does not say an effect | `does Clock` after the result, with the import |
 | A `match`, a `handle`, or a record is not complete | Each arm, clause, or field that is missing, with `todo()` to fill in |
 | A call can fail, and its value is needed | `?` after it, and `Fail` in the type of the function if it is not there |
@@ -251,7 +247,7 @@ From an operation of an effect, "go to implementation" leads to the clauses that
 
 | Editor | What to set up |
 |---|---|
-| VS Code | The extension in [`editors/vscode`](../editors/vscode) |
+| VS Code | The extension, which is the file `asterion-vscode.vsix` of a [release](https://github.com/jonmest/asterion/releases): `code --install-extension asterion-vscode.vsix` |
 | Neovim | The lines below. `grn` renames, `gra` shows the fixes, `grr` the uses, and `gri` the clauses |
 | Helix | The lines below in `languages.toml`. `space r` renames, and `space a` shows the fixes |
 | Zed | Nothing yet: Zed knows a new language only through an extension, and there is none for Asterion |

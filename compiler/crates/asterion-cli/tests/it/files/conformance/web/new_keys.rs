@@ -9,17 +9,14 @@ use crate::files::conformance::tls;
 use super::serving::programs::{by_node, serving};
 
 /// A server over TLS with the keys in the folder `KEYS`.
-const SERVER: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, HttpSetup, Request, TlsKeys
-import std/http/route
+const SERVER: &str = r#"import std/net/http with HttpServer, Route, Tls
+import std/net/tcp
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
-  let keys = TlsKeys { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
-  let probe = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let keys = Tls { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve_with(address, http.settings().with_keys(keys), [route.all(fn(request: Request) http.response(200, request.url))])?
+  HttpServer.serve(address, [Route.all(fn(request) http.text(request.url))], tls: Some(keys))?
 }
 "#;
 
@@ -119,19 +116,15 @@ fn a_server_takes_new_keys_without_a_restart() {
 }
 
 /// A server over TLS with the keys in the folder `KEYS`, which asks its clients for certificates.
-const ASKING: &str = r#"import std/async with Async
-import std/http with HttpError, HttpServer, HttpSetup, Request, Tls, TlsKeys
-import std/http/route
+const ASKING: &str = r#"import std/net/http with HttpServer, Route, Tls
+import std/net/tcp
 
-fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
-  let keys = TlsKeys { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
-  let tls = Tls { keys, clients: Optional("KEYS/roots.pem") }
-  let settings = { http.settings() with tls: Some(tls) }
-  let probe = HttpSetup.listen("127.0.0.1:0", settings)?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
+fn main() {
+  let keys = Tls { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
+  let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve_with(address, settings, [route.all(fn(request: Request) http.response(200, request.url))])?
+  let routes = [Route.all(fn(request) http.text(request.url))]
+  HttpServer.serve(address, routes, tls: Some(keys), clients: Optional("KEYS/roots.pem"))?
 }
 "#;
 

@@ -1,6 +1,7 @@
 //! The type of the functions in the list of [`with_runtime_functions`](crate::with_runtime_functions),
 //! and what is known of each.
 
+use crate::generated::SHAPES;
 use crate::image::{HEADER_SIZE, IMAGE_MAGIC};
 
 /// What a function of the runtime library gives back.
@@ -26,15 +27,16 @@ macro_rules! signatures {
 }
 
 /// A number that differs between two versions of what compiled code and the runtime library agree
-/// on: the list of the functions with their order, parameters, and results, and the form of the
-/// image. The start program has it ([`StartMark`]), so that the compiler can tell whether the
+/// on: the list of the functions with their order, parameters, and results, the types of the library
+/// that they take and give, with their fields and variants in order, and the form of the image. The start program has it ([`StartMark`]), so that the compiler can tell whether the
 /// runtime library fits, and the trailer of an executable has it as well.
 pub const FINGERPRINT: u64 = {
     let functions = fnv(
         FNV_START,
         crate::with_runtime_functions!(signatures).as_bytes(),
     );
-    let form = fnv(functions, &IMAGE_MAGIC.to_le_bytes());
+    let shapes = fnv(functions, SHAPES.as_bytes());
+    let form = fnv(shapes, &IMAGE_MAGIC.to_le_bytes());
     fnv(form, &HEADER_SIZE.to_le_bytes())
 };
 

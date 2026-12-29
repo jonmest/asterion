@@ -11,6 +11,9 @@ use crate::disk;
 use crate::tools::watch::keeper::{self, GROUP, NAME, REMOVE};
 use crate::tools::watch::loaded::Loaded;
 
+/// What lists of processes call an `asterion` that this one started.
+const SELF: &str = "asterion";
+
 /// A program that runs, with `asterion` and the command of `keeper` as its parent.
 pub(crate) struct Kept {
     keeper: Child,
@@ -29,7 +32,10 @@ impl Kept {
     /// A command that starts this `asterion` once more with a keeper. The caller adds the arguments.
     pub(crate) fn asterion() -> io::Result<Command> {
         let mut command = keeper()?;
-        command.arg(disk::self_path()?);
+        // The keeper is this `asterion` too, so the path means the same file for it.
+        command
+            .arg(format!("--{NAME}={SELF}"))
+            .arg(disk::self_path()?);
         Ok(command)
     }
 
@@ -82,6 +88,7 @@ impl Kept {
 fn keeper() -> io::Result<Command> {
     let mut command = Command::new(disk::self_path()?);
     command
+        .arg0(SELF)
         .arg(keeper::COMMAND)
         .stdin(Stdio::piped())
         // Ctrl-C is not for the keeper, which has to be there until the program is gone.

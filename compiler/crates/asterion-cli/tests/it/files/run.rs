@@ -4,6 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use crate::files::conformance::same;
 use crate::files::folder;
 use crate::files::packages::helpers;
 use crate::program;
@@ -48,12 +49,9 @@ fn run_main(folder: &str, text: &str) -> Outcome {
 #[test]
 fn a_program_writes_to_the_console() {
     let folder = folder::empty("run_console");
-    let greeting = "import std/console with Console
-
-pub fn greet(name: String) -> Unit does Console { Console.print_line(name) }
+    let greeting = "pub fn greet(name: String) -> Unit does Console { Console.print_line(name) }
 ";
     let main = "import greeting
-import std/console with Console
 
 fn main() -> Unit does Console {
   Console.print_line(\"%s \\\"hello\\\"\")
@@ -70,6 +68,25 @@ test \"is left out\" { assert(false) }
     assert_eq!(outcome.code, Some(0));
 }
 
+// [EXP-07], [EXP-30], [ARC-19]
+#[test]
+fn calls_that_copy_an_array_which_nobody_else_has_give_the_right_one() {
+    // The conformance files may not have a warning, and each of the three functions gets one.
+    let source = include_str!("calls_that_copy.ast");
+    let expected = "[2, 1, 2], and [2]\n[1, 2, 1, 3, 1, 2, 1]\n[3, 2, 1]\n";
+    assert_eq!(same::same_on_both("calls_that_copy", source), expected);
+    let folder = folder::empty("calls_that_copy");
+    fs::write(folder.join("src/main.ast"), source).unwrap();
+    let checked = outcome(&["check", folder.to_str().unwrap()]);
+    let warning = "warning[EXP-07]: each call of this function copies `all`";
+    assert_eq!(
+        checked.errors.matches(warning).count(),
+        3,
+        "{}",
+        checked.errors
+    );
+}
+
 // [PRG-76]
 #[test]
 fn the_smallest_program_leaves_out_what_main_does() {
@@ -81,7 +98,7 @@ fn the_smallest_program_leaves_out_what_main_does() {
 // [PRG-78], [PRG-05]
 #[test]
 fn main_without_effects_has_those_of_its_code() {
-    let program = "import std/random
+    let program = "import std/system/random
 
 type Problem = | Closed
 impl Display for Problem { fn display(self) -> String { \"closed\" } }
@@ -114,7 +131,7 @@ fn main() -> ExitCode {
 fn a_build_and_an_audit_say_what_main_does() {
     let folder = folder::empty("run_says_effects");
     let main =
-        "import std/clock\n\nfn main() { print_line(clock.Clock.now().unix_millis() > 0) }\n";
+        "import std/time\n\nfn main() { print_line(time.Clock.now().to_unix_millis() > 0) }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let path = folder.to_str().unwrap();
     let line = "the program uses Clock, Console\n";
@@ -175,7 +192,25 @@ fn main() {
     assert!(outcome.errors.contains(message), "{}", outcome.errors);
 }
 
-// [PRG-77]
+// [TYP-18], [PRG-77]
+#[test]
+fn a_program_with_a_hole_runs_until_it_comes_to_it() {
+    let program = "fn price(name: String) -> i32 { if name == \"tea\" { 3 } else { ?price } }
+
+fn main() {
+  print_line(price(\"tea\"))
+  print_line(price(\"milk\"))
+}
+";
+    let outcome = run_main("run_hole", program);
+    assert_eq!((outcome.output.as_str(), outcome.code), ("3\n", Some(101)));
+    let warning = "warning[TYP-18]: `?price` still has to be written, and should be `i32`";
+    assert!(outcome.errors.contains(warning), "{}", outcome.errors);
+    let message = "panic: this still has to be written\n  src/main.ast:1 in price\n";
+    assert!(outcome.errors.contains(message), "{}", outcome.errors);
+}
+
+// [PRG-77], [TYP-18]
 #[test]
 fn a_build_refuses_what_is_still_being_worked_on() {
     let folder = folder::empty("run_unfinished");
@@ -190,6 +225,11 @@ fn a_build_refuses_what_is_still_being_worked_on() {
         assert_eq!(built.code, Some(1));
         assert!(!folder.join("dist").exists());
     }
+    write("fn main() { print_line(1 + ?more) }\n");
+    let built = outcome(&["build", path]);
+    let why = "it uses `?more` at src/main.ast:1. Take that out first";
+    assert!(built.errors.contains(why), "{}", built.errors);
+    assert_eq!(built.code, Some(1));
     // A test is no part of what is built.
     write("fn main() { print_line(1) }\n\ntest \"a\" { echo(1) }\n");
     assert_eq!(outcome(&["build", path]).code, Some(0));
@@ -200,17 +240,17 @@ fn a_build_refuses_what_is_still_being_worked_on() {
 fn own_handlers_come_first() {
     let outcome = run_main(
         "run_own_handler",
-        "import std/console with Console
-
-fn work() -> Unit does Console { Console.print_line(\"a\") }
+        "fn work() -> Unit does Console { Console.print_line(\"a\") }
 
 fn main() -> Unit does Console {
   handle work() {
-    Console.print(_) => resume(())
-    Console.print_line(text) => { Console.print_line(\"before\"); Console.print_line(text); resume(()) }
-    Console.is_terminal() => resume(false)
+    Console.write(text) => { Console.write(\"before\\n\"); Console.write(text); resume(()) }
+    Console.write_bytes(_) => resume(())
+    Console.write_error(_) => resume(())
     Console.read_line() => resume(None)
-    Console.read_all() => resume(\"\")
+    Console.read_bytes(_) => resume([])
+    Console.read_secret() => resume(None)
+    Console.terminal(_) => resume(None)
   }
 }
 ",
@@ -229,9 +269,7 @@ fn a_failure_ends_the_program() {
         ("Bool", "true", "true"),
     ] {
         let program = format!(
-            "import std/console with Console
-
-fn main() -> Unit does Console, Fail[{ty}] {{
+            "fn main() -> Unit does Console, Fail[{ty}] {{
   defer Console.print_line(\"closed\")
   Fail.raise({value})
 }}
@@ -247,9 +285,7 @@ fn main() -> Unit does Console, Fail[{ty}] {{
 // [PRG-03], [PRG-05]
 #[test]
 fn every_failure_with_display_can_end_the_program() {
-    let program = "import std/console with Console
-
-type Problem = | NotFound(i32) | Closed
+    let program = "type Problem = | NotFound(i32) | Closed
 type Wrapped[T] = { cause: T }
 
 impl Display for Problem {
@@ -323,8 +359,8 @@ fn splitting_text_once_at_an_empty_separator_panics() {
 #[test]
 fn a_text_that_is_too_long_panics() {
     for program in [
-        "fn main() -> Unit { let _ = \"a\".pad_start(1125899906842624, 'x') }\n",
-        "fn main() -> Unit { let _ = \"a\".pad_end(1125899906842624, 'x') }\n",
+        "fn main() -> Unit { let _ = \"a\".pad_start(1125899906842624, fill: 'x') }\n",
+        "fn main() -> Unit { let _ = \"a\".pad_end(1125899906842624, fill: 'x') }\n",
         "fn main() -> Unit { let _ = \"ab\".repeat(1125899906842624) }\n",
         // A size that no machine has.
         "fn main() -> Unit { let _ = \"a\".repeat(9007199254740991) }\n",
@@ -396,8 +432,8 @@ fn a_single_file_runs_whatever_its_name_is() {
 #[test]
 fn what_comes_after_two_dashes_is_for_the_program_in_this_folder() {
     let folder = folder::empty("run_passed");
-    let main = "import std/env with Env\n\n\
-                fn main() -> Unit does Console, Env { print_line(Env.args().join(\" and \")) }\n";
+    let main = "import std/system/env with Env\n\n\
+                fn main() -> Unit does Console, Env { print_line(Env.arguments().join(\" and \")) }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let run = |arguments: &[&str]| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
@@ -432,7 +468,7 @@ fn main() -> Unit does Fail[Problem] { Fail.raise(Problem(\"disk full\")) }
 #[test]
 fn an_opaque_type_names_the_function_that_checks_what_is_read() {
     let program = "
-import std/json with Decode
+import std/encoding with Decode
 
 pub opaque type A = String deriving (Decode)
 pub opaque type B = { low: i32 } deriving (Decode)
@@ -464,17 +500,17 @@ fn main() -> Unit {}
 
 /// Changes the array `items` 200,000 times in a loop with `CHANGE`, and prints how many
 /// milliseconds that took. Copying the array for each change would take minutes.
-const ARRAY_LOOP: &str = "import std/clock with Clock
-import std/console with Console
+const ARRAY_LOOP: &str = "import std/time with Clock
+import std/core/list with List
 
 fn main() -> Unit does Clock, Console {
   let count: usize = 200000
   let mut zeros: List[usize] = []
   for _ in 0..count { zeros = [0, ..zeros] }
   let mut items = START
-  let start = Clock.now().unix_millis()
+  let start = Clock.now().to_unix_millis()
   for i in 0..count { CHANGE }
-  let took = Clock.now().unix_millis() - start
+  let took = Clock.now().to_unix_millis() - start
   assert(items.len() == count && items[count - 1] == count - 1)
   Console.print_line(\"${took}\")
 }
@@ -529,8 +565,8 @@ fn pushing_from_a_closure_in_a_loop_takes_time_in_proportion_to_the_length() {
 
 /// Collects 200,000 numbers into an array in a field of a record in a handler, and prints how many
 /// milliseconds that took. Copying the array for each one would take minutes.
-const RECORD_LOOP: &str = "import std/clock with Clock
-import std/console with Console
+const RECORD_LOOP: &str = "import std/time with Clock
+import std/core/list with List
 
 type State = { items: Array[usize], count: usize }
 
@@ -543,14 +579,14 @@ fn main() -> Unit does Clock, Console {
   let mut zeros: List[usize] = []
   for _ in 0..count { zeros = [0, ..zeros] }
   let mut state = State { items: zeros.to_array().take(0), count: 0 }
-  let start = Clock.now().unix_millis()
+  let start = Clock.now().to_unix_millis()
   handle { for i in 0..count { Emit.item(i) } } {
     Emit.item(i) => {
       state = { state with items: state.items.push(i), count: state.count + 1 }
       resume(())
     }
   }
-  let took = Clock.now().unix_millis() - start
+  let took = Clock.now().to_unix_millis() - start
   assert(state.items.len() == count && state.items[count - 1] == count - 1 && state.count == count)
   Console.print_line(\"${took}\")
 }
@@ -568,8 +604,7 @@ fn pushing_into_a_record_in_a_handler_takes_time_in_proportion_to_the_length() {
 /// Builds a tree of 300,000 elements in a stack of open elements in a handler, with an array of
 /// children in each, and prints how many milliseconds that took. Copying the array of the outer
 /// element for each child would take minutes.
-const STACK_LOOP: &str = "import std/clock with Clock
-import std/console with Console
+const STACK_LOOP: &str = "import std/time with Clock
 
 type Open = { name: String, children: Array[usize] }
 
@@ -595,7 +630,7 @@ fn page(count: usize) -> Unit does Page {
 fn main() -> Unit does Clock, Console {
   let count: usize = 200000
   let mut stack: Array[Open] = [Open { name: \"\", children: [] }]
-  let start = Clock.now().unix_millis()
+  let start = Clock.now().to_unix_millis()
   handle page(count) {
     Page.open(name) => {
       stack = stack.push(Open { name, children: [] })
@@ -614,7 +649,7 @@ fn main() -> Unit does Clock, Console {
       resume(())
     }
   }
-  let took = Clock.now().unix_millis() - start
+  let took = Clock.now().to_unix_millis() - start
   assert(stack.len() == 1 && stack[0].children == [count + count / 2])
   Console.print_line(\"${took}\")
 }
@@ -626,6 +661,61 @@ fn pushing_into_records_in_a_stack_in_a_handler_takes_time_in_proportion_to_the_
     for target in ["native", "browser"] {
         let took = time_of("run_stack_pushes", target, STACK_LOOP);
         assert!(took < 20000, "300,000 pushes took {took} ms: {target}");
+    }
+}
+
+/// Gives two million arrays away that a variable had alone, after 300,000 others that it kept, and prints
+/// how many milliseconds the two million took.
+const GIVEN_LOOP: &str = "import std/time with Clock
+
+fn main() -> Unit does Clock, Console {
+  let mut sum: usize = 0
+  for i in 0..300000 {
+    let mut own: Array[usize] = []
+    own = own.push(i)
+    sum += own.len()
+  }
+  let start = Clock.now().to_unix_millis()
+  let mut last: Array[usize] = []
+  for i in 0..2000000 {
+    let mut given: Array[usize] = []
+    given = given.push(i)
+    last = given
+  }
+  let took = Clock.now().to_unix_millis() - start
+  assert(sum == 300000 && last == [1999999])
+  Console.print_line(\"${took}\")
+}
+";
+
+// [EXP-07]
+#[test]
+fn giving_arrays_away_does_not_get_slower_after_many_others() {
+    for target in ["native", "browser"] {
+        let took = time_of("run_given_arrays", target, GIVEN_LOOP);
+        assert!(took < 20000, "2,000,000 arrays took {took} ms: {target}");
+    }
+}
+
+/// Writes 200,000 small parts into a writer in memory, and prints how many milliseconds that took.
+const WRITER_LOOP: &str = "import std/core/stream with Writer
+import std/time with Clock
+
+fn main() -> Unit does Clock, Console {
+  let start = Clock.now().to_unix_millis()
+  let all = Writer.in_memory(fn(out) for _ in 0..200000 { out.write([1]) })
+  let took = Clock.now().to_unix_millis() - start
+  assert(all.len() == 200000)
+  Console.print_line(\"${took}\")
+}
+";
+
+// [PRG-123]
+#[test]
+fn writing_in_memory_takes_time_in_proportion_to_the_length() {
+    for target in ["native", "browser"] {
+        let took = time_of("run_writer", target, WRITER_LOOP);
+        assert!(took < 20000, "200,000 parts took {took} ms: {target}");
     }
 }
 
@@ -674,7 +764,7 @@ fn left_behind(name: &str, arguments: &[&str], stack: Option<&str>) -> Vec<Strin
 // [PRG-05]
 #[test]
 fn no_run_or_test_leaves_a_file_for_temporary_files() {
-    let ok = "import std/console with Console\n\nfn main() -> Unit does Console { \
+    let ok = "fn main() -> Unit does Console { \
               Console.print_line(\"hi\") }\ntest \"a\" { assert(true) }\n";
     let panics = "fn main() -> Unit { panic(\"x\") }\ntest \"a\" { assert(false) }\n";
     let fails = "fn main() -> Unit does Fail[String] { Fail.raise(\"x\") }\n";
@@ -782,11 +872,10 @@ fn a_panic_of_the_runtime_says_where_it_is() {
 #[test]
 fn arguments_that_start_with_a_minus_reach_the_program() {
     let folder = folder::empty("run_arguments");
-    let program = "import std/console with Console
-import std/env with Env
+    let program = "import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
-  for argument in Env.args() { Console.print_line(argument) }
+  for argument in Env.arguments() { Console.print_line(argument) }
 }
 ";
     fs::write(folder.join("src/main.ast"), program).unwrap();
@@ -811,12 +900,12 @@ pub fn endless(n: i64) -> i64 { 1 + endless(n + 1) }
 ";
     let main = "import orders
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 fn main() -> Unit does Async {
   async.scope(fn(scope) {
-    scope.start(fn() Async.sleep(Duration.seconds(60)))
-    scope.start(fn() {
+    scope.spawn(fn() Async.sleep(Duration.seconds(60)))
+    scope.spawn(fn() {
       Async.sleep(Duration.millis(1))
       let _ = CALL
     })
@@ -845,9 +934,7 @@ fn main() -> Unit does Async {
 #[test]
 fn main_chooses_the_exit_code_and_deferred_code_still_runs() {
     let folder = folder::empty("run_exit_code");
-    let program = "import std/console with Console
-
-fn main() -> ExitCode does Console {
+    let program = "fn main() -> ExitCode does Console {
   defer Console.print_line(\"closed\")
   print(\"before\")
   exit_code(7)
@@ -871,8 +958,7 @@ fn main() -> ExitCode does Console {
 fn a_main_that_waits_can_choose_the_exit_code_too() {
     let folder = folder::empty("run_exit_code_waiting");
     let program = "import std/async with Async
-import std/console with Console
-import std/clock with Duration
+import std/time with Duration
 
 fn main() -> ExitCode does Async, Console {
   defer Console.print_line(\"closed\")

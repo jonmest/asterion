@@ -2,47 +2,40 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::iter;
 
+use asterion_check::UnfinishedKind;
 use asterion_core::Program;
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
-    EffectNames, Item, ItemTree, Layer, Mentions, ModuleScope, Modules, Offer, PackageId,
-    PackageTargets, SignatureKind,
+    Item, ItemTree, Layer, Mentions, Modules, Offer, PackageId, PackageTargets, SignatureKind,
 };
 use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable, UnorderedSet};
 
 use crate::code::text::packed::ReadPacked;
-use crate::compilation::Unfinished;
+use crate::compilation::{Unfinished, Wanted};
 use crate::files::{Dependency, File, Origin, Used};
 use crate::library::LeftOut;
 use crate::project::checking::{self, FindChecked, Known};
-use crate::project::completion::Kept;
-use crate::project::declarations::Resolution;
-use crate::project::index::{self, Index};
-use crate::project::library::Found;
-use crate::project::reuse::{self, Reuse};
+use crate::project::library::reuse::Reuse;
+use crate::project::library::{Found, LibraryFiles};
 use crate::project::{Prepared, Resolved};
+use crate::start;
 use crate::surface::{self, Apis, Surface, View};
 use crate::trust::{self, Audit, Audited};
-use crate::warnings::{copies, outside, unreached, unused};
-use crate::{clashes, start};
+use crate::warnings::{copies, outside, parts, unreached};
 
 /// The files of a program after parsing.
 pub(crate) struct Project<'program> {
     pub(crate) symbols: &'program SymbolTable,
-    pub(crate) prelude: &'program File,
-    /// The other modules of the standard library.
-    pub(crate) library: &'program [File],
+    pub(crate) library: &'program LibraryFiles,
     /// The files of the program itself, and of the packages that it needs.
     pub(crate) others: Vec<File>,
     pub(crate) packages: Vec<Link>,
-    /// Reads the files that `std/packed` puts into the program (PRG-54).
+    /// Reads the files that `std/system/embed` puts into the program (PRG-54).
     pub(crate) packed: &'program ReadPacked<'program>,
-    /// Whether its code notes where the program was (CMD-03).
-    pub(crate) has_coverage: bool,
+    pub(crate) wanted: Wanted,
     /// The modules of the standard library that are only there for messages.
-    pub(crate) left_out: Vec<LeftOut>,
+    pub(crate) left_out: &'program [LeftOut],
     pub(crate) looked_at: LookedAt,
 }
 
@@ -53,6 +46,16 @@ pub(crate) enum LookedAt {
     /// The standard library itself. The files outside of it are its own with another text, and stand
     /// for those that have the same number. These files get an index.
     Library(Vec<FileId>),
+}
+
+impl LookedAt {
+    /// The package whose code the warnings are about.
+    pub(crate) fn package(&self) -> PackageId {
+        match self {
+            Self::Program => PackageId::PROGRAM,
+            Self::Library(_) => PackageId::LIBRARY,
+        }
+    }
 }
 
 /// What a package is called, and what it may import.
@@ -91,141 +94,31 @@ impl Project<'_> {
         lines.collect()
     }
 
-    /// Runs all steps after parsing. Adds problems to `found`, and returns the program if none of
-    /// them is an error. What `library` found out about the standard library alone is used where
-    /// the program cannot change it.
-    /// With `index`, also fills it with what is at each place of the code.
-    pub(crate) fn compile(
-        &self,
-        library: &Prepared,
-        found: &mut Vec<Diagnostics>,
-        mut index: Option<&mut Index>,
-    ) -> Option<Compiled> {
-        if let Some(clashes) = clashes::of_files(self) {
-            found.push(clashes);
-            return None;
-        }
-        let modules = self.modules();
-        let tree = |file| self.tree(file);
-        let mentions = |file, name: &str| self.mentions(file, name);
-        let program = self.names(&modules, &tree, &mentions);
-        let own_files = self.own_files();
-        let earlier = library.found.without(&own_files);
-        let scopes = self.own_scopes(&earlier, program, found);
-        let resolution = self.resolve_own(library, &scopes, program, found);
-        found.extend(earlier.resolve.iter().cloned());
-        let mut declarations = library.declarations(&own_files);
-        let prelude = library.scopes.first();
-        let own = resolution.views(self.others.iter(), &scopes, prelude, self.prelude.id);
-        declarations.extend(&own);
-        found.push(unused::parameters(self, &declarations));
-        let signatures = checking::signatures(&declarations);
-        let find = |item| signatures.get(&item).copied();
-        let known = Known {
-            program,
-            signatures: &find,
-            implementations: &checking::implementations(&declarations),
-        };
-        let reuse = self.reuse(known, &own, library);
-        let checked = match reuse {
-            Reuse::Checked => {
-                found.extend(earlier.check.iter().cloned());
-                checking::check_code(known, &own, found)
-            }
-            Reuse::Again => checking::check_code(known, &declarations, found),
-        };
-        let compiled = {
-            let in_library = |item| library.checked(item, &own_files);
-            let checked_of = |item| checked.get(&item).or_else(|| in_library(item));
-            if let Some(slot) = index.as_deref_mut() {
-                *slot = index::build(self, known, &declarations, &checked_of);
-            }
-            let whole = Whole {
-                known,
-                modules: &modules,
-                declarations: &declarations,
-                own: &own,
-                reuse,
-                library,
-                checked: &checked_of,
-            };
-            match self.looked_at {
-                LookedAt::Program => self.finish(&whole, found),
-                LookedAt::Library(_) => self.finish_library(&whole, &earlier, found),
-            }
-        };
-        if let Some(index) = index {
-            let mut kept = Kept::new(modules, scopes, resolution);
-            kept.checked = checked;
-            index.kept = Some(kept);
-        }
-        compiled
-    }
-
-    /// Whether what the checker found out about the standard library holds with `own`.
-    fn reuse(&self, known: Known<'_>, own: &[Resolved<'_>], library: &Prepared) -> Reuse {
-        match self.looked_at {
-            LookedAt::Program => reuse::decide(known, own, &library.trait_functions),
-            LookedAt::Library(_) => Reuse::Checked,
-        }
-    }
-
-    /// The names that each file outside of the standard library declares and imports.
-    fn own_scopes(
-        &self,
-        library: &Found,
-        program: asterion_resolve::Program<'_>,
-        found: &mut Vec<Diagnostics>,
-    ) -> Vec<ModuleScope> {
-        found.push(clashes::of(self));
-        found.push(asterion_resolve::import_cycles(&program));
-        found.extend(library.scopes.iter().cloned());
-        self.scopes(self.others.iter(), program, found)
-    }
-
-    /// Resolves the files outside of the standard library, whose names are `scopes`.
-    fn resolve_own<'names>(
-        &self,
-        library: &'names Prepared,
-        scopes: &'names [ModuleScope],
-        program: asterion_resolve::Program<'names>,
-        found: &mut Vec<Diagnostics>,
-    ) -> Resolution {
-        let prelude = library.scopes.first();
-        let (mut resolution, problems) = self.resolve(self.others.iter(), scopes, prelude, program);
-        found.extend(problems);
-        // A name for several effects is replaced by its effects everywhere (EFF-37).
-        let all = library
-            .resolution
-            .signatures()
-            .chain(resolution.signatures());
-        let names = EffectNames::new(all);
-        resolution.expand(&names);
-        resolution
-    }
-
     /// The steps after checking each declaration.
-    fn finish(&self, whole: &Whole<'_>, found: &mut Vec<Diagnostics>) -> Option<Compiled> {
-        let Whole { known, .. } = *whole;
-        checking::check_together(known, whole.declarations, whole.checked, found);
+    pub(super) fn finish(
+        &self,
+        whole: &Whole<'_>,
+        found: &mut Vec<Diagnostics>,
+    ) -> Option<Compiled> {
+        let (known, own, checked) = (whole.known, whole.own, whole.checked);
+        checking::check_together(known, whole.declarations, checked, found);
         if !checking::has_errors(found) {
-            found.push(outside::warnings(
-                self,
-                known.program,
-                whole.own,
-                whole.checked,
-            ));
-            found.push(unreached::warnings(self, whole.own, whole.checked));
+            found.push(outside::warnings(self, known.program, own, checked));
+            found.push(unreached::warnings(self, own, checked));
+            found.push(parts::warnings(self, whole.modules, own));
         }
-        let context = known.context(whole.declarations.last()?);
+        // Any declaration knows the names of the prelude.
+        let any = own.last().copied().or_else(|| whole.library.first())?;
+        let context = known.context(&any);
         let main = start::check(&context, whole.checked, found);
         if checking::has_errors(found) {
             return None;
         }
         let mut surface = self.surface(whole);
         let apis = self.apis(whole);
-        let all = whole.declarations.iter();
+        let all = own.iter();
         let all = all.map(|declaration| (declaration.item, declaration.signature));
+        let all = whole.library.headers().chain(all);
         let Audit {
             own,
             packages,
@@ -236,8 +129,7 @@ impl Project<'_> {
             .as_ref()
             .map(|main| trust::of_main(self, &context, whole.checked, main.function()));
         let main = main.and_then(|main| start::lower(self, &main, &context, found));
-        let mut program = self.lower_all(whole, found);
-        program.main = main;
+        let mut program = self.lower_all(whole, main, &context, found);
         program.async_effect = context.async_effect();
         program.waiting_effects = start::waiting_effects(&program, &context);
         (!checking::has_errors(found)).then_some(Compiled {
@@ -254,7 +146,7 @@ impl Project<'_> {
     /// The steps after checking each declaration of the standard library itself. It has no `main`,
     /// and nobody runs it alone, so its Core is only made to find what cannot be compiled, and the
     /// result is always `None`.
-    fn finish_library(
+    pub(super) fn finish_library(
         &self,
         whole: &Whole<'_>,
         earlier: &Found,
@@ -266,13 +158,35 @@ impl Project<'_> {
             return None;
         }
         found.push(unreached::warnings(self, whole.declarations, whole.checked));
+        found.push(parts::warnings(self, whole.modules, whole.declarations));
         let core = &mut Program::default();
         let lowered = self.lower(whole.known, whole.own, whole.checked, core);
         found.extend(lowered.found);
+        if self.wanted == Wanted::Problems && whole.own.is_empty() {
+            found.push(self.copies_in_library(whole));
+        }
         None
     }
 
-    /// Where the program uses `echo` and `todo`, without its tests (PRG-77).
+    /// The changes of arrays in the library that copy. Finding them takes the Core of all of it, for which an editor
+    /// does not wait.
+    fn copies_in_library(&self, whole: &Whole<'_>) -> Diagnostics {
+        let changed = whole.library.core();
+        let copies = |item: ItemId| {
+            let mut refusals = changed.refusals.iter();
+            refusals.any(|refusal| refusal.function == item && refusal.is_worth_saying())
+        };
+        // The Core of the library does not say where it is in the code. What it is made from again is the same.
+        let declarations = whole.declarations.iter();
+        let declarations = declarations.filter(|declaration| copies(declaration.item));
+        let declarations: Vec<_> = declarations.copied().collect();
+        let again = &mut Program::default();
+        let lowered = self.lower(whole.known, &declarations, whole.checked, again);
+        let is_test_file = |file| whole.modules.is_test_file(file);
+        copies::warnings(self, &changed, &lowered.places, &is_test_file)
+    }
+
+    /// Where the program uses `echo` and `todo` or has a hole, without its tests (PRG-77).
     fn unfinished(&self, whole: &Whole<'_>) -> Vec<Unfinished> {
         let modules = whole.known.program.modules;
         let is_test = |declaration: &&Resolved<'_>| {
@@ -288,7 +202,13 @@ impl Project<'_> {
                 let node = used.node;
                 let place = self.file(item.file).line(Anchor { item: *item, node });
                 found.push(Unfinished {
-                    name: self.text(used.name),
+                    name: match used.kind {
+                        UnfinishedKind::Function(name) => self.text(name),
+                        UnfinishedKind::Hole(name) => {
+                            let name = name.map(|name| self.text(name));
+                            format!("?{}", name.unwrap_or_default())
+                        }
+                    },
                     place: place.unwrap_or_default(),
                 });
             }
@@ -306,7 +226,7 @@ impl Project<'_> {
             signatures: &|item| (whole.known.signatures)(item),
         };
         let mut surface = Surface::default();
-        for declaration in whole.declarations {
+        for declaration in whole.own {
             view.add(declaration.item, declaration.signature, &mut surface);
         }
         surface.dependencies = self.lines_of(&named.take());
@@ -322,40 +242,15 @@ impl Project<'_> {
             modules: whole.modules,
             signatures: &|item| (whole.known.signatures)(item),
         };
-        surface::apis(view, whole.declarations)
-    }
-
-    /// Turns all declarations into Core, and runs the steps that look at all of it.
-    fn lower_all(&self, whole: &Whole<'_>, found: &mut Vec<Diagnostics>) -> Program {
-        let mut program = Program::default();
-        let lowered = match whole.reuse {
-            Reuse::Checked => {
-                found.extend(whole.library.found.lower.iter().cloned());
-                program.clone_from(&whole.library.program);
-                self.lower(whole.known, whole.own, whole.checked, &mut program)
-            }
-            Reuse::Again => {
-                self.lower(whole.known, whole.declarations, whole.checked, &mut program)
-            }
-        };
-        found.extend(lowered.found);
-        let changed = program.with_ordered_values().arrays_changed_in_place();
-        let is_test_file = |file| whole.known.program.modules.is_test_file(file);
-        found.push(copies::warnings(
-            self,
-            &changed,
-            &lowered.places,
-            &is_test_file,
-        ));
-        changed.program
+        surface::apis(view, whole.own)
     }
 
     /// Which module is where, and which package may import which.
     pub(crate) fn modules(&self) -> Modules {
         let mut modules = Modules::default();
-        let all = self.others.iter().chain(self.library);
+        let all = self.others.iter().chain(&self.library.modules);
         // A changed prelude is no module either.
-        let all = all.filter(|file| file.id != self.prelude.id);
+        let all = all.filter(|file| file.id != self.library.prelude.id);
         for file in all {
             match file.origin {
                 Origin::Source => modules.insert_into(file.package, file.module.clone(), file.id),
@@ -368,8 +263,8 @@ impl Project<'_> {
                 }
             };
         }
-        modules.add_to_library(self.prelude.id);
-        for module in &self.left_out {
+        modules.add_to_library(self.library.prelude.id);
+        for module in self.left_out {
             modules.leave_out(module.module, module.id);
         }
         for link in &self.packages {
@@ -420,7 +315,7 @@ impl Project<'_> {
     }
 
     /// The files outside of the standard library, or those that stand for one of its files.
-    fn own_files(&self) -> UnorderedSet<FileId> {
+    pub(super) fn own_files(&self) -> UnorderedSet<FileId> {
         let mut own = UnorderedSet::default();
         for file in &self.others {
             own.insert(file.id);
@@ -438,8 +333,7 @@ impl Project<'_> {
 
     /// All files, those of the standard library first.
     pub(crate) fn files(&self) -> impl Iterator<Item = &File> {
-        let library = iter::once(self.prelude).chain(self.library);
-        library.chain(&self.others)
+        self.library.iter().chain(&self.others)
     }
 
     /// The module of the standard library in the file `id`, if the program does not reach it.
@@ -458,9 +352,12 @@ impl Project<'_> {
 
     /// What a file declares and imports.
     pub(crate) fn tree(&self, id: FileId) -> &ItemTree {
+        if let Some(file) = self.reached_file(id) {
+            return &file.tree;
+        }
         let left_out = self.left_out(id);
         let tree = left_out.and_then(|module| module.tree(self.symbols));
-        tree.unwrap_or_else(|| &self.file(id).tree)
+        tree.unwrap_or(&self.library.prelude.tree)
     }
 
     /// Whether a name can occur in a file. It surely does not in a module that the program does not
@@ -471,20 +368,27 @@ impl Project<'_> {
     }
 
     pub(crate) fn file(&self, id: FileId) -> &File {
-        let mut files = self.others.iter().chain(self.library);
-        files.find(|file| file.id == id).unwrap_or(self.prelude)
+        self.reached_file(id).unwrap_or(&self.library.prelude)
+    }
+
+    /// A file that is no module that was left out.
+    fn reached_file(&self, id: FileId) -> Option<&File> {
+        let mut others = self.others.iter();
+        let own = others.find(|file| file.id == id);
+        own.or_else(|| self.library.find(id))
     }
 }
 
 /// What the steps after checking need to know about the whole program.
-struct Whole<'program> {
-    known: Known<'program>,
-    modules: &'program Modules,
-    /// All declarations, those of the standard library first.
-    declarations: &'program [Resolved<'program>],
+pub(super) struct Whole<'program> {
+    pub(super) known: Known<'program>,
+    pub(super) modules: &'program Modules,
+    /// The declarations that the steps about all of them look at, those of the standard library first.
+    /// They are only there if that makes a difference.
+    pub(super) declarations: &'program [Resolved<'program>],
     /// Those outside of the standard library.
-    own: &'program [Resolved<'program>],
-    reuse: Reuse,
-    library: &'program Prepared,
-    checked: &'program FindChecked<'program>,
+    pub(super) own: &'program [Resolved<'program>],
+    pub(super) reuse: Reuse,
+    pub(super) library: &'program Prepared,
+    pub(super) checked: &'program FindChecked<'program>,
 }

@@ -51,8 +51,13 @@ pub(crate) enum Origin {
     /// The type parameter `name` of `of`, where `of` is used.
     Generic { name: Symbol, of: Symbol },
     /// A type parameter that names the type of an effect of a function parameter. It is `Never`
-    /// if the function that is passed does not have that effect (EFF-09, TYP-41).
-    OfEffect { name: Symbol, of: Symbol },
+    /// if the function that is passed does not have that effect (EFF-09, TYP-41). `like` is the first
+    /// one that nothing tells apart from it, if there is another one (EFF-51).
+    OfEffect {
+        name: Symbol,
+        of: Symbol,
+        like: Option<Symbol>,
+    },
 }
 
 /// A variable whose type was never found out.
@@ -86,6 +91,15 @@ pub(crate) enum Mismatch {
     Unclear,
 }
 
+/// A type parameter that stands for the types of numbers.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OfNumbers {
+    pub(crate) parameter: ParamId,
+    /// `Float` if each of the types has fractions, and otherwise `Integer`: only whole numbers of the
+    /// code are one in all of them.
+    pub(crate) kind: VariableKind,
+}
+
 /// Types, some of which are still to be found out.
 #[derive(Default)]
 pub(crate) struct Unifier {
@@ -96,6 +110,9 @@ pub(crate) struct Unifier {
     /// How many times a variable got a type, not counting what was undone.
     pub(crate) bindings: usize,
     steps: usize,
+    /// The type parameters that stand for numbers, and which numbers of the code can be one of theirs
+    /// (TYP-85).
+    pub(crate) numbers: Vec<OfNumbers>,
     /// The types that the bounds of the type parameters of operations fix in their clauses, as in
     /// `I: Iter[Item = i32]` (EFF-02).
     pub(crate) fixed: Vec<FixedInClause>,
@@ -234,6 +251,15 @@ impl Unifier {
         }
     }
 
+    /// Whether two types could be equal in several ways, because it is not known which effect is which
+    /// (EFF-07). Changes nothing.
+    pub(crate) fn is_unclear(&mut self, left: TyId, right: TyId) -> bool {
+        let count = self.history.len();
+        let result = self.equal(left, right, 0);
+        self.undo(count);
+        result == Err(Mismatch::Unclear)
+    }
+
     pub(super) fn equal(&mut self, left: TyId, right: TyId, depth: usize) -> Result<(), Mismatch> {
         let (left, right) = (self.resolve(left), self.resolve(right));
         if left == right {
@@ -313,6 +339,13 @@ impl Unifier {
             (VariableKind::Any, _) | (_, Ty::Error(_)) => true,
             (VariableKind::Integer, Ty::Primitive(primitive)) => primitive.is_number(),
             (VariableKind::Float, Ty::Primitive(primitive)) => primitive.is_float(),
+            (kind @ (VariableKind::Integer | VariableKind::Float), Ty::Param(parameter)) => {
+                let mut numbers = self.numbers.iter();
+                numbers.any(|known| {
+                    known.parameter == *parameter
+                        && (kind == VariableKind::Integer || known.kind == VariableKind::Float)
+                })
+            }
             (VariableKind::Integer | VariableKind::Float | VariableKind::Row, _) => false,
         };
         if !fits {

@@ -3,7 +3,7 @@
 What the objects of the runtime library of the native target hold (decision 0030): text, numbers,
 arrays, lists, records, arrays of bytes, and objects of handlers. It uses `asterion-abi` and
 `asterion-runtime-objects`, and nothing above them. Its optional feature `regex` adds the crate
-`regex`, which matches the patterns of `std/regex` (decision 0043).
+`regex`, which matches the patterns of `std/text/regex` (decision 0043).
 
 ## What is in it
 
@@ -16,14 +16,19 @@ arrays, lists, records, arrays of bytes, and objects of handlers. It uses `aster
   operations on floating-point numbers that are not one machine instruction.
 - **`places.rs`.** Takes an array out of the record, array, or cell that holds it, right before it
   changes in place (decision 0022).
-- **`arrays.rs` and `lists.rs`.** New arrays from others, and changes in place where nothing else
-  refers to an array; lists as the variants of `List` in the prelude.
+- **`arrays.rs`, `arrays/`, and `lists.rs`.** New arrays from others, sorting, and changes in place
+  where nothing else refers to an array; lists as the variants of `List` of `std/core/list`.
+- **`maps.rs` and `maps/`.** Finding, putting in, and taking out in the tree of `Map` and `Set`, whose
+  nodes `std/core/map` declares (decision 0079). Only `find` runs code of the program. What changes
+  the tree follows a place that `find` gave, and cannot fail.
+- **`orders.rs` and `orders/`.** How two values are compared: directly for numbers and texts, whose
+  closures have a mark, and by a call for all others.
 - **`values.rs` and `bytes.rs`.** Records and variants with fields, arrays of objects, and arrays of
   `u8`, for the answers of system effects.
 - **`handlers.rs`.** `handlers::find` is the one search of a handler by its key in an object of
   handlers and its parents; the exports and the tasks both use it.
-- **`regex.rs`.** With the feature `regex`, the four functions of `std/regex`: check a pattern,
-  the matches of a pattern, the groups of the first match, and the names of the groups. Offsets
+- **`regex.rs`.** With the feature `regex`, the functions of `std/text/regex`: check a pattern,
+  whether it matches, its matches with their groups, and the names of the groups. Offsets
   count characters, not bytes. Without the feature the file is not compiled.
 
 ## What callers rely on
@@ -31,7 +36,7 @@ arrays, lists, records, arrays of bytes, and objects of handlers. It uses `aster
 - Arguments are borrowed, and an object that a function gives back is a new reference, as in the
   list of `asterion-abi`.
 - The only panic on purpose is `TOO_LONG` when text cannot be made. The `unsafe` blocks turn the
-  comparing closure of `arrays::sort_by` into a function, read and write the words of an array
+  comparing closure of `orders` into a function, read and write the words of an array
   directly, and treat the bytes of a text as UTF-8 because every text is made from valid UTF-8.
 
 ## Tests

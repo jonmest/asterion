@@ -1,0 +1,24 @@
+/// What a few services with gRPC need besides `std/net/grpc`: the details of failures that programs
+/// in all languages know, and reflection, which tells tools such as `grpcurl` what a server has.
+///
+/// ```ml
+/// import std/encoding/proto
+/// import std/net/grpc with Status
+///
+/// import grpc_extras with BadRequest, BadRequestFieldViolation
+///
+/// fn wrong(field: String, reason: String) -> Status {
+///   let violation = { BadRequestFieldViolation.empty() with field: field, description: reason }
+///   Status.new(InvalidArgument, "the order cannot be taken: ${reason}")
+///     .with_detail({ BadRequest.empty() with field_violations: [violation] })
+/// }
+/// ```
+
+/// Details of a failure: `status.with_detail(..)` adds one, and `status.detail()` finds it
+pub import google/rpc/error_details with
+  BadRequest, BadRequestFieldViolation, DebugInfo, ErrorInfo, Help, HelpLink, LocalizedMessage,
+  PreconditionFailure, PreconditionFailureViolation, QuotaFailure, QuotaFailureViolation,
+  RequestInfo, ResourceInfo, RetryInfo, error_details_file
+
+/// Reflection
+pub import reflection with with_reflection

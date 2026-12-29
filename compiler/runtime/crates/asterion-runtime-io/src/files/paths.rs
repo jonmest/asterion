@@ -1,10 +1,11 @@
 //! What is done with paths: listing, creating, changing, and removing files and folders.
 
-use std::fs::{self, DirBuilder, File, FileTimes, OpenOptions, Permissions};
+use std::ffi::CString;
+use std::fs::{self, DirBuilder, Permissions};
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt, chown};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt, chown};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -63,6 +64,19 @@ pub(super) fn with_path<T: Send + 'static>(
     problems::wait(move || work(&Place::of(tried, &path)?), make)
 }
 
+/// The same for work that changes something, which a task that is cancelled does not leave.
+fn change_path(
+    tried: &'static str,
+    path: u64,
+    work: impl FnOnce(&Place) -> Result<(), Failed> + Send + 'static,
+) -> Pair {
+    let path = text::string(path);
+    problems::change(
+        move || work(&Place::of(tried, &path)?),
+        |()| results::ok_number(0),
+    )
+}
+
 /// Something that is directly in a folder.
 pub(super) struct Entry {
     pub(super) path: String,
@@ -99,9 +113,10 @@ pub fn entries(path: u64) -> Pair {
     })
 }
 
-/// The failure to list what is at a path: `a/b` is not there if `a` is a file, and `a` is no folder.
+/// The failure to list what is at a path: `a/b` is not there if `a` is a file, and neither is what a link to
+/// it leads to, and `a` is no folder.
 pub(super) fn not_listed(place: &Place, error: &io::Error) -> Failed {
-    if error.kind() == io::ErrorKind::NotADirectory && place.path.symlink_metadata().is_ok() {
+    if error.kind() == io::ErrorKind::NotADirectory && place.path.metadata().is_ok() {
         return place.problem(FileProblem::NotFolder);
     }
     place.failed(error)
@@ -112,7 +127,7 @@ pub(super) fn not_listed(place: &Place, error: &io::Error) -> Failed {
 pub fn create_folder(path: u64) -> Pair {
     let work =
         |place: &Place| fs::create_dir_all(&place.path).map_err(|error| place.not_made(&error));
-    with_path("create the folder", path, work, |()| results::ok_number(0))
+    change_path("create the folder", path, work)
 }
 
 /// `Files.create_temporary_folder()`: nobody can guess its name, and nobody else can open it.
@@ -128,22 +143,23 @@ pub fn create_temporary_folder() -> Pair {
         made.map_err(|error| place.not_made(&error))?;
         Ok(path)
     };
-    problems::wait(work, |path| results::ok_object(text::new(&path)))
+    problems::change(work, |path| results::ok_object(text::new(&path)))
 }
 
 /// `Files.remove(path)`: a file, or a folder that is empty.
 #[must_use]
 pub fn remove(path: u64) -> Pair {
     let work = |place: &Place| {
-        let found = fs::symlink_metadata(&place.path).map_err(|error| place.failed(&error))?;
-        let removed = if found.is_dir() {
-            fs::remove_dir(&place.path)
-        } else {
-            fs::remove_file(&place.path)
-        };
+        let removed = itself(&place.path).and_then(|path| {
+            if fs::symlink_metadata(&path)?.is_dir() {
+                fs::remove_dir(&path)
+            } else {
+                fs::remove_file(&path)
+            }
+        });
         removed.map_err(|error| place.failed(&error))
     };
-    with_path("remove", path, work, |()| results::ok_number(0))
+    change_path("remove", path, work)
 }
 
 /// `Files.remove_all(path)`. The standard library of Rust opens each folder from the one above it, so
@@ -156,14 +172,28 @@ pub fn remove_all(path: u64) -> Pair {
             let message = "that would remove everything".to_owned();
             return Err(place.problem(FileProblem::Other(message)));
         }
-        match moving::remove(&place.path) {
+        match itself(&place.path).and_then(|path| moving::remove(&path)) {
             Err(error) if problems::of(&error) != FileProblem::NotFound => {
                 Err(place.failed(&error))
             }
             Ok(()) | Err(_) => Ok(()),
         }
     };
-    with_path("remove", path, work, |()| results::ok_number(0))
+    change_path("remove", path, work)
+}
+
+/// The path under which something can be removed. `link/` is the folder that a link leads to, so its files would go
+/// and the link would stay, and nothing can be removed as `.` or `..`.
+fn itself(path: &Path) -> io::Result<PathBuf> {
+    // This fails for `file/`.
+    fs::symlink_metadata(path)?;
+    // This leaves a `/` and a `/.` at the end out.
+    let short: PathBuf = path.components().collect();
+    if short.file_name().is_some() {
+        Ok(short)
+    } else {
+        fs::canonicalize(path)
+    }
 }
 
 /// Whether a path is the root, and not a link to it.
@@ -184,59 +214,57 @@ pub fn set_permissions(path: u64, permissions: u64) -> Pair {
         fs::set_permissions(&place.path, Permissions::from_mode(mode))
             .map_err(|error| place.failed(&error))
     };
-    with_path("change the permissions of", path, work, |()| {
-        results::ok_number(0)
-    })
+    change_path("change the permissions of", path, work)
 }
 
 /// `Files.set_owner(path, user, group)`.
 #[must_use]
 pub fn set_owner(path: u64, user: u64, group: u64) -> Pair {
     let work = move |place: &Place| {
-        let id = |number: Option<u64>| number.and_then(|number| u32::try_from(number).ok());
-        chown(&place.path, id(Some(user)), id(Some(group))).map_err(|error| place.failed(&error))
+        // For the system, the largest number says that nothing changes.
+        let id = |number: u64| u32::try_from(number).ok().filter(|id| *id != u32::MAX);
+        let (Some(user), Some(group)) = (id(user), id(group)) else {
+            let message = format!("no user and no group has the number {}", u32::MAX);
+            return Err(place.problem(FileProblem::Other(message)));
+        };
+        chown(&place.path, Some(user), Some(group)).map_err(|error| place.failed(&error))
     };
-    with_path("change the owner of", path, work, |()| {
-        results::ok_number(0)
-    })
+    change_path("change the owner of", path, work)
 }
 
 /// `Files.change_dates(path, changed, read)`, where `None` keeps a date.
 #[must_use]
 pub fn change_dates(path: u64, changed: u64, read: u64) -> Pair {
-    let (changed, read) = (moment(changed), moment(read));
-    let work = move |place: &Place| {
-        let mut times = FileTimes::new();
-        if let Some(changed) = changed {
-            times = times.set_modified(changed);
-        }
-        if let Some(read) = read {
-            times = times.set_accessed(read);
-        }
-        let options = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(&place.path);
-        let set = options.or_else(|_| File::options().write(true).open(&place.path));
-        set.and_then(|file| file.set_times(times))
-            .map_err(|error| place.failed(&error))
-    };
-    with_path("change the dates of", path, work, |()| {
-        results::ok_number(0)
-    })
+    let times = [moment(read), moment(changed)];
+    let work =
+        move |place: &Place| set_times(&place.path, &times).map_err(|error| place.failed(&error));
+    change_path("change the dates of", path, work)
 }
 
-/// The moment in an `Option[Time]`.
-fn moment(option: u64) -> Option<SystemTime> {
-    if values::tag(option) != 0 {
-        return None;
+/// Sets when something was read and changed. This needs no right to read or write it, only to be its user, so it is
+/// not opened.
+fn set_times(path: &Path, times: &[libc::timespec; 2]) -> io::Result<()> {
+    let path = CString::new(path.as_os_str().as_bytes())?;
+    // SAFETY: `path` ends with a zero, and `times` has the two that the call reads.
+    let result = unsafe { libc::utimensat(libc::AT_FDCWD, path.as_ptr(), times.as_ptr(), 0) };
+    if result < 0 {
+        return Err(io::Error::last_os_error());
     }
-    let millis = objects::field(option, 0).cast_signed();
-    let length = Duration::from_millis(millis.unsigned_abs());
-    if millis < 0 {
-        UNIX_EPOCH.checked_sub(length)
-    } else {
-        UNIX_EPOCH.checked_add(length)
+    Ok(())
+}
+
+/// The moment in an `Option[Time]`, or what keeps the date that is there.
+fn moment(option: u64) -> libc::timespec {
+    if values::tag(option) != 0 {
+        return libc::timespec {
+            tv_sec: 0,
+            tv_nsec: libc::UTIME_OMIT,
+        };
+    }
+    let micros = objects::field(option, 0).cast_signed();
+    libc::timespec {
+        tv_sec: micros.div_euclid(1_000_000),
+        tv_nsec: micros.rem_euclid(1_000_000) * 1000,
     }
 }
 

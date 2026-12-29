@@ -7,96 +7,86 @@ use crate::files::conformance::same;
 
 /// A server, and a client in the same program that prints what it gets.
 const PROGRAM: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/files with Files
-import std/http with Http, HttpError, HttpParts, HttpServer, Refusal, Request, Response, Route
-import std/http/around
-import std/http/form
-import std/http/route
+import std/system/files with Files
+import std/net/http with
+  Client, Cookie, Http, HttpServer, HttpStream, Refusal, Request, Response, Route
+import std/net/http/around
+import std/net/http/static
+import std/net/http/upload
 
 type Entry = { name: String, tags: Array[String] } deriving (Codec)
 
-fn upload(request: Request) -> Response does HttpParts, Fail[HttpError], Fail[Refusal] {
+fn uploaded(request: Request) -> Response does HttpStream, Fail[Refusal] {
   let mut seen: Array[(String, Option[String], usize)] = []
-  http.each_part(request, { form.limits() with file: 1000000 }, fn(part, next) {
-    let mut size = 0
-    let mut some = next()?
-    while !some.is_empty() {
-      size = size + some.len()
-      some = next()?
-    }
+  for (part, content) in upload.parts(request, most_file_bytes: 1000000)? {
+    let mut size: usize = 0
+    for bytes in content? { size += bytes.len() }
     seen = seen.push((part.name, part.file, size))
-  })?
-  http.json(200, seen)
+  }
+  http.json(seen)
 }
 
-fn routes() -> Array[Route[(Async, Files, HttpParts)]] {
-  [
-    route.files("/files", "public"),
-    route.post("/upload", upload).in_parts(),
-    route.post("/entries", fn(request) {
+fn routes() -> Array[Route[(Async, Files, HttpStream)]] {
+  let routes = [
+    static.files("/files", "public"),
+    Route.post("/upload", uploaded).streamed(),
+    Route.post("/entries", fn(request) {
       let entry: Entry = request.read_json()?
-      http.json(201, entry)
+      http.json(entry, status: 201)
     }),
-    route.get("/away", fn(_) http.redirect(302, "/login")),
-    route.get("/login", fn(request) {
+    Route.get("/away", fn(_) http.redirect("/login", status: 302)),
+    Route.get("/login", fn(request) {
       let name = request.cookie("name").unwrap_or("nobody")
-      http.response(200, "hello ${name}").with_cookie(http.new_cookie("name", "Ada; L"))
+      http.text("hello ${name}").with_cookie(Cookie.new("name", "Ada; L"))
     }),
-    route.get("/parts", fn(_) http.response_stream(200, [], fn(out) out.write_text("in parts")?)?),
+    Route.get("/parts", fn(_) http.stream_answer("text/plain", fn(out) out.write_text("in parts"))),
   ]
-    |> route.around_all(fn(_, next) around.safe_headers(next)?)
+  Route.around_all(routes, fn(_, next) around.secure_headers(next)?)
+}
+
+fn described(response: Response, names: Array[String]) -> String {
+  let headers = names.map(fn(name) response.header(name).unwrap_or("-")).join(" ")
+  let text = String.from_bytes(response.body).unwrap_or("?")
+  let text = if text.byte_len() > 200 { "${text.byte_len()} bytes" } else { text }
+  "${response.status} ${headers} ${text}"
 }
 
 fn shown(request: Request, names: Array[String]) -> String does Http {
-  match http.send(request) {
-    Ok(response) => {
-      let headers = names.map(fn(name) response.header(name).unwrap_or("-")).join(" ")
-      let text = String.from_bytes(response.body).unwrap_or("?")
-      let text = if text.byte_len() > 200 { "${text.byte_len()} bytes" } else { text }
-      "${response.status} ${headers} ${text}"
-    }
+  match Http.send(request) {
+    Ok(response) => described(response, names)
+    Err({ problem: Status(response), .. }) => described(response, names)
     Err(error) => error.problem.debug()
   }
 }
 
-fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
-  let base = "http://${address}"
-  let ended: Result[Unit, HttpError] = async.scope(fn(scope) {
-    scope.start { http.serve(address, routes())? }
-    while http.get("${base}/login").is_err() { Async.sleep(Duration.millis(10)) }
-    let asking = fn(range: String) {
-      let request = http.request(Get, "${base}/files/text.txt").with_header("range", range)
-      print_line(shown(request, ["content-range", "accept-ranges"]))
-    }
-    asking("bytes=2-4")
-    asking("bytes=7-")
-    asking("bytes=-2")
-    asking("bytes=0-1,3-4")
-    asking("bytes=20-")
-    let old = http.request(Get, "${base}/files/text.txt").with_header("range", "bytes=2-4")
-    print_line(shown(old.with_header("if-range", "\"old\""), []))
-    print_line(shown(http.request(Head, "${base}/files/text.txt"), ["content-length"]))
-    let file = "x".repeat(600000).to_bytes()
-    let parts = [form.text("title", "tea"), form.file("photo", "../a.png", "image/png", file)]
-    print_line(shown(http.request(Post, "${base}/upload").with_form_parts(parts), []))
-    let twice = [form.file("a", "a", "b", file.concat(file))]
-    print_line(shown(http.request(Post, "${base}/upload").with_form_parts(twice), []))
-    let entry = Entry { name: "x".repeat(2500000), tags: [] }
-    print_line(shown(http.request(Post, "${base}/entries").with_json(entry), ["content-type"]))
-    print_line(shown(http.request(Post, "${base}/entries").with_text("{}"), []))
-    print_line(shown(http.request(Get, "${base}/away"), ["set-cookie"]))
-    let stay = http.request(Get, "${base}/away").without_redirects()
-    print_line(shown(stay.with_header("cookie", "name=Bo"), ["location", "x-frame-options"]))
-    print_line(shown(http.request(Get, "${base}/parts"), ["x-frame-options"]))
-    print_line(shown(http.request(Head, "${base}/parts"), ["x-frame-options"]))
-    print_line(shown(http.request(Delete, "${base}/away"), ["allow", "x-frame-options"]))
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+fn main() {
+  with base = http.served(fn() HttpServer.serve("127.0.0.1:0", routes())?)?
+  let asking = fn(range: String) {
+    let request = Request.new(Get, "${base}/files/text.txt").with_header("range", range)
+    print_line(shown(request, ["content-range", "accept-ranges"]))
+  }
+  asking("bytes=2-4")
+  asking("bytes=7-")
+  asking("bytes=-2")
+  asking("bytes=0-1,3-4")
+  asking("bytes=20-")
+  let old = Request.new(Get, "${base}/files/text.txt").with_header("range", "bytes=2-4")
+  print_line(shown(old.with_header("if-range", "\"old\""), []))
+  print_line(shown(Request.new(Head, "${base}/files/text.txt"), ["content-length"]))
+  let file = "x".repeat(600000).to_bytes()
+  let parts = [upload.text("title", "tea"), upload.file("photo", "../a.png", "image/png", file)]
+  print_line(shown(upload.with_files(Request.new(Post, "${base}/upload"), parts), []))
+  let twice = [upload.file("a", "a", "b", file.concat(file))]
+  print_line(shown(upload.with_files(Request.new(Post, "${base}/upload"), twice), []))
+  let entry = Entry { name: "x".repeat(2500000), tags: [] }
+  print_line(shown(Request.new(Post, "${base}/entries").with_json(entry), ["content-type"]))
+  print_line(shown(Request.new(Post, "${base}/entries").with_body("{}".to_bytes(), "text/plain; charset=utf-8"), []))
+  print_line(shown(Request.new(Get, "${base}/away"), ["set-cookie"]))
+  let away = Client.new(base, follows_redirects: false).get("/away")?
+  print_line("${away.status} ${away.header("location").debug()} ${away.header("x-frame-options").debug()}")
+  print_line(shown(Request.new(Get, "${base}/parts"), ["x-frame-options"]))
+  print_line(shown(Request.new(Head, "${base}/parts"), ["x-frame-options"]))
+  print_line(shown(Request.new(Delete, "${base}/away"), ["allow", "x-frame-options"]))
 }
 "#;
 
@@ -114,7 +104,7 @@ fn routes_answer_requests_over_a_network() {
         "206 bytes 7-9/10 bytes 789",
         "206 bytes 8-9/10 bytes 89",
         "200 - bytes 0123456789",
-        "416 bytes */10 - the file does not have these bytes",
+        r#"416 bytes */10 - {"title":"Range Not Satisfiable","status":416,"detail":"the file does not have these bytes"}"#,
         "200  0123456789",
         "200 10 ",
         r#"200  [["title",null,3],["photo","a.png",600000]]"#,
@@ -122,11 +112,10 @@ fn routes_answer_requests_over_a_network() {
         r#"413 application/problem+json {"title":"Content Too Large","status":413,"detail":"the body has more than 2097152 bytes"}"#,
         r#"415  {"title":"Unsupported Media Type","status":415,"detail":"the body has to be JSON, with the header `content-type: application/json`"}"#,
         "200 name=Ada%3B%20L; Path=/; SameSite=Lax; Secure; HttpOnly hello nobody",
-        "302 /login SAMEORIGIN ",
+        "302 Some(\"/login\") Some(\"SAMEORIGIN\")",
         "200 SAMEORIGIN in parts",
         "200 SAMEORIGIN ",
         r#"405 GET, HEAD, OPTIONS SAMEORIGIN {"title":"Method Not Allowed","status":405,"detail":"`DELETE` is not a method of this address"}"#,
-        "Err(\"the end\")",
     ];
     let lines: Vec<&str> = printed.lines().collect();
     assert_eq!(
@@ -137,68 +126,76 @@ fn routes_answer_requests_over_a_network() {
     );
 }
 
-/// A server whose answers are packed, and a client that says what came. The last route breaks off.
+/// A server whose answers are packed, and a client that says what came. The last route breaks off. The client of
+/// the library leaves out the headers about a packed body that it unpacked, so they come from the connection.
 const PACKED: &str = r#"import std/async with Async
-import std/clock with Duration
-import std/files with Files
-import std/http with Header, Http, HttpError, HttpParts, HttpServer, Method, Route
-import std/http/around
-import std/http/events
-import std/http/route
+import std/core/stream with Stream
+import std/net/tcp
+import std/system/files with Files
+import std/net/http with Header, Http, HttpServer, HttpStream, Method, Request, Route
+import std/net/http/around
+import std/net/http/events
+import std/net/http/static
+import std/time with Duration
 
-fn routes() -> Array[Route[(Files, HttpParts)]] {
-  let routes: Array[Route[(Files, HttpParts)]] = [
-    route.files("/files", "public"),
-    route.get("/json", fn(_) http.json(200, "x".repeat(5000))),
-    route.get("/events", fn(_) events.response(fn(send) send(events.json("x".repeat(5000)))?)?),
-    route.get("/broken", fn(_) {
-      let headers = [
-        Header { name: "content-type", value: "text/plain" },
-        Header { name: "content-length", value: "5000" },
-      ]
-      http.response_stream(200, headers, fn(out) {
-        out.write_text("x".repeat(3000))?
-        Fail.raise(HttpError { url: "the source", problem: NotText })
+fn routes() -> Array[Route[(Async, Files, HttpStream)]] {
+  let routes: Array[Route[(Async, Files, HttpStream)]] = [
+    static.files("/files", "public"),
+    Route.get("/json", fn(_) http.json("x".repeat(5000))),
+    Route.get("/events", fn(_) events.answer(Stream.from_items([events.json("x".repeat(5000))]))),
+    Route.get("/broken", fn(_) {
+      let headers = [Header { name: "content-length", value: "5000" }]
+      http.stream_answer("text/plain", headers:, body: fn(out) {
+        out.write_text("x".repeat(3000))
+        Fail.raise("the source broke")
       })?
     }),
   ]
-  routes |> route.around_all(fn(request, next) {
-    with around.packed(request)
+  Route.around_all(routes, fn(request, next) {
+    with around.compressed(request)
     next()?
   })
 }
 
-fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")?
-  let address = http.address(probe)
-  HttpServer.stop(probe)
-  let base = "http://${address}"
+fn main() {
+  with base = http.served(fn() HttpServer.serve("127.0.0.1:0", routes())?)?
+  let sent = fn(method: Method, path: String) {
+    let connection = tcp.open(base.strip_prefix("http://").unwrap_or(""))?
+    defer connection.close()
+    let more = "host: a\r\naccept-encoding: br\r\nconnection: close"
+    connection.write_text("${method} ${path} HTTP/1.1\r\n${more}\r\n\r\n")?
+    let mut found: Map[String, String] = Map.new()
+    while let Some(line) = connection.read_line()? {
+      let Some((name, value)) = line.split_once(": ") else {
+        if line.is_empty() { break }
+        continue
+      }
+      found = found.insert(name, value)
+    }
+    found
+  }
   let ask = fn(method: Method, path: String) {
-    match http.send(http.request(method, "${base}${path}")) {
+    match Http.send(Request.new(method, "${base}${path}")) {
       Ok(got) => {
         let text = String.from_bytes(got.body).unwrap_or("?")
         let is_right = text == "x".repeat(5000)
-        let form = got.header("content-encoding").unwrap_or("-")
-        let length = got.header("content-length").unwrap_or("-")
+        assert(got.header("content-encoding") == None)
+        let way = sent(method, path).expect("the same answer again")
+        let form = way.get_or("content-encoding", "-")
+        let length = way.get_or("content-length", "-")
         let tag = got.header("etag").map(fn(tag) tag.starts_with("W/\""))
         print_line("${path} ${got.status} ${form} ${length} ${tag.debug()} ${is_right}")
       }
       Err(_) => print_line("${path} broke")
     }
   }
-  let ended: Result[Unit, HttpError] = async.scope(fn(scope) {
-    scope.start { http.serve(address, routes())? }
-    while http.get("${base}/json").is_err() { Async.sleep(Duration.millis(10)) }
-    ask(Get, "/json")
-    ask(Get, "/files/text.txt")
-    ask(Head, "/files/text.txt")
-    ask(Get, "/files/photo.png")
-    ask(Get, "/events")
-    ask(Get, "/broken")
-    ask(Get, "/json")
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+  ask(Get, "/json")
+  ask(Get, "/files/text.txt")
+  ask(Head, "/files/text.txt")
+  ask(Get, "/files/photo.png")
+  ask(Get, "/events")
+  ask(Get, "/broken")
+  ask(Get, "/json")
 }
 "#;
 
@@ -219,9 +216,82 @@ fn answers_go_over_a_network_in_a_smaller_form() {
         "/files/text.txt 200 - - Some(true) false",
         "/files/photo.png 200 - 5000 Some(false) true",
         "/events 200 - - None false",
-        "/broken 500 - 0 None false",
+        "/broken broke",
         "/json 200 br 15 None false",
-        "Err(\"the end\")",
     ];
     assert_eq!(printed.lines().collect::<Vec<_>>(), expected, "{problems}");
+}
+
+/// A service whose answers are those of another one, some with another body, and what comes over one connection.
+const PASSED_ON: &str = r#"import std/async with Async
+import std/net/http with Http, HttpError, HttpServer, HttpStream, Response, Route
+import std/net/http/around
+import std/net/tcp
+
+fn first() -> Array[Route[(Async, HttpStream)]] {
+  [Route.get("/text", fn(_) http.text("tea ".repeat(500)))] |> Route.around(fn(request, next) {
+    with around.compressed(request)
+    next()?
+  })
+}
+
+fn second(first: String) -> Array[Route[(Http, HttpStream)]] {
+  let text = fn() -> Response does Http, Fail[HttpError] { Http.get("${first}/text")? }
+  [
+    Route.get("/same", fn(_) text()?),
+    Route.get("/shorter", fn(_) { { text()? with body: "cake".to_bytes() } }),
+    Route.get("/wrong", fn(_) http.text("cake").with_header("content-length", "2")),
+    Route.get("/chunks", fn(_) http.text("cake").with_header("transfer-encoding", "chunked")),
+    Route.get("/known", fn(_) http.empty(status: 304).with_header("content-length", "9")),
+    Route.get("/early", fn(_) http.empty(status: 103)),
+    Route.get("/last", fn(_) http.text("the end")),
+  ]
+}
+
+fn main() {
+  with first = http.served(fn() HttpServer.serve("127.0.0.1:0", first())?)?
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", second(first))?)?
+  let connection = tcp.open(url.strip_prefix("http://").unwrap_or(""))?
+  defer connection.close()
+  for path in ["same", "shorter", "wrong", "chunks", "known", "early", "last"] {
+    connection.write_text("GET /${path} HTTP/1.1\r\nhost: a\r\n\r\n")?
+    let status = connection.read_line()?.unwrap_or("-")
+    let mut length = "-"
+    let mut others: Array[String] = []
+    while let Some(line) = connection.read_line()? {
+      if line.is_empty() { break }
+      match line.split_once(": ") {
+        Some(("content-length", value)) => length = value
+        Some((name, _)) if name.ends_with("-encoding") => others = others.push(line)
+        _ => ()
+      }
+    }
+    let left: usize = usize.parse(length).unwrap_or(0)
+    let mut body: Array[u8] = []
+    while body.len() < left { body = body.concat(connection.read(most_bytes: left - body.len())?) }
+    let text = String.from_bytes(body).unwrap_or("?")
+    print_line("${path}: ${status} ${length} ${others.join(" ")} ${text.take(8)}")
+  }
+}
+"#;
+
+// [PRG-16], [PRG-18]
+#[test]
+fn an_answer_of_another_service_is_passed_on_with_its_right_length() {
+    let place = same::package("web_passed_on", PASSED_ON);
+    let native = same::run(&place, &[]);
+    let printed = String::from_utf8_lossy(&native.stdout).into_owned();
+    let problems = String::from_utf8_lossy(&native.stderr);
+    let expected = [
+        "same: HTTP/1.1 200 OK 2000  tea tea ",
+        "shorter: HTTP/1.1 200 OK 4  cake",
+        "wrong: HTTP/1.1 200 OK 4  cake",
+        "chunks: HTTP/1.1 200 OK 4  cake",
+        "known: HTTP/1.1 304 Not Modified -  ",
+        "early: HTTP/1.1 500 Internal Server Error 98  {\"title\"",
+        "last: HTTP/1.1 200 OK 7  the end",
+    ];
+    assert_eq!(printed.lines().collect::<Vec<_>>(), expected, "{problems}");
+    let said = "error: GET /early: the answer cannot be sent: there is no status 103";
+    assert!(problems.contains(said), "{problems}");
 }

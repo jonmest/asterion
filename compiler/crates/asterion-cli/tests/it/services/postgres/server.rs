@@ -3,8 +3,8 @@
 
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex};
 use std::thread;
 
 /// The types that the answers use, by their numbers in Postgres.
@@ -15,21 +15,26 @@ const TEXT: i32 = 25;
 const CANCEL: i32 = 80_877_102;
 
 /// A server that runs during a test.
-pub(super) struct Server {
+pub(in crate::services) struct Server {
     address: SocketAddr,
     /// The commands and statements that came, each with its values.
     asked: Mutex<Vec<String>>,
     has_ended: AtomicBool,
+    /// How often it was told to stop a statement.
+    stops: Mutex<usize>,
+    is_stopped: Condvar,
 }
 
 impl Server {
     /// Runs `test` with a server.
-    pub(super) fn during(test: impl FnOnce(&Server)) {
+    pub(in crate::services) fn during(test: impl FnOnce(&Server)) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let server = Server {
             address: listener.local_addr().unwrap(),
             asked: Mutex::new(Vec::new()),
             has_ended: AtomicBool::new(false),
+            stops: Mutex::new(0),
+            is_stopped: Condvar::new(),
         };
         thread::scope(|scope| {
             let end = End(&server);
@@ -47,14 +52,14 @@ impl Server {
         });
     }
 
-    pub(super) fn url(&self) -> String {
+    pub(in crate::services) fn url(&self) -> String {
         format!(
             "postgres://ada:secret@{}/shop?sslmode=disable",
             self.address
         )
     }
 
-    pub(super) fn asked(&self) -> Vec<String> {
+    pub(in crate::services) fn asked(&self) -> Vec<String> {
         self.asked.lock().unwrap().clone()
     }
 }
@@ -78,6 +83,9 @@ struct Client<'server> {
     prepared: Vec<(Vec<u8>, String)>,
     /// A statement failed, so everything up to the next `Sync` is ignored.
     has_failed: bool,
+    /// What it says when it waits for the next statement: `I`, `T` in a transaction, or `E` after
+    /// a statement of it failed.
+    status: u8,
 }
 
 impl Client<'_> {
@@ -87,6 +95,7 @@ impl Client<'_> {
             server,
             prepared: Vec::new(),
             has_failed: false,
+            status: b'I',
         }
     }
 
@@ -98,6 +107,8 @@ impl Client<'_> {
         let start = self.content()?;
         if start.starts_with(&CANCEL.to_be_bytes()) {
             self.note("stop".to_owned());
+            *self.server.stops.lock().unwrap() += 1;
+            self.server.is_stopped.notify_all();
             return Ok(());
         }
         self.note("connection".to_owned());
@@ -113,13 +124,25 @@ impl Client<'_> {
                 b'X' => return Ok(()),
                 b'S' => {
                     self.has_failed = false;
-                    self.send(b'Z', b"I")?;
+                    self.send(b'Z', &[self.status])?;
                 }
                 _ if self.has_failed => {}
-                b'Q' => {
-                    self.note(until_zero(&content).0);
+                // Each connection begins with it, and no test is about it: that the server notices when the
+                // program is gone.
+                b'Q' if String::from_utf8_lossy(&content).contains("tcp_keepalives_idle") => {
                     self.send(b'C', b"DONE\0")?;
-                    self.send(b'Z', b"I")?;
+                    self.send(b'Z', &[self.status])?;
+                }
+                b'Q' => {
+                    let text = until_zero(&content).0;
+                    match text.as_str() {
+                        "commit" | "rollback" => self.status = b'I',
+                        // Also after `rollback to savepoint`.
+                        _ => self.status = b'T',
+                    }
+                    self.note(text);
+                    self.send(b'C', b"DONE\0")?;
+                    self.send(b'Z', &[self.status])?;
                 }
                 b'P' => {
                     let (name, rest) = until_zero(&content);
@@ -148,6 +171,15 @@ impl Client<'_> {
         let length = i32::try_from(content.len() + 4).unwrap();
         let message = [&[kind], &length.to_be_bytes()[..], content].concat();
         self.stream.write_all(&message)
+    }
+
+    /// Says that a statement failed.
+    fn fail(&mut self, fields: &[&str]) -> io::Result<()> {
+        self.has_failed = true;
+        if self.status == b'T' {
+            self.status = b'E';
+        }
+        self.send(b'E', format!("{}\0\0", fields.join("\0")).as_bytes())
     }
 
     fn statement(&self, name: &str) -> String {
@@ -192,17 +224,22 @@ impl Client<'_> {
         });
         self.send(b'2', &[])?;
         if text == "select sleep" {
-            // It never answers, and only waits until the client closes the connection.
-            return io::copy(&mut self.stream, &mut io::sink()).map(drop);
+            // It runs until the client wants it to stop.
+            let stops = self.server.stops.lock().unwrap();
+            let before = *stops;
+            drop(
+                self.server
+                    .is_stopped
+                    .wait_while(stops, |stops| *stops == before),
+            );
+            return self.fail(&["SERROR", "C57014", "Mcanceling statement"]);
         }
         if value.as_deref() == Some("rejected") {
-            self.has_failed = true;
             let detail = format!("D{}", "the value secret");
             let fields = ["SERROR", "CP0001", "Mrefused", detail.as_str()];
-            return self.send(b'E', format!("{}\0\0", fields.join("\0")).as_bytes());
+            return self.fail(&fields);
         }
         if value.as_deref() == Some("twice") {
-            self.has_failed = true;
             let fields = [
                 "SERROR",
                 "C23505",
@@ -210,7 +247,7 @@ impl Client<'_> {
                 "torders",
                 "norders_customer_key",
             ];
-            return self.send(b'E', format!("{}\0\0", fields.join("\0")).as_bytes());
+            return self.fail(&fields);
         }
         if text.starts_with("select") {
             let mut row = 3_i16.to_be_bytes().to_vec();

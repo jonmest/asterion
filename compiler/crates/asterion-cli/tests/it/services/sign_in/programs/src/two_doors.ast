@@ -1,0 +1,110 @@
+//! 6. One account that somebody reaches from Google and from GitHub. What belongs together is what the person joined
+//! while they were signed in, and never what has the same address for e-mail.
+
+import std/core/secret with Secret
+import std/crypto with Key
+import std/database with Database, DatabaseError, sql
+import std/database/sqlite
+import std/net/http with Request, Route
+import std/system/random with Random
+import std/time with Clock
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in with Person, SignIn
+import std/web/sessions with Session, SessionSettings
+
+import browser
+
+/// The account of `person`. Who is signed in already gets one more way to their own.
+fn account_of(person: Person) -> i64 does Session[Unit], Database, Fail[DatabaseError] {
+  let known: Option[i64] =
+    Database.query_optional(sql"select account from doors where key = ${person.key()}")?
+  if let Some(account) = known { return account }
+
+  let signed_in = Session.current().and_then(fn(found) i64.parse(found.person).ok())
+  let account = match signed_in {
+    Some(account) => account
+    None =>
+      Database.query_one(sql"insert into accounts (name) values (${person.name}) returning id")?
+  }
+
+  Database.execute(sql"insert into doors (key, account) values (${person.key()}, ${account})")?
+  account
+}
+
+fn door(
+  app: App,
+  name: String,
+  key: Key,
+) -> Array[Route[(OAuth, Clock, Random, Session[Unit], Database)]] {
+  let plan = SignIn.new(app, "https://shop.test/in/${name}/back", key)
+  sign_in.routes(plan, "/in/${name}", fn(_, found) match found {
+    Ok(found) => {
+      Session.start("${account_of(found.person)?}")
+      http.redirect(found.to)
+    }
+    Err(problem) => Fail.raise(sign_in.refusal(problem))
+  })
+}
+
+fn google() -> App {
+  App.new(Provider.google(), "g", secret: Some(Secret.new("s")))
+}
+
+fn github() -> App {
+  App.new(Provider.github(), "h", secret: Some(Secret.new("t")))
+}
+
+fn service(key: Key) -> Array[Route[(OAuth, Clock, Random, Database)]] {
+  let settings = SessionSettings.new(key)
+  let me = Route.get("/me", fn(_) {
+    http.text(Session.current().map(fn(found) found.person).unwrap_or("nobody"))
+  })
+  door(google(), "google", key).concat(door(github(), "github", key)).push(me)
+  |> Route.around(fn(request, next) {
+    with sessions.in_cookie(settings, request)
+    next()?
+  })
+}
+
+test "somebody joins two accounts, and nobody else gets in with the same address" {
+  with random.seeded(7)
+  let at = fn(app: App, name: String, people: Array[Person]) {
+    Pretend.new(app, ["https://shop.test/in/${name}/back"], people)
+  }
+
+  let mail = "ada@shop.test"
+
+  with browser.world
+  with pretend.in_memory([
+    at(google(), "google", [pretend.person("7", "Ada", mail)]),
+    at(github(), "github", [pretend.person("1", "Ada", mail), pretend.person("2", "Eve", mail)]),
+  ])
+
+  with sqlite.in_memory
+  Database.execute(sql"create table accounts (id integer primary key, name text)")?
+  Database.execute(sql"create table doors (key text primary key, account integer not null)")?
+
+  let serve = fn(request: Request) {
+    http.answer(service(browser.key()), request).expect("no failure")
+  }
+
+  let me = fn() browser.text(browser.get(serve, "/me"))
+
+  browser.opened {
+    let _ = browser.sign_in(serve, "/in/google", "7")
+    assert(me() == "1")
+    let _ = browser.sign_in(serve, "/in/github", "1")
+    assert(me() == "1")
+  }
+
+  browser.opened {
+    let _ = browser.sign_in(serve, "/in/github", "1")
+    assert(me() == "1")
+  }
+
+  browser.opened {
+    let _ = browser.sign_in(serve, "/in/github", "2")
+    assert(me() == "2")
+  }
+}

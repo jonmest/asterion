@@ -4,6 +4,7 @@
 
 mod connections;
 mod listeners;
+pub mod names;
 mod problems;
 
 pub use connections::{close, connect, connect_tls, read, unused as unused_connection, write};

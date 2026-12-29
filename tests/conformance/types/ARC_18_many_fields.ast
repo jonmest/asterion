@@ -1,0 +1,617 @@
+// Records, variants, and closures can have more values than a mask of one word has bits. The last
+// ones hold texts, and values of a type parameter, on both sides of each edge at 64 and 128.
+
+type Wide[T] = {
+  f0: String,
+  f1: u32,
+  f2: u32,
+  f3: String,
+  f4: u32,
+  f5: u32,
+  f6: String,
+  f7: u32,
+  f8: u32,
+  f9: String,
+  f10: u32,
+  f11: u32,
+  f12: String,
+  f13: u32,
+  f14: u32,
+  f15: String,
+  f16: u32,
+  f17: u32,
+  f18: String,
+  f19: u32,
+  f20: u32,
+  f21: String,
+  f22: u32,
+  f23: u32,
+  f24: String,
+  f25: u32,
+  f26: u32,
+  f27: String,
+  f28: u32,
+  f29: u32,
+  f30: String,
+  f31: u32,
+  f32: u32,
+  f33: String,
+  f34: u32,
+  f35: u32,
+  f36: String,
+  f37: u32,
+  f38: u32,
+  f39: String,
+  f40: u32,
+  f41: u32,
+  f42: String,
+  f43: u32,
+  f44: u32,
+  f45: String,
+  f46: u32,
+  f47: u32,
+  f48: String,
+  f49: u32,
+  f50: u32,
+  f51: String,
+  f52: u32,
+  f53: u32,
+  f54: String,
+  f55: u32,
+  f56: u32,
+  f57: String,
+  f58: u32,
+  f59: u32,
+  f60: String,
+  f61: u32,
+  f62: u32,
+  f63: T,
+  f64: T,
+  f65: u32,
+  f66: String,
+  f67: u32,
+  f68: u32,
+  f69: String,
+  f70: u32,
+  f71: u32,
+  f72: String,
+  f73: u32,
+  f74: u32,
+  f75: String,
+  f76: u32,
+  f77: u32,
+  f78: String,
+  f79: u32,
+  f80: u32,
+  f81: String,
+  f82: u32,
+  f83: u32,
+  f84: String,
+  f85: u32,
+  f86: u32,
+  f87: String,
+  f88: u32,
+  f89: u32,
+  f90: String,
+  f91: u32,
+  f92: u32,
+  f93: String,
+  f94: u32,
+  f95: u32,
+  f96: String,
+  f97: u32,
+  f98: u32,
+  f99: String,
+  f100: u32,
+  f101: u32,
+  f102: String,
+  f103: u32,
+  f104: u32,
+  f105: String,
+  f106: u32,
+  f107: u32,
+  f108: String,
+  f109: u32,
+  f110: u32,
+  f111: String,
+  f112: u32,
+  f113: u32,
+  f114: String,
+  f115: u32,
+  f116: u32,
+  f117: String,
+  f118: u32,
+  f119: u32,
+  f120: String,
+  f121: u32,
+  f122: u32,
+  f123: String,
+  f124: u32,
+  f125: u32,
+  f126: String,
+  f127: T,
+  f128: T,
+  f129: T,
+} deriving (Eq, Debug)
+
+fn wide[T](word: String, last: T) -> Wide[T] {
+  Wide {
+    f0: "0 ${word}",
+    f1: 1,
+    f2: 2,
+    f3: "3 ${word}",
+    f4: 4,
+    f5: 5,
+    f6: "6 ${word}",
+    f7: 7,
+    f8: 8,
+    f9: "9 ${word}",
+    f10: 10,
+    f11: 11,
+    f12: "12 ${word}",
+    f13: 13,
+    f14: 14,
+    f15: "15 ${word}",
+    f16: 16,
+    f17: 17,
+    f18: "18 ${word}",
+    f19: 19,
+    f20: 20,
+    f21: "21 ${word}",
+    f22: 22,
+    f23: 23,
+    f24: "24 ${word}",
+    f25: 25,
+    f26: 26,
+    f27: "27 ${word}",
+    f28: 28,
+    f29: 29,
+    f30: "30 ${word}",
+    f31: 31,
+    f32: 32,
+    f33: "33 ${word}",
+    f34: 34,
+    f35: 35,
+    f36: "36 ${word}",
+    f37: 37,
+    f38: 38,
+    f39: "39 ${word}",
+    f40: 40,
+    f41: 41,
+    f42: "42 ${word}",
+    f43: 43,
+    f44: 44,
+    f45: "45 ${word}",
+    f46: 46,
+    f47: 47,
+    f48: "48 ${word}",
+    f49: 49,
+    f50: 50,
+    f51: "51 ${word}",
+    f52: 52,
+    f53: 53,
+    f54: "54 ${word}",
+    f55: 55,
+    f56: 56,
+    f57: "57 ${word}",
+    f58: 58,
+    f59: 59,
+    f60: "60 ${word}",
+    f61: 61,
+    f62: 62,
+    f63: last,
+    f64: last,
+    f65: 65,
+    f66: "66 ${word}",
+    f67: 67,
+    f68: 68,
+    f69: "69 ${word}",
+    f70: 70,
+    f71: 71,
+    f72: "72 ${word}",
+    f73: 73,
+    f74: 74,
+    f75: "75 ${word}",
+    f76: 76,
+    f77: 77,
+    f78: "78 ${word}",
+    f79: 79,
+    f80: 80,
+    f81: "81 ${word}",
+    f82: 82,
+    f83: 83,
+    f84: "84 ${word}",
+    f85: 85,
+    f86: 86,
+    f87: "87 ${word}",
+    f88: 88,
+    f89: 89,
+    f90: "90 ${word}",
+    f91: 91,
+    f92: 92,
+    f93: "93 ${word}",
+    f94: 94,
+    f95: 95,
+    f96: "96 ${word}",
+    f97: 97,
+    f98: 98,
+    f99: "99 ${word}",
+    f100: 100,
+    f101: 101,
+    f102: "102 ${word}",
+    f103: 103,
+    f104: 104,
+    f105: "105 ${word}",
+    f106: 106,
+    f107: 107,
+    f108: "108 ${word}",
+    f109: 109,
+    f110: 110,
+    f111: "111 ${word}",
+    f112: 112,
+    f113: 113,
+    f114: "114 ${word}",
+    f115: 115,
+    f116: 116,
+    f117: "117 ${word}",
+    f118: 118,
+    f119: 119,
+    f120: "120 ${word}",
+    f121: 121,
+    f122: 122,
+    f123: "123 ${word}",
+    f124: 124,
+    f125: 125,
+    f126: "126 ${word}",
+    f127: last,
+    f128: last,
+    f129: last,
+  }
+}
+
+type Choice =
+  | None
+
+  | Many {
+    g0: String,
+    g1: String,
+    g2: String,
+    g3: String,
+    g4: String,
+    g5: String,
+    g6: String,
+    g7: String,
+    g8: String,
+    g9: String,
+    g10: String,
+    g11: String,
+    g12: String,
+    g13: String,
+    g14: String,
+    g15: String,
+    g16: String,
+    g17: String,
+    g18: String,
+    g19: String,
+    g20: String,
+    g21: String,
+    g22: String,
+    g23: String,
+    g24: String,
+    g25: String,
+    g26: String,
+    g27: String,
+    g28: String,
+    g29: String,
+    g30: String,
+    g31: String,
+    g32: String,
+    g33: String,
+    g34: String,
+    g35: String,
+    g36: String,
+    g37: String,
+    g38: String,
+    g39: String,
+    g40: String,
+    g41: String,
+    g42: String,
+    g43: String,
+    g44: String,
+    g45: String,
+    g46: String,
+    g47: String,
+    g48: String,
+    g49: String,
+    g50: String,
+    g51: String,
+    g52: String,
+    g53: String,
+    g54: String,
+    g55: String,
+    g56: String,
+    g57: String,
+    g58: String,
+    g59: String,
+    g60: String,
+    g61: String,
+    g62: String,
+    g63: String,
+    g64: String,
+    g65: String,
+  }
+  deriving (Eq, Debug)
+
+fn many(word: String) -> Choice {
+  Many {
+    g0: "${word}0",
+    g1: "${word}1",
+    g2: "${word}2",
+    g3: "${word}3",
+    g4: "${word}4",
+    g5: "${word}5",
+    g6: "${word}6",
+    g7: "${word}7",
+    g8: "${word}8",
+    g9: "${word}9",
+    g10: "${word}10",
+    g11: "${word}11",
+    g12: "${word}12",
+    g13: "${word}13",
+    g14: "${word}14",
+    g15: "${word}15",
+    g16: "${word}16",
+    g17: "${word}17",
+    g18: "${word}18",
+    g19: "${word}19",
+    g20: "${word}20",
+    g21: "${word}21",
+    g22: "${word}22",
+    g23: "${word}23",
+    g24: "${word}24",
+    g25: "${word}25",
+    g26: "${word}26",
+    g27: "${word}27",
+    g28: "${word}28",
+    g29: "${word}29",
+    g30: "${word}30",
+    g31: "${word}31",
+    g32: "${word}32",
+    g33: "${word}33",
+    g34: "${word}34",
+    g35: "${word}35",
+    g36: "${word}36",
+    g37: "${word}37",
+    g38: "${word}38",
+    g39: "${word}39",
+    g40: "${word}40",
+    g41: "${word}41",
+    g42: "${word}42",
+    g43: "${word}43",
+    g44: "${word}44",
+    g45: "${word}45",
+    g46: "${word}46",
+    g47: "${word}47",
+    g48: "${word}48",
+    g49: "${word}49",
+    g50: "${word}50",
+    g51: "${word}51",
+    g52: "${word}52",
+    g53: "${word}53",
+    g54: "${word}54",
+    g55: "${word}55",
+    g56: "${word}56",
+    g57: "${word}57",
+    g58: "${word}58",
+    g59: "${word}59",
+    g60: "${word}60",
+    g61: "${word}61",
+    g62: "${word}62",
+    g63: "${word}63",
+    g64: "${word}64",
+    g65: "${word}65",
+  }
+}
+
+fn above(value: Wide[Array[u32]]) -> usize {
+  value.f64.len() + value.f128.len()
+}
+
+test "a record of 130 fields holds texts, numbers, and values of a type parameter" {
+  let texts = wide("a", "end".to_upper())
+  assert(texts.f0 == "0 a" && texts.f63 == "END" && texts.f64 == "END")
+  assert(texts.f66 == "66 a" && texts.f67 == 67 && texts.f126 == "126 a" && texts.f129 == "END")
+
+  let numbers = wide("a", 7_u32)
+  assert(numbers.f64 == 7 && numbers.f128 + numbers.f125 == 132)
+  assert(above(wide("b", [1, 2, 3])) == 6)
+}
+
+test "it is changed in place, or copied while another name has it" {
+  let mut value = wide("a", ["x".to_upper()])
+  let before = value
+
+  for round in 0..100 {
+    value = { value with
+      f128: value.f128.push("${round}"),
+      f66: "round ${round}",
+      f65: value.f65 + 1,
+    }
+  }
+
+  assert(value.f128.len() == 101 && value.f66 == "round 99" && value.f65 == 165)
+  assert(before.f128 == ["X"] && before.f66 == "66 a" && before.f65 == 65)
+  assert(value != before)
+  assert({ value with f128: before.f128, f66: before.f66, f65: before.f65 } == before)
+}
+
+test "a variant of 66 fields goes to another type of memory and back" {
+  let mut choice = many("a")
+  for round in 0..10 {
+    choice = match choice {
+      Many { g64, g65, .. } => {
+        assert(g64.ends_with("64") && g65.ends_with("65"))
+        None
+      }
+      None => many("${round}")
+    }
+  }
+
+  assert(choice == many("9"))
+}
+
+/// A function that holds all of these texts.
+fn holding(word: String) -> fn() -> String {
+  let t0 = "${word}0"
+  let t1 = "${word}1"
+  let t2 = "${word}2"
+  let t3 = "${word}3"
+  let t4 = "${word}4"
+  let t5 = "${word}5"
+  let t6 = "${word}6"
+  let t7 = "${word}7"
+  let t8 = "${word}8"
+  let t9 = "${word}9"
+  let t10 = "${word}10"
+  let t11 = "${word}11"
+  let t12 = "${word}12"
+  let t13 = "${word}13"
+  let t14 = "${word}14"
+  let t15 = "${word}15"
+  let t16 = "${word}16"
+  let t17 = "${word}17"
+  let t18 = "${word}18"
+  let t19 = "${word}19"
+  let t20 = "${word}20"
+  let t21 = "${word}21"
+  let t22 = "${word}22"
+  let t23 = "${word}23"
+  let t24 = "${word}24"
+  let t25 = "${word}25"
+  let t26 = "${word}26"
+  let t27 = "${word}27"
+  let t28 = "${word}28"
+  let t29 = "${word}29"
+  let t30 = "${word}30"
+  let t31 = "${word}31"
+  let t32 = "${word}32"
+  let t33 = "${word}33"
+  let t34 = "${word}34"
+  let t35 = "${word}35"
+  let t36 = "${word}36"
+  let t37 = "${word}37"
+  let t38 = "${word}38"
+  let t39 = "${word}39"
+  let t40 = "${word}40"
+  let t41 = "${word}41"
+  let t42 = "${word}42"
+  let t43 = "${word}43"
+  let t44 = "${word}44"
+  let t45 = "${word}45"
+  let t46 = "${word}46"
+  let t47 = "${word}47"
+  let t48 = "${word}48"
+  let t49 = "${word}49"
+  let t50 = "${word}50"
+  let t51 = "${word}51"
+  let t52 = "${word}52"
+  let t53 = "${word}53"
+  let t54 = "${word}54"
+  let t55 = "${word}55"
+  let t56 = "${word}56"
+  let t57 = "${word}57"
+  let t58 = "${word}58"
+  let t59 = "${word}59"
+  let t60 = "${word}60"
+  let t61 = "${word}61"
+  let t62 = "${word}62"
+  let t63 = "${word}63"
+  let t64 = "${word}64"
+  let t65 = "${word}65"
+  let t66 = "${word}66"
+  let t67 = "${word}67"
+  let t68 = "${word}68"
+  let t69 = "${word}69"
+
+  fn() {
+    let all = [
+      t0,
+      t1,
+      t2,
+      t3,
+      t4,
+      t5,
+      t6,
+      t7,
+      t8,
+      t9,
+      t10,
+      t11,
+      t12,
+      t13,
+      t14,
+      t15,
+      t16,
+      t17,
+      t18,
+      t19,
+      t20,
+      t21,
+      t22,
+      t23,
+      t24,
+      t25,
+      t26,
+      t27,
+      t28,
+      t29,
+      t30,
+      t31,
+      t32,
+      t33,
+      t34,
+      t35,
+      t36,
+      t37,
+      t38,
+      t39,
+      t40,
+      t41,
+      t42,
+      t43,
+      t44,
+      t45,
+      t46,
+      t47,
+      t48,
+      t49,
+      t50,
+      t51,
+      t52,
+      t53,
+      t54,
+      t55,
+      t56,
+      t57,
+      t58,
+      t59,
+      t60,
+      t61,
+      t62,
+      t63,
+      t64,
+      t65,
+      t66,
+      t67,
+      t68,
+      t69,
+    ]
+
+    all.join(" ")
+  }
+}
+
+test "a closure holds 70 values" {
+  let text = holding("t")
+  assert(text().starts_with("t0 t1 ") && text().ends_with(" t68 t69"))
+}

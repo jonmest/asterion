@@ -1,0 +1,89 @@
+import std/async
+import std/net/kafka with Kafka, KafkaError, Message, Received
+
+fn sent(body: fn() -> Unit does (Kafka, Fail[KafkaError])) -> Array[Message] {
+  let all = fn() {
+    let ended: Result[Unit, KafkaError] = body()
+    if let Err(problem) = ended { panic("${problem}") }
+  }
+  async.simulate { kafka.collected(body: all) }.1
+}
+
+test "messages are sent in their order" {
+  let messages = sent {
+    kafka.send(kafka.text("orders", "a"))?
+    kafka.send_all([kafka.text("orders", "b"), kafka.text("bills", "c")])?
+    kafka.send_all([])?
+    kafka.send(kafka.text("orders", "d"))?
+  }
+  let values = messages.map(fn(one: Message) {
+    "${one.topic} ${String.from_bytes(one.value.unwrap_or([])).unwrap_or("?")}"
+  })
+  assert(values == ["orders a", "orders b", "bills c", "orders d"])
+}
+
+test "what is too large is not sent, and says of which topic and how large it is" {
+  let messages = sent {
+    let answer: Result[Unit, KafkaError] = kafka.send(kafka.text("orders", "x".repeat(2000000)))
+    match answer {
+      Err(TooLarge { topic, bytes }) => assert(topic == "orders" && bytes >= 2000000)
+      _ => panic("it was sent")
+    }
+  }
+  assert(messages.is_empty())
+}
+
+test "a message that is larger than any that is sent does not blame the topic" {
+  let text = fn(bytes: usize) "${KafkaError.TooLarge { topic: "orders", bytes }}"
+  let start = "a message of 100000000 bytes is too large for the topic `orders`: "
+  assert(
+    text(100000000)
+      == "${start}no message with more than 100000000 bytes is sent, whatever the topic takes",
+  )
+  assert(text(2000000).ends_with("its setting `max.message.bytes` is smaller"))
+}
+
+test "a small message that does not fit says that it is the batch" {
+  let text = "${KafkaError.TooLarge { topic: "orders", bytes: 100 }}"
+  assert(
+    text
+      == "a message of 100 bytes is too large for the topic `orders`: messages go there in batches of up to 16384 bytes, and its setting `max.message.bytes` has to be larger",
+  )
+}
+
+test "a name that no topic can have reaches no server" {
+  let long = "x".repeat(250)
+  let messages = sent {
+    for topic in ["", ".", "..", "a b", "orders\n", "orders\u{0}x", "ä", long] {
+      let one: Result[Unit, KafkaError] = kafka.send(kafka.text(topic, "a"))
+      let second: Result[Unit, KafkaError] =
+        kafka.send_all([kafka.text("orders", "a"), kafka.text(topic, "b")])
+      let read: Result[Option[Array[Received]], KafkaError] =
+        attempt { kafka.read(topic).to_array()? }
+
+      for answer in [one, second, read.map(fn(_) ())] {
+        match answer {
+          Err(Rejected { code, .. }) => assert(code == "TOPIC_EXCEPTION")
+          other => panic("${topic.debug()}: ${other.debug()}")
+        }
+      }
+    }
+
+    kafka.send(kafka.text("x".repeat(249), "a"))?
+    kafka.send(kafka.text("A.b_c-1", "a"))?
+  }
+
+  assert(messages.len() == 2)
+}
+
+test "a header whose name would be cut is not sent" {
+  let messages = sent {
+    let message = kafka.text("orders", "a").with_header("trace\u{0}id", "1")
+    match kafka.send(message) {
+      Err(Rejected { code, .. }) => assert(code == "INVALID_RECORD")
+      other => panic(other.debug())
+    }
+    kafka.send(kafka.text("orders", "a").with_header("trace", "\u{0}"))?
+  }
+  assert(messages.len() == 1)
+}
