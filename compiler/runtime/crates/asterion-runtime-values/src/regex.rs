@@ -45,18 +45,19 @@ impl Compiled {
     }
 }
 
-/// Makes room for one more pattern that is large or not: those that nobody used for long go first.
-fn make_room(kept: &mut BTreeMap<String, Compiled>, is_large: bool) {
-    let most = if is_large { KEPT_LARGE } else { KEPT };
+/// Makes room for `new` among the patterns that are large as it is, or small: those that nobody used for
+/// long go first.
+fn make_room(kept: &mut BTreeMap<String, Compiled>, new: &Compiled) {
+    let most = if new.is_large { KEPT_LARGE } else { KEPT };
     let is_full = |kept: &BTreeMap<String, Compiled>| {
-        let same = kept.values().filter(|one| one.is_large == is_large);
+        let same = kept.values().filter(|one| one.is_large == new.is_large);
         same.count() >= most
     };
     if is_full(kept) {
-        kept.retain(|_, one| one.is_large != is_large || mem::take(one.is_used.get_mut()));
+        kept.retain(|_, one| one.is_large != new.is_large || mem::take(one.is_used.get_mut()));
     }
     if is_full(kept) {
-        kept.retain(|_, one| one.is_large != is_large);
+        kept.retain(|_, one| one.is_large != new.is_large);
     }
 }
 
@@ -79,7 +80,7 @@ fn compiled(pattern: &str) -> Result<Regex, regex::Error> {
     let new = Compiled::new(pattern)?;
     let regex = new.regex.clone();
     let mut kept = COMPILED.write().unwrap_or_else(PoisonError::into_inner);
-    make_room(&mut kept, new.is_large);
+    make_room(&mut kept, &new);
     kept.insert(pattern.to_owned(), new);
     Ok(regex)
 }
