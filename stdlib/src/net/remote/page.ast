@@ -10,7 +10,7 @@ import std/net/http/inner/event_reading with reader
 import std/net/http/sending with body_of, prepared_call, usual_ways, whole, without_end
 import std/net/remote/answer with Answer
 import std/net/remote/api with Api, CallProblem, Problem
-import std/net/remote/asking with lost, opens_stream, read, request
+import std/net/remote/asking with lost, lost_for, opens_stream, read, request
 import std/net/remote/caller with Call, Sent
 import std/net/remote/feed as feeds with Feed
 
@@ -73,8 +73,13 @@ pub(pkg) fn exchange[C: Encode + Call, T, X, R, Msg](
     Ok(_) => panic("the body of `exchange` makes no call")
   }
 
-  let answered = fn(response) {
-    match read(api, response) {
+  let answered = fn(response: Result[Response, HttpError]) {
+    let said = match response {
+      Ok(response) => read(api, Ok(response))
+      Err(error) => Err(lost_for(call, error))
+    }
+
+    match said {
       Err(problem) => message(Err(OnTheWay(problem)))
 
       Ok(answer) => {

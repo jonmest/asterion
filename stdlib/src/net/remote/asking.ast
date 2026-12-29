@@ -90,6 +90,17 @@ pub(pkg) fn lost(error: HttpError) -> CallProblem {
   }
 }
 
+/// `lost` for `call`: one that only reads can be made again, also if it was sent with `POST` because it is long.
+pub(pkg) fn lost_for[C: Encode + Call](call: C, error: HttpError) -> CallProblem {
+  match lost(error) {
+    Unreachable { address, reason, repeatable } => {
+      let (operation, _) = parts(call.encode())
+      Unreachable { address, reason, repeatable: repeatable || C.reads(operation) }
+    }
+    problem => problem
+  }
+}
+
 /// What the response of the service to a call says, or why the caller cannot use it.
 pub(pkg) fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem] {
   let response = match response {
@@ -107,7 +118,8 @@ pub(pkg) fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answ
     (422, Ok(json)) => Ok(Refusal(json))
     (200, Err(reason)) | (422, Err(reason)) => Err(Unreadable(reason))
 
-    (409, _) if response.header("api-version").is_some() => {
+    // Every answer of the service has its version, also one with which the code of the service refuses a call.
+    (409, _) if response.header("api-version").unwrap_or(api.version) != api.version => {
       let service = response.header("api-version").unwrap_or("")
       Err(OtherVersion { caller: api.version, service })
     }
@@ -164,14 +176,17 @@ fn sent[C: Encode + Call](
   let within = if call.gives_stream() { within.max(waiting_time()) } else { within }
   let ways: Ways = { usual_ways() with within }
   let request = request(api, address, call)
-  let incoming = Http.ask(prepared_call(request, ways, !call.gives_stream())).map_err(lost)?
+  let incoming = Http.ask(prepared_call(request, ways, !call.gives_stream()))
+    .map_err(fn(error) lost_for(call, error))?
 
   if opens_stream(incoming) {
     return Values(feeds.of_body(events_of(incoming)))
   }
 
   defer Http.drop_answer(incoming)
-  read(api, whole(request, incoming, ways.most_bytes))?
+
+  let whole = whole(request, incoming, ways.most_bytes).map_err(fn(error) lost_for(call, error))?
+  read(api, Ok(whole))?
 }
 
 /// How long a call that `at` sends waits for its answer, unless `send_within` is given another
@@ -192,5 +207,5 @@ pub(pkg) fn send_within[C: Encode + Call](
     problem: TimedOut,
     repeatable: false,
   }
-  async.timeout(within, fn() sent(api, address, within, call)).unwrap_or(Err(lost(late)))?
+  async.timeout(within, fn() sent(api, address, within, call)).unwrap_or(Err(lost_for(call, late)))?
 }
