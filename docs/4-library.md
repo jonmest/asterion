@@ -4217,7 +4217,8 @@ pub type Claims = {
   /// Who it is for (`aud`).
   audience: Array[String],
 
-  /// When it ends (`exp`), in whole seconds.
+  /// When it ends (`exp`), in whole seconds. This and the other times are of the years 1970 to 9999: `check` takes no
+  /// token with another one.
   expires: Option[Time],
 
   /// When it begins (`nbf`).
