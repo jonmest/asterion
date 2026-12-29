@@ -27,6 +27,11 @@ pub(crate) fn check(text: &str, statement: &Statement) -> Result<(), Problem> {
              keeps it, and takes it back"
         )));
     }
+    if let Some(what) = tables::of_one_connection(text) {
+        return Err(problems::refused(&format!(
+            "{what} is not sent as a statement: it holds for one connection, and the program has several"
+        )));
+    }
     if text.contains('\0') {
         return Err(Problem::BadValue(
             "the statement has a character with the number 0, which SQLite takes for its end"
