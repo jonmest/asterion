@@ -9,6 +9,7 @@ use asterion_runtime_database::{
     Added, Answer, Database, Isolation, Line, Migration, Problem, Rows, Session, Statement,
     Transaction, Usage, Wait, Waiters, Waiting,
 };
+use asterion_runtime_io::machine::leaving::Owed;
 use asterion_runtime_io::reactor;
 use asterion_runtime_tasks as tasks;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
@@ -26,6 +27,8 @@ pub(crate) struct Pool {
     reading: Side,
     /// How many tasks wait for a connection.
     waiting: Waiters,
+    /// Once it is closed, the program does not end before the last connection is, which moves the log into the file.
+    closing: Mutex<Option<Owed>>,
 }
 
 /// Connections of one kind.
@@ -84,6 +87,7 @@ impl Pool {
             writing: Side::new(1),
             reading: Side::new(settings.readers),
             waiting: Waiters::default(),
+            closing: Mutex::new(None),
             settings,
         }
     }
@@ -291,6 +295,7 @@ impl Database for Pool {
     /// Closes the connections that nobody uses, and the others when they come back. The last one
     /// that closes moves the log into the file.
     fn close(&self) {
+        *self.closing.lock().unwrap_or_else(PoisonError::into_inner) = Some(Owed::begin());
         self.reading.close();
         self.writing.close();
     }

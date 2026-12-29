@@ -10,6 +10,7 @@ use asterion_runtime_database::{
     Added, Answer, Isolation, Line, Problem, Statement as Asked, Wait,
 };
 use asterion_runtime_io::machine::clock::Moment;
+use asterion_runtime_io::machine::leaving::Owed;
 use asterion_runtime_io::{race, reactor};
 use tokio::sync::OwnedSemaphorePermit;
 use tokio::task::JoinHandle;
@@ -77,6 +78,8 @@ struct Busy {
     /// Nobody gets the place before the connection is closed, or programs that give up often would have
     /// more connections than they may.
     place: Option<Arc<OwnedSemaphorePermit>>,
+    /// The program does not end before the server was told.
+    owed: Option<Owed>,
 }
 
 impl Drop for Busy {
@@ -84,10 +87,11 @@ impl Drop for Busy {
         if let Some(connection) = self.connection.take() {
             let pool = Arc::clone(&self.pool);
             let place = self.place.take();
+            let owed = self.owed.take();
             drop(reactor::tokio().spawn(async move {
                 tell(&pool, Way::clone(&connection.way), connection.key).await;
                 connection.close();
-                drop(place);
+                drop((place, owed));
             }));
         }
     }
@@ -164,6 +168,7 @@ impl Taken {
             connection: Some(connection),
             pool: Arc::clone(&self.pool),
             place: self.place.as_ref().map(Arc::clone),
+            owed: Some(Owed::begin()),
         };
         let Some(connection) = busy.connection.as_mut() else {
             return Err(Problem::NotConnected("there is no connection".to_owned()));

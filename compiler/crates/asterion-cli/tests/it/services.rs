@@ -10,3 +10,4 @@ mod proto;
 mod redis;
 mod sign_in;
 mod sqlite;
+mod stopped;

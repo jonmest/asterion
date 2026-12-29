@@ -20,11 +20,16 @@ use crate::wire::{Given, Incoming, MOST_VALUES, Status, Unwritable};
 
 /// Lets the server ask an idle program after 15 seconds whether it is there, three times, and give up what it sent
 /// after a minute without an answer. A time that is shorter already stays, and 0 stands for none. The view
-/// `pg_settings` would be the longer half of a login.
+/// `pg_settings` would be the longer half of a login. While it works on a statement or waits for a lock, it only
+/// looks at the connection if it is asked to, each ten seconds. The setting is there from version 14 on, has its unit
+/// in its text, and only a server on Linux surely takes it.
 const WATCHED: &str = "select pg_catalog.set_config(name, most::text, false) \
     from (values ('tcp_keepalives_idle', 15), ('tcp_keepalives_interval', 5), \
-    ('tcp_keepalives_count', 3), ('tcp_user_timeout', 60000)) wanted (name, most) \
-    where coalesce(nullif(pg_catalog.current_setting(name, true), '0')::int8, 9999999) > most";
+    ('tcp_keepalives_count', 3), ('tcp_user_timeout', 60000), \
+    ('client_connection_check_interval', 10000)) wanted (name, most) \
+    where case when name like 'client%' \
+    then pg_catalog.current_setting(name, true) = '0' and pg_catalog.version() like '%linux%' \
+    else coalesce(nullif(pg_catalog.current_setting(name, true), '0')::int8, 9999999) > most end";
 
 /// A statement whose whole answer is read.
 pub(crate) struct Ask<'work> {

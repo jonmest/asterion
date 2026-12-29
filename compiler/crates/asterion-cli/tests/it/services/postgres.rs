@@ -2,5 +2,5 @@
 
 mod observed;
 mod programs;
-mod server;
+pub(crate) mod server;
 mod ten;
