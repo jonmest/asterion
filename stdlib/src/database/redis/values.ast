@@ -94,7 +94,7 @@ pub(pkg) fn contains(key: String) -> Bool does Redis, Fail[RedisError] {
   ask(cmd"exists ${key}")?
 }
 
-/// Says when a key is gone, and gives whether it is there now.
+/// Says when a key is gone, and gives whether it was there. A time that is over takes the key away at once.
 /// also: pexpire, persist, ttl, set_ttl
 pub(pkg) fn expire(key: String, expires: Expiry) -> Bool does Redis, Fail[RedisError] {
   match expires {
@@ -104,7 +104,8 @@ pub(pkg) fn expire(key: String, expires: Expiry) -> Bool does Redis, Fail[RedisE
       false => contains(key)?
     }
     Unchanged => contains(key)?
-    After(duration) => ask(cmd"pexpire ${key} ${duration}")?
+    // As with `set`, a part of a millisecond is one.
+    After(duration) => ask(cmd"pexpire ${key} ${duration.to_millis().max(1)}")?
     At(time) => ask(cmd"pexpireat ${key} ${time}")?
   }
 }
@@ -124,6 +125,7 @@ pub(pkg) fn keys[E](pattern: String) -> Stream[String, (Redis, Fail[RedisError],
   let next = fn(state: Scan) {
     let mut place = state.place
     let mut found = state.found
+    let mut at = state.at
 
     while true {
       if let Some(key) = found.get(at) {
@@ -134,6 +136,7 @@ pub(pkg) fn keys[E](pattern: String) -> Stream[String, (Redis, Fail[RedisError],
         ask(cmd"scan ${from} match ${pattern} count 500")?
       place = if after == "0" { None } else { Some(after) }
       found = keys
+      at = 0
     }
 
     None

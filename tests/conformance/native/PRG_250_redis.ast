@@ -2,7 +2,7 @@ import std/async with Async, CanRetry
 import std/database/redis with Redis, RedisError, cmd
 import std/database/redis/lists
 import std/database/redis/locks with LockError
-import std/time with Clock, Duration, Time
+import std/time with Clock, Duration, Time, duration
 import std/web/sessions with SessionStore, StoredSession
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
@@ -149,4 +149,13 @@ test "sessions are kept until they end, change, and are deleted together" {
   }
 
   assert(ended == Ok(()))
+}
+
+test "a part of a millisecond is one, for a new value and for one that is there" {
+  with async.simulate
+  with redis.in_memory
+  Redis.set("a", 1)?
+  assert(Redis.expire("a", After(duration"1us"))? && Redis.contains("a")?)
+  Async.sleep(duration"1ms")
+  assert(!Redis.contains("a")? && !Redis.expire("a", After(duration"1us"))?)
 }

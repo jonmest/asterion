@@ -157,6 +157,9 @@ pub fn rows[T: ToRow](items: Array[T]) -> Query {
     let row = item.to_row()
     if position == 0 {
       names = row.map(fn(field) field.0)
+      if let Some(problem) = twice(names) {
+        return Query { text: ["", ""], parts: [Wrong(problem)] }
+      }
       text = ["(${names.map(identifier).map(shown).join(", ")}) values ("]
     } else if row.map(fn(field) field.0) != names {
       return Query {
@@ -194,6 +197,16 @@ pub fn rows[T: ToRow](items: Array[T]) -> Query {
 
 fn shown(name: Query) -> String { name.text.join("") }
 
+/// What is wrong with the columns of a row if two have the same name. SQLite would keep one of the values and
+/// say nothing.
+fn twice(names: Array[String]) -> Option[String] {
+  let sorted = names.sort()
+  sorted
+    .windows(2)
+    .find(fn(pair) pair[0] == pair[1])
+    .map(fn(pair) "a row has the column `${pair[0]}` twice")
+}
+
 /// The columns of rows and their values, for `Database.insert_all`. `Err` says what is wrong.
 pub(pkg) fn values_of_rows(
   rows: local Array[WrittenRow],
@@ -202,6 +215,8 @@ pub(pkg) fn values_of_rows(
   if names.is_empty() {
     Fail.raise("a row without columns cannot be added")
   }
+
+  if let Some(problem) = twice(names) { Fail.raise(problem) }
 
   let mut all: Array[Array[ColumnValue]] = []
   for (position, row) in rows.enumerate() {

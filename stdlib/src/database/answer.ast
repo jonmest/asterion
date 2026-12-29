@@ -13,8 +13,12 @@ pub(pkg) opaque type Rows = {
 } deriving (Eq, Debug)
 
 /// Makes an answer with rows, for `driver.answered` or another handler of `Database`: the names of the
-/// columns, and for each row a value for each of them.
+/// columns, and for each row a value for each of them. Panics if a row has more or fewer.
 pub(pkg) fn rows(columns: Array[String], rows: Array[Array[ColumnValue]]) -> Rows {
+  if let Some(place) = rows.position(fn(row) row.len() != columns.len()) {
+    panic("`driver.rows` needs a value for each column: there are ${columns.len()} columns, and row ${place + 1} has ${rows[place].len()} values")
+  }
+
   let columns = columns.enumerate().map(fn(column) {
     let (position, name) = column
     let kinds = rows.filter_map(fn(row) row.get(position).and_then(kind_of))

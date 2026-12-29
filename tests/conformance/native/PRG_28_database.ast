@@ -2,6 +2,7 @@ import std/core/decimal with Decimal
 import std/database with ColumnCell, Database, DatabaseError, FromColumn, Query, ToSql, sql
 import std/database/driver with ColumnValue, Rows, rows
 import std/system/uuid
+import std/testing with assert_panics
 import std/time with Time, Zone, date
 
 opaque type OrderId = i64 deriving (Eq, Debug, ToSql)
@@ -358,4 +359,11 @@ test "a type whose variants all hold nothing is text or an enum" {
 
   let closed: Result[Decided, String] = read(Text("Closed"))
   assert(closed == Ok(Closed))
+}
+
+test "an answer that is made by hand has a value for each column" {
+  let said = assert_panics {
+    let _ = driver.rows(["a", "b"], [[Integer(1), Integer(2)], [Integer(1)]])
+  }
+  assert(said.contains("there are 2 columns, and row 2 has 1 values"))
 }

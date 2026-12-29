@@ -122,7 +122,7 @@ type Reading =
 /// The stream has a connection from its first row to its end, also while the loop does something slow.
 /// Other statements in the loop take another connection. Inside of a transaction, they share that of the
 /// transaction. SQLite then shows changes that the loop itself makes to rows that were not read yet, and
-/// Postgres does not.
+/// Postgres does not. Outside of a transaction, a stream only reads: a statement that changes something fails.
 pub fn query_stream[T: FromRow, E](query: Query) -> Stream[T, (Database, Fail[DatabaseError], E)] {
   Stream.unfold(
     NotBegun,
