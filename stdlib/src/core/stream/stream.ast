@@ -138,6 +138,41 @@ pub fn unfold[S, T, E](
   Stream { ask, end: fn() close_state(cell, close) }
 }
 
+/// What a step of `unfold_from` read from the source and did not use up, because it was stopped.
+type Unused[A] = { values: Array[A] }
+
+/// `unfold` for steps that read several values of another stream, which `ask` gives. A step that is stopped in its
+/// middle, as by `async.timeout` around `next`, has used none of them: the next one gets them again.
+pub(pkg) fn unfold_from[A, S, T, E](
+  source: Stream[A, E],
+  start: S,
+  next: kept fn(S, fn() -> Option[A] does E) -> Option[(T, S)] does E,
+) -> Stream[T, E] {
+  let unused: Cell[Unused[A]] = Cell { value: Unused { values: [] } }
+
+  let step = fn(state: S) {
+    let mut values = unused.swap(Unused { values: [] }).values
+    let mut used = 0
+    let mut is_over = false
+    defer if !is_over { let _ = unused.swap(Unused { values }) }
+
+    let ask = fn() {
+      if used == values.len() {
+        let Some(value) = read(source) else { return None }
+        values = values.push(value)
+      }
+      used += 1
+      values.get(used - 1)
+    }
+
+    let found = next(state, ask)
+    is_over = true
+    found
+  }
+
+  unfold(start, step, fn(_) end(source))
+}
+
 /// The items of an array, a range, a map, or anything else that `for` goes through.
 /// also: from_array, of, iter
 pub fn from_items[I: Iter, E](items: I) -> Stream[I.Item, E] {
@@ -379,23 +414,22 @@ pub fn map_err[T, X, Y, E](
   Stream { ask: fn() ask().map_err(change)?, end: fn() end().map_err(change)? }
 }
 
-/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero. If the stream fails, the values
-/// that it gave for an array that is not full yet are lost.
+/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero. If the stream fails, or a task
+/// stops waiting in the middle of an array, as by `async.timeout` around `next`, the values that came are in the next one.
 /// also: batch, window, buffer
 pub fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E] {
   if size == 0 { panic("a part of a stream has at least one value") }
 
-  let { ask, end } = stream
-  let ask = fn() {
+  let step = fn(_: Unit, ask: fn() -> Option[T] does E) {
     let mut items: Array[T] = []
     while items.len() < size {
       let Some(item) = ask() else { break }
       items = items.push(item)
     }
-    if items.is_empty() { None } else { Some(items) }
+    if items.is_empty() { None } else { Some((items, ())) }
   }
 
-  Stream { ask, end }
+  unfold_from(stream, (), step)
 }
 
 /// `add` of all values, one after the other: at first with `start`, and then with what it gave.
@@ -435,15 +469,11 @@ pub fn to_bytes[E](
 
 /// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
 /// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
-/// so that a text without line ends does not fill the memory. Panics if `most_bytes` is 0.
+/// so that a text without line ends does not fill the memory. A task that stops waiting in the middle of a line, as by
+/// `async.timeout` around `next`, loses nothing of it. Panics if `most_bytes` is 0.
 /// also: read_lines, split_lines
 pub fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[String, E] {
   if most_bytes == 0 { panic("a line has at least one byte") }
 
-  let { ask, end } = bytes
-  unfold(
-    Rest { part: [], at: 0 },
-    fn(rest) next_line(rest, most_bytes, ask),
-    fn(_) end(),
-  )
+  unfold_from(bytes, Rest { part: [], at: 0 }, fn(rest, ask) next_line(rest, most_bytes, ask))
 }

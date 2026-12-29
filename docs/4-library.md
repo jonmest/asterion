@@ -3647,8 +3647,8 @@ fn map_err[T, X, Y, E](
   change: kept fn(X) -> Y,
 ) -> Stream[T, (Fail[Y], E)]
 
-/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero. If the stream fails, the values
-/// that it gave for an array that is not full yet are lost.
+/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero. If the stream fails, or a task
+/// stops waiting in the middle of an array, as by `async.timeout` around `next`, the values that came are in the next one.
 ///
 /// Also known as `batch`, `window`, `buffer`.
 fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E]
@@ -3674,7 +3674,8 @@ fn to_bytes[E](
 
 /// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
 /// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
-/// so that a text without line ends does not fill the memory. Panics if `most_bytes` is 0.
+/// so that a text without line ends does not fill the memory. A task that stops waiting in the middle of a line, as by
+/// `async.timeout` around `next`, loses nothing of it. Panics if `most_bytes` is 0.
 ///
 /// Also known as `read_lines`, `split_lines`.
 fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[String, E]

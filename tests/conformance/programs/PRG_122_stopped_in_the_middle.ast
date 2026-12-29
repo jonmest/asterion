@@ -1,0 +1,81 @@
+// [PRG-122] A task that stops waiting for the next value of a stream loses nothing of what came until then.
+
+import std/async with Async
+import std/core/stream with Stream
+import std/encoding with DecodeError
+import std/encoding/csv
+import std/encoding/json
+import std/time with Clock, Duration
+
+effect Waiting = Async, Clock
+
+/// Gives each value a second after the one before, whoever waits for it.
+fn slow[T, E](values: Array[T]) -> Stream[T, (Async, Clock, E)] {
+  let next = fn(at: usize) {
+    while Clock.elapsed() < Duration.seconds(at.to_i64() + 1) {
+      Async.sleep(Duration.millis(100))
+    }
+    values.get(at).map(fn(value) (value, at + 1))
+  }
+  Stream.unfold(0, next, fn(_) ())
+}
+
+/// The bytes of a text, of which each part has `size` bytes.
+fn slow_bytes[E](text: String, size: usize) -> Stream[Array[u8], (Async, Clock, E)] {
+  slow(text.to_bytes().chunks(size))
+}
+
+/// All values of a stream for a task that waits for at most 300 milliseconds each time, and how often it stopped.
+fn all[T, E](stream: Stream[T, (Async, Clock, E)]) -> (Array[T], Bool) does Async, Clock, E {
+  let mut found: Array[T] = []
+  let mut stopped = 0
+  while true {
+    match async.timeout(Duration.millis(300), fn() stream.next()) {
+      Some(Some(value)) => found = found.push(value)
+      Some(None) => break
+      None => stopped += 1
+    }
+  }
+  (found, stopped > found.len() * 2)
+}
+
+test "lines" {
+  let text = "first\r\nsecond\n\nthe \u{e9}\u{1f600}\nlast"
+  let lines = ["first", "second", "", "the \u{e9}\u{1f600}", "last"]
+  for size in 1..=7 {
+    let found = async.simulate {
+      let source: Stream[Array[u8], Waiting] = slow_bytes(text, size)
+      all(source.lines()).0
+    }
+    assert(found == lines)
+  }
+}
+
+test "parts of so many values" {
+  let found = async.simulate {
+    let source: Stream[i32, Waiting] = slow([1, 2, 3, 4, 5, 6, 7])
+    all(source.chunks(3))
+  }
+  assert(found == ([[1, 2, 3], [4, 5, 6], [7]], true))
+}
+
+type Pair = { a: i32, b: String } deriving (Eq, Debug, Codec)
+
+let pairs: Array[Pair] = [
+  Pair { a: 1, b: "one" },
+  Pair { a: 2, b: "z\u{e9}ro" },
+  Pair { a: 3, b: "" },
+]
+
+test "values of JSON and rows of CSV" {
+  for size in [1, 3, 10] {
+    let found = async.simulate {
+      let values: Result[(Array[Pair], Bool), DecodeError] =
+        all(json.decode_stream(slow_bytes(pairs.map(fn(pair) json.encode(pair)).join("\n"), size)))
+      let rows: Result[(Array[Pair], Bool), DecodeError] =
+        all(csv.decode_stream(slow_bytes(csv.encode(pairs), size)))
+      (values.map(fn(found) found.0), rows.map(fn(found) found.0))
+    }
+    assert(found == (Ok(pairs), Ok(pairs)))
+  }
+}

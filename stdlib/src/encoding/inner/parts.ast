@@ -56,38 +56,37 @@ pub(pkg) fn pieces[S, P, T, E](
     is_last: false,
   }
 
-  Stream.unfold(
-    nothing,
-    fn(before) {
-      let mut reading = before
-      while true {
-        let { window, at, state, is_last, .. } = reading
-        match step(window, at, state, is_last)? {
-          Found { value, begin, end, state } => {
-            // Whether one is too large does not depend on how the bytes come.
-            if is_longer(window.text, begin, end, most_bytes) {
-              Fail.raise(too_large(window.position(begin), most_bytes))
-            }
-            return Some((
-              value,
-              { reading with window: window.moved_to(end), at: end, state: state },
-            ))
-          }
+  let source: Stream[Array[u8], (Fail[DecodeError], E)] =
+    Stream.new(fn() (), fn(_) bytes.next(), fn(_) bytes.close())
 
-          Over => return None
-          More { .. } if is_last => return None
-
-          More { at, state, open } => {
-            let from = { reading with at: at, state: state }
-            reading = longer(from, open, most_bytes, goes_on, fn() bytes.next())?
+  Stream.unfold_from(source, nothing, fn(before, ask) {
+    let mut reading = before
+    while true {
+      let { window, at, state, is_last, .. } = reading
+      match step(window, at, state, is_last)? {
+        Found { value, begin, end, state } => {
+          // Whether one is too large does not depend on how the bytes come.
+          if is_longer(window.text, begin, end, most_bytes) {
+            Fail.raise(too_large(window.position(begin), most_bytes))
           }
+          return Some((
+            value,
+            { reading with window: window.moved_to(end), at: end, state: state },
+          ))
+        }
+
+        Over => return None
+        More { .. } if is_last => return None
+
+        More { at, state, open } => {
+          let from = { reading with at: at, state: state }
+          reading = longer(from, open, most_bytes, goes_on, ask)?
         }
       }
+    }
 
-      None
-    },
-    fn(_) bytes.close(),
-  )
+    None
+  })
 }
 
 fn too_large(at: Position, most_bytes: usize) -> DecodeError {

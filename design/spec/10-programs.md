@@ -2476,6 +2476,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `to_array(most: 100000)`, `to_bytes(most_bytes: 16777216)` | All of it together, or `None` if there is more |
 
   - If reading fails and the stream is asked again, nothing is counted twice and no pair is shifted: `skip` skips only what is left, and `zip` keeps the value that it has for the next pair.
+  - **Stopping in the middle:** A task can stop waiting for the next value, as with `async.timeout(limit) { stream.next() }`, and ask again later. `lines`, `chunks`, the streams of values of JSON and CSV, those that a `Key` seals and opens, and the events of a server (`[PRG-62]`) read several parts for one value. What came of it until then is in the next one, and nothing is lost.
   - `take_while` reads the first value that does not fit, which is lost, and nothing after it.
   - `take` reads no value more than it gives. Everything else that `Array` can do is there after `to_array`, or as a line in the loop.
   - The function that `map` and `filter` take has the effects of the stream. If it can fail in another way, its `Result` is the value: `for number in lines.map(fn(line) i32.parse(line))? { sum += number? }`.

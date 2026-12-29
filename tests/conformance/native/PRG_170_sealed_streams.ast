@@ -1,9 +1,11 @@
 //! Sealing a stream: nobody can change, move, add, or leave out a part of it.
 
+import std/async with Async
 import std/core/stream with Stream
 import std/crypto with Key, KeyError
 import std/encoding/hex
 import std/system/random with Random
+import std/time with Clock, Duration
 
 /// Hears that the source of a stream is closed.
 effect Source { fn closed() -> Unit }
@@ -163,4 +165,38 @@ test "a failure of the source goes on" {
     Stream.new(fn() (), fn(_) Fail.raise("the disk is gone"), fn(_) ())
   let made = counted { all(key(1).seal_stream(source)) }
   assert(made == Err("the disk is gone"))
+}
+
+/// Gives each part a second after the one before, whoever waits for it.
+fn slow[E](parts: Array[Array[u8]]) -> Stream[Array[u8], (Async, Clock, E)] {
+  let next = fn(at: usize) {
+    while Clock.elapsed() < Duration.seconds(at.to_i64() + 1) {
+      Async.sleep(Duration.millis(100))
+    }
+    parts.get(at).map(fn(part) (part, at + 1))
+  }
+  Stream.unfold(0, next, fn(_) ())
+}
+
+/// All bytes of a stream for a task that waits for at most 300 milliseconds each time.
+fn impatient[E](stream: Stream[Array[u8], (Async, Clock, E)]) -> Array[u8] does Async, Clock, E {
+  let mut all: Array[u8] = []
+  while true {
+    match async.timeout(Duration.millis(300), fn() stream.next()) {
+      Some(Some(part)) => all = all.concat(part)
+      Some(None) => break
+      None => ()
+    }
+  }
+  all
+}
+
+test "a task that stops waiting in the middle of a segment loses nothing, on either side" {
+  let given = (0..3000).map(fn(number) "${number} ").to_array().join("").to_bytes()
+  let sealed = counted {
+    async.simulate { impatient(key(1).seal_stream(slow(given.chunks(1000)))) }
+  }
+  let opened: Result[Array[u8], KeyError] =
+    async.simulate { impatient(key(1).open_stream(slow(sealed.chunks(1500)))) }
+  assert(opened == Ok(given))
 }

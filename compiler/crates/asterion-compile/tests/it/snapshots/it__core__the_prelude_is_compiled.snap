@@ -8667,6 +8667,40 @@ fn unfold[S, T, E](#0 start: S, #1 next: fn(S) -> Option[(T, S)] does E, #2 clos
   }
   Stream[T, E] { ask: #9, end: fn() does E close_state[S, E](#3, #2) }
 }
+fn unfold_from[A, S, T, E](#0 source: Stream[A, E], #1 start: S, #2 next: fn(S, fn() -> Option[A] does E) -> Option[(T, S)] does E) {
+  let #3 unused: Cell[Unused[A]] = Cell[Unused[A]] { value: Unused[A] { values: Array[A].of() } }
+  let #11 step: fn(S) -> Option[(T, S)] does E = fn(#4 state: S) does E {
+    let mut #5 values: Array[A] = swap[Unused[A]](#3, Unused[A] { values: Array[A].of() }).values
+    let mut #6 used: usize = 0usize
+    let mut #7 is_over: Bool = false
+    defer match not(#7) {
+      true => {
+        swap[Unused[A]](#3, Unused[A] { values: array_share(#5) })
+        ()
+      }
+      false => ()
+    }
+    let #9 ask: fn() -> Option[A] does E = fn() does E {
+      match usize.equal(#6, len[A](#5)) {
+        true => match read[A, E](#0) {
+          Some{_0: #8 value: A} => {
+            let #13 item: A = #8
+            #5 = array_push_owned(#5, #13)
+            ()
+          }
+          _ => return Option[A].None { }
+        }
+        false => ()
+      }
+      #6 = usize.add(#6, 1usize)
+      get[A](#5, usize.subtract(#6, 1usize))
+    }
+    let #10 found: Option[(T, S)] = #2(#4, #9)
+    #7 = true
+    #10
+  }
+  unfold[S, T, E](#1, #11, fn(#12 value: S) does E end[A, E](#0))
+}
 fn from_items[I: Iter, E](#0 items: I) unfold[I.State, I.Item, E](start[I] by {#0}(#0), fn(#1 state: I.State) does E next[I] by {#0}(#0, #1), fn(#2 value: I.State) does E ())
 fn read[T, E](#0 stream: Stream[T, E]) does E {
   let #1 ask: fn() -> Option[T] does E = #0.ask
@@ -8868,11 +8902,10 @@ fn chunks[T, E](#0 stream: Stream[T, E], #1 size: usize) {
     true => panic("a part of a stream has at least one value")
     false => ()
   }
-  let {ask: #2 ask: fn() -> Option[T] does E, end: #3 end: fn() -> Unit does E} = #0
-  let #6 ask: fn() -> Option[Array[T]] does E = fn() does E {
+  let #6 step: fn(Unit, fn() -> Option[T] does E) -> Option[(Array[T], Unit)] does E = fn(#2 value: Unit, #3 ask: fn() -> Option[T] does E) does E {
     let mut #4 items: Array[T] = Array[T].of()
     loop0 match usize.less(len[T](#4), #1) {
-      true => match #2() {
+      true => match #3() {
         Some{_0: #5 item: T} => {
           let #7 item: T = #5
           #4 = array_push_owned(#4, #7)
@@ -8883,11 +8916,11 @@ fn chunks[T, E](#0 stream: Stream[T, E], #1 size: usize) {
       false => break loop0
     }
     match is_empty[T](#4) {
-      true => Option[Array[T]].None { }
-      false => Option[Array[T]].Some { _0: array_share(#4) }
+      true => Option[(Array[T], Unit)].None { }
+      false => Option[(Array[T], Unit)].Some { _0: (array_share(#4), ()) }
     }
   }
-  Stream[Array[T], E] { ask: #6, end: #3 }
+  unfold_from[T, Unit, Array[T], E](#0, (), #6)
 }
 fn fold[T, B, E](#0 stream: Stream[T, E], #1 start: B, #2 add: fn(B, T) -> B does E) does E {
   let mut #3 result: B = #1
@@ -8980,8 +9013,7 @@ fn lines[E](#0 bytes: Stream[Array[u8], E], #1 most_bytes: usize) {
     true => panic("a line has at least one byte")
     false => ()
   }
-  let {ask: #2 ask: fn() -> Option[Array[u8]] does E, end: #3 end: fn() -> Unit does E} = #0
-  unfold[Rest, String, E](Rest { part: Array[u8].of(), at: 0usize }, fn(#4 rest: Rest) does E next_line[E](#4, #1, #2), fn(#5 value: Rest) does E #3())
+  unfold_from[Array[u8], Rest, String, E](#0, Rest { part: Array[u8].of(), at: 0usize }, fn(#2 rest: Rest, #3 ask: fn() -> Option[Array[u8]] does E) does E next_line[E](#2, #1, #3))
 }
 fn next_line[E](#0 rest: Rest, #1 most: usize, #2 more: fn() -> Option[Array[u8]] does E) does E {
   let mut #3 line: Array[u8] = Array[u8].of()
@@ -10817,10 +10849,10 @@ fn nonce(#0 work: Work, #1 number: u32, #2 is_last: Bool) {
   }
   concat[u8](#0.prefix, Array[u8].of(#4(16777216u32), #4(65536u32), #4(256u32), #4(1u32), #5))
 }
-fn filled[E](#0 bytes: Stream[Array[u8], E], #1 held: Array[u8], #2 count: usize) does E {
+fn filled[E](#0 next: fn() -> Option[Array[u8]] does E, #1 held: Array[u8], #2 count: usize) does E {
   let mut #3 held: Array[u8] = #1
   loop0 match usize.less_or_equal(len[u8](#3), #2) {
-    true => match next[Array[u8], E](#0) {
+    true => match #0() {
       Some{_0: #4 part: Array[u8]} => {
         let #5 others: Array[u8] = #4
         #3 = array_concat_owned(#3, #5)
@@ -10832,7 +10864,7 @@ fn filled[E](#0 bytes: Stream[Array[u8], E], #1 held: Array[u8], #2 count: usize
   }
   (array_share(#3), false)
 }
-fn changed[E](#0 work: Work, #1 bytes: Stream[Array[u8], E], #2 first: usize, #3 count: usize, #4 change: fn(Array[u8], Array[u8]) -> Option[Array[u8]]) does E {
+fn changed[E](#0 work: Work, #1 next: fn() -> Option[Array[u8]] does E, #2 first: usize, #3 count: usize, #4 change: fn(Array[u8], Array[u8]) -> Option[Array[u8]]) does E {
   let (#5 held: Array[u8], #6 is_over: Bool) = filled[E](#1, #0.held, impl Ord for usize.max(#2, #3))
   let mut #7 number: u32 = #0.number
   let mut #8 size: usize = match u32.equal(#7, 0u32) {
@@ -10874,70 +10906,72 @@ fn changed[E](#0 work: Work, #1 bytes: Stream[Array[u8], E], #2 first: usize, #3
 }
 fn sealed_stream[E](#0 secret: Array[u8], #1 bytes: Stream[Array[u8], E], #2 bound: String) {
   let #3 count: usize = usize.subtract(segment_length, tag_length)
-  let #8 sealed: fn(Work) -> (Array[u8], Work) does E = fn(#4 work: Work) does E {
-    let #7 seal: fn(Array[u8], Array[u8]) -> Option[Array[u8]] = fn(#5 nonce: Array[u8], #6 bytes: Array[u8]) crypto_seal(#4.secret, #5, Array[u8].of(), #6)
-    expect[(Array[u8], Work)](changed[E](#4, #1, usize.subtract(#3, start_length), #3, #7), "the key fits")
+  let #9 sealed: fn(Work, fn() -> Option[Array[u8]] does (E, Random)) -> (Array[u8], Work) does (E, Random) = fn(#4 work: Work, #5 ask: fn() -> Option[Array[u8]] does (E, Random)) does (E, Random) {
+    let #8 seal: fn(Array[u8], Array[u8]) -> Option[Array[u8]] = fn(#6 nonce: Array[u8], #7 bytes: Array[u8]) crypto_seal(#4.secret, #6, Array[u8].of(), #7)
+    expect[(Array[u8], Work)](changed[(E, Random)](#4, #5, usize.subtract(#3, start_length), #3, #8), "the key fits")
   }
-  let #19 next: fn(Option[Work]) -> Option[(Array[u8], Option[Work])] does (E, Random) = fn(#9 before: Option[Work]) does (E, Random) match #9 {
-    Some{_0: #10 work: Work} if #10.is_over => Option[(Array[u8], Option[Work])].None { }
-    Some{_0: #11 work: Work} => {
-      let (#12 made: Array[u8], #13 work: Work) = #8(#11)
-      Option[(Array[u8], Option[Work])].Some { _0: (#12, Option[Work].Some { _0: #13 }) }
+  let #21 next: fn(Option[Work], fn() -> Option[Array[u8]] does (E, Random)) -> Option[(Array[u8], Option[Work])] does (E, Random) = fn(#10 before: Option[Work], #11 ask: fn() -> Option[Array[u8]] does (E, Random)) does (E, Random) match #10 {
+    Some{_0: #12 work: Work} if #12.is_over => Option[(Array[u8], Option[Work])].None { }
+    Some{_0: #13 work: Work} => {
+      let (#14 made: Array[u8], #15 work: Work) = #9(#13, #11)
+      Option[(Array[u8], Option[Work])].Some { _0: (#14, Option[Work].Some { _0: #15 }) }
     }
     None{} => {
-      let #14 salt: Array[u8] = perform Random.bytes(key_length)
-      let #15 prefix: Array[u8] = perform Random.bytes(prefix_length)
-      let (#16 made: Array[u8], #17 work: Work) = #8(begun(#0, #14, #15, #2, Array[u8].of()))
-      let #18 start: Array[u8] = Array[u8].of(40u8)
-      Option[(Array[u8], Option[Work])].Some { _0: (array_concat(#18, array_concat(array_concat(#14, #15), #16)), Option[Work].Some { _0: #17 }) }
+      let #16 salt: Array[u8] = perform Random.bytes(key_length)
+      let #17 prefix: Array[u8] = perform Random.bytes(prefix_length)
+      let (#18 made: Array[u8], #19 work: Work) = #9(begun(#0, #16, #17, #2, Array[u8].of()), #11)
+      let #20 start: Array[u8] = Array[u8].of(40u8)
+      Option[(Array[u8], Option[Work])].Some { _0: (array_concat(#20, array_concat(array_concat(#16, #17), #18)), Option[Work].Some { _0: #19 }) }
     }
   }
-  unfold[Option[Work], Array[u8], (E, Random)](Option[Work].None { }, #19, fn(#20 value: Option[Work]) does (E, Random) close[Array[u8], E](#1))
+  let #24 source: Stream[Array[u8], (E, Random)] = new[Unit, Array[u8], (E, Random)](fn() does (E, Random) (), fn(#22 value: Unit) does (E, Random) next[Array[u8], E](#1), fn(#23 value: Unit) does (E, Random) close[Array[u8], E](#1))
+  unfold_from[Array[u8], Option[Work], Array[u8], (E, Random)](#24, Option[Work].None { }, #21)
 }
 fn begun(#0 secret: Array[u8], #1 salt: Array[u8], #2 prefix: Array[u8], #3 bound: String, #4 held: Array[u8]) Work { secret: derived(#0, #1, #3), prefix: #2, number: 0u32, held: #4, is_over: false }
 fn opened_stream[E](#0 secrets: Array[Array[u8]], #1 sealed: Stream[Array[u8], E], #2 bound: String) {
   let #3 first: usize = usize.subtract(segment_length, start_length)
-  let #10 opened: fn(Work) -> (Array[u8], Work) does (E, Fail[Unit]) = fn(#4 work: Work) does (E, Fail[Unit]) {
-    let #7 open: fn(Array[u8], Array[u8]) -> Option[Array[u8]] = fn(#5 nonce: Array[u8], #6 bytes: Array[u8]) crypto_open(#4.secret, #5, Array[u8].of(), #6)
-    match ok_or[(Array[u8], Work), Unit](changed[E](#4, #1, #3, segment_length, #7), ()) {
-      Ok{_0: #8 value: (Array[u8], Work)} => #8
-      Err{_0: #9 error: Unit} => perform Fail[Unit].raise(#9)
+  let #11 opened: fn(Work, fn() -> Option[Array[u8]] does (E, Fail[Unit])) -> (Array[u8], Work) does (E, Fail[Unit]) = fn(#4 work: Work, #5 ask: fn() -> Option[Array[u8]] does (E, Fail[Unit])) does (E, Fail[Unit]) {
+    let #8 open: fn(Array[u8], Array[u8]) -> Option[Array[u8]] = fn(#6 nonce: Array[u8], #7 bytes: Array[u8]) crypto_open(#4.secret, #6, Array[u8].of(), #7)
+    match ok_or[(Array[u8], Work), Unit](changed[(E, Fail[Unit])](#4, #5, #3, segment_length, #8), ()) {
+      Ok{_0: #9 value: (Array[u8], Work)} => #9
+      Err{_0: #10 error: Unit} => perform Fail[Unit].raise(#10)
     }
   }
-  let #30 next: fn(Option[Work]) -> Option[(Array[u8], Option[Work])] does (E, Fail[Unit]) = fn(#11 before: Option[Work]) does (E, Fail[Unit]) match #11 {
-    Some{_0: #12 work: Work} if #12.is_over => Option[(Array[u8], Option[Work])].None { }
-    Some{_0: #13 work: Work} => {
-      let (#14 made: Array[u8], #15 work: Work) = #10(#13)
-      Option[(Array[u8], Option[Work])].Some { _0: (#14, Option[Work].Some { _0: #15 }) }
+  let #32 next: fn(Option[Work], fn() -> Option[Array[u8]] does (E, Fail[Unit])) -> Option[(Array[u8], Option[Work])] does (E, Fail[Unit]) = fn(#12 before: Option[Work], #13 ask: fn() -> Option[Array[u8]] does (E, Fail[Unit])) does (E, Fail[Unit]) match #12 {
+    Some{_0: #14 work: Work} if #14.is_over => Option[(Array[u8], Option[Work])].None { }
+    Some{_0: #15 work: Work} => {
+      let (#16 made: Array[u8], #17 work: Work) = #11(#15, #13)
+      Option[(Array[u8], Option[Work])].Some { _0: (#16, Option[Work].Some { _0: #17 }) }
     }
     None{} => {
-      let (#16 held: Array[u8], #17 is_whole: Bool) = filled[E](#1, Array[u8].of(), segment_length)
-      match match not(impl Eq for Option[T].eq(get[u8](#16, 0usize), Option[u8].Some { _0: 40u8 })) {
+      let (#18 held: Array[u8], #19 is_whole: Bool) = filled[(E, Fail[Unit])](#13, Array[u8].of(), segment_length)
+      match match not(impl Eq for Option[T].eq(get[u8](#18, 0usize), Option[u8].Some { _0: 40u8 })) {
         true => true
-        false => usize.less(len[u8](#16), start_length)
+        false => usize.less(len[u8](#18), start_length)
       } {
         true => perform Fail[Unit].raise(())
         false => ()
       }
-      let #18 salt: Array[u8] = part_of(#16, 1usize, usize.add(1usize, key_length))
-      let #19 prefix: Array[u8] = part_of(#16, usize.add(1usize, key_length), start_length)
-      let #20 rest: Array[u8] = skip[u8](#16, start_length)
-      let #21 is_last: Bool = match #17 {
-        true => usize.less_or_equal(len[u8](#20), #3)
+      let #20 salt: Array[u8] = part_of(#18, 1usize, usize.add(1usize, key_length))
+      let #21 prefix: Array[u8] = part_of(#18, usize.add(1usize, key_length), start_length)
+      let #22 rest: Array[u8] = skip[u8](#18, start_length)
+      let #23 is_last: Bool = match #19 {
+        true => usize.less_or_equal(len[u8](#22), #3)
         false => false
       }
-      let #25 work: Option[Work] = impl Iter for Array[T].find_map[Array[u8], Work, ()](#0, fn(#22 secret: Array[u8]) {
-        let #23 work: Work = begun(#22, #18, #19, #2, #20)
-        map[Array[u8], Work, ()](crypto_open(#23.secret, nonce(#23, 0u32, #21), Array[u8].of(), take[u8](#20, #3)), fn(#24 value: Array[u8]) #23)
+      let #27 work: Option[Work] = impl Iter for Array[T].find_map[Array[u8], Work, ()](#0, fn(#24 secret: Array[u8]) {
+        let #25 work: Work = begun(#24, #20, #21, #2, #22)
+        map[Array[u8], Work, ()](crypto_open(#25.secret, nonce(#25, 0u32, #23), Array[u8].of(), take[u8](#22, #3)), fn(#26 value: Array[u8]) #25)
       })
-      let (#28 made: Array[u8], #29 work: Work) = #10(match ok_or[Work, Unit](#25, ()) {
-        Ok{_0: #26 value: Work} => #26
-        Err{_0: #27 error: Unit} => perform Fail[Unit].raise(#27)
-      })
-      Option[(Array[u8], Option[Work])].Some { _0: (#28, Option[Work].Some { _0: #29 }) }
+      let (#30 made: Array[u8], #31 work: Work) = #11(match ok_or[Work, Unit](#27, ()) {
+        Ok{_0: #28 value: Work} => #28
+        Err{_0: #29 error: Unit} => perform Fail[Unit].raise(#29)
+      }, #13)
+      Option[(Array[u8], Option[Work])].Some { _0: (#30, Option[Work].Some { _0: #31 }) }
     }
   }
-  unfold[Option[Work], Array[u8], (E, Fail[Unit])](Option[Work].None { }, #30, fn(#31 value: Option[Work]) does (E, Fail[Unit]) close[Array[u8], E](#1))
+  let #35 source: Stream[Array[u8], (E, Fail[Unit])] = new[Unit, Array[u8], (E, Fail[Unit])](fn() does (E, Fail[Unit]) (), fn(#33 value: Unit) does (E, Fail[Unit]) next[Array[u8], E](#1), fn(#34 value: Unit) does (E, Fail[Unit]) close[Array[u8], E](#1))
+  unfold_from[Array[u8], Option[Work], Array[u8], (E, Fail[Unit])](#35, Option[Work].None { }, #32)
 }
 fn impl Eq for Rows.eq(#0 self: Rows, #1 other: Rows) match match impl Eq for Array[T].eq[Column] by {impl Eq for Column}(#0.columns, #1.columns) {
   true => impl Eq for Array[T].eq[Array[ColumnValue]] by {impl Eq for Array[T][ColumnValue] by {impl Eq for ColumnValue}}(#0.rows, #1.rows)
@@ -19727,27 +19761,28 @@ fn without_zeros(#0 text: String) {
 fn pieces[S, P, T, E](#0 bytes: Stream[Array[u8], E], #1 most_bytes: usize, #2 start: S, #3 step: fn(Window, usize, S, Bool) -> Step[S, P, T] does Fail[DecodeError], #4 goes_on: fn(Source, P) -> Option[P]) {
   let #5 window: Window = Window { text: new(""), base: Position { line: 1usize, column: 1usize }, from: 0usize }
   let #6 nothing: Reading[S] = Reading[S] { window: #5, at: 0usize, state: #2, cut: Array[u8].of(), is_first: true, is_last: false }
-  unfold[Reading[S], T, (E, Fail[DecodeError])](#6, fn(#7 before: Reading[S]) does (E, Fail[DecodeError]) {
-    let mut #8 reading: Reading[S] = #7
+  let #9 source: Stream[Array[u8], (E, Fail[DecodeError])] = new[Unit, Array[u8], (E, Fail[DecodeError])](fn() does (E, Fail[DecodeError]) (), fn(#7 value: Unit) does (E, Fail[DecodeError]) next[Array[u8], E](#0), fn(#8 value: Unit) does (E, Fail[DecodeError]) close[Array[u8], E](#0))
+  unfold_from[Array[u8], Reading[S], T, (E, Fail[DecodeError])](#9, #6, fn(#10 before: Reading[S], #11 ask: fn() -> Option[Array[u8]] does (E, Fail[DecodeError])) does (E, Fail[DecodeError]) {
+    let mut #12 reading: Reading[S] = #10
     loop0 match true {
       true => {
-        let {window: #9 window: Window, at: #10 at: usize, state: #11 state: S, is_last: #12 is_last: Bool} = #8
-        match #3(#9, #10, #11, #12) {
-          Found{value: #13 value: T, begin: #14 begin: usize, end: #15 end: usize, state: #16 state: S} => {
-            match is_longer(#9.text, #14, #15, #1) {
-              true => perform Fail[DecodeError].raise(too_large(position(#9, #14), #1))
+        let {window: #13 window: Window, at: #14 at: usize, state: #15 state: S, is_last: #16 is_last: Bool} = #12
+        match #3(#13, #14, #15, #16) {
+          Found{value: #17 value: T, begin: #18 begin: usize, end: #19 end: usize, state: #20 state: S} => {
+            match is_longer(#13.text, #18, #19, #1) {
+              true => perform Fail[DecodeError].raise(too_large(position(#13, #18), #1))
               false => ()
             }
-            return Option[(T, Reading[S])].Some { _0: (#13, {
-              let #17 record: Reading[S] = #8
-              Reading[S] { window: moved_to(#9, #15), at: #15, state: #16, cut: #17.cut, is_first: #17.is_first, is_last: #17.is_last }
+            return Option[(T, Reading[S])].Some { _0: (#17, {
+              let #21 record: Reading[S] = #12
+              Reading[S] { window: moved_to(#13, #19), at: #19, state: #20, cut: #21.cut, is_first: #21.is_first, is_last: #21.is_last }
             }) }
           }
           Over{} => return Option[(T, Reading[S])].None { }
-          More{} if #12 => return Option[(T, Reading[S])].None { }
-          More{at: #18 at: usize, state: #19 state: S, open: #20 open: Option[P]} => {
-            #8 = Reading[S] { at: #18, state: #19, window: #8.window, cut: #8.cut, is_first: #8.is_first, is_last: #8.is_last }
-            #8 = longer[S, P, E](#8, #20, #1, #4, fn() does E next[Array[u8], E](#0))
+          More{} if #16 => return Option[(T, Reading[S])].None { }
+          More{at: #22 at: usize, state: #23 state: S, open: #24 open: Option[P]} => {
+            #12 = Reading[S] { at: #22, state: #23, window: #12.window, cut: #12.cut, is_first: #12.is_first, is_last: #12.is_last }
+            #12 = longer[S, P, (E, Fail[DecodeError])](#12, #24, #1, #4, #11)
             ()
           }
         }
@@ -19755,7 +19790,7 @@ fn pieces[S, P, T, E](#0 bytes: Stream[Array[u8], E], #1 most_bytes: usize, #2 s
       false => break loop0
     }
     Option[(T, Reading[S])].None { }
-  }, fn(#22 value: Reading[S]) does (E, Fail[DecodeError]) close[Array[u8], E](#0))
+  })
 }
 fn too_large(#0 at: Position, #1 most_bytes: usize) at_position(#0, join("a value has more than ", usize.text(#1), " bytes"))
 fn is_longer(#0 text: Source, #1 from: usize, #2 to: usize, #3 most_bytes: usize) match usize.greater(usize.subtract(#2, #1), usize.divide(#3, 3usize)) {
@@ -28844,6 +28879,8 @@ fn of_no_body(#0 headers: Array[Header]) impl Iter for Array[T].filter[Header, (
   let #2 name: String = to_lower(#1.name)
   not(contains[String] by {impl Eq for String}(Array[String].of("content-length", "content-type", "content-encoding", "content-range"), #2))
 })
+fn nothing() Event { name: Option[String].None { }, id: Option[String].None { }, data: Array[String].of(), size: 0usize }
+fn read() Unread { bytes: Array[u8].of(), at: 0usize, before: Before.ALine { }, event: nothing }
 fn impl Eq for Before.eq(#0 self: Before, #1 other: Before) match #0 {
   Nothing{} => match #1 {
     Nothing{} => true
@@ -28858,19 +28895,31 @@ fn impl Eq for Before.eq(#0 self: Before, #1 other: Before) match #0 {
     _ => false
   }
 }
-fn reader(#0 body: Stream[Array[u8], (Http, Fail[HttpError])]) Reader { body: #0, unread: Cell[Unread] { value: Unread { bytes: Array[u8].of(), at: 0usize, before: Before.Nothing { } } } }
+fn reader(#0 body: Stream[Array[u8], (Http, Fail[HttpError])]) Reader { body: #0, unread: Cell[Unread] { value: {
+  let #1 record: Unread = read
+  Unread { before: Before.Nothing { }, bytes: #1.bytes, at: #1.at, event: #1.event }
+} } }
 fn close(#0 reader: Reader) does (Http, Fail[HttpError]) close[Array[u8], (Http, Fail[HttpError])](#0.body)
 fn longest() 1048576usize
 fn next_event(#0 reader: Reader) does (Http, Fail[HttpError]) {
-  let #1 unread: Unread = swap[Unread](#0.unread, Unread { bytes: Array[u8].of(), at: 0usize, before: Before.ALine { } })
+  let #1 unread: Unread = swap[Unread](#0.unread, read)
   let mut #2 bytes: Array[u8] = #1.bytes
   let mut #3 start: usize = #1.at
   let mut #4 scanned: usize = #3
-  let mut #5 name: Option[String] = Option[String].None { }
-  let mut #6 id: Option[String] = Option[String].None { }
-  let mut #7 data: Array[String] = Array[String].of()
-  let mut #8 size: usize = 0usize
+  let mut #5 name: Option[String] = #1.event.name
+  let mut #6 id: Option[String] = #1.event.id
+  let mut #7 data: Array[String] = #1.event.data
+  let mut #8 size: usize = #1.event.size
   let mut #9 before: Before = #1.before
+  let mut #10 waits: Bool = false
+  defer match #10 {
+    true => {
+      let #11 event: Event = Event { name: #5, id: #6, data: array_share(#7), size: #8 }
+      swap[Unread](#0.unread, Unread { bytes: array_share(#2), at: #3, before: #9, event: #11 })
+      ()
+    }
+    false => ()
+  }
   loop0 match true {
     true => {
       match match impl Eq for Before.eq(#9, Before.HalfAnEnd { }) {
@@ -28891,15 +28940,18 @@ fn next_event(#0 reader: Reader) does (Http, Fail[HttpError]) {
         }
         false => ()
       }
-      let #10 end: usize = line_end(#2, #4)
-      match usize.equal(#10, len[u8](#2)) {
+      let #12 end: usize = line_end(#2, #4)
+      match usize.equal(#12, len[u8](#2)) {
         true => {
-          match usize.greater(usize.add(#8, usize.subtract(#10, #3)), longest) {
+          match usize.greater(usize.add(#8, usize.subtract(#12, #3)), longest) {
             true => return Found.TooLong { }
             false => ()
           }
-          match next[Array[u8], (Http, Fail[HttpError])](#0.body) {
-            Some{_0: #11 part: Array[u8]} => {
+          #10 = true
+          let #13 part: Option[Array[u8]] = next[Array[u8], (Http, Fail[HttpError])](#0.body)
+          #10 = false
+          match #13 {
+            Some{_0: #14 part: Array[u8]} => {
               match usize.greater(#3, 0usize) {
                 true => {
                   #2 = skip[u8](array_share(#2), #3)
@@ -28907,13 +28959,13 @@ fn next_event(#0 reader: Reader) does (Http, Fail[HttpError]) {
                 }
                 false => ()
               }
-              let #17 others: Array[u8] = #11
-              #2 = array_concat_owned(#2, #17)
-              #4 = usize.subtract(#10, #3)
+              let #20 others: Array[u8] = #14
+              #2 = array_concat_owned(#2, #20)
+              #4 = usize.subtract(#12, #3)
               #3 = 0usize
               ()
             }
-            None{} if usize.greater(#10, #3) => return Found.Cut { }
+            None{} if usize.greater(#12, #3) => return Found.Cut { }
             None{} if is_empty[String](#7) => return Found.AtTheEnd { }
             None{} => return Found.One { _0: #5, _1: #6, _2: join(array_share(#7), "\n") }
           }
@@ -28921,22 +28973,22 @@ fn next_event(#0 reader: Reader) does (Http, Fail[HttpError]) {
         }
         false => ()
       }
-      let #12 line: String = text(slice[u8](array_share(#2), #3, #10))
-      let #13 line: String = match impl Eq for Before.eq(#9, Before.Nothing { }) {
-        true => unwrap_or[String](strip_prefix(#12, "\u{feff}"), #12)
-        false => #12
+      let #15 line: String = text(slice[u8](array_share(#2), #3, #12))
+      let #16 line: String = match impl Eq for Before.eq(#9, Before.Nothing { }) {
+        true => unwrap_or[String](strip_prefix(#15, "\u{feff}"), #15)
+        false => #15
       }
-      #9 = match u8.equal(array_element(#2, #10), 13u8) {
+      #9 = match u8.equal(array_element(#2, #12), 13u8) {
         true => Before.HalfAnEnd { }
         false => Before.ALine { }
       }
-      #3 = usize.add(#10, 1usize)
+      #3 = usize.add(#12, 1usize)
       #4 = #3
-      match is_empty(#13) {
+      match is_empty(#16) {
         true => {
           match not(is_empty[String](#7)) {
             true => {
-              swap[Unread](#0.unread, Unread { bytes: array_share(#2), at: #3, before: #9 })
+              swap[Unread](#0.unread, Unread { bytes: array_share(#2), at: #3, before: #9, event: nothing })
               return Found.One { _0: #5, _1: #6, _2: join(array_share(#7), "\n") }
             }
             false => ()
@@ -28947,24 +28999,24 @@ fn next_event(#0 reader: Reader) does (Http, Fail[HttpError]) {
         }
         false => ()
       }
-      let (#14 field: String, #15 value: String) = unwrap_or[(String, String)](split_once(#13, ":"), (#13, ""))
-      let #16 value: String = unwrap_or[String](strip_prefix(#15, " "), #15)
-      match #14 {
+      let (#17 field: String, #18 value: String) = unwrap_or[(String, String)](split_once(#16, ":"), (#16, ""))
+      let #19 value: String = unwrap_or[String](strip_prefix(#18, " "), #18)
+      match #17 {
         "data" => {
-          #8 = usize.add(#8, usize.add(byte_len(#16), 1usize))
+          #8 = usize.add(#8, usize.add(byte_len(#19), 1usize))
           match usize.greater(#8, longest) {
             true => return Found.TooLong { }
             false => ()
           }
-          let #18 item: String = #16
-          #7 = array_push_owned(#7, #18)
+          let #21 item: String = #19
+          #7 = array_push_owned(#7, #21)
           ()
         }
-        "event" => #5 = match is_empty(#16) {
+        "event" => #5 = match is_empty(#19) {
           true => Option[String].None { }
-          false => Option[String].Some { _0: #16 }
+          false => Option[String].Some { _0: #19 }
         }
-        "id" if not(contains(#16, "\0")) => #6 = Option[String].Some { _0: #16 }
+        "id" if not(contains(#19, "\0")) => #6 = Option[String].Some { _0: #19 }
         _ => ()
       }
     }
@@ -59022,6 +59074,8 @@ let kinds
 let there_is_one
 let most_bytes
 let heartbeat
+let nothing
+let read
 let longest
 let most_of_head
 let most_packed
