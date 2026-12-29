@@ -12,6 +12,65 @@ const LOOSE: &str = "select schema || '.' || name from pragma_table_list
                      where type = 'table' and not strict and name not like 'sqlite\\_%' escape '\\'
                      order by 1";
 
+/// A part of a statement that means something: a word, a name or a text in quotes, or a sign.
+struct Part<'text> {
+    start: usize,
+    text: &'text str,
+}
+
+/// The parts of a statement. Space and comments are none.
+struct Parts<'text> {
+    text: &'text str,
+    at: usize,
+}
+
+fn parts(text: &str) -> Parts<'_> {
+    Parts { text, at: 0 }
+}
+
+/// How long the part at the start of `rest` is.
+fn length(rest: &str) -> usize {
+    let in_word = |character: char| character.is_alphanumeric() || matches!(character, '_' | '$');
+    let first = rest.chars().next().unwrap_or(' ');
+    let after = rest.get(first.len_utf8()..).unwrap_or_default();
+    match first {
+        // A quote inside is written twice, which reads as the end and the start of another part. Nothing here asks
+        // for more.
+        '\'' | '"' | '`' => after.find(first).map_or(rest.len(), |end| end + 2),
+        '[' => after.find(']').map_or(rest.len(), |end| end + 2),
+        _ if in_word(first) => rest.find(|other| !in_word(other)).unwrap_or(rest.len()),
+        _ => first.len_utf8(),
+    }
+}
+
+impl<'text> Iterator for Parts<'text> {
+    type Item = Part<'text>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            let rest = self.text.get(self.at..)?;
+            let start = rest.trim_start();
+            self.at += rest.len() - start.len();
+            let skipped = if start.starts_with("--") {
+                start.find('\n')
+            } else if start.starts_with("/*") {
+                start
+                    .get(2..)
+                    .and_then(|inside| inside.find("*/"))
+                    .map(|end| end + 4)
+            } else {
+                break;
+            };
+            self.at += skipped.unwrap_or(start.len());
+        }
+        let start = self.at;
+        let rest = self.text.get(start..).filter(|rest| !rest.is_empty())?;
+        let part = rest.get(..length(rest))?;
+        self.at += part.len();
+        Some(Part { start, text: part })
+    }
+}
+
 /// The first words of a statement, in small letters.
 fn words(text: &str) -> impl Iterator<Item = String> {
     let words = text.split(|character: char| !character.is_ascii_alphabetic());
@@ -48,15 +107,76 @@ pub(crate) fn may_read(text: &str) -> bool {
     )
 }
 
+/// The settings that `SQLite` keeps for one connection.
+const SETTINGS: [&str; 33] = [
+    "analysis_limit",
+    "automatic_index",
+    "busy_timeout",
+    "cache_size",
+    "cache_spill",
+    "case_sensitive_like",
+    "cell_size_check",
+    "checkpoint_fullfsync",
+    "count_changes",
+    "empty_result_callbacks",
+    "foreign_keys",
+    "full_column_names",
+    "fullfsync",
+    "hard_heap_limit",
+    "ignore_check_constraints",
+    "journal_size_limit",
+    "legacy_alter_table",
+    "locking_mode",
+    "mmap_size",
+    "query_only",
+    "read_uncommitted",
+    "recursive_triggers",
+    "reverse_unordered_selects",
+    "secure_delete",
+    "short_column_names",
+    "soft_heap_limit",
+    "synchronous",
+    "temp_store",
+    "temp_store_directory",
+    "threads",
+    "trusted_schema",
+    "wal_autocheckpoint",
+    "writable_schema",
+];
+
+/// What a statement changes for one connection only, while the program has several: another database, or a setting.
+pub(crate) fn of_one_connection(text: &str) -> Option<String> {
+    let first = first_word(text);
+    if first == "attach" || first == "detach" {
+        return Some(format!("`{first}`"));
+    }
+    if first != "pragma" {
+        return None;
+    }
+    let all: Vec<&str> = parts(text).map(|part| part.text).take(5).collect();
+    let (name, mark) = match all.as_slice() {
+        [_, _, ".", name, mark, ..] | [_, name, mark, ..] => (name.to_ascii_lowercase(), *mark),
+        _ => return None,
+    };
+    let is_set = mark == "=" || mark == "(";
+    (is_set && SETTINGS.contains(&name.as_str())).then(|| format!("`pragma {name}` with a value"))
+}
+
 /// Whether a statement makes a table.
 pub(crate) fn makes_one(text: &str) -> bool {
-    first_word(text) == "create"
-        && words(text)
-            .skip_while(|word| word != "create")
-            .skip(1)
-            .find(|word| word != "temp" && word != "temporary")
-            .as_deref()
-            == Some("table")
+    let mut parts = parts(text).map(|part| part.text.to_ascii_lowercase());
+    parts.next().is_some_and(|first| first == "create")
+        && parts
+            .find(|part| part != "temp" && part != "temporary")
+            .is_some_and(|part| part == "table")
+}
+
+/// Whether a statement that makes a table fills it with the rows of a query, as `create table a as select ..`.
+fn is_copy(text: &str) -> bool {
+    let mut parts = parts(text).map(|part| part.text);
+    parts
+        .find(|part| *part == "(" || part.eq_ignore_ascii_case("as"))
+        .is_some_and(|part| part != "(")
 }
 
 fn loose(connection: &Connection) -> rusqlite::Result<Vec<String>> {
@@ -72,6 +192,12 @@ pub(crate) fn strictly<T>(
     text: &str,
     run: impl Fn(&str) -> Result<T, Problem>,
 ) -> Result<T, Problem> {
+    if is_copy(text) {
+        return Err(problems::refused(
+            "a table that is made with `as select` takes values of every type: make it with its columns, and fill it \
+             with `insert into .. select ..`",
+        ));
+    }
     let failed = |error: rusqlite::Error| problems::of(&error, settings);
     let before = loose(connection).map_err(failed)?;
     let command = |text: &str| connection.execute_batch(text).map_err(failed);
@@ -91,12 +217,20 @@ pub(crate) fn strictly<T>(
 
 /// The text of a statement that makes a table, with `strict` at its end.
 fn with_strict(text: &str) -> String {
-    let text =
-        text.trim_end_matches(|character: char| character.is_whitespace() || character == ';');
-    let has_more = text.to_ascii_lowercase().ends_with("rowid");
-    let comma = if has_more { "," } else { "" };
-    // A comment may be in the last line.
-    format!("{text}{comma}\nstrict")
+    // Behind it can be a `;` and comments.
+    let last = parts(text).filter(|part| part.text != ";").last();
+    let Some(Part { start, text: last }) = last else {
+        return text.to_owned();
+    };
+    let (table, rest) = text
+        .split_at_checked(start + last.len())
+        .unwrap_or((text, ""));
+    let comma = if last.eq_ignore_ascii_case("rowid") {
+        ","
+    } else {
+        ""
+    };
+    format!("{table}{comma} strict{rest}")
 }
 
 /// A key that leads nowhere, after the tables were changed.
@@ -117,7 +251,7 @@ pub(crate) fn broken_key(connection: &Connection) -> rusqlite::Result<Option<Pro
 
 #[cfg(test)]
 mod tests {
-    use super::{first_word, makes_one, may_read, with_strict};
+    use super::{first_word, is_copy, makes_one, may_read, of_one_connection, with_strict};
 
     // [PRG-70]
     #[test]
@@ -128,9 +262,9 @@ mod tests {
         assert!(!makes_one("create unique index a on table_b (c)"));
         assert_eq!(
             with_strict("create table a (b int);\n"),
-            "create table a (b int)\nstrict"
+            "create table a (b int) strict;\n"
         );
-        assert!(with_strict("create table a (b) without rowid").ends_with("rowid,\nstrict"));
+        assert!(with_strict("create table a (b) without rowid").ends_with("rowid, strict"));
         assert!(may_read("(select 1)"));
         assert!(may_read(
             "with a as (select 1) insert into b select * from a"
@@ -138,5 +272,60 @@ mod tests {
         assert!(!may_read("insert into a select 1"));
         assert_eq!(first_word("-- a\n /* b */ Commit;"), "commit");
         assert_eq!(first_word(" -- a"), "");
+    }
+
+    // [PRG-70]
+    #[test]
+    fn a_table_is_strict_whatever_stands_around_it() {
+        for text in [
+            "create table a (b int); -- done",
+            "create table a (b int) /* as it was */ ;",
+            "/*/ as */ create table a (b int)",
+            "create -- the first\n table a (b int)",
+            "create table \"a\"\"as\".[as] (b int default ')')",
+        ] {
+            assert!(makes_one(text) && !is_copy(text), "{text}");
+        }
+        assert_eq!(
+            with_strict("create table a (b int); -- done"),
+            "create table a (b int) strict; -- done"
+        );
+        assert_eq!(
+            with_strict("create table a (b int) without rowid -- it's one"),
+            "create table a (b int) without rowid, strict -- it's one"
+        );
+        for text in [
+            "create table a as select 1",
+            "create table a as select (1)",
+            "create temp table if not exists \"a\" AS values (1)",
+        ] {
+            assert!(makes_one(text) && is_copy(text), "{text}");
+        }
+        assert!(makes_one("create table") && !is_copy("create table"));
+    }
+
+    // [PRG-70]
+    #[test]
+    fn what_belongs_to_one_connection_is_known() {
+        for text in [
+            "pragma foreign_keys = off",
+            "PRAGMA main.Query_Only=1;",
+            "/* a */ pragma cache_size(10)",
+            "attach 'a.db' as a",
+            "detach database a",
+        ] {
+            assert!(of_one_connection(text).is_some(), "{text}");
+        }
+        for text in [
+            "pragma foreign_keys",
+            "pragma user_version = 7",
+            "pragma table_info(a)",
+            "pragma defer_foreign_keys = on",
+            "select 'pragma foreign_keys = off'",
+            "pragma",
+            "",
+        ] {
+            assert_eq!(of_one_connection(text), None, "{text}");
+        }
     }
 }

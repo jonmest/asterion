@@ -110,3 +110,9 @@ test "a line can end with a carriage return alone, and is counted" {
     assert(streamed.map(fn(row) row.line()) == [2, 3])
   }
 }
+
+test "a formula that begins with a line end, or in the wide form of East Asia, is guarded as well" {
+  let rows = [["\n=1+1", "＝1+1", "＋1", "－1", "＠a", "a=1"]]
+  let guarded = csv.encode(rows, header: false, guard_formulas: true)
+  assert(guarded == "\"'\n=1+1\",'＝1+1,'＋1,'－1,'＠a,a=1\r\n")
+}

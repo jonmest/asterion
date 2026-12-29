@@ -203,12 +203,14 @@ fn name_text(name: String) -> String {
 /// The text in quotes, over several lines if it has some.
 fn string(text: String) -> String {
   if !text.contains("\n") { return quoted(text) }
-  let lines = text.split("\n").map(fn(line) line.split("\t").map(escaped).join("\t"))
-  let lines = lines.join("\n").replace("\"\"\"", "\"\"\\\"")
-  match lines.strip_suffix("\"") {
-    Some(rest) => "\"\"\"\n${rest}\\\"\"\"\""
-    None => "\"\"\"\n${lines}\"\"\""
+
+  // A quote at the end would be one of the three that close the text.
+  let (text, last) = match text.strip_suffix("\"") {
+    Some(rest) => (rest, "\\\"")
+    None => (text, "")
   }
+  let lines = text.split("\n").map(fn(line) line.split("\t").map(escaped).join("\t"))
+  "\"\"\"\n${lines.join("\n").replace("\"\"\"", "\"\"\\\"")}${last}\"\"\""
 }
 
 fn quoted(text: String) -> String {

@@ -374,3 +374,18 @@ test "a file in which nothing is said has no settings, in each format" {
       == "a.yaml: the settings have to have names, as in `port = 80`",
   )
 }
+
+type Most = { most: Option[Option[i32]] } deriving (Eq, Debug, Decode)
+
+test "an `Option` in an `Option` is its JSON in a variable" {
+  for (text, most) in [
+    ("{\"some\": 5}", Some(Some(5))),
+    ("{\"some\": null}", Some(None)),
+    ("", None),
+  ] {
+    let found: Result[Most, SettingsError] = env.in_memory(variables: [("SHOP_MOST", text)]) {
+      Settings.new().env("SHOP").read()
+    }
+    assert(found == Ok(Most { most }))
+  }
+}

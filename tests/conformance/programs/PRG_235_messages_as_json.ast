@@ -1,9 +1,9 @@
-import std/encoding with Value
+import std/encoding with DecodeError, Value
 import std/encoding/json
 import std/encoding/proto with ProtoJsonError, ProtoMessage
 import std/encoding/proto/well_known with
-  Any, BytesValue, DoubleValue, Duration, Empty, FieldMask, Int64Value, StringValue, Struct,
-  Timestamp, UInt64Value, empty_file, struct_file
+  Any, BytesValue, DoubleValue, Duration, Empty, FieldMask, FloatValue, Int64Value, StringValue,
+  Struct, Timestamp, UInt64Value, empty_file, struct_file
 
 /// The message in a text of JSON, written again. `empty` says of which type it is.
 fn again[T: ProtoMessage + Eq](text: String, empty: T) -> Result[String, String] {
@@ -31,6 +31,7 @@ test "times of the years 1 to 9999" {
     "2026-12-22T09:30:00",
     "2026-12-22T09:30:00.Z",
     "2026-12-22T09:30:00.1234567890Z",
+    "2026-12-22T09:30:00.5.5Z",
     "",
   ] {
     assert(moment(text) == refused)
@@ -160,6 +161,39 @@ test "a message in an `Any` in an `Any` and so on ends somewhere" {
   let mut any = Any.empty()
   for _ in 0..200 { any = any.to_any() }
   assert(proto.encode_json(any).is_err())
+}
+
+test "a key that the bytes of a message have twice is there once" {
+  let entry = fn(number: u8) [10u8, 7, 10, 1, 97, 18, 2, 32, number]
+  let any = { Any.empty() with
+    type_url: "a/google.protobuf.Struct",
+    value: entry(1).concat([10, 7, 10, 1, 98, 18, 2, 32, 1]).concat(entry(0)),
+  }
+  let text = proto.encode_json(any, types: [struct_file])?
+  assert(text == "{\"@type\":\"a/google.protobuf.Struct\",\"value\":{\"b\":true,\"a\":false}}")
+  let same: Any = proto.decode_json(text, types: [struct_file])?
+  assert(proto.encode_json(same, types: [struct_file]) == Ok(text))
+}
+
+test "an `f32` is the nearest one to all of its digits" {
+  let single = fn(text: String) -> Result[f32, String] {
+    let read: Result[FloatValue, DecodeError] = proto.decode_json(text)
+    read.map(fn(message) message.value).map_err(fn(error) "${error}")
+  }
+
+  for text in [
+    "1.00000017881393432617187499",
+    "\"1.00000017881393432617187499\"",
+    "0.1",
+    "16777217",
+    "1e-50",
+  ] {
+    let direct: Result[f32, DecodeError] = json.decode(text.replace("\"", ""))
+    assert(single(text) == direct.map_err(fn(error) "${error}"))
+  }
+
+  assert(single("3.4028236e38") == Err("the number does not fit") && single("\"NaN\"")?.is_nan())
+  assert(single("\"-Infinity\"") == Ok(-1.0 / 0.0))
 }
 
 test "a value instead of a text" {

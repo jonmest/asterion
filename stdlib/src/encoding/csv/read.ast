@@ -10,7 +10,7 @@ import std/encoding/inner/document with Window, all_of
 import std/encoding/inner/one_text with from_text
 import std/encoding/inner/parts with Step, pieces
 import std/encoding/json
-import std/encoding/shape with Shape
+import std/encoding/shape with Shape, takes_anything
 import std/encoding/value with Decode, Value
 
 /// Reads the rows of a text. All mistakes in all rows are told at once, each with its line. With
@@ -230,7 +230,11 @@ fn record[T: Decode](
   let mut values: Array[(String, Value)] = []
 
   for column in columns {
-    match from_text(row.texts[column.position], column.shape, composed) {
+    match from_text(
+      row.texts[column.position],
+      column.shape,
+      fn(text) composed(text, column.shape),
+    ) {
       Ok(value) => values = values.push((column.name, value))
       Err(problem) => {
         if mistakes.len() < most_mistakes {
@@ -270,7 +274,11 @@ fn record[T: Decode](
   })))
 }
 
-/// A list or a record in a field is JSON.
-fn composed(text: String) -> Result[Value, String] {
-  json.parse(text).map_err(fn(error) "expected JSON: ${error}")
+/// A list or a record in a field is JSON. Where the type takes anything, a field that is none is a text.
+fn composed(text: String, shape: Shape) -> Result[Value, String] {
+  match json.parse(text) {
+    Ok(value) => Ok(value)
+    Err(_) if takes_anything(shape) => Ok(Text(text))
+    Err(error) => Err("expected JSON: ${error}")
+  }
 }

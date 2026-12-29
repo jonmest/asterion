@@ -83,3 +83,9 @@ test "at most 50 mistakes" {
   let rows: Result[Array[Service], DecodeError] = csv.decode("name,port\n${"a,b\n".repeat(500)}")
   assert(lines(rows).len() == 50)
 }
+
+test "a mistake is one line, whatever name it is about" {
+  let read = json.parse("{\"a\\nline 9\": 1, \"a\\nline 9\": 2}")
+  assert(lines(read) == ["line 1, column 18: the field `a line 9` is there twice"])
+  assert("${read.err().expect("a mistake")}".lines().len() == 1)
+}

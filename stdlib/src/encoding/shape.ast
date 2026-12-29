@@ -54,6 +54,18 @@ pub(pkg) fn takes_null(shape: local Shape) -> Bool {
   }
 }
 
+/// Whether nothing is known of the values of the shape, as of those of a `Value`.
+pub(pkg) fn takes_anything(shape: local Shape) -> Bool {
+  match shape {
+    AnyValue => true
+    Nullable(inside) => match inside() {
+      AnyValue => true
+      _ => false
+    }
+    _ => false
+  }
+}
+
 /// Whether a value of the shape can be the name of a field: any text, or the name of a variant of a
 /// type whose variants all hold nothing.
 pub(pkg) fn is_a_name(shape: local Shape) -> Bool {

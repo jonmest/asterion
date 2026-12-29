@@ -18744,22 +18744,22 @@ fn record[T: Decode](#0 window: Window, #1 row: Placed, #2 shape: Shape, #3 colu
     loop0 match impl Iter for Array[T].next[Column](#8, #9) {
       Some{_0: (#11 column: Column, #10 next: usize)} => {
         #9 = #10
-        match from_text(array_element(#1.texts, #11.position), #11.shape, composed) {
-          Ok{_0: #12 value: Value} => {
-            let #35 item: (String, Value) = (#11.name, #12)
-            #7 = array_push_owned(#7, #35)
+        match from_text(array_element(#1.texts, #11.position), #11.shape, fn(#12 text: String) composed(#12, #11.shape)) {
+          Ok{_0: #13 value: Value} => {
+            let #36 item: (String, Value) = (#11.name, #13)
+            #7 = array_push_owned(#7, #36)
           }
-          Err{_0: #13 problem: String} => {
+          Err{_0: #14 problem: String} => {
             match usize.less(len[Mistake](#6), most_mistakes) {
               true => {
-                let #36 item: Mistake = wrong(Array[String].of(#11.name), #13)
-                #6 = array_push_owned(#6, #36)
+                let #37 item: Mistake = wrong(Array[String].of(#11.name), #14)
+                #6 = array_push_owned(#6, #37)
                 ()
               }
               false => ()
             }
-            let #37 item: (String, Value) = (#11.name, Value.Null { })
-            #7 = array_push_owned(#7, #37)
+            let #38 item: (String, Value) = (#11.name, Value.Null { })
+            #7 = array_push_owned(#7, #38)
             ()
           }
         }
@@ -18767,32 +18767,36 @@ fn record[T: Decode](#0 window: Window, #1 row: Placed, #2 shape: Shape, #3 colu
       _ => break loop0
     }
   }
-  let #15 value: Value = match #2 {
-    (Elements{_0: _} | Distinct{_0: _} | Together{_0: _}) => Value.List { _0: impl Iter for Array[T].map[(String, Value), Value, ()](#7, fn(#14 value: (String, Value)) #14.1) }
+  let #16 value: Value = match #2 {
+    (Elements{_0: _} | Distinct{_0: _} | Together{_0: _}) => Value.List { _0: impl Iter for Array[T].map[(String, Value), Value, ()](#7, fn(#15 value: (String, Value)) #15.1) }
     _ => Value.Object { _0: array_share(#7) }
   }
-  match try #16 handler: Fail[DecodeError] decode[T] by {#0}(#15) with #16 {
-    Ok{_0: #17 record: T} if is_empty[Mistake](#6) => return Result[T, DecodeError].Ok { _0: #17 }
+  match try #17 handler: Fail[DecodeError] decode[T] by {#0}(#16) with #17 {
+    Ok{_0: #18 record: T} if is_empty[Mistake](#6) => return Result[T, DecodeError].Ok { _0: #18 }
     Ok{_0: _} => ()
-    Err{_0: #18 error: DecodeError} => {
-      let #20 known: Array[Option[String]] = impl Iter for Array[T].map[Mistake, Option[String], ()](#6, fn(#19 mistake: Mistake) first[String](#19.path))
-      let #38 others: Array[Mistake] = impl Iter for Array[T].filter[Mistake, ()](#18.mistakes, fn(#21 mistake: Mistake) not(contains[Option[String]] by {impl Eq for Option[T][String] by {impl Eq for String}}(#20, first[String](#21.path))))
-      #6 = array_concat_owned(#6, #38)
+    Err{_0: #19 error: DecodeError} => {
+      let #21 known: Array[Option[String]] = impl Iter for Array[T].map[Mistake, Option[String], ()](#6, fn(#20 mistake: Mistake) first[String](#20.path))
+      let #39 others: Array[Mistake] = impl Iter for Array[T].filter[Mistake, ()](#19.mistakes, fn(#22 mistake: Mistake) not(contains[Option[String]] by {impl Eq for Option[T][String] by {impl Eq for String}}(#21, first[String](#22.path))))
+      #6 = array_concat_owned(#6, #39)
       ()
     }
   }
-  let #26 placed: Array[(usize, Mistake)] = impl Iter for Array[T].map[Mistake, (usize, Mistake), ()](#6, fn(#22 mistake: Mistake) {
-    let #24 column: Option[Column] = impl Iter for Array[T].find[Column, ()](#3, fn(#23 column: Column) impl Eq for Option[T].eq[String] by {impl Eq for String}(first[String](#22.path), Option[String].Some { _0: #23.name }))
-    (unwrap_or[usize](map[Column, usize, ()](#24, fn(#25 column: Column) #25.position), 0usize), #22)
+  let #27 placed: Array[(usize, Mistake)] = impl Iter for Array[T].map[Mistake, (usize, Mistake), ()](#6, fn(#23 mistake: Mistake) {
+    let #25 column: Option[Column] = impl Iter for Array[T].find[Column, ()](#3, fn(#24 column: Column) impl Eq for Option[T].eq[String] by {impl Eq for String}(first[String](#23.path), Option[String].Some { _0: #24.name }))
+    (unwrap_or[usize](map[Column, usize, ()](#25, fn(#26 column: Column) #26.position), 0usize), #23)
   })
-  Result[T, DecodeError].Err { _0: together(impl Iter for Array[T].map[(usize, Mistake), Mistake, ()](sort_by[(usize, Mistake), ()](#26, fn(#27 one: (usize, Mistake)) #27.0, false), fn(#28 one: (usize, Mistake)) {
-    let (#29 number: usize, #30 mistake: Mistake) = #28
-    let #32 at: usize = unwrap_or[usize, Wrong](try #31 handler: Fail[Wrong] field_start(#0.text, #1.at, #4, #29) with #31, #1.at)
-    let {line: #33 line: usize, column: #34 column: usize} = position(#0, #32)
-    Mistake { line: Option[usize].Some { _0: #33 }, column: Option[usize].Some { _0: #34 }, path: #30.path, problem: #30.problem, by_check: #30.by_check }
+  Result[T, DecodeError].Err { _0: together(impl Iter for Array[T].map[(usize, Mistake), Mistake, ()](sort_by[(usize, Mistake), ()](#27, fn(#28 one: (usize, Mistake)) #28.0, false), fn(#29 one: (usize, Mistake)) {
+    let (#30 number: usize, #31 mistake: Mistake) = #29
+    let #33 at: usize = unwrap_or[usize, Wrong](try #32 handler: Fail[Wrong] field_start(#0.text, #1.at, #4, #30) with #32, #1.at)
+    let {line: #34 line: usize, column: #35 column: usize} = position(#0, #33)
+    Mistake { line: Option[usize].Some { _0: #34 }, column: Option[usize].Some { _0: #35 }, path: #31.path, problem: #31.problem, by_check: #31.by_check }
   })) }
 }
-fn composed(#0 text: String) map_err[Value, DecodeError, String, ()](try #1 handler: Fail[DecodeError] parse(#0) with #1, fn(#2 error: DecodeError) join("expected JSON: ", impl Display for DecodeError.display(#2)))
+fn composed(#0 text: String, #1 shape: Shape) match try #2 handler: Fail[DecodeError] parse(#0) with #2 {
+  Ok{_0: #3 value: Value} => Result[Value, String].Ok { _0: #3 }
+  Err{_0: _} if takes_anything(#1) => Result[Value, String].Ok { _0: Value.Text { _0: #0 } }
+  Err{_0: #4 error: DecodeError} => Result[Value, String].Err { _0: join("expected JSON: ", impl Display for DecodeError.display(#4)) }
+}
 fn impl Eq for CsvRow.eq(#0 self: CsvRow, #1 other: CsvRow) match usize.equal(#0.line, #1.line) {
   true => match impl Eq for Names.eq(#0.names, #1.names) {
     true => impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.values, #1.values)
@@ -19341,7 +19345,8 @@ fn in_quotes(#0 text: String, #1 how: Written) {
     false => #0
   }
 }
-fn is_formula(#0 text: String) match impl Iter for Array[T].any[String, ()](Array[String].of("=", "+", "-", "@", "\t", "\r"), fn(#1 start: String) starts_with(#0, #1)) {
+fn formula_starts() Array[String].of("=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠")
+fn is_formula(#0 text: String) match impl Iter for Array[T].any[String, ()](formula_starts, fn(#1 start: String) starts_with(#0, #1)) {
   true => is_none[Number](written(#0))
   false => false
 }
@@ -19375,7 +19380,7 @@ fn impl Display for Mistake.display(#0 self: Mistake) {
     true => #4
     false => push[String](#4, #5)
   }
-  join(push[String](#6, #0.problem), ": ")
+  join(push[String](#6, replace(replace(#0.problem, "\n", " "), "\r", " ")), ": ")
 }
 fn place(#0 mistake: Mistake) text_of(#0.path)
 fn text_of(#0 path: Array[String]) {
@@ -19850,19 +19855,20 @@ fn distance(#0 left: String, #1 right: String) {
 }
 fn from_text(#0 text: String, mut #1 shape: Shape, #2 composed: fn(String) -> Result[Value, String]) loop0 return match #1 {
   Nullable{_0: _} if is_empty(#0) => Result[Value, String].Ok { _0: Value.Null { } }
-  Nullable{_0: #3 inside: fn() -> Shape} => {
-    #1 = #3()
+  Nullable{_0: #3 inside: fn() -> Shape} if takes_null(#3()) => #2(#0)
+  Nullable{_0: #4 inside: fn() -> Shape} => {
+    #1 = #4()
     continue loop0
   }
   (AnyText{} | FormedText{} | NumericText{} | Binary{}) => Result[Value, String].Ok { _0: Value.Text { _0: #0 } }
-  Variants{_0: #4 variants: fn() -> Array[(String, Array[(String, Shape)])], _1: _} if impl Iter for Array[T].all[(String, Array[(String, Shape)]), ()](#4(), fn(#5 variant: (String, Array[(String, Shape)])) is_empty[(String, Shape)](#5.1)) => Result[Value, String].Ok { _0: Value.Text { _0: #0 } }
+  Variants{_0: #5 variants: fn() -> Array[(String, Array[(String, Shape)])], _1: _} if impl Iter for Array[T].all[(String, Array[(String, Shape)]), ()](#5(), fn(#6 variant: (String, Array[(String, Shape)])) is_empty[(String, Shape)](#6.1)) => Result[Value, String].Ok { _0: Value.Text { _0: #0 } }
   Flag{} => match #0 {
     ("true" | "True" | "TRUE" | "1") => Result[Value, String].Ok { _0: Value.Boolean { _0: true } }
     ("false" | "False" | "FALSE" | "0") => Result[Value, String].Ok { _0: Value.Boolean { _0: false } }
     _ => Result[Value, String].Err { _0: "expected `true` or `false`" }
   }
   Numeric{} => match written(without_zeros(#0)) {
-    Some{_0: #6 number: Number} => Result[Value, String].Ok { _0: Value.Number { _0: #6 } }
+    Some{_0: #7 number: Number} => Result[Value, String].Ok { _0: Value.Number { _0: #7 } }
     None{} if match match String.equal(#0, "NaN") {
       true => true
       false => String.equal(#0, "Infinity")
@@ -20429,21 +20435,60 @@ fn encode[T: Encode](#0 value: T, #1 indent: usize) {
   let #2 value: Value = encode[T] by {#0}(#0)
   match usize.equal(#1, 0usize) {
     true => json_text(#2)
-    false => indented(#2, repeat(" ", #1), "\n")
+    false => {
+      let mut #3 parts: Array[String] = Array[String].of()
+      indented(fn(#4 part: String) {
+        let #5 item: String = #4
+        #3 = array_push_owned(#3, #5)
+      }, #2, repeat(" ", #1), "\n")
+      join(array_share(#3), "")
+    }
   }
 }
-fn indented(#0 value: Value, #1 step: String, #2 line: String) {
-  let #3 inside: String = join(#2, #1)
-  match #0 {
-    List{_0: #4 items: Array[Value]} if not(is_empty[Value](#4)) => {
-      let #6 items: Array[String] = impl Iter for Array[T].map[Value, String, ()](#4, fn(#5 item: Value) indented(#5, #1, #3))
-      join("[", #3, join(#6, join(",", #3)), #2, "]")
+fn indented(#0 add: fn(String) -> Unit, #1 value: Value, #2 step: String, #3 line: String) {
+  let #4 inside: String = join(#3, #2)
+  match #1 {
+    List{_0: #5 items: Array[Value]} if not(is_empty[Value](#5)) => {
+      {
+        let #6 items: Array[(usize, Value)] = enumerate[Value](#5)
+        let mut #7 state: usize = impl Iter for Array[T].start[(usize, Value)](#6)
+        loop0 match impl Iter for Array[T].next[(usize, Value)](#6, #7) {
+          Some{_0: ((#9 position: usize, #10 item: Value), #8 next: usize)} => {
+            #7 = #8
+            {
+              #0(match usize.equal(#9, 0usize) {
+                true => join("[", #4)
+                false => join(",", #4)
+              })
+              indented(#0, #10, #2, #4)
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #0(join(#3, "]"))
     }
-    Object{_0: #7 fields: Array[(String, Value)]} if not(is_empty[(String, Value)](#7)) => {
-      let #9 fields: Array[String] = impl Iter for Array[T].map[(String, Value), String, ()](#7, fn(#8 field: (String, Value)) join(quoted(#8.0), ": ", indented(#8.1, #1, #3)))
-      join("{", #3, join(#9, join(",", #3)), #2, "}")
+    Object{_0: #11 fields: Array[(String, Value)]} if not(is_empty[(String, Value)](#11)) => {
+      {
+        let #12 items: Array[(usize, (String, Value))] = enumerate[(String, Value)](#11)
+        let mut #13 state: usize = impl Iter for Array[T].start[(usize, (String, Value))](#12)
+        loop1 match impl Iter for Array[T].next[(usize, (String, Value))](#12, #13) {
+          Some{_0: ((#15 position: usize, (#16 name: String, #17 item: Value)), #14 next: usize)} => {
+            #13 = #14
+            {
+              #0(join(match usize.equal(#15, 0usize) {
+                true => "{"
+                false => ","
+              }, #4, quoted(#16), ": "))
+              indented(#0, #17, #2, #4)
+            }
+          }
+          _ => break loop1
+        }
+      }
+      #0(join(#3, "}"))
     }
-    _ => json_text(#0)
+    _ => #0(json_text(#1))
   }
 }
 fn quoted(#0 text: String) join("\"", text_json_escaped(#0), "\"")
@@ -20553,35 +20598,47 @@ fn most_zeros() 100usize
 fn without_exponent(#0 text: String) {
   let #1 small: String = replace(#0, "E", "e")
   match split_once(#1, "e") {
-    Some{_0: (#2 mantissa: String, #3 exponent: String)} => match try #4 handler: Fail[NumberError] impl Integer for i32.parse(unwrap_or[String](strip_prefix(#3, "+"), #3)) with #4 {
-      Ok{_0: #5 moved: i32} => {
-        match i32.less(#5, -1000000000i32) {
-          true => return Option[String].None { }
-          false => ()
-        }
-        let (#7 sign: String, #8 digits: String) = match strip_prefix(#2, "-") {
-          Some{_0: #6 digits: String} => ("-", #6)
-          None{} => ("", #2)
-        }
-        let (#9 whole: String, #10 rest: String) = unwrap_or[(String, String)](split_once(#8, "."), (#8, ""))
-        let #11 zeros: usize = impl Numeric for i32.to_usize(impl Integer for i32.abs(#5))
-        match usize.greater(#11, usize.add(most_zeros, byte_len(#8))) {
-          true => return Option[String].None { }
-          false => ()
-        }
-        match i32.greater_or_equal(#5, 0i32) {
-          true => {
-            let #12 rest: String = pad_end(#10, #11, '0')
-            Option[String].Some { _0: join(#7, #9, take(#12, #11), after_point(skip(#12, #11))) }
-          }
-          false => {
-            let #13 whole: String = pad_start(#9, usize.add(#11, 1usize), '0')
-            let #14 kept: usize = usize.subtract(char_len(#13), #11)
-            Option[String].Some { _0: join(#7, take(#13, #14), after_point(join(skip(#13, #14), #10))) }
-          }
-        }
+    Some{_0: (#2 mantissa: String, #3 exponent: String)} => {
+      match impl Iter for Array[T].all[Char, ()](chars(#2), fn(#4 digit: Char) match match Char.equal(#4, '0') {
+        true => true
+        false => Char.equal(#4, '.')
+      } {
+        true => true
+        false => Char.equal(#4, '-')
+      }) {
+        true => return Option[String].Some { _0: #2 }
+        false => ()
       }
-      _ => return Option[String].None { }
+      match try #5 handler: Fail[NumberError] impl Integer for i32.parse(unwrap_or[String](strip_prefix(#3, "+"), #3)) with #5 {
+        Ok{_0: #6 moved: i32} => {
+          match i32.less(#6, -1000000000i32) {
+            true => return Option[String].None { }
+            false => ()
+          }
+          let (#8 sign: String, #9 digits: String) = match strip_prefix(#2, "-") {
+            Some{_0: #7 digits: String} => ("-", #7)
+            None{} => ("", #2)
+          }
+          let (#10 whole: String, #11 rest: String) = unwrap_or[(String, String)](split_once(#9, "."), (#9, ""))
+          let #12 zeros: usize = impl Numeric for i32.to_usize(impl Integer for i32.abs(#6))
+          match usize.greater(#12, usize.add(most_zeros, byte_len(#9))) {
+            true => return Option[String].None { }
+            false => ()
+          }
+          match i32.greater_or_equal(#6, 0i32) {
+            true => {
+              let #13 rest: String = pad_end(#11, #12, '0')
+              Option[String].Some { _0: join(#8, #10, take(#13, #12), after_point(skip(#13, #12))) }
+            }
+            false => {
+              let #14 whole: String = pad_start(#10, usize.add(#12, 1usize), '0')
+              let #15 kept: usize = usize.subtract(char_len(#14), #12)
+              Option[String].Some { _0: join(#8, take(#14, #15), after_point(join(skip(#14, #15), #11))) }
+            }
+          }
+        }
+        _ => return Option[String].None { }
+      }
     }
     _ => return Option[String].Some { _0: join(#0) }
   }
@@ -20903,7 +20960,7 @@ fn start_of(#0 fields: Array[Field], #1 number: u32) {
 }
 fn impl Debug for File.debug(#0 self: File) join("File(", impl Debug for String.debug(#0.content.path), ")")
 fn file(#0 description: String, #1 imports: Array[File]) {
-  let #2 bytes: Array[u8] = unwrap_or[Array[u8]](decode(#0), Array[u8].of())
+  let #2 bytes: Array[u8] = expect[Array[u8]](decode(#0), "the description of a `.proto` file is not base64")
   let #4 read: Result[Content, DecodeError] = try #3 handler: Fail[DecodeError] read(#2) with #3
   let #5 content: Content = expect[Content, DecodeError] by {impl Debug for DecodeError}(#4, "the description of a `.proto` file is broken")
   let mut #6 reachable: Array[Content] = Array[Content].of(#5)
@@ -21555,7 +21612,7 @@ fn is_chosen(#0 shape: Shape, #1 given: Fields, #2 field: FieldShape) {
 fn field_json(#0 types: Types, #1 field: FieldShape, #2 values: Array[Wire], #3 depth: u32) does Fail[ProtoJsonError] {
   match #1.holds {
     Inside{_0: #4 name: String} => match filter[Shape, ()](message(#0, #4), fn(#5 shape: Shape) #5.is_entry) {
-      Some{_0: #6 shape: Shape} => return Value.Object { _0: impl Iter for Array[T].map[Wire, (String, Value), Fail[ProtoJsonError]](#2, fn(#7 value: Wire) does Fail[ProtoJsonError] entry(#0, #6, #7, #3)) }
+      Some{_0: #6 shape: Shape} => return Value.Object { _0: last_of_each(impl Iter for Array[T].map[Wire, (String, Value), Fail[ProtoJsonError]](#2, fn(#7 value: Wire) does Fail[ProtoJsonError] entry(#0, #6, #7, #3))) }
       _ => ()
     }
     _ => ()
@@ -21576,6 +21633,14 @@ fn field_json(#0 types: Types, #1 field: FieldShape, #2 values: Array[Wire], #3 
     Some{_0: #13 value: Wire} => value_json(#0, #1.holds, #13, #3)
     None{} => Value.Null { }
   }
+}
+fn last_of_each(#0 entries: Array[(String, Value)]) {
+  let #2 last: Map[String, usize] = from_array[String, usize] by {impl Ord for String}(impl Iter for Array[T].map[(usize, (String, Value)), (String, usize), ()](enumerate[(String, Value)](#0), fn(#1 entry: (usize, (String, Value))) (#1.1.0, #1.0)))
+  match usize.equal(len[String, usize](#2), len[(String, Value)](#0)) {
+    true => return #0
+    false => ()
+  }
+  impl Iter for Array[T].map[(usize, (String, Value)), (String, Value), ()](impl Iter for Array[T].filter[(usize, (String, Value)), ()](enumerate[(String, Value)](#0), fn(#3 entry: (usize, (String, Value))) impl Eq for Option[T].eq(get[String, usize] by {impl Ord for String}(#2, #3.1.0), Option[usize].Some { _0: #3.0 })), fn(#4 entry: (usize, (String, Value))) #4.1)
 }
 fn unpacked(#0 form: u32, #1 value: Wire) match #1 {
   Bytes{_0: #2 bytes: Array[u8]} if u32.not_equal(#0, 2u32) => unwrap_or[Array[Wire], DecodeError](try #3 handler: Fail[DecodeError] unpack(#2, #0) with #3, Array[Wire].of())
@@ -21711,7 +21776,7 @@ fn from_json(#0 kind: String, #1 json: Value) does Fail[DecodeError] match #0 {
   "uint64" => write[u64](uint64, natural_of(#1))
   "fixed64" => write[u64](fixed64, natural_of(#1))
   "double" => write[f64](double, float_of(#1))
-  "float" => write[f32](float, single(float_of(#1)))
+  "float" => write[f32](float, single_of(#1))
   "bool" => match #1 {
     Boolean{_0: #2 value: Bool} => write[Bool](bool, #2)
     _ => broken("expected `true` or `false`")
@@ -21795,16 +21860,12 @@ fn float_of(#0 json: Value) does Fail[DecodeError] match #0 {
     #1
   }
 }
-fn single(#0 number: f64) does Fail[DecodeError] {
-  let #1 single: f32 = convert_f64_to_f32(#0)
-  match match is_finite_f64(#0) {
-    true => not(is_finite_f32(#1))
-    false => false
-  } {
-    true => broken("the number does not fit")
-    false => ()
+fn single_of(#0 json: Value) does Fail[DecodeError] match #0 {
+  Text{_0: ("NaN" | "Infinity" | "-Infinity")} => convert_f64_to_f32(float_of(#0))
+  _ => {
+    let #2 single: Option[f32] = ok[f32, NumberError](try #1 handler: Fail[NumberError] impl Float for f32.parse(join(impl Display for Number.display(number_of(#0)))) with #1)
+    fits[f32](filter[f32, ()](#2, fn(#3 single: f32) is_finite_f32(#3)))
   }
-  #1
 }
 fn broken(#0 problem: String) does Fail[DecodeError] perform Fail[DecodeError].raise(problem(#0))
 fn refuse(#0 problem: String) does Fail[ProtoJsonError] perform Fail[ProtoJsonError].raise(ProtoJsonError { path: Array[String].of(), problem: #0 })
@@ -22367,9 +22428,12 @@ fn seconds_and_nanos(#0 seconds: i64, #1 nanos: i32) concat[Field](one[i64](1u32
 fn without_fraction(#0 text: String) match split_once(#0, ".") {
   Some{_0: (#1 start: String, #2 rest: String)} => {
     let #4 digits: Array[Char] = take_while[Char, ()](chars(#2), fn(#3 letter: Char) is_digit(#3))
-    match match is_empty[Char](#4) {
+    match match match is_empty[Char](#4) {
       true => true
       false => usize.greater(len[Char](#4), 9usize)
+    } {
+      true => true
+      false => contains(#2, ".")
     } {
       true => return Option[(String, i32)].None { }
       false => ()
@@ -23069,6 +23133,14 @@ fn impl proto.ProtoMessage for BytesValue.from_fields(#0 read: Fields) does Fail
 fn wrappers_file() file("Ch5nb29nbGUvcHJvdG9idWYvd3JhcHBlcnMucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIjCgtEb3VibGVWYWx1ZRIUCgV2YWx1ZRgBIAEoAVIFdmFsdWUiIgoKRmxvYXRWYWx1ZRIUCgV2YWx1ZRgBIAEoAlIFdmFsdWUiIgoKSW50NjRWYWx1ZRIUCgV2YWx1ZRgBIAEoA1IFdmFsdWUiIwoLVUludDY0VmFsdWUSFAoFdmFsdWUYASABKARSBXZhbHVlIiIKCkludDMyVmFsdWUSFAoFdmFsdWUYASABKAVSBXZhbHVlIiMKC1VJbnQzMlZhbHVlEhQKBXZhbHVlGAEgASgNUgV2YWx1ZSIhCglCb29sVmFsdWUSFAoFdmFsdWUYASABKAhSBXZhbHVlIiMKC1N0cmluZ1ZhbHVlEhQKBXZhbHVlGAEgASgJUgV2YWx1ZSIiCgpCeXRlc1ZhbHVlEhQKBXZhbHVlGAEgASgMUgV2YWx1ZWIGcHJvdG8z", Array[File].of())
 fn takes_null(#0 shape: Shape) match #0 {
   Nullable{_0: _} => true
+  _ => false
+}
+fn takes_anything(#0 shape: Shape) match #0 {
+  AnyValue{} => true
+  Nullable{_0: #1 inside: fn() -> Shape} => match #1() {
+    AnyValue{} => true
+    _ => false
+  }
   _ => false
 }
 fn is_a_name(#0 shape: Shape) match #0 {
@@ -24270,12 +24342,12 @@ fn string(#0 text: String) {
     true => return quoted(#0)
     false => ()
   }
-  let #2 lines: Array[String] = impl Iter for Array[T].map[String, String, ()](split(#0, "\n"), fn(#1 line: String) join(impl Iter for Array[T].map[String, String, ()](split(#1, "\t"), escaped), "\t"))
-  let #3 lines: String = replace(join(#2, "\n"), "\"\"\"", "\"\"\\\"")
-  match strip_suffix(#3, "\"") {
-    Some{_0: #4 rest: String} => join("\"\"\"\n", #4, "\\\"\"\"\"")
-    None{} => join("\"\"\"\n", #3, "\"\"\"")
+  let (#2 text: String, #3 last: String) = match strip_suffix(#0, "\"") {
+    Some{_0: #1 rest: String} => (#1, "\\\"")
+    None{} => (#0, "")
   }
+  let #5 lines: Array[String] = impl Iter for Array[T].map[String, String, ()](split(#2, "\n"), fn(#4 line: String) join(impl Iter for Array[T].map[String, String, ()](split(#4, "\t"), escaped), "\t"))
+  join("\"\"\"\n", replace(join(#5, "\n"), "\"\"\"", "\"\"\\\""), #3, "\"\"\"")
 }
 fn quoted(#0 text: String) {
   let #1 source: Source = new(#0)
@@ -24968,21 +25040,21 @@ fn read_lines(#0 text: Source, #1 from: Spot, #2 least: usize) does Fail[Wrong] 
             false => false
           } {
             true => {
-              let #17 item: String = match usize.equal(#9, 1usize) {
+              let #18 item: String = match usize.equal(#9, 1usize) {
                 true => " "
                 false => repeat("\n", usize.subtract(#9, 1usize))
               }
-              #8 = array_push_owned(#8, #17)
-              ()
-            }
-            false => {
-              let #18 item: String = repeat("\n", #9)
               #8 = array_push_owned(#8, #18)
               ()
             }
+            false => {
+              let #19 item: String = repeat("\n", #9)
+              #8 = array_push_owned(#8, #19)
+              ()
+            }
           }
-          let #19 item: String = checked_line(#0, usize.add(#12, #6), #14)
-          #8 = array_push_owned(#8, #19)
+          let #20 item: String = checked_line(#0, usize.add(#12, #6), #14)
+          #8 = array_push_owned(#8, #20)
           #10 = true
           #11 = #16
           #9 = 0usize
@@ -24990,9 +25062,16 @@ fn read_lines(#0 text: Source, #1 from: Spot, #2 least: usize) does Fail[Wrong] 
         }
         false => ()
       }
+      let #17 is_line: Bool = match not(#15) {
+        true => true
+        false => match not(#10) {
+          true => usize.greater(#14, #12)
+          false => false
+        }
+      }
       match match u32.not_equal(unit(#0, #14), end) {
         true => true
-        false => usize.greater(#14, #12)
+        false => #17
       } {
         true => {
           #9 = usize.add(#9, 1usize)
@@ -25005,7 +25084,7 @@ fn read_lines(#0 text: Source, #1 from: Spot, #2 least: usize) does Fail[Wrong] 
     }
     false => break loop0
   }
-  let #20 item: String = match #3.chomping {
+  let #21 item: String = match #3.chomping {
     Clip{} => match match #10 {
       true => usize.greater(#9, 0usize)
       false => false
@@ -25016,7 +25095,7 @@ fn read_lines(#0 text: Source, #1 from: Spot, #2 least: usize) does Fail[Wrong] 
     Strip{} => ""
     Keep{} => repeat("\n", #9)
   }
-  #8 = array_push_owned(#8, #20)
+  #8 = array_push_owned(#8, #21)
   Scalar { text: join(array_share(#8), ""), after: Spot { at: #12, line: #12 } }
 }
 fn header(#0 text: Source, #1 at: usize) does Fail[Wrong] {
@@ -26144,25 +26223,36 @@ fn number_of(#0 text: String) {
     false => ()
   }
   let #4 is_negative: Bool = u32.equal(#2, 45u32)
-  let #5 digits: String = after(#1, match match #4 {
+  let #5 has_sign: Bool = match #4 {
     true => true
     false => u32.equal(#2, 43u32)
+  }
+  match match #5 {
+    true => match u32.equal(unit(#1, 1usize), 43u32) {
+      true => true
+      false => u32.equal(unit(#1, 1usize), 45u32)
+    }
+    false => false
   } {
+    true => return Option[Number].None { }
+    false => ()
+  }
+  let #6 digits: String = after(#1, match #5 {
     true => 1usize
     false => 0usize
   })
-  match #5 {
+  match #6 {
     (".inf" | ".Inf" | ".INF") => return Option[Number].Some { _0: from_f64(match #4 {
       true => f64.divide(-1.0f64, 0.0f64)
       false => f64.divide(1.0f64, 0.0f64)
     }) }
-    (".nan" | ".NaN" | ".NAN") if String.equal(#5, #0) => return Option[Number].Some { _0: from_f64(f64.divide(0.0f64, 0.0f64)) }
+    (".nan" | ".NaN" | ".NAN") if String.equal(#6, #0) => return Option[Number].Some { _0: from_f64(f64.divide(0.0f64, 0.0f64)) }
     _ => ()
   }
-  match as_json(#5) {
-    Some{_0: #6 digits: String} => written(match #4 {
-      true => join("-", #6)
-      false => #6
+  match as_json(#6) {
+    Some{_0: #7 digits: String} => written(match #4 {
+      true => join("-", #7)
+      false => #7
     })
     None{} => Option[Number].None { }
   }
@@ -26482,52 +26572,63 @@ fn empty(#0 spot: Spot, #1 properties: Properties) Parsed { node: node(#0.at, #1
 fn encode[T: Encode](#0 value: T) {
   let #1 value: Value = encode[T] by {#0}(#0)
   match #1 {
-    (List{_0: [_, ..]} | Object{_0: [_, ..]}) => join(join(lines(#1, ""), "\n"), "\n")
+    (List{_0: [_, ..]} | Object{_0: [_, ..]}) => {
+      let mut #2 parts: Array[String] = Array[String].of()
+      lines(fn(#3 part: String) {
+        let #4 item: String = #3
+        #2 = array_push_owned(#2, #4)
+      }, #1, "")
+      join(join(array_share(#2), ""), "\n")
+    }
     _ => join(inline(#1, ""), "\n")
   }
 }
 fn longest_name() 1000usize
-fn lines(#0 value: Value, #1 indent: String) {
-  let mut #2 parts: Array[String] = Array[String].of()
-  match #0 {
-    List{_0: #3 items: Array[Value]} => {
-      let #4 items: Array[Value] = #3
-      let mut #5 state: usize = impl Iter for Array[T].start[Value](#4)
-      loop0 match impl Iter for Array[T].next[Value](#4, #5) {
-        Some{_0: (#7 item: Value, #6 next: usize)} => {
-          #5 = #6
+fn lines(#0 add: fn(String) -> Unit, #1 value: Value, #2 indent: String) {
+  let #3 next_line: String = join("\n", #2)
+  match #1 {
+    List{_0: #4 items: Array[Value]} => {
+      let #5 items: Array[(usize, Value)] = enumerate[Value](#4)
+      let mut #6 state: usize = impl Iter for Array[T].start[(usize, Value)](#5)
+      loop0 match impl Iter for Array[T].next[(usize, Value)](#5, #6) {
+        Some{_0: ((#8 position: usize, #9 item: Value), #7 next: usize)} => {
+          #6 = #7
           {
-            let #19 item: String = entry("-", #7, join(#1, "  "), true)
-            #2 = array_push_owned(#2, #19)
-            ()
+            match usize.greater(#8, 0usize) {
+              true => #0(#3)
+              false => ()
+            }
+            entry(#0, "-", #9, join(#2, "  "), true)
           }
         }
         _ => break loop0
       }
     }
-    Object{_0: #8 fields: Array[(String, Value)]} => {
-      let #9 items: Array[(String, Value)] = #8
-      let mut #10 state: usize = impl Iter for Array[T].start[(String, Value)](#9)
-      loop1 match impl Iter for Array[T].next[(String, Value)](#9, #10) {
-        Some{_0: ((#12 name: String, #13 field: Value), #11 next: usize)} => {
-          #10 = #11
+    Object{_0: #10 fields: Array[(String, Value)]} => {
+      let #11 items: Array[(usize, (String, Value))] = enumerate[(String, Value)](#10)
+      let mut #12 state: usize = impl Iter for Array[T].start[(usize, (String, Value))](#11)
+      loop1 match impl Iter for Array[T].next[(usize, (String, Value))](#11, #12) {
+        Some{_0: ((#14 position: usize, (#15 name: String, #16 field: Value)), #13 next: usize)} => {
+          #12 = #13
           {
-            let #14 is_list: Bool = match #13 {
+            match usize.greater(#14, 0usize) {
+              true => #0(#3)
+              false => ()
+            }
+            let #17 is_list: Bool = match #16 {
               List{_0: _} => true
               _ => false
             }
-            let #15 inner: String = match #14 {
-              true => #1
-              false => join(#1, "  ")
+            let #18 inner: String = match #17 {
+              true => #2
+              false => join(#2, "  ")
             }
-            let #16 name: String = name_of(#12)
-            let #17 start: String = match usize.greater(byte_len(#16), longest_name) {
-              true => join("? ", #16, "\n", #1, ":")
-              false => join(#16, ":")
+            let #19 name: String = name_of(#15)
+            let #20 start: String = match usize.greater(byte_len(#19), longest_name) {
+              true => join("? ", #19, "\n", #2, ":")
+              false => join(#19, ":")
             }
-            let #20 item: String = entry(#17, #13, #15, false)
-            #2 = array_push_owned(#2, #20)
-            ()
+            entry(#0, #20, #16, #18, false)
           }
         }
         _ => break loop1
@@ -26535,15 +26636,16 @@ fn lines(#0 value: Value, #1 indent: String) {
     }
     _ => ()
   }
-  impl Iter for Array[T].map[(usize, String), String, ()](enumerate[String](#2), fn(#18 part: (usize, String)) match usize.equal(#18.0, 0usize) {
-    true => #18.1
-    false => join(#1, #18.1)
-  })
 }
-fn entry(#0 before: String, #1 value: Value, #2 indent: String, #3 on_line: Bool) match #1 {
-  (List{_0: [_, ..]} | Object{_0: [_, ..]}) if #3 => join(#0, " ", join(lines(#1, #2), "\n"))
-  (List{_0: [_, ..]} | Object{_0: [_, ..]}) => join(#0, "\n", #2, join(lines(#1, #2), "\n"))
-  _ => join(#0, " ", inline(#1, #2))
+fn entry(#0 add: fn(String) -> Unit, #1 before: String, #2 value: Value, #3 indent: String, #4 on_line: Bool) match #2 {
+  (List{_0: [_, ..]} | Object{_0: [_, ..]}) => {
+    #0(match #4 {
+      true => join(#1, " ")
+      false => join(#1, "\n", #3)
+    })
+    lines(#0, #2, #3)
+  }
+  _ => #0(join(#1, " ", inline(#2, #3)))
 }
 fn inline(#0 value: Value, #1 indent: String) match #0 {
   Null{} => "null"
@@ -43420,7 +43522,10 @@ fn is_object(#0 value: Value) match #0 {
   _ => false
 }
 fn value_of(#0 text: String, mut #1 shape: Shape) loop0 return match #1 {
-  Nullable{_0: #2 inside: fn() -> Shape} if not(is_empty(#0)) => {
+  Nullable{_0: #2 inside: fn() -> Shape} if match not(is_empty(#0)) {
+    true => not(takes_null(#2()))
+    false => false
+  } => {
     #1 = #2()
     continue loop0
   }
@@ -59038,6 +59143,7 @@ let every_byte
 let missing
 let unknown
 let values
+let formula_starts
 let most_mistakes
 let digits
 let deepest

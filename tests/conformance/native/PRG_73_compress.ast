@@ -127,6 +127,16 @@ test "broken bytes" {
   assert(short == "the bytes are not zlib: they end too early")
 }
 
+test "a length at the start that does not fit is told" {
+  let small = compress.pack(Zstd, "tea and cake".to_bytes())
+  let long = [40, 181, 47, 253, 32, 6, 41, 0, 0, 104, 101, 108, 108, 111]
+  assert(compress.unpack(Zstd, long.set(5, 5)) == Ok("hello".to_bytes()))
+  assert(compress.unpack(Zstd, small.concat(long)) == Err(Broken {
+    format: Zstd,
+    reason: "the length at the start does not fit the bytes",
+  }))
+}
+
 test "a limit for what comes out" {
   let bytes = many()
   for format in formats() {

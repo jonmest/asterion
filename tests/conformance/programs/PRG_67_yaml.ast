@@ -283,3 +283,15 @@ test "empty text is null, and a failure names the line and column" {
     text,
   )
 }
+
+test "two signs are no number" {
+  for text in ["+-1", "-+1", "++1", "--1", "+-.5", "-+.inf", "+-0x1"] {
+    assert(parsed("a: ${text}\n").at(["a"]) == Some(Value.Text(text)))
+  }
+  assert(parsed("a: +1\n").at(["a"]) == Some(Value.Number(Number.new(1))))
+}
+
+test "spaces behind a block text without a line end are no line of it" {
+  assert(parsed("|+\n a\n ") == Value.Text("a\n") && parsed("|+\n a\n \n") == Value.Text("a\n\n"))
+  assert(parsed("- |+\n   ") == Value.List([Text("\n")]) && parsed("|\n a") == Value.Text("a\n"))
+}

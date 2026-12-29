@@ -4223,7 +4223,8 @@ pub type Claims = {
   /// Who it is for (`aud`).
   audience: Array[String],
 
-  /// When it ends (`exp`), in whole seconds.
+  /// When it ends (`exp`), in whole seconds. This and the other times are of the years 1970 to 9999: `check` takes no
+  /// token with another one.
   expires: Option[Time],
 
   /// When it begins (`nbf`).
@@ -6439,6 +6440,10 @@ pub effect Sqlite {
 /// One statement or transaction that changes something runs at a time, and up to `readers` that only read
 /// run beside it. Others wait up to `wait`, also for another program that has the file open, and a
 /// statement may take `within`.
+///
+/// So a program has several connections, and what holds for one of them is refused as a statement: `attach`, and a
+/// `pragma` that changes a setting, such as `foreign_keys`. A temporary table belongs to one of them as well,
+/// so a transaction that makes one also drops it.
 fn connect[T, E](
   path: String,
   readers: usize = 4,
@@ -6784,7 +6789,8 @@ pub type Format =
   | Deflate
 
   /// For files and services that need this form (RFC 8878). Packing has one level, whatever `level` says. It takes
-  /// about as long as `Gzip` and gives more bytes, and many more than the `zstd` of others.
+  /// about as long as `Gzip` and gives more bytes, and many more than the `zstd` of others. Bytes that need a window
+  /// of more than 8 MiB, as large files of `zstd --ultra` and `zstd --long` do, are `Broken`.
   | Zstd
 
   /// The smallest for text, for browsers (RFC 7932).

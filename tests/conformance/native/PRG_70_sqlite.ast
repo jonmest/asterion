@@ -235,8 +235,67 @@ test "values go only where their types fit" {
   assert(says(sql"select \"nobody\"").contains("no such column"))
   assert(says(sql"select 1; select 2") == "only one statement can run at a time (SQLITE_MISUSE)")
   assert(says(sql"create table loose (id bigint)").contains("unknown datatype"))
-  assert(says(sql"create table copy as select 1 as a").contains("syntax error"))
+  assert(says(sql"create table copy as select 1 as a").contains("`insert into .. select ..`"))
   assert(says(sql"begin").contains("`database.transaction`"))
+}
+
+test "a table is strict whatever stands around the statement" {
+  with_notes {
+    for (number, end) in [
+      "",
+      ";",
+      "; -- done",
+      " -- done",
+      " /* a */ ; -- b",
+      " strict; -- c",
+    ].enumerate() {
+      Database.execute(
+        Query.from_text("create table t${number} (id integer primary key, n integer)${end}"),
+      )?
+      Database.execute(
+        Query.from_text("create table u${number} (id text primary key) without rowid${end.replace(" strict", ", strict")}"),
+      )?
+    }
+
+    let loose: i64 = Database.query_one(sql"select count(*) from pragma_table_list where strict = 0 and name like '_%' and length(name) = 2")?
+    assert(loose == 0)
+  }
+}
+
+test "a table that would take everything is not made" {
+  with_notes {
+    for query in [
+      "select 1",
+      "select title from notes",
+      "select * from notes order by id",
+      "values (1)",
+    ] {
+      let made = Database.execute(Query.from_text("create table copy as ${query}"))
+      assert(made.map_err(fn(error) "${error}".contains("as select")) == Err(true))
+    }
+
+    let tables: i64 =
+      Database.query_one(sql"select count(*) from sqlite_schema where name = 'copy'")?
+    assert(tables == 0)
+  }
+}
+
+test "what holds for one connection is no statement" {
+  with_notes {
+    for text in [
+      "pragma foreign_keys = off",
+      "PRAGMA query_only(1);",
+      "attach database ':memory:' as other",
+      "detach other",
+    ] {
+      let done = Database.execute(Query.from_text(text))
+      assert(done.map_err(fn(error) "${error}".contains("one connection")) == Err(true))
+    }
+
+    assert(Database.query_one(sql"pragma foreign_keys")? == 1)
+    Database.execute(sql"pragma user_version = 7")?
+    assert(Database.query_one(sql"pragma user_version")? == 7)
+  }
 }
 
 test "a transaction keeps all of its changes or none" {

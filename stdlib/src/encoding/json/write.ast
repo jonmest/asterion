@@ -21,23 +21,34 @@ pub(pkg) fn encode[T: Encode](value: T, indent: usize = 0) -> String {
   if indent == 0 {
     json_text(value)
   } else {
-    indented(value, " ".repeat(indent), "\n")
+    let mut parts: Array[String] = []
+    indented(fn(part) parts = parts.push(part), value, " ".repeat(indent), "\n")
+    parts.join("")
   }
 }
 
-/// The value on several lines. `line` is the end of a line and the spaces of the next.
-fn indented(value: local Value, step: String, line: String) -> String {
+/// Adds the text of the value on several lines, part by part. `line` is the end of a line and the spaces of the
+/// next.
+fn indented(add: fn(String) -> Unit, value: local Value, step: String, line: String) -> Unit {
   let inside = "${line}${step}"
   match value {
     List(items) if !items.is_empty() => {
-      let items = items.map(fn(item) indented(item, step, inside))
-      "[${inside}${items.join(",${inside}")}${line}]"
+      for (position, item) in items.enumerate() {
+        add(if position == 0 { "[${inside}" } else { ",${inside}" })
+        indented(add, item, step, inside)
+      }
+      add("${line}]")
     }
+
     Object(fields) if !fields.is_empty() => {
-      let fields = fields.map(fn(field) "${quoted(field.0)}: ${indented(field.1, step, inside)}")
-      "{${inside}${fields.join(",${inside}")}${line}}"
+      for (position, (name, item)) in fields.enumerate() {
+        add("${if position == 0 { "{" } else { "," }}${inside}${quoted(name)}: ")
+        indented(add, item, step, inside)
+      }
+      add("${line}}")
     }
-    _ => json_text(value)
+
+    _ => add(json_text(value))
   }
 }
 

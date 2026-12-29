@@ -50,7 +50,7 @@ pub(pkg) fn is_object(value: local Value) -> Bool {
 /// secret.
 pub(pkg) fn value_of(text: String, shape: Shape) -> Result[Value, String] {
   match shape {
-    Nullable(inside) if !text.is_empty() => value_of(text, inside())
+    Nullable(inside) if !text.is_empty() && !inside().takes_null() => value_of(text, inside())
 
     Variants(variants, takes_others) if shape.is_a_name() => {
       let names = variants().map(fn(variant) variant.0)

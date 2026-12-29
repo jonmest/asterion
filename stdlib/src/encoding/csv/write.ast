@@ -164,7 +164,11 @@ fn in_quotes(text: String, how: Written) -> String {
   if has_mark { "\"${text.replace("\"", "\"\"")}\"" } else { text }
 }
 
+/// How a formula begins, also after space that a spreadsheet takes away, and in the wide form of East Asia,
+/// which some take for the usual one.
+let formula_starts: Array[String] = ["=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠"]
+
 /// Whether a spreadsheet could read the text as a formula. A number is none, also a negative one.
 fn is_formula(text: String) -> Bool {
-  ["=", "+", "-", "@", "\t", "\r"].any(fn(start) text.starts_with(start)) && written(text).is_none()
+  formula_starts.any(fn(start) text.starts_with(start)) && written(text).is_none()
 }

@@ -18,7 +18,11 @@ import std/encoding/yaml/schema with value_of
 pub(pkg) fn encode[T: Encode](value: T) -> String {
   let value = value.encode()
   match value {
-    List([_, ..]) | Object([_, ..]) => "${lines(value, "").join("\n")}\n"
+    List([_, ..]) | Object([_, ..]) => {
+      let mut parts: Array[String] = []
+      lines(fn(part) parts = parts.push(part), value, "")
+      "${parts.join("")}\n"
+    }
     _ => "${inline(value, "")}\n"
   }
 }
@@ -27,19 +31,22 @@ pub(pkg) fn encode[T: Encode](value: T) -> String {
 /// limit of the specification (7.4).
 let longest_name: usize = 1000
 
-/// The lines of a list or a map that has something in it. The first one is for a place that has its
-/// indent already.
-fn lines(value: Value, indent: String) -> Array[String] {
-  let mut parts: Array[String] = []
+/// Adds the lines of a list or a map that has something in it, part by part. The first one is for a place that
+/// has its indent already.
+fn lines(add: fn(String) -> Unit, value: Value, indent: String) -> Unit {
+  let next_line = "\n${indent}"
   match value {
     List(items) => {
-      for item in items {
-        parts = parts.push(entry("-", item, "${indent}  ", true))
+      for (position, item) in items.enumerate() {
+        if position > 0 { add(next_line) }
+        entry(add, "-", item, "${indent}  ", true)
       }
     }
 
     Object(fields) => {
-      for (name, field) in fields {
+      for (position, (name, field)) in fields.enumerate() {
+        if position > 0 { add(next_line) }
+
         let is_list = match field {
           List(_) => true
           _ => false
@@ -56,27 +63,29 @@ fn lines(value: Value, indent: String) -> Array[String] {
           "${name}:"
         }
 
-        parts = parts.push(entry(start, field, inner, false))
+        entry(add, start, field, inner, false)
       }
     }
 
     _ => ()
   }
-
-  parts.enumerate().map(fn(part) if part.0 == 0 { part.1 } else { "${indent}${part.1}" })
 }
 
-/// A value after `-` or after a name. `indent` is that of its own lines.
-fn entry(before: String, value: Value, indent: String, on_line: Bool) -> String {
+/// Adds a value after `-` or after a name. `indent` is that of its own lines.
+fn entry(
+  add: fn(String) -> Unit,
+  before: String,
+  value: Value,
+  indent: String,
+  on_line: Bool,
+) -> Unit {
   match value {
-    // The first entry inside of a list stands beside the `-`.
-    List([_, ..]) | Object([_, ..]) if on_line => {
-      "${before} ${lines(value, indent).join("\n")}"
-    }
     List([_, ..]) | Object([_, ..]) => {
-      "${before}\n${indent}${lines(value, indent).join("\n")}"
+      // The first entry inside of a list stands beside the `-`.
+      add(if on_line { "${before} " } else { "${before}\n${indent}" })
+      lines(add, value, indent)
     }
-    _ => "${before} ${inline(value, indent)}"
+    _ => add("${before} ${inline(value, indent)}")
   }
 }
 

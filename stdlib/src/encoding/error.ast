@@ -40,7 +40,8 @@ impl Display for Mistake {
     }
     let place = place(self)
     let places = if place.is_empty() { lines } else { lines.push(place) }
-    places.push(self.problem).join(": ")
+    // A name or a text of somebody else can be in it, and must not look like a line of its own.
+    places.push(self.problem.replace("\n", " ").replace("\r", " ")).join(": ")
   }
 }
 

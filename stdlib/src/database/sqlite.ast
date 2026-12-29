@@ -135,6 +135,10 @@ pub effect Sqlite {
 /// One statement or transaction that changes something runs at a time, and up to `readers` that only read
 /// run beside it. Others wait up to `wait`, also for another program that has the file open, and a
 /// statement may take `within`.
+///
+/// So a program has several connections, and what holds for one of them is refused as a statement: `attach`, and a
+/// `pragma` that changes a setting, such as `foreign_keys`. A temporary table belongs to one of them as well,
+/// so a transaction that makes one also drops it.
 pub fn connect[T, E](
   path: String,
   readers: usize = 4,

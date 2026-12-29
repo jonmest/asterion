@@ -57,8 +57,9 @@ pub(pkg) fn read_lines(text: local Source, from: Spot, least: usize) -> Scalar d
       breaks = 0
     }
 
-    // The last line of the text is one also without a line end.
-    if text.unit(stop) != end || stop > line { breaks += 1 }
+    // The last line of the text is one also without a line end, but not one of spaces behind it.
+    let is_line = !is_empty || !has_text && stop > line
+    if text.unit(stop) != end || is_line { breaks += 1 }
     line = next_line(text, stop)
   }
 
