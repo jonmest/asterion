@@ -41,6 +41,28 @@ fn expected(folder: &str) -> String {
 
 // [PRG-70], [PRG-222]
 #[test]
+fn programs_that_start_together_with_a_new_file_wait_for_each_other() {
+    let folder = folder::empty("sqlite_together");
+    let program = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/services/sqlite/together");
+    for round in 0..5 {
+        let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+            .args(["run", "--target", "native"])
+            .arg(&program)
+            .arg(folder.join(format!("{round}.db")))
+            .env_remove("ASTERION_RUNTIME")
+            .output()
+            .unwrap();
+        let failure = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{failure}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "[Ok(()), Ok(()), Ok(())]\n[\"1-shops\", \"2-alone\", \"3-after\"], and 1 row\n"
+        );
+    }
+}
+
+// [PRG-70], [PRG-222]
+#[test]
 fn a_program_keeps_a_database_in_a_file_that_tasks_and_programs_share() {
     let folder = folder::empty("sqlite_file").join("data");
     fs::create_dir(&folder).unwrap();

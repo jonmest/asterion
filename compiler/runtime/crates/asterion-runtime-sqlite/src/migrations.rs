@@ -81,8 +81,16 @@ impl Desk<'_> {
         if migration.is_alone() {
             // The statements are not in a transaction, so nothing keeps another program out.
             self.commit()?;
-            self.statements(migration)?;
-            self.begin_migrating()?;
+            let ran = self.statements(migration);
+            if let Err(problem) = self.begin_migrating() {
+                return Err(ran.err().unwrap_or(problem));
+            }
+            // It can have run them meanwhile, and then these had nothing left to do or were in its way.
+            if self.applied()?.len() > position {
+                self.commit()?;
+                return Ok(true);
+            }
+            ran?;
         } else {
             self.statements(migration)?;
         }
