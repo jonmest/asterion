@@ -6,7 +6,7 @@ use std::future::{self, Future};
 use std::net::SocketAddr;
 use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use asterion_runtime_io::addresses;
 use asterion_runtime_io::ending;
@@ -280,7 +280,9 @@ where
         .with_upgrades();
     async move {
         let mut connection = pin!(connection);
-        let asked = finishing.asked_on(Instant::now(), || seat.is_unused());
+        let asked = finishing
+            .end()
+            .asked_on(|| (!seat.is_busy()).then(|| seat.idle()));
         let over = race::either(asked, seat.leaves());
         let ended = race::unless(connection.as_mut(), over).await;
         if ended.is_none() {

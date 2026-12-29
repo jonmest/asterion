@@ -83,6 +83,39 @@ fn a_connection_that_began_before_the_stop_gets_an_answer_to_its_first_request()
     assert_eq!(server.ended(), (Some(15), String::new(), String::new()));
 }
 
+/// Asks for `/` on a connection that stays open, and reads the answer.
+fn used(server: &Serving) -> TcpStream {
+    let mut stream = connected(server);
+    ask(&stream, "/");
+    let mut answer = Vec::new();
+    while !answer.ends_with(b"whole") {
+        let mut part = [0; 512];
+        let count = stream.read(&mut part).unwrap();
+        assert!(count > 0, "the connection was closed");
+        answer.extend_from_slice(&part[..count]);
+    }
+    stream
+}
+
+// [PRG-191]
+#[test]
+fn a_connection_that_is_kept_gets_an_answer_to_the_request_that_is_on_its_way() {
+    let server = started("native_moment_kept", "");
+    // As a proxy keeps them: some that it did not need for a while, and some that it just used.
+    let mut kept: Vec<_> = (0..20).map(|_| used(&server)).collect();
+    thread::sleep(Duration::from_millis(500));
+    kept.extend((0..20).map(|_| used(&server)));
+    server.ask_to_stop();
+    thread::sleep(Duration::from_millis(30));
+    for stream in &kept {
+        ask(stream, "/");
+    }
+    let answers: Vec<_> = kept.into_iter().map(answer).collect();
+    let lost = answers.iter().filter(|answer| !is_last(answer));
+    assert_eq!(lost.collect::<Vec<_>>(), [""; 0]);
+    assert_eq!(server.ended(), (Some(15), String::new(), String::new()));
+}
+
 // [PRG-191]
 #[test]
 fn connections_that_wait_for_a_place_when_the_server_stops_get_their_answers() {

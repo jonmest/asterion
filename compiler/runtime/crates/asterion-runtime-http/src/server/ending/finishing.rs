@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use asterion_runtime_io::ending::{self, End};
 use asterion_runtime_io::reactor;
@@ -64,11 +64,6 @@ impl Finishing {
     /// The end of the server.
     pub(crate) fn end(&self) -> &End {
         &self.end
-    }
-
-    /// Ends when a connection that began at `since` takes no more requests.
-    pub(crate) async fn asked_on(&self, since: Instant, is_unused: impl Fn() -> bool) {
-        self.end.asked_on(since, is_unused).await;
     }
 
     /// Counts a connection as open until the result is dropped.

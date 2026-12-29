@@ -3,7 +3,7 @@
 
 use std::pin::pin;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use asterion_runtime_io::places::Seat;
 use asterion_runtime_io::race;
@@ -78,7 +78,9 @@ pub(crate) async fn serve_http2<S>(
         .initial_connection_window_size(AHEAD_TOGETHER)
         .serve_connection(Io(Patient::new(stream, None, Unread::default())), service);
     let mut connection = pin!(connection);
-    let asked = finishing.asked_on(Instant::now(), || seat.is_unused());
+    let asked = finishing
+        .end()
+        .asked_on(|| seat.is_unused().then(|| seat.idle()));
     let over = race::either(unused(&seat, idle), race::either(asked, seat.leaves()));
     let ended = race::unless(
         race::unless(connection.as_mut(), untaken.is_stuck(STUCK)),

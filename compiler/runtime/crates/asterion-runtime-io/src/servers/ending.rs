@@ -1,6 +1,7 @@
 //! How a server ends when the system asks the program to stop (PRG-191, PRG-237), without a client that waits for
 //! nothing: first it takes the connections that the system has for it already, and its address is free. Only then do its
-//! connections hear of the end, and one that began just now still has a moment for what its client sends first.
+//! connections hear of the end, and one that began or had an answer just now still has a moment for what its client sends
+//! next: closed at once, it could end while a request is on its way, and a proxy sends no `POST` a second time.
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -13,11 +14,16 @@ use super::told;
 use crate::race::Stopper;
 use crate::reactor;
 
-/// How long a new connection may take for its first request, counted from its beginning: the way there and back, twice,
-/// for a client that is far away and speaks TLS. Nobody hears of a wait that is so short.
-const NEW: Duration = Duration::from_millis(400);
+/// How long a connection may take for its next request, counted from its beginning or its last answer: the way there and
+/// back, twice, for a client that is far away and speaks TLS. A proxy that has much to do sends the next one within this
+/// time. Nobody hears of a wait that is so short.
+const RECENT: Duration = Duration::from_millis(400);
 
-/// How often it is looked at whether the first request came. A request that is in the system already is read meanwhile.
+/// How long every connection has for one. When the others of a proxy end after their answers, it takes those that it
+/// did not use for long.
+const LEAST: Duration = Duration::from_millis(100);
+
+/// How often it is looked at whether a request came. A request that is in the system already is read meanwhile.
 const LOOK: Duration = Duration::from_millis(5);
 
 /// How many connections the system keeps for a listener at most, so that new ones cannot go on for ever.
@@ -59,13 +65,15 @@ impl End {
         self.asked.stopped()
     }
 
-    /// The same for a connection that began at `since`. While nothing came on it, as `is_unused` says, it has some
-    /// time left.
-    pub async fn asked_on(&self, since: Instant, is_unused: impl Fn() -> bool) {
+    /// The same for a connection on which a request can still be on its way. `quiet` says how long nothing has come on
+    /// it, and nothing if it need not wait for one. It has some time left if that is not long.
+    pub async fn asked_on(&self, quiet: impl Fn() -> Option<Duration>) {
         self.asked().await;
+        let asked = Instant::now();
         loop {
             time::sleep(LOOK).await;
-            if !is_unused() || since.elapsed() >= NEW {
+            let is_long = |quiet| quiet >= RECENT && asked.elapsed() >= LEAST;
+            if quiet().is_none_or(is_long) {
                 return;
             }
         }
@@ -134,7 +142,7 @@ mod tests {
 
     use tokio::net::TcpListener;
 
-    use super::{End, NEW, ask, last_connections};
+    use super::{End, RECENT, ask, last_connections};
     use crate::reactor;
 
     // [PRG-191]
@@ -159,18 +167,21 @@ mod tests {
         ask(&[&end]);
         let waited = |is_old: bool, looks: u32| {
             let start = Instant::now();
-            let since = if is_old { start.checked_sub(NEW) } else { None };
+            let before = if is_old { RECENT } else { Duration::ZERO };
             let left = Cell::new(looks);
-            let is_unused = || {
+            let quiet = || {
                 left.set(left.get().saturating_sub(1));
-                left.get() > 0
+                (left.get() > 0).then(|| before + start.elapsed())
             };
-            reactor::tokio().block_on(end.asked_on(since.unwrap_or(start), is_unused));
+            reactor::tokio().block_on(end.asked_on(quiet));
             start.elapsed()
         };
-        assert!(waited(true, u32::MAX) < NEW);
-        assert!(waited(false, 3) < NEW);
-        assert!(waited(false, u32::MAX) >= NEW);
-        assert!(NEW < Duration::from_millis(500), "nothing is said about it");
+        assert!(waited(true, u32::MAX) < RECENT);
+        assert!(waited(false, 3) < RECENT);
+        assert!(waited(false, u32::MAX) >= RECENT);
+        assert!(
+            RECENT < Duration::from_millis(500),
+            "nothing is said about it"
+        );
     }
 }
