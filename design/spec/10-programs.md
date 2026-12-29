@@ -474,7 +474,7 @@ Each effect is in the module of the standard library with its name, such as `std
     | `InputEnded` | Something was written after the program closed its input, or after `end_input` |
     | `NotText` | The output is not UTF-8 |
     | `Other(String)` | Another problem, with the message of the system |
-  - **Tests:** `answered(answer, body)` runs no program. `answer` gets each command that `body` runs or starts, also each one of a pipe, and says how it ended, or why it does not run. `command.program()`, `command.arguments()`, and `command.folder()` say what is asked. A started program has written all of its output at once, and what is written to it goes nowhere.
+  - **Tests:** `answered(answer, body)` runs no program. `answer` gets each command that `body` runs or starts, also each one of a pipe, and says how it ended, or why it does not run. `command.program()`, `command.arguments()`, and `command.folder()` say what is asked. A started program has written all of its output at once, and what is written to it goes nowhere. The limit `most_bytes` and the end of the input hold as for a real program, and what a program of a pipe writes for the next one is not kept.
 - **[PRG-162]** **A program that runs:** `processes.started(command)` passes a `Process` to a function while the program runs:
 
   | Function of `Process` | Type of the rest |
