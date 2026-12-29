@@ -190,3 +190,23 @@ test "five programs at once take as long as one" {
 
   assert(took == Duration.seconds(1))
 }
+
+test "only an output that is kept can be read, and no more of it than the command says" {
+  let wrote = Finished { exit: Code(0), output: "out".to_bytes(), errors: "err".to_bytes() }
+  with processes.answered(fn(_) Ok(wrote))
+
+  let shown = Processes.finish(Command.new("make", [], output: Shown, errors: Dropped))?
+  assert(shown == Finished { exit: Code(0), output: [], errors: [] })
+  assert(Processes.output(Command.new("make", [], output: Dropped)) == Ok(""))
+
+  assert(Processes.output(Command.new("make", [], most_bytes: 3)) == Ok("out"))
+
+  let small = Command.new("make", [], most_bytes: 2)
+  assert(
+    Processes.output(small) == Err(ProcessError { program: "make", problem: TooMuchOutput(2) }),
+  )
+
+  with running = processes.started(Command.new("make", [], errors: Shown))?
+  assert(running.output_stream().next()? == Some("out".to_bytes()))
+  assert(running.error_stream().next()? == None)
+}

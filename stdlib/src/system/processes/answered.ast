@@ -1,6 +1,6 @@
 /// Programs that a test plays: `processes.answered`.
 
-import std/system/processes/command with Command, programs
+import std/system/processes/command with Command, destinations, programs
 import std/system/processes/problem with Exit, Finished, ProcessError, ProcessProblem
 import std/system/processes/running with Process, Processes, number_of, numbered
 
@@ -12,10 +12,20 @@ pub(pkg) fn prints(text: String) -> Finished {
 /// A process that a test plays: what of its outputs was not read yet.
 type Played = { exits: Array[Exit], output: Array[u8], errors: Array[u8] }
 
+/// What this program gets of what `command` wrote.
+fn kept_of(command: Command, finished: Finished) -> Finished {
+  let (output, errors, _) = destinations(command)
+  { finished with
+    output: if output == Kept { finished.output } else { [] },
+    errors: if errors == Kept { finished.errors } else { [] },
+  }
+}
+
 /// Runs `body` without running any program, for a test. `answer` gets each command, also each one
 /// of a pipe, and says how it ended and what it wrote, or why it does not run. It answers for one
 /// program after the other, also if several tasks ask. A program that is started has written
-/// everything at once, and what is written to it goes nowhere.
+/// everything at once, and what is written to it goes nowhere. As with a real one, only an output
+/// that is `Kept` can be read, and more than `most_bytes` of it is a failure.
 ///
 /// ```ml
 /// import std/system/processes with Command, Processes
@@ -37,15 +47,28 @@ pub(pkg) fn answered[T, E](
   let mut count: i32 = 0
 
   let ask = fn(command: Command) programs(command).map(fn(one) {
-    answer(one).map_err(fn(problem) ProcessError { program: one.program(), problem })?
+    let finished =
+      answer(one).map_err(fn(problem) ProcessError { program: one.program(), problem })?
+    kept_of(one, finished)
   })?
+
+  let finish = fn(command: Command) {
+    let (_, _, most) = destinations(command)
+    let all = ask(command)?
+    for (one, finished) in programs(command).zip(all) {
+      if finished.output.len().max(finished.errors.len()) > most {
+        Fail.raise(ProcessError { program: one.program(), problem: TooMuchOutput(most) })
+      }
+    }
+    all
+  }
 
   let known = fn(process: Process) {
     played.get(number_of(process)).unwrap_or_else(fn() panic("the process was stopped"))
   }
 
   handle body() {
-    Processes.run_to_end(command) => resume(ask(command))
+    Processes.run_to_end(command) => resume(finish(command))
 
     Processes.start(command) => match ask(command) {
       Err(error) => resume(Err(error))

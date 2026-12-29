@@ -97,6 +97,11 @@ pub fn arguments(command: Command) -> Array[String] {
 /// The folder that it starts in, or `None` for that of this program, for `processes.answered`.
 pub fn folder(command: Command) -> Option[String] { command.folder }
 
+/// The destination of its output, that of its errors, and how many bytes of each may be `Kept`.
+pub(pkg) fn destinations(command: Command) -> (Destination, Destination, usize) {
+  (command.output, command.errors, command.most_bytes)
+}
+
 /// All programs of a pipe in their order, and only `command` if it is none.
 pub(pkg) fn programs(command: Command) -> Array[Command] {
   command.before.push({ command with before: [] })
