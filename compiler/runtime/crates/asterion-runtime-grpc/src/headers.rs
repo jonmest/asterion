@@ -71,8 +71,8 @@ mod tests {
         add(&mut all, &map_of([pair("a", "2"), pair("b", "3")]));
         let there: Vec<_> = all
             .iter()
-            .map(|(name, value)| (name.as_str(), value))
+            .map(|(name, value)| (name.as_str(), value.as_bytes()))
             .collect();
-        assert_eq!(there, [("a", "1"), ("a", "2"), ("b", "3")]);
+        assert_eq!(there, [("a", &b"1"[..]), ("a", b"2"), ("b", b"3")]);
     }
 }
