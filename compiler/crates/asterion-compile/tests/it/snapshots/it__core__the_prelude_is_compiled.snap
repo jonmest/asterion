@@ -963,8 +963,8 @@ fn impl Eq for Credentials.eq(#0 self: Credentials, #1 other: Credentials) match
 }
 fn impl Debug for Credentials.debug(#0 self: Credentials) join("Credentials(", #0.id, ")")
 fn new(#0 id: String, #1 secret: String, #2 session: Option[String]) {
-  let #4 session: Option[Secret[String]] = map[String, Secret[String], ()](filter[String, ()](#2, fn(#3 token: String) not(is_empty(#3))), new[String])
-  Credentials { id: #0, secret: new[String](#1), session: #4 }
+  let #4 session: Option[Secret[String]] = map[String, Secret[String], ()](filter[String, ()](map[String, String, ()](#2, trim), fn(#3 token: String) not(is_empty(#3))), new[String])
+  Credentials { id: trim(#0), secret: new[String](trim(#1)), session: #4 }
 }
 fn id(#0 credentials: Credentials) #0.id
 fn secret_text(#0 credentials: Credentials) reveal[String](#0.secret)
@@ -5235,7 +5235,12 @@ fn remove(#0 key: String) does (Storage, Fail[StorageError]) match perform Stora
   Ok{_0: #1 value: Unit} => #1
   Err{_0: #2 error: StorageError} => perform Fail[StorageError].raise(#2)
 }
+fn most_elements() 268435452usize
 fn repeat[T](#0 item: T, #1 count: usize) {
+  match usize.greater(#1, most_elements) {
+    true => panic("the array is too large")
+    false => ()
+  }
   let mut #2 result: Array[T] = Array[T].of()
   {
     let #3 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, #1)
@@ -9344,7 +9349,7 @@ fn breaks(#0 text: Source, #1 from: usize, #2 to: usize) {
   let mut #4 next: usize = until(#0, #1, "")
   loop0 match usize.less(#4, #2) {
     true => {
-      match u32.equal(unit(#0, #4), 10u32) {
+      match ends_line(#0, #4) {
         true => {
           #3 = usize.add(#3, 1usize)
           ()
@@ -9358,6 +9363,16 @@ fn breaks(#0 text: Source, #1 from: usize, #2 to: usize) {
   }
   #3
 }
+fn ends_line(#0 text: Source, #1 at: usize) {
+  let #2 code: u32 = unit(#0, #1)
+  match u32.equal(#2, 10u32) {
+    true => true
+    false => match u32.equal(#2, 13u32) {
+      true => u32.not_equal(unit(#0, usize.add(#1, 1usize)), 10u32)
+      false => false
+    }
+  }
+}
 fn position(#0 text: Source, #1 from: usize, #2 at: usize) {
   let #3 at: usize = impl Ord for usize.min(#2, units(#0))
   let mut #4 line: usize = 1usize
@@ -9365,7 +9380,7 @@ fn position(#0 text: Source, #1 from: usize, #2 at: usize) {
   let mut #6 next: usize = until(#0, #1, "")
   loop0 match usize.less(#6, #3) {
     true => {
-      match u32.equal(unit(#0, #6), 10u32) {
+      match ends_line(#0, #6) {
         true => {
           #4 = usize.add(#4, 1usize)
           #5 = usize.add(#6, 1usize)
@@ -9898,16 +9913,14 @@ fn check(#0 token: String, #1 keys: Array[TokenKey], #2 audience: String, #3 kin
   }
   #20
 }
-fn is_kind(#0 found: Option[Value], #1 kind: String) {
-  let #2 small: String = to_lower(#1)
-  match #0 {
-    None{} => String.equal(#2, "jwt")
-    Some{_0: Text{_0: #3 text: String}} => {
-      let #4 text: String = to_lower(#3)
-      String.equal(unwrap_or[String](strip_prefix(#4, "application/"), #4), #2)
-    }
-    Some{_0: _} => false
-  }
+fn is_kind(#0 found: Option[Value], #1 kind: String) match #0 {
+  None{} => String.equal(short(#1), "jwt")
+  Some{_0: Text{_0: #2 text: String}} => String.equal(short(#2), short(#1))
+  Some{_0: _} => false
+}
+fn short(#0 kind: String) {
+  let #1 small: String = to_lower(#0)
+  unwrap_or[String](strip_prefix(#1, "application/"), #1)
 }
 fn check_times(#0 claims: Claims, #1 needs_end: Bool, #2 leeway: Duration) does (Fail[TokenError], Clock) {
   match match #1 {
@@ -19591,20 +19604,38 @@ fn longer[S, P, E](#0 reading: Reading[S], #1 open: Option[P], #2 most_bytes: us
           false => concat[u8](#11, #14)
         }) {
           Some{_0: (#15 text: String, #16 left: Array[u8])} => {
-            #11 = #16
-            #9 = usize.add(#9, byte_len(#15))
-            let #20 item: String = #15
-            #8 = array_push_owned(#8, #20)
+            let #17 is_half: Bool = match is_empty[u8](#16) {
+              true => ends_with(#15, "\r")
+              false => false
+            }
+            let #18 text: String = match #17 {
+              true => unwrap_or[String](strip_suffix(#15, "\r"), #15)
+              false => #15
+            }
+            #11 = match #17 {
+              true => Array[u8].of(13u8)
+              false => #16
+            }
+            #9 = usize.add(#9, byte_len(#18))
+            let #22 item: String = #18
+            #8 = array_push_owned(#8, #22)
             match #10 {
-              Some{_0: #17 value: P} => {
-                #10 = #3(new(#15), #17)
+              Some{_0: #19 value: P} => {
+                #10 = #3(new(#18), #19)
                 #12 = is_some[P](#10)
                 ()
               }
-              None{} => #12 = is_empty(#15)
+              None{} => #12 = is_empty(#18)
             }
           }
           _ => perform Fail[DecodeError].raise(problem(join("the bytes are no text in UTF-8, after line ", usize.text(#7.line))))
+        }
+        None{} if impl Eq for Array[T].eq(#11, Array[u8].of(13u8)) => {
+          let #23 item: String = "\r"
+          #8 = array_push_owned(#8, #23)
+          #11 = Array[u8].of()
+          #13 = true
+          ()
         }
         None{} if not(is_empty[u8](#11)) => perform Fail[DecodeError].raise(problem("the text ends inside of a character"))
         None{} => #13 = true
@@ -19612,12 +19643,12 @@ fn longer[S, P, E](#0 reading: Reading[S], #1 open: Option[P], #2 most_bytes: us
     }
     false => break loop0
   }
-  let #18 joined: String = join(array_share(#8), "")
-  let #19 text: String = match #0.is_first {
-    true => without_mark(#18)
-    false => #18
+  let #20 joined: String = join(array_share(#8), "")
+  let #21 text: String = match #0.is_first {
+    true => without_mark(#20)
+    false => #20
   }
-  Reading[S] { window: Window { text: new(#19), base: #7, from: 0usize }, at: 0usize, cut: #11, is_first: false, is_last: #13, state: #0.state }
+  Reading[S] { window: Window { text: new(#21), base: #7, from: 0usize }, at: 0usize, cut: #11, is_first: false, is_last: #13, state: #0.state }
 }
 fn single(#0 at: usize) Place { at: #0, inside: Array[Inside].of() }
 fn list(#0 at: usize, #1 items: Array[Place]) {
@@ -27963,12 +27994,8 @@ fn new(#0 name: String, #1 value: String, #2 path: String, #3 domain: Option[Str
     true => panic(join("the path of the cookie `", #0, "` has to begin with `/`: browsers take another one for that of the page"))
     false => ()
   }
-  let #11 start: String = to_lower(#0)
-  let #12 is_of_host: Bool = starts_with(#11, "__host-")
-  match match match match #12 {
-    true => true
-    false => starts_with(#11, "__secure-")
-  } {
+  let #11 is_of_host: Bool = starts_with(to_lower(#0), "__host-")
+  match match match is_only_for_https(#0) {
     true => not(#6)
     false => false
   } {
@@ -27978,7 +28005,7 @@ fn new(#0 name: String, #1 value: String, #2 path: String, #3 domain: Option[Str
     true => panic(join("browsers keep a cookie with the name `", #0, "` only if it is `https_only`"))
     false => ()
   }
-  match match #12 {
+  match match #11 {
     true => match String.not_equal(#2, "/") {
       true => true
       false => is_some[String](#3)
@@ -27989,6 +28016,13 @@ fn new(#0 name: String, #1 value: String, #2 path: String, #3 domain: Option[Str
     false => ()
   }
   Cookie { name: #0, value: #1, path: #2, domain: #3, lives: #4, same_site: #5, https_only: #6, hidden_from_scripts: #7 }
+}
+fn is_only_for_https(#0 name: String) {
+  let #1 start: String = to_lower(#0)
+  match starts_with(#1, "__host-") {
+    true => true
+    false => starts_with(#1, "__secure-")
+  }
 }
 fn text_of(#0 cookie: Cookie) {
   let mut #1 parts: Array[String] = Array[String].of(join(#0.name, "=", encode(#0.value)), join("Path=", #0.path))
@@ -30528,7 +30562,10 @@ fn with_header(#0 response: Response, #1 name: String, #2 value: String) Respons
 fn add_header(#0 response: Response, #1 name: String, #2 value: String) Response { headers: added(#0.headers, #1, #2), status: #0.status, body: #0.body, url: #0.url, cause: #0.cause }
 fn with_cause(#0 response: Response, #1 cause: String) Response { cause: Option[String].Some { _0: #1 }, status: #0.status, headers: #0.headers, body: #0.body, url: #0.url }
 fn with_cookie(#0 response: Response, #1 cookie: Cookie) add_header(#0, "set-cookie", text_of(#1))
-fn without_cookie(#0 response: Response, #1 name: String) with_cookie(#0, new(#1, "", "/", Option[String].None { }, Option[Duration].Some { _0: seconds(0i64) }, SameSite.Lax { }, true, true))
+fn without_cookie(#0 response: Response, #1 name: String) {
+  let #2 https_only: Bool = is_only_for_https(#1)
+  with_cookie(#0, new(#1, "", "/", Option[String].None { }, Option[Duration].Some { _0: impl Zero for Duration.zero() }, SameSite.Lax { }, #2, true))
+}
 fn read_json[T: Decode](#0 response: Response) does Fail[HttpError] {
   let #1 text: String = match is_empty[u8](#0.body) {
     true => "null"
@@ -35408,19 +35445,30 @@ fn loaded[C](#0 live: Live[C], #1 version: u64) {
     None{} => false
   }
   let #5 after: Array[Versioned[C]] = impl Iter for Array[T].filter[Versioned[C], ()](#0.waiting, fn(#4 change: Versioned[C]) u64.greater(#4.version, #1))
-  let #7 misses: Bool = match first[Versioned[C]](#5) {
-    Some{_0: #6 first: Versioned[C]} => u64.not_equal(#6.version, u64.add(#1, 1u64))
-    None{} => false
+  let mut #6 newest: u64 = #1
+  {
+    let #7 items: Array[Versioned[C]] = #5
+    let mut #8 state: usize = impl Iter for Array[T].start[Versioned[C]](#7)
+    loop0 match impl Iter for Array[T].next[Versioned[C]](#7, #8) {
+      Some{_0: (#10 change: Versioned[C], #9 next: usize)} => {
+        #8 = #9
+        {
+          match u64.not_equal(#10.version, u64.add(#6, 1u64)) {
+            true => return (#0, Load[C].Stale { })
+            false => ()
+          }
+          #6 = #10.version
+          ()
+        }
+      }
+      _ => break loop0
+    }
   }
-  match match #3 {
-    true => true
-    false => #7
-  } {
+  match #3 {
     true => return (#0, Load[C].Stale { })
     false => ()
   }
-  let #9 newest: u64 = unwrap_or[u64](map[Versioned[C], u64, ()](last[Versioned[C]](#5), fn(#8 change: Versioned[C]) #8.version), #1)
-  (Live[C] { shown: Option[u64].Some { _0: #9 }, waiting: Array[Versioned[C]].of() }, Load[C].Fresh { _0: impl Iter for Array[T].map[Versioned[C], C, ()](#5, fn(#10 change: Versioned[C]) #10.value) })
+  (Live[C] { shown: Option[u64].Some { _0: #6 }, waiting: Array[Versioned[C]].of() }, Load[C].Fresh { _0: impl Iter for Array[T].map[Versioned[C], C, ()](#5, fn(#11 change: Versioned[C]) #11.value) })
 }
 fn shown[C](#0 live: Live[C]) #0.shown
 fn is_current[C](#0 live: Live[C], #1 version: u64) match #0.shown {
@@ -42118,63 +42166,95 @@ fn without_end(#0 path: String) {
   #1
 }
 fn prints(#0 text: String) Finished { exit: Exit.Code { _0: 0i32 }, output: to_bytes(#0), errors: Array[u8].of() }
+fn kept_of(#0 command: Command, #1 finished: Finished) {
+  let (#2 output: Destination, #3 errors: Destination, _) = destinations(#0)
+  Finished { output: match impl Eq for Destination.eq(#2, Destination.Kept { }) {
+    true => #1.output
+    false => Array[u8].of()
+  }, errors: match impl Eq for Destination.eq(#3, Destination.Kept { }) {
+    true => #1.errors
+    false => Array[u8].of()
+  }, exit: #1.exit }
+}
 fn answered[T, E](#0 answer: fn(Command) -> Result[Finished, ProcessProblem] does E, #1 body: fn() -> T does (E, Processes)) does E {
   let mut #2 played: Map[i32, Played] = new[i32, Played]()
   let mut #3 count: i32 = 0i32
-  let #9 ask: fn(Command) -> Array[Finished] does (E, Fail[ProcessError]) = fn(#4 command: Command) does (E, Fail[ProcessError]) impl Iter for Array[T].map[Command, Finished, (E, Fail[ProcessError])](programs(#4), fn(#5 one: Command) does (E, Fail[ProcessError]) match #0(#5) {
-    Ok{_0: #6 value: Finished} => #6
-    Err{_0: #7 error: ProcessProblem} => perform Fail[ProcessError].raise(fn(#8 problem: ProcessProblem) ProcessError { program: program(#5), problem: #8 }(#7))
+  let #10 ask: fn(Command) -> Array[Finished] does (E, Fail[ProcessError]) = fn(#4 command: Command) does (E, Fail[ProcessError]) impl Iter for Array[T].map[Command, Finished, (E, Fail[ProcessError])](programs(#4), fn(#5 one: Command) does (E, Fail[ProcessError]) {
+    let #9 finished: Finished = match #0(#5) {
+      Ok{_0: #6 value: Finished} => #6
+      Err{_0: #7 error: ProcessProblem} => perform Fail[ProcessError].raise(fn(#8 problem: ProcessProblem) ProcessError { program: program(#5), problem: #8 }(#7))
+    }
+    kept_of(#5, #9)
   })
-  let #11 known: fn(Process) -> Played = fn(#10 process: Process) unwrap_or_else[Played, ()](get[Played](#2, number_of(#10)), fn() panic("the process was stopped"))
-  handle #1() with #14 {
-    #14 handler: Processes
-      run_to_end(#12 command: Command) => resume(try #13 handler: Fail[ProcessError] #9(#12) with #13)
-      start(#15 command: Command) => match try #16 handler: Fail[ProcessError] #9(#15) with #16 {
-        Err{_0: #17 error: ProcessError} => resume(Result[Process, ProcessError].Err { _0: #17 })
-        Ok{_0: #18 all: Array[Finished]} => {
+  let #19 finish: fn(Command) -> Array[Finished] does (E, Fail[ProcessError]) = fn(#11 command: Command) does (E, Fail[ProcessError]) {
+    let (_, _, #12 most: usize) = destinations(#11)
+    let #13 all: Array[Finished] = #10(#11)
+    {
+      let #14 items: Array[(Command, Finished)] = zip[Command, Finished](programs(#11), #13)
+      let mut #15 state: usize = impl Iter for Array[T].start[(Command, Finished)](#14)
+      loop0 match impl Iter for Array[T].next[(Command, Finished)](#14, #15) {
+        Some{_0: ((#17 one: Command, #18 finished: Finished), #16 next: usize)} => {
+          #15 = #16
+          match usize.greater(impl Ord for usize.max(len[u8](#18.output), len[u8](#18.errors)), #12) {
+            true => perform Fail[ProcessError].raise(ProcessError { program: program(#17), problem: ProcessProblem.TooMuchOutput { _0: #12 } })
+            false => ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+    #13
+  }
+  let #21 known: fn(Process) -> Played = fn(#20 process: Process) unwrap_or_else[Played, ()](get[Played](#2, number_of(#20)), fn() panic("the process was stopped"))
+  handle #1() with #24 {
+    #24 handler: Processes
+      run_to_end(#22 command: Command) => resume(try #23 handler: Fail[ProcessError] #19(#22) with #23)
+      start(#25 command: Command) => match try #26 handler: Fail[ProcessError] #10(#25) with #26 {
+        Err{_0: #27 error: ProcessError} => resume(Result[Process, ProcessError].Err { _0: #27 })
+        Ok{_0: #28 all: Array[Finished]} => {
           #3 = i32.add(#3, 1i32)
-          let #35 key: i32 = #3
-          let #36 value: Played = Played { exits: impl Iter for Array[T].map[Finished, Exit, ()](#18, fn(#19 finished: Finished) #19.exit), output: array_element(#18, usize.subtract(len[Finished](#18), 1usize)).output, errors: impl Iter for Array[T].flat_map[Finished, u8, ()](#18, fn(#20 finished: Finished) #20.errors) }
-          let #37 place: usize = map_find(#2, #35, impl Ord for i32.compare)
-          #2 = map_put_owned(#2, #37, #35, #36)
+          let #45 key: i32 = #3
+          let #46 value: Played = Played { exits: impl Iter for Array[T].map[Finished, Exit, ()](#28, fn(#29 finished: Finished) #29.exit), output: array_element(#28, usize.subtract(len[Finished](#28), 1usize)).output, errors: impl Iter for Array[T].flat_map[Finished, u8, ()](#28, fn(#30 finished: Finished) #30.errors) }
+          let #47 place: usize = map_find(#2, #45, impl Ord for i32.compare)
+          #2 = map_put_owned(#2, #47, #45, #46)
           resume(Result[Process, ProcessError].Ok { _0: numbered(#3) })
         }
       }
-      read_part(#21 process: Process, #22 errors: Bool, #23 most: usize) => {
-        let #24 one: Played = #11(#21)
-        let #25 left: Array[u8] = match #22 {
-          true => #24.errors
-          false => #24.output
+      read_part(#31 process: Process, #32 errors: Bool, #33 most: usize) => {
+        let #34 one: Played = #21(#31)
+        let #35 left: Array[u8] = match #32 {
+          true => #34.errors
+          false => #34.output
         }
-        let #26 after: Array[u8] = skip[u8](#25, #23)
-        let #27 one: Played = match #22 {
-          true => Played { errors: #26, exits: #24.exits, output: #24.output }
-          false => Played { output: #26, exits: #24.exits, errors: #24.errors }
+        let #36 after: Array[u8] = skip[u8](#35, #33)
+        let #37 one: Played = match #32 {
+          true => Played { errors: #36, exits: #34.exits, output: #34.output }
+          false => Played { output: #36, exits: #34.exits, errors: #34.errors }
         }
-        let #38 key: i32 = number_of(#21)
-        let #39 value: Played = #27
-        let #40 place: usize = map_find(#2, #38, impl Ord for i32.compare)
-        #2 = map_put_owned(#2, #40, #38, #39)
-        resume(Result[Array[u8], ProcessError].Ok { _0: take[u8](#25, #23) })
+        let #48 key: i32 = number_of(#31)
+        let #49 value: Played = #37
+        let #50 place: usize = map_find(#2, #48, impl Ord for i32.compare)
+        #2 = map_put_owned(#2, #50, #48, #49)
+        resume(Result[Array[u8], ProcessError].Ok { _0: take[u8](#35, #33) })
       }
-      write_part(#28 process: Process, #29 value: Array[u8]) => {
-        #11(#28)
+      write_part(#38 process: Process, #39 value: Array[u8]) => {
+        #21(#38)
         resume(Result[Unit, ProcessError].Ok { _0: () })
       }
-      close_input(#30 process: Process) => {
-        #11(#30)
+      close_input(#40 process: Process) => {
+        #21(#40)
         resume(())
       }
-      wait_for_end(#31 process: Process) => resume(Result[Array[Exit], ProcessError].Ok { _0: #11(#31).exits })
-      send_signal(#32 process: Process, #33 value: ProcessSignal) => {
-        #11(#32)
+      wait_for_end(#41 process: Process) => resume(Result[Array[Exit], ProcessError].Ok { _0: #21(#41).exits })
+      send_signal(#42 process: Process, #43 value: ProcessSignal) => {
+        #21(#42)
         resume(())
       }
-      stop(#34 process: Process) => {
-        #11(#34)
-        let #41 key: i32 = number_of(#34)
-        let #42 place: usize = map_find(#2, #41, impl Ord for i32.compare)
-        #2 = map_without_owned(#2, #42)
+      stop(#44 process: Process) => {
+        #21(#44)
+        let #51 key: i32 = number_of(#44)
+        let #52 place: usize = map_find(#2, #51, impl Ord for i32.compare)
+        #2 = map_without_owned(#2, #52)
         resume(())
       }
   }
@@ -42256,6 +42336,7 @@ fn pipe(#0 command: Command, #1 next: Command) {
 fn program(#0 command: Command) #0.program
 fn arguments(#0 command: Command) #0.arguments
 fn folder(#0 command: Command) #0.folder
+fn destinations(#0 command: Command) (#0.output, #0.errors, #0.most_bytes)
 fn programs(#0 command: Command) push[Command](#0.before, Command { before: Array[Command].of(), program: #0.program, arguments: #0.arguments, folder: #0.folder, variables: #0.variables, only_these_variables: #0.only_these_variables, input: #0.input, output: #0.output, errors: #0.errors, most_bytes: #0.most_bytes, within: #0.within })
 fn impl Eq for Exit.eq(#0 self: Exit, #1 other: Exit) match #0 {
   Code{_0: #2 left_0: i32} => match #1 {
@@ -57593,6 +57674,7 @@ let same_size
 let step
 let whole
 let most_in_word
+let most_elements
 let digits_each
 let base
 let most_places

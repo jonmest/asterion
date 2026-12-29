@@ -1933,6 +1933,7 @@ fn sign_stream(
 ```ml
 /// The key that AWS or another server gave a program: what they call the access key ID, the secret access
 /// key, and for a temporary one the session token. An empty token, as from a variable that is set to nothing, is none.
+/// White space around the three, as the line end of a file, is no part of them.
 fn new(id: String, secret: String, session: Option[String] = None) -> Credentials
 
 /// The name of the key, which stands in every signature.
@@ -9157,7 +9158,8 @@ fn with_cause(response: Response, cause: String) -> Response
 fn with_cookie(response: Response, cookie: Cookie) -> Response
 
 /// The answer that lets the browser forget a cookie of this host with the path `/`, which `Cookie.new` gives it. One with
-/// another path or a domain needs the same in a cookie that `lives` for no time. Panics if no cookie can have the name.
+/// another path or a domain, or with `same_site: Anywhere`, needs the same in a cookie that `lives` for no time. Panics if
+/// no cookie can have the name.
 ///
 /// Also known as `delete_cookie`, `clear_cookie`.
 fn without_cookie(response: Response, name: String) -> Response
@@ -13223,7 +13225,8 @@ pub type ProcessProblem =
 /// Runs `body` without running any program, for a test. `answer` gets each command, also each one
 /// of a pipe, and says how it ended and what it wrote, or why it does not run. It answers for one
 /// program after the other, also if several tasks ask. A program that is started has written
-/// everything at once, and what is written to it goes nowhere.
+/// everything at once, and what is written to it goes nowhere. As with a real one, only an output
+/// that is `Kept` can be read, and more than `most_bytes` of it is a failure.
 ///
 /// ```ml
 /// import std/system/processes with Command, Processes
@@ -13563,7 +13566,7 @@ fn add_folder[E](
 
 ### More
 
-- `TarWriter[E]`, an opaque type. A tar file that is written, one file after the other. `tar.create` makes one. `E` is what writing its bytes needs. Also known as `TarOutputStream`.
+- `TarWriter[E]`, an opaque type. A tar file that is written, one file after the other. `tar.create` makes one. `E` is what writing its bytes needs. One task at a time adds to it, because the bytes of two would be mixed: two at once are a panic, and a `Lock` of `std/async` around `archive.add(..)` lets them take turns. Also known as `TarOutputStream`.
 
 ```ml
 /// One file, folder, or link in a tar file.
@@ -13849,7 +13852,7 @@ fn add_folder[E](
 ### More
 
 - `ZipArchive[E]`, an opaque type. A zip file that is read. `E` is what reading its bytes needs. Also known as `ZipFile`, `ZipReader`.
-- `ZipWriter[E]`, an opaque type. A zip file that is written, one file after the other. `zip.create` makes one. `E` is what writing its bytes needs. Also known as `ZipOutputStream`.
+- `ZipWriter[E]`, an opaque type. A zip file that is written, one file after the other. `zip.create` makes one. `E` is what writing its bytes needs. One task at a time adds to it, because the bytes of two would be mixed: two at once are a panic, and a `Lock` of `std/async` around `archive.add(..)` lets them take turns. Also known as `ZipOutputStream`.
 
 ```ml
 /// One file in a zip file, or a folder.

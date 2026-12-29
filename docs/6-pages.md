@@ -636,6 +636,9 @@ fn load_from[T: Encode + Decode](
 
 /// The stream of an operation of an API that gives a `Feed`:
 /// `changes(Notes.listen) { Notes.changes() }`.
+///
+/// Each tab keeps a connection for it. Over plain `http`, a browser has six for all tabs of a server together, so with six
+/// tabs open nothing gets an answer any more. Over `https`, which is HTTP/2, there is no such end.
 fn changes[C, R](
   api: Streams[Versioned[C], R],
   call: kept fn() -> remote.Feed[Versioned[C]] does R,

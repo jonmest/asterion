@@ -10,7 +10,8 @@ import std/system/zip/inner/unpacking with is_inside
 import std/time with Time
 
 /// A tar file that is written, one file after the other. `tar.create` makes one. `E` is what
-/// writing its bytes needs.
+/// writing its bytes needs. One task at a time adds to it, because the bytes of two would be mixed: two at once are a
+/// panic, and a `Lock` of `std/async` around `archive.add(..)` lets them take turns.
 /// also: TarOutputStream
 pub(pkg) opaque type TarWriter[E] = { out: Writer[E], state: State[Written] }
 
