@@ -6,7 +6,13 @@ import std/core/list with List
 import std/net/http/refusals with Refusal, refusal
 
 /// What the headers of a part say.
-pub(pkg) type Head = { name: String, file: Option[String], content_type: Option[String] }
+pub(pkg) type Head = {
+  name: String,
+  file: Option[String],
+  /// Whether it has a file whose name is empty.
+  is_unnamed: Bool,
+  content_type: Option[String],
+}
 
 /// How much of a form is taken.
 pub(pkg) type Limits = {
@@ -99,8 +105,38 @@ pub(pkg) fn form[E](
   }
 }
 
-/// The next part, or `None` after the last one. What nobody read of the part before is left out.
+/// How many parts began, which tells whether a part is still the one that is read.
+pub(pkg) fn part_now[E](form: Form[E]) -> usize {
+  form.state.now().count
+}
+
+/// The next part, or `None` after the last one. What nobody read of the part before is left out, and so is a file that
+/// nobody chose.
 pub(pkg) fn next_part[E](form: Form[E]) -> Option[Head] does Fail[Refusal], E {
+  while let Some(head) = any_part(form)? {
+    if head.file == None || !is_unchosen(form, head)? {
+      return Some(head)
+    }
+  }
+
+  None
+}
+
+/// Whether the part that just began is what a browser sends for a field without a file: one with an empty name and
+/// nothing in it.
+fn is_unchosen[E](form: Form[E], head: Head) -> Bool does Fail[Refusal], E {
+  if !head.is_unnamed { return false }
+  let mut state = form.state.now()
+  let size = form.line.len()
+  while state.bytes.len() < state.at + size {
+    state = with_more(form, state)?
+  }
+  let _ = form.state.swap(state)
+  state.bytes.slice(state.at, state.at + size) == form.line
+}
+
+/// `next_part` with the files that nobody chose.
+fn any_part[E](form: Form[E]) -> Option[Head] does Fail[Refusal], E {
   while let Inside { .. } = form.state.now().place {
     let _ = next_content(form)?
   }
@@ -279,8 +315,14 @@ fn head_of(head: Array[u8]) -> Head does Fail[Refusal] {
   }
 
   let name = value_in(shape, "name").ok_or(broken("a part has no name"))?
-  let file = value_in(shape, "filename").map(fn(name) safe_name(unquoted(name)))
-  Head { name: unquoted(name), file, content_type }
+  let given = value_in(shape, "filename")
+
+  Head {
+    name: unquoted(name),
+    file: given.map(fn(name) safe_name(unquoted(name))),
+    is_unnamed: given == Some(""),
+    content_type,
+  }
 }
 
 /// The value of `name` in a header such as `form-data; name="a"; filename="b.png"`.

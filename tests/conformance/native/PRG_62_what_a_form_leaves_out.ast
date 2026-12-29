@@ -1,0 +1,73 @@
+// Fields for files in which nobody chose one, and parts whose content is asked for too late: [PRG-62].
+
+import std/net/http with HttpStream, Refusal, Request, Response, Route
+import std/net/http/upload
+import std/system/files with FileError, Files
+import std/system/random with Random
+import std/testing with assert_panics
+
+type About = { title: String } deriving (Decode)
+
+fn save(
+  request: Request,
+) -> Response does HttpStream, Files, Random, Fail[Refusal], Fail[FileError] {
+  let form: upload.SavedForm[About] = upload.save(request, "/photos", most: 3)?
+  let files = form.files.map(fn(file) "${file.field} ${file.name} ${file.size}")
+  http.text("${form.fields.title}: ${files.join(", ")}")
+}
+
+fn routes() -> Array[Route[(HttpStream, Files, Random)]] {
+  [
+    Route.post("/save", save).streamed(),
+    Route.post("/late", fn(request) {
+      let all = upload.parts(request).to_array()?.unwrap_or([])
+      let sizes = all.map(fn(pair) pair.1.to_bytes(most_bytes: 100)?.unwrap_or([]).len())
+      http.text("${sizes.debug()}")
+    }).streamed(),
+  ]
+}
+
+fn answered(path: String, body: String) -> String does Random {
+  with files.in_memory([("/photos/old", "")])
+  with http.without_server
+  let request = Request.new(Post, path)
+    .with_body(body.to_bytes(), "multipart/form-data; boundary=b")
+  let answer = http.answer(routes(), request).expect("an answer")
+  let left = Files.list("/photos").expect("the folder").len()
+  "${answer.status} ${answer.read_text().unwrap_or("")} ${left}"
+}
+
+fn part(head: String, content: String) -> String {
+  "--b\r\ncontent-disposition: form-data; ${head}\r\n\r\n${content}\r\n"
+}
+
+test "a field for a file in which nobody chose one gives no file" {
+  with random.seeded(7)
+  let title = part("name=\"title\"", "a")
+  let none = part("name=\"photo\"; filename=\"\"", "")
+  let save = fn(parts: Array[String]) answered("/save", "${parts.join("")}--b--\r\n")
+
+  assert(save([title, none]) == "200 a:  1")
+  assert(save([none, title, none]) == "200 a:  1")
+
+  assert(
+    save([part("name=\"photo\"; filename=\"b.png\"", "xyz"), none, title])
+      == "200 a: photo b.png 3 2",
+  )
+
+  // An empty file that has a name is one, and so is one without a name that has something in it.
+  assert(save([title, part("name=\"photo\"; filename=\"e.txt\"", "")]) == "200 a: photo e.txt 0 2")
+  assert(save([title, part("name=\"photo\"; filename=\"\"", "x")]) == "200 a: photo file 1 2")
+  assert(save([title, part("name=\"photo\"; filename=\"\"", "\r\n--")]) == "200 a: photo file 4 2")
+}
+
+test "the content of a part is there until the next part is asked for" {
+  with random.seeded(7)
+  let late = assert_panics {
+    answered(
+      "/late",
+      "${part("name=\"a\"", "1")}${part("name=\"b\"", "2")}--b--\r\n",
+    )
+  }
+  assert(late.contains("the content of `a` is read after the next part was asked for"))
+}

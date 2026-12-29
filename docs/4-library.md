@@ -9982,6 +9982,8 @@ pub type FormPart = {
 /// It takes `most` parts at most, `most_text_bytes` for a field, `most_file_bytes` for a file, and `most_bytes` for all of
 /// them. A form with more gives 413, one that cannot be read 400, one of another kind 415, and fields that do not fit 422.
 /// The route needs `streamed`, or the server reads the form before, and at most 2 MiB of it.
+/// A field for a file in which nobody chose one gives no file.
+///
 ///
 /// Also known as `multer`, `form_data`.
 fn save[T: Decode](
@@ -9994,8 +9996,8 @@ fn save[T: Decode](
 ) -> SavedForm[T] does HttpStream, Files, Random, Fail[Refusal], Fail[FileError]
 
 /// The parts of the form of a request, each with its content, for a program that does something else with them than
-/// `save`, such as sending them on. What nobody reads of a part is left out when the next one is asked for. The limits
-/// are those of `save`.
+/// `save`, such as sending them on. What nobody reads of a part is left out when the next one is asked for, and reading it
+/// after that is a panic. A field for a file in which nobody chose one is no part. The limits are those of `save`.
 ///
 /// Also known as `multipart`, `iter_parts`.
 fn parts[E](

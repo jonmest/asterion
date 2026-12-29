@@ -25,7 +25,7 @@ import std/core/stream with Stream
 import std/encoding with Decode, DecodeError
 import std/net/http with HttpStream, Refusal, Request
 import std/net/http/inner/multipart with
-  Form, Head, Limits, finish, form, next_content, next_part, start
+  Form, Head, Limits, finish, form, next_content, next_part, part_now, start
 import std/net/http/refusals with unfit
 import std/net/inner/fields as records
 import std/system/files as disk with FileError, Files
@@ -62,6 +62,8 @@ pub type FormPart = {
 
 /// Reads the form of a request, and puts its files into `folder`, each under a new name, without having one in memory. The
 /// other fields become the record that is asked for. If something is wrong, none of the files stays.
+///
+/// A field for a file in which nobody chose one gives no file.
 ///
 /// It takes `most` parts at most, `most_text_bytes` for a field, `most_file_bytes` for a file, and `most_bytes` for all of
 /// them. A form with more gives 413, one that cannot be read 400, one of another kind 415, and fields that do not fit 422.
@@ -140,8 +142,8 @@ fn write_all(
 }
 
 /// The parts of the form of a request, each with its content, for a program that does something else with them than
-/// `save`, such as sending them on. What nobody reads of a part is left out when the next one is asked for. The limits
-/// are those of `save`.
+/// `save`, such as sending them on. What nobody reads of a part is left out when the next one is asked for, and reading it
+/// after that is a panic. A field for a file in which nobody chose one is no part. The limits are those of `save`.
 /// also: multipart, iter_parts
 pub fn parts[E](
   request: Request,
@@ -167,11 +169,16 @@ pub fn parts[E](
   }
 
   let next = fn(form: Form[HttpStream]) match next_part(form)? {
-    Some({ name, file, content_type }) => {
+    Some({ name, file, content_type, .. }) => {
+      let number = form.part_now()
       let content = fn(_) {
+        if form.part_now() != number {
+          panic("the content of `${name}` is read after the next part was asked for, and is gone")
+        }
         let bytes = next_content(form)?
         if bytes.is_empty() { None } else { Some((bytes, ())) }
       }
+
       Some((
         FormPart { name, file, content_type },
         Stream.unfold((), content, fn(_) ()),
@@ -211,7 +218,7 @@ pub fn with_files(request: Request, parts: Array[(FormPart, Array[u8])]) -> Requ
   let written = parts.flat_map(fn(pair) {
     let ({ name, file, content_type }, content) = pair
     [
-      start(boundary, Head { name, file, content_type }).to_bytes(),
+      start(boundary, Head { name, file, is_unnamed: false, content_type }).to_bytes(),
       content,
     ]
   })
