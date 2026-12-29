@@ -3,6 +3,7 @@
 
 import std/net/http with Client, Header, HttpError, Request, Response
 import std/net/urls
+import std/testing with assert_panics
 
 fn names(headers: Array[Header]) -> Array[String] {
   headers.map(fn(entry) "${entry.name}=${entry.value}")
@@ -153,4 +154,28 @@ test "a client of a page asks no other server, whatever the path is" {
   }
 
   assert(below == Ok(200))
+}
+
+// It stood behind the `#`, so the server never got it.
+test "the query of a call comes before a fragment in its path" {
+  let asked = fn(path: String) {
+    with http.answered(fn(request) http.text(request.url))
+    Client.new("http://a.test").get(path, query: [("q", "1 #")])?.read_text()?
+  }
+  assert(asked("/a#b") == Ok("http://a.test/a?q=1%20%23"))
+  assert(asked("/a?x=1#b?") == Ok("http://a.test/a?x=1&q=1%20%23"))
+}
+
+type Photo = { name: String, bytes: Array[u8] } deriving (Eq, Encode, Decode)
+
+test "a form is made of a record, and its bytes come back" {
+  let photo = Photo { name: "a", bytes: [1, 255] }
+  let sent = Request.new(Post, "/").with_form(photo)
+  assert(sent.body == "name=a&bytes=Af8%3D".to_bytes() && sent.read_form() == Ok(photo))
+  for wrong in [
+    fn() Request.new(Post, "/").with_form([1, 2]),
+    fn() Request.new(Post, "/").with_form("a"),
+  ] {
+    assert(assert_panics(wrong).contains("this value has no names"))
+  }
 }

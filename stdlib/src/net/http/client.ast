@@ -81,11 +81,13 @@ pub fn get(
   path: String,
   query: Array[(String, String)] = [],
 ) -> Response does Http, Fail[HttpError] {
-  let mark = if path.contains("?") { "&" } else { "?" }
+  // What stands behind a `#` is not sent.
+  let sent = path.split("#")[0]
+  let mark = if sent.contains("?") { "&" } else { "?" }
   let path = if query.is_empty() {
     path
   } else {
-    "${path}${mark}${urls.encode_query(query)}"
+    "${sent}${mark}${urls.encode_query(query)}"
   }
   client.send(Request.new(Get, path))?
 }

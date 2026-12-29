@@ -17,6 +17,8 @@ fn routes() -> Array[Route[(Async, HttpStream)]] {
   [
     Route.get("/fail", fn(_) -> Response { Fail.raise("the disk is away") }),
     Route.get("/panic", fn(request) http.text("${[1][request.url.byte_len()]}")),
+    Route.post("/unread", fn(request) http.text("got ${request.read_text()?}")).streamed(),
+    Route.post("/read", fn(request) http.text("got ${request.read_text()?}")),
     Route.get("/late", fn(_) {
       Async.sleep(duration"60s")
       http.empty()
@@ -54,7 +56,7 @@ fn all_of(server: &Server, path: &str) -> String {
 // [PRG-194]
 #[test]
 fn a_page_of_another_site_sees_the_status_of_a_route_that_fails_panics_or_is_too_slow() {
-    let server = Server::start("system_web_broken_for_others", PROGRAM);
+    let server = Server::start("system_web_failed_for_others", PROGRAM);
     let mut client = Client::connect(server.address);
     for (path, status) in [("/fail", 500), ("/panic", 500), ("/late", 503)] {
         client.request("GET", path, &[("origin", "https://a.example")], &[]);
@@ -72,7 +74,7 @@ fn a_page_of_another_site_sees_the_status_of_a_route_that_fails_panics_or_is_too
 // [PRG-19]
 #[test]
 fn an_answer_that_is_shorter_than_it_says_is_broken_off_after_what_was_written() {
-    let server = Server::start("system_web_broken_short", PROGRAM);
+    let server = Server::start("system_web_failed_short", PROGRAM);
     // It waits until the server listens.
     drop(Client::connect(server.address));
     let short = all_of(&server, "/short");
@@ -81,4 +83,26 @@ fn an_answer_that_is_shorter_than_it_says_is_broken_off_after_what_was_written()
     assert!(short.ends_with("\r\n\r\nabc"), "{short:?}");
     let whole = all_of(&server, "/whole");
     assert!(whole.ends_with("\r\n\r\nabcde"), "{whole:?}");
+}
+
+// [PRG-61]
+#[test]
+fn a_body_that_nobody_read_is_a_panic_and_no_empty_text() {
+    let server = Server::start("system_web_failed_unread", PROGRAM);
+    let mut client = Client::connect(server.address);
+    for (path, body, status, told) in [
+        ("/unread", "tea", 500, "could not answer"),
+        ("/unread", "", 200, "got "),
+        ("/read", "tea", 200, "got tea"),
+        ("/read", "", 200, "got "),
+    ] {
+        client.request("POST", path, &[], body.as_bytes());
+        let reply = client.reply();
+        assert_eq!(reply.status, status, "{path} {body:?}");
+        let text = String::from_utf8(reply.body).unwrap();
+        assert!(text.contains(told), "{path} {body:?}: {text}");
+    }
+    drop(client);
+    let errors = server.stop();
+    assert!(errors.contains("`request.body_stream()`"), "{errors}");
 }

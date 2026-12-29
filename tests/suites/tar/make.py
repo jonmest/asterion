@@ -97,7 +97,8 @@ add("link-on-link.tar", python([("y", LINK, "."), ("x", LINK, "y/../secret")]), 
 add("through-a-link.tar", python([("d", LINK, "."), ("d/a", FILE, "x")]), None)
 add("same-out.tar", python([("l", SAME, "../../etc/passwd")]), None)
 add("same-before.tar", python([("l", SAME, "a.txt"), *two]), None)
-add("same-link.tar", python([("l", LINK, "a.txt"), ("m", SAME, "l"), *two]), None)
+# As GNU `tar` writes two links that are one on the disk.
+add("same-link.tar", python([("l", LINK, "a.txt"), ("m", SAME, "l"), *two]), {"a.txt": "tea", "dir": None, "dir/b.txt": "cake", "l": "-> a.txt", "m": "-> a.txt"})
 add("device.tar", python([("zero", tarfile.CHRTYPE, "")]), None)
 add("pipe.tar", python([("pipe", tarfile.FIFOTYPE, "")]), None)
 add("folder-and-file.tar", python([("a/b", FILE, "x"), ("a", FILE, "x")]), None)

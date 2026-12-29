@@ -245,7 +245,8 @@ pub fn decode_query(text: String) -> Array[(String, String)] {
     })
 }
 
-/// The fields of a record as a query: `None` is left out, and an array is its name several times.
+/// The fields of a record as a query: `None` is left out, an array is its name several times, and a record in it is its
+/// JSON. Panics for a value that is no record and no map.
 pub fn pairs[T: Encode](value: T) -> Array[(String, String)] {
   fields.write(value)
 }

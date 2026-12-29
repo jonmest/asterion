@@ -5,7 +5,7 @@ import std/encoding with Decode, DecodeError, Encode
 import std/encoding/json
 import std/net/http/arrival with Arrival, HttpStream, address, certificate, most_bytes
 import std/net/http/cookies with sent
-import std/net/http/headers with Header, Method, added, all, found, kind_of, replaced
+import std/net/http/headers with Header, Method, added, all, found, kind_of, length_of, replaced
 import std/net/http/inner/multipart
 import std/net/http/refusals with Refusal, refusal, refuse, unfit
 import std/net/inner/fields
@@ -50,7 +50,8 @@ pub fn with_json[T: Encode](request: Request, value: T) -> Request {
   request.with_body(json.encode(value).to_bytes(), "application/json")
 }
 
-/// The request with the fields of the record `value` as its body, as a form of a page sends them.
+/// The request with the fields of the record `value` as its body, as a form of a page sends them. A record in it is its
+/// JSON, which `read_form` does not read. Panics for a value that is no record and no map.
 pub fn with_form[T: Encode](request: Request, value: T) -> Request {
   let body = encode_query(fields.write(value)).to_bytes()
   request.with_body(body, "application/x-www-form-urlencoded")
@@ -201,10 +202,17 @@ fn refuse_packed(request: Request) -> Unit does Fail[Refusal] {
   }
 }
 
-/// The body as text in UTF-8. Another one gives 400.
+/// The body as text in UTF-8. Another one gives 400. Panics in a route with `streamed`, where nobody has read the body, if
+/// its length is known.
 /// also: text
 pub fn read_text(request: Request) -> String does Fail[Refusal] {
   refuse_packed(request)?
+  // Otherwise the body of a request would be lost without a word.
+  if request.body.is_empty()
+    && request.arrival.is_some()
+    && length_of(request.headers).unwrap_or(0) > 0 {
+    panic("the route of `${request.path()}` is `streamed`, so its body is only in `request.body_stream()`")
+  }
   String.from_bytes(request.body).ok_or(refusal(400, "the body is not text in UTF-8"))?
 }
 

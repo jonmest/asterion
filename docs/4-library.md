@@ -9049,7 +9049,8 @@ fn new(method: Method, url: String) -> Request
 /// The request with `value` as its body in JSON.
 fn with_json[T: Encode](request: Request, value: T) -> Request
 
-/// The request with the fields of the record `value` as its body, as a form of a page sends them.
+/// The request with the fields of the record `value` as its body, as a form of a page sends them. A record in it is its
+/// JSON, which `read_form` does not read. Panics for a value that is no record and no map.
 fn with_form[T: Encode](request: Request, value: T) -> Request
 
 /// The request with these bytes as its body. `content_type` says what they are, such as `image/png` or
@@ -9104,7 +9105,8 @@ fn read_form[T: Decode](request: Request) -> T does Fail[Refusal]
 /// Also known as `json`, `body`, `bind`.
 fn read_json[T: Decode](request: Request) -> T does Fail[Refusal]
 
-/// The body as text in UTF-8. Another one gives 400.
+/// The body as text in UTF-8. Another one gives 400. Panics in a route with `streamed`, where nobody has read the body, if
+/// its length is known.
 ///
 /// Also known as `text`.
 fn read_text(request: Request) -> String does Fail[Refusal]
@@ -11376,7 +11378,8 @@ fn encode_query(pairs: Array[(String, String)]) -> String
 /// `=` has an empty value.
 fn decode_query(text: String) -> Array[(String, String)]
 
-/// The fields of a record as a query: `None` is left out, and an array is its name several times.
+/// The fields of a record as a query: `None` is left out, an array is its name several times, and a record in it is its
+/// JSON. Panics for a value that is no record and no map.
 fn pairs[T: Encode](value: T) -> Array[(String, String)]
 ```
 
