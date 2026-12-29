@@ -1,8 +1,9 @@
 /// Doing several things at the same time and waiting for all of them, or for the first one.
 
 import std/async/channel with Channel
-import std/async/scope
+import std/async/scope with Task
 import std/async/waiting with Async
+import std/core/cell with Cell
 import std/core/stream with Stream
 
 /// Gives `change` of each item, in the order of the items, with at most `at_once` of them running at
@@ -129,11 +130,36 @@ pub(pkg) fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Asy
   if bodies.is_empty() {
     panic("`async.first` needs at least one body")
   }
+
   scope.scope(fn(tasks) {
     let results: Channel[T] = channel.channel(tasks, bodies.len())
-    let running = bodies.map(fn(body) tasks.spawn { results.send_now(body()) })
-    let result = results.receive().expect("the first result")
-    for task in running { task.cancel() }
-    result
+    let race = Cell { value: Race { running: Map.new(), is_over: false } }
+
+    for (number, body) in bodies.enumerate() {
+      let task = tasks.spawn {
+        let _ = results.send_now(body())
+        // It stops the others itself, so that a failure a moment later does not take the place of its result.
+        win(race, number)
+      }
+      let is_over =
+        race.change(fn(now) ({ now with running: now.running.insert(number, task) }, now.is_over))
+      if is_over { task.cancel() }
+    }
+
+    results.receive().expect("the first result")
   })
+}
+
+/// The bodies of `first` that run, by their numbers.
+type Race = { running: Map[usize, Task[Unit]], is_over: Bool }
+
+/// Ends all bodies but the one with this number.
+fn win(race: Cell[Race], number: usize) -> Unit does Async {
+  let others = race.change(fn(now) {
+    (
+      Race { running: Map.new(), is_over: true },
+      now.running.remove(number),
+    )
+  })
+  for (_, task) in others { task.cancel() }
 }

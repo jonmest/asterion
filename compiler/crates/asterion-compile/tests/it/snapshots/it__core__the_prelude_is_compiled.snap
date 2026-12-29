@@ -665,21 +665,65 @@ fn first[T, E](#0 bodies: Array[fn() -> T does (E, Async)]) does (E, Async) {
   }
   scope[T, E](fn(#1 tasks: Scope[E]) does (E, Async) {
     let #2 results: Channel[T] = channel[T, E](#1, len[fn() -> T does (E, Async)](#0))
-    let #4 running: Array[Task[Bool]] = impl Iter for Array[T].map[fn() -> T does (E, Async), Task[Bool], Async](#0, fn(#3 body: fn() -> T does (E, Async)) does Async spawn[Bool, E](#1, fn() does (E, Async) send_now[T](#2, #3())))
-    let #5 result: T = expect[T](receive[T](#2), "the first result")
+    let #3 race: Cell[Race] = Cell[Race] { value: Race { running: new[usize, Task[Unit]](), is_over: false } }
     {
-      let #6 items: Array[Task[Bool]] = #4
-      let mut #7 state: usize = impl Iter for Array[T].start[Task[Bool]](#6)
-      loop0 match impl Iter for Array[T].next[Task[Bool]](#6, #7) {
-        Some{_0: (#9 task: Task[Bool], #8 next: usize)} => {
-          #7 = #8
-          cancel[Bool](#9)
+      let #4 items: Array[(usize, fn() -> T does (E, Async))] = enumerate[fn() -> T does (E, Async)](#0)
+      let mut #5 state: usize = impl Iter for Array[T].start[(usize, fn() -> T does (E, Async))](#4)
+      loop0 match impl Iter for Array[T].next[(usize, fn() -> T does (E, Async))](#4, #5) {
+        Some{_0: ((#7 number: usize, #8 body: fn() -> T does (E, Async)), #6 next: usize)} => {
+          #5 = #6
+          {
+            let #9 task: Task[Unit] = spawn[Unit, E](#1, fn() does (E, Async) {
+              send_now[T](#2, #8())
+              win(#3, #7)
+            })
+            let #11 is_over: Bool = change[Race, Bool](#3, fn(#10 now: Race) (Race { running: insert[Task[Unit]](#10.running, #7, #9), is_over: #10.is_over }, #10.is_over))
+            match #11 {
+              true => cancel[Unit](#9)
+              false => ()
+            }
+          }
         }
         _ => break loop0
       }
     }
-    #5
+    expect[T](receive[T](#2), "the first result")
   })
+}
+fn win(#0 race: Cell[Race], #1 number: usize) does Async {
+  let #3 others: Map[usize, Task[Unit]] = change[Race, Map[usize, Task[Unit]]](#0, fn(#2 now: Race) (Race { running: new[usize, Task[Unit]](), is_over: true }, remove[Task[Unit]](#2.running, #1)))
+  {
+    let #4 items: Map[usize, Task[Unit]] = #3
+    let mut #5 state: usize = impl Iter for Map[K,V].start[usize, Task[Unit]](#4)
+    let mut #8 keys: Array[usize] = Array[usize].of()
+    let mut #9 values: Array[Task[Unit]] = Array[Task[Unit]].of()
+    let mut #10 position: usize = 0usize
+    loop0 {
+      match usize.equal(#10, array_length(#8)) {
+        true => {
+          match usize.equal(#5, 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          match map_leaf(#4, #5) {
+            Leaf{_0: #11 others: Array[usize], _1: #12 others: Array[Task[Unit]]} => {
+              #8 = #11
+              #9 = #12
+              #5 = map_next_leaf(#4, #5)
+              #10 = 0usize
+              ()
+            }
+            _ => break loop0
+          }
+        }
+        _ => ()
+      }
+      array_element(#8, #10)
+      let #7 task: Task[Unit] = array_element(#9, #10)
+      #10 = wrapping_add_usize(#10, 1usize)
+      cancel[Unit](#7)
+    }
+  }
 }
 fn check() does Async async_check()
 fn sleep_about(#0 duration: Duration) does Async {
@@ -56431,6 +56475,14 @@ fn impl Iter for Array[T].flat_map[T, B, E](#0 self: Array[T], #1 change: fn(T) 
   #2
 }
 fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> usize does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, usize, E](#0, #1), impl Ord for usize.compare, #2), fn(#3 place: usize) array_element(#0, #3))
+fn insert[V](#0 map: Map[usize, V], #1 key: usize, #2 value: V) {
+  let #3 place: usize = map_find(#0, #1, impl Ord for usize.compare)
+  map_put(#0, #3, #1, #2)
+}
+fn remove[V](#0 map: Map[usize, V], #1 key: usize) {
+  let #2 place: usize = map_find(#0, #1, impl Ord for usize.compare)
+  map_without(#0, #2)
+}
 fn impl Iter for Array[T].filter[T, E](#0 self: Array[T], #1 condition: fn(T) -> Bool does E) does E {
   let mut #2 result: Array[T] = Array[T].of()
   {
@@ -56781,10 +56833,6 @@ fn impl Ord for usize.clamp(#0 self: usize, #1 low: usize, #2 high: usize) {
       false => #0
     }
   }
-}
-fn insert[V](#0 map: Map[usize, V], #1 key: usize, #2 value: V) {
-  let #3 place: usize = map_find(#0, #1, impl Ord for usize.compare)
-  map_put(#0, #3, #1, #2)
 }
 fn get[V](#0 map: Map[usize, V], #1 key: usize) {
   let #2 place: usize = map_find(#0, #1, impl Ord for usize.compare)
@@ -58126,10 +58174,6 @@ fn update[V, E](#0 map: Map[usize, V], #1 key: usize, #2 change: fn(Option[V]) -
     false => Option[V].None { }
   })
   map_put(#0, #3, #1, #4)
-}
-fn remove[V](#0 map: Map[usize, V], #1 key: usize) {
-  let #2 place: usize = map_find(#0, #1, impl Ord for usize.compare)
-  map_without(#0, #2)
 }
 fn impl Eq for (A,B).eq(#0 self: (usize, i64), #1 other: (usize, i64)) match usize.equal(#0.0, #1.0) {
   true => i64.equal(#0.1, #1.1)

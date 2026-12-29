@@ -367,7 +367,7 @@
     ```
   - `each` runs a function for every item of a stream, which may have no end, with at most `at_once` of them running at the same time. It SHALL ask the stream for the next item only when one can begin, so an item that is taken from a queue is not held while others run. When the stream ends, it waits for those that run. A failure of one also closes the stream. `at_once` of 0 is a panic.
   - `both` runs two functions at the same time, whose results can have different types.
-  - `first` runs all bodies, gives the result of the one that ends first, and cancels the others. An array without a body is a panic. Another body can have ended as well before it is cancelled, and its result is lost. So `first` does not receive from the first of several channels that has a value: it would lose one of two values that come at the same time. Tasks that have different things to say send them to one channel, whose type is a sum type.
+  - `first` runs all bodies, gives the result of the one that ends first, and cancels the others at once: one that would fail a moment later does not. An array without a body is a panic. Another body can have ended as well before it is cancelled, and its result is lost. So `first` does not receive from the first of several channels that has a value: it would lose one of two values that come at the same time. Tasks that have different things to say send them to one channel, whose type is a sum type.
 - **[EFF-56]** **A question to a task:** `inbox.ask(question)` sends a question to the task that reads the channel `inbox`, and waits for its answer. `question` gets a channel for the answer and makes the message from it:
   ```ml
   fn ask[M, T](inbox: Channel[M], question: fn(Channel[T]) -> M) -> Option[T] does Async
