@@ -54,14 +54,17 @@ pub(pkg) fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C]) {
     None => false
   }
 
+  // Each has to be the one after that before it: one that did not come would be gone for good.
   let after = live.waiting.filter(fn(change) change.version > version)
-  let misses = match after.first() {
-    Some(first) => first.version != version + 1
-    None => false
-  }
-  if is_older || misses { return (live, Stale) }
+  let mut newest = version
 
-  let newest = after.last().map(fn(change) change.version).unwrap_or(version)
+  for change in after {
+    if change.version != newest + 1 { return (live, Stale) }
+    newest = change.version
+  }
+
+  if is_older { return (live, Stale) }
+
   (
     Live { shown: Some(newest), waiting: [] },
     Fresh(after.map(fn(change) change.value)),

@@ -83,3 +83,12 @@ test "a load that misses changes that the stream did not give is stale" {
   let (_, load) = calling.loaded(behind, 5)
   assert(load == Fresh(["six", "seven"]))
 }
+
+test "a change that did not come before the first load is not passed over" {
+  // 5 did not come, and 6 waits: a load at 3 or 4 would hide that.
+  let (waiting, _) = heard(calling.live(), [at(4, "four"), at(6, "six")])
+  let (_, load) = calling.loaded(waiting, 3)
+  assert(load == Stale)
+  let (shown, later) = calling.loaded(waiting, 5)
+  assert(later == Fresh(["six"]) && calling.shown(shown) == Some(6))
+}
