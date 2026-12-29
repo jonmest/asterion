@@ -62,6 +62,9 @@ where not i.indisvalid and c.relkind = 'i' and not exists (
 )
 order by 1";
 
+/// The code of a statement that makes something whose name is taken.
+const TAKEN: &str = "42P07";
+
 /// Applies the migrations that the database does not have. One that fails leaves nothing behind,
 /// and those before it stay.
 pub(crate) async fn apply(
@@ -270,21 +273,34 @@ impl Step<'_> {
                 memory: &pool.memory,
             };
             let done = other.work(command, turn.task(Place::Alone)).await;
-            done.map_err(|problem| self.problem(number.saturating_sub(1), problem))?;
+            if let Err(problem) = done {
+                // A program that was ended in the middle left the index, and now its name is taken.
+                if matches!(&problem, Problem::Rejected { code, .. } if code == TAKEN) {
+                    self.check_indexes(&before, &before)?;
+                }
+                return Err(self.problem(number.saturating_sub(1), problem));
+            }
         }
-        for index in turn.broken().await? {
+        self.check_indexes(&turn.broken().await?, &before)?;
+        self.remember(&turn, began).await?;
+        turn.keep().await
+    }
+
+    /// Fails if one of the indexes that are not whole was not so `before`, or if the migration names it.
+    fn check_indexes(&self, broken: &[Vec<Value>], before: &[Vec<Value>]) -> Result<(), Problem> {
+        for index in broken {
             let [Value::Text(shown), Value::Text(name)] = index.as_slice() else {
                 continue;
             };
-            if !before.contains(&index) || self.migration.sql.contains(name.as_str()) {
+            if !before.contains(index) || self.migration.sql.contains(name.as_str()) {
                 return Err(self.migration.failed(format!(
                     "left the index `{shown}` broken, as `create index concurrently` does when it \
-                     fails; write `drop index concurrently if exists {shown};` before it"
+                     fails or is ended in the middle; write `drop index concurrently if exists \
+                     {shown};` before it"
                 )));
             }
         }
-        self.remember(&turn, began).await?;
-        turn.keep().await
+        Ok(())
     }
 
     async fn remember(&self, turn: &Turn, began: Instant) -> Result<(), Problem> {
