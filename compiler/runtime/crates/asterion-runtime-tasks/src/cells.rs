@@ -18,9 +18,9 @@ use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::pair::Pair;
 
 use super::kept::{self, Keeping};
-use super::outside::Slot;
 use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Code, Outcome, Reason, Scope, State};
+use super::waiting::deliver::Slot;
 use super::{Clock, Id, World, answer, cancelled, with};
 
 /// A task.

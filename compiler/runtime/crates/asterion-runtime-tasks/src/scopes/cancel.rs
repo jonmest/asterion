@@ -11,7 +11,7 @@ use super::super::cells::{self, Cell, Stops};
 use super::super::scheduler::{self, Place};
 use super::super::scopes::{Cancel, Closure, Code, Outcome, Reason, Scope, State, Timeout, finish};
 use super::super::waking::wake;
-use super::super::{Id, World, cancelled, locks, outside, registry};
+use super::super::{Id, World, cancelled, locks, registry};
 
 /// The time of `async.timeout` is up: its body is cancelled.
 pub(crate) fn time_up(world: &mut World, scope: Id) {
@@ -234,7 +234,7 @@ fn unhook(world: &mut World, task: &Cell, reason: Reason) -> bool {
                 let hot = task.hot();
                 hot.outside.clone().filter(|_| hot.defers == 0)
             };
-            return work.is_none_or(|work| outside::unhook(&work));
+            return work.is_none_or(|work| work.cancel());
         }
         Reason::Send(channel) | Reason::Receive(channel) => {
             if let Some(found) = world.channels.get(&channel).cloned() {
