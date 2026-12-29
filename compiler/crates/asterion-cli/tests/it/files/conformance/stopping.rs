@@ -225,9 +225,19 @@ pub(super) fn resident(process: u32) -> u64 {
     line.split_whitespace().nth(1).unwrap().parse().unwrap()
 }
 
-/// Sends `count` requests from clients that go away at once, 50 at a time.
-fn requests_that_go_away(address: &str, count: u64) {
+/// How many files and connections a process has open.
+fn open_files(process: u32) -> usize {
+    fs::read_dir(format!("/proc/{process}/fd")).unwrap().count()
+}
+
+/// Sends `count` requests to `server` from clients that go away at once, 50 at a time. The server notices that a moment
+/// later, and keeps the memory that the most connections at once needed. So the next ones come only when most of those
+/// before are gone: otherwise a busy machine would have more of them open in each round than ever before.
+fn requests_that_go_away(server: u32, address: &str, count: u64) {
     for first in (0..count).step_by(50) {
+        while open_files(server) > 600 {
+            sleep(Duration::from_millis(5));
+        }
         let clients: Vec<_> = (first..first + 50)
             .map(|client| {
                 let address = address.to_owned();
@@ -250,15 +260,12 @@ fn requests_that_go_away(address: &str, count: u64) {
 fn requests_whose_clients_went_away_leave_nothing_behind() {
     let (mut server, _output, address) =
         started_from("native_gone_memory", QUIET, Memory::Measured);
-    // The memory grows until as many requests were open at the same time as ever will be, which takes
-    // longer on a busy machine. Each round of 3000 requests kept about 800 kB when the requests stayed
-    // in the table of those that wait for an answer: 3200 kB in any four rounds, however many came
-    // before. So more rounds let a busy machine come to rest, and hide nothing: 900,000 requests ended
-    // at 9.6 MB, with 9.2 after the first third.
+    // Each round of 3000 requests kept about 800 kB when the requests stayed in the table of those that wait for an
+    // answer: 3200 kB in any four rounds, however many came before. 900,000 requests left nothing.
     let mut sizes = Vec::new();
     let mut grown = u64::MAX;
-    while grown >= 1000 && sizes.len() < 20 {
-        requests_that_go_away(&address, 3000);
+    while grown >= 1000 && sizes.len() < 10 {
+        requests_that_go_away(server.id(), &address, 3000);
         sizes.push(resident(server.id()));
         if let [.., _, first, _, _, _, last] = sizes[..] {
             grown = last.saturating_sub(first);
