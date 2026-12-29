@@ -27,8 +27,16 @@ pub(super) fn keep_right(response: &mut Response<Outgoing>, asked: &Method) {
     headers.remove(TRANSFER_ENCODING);
     let mut lengths = headers.get_all(CONTENT_LENGTH).iter();
     let one = lengths.next().filter(|_| lengths.next().is_none());
-    if !is_right || !one.is_some_and(is_number) {
+    let length = one
+        .filter(|one| is_right && is_number(one))
+        .and_then(|one| one.to_str().ok()?.parse().ok());
+    let Some(length) = length else {
         headers.remove(CONTENT_LENGTH);
+        return;
+    };
+    // The answers to `Head`, and those with this status, say how long another answer would be.
+    if *asked != Method::HEAD && response.status() != StatusCode::NOT_MODIFIED {
+        response.body_mut().has_length(length);
     }
 }
 
