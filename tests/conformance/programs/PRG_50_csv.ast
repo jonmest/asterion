@@ -94,3 +94,19 @@ test "a header with a wrong name is a mistake also without a row" {
     csv.decode_stream(Stream.from_items(["nam,a".to_bytes(), "ge,note\n".to_bytes()]))
   assert(failure(attempt { streamed.to_array()? }) == failure(wrong))
 }
+
+test "a line can end with a carriage return alone, and is counted" {
+  let text = "name,age,note\rAda,36,\r\"a\rb\",x,\r"
+  let rows = csv.parse(text)?
+  assert(rows.map(fn(row) row.line()) == [2, 3])
+
+  let people: Result[Array[Person], DecodeError] = csv.decode(text)
+  assert(failure(people) == "line 4, column 4: [1].age: expected a number")
+
+  // The same where the text comes in parts, also between the two signs of a line end.
+  for text in [text, text.replace("\r", "\r\n")] {
+    let parts = Stream.from_items(text.to_bytes().chunks(1))
+    let streamed: Array[csv.CsvRow] = csv.parse_stream(parts).to_array()?.unwrap_or([])
+    assert(streamed.map(fn(row) row.line()) == [2, 3])
+  }
+}

@@ -129,7 +129,10 @@ fn longer[S, P, E](
           Fail.raise(problem("the bytes are no text in UTF-8, after line ${base.line}"))
         }
 
-        cut = left
+        // Only what comes after a `\r` says whether a line ends with it, or with the `\n` that follows.
+        let is_half = left.is_empty() && text.ends_with("\r")
+        let text = if is_half { text.strip_suffix("\r").unwrap_or(text) } else { text }
+        cut = if is_half { [13] } else { left }
         length += text.byte_len()
         texts = texts.push(text)
 
@@ -140,6 +143,12 @@ fn longer[S, P, E](
           }
           None => is_open = text.is_empty()
         }
+      }
+
+      None if cut == [13] => {
+        texts = texts.push("\r")
+        cut = []
+        is_last = true
       }
 
       None if !cut.is_empty() => Fail.raise(problem("the text ends inside of a character"))

@@ -78,10 +78,16 @@ pub(pkg) fn breaks(text: local Source, from: usize, to: usize) -> usize {
   let mut count: usize = 0
   let mut next = text.until(from, "")
   while next < to {
-    if text.unit(next) == 10 { count += 1 }
+    if text.ends_line(next) { count += 1 }
     next = text.until(next + 1, "")
   }
   count
+}
+
+/// Whether a line ends at `at`: with `\n`, or with a `\r` that no `\n` follows, as old programs write it.
+fn ends_line(text: local Source, at: usize) -> Bool {
+  let code = text.unit(at)
+  code == 10 || code == 13 && text.unit(at + 1) != 10
 }
 
 /// A position for people: both numbers begin with 1, and a column counts characters.
@@ -95,7 +101,7 @@ pub(pkg) fn position(text: local Source, from: usize, at: usize) -> Position {
   let mut next = text.until(from, "")
 
   while next < at {
-    if text.unit(next) == 10 {
+    if text.ends_line(next) {
       line += 1
       start = next + 1
     }
