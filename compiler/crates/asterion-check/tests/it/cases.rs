@@ -1028,6 +1028,26 @@ fn a_question_mark_on_an_option_says_to_use_ok_or() {
     );
 }
 
+// [EXP-39], [ARC-22]
+#[test]
+fn a_missing_function_of_debug_says_where_to_derive_it() {
+    let program = "\
+type Order = { id: i32 }
+fn shown(order: Order) -> String { order.debug() }
+fn of_library(error: ParseError) -> String { error.hash() }
+trait Named { fn name(self) -> String }
+fn named(order: Order) -> String { order.name() }
+";
+    let problems = Project::new(program).problems();
+    let with_fix: Vec<_> = problems
+        .iter()
+        .filter(|problem| problem.contains("to this type]"))
+        .collect();
+    assert_eq!(with_fix.len(), 1, "{problems:#?}");
+    let expected = "[line 1: add `deriving (Debug)` to this type]";
+    assert!(with_fix[0].contains(expected), "{problems:#?}");
+}
+
 // [TYP-23], [EXP-28]
 #[test]
 fn missing_eq_ord_or_debug_says_where_to_derive_it() {

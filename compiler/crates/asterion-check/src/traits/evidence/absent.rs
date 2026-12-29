@@ -9,10 +9,11 @@ use asterion_span::ItemId;
 use asterion_spec::library::names;
 
 use crate::checked::Use;
+
 use crate::checker::Checker;
 use crate::traits::declared;
 use crate::traits::search::{Missing, Need};
-use crate::types::ty::Ty;
+use crate::types::ty::{Ty, TyId};
 
 /// A trait that a type does not implement, and where it is needed.
 pub(super) struct Absent {
@@ -206,11 +207,50 @@ impl Checker<'_, '_> {
         let Some(derived) = self.derived_trait(absent, of) else {
             return report;
         };
+        let Some(report) = self.with_deriving_of(report.clone(), ty, of, derived) else {
+            return report;
+        };
         let Ty::Named(item, _) = *self.unifier.get(ty) else {
             return report;
         };
-        if !self.can_add_deriving(item, of) {
+        if self.context.prelude_trait("Display") != Some(of) {
             return report;
+        }
+        let name = self.text(item.name);
+        report.note(format!(
+            "then `.debug()` gives its text for developers; for people, write `impl Display for {name}`"
+        ))
+    }
+
+    /// Says where to add `deriving (Debug)` when `ty` is called with a function of that trait, or the same for
+    /// `Eq` and `Ord`.
+    pub(in crate::traits) fn with_derived_function(
+        &self,
+        report: Report,
+        ty: TyId,
+        of: ItemId,
+    ) -> Report {
+        let derived = ["Debug", "Eq", "Ord"]
+            .into_iter()
+            .find(|name| self.context.prelude_trait(name) == Some(of));
+        derived
+            .and_then(|derived| self.with_deriving_of(report.clone(), ty, of, derived))
+            .unwrap_or(report)
+    }
+
+    /// The report with the fix that adds `deriving (derived)` to the type `ty`, if that can be added.
+    fn with_deriving_of(
+        &self,
+        report: Report,
+        ty: TyId,
+        of: ItemId,
+        derived: &str,
+    ) -> Option<Report> {
+        let Ty::Named(item, _) = *self.unifier.get(ty) else {
+            return None;
+        };
+        if !self.can_add_deriving(item, of) {
+            return None;
         }
         let location = self.context.name_of(item);
         let name = self.text(item.name);
@@ -220,13 +260,7 @@ impl Checker<'_, '_> {
         };
         let title = format!("add `deriving ({derived})` to `{name}`");
         let label = format!("add `deriving ({derived})` to this type");
-        let report = report.label(location, label).fix(Fix::new(title, edit));
-        if self.context.prelude_trait("Display") != Some(of) {
-            return report;
-        }
-        report.note(format!(
-            "then `.debug()` gives its text for developers; for people, write `impl Display for {name}`"
-        ))
+        Some(report.label(location, label).fix(Fix::new(title, edit)))
     }
 
     /// The trait to derive for the expression that needs `of`, if one can be added.

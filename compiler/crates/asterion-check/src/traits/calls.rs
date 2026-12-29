@@ -218,7 +218,8 @@ impl Checker<'_, '_> {
             let report = report.note(self.how_to_ask_for(parameter, &[of]));
             self.with_bounds_to_add(report, parameter, &[of])
         } else {
-            report.note(format!("`{ty_name}` does not implement `{of_name}`"))
+            let report = report.note(format!("`{ty_name}` does not implement `{of_name}`"));
+            self.with_derived_function(report, ty, of)
         }
     }
 
