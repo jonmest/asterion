@@ -83,7 +83,8 @@ fn tokens_of_programs(provider: Provider) -> Unit does Work, Fail[OAuthError] {
   print_line("a wrong secret: ${refused.map_err(fn(error) error.is_temporary()).err().debug()}")
 }
 
-fn without_a_browser(provider: Provider) -> Unit does Work, Fail[OAuthError] {
+/// A person agrees on another machine. Keycloak keeps that, and does not ask the same person again.
+pub fn without_a_browser(provider: Provider) -> Unit does Work, Fail[OAuthError] {
   let app = tool(provider)
   let found =
     tokens.on_device(app, ["openid", "profile", "email"], fn(code) Somebody.opens(code.link))?
@@ -94,5 +95,4 @@ fn without_a_browser(provider: Provider) -> Unit does Work, Fail[OAuthError] {
 pub fn run(provider: Provider) -> Unit does Work, Fail[OAuthError] {
   renewing(provider)?
   tokens_of_programs(provider)?
-  without_a_browser(provider)?
 }

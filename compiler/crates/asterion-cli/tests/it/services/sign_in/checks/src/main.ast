@@ -13,9 +13,14 @@ import programs
 import renewed_keys
 import signing_in
 
-fn run(provider: Provider) -> Unit does apps.Work, Fail[OAuthError] {
-  signing_in.run(provider)?
-  programs.run(provider)?
+/// Both parts, or only the one that `parts` names: a real Keycloak takes many seconds for them together. What asks a
+/// person whether they agree is in the same part, because an answer counts for what comes after it.
+fn run(provider: Provider, parts: Array[String]) -> Unit does apps.Work, Fail[OAuthError] {
+  if !parts.contains("programs") { signing_in.run(provider)? }
+  if !parts.contains("people") { programs.run(provider)? }
+  if !parts.contains("programs") {
+    programs.without_a_browser(provider)?
+  }
 }
 
 fn main() {
@@ -25,7 +30,7 @@ fn main() {
     async.simulate(Clock.now()) {
       with pretend.in_memory(apps.all(provider))
       with people.in_memory
-      run(provider)?
+      run(provider, [])?
     }?
   } else {
     let provider = Provider.keycloak(address, "shop")
@@ -34,7 +39,7 @@ fn main() {
       if Env.arguments().contains("keys") {
         renewed_keys.run(provider, address)
       } else {
-        run(provider)?
+        run(provider, Env.arguments())?
       }
     }?
   }

@@ -56,12 +56,30 @@ fn a_provider_for_tests_does_what_the_checks_say() {
     assert_eq!(text, include_str!("sign_in/checks.txt"));
 }
 
+/// What both parts of the checks print: that about people who sign in, whose last line comes at the end, and that
+/// about programs.
+fn parts_of_checks() -> (String, &'static str) {
+    let all = include_str!("sign_in/checks.txt");
+    let (people, rest) = all.split_at(all.find("five tasks renew").unwrap());
+    let (programs, last) = rest.split_at(rest.find("on another machine").unwrap());
+    (format!("{people}{last}"), programs)
+}
+
 // [PRG-284]
 #[test]
-fn a_real_keycloak_does_the_same_as_the_provider_for_tests() {
+fn a_real_keycloak_signs_people_in_as_the_provider_for_tests_does() {
     if let Some(url) = keycloak() {
-        let text = printed("run", "checks", &[&url]);
-        assert_eq!(text, include_str!("sign_in/checks.txt"));
+        let text = printed("run", "checks", &[&url, "people"]);
+        assert_eq!(text, parts_of_checks().0);
+    }
+}
+
+// [PRG-284]
+#[test]
+fn a_real_keycloak_gives_programs_the_tokens_of_the_provider_for_tests() {
+    if let Some(url) = keycloak() {
+        let text = printed("run", "checks", &[&url, "programs"]);
+        assert_eq!(text, parts_of_checks().1);
     }
 }
 
