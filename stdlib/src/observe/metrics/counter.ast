@@ -11,12 +11,12 @@ pub fn new(name: String, help: String, labels: Array[String] = []) -> Counter {
   Counter { of: metric.described(name, help, labels, Counting) }
 }
 
-/// Adds `by` to the number with these values of the labels. Panics if `by` is negative, or if there
-/// are more or fewer values than labels.
+/// Adds `by` to the number with these values of the labels. Panics if `by` is negative, infinite, or `NaN`, or if
+/// there are more or fewer values than labels.
 /// also: inc, increment, add
 pub fn count(counter: Counter, by: f64 = 1.0, labels: Array[String] = []) -> Unit does Metrics {
   if by < 0.0 || !by.is_finite() {
-    panic("the counter `${counter.of.name()}` cannot go down")
+    panic("the counter `${counter.of.name()}` cannot go down or grow by ${by}")
   }
   metric.changed(counter.of, labels, Added(by))
 }
