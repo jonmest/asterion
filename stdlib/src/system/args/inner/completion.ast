@@ -103,13 +103,19 @@ pub(pkg) fn candidates(
   }
 
   match offers {
-    None => "files"
-    Some(offers) => offers
-      .filter(fn(offer) offer.0.starts_with(start))
-      .map(fn(offer) line("${sign}${offer.0}", first_paragraph(offer.1), shell))
-      .join("\n")
+    None => files
+    Some(offers) => {
+      let lines = offers
+        .filter(fn(offer) offer.0.starts_with(start))
+        .map(fn(offer) line("${sign}${offer.0}", first_paragraph(offer.1), shell))
+      // A command `files` alone would stand for the names of files. A shell shows it once.
+      if lines == [files] { "${files}\n${files}" } else { lines.join("\n") }
+    }
   }
 }
+
+/// What stands for the names of files.
+let files: String = "files"
 
 /// bash gives `--color`, `=`, and `a` for `--color=a`.
 fn joined(words: Array[String]) -> Array[String] {

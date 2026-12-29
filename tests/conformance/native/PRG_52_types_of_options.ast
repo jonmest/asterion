@@ -61,3 +61,14 @@ test "a secret is read, and no message shows it" {
   let Err(Wrong(text)) = login([], "12e4") else { panic("this is no number") }
   assert(text.lines()[0] == "`PIN` does not have the right form")
 }
+
+test "a secret that looks like an option is not shown either" {
+  let Err(Wrong(text)) = login(["--token", "-x7f"], "1234") else { panic("this is an option") }
+  assert(
+    text.lines()[0]
+      == "`--token` needs a value: one that begins with `-` is written `--token=<token>`",
+  )
+  let found =
+    login(["--token=-x7f"], "1234").map(fn(found) found.token.map(fn(token) token.reveal()))
+  assert(found == Ok(Some("-x7f")))
+}

@@ -39,7 +39,12 @@ pub(pkg) type Shape =
   | Impossible(String)
 
 /// What a value is read from. Only one of `choices` is right, if there are any.
-pub(pkg) type Kind = { is_flag: Bool, count: Count, choices: Array[String] }
+pub(pkg) type Kind = {
+  is_flag: Bool,
+  is_secret: Bool,
+  count: Count,
+  choices: Array[String],
+}
 
 /// How often a value is given.
 pub(pkg) type Count = Once | AtMostOnce | AnyNumber deriving (Eq)
@@ -69,7 +74,7 @@ pub(pkg) type Word = { text: String, from: String }
 
 /// Describes one text that has to be given once.
 pub(pkg) fn single() -> Kind {
-  Kind { is_flag: false, count: Once, choices: [] }
+  Kind { is_flag: false, is_secret: false, count: Once, choices: [] }
 }
 
 /// Reads a value with a function that takes one text, such as `i32.parse`.
@@ -180,6 +185,7 @@ pub(pkg) fn as_field(shape: Shape) -> Shape {
       fn(variant) variant.parts.is_empty(),
     ) => Single(Kind {
       is_flag: false,
+      is_secret: false,
       count: if is_needed { Once } else { AtMostOnce },
       choices: variants.map(fn(variant) variant.word),
     })
