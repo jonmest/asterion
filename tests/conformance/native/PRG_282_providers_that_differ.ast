@@ -1,0 +1,117 @@
+// The tokens of a person at providers that differ from the usual one: [PRG-282], [PRG-283].
+
+import std/async with Async
+import std/core/secret with Secret
+import std/encoding with Value
+import std/net/http with Request, Response
+import std/system/random with Random
+import std/time with Clock, duration
+import std/web/oauth with App, OAuth, OAuthError, Provider
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/tokens with DeviceCode, Tokens
+
+fn app() -> App {
+  App.new(
+    Provider.openid("https://id.test"),
+    "shop",
+    secret: Some(Secret.new("secret")),
+  )
+}
+
+/// Runs `body` with a provider that answers at `/pretend/<name>` what `answer` says for the name and the time.
+fn world[T](
+  answer: kept fn(String, i64) -> Option[Response],
+  body: fn() -> T does (OAuth, Clock, Async),
+) -> T does Random {
+  with async.simulate
+  let start = Clock.elapsed()
+  let instead = fn(request: Request) -> Option[Response] does Clock {
+    let name = request.path().strip_prefix("/pretend/").unwrap_or("")
+    answer(name, (Clock.elapsed() - start).to_seconds())
+  }
+  with pretend.in_memory([Pretend.new(app(), [], [])], instead: Some(instead))
+  body()
+}
+
+fn old() -> Tokens does Clock {
+  Tokens {
+    access: Secret.new("old"),
+    expires: Some(Clock.now()),
+    refresh: Some(Secret.new("again and again")),
+    id: None,
+    scopes: [],
+  }
+}
+
+test "tokens that live for less than a minute are renewed before they end" {
+  with random.seeded(7)
+  let answer = fn(name: String, second: i64) if name == "tokens" {
+    let fields = [
+      ("access_token", Value.Text("at ${second}")),
+      ("expires_in", 40.encode()),
+    ]
+    Some(http.json(Value.Object(fields)))
+  } else {
+    None
+  }
+
+  world(answer) {
+    let first = old().renewed(app()).expect("new ones")
+    let mut now = first
+
+    for _ in 0..20 {
+      Async.sleep(duration"5s")
+      now = now.renewed(app()).expect("new ones")
+      assert(now.expires.expect("an end").since(Clock.now()) > duration"25s")
+    }
+
+    // Five tasks that find the same ones nearly over share the next ones.
+    Async.sleep(duration"35s")
+
+    let last = now
+    let all = async.scope(fn(tasks) {
+      [1, 2, 3, 4, 5].map(fn(_) tasks.spawn { last.renewed(app()) }).map(fn(task) task.wait())
+    })
+
+    assert(all.all(fn(one) one == all[0] && one != Ok(now)))
+  }
+}
+
+test "tokens that are over at the provider can be ended again" {
+  with random.seeded(7)
+  let end = fn(status: u16, code: String) {
+    let answer = fn(name: String, _) if name == "revoke" {
+      Some(http.json(Value.Object([("error", Value.Text(code))]), status:))
+    } else {
+      None
+    }
+    world(answer) { old().revoke(app()) }
+  }
+
+  // Keycloak says it with one status, and Google with the other.
+  assert(end(200, "invalid_token") == Ok(()))
+  assert(end(400, "invalid_token") == Ok(()))
+  assert(end(401, "invalid_client") == Err(Refused("invalid_client", "")))
+}
+
+test "a program without a browser works with Google, which has another name for the address" {
+  with random.seeded(7)
+  let answer = fn(name: String, _) match name {
+    "device" => Some(http.json(Value.Object([
+      ("device_code", Value.Text("d")),
+      ("user_code", Value.Text("ABCD")),
+      ("verification_url", Value.Text("https://google.test/device")),
+      ("expires_in", 1800.encode()),
+    ])))
+    "tokens" => Some(http.json(Value.Object([("access_token", Value.Text("a"))])))
+    _ => None
+  }
+
+  world(answer) {
+    let mut shown: Array[String] = []
+    let show = fn(code: DeviceCode) { shown = shown.push("${code.address} ${code.code}") }
+    let found: Result[Tokens, OAuthError] = tokens.on_device(app(), ["email"], show)
+    assert(found.map(fn(found) found.access) == Ok(Secret.new("a")))
+    assert(shown == ["https://google.test/device ABCD"])
+  }
+}

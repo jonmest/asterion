@@ -266,25 +266,46 @@ pub fn renewed(tokens: Tokens, app: App) -> Tokens does OAuth, Clock, Fail[OAuth
   let refresh = tokens.refresh.ok_or(OAuthError.NotOffered("renewing these tokens"))?
   let form = [("grant_type", "refresh_token"), ("refresh_token", refresh.reveal())]
   let (_, address) = address_of(app)?
-  let new = tokens_of(OAuth.send(app, address, form, For(duration"1m"))?, tokens.scopes)?
+  let start = Clock.elapsed()
+  let answer = OAuth.send(app, address, form, For(duration"1m"))?
+  let new = after(tokens, tokens_of(answer, tokens.scopes)?)
 
+  // These tokens came with the answer that is still kept for others, so it does not help any more. The provider gave no
+  // other text to renew with, so this one works again.
+  if new.access != tokens.access || answer.asked_at >= start {
+    return new
+  }
+
+  let newer = OAuth.send(app, address, form, After(answer.asked_at))?
+  after(tokens, tokens_of(newer, tokens.scopes)?)
+}
+
+/// The new tokens, with what a provider leaves out if it stays the same.
+fn after(tokens: Tokens, new: Tokens) -> Tokens {
   { new with
     refresh: new.refresh.or(tokens.refresh),
     id: new.id.or(tokens.id),
   }
 }
 
-/// Ends tokens before their time at the provider (RFC 7009), as when somebody takes a connection away.
+/// Ends tokens before their time at the provider (RFC 7009), as when somebody takes a connection away. Those that are over
+/// already are no failure.
 pub fn revoke(tokens: Tokens, app: App) -> Unit does OAuth, Fail[OAuthError] {
   let (addresses, _) = address_of(app)?
   let address = offered(addresses.revoke, "ending tokens")?
+
   // The end of `refresh` is that of all tokens that came from it.
   let (kind, token) = match tokens.refresh {
     Some(refresh) => ("refresh_token", refresh)
     None => ("access_token", tokens.access)
   }
+
   let form = [("token", token.reveal()), ("token_type_hint", kind)]
-  let _ = OAuth.send(app, address, form, Not)?
+  match OAuth.send(app, address, form, Not) {
+    // Keycloak and Google say so of a token that they ended before.
+    Ok(_) | Err(Refused("invalid_token", _)) => ()
+    Err(error) => Fail.raise(error)
+  }
 }
 
 /// What a person needs to say yes on another machine.
@@ -326,9 +347,12 @@ pub fn on_device[E](
 
   let lasts = Duration.seconds(seconds("expires_in", 600, 3600))
 
+  // Google wrote `verification_url` before there was a standard, and still does.
+  let place = text("verification_uri").or(text("verification_url"))
+
   show(DeviceCode {
     code: shown(needed("user_code")?),
-    address: shown(needed("verification_uri")?),
+    address: shown(place.ok_or(OAuthError.Unreadable("it has no `verification_uri`"))?),
     link: text("verification_uri_complete").map(shown),
     expires: answer.at.plus(lasts),
   })

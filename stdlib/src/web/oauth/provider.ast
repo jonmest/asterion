@@ -123,6 +123,13 @@ fn checked(address: String) -> String {
   address
 }
 
+/// A text that has to be there. An empty one, as from a variable that is not set, would be found only when somebody signs
+/// in.
+fn given(text: String, what: String) -> String {
+  if text.is_blank() { panic("${what} is empty") }
+  text
+}
+
 fn facts_of(issuer: String) -> Facts {
   Facts {
     issuer,
@@ -151,8 +158,10 @@ pub fn google() -> Provider {
 /// `organizations` those of every organization, and `consumers` those of private people. With one of these three,
 /// anybody can make an account that says any address for e-mail, so `has_checked_email` is false, and only
 /// `person.key()` says who somebody is.
+/// Panics for an empty `tenant`.
 /// also: azure, entra
 pub fn microsoft(tenant: String) -> Provider {
+  let tenant = given(tenant, "the organization at Microsoft")
   Provider({ facts_of("https://login.microsoftonline.com/${tenant}/v2.0") with
     addresses: ToldWithIssuer,
     person: InToken,
@@ -196,9 +205,12 @@ pub fn apple() -> Provider {
 }
 
 /// The accounts of `realm` on a server with Keycloak, such as `https://id.example.com`. Its tokens for an API name
-/// the API in `aud` only if the client has a mapper for its audience. Panics for an address that is none.
+/// the API in `aud` only if the client has a mapper for its audience. Panics for an address that is none, and for an
+/// empty `realm`.
 pub fn keycloak(address: String, realm: String) -> Provider {
   let address = checked(address.strip_suffix("/").unwrap_or(address))
+  // As Keycloak writes itself: `my realm` is `my%20realm`.
+  let realm = urls.encode(given(realm, "the realm of Keycloak"))
   Provider({ facts_of("${address}/realms/${realm}") with
     person: InToken,
     renewing: Renewing { scopes: ["offline_access"], more: [] },
@@ -206,11 +218,11 @@ pub fn keycloak(address: String, realm: String) -> Provider {
 }
 
 /// The accounts of a tenant of Auth0, by its domain, such as `shop.eu.auth0.com`. Its tokens are for an API only if
-/// the sign-in asks for one, with `more: [("audience", api)]`.
+/// the sign-in asks for one, with `more: [("audience", api)]`. Panics for a domain that is none.
 pub fn auth0(domain: String) -> Provider {
   let domain = domain.strip_prefix("https://").unwrap_or(domain)
-  let domain = domain.strip_suffix("/").unwrap_or(domain)
-  Provider({ facts_of("https://${domain}/") with
+  let domain = given(domain.strip_suffix("/").unwrap_or(domain), "the domain at Auth0")
+  Provider({ facts_of(checked("https://${domain}/")) with
     person: InToken,
     renewing: Renewing { scopes: ["offline_access"], more: [] },
     secret_in_form: true,
@@ -220,7 +232,7 @@ pub fn auth0(domain: String) -> Provider {
 /// A provider with OAuth 2 that has no OpenID Connect and does not tell its addresses: `start` is where people sign
 /// in, `tokens` where tokens come from, `keys` where its public keys are, and `user` where it says who has a token, as
 /// `sub` or `id` beside `name`, `email`, and `picture`. `name` stands for its issuer, so it stays the same for ever:
-/// `person.key()` has it.
+/// `person.key()` has it. Panics if one of the first three is empty.
 pub fn new(
   name: String,
   start: String,
@@ -230,9 +242,9 @@ pub fn new(
   scopes: Array[String] = [],
   secret_in_form: Bool = false,
 ) -> Provider {
-  let addresses = { nowhere(name) with
-    start: Some(start),
-    tokens: Some(tokens),
+  let addresses = { nowhere(given(name, "the name of a provider")) with
+    start: Some(given(start, "the address where people sign in")),
+    tokens: Some(given(tokens, "the address where tokens come from")),
     keys,
     user,
   }

@@ -99,18 +99,23 @@ pub(pkg) type Expected = {
   nonce: Option[String],
   /// How many seconds ago the person may have signed in at the provider.
   max_age: Option[i64],
+  /// Which other apps may have asked for the token.
+  asked_by: Array[String],
 }
 
 /// The person in an ID token that somebody else asked for, as a program on a phone or a button of the provider does, after
 /// its signature, its issuer, its audience, and its times were checked, with a minute for clocks that differ. The token has
 /// to be for `app`. `nonce` is what it was asked for with: without one, whoever sees a token can use it until it ends.
+/// `asked_by` are the ids of your other apps that ask for tokens for this one, as the one for Android at Google, which
+/// the token names (`azp`).
 /// also: verify_id_token, one_tap
 pub(pkg) fn check(
   app: App,
   token: Secret[String],
   nonce: Option[String] = None,
+  asked_by: Array[String] = [],
 ) -> Person does OAuth, Clock, Fail[OAuthError] {
-  in_token(app, token, Expected { nonce, max_age: None })?
+  in_token(app, token, Expected { nonce, max_age: None, asked_by })?
 }
 
 fn in_token(
@@ -123,9 +128,14 @@ fn in_token(
 
   // A token for several is only for the one that it names.
   let party = text_of(claims.more, "azp")
-  if party.is_none() && claims.audience.len() > 1 || party.unwrap_or(id) != id {
+  let is_ours = fn(party: String) party == id || expected.asked_by.contains(party)
+
+  if party.is_none() && claims.audience.len() > 1 || !is_ours(party.unwrap_or(id)) {
     Fail.raise(BadToken(WrongAudience))
   }
+
+  // An API that got a token for its requests must not sign in with it here.
+  if is_for_access(claims.more) { Fail.raise(BadToken(WrongKind)) }
 
   if expected.nonce.is_some() && text_of(claims.more, "nonce") != expected.nonce {
     Fail.raise(WrongPerson)
@@ -136,6 +146,13 @@ fn in_token(
   let subject = claims.subject.filter(fn(subject) !subject.is_empty())
   let subject = subject.ok_or(OAuthError.Unreadable("the ID token names nobody"))?
   person_from(provider, claims.issuer.unwrap_or(""), subject, claims.more)
+}
+
+/// Whether a token says that it is for requests to an API. Keycloak says `Bearer` of such a token and `ID` of an ID token,
+/// and Microsoft writes into it what it is good for.
+fn is_for_access(claims: Array[(String, Value)]) -> Bool {
+  let kind = text_of(claims, "typ").unwrap_or("ID").to_lower()
+  kind != "id" || claim_of(claims, "scp").is_some()
 }
 
 /// Fails if the person signed in at the provider more than `most` seconds ago, by a clock that may differ by a minute.
@@ -158,8 +175,22 @@ fn check_age(claims: Array[(String, Value)], most: i64) -> Unit does Clock, Fail
 /// The person with what the provider said when it was asked, which has to be about the same one.
 fn with_more(provider: Provider, person: Person, asked: Person) -> Person does Fail[OAuthError] {
   if person.subject != asked.subject { Fail.raise(WrongPerson) }
-  let others = person.more.filter(fn(entry) !asked.more.any(fn(other) other.0 == entry.0))
-  person_from(provider, person.issuer, person.subject, asked.more.concat(others))
+
+  // That an address was checked is said of the address beside it, and not of one that comes from the other answer.
+  let is_mail = fn(entry: (String, Value)) entry.0 == "email" || entry.0 == "email_verified"
+  let new = if asked.email.is_none() {
+    asked.more.filter(fn(entry) !is_mail(entry))
+  } else {
+    asked.more
+  }
+
+  let is_same = asked.email.is_none() || asked.email == person.email
+
+  let others = person.more.filter(fn(entry) {
+    !new.any(fn(other) other.0 == entry.0) && (is_same || !is_mail(entry))
+  })
+
+  person_from(provider, person.issuer, person.subject, new.concat(others))
 }
 
 /// The person with the name that the browser brought, which nobody signed.

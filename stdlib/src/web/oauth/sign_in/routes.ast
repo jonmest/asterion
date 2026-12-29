@@ -57,6 +57,10 @@ pub(pkg) fn routes[X: Display + CanRetry, E](
     http.Method.Get
   }
 
+  if method == Get && back == path {
+    panic("a sign-in starts at `${path}` and comes back to it as well: give the two different paths")
+  }
+
   [
     Route.get(path, fn(request) {
       let to = request.query("to").unwrap_or("/")
@@ -251,6 +255,7 @@ fn complete(
   let expected = Expected {
     nonce: Some(text_for(attempt, "nonce")),
     max_age: plan.max_age,
+    asked_by: [],
   }
 
   let person = person_with(app, addresses, tokens, expected, back.user).map_err(after_the_code)?

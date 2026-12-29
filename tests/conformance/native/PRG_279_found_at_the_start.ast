@@ -1,0 +1,102 @@
+// Mistakes of a program about a provider that are found when it starts, and not when somebody signs in: [PRG-279],
+// [PRG-71].
+
+import std/async
+import std/core/secret with Secret
+import std/crypto with Key
+import std/net/http
+import std/system/random
+import std/testing with assert_panics
+import std/web/oauth with App, Provider
+import std/web/oauth/bearer with Guard
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in with SignIn
+import std/web/oauth/tokens with TokenService
+
+let back: String = "https://shop.test/in/back"
+
+fn plan(provider: Provider, more: Array[(String, String)], back: String = back) -> SignIn {
+  let key = Key.from_bytes(crypto.digest(Sha256, "shop".to_bytes())).expect("32 bytes")
+  SignIn.new(App.new(provider, "shop"), back, key, more:)
+}
+
+test "a longest time is not taken where nobody could check it" {
+  let own = Provider.new(
+    "own",
+    "https://own.test/a",
+    "https://own.test/b",
+    user: Some("https://own.test/c"),
+  )
+
+  for provider in [Provider.github(), own] {
+    let why = assert_panics { plan(provider, [("max_age", "300")]) }
+    assert(why.contains("does not say when somebody signed in"))
+  }
+
+  for wrong in ["-300", "9223372036854775807", "5m"] {
+    let why = assert_panics { plan(Provider.google(), [("max_age", wrong)]) }
+    assert(why.contains("`max_age` is a whole number of seconds"))
+  }
+}
+
+test "what is empty, as from a variable that is not set, is found at the start" {
+  let empty = ["", " ", "\n"]
+  for nothing in empty {
+    for why in [
+      assert_panics { Provider.microsoft(nothing) },
+      assert_panics { Provider.keycloak("https://id.test", nothing) },
+      assert_panics { Provider.auth0(nothing) },
+      assert_panics { Provider.new(nothing, "https://a.test", "https://b.test") },
+      assert_panics { Provider.new("own", nothing, "https://b.test") },
+      assert_panics { Provider.new("own", "https://a.test", nothing) },
+      assert_panics {
+        App.new(Provider.google(), "shop", secret: Some(Secret.new(nothing)))
+      },
+      assert_panics { Guard.new(Provider.google(), nothing) },
+      assert_panics { Guard.asking(App.new(Provider.google(), "shop"), nothing) },
+    ] {
+      assert(why.contains(" is empty"))
+    }
+  }
+
+  assert(assert_panics { Provider.auth0("shop.test/?a") }.contains("is not the address"))
+}
+
+test "a sign-in cannot start where it comes back to" {
+  let same = plan(Provider.google(), [], back: "https://shop.test/in")
+  let why = assert_panics { sign_in.routes(same, "/in", fn(_, _) http.empty()) }
+  assert(why.contains("give the two different paths"))
+}
+
+test "the line end of a file is no part of an id or a secret" {
+  with random.seeded(7)
+  let app = App.new(
+    Provider.openid("https://id.test"),
+    "shop\n",
+    secret: Some(Secret.new("s: 1\r\n")),
+  )
+
+  let right = App.new(
+    Provider.openid("https://id.test"),
+    "shop",
+    secret: Some(Secret.new("s: 1")),
+  )
+
+  let made = async.simulate {
+    with pretend.in_memory([Pretend.new(right, [], [])])
+    TokenService.new(app, "https://api.test").token().map(fn(_) ())
+  }
+
+  assert(made == Ok(()))
+}
+
+test "a provider that does not take this program is no fault of the person" {
+  for code in [
+    "invalid_client",
+    "unauthorized_client",
+    "incorrect_client_credentials",
+  ] {
+    assert(sign_in.refusal(Refused(code, "")).status == 502)
+  }
+  assert(sign_in.refusal(Refused("bad_verification_code", "")).status == 403)
+}

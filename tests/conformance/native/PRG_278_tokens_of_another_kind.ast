@@ -1,0 +1,193 @@
+// A token that a provider signed for one use is not taken for another one: [PRG-277], [PRG-278], [PRG-280].
+
+import std/async with Async
+import std/core/secret with Secret
+import std/crypto with Key
+import std/crypto/jwt with Claims
+import std/encoding with Value
+import std/net/http with Http, Request, Response
+import std/system/random with Random
+import std/time with Clock, duration
+import std/web/oauth with App, OAuth, Provider
+import std/web/oauth/bearer with Guard
+import std/web/oauth/pretend with Pretend
+import std/web/oauth/sign_in with SignIn
+
+fn app_at(provider: Provider) -> App {
+  App.new(provider, "shop", secret: Some(Secret.new("secret")))
+}
+
+fn there() -> Pretend {
+  let ada = pretend.person("7", "Ada", "ada@shop.test")
+  Pretend.new(app_at(Provider.openid("https://id.test")), ["https://shop.test/back"], [ada])
+}
+
+fn world[T](
+  instead: kept fn(Request) -> Option[Response],
+  body: fn() -> T does (OAuth, Http, Clock, Random, Async),
+) -> T does Random {
+  with async.simulate
+  with pretend.in_memory([there()], instead: Some(instead))
+  body()
+}
+
+/// A token of the provider for the app itself, with these claims.
+fn signed(more: Array[(String, Value)], kind: String = "JWT") -> String does Clock, Random {
+  let claims = { Claims.new("7", "shop", duration"5m") with more }
+  jwt.sign(claims, there().signing_key(), kind:)
+}
+
+/// Whether an API lets somebody in with this token, or why not.
+fn asked(guard: Guard, token: String) -> String does OAuth, Clock {
+  let request = Request.new(Get, "/").with_header("authorization", "Bearer ${token}")
+  match guard.access_of(request) {
+    Ok(access) => "${access.subject.unwrap_or("nobody")} ${access.scopes.join("+")}"
+    Err(refusal) => "${refusal.status} ${refusal.message}"
+  }
+}
+
+fn name(name: String, value: String) -> (String, Value) {
+  (name, Value.Text(value))
+}
+
+test "a token for requests to an API signs nobody in" {
+  with random.seeded(7)
+  world(fn(_) None) {
+    let app = app_at(Provider.openid("https://id.test"))
+    let check = fn(more: Array[(String, Value)]) {
+      sign_in.check(app, Secret.new(signed(more))).map(fn(person) person.subject)
+    }
+    // Keycloak names both kinds, and most others name none.
+    assert(check([name("typ", "ID"), name("azp", "shop")]) == Ok("7"))
+    assert(check([]) == Ok("7"))
+    assert(check([name("typ", "Bearer"), name("azp", "shop")]) == Err(BadToken(WrongKind)))
+    assert(check([name("typ", "Logout")]) == Err(BadToken(WrongKind)))
+    assert(check([name("scp", "orders:read")]) == Err(BadToken(WrongKind)))
+  }
+}
+
+test "an ID token that another app of the same people asked for is taken only if the program says so" {
+  with random.seeded(7)
+  world(fn(_) None) {
+    let app = app_at(Provider.openid("https://id.test"))
+    let token = Secret.new(signed([name("azp", "shop-for-android")]))
+    let check = fn(asked_by: Array[String]) {
+      sign_in.check(app, token, asked_by:).map(fn(person) person.subject)
+    }
+    assert(check([]) == Err(BadToken(WrongAudience)))
+    assert(check(["another"]) == Err(BadToken(WrongAudience)))
+    assert(check(["shop-for-ios", "shop-for-android"]) == Ok("7"))
+  }
+}
+
+test "a provider that calls every token good does not open an API to an ID token or to one to renew with" {
+  with random.seeded(7)
+  let say = fn(more: Array[(String, Value)]) {
+    let told = Value.Object(
+      [
+        ("active", Value.Boolean(true)),
+        name("sub", "7"),
+        name("aud", "orders"),
+      ].concat(more),
+    )
+
+    world(
+      fn(request) if request.path() == "/pretend/introspect" {
+        Some(http.json(told))
+      } else {
+        None
+      },
+    ) {
+      asked(
+        Guard.asking(app_at(Provider.openid("https://id.test")), "orders"),
+        "any",
+      )
+    }
+  }
+
+  assert(say([]) == "7 ")
+  assert(say([name("typ", "Bearer"), name("token_type", "Bearer")]) == "7 ")
+
+  // As Keycloak 26 and Hydra say it.
+  for more in [
+    [name("typ", "Refresh"), name("token_type", "Refresh")],
+    [name("typ", "ID"), name("token_type", "ID")],
+    [name("token_type", "Bearer"), name("token_use", "refresh_token")],
+    [name("nonce", "n")],
+  ] {
+    assert(say(more) == "401 the token is for another use")
+  }
+}
+
+test "two issuers can have their keys at one address" {
+  with random.seeded(7)
+  let told = fn(name: String) http.json(Value.Object([
+    ("issuer", Value.Text("https://id.test/${name}")),
+    ("jwks_uri", Value.Text("https://id.test/keys")),
+  ]))
+
+  let answer = fn(request: Request) match request.path() {
+    "/one/.well-known/openid-configuration" => Some(told("one"))
+    "/two/.well-known/openid-configuration" => Some(told("two"))
+    "/keys" => Some(http.json(jwt.TokenKey.to_json([there().signing_key()])))
+    _ => None
+  }
+
+  world(answer) {
+    let token = fn(name: String) {
+      let provider = Pretend.new(app_at(Provider.openid("https://id.test/${name}")), [], [])
+      provider.token_for("7", "orders", [])
+    }
+
+    let let_in = fn(at: String, by: String) {
+      asked(
+        Guard.new(Provider.openid("https://id.test/${at}"), "orders"),
+        token(by),
+      )
+    }
+
+    assert(let_in("one", "one") == "7 ")
+    assert(let_in("two", "two") == "7 ")
+    assert(let_in("one", "one") == "7 ")
+    assert(let_in("one", "two") == "401 the token is from someone else")
+    assert(let_in("two", "one") == "401 the token is from someone else")
+  }
+}
+
+test "that an address for e-mail was checked counts only for this address" {
+  with random.seeded(7)
+  let seen = fn(told: Array[(String, Value)]) {
+    let answer = fn(request: Request) if request.path() == "/pretend/user" {
+      Some(http.json(Value.Object([name("sub", "7")].concat(told))))
+    } else {
+      None
+    }
+
+    world(answer) {
+      let plan = SignIn.new(
+        app_at(Provider.openid("https://id.test")),
+        "https://shop.test/back",
+        Key.new(),
+      )
+
+      let routes = sign_in.routes(plan, "/in", fn(_, found) match found {
+        Ok({ person, .. }) =>
+          http.text("${person.email.unwrap_or("none")} ${person.has_checked_email}")
+        Err(error) => http.text("${error}")
+      })
+
+      let started = http.answer(routes, Request.new(Get, "/in")).expect("a start")
+      let back = http.answer(routes, pretend.agree(started, "7")).expect("an end")
+      back.read_text().unwrap_or("")
+    }
+  }
+
+  let checked = ("email_verified", Value.Boolean(true))
+
+  // The ID token says that `ada@shop.test` was checked.
+  assert(seen([]) == "ada@shop.test true")
+  assert(seen([name("email", "ada@shop.test")]) == "ada@shop.test true")
+  assert(seen([name("email", "boss@shop.test")]) == "boss@shop.test false")
+  assert(seen([name("email", "boss@shop.test"), checked]) == "boss@shop.test true")
+  assert(seen([("email_verified", Value.Boolean(false))]) == "ada@shop.test true")
+}

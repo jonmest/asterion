@@ -182,8 +182,15 @@ fn addresses_of(desk: Desk, provider: Provider) -> Addresses does Asking, Fail[O
   let { issuer, addresses, .. } = provider.content()
   if let Known(addresses) = addresses { return addresses }
 
+  // What Microsoft may tell of itself is no answer for `Provider.openid` with the same address.
+  let way = if addresses == ToldWithIssuer {
+    "of any issuer"
+  } else {
+    "of this issuer"
+  }
+
   let lives = Lives { fresh: Duration.days(1), longest: Duration.days(7) }
-  let held = kept(desk, "at ${issuer}", fn(_) true, fn(before) {
+  let held = kept(desk, "at ${issuer} ${way}", fn(_) true, fn(before) {
     learned(before, lives, fn() Places(told_by(provider)?))?
   })?
 
@@ -220,7 +227,10 @@ fn keys_of(
   }
 
   let lives = Lives { fresh: Duration.hours(1), longest: Duration.days(1) }
-  let held = kept(desk, "keys at ${address}", fits, fn(before) {
+
+  // Several issuers can have their keys at one address, and each key is kept for one of them.
+  let name = "keys at ${address} for ${addresses.issuer}"
+  let held = kept(desk, name, fits, fn(before) {
     learned(before, lives, fn() Keys(TokenKey.from_set(read_json(address)?, issuer)))?
   })?
 

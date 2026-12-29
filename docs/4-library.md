@@ -9982,11 +9982,11 @@ pub type FormPart = {
 /// Reads the form of a request, and puts its files into `folder`, each under a new name, without having one in memory. The
 /// other fields become the record that is asked for. If something is wrong, none of the files stays.
 ///
+/// A field for a file in which nobody chose one gives no file.
+///
 /// It takes `most` parts at most, `most_text_bytes` for a field, `most_file_bytes` for a file, and `most_bytes` for all of
 /// them. A form with more gives 413, one that cannot be read 400, one of another kind 415, and fields that do not fit 422.
 /// The route needs `streamed`, or the server reads the form before, and at most 2 MiB of it.
-/// A field for a file in which nobody chose one gives no file.
-///
 ///
 /// Also known as `multer`, `form_data`.
 fn save[T: Decode](
@@ -15114,6 +15114,7 @@ fn google() -> Provider
 /// `organizations` those of every organization, and `consumers` those of private people. With one of these three,
 /// anybody can make an account that says any address for e-mail, so `has_checked_email` is false, and only
 /// `person.key()` says who somebody is.
+/// Panics for an empty `tenant`.
 ///
 /// Also known as `azure`, `entra`.
 fn microsoft(tenant: String) -> Provider
@@ -15129,17 +15130,18 @@ fn github() -> Provider
 fn apple() -> Provider
 
 /// The accounts of `realm` on a server with Keycloak, such as `https://id.example.com`. Its tokens for an API name
-/// the API in `aud` only if the client has a mapper for its audience. Panics for an address that is none.
+/// the API in `aud` only if the client has a mapper for its audience. Panics for an address that is none, and for an
+/// empty `realm`.
 fn keycloak(address: String, realm: String) -> Provider
 
 /// The accounts of a tenant of Auth0, by its domain, such as `shop.eu.auth0.com`. Its tokens are for an API only if
-/// the sign-in asks for one, with `more: [("audience", api)]`.
+/// the sign-in asks for one, with `more: [("audience", api)]`. Panics for a domain that is none.
 fn auth0(domain: String) -> Provider
 
 /// A provider with OAuth 2 that has no OpenID Connect and does not tell its addresses: `start` is where people sign
 /// in, `tokens` where tokens come from, `keys` where its public keys are, and `user` where it says who has a token, as
 /// `sub` or `id` beside `name`, `email`, and `picture`. `name` stands for its issuer, so it stays the same for ever:
-/// `person.key()` has it.
+/// `person.key()` has it. Panics if one of the first three is empty.
 fn new(
   name: String,
   start: String,
@@ -15155,7 +15157,8 @@ fn new(
 
 ```ml
 /// The app with the id and the secret that the provider gave it. Without a secret it is one that people have on
-/// their machines, as for the command line.
+/// their machines, as for the command line. White space around the two, as the line end of a file, is no part of them.
+/// Panics if one is empty.
 fn new(provider: Provider, id: String, secret: Option[Secret[String]] = None) -> App
 
 /// The app that signs with its own key in place of a secret, whose public half the provider has: nobody can take it
@@ -15307,7 +15310,8 @@ pub effect Bearer {
 /// until its end, also if the provider ended it before.
 ///
 /// `audience` is the name that the provider has for this API (`aud`), so that no token for another service counts here. It
-/// is not the id of an app that signs people in. `leeway` is how much the clock of the provider may differ.
+/// is not the id of an app that signs people in. `leeway` is how much the clock of the provider may differ. Panics for an
+/// empty `audience`.
 ///
 /// Also known as `verifier`, `jwt`.
 fn new(provider: Provider, audience: String, leeway: Duration = duration"60s") -> Guard
@@ -15483,7 +15487,8 @@ Works only in native programs.
 /// - `scopes` are asked for besides those that say who somebody is.
 /// - `more` are names and values for the start, such as `("prompt", "select_account")`, or `("max_age", "300")` for
 ///   something that only who signed in at the provider a moment ago may do. That is checked when the browser comes back.
-///   Panics if `max_age` is no whole number, because then nothing would be checked.
+///   Panics if `max_age` is no whole number, or if the provider has no ID token, as GitHub, because then nothing would be
+///   checked.
 /// - `renewing` asks for tokens that `tokens.renewed` renews while the person is away.
 /// - `lives` is how long a person has time.
 /// - `pushed` sends the start to the provider before the browser goes there (RFC 9126), so that nobody at the browser
@@ -15554,12 +15559,15 @@ pub type Returned = {
 /// The person in an ID token that somebody else asked for, as a program on a phone or a button of the provider does, after
 /// its signature, its issuer, its audience, and its times were checked, with a minute for clocks that differ. The token has
 /// to be for `app`. `nonce` is what it was asked for with: without one, whoever sees a token can use it until it ends.
+/// `asked_by` are the ids of your other apps that ask for tokens for this one, as the one for Android at Google, which
+/// the token names (`azp`).
 ///
 /// Also known as `verify_id_token`, `one_tap`.
 fn check(
   app: App,
   token: Secret[String],
   nonce: Option[String] = None,
+  asked_by: Array[String] = [],
 ) -> Person does OAuth, Clock, Fail[OAuthError]
 
 /// Who has these tokens, as the provider says when it is asked: for tokens of `tokens.on_device`, and for a name that can
@@ -15704,7 +15712,8 @@ fn sent_to[T, E](
 /// Also known as `refresh`.
 fn renewed(tokens: Tokens, app: App) -> Tokens does OAuth, Clock, Fail[OAuthError]
 
-/// Ends tokens before their time at the provider (RFC 7009), as when somebody takes a connection away.
+/// Ends tokens before their time at the provider (RFC 7009), as when somebody takes a connection away. Those that are over
+/// already are no failure.
 fn revoke(tokens: Tokens, app: App) -> Unit does OAuth, Fail[OAuthError]
 
 /// Tokens of a person for a program without a browser, as one for the command line (RFC 8628). `show` tells them where to

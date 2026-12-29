@@ -52,10 +52,11 @@ type Way =
 /// until its end, also if the provider ended it before.
 ///
 /// `audience` is the name that the provider has for this API (`aud`), so that no token for another service counts here. It
-/// is not the id of an app that signs people in. `leeway` is how much the clock of the provider may differ.
+/// is not the id of an app that signs people in. `leeway` is how much the clock of the provider may differ. Panics for an
+/// empty `audience`.
 /// also: verifier, jwt
 pub fn new(provider: Provider, audience: String, leeway: Duration = duration"60s") -> Guard {
-  Guard { provider, audience, way: WithKeys, leeway }
+  Guard { provider, audience: named(audience), way: WithKeys, leeway }
 }
 
 /// Checks tokens by asking the provider about each as `app` (RFC 7662), for tokens that only it can read, or whose end
@@ -66,10 +67,18 @@ pub fn asking(app: App, audience: String, lives: Duration = duration"30s") -> Gu
   let { provider, .. } = app.content()
   Guard {
     provider,
-    audience,
+    audience: named(audience),
     way: ByAsking(app, lives),
     leeway: duration"60s",
   }
+}
+
+/// A name without which every token would be refused, as that from a variable that is not set.
+fn named(audience: String) -> String {
+  if audience.is_blank() {
+    panic("the name of the API is empty, so no token could be for it")
+  }
+  audience
 }
 
 /// Who asks, and what they may do.
@@ -169,8 +178,17 @@ fn with_keys(guard: Guard, token: String) -> TokenAccess does OAuth, Clock, Fail
 }
 
 /// Whether a token of no special kind says that it is no access token. An ID token is for the app that signs people in, and
-/// must not open an API that has the same name.
+/// must not open an API that has the same name. One to renew with lives for weeks, and some providers say of it as well
+/// that it is good.
 fn is_other_kind(claims: Array[(String, Value)]) -> Bool {
+  // Keycloak and Hydra say it so of a token that they are asked about.
+  let uses = [text_of(claims, "token_type"), text_of(claims, "token_use")]
+  let others = ["id", "id_token", "refresh", "refresh_token"]
+
+  if uses.any(fn(use_of_it) others.contains(use_of_it.unwrap_or("").to_lower())) {
+    return true
+  }
+
   match text_of(claims, "typ") {
     // Keycloak says it so.
     Some(kind) => kind.to_lower() != "bearer"
@@ -225,7 +243,9 @@ fn by_asking(
     Some(one) => one == Value.Text(guard.audience)
     None => false
   }
+
   if !is_ours { Fail.raise(BadToken(WrongAudience)) }
+  if is_other_kind(said) { Fail.raise(BadToken(WrongKind)) }
 
   // The answer can be older than the end of the token.
   if let Some(end) = end_of(said)? {
