@@ -26,7 +26,12 @@ impl<'source> Layout<'source> {
             },
             Edit::Insert { side, text, .. } => insert(range, *side, text),
             Edit::Follow { text, .. } => return self.follow(range, text),
-            Edit::Rename { from, to, .. } => self.rename(range, from, to)?,
+            Edit::Rename { from, to, .. } => {
+                self.rename(range, from, to, &format!("{from}: {to}"))?
+            }
+            Edit::RenameField { from, to, .. } => {
+                self.rename(range, from, to, &format!("{to}: {from}"))?
+            }
             Edit::Effects { effects, .. } => self.effects(range, effects)?,
             Edit::Arms { arms, .. } => self.arms(range, arms)?,
             Edit::Derive { name, .. } => self.derive(range, name)?,
@@ -100,8 +105,9 @@ impl<'source> Layout<'source> {
         same.last()
     }
 
-    /// Gives the last name `from` in `range` the name `to`.
-    fn rename(self, range: TextRange, from: &str, to: &str) -> Option<Change> {
+    /// Gives the last name `from` in `range` the name `to`. Where it is a field and its value at once, as in
+    /// `Point { x }`, only one of the two gets it, and `both` is what stands there then.
+    fn rename(self, range: TextRange, from: &str, to: &str, both: &str) -> Option<Change> {
         let name = tokens(&self.covering(range)?)
             .filter(|token| range.contains_range(token.text_range()) && token.text() == from)
             .last()?;
@@ -109,14 +115,10 @@ impl<'source> Layout<'source> {
         let is_short = ast::RecordPatField::cast(parent.clone())
             .is_some_and(|field| field.pattern().is_none())
             || ast::RecordExprField::cast(parent).is_some_and(|field| field.value().is_none());
-        let text = if is_short {
-            format!("{from}: {to}")
-        } else {
-            to.to_owned()
-        };
+        let text = if is_short { both } else { to };
         Some(Change {
             range: name.text_range(),
-            text,
+            text: text.to_owned(),
         })
     }
 

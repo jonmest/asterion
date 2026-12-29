@@ -93,6 +93,7 @@ fn for_each_name(
             program,
             from,
             name: imported.name,
+            called: None,
             imported: Some(at),
             visibility: import.visibility,
         };

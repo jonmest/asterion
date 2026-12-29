@@ -403,6 +403,7 @@ impl<'program> Builder<'program> {
             program: self.program,
             from: self.file,
             name,
+            called: None,
             imported: Some(place),
             visibility: module.visibility,
         };

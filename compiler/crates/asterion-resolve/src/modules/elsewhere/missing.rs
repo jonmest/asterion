@@ -48,6 +48,8 @@ pub(crate) struct Missing<'program> {
     /// The file that uses it.
     pub(crate) from: FileId,
     pub(crate) name: Symbol,
+    /// Where it is called, if it is.
+    pub(crate) called: Option<Location>,
     /// The import that should have brought it, if one names it.
     pub(crate) imported: Option<Location>,
     /// Who that import passes the name on to (MOD-33).
@@ -143,6 +145,7 @@ impl<'program> Missing<'program> {
             program,
             from,
             name,
+            called: None,
             imported: None,
             visibility: Visibility::Private,
         }
@@ -410,6 +413,17 @@ impl<'program> Missing<'program> {
                 file: self.from,
                 path: path.clone(),
                 name: (!is_module).then_some(imported),
+            });
+        }
+        // The import alone does not help who calls an operation without its effect.
+        if let Role::Part { what, owner } = &found.role
+            && *what != VARIANT
+            && let Some(location) = self.called
+        {
+            edits.push(Edit::Rename {
+                location,
+                from: name.clone(),
+                to: format!("{owner}.{name}"),
             });
         }
         Hint {

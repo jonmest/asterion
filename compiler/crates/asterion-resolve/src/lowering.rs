@@ -459,7 +459,10 @@ pub(crate) fn not_imported(
     place: Location,
 ) -> Option<Report> {
     let text = names.program.text(name);
-    let missing = Missing::used(names.program, from, name);
+    let missing = Missing {
+        called: (after == After::Arguments).then_some(place),
+        ..Missing::used(names.program, from, name)
+    };
     let is_upper = text.starts_with(|first: char| first.is_ascii_uppercase());
     let advice = match after {
         After::Dot if !is_upper => missing.as_module()?,

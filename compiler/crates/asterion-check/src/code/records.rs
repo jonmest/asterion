@@ -175,7 +175,7 @@ impl Checker<'_, '_> {
         report = report.difference(difference);
         for (field, meant) in unknown.iter().zip(&meant) {
             let (from, to) = (self.text(field.name), self.text(*meant));
-            report = report.fix(Fix::rename(self.place(field.node), from, to));
+            report = report.fix(Fix::rename_field(self.place(field.node), from, to));
         }
         self.report(report);
     }
@@ -236,7 +236,7 @@ impl Checker<'_, '_> {
                 let question = format!("did you mean `{similar}`?");
                 report
                     .note(question)
-                    .fix(Fix::rename(self.place(node), name, similar))
+                    .fix(Fix::rename_field(self.place(node), name, similar))
             }
             None if (1..=MANY).contains(&names.len()) => {
                 let names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();

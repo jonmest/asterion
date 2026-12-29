@@ -208,6 +208,24 @@ fn a_misspelled_field_is_corrected() {
     assert!(fixed(&read, title).contains("{ user.name }"));
     let made = format!("{user}pub fn ada() -> User {{ User {{ ^nme: \"Ada\" }} }}\n");
     assert!(fixed(&made, title).contains("User { name: \"Ada\" }"));
+    // Here, the name is that of a value as well, which stays.
+    let short = format!("{user}pub fn of(nme: String) -> User {{ User {{ ^nme }} }}\n");
+    assert!(fixed(&short, title).contains("User { name: nme }"));
+    let taken =
+        format!("{user}pub fn show(user: User) -> String {{\n  let {{ ^nme }} = user\n  nme\n}}\n");
+    let taken = fixed(&taken, title);
+    assert!(taken.contains("let { name: nme } = user"), "{taken}");
+}
+
+// [PKG-24], [MOD-31]
+#[test]
+fn a_call_of_an_operation_gets_its_effect_and_the_import() {
+    // The type of the function still has to say the effect, which is a message of its own.
+    let world = World::file("pub fn f() -> Unit { let _ = ^zone() }\n");
+    let changed = chosen(&world, "Import `Clock` from `std/time`");
+    let main = changed.module("shop", "main");
+    assert!(main.contains("import std/time with Clock\n"), "{main}");
+    assert!(main.contains("let _ = Clock.zone()"), "{main}");
 }
 
 // [PKG-24], [MOD-24], [MOD-32], [TYP-40]

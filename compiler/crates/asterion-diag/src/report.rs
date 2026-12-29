@@ -78,6 +78,15 @@ pub enum Edit {
         /// The new name.
         to: String,
     },
+    /// Gives a field that a record or a pattern names another name. In `Point { x }`, the value keeps its name.
+    RenameField {
+        /// A place with the name in it. The last one counts.
+        location: Location,
+        /// The name.
+        from: String,
+        /// The new name.
+        to: String,
+    },
     /// Adds effects to those that a function or closure says, or makes it say them.
     Effects {
         /// The function, or a place in its head.
@@ -125,6 +134,7 @@ impl Edit {
             | Self::Insert { location, .. }
             | Self::Follow { location, .. }
             | Self::Rename { location, .. }
+            | Self::RenameField { location, .. }
             | Self::Effects {
                 function: location, ..
             }
@@ -184,6 +194,23 @@ impl Fix {
         Self::new(
             format!("change it to `{to}`"),
             Edit::Rename {
+                location,
+                from: from.into(),
+                to,
+            },
+        )
+    }
+
+    /// Another name for a field that is misspelled.
+    pub fn rename_field(
+        location: Location,
+        from: impl Into<String>,
+        to: impl Into<String>,
+    ) -> Self {
+        let to = to.into();
+        Self::new(
+            format!("change it to `{to}`"),
+            Edit::RenameField {
                 location,
                 from: from.into(),
                 to,
