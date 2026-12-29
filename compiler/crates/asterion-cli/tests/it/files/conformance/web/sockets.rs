@@ -158,3 +158,32 @@ fn a_web_socket_that_breaks_is_not_one_that_was_closed() {
     let expected = "Text(\"hi\") Ok(())\nText(\"hi\") Err(Closed)\n";
     assert_eq!((&*run.printed, &*run.problems), (expected, ""));
 }
+
+// [PRG-63]
+#[test]
+fn a_server_that_takes_a_socket_in_another_way_is_not_taken() {
+    let upgrade = r#""upgrade: websocket", "#;
+    let with_line = |line: &str| CUT.replace(upgrade, &format!("{upgrade}\"{line}\", "));
+    for (name, program, reason) in [
+        (
+            "web_sockets_extension",
+            with_line("sec-websocket-extensions: permessage-deflate"),
+            "it uses an extension that nobody asked for",
+        ),
+        (
+            "web_sockets_protocol",
+            with_line("sec-websocket-protocol: chat"),
+            "it speaks a protocol that nobody asked for",
+        ),
+        (
+            "web_sockets_no_change",
+            CUT.replace(upgrade, ""),
+            "its answer does not change to a web socket",
+        ),
+    ] {
+        let program = program.replace("ws://", "WS://");
+        let run = Run::of(name, &program);
+        let expected = format!(" Err(Wrong(\"{reason}\"))\n").repeat(2);
+        assert_eq!((&*run.printed, &*run.problems), (&*expected, ""));
+    }
+}

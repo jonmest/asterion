@@ -9830,6 +9830,9 @@ pub type SocketError =
 /// `most_bytes`. An other side that is silent for `quiet` is asked whether it is still there, and if it does not answer
 /// in the same time again, the socket is closed.
 ///
+/// Once the other side closed the socket, made a mistake, or is gone, `body` has a second to end by itself, and then what
+/// it sends fails with `Closed`. A `body` that never asks for a message learns this only if the other side sent none.
+///
 /// It is what a route with `Get` gives in the end.
 ///
 /// Also known as `upgrade`.

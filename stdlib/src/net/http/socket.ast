@@ -120,6 +120,9 @@ fn accepted(key: String) -> String {
 /// `most_bytes`. An other side that is silent for `quiet` is asked whether it is still there, and if it does not answer
 /// in the same time again, the socket is closed.
 ///
+/// Once the other side closed the socket, made a mistake, or is gone, `body` has a second to end by itself, and then what
+/// it sends fails with `Closed`. A `body` that never asks for a message learns this only if the other side sent none.
+///
 /// It is what a route with `Get` gives in the end.
 /// also: upgrade
 pub fn accept[E](
@@ -205,8 +208,8 @@ pub fn connect[T, E](
   ]
 
   let url = match address.split_once("://") {
-    Some(("wss", rest)) => "https://${rest}"
-    Some(("ws", rest)) => "http://${rest}"
+    Some((scheme, rest)) if scheme.to_lower() == "wss" => "https://${rest}"
+    Some((scheme, rest)) if scheme.to_lower() == "ws" => "http://${rest}"
     _ => address
   }
 
@@ -233,6 +236,10 @@ pub fn connect[T, E](
     Fail.raise(no_answer(Status(answer)))
   }
 
+  if let Some(reason) = not_asked_for(answer, headers) {
+    Fail.raise(SocketError.Wrong(reason))
+  }
+
   let secret = Some(Random.bytes(16))
   let mut has_ended = false
 
@@ -252,6 +259,23 @@ pub fn connect[T, E](
   let ended: Result[T, SocketError] = used(link, body)
   has_ended = true
   ended?
+}
+
+/// What is wrong with an answer that takes the socket but does something else than was asked for (RFC 6455, 4.1).
+fn not_asked_for(answer: Response, headers: Array[Header]) -> Option[String] {
+  let says = fn(name: String, word: String) words(answer.headers, name).contains(word)
+  let wanted = words(headers, "sec-websocket-protocol")
+  let given = words(answer.headers, "sec-websocket-protocol")
+
+  if !says("upgrade", "websocket") || !says("connection", "upgrade") {
+    Some("its answer does not change to a web socket")
+  } else if words(answer.headers, "sec-websocket-extensions").any(fn(one) !one.is_empty()) {
+    Some("it uses an extension that nobody asked for")
+  } else if given.any(fn(one) !one.is_empty() && !wanted.contains(one)) {
+    Some("it speaks a protocol that nobody asked for")
+  } else {
+    None
+  }
 }
 
 /// What the other side hears if this one is stopped in the middle, as when the program ends.
@@ -274,7 +298,14 @@ fn used[T, E](
     let socket = Socket { incoming, outgoing }
     tasks.spawn { write_all(link, outgoing) }
 
-    let reading = tasks.spawn { read_all(link, socket) }
+    let reading = tasks.spawn {
+      read_all(link, socket)
+
+      // The body gets no more messages and ends, but one that only sends would go on for ever.
+      Async.sleep(duration"1s")
+      let _ = outgoing.send(Sent { kind: Close, content: closing_content(link.code.now().code) })
+      outgoing.close()
+    }
 
     let ended: Result[T, SocketError] = body(socket)
     reading.cancel()

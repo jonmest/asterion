@@ -1,0 +1,36 @@
+// A body that only sends learns that the other side is gone, though it asks for no message: [PRG-63].
+
+import std/async with Async
+import std/net/http/socket with Socket, SocketError, SocketMessage
+import std/time with Clock, Duration, duration
+
+/// Sends a price ten times in a second, for a minute at most, and gives how many went out.
+fn prices(chat: Socket) -> Unit does Async, Fail[SocketError] {
+  for number in 0..600 {
+    chat.send_text("${number}")?
+    Async.sleep(duration"100ms")
+  }
+}
+
+test "a body that only sends ends a second after the other side did" {
+  let (ended, time): (Result[Array[SocketMessage], SocketError], Duration) = async.simulate {
+    let start = Clock.elapsed()
+    let ended = socket.collected([], prices)
+    (ended, Clock.elapsed() - start)
+  }
+  assert(ended == Err(Closed))
+  assert(time >= duration"1s" && time < duration"2s")
+}
+
+test "a body still answers what came before the end" {
+  let slow = fn(chat: Socket) {
+    for message in chat.messages()? {
+      Async.sleep(duration"300ms")
+      chat.send(message)?
+    }
+    chat.send_text("good-bye")?
+  }
+  let given = [SocketMessage.Text("a"), Text("b"), Text("c")]
+  let sent = async.simulate { socket.collected(given, slow) }
+  assert(sent == Ok(given.push(Text("good-bye"))))
+}
