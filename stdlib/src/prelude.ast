@@ -258,8 +258,10 @@ impl Debug for usize {
 
 impl Debug for f32 {
   fn debug(self) -> String { "${self}" }
+
+  /// The `f64` with the same digits: 0.1, and not 0.10000000149011612.
   fn debug_parts(self) -> debug.DebugParts {
-    debug.of_float(self.to_f64())
+    debug.of_float(f64.parse("${self}").unwrap_or(self.to_f64()))
   }
 }
 
