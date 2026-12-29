@@ -5,8 +5,12 @@ timetz true true
 macaddr true true
 tsvector true true
 xml true true
+xml true true
+xml true true
 text true true
-["10.0.0.1", "10.0.0.2"] {{10.0.0.1},{10.0.0.2}}
+["10.0.0.1", "10.0.0.2"] {{10.0.0.1},{10.0.0.2}} {10.0.0.1}
+Err("the column `inet`: an array cannot be read from `inet[]`")
+Err("the column `box`: an array cannot be read from `box[]`")
 Err("\"...\" is out of range for type real")
 Err("invalid input syntax for type bigint: \"...\" (22P02)")
 Err("invalid input syntax for type bigint: \"...\" (22P02)")

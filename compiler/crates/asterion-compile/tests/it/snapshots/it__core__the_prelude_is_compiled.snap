@@ -11197,6 +11197,73 @@ fn remembered[T, R, E](#0 body: fn() -> R does (E, Begun[T])) does E {
       }
   }
 }
+fn read(#0 text: String) {
+  let #2 text: String = match starts_with(#0, "[") {
+    true => unwrap_or[String](map[(String, String), String, ()](split_once(#0, "]="), fn(#1 parts: (String, String)) #1.1), "")
+    false => #0
+  }
+  match and_then[String, String, ()](strip_prefix(#2, "{"), fn(#3 rest: String) strip_suffix(#3, "}")) {
+    Some{_0: #4 content: String} => {
+      match is_empty(#4) {
+        true => return Option[Array[ColumnValue]].Some { _0: Array[ColumnValue].of() }
+        false => ()
+      }
+      let #5 signs: Array[Char] = impl Iter for Array[T].to_array[Char](chars(#4))
+      let mut #6 found: Array[ColumnValue] = Array[ColumnValue].of()
+      let mut #7 item: Array[Char] = Array[Char].of()
+      let mut #8 is_open: Bool = false
+      let mut #9 was_quoted: Bool = false
+      let mut #10 at: usize = 0usize
+      loop0 match usize.less(#10, len[Char](#5)) {
+        true => {
+          match array_element(#5, #10) {
+            '\\' if usize.less(usize.add(#10, 1usize), len[Char](#5)) => {
+              #10 = usize.add(#10, 1usize)
+              let #12 item: Char = array_element(#5, #10)
+              #7 = array_push_owned(#7, #12)
+              ()
+            }
+            '"' => {
+              #8 = not(#8)
+              #9 = true
+              ()
+            }
+            ',' if not(#8) => {
+              let #13 item: ColumnValue = element(array_share(#7), #9)
+              #6 = array_push_owned(#6, #13)
+              #7 = Array[Char].of()
+              #9 = false
+              ()
+            }
+            ('{' | '}' | ';') if not(#8) => return Option[Array[ColumnValue]].None { }
+            #11 other: Char => {
+              let #14 item: Char = #11
+              #7 = array_push_owned(#7, #14)
+            }
+          }
+          #10 = usize.add(#10, 1usize)
+          ()
+        }
+        false => break loop0
+      }
+      match #8 {
+        true => Option[Array[ColumnValue]].None { }
+        false => Option[Array[ColumnValue]].Some { _0: push[ColumnValue](array_share(#6), element(array_share(#7), #9)) }
+      }
+    }
+    _ => return Option[Array[ColumnValue]].None { }
+  }
+}
+fn element(#0 signs: Array[Char], #1 was_quoted: Bool) {
+  let #2 text: String = from_chars(#0)
+  match match String.equal(#2, "NULL") {
+    true => not(#1)
+    false => false
+  } {
+    true => ColumnValue.Null { }
+    false => ColumnValue.Text { _0: #2 }
+  }
+}
 fn impl Eq for Column.eq(#0 self: Column, #1 other: Column) match String.equal(#0.name, #1.name) {
   true => String.equal(#0.kind, #1.kind)
   false => false
@@ -11230,6 +11297,10 @@ fn FromColumn.array_from_column[Self: FromColumn](#0 cell: ColumnCell) does Fail
     (Some{_0: List{_0: #4 items: Array[Value]}}, _) => impl Iter for Array[T].map[Value, Self, Fail[DatabaseError]](#4, fn(#5 json: Value) does Fail[DatabaseError] from_column[Self] by {#0}(element(#3, #5)))
     (_, List{_0: #6 items: Array[ColumnValue]}) => impl Iter for Array[T].map[ColumnValue, Self, Fail[DatabaseError]](#6, fn(#7 value: ColumnValue) does Fail[DatabaseError] from_column[Self] by {#0}(cell(#3, #7)))
     (None{}, Text{_0: #8 text: String}) if is_loose(#0) => impl Iter for Array[T].map[Value, Self, Fail[DatabaseError]](elements(#0, #8), fn(#9 json: Value) does Fail[DatabaseError] from_column[Self] by {#0}(element(#3, #9)))
+    (None{}, Text{_0: #10 text: String}) if ends_with(kind(#0), "[]") => match read(#10) {
+      Some{_0: #11 items: Array[ColumnValue]} => impl Iter for Array[T].map[ColumnValue, Self, Fail[DatabaseError]](#11, fn(#12 value: ColumnValue) does Fail[DatabaseError] from_column[Self] by {#0}(cell(#3, #12)))
+      None{} => expected("an array", #0)
+    }
     _ => expected("an array", #0)
   }
 }
@@ -57043,6 +57114,24 @@ fn remove[V](#0 map: Map[i64, V], #1 key: i64) {
   let #2 place: usize = map_find(#0, #1, impl Ord for i64.compare)
   map_without(#0, #2)
 }
+fn impl Iter for Array[T].to_array[T](#0 self: Array[T]) {
+  let mut #1 result: Array[T] = Array[T].of()
+  {
+    let #2 items: Array[T] = #0
+    let mut #3 state: usize = impl Iter for Array[T].start[T](#2)
+    loop0 match impl Iter for Array[T].next[T](#2, #3) {
+      Some{_0: (#5 item: T, #4 next: usize)} => {
+        #3 = #4
+        {
+          #1 = array_grow(#1, #5)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
+}
 fn impl Numeric for i64.try_to_i8(#0 self: i64) match match i64.greater_or_equal(#0, -128i64) {
   true => i64.less_or_equal(#0, 127i64)
   false => false
@@ -57132,24 +57221,6 @@ fn impl Integer for i64.try_mul(#0 self: i64, #1 other: i64) {
   }
 }
 fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> i64 does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, i64, E](#0, #1), impl Ord for i64.compare, #2), fn(#3 place: usize) array_element(#0, #3))
-fn impl Iter for Array[T].to_array[T](#0 self: Array[T]) {
-  let mut #1 result: Array[T] = Array[T].of()
-  {
-    let #2 items: Array[T] = #0
-    let mut #3 state: usize = impl Iter for Array[T].start[T](#2)
-    loop0 match impl Iter for Array[T].next[T](#2, #3) {
-      Some{_0: (#5 item: T, #4 next: usize)} => {
-        #3 = #4
-        {
-          #1 = array_grow(#1, #5)
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  #1
-}
 fn impl Numeric for i8.to_i64(#0 self: i8) convert_i8_to_i64(#0)
 fn impl Numeric for i16.to_i64(#0 self: i16) convert_i16_to_i64(#0)
 fn impl Numeric for i32.to_i64(#0 self: i32) convert_i32_to_i64(#0)

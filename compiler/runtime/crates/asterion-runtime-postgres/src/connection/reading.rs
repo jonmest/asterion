@@ -219,7 +219,7 @@ impl Reading {
 impl Place {
     fn value(&self, raw: &[u8]) -> Value {
         let value = if self.is_text {
-            decode::text(raw).map(|text| decode::from_text(&self.ty, text))
+            decode::text(raw).map(Value::Text)
         } else if self.ty.is_read() {
             decode::value(&self.ty, raw)
         } else {

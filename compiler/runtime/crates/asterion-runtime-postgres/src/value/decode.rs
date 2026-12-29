@@ -32,17 +32,6 @@ pub(crate) fn value(ty: &Type, raw: &[u8]) -> Option<Value> {
     })
 }
 
-/// A value that came as text, because its type has a binary form that this client does not read. An array of such a
-/// type is one whose elements are texts.
-pub(crate) fn from_text(ty: &Type, text: String) -> Value {
-    if let Form::Array(_) = &ty.inside().form
-        && let Some(items) = arrays::from_text(&text)
-    {
-        return Value::Items(items);
-    }
-    Value::Text(text)
-}
-
 /// Text, if it is one: a database without an encoding can hold any bytes.
 pub(crate) fn text(raw: &[u8]) -> Option<String> {
     str::from_utf8(raw).ok().map(str::to_owned)

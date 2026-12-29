@@ -1,6 +1,7 @@
 /// The trait `FromColumn` of `std/database`, and how each type is read.
 
 import std/core/decimal with Decimal
+import std/database/braces
 import std/database/cell as cells with ColumnCell, is_loose, wrong
 import std/database/error with DatabaseError
 import std/database/length
@@ -43,11 +44,16 @@ pub(pkg) trait FromColumn {
   fn array_from_column(cell: ColumnCell) -> Array[Self] does Fail[DatabaseError] {
     let kind = cell.kind().strip_suffix("[]").unwrap_or("ANY")
     let column = { cell.column() with kind }
+
     match (cell.json(), cell.value()) {
       (Some(List(items)), _) => items.map(fn(json) Self.from_column(element(column, json))?)?
       (_, List(items)) => items.map(fn(value) Self.from_column(cells.cell(column, value))?)?
       (None, Text(text)) if cell.is_loose() =>
         elements(cell, text)?.map(fn(json) Self.from_column(element(column, json))?)?
+      (None, Text(text)) if cell.kind().ends_with("[]") => match braces.read(text) {
+        Some(items) => items.map(fn(value) Self.from_column(cells.cell(column, value))?)?
+        None => expected("an array", cell)
+      }
       _ => expected("an array", cell)
     }
   }

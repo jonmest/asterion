@@ -56,43 +56,6 @@ pub(super) fn read(element: &Type, raw: &[u8]) -> Option<Value> {
     }
 }
 
-/// The elements of an array in its text form, such as `{a,NULL,"b,c"}`, as texts, or `None` if it has more than one
-/// dimension or something else than a comma between them.
-pub(super) fn from_text(text: &str) -> Option<Vec<Value>> {
-    // The position of the first element stands before it if it is not 1, as in `[0:1]={a,b}`.
-    let content = match text.strip_prefix('[') {
-        Some(after) => after.split_once("]={")?.1,
-        None => text.strip_prefix('{')?,
-    };
-    let mut rest = content.strip_suffix('}')?.chars().peekable();
-    let mut found = Vec::new();
-    if rest.peek().is_none() {
-        return Some(found);
-    }
-    loop {
-        let mut item = String::new();
-        let is_quoted = rest.next_if_eq(&'"').is_some();
-        while let Some(next) = rest.next_if(|&next| is_quoted || next != ',') {
-            match next {
-                '\\' => item.push(rest.next()?),
-                '"' => break,
-                '{' | '}' | ';' if !is_quoted => return None,
-                other => item.push(other),
-            }
-        }
-        found.push(if !is_quoted && item == "NULL" {
-            Value::Null
-        } else {
-            Value::Text(item)
-        });
-        match rest.next() {
-            None => return Some(found),
-            Some(',') => {}
-            Some(_) => return None,
-        }
-    }
-}
-
 /// The texts of the elements in brackets, as in `{{1,2},{3,4}}`: groups as long as the last of
 /// `lengths` first.
 fn grouped(mut texts: Vec<String>, lengths: &[usize]) -> String {
@@ -121,7 +84,7 @@ mod tests {
     use asterion_runtime_database::Value;
 
     use super::super::types::{Form, Type};
-    use super::{from_text, read};
+    use super::read;
 
     fn bytes(numbers: &[i32]) -> Vec<u8> {
         let bytes = numbers.iter().flat_map(|number| number.to_be_bytes());
@@ -149,38 +112,6 @@ mod tests {
             read(&int4, &square),
             Some(Value::Text("{{1,2},{3,NULL}}".into()))
         );
-    }
-
-    // [PRG-216]
-    #[test]
-    fn an_array_that_comes_as_text_has_its_elements() {
-        let text = |text: &str| Value::Text(text.to_owned());
-        assert_eq!(from_text("{}"), Some(Vec::new()));
-        assert_eq!(
-            from_text(r#"{10.0.0.1,NULL,"NULL","","a \"b\" \\, {c}"}"#),
-            Some(vec![
-                text("10.0.0.1"),
-                Value::Null,
-                text("NULL"),
-                text(""),
-                text(r#"a "b" \, {c}"#),
-            ])
-        );
-        let shifted = Some(vec![text("a"), text("b")]);
-        assert_eq!(from_text("[0:1]={a,b}"), shifted);
-        // Two dimensions, a box, whose arrays have another sign, and what no server sends.
-        for other in [
-            "{{a},{b}}",
-            "{(3,4),(1,2);(3,4),(1,2)}",
-            "a",
-            "{\"a",
-            "{a",
-            "{\"a\"b}",
-            "[0:1]",
-            "",
-        ] {
-            assert_eq!(from_text(other), None, "{other}");
-        }
     }
 
     // [PRG-125]
