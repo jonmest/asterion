@@ -12,7 +12,8 @@ pub(pkg) fn read(text: local String, label: local String) -> Array[u8] does Fail
   let mut others: Array[String] = []
 
   for line in text.lines() {
-    let line = line.trim()
+    // Some editors begin a file with a mark that nobody sees.
+    let line = line.strip_prefix("\u{feff}").unwrap_or(line).trim()
     if inside.is_empty() {
       let found = line.strip_prefix("-----BEGIN ").and_then(fn(rest) rest.strip_suffix("-----"))
       match found {
@@ -22,6 +23,8 @@ pub(pkg) fn read(text: local String, label: local String) -> Array[u8] does Fail
         Some(found) => { others = others.push(found) }
         None => ()
       }
+    } else if line.starts_with("Proc-Type:") && line.ends_with("ENCRYPTED") {
+      Fail.raise(NotAKey(instead(["ENCRYPTED PRIVATE KEY"], label)))
     } else if line == "-----END ${inside}-----" {
       return sealing.hidden(base64.decode(lines.join("")).ok_or(damaged())?)
     } else {
@@ -38,7 +41,7 @@ pub(pkg) fn read(text: local String, label: local String) -> Array[u8] does Fail
 
 /// Why a key that should be there cannot be read.
 pub(pkg) fn damaged() -> KeyError {
-  NotAKey("the key is damaged, or of a kind that is not known: there are Ed25519, P-256, P-384, and RSA from 2048 bits on")
+  NotAKey("the key is damaged, or of a kind that is not known: there are Ed25519, P-256, P-384, and RSA as `openssl genpkey -algorithm RSA` makes it, from 2048 bits on")
 }
 
 fn instead(others: Array[String], label: local String) -> String {

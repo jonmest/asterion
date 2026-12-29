@@ -113,9 +113,11 @@ pub(pkg) fn number(bytes: local Array[u8]) -> Array[u8] {
   })
 }
 
-/// The bytes of such a number, without the zero that says that it is not negative.
-pub(pkg) fn number_in(item: local Item) -> Array[u8] {
-  item.content.skip(if item.content.get(0) == Some(0) { 1 } else { 0 })
+/// The bytes of such a number, without the zero that says that it is not negative. `None` if the piece is no number, or
+/// if `number` would write it in another way.
+pub(pkg) fn number_in(item: local Item) -> Option[Array[u8]] {
+  let rest = item.content.skip(if item.content.get(0) == Some(0) { 1 } else { 0 })
+  if number(rest) == item.whole { Some(rest) } else { None }
 }
 
 /// What DER says about a kind: the numbers of the algorithm and of its curve.

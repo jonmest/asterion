@@ -83,14 +83,15 @@ pub fn to_der(key: local PublicKey) -> Array[u8] {
 
 /// A key from its plain bytes: 32 for `Ed25519`, the point with the byte 4 in front for `P256` (65
 /// bytes) and `P384` (97 bytes), and the DER of PKCS#1 for `Rsa`. `None` if they do not have this
-/// form.
+/// form, or if they are RSA numbers with which nothing can be checked. That a point lies on its curve is not looked at:
+/// with one that does not, `verify` is always `false`.
 pub fn from_bytes(kind: KeyKind, bytes: local Array[u8]) -> Option[PublicKey] {
   let fits = match kind {
     Ed25519 => bytes.len() == 32
     P256 => bytes.len() == 65 && bytes[0] == 4
     P384 => bytes.len() == 97 && bytes[0] == 4
     Rsa => match numbers(bytes) {
-      Some((modulus, _)) => modulus.len() >= 256 && modulus.len() <= 1024 && !is_weak(bytes)
+      Some((modulus, exponent)) => can_check(modulus, exponent) && !is_weak(bytes)
       None => false
     }
   }
@@ -123,11 +124,24 @@ pub fn rsa_numbers(key: local PublicKey) -> Option[(Array[u8], Array[u8])] {
 /// The modulus and the exponent in the DER of PKCS#1.
 fn numbers(bytes: local Array[u8]) -> Option[(Array[u8], Array[u8])] {
   match der.list_of(bytes) {
-    [modulus, exponent] if modulus.tag == der.number_tag && exponent.tag == der.number_tag => {
-      Some((der.number_in(modulus), der.number_in(exponent)))
+    [modulus, exponent] => match (der.number_in(modulus), der.number_in(exponent)) {
+      (Some(modulus), Some(exponent)) => Some((modulus, exponent))
+      _ => None
     }
     _ => None
   }
+}
+
+/// Whether signatures can be checked with these numbers: with 2048 to 8192 bits, and an exponent from 3 up to 33 bits.
+/// Both are odd in every key that somebody made.
+fn can_check(modulus: local Array[u8], exponent: local Array[u8]) -> Bool {
+  let is_odd = fn(number: local Array[u8]) number.last().unwrap_or(0) % 2 == 1
+  modulus.len() >= 256
+    && modulus.len() <= 1024
+    && is_odd(modulus)
+    && is_odd(exponent)
+    && exponent != [1]
+    && (exponent.len() < 5 || exponent.len() == 5 && exponent[0] == 1)
 }
 
 /// Prime numbers that tell the keys of a certain chip from all others.

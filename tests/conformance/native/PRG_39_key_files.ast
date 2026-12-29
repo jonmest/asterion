@@ -110,6 +110,20 @@ test "an RSA key from its two numbers" {
   assert(PublicKey.from_rsa(modulus.take(191), exponent) == None)
   assert(PublicKey.from_rsa([], []) == None)
   assert(PublicKey.from_pem(p256_public())?.rsa_numbers() == None)
+
+  // With these, no signature is right.
+  for odd in [[], [0], [1], [2], [1, 0, 0], [2, 0, 0, 0, 1], [1, 0, 0, 0, 0, 1]] {
+    assert(PublicKey.from_rsa(modulus, odd) == None)
+  }
+
+  assert(PublicKey.from_rsa(modulus, [3]).is_some())
+  assert(PublicKey.from_rsa(modulus.set(255, 174), exponent) == None)
+
+  // The same key has one form: the first zero says that its number is not negative.
+  let der = key.to_bytes()
+  let at = der.position(fn(byte) byte == 0).expect("the zero before the modulus")
+  let shorter = [48, 130, 1, 9, 2, 130, 1, 0].concat(der.skip(at + 1))
+  assert(shorter.len() + 1 == der.len() && PublicKey.from_der(shorter).is_err())
 }
 
 test "what is not a key is none" {
@@ -158,6 +172,10 @@ test "a file that has something else says what to do" {
   let rows = [
     (ed25519_public(), "this is a public key"),
     (block("ENCRYPTED PRIVATE KEY"), "openssl pkey"),
+    (
+      block("RSA PRIVATE KEY").replace("AAAA", "Proc-Type: 4,ENCRYPTED\nDEK-Info: a,b\n\nAAAA"),
+      "the key has a password",
+    ),
     (block("OPENSSH PRIVATE KEY"), "ssh-keygen -p -m PKCS8"),
     (block("PRIVATE KEY"), "damaged"),
     (
@@ -172,6 +190,8 @@ test "a file that has something else says what to do" {
     assert(found.contains(words) && !found.contains("AAAA"))
   }
 
+  // Some editors begin a file with a mark that nobody sees.
+  assert(PrivateKey.from_pem("\u{feff}${ed25519()}").is_ok())
   assert(why(PublicKey.from_pem(ed25519())).contains("this is a private key"))
   assert(why(PublicKey.from_pem(block("CERTIFICATE"))).contains("openssl x509 -pubkey"))
 }
