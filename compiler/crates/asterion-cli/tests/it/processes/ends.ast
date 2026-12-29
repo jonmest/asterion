@@ -20,6 +20,7 @@ fn started() -> Process does Processes, Console, Fail[ProcessError] {
 fn main() -> Unit does Env, Processes, Console, Async, Fail[ProcessError], Fail[Problem] {
   match Env.arguments() {
     ["kept"] => { let _shell = started()? }
+
     ["failed"] => {
       let shell = started()?
       let _ = Processes.start(Command.new("sleep", ["300"]))?
@@ -27,16 +28,29 @@ fn main() -> Unit does Env, Processes, Console, Async, Fail[ProcessError], Fail[
       let text = "it failed"
       Fail.raise(Problem { text })
     }
+
     ["panicked"] => {
       let shell = started()?
       shell.end_input()
       panic("it panicked")
     }
+
+    ["deaf"] => {
+      let script = "trap '' TERM; sleep 300 & echo $$ $!; while true; do sleep 1; done"
+      with shell = processes.started(Command.new("/bin/sh", ["-c", script]))?
+      print_line(shell.output_stream().lines().next()?.unwrap_or("nothing"))
+      async.scope(fn(scope) {
+        scope.spawn { panic("it panicked") }
+        Async.sleep(Duration.seconds(300))
+      })
+    }
+
     ["alone"] => {
       // The program ends by itself and leaves the other one running.
       let command = Command.new("/bin/sh", ["-c", "sleep 300 & echo $$ $!"])
       print(Processes.output(command)?)
     }
+
     _ => {
       let shell = started()?
       Async.sleep(Duration.seconds(300))

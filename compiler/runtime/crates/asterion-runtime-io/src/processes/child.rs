@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use asterion_runtime_panics::failure;
+use asterion_runtime_panics::{failure, limit};
 use tokio::sync::{oneshot, watch};
 use tokio::time;
 
@@ -30,6 +30,10 @@ const GRACE: Duration = Duration::from_secs(5);
 
 /// How long to wait until the system has cleared away processes that `SIGKILL` ended.
 const AFTER_KILL: Duration = Duration::from_secs(1);
+
+/// How often a signal handler tries to see which programs run, and how long it waits in between.
+const TRIES: u32 = 50;
+const BETWEEN_TRIES: Duration = Duration::from_millis(1);
 
 /// The stack of the thread of a program. It only calls the system.
 const STACK: usize = 256 * 1024;
@@ -83,6 +87,7 @@ pub(super) type Answer = oneshot::Receiver<Result<Launched, Problem>>;
 /// Starts a program on a thread that stays until nothing of the program is left.
 pub(super) fn launch(command: Command) -> (Arc<Child>, Answer) {
     failure::at_end(end_all);
+    limit::at_once(end_all_from_signal);
     let child = Arc::new(Child {
         group: Mutex::new(None),
         asked: AtomicBool::new(false),
@@ -211,6 +216,24 @@ pub fn end_all_now() {
     let left: Vec<_> = running(|all| all.values().cloned().collect());
     for child in left {
         child.signal(libc::SIGKILL);
+    }
+}
+
+/// The same in a signal handler, where the program ends after a panic (EFF-35). The thread that it interrupted may hold a lock, so
+/// it waits for none of them for long.
+fn end_all_from_signal() {
+    for _ in 0..TRIES {
+        if let Ok(all) = RUNNING.try_lock() {
+            for child in all.values() {
+                if let Ok(group) = child.group.try_lock()
+                    && let Some(group) = *group
+                {
+                    send(group, libc::SIGKILL);
+                }
+            }
+            return;
+        }
+        thread::sleep(BETWEEN_TRIES);
     }
 }
 

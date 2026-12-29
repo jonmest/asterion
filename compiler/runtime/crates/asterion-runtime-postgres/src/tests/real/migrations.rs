@@ -150,6 +150,12 @@ fn an_index_that_was_not_finished_is_a_failure() {
             problem.contains("could not create unique index"),
             "{problem}"
         );
+        // The next start says what is in the way, and not only that the name is taken.
+        let problem = wrong(migrate(schema, &unique(first), seconds(60)));
+        assert!(
+            problem.starts_with("index left the index `shops_name` broken"),
+            "{problem}"
+        );
         // The index is there and broken, and this would say that all is well.
         let again = "create unique index concurrently if not exists shops_name on shops (name)";
         let problem = wrong(migrate(schema, &unique(again), seconds(60)));

@@ -139,6 +139,22 @@ fn programs_end_with_the_program_that_started_them() {
     }
 }
 
+// [PRG-60], [EFF-35]
+#[test]
+fn a_program_that_does_not_listen_ends_with_one_that_panicked() {
+    // Both have five seconds: the one that panicked until its end, and the other one until it is ended by force.
+    let folder = commands::package("processes_deaf", include_str!("processes/ends.ast"));
+    let executable = commands::built(&folder, "processes_deaf");
+    let mut running = start(&executable, "deaf");
+    assert_eq!(running.program.wait().unwrap().code(), Some(101));
+    // The system takes a moment to clear away what was ended.
+    let ends = (0..100).any(|_| {
+        sleep(Duration::from_millis(10));
+        !running.started.iter().any(|process| runs(*process))
+    });
+    assert!(ends, "it left a program behind");
+}
+
 // [PRG-60], [PRG-05]
 #[test]
 fn programs_end_when_the_system_stops_the_program_that_started_them() {

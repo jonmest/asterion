@@ -355,6 +355,25 @@ location / {
 
 `$connection_upgrade` is `map $http_upgrade $connection_upgrade { default upgrade; '' ''; }` beside the server. HAProxy, Caddy, and Traefik send the `host` as it came, and need nothing for events and web sockets. A connection without a request stays open for 620 seconds, longer than these keep theirs. For Envoy, which keeps one for an hour, set its `idle_timeout` to less, or `idle` of `HttpServer.serve` to more.
 
+**Two copies behind nginx** are replaced one after the other without a lost request, with these lines and `proxy_pass http://shop`:
+
+```nginx
+upstream shop {
+  server 127.0.0.1:8081 fail_timeout=1s;
+  server 127.0.0.1:8082 fail_timeout=1s;
+  keepalive 16;
+}
+```
+
+Send `SIGTERM` to one, start its new version, and wait until `/health/ready` answers and three more seconds. nginx sends nothing to a copy that failed for as long as `fail_timeout`, which is 10 seconds without the line. If the second copy stops within this time, it has none left and answers 502.
+
+**While both versions run,** each reads what the other one writes:
+- A record that gets a field: `Option[..]` for the first version that has it, because the old one does not write it. A field that is not known is left out when it is read. To rename a field in the code only, keep its name outside: `title as "name": String`.
+- A sum type that gets a variant: the old version cannot read it. Let a version that reads it go first, and one that writes it after that, or end the type with `| Other(String) as _` from the start.
+- A migration only adds, and a new column can be `null` or has a default, because the old version writes rows without it.
+- `Redis.cached` makes a value again that it cannot read. What a session keeps is `None` then, and the person stays signed in.
+- `asterion api check` says which changes of an API an open page cannot use. With another version, the page asks people to load it again, and what they typed stays until they do.
+
 **A panic ends one request.** If the function of a route runs into a bug, such as `items[9]`, that request gets the status 500 and nothing about why. Its `defer` expressions run, its locks are free, and a transaction that it began is taken back. The server goes on, and the standard error says what happened:
 
 ```text
@@ -1144,6 +1163,8 @@ Each listener has a connection to Redis then. For many thousands of them, one ta
 - A connection can go dead without a word. `Redis.listen` notices it after up to 40 seconds and says `Listening` then, so nothing is lost, but it is late. `streams.follow` needs about 10 seconds. If that is too long, look every few seconds as well, also without a sign.
 - The places have to appear in their order. The numbers of a column `serial` or `generated always as identity` do not: a transaction that began earlier can end later, so 8 is there before 7, and whoever has 8 never asks for 7. A number that is taken with `update rooms set last = last + 1 where name = ${name} returning last` in the same transaction is right, because the row is locked until its end.
 - Whoever listens comes again after every end of the connection, also one that looks right.
+
+With HTTP/1.1, a browser has six connections to a server for all of its tabs, and each tab that listens keeps one. In the sixth tab nothing loads any more. HTTP/2 has no such limit, so let the proxy in front, or the service with [TLS](#tls), speak it.
 
 A page that uses `live` of `std/web/page` does its part by itself. It loads again when its stream opens, and when the versions say that a change did not come.
 
