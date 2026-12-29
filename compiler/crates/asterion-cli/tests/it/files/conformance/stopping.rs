@@ -230,12 +230,32 @@ fn open_files(process: u32) -> usize {
     fs::read_dir(format!("/proc/{process}/fd")).unwrap().count()
 }
 
+/// How many connections a server has open at once in the test about its memory.
+const TOGETHER: usize = 300;
+
+/// Opens more connections at once than any round of `requests_that_go_away` has, each with a request, and closes them. A
+/// server keeps the memory that the most connections at once needed, so what it takes from then on is lost.
+fn reach_the_most(address: &str) {
+    for _ in 0..3 {
+        let open: Vec<_> = (0..2 * TOGETHER)
+            .map(|client| {
+                let mut connection = connected(address);
+                let request = format!("GET /{client} HTTP/1.1\r\nhost: here\r\n\r\n");
+                connection.write_all(request.as_bytes()).unwrap();
+                connection
+            })
+            .collect();
+        sleep(Duration::from_millis(200));
+        drop(open);
+        sleep(Duration::from_millis(500));
+    }
+}
+
 /// Sends `count` requests to `server` from clients that go away at once, 50 at a time. The server notices that a moment
-/// later, and keeps the memory that the most connections at once needed. So the next ones come only when most of those
-/// before are gone: otherwise a busy machine would have more of them open in each round than ever before.
+/// later, so the next ones come only when most of those before are gone.
 fn requests_that_go_away(server: u32, address: &str, count: u64) {
     for first in (0..count).step_by(50) {
-        while open_files(server) > 600 {
+        while open_files(server) > TOGETHER {
             sleep(Duration::from_millis(5));
         }
         let clients: Vec<_> = (first..first + 50)
@@ -262,6 +282,7 @@ fn requests_whose_clients_went_away_leave_nothing_behind() {
         started_from("native_gone_memory", QUIET, Memory::Measured);
     // Each round of 3000 requests kept about 800 kB when the requests stayed in the table of those that wait for an
     // answer: 3200 kB in any four rounds, however many came before. 900,000 requests left nothing.
+    reach_the_most(&address);
     let mut sizes = Vec::new();
     let mut grown = u64::MAX;
     while grown >= 1000 && sizes.len() < 10 {
