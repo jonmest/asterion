@@ -6,7 +6,8 @@
 //! any thread of Tokio to go on with. Neither waiting nor `Deliver` takes the table: only the lock
 //! of the work and that of the task. While the task waits, its scheduler counts the wait as busy,
 //! so that it does not end and does not find every task waiting. If the task is cancelled first,
-//! `Abort` stops the work, and its result, if one still comes, is dropped.
+//! `Abort` stops the work, and its result, if one still comes, is dropped. If the result came first, the task
+//! goes on with it and stops at its next operation of `Async`: bytes of a connection come only once.
 
 use std::any::Any;
 use std::sync::atomic::Ordering;
@@ -233,16 +234,21 @@ fn keep_abort(slot: &Slot, abort: Abort) {
     }
 }
 
-/// Takes a task that is cancelled away from the work that it waits for, and stops the work.
-pub(crate) fn unhook(work: &Slot) {
+/// Takes a task that is cancelled away from the work that it waits for, and stops the work. Gives back `false` if the
+/// result came already: then the task goes on with it.
+pub(crate) fn unhook(work: &Slot) -> bool {
     let abort = {
         let mut shared = work.lock();
+        if shared.result.is_some() {
+            return false;
+        }
         shared.phase = Phase::Cancelled;
         shared.abort.take()
     };
     if let Some(abort) = abort {
         abort();
     }
+    true
 }
 
 /// Cancels a task from anywhere, as when the client of its request went away (EFF-36).
@@ -336,6 +342,25 @@ mod tests {
             vec![shown(parked)]
         });
         assert_eq!(kept, ["stopped"]);
+    }
+
+    // [EFF-36]
+    #[test]
+    fn a_task_that_is_cancelled_after_its_work_was_done_gets_the_result_and_stops_then() {
+        let kept = in_main(|| {
+            let Some(running) = current(Target::Real) else {
+                return Vec::new();
+            };
+            let task = running.cell.id;
+            let first = park(Work::Connection, |deliver| {
+                deliver(outcome(7));
+                super::cancel_task(task);
+                noop()
+            });
+            let second = park(Work::Connection, |_| noop());
+            vec![shown(first), shown(second)]
+        });
+        assert_eq!(kept, ["done 7", "stopped"]);
     }
 
     /// What the running task does if `wake` comes while it waits for `reason`.

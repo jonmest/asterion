@@ -27,8 +27,9 @@ pub(super) fn reply(world: &mut World, ended: &Scope, ending: Ending) -> (Pair, 
             (cancelled(ending.signal), Results::Numbers)
         }
         (None, true, _) => (cancelled(ending.signal), Results::Numbers),
-        (None, false, Timeout::Up) => (answer(option(None, ended.results)), Results::Objects),
-        (None, false, Timeout::Running(_) | Timeout::Waiting(_)) => {
+        // A body that ended before a cancel reached it has its result, also if the time is up: what it took out of a
+        // channel is nowhere else any more. One that was stopped has none.
+        (None, false, Timeout::Up | Timeout::Running(_) | Timeout::Waiting(_)) => {
             let value = option(ending.result, ended.results);
             return (answer(value), Results::Objects);
         }
