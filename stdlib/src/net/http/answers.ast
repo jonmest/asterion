@@ -94,7 +94,32 @@ let kinds: Array[(String, String)] = [
   ("ttf", "font/ttf"),
   ("mp4", "video/mp4"),
   ("webm", "video/webm"),
+  ("mov", "video/quicktime"),
   ("mp3", "audio/mpeg"),
+  ("m4a", "audio/mp4"),
+  ("ogg", "audio/ogg"),
+  ("wav", "audio/wav"),
+  ("flac", "audio/flac"),
+  ("bmp", "image/bmp"),
+  ("otf", "font/otf"),
+  ("log", "text/plain; charset=utf-8"),
+  ("yaml", "application/yaml"),
+  ("yml", "application/yaml"),
+  ("ics", "text/calendar; charset=utf-8"),
+  ("tar", "application/x-tar"),
+  ("epub", "application/epub+zip"),
+  (
+    "docx",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ),
+  (
+    "xlsx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ),
+  (
+    "pptx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ),
 ]
 
 /// The `content-type` of a file by the extension of its name, and `application/octet-stream` for one that is not

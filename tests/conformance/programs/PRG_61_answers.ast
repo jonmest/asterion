@@ -1,6 +1,6 @@
 // Answers of every kind, and cookies with safe settings.
 
-import std/net/http with Cookie, Request, Response
+import std/net/http with Cookie, Request, Response, Route
 import std/testing with assert_panics
 import std/text/html
 import std/time with Duration
@@ -76,4 +76,47 @@ test "a cookie that browsers would throw away, or keep for another path, is a pa
 
   let _ = Cookie.new("__Host-a", "1")
   let _ = Cookie.new("__Secure-a", "1", path: "/shop", domain: Some("example.com"))
+}
+
+// `0` lets the browser forget the cookie at once.
+test "a cookie that lives for a part of a second lives for a second" {
+  let age = fn(lives: Duration) {
+    let cookie = cookie_of(http.empty().with_cookie(Cookie.new("a", "1", lives: Some(lives))))
+    cookie.split("; ").find(fn(part) part.starts_with("Max-Age"))
+  }
+  assert(age(Duration.millis(1)) == Some("Max-Age=1"))
+  assert(age(Duration.millis(1500)) == Some("Max-Age=2"))
+  assert(age(Duration.seconds(2)) == Some("Max-Age=2"))
+  assert(age(Duration.zero()) == Some("Max-Age=0"))
+}
+
+test "a domain that is no host, and a cookie that is too large, are a panic, because browsers throw them away" {
+  for domain in [
+    "https://shop.example.com",
+    "shop.example.com:8080",
+    "shop.example.com/",
+    "a b",
+  ] {
+    let why = assert_panics { Cookie.new("a", "1", domain: Some(domain)) }
+    assert(why.contains("the domain of the cookie `a`"))
+  }
+
+  let _ = Cookie.new("a", "1", domain: Some(".shop-1.example.com"))
+
+  let _ = Cookie.new("abc", "x".repeat(4093))
+  let why = assert_panics { Cookie.new("abc", "x".repeat(4094)) }
+  assert(why.contains("the cookie `abc` has 4097 bytes"))
+
+  // Each of them is `%C3%A5`.
+  let _ = assert_panics { Cookie.new("abc", "å".repeat(700)) }
+}
+
+test "a refusal has one content-type, which is that of its body" {
+  let refusal =
+    http.refusal(409, "taken").with_header("Content-Type", "text/html").with_header("x-a", "1")
+  let answer = http.answer([Route.get("/", fn(_) Fail.raise(refusal))], Request.new(Get, "/"))?
+  assert(
+    answer.header_values("content-type") == ["application/problem+json"]
+      && answer.header("x-a") == Some("1"),
+  )
 }

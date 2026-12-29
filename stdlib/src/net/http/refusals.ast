@@ -88,9 +88,11 @@ pub(pkg) fn answer_of(refusal: Refusal) -> Response {
   }
 
   let kind = Header { name: "content-type", value: "application/problem+json" }
+  let others = refusal.headers.filter(fn(header) header.name.to_lower() != "content-type")
+
   Response {
     status: refusal.status,
-    headers: [kind].concat(refusal.headers),
+    headers: [kind].concat(others),
     body: json.encode(Value.Object(told)).to_bytes(),
     url: "",
     cause: refusal.cause.or(if refusal.status >= 500 { Some(refusal.message) } else { None }),

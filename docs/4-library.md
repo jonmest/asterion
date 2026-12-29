@@ -9190,8 +9190,9 @@ fn status(error: HttpError) -> Option[u16]
 /// scripts cannot read, and that pages of other sites cannot send with a form. `domain` also gives it to
 /// the subdomains of that host, and `lives` is how long the browser keeps it. The value can have every
 /// character. Panics if the name, the path, or the domain has one that it cannot have, and for what browsers leave out
-/// or throw away without a word: a path that does not begin with `/`, and a name with `__Host-` or `__Secure-` in front
-/// for a cookie that such a name does not allow.
+/// or throw away without a word: a path that does not begin with `/`, a domain that is a URL or has a port, a name with
+/// `__Host-` or `__Secure-` in front for a cookie that such a name does not allow, and a name and a value that have more
+/// than 4096 bytes together, where most letters outside of English and most signs count three times or more.
 fn new(
   name: String,
   value: String,
@@ -9495,8 +9496,8 @@ fn service() -> Array[Route[App]] {
 Works only in native programs.
 
 ```ml
-/// Lets the pages of other sites read the answers, and answers the question that browsers ask before a request
-/// (CORS). A request from elsewhere goes on without this, so its browser keeps the answer from the page. It
+/// Lets the pages of other sites read the answers, also a refusal, and answers the question that browsers ask before a
+/// request (CORS). A request from elsewhere goes on without this, so its browser keeps the answer from the page. It
 /// belongs into `Route.around_all`, because the question comes with `Options`.
 ///
 /// `origins` are the addresses of the sites, such as `https://shop.example.com`, or `*` for every one, which works only
@@ -9511,7 +9512,7 @@ fn cors[E](
   shown: Array[String] = [],
   cookies: Bool = false,
   lives: Duration = duration"10m",
-  body: fn() -> Response does E,
+  body: fn() -> Response does (Fail[Refusal], E),
 ) -> Response does E
 
 /// Refuses a request that changes something and that a page of another site sent, with status 403, so that no other
@@ -9532,11 +9533,11 @@ fn timeout[E](
   body: fn() -> Response does (Async, E),
 ) -> Response does Async, E
 
-/// Adds headers that make a browser more careful with a page, unless the answer has them: it takes the type of a file
+/// Adds headers that make a browser more careful with a page, also with a refusal, unless the answer has them: it takes the type of a file
 /// as it is sent, shows the page in no frame of another site, and tells other sites no address of this one.
 ///
 /// Also known as `helmet`, `security_headers`.
-fn secure_headers[E](body: fn() -> Response does E) -> Response does E
+fn secure_headers[E](body: fn() -> Response does (Fail[Refusal], E)) -> Response does E
 
 /// Makes the answer smaller in the best form that the client takes: brotli, gzip, or zstd. It is for text, such as HTML,
 /// JSON, and scripts, from 1 KiB on, and also for files of `std/net/http/static` of at most 4 MiB. What a program sends
@@ -9631,7 +9632,7 @@ fn json[T: Encode](value: T) -> Event
 
 /// Answers the request of this route with the events of `stream`, such as those of a channel or a publisher, until it
 /// ends. While nothing happens, a comment is sent every 15 seconds. If the other side goes away, the stream is closed.
-/// `headers` are more of them for the answer.
+/// `headers` are more of them for the answer, and one `cache-control` in them stands in place of `no-cache`.
 ///
 /// Also known as `sse`, `event_stream`.
 fn answer[E](
@@ -9639,7 +9640,8 @@ fn answer[E](
   headers: Array[Header] = [],
 ) -> Response does HttpStream, Async, E
 
-/// The events that a service sends at `path`, until it ends them. Nothing is sent before the first one is asked for.
+/// The events that a service sends at `path`, until it ends them. Nothing is sent before the first one is asked for. An
+/// answer that is no stream of events, such as a page, is `NoAnswer`, and one with status 204 has none.
 ///
 /// Also known as `subscribe`, `EventSource`.
 fn listen[E](client: Client, path: String) -> Stream[Event, (Http, Fail[EventError], E)]
