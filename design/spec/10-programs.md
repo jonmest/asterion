@@ -2514,6 +2514,7 @@ Each effect is in the module of the standard library with its name, such as `std
   }
   ```
   - `path` has the names of the fields and the positions of the elements from the outside in, as `["services", "0", "port"]`, and `mistake.place()` is its text. A name that is no plain word is written as `["two words"]`. It is empty for a mistake in the form of the text.
+  - The text of a mistake is one line: an end of a line in its problem, as in a name that somebody sent, is a space there.
   - `line` and `column` are those of the value, or of the name if that is what is wrong. For a field that is missing they are those of the object, and `path` ends with its name. They are `None` for a `Value` that did not come from a text.
   - `by_check` is `true` if the value has the form of the type, and the function that checks an opaque type refused it (`[MOD-21]`).
 - **[PRG-143]** **Unknown names:** A field that the type does not have is left out without a word, so that a service can add one. With `strict: true` it is a mistake, for files that people write: `line 3, column 1: prot: there is no field with this name. Did you mean `port`?`. A `Map` and a `Value` take every name. For CSV it is a column of the header. Settings are always read so (`[PRG-66]`).
