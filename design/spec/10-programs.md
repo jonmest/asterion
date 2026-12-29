@@ -1276,7 +1276,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`Query.array(ids)`** is one value, for `id = any(${Query.array(ids)})` in Postgres. SQLite has no arrays, and gets text with an array of JSON.
   - **`Query.rows(items)`** is the columns and the values for `insert into events ${Query.rows(events)} on conflict do nothing`, of items with `ToRow` (`[PRG-219]`). Without items, the statement adds nothing. One statement can have 65,535 values, and in SQLite 32,766; with more it fails with `BadValue`.
   - **`Query.join(pieces, between)`** puts pieces together, in a time that grows with their number and not with its square. **`Query.identifier(name)`** is a name in quotes, with a dot between a schema and a table. A name in quotes with more than 63 bytes fails with `BadValue` in Postgres, which would use its first 63 bytes and with them perhaps another table. **`Query.from_text(text)`** is SQL that the program made or read, without values.
-  - `query.text()` and the `Debug` text of a query have `$1` for its first value, and never show a value. A text of a query with the character U+0000 fails with `BadValue`, because no database reads what comes after it.
+  - `query.text()` and the `Debug` text of a query have `$1` for its first value, and never show a value. A text of a query with the character U+0000 fails with `BadValue`, because no database reads what comes after it. So does one with nothing but white space, `;`, and comments, which one database takes and the other calls a misuse.
 - **[PRG-216]** **Values and columns:** `ToSql` writes a value, and `FromColumn` reads one:
 
   | Asterion | Postgres | SQLite |

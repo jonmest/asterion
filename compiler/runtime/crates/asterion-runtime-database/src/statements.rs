@@ -25,6 +25,24 @@ const NO_ROWS: &str = "select where false";
 const NOT_IN_NOTHING: &str = "`not in` without items finds nothing, because `null` stands for \
                               them: leave the condition out if there are none";
 
+/// What is wrong with a statement of which Postgres takes no notice, and `SQLite` says that it was used wrongly.
+const NOTHING: &str = "the statement is empty: there is nothing in it but white space and comments";
+
+/// Whether `text` has no statement. A comment that does not end is one up to the end of the text.
+fn says_nothing(text: &str) -> bool {
+    let mut rest = text;
+    loop {
+        rest = rest.trim_start_matches(|one: char| one.is_whitespace() || one == ';');
+        if let Some(comment) = rest.strip_prefix("--") {
+            rest = comment.split_once('\n').map_or("", |(_, after)| after);
+        } else if let Some(comment) = rest.strip_prefix("/*") {
+            rest = comment.split_once("*/").map_or("", |(_, after)| after);
+        } else {
+            return rest.is_empty();
+        }
+    }
+}
+
 /// Whether a text ends with `not in (`.
 fn ends_with_not_in(text: &str) -> bool {
     let before = text.trim_end().strip_suffix('(').unwrap_or("");
@@ -166,6 +184,11 @@ impl Statement {
             }
         }
         statement.pieces.push(last);
+        if let [text] = statement.pieces.as_slice()
+            && says_nothing(text)
+        {
+            return Err(Problem::BadValue(NOTHING.to_owned()));
+        }
         Ok(statement)
     }
 
@@ -189,7 +212,7 @@ mod tests {
     use asterion_runtime_objects::objects;
     use asterion_runtime_values::{text, values};
 
-    use super::{Statement, ends_with_not_in};
+    use super::{Statement, ends_with_not_in, says_nothing};
     use crate::problems::Problem;
     use crate::values::Value;
 
@@ -206,6 +229,26 @@ mod tests {
 
     fn piece(query: u64) -> u64 {
         values::fields(1, &[query], 1)
+    }
+
+    // [PRG-187]
+    #[test]
+    fn a_statement_without_anything_is_a_mistake() {
+        for text in [
+            "",
+            " \n;; ",
+            "-- nothing",
+            "-- a\n/* b\n */ ; -- c",
+            "/* open",
+        ] {
+            assert!(says_nothing(text), "{text}");
+            let made = Statement::from_object(query(&[text], &[]));
+            assert!(matches!(made, Err(Problem::BadValue(_))), "{text}");
+        }
+        for text in ["select 1", "-- a\nselect 1", "/* a */ select 1", "'--'"] {
+            assert!(!says_nothing(text), "{text}");
+        }
+        assert!(Statement::from_object(query(&["", ""], &[value(1)])).is_ok());
     }
 
     // [PRG-215]
