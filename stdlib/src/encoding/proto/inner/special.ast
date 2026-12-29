@@ -220,7 +220,9 @@ fn seconds_and_nanos(seconds: i64, nanos: i32) -> Array[Field] {
 fn without_fraction(text: String) -> Option[(String, i32)] {
   let Some((start, rest)) = text.split_once(".") else { return Some((text, 0)) }
   let digits = rest.chars().take_while(fn(letter) letter.is_digit())
-  if digits.is_empty() || digits.len() > 9 { return None }
+  if digits.is_empty() || digits.len() > 9 || rest.contains(".") {
+    return None
+  }
 
   let nanos = i32.parse(String.from_chars(digits).pad_end(9, fill: '0')).unwrap_or(0)
   Some(("${start}${rest.skip(digits.len())}", nanos))

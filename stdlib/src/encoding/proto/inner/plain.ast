@@ -81,7 +81,7 @@ pub(pkg) fn from_json(kind: local String, json: Value) -> Wire does Fail[DecodeE
     "uint64" => kinds.uint64.write(natural_of(json)?)
     "fixed64" => kinds.fixed64.write(natural_of(json)?)
     "double" => kinds.double.write(float_of(json)?)
-    "float" => kinds.float.write(single(float_of(json)?)?)
+    "float" => kinds.float.write(single_of(json)?)
 
     "bool" => match json {
       Boolean(value) => kinds.bool.write(value)
@@ -176,10 +176,13 @@ fn float_of(json: Value) -> f64 does Fail[DecodeError] {
   }
 }
 
-fn single(number: f64) -> f32 does Fail[DecodeError] {
-  let single = number.to_f32()
-  if number.is_finite() && !single.is_finite() {
-    broken("the number does not fit")
+/// The nearest `f32` of the digits. By way of an `f64` it would be rounded twice.
+fn single_of(json: Value) -> f32 does Fail[DecodeError] {
+  match json {
+    Text("NaN" | "Infinity" | "-Infinity") => float_of(json)?.to_f32()
+    _ => {
+      let single = f32.parse("${number_of(json)?}").ok()
+      fits(single.filter(fn(single) single.is_finite()))?
+    }
   }
-  single
 }
