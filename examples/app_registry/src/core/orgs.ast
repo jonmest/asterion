@@ -18,7 +18,7 @@ pub type Position =
 
   /// Nobody may use it, whatever others say.
   | Off
-  deriving (Eq, Ord, Debug)
+  deriving (Eq, Ord, Debug, ToSql, FromColumn)
 
 /// A source has moved its switch.
 pub type Switched = { app: AppId, by: Source, at: Time, to: Position } deriving (Eq, Debug)

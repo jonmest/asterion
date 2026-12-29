@@ -1,18 +1,14 @@
 /// The names that the core knows things by. It never looks inside of them.
 
-pub opaque type AppId = String deriving (Eq, Ord, Debug, Display)
+pub opaque type AppId = String deriving (Eq, Ord, Debug, Display, ToSql, FromColumn(app))
 
-pub opaque type OrgId = String deriving (Eq, Ord, Debug, Display)
+pub opaque type OrgId = String deriving (Eq, Ord, Debug, Display, ToSql, FromColumn(org))
 
 /// What moves a switch: one subscription, or one finding, and not the system that it is from. So
-/// the end of one subscription says nothing about another one.
-pub opaque type Source = String deriving (Eq, Ord, Debug, Display)
+/// the end of one subscription says nothing about another one. `kind` keeps two systems apart that
+/// both count from 1.
+pub type Source = { kind: String, id: String } deriving (Eq, Ord, Debug)
 
 pub fn app(id: String) -> AppId { AppId(id) }
 
 pub fn org(id: String) -> OrgId { OrgId(id) }
-
-/// `kind` keeps two systems apart that both count from 1.
-pub fn source(kind: String, id: String) -> Source {
-  Source("${kind} ${id}")
-}

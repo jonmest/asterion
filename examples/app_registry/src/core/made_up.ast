@@ -3,7 +3,7 @@
 import std/testing with Arbitrary, Choices, one_of
 import std/time with Time
 
-import core/names with AppId, OrgId
+import core/names with AppId, OrgId, Source
 import core/orgs with Position, Switched
 import core/registry with Event
 
@@ -24,7 +24,7 @@ impl Arbitrary for Event {
       Rename => AppChanged(app, Named { name: one_of(["Mail", "Post"]), at })
       Retire => AppChanged(app, Retired)
       Switch => {
-        let by = names.source("subscription", one_of(["1", "2", "3"]))
+        let by = Source { kind: "subscription", id: one_of(["1", "2", "3"]) }
         let to = one_of([Position.Neutral, On, Off])
         SwitchMoved(one_of(all_orgs()), Switched { app, by, at, to })
       }

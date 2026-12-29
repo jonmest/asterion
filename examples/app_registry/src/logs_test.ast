@@ -1,8 +1,11 @@
+import std/database with Database, sql
+import std/database/postgres
 import std/testing with forall
 
 import core/made_up with all_apps, all_orgs
 import core/registry with Event
 import logs with Logs, Unavailable
+import logs_in_postgres
 
 /// Every adapter has to answer as the core does when it sees all events at once.
 fn answers_like_the_core(events: Array[Event]) -> Unit does Logs, Fail[Unavailable] {
@@ -15,18 +18,25 @@ fn answers_like_the_core(events: Array[Event]) -> Unit does Logs, Fail[Unavailab
   }
 }
 
-test "the logs answer like the core" {
-  forall(fn(events: Array[Event]) {
+/// Parts can come again, and in another order.
+fn keeps(first: Array[Event], second: Array[Event]) -> Unit does Logs, Fail[Unavailable] {
+  for part in [second, first, second] { Logs.add(part)? }
+  answers_like_the_core(first.concat(second))?
+}
+
+test "logs in memory answer like the core" {
+  forall(fn((first, second): (Array[Event], Array[Event])) {
     with logs.in_memory
-    Logs.add(events)?
-    answers_like_the_core(events)?
+    keeps(first, second)?
   })
 }
 
-test "parts that come again, and in another order, change nothing" {
+/// The database is made once, and emptied for each input.
+test "logs in Postgres answer like the core" {
+  with postgres.in_test(logs_in_postgres.migrations())
   forall(fn((first, second): (Array[Event], Array[Event])) {
-    with logs.in_memory
-    for part in [second, first, second] { Logs.add(part)? }
-    answers_like_the_core(first.concat(second))?
+    Database.execute(sql"truncate names, retired, switches").expect("the tables are there")
+    with logs_in_postgres.keep
+    keeps(first, second)?
   })
 }

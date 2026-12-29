@@ -4,7 +4,7 @@ import std/encoding with DecodeError
 import std/encoding/json
 import std/time with Time
 
-import core/names
+import core/names with Source
 import core/orgs with Position, Switched
 import core/registry with Event
 
@@ -31,7 +31,7 @@ pub fn read(message: local String) -> Array[Event] does Fail[DecodeError] {
 /// A plan has several apps, so one message moves several switches.
 fn switched(plan: Subscription, at: Time, to: Position) -> Array[Event] {
   let org = names.org(plan.customer_id)
-  let by = names.source("subscription", plan.id)
+  let by = Source { kind: "subscription", id: plan.id }
 
   plan.product_ids.map(fn(id) SwitchMoved(org, Switched { app: names.app(id), by, at, to }))
 }

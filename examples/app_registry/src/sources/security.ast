@@ -4,7 +4,7 @@ import std/encoding with DecodeError
 import std/encoding/json
 import std/time with Time
 
-import core/names
+import core/names with Source
 import core/orgs with Position, Switched
 import core/registry with Event
 
@@ -33,7 +33,7 @@ pub fn read(message: local String) -> Array[Event] does Fail[DecodeError] {
 
 fn switched(finding: Finding, at: Time, to: Position) -> Event {
   let app = names.app(finding.application)
-  let by = names.source("finding", "${finding.number}")
+  let by = Source { kind: "finding", id: "${finding.number}" }
 
   SwitchMoved(names.org(finding.tenant), Switched { app, by, at, to })
 }

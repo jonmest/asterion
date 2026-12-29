@@ -1,0 +1,104 @@
+/// Logs in Postgres, one row for each event.
+
+import std/database with Database, DatabaseError, Migration, Query, sql
+import std/time with Time
+
+import core/names with AppId, OrgId, Source
+import core/orgs with Position, Switched
+import core/registry with Event, Log
+import logs with Logs, Unavailable
+
+/// Every column belongs to the key: an event that comes again is there already.
+pub fn migrations() -> Array[Migration] {
+  let tables = """
+    create table names (
+      app text not null,
+      name text not null,
+      at timestamptz not null,
+      primary key (app, name, at)
+    );
+
+    create table retired (app text primary key);
+
+    create table switches (
+      org text not null,
+      app text not null,
+      kind text not null,
+      id text not null,
+      at timestamptz not null,
+      position text not null,
+      primary key (org, app, kind, id, at, position)
+    );
+    """
+
+  [Migration { name: "1-logs", sql: tables }]
+}
+
+type NameRow = { app: AppId, name: String, at: Time } deriving (ToRow, FromRow)
+
+type RetiredRow = { app: AppId } deriving (ToRow, FromRow)
+
+type SwitchRow = {
+  org: OrgId,
+  app: AppId,
+  kind: String,
+  id: String,
+  at: Time,
+  position: Position,
+} deriving (ToRow, FromRow)
+
+/// Runs `body` with the logs in the database.
+pub fn keep[T, E](body: fn() -> T does (Logs, E)) -> T does Database, E {
+  handle body() {
+    Logs.add(events) => resume(add(events).map_err(unavailable))
+    Logs.read(log) => resume(read(log).map_err(unavailable))
+  }
+}
+
+fn unavailable(error: DatabaseError) -> Unavailable {
+  Unavailable { reason: "${error}" }
+}
+
+fn add(events: Array[Event]) -> Unit does Database, Fail[DatabaseError] {
+  database.transaction {
+    for event in events { Database.execute(insert(event))? }
+  }?
+}
+
+fn insert(event: Event) -> Query {
+  match event {
+    AppChanged(app, Named { name, at }) =>
+      sql"insert into names ${Query.rows([NameRow { app, name, at }])} on conflict do nothing"
+    AppChanged(app, Retired) =>
+      sql"insert into retired ${Query.rows([RetiredRow { app }])} on conflict do nothing"
+    SwitchMoved(org, { app, by: { kind, id }, at, to }) => {
+      let row = SwitchRow { org, app, kind, id, at, position: to }
+      sql"insert into switches ${Query.rows([row])} on conflict do nothing"
+    }
+  }
+}
+
+fn read(log: Log) -> Array[Event] does Database, Fail[DatabaseError] {
+  match log {
+    OfApp(app) => names_of(app)?.concat(retirements_of(app)?)
+    OfOrg(org) => switches_of(org)?
+  }
+}
+
+fn names_of(app: AppId) -> Array[Event] does Database, Fail[DatabaseError] {
+  let rows: Array[NameRow] = Database.query(sql"select * from names where app = ${app}")?
+  rows.map(fn({ app, name, at }) Event.AppChanged(app, Named { name, at }))
+}
+
+fn retirements_of(app: AppId) -> Array[Event] does Database, Fail[DatabaseError] {
+  let rows: Array[RetiredRow] = Database.query(sql"select * from retired where app = ${app}")?
+  rows.map(fn({ app }) Event.AppChanged(app, Retired))
+}
+
+fn switches_of(org: OrgId) -> Array[Event] does Database, Fail[DatabaseError] {
+  let rows: Array[SwitchRow] = Database.query(sql"select * from switches where org = ${org}")?
+
+  rows.map(fn({ org, app, kind, id, at, position }) {
+    Event.SwitchMoved(org, Switched { app, by: Source { kind, id }, at, to: position })
+  })
+}

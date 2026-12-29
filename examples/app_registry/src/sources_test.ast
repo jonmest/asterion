@@ -2,7 +2,7 @@
 
 import std/encoding with DecodeError
 
-import core/names
+import core/names with Source
 import core/registry with Access, Event
 import sources/billing
 import sources/catalog
@@ -65,7 +65,7 @@ test "an app is off until its last finding is resolved" {
   let one_left = found.concat([finding("resolved", 41, 4)?])
   let none_left = one_left.concat([finding("resolved", 42, 5)?])
 
-  assert(access(one_left) == HeldBy([names.source("finding", "42")]))
+  assert(access(one_left) == HeldBy([Source { kind: "finding", id: "42" }]))
   assert(access(none_left) == Active)
 }
 
