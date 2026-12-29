@@ -3837,8 +3837,35 @@ const $ = (() => {
   // Reading a line stops everything until one comes. So what was written before has to be out by then:
   // Node would keep it while the pipe is full, and write it only after the program.
   globalThis.process?.stdout?._handle?.setBlocking?.(true);
-  // The standard input, which only Node has. `bytes` were read, and not used yet.
-  const inputBytes = { bytes: new Uint8Array(0), isDone: false };
+  // The standard input, which only Node has. The bytes of `buffer` from `start` to `end` were read, and not
+  // used yet. The first `searched` of them have no line end.
+  const inputBytes = { buffer: new Uint8Array(0), start: 0, end: 0, searched: 0, isDone: false };
+  const unread = () => inputBytes.end - inputBytes.start;
+  const addInput = (part) => {
+    const length = unread();
+    if (inputBytes.end + part.length > inputBytes.buffer.length) {
+      // Twice the room that is needed, so that a long line is not copied with each part of it.
+      const all = new Uint8Array(2 * (length + part.length));
+      all.set(inputBytes.buffer.subarray(inputBytes.start, inputBytes.end));
+      Object.assign(inputBytes, { buffer: all, start: 0, end: length });
+    }
+    inputBytes.buffer.set(part, inputBytes.end);
+    inputBytes.end += part.length;
+  };
+  // The first bytes, at most `count` of them, which are valid until more is read.
+  const takeInput = (count) => {
+    const from = inputBytes.start;
+    inputBytes.start += Math.min(count, unread());
+    inputBytes.searched = 0;
+    return inputBytes.buffer.subarray(from, inputBytes.start);
+  };
+  // How many bytes come before the next line end, or -1 if none is there yet.
+  const lineLength = () => {
+    const { buffer, start, end, searched } = inputBytes;
+    const at = buffer.subarray(start, end).indexOf(10, searched);
+    if (at < 0) inputBytes.searched = end - start;
+    return at;
+  };
   const readMore = () => {
     const files = globalThis.process?.getBuiltinModule?.("node:fs");
     const part = new Uint8Array(65536);
@@ -3855,37 +3882,27 @@ const $ = (() => {
       }
     }
     if (count === 0) inputBytes.isDone = true;
-    const all = new Uint8Array(inputBytes.bytes.length + count);
-    all.set(inputBytes.bytes);
-    all.set(part.subarray(0, count), inputBytes.bytes.length);
-    inputBytes.bytes = all;
+    addInput(part.subarray(0, count));
   };
-  // Takes the first `count` bytes as text. What is not UTF-8 becomes U+FFFD.
-  const takeText = (count) => {
-    const text = new TextDecoder().decode(inputBytes.bytes.subarray(0, count));
-    inputBytes.bytes = inputBytes.bytes.subarray(count);
-    return text;
+  // Takes the line that has `length` bytes before its end, or what is left for -1, as text. What is not
+  // UTF-8 becomes U+FFFD.
+  const takeLine = (length) => {
+    if (length < 0 && unread() === 0) return { tag: "None" };
+    const bytes = takeInput(length < 0 ? unread() : length + 1);
+    const line = new TextDecoder("utf-8", { ignoreBOM: true }).decode(length < 0 ? bytes : bytes.subarray(0, length));
+    return { tag: "Some", _0: line.endsWith("\r") && length >= 0 ? line.slice(0, -1) : line };
   };
   const readLine = () => {
-    let end = inputBytes.bytes.indexOf(10);
-    while (end < 0 && !inputBytes.isDone) {
-      const from = inputBytes.bytes.length;
+    let length = lineLength();
+    while (length < 0 && !inputBytes.isDone) {
       readMore();
-      end = inputBytes.bytes.indexOf(10, from);
+      length = lineLength();
     }
-    if (end < 0 && inputBytes.bytes.length === 0) return { tag: "None" };
-    const line = end < 0 ? takeText(inputBytes.bytes.length) : takeText(end + 1).slice(0, -1);
-    return { tag: "Some", _0: line.endsWith("\r") && end >= 0 ? line.slice(0, -1) : line };
-  };
-  // The first bytes, at most `count` of them.
-  const takeBytes = (count) => {
-    const bytes = Array.from(inputBytes.bytes.subarray(0, count));
-    inputBytes.bytes = inputBytes.bytes.subarray(count);
-    return bytes;
+    return takeLine(length);
   };
   const readBytes = (count) => {
-    while (count > 0 && inputBytes.bytes.length === 0 && !inputBytes.isDone) readMore();
-    return takeBytes(count);
+    while (count > 0 && unread() === 0 && !inputBytes.isDone) readMore();
+    return Array.from(takeInput(count));
   };
   // Only a program of the native target can hide what is typed.
   const refuseSecret = () => {
@@ -3893,7 +3910,7 @@ const $ = (() => {
       panic("a program for the browser cannot hide what is typed; build it for this machine");
   };
   // Bytes for the output. Bytes of a character can come one after the other.
-  const outputText = new TextDecoder();
+  const outputText = new TextDecoder("utf-8", { ignoreBOM: true });
   const writeBytes = (bytes) => {
     if (globalThis.process?.stdout === undefined)
       print(outputText.decode(Uint8Array.from(bytes), { stream: true }));
@@ -3940,13 +3957,6 @@ const $ = (() => {
     inputSource.waiters = [];
     for (const wake of waiters) wake();
   };
-  const appendInput = (chunk) => {
-    const part = chunk instanceof Uint8Array ? chunk : Uint8Array.from(chunk);
-    const all = new Uint8Array(inputBytes.bytes.length + part.length);
-    all.set(inputBytes.bytes);
-    all.set(part, inputBytes.bytes.length);
-    inputBytes.bytes = all;
-  };
   const startInput = () => {
     if (inputSource.started) return;
     const stdin = globalThis.process?.stdin;
@@ -3960,7 +3970,7 @@ const $ = (() => {
       return;
     }
     inputSource.onData = (chunk) => {
-      appendInput(chunk);
+      addInput(chunk);
       wakeInput();
     };
     inputSource.onEnd = () => {
@@ -3993,20 +4003,12 @@ const $ = (() => {
     wakeInput();
   };
   const waitInput = () => new Promise((resolve) => inputSource.waiters.push(resolve));
-  const lineText = (end) => {
-    if (end < 0 && inputBytes.bytes.length === 0) return { tag: "None" };
-    const line = end < 0 ? takeText(inputBytes.bytes.length) : takeText(end + 1).slice(0, -1);
-    return {
-      tag: "Some",
-      _0: line.endsWith("\r") && end >= 0 ? line.slice(0, -1) : line,
-    };
-  };
   const readLineWaiting = waiting(function* () {
     while (true) {
-      const end = inputBytes.bytes.indexOf(10);
-      if (end >= 0) return lineText(end);
+      const length = lineLength();
+      if (length >= 0) return takeLine(length);
       if (inputFailure !== undefined) throw inputFailure;
-      if (inputBytes.isDone) return lineText(-1);
+      if (inputBytes.isDone) return takeLine(-1);
       startInput();
       if (inputBytes.isDone || inputFailure !== undefined) continue;
       yield new PromiseWait(waitInput());
@@ -4014,11 +4016,11 @@ const $ = (() => {
   });
   const readBytesWaiting = waiting(function* (count) {
     startInput();
-    while (count > 0 && inputBytes.bytes.length === 0 && !inputBytes.isDone) {
+    while (count > 0 && unread() === 0 && !inputBytes.isDone) {
       if (inputFailure !== undefined) throw inputFailure;
       yield new PromiseWait(waitInput());
     }
-    return takeBytes(count);
+    return Array.from(takeInput(count));
   });
   const systemConsoleWaiting = {
     ...consoleOperations,

@@ -15,8 +15,12 @@ use crate::results;
 
 /// What has been read from standard input and not used yet.
 struct Input {
-    /// The bytes that are read and not given to the program yet.
+    /// The bytes that were read.
     bytes: Vec<u8>,
+    /// How many of them were given to the program.
+    start: usize,
+    /// How many of those after `start` were looked at and have no line end, so that a long line is looked at once.
+    searched: usize,
     /// Whether the input has ended.
     done: bool,
     /// How many parts were read so far.
@@ -35,12 +39,46 @@ enum Read {
 
 /// The standard input of the program. It is locked only for a moment, never while a thread waits
 /// for input.
-static INPUT: Mutex<Input> = Mutex::new(Input {
-    bytes: Vec::new(),
-    done: false,
-    parts: 0,
-    reading: None,
-});
+static INPUT: Mutex<Input> = Mutex::new(Input::new());
+
+impl Input {
+    const fn new() -> Self {
+        Self {
+            bytes: Vec::new(),
+            start: 0,
+            searched: 0,
+            done: false,
+            parts: 0,
+            reading: None,
+        }
+    }
+
+    /// The bytes that the program does not have yet.
+    fn unread(&self) -> &[u8] {
+        self.bytes.get(self.start..).unwrap_or_default()
+    }
+
+    /// Takes the first `count` bytes that the program does not have yet, or all if there are fewer.
+    fn take(&mut self, count: usize) -> Vec<u8> {
+        self.searched = 0;
+        if self.start == 0 && count >= self.bytes.len() {
+            return mem::take(&mut self.bytes);
+        }
+        let unread = self.unread();
+        let taken = unread.get(..count).unwrap_or(unread).to_vec();
+        self.start = self.start.saturating_add(taken.len());
+        taken
+    }
+
+    /// Adds what was read, which is nothing at the end.
+    fn add(&mut self, part: &[u8]) {
+        self.bytes.drain(..self.start);
+        self.start = 0;
+        self.bytes.extend_from_slice(part);
+        self.done = part.is_empty();
+        self.parts += 1;
+    }
+}
 
 /// The next line without its line end, or `None` at the end, as an `Option[String]`.
 #[must_use]
@@ -112,18 +150,21 @@ enum Line {
 
 /// The next line of the input, or `None` if more has to be read first.
 fn take_line(input: &mut Input) -> Option<Line> {
-    if let Some(position) = input.bytes.iter().position(|byte| *byte == b'\n') {
-        let mut line: Vec<u8> = input.bytes.drain(..=position).collect();
+    let mut new = input.unread().iter().skip(input.searched);
+    if let Some(position) = new.position(|byte| *byte == b'\n') {
+        let end = input.searched.saturating_add(position).saturating_add(1);
+        let mut line = input.take(end);
         line.pop();
         if line.last() == Some(&b'\r') {
             line.pop();
         }
         return Some(Line::Text(line));
     }
+    input.searched = input.unread().len();
     if !input.done {
         return None;
     }
-    let rest: Vec<u8> = input.bytes.drain(..).collect();
+    let rest = input.take(usize::MAX);
     Some(if rest.is_empty() {
         Line::End
     } else {
@@ -133,14 +174,10 @@ fn take_line(input: &mut Input) -> Option<Line> {
 
 /// The next bytes of the input, or `None` if more have to be read first.
 fn take_bytes(input: &mut Input, count: usize) -> Option<Vec<u8>> {
-    if input.bytes.is_empty() && !input.done && count > 0 {
+    if input.unread().is_empty() && !input.done && count > 0 {
         return None;
     }
-    let count = count.min(input.bytes.len());
-    if count == input.bytes.len() {
-        return Some(mem::take(&mut input.bytes));
-    }
-    Some(input.bytes.drain(..count).collect())
+    Some(input.take(count))
 }
 
 /// Waits until the input has more than this many parts. Nothing ends a read of the system before something comes, so
@@ -168,9 +205,7 @@ fn begin_reading() -> watch::Receiver<Option<Read>> {
         input.reading = None;
         let ended = match read {
             Ok(part) => {
-                input.bytes.extend_from_slice(&part);
-                input.done = part.is_empty();
-                input.parts += 1;
+                input.add(&part);
                 Read::Whole
             }
             Err(error) => Read::Failed(error.to_string()),
@@ -199,11 +234,10 @@ fn read_part() -> io::Result<Vec<u8>> {
     }
 }
 
-/// Text from bytes of UTF-8, where leading bytes of a byte order mark are left out and a part
-/// that is not UTF-8 becomes U+FFFD, as the JavaScript runtime reads them.
+/// Text from bytes of UTF-8, where a part that is not UTF-8 becomes U+FFFD. U+FEFF stays, as in the
+/// lines of a file: only who reads the whole text knows whether it is a mark at its start.
 fn decode(bytes: &[u8]) -> u64 {
-    let without_bom = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
-    text::new(&String::from_utf8_lossy(without_bom))
+    text::new(&String::from_utf8_lossy(bytes))
 }
 
 #[cfg(test)]
@@ -211,16 +245,12 @@ mod tests {
     use asterion_runtime_objects::objects;
     use asterion_runtime_values::text;
 
-    use super::{Input, Line, decode, take_line};
+    use super::{Input, Line, decode, take_bytes, take_line};
 
     #[test]
     fn a_line_ends_with_a_line_feed_and_a_carriage_return_is_dropped() {
-        let mut input = Input {
-            bytes: b"a\r\nb\nlast".to_vec(),
-            done: false,
-            parts: 1,
-            reading: None,
-        };
+        let mut input = Input::new();
+        input.add(b"a\r\nb\nlast");
         assert_eq!(take_line(&mut input), Some(Line::Text(b"a".to_vec())));
         assert_eq!(take_line(&mut input), Some(Line::Text(b"b".to_vec())));
         assert_eq!(take_line(&mut input), None);
@@ -230,10 +260,31 @@ mod tests {
     }
 
     #[test]
-    fn a_part_that_is_not_utf8_and_a_bom_are_read_like_javascript() {
-        let with_bom = decode(&[0xef, 0xbb, 0xbf, b'a']);
-        assert_eq!(text::string(with_bom), "a");
-        objects::release(with_bom);
+    fn a_long_line_in_many_parts_is_looked_at_once() {
+        let mut input = Input::new();
+        input.add(b"a\nlong ");
+        assert_eq!(take_line(&mut input), Some(Line::Text(b"a".to_vec())));
+        assert_eq!(take_line(&mut input), None);
+        assert_eq!(input.searched, 5);
+        input.add(b"line");
+        assert_eq!(take_line(&mut input), None);
+        assert_eq!(input.searched, 9);
+        // Who reads bytes in between takes some of those that were looked at.
+        assert_eq!(take_bytes(&mut input, 5), Some(b"long ".to_vec()));
+        input.add(b"\r\nlast");
+        assert_eq!(take_line(&mut input), Some(Line::Text(b"line".to_vec())));
+        assert_eq!(take_line(&mut input), None);
+        assert_eq!(take_bytes(&mut input, 100), Some(b"last".to_vec()));
+        assert_eq!(take_bytes(&mut input, 1), None);
+        input.add(b"");
+        assert_eq!(take_line(&mut input), Some(Line::End));
+    }
+
+    #[test]
+    fn a_part_that_is_not_utf8_is_marked_and_nothing_is_left_out() {
+        let with_mark = decode(&[0xef, 0xbb, 0xbf, b'a']);
+        assert_eq!(text::string(with_mark), "\u{feff}a");
+        objects::release(with_mark);
         let wrong = decode(&[0xff, b'c']);
         assert_eq!(text::string(wrong), "\u{fffd}c");
         objects::release(wrong);

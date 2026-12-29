@@ -329,6 +329,18 @@ fn the_existing_console_program_behaves_the_same_with_both_handlers() {
     }
 }
 
+// [PRG-11]
+#[test]
+fn a_line_keeps_the_sign_that_some_files_begin_with() {
+    let sync_folder = write_program("system_console_mark_sync", ASKED);
+    let wait_folder = write_program("system_console_mark_wait", &waiting_asked());
+    for folder in [&sync_folder, &wait_folder] {
+        let output = run_with_input(folder, "\u{FEFF}a\n\u{FEFF}b\nstop\n".as_bytes());
+        let printed = "Lines: [\u{FEFF}a]\n[\u{FEFF}b]\nrest: 0 true true\nend";
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), printed);
+    }
+}
+
 const BROWSER: &str = r#"import std/async with Async
 import std/time with Duration
 
