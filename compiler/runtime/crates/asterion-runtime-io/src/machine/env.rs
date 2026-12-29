@@ -26,11 +26,13 @@ fn known(bytes: &OsStr) -> u64 {
 /// All environment variables, as an array of pairs, in the order of their names.
 #[must_use]
 pub fn vars() -> u64 {
-    let mut variables: Vec<_> = env::vars_os().collect();
+    let mut variables: Vec<_> = env::vars_os()
+        .map(|(name, value)| (files::text_of_bytes(&name), value))
+        .collect();
     variables.sort();
     let pairs: Vec<u64> = variables
         .iter()
-        .map(|(name, value)| values::fields(0, &[known(name), known(value)], 0b11))
+        .map(|(name, value)| values::fields(0, &[text::new(name), known(value)], 0b11))
         .collect();
     values::object_array(&pairs)
 }
@@ -40,7 +42,7 @@ pub fn vars() -> u64 {
 #[must_use]
 pub fn var(name: u64) -> u64 {
     let key = text::string(name);
-    let value = env::var_os(&key);
+    let value = files::bytes_of_text(&key).and_then(env::var_os);
     answer(&key, value.as_deref())
 }
 

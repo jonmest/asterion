@@ -28,6 +28,18 @@ test "without an input there is nothing to read, and nothing is a terminal" {
   assert(written.output == "true true\nfalse false\n")
 }
 
+test "only a whole line end is taken off a line, as from a real input" {
+  let (lines, _) = console.collected(input: "a\r\n\r\nb\r") {
+    [
+      Console.read_line(),
+      Console.read_line(),
+      Console.read_line(),
+      Console.read_line(),
+    ]
+  }
+  assert(lines == [Some("a"), Some(""), Some("b\r"), None])
+}
+
 test "the rest of the input comes after the lines that were read" {
   let ((first, rest), _) = console.collected(input: "\na\nb\n") {
     let first = Console.read_line()

@@ -36,10 +36,15 @@ pub fn collected[T, E](
 
   let next_line = fn() {
     if input.is_empty() { return None }
-    let end = input.position(fn(byte) byte == 10).unwrap_or(input.len())
-    let line = text(input.take(end))
-    input = input.skip(end + 1)
-    Some(line.strip_suffix("\r").unwrap_or(line))
+    let end = input.position(fn(byte) byte == 10)
+    let line = text(input.take(end.unwrap_or(input.len())))
+    input = input.skip(end.unwrap_or(input.len()) + 1)
+    // The last line has no line end that this could be a part of.
+    Some(if end.is_some() {
+      line.strip_suffix("\r").unwrap_or(line)
+    } else {
+      line
+    })
   }
 
   let result = handle body() {
