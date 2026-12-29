@@ -137,15 +137,27 @@ fn ten_programs_work_with_a_real_redis() {
     }
 }
 
+/// Compares 100 programs with random commands from this seed on. All of them together would take longer than a test may,
+/// because nearly all of the time is waiting for the server.
+fn compare_random_commands(database: usize, first: &str) {
+    if let Some(server) = real_server(database) {
+        assert_eq!(
+            printed("random.ast", &[&server, first, "100"]),
+            "100 programs, 0 differ\n"
+        );
+    }
+}
+
 // [PRG-258]
 #[test]
 fn random_commands_do_the_same_in_a_real_redis_and_in_memory() {
-    if let Some(server) = real_server(15) {
-        assert_eq!(
-            printed("random.ast", &[&server, "1", "200"]),
-            "200 programs, 0 differ\n"
-        );
-    }
+    compare_random_commands(15, "1");
+}
+
+// [PRG-258]
+#[test]
+fn more_random_commands_do_the_same_in_a_real_redis_and_in_memory() {
+    compare_random_commands(11, "101");
 }
 
 // [PRG-252]

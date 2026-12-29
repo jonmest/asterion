@@ -158,7 +158,7 @@
     If the time of the test (`[MOD-22]`) is over before that, the message has the simplest input so far.
   - **The same inputs every time:** The inputs follow from a number, the **seed**, which is 0. So a test gives the same result until the code changes. `asterion test --seed <number>` takes other inputs, and with the seed of a failure the same ones. The first input is always the simplest value of the type.
   - **`Arbitrary`** is the trait of types whose values can be made up. `std/testing` has it for `Unit`, `Bool`, `Char`, `String`, all numbers, `Option`, `Result`, `List`, `Array`, tuples of two to four, `Map`, `Set`, `Duration`, `Time`, `Date`, and `Decimal`. Values at the edges, such as the largest number, `NaN`, an empty text, and characters of several bytes, come more often than others.
-  - `deriving (Arbitrary)` writes it for a record and a sum type. The name needs no import. Every type inside needs the trait too, and a type parameter gets it as a bound. An `opaque` type cannot derive it, because values that somebody made up could break what its module promises. It is written by hand, from the values of other types or from `Choices.choose(most)`, which gives a number from 0 to `most`:
+  - `deriving (Arbitrary)` writes it for a record and a sum type. The name needs no import. Every type inside needs the trait too, and a type parameter gets it as a bound. An `opaque` type cannot derive it, because values that somebody made up could break what its module promises. It is written by hand, from the values of other types, from `one_of(items)`, which gives one of an array, or from `Choices.choose(most)`, which gives a number from 0 to `most`:
     ```ml
     impl Arbitrary for Email {
       fn arbitrary() -> Email does Choices {
