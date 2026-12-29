@@ -210,7 +210,8 @@ pub fn piece[T, P](state: State[T], get: kept fn(T) -> P, set: kept fn(T, P) -> 
 /// }
 /// ```
 ///
-/// Two items with one key are a panic.
+/// Two items with one key are a panic, which ends the page. So a key is an id, and not a text that people
+/// write: a list without ids is drawn with `for`.
 pub(pkg) fn each[I: Iter, K: Display, E](
   items: I,
   key: fn(I.Item) -> K,

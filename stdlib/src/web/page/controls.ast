@@ -295,18 +295,28 @@ fn describe(described: Described) -> Unit does View {
   if described.is_wrong { attribute("aria-invalid", "true") }
 }
 
-/// A box that is ticked while `state` is true.
+/// A box that is ticked while `state` is true. One of a draft says below it why its value is refused.
 pub(pkg) fn checkbox(label: String, state: State[Bool], disabled: Bool = false) -> Unit does View {
+  let reason = (inside(state).reason)().map(fn(reason) (Drawing.name_element(), reason))
+
   element("label", class: "check") {
     input(kind: "checkbox") {
       named(label, state)
+      if let Some((id, _)) = reason {
+        describe(Described { ids: [id], is_wrong: true })
+      }
       if (inside(state).read)().unwrap_or(false) {
         attribute("checked", "")
       }
       if disabled { attribute("disabled", "") }
       add(OnCheck(heard(inside(state).place, fn(is_on) state.set(is_on))))
     }
+
     span { text(label) }
+  }
+
+  if let Some((id, reason)) = reason {
+    p(class: "problem", id: id) { text(reason) }
   }
 }
 

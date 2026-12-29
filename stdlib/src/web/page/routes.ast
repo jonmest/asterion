@@ -64,7 +64,11 @@ pub(pkg) fn not_found() -> Never does View { Drawing.no_page() }
 /// The title of the window, which the history and the bookmarks show, and which is read aloud when
 /// the page appears. Without one, it is that of `index.html`.
 pub(pkg) fn title(text: String) -> Unit does View {
-  Drawing.tell(wish(Title(text)))
+  // A browser shows line ends and several spaces in it as one space.
+  let spaced =
+    text.chars().map(fn(one) if ['\t', '\n', '\u{c}', '\r'].contains(one) { ' ' } else { one })
+  let words = String.from_chars(spaced).split(" ").filter(fn(word) !word.is_empty())
+  Drawing.tell(wish(Title(words.join(" "))))
 }
 
 /// The page of an address: its view, and the parts of its path. `None` if there is no route.

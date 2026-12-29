@@ -1,0 +1,61 @@
+/// Names of elements and attributes have the form that a browser gives them, so a page of a service and one that
+/// its script draws are the same.
+
+import std/testing
+import std/web/page with View, attribute, div, element, input, route, text
+import std/web/page/visit
+
+fn html(view: kept fn() -> Unit does View) -> String {
+  visit.without_calls { visit.open([route("/", view)]).html() }
+}
+
+// [PRG-200]
+test "names in capital letters are those that a browser knows" {
+  let page = html(fn() {
+    div {
+      attribute("tabIndex", "0")
+      attribute("ReadOnly", "")
+    }
+    element("BR") {}
+    element("SVG") {
+      attribute("viewbox", "0 0 1 1")
+      element("lineargradient") { attribute("gradientunits", "userSpaceOnUse") }
+    }
+    element("My-Part") {}
+  })
+
+  assert(
+    page
+      == "<div tabindex=\"0\" readonly></div><br><svg viewBox=\"0 0 1 1\"><linearGradient gradientUnits=\"userSpaceOnUse\"></linearGradient></svg><my-part></my-part>",
+  )
+}
+
+// [PRG-200]
+test "an attribute is there once, however it is written" {
+  let twice = testing.assert_panics {
+    let _ = html(
+      fn() input {
+        attribute("maxLength", "5")
+        attribute("maxlength", "6")
+      },
+    )
+  }
+  assert(twice.starts_with("`input` has the attribute `maxlength` twice"))
+  assert(html(fn() div(class: "a") { attribute("CLASS", "b") }) == "<div class=\"a b\"></div>")
+}
+
+// [PRG-203]
+test "a field for several lines and a choice have what is in them" {
+  let page = html(fn() {
+    element("textarea") { text("<a>") }
+    element("select") {
+      attribute("value", "b")
+      for name in ["a", "b"] { element("option") { text(name) } }
+    }
+  })
+
+  assert(
+    page
+      == "<textarea>&lt;a&gt;</textarea><select><option>a</option><option selected>b</option></select>",
+  )
+}

@@ -1,6 +1,7 @@
 /// Where things are on a page, as a person finds them: a field by its label, and a button by its
 /// text. Tests use this, and the runtime for JavaScript finds a field in the same way.
 
+import std/net/http
 import std/web/page/inner/effects with ChosenFile, Event
 import std/web/page/inner/tree with Html, attributes, children, value_of
 
@@ -47,6 +48,45 @@ pub(pkg) fn all(nodes: Array[Html]) -> Array[Spot] {
   }
 }
 
+/// How many dialogs are open.
+pub(pkg) fn count_dialogs(nodes: Array[Html]) -> usize {
+  nodes.fold(0, fn(count, node) {
+    let own: usize = if name_of(node) == "dialog" { 1 } else { 0 }
+    count + own + count_dialogs(children(node))
+  })
+}
+
+/// Whether the element can have the focus: a field or a button that is not turned off, a link, and what has a
+/// `tabindex`. An element that only hears clicks cannot.
+pub(pkg) fn is_focusable(node: Html) -> Bool {
+  let is_so = match name_of(node) {
+    "input" | "textarea" | "select" | "button" => use_of(node).is_some()
+    "a" => value_of(node, "href").is_some()
+    "summary" => true
+    _ => false
+  }
+  (is_so || value_of(node, "tabindex").is_some()) && value_of(node, "disabled").is_none()
+}
+
+/// The innermost element around `spot`, or itself, that can have the focus.
+pub(pkg) fn focusable_around(all: Array[Spot], spot: Spot) -> Option[Spot] {
+  all.filter(fn(one) is_focusable(one.node) && spot.path.take(one.path.len()) == one.path).last()
+}
+
+/// Whether Tab stops at it. Of several radio buttons with one name, it stops at the ticked one.
+pub(pkg) fn is_stop(all: Array[Spot], spot: Spot) -> Bool {
+  let name = value_of(spot.node, "name")
+  let is_ticked = fn(node: Html) value_of(node, "checked").is_some()
+  let is_radio = fn(node: Html) value_of(node, "type") == Some("radio")
+  let is_passed = is_radio(spot.node)
+    && !is_ticked(spot.node)
+    && name.is_some()
+    && all.any(fn(other) {
+      is_radio(other.node) && is_ticked(other.node) && value_of(other.node, "name") == name
+    })
+  is_focusable(spot.node) && value_of(spot.node, "tabindex") != Some("-1") && !is_passed
+}
+
 fn below(node: Html, around: Array[Html], path: Array[usize]) -> Array[Spot] {
   if name_of(node).is_empty() { return [] }
   let within = around.push(node)
@@ -87,9 +127,9 @@ fn name_of(node: Html) -> String {
   }
 }
 
-/// How many elements are around both `one` and `other`.
-pub(pkg) fn shared(one: Spot, other: Spot) -> usize {
-  one.path.zip(other.path).take_while(fn(pair) pair.0 == pair.1).len() + 1
+/// How many elements are around both of the elements with these paths.
+pub(pkg) fn shared(one: Array[usize], other: Array[usize]) -> usize {
+  one.zip(other).take_while(fn(pair) pair.0 == pair.1).len() + 1
 }
 
 /// Whether a person cannot use it now, because it is turned off or its code still runs.
@@ -211,15 +251,27 @@ fn sent(spot: Spot) -> Option[Event] {
     })
 }
 
+/// The events of a click on a link. One that leads nowhere does nothing, and of one that the browser opens in
+/// another tab or as a download, this page hears nothing.
+pub(pkg) fn follow_events(node: Html) -> Array[Event] {
+  let Some(address) = value_of(node, "href") else {
+    return click_of(node).map(fn(event) [event]).unwrap_or([])
+  }
+  let target = value_of(node, "target").unwrap_or("")
+  let is_for_page = value_of(node, "download").is_none() && (target.is_empty() || target == "_self")
+  if !is_for_page || address == "about:invalid" { return [] }
+  [click_of(node).unwrap_or(Go(address))]
+}
+
 /// The events of a click on a button, a box to tick, or an element that hears one.
 pub(pkg) fn click_events(spot: Spot) -> Array[Event] {
   let is_ticked = value_of(spot.node, "checked").is_some()
-  let ticks = attributes(spot.node).filter_map(fn(attribute) {
-    if let OnCheck(event) = attribute {
-      Some(event(!is_ticked))
-    } else {
-      None
-    }
+
+  // A click takes the tick from a box, but not from a radio button.
+  let stays = is_ticked && value_of(spot.node, "type") == Some("radio")
+  let ticks = attributes(spot.node).filter_map(fn(attribute) match attribute {
+    OnCheck(event) if !stays => Some(event(!is_ticked))
+    _ => None
   })
 
   let sent = match (name_of(spot.node), value_of(spot.node, "type").unwrap_or("submit")) {
@@ -228,6 +280,26 @@ pub(pkg) fn click_events(spot: Spot) -> Array[Event] {
   }
 
   ticks.concat([click_of(spot.node), sent].filter_map(fn(event) event))
+}
+
+/// The event of the key `key`, from the first of `around` that hears it.
+pub(pkg) fn key_event(around: Array[Html], key: String) -> Option[Event] {
+  around.flat_map(attributes).find_map(fn(attribute) match attribute {
+    OnKey { key: name, event } if name == key => Some(event)
+    _ => None
+  })
+}
+
+/// The events that close the open dialogs, the innermost last.
+pub(pkg) fn close_events(all: Array[Spot]) -> Array[Event] {
+  all.flat_map(fn(spot) attributes(spot.node)).filter_map(fn(attribute) {
+    if let OnClose(event) = attribute { Some(event) } else { None }
+  })
+}
+
+/// Whether the key does what a click does: Enter for a button and a link, the space for a button and a box.
+pub(pkg) fn presses(key: String, use_: Option[Use]) -> Bool {
+  use_ == Some(Pressed) || use_ == Some(if key == "Enter" { Followed } else { Ticked })
 }
 
 /// The events of a field that gets the text `content`.
@@ -241,6 +313,21 @@ pub(pkg) fn input_events(spot: Spot, content: String) -> Array[Event] {
   })
 }
 
+/// The files with these names and bytes as a person chose them, after `before` others. Their types are those
+/// that a browser guesses from the names.
+pub(pkg) fn chosen_files(files: Array[(String, Array[u8])], before: usize) -> Array[ChosenFile] {
+  files.enumerate().map(fn(entry) {
+    let (at, (name, bytes)) = entry
+    let guessed = http.media_type(name).split(";")[0]
+    ChosenFile {
+      number: (before + at).try_to_i32().unwrap_or(0),
+      name,
+      media_type: if guessed == "application/octet-stream" { "" } else { guessed },
+      size: bytes.len().to_u64(),
+    }
+  })
+}
+
 /// The events of a field that gets files.
 pub(pkg) fn file_events(spot: Spot, files: Array[ChosenFile]) -> Array[Event] {
   attributes(spot.node).filter_map(fn(attribute) {
@@ -248,8 +335,14 @@ pub(pkg) fn file_events(spot: Spot, files: Array[ChosenFile]) -> Array[Event] {
   })
 }
 
+/// Whether Enter in another field of a form without a button does not send it, because of this one (HTML
+/// Standard, 4.10.21.2).
+fn holds_enter(spot: Spot) -> Bool {
+  name_of(spot.node) == "input" && use_of(spot.node) == Some(Typed)
+}
+
 /// What Enter does in a field for one line: a press on the first button that sends the form around
-/// it, as in a browser, or without one, only the event of the form.
+/// it, as in a browser. Without one, a form with one such field is sent, and one with several is not.
 pub(pkg) fn sent_by_enter(spot: Spot) -> Array[Event] {
   if name_of(spot.node) != "input" { return [] }
 
@@ -263,6 +356,7 @@ pub(pkg) fn sent_by_enter(spot: Spot) -> Array[Event] {
       panic("the form cannot be sent now: its button `${tree.text_of([sender.node])}` is off")
     }
     Some(sender) => [click_of(sender.node), sent(spot)].filter_map(fn(event) event)
+    None if below(form, [], []).filter(holds_enter).len() > 1 => []
     None => [sent(spot)].filter_map(fn(event) event)
   }
 }

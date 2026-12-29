@@ -186,14 +186,13 @@ pub(pkg) fn updates(session: Session, stream: String) -> Updates {
 
 /// What a link to `address` is.
 pub(pkg) fn target(session: Session, address: String) -> LinkTarget {
-  if address.starts_with("#") { return Outside }
+  if address.starts_with("#") || paths.is_elsewhere(paths.from_here(session.address, address)) {
+    return Outside
+  }
 
-  let address = paths.from_here(session.address, address)
-  let path = paths.path_of(address)
+  let path = paths.path_of(paths.as_browser(session.address, address))
 
-  if paths.is_elsewhere(address) {
-    Outside
-  } else if routes.found(session.app, path).is_none() {
+  if routes.found(session.app, path).is_none() {
     Outside
   } else if path == paths.path_of(session.address) {
     Here
@@ -297,7 +296,7 @@ pub(pkg) fn went(session: Session, address: String) -> Session {
   if target(session, address) == Outside {
     return ordered(session, Leave(address))
   }
-  let address = paths.from_here(session.address, address)
+  let address = paths.as_browser(session.address, address)
   let entry = entry_after(session.entry)
   ordered(moved(session, address, entry), Arrive { address, entry })
 }
@@ -439,6 +438,13 @@ pub(pkg) fn streams(session: Session) -> Array[Open] {
     }
   }
   all
+}
+
+/// Ends the test if the page does not hear the stream with this key now.
+pub(pkg) fn expect_heard(session: Session, stream: String) -> Unit {
+  if !streams(session).any(fn(open) open.key == stream) {
+    panic("the page does not listen to these changes now")
+  }
 }
 
 /// The keys of the streams that wait to be heard again.

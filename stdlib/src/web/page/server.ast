@@ -21,11 +21,10 @@ import std/net/http with HttpError, HttpStream, Refusal, Request, Response, Rout
 import std/net/http/route with failed
 import std/net/http/static with Unsent
 import std/system/files with Files
-import std/text/html as safe
 import std/web/page/inner/answers with Answered
 import std/web/page/inner/first
-import std/web/page/inner/session with Session
-import std/web/page/inner/tree
+import std/web/page/inner/index
+import std/web/page/inner/session
 import std/web/page/routes with PageRoute
 
 /// A route for each page of `app`, and one for the files in `folder`, such as the script and the
@@ -68,7 +67,7 @@ pub fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry
 
   let first = fn(request: Request) -> Response does Files, HttpStream, Fail[HttpError], E {
     match Files.read_text("${folder}/index.html") {
-      Ok(index) => first_page(app, request, index, given)?
+      Ok(file) => first_page(app, request, file, given)?
       Err(_) => http.text("there is no index.html: build the page first", status: 404)
     }
   }
@@ -89,11 +88,11 @@ pub fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry
   routes.patterns(app).map(fn(path) Route.get(path, first)).push(Route.get("/*path", rest))
 }
 
-/// `index` with the first page of the address of `request` in it.
+/// The text `file` of `index.html` with the first page of the address of `request` in it.
 fn first_page[E](
   app: Array[PageRoute],
   request: Request,
-  index: String,
+  file: String,
   answer: fn(Request) -> Option[Response] does E,
 ) -> Response does E {
   let mut used: Array[Answered] = []
@@ -113,12 +112,16 @@ fn first_page[E](
     }
   })
 
-  let status = if now.drawn.is_missing { 404 } else { 200 }
+  let { nodes, title, is_missing, .. } = now.drawn
+  let status = if is_missing { 404 } else { 200 }
 
   // It holds what this person may see at this moment, so nothing on the way keeps it.
-  http.text(filled(index, now, answers.script(used)), status: status)
-    .with_header("content-type", "text/html; charset=utf-8")
-    .with_header("cache-control", "no-store")
+  http.text(
+    index.filled(file, nodes, title, answers.script(used)),
+    status: status,
+  )
+  .with_header("content-type", "text/html; charset=utf-8")
+  .with_header("cache-control", "no-store")
 }
 
 /// `call` with the headers of `page` that say who asks.
@@ -127,30 +130,4 @@ fn sent_by(page: Request, call: Request) -> Request {
     ["cookie", "authorization"].contains(header.name.to_lower())
   })
   who.fold(call, fn(call, header) call.with_header(header.name, header.value))
-}
-
-/// The page `index` with what `now` shows in its element with the id `app`, and with its title.
-fn filled(index: String, now: Session, script: String) -> String {
-  let Some((before, rest)) = index.split_once("id=\"app\"") else { return index }
-  let Some((start, end)) = rest.split_once(">") else { return index }
-  let Some((_, after)) = end.split_once("</") else { return index }
-  let Some((tag, after)) = after.split_once(">") else { return index }
-  let shown = tree.written(now.drawn.nodes)
-  "${titled(before, now.drawn.title)}id=\"app\"${start}>${shown}</${tag}>${script}${after}"
-}
-
-fn titled(head: String, title: Option[String]) -> String {
-  let Some(title) = title else { return head }
-  match (head.split_once("<title>"), head.split_once("</title>")) {
-    (Some((before, own)), Some((_, after))) => {
-      // The script needs that of the file for a page without one of its own.
-      let own = own
-        .split_once("</title>")
-        .map(fn(own) own.0)
-        .unwrap_or("")
-        .replace("\"", "&quot;")
-      "${before}<title data-own=\"${own}\">${safe.escaped(title)}</title>${after}"
-    }
-    _ => head
-  }
 }

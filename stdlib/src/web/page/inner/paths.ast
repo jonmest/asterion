@@ -43,6 +43,36 @@ pub(pkg) fn from_here(from: String, address: String) -> String {
   }
 }
 
+/// The address to which a link to `address` leads from the page at `from`, as a browser writes it: `/notes/ä b` is
+/// `/notes/%C3%A4%20b`, and `/notes/../list` is `/list`. The history and a page that is loaded again have this
+/// form, so the same page has the same address wherever it comes from.
+pub(pkg) fn as_browser(from: String, address: String) -> String {
+  let address = from_here(from, address)
+  if address.to_bytes().all(stays) && !address.contains("/.") {
+    return address
+  }
+
+  let read = address
+    .trim()
+    .chars()
+    .filter(fn(one) !['\t', '\n', '\r'].contains(one))
+
+  let text = read.map(fn(one) if one <= ' ' || one == '\u{7f}' {
+    urls.encode("${one}")
+  } else {
+    "${one}"
+  })
+
+  // Nothing of the server gets into the address of a page.
+  let whole = urls.parse("http://page").and_then(fn(page) page.join(text.join("")))
+  whole.map(fn(whole) "${whole}".strip_prefix("http://page").unwrap_or(address)).unwrap_or(address)
+}
+
+/// Whether a browser writes the byte in an address as it is.
+fn stays(byte: u8) -> Bool {
+  byte > 32 && byte < 127 && !"\"'<>\\^`{|}".to_bytes().contains(byte)
+}
+
 /// Whether an address does not lead to a path of this server. A browser reads `\` as `/` and leaves out
 /// line ends and tabs, so `/\example.com` is another server, as `//example.com` is.
 pub(pkg) fn is_elsewhere(address: String) -> Bool {
@@ -68,6 +98,25 @@ test "an address of another server is none of the app" {
   }
 
   assert(!is_elsewhere("/") && !is_elsewhere("/notes") && !is_elsewhere("/a//b"))
+}
+
+// [PRG-208]
+test "an address is written as a browser writes it" {
+  for (address, wanted) in [
+    ("/list?a=1#b", "/list?a=1#b"),
+    ("/notes/ä b", "/notes/%C3%A4%20b"),
+    ("/notes/%c3%a4", "/notes/%c3%a4"),
+    ("/notes/../list", "/list"),
+    ("/notes/%2e%2E/..", "/"),
+    ("/a\\b\nc", "/a/bc"),
+    ("?q=ä 'x'", "/from?q=%C3%A4%20%27x%27"),
+    ("#ä", "/from?old=1#%C3%A4"),
+    (" /list ", "/list"),
+    ("/\u{0}", "/%00"),
+    ("/%zz", "/%zz"),
+  ] {
+    assert(as_browser("/from?old=1", address) == wanted)
+  }
 }
 
 // [PRG-202]

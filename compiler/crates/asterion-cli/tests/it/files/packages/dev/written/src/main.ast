@@ -1,0 +1,116 @@
+/// A page that a service wrote, in `index.html`, and that a person used before this script ran. `written.mjs`
+/// uses it in a browser.
+
+import std/async with Async
+import std/time with Duration
+import std/web/page with
+  PageRoute, View, attribute, button, checkbox, choice, div, each, element, field, file_field,
+  focus, h1, input, li, link, long_field, on_appear, on_input, on_key, p, param, route, state,
+  stored, text, title, ul
+import std/web/page/browser
+
+fn home() -> Unit does View {
+  let long = state("abc")
+  let size = state("two")
+  let raw = state("")
+  let is_on = state(true)
+  let files = state("")
+
+  title("Two  words\n")
+  h1 { text("Home") }
+
+  div(id: "names") {
+    attribute("tabIndex", "0")
+    attribute("contentEditable", "false")
+    element("SVG") {
+      attribute("viewbox", "0 0 1 1")
+      element("use") { attribute("xlink:href", "#x") }
+    }
+    text("a")
+    element("BR") { () }
+  }
+
+  long_field("Long", long)
+  choice("Size", size, ["one", "two"])
+
+  input {
+    attribute("aria-label", "Raw")
+    on_input(run: fn(content) raw.set(content))
+  }
+
+  checkbox("Box", is_on)
+  file_field("Files", run: fn(chosen) files.set(chosen.map(fn(file) file.name()).join(",")))
+
+  p(id: "found") {
+    text("${long.get()}|${size.get()}|${raw.get()}|${is_on.get()}|${files.get()}")
+  }
+
+  later()
+}
+
+/// What changes while a person types.
+fn later() -> Unit does View {
+  let count = state(0)
+  let lines = state("")
+  let capitals = state("")
+  let heard = state("")
+  let kept = stored("kept", "nothing")
+
+  on_appear {
+    lines.set("one\r\ntwo\r\nthree")
+    while true {
+      Async.sleep(Duration.millis(100))
+      count.update(fn(old) old + 1)
+    }
+  }
+
+  long_field("Lines", lines)
+  field("Capitals", capitals.piece(fn(now) now, fn(_, new) new.to_upper()))
+
+  div {
+    on_key("Enter") { heard.update(fn(old) "${old}Enter ") }
+    on_key("Escape") { heard.update(fn(old) "${old}Escape ") }
+    input { attribute("aria-label", "Keys") }
+  }
+
+  button("Keep") { kept.set("something") }
+
+  p(id: "later") {
+    text("${count.get()}|${capitals.get()}|${heard.get()}|${kept.get()}")
+  }
+
+  field("Name", state("the first"))
+  ul { each(["a", "b"], fn(name) name, row) }
+  link("Far", "/notes/ä b")
+}
+
+/// A row whose button makes place for a field with a name that another field has.
+fn row(name: String) -> Unit does View {
+  let is_editing = state(false)
+
+  li {
+    if is_editing.get() {
+      field("Name", state("name of ${name}"))
+    } else {
+      button("Edit ${name}") {
+        is_editing.set(true)
+        focus("Name")
+      }
+    }
+  }
+}
+
+fn note() -> Unit does View {
+  let count = state(0)
+  let name: String = param("name")
+  h1 { text(name) }
+  button("Count") { count.update(fn(old) old + 1) }
+  p(id: "count") { text("${count.get()}") }
+  link("Other", "/notes/other")
+}
+
+pub fn app() -> Array[PageRoute] {
+  [route("/", home), route("/notes/:name", note)]
+}
+
+fn main() { browser.run(app()) }

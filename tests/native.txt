@@ -510,6 +510,7 @@ traits/TYP_73_one_function_for_all_whole_numbers.ast
 opaque_types/MOD_17_functions_with_a_body.ast
 opaque_types/MOD_17_loops_through_an_opaque_type.ast
 traits/EXP_39_a_name_of_the_prelude_for_something_else.ast
+programs/PRG_200_names_of_elements.ast
 programs/PRG_200_pages.ast
 programs/PRG_201_addresses.ast
 programs/PRG_202_states.ast
@@ -517,10 +518,12 @@ programs/PRG_203_html.ast
 programs/PRG_204_events.ast
 programs/PRG_205_fields.ast
 programs/PRG_206_drafts.ast
+programs/PRG_206_values_with_values.ast
 programs/PRG_207_data.ast
 programs/PRG_208_history.ast
 programs/PRG_209_dialogs.ast
 programs/PRG_210_files.ast
+programs/PRG_213_as_in_a_browser.ast
 programs/PRG_213_visits.ast
 programs/PRG_297_jobs.ast
 programs/PRG_221_trying_again.ast

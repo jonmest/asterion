@@ -1,0 +1,86 @@
+/// Fields of a draft, a query, and a form whose values have values inside, and a box that is refused.
+
+import std/net/http with Refusal, Request
+import std/net/urls
+import std/web/page with
+  Draft, View, button, checkbox, choice, draft, field, form, p, query, route, state, submit, text
+import std/web/page/visit
+
+type Size = Small | Large(i32) deriving (Eq, Debug, Codec)
+
+impl Display for Size { fn display(self) -> String { self.debug() } }
+
+pub opaque type Accepted = Bool deriving (Encode, Decode(accepted))
+
+pub fn accepted(is_on: Bool) -> Accepted does Fail[String] {
+  if !is_on { Fail.raise("the terms have to be accepted") }
+  Accepted(is_on)
+}
+
+type Order = { name: String, terms: Accepted, size: Size } deriving (Codec)
+
+fn ordering() -> Unit does View {
+  let order: Draft[Order] = draft()
+  let sent = state("nothing")
+  form(fn() if let Some(order) = order.read() { sent.set(order.size.debug()) }) {
+    field("Name", order.field("name"))
+    checkbox("I agree", order.field("terms"))
+    choice("Size", order.field("size"), [Small, Large(2)])
+    submit("Order")
+  }
+  p { text("sent ${sent.get()}") }
+}
+
+// [PRG-206]
+test "a box says why it is refused, and a variant with a value is sent" {
+  visit.without_calls {
+    let page = visit.open([route("/", ordering)])
+      .type_into("Name", "Ada")
+      .choose("Size", "Large(2)")
+      .click("Order")
+    assert(page.shows("the terms have to be accepted") && page.shows("sent nothing"))
+    assert(page.html().contains("name=\"terms\" aria-describedby=\"a1\" aria-invalid=\"true\""))
+    assert(page.html().contains("<p class=\"problem\" id=\"a1\">the terms have to be accepted</p>"))
+    let page = page.click("I agree")
+    assert(!page.shows("have to be accepted"))
+    assert(page.click("Order").shows("sent Large(2)"))
+  }
+}
+
+fn showing() -> Unit does View {
+  let size = query("size", Small)
+  button("Larger") { size.set(Large(3)) }
+  p { text(size.get().debug()) }
+}
+
+// [PRG-202]
+test "a state in the address can be a variant with a value" {
+  visit.without_calls {
+    let page = visit.open([route("/", showing)]).click("Larger")
+    assert(page.shows("Large(3)"))
+    assert(visit.open([route("/", showing)], address: page.address()).shows("Large(3)"))
+  }
+}
+
+type Sent = { size: Size, at: Option[Place], all: Array[Size] } deriving (Eq, Debug, Codec)
+
+type Place = { x: i32, y: i32 } deriving (Eq, Debug, Codec)
+
+// [PRG-61]
+test "a form reads what `with_form` writes, and says what is wrong with the rest" {
+  let sent = Sent {
+    size: Large(1),
+    at: Some(Place { x: 1, y: -2 }),
+    all: [Small, Large(2)],
+  }
+
+  let request = Request.new(Post, "/").with_form(sent)
+  assert(request.read_form() == Ok(sent))
+
+  let query: Result[Sent, Refusal] = Request.new(Get, "/?size={&at={}&all=Small").read_query()
+  assert(query.is_err())
+
+  let text: Map[String, String] =
+    Request.new(Get, "/?a=${urls.encode("{\"b\":1}")}").read_query().unwrap_or(Map.new())
+  assert(text.get("a") == Some("{\"b\":1}"))
+}

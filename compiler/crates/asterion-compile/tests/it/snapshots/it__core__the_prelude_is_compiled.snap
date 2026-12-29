@@ -32750,7 +32750,15 @@ fn one(#0 word: String, #1 shape: Shape) {
     }
     _ => #0
   }
-  unwrap_or[Value, String](from_text(#3, #1, fn(#4 text: String) Result[Value, String].Ok { _0: Value.Text { _0: #4 } }), Value.Text { _0: #0 })
+  let #7 composed: fn(String) -> Result[Value, String] = fn(#4 text: String) match #1 {
+    AnyValue{} => Result[Value, String].Ok { _0: Value.Text { _0: #4 } }
+    _ if match not(starts_with(#4, "{")) {
+      true => not(starts_with(#4, "["))
+      false => false
+    } => Result[Value, String].Ok { _0: Value.Text { _0: #4 } }
+    _ => map_err[Value, DecodeError, String, ()](try #5 handler: Fail[DecodeError] decode[Value] by {impl Decode for Value}(#4, false) with #5, fn(#6 value: DecodeError) "expected JSON")
+  }
+  unwrap_or[Value, String](from_text(#3, #1, #7), Value.Text { _0: #0 })
 }
 fn write[T: Encode](#0 value: T) match encode[T] by {#0}(#0) {
   Object{_0: #1 fields: Array[(String, Value)]} => impl Iter for Array[T].flat_map[(String, Value), (String, String), ()](#1, fn(#2 field: (String, Value)) impl Iter for Array[T].map[String, (String, String), ()](texts_of(#2.1), fn(#3 text: String) (#2.0, #3)))
@@ -51816,21 +51824,32 @@ fn describe(#0 described: Described) does (Drawing, Reading) {
     false => ()
   }
 }
-fn checkbox(#0 label: String, #1 state: State[Bool], #2 disabled: Bool) does (Drawing, Reading) element[()]("label", "check", "", fn() does (Drawing, Reading) {
-  input[()]("checkbox", "", fn() does (Drawing, Reading) {
-    named[Bool](#0, #1)
-    match unwrap_or[Bool](inside[Bool](#1).read(), false) {
-      true => attribute("checked", "")
-      false => ()
-    }
-    match #2 {
-      true => attribute("disabled", "")
-      false => ()
-    }
-    add(Attribute.OnCheck { _0: heard[Bool](inside[Bool](#1).place, fn(#3 is_on: Bool) does (Reading, Acting, Http, Async, Clock, Random) set[Bool](#1, #3)) })
+fn checkbox(#0 label: String, #1 state: State[Bool], #2 disabled: Bool) does (Reading, Drawing) {
+  let #4 reason: Option[(String, String)] = map[String, (String, String), Drawing](inside[Bool](#1).reason(), fn(#3 reason: String) does Drawing (perform Drawing.name_element(), #3))
+  element[()]("label", "check", "", fn() does (Reading, Drawing) {
+    input[()]("checkbox", "", fn() does (Reading, Drawing) {
+      named[Bool](#0, #1)
+      match #4 {
+        Some{_0: (#5 id: String, _)} => describe(Described { ids: Array[String].of(#5), is_wrong: true })
+        _ => ()
+      }
+      match unwrap_or[Bool](inside[Bool](#1).read(), false) {
+        true => attribute("checked", "")
+        false => ()
+      }
+      match #2 {
+        true => attribute("disabled", "")
+        false => ()
+      }
+      add(Attribute.OnCheck { _0: heard[Bool](inside[Bool](#1).place, fn(#6 is_on: Bool) does (Reading, Acting, Http, Async, Clock, Random) set[Bool](#1, #6)) })
+    })
+    span[()]("", "", fn() does (Reading, Drawing) text(#0))
   })
-  span[()]("", "", fn() does (Drawing, Reading) text(#0))
-})
+  match #4 {
+    Some{_0: (#7 id: String, #8 reason: String)} => p[()]("problem", #7, fn() does (Reading, Drawing) text(#8))
+    _ => ()
+  }
+}
 fn choice[T: Eq + Display](#0 label: String, #1 state: State[T], #2 all: Array[T], #3 hint: String, #4 problem: Option[String], #5 disabled: Bool) does (Reading, Drawing) {
   let #6 now: Option[T] = inside[T](#1).read()
   let #9 position: Option[usize] = and_then[T, usize, ()](#6, fn(#7 now: T) position[T, ()](#2, fn(#8 one: T) eq[T] by {#0}(#8, #7)))
@@ -52413,6 +52432,71 @@ fn read(#0 text: String) {
 }
 fn get(#0 url: String) with_header(new(Method.Get { }, #0), "api-version", "2")
 fn ok(#0 text: String) text(#0, 200u16)
+fn nowhere() Attention { now: Option[Focused].None { }, behind: Array[Option[Focused]].of(), wanted: Option[String].None { } }
+fn on(#0 attention: Attention, #1 all: Array[Spot], #2 to: Option[Spot]) Attention { now: map[Spot, Focused, ()](#2, fn(#3 spot: Spot) focused(#1, #3)), behind: #0.behind, wanted: #0.wanted }
+fn focused(#0 all: Array[Spot], #1 spot: Spot) Focused { row: row_of(#1), label: best_name(#0, #1), path: #1.path }
+fn spot(#0 attention: Attention, #1 all: Array[Spot]) match #0.now {
+  Some{_0: #2 focus: Focused} => {
+    let #4 some: Array[Spot] = impl Iter for Array[T].filter[Spot, ()](#1, fn(#3 spot: Spot) is_focusable(#3.node))
+    impl Iter for Array[T].find[Spot, ()](called(#1, #4, #2.label), fn(#5 spot: Spot) impl Eq for Option[T].eq[String] by {impl Eq for String}(row_of(#5), #2.row))
+  }
+  _ => return Option[Spot].None { }
+}
+fn nearest(#0 attention: Attention, #1 all: Array[Spot], #2 named: Array[Spot]) match #0.now {
+  Some{_0: #3 last: Focused} => {
+    let #5 path: Array[usize] = unwrap_or[Array[usize]](map[Spot, Array[usize], ()](spot(#0, #1), fn(#4 spot: Spot) #4.path), #3.path)
+    let #7 is_near: fn(Spot) -> (Bool, usize) = fn(#6 spot: Spot) (match is_some[String](#3.row) {
+      true => impl Eq for Option[T].eq[String] by {impl Eq for String}(row_of(#6), #3.row)
+      false => false
+    }, shared(#5, #6.path))
+    {
+      let #11 start: Option[Spot] = first[Spot](#2)
+      {
+        let mut #12 best: Option[Spot] = #11
+        {
+          let #13 items: Array[Spot] = #2
+          let mut #14 state: usize = impl Iter for Array[T].start[Spot](#13)
+          loop0 match impl Iter for Array[T].next[Spot](#13, #14) {
+            Some{_0: (#15 item: Spot, #16 next: usize)} => {
+              #14 = #16
+              {
+                {
+                  let #9 spot: Spot = #15
+                  #12 = match #12 {
+                    Some{_0: #10 best: Spot} if match impl Ord for (A,B).compare(#7(#9), #7(#10)) {
+                      Greater{} => false
+                      _ => true
+                    } => Option[Spot].Some { _0: #10 }
+                    _ => Option[Spot].Some { _0: #9 }
+                  }
+                }
+                ()
+              }
+            }
+            _ => break loop0
+          }
+        }
+        #12
+      }
+    }
+  }
+  _ => return first[Spot](#2)
+}
+fn after_draw(#0 attention: Attention, #1 nodes: Array[Html]) {
+  let (#2 known: usize, #3 open: usize) = (len[Option[Focused]](#0.behind), count_dialogs(#1))
+  match usize.greater(#3, #2) {
+    true => {
+      let #4 all: Array[Spot] = all(#1)
+      let #6 first: Option[Spot] = impl Iter for Array[T].find[Spot, ()](#4, fn(#5 spot: Spot) is_focusable(#5.node))
+      let #7 behind: Array[Option[Focused]] = concat[Option[Focused]](#0.behind, repeat[Option[Focused]](#0.now, usize.subtract(#3, #2)))
+      Attention { behind: #7, now: map[Spot, Focused, ()](#6, fn(#8 spot: Spot) focused(#4, #8)), wanted: #0.wanted }
+    }
+    false => match usize.less(#3, #2) {
+      true => Attention { behind: take[Option[Focused]](#0.behind, #3), now: array_element(#0.behind, #3), wanted: #0.wanted }
+      false => #0
+    }
+  }
+}
 fn new[T](#0 value: T) Cell[T](Inside[T] { value: #0 })
 fn now[T](#0 cell: Cell[T]) {
   let wrapped(#1 inside: Inside[T]) = #0
@@ -52827,6 +52911,60 @@ fn all(#0 nodes: Array[Html]) {
     None{} => #2
   }
 }
+fn count_dialogs(#0 nodes: Array[Html]) impl Iter for Array[T].fold[Html, usize, ()](#0, 0usize, fn(#1 count: usize, #2 node: Html) {
+  let #3 own: usize = match String.equal(name_of(#2), "dialog") {
+    true => 1usize
+    false => 0usize
+  }
+  usize.add(usize.add(#1, #3), count_dialogs(children(#2)))
+})
+fn is_focusable(#0 node: Html) {
+  let #1 is_so: Bool = match name_of(#0) {
+    ("input" | "textarea" | "select" | "button") => is_some[Use](use_of(#0))
+    "a" => is_some[String](value_of(#0, "href"))
+    "summary" => true
+    _ => false
+  }
+  match match #1 {
+    true => true
+    false => is_some[String](value_of(#0, "tabindex"))
+  } {
+    true => is_none[String](value_of(#0, "disabled"))
+    false => false
+  }
+}
+fn focusable_around(#0 all: Array[Spot], #1 spot: Spot) last[Spot](impl Iter for Array[T].filter[Spot, ()](#0, fn(#2 one: Spot) match is_focusable(#2.node) {
+  true => impl Eq for Array[T].eq(take[usize](#1.path, len[usize](#2.path)), #2.path)
+  false => false
+}))
+fn is_stop(#0 all: Array[Spot], #1 spot: Spot) {
+  let #2 name: Option[String] = value_of(#1.node, "name")
+  let #4 is_ticked: fn(Html) -> Bool = fn(#3 node: Html) is_some[String](value_of(#3, "checked"))
+  let #6 is_radio: fn(Html) -> Bool = fn(#5 node: Html) impl Eq for Option[T].eq[String] by {impl Eq for String}(value_of(#5, "type"), Option[String].Some { _0: "radio" })
+  let #8 is_passed: Bool = match match match #6(#1.node) {
+    true => not(#4(#1.node))
+    false => false
+  } {
+    true => is_some[String](#2)
+    false => false
+  } {
+    true => impl Iter for Array[T].any[Spot, ()](#0, fn(#7 other: Spot) match match #6(#7.node) {
+      true => #4(#7.node)
+      false => false
+    } {
+      true => impl Eq for Option[T].eq[String] by {impl Eq for String}(value_of(#7.node, "name"), #2)
+      false => false
+    })
+    false => false
+  }
+  match match is_focusable(#1.node) {
+    true => not(impl Eq for Option[T].eq[String] by {impl Eq for String}(value_of(#1.node, "tabindex"), Option[String].Some { _0: "-1" }))
+    false => false
+  } {
+    true => not(#8)
+    false => false
+  }
+}
 fn below(#0 node: Html, #1 around: Array[Html], #2 path: Array[usize]) {
   match is_empty(name_of(#0)) {
     true => return Array[Spot].of()
@@ -52846,7 +52984,7 @@ fn name_of(#0 node: Html) match #0 {
   Element{name: #1 name: String} => #1
   Text{_0: _} => ""
 }
-fn shared(#0 one: Spot, #1 other: Spot) usize.add(len[(usize, usize)](take_while[(usize, usize), ()](zip[usize, usize](#0.path, #1.path), fn(#2 pair: (usize, usize)) usize.equal(#2.0, #2.1))), 1usize)
+fn shared(#0 one: Array[usize], #1 other: Array[usize]) usize.add(len[(usize, usize)](take_while[(usize, usize), ()](zip[usize, usize](#0, #1), fn(#2 pair: (usize, usize)) usize.equal(#2.0, #2.1))), 1usize)
 fn is_off(#0 node: Html) match is_some[String](value_of(#0, "disabled")) {
   true => true
   false => impl Eq for Option[T].eq[String] by {impl Eq for String}(value_of(#0, "aria-disabled"), Option[String].Some { _0: "true" })
@@ -52923,26 +53061,78 @@ fn sent(#0 spot: Spot) impl Iter for Array[T].find_map[Attribute, Event, ()](imp
   OnSubmit{_0: #2 event: Event} => Option[Event].Some { _0: #2 }
   _ => Option[Event].None { }
 })
+fn follow_events(#0 node: Html) match value_of(#0, "href") {
+  Some{_0: #1 address: String} => {
+    let #2 target: String = unwrap_or[String](value_of(#0, "target"), "")
+    let #3 is_for_page: Bool = match is_none[String](value_of(#0, "download")) {
+      true => match is_empty(#2) {
+        true => true
+        false => String.equal(#2, "_self")
+      }
+      false => false
+    }
+    match match not(#3) {
+      true => true
+      false => String.equal(#1, "about:invalid")
+    } {
+      true => return Array[Event].of()
+      false => ()
+    }
+    Array[Event].of(unwrap_or[Event](click_of(#0), Event.Go { _0: #1 }))
+  }
+  _ => return unwrap_or[Array[Event]](map[Event, Array[Event], ()](click_of(#0), fn(#4 event: Event) Array[Event].of(#4)), Array[Event].of())
+}
 fn click_events(#0 spot: Spot) {
   let #1 is_ticked: Bool = is_some[String](value_of(#0.node, "checked"))
-  let #4 ticks: Array[Event] = impl Iter for Array[T].filter_map[Attribute, Event, ()](attributes(#0.node), fn(#2 attribute: Attribute) match #2 {
-    OnCheck{_0: #3 event: fn(Bool) -> Event} => Option[Event].Some { _0: #3(not(#1)) }
+  let #2 stays: Bool = match #1 {
+    true => impl Eq for Option[T].eq[String] by {impl Eq for String}(value_of(#0.node, "type"), Option[String].Some { _0: "radio" })
+    false => false
+  }
+  let #5 ticks: Array[Event] = impl Iter for Array[T].filter_map[Attribute, Event, ()](attributes(#0.node), fn(#3 attribute: Attribute) match #3 {
+    OnCheck{_0: #4 event: fn(Bool) -> Event} if not(#2) => Option[Event].Some { _0: #4(not(#1)) }
     _ => Option[Event].None { }
   })
-  let #5 sent: Option[Event] = match (name_of(#0.node), unwrap_or[String](value_of(#0.node, "type"), "submit")) {
+  let #6 sent: Option[Event] = match (name_of(#0.node), unwrap_or[String](value_of(#0.node, "type"), "submit")) {
     ("button", "submit") => sent(#0)
     _ => Option[Event].None { }
   }
-  concat[Event](#4, impl Iter for Array[T].filter_map[Option[Event], Event, ()](Array[Option[Event]].of(click_of(#0.node), #5), fn(#6 event: Option[Event]) #6))
+  concat[Event](#5, impl Iter for Array[T].filter_map[Option[Event], Event, ()](Array[Option[Event]].of(click_of(#0.node), #6), fn(#7 event: Option[Event]) #7))
+}
+fn key_event(#0 around: Array[Html], #1 key: String) impl Iter for Array[T].find_map[Attribute, Event, ()](impl Iter for Array[T].flat_map[Html, Attribute, ()](#0, attributes), fn(#2 attribute: Attribute) match #2 {
+  OnKey{key: #3 name: String, event: #4 event: Event} if String.equal(#3, #1) => Option[Event].Some { _0: #4 }
+  _ => Option[Event].None { }
+})
+fn close_events(#0 all: Array[Spot]) impl Iter for Array[T].filter_map[Attribute, Event, ()](impl Iter for Array[T].flat_map[Spot, Attribute, ()](#0, fn(#1 spot: Spot) attributes(#1.node)), fn(#2 attribute: Attribute) match #2 {
+  OnClose{_0: #3 event: Event} => Option[Event].Some { _0: #3 }
+  _ => Option[Event].None { }
+})
+fn presses(#0 key: String, #1 use_: Option[Use]) match impl Eq for Option[T].eq[Use] by {impl Eq for Use}(#1, Option[Use].Some { _0: Use.Pressed { } }) {
+  true => true
+  false => impl Eq for Option[T].eq[Use] by {impl Eq for Use}(#1, Option[Use].Some { _0: match String.equal(#0, "Enter") {
+    true => Use.Followed { }
+    false => Use.Ticked { }
+  } })
 }
 fn input_events(#0 spot: Spot, #1 content: String) impl Iter for Array[T].filter_map[Attribute, Event, ()](attributes(#0.node), fn(#2 attribute: Attribute) match #2 {
   OnInput{_0: #3 event: fn(String) -> Event} => Option[Event].Some { _0: #3(#1) }
   _ => Option[Event].None { }
 })
+fn chosen_files(#0 files: Array[(String, Array[u8])], #1 before: usize) impl Iter for Array[T].map[(usize, (String, Array[u8])), ChosenFile, ()](enumerate[(String, Array[u8])](#0), fn(#2 entry: (usize, (String, Array[u8]))) {
+  let (#3 at: usize, (#4 name: String, #5 bytes: Array[u8])) = #2
+  let #6 guessed: String = array_element(split(media_type(#4), ";"), 0usize)
+  ChosenFile { number: unwrap_or[i32](impl Numeric for usize.try_to_i32(usize.add(#1, #3)), 0i32), name: #4, media_type: match String.equal(#6, "application/octet-stream") {
+    true => ""
+    false => #6
+  }, size: convert_usize_to_u64(len[u8](#5)) }
+})
 fn file_events(#0 spot: Spot, #1 files: Array[ChosenFile]) impl Iter for Array[T].filter_map[Attribute, Event, ()](attributes(#0.node), fn(#2 attribute: Attribute) match #2 {
   OnFiles{_0: #3 event: fn(Array[ChosenFile]) -> Event} => Option[Event].Some { _0: #3(#1) }
   _ => Option[Event].None { }
 })
+fn holds_enter(#0 spot: Spot) match String.equal(name_of(#0.node), "input") {
+  true => impl Eq for Option[T].eq[Use] by {impl Eq for Use}(use_of(#0.node), Option[Use].Some { _0: Use.Typed { } })
+  false => false
+}
 fn sent_by_enter(#0 spot: Spot) {
   match String.not_equal(name_of(#0.node), "input") {
     true => return Array[Event].of()
@@ -52954,6 +53144,7 @@ fn sent_by_enter(#0 spot: Spot) {
       match first[Spot](#4) {
         Some{_0: #5 sender: Spot} if is_off(#5.node) => panic(join("the form cannot be sent now: its button `", text_of(Array[Html].of(#5.node)), "` is off"))
         Some{_0: #6 sender: Spot} => impl Iter for Array[T].filter_map[Option[Event], Event, ()](Array[Option[Event]].of(click_of(#6.node), sent(#0)), fn(#7 event: Option[Event]) #7)
+        None{} if usize.greater(len[Spot](impl Iter for Array[T].filter[Spot, ()](below(#2, Array[Html].of(), Array[usize].of()), holds_enter)), 1usize) => Array[Event].of()
         None{} => impl Iter for Array[T].filter_map[Option[Event], Event, ()](Array[Option[Event]].of(sent(#0)), fn(#8 event: Option[Event]) #8)
       }
     }
@@ -53032,6 +53223,158 @@ fn acted(#0 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)
     hand_over(#19 name: String, #20 bytes: Array[u8]) => resume(order(Order.Download { name: #19, bytes: #20 }))
     bytes_of(#21 file: i32) => resume(perform Flow.bytes_of(#21))
     begin(#22 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)) => resume(perform Flow.begin(#22))
+}
+fn filled(#0 index: String, #1 nodes: Array[Html], #2 title: Option[String], #3 script: String) {
+  let #5 is_app: fn(Tag) -> Bool = fn(#4 tag: Tag) contains[(String, String)] by {impl Eq for (A,B)[String, String] by {impl Eq for String, impl Eq for String}}(#4.attributes, ("id", "app"))
+  match found(#0, #5) {
+    Some{_0: (#6 before: String, #7 tag: Tag, #8 inside: String)} => {
+      let #9 after: String = after_end(#8, #7.name)
+      join(titled(#6, #2), written(#1), "</", #7.name, ">", #3, #9)
+    }
+    _ => return #0
+  }
+}
+fn titled(#0 head: String, #1 title: Option[String]) match (#1, found(#0, fn(#2 tag: Tag) String.equal(#2.name, "title"))) {
+  (Some{_0: #3 title: String}, Some{_0: (#4 before: String, _, #5 inside: String)}) => {
+    let #7 own: String = unwrap_or[String](map[(String, String), String, ()](split_once(#5, "</"), fn(#6 parts: (String, String)) #6.0), "")
+    let #8 after: String = after_end(#5, "title")
+    let #9 start: String = unwrap_or[String](strip_suffix(#4, ">"), #4)
+    join(#9, " data-own=\"", replace(#7, "\"", "&quot;"), "\">", escaped(#3), "</title>", #8)
+  }
+  _ => return #0
+}
+fn found(#0 text: String, #1 is_it: fn(Tag) -> Bool) {
+  let mut #2 rest: String = #0
+  loop0 match split_once(#2, "<") {
+    Some{_0: (_, #3 after: String)} => {
+      match strip_prefix(#3, "!--") {
+        Some{_0: #4 comment: String} => {
+          #2 = unwrap_or[String](map[(String, String), String, ()](split_once(#4, "-->"), fn(#5 parts: (String, String)) #5.1), "")
+          continue loop0
+        }
+        _ => ()
+      }
+      match whole_tag(#3) {
+        Some{_0: (#6 inside: String, #7 after: String)} => {
+          let #8 tag: Tag = tag_of(#6)
+          match #1(#8) {
+            true => return Option[(String, Tag, String)].Some { _0: (unwrap_or[String](strip_suffix(#0, #7), #0), #8, #7) }
+            false => ()
+          }
+          #2 = match match String.equal(#8.name, "script") {
+            true => true
+            false => String.equal(#8.name, "style")
+          } {
+            true => after_end(#7, #8.name)
+            false => #7
+          }
+          ()
+        }
+        _ => return Option[(String, Tag, String)].None { }
+      }
+    }
+    _ => break loop0
+  }
+  Option[(String, Tag, String)].None { }
+}
+fn whole_tag(#0 text: String) match split_once(#0, ">") {
+  Some{_0: (#1 first: String, #2 after_first: String)} => {
+    let mut #3 inside: String = #1
+    let mut #4 rest: String = #2
+    loop0 match is_in_value(#3) {
+      true => match split_once(#4, ">") {
+        Some{_0: (#5 more: String, #6 after: String)} => {
+          #3 = text_append_owned(#3, join(">", #5))
+          #4 = #6
+          ()
+        }
+        _ => return Option[(String, String)].None { }
+      }
+      false => break loop0
+    }
+    Option[(String, String)].Some { _0: (#3, #4) }
+  }
+  _ => return Option[(String, String)].None { }
+}
+fn is_in_value(#0 inside: String) {
+  let #4 open: Option[Char] = impl Iter for Array[T].fold[Char, Option[Char], ()](chars(#0), Option[Char].None { }, fn(#1 open: Option[Char], #2 one: Char) match #1 {
+    Some{_0: #3 quote: Char} => match Char.equal(#2, #3) {
+      true => Option[Char].None { }
+      false => #1
+    }
+    None{} => match match Char.equal(#2, '"') {
+      true => true
+      false => Char.equal(#2, '\'')
+    } {
+      true => Option[Char].Some { _0: #2 }
+      false => Option[Char].None { }
+    }
+  })
+  is_some[Char](#4)
+}
+fn tag_of(#0 inside: String) {
+  let mut #1 words: Array[String] = Array[String].of("")
+  let mut #2 quote: Option[Char] = Option[Char].None { }
+  {
+    let #3 items: Array[Char] = chars(#0)
+    let mut #4 state: usize = impl Iter for Array[T].start[Char](#3)
+    loop0 match impl Iter for Array[T].next[Char](#3, #4) {
+      Some{_0: (#6 one: Char, #5 next: usize)} => {
+        #4 = #5
+        {
+          let #7 last: usize = usize.subtract(len[String](#1), 1usize)
+          match #2 {
+            Some{_0: #8 open: Char} if Char.equal(#6, #8) => #2 = Option[Char].None { }
+            Some{_0: _} => {
+              let #13 position: usize = #7
+              let #14 item: String = join(array_element(#1, #7), Char.text(#6))
+              #1 = array_with_owned(#1, #13, #14)
+            }
+            None{} if match Char.equal(#6, '"') {
+              true => true
+              false => Char.equal(#6, '\'')
+            } => #2 = Option[Char].Some { _0: #6 }
+            None{} if match Char.less_or_equal(#6, ' ') {
+              true => true
+              false => Char.equal(#6, '/')
+            } => {
+              let #15 item: String = ""
+              #1 = array_push_owned(#1, #15)
+            }
+            None{} => {
+              let #16 position: usize = #7
+              let #17 item: String = join(array_element(#1, #7), Char.text(#6))
+              #1 = array_with_owned(#1, #16, #17)
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  let #12 attributes: Array[(String, String)] = impl Iter for Array[T].filter_map[String, (String, String), ()](skip[String](array_share(#1), 1usize), fn(#9 word: String) {
+    let (#10 name: String, #11 value: String) = unwrap_or[(String, String)](split_once(#9, "="), (#9, ""))
+    match is_empty(#10) {
+      true => Option[(String, String)].None { }
+      false => Option[(String, String)].Some { _0: (to_lower(#10), #11) }
+    }
+  })
+  Tag { name: to_lower(array_element(#1, 0usize)), attributes: #12 }
+}
+fn after_end(#0 text: String, #1 name: String) {
+  let mut #2 rest: String = #0
+  loop0 match split_once(#2, "</") {
+    Some{_0: (_, #3 after: String)} => {
+      match String.equal(to_lower(take(#3, char_len(#1))), #1) {
+        true => return unwrap_or[String](map[(String, String), String, ()](split_once(#3, ">"), fn(#4 parts: (String, String)) #4.1), "")
+        false => ()
+      }
+      #2 = #3
+      ()
+    }
+    _ => break loop0
+  }
+  #0
 }
 fn held() Array[String].of("Control+", "Alt+", "Shift+", "Meta+")
 fn named() Array[String].of("Enter", "Escape", "Tab", "Backspace", "Delete", "Insert", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown")
@@ -53366,6 +53709,102 @@ fn pause_after(#0 breaks: i32) does Random {
   let #3 shortest: i32 = impl Ord for i32.min(impl Iter for Range[i32].fold[i32, ()](range[i32] by {impl Step for i32}(0i32, impl Ord for i32.min(#0, 4i32)), 1000i32, fn(#1 millis: i32, #2 value: i32) i32.multiply(#1, 2i32)), 15000i32)
   millis(convert_i32_to_i64(i32.add(#3, between(0i32, #3))))
 }
+fn attribute(#0 small: String) match #0 {
+  "attributename" => "attributeName"
+  "attributetype" => "attributeType"
+  "basefrequency" => "baseFrequency"
+  "baseprofile" => "baseProfile"
+  "calcmode" => "calcMode"
+  "clippathunits" => "clipPathUnits"
+  "diffuseconstant" => "diffuseConstant"
+  "edgemode" => "edgeMode"
+  "filterunits" => "filterUnits"
+  "glyphref" => "glyphRef"
+  "gradienttransform" => "gradientTransform"
+  "gradientunits" => "gradientUnits"
+  "kernelmatrix" => "kernelMatrix"
+  "kernelunitlength" => "kernelUnitLength"
+  "keypoints" => "keyPoints"
+  "keysplines" => "keySplines"
+  "keytimes" => "keyTimes"
+  "lengthadjust" => "lengthAdjust"
+  "limitingconeangle" => "limitingConeAngle"
+  "markerheight" => "markerHeight"
+  "markerunits" => "markerUnits"
+  "markerwidth" => "markerWidth"
+  "maskcontentunits" => "maskContentUnits"
+  "maskunits" => "maskUnits"
+  "numoctaves" => "numOctaves"
+  "pathlength" => "pathLength"
+  "patterncontentunits" => "patternContentUnits"
+  "patterntransform" => "patternTransform"
+  "patternunits" => "patternUnits"
+  "pointsatx" => "pointsAtX"
+  "pointsaty" => "pointsAtY"
+  "pointsatz" => "pointsAtZ"
+  "preservealpha" => "preserveAlpha"
+  "preserveaspectratio" => "preserveAspectRatio"
+  "primitiveunits" => "primitiveUnits"
+  "refx" => "refX"
+  "refy" => "refY"
+  "repeatcount" => "repeatCount"
+  "repeatdur" => "repeatDur"
+  "requiredextensions" => "requiredExtensions"
+  "requiredfeatures" => "requiredFeatures"
+  "specularconstant" => "specularConstant"
+  "specularexponent" => "specularExponent"
+  "spreadmethod" => "spreadMethod"
+  "startoffset" => "startOffset"
+  "stddeviation" => "stdDeviation"
+  "stitchtiles" => "stitchTiles"
+  "surfacescale" => "surfaceScale"
+  "systemlanguage" => "systemLanguage"
+  "tablevalues" => "tableValues"
+  "targetx" => "targetX"
+  "targety" => "targetY"
+  "textlength" => "textLength"
+  "viewbox" => "viewBox"
+  "viewtarget" => "viewTarget"
+  "xchannelselector" => "xChannelSelector"
+  "ychannelselector" => "yChannelSelector"
+  "zoomandpan" => "zoomAndPan"
+  _ => #0
+}
+fn element(#0 small: String) match #0 {
+  "animatemotion" => "animateMotion"
+  "animatetransform" => "animateTransform"
+  "clippath" => "clipPath"
+  "feblend" => "feBlend"
+  "fecolormatrix" => "feColorMatrix"
+  "fecomponenttransfer" => "feComponentTransfer"
+  "fecomposite" => "feComposite"
+  "feconvolvematrix" => "feConvolveMatrix"
+  "fediffuselighting" => "feDiffuseLighting"
+  "fedisplacementmap" => "feDisplacementMap"
+  "fedistantlight" => "feDistantLight"
+  "fedropshadow" => "feDropShadow"
+  "feflood" => "feFlood"
+  "fefunca" => "feFuncA"
+  "fefuncb" => "feFuncB"
+  "fefuncg" => "feFuncG"
+  "fefuncr" => "feFuncR"
+  "fegaussianblur" => "feGaussianBlur"
+  "feimage" => "feImage"
+  "femerge" => "feMerge"
+  "femergenode" => "feMergeNode"
+  "femorphology" => "feMorphology"
+  "feoffset" => "feOffset"
+  "fepointlight" => "fePointLight"
+  "fespecularlighting" => "feSpecularLighting"
+  "fespotlight" => "feSpotLight"
+  "fetile" => "feTile"
+  "feturbulence" => "feTurbulence"
+  "foreignobject" => "foreignObject"
+  "lineargradient" => "linearGradient"
+  "radialgradient" => "radialGradient"
+  "textpath" => "textPath"
+  _ => #0
+}
 fn path_of(#0 address: String) array_element(split(array_element(split(#0, "#"), 0usize), "?"), 0usize)
 fn without_place(#0 address: String) array_element(split(#0, "#"), 0usize)
 fn query_of(#0 address: String) match split_once(without_place(#0), "?") {
@@ -53393,6 +53832,33 @@ fn from_here(#0 from: String, #1 address: String) match match starts_with(#1, "?
     join(#2, #1)
   }
   false => #1
+}
+fn as_browser(#0 from: String, #1 address: String) {
+  let #2 address: String = from_here(#0, #1)
+  match match impl Iter for Array[T].all[u8, ()](to_bytes(#2), stays) {
+    true => not(contains(#2, "/."))
+    false => false
+  } {
+    true => return #2
+    false => ()
+  }
+  let #4 read: Array[Char] = impl Iter for Array[T].filter[Char, ()](chars(trim(#2)), fn(#3 one: Char) not(contains[Char] by {impl Eq for Char}(Array[Char].of('\t', '\n', '\r'), #3)))
+  let #6 text: Array[String] = impl Iter for Array[T].map[Char, String, ()](#4, fn(#5 one: Char) match match Char.less_or_equal(#5, ' ') {
+    true => true
+    false => Char.equal(#5, '\u{7f}')
+  } {
+    true => encode(join(Char.text(#5)))
+    false => join(Char.text(#5))
+  })
+  let #10 whole: Result[Url, UrlError] = and_then[Url, Url, UrlError, ()](try #7 handler: Fail[UrlError] parse("http://page") with #7, fn(#8 page: Url) try #9 handler: Fail[UrlError] join(#8, join(#6, "")) with #9)
+  unwrap_or[String, UrlError](map[Url, String, UrlError, ()](#10, fn(#11 whole: Url) unwrap_or[String](strip_prefix(join(impl Display for Url.display(#11)), "http://page"), #2)), #2)
+}
+fn stays(#0 byte: u8) match match u8.greater(#0, 32u8) {
+  true => u8.less(#0, 127u8)
+  false => false
+} {
+  true => not(contains(to_bytes("\"'<>\\^`{|}"), #0))
+  false => false
 }
 fn is_elsewhere(#0 address: String) {
   let #2 read: Array[Char] = impl Iter for Array[T].filter[Char, ()](chars(replace(#0, "\\", "/")), fn(#1 one: Char) not(contains[Char] by {impl Eq for Char}(Array[Char].of('\t', '\n', '\r'), #1)))
@@ -53740,20 +54206,19 @@ fn with_session[T](#0 session: Session, #1 body: fn() -> T does Reading) handle 
 }
 fn updates(#0 session: Session, #1 stream: String) unwrap_or[Updates](get[String, Updates] by {impl Ord for String}(#0.streams, #1), Updates.Listening { })
 fn target(#0 session: Session, #1 address: String) {
-  match starts_with(#1, "#") {
+  match match starts_with(#1, "#") {
+    true => true
+    false => is_elsewhere(from_here(#0.address, #1))
+  } {
     true => return LinkTarget.Outside { }
     false => ()
   }
-  let #2 address: String = from_here(#0.address, #1)
-  let #3 path: String = path_of(#2)
-  match is_elsewhere(#2) {
+  let #2 path: String = path_of(as_browser(#0.address, #1))
+  match is_none[(fn() -> Unit does (Drawing, Reading), Array[(String, String)])](found(#0.app, #2)) {
     true => LinkTarget.Outside { }
-    false => match is_none[(fn() -> Unit does (Drawing, Reading), Array[(String, String)])](found(#0.app, #3)) {
-      true => LinkTarget.Outside { }
-      false => match String.equal(#3, path_of(#0.address)) {
-        true => LinkTarget.Here { }
-        false => LinkTarget.Inside { }
-      }
+    false => match String.equal(#2, path_of(#0.address)) {
+      true => LinkTarget.Here { }
+      false => LinkTarget.Inside { }
     }
   }
 }
@@ -53824,7 +54289,7 @@ fn went(#0 session: Session, #1 address: String) {
     true => return ordered(#0, Order.Leave { _0: #1 })
     false => ()
   }
-  let #2 address: String = from_here(#0.address, #1)
+  let #2 address: String = as_browser(#0.address, #1)
   let #3 entry: String = entry_after(#0.entry)
   ordered(moved(#0, #2, #3), Order.Arrive { address: #2, entry: #3 })
 }
@@ -53967,6 +54432,10 @@ fn streams(#0 session: Session) {
   }
   array_share(#1)
 }
+fn expect_heard(#0 session: Session, #1 stream: String) match not(impl Iter for Array[T].any[Open, ()](streams(#0), fn(#2 open: Open) String.equal(#2.key, #1))) {
+  true => panic("the page does not listen to these changes now")
+  false => ()
+}
 fn paused(#0 session: Session) impl Iter for Array[T].filter_map[(String, Updates), String, ()](impl Iter for Map[K,V].to_array[String, Updates](#0.streams), fn(#1 entry: (String, Updates)) match #1.1 {
   Paused{_0: _} => Option[String].Some { _0: #1.0 }
   (Listening{} | Stopped{_0: _}) => Option[String].None { }
@@ -54013,9 +54482,10 @@ fn element_name(#0 name: String) {
     true => panic(join("an element cannot have the name ", impl Debug for String.debug(#0)))
     false => ()
   }
-  match to_lower(#0) {
+  let #5 small: String = to_lower(#0)
+  match #5 {
     ("script" | "style" | "base" | "noscript" | "plaintext" | "xmp" | "noembed" | "noframes") => panic(join("a page cannot draw the element `", #0, "`: write it into `index.html`"))
-    _ => #0
+    _ => element(#5)
   }
 }
 fn property(#0 name: String, #1 value: String) {
@@ -54034,7 +54504,7 @@ fn property(#0 name: String, #1 value: String) {
     true => panic(join("the value of the attribute `", #0, "` would be code: use a function such as `on_click`"))
     false => ()
   }
-  Attribute.Property { name: #0, value: safe_value(#2, #1) }
+  Attribute.Property { name: attribute(#2), value: safe_value(#2, #1) }
 }
 fn value_of(#0 node: Html, #1 name: String) impl Iter for Array[T].find_map[Attribute, String, ()](attributes(#0), fn(#2 attribute: Attribute) match #2 {
   Property{name: #3 other: String, value: #4 value: String} if String.equal(#3, #1) => Option[String].Some { _0: #4 }
@@ -54061,40 +54531,38 @@ fn text_of_node(#0 node: Html, #1 chosen: Option[String]) match #0 {
       Property{name: #8 name: String, value: #9 value: String} => join(" ", #8, "=\"", escaped(#9), "\"")
       _ => ""
     })
-    let #11 mark: String = match match match String.equal(#2, "option") {
-      true => is_some[String](#1)
-      false => false
-    } {
-      true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#5, #1)
+    let #12 is_chosen: fn(String) -> Bool = fn(#11 chosen: String) String.equal(unwrap_or_else[String, ()](#5, fn() text_of(#4)), #11)
+    let #13 mark: String = match match String.equal(#2, "option") {
+      true => unwrap_or[Bool](map[String, Bool, ()](#1, #12), false)
       false => false
     } {
       true => " selected"
       false => ""
     }
-    let #12 start: String = join("<", #2, join(#10, ""), #11, ">")
+    let #14 start: String = join("<", #2, join(#10, ""), #13, ">")
     match is_void(#2) {
-      true => return #12
+      true => return #14
       false => ()
     }
-    let #15 inside: String = match #2 {
-      "textarea" => escaped(unwrap_or[String](#5, ""))
-      "select" => join(impl Iter for Array[T].map[Html, String, ()](#4, fn(#13 child: Html) text_of_node(#13, #5)), "")
-      _ => join(impl Iter for Array[T].map[Html, String, ()](#4, fn(#14 child: Html) text_of_node(#14, #1)), "")
+    let #17 inside: String = match #2 {
+      "textarea" => escaped(unwrap_or_else[String, ()](#5, fn() text_of(#4)))
+      "select" => join(impl Iter for Array[T].map[Html, String, ()](#4, fn(#15 child: Html) text_of_node(#15, #5)), "")
+      _ => join(impl Iter for Array[T].map[Html, String, ()](#4, fn(#16 child: Html) text_of_node(#16, #1)), "")
     }
-    let #16 line: String = match match match String.equal(#2, "textarea") {
+    let #18 line: String = match match match String.equal(#2, "textarea") {
       true => true
       false => String.equal(#2, "pre")
     } {
-      true => starts_with(#15, "\n")
+      true => starts_with(#17, "\n")
       false => false
     } {
       true => "\n"
       false => ""
     }
-    join(#12, #16, #15, "</", #2, ">")
+    join(#14, #18, #17, "</", #2, ">")
   }
   _ => return match #0 {
-    Text{_0: #17 content: String} => escaped(#17)
+    Text{_0: #19 content: String} => escaped(#19)
     Element{} => ""
   }
 }
@@ -54185,51 +54653,29 @@ fn only(#0 all: Array[Spot], #1 row: String, #2 uses: Array[Use], #3 label: Stri
     }
   }
 }
-fn everything() Array[Use].of(Use.Typed { }, Use.Ticked { }, Use.Chosen { }, Use.Filled { }, Use.Pressed { }, Use.Followed { })
-fn nearest(#0 all: Array[Spot], #1 from: Option[Spot], #2 label: String) {
-  let #3 some: Array[Spot] = usable(#0, Array[Use].of(Use.Typed { }, Use.Ticked { }, Use.Chosen { }, Use.Filled { }, Use.Pressed { }))
-  let #4 named: Array[Spot] = called(#0, #3, #2)
-  match first[Spot](#4) {
-    Some{_0: #5 first: Spot} => match #1 {
-      Some{_0: #6 from: Spot} => {
-        {
-          let mut #11 best: Spot = #5
-          {
-            let #12 items: Array[Spot] = #4
-            let mut #13 state: usize = impl Iter for Array[T].start[Spot](#12)
-            loop0 match impl Iter for Array[T].next[Spot](#12, #13) {
-              Some{_0: (#14 item: Spot, #15 next: usize)} => {
-                #13 = #15
-                {
-                  {
-                    let #8 spot: Spot = #14
-                    #11 = match usize.greater(shared(#6, #8), shared(#6, #11)) {
-                      true => #8
-                      false => #11
-                    }
-                  }
-                  ()
-                }
-              }
-              _ => break loop0
-            }
-          }
-          #11
-        }
-      }
-      _ => return #5
-    }
-    _ => {
-      let #10 names: Array[String] = impl Iter for Array[T].map[Spot, String, ()](#3, fn(#9 spot: Spot) best_name(#0, #9))
-      return panic(join("the page has no field or button `", #2, "` for the focus: ", listed(#10)))
-    }
-  }
+fn for_focus(#0 all: Array[Spot]) usable(#0, Array[Use].of(Use.Typed { }, Use.Ticked { }, Use.Chosen { }, Use.Filled { }, Use.Pressed { }))
+fn named(#0 all: Array[Spot], #1 label: String) called(#0, for_focus(#0), #1)
+fn never_there(#0 all: Array[Spot], #1 label: String) {
+  let #3 names: Array[String] = impl Iter for Array[T].map[Spot, String, ()](for_focus(#0), fn(#2 spot: Spot) best_name(#0, #2))
+  panic(join("the page has no field or button `", #1, "` for the focus: ", listed(#3)))
 }
-fn next(#0 all: Array[Spot], #1 from: Option[Spot]) {
-  let #3 able: Array[Spot] = impl Iter for Array[T].filter[Spot, ()](usable(#0, everything()), fn(#2 spot: Spot) is_none[String](value_of(#2.node, "disabled")))
-  let #6 position: Option[usize] = and_then[Spot, usize, ()](#1, fn(#4 from: Spot) position[Spot, ()](#3, fn(#5 spot: Spot) impl Eq for Array[T].eq(#5.path, #4.path)))
-  let #8 after: Option[Spot] = or[Spot](and_then[usize, Spot, ()](#6, fn(#7 position: usize) get[Spot](#3, usize.add(#7, 1usize))), first[Spot](#3))
-  expect[Spot](#8, "a field or a button on the page")
+fn next(#0 all: Array[Spot], #1 from: Option[Spot], #2 is_back: Bool) {
+  let #4 stops: Array[Spot] = impl Iter for Array[T].filter[Spot, ()](#0, fn(#3 spot: Spot) is_stop(#0, #3))
+  let #5 stops: Array[Spot] = match #2 {
+    true => reverse[Spot](#4)
+    false => #4
+  }
+  let #8 position: Option[usize] = and_then[Spot, usize, ()](#1, fn(#6 from: Spot) position[Spot, ()](#5, fn(#7 spot: Spot) impl Eq for Array[T].eq(#7.path, #6.path)))
+  let #10 after: Option[Spot] = or[Spot](and_then[usize, Spot, ()](#8, fn(#9 position: usize) get[Spot](#5, usize.add(#9, 1usize))), first[Spot](#5))
+  expect[Spot](#10, "a field or a button on the page")
+}
+fn field(#0 all: Array[Spot], #1 row: String, #2 label: String) {
+  let #3 spot: Spot = only(#0, #1, Array[Use].of(Use.Typed { }), #2, "field")
+  match is_some[String](value_of(#3.node, "readonly")) {
+    true => panic(join("the field `", #2, "` cannot be changed: it is `readonly`"))
+    false => ()
+  }
+  #3
 }
 fn screen(#0 session: Session) {
   let {nodes: #1 nodes: Array[Html], title: #2 title: Option[String]} = #0.drawn
@@ -54252,7 +54698,14 @@ fn param[T: Decode](#0 name: String) does (Drawing, Reading) match perform Drawi
   None{} => panic(join("the route of this page has no part `:", #0, "`"))
 }
 fn not_found() does (Drawing, Reading) perform Drawing.no_page()
-fn title(#0 text: String) does (Drawing, Reading) perform Drawing.tell(wish(Wanted.Title { _0: #0 }))
+fn title(#0 text: String) does (Drawing, Reading) {
+  let #2 spaced: Array[Char] = impl Iter for Array[T].map[Char, Char, ()](chars(#0), fn(#1 one: Char) match contains[Char] by {impl Eq for Char}(Array[Char].of('\t', '\n', '\u{c}', '\r'), #1) {
+    true => ' '
+    false => #1
+  })
+  let #4 words: Array[String] = impl Iter for Array[T].filter[String, ()](split(from_chars(#2), " "), fn(#3 word: String) not(is_empty(#3)))
+  perform Drawing.tell(wish(Wanted.Title { _0: join(#4, " ") }))
+}
 fn found(#0 app: Array[PageRoute], #1 path: String) {
   let #2 reader: Reader = reader_of(#1)
   let mut #3 best: Option[(PageRoute, Steps, Array[(String, String)])] = Option[(PageRoute, Steps, Array[(String, String)])].None { }
@@ -54308,7 +54761,7 @@ fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E]
       raise(#8 failure: Z) => failed[Z] by {#4, #5}(#8)
   }
   let #14 first: fn(Request) -> Response does (E, Files, HttpStream, Fail[HttpError]) = fn(#11 request: Request) does (E, Files, HttpStream, Fail[HttpError]) match try #12 handler: Fail[FileError] read_text(join(#1, "/index.html")) with #12 {
-    Ok{_0: #13 index: String} => first_page[(E, Files, HttpStream, Fail[HttpError])](#0, #11, #13, #10)
+    Ok{_0: #13 file: String} => first_page[(E, Files, HttpStream, Fail[HttpError])](#0, #11, #13, #10)
     Err{_0: _} => text("there is no index.html: build the page first", 404u16)
   }
   let #19 rest: fn(Request) -> Response does (E, Files, HttpStream, Fail[HttpError], Fail[Refusal], Fail[Unsent]) = fn(#15 request: Request) does (E, Files, HttpStream, Fail[HttpError], Fail[Refusal], Fail[Unsent]) {
@@ -54329,7 +54782,7 @@ fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E]
   }
   push[Route[(E, Files, HttpStream)]](impl Iter for Array[T].map[String, Route[(E, Files, HttpStream)], ()](patterns(#0), fn(#20 path: String) get[HttpError, Never, Never, (E, Files, HttpStream)] by {impl Display for HttpError, impl CanRetry for HttpError, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}(#20, fn(#21 value: Request) does (E, Files, HttpStream, Fail[HttpError], Fail[Refusal], Fail[Never]) #14(#21))), get[HttpError, Unsent, Never, (E, Files, HttpStream)] by {impl Display for HttpError, impl CanRetry for HttpError, impl Display for Unsent, impl CanRetry for Unsent, impl Display for Never, impl CanRetry for Never}("/*path", fn(#22 value: Request) does (E, Files, HttpStream, Fail[HttpError], Fail[Refusal], Fail[Unsent], Fail[Never]) #19(#22)))
 }
-fn first_page[E](#0 app: Array[PageRoute], #1 request: Request, #2 index: String, #3 answer: fn(Request) -> Option[Response] does E) does E {
+fn first_page[E](#0 app: Array[PageRoute], #1 request: Request, #2 file: String, #3 answer: fn(Request) -> Option[Response] does E) does E {
   let mut #4 used: Array[Answered] = Array[Answered].of()
   let #10 now: Session = settled[E](start(#0, #1.url, ""), fn(#5 call: Request) does E {
     match not(impl Eq for Method.eq(#5.method, Method.Get { })) {
@@ -54340,18 +54793,19 @@ fn first_page[E](#0 app: Array[PageRoute], #1 request: Request, #2 index: String
     let #8 recorded: Option[Answered] = and_then[Response, Answered, ()](#6, fn(#7 response: Response) recorded(#5, #7))
     match #8 {
       Some{_0: #9 recorded: Answered} => {
-        let #12 item: Answered = #9
-        #4 = array_push_owned(#4, #12)
+        let #15 item: Answered = #9
+        #4 = array_push_owned(#4, #15)
         #6
       }
       None{} => Option[Response].None { }
     }
   })
-  let #11 status: u16 = match #10.drawn.is_missing {
+  let {nodes: #11 nodes: Array[Html], title: #12 title: Option[String], is_missing: #13 is_missing: Bool} = #10.drawn
+  let #14 status: u16 = match #13 {
     true => 404u16
     false => 200u16
   }
-  with_header(with_header(text(filled(#2, #10, script(array_share(#4))), #11), "content-type", "text/html; charset=utf-8"), "cache-control", "no-store")
+  with_header(with_header(text(filled(#2, #11, #12, script(array_share(#4))), #14), "content-type", "text/html; charset=utf-8"), "cache-control", "no-store")
 }
 fn sent_by(#0 page: Request, #1 call: Request) {
   let #3 who: Array[Header] = impl Iter for Array[T].filter[Header, ()](#0.headers, fn(#2 header: Header) contains[String] by {impl Eq for String}(Array[String].of("cookie", "authorization"), to_lower(#2.name)))
@@ -54378,32 +54832,6 @@ fn sent_by(#0 page: Request, #1 call: Request) {
       #6
     }
   }
-}
-fn filled(#0 index: String, #1 now: Session, #2 script: String) match split_once(#0, "id=\"app\"") {
-  Some{_0: (#3 before: String, #4 rest: String)} => match split_once(#4, ">") {
-    Some{_0: (#5 start: String, #6 end: String)} => match split_once(#6, "</") {
-      Some{_0: (_, #7 after: String)} => match split_once(#7, ">") {
-        Some{_0: (#8 tag: String, #9 after: String)} => {
-          let #10 shown: String = written(#1.drawn.nodes)
-          join(titled(#3, #1.drawn.title), "id=\"app\"", #5, ">", #10, "</", #8, ">", #2, #9)
-        }
-        _ => return #0
-      }
-      _ => return #0
-    }
-    _ => return #0
-  }
-  _ => return #0
-}
-fn titled(#0 head: String, #1 title: Option[String]) match #1 {
-  Some{_0: #2 title: String} => match (split_once(#0, "<title>"), split_once(#0, "</title>")) {
-    (Some{_0: (#3 before: String, #4 own: String)}, Some{_0: (_, #5 after: String)}) => {
-      let #7 own: String = replace(unwrap_or[String](map[(String, String), String, ()](split_once(#4, "</title>"), fn(#6 own: (String, String)) #6.0), ""), "\"", "&quot;")
-      join(#3, "<title data-own=\"", #7, "\">", escaped(#2), "</title>", #5)
-    }
-    _ => #0
-  }
-  _ => return #0
 }
 fn inside[T](#0 state: State[T]) {
   let wrapped(#1 inside: Inside[T]) = #0
@@ -54541,11 +54969,12 @@ fn without_calls[T, E](#0 body: fn() -> T does (E, Http)) does E handle #0() wit
 }
 fn open(#0 app: Array[PageRoute], #1 address: String, #2 stored: Array[(String, String)]) does Http {
   let #3 entry: String = pad_start("0", 8usize, '0')
-  let #5 start: Session = {
-    let #4 record: Session = start(#0, #1, #3)
-    Session { stored: from_array[String, String] by {impl Ord for String}(#2), app: #4.app, address: #4.address, cells: #4.cells, stamps: #4.stamps, loads: #4.loads, streams: #4.streams, running: #4.running, failures: #4.failures, drawn: #4.drawn, left: #4.left, entry: #4.entry, orders: #4.orders, is_changed: #4.is_changed, is_draw_due: #4.is_draw_due }
+  let #4 address: String = as_browser("/", #1)
+  let #6 start: Session = {
+    let #5 record: Session = start(#0, #4, #3)
+    Session { stored: from_array[String, String] by {impl Ord for String}(#2), app: #5.app, address: #5.address, cells: #5.cells, stamps: #5.stamps, loads: #5.loads, streams: #5.streams, running: #5.running, failures: #5.failures, drawn: #5.drawn, left: #5.left, entry: #5.entry, orders: #5.orders, is_changed: #5.is_changed, is_draw_due: #5.is_draw_due }
   }
-  settled(Visit { page: Pretended { now: #5, time: from_unix_millis(1767268800000i64), seed: 1u64, beside: Array[Beside].of(), files: Array[Array[u8]].of() }, focus: Option[Focused].None { }, history: Array[(String, String)].of((#3, #1)), at: 0usize, appeared: Array[String].of(), copied: Option[String].None { }, downloads: Array[(String, Array[u8])].of(), left_for: Option[String].None { } })
+  settled(Visit { page: Pretended { now: #6, time: from_unix_millis(1767268800000i64), seed: 1u64, beside: Array[Beside].of(), files: Array[Array[u8]].of() }, attention: nowhere(), history: Array[(String, String)].of((#3, #4)), at: 0usize, appeared: Array[String].of(), copied: Option[String].None { }, downloads: Array[(String, Array[u8])].of(), left_for: Option[String].None { } })
 }
 fn settled(#0 visit: Visit) does Http {
   let mut #2 page: Pretended = {
@@ -54570,8 +54999,26 @@ fn settled(#0 visit: Visit) does Http {
   let #8 after: Visit = with_parts(Visit { page: {
     let #7 record: Pretended = #2
     Pretended { now: without_orders(#2.now), time: #7.time, seed: #7.seed, beside: #7.beside, files: #7.files }
-  }, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for })
-  impl Iter for Array[T].fold[Order, Visit, Http](#6, #8, done)
+  }, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for })
+  let #9 after: Visit = impl Iter for Array[T].fold[Order, Visit, Http](#6, #8, done)
+  match #9.attention.wanted {
+    Some{_0: #10 label: String} if is_none[String](#9.left_for) => with_focus(#9, #10)
+    _ => #9
+  }
+}
+fn with_focus(#0 visit: Visit, #1 label: String) does Http {
+  let #2 all: Array[Spot] = spots(#0)
+  match nearest(#0.attention, #2, named(#2, #1)) {
+    None{} if is_empty[Beside](#0.page.beside) => never_there(#2, #1)
+    None{} => Visit { attention: {
+      let #3 record: Attention = #0.attention
+      Attention { wanted: Option[String].Some { _0: #1 }, now: #3.now, behind: #3.behind }
+    }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+    #4 to: Option[Spot] => moved(Visit { attention: {
+      let #5 record: Attention = #0.attention
+      Attention { wanted: Option[String].None { }, now: #5.now, behind: #5.behind }
+    }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }, #4)
+  }
 }
 fn with_parts(#0 visit: Visit) {
   let #1 appears: Array[Appears] = #0.page.now.drawn.appears
@@ -54583,38 +55030,48 @@ fn with_parts(#0 visit: Visit) {
     let #12 seed: u64 = u64.add(#0.page.seed, convert_usize_to_u64(#10))
     begun(of_code(#11.run), Option[String].Some { _0: #11.place }, #0.page.time, #12)
   })
-  Visit { appeared: impl Iter for Array[T].map[Appears, String, ()](#1, fn(#14 part: Appears) #14.place), page: {
+  Visit { appeared: impl Iter for Array[T].map[Appears, String, ()](#1, fn(#14 part: Appears) #14.place), attention: after_draw(#0.attention, #0.page.now.drawn.nodes), page: {
     let #15 record: Pretended = #0.page
     Pretended { beside: concat[Beside](#6, #13), now: #15.now, time: #15.time, seed: #15.seed, files: #15.files }
-  }, focus: #0.focus, history: #0.history, at: #0.at, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  }, history: #0.history, at: #0.at, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
 }
 fn done(#0 visit: Visit, #1 order: Order) does Http match #1 {
   Rename{_0: #2 address: String} => {
     let (#3 entry: String, _) = array_element(#0.history, #0.at)
-    Visit { history: set[(String, String)](#0.history, #0.at, (#3, #2)), page: #0.page, focus: #0.focus, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+    Visit { history: set[(String, String)](#0.history, #0.at, (#3, #2)), page: #0.page, attention: #0.attention, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
   }
-  Arrive{address: #4 address: String, entry: #5 entry: String} => {
-    let #6 is_shown: Bool = String.equal(array_element(#0.history, #0.at).1, #4)
-    let #7 at: usize = match #6 {
-      true => #0.at
-      false => usize.add(#0.at, 1usize)
-    }
-    let #8 history: Array[(String, String)] = push[(String, String)](take[(String, String)](#0.history, #7), (#5, #4))
-    Visit { history: #8, at: #7, focus: Option[Focused].None { }, page: #0.page, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  Arrive{address: #4 address: String, entry: #5 entry: String} => arrived(#0, #5, #4)
+  Return{} => Visit { attention: {
+    let #6 record: Attention = #0.attention
+    Attention { now: Option[Focused].None { }, behind: #6.behind, wanted: #6.wanted }
+  }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  Leave{_0: #7 address: String} if starts_with(#7, "#") => {
+    let (#8 entry: String, #9 shown: String) = array_element(#0.history, #0.at)
+    arrived(#0, #8, join(without_place(#9), #7))
   }
-  Return{} => Visit { focus: Option[Focused].None { }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
-  Leave{_0: #9 address: String} => Visit { left_for: Option[String].Some { _0: #9 }, page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads }
-  Focus{_0: #10 label: String} => moved(#0, Option[Spot].Some { _0: nearest(spots(#0), focused_spot(#0), #10) })
-  FocusField{_0: #11 place: String} => {
-    let #13 field: Option[Spot] = impl Iter for Array[T].find[Spot, ()](spots(#0), fn(#12 spot: Spot) impl Eq for Option[T].eq[String] by {impl Eq for String}(place_of(#12.node), Option[String].Some { _0: #11 }))
-    match is_some[Spot](#13) {
-      true => moved(#0, #13)
+  Leave{_0: #10 address: String} => Visit { left_for: Option[String].Some { _0: #10 }, page: #0.page, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads }
+  Focus{_0: #11 label: String} => with_focus(#0, #11)
+  FocusField{_0: #12 place: String} => {
+    let #14 field: Option[Spot] = impl Iter for Array[T].find[Spot, ()](spots(#0), fn(#13 spot: Spot) impl Eq for Option[T].eq[String] by {impl Eq for String}(place_of(#13.node), Option[String].Some { _0: #12 }))
+    match is_some[Spot](#14) {
+      true => moved(#0, #14)
       false => #0
     }
   }
-  Copy{_0: #14 content: String} => Visit { copied: Option[String].Some { _0: #14 }, page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, downloads: #0.downloads, left_for: #0.left_for }
-  Download{name: #15 name: String, bytes: #16 bytes: Array[u8]} => Visit { downloads: push[(String, Array[u8])](#0.downloads, (#15, #16)), page: #0.page, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, left_for: #0.left_for }
+  Copy{_0: #15 content: String} => Visit { copied: Option[String].Some { _0: #15 }, page: #0.page, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, downloads: #0.downloads, left_for: #0.left_for }
+  Download{name: #16 name: String, bytes: #17 bytes: Array[u8]} => Visit { downloads: push[(String, Array[u8])](#0.downloads, (#16, #17)), page: #0.page, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, left_for: #0.left_for }
   Store{} => #0
+}
+fn arrived(#0 visit: Visit, #1 entry: String, #2 address: String) {
+  let #3 is_shown: Bool = String.equal(array_element(#0.history, #0.at).1, #2)
+  let #4 at: usize = match #3 {
+    true => #0.at
+    false => usize.add(#0.at, 1usize)
+  }
+  Visit { history: push[(String, String)](take[(String, String)](#0.history, #4), (#1, #2)), at: #4, attention: {
+    let #5 record: Attention = #0.attention
+    Attention { now: Option[Focused].None { }, behind: #5.behind, wanted: #5.wanted }
+  }, page: #0.page, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
 }
 fn spots(#0 visit: Visit) {
   match #0.left_for {
@@ -54626,53 +55083,49 @@ fn spots(#0 visit: Visit) {
 fn with_session(#0 visit: Visit, #1 now: Session) Visit { page: {
   let #2 record: Pretended = #0.page
   Pretended { now: #1, time: #2.time, seed: #2.seed, beside: #2.beside, files: #2.files }
-}, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+}, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
 fn happened(#0 visit: Visit, #1 event: Event) does Http match #1 {
-  Act{key: #2 key: String, overlap: #3 overlap: Overlap, run: #4 run: fn() -> Unit does (Http, Async, Clock, Random, Acting, Reading)} => settled(Visit { page: ran(#0.page, of_event(#2, #3, #4)), focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for })
+  Act{key: #2 key: String, overlap: #3 overlap: Overlap, run: #4 run: fn() -> Unit does (Http, Async, Clock, Random, Acting, Reading)} => settled(Visit { page: ran(#0.page, of_event(#2, #3, #4)), attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for })
   Go{_0: #5 address: String} => settled(with_session(#0, went(#0.page.now, #5)))
   _ => #0
 }
-fn focused_spot(#0 visit: Visit) match #0.focus {
-  Some{_0: #1 focus: Focused} => {
-    let #2 all: Array[Spot] = spots(#0)
-    impl Iter for Array[T].find[Spot, ()](called(#2, usable(#2, everything()), #1.label), fn(#3 spot: Spot) impl Eq for Option[T].eq[String] by {impl Eq for String}(row_of(#3), #1.row))
-  }
-  _ => return Option[Spot].None { }
-}
 fn moved(#0 visit: Visit, #1 to: Option[Spot]) does Http {
   let #2 all: Array[Spot] = spots(#0)
-  let #4 focus: Option[Focused] = map[Spot, Focused, ()](#1, fn(#3 spot: Spot) Focused { row: row_of(#3), label: best_name(#2, #3) })
-  let #5 after: Visit = Visit { focus: #4, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
-  match focused_spot(#0) {
-    Some{_0: #6 from: Spot} => {
-      match impl Eq for Option[T].eq[Array[usize]] by {impl Eq for Array[T][usize] by {impl Eq for usize}}(map[Spot, Array[usize], ()](#1, fn(#7 to: Spot) #7.path), Option[Array[usize]].Some { _0: #6.path }) {
-        true => return #5
+  let #3 after: Visit = Visit { attention: on(#0.attention, #2, #1), page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  match spot(#0.attention, #2) {
+    Some{_0: #4 from: Spot} => {
+      match impl Eq for Option[T].eq[Array[usize]] by {impl Eq for Array[T][usize] by {impl Eq for usize}}(map[Spot, Array[usize], ()](#1, fn(#5 to: Spot) #5.path), Option[Array[usize]].Some { _0: #4.path }) {
+        true => return #3
         false => ()
       }
-      let #9 kept: usize = unwrap_or[usize](map[Spot, usize, ()](#1, fn(#8 to: Spot) shared(#6, #8)), 0usize)
-      let #10 left: Array[Attribute] = impl Iter for Array[T].flat_map[Html, Attribute, ()](reverse[Html](skip[Html](#6.within, #9)), attributes)
-      let #13 events: Array[Event] = impl Iter for Array[T].filter_map[Attribute, Event, ()](#10, fn(#11 attribute: Attribute) match #11 {
-        OnLeave{_0: #12 event: Event} => Option[Event].Some { _0: #12 }
+      let #7 kept: usize = unwrap_or[usize](map[Spot, usize, ()](#1, fn(#6 to: Spot) shared(#4.path, #6.path)), 0usize)
+      let #8 left: Array[Attribute] = impl Iter for Array[T].flat_map[Html, Attribute, ()](reverse[Html](skip[Html](#4.within, #7)), attributes)
+      let #11 events: Array[Event] = impl Iter for Array[T].filter_map[Attribute, Event, ()](#8, fn(#9 attribute: Attribute) match #9 {
+        OnLeave{_0: #10 event: Event} => Option[Event].Some { _0: #10 }
         _ => Option[Event].None { }
       })
-      impl Iter for Array[T].fold[Event, Visit, Http](#13, #5, happened)
+      impl Iter for Array[T].fold[Event, Visit, Http](#11, #3, happened)
     }
-    _ => return #5
+    _ => return #3
   }
 }
 fn used(#0 visit: Visit, #1 target: fn(Visit) -> Spot, #2 events: fn(Spot) -> Array[Event]) does Http {
-  let #3 here: Visit = moved(#0, Option[Spot].Some { _0: #1(#0) })
-  impl Iter for Array[T].fold[Event, Visit, Http](#2(#1(#3)), #3, happened)
+  let #4 visit: Visit = Visit { attention: {
+    let #3 record: Attention = #0.attention
+    Attention { wanted: Option[String].None { }, now: #3.now, behind: #3.behind }
+  }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  let #5 here: Visit = moved(#4, focusable_around(spots(#4), #1(#4)))
+  impl Iter for Array[T].fold[Event, Visit, Http](#2(#1(#5)), #5, happened)
 }
 fn click(#0 page: Visit, #1 label: String, #2 in_row: String) does Http {
   let #4 target: fn(Visit) -> Spot = fn(#3 page: Visit) only(spots(#3), #2, Array[Use].of(Use.Pressed { }, Use.Ticked { }, Use.Followed { }), #1, "button or link")
   used(#0, #4, fn(#5 spot: Spot) match use_of(#5.node) {
-    Some{_0: Followed{}} if is_none[Event](click_of(#5.node)) => Array[Event].of(Event.Go { _0: unwrap_or[String](value_of(#5.node, "href"), "") })
+    Some{_0: Followed{}} => follow_events(#5.node)
     _ => click_events(#5)
   })
 }
 fn type_into(#0 page: Visit, #1 label: String, #2 text: String, #3 in_row: String) does Http {
-  let #5 target: fn(Visit) -> Spot = fn(#4 page: Visit) only(spots(#4), #3, Array[Use].of(Use.Typed { }), #1, "field")
+  let #5 target: fn(Visit) -> Spot = fn(#4 page: Visit) field(spots(#4), #3, #1)
   used(#0, #5, fn(#6 spot: Spot) input_events(#6, #2))
 }
 fn choose(#0 page: Visit, #1 label: String, #2 option: String, #3 in_row: String) does Http {
@@ -54689,65 +55142,54 @@ fn choose(#0 page: Visit, #1 label: String, #2 option: String, #3 in_row: String
   })
 }
 fn choose_files(#0 page: Visit, #1 label: String, #2 files: Array[(String, Array[u8])], #3 in_row: String) does Http {
-  let #4 before: usize = len[Array[u8]](#0.page.files)
-  let #10 chosen: Array[ChosenFile] = impl Iter for Array[T].map[(usize, (String, Array[u8])), ChosenFile, ()](enumerate[(String, Array[u8])](#2), fn(#5 entry: (usize, (String, Array[u8]))) {
-    let (#6 at: usize, (#7 name: String, #8 bytes: Array[u8])) = #5
-    let #9 number: i32 = unwrap_or[i32](impl Numeric for usize.try_to_i32(usize.add(#4, #6)), 0i32)
-    ChosenFile { number: #9, name: #7, media_type: "", size: convert_usize_to_u64(len[u8](#8)) }
-  })
-  let #12 bytes: Array[Array[u8]] = concat[Array[u8]](#0.page.files, impl Iter for Array[T].map[(String, Array[u8]), Array[u8], ()](#2, fn(#11 file: (String, Array[u8])) #11.1))
-  let #14 with_files: Visit = Visit { page: {
-    let #13 record: Pretended = #0.page
-    Pretended { files: #12, now: #13.now, time: #13.time, seed: #13.seed, beside: #13.beside }
-  }, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
-  let #17 target: fn(Visit) -> Spot = fn(#15 page: Visit) {
-    let #16 spot: Spot = only(spots(#15), #3, Array[Use].of(Use.Filled { }), #1, "field for files")
+  let #4 chosen: Array[ChosenFile] = chosen_files(#2, len[Array[u8]](#0.page.files))
+  let #6 bytes: Array[Array[u8]] = concat[Array[u8]](#0.page.files, impl Iter for Array[T].map[(String, Array[u8]), Array[u8], ()](#2, fn(#5 file: (String, Array[u8])) #5.1))
+  let #8 with_files: Visit = Visit { page: {
+    let #7 record: Pretended = #0.page
+    Pretended { files: #6, now: #7.now, time: #7.time, seed: #7.seed, beside: #7.beside }
+  }, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  let #11 target: fn(Visit) -> Spot = fn(#9 page: Visit) {
+    let #10 spot: Spot = only(spots(#9), #3, Array[Use].of(Use.Filled { }), #1, "field for files")
     match match usize.greater(len[(String, Array[u8])](#2), 1usize) {
-      true => is_none[String](value_of(#16.node, "multiple"))
+      true => is_none[String](value_of(#10.node, "multiple"))
       false => false
     } {
       true => panic(join("the field `", #1, "` takes one file, because it is without `several: true`"))
       false => ()
     }
-    #16
+    #10
   }
-  used(#14, #17, fn(#18 spot: Spot) file_events(#18, #10))
+  used(#8, #11, fn(#12 spot: Spot) file_events(#12, #4))
 }
 fn press(#0 page: Visit, #1 key: String) does Http {
   match mistake(#1) {
     Some{_0: #2 better: String} => panic(join("there is no key `", #1, "`: ", #2))
     _ => ()
   }
-  let #3 all: Array[Spot] = spots(#0)
-  let #4 from: Option[Spot] = focused_spot(#0)
-  let #6 around: Array[Html] = match #4 {
-    Some{_0: #5 spot: Spot} => reverse[Html](#5.within)
-    None{} => hearing_always(#3)
+  let #4 page: Visit = Visit { attention: {
+    let #3 record: Attention = #0.attention
+    Attention { wanted: Option[String].None { }, now: #3.now, behind: #3.behind }
+  }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  let #5 all: Array[Spot] = spots(#4)
+  let #6 from: Option[Spot] = spot(#4.attention, #5)
+  let #8 around: Array[Html] = match #6 {
+    Some{_0: #7 spot: Spot} => reverse[Html](#7.within)
+    None{} => hearing_always(#5)
   }
-  let #10 heard: Option[Event] = impl Iter for Array[T].find_map[Attribute, Event, ()](impl Iter for Array[T].flat_map[Html, Attribute, ()](#6, attributes), fn(#7 attribute: Attribute) match #7 {
-    OnKey{key: #8 name: String, event: #9 event: Event} if String.equal(#8, #1) => Option[Event].Some { _0: #9 }
-    _ => Option[Event].None { }
-  })
-  let #14 closes: Array[Event] = impl Iter for Array[T].filter_map[Attribute, Event, ()](impl Iter for Array[T].flat_map[Spot, Attribute, ()](#3, fn(#11 spot: Spot) attributes(#11.node)), fn(#12 attribute: Attribute) match #12 {
-    OnClose{_0: #13 event: Event} => Option[Event].Some { _0: #13 }
-    _ => Option[Event].None { }
-  })
-  let #16 use_: Option[Use] = and_then[Spot, Use, ()](#4, fn(#15 spot: Spot) use_of(#15.node))
-  match (#10, #1, #4) {
-    (Some{_0: #17 event: Event}, _, _) if not(match impl Eq for Option[T].eq[Use] by {impl Eq for Use}(#16, Option[Use].Some { _0: Use.Typed { } }) {
+  let #9 closes: Array[Event] = close_events(#5)
+  let #11 use_: Option[Use] = and_then[Spot, Use, ()](#6, fn(#10 spot: Spot) use_of(#10.node))
+  match (key_event(#8, #1), #1, #6) {
+    (Some{_0: #12 event: Event}, _, _) if not(match impl Eq for Option[T].eq[Use] by {impl Eq for Use}(#11, Option[Use].Some { _0: Use.Typed { } }) {
       true => is_letter(#1)
       false => false
-    }) => happened(#0, #17)
-    (_, "Escape", _) if not(is_empty[Event](#14)) => happened(#0, array_element(#14, usize.subtract(len[Event](#14), 1usize)))
-    (_, "Tab", _) => moved(#0, Option[Spot].Some { _0: next(spots(#0), #4) })
-    (_, "Enter", Some{_0: #18 spot: Spot}) if match impl Eq for Option[T].eq[Use] by {impl Eq for Use}(#16, Option[Use].Some { _0: Use.Pressed { } }) {
-      true => true
-      false => impl Eq for Option[T].eq[Use] by {impl Eq for Use}(#16, Option[Use].Some { _0: Use.Followed { } })
-    } => click(#0, best_name(#3, #18), unwrap_or[String](row_of(#18), ""))
-    (_, "Enter", Some{_0: #19 spot: Spot}) if not(is_empty[Event](sent_by_enter(#19))) => impl Iter for Array[T].fold[Event, Visit, Http](sent_by_enter(#19), #0, happened)
+    }) => happened(#4, #12)
+    (_, "Escape", _) if not(is_empty[Event](#9)) => happened(#4, array_element(#9, usize.subtract(len[Event](#9), 1usize)))
+    (_, ("Tab" | "Shift+Tab"), _) => moved(#4, Option[Spot].Some { _0: next(#5, #6, String.not_equal(#1, "Tab")) })
+    (_, ("Enter" | " "), Some{_0: #13 spot: Spot}) if presses(#1, #11) => click(#4, best_name(#5, #13), unwrap_or[String](row_of(#13), ""))
+    (_, "Enter", Some{_0: #14 spot: Spot}) if not(is_empty[Event](sent_by_enter(#14))) => impl Iter for Array[T].fold[Event, Visit, Http](sent_by_enter(#14), #4, happened)
     _ => {
-      let #21 place: Option[String] = map[String, String, ()](focused(#0), fn(#20 label: String) join("the focus is on `", #20, "`"))
-      panic(join("nothing hears the key `", #1, "`: ", unwrap_or[String](#21, "nothing has the focus")))
+      let #16 place: Option[String] = map[String, String, ()](focused(#4), fn(#15 label: String) join("the focus is on `", #15, "`"))
+      panic(join("nothing hears the key `", #1, "`: ", unwrap_or[String](#16, "nothing has the focus")))
     }
   }
 }
@@ -54767,8 +55209,12 @@ fn forward(#0 page: Visit) does Http {
 }
 fn went_to(#0 page: Visit, #1 at: usize) does Http {
   let (#2 entry: String, #3 address: String) = array_element(#0.history, #1)
+  match String.equal(#2, #0.page.now.entry) {
+    true => return Visit { at: #1, page: #0.page, attention: #0.attention, history: #0.history, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+    false => ()
+  }
   let #4 now: Session = returned(#0.page.now, #3, #2)
-  settled(with_session(Visit { at: #1, page: #0.page, focus: #0.focus, history: #0.history, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }, #4))
+  settled(with_session(Visit { at: #1, page: #0.page, attention: #0.attention, history: #0.history, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }, #4))
 }
 fn wait(#0 page: Visit, #1 time: Duration) does Http {
   let #2 after: Pretended = waited(#0.page, #1)
@@ -54797,11 +55243,11 @@ fn wait(#0 page: Visit, #1 time: Duration) does Http {
       #9
     }
   }
-  settled(with_session(Visit { page: #2, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }, #6))
+  settled(with_session(Visit { page: #2, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }, #6))
 }
 fn hears[C: Encode](#0 page: Visit, #1 changes: Changes[C], #2 change: C, #3 skipped: u64) does Http {
   let #4 stream: String = key_of(listened[C] by {#0}(#1).request)
-  is_heard(#0, #4)
+  expect_heard(#0.page.now, #4)
   let #7 now: Session = heard(#0.page.now, #4, fn(#5 load: LoadState) {
     let #6 version: u64 = u64.add(u64.add(unwrap_or[u64](shown[Value](#5.versions), 0u64), 1u64), #3)
     Heard[Versioned[Value]].Next { _0: Versioned[Value] { version: #6, value: encode[C] by {#0}(#2) } }
@@ -54810,16 +55256,12 @@ fn hears[C: Encode](#0 page: Visit, #1 changes: Changes[C], #2 change: C, #3 ski
 }
 fn hears_end[C: Encode](#0 page: Visit, #1 changes: Changes[C], #2 problem: Option[CallProblem]) does Http {
   let #3 stream: String = key_of(listened[C] by {#0}(#1).request)
-  is_heard(#0, #3)
+  expect_heard(#0.page.now, #3)
   let #5 heard: Heard[Versioned[Value]] = match #2 {
     Some{_0: #4 problem: CallProblem} => Heard[Versioned[Value]].Lost { _0: #4 }
     None{} => Heard[Versioned[Value]].Ended { }
   }
   settled(with_session(#0, heard(#0.page.now, #3, fn(#6 value: LoadState) #5)))
-}
-fn is_heard(#0 page: Visit, #1 stream: String) match not(impl Iter for Array[T].any[Open, ()](streams(#0.page.now), fn(#2 open: Open) String.equal(#2.key, #1))) {
-  true => panic("the page does not listen to these changes now")
-  false => ()
 }
 fn click_until_call(#0 page: Visit, #1 label: String, #2 answers: Array[Result[Response, HttpError]]) {
   let #3 events: Array[Event] = click_events(only(spots(#0), "", Array[Use].of(Use.Pressed { }), #1, "button"))
@@ -54828,7 +55270,7 @@ fn click_until_call(#0 page: Visit, #1 label: String, #2 answers: Array[Result[R
       let #7 story: fn() -> Unit does (Http, Async, Clock, Random, Now, Flow) = of_event(#4, #5, #6)
       let (#8 after: Pretended, #9 waiting: Option[Request]) = ran_until_call(#0.page, #7, #2)
       let #10 now: Session = drawn(#8.now)
-      (with_parts(Visit { page: Pretended { now: #10, time: #8.time, seed: #8.seed, beside: #8.beside, files: #8.files }, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }), #9)
+      (with_parts(Visit { page: Pretended { now: #10, time: #8.time, seed: #8.seed, beside: #8.beside, files: #8.files }, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }), #9)
     }
     _ => return panic(join("the button `", #1, "` does not run code of its own"))
   }
@@ -54840,7 +55282,10 @@ fn html(#0 page: Visit) written(#0.page.now.drawn.nodes)
 fn address(#0 page: Visit) unwrap_or[String](#0.left_for, #0.page.now.address)
 fn title(#0 page: Visit) unwrap_or[String](#0.page.now.drawn.title, "")
 fn is_missing(#0 page: Visit) #0.page.now.drawn.is_missing
-fn focused(#0 page: Visit) and_then[Spot, String, ()](focused_spot(#0), fn(#1 value: Spot) map[Focused, String, ()](#0.focus, fn(#2 focus: Focused) #2.label))
+fn focused(#0 page: Visit) {
+  let #1 all: Array[Spot] = spots(#0)
+  map[Spot, String, ()](spot(#0.attention, #1), fn(#2 spot: Spot) best_name(#1, #2))
+}
 fn stored(#0 page: Visit, #1 name: String) get[String, String] by {impl Ord for String}(#0.page.now.stored, #1)
 fn copied(#0 page: Visit) #0.copied
 fn downloads(#0 page: Visit) #0.downloads
@@ -57461,6 +57906,10 @@ fn impl Integer for i64.saturating_add(#0 self: i64, #1 other: i64) match impl I
 }
 fn impl Debug for TokenKey.debug_parts(#0 self: TokenKey) DebugParts.Text { _0: impl Debug for TokenKey.debug(#0) }
 fn impl Debug for Key.debug_parts(#0 self: Key) DebugParts.Text { _0: impl Debug for Key.debug(#0) }
+fn impl Ord for (A,B).compare(#0 self: (Bool, usize), #1 other: (Bool, usize)) match impl Ord for Bool.compare(#0.0, #1.0) {
+  Equal{} => impl Ord for usize.compare(#0.1, #1.1)
+  #2 result: Ordering => #2
+}
 fn min(#0 items: Array[usize]) {
   let mut #1 smallest: Option[usize] = Option[usize].None { }
   {
@@ -57487,6 +57936,10 @@ fn min(#0 items: Array[usize]) {
     }
   }
   #1
+}
+fn impl Numeric for usize.try_to_i32(#0 self: usize) match usize.less_or_equal(#0, 2147483647usize) {
+  true => Option[i32].Some { _0: narrow_usize_to_i32(#0) }
+  false => Option[i32].None { }
 }
 fn impl Iter for Range[i32].any[E](#0 self: Range[i32], #1 condition: fn(i32) -> Bool does E) does E {
   {
@@ -57531,10 +57984,6 @@ fn between(#0 low: i32, #1 high: i32) does Random between_at("", #0, #1)
 fn impl Numeric for i32.try_to_usize(#0 self: i32) match i32.greater_or_equal(#0, 0i32) {
   true => Option[usize].Some { _0: narrow_i32_to_usize(#0) }
   false => Option[usize].None { }
-}
-fn impl Numeric for usize.try_to_i32(#0 self: usize) match usize.less_or_equal(#0, 2147483647usize) {
-  true => Option[i32].Some { _0: narrow_usize_to_i32(#0) }
-  false => Option[i32].None { }
 }
 fn impl Float for f32.from_f64(#0 number: f64) convert_f64_to_f32(#0)
 fn impl Float for f32._nearest(#0 self: f32) round_f32(#0)

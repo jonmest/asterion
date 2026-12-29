@@ -132,11 +132,22 @@ fn one(word: String, shape: Shape) -> Value {
     }
     _ => word
   }
-  from_text(as_written, shape, fn(text) Ok(Text(text))).unwrap_or(Text(word))
+
+  // `write` has the JSON of what holds other values, such as a variant with a field. Where a type takes
+  // anything, nothing says that JSON was meant.
+  let composed = fn(text: String) -> Result[Value, String] {
+    match shape {
+      AnyValue => Ok(Text(text))
+      _ if !text.starts_with("{") && !text.starts_with("[") => Ok(Text(text))
+      _ => json.decode(text).map_err(fn(_) "expected JSON")
+    }
+  }
+
+  from_text(as_written, shape, composed).unwrap_or(Text(word))
 }
 
-/// The names and texts that `read` reads the same value from, but for a record or a map in a field, which is its JSON.
-/// `None` is left out. Panics for a value without names, which would be nothing at all.
+/// The names and texts that `read` reads the same value from. A record, a map, and a variant with values are
+/// their JSON in a field. `None` is left out. Panics for a value without names, which would be nothing at all.
 pub(pkg) fn write[T: Encode](value: T) -> Array[(String, String)] {
   match value.encode() {
     Object(fields) => fields.flat_map(fn(field) texts_of(field.1).map(fn(text) (field.0, text)))
