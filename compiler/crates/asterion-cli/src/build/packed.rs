@@ -73,6 +73,10 @@ pub(crate) fn read(folder: &Path, path: &str) -> Result<Vec<u8>, PackedError> {
     if path.ends_with('/') {
         return read_all(folder, &file);
     }
+    // Reading a named pipe would wait for another program.
+    if !disk::is_file(&full) {
+        return Err(unreadable(io::Error::other("it is no file")));
+    }
     disk::read(&full).map_err(unreadable)
 }
 
@@ -127,6 +131,8 @@ pub(crate) fn folder_of(source: &Source) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::process::{self, Command};
+    use std::{env, fs};
 
     use asterion_compile::{Origin, PackedError, Source};
 
@@ -155,6 +161,25 @@ mod tests {
                 "{path}"
             );
         }
+    }
+
+    // [PRG-54]
+    #[test]
+    fn a_named_pipe_is_no_file_and_nobody_waits_for_it() {
+        let folder = env::temp_dir().join(format!("asterion-embedded-{}", process::id()));
+        fs::create_dir_all(folder.join("data")).unwrap();
+        let made = Command::new("mkfifo")
+            .arg(folder.join("data/pipe"))
+            .status();
+        assert!(made.unwrap().success());
+        for path in ["data/pipe", "data/"] {
+            let problem = read(&folder, path);
+            let Err(PackedError::Unreadable { message, .. }) = problem else {
+                panic!("{path}: {problem:?}")
+            };
+            assert_eq!(message, "it is no file", "{path}");
+        }
+        fs::remove_dir_all(folder).unwrap();
     }
 
     // [PRG-54]
