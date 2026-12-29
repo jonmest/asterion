@@ -54,6 +54,7 @@ pub use stopping::{
     stop_main_here,
 };
 pub use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
+pub use waiting::deliver::{Deliver, Step};
 
 // The names that the parts use from each other.
 use natives::{

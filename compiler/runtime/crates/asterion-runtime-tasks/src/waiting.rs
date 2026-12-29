@@ -3,6 +3,7 @@
 //! and for a debugger.
 
 pub(crate) mod debugger;
+pub(crate) mod deliver;
 pub(crate) mod lines;
 pub(crate) mod outside;
 pub(crate) mod seen;

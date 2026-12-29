@@ -2,12 +2,13 @@
 
 use std::fs::File;
 use std::io::Read;
+use std::mem;
 use std::os::unix::fs::FileExt;
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::{bytes, text};
 
-use super::file::{OpenFile, at_once, with_file};
+use super::file::{OpenFile, at_once, wait_for, with_file};
 use crate::files::problems::{self, Failed, FileProblem};
 use crate::results;
 
@@ -62,6 +63,10 @@ impl OpenFile {
 
     /// Takes up to `count` of the bytes that wait, if there are some.
     fn take(&mut self, count: usize) -> Option<Vec<u8>> {
+        if self.waiting.used == 0 && count >= self.waiting.read.len() {
+            let all = mem::take(&mut self.waiting.read);
+            return (!all.is_empty() || count == 0).then_some(all);
+        }
         let left = self.left();
         let taken = left.get(..count.min(left.len()))?.to_vec();
         self.waiting.used += taken.len();
@@ -79,19 +84,30 @@ impl OpenFile {
         Some(line)
     }
 
-    /// The next line, or `None` at the end.
-    fn next_line(&mut self) -> Result<Option<Vec<u8>>, Failed> {
+    /// Reads up to `count` bytes for the program, unless some wait for it. Gives whether the file is at its end.
+    fn fill(&mut self, count: usize) -> Result<bool, Failed> {
+        if !self.left().is_empty() {
+            return Ok(false);
+        }
+        let part = self.read_part(count)?;
+        let is_over = part.is_empty();
+        self.waiting.read = part;
+        self.waiting.used = 0;
+        Ok(is_over)
+    }
+
+    /// Reads until a whole line waits for the program. Gives whether the file ended before that.
+    fn fill_line(&mut self) -> Result<bool, Failed> {
         let mut looked = 0;
         loop {
             let new = self.left().get(looked..).unwrap_or_default();
             if new.contains(&b'\n') {
-                return Ok(self.take_line());
+                return Ok(false);
             }
             looked = self.left().len();
             let part = self.read_part(LINE_PART)?;
             if part.is_empty() {
-                // The last line may have no end.
-                return Ok(self.take(usize::MAX));
+                return Ok(true);
             }
             self.waiting.read.drain(..self.waiting.used);
             self.waiting.used = 0;
@@ -100,44 +116,54 @@ impl OpenFile {
     }
 }
 
-/// `Files.read_part(file, count)`.
+/// `Files.read_part(file, count)`. The task takes the bytes itself, so what came after it was cancelled waits for the
+/// next one: a pipe gives each byte once.
 #[must_use]
 pub fn read(file: u64, count: u64) -> Pair {
     let count = usize::try_from(count).unwrap_or(usize::MAX);
-    let make = |bytes: Vec<u8>| results::ok_object(bytes::array(&bytes));
-    if let Some(bytes) = at_once(file, |file| {
-        file.mode.can_read().then(|| file.take(count)).flatten()
-    }) {
-        return Pair {
-            value: make(bytes),
-            status: 0,
-        };
-    }
-    let work = move |file: &mut OpenFile| match file.take(count) {
-        Some(bytes) if file.mode.can_read() => Ok(bytes),
-        Some(_) | None => file.read_part(count),
+    let made = |bytes: &[u8]| Pair {
+        value: results::ok_object(bytes::array(bytes)),
+        status: 0,
     };
-    with_file(file, work, make)
+    loop {
+        if let Some(bytes) = at_once(file, |file| {
+            file.mode.can_read().then(|| file.take(count)).flatten()
+        }) {
+            return made(&bytes);
+        }
+        match wait_for(file, move |file| file.fill(count)) {
+            Ok(false) => {}
+            Ok(true) => return made(&[]),
+            Err(answer) => return answer,
+        }
+    }
 }
 
-/// `Files.next_line(file)`: the next line without its line end, or `None` at the end.
+/// `Files.next_line(file)`: the next line without its line end, or `None` at the end. The task takes it itself, as in
+/// [`read`]. A line that was read already needs no other thread, which would take longer than the line.
 #[must_use]
 pub fn read_line(file: u64) -> Pair {
-    // A line that was read already needs no other thread, which would take longer than the line.
-    if let Some(line) = at_once(file, |file| {
-        let line = file.take_line()?;
-        Some(as_text(file, Some(line)))
-    }) {
-        return Pair {
-            value: problems::answer(line, line_object),
-            status: 0,
-        };
+    let mut is_over = false;
+    loop {
+        if let Some(line) = at_once(file, |file| {
+            let line = file.take_line();
+            if line.is_none() && !is_over {
+                return None;
+            }
+            // The last line may have no end.
+            let line = line.or_else(|| file.take(usize::MAX));
+            Some(as_text(file, line))
+        }) {
+            return Pair {
+                value: problems::answer(line, line_object),
+                status: 0,
+            };
+        }
+        match wait_for(file, OpenFile::fill_line) {
+            Ok(ended) => is_over = ended,
+            Err(answer) => return answer,
+        }
     }
-    let work = |file: &mut OpenFile| {
-        let line = file.next_line()?;
-        as_text(file, line)
-    };
-    with_file(file, work, line_object)
 }
 
 fn as_text(file: &OpenFile, line: Option<Vec<u8>>) -> Result<Option<String>, Failed> {

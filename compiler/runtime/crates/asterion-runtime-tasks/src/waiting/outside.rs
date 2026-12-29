@@ -6,26 +6,23 @@
 //! any thread of Tokio to go on with. Neither waiting nor `Deliver` takes the table: only the lock
 //! of the work and that of the task. While the task waits, its scheduler counts the wait as busy,
 //! so that it does not end and does not find every task waiting. If the task is cancelled first,
-//! `Abort` stops the work, and its result, if one still comes, is dropped. If the result came first, the task
-//! goes on with it and stops at its next operation of `Async`: bytes of a connection come only once.
+//! `Abort` stops the work. If the result came first, the task goes on with it and stops at its next
+//! operation of `Async`: bytes of a connection come only once.
 
 use std::any::Any;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 
-use super::super::cells::{self, Cell};
+use super::super::cells::Cell;
 use super::super::scopes::{Reason, State};
 use super::super::{Id, Target, answer, cancel, current, stopping, suspend, with};
+use super::deliver::{Deliver, Slot};
 
 /// The result of work outside of the program.
 pub(crate) type Outcome = Box<dyn Any + Send>;
-
-/// Gives the result of the work to the task that waits for it. It can be called on any thread.
-pub(crate) type Deliver = Box<dyn FnOnce(Outcome) + Send>;
 
 /// Stops the work, because the task that waits for it was cancelled.
 pub(crate) type Abort = Box<dyn FnOnce() + Send>;
@@ -98,29 +95,6 @@ pub enum Parked {
     Stopped(Pair),
 }
 
-/// What the work and the task that waits for it share.
-pub(crate) struct Slot(Mutex<Shared>);
-
-struct Shared {
-    result: Option<Outcome>,
-    /// Stops the work, once `start` gave it and until the result came.
-    abort: Option<Abort>,
-    /// The task was cancelled, so a result that comes is dropped.
-    phase: Phase,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    Waits,
-    Cancelled,
-}
-
-impl Slot {
-    fn lock(&self) -> MutexGuard<'_, Shared> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
 /// Puts the task of `main` that runs aside until the `work` that `start` begins gives its result.
 /// `start` gets what gives the result, and gives back what stops the work. It runs without the
 /// lock of the table, so the result may come before the task is put aside: then it goes on at once,
@@ -129,19 +103,15 @@ pub fn park(work: Work, start: impl FnOnce(Deliver) -> Abort) -> Parked {
     let Some(running) = current(Target::Real) else {
         return stopping::stop_main_here().map_or(Parked::Outside, Parked::Stopped);
     };
-    let slot = Arc::new(Slot(Mutex::new(Shared {
-        result: None,
-        abort: None,
-        phase: Phase::Waits,
-    })));
+    let slot = Slot::new();
     let busy = &running.cell.counts.busy;
     busy.fetch_add(1, Ordering::AcqRel);
     if let Err(stop) = waits(&running.cell, work, &slot) {
         busy.fetch_sub(1, Ordering::AcqRel);
         return Parked::Stopped(stop);
     }
-    let abort = start(deliver(Arc::clone(&running.cell), Arc::clone(&slot)));
-    keep_abort(&slot, abort);
+    let abort = start(Deliver::new(&running.cell, &slot));
+    slot.keep_abort(abort);
     let answer = if went_on(&running.cell) {
         answer(0)
     } else {
@@ -153,8 +123,7 @@ pub fn park(work: Work, start: impl FnOnce(Deliver) -> Abort) -> Parked {
     if answer.status != 0 {
         return Parked::Stopped(answer);
     }
-    let result = slot.lock().result.take();
-    match result {
+    match slot.take_result() {
         Some(result) => Parked::Done(result),
         // A bug of the runtime library, which a `catch_panic` around it catches as well.
         None => Parked::Stopped(failure::raised(
@@ -189,68 +158,6 @@ fn went_on(cell: &Cell) -> bool {
     true
 }
 
-/// What gives the result of the work to the task, from any thread.
-fn deliver(cell: Arc<Cell>, slot: Arc<Slot>) -> Deliver {
-    Box::new(move |outcome| {
-        let phase = {
-            let mut shared = slot.lock();
-            shared.abort = None;
-            if shared.phase == Phase::Waits {
-                shared.result = Some(outcome);
-            }
-            shared.phase
-        };
-        if phase == Phase::Cancelled {
-            return;
-        }
-        let woken = cell.wake_if(|hot| {
-            let for_this = hot
-                .outside
-                .as_ref()
-                .is_some_and(|on| Arc::ptr_eq(on, &slot));
-            let waits = matches!(hot.state, State::Waiting(_)) && for_this;
-            waits.then_some((answer(0), Results::Numbers))
-        });
-        cells::schedule(woken.into_iter().collect());
-    })
-}
-
-/// Keeps what stops the work, unless the result came or the task was cancelled meanwhile: then it
-/// is not needed, or the work stops now.
-fn keep_abort(slot: &Slot, abort: Abort) {
-    let late = {
-        let mut shared = slot.lock();
-        match (shared.phase, &shared.result) {
-            (Phase::Cancelled, _) => Some(abort),
-            (Phase::Waits, Some(_)) => None,
-            (Phase::Waits, None) => {
-                shared.abort = Some(abort);
-                None
-            }
-        }
-    };
-    if let Some(abort) = late {
-        abort();
-    }
-}
-
-/// Takes a task that is cancelled away from the work that it waits for, and stops the work. Gives back `false` if the
-/// result came already: then the task goes on with it.
-pub(crate) fn unhook(work: &Slot) -> bool {
-    let abort = {
-        let mut shared = work.lock();
-        if shared.result.is_some() {
-            return false;
-        }
-        shared.phase = Phase::Cancelled;
-        shared.abort.take()
-    };
-    if let Some(abort) = abort {
-        abort();
-    }
-    true
-}
-
 /// Cancels a task from anywhere, as when the client of its request went away (EFF-36).
 pub fn cancel_task(task: Id) {
     with(|world| cancel::cancel_task(world, task));
@@ -271,7 +178,8 @@ mod tests {
     use super::super::super::scopes::{Cancel, Code, Outcome as Ended, Reason, State};
     use super::super::super::waking::wake_waiter;
     use super::super::super::{Clock, Target, current};
-    use super::{Outcome, Parked, Phase, Shared, Slot, Work, deliver, park};
+    use super::super::deliver::{Deliver, Slot};
+    use super::{Outcome, Parked, Work, park};
 
     /// Runs `body` as the first task of a scheduler of `main`, and gives back what it kept.
     fn in_main(body: impl FnOnce() -> Vec<String> + Send + 'static) -> Vec<String> {
@@ -316,11 +224,11 @@ mod tests {
     fn a_result_that_comes_while_the_work_starts_or_later_is_given_back() {
         let kept = in_main(|| {
             let at_once = park(Work::File, |deliver| {
-                deliver(outcome(7));
+                deliver.give(outcome(7));
                 noop()
             });
             let later = park(Work::File, |deliver| {
-                thread::spawn(move || deliver(outcome(8)));
+                thread::spawn(move || deliver.give(outcome(8)));
                 noop()
             });
             vec![shown(at_once), shown(later)]
@@ -336,7 +244,7 @@ mod tests {
                 running.cell.hot().cancel = Cancel::Asked;
             }
             let parked = park(Work::File, |deliver| {
-                deliver(outcome(7));
+                deliver.give(outcome(7));
                 noop()
             });
             vec![shown(parked)]
@@ -353,7 +261,7 @@ mod tests {
             };
             let task = running.cell.id;
             let first = park(Work::Connection, |deliver| {
-                deliver(outcome(7));
+                deliver.give(outcome(7));
                 super::cancel_task(task);
                 noop()
             });
@@ -361,6 +269,48 @@ mod tests {
             vec![shown(first), shown(second)]
         });
         assert_eq!(kept, ["done 7", "stopped"]);
+    }
+
+    // [EFF-36]
+    #[test]
+    fn a_task_that_is_cancelled_in_a_step_of_its_work_gets_what_the_step_takes() {
+        let kept = in_main(|| {
+            let Some(running) = current(Target::Real) else {
+                return Vec::new();
+            };
+            let task = running.cell.id;
+            let first = park(Work::Connection, |deliver| {
+                let step = deliver.step();
+                super::cancel_task(task);
+                deliver.give(outcome(7));
+                drop(step);
+                noop()
+            });
+            let second = park(Work::Connection, |_| noop());
+            vec![shown(first), shown(second)]
+        });
+        assert_eq!(kept, ["done 7", "stopped"]);
+    }
+
+    // [EFF-36]
+    #[test]
+    fn a_task_that_is_cancelled_in_a_step_without_a_result_stops_after_it() {
+        let kept = in_main(|| {
+            let Some(running) = current(Target::Real) else {
+                return Vec::new();
+            };
+            let task = running.cell.id;
+            let parked = park(Work::Connection, |deliver| {
+                let step = deliver.step();
+                super::cancel_task(task);
+                drop(step);
+                assert!(deliver.step().is_none());
+                deliver.give(outcome(7));
+                noop()
+            });
+            vec![shown(parked)]
+        });
+        assert_eq!(kept, ["stopped"]);
     }
 
     /// What the running task does if `wake` comes while it waits for `reason`.
@@ -381,12 +331,7 @@ mod tests {
     fn what_a_task_no_longer_waits_for_does_not_wake_it() {
         let kept = in_main(|| {
             let work = after(Reason::Turn, |cell| {
-                let slot = Arc::new(Slot(Mutex::new(Shared {
-                    result: None,
-                    abort: None,
-                    phase: Phase::Waits,
-                })));
-                deliver(Arc::clone(cell), slot)(outcome(7));
+                Deliver::new(cell, &Slot::new()).give(outcome(7));
             });
             let task = |on: u64| {
                 after(Reason::Task(on), |cell| {
