@@ -144,6 +144,9 @@ const cases = {
   head_204: ["HEAD /status/204 HTTP/1.1\r\n" + h + "\r\n" + get()],
 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// The server closes these at once and says nothing. If more had come by then, the system tells the client with a reset, and
+// otherwise with an end: which of the two is a matter of time.
+const EITHER = new Set([cases.preface]);
 async function outcome(port, steps) {
   const socket = net.connect({ port, host: "127.0.0.1", allowHalfOpen: true });
   let came = Buffer.alloc(0), end = "open", since = Date.now();
@@ -157,6 +160,7 @@ async function outcome(port, steps) {
   since = Date.now();
   while (end === "open" && Date.now() - since < 1500) await wait(10);
   socket.destroy();
+  if (EITHER.has(steps) && came.length === 0 && end === "reset") end = "closed";
   return `${shown(came)} ${end}`;
 }
 /** The answers in what came, as one that knows the methods would cut them: by length or chunks. */
