@@ -123,6 +123,24 @@ test "a pattern in a pattern stays one, and is one piece of it" {
   let loud = regex"(?i)cat"
   assert(regex"^${loud} dog$".is_match("CAT dog") && !regex"^${loud} dog$".is_match("CAT DOG"))
 }
+
+test "spaces of a text count, also where those of the pattern do not" {
+  for name in [" ", "a b", "a #b", "\t", "\r\n", "\u{85}", "\u{a0}", "\u{2028}", "\u{3000}"] {
+    let exactly = regex"(?x) ^ ${name} $ # all of it"
+    assert(exactly.is_match(name) && !exactly.is_match(name.replace(" ", "")) == name.contains(" "))
+    assert(!exactly.is_match(""))
+  }
+}
+
+test "a pattern that ends with a comment stays one in another" {
+  let commented = regex"(?x) a b # two letters"
+  assert(regex"^${commented}c$".is_match("abc") && regex"${commented}|c".is_match("c"))
+}
+
+test "what a pattern shows is code that makes it" {
+  assert(regex"\d+\.".debug() == "regex\"\\d+\\.\"")
+  assert(regex"a\"b".debug() == "Regex.parse(\"a\\\"b\")")
+}
 "#;
 
 // [PRG-51], [EXP-29]
@@ -132,7 +150,7 @@ fn a_text_in_a_pattern_stands_for_itself_and_a_pattern_stays_one() {
     let errors = String::from_utf8_lossy(&output.stderr).into_owned();
     let results = String::from_utf8_lossy(&output.stdout).into_owned();
     assert_eq!(output.status.code(), Some(0), "{errors}\n{results}");
-    assert!(results.contains("3 of 3 tests passed"), "{results}");
+    assert!(results.contains("6 of 6 tests passed"), "{results}");
 }
 
 // [PRG-51]
@@ -176,6 +194,23 @@ test "simple pattern" {
   assert(pattern.split("12ms") == ["", ""])
 }
 
+test "a text in a pattern is any text" {
+  for text in ["ab", "a.b", "a b", "(", "]^-\\", "$5 & ~", "\t\n\u{a0}", "é😀", "a|b", "{2}", "</p>", "\"'"] {
+    let exactly = regex"^(${text})-$"
+    assert(exactly.find("${text}-").and_then(fn(found) found.group(1)) == Some(text))
+    assert(!exactly.is_match("${text}x-") && !exactly.is_match("x-"))
+    assert(regex"^[${text}]+$".is_match(text))
+  }
+  assert(!regex"^${"a.b"}$".is_match("axb") && !regex"^[${"a-c"}]$".is_match("b"))
+  assert(regex"^[a-z0-9.@+\-]+$".is_match("a.b+c-d@e") && !regex"^\.\u{e9}$".is_match("xé"))
+}
+
+test "a sign that would mean something else needs the native target" {
+  for pattern in ["^\\<a$", "^[a&&b]$", "^\\d$", "^[a-z&]$", "^\\u{d800}$", "^\\u0041$", "^a\\$", "^[é-ü]$"] {
+    assert(regex.parse(pattern).is_err())
+  }
+}
+
 test "another pattern says it needs the native target" {
   let message = assert_panics { regex"[0-9]{2}" }
   assert(message.contains("only the native target"))
@@ -187,5 +222,5 @@ test "another pattern says it needs the native target" {
     let errors = String::from_utf8_lossy(&output.stderr).into_owned();
     let results = String::from_utf8_lossy(&output.stdout).into_owned();
     assert_eq!(output.status.code(), Some(0), "{errors}\n{results}");
-    assert!(results.contains("2 of 2 tests passed"), "{results}");
+    assert!(results.contains("4 of 4 tests passed"), "{results}");
 }
