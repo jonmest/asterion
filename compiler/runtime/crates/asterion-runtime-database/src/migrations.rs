@@ -121,6 +121,11 @@ impl Migration {
             if migration.name.trim().is_empty() {
                 return Err(migration.failed("needs a name".to_owned()));
             }
+            // `SQLite` would take it for the end of the statements, and say nothing about the rest.
+            if migration.sql.contains('\0') {
+                let problem = "has a character with the number 0, which no SQL has";
+                return Err(migration.failed(problem.to_owned()));
+            }
             let mut before = all.iter().take(position);
             if before.any(|other| other.name == migration.name) {
                 return Err(migration.failed("is in the list twice".to_owned()));
@@ -193,5 +198,6 @@ mod tests {
         let twice = [migration("1", "a"), migration("1", "b")];
         assert!(Migration::next(&twice, &[]).is_err());
         assert!(Migration::next(&[migration(" ", "a")], &[]).is_err());
+        assert!(Migration::next(&[migration("1", "a;\0 b")], &[]).is_err());
     }
 }

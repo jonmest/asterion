@@ -33,7 +33,10 @@ pub fn from_files(files: Array[(String, Array[u8])]) -> Array[Migration] does Fa
       fail(name, "has no number at its start, as `0007-shops.sql` has one")
     }
 
-    let Some(sql) = String.from_bytes(bytes) else { fail(name, "is not text in UTF-8") }
+    let Some(text) = String.from_bytes(bytes) else { fail(name, "is not text in UTF-8") }
+
+    // Some editors begin a file with a mark, which is no SQL.
+    let sql = text.strip_prefix("\u{feff}").unwrap_or(text)
     if let Some((_, other)) = found.find(fn(one) one.0 == number) {
       fail(name, "has the same number as `${other.name}`")
     }
