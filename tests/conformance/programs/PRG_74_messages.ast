@@ -1,7 +1,9 @@
 import std/encoding with DecodeError
 import std/encoding/hex
 import std/encoding/proto
+import std/encoding/proto/coding
 import std/encoding/proto/well_known with Int32Value, StringValue, Struct, Timestamp, Value
+import std/testing with assert_panics
 
 test "a message goes into bytes and comes back" {
   let moment = { Timestamp.empty() with seconds: 150, nanos: -1 }
@@ -117,4 +119,12 @@ test "a million parts of one message are read in one go" {
   for _ in 0..300000 { bytes = bytes.concat([42, 0]) }
   let read: Result[Value, DecodeError] = proto.decode(bytes)
   assert(read.map(fn(read) read.kind) == Ok(Some(StructValue(Struct.empty()))))
+}
+
+test "a description that is no file is found when the program starts" {
+  for text in ["not base64!", "/w=="] {
+    assert(
+      assert_panics { let _ = coding.file(text, []) }.contains("description of a `.proto` file"),
+    )
+  }
 }

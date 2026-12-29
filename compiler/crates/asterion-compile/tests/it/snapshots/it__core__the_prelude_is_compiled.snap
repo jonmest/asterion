@@ -20622,7 +20622,7 @@ fn start_of(#0 fields: Array[Field], #1 number: u32) {
 }
 fn impl Debug for File.debug(#0 self: File) join("File(", impl Debug for String.debug(#0.content.path), ")")
 fn file(#0 description: String, #1 imports: Array[File]) {
-  let #2 bytes: Array[u8] = unwrap_or[Array[u8]](decode(#0), Array[u8].of())
+  let #2 bytes: Array[u8] = expect[Array[u8]](decode(#0), "the description of a `.proto` file is not base64")
   let #4 read: Result[Content, DecodeError] = try #3 handler: Fail[DecodeError] read(#2) with #3
   let #5 content: Content = expect[Content, DecodeError] by {impl Debug for DecodeError}(#4, "the description of a `.proto` file is broken")
   let mut #6 reachable: Array[Content] = Array[Content].of(#5)

@@ -25,7 +25,7 @@ impl Debug for File {
 /// Reads the description of a file: a `FileDescriptorProto` in base64. It panics if the text is
 /// something else, because only `asterion proto` writes it.
 pub(pkg) fn file(description: String, imports: Array[File]) -> File {
-  let bytes = base64.decode(description).unwrap_or([])
+  let bytes = base64.decode(description).expect("the description of a `.proto` file is not base64")
   let read: Result[Content, DecodeError] = shapes.read(bytes)
   let content = read.expect("the description of a `.proto` file is broken")
 
