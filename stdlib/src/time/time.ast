@@ -146,12 +146,28 @@ pub fn parse_as(
   at_change: AtChange = Usual,
 ) -> Time does Fail[TimeError] {
   let { days, micros, offset } = pattern_reading.read(text, pattern)?
-  let shown = calendar.nearest_moment(days, micros.unwrap_or(0))
-  Time(match offset {
-    Some(seconds) => later(shown, -seconds)
-    None => zone.moment_of(shown, at_change)
+  let of_day = micros.unwrap_or(0) - offset.unwrap_or(0) * 1000000
+  let shown = calendar.moment(days, of_day)
+
+  let found = shown.and_then(fn(shown) {
+    if offset.is_some() { return Some(shown) }
+    let moment = zone.moment_of(shown, at_change)
+    // The first and the last moment stand for all that are further away.
+    let is_last = moment == i64.smallest() || moment == i64.largest()
+    if is_last && zone.shown_at(moment) != shown {
+      None
+    } else {
+      Some(moment)
+    }
   })
+
+  match found {
+    Some(moment) => Time(moment)
+    None => Fail.raise(TimeError { text, form: form(), problem: OutOfRange })
+  }
 }
+
+fn form() -> String { "a time such as `2027-01-31T08:30:00Z`" }
 
 /// The seconds that the clocks of a zone are ahead of UTC at a moment: 3600 in Stockholm in winter, and
 /// -18000 in New York.
@@ -190,7 +206,7 @@ pub fn parse(text: String) -> Time does Fail[TimeError] {
   match (attempt { moment(units.new(text))? }) {
     Ok(time) => time
     Err(problem) => {
-      Fail.raise(TimeError { text, form: "a time such as `2027-01-31T08:30:00Z`", problem })
+      Fail.raise(TimeError { text, form: form(), problem })
     }
   }
 }

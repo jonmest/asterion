@@ -20,7 +20,8 @@
 ///
 /// In a browser, only patterns work that have to fit a whole text, as for checking a field: they start
 /// with `^`, end with `$`, and have between them characters, classes such as `[0-9]`, `.`, groups, and one
-/// `*`, `+`, or `?` at most. Another pattern stops the program when it is made, and says so.
+/// `*`, `+`, or `?` at most. A `\` stands only before a sign, as in `\.`. Another pattern stops the program when it is
+/// made, and says so.
 
 extern "intrinsic" {
   fn regex_valid(pattern: local String) -> String does ()
@@ -47,7 +48,12 @@ pub opaque type Regex = String deriving (Eq)
 impl Debug for Regex {
   fn debug(self) -> String {
     let Regex(pattern) = self
-    "regex\"${pattern}\""
+    // These would end the text, or mean something else in it.
+    if ["\"", "\${", "\n", "\r"].any(fn(part) pattern.contains(part)) {
+      "Regex.parse(${pattern.debug()})"
+    } else {
+      "regex\"${pattern}\""
+    }
   }
 }
 
@@ -86,25 +92,31 @@ pub trait ToRegex {
 /// A text stands for itself, so one from outside cannot change what the pattern means.
 impl ToRegex for String {
   fn to_regex(self) -> RegexPart {
-    let characters = self.chars().flat_map(fn(character) {
+    let characters = self.chars().map(fn(character) {
       if special.contains(character) {
-        ['\\', character]
+        "\\${character}"
+      } else if character.is_whitespace() {
+        "\\u{${character.code().to_base(16)}}"
       } else {
-        [character]
+        "${character}"
       }
     })
-    RegexPart(String.from_chars(characters))
+    RegexPart(characters.join(""))
   }
 }
 
-/// The characters that mean something in a pattern, some of them only between `[` and `]`.
-let special: Array[Char] = "\\.+*?()|[]{}^$#&-~".chars()
+/// The characters that mean something in a pattern, some of them only between `[` and `]`, or as the space after
+/// `(?x)`, where it means nothing. So do all other kinds of space.
+let special: Array[Char] = "\\.+*?()|[]{}^$#&-~ ".chars()
 
 /// A pattern stays one. It is a group, so that `regex"${word}+"` repeats all of it.
 impl ToRegex for Regex {
   fn to_regex(self) -> RegexPart {
     let Regex(pattern) = self
-    RegexPart("(?:${pattern})")
+    let group = "(?:${pattern})"
+    // After `(?x)`, a comment at the end of the pattern goes on to the end of the line.
+    let goes_on = pattern.contains("#") && !regex_valid(group).is_empty()
+    RegexPart(if goes_on { "(?:${pattern}\n)" } else { group })
   }
 }
 

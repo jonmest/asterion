@@ -1,0 +1,239 @@
+/// The type `Html` of `std/text/html`, the values that can stand in it, and the tag that makes it.
+
+import std/core/decimal with Decimal
+import std/core/list with List
+import std/text/html/addresses with is_address, is_code, is_harmless, scheme
+import std/text/html/places with At, is_letter, name_of
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
+
+/// HTML. `html"..."` makes it, and `"${page}"` is its text.
+pub(pkg) opaque type Html = {
+  /// The parts of the text, the last one first, and each shorter than the one before it in the text. What
+  /// is put after them joins those that are not longer, so a loop that adds to a page does not copy all of
+  /// it each time.
+  parts: List[String],
+}
+
+impl Eq for Html {
+  fn eq(self, other: Self) -> Bool { written(self) == written(other) }
+}
+
+impl Debug for Html {
+  fn debug(self) -> String { "Html { text: ${written(self).debug()} }" }
+}
+
+impl Display for Html { fn display(self) -> String { written(self) } }
+
+fn written(html: local Html) -> String {
+  match html.parts {
+    [] => ""
+    [text] => text
+    parts => parts.reverse().to_array().join("")
+  }
+}
+
+/// `html` with a text after it, which is HTML too.
+fn followed(html: Html, text: String) -> Html {
+  if text.is_empty() { return html }
+  let mut last = text
+  let mut parts = html.parts
+  while let [part, ..others] = parts {
+    if part.byte_len() > last.byte_len() { break }
+    last = "${part}${last}"
+    parts = others
+  }
+  Html { parts: [last, ..parts] }
+}
+
+/// What stands in a `${}` of `html"..."`.
+pub(pkg) opaque type HtmlPart =
+  /// Text without anything that means something in HTML.
+  | Text(String)
+
+  /// HTML, which stays as it is.
+  | Piece(Html)
+
+/// Types whose values can stand in a `${}` of `html"..."`. An own type says so with
+/// `impl ToHtml for Price { fn to_html(self) -> HtmlPart { html"<b>${self.cents} ct</b>".to_html() } }`.
+pub(pkg) trait ToHtml {
+  /// What `self` is in HTML.
+  fn to_html(self) -> HtmlPart
+}
+
+/// HTML stays as it is, so a page can be put together from pieces.
+impl ToHtml for Html { fn to_html(self) -> HtmlPart { Piece(self) } }
+
+impl ToHtml for String { fn to_html(self) -> HtmlPart { Text(escaped(self)) } }
+
+impl ToHtml for Char { fn to_html(self) -> HtmlPart { Text(escaped("${self}")) } }
+
+impl ToHtml for Bool { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for i8 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for i16 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for i32 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for i64 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for u8 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for u16 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for u32 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for u64 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for usize { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for f32 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for f64 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for Decimal { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for Duration { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for Time { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for Date { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for TimeOfDay { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+impl ToHtml for LocalDateTime { fn to_html(self) -> HtmlPart { Text("${self}") } }
+
+/// `None` is nothing.
+impl[T: ToHtml] ToHtml for Option[T] {
+  fn to_html(self) -> HtmlPart {
+    match self {
+      Some(value) => value.to_html()
+      None => Text("")
+    }
+  }
+}
+
+/// One after the other, such as the rows of a table.
+impl[T: ToHtml] ToHtml for Array[T] {
+  fn to_html(self) -> HtmlPart {
+    Piece(trusted(self.map(fn(item) text_of(item.to_html())).join("")))
+  }
+}
+
+fn text_of(part: HtmlPart) -> String {
+  match part {
+    Text(text) => text
+    Piece(html) => written(html)
+  }
+}
+
+/// `text` without the characters that mean something in HTML.
+pub(pkg) fn escaped(text: String) -> String {
+  text
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+    .replace("\"", "&quot;")
+    .replace("'", "&#39;")
+}
+
+/// Pieces one after the other. An array of them can also stand in a `${}`.
+/// also: concat
+///
+/// ```ml
+/// import std/text/html with Html
+///
+/// assert("${Html.join([html"<br>", html"<hr>"])}" == "<br><hr>")
+/// ```
+pub fn join(pieces: Array[Html]) -> Html {
+  trusted(pieces.map(written).join(""))
+}
+
+/// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
+/// must not have anything in it that somebody else could write.
+pub(pkg) fn trusted(text: String) -> Html {
+  followed(Html { parts: [] }, text)
+}
+
+/// Makes a part of what stands in a `${}` of `html"..."`.
+pub(pkg) fn embed[T: ToHtml](value: T) -> HtmlPart { value.to_html() }
+
+/// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
+/// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
+/// language of the page, so the template is a panic there, whatever the value is: in a tag, in an
+/// attribute without quotes, in `script`, `style`, and comments, and in an attribute whose value is
+/// code, such as `onclick`. A script reads a value from an attribute, such as `data-price`.
+///
+/// A value cannot make an address, such as that of `href`, lead anywhere but to the web, to `mailto:`,
+/// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
+/// In `style`, a value is a word or a number, such as `red` or `12`. One with other characters, such as
+/// `;` or `(`, could add a rule, and becomes `invalid`.
+///
+/// A template ends where text can go on, so that it can stand in another one.
+pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html {
+  let mut before = Html { parts: [] }
+  let mut texts: Array[String] = []
+  let mut at = places.start()
+
+  for (index, fragment) in fragments.enumerate() {
+    at = places.after(at, fragment)
+    texts = texts.push(fragment)
+
+    // A page that something is added to stays as it is.
+    if let (0, "", Some(Piece(page))) = (index, fragment, values.first()) {
+      before = page
+      continue
+    }
+
+    if let Some(value) = values.get(index) {
+      let text = placed(at, value)
+      texts = texts.push(text)
+      if at.place != Content {
+        at = { at with so_far: "${at.so_far}${text}" }
+      }
+    }
+  }
+
+  if at.place != Content {
+    panic("the text of `html\"...\"` ends in ${name_of(at)}")
+  }
+
+  followed(before, texts.join(""))
+}
+
+/// What a value is at `at`.
+fn placed(at: At, value: HtmlPart) -> String {
+  let Quoted(quote) = at.place else {
+    if at.place == Content { return text_of(value) }
+    return panic("a value of `html\"...\"` stands in ${name_of(at)}: it can stand in the text of an element, and in an attribute between quotes")
+  }
+
+  if is_code(at.attribute) || scheme(at.own) == Some("javascript") {
+    return panic("a value of `html\"...\"` stands in the attribute `${at.attribute}`, whose value is code: put it into another one, such as `data-value`, and read that in the script")
+  }
+
+  let text = text_of(value)
+
+  if at.attribute == "style" && !text.to_bytes().all(is_plain) {
+    return "invalid"
+  }
+
+  // The template may name any scheme, such as `data:`, but only with its own text.
+  let named = scheme(at.so_far)
+  let is_named = named.is_some() && named == scheme(at.own)
+
+  if is_address(at.attribute) && !is_named && !is_harmless("${at.so_far}${text}") {
+    return "about:invalid"
+  }
+
+  if quote == 34 {
+    text.replace("\"", "&quot;")
+  } else {
+    text.replace("'", "&#39;")
+  }
+}
+
+/// Whether a byte cannot end a rule of CSS or begin another one.
+fn is_plain(byte: u8) -> Bool {
+  is_letter(byte) || byte >= 48 && byte <= 57 || " #%.,+-_".to_bytes().contains(byte)
+}

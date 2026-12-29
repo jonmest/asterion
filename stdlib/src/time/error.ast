@@ -25,9 +25,11 @@ pub(pkg) type TimeProblem =
 
 impl Display for TimeError {
   fn display(self) -> String {
+    // Somebody else can have written the text, and it must not look like a line of its own.
+    let text = self.text.replace("\n", " ").replace("\r", " ")
     match self.problem {
-      NotRead => "`${self.text}` is not ${self.form}"
-      OutOfRange => "a part of `${self.text}` is out of range"
+      NotRead => "`${text}` is not ${self.form}"
+      OutOfRange => "a part of `${text}` is out of range"
     }
   }
 }

@@ -154,6 +154,38 @@ test "a value where it would be a part of the language is a panic" {
   )
 }
 
+test "a value stands where a browser says, also after a mistake in the template" {
+  // Each of these added an attribute, or was code of a script.
+  let x = "x onclick=alert(1)"
+  let where = fn(body: fn() -> Html) assert_panics { body() }
+  assert(where(fn() html"<p title=a = \"${x}\">").contains("the tag `p`"))
+  assert(where(fn() html"<p title= class = \"${x}\">").contains("the tag `p`"))
+  assert(where(fn() html"<p = \"${x}\">").contains("the tag `p`"))
+  assert(where(fn() html"<p title/= \"${x}\">").contains("the tag `p`"))
+  assert(where(fn() html"<p\u{b}title=\"${x}\">").contains("the name of a tag"))
+  assert(where(fn() html"<!--> <script> --> ${x}</script>").contains("the element `script`"))
+  assert(where(fn() html"<!---> <script> --> ${x}</script>").contains("the element `script`"))
+  assert(where(fn() html"<!-- a --!> <p ${x}>").contains("the tag `p`"))
+  assert(where(fn() html"<? a=\"> <p ${x}\">").contains("the tag `p`"))
+  assert(where(fn() html"<!a \"> <p ${x}\">").contains("the tag `p`"))
+  assert(where(fn() html"</3 \"> <p ${x}\">").contains("the tag `p`"))
+  assert(where(fn() html"<!doctype ${x}>").contains("a comment"))
+
+  assert(
+    "${html"<!--> ${"<"}"}" == "<!--> &lt;" && "${html"<!--!> --> ${"<"}"}" == "<!--!> --> &lt;",
+  )
+
+  assert("${html"<?xml a='?>${"<"}</ x '>${"<"}"}" == "<?xml a='?>&lt;</ x '>&lt;")
+  assert("${html"<p =a=\"${"<"}\" b/c =\"${"<"}\">"}" == "<p =a=\"&lt;\" b/c =\"&lt;\">")
+}
+
+test "a picture that changes an address cannot make it code" {
+  let picture =
+    fn(to: String) "${html"<a><animate attributeName=\"href\" to=\"${to}\" values=\"${to}\"/></a>"}"
+  assert(picture("javascript:alert(1)").contains("to=\"about:invalid\" values=\"about:invalid\""))
+  assert(picture("0;5.5;#fff").contains("to=\"0;5.5;#fff\" values=\"0;5.5;#fff\""))
+}
+
 test "a value can stand after a comment, a script, and an odd tag" {
   let x = "<"
   assert("${html"<!-- a > b --><i>${x}</i>"}".ends_with("<i>&lt;</i>"))

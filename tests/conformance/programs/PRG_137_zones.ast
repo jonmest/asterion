@@ -38,6 +38,12 @@ test "a zone has its name in the database" {
     "+01:00",
     "../UTC",
     "Europe",
+    // A browser takes these, and the database has none of them.
+    "IST",
+    "PST",
+    "Est",
+    "GB-eire",
+    "America/Buenos_aires",
   ] {
     let read = Zone.parse(name)
     assert(problem(read) == Some(NotRead))

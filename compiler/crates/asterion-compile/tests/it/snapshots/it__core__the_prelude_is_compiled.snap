@@ -37955,7 +37955,7 @@ fn count(#0 counter: Counter, #1 by: f64, #2 labels: Array[String]) does Metrics
     true => true
     false => not(is_finite_f64(#1))
   } {
-    true => panic(join("the counter `", name(#0.of), "` cannot go down"))
+    true => panic(join("the counter `", name(#0.of), "` cannot go down or grow by ", f64.text(#1)))
     false => ()
   }
   changed(#0.of, #2, MetricChange.Added { _0: #1 })
@@ -47832,6 +47832,33 @@ fn character(#0 byte: u8) {
   unwrap_or[Char](from_code(convert_u8_to_u32(#0)), '�')
 }
 fn others() Array[Char].of('€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ')
+fn is_code(#0 attribute: String) match starts_with(#0, "on") {
+  true => true
+  false => String.equal(#0, "srcdoc")
+}
+fn safe_value(#0 attribute: String, #1 value: String) match match is_address(#0) {
+  true => not(is_harmless(#1))
+  false => false
+} {
+  true => "about:invalid"
+  false => #1
+}
+fn is_address(#0 attribute: String) contains[String] by {impl Eq for String}(Array[String].of("href", "src", "action", "formaction", "poster", "data", "xlink:href", "to", "from", "by", "values"), #0)
+fn is_harmless(#0 address: String) match scheme(#0) {
+  Some{_0: #1 scheme: String} => contains[String] by {impl Eq for String}(Array[String].of("http", "https", "mailto", "tel"), #1)
+  None{} => true
+}
+fn scheme(#0 address: String) match split_once(#0, ":") {
+  Some{_0: (#1 before: String, _)} => {
+    match impl Iter for Array[T].any[String, ()](Array[String].of("/", "?", "#"), fn(#2 end: String) contains(#1, #2)) {
+      true => return Option[String].None { }
+      false => ()
+    }
+    let #4 seen: Array[Char] = impl Iter for Array[T].filter[Char, ()](chars(#1), fn(#3 character: Char) Char.greater(#3, ' '))
+    Option[String].Some { _0: to_lower(from_chars(#4)) }
+  }
+  _ => return Option[String].None { }
+}
 fn impl Eq for Html.eq(#0 self: Html, #1 other: Html) String.equal(written(#0), written(#1))
 fn impl Debug for Html.debug(#0 self: Html) join("Html { text: ", impl Debug for String.debug(written(#0)), " }")
 fn impl Display for Html.display(#0 self: Html) written(#0)
@@ -47945,6 +47972,61 @@ fn html(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
   }
   followed(#2, join(array_share(#3), ""))
 }
+fn placed(#0 at: At, #1 value: HtmlPart) match #0.place {
+  Quoted{_0: #2 quote: u8} => {
+    match match is_code(#0.attribute) {
+      true => true
+      false => impl Eq for Option[T].eq[String] by {impl Eq for String}(scheme(#0.own), Option[String].Some { _0: "javascript" })
+    } {
+      true => return panic(join("a value of `html\"...\"` stands in the attribute `", #0.attribute, "`, whose value is code: put it into another one, such as `data-value`, and read that in the script"))
+      false => ()
+    }
+    let #3 text: String = text_of(#1)
+    match match String.equal(#0.attribute, "style") {
+      true => not(impl Iter for Array[T].all[u8, ()](to_bytes(#3), is_plain))
+      false => false
+    } {
+      true => return "invalid"
+      false => ()
+    }
+    let #4 named: Option[String] = scheme(#0.so_far)
+    let #5 is_named: Bool = match is_some[String](#4) {
+      true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#4, scheme(#0.own))
+      false => false
+    }
+    match match match is_address(#0.attribute) {
+      true => not(#5)
+      false => false
+    } {
+      true => not(is_harmless(join(#0.so_far, #3)))
+      false => false
+    } {
+      true => return "about:invalid"
+      false => ()
+    }
+    match u8.equal(#2, 34u8) {
+      true => replace(#3, "\"", "&quot;")
+      false => replace(#3, "'", "&#39;")
+    }
+  }
+  _ => {
+    match impl Eq for Place.eq(#0.place, Place.Content { }) {
+      true => return text_of(#1)
+      false => ()
+    }
+    return panic(join("a value of `html\"...\"` stands in ", name_of(#0), ": it can stand in the text of an element, and in an attribute between quotes"))
+  }
+}
+fn is_plain(#0 byte: u8) match match is_letter(#0) {
+  true => true
+  false => match u8.greater_or_equal(#0, 48u8) {
+    true => u8.less_or_equal(#0, 57u8)
+    false => false
+  }
+} {
+  true => true
+  false => contains(to_bytes(" #%.,+-_"), #0)
+}
 fn impl Eq for Place.eq(#0 self: Place, #1 other: Place) match #0 {
   Content{} => match #1 {
     Content{} => true
@@ -47974,6 +48056,10 @@ fn impl Eq for Place.eq(#0 self: Place, #1 other: Place) match #0 {
     Comment{} => true
     _ => false
   }
+  Remark{} => match #1 {
+    Remark{} => true
+    _ => false
+  }
   Code{} => match #1 {
     Code{} => true
     _ => false
@@ -48001,21 +48087,25 @@ fn after(#0 at: At, #1 text: String) {
           #4 = usize.add(until(#2, #5, fn(#7 byte: u8) u8.equal(#7, 60u8)), 1usize)
           match follows(#2, #4, "!--") {
             true => {
-              #4 = usize.add(#4, 3usize)
+              let #8 is_over: Bool = match follows(#2, #4, "!-->") {
+                true => true
+                false => follows(#2, #4, "!--->")
+              }
+              #4 = usize.add(#4, match #8 {
+                true => 1usize
+                false => 3usize
+              })
               #3 = {
-                let #8 record: At = #3
-                At { place: Place.Comment { }, tag: #8.tag, attribute: #8.attribute, so_far: #8.so_far, own: #8.own }
+                let #9 record: At = #3
+                At { place: Place.Comment { }, tag: #9.tag, attribute: #9.attribute, so_far: #9.so_far, own: #9.own }
               }
               ()
             }
-            false => match match usize.less_or_equal(#4, len[u8](#2)) {
-              true => begins_tag(get[u8](#2, #4))
-              false => false
-            } {
+            false => match usize.less_or_equal(#4, len[u8](#2)) {
               true => {
                 #3 = {
-                  let #9 record: At = #3
-                  At { place: Place.Name { }, tag: "", attribute: #9.attribute, so_far: #9.so_far, own: #9.own }
+                  let #10 record: At = #3
+                  At { place: begun(get[u8](#2, #4), get[u8](#2, usize.add(#4, 1usize))), tag: "", attribute: #10.attribute, so_far: #10.so_far, own: #10.own }
                 }
                 ()
               }
@@ -48029,8 +48119,19 @@ fn after(#0 at: At, #1 text: String) {
         } => {
           #4 = usize.add(#4, 2usize)
           #3 = {
-            let #10 record: At = #3
-            At { place: Place.Content { }, tag: #10.tag, attribute: #10.attribute, so_far: #10.so_far, own: #10.own }
+            let #11 record: At = #3
+            At { place: Place.Content { }, tag: #11.tag, attribute: #11.attribute, so_far: #11.so_far, own: #11.own }
+          }
+          ()
+        }
+        Comment{} if match u8.equal(#6, 45u8) {
+          true => follows(#2, #4, "-!>")
+          false => false
+        } => {
+          #4 = usize.add(#4, 3usize)
+          #3 = {
+            let #12 record: At = #3
+            At { place: Place.Content { }, tag: #12.tag, attribute: #12.attribute, so_far: #12.so_far, own: #12.own }
           }
           ()
         }
@@ -48040,26 +48141,27 @@ fn after(#0 at: At, #1 text: String) {
         } => {
           #4 = usize.add(#4, usize.add(byte_len(#3.tag), 1usize))
           #3 = {
-            let #11 record: At = #3
-            At { place: Place.Tag { }, tag: join("/", #3.tag), attribute: "", so_far: #11.so_far, own: #11.own }
+            let #13 record: At = #3
+            At { place: Place.Tag { }, tag: join("/", #3.tag), attribute: "", so_far: #13.so_far, own: #13.own }
           }
           ()
         }
         (Comment{} | Code{}) => ()
-        Quoted{_0: #12 quote: u8} if u8.equal(#6, #12) => #3 = {
-          let #13 record: At = #3
-          At { place: Place.Tag { }, attribute: "", tag: #13.tag, so_far: #13.so_far, own: #13.own }
+        Quoted{_0: #14 quote: u8} if u8.equal(#6, #14) => #3 = {
+          let #15 record: At = #3
+          At { place: Place.Tag { }, attribute: "", tag: #15.tag, so_far: #15.so_far, own: #15.own }
         }
-        Quoted{_0: #14 quote: u8} => {
-          #4 = until(#2, #4, fn(#15 byte: u8) u8.equal(#15, #14))
-          let #16 more: String = part(#2, #5, #4)
+        Quoted{_0: #16 quote: u8} => {
+          #4 = until(#2, #4, fn(#17 byte: u8) u8.equal(#17, #16))
+          let #18 more: String = part(#2, #5, #4)
           #3 = {
-            let #17 record: At = #3
-            At { so_far: text_append_owned(#3.so_far, #16), own: text_append_owned(#3.own, #16), place: #17.place, tag: #17.tag, attribute: #17.attribute }
+            let #19 record: At = #3
+            At { so_far: text_append_owned(#3.so_far, #18), own: text_append_owned(#3.own, #18), place: #19.place, tag: #19.tag, attribute: #19.attribute }
           }
           ()
         }
         _ if u8.equal(#6, 62u8) => #3 = opened(#3)
+        Remark{} => #4 = until(#2, #4, fn(#20 byte: u8) u8.equal(#20, 62u8))
         Name{} if match is_space(#6) {
           true => true
           false => match u8.equal(#6, 47u8) {
@@ -48068,32 +48170,33 @@ fn after(#0 at: At, #1 text: String) {
           }
         } => {
           #3 = {
-            let #18 record: At = #3
-            At { place: Place.Tag { }, attribute: "", tag: #18.tag, so_far: #18.so_far, own: #18.own }
+            let #21 record: At = #3
+            At { place: Place.Tag { }, attribute: "", tag: #21.tag, so_far: #21.so_far, own: #21.own }
           }
           ()
         }
         Name{} => {
           #4 = until(#2, #4, ends_name)
           #3 = {
-            let #19 record: At = #3
-            At { tag: text_append_owned(#3.tag, part(#2, #5, #4)), place: #19.place, attribute: #19.attribute, so_far: #19.so_far, own: #19.own }
+            let #22 record: At = #3
+            At { tag: text_append_owned(#3.tag, part(#2, #5, #4)), place: #22.place, attribute: #22.attribute, so_far: #22.so_far, own: #22.own }
           }
           ()
         }
-        Tag{} if u8.equal(#6, 61u8) => #3 = {
-          let #20 record: At = #3
-          At { place: Place.Before { }, tag: #20.tag, attribute: #20.attribute, so_far: #20.so_far, own: #20.own }
+        Tag{} if match u8.equal(#6, 61u8) {
+          true => String.not_equal(#3.attribute, "")
+          false => false
+        } => #3 = {
+          let #23 record: At = #3
+          At { place: Place.Before { }, tag: #23.tag, attribute: #23.attribute, so_far: #23.so_far, own: #23.own }
         }
-        Tag{} if match is_space(#6) {
-          true => true
-          false => u8.equal(#6, 47u8)
-        } => ()
+        Tag{} if u8.equal(#6, 47u8) => #3 = At { attribute: "", place: #3.place, tag: #3.tag, so_far: #3.so_far, own: #3.own }
+        Tag{} if is_space(#6) => ()
         Tag{} => {
           #4 = until(#2, #4, ends_name)
           #3 = {
-            let #21 record: At = #3
-            At { attribute: part(#2, #5, #4), place: #21.place, tag: #21.tag, so_far: #21.so_far, own: #21.own }
+            let #24 record: At = #3
+            At { attribute: part(#2, #5, #4), place: #24.place, tag: #24.tag, so_far: #24.so_far, own: #24.own }
           }
           ()
         }
@@ -48102,16 +48205,16 @@ fn after(#0 at: At, #1 text: String) {
           false => u8.equal(#6, 39u8)
         } => {
           #3 = {
-            let #22 record: At = #3
-            At { place: Place.Quoted { _0: #6 }, so_far: "", own: "", tag: #22.tag, attribute: #22.attribute }
+            let #25 record: At = #3
+            At { place: Place.Quoted { _0: #6 }, so_far: "", own: "", tag: #25.tag, attribute: #25.attribute }
           }
           ()
         }
         Before{} => match not(is_space(#6)) {
           true => {
             #3 = {
-              let #23 record: At = #3
-              At { place: Place.Bare { }, tag: #23.tag, attribute: #23.attribute, so_far: #23.so_far, own: #23.own }
+              let #26 record: At = #3
+              At { place: Place.Bare { }, tag: #26.tag, attribute: #26.attribute, so_far: #26.so_far, own: #26.own }
             }
             ()
           }
@@ -48120,8 +48223,8 @@ fn after(#0 at: At, #1 text: String) {
         Bare{} => match is_space(#6) {
           true => {
             #3 = {
-              let #24 record: At = #3
-              At { place: Place.Tag { }, attribute: "", tag: #24.tag, so_far: #24.so_far, own: #24.own }
+              let #27 record: At = #3
+              At { place: Place.Tag { }, attribute: "", tag: #27.tag, so_far: #27.so_far, own: #27.own }
             }
             ()
           }
@@ -48133,15 +48236,17 @@ fn after(#0 at: At, #1 text: String) {
   }
   #3
 }
-fn begins_tag(#0 next: Option[u8]) match #0 {
-  Some{_0: #1 byte: u8} => match match is_letter(#1) {
-    true => true
-    false => u8.equal(#1, 47u8)
-  } {
-    true => true
-    false => u8.equal(#1, 33u8)
+fn begun(#0 next: Option[u8], #1 after: Option[u8]) match #0 {
+  None{} => Place.Name { }
+  Some{_0: (33u8 | 63u8)} => Place.Remark { }
+  Some{_0: 47u8} => match unwrap_or[Bool](map[u8, Bool, ()](#1, is_letter), true) {
+    true => Place.Name { }
+    false => Place.Remark { }
   }
-  None{} => true
+  Some{_0: #2 byte: u8} => match is_letter(#2) {
+    true => Place.Name { }
+    false => Place.Content { }
+  }
 }
 fn until(#0 bytes: Array[u8], #1 from: usize, #2 ends: fn(u8) -> Bool) {
   let mut #3 index: usize = #1
@@ -48202,78 +48307,18 @@ fn is_letter(#0 byte: u8) match match u8.greater_or_equal(#0, 65u8) {
     false => false
   }
 }
-fn is_plain(#0 byte: u8) match match is_letter(#0) {
+fn is_space(#0 byte: u8) match match match match u8.equal(#0, 32u8) {
   true => true
-  false => match u8.greater_or_equal(#0, 48u8) {
-    true => u8.less_or_equal(#0, 57u8)
-    false => false
-  }
+  false => u8.equal(#0, 9u8)
 } {
   true => true
-  false => contains(to_bytes(" #%.,+-_"), #0)
-}
-fn is_space(#0 byte: u8) match u8.equal(#0, 32u8) {
-  true => true
-  false => match u8.greater_or_equal(#0, 9u8) {
-    true => u8.less_or_equal(#0, 13u8)
-    false => false
-  }
-}
-fn is_code(#0 attribute: String) match starts_with(#0, "on") {
-  true => true
-  false => String.equal(#0, "srcdoc")
-}
-fn safe_value(#0 attribute: String, #1 value: String) match match is_address(#0) {
-  true => not(is_harmless(#1))
-  false => false
+  false => u8.equal(#0, 10u8)
 } {
-  true => "about:invalid"
-  false => #1
-}
-fn placed(#0 at: At, #1 value: HtmlPart) match #0.place {
-  Quoted{_0: #2 quote: u8} => {
-    match match is_code(#0.attribute) {
-      true => true
-      false => impl Eq for Option[T].eq[String] by {impl Eq for String}(scheme(#0.own), Option[String].Some { _0: "javascript" })
-    } {
-      true => return panic(join("a value of `html\"...\"` stands in the attribute `", #0.attribute, "`, whose value is code: put it into another one, such as `data-value`, and read that in the script"))
-      false => ()
-    }
-    let #3 text: String = text_of(#1)
-    match match String.equal(#0.attribute, "style") {
-      true => not(impl Iter for Array[T].all[u8, ()](to_bytes(#3), is_plain))
-      false => false
-    } {
-      true => return "invalid"
-      false => ()
-    }
-    let #4 named: Option[String] = scheme(#0.so_far)
-    let #5 is_named: Bool = match is_some[String](#4) {
-      true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#4, scheme(#0.own))
-      false => false
-    }
-    match match match is_address(#0.attribute) {
-      true => not(#5)
-      false => false
-    } {
-      true => not(is_harmless(join(#0.so_far, #3)))
-      false => false
-    } {
-      true => return "about:invalid"
-      false => ()
-    }
-    match u8.equal(#2, 34u8) {
-      true => replace(#3, "\"", "&quot;")
-      false => replace(#3, "'", "&#39;")
-    }
-  }
-  _ => {
-    match impl Eq for Place.eq(#0.place, Place.Content { }) {
-      true => return text_of(#1)
-      false => ()
-    }
-    return panic(join("a value of `html\"...\"` stands in ", name_of(#0), ": it can stand in the text of an element, and in an attribute between quotes"))
-  }
+  true => true
+  false => u8.equal(#0, 12u8)
+} {
+  true => true
+  false => u8.equal(#0, 13u8)
 }
 fn name_of(#0 at: At) match #0.place {
   Content{} => "the text of an element"
@@ -48281,28 +48326,15 @@ fn name_of(#0 at: At) match #0.place {
   Tag{} => join("the tag `", #0.tag, "`")
   (Before{} | Bare{}) => join("the attribute `", #0.attribute, "`, which has no quotes")
   Quoted{_0: _} => join("the attribute `", #0.attribute, "`")
-  Comment{} => "a comment"
+  (Comment{} | Remark{}) => "a comment"
   Code{} => join("the element `", #0.tag, "`")
-}
-fn is_address(#0 attribute: String) contains[String] by {impl Eq for String}(Array[String].of("href", "src", "action", "formaction", "poster", "data", "xlink:href"), #0)
-fn is_harmless(#0 address: String) match scheme(#0) {
-  Some{_0: #1 scheme: String} => contains[String] by {impl Eq for String}(Array[String].of("http", "https", "mailto", "tel"), #1)
-  None{} => true
-}
-fn scheme(#0 address: String) match split_once(#0, ":") {
-  Some{_0: (#1 before: String, _)} => {
-    match impl Iter for Array[T].any[String, ()](Array[String].of("/", "?", "#"), fn(#2 end: String) contains(#1, #2)) {
-      true => return Option[String].None { }
-      false => ()
-    }
-    let #4 seen: Array[Char] = impl Iter for Array[T].filter[Char, ()](chars(#1), fn(#3 character: Char) Char.greater(#3, ' '))
-    Option[String].Some { _0: to_lower(from_chars(#4)) }
-  }
-  _ => return Option[String].None { }
 }
 fn impl Debug for Regex.debug(#0 self: Regex) {
   let wrapped(#1 pattern: String) = #0
-  join("regex\"", #1, "\"")
+  match impl Iter for Array[T].any[String, ()](Array[String].of("\"", "${", "\n", "\r"), fn(#2 part: String) contains(#1, #2)) {
+    true => join("Regex.parse(", impl Debug for String.debug(#1), ")")
+    false => join("regex\"", #1, "\"")
+  }
 }
 fn impl Eq for RegexError.eq(#0 self: RegexError, #1 other: RegexError) match String.equal(#0.pattern, #1.pattern) {
   true => String.equal(#0.problem, #1.problem)
@@ -48320,16 +48352,27 @@ fn parse(#0 pattern: String) does Fail[RegexError] {
   Regex(#0)
 }
 fn impl ToRegex for String.to_regex(#0 self: String) {
-  let #2 characters: Array[Char] = impl Iter for Array[T].flat_map[Char, Char, ()](chars(#0), fn(#1 character: Char) match contains[Char] by {impl Eq for Char}(special, #1) {
-    true => Array[Char].of('\\', #1)
-    false => Array[Char].of(#1)
+  let #2 characters: Array[String] = impl Iter for Array[T].map[Char, String, ()](chars(#0), fn(#1 character: Char) match contains[Char] by {impl Eq for Char}(special, #1) {
+    true => join("\\", Char.text(#1))
+    false => match is_whitespace(#1) {
+      true => join("\\u{", impl Integer for u32.to_base(code(#1), 16u32), "}")
+      false => join(Char.text(#1))
+    }
   })
-  RegexPart(from_chars(#2))
+  RegexPart(join(#2, ""))
 }
-fn special() chars("\\.+*?()|[]{}^$#&-~")
+fn special() chars("\\.+*?()|[]{}^$#&-~ ")
 fn impl ToRegex for Regex.to_regex(#0 self: Regex) {
   let wrapped(#1 pattern: String) = #0
-  RegexPart(join("(?:", #1, ")"))
+  let #2 group: String = join("(?:", #1, ")")
+  let #3 goes_on: Bool = match contains(#1, "#") {
+    true => not(is_empty(regex_valid(#2)))
+    false => false
+  }
+  RegexPart(match #3 {
+    true => join("(?:", #1, "\n)")
+    false => #2
+  })
 }
 fn embed[T: ToRegex](#0 value: T) to_regex[T] by {#0}(#0)
 fn regex(#0 fragments: Array[String], #1 values: Array[RegexPart]) {
@@ -48746,10 +48789,11 @@ fn round(#0 duration: Duration, #1 to: Duration) {
     false => ()
   }
   let #4 rest: i64 = i64.remainder(#2, #3)
-  Duration(match i64.less(#4, i64.subtract(#3, #4)) {
-    true => i64.subtract(#2, #4)
-    false => i64.add(i64.subtract(#2, #4), #3)
-  })
+  let #5 before: Duration = Duration(i64.subtract(#2, #4))
+  match i64.less(#4, i64.subtract(#3, #4)) {
+    true => #5
+    false => impl Add for Duration.add(#5, Duration(#3))
+  }
 }
 fn impl Display for Duration.display(#0 self: Duration) {
   let #1 micros: i64 = to_micros(#0)
@@ -48952,9 +48996,12 @@ fn impl Debug for TimeProblem.debug_parts(#0 self: TimeProblem) DebugParts.Text 
   NotRead{} => "NotRead"
   OutOfRange{} => "OutOfRange"
 } }
-fn impl Display for TimeError.display(#0 self: TimeError) match #0.problem {
-  NotRead{} => join("`", #0.text, "` is not ", #0.form)
-  OutOfRange{} => join("a part of `", #0.text, "` is out of range")
+fn impl Display for TimeError.display(#0 self: TimeError) {
+  let #1 text: String = replace(replace(#0.text, "\n", " "), "\r", " ")
+  match #0.problem {
+    NotRead{} => join("`", #1, "` is not ", #0.form)
+    OutOfRange{} => join("a part of `", #1, "` is out of range")
+  }
 }
 fn text(#0 micros: i64) {
   let #1 form: Pattern = pattern(Array[String].of("", ", ", " ", " ", " ", ":", ":", " GMT"), Array[DatePart].of(DatePart.WeekdayShort { }, DatePart.Day { }, DatePart.MonthShort { }, DatePart.Year { }, DatePart.Hour { }, DatePart.Minute { }, DatePart.Second { }))
@@ -49659,12 +49706,32 @@ fn format(#0 time: Time, #1 pattern: Pattern, #2 zone: Zone) {
 }
 fn parse_as(#0 text: String, #1 pattern: Pattern, #2 zone: Zone, #3 at_change: AtChange) does Fail[TimeError] {
   let {days: #4 days: i64, micros: #5 micros: Option[i64], offset: #6 offset: Option[i64]} = read(#0, #1)
-  let #7 shown: i64 = nearest_moment(#4, unwrap_or[i64](#5, 0i64))
-  Time(match #6 {
-    Some{_0: #8 seconds: i64} => later(#7, i64.negate(#8))
-    None{} => moment_of(#2, #7, #3)
+  let #7 of_day: i64 = i64.subtract(unwrap_or[i64](#5, 0i64), i64.multiply(unwrap_or[i64](#6, 0i64), 1000000i64))
+  let #8 shown: Option[i64] = moment(#4, #7)
+  let #12 found: Option[i64] = and_then[i64, i64, ()](#8, fn(#9 shown: i64) {
+    match is_some[i64](#6) {
+      true => return Option[i64].Some { _0: #9 }
+      false => ()
+    }
+    let #10 moment: i64 = moment_of(#2, #9, #3)
+    let #11 is_last: Bool = match i64.equal(#10, impl Numeric for i64.smallest()) {
+      true => true
+      false => i64.equal(#10, impl Numeric for i64.largest())
+    }
+    match match #11 {
+      true => i64.not_equal(shown_at(#2, #10), #9)
+      false => false
+    } {
+      true => Option[i64].None { }
+      false => Option[i64].Some { _0: #10 }
+    }
   })
+  match #12 {
+    Some{_0: #13 moment: i64} => Time(#13)
+    None{} => perform Fail[TimeError].raise(TimeError { text: #0, form: form(), problem: TimeProblem.OutOfRange { } })
+  }
 }
+fn form() "a time such as `2027-01-31T08:30:00Z`"
 fn offset_seconds(#0 zone: Zone, #1 time: Time) offset_at(#0, to_unix_micros(#1))
 fn impl Display for Time.display(#0 self: Time) {
   let #1 micros: i64 = to_unix_micros(#0)
@@ -49676,7 +49743,7 @@ fn impl Display for Time.display(#0 self: Time) {
 fn impl Debug for Time.debug(#0 self: Time) join(impl Display for Time.display(#0))
 fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] moment(new(#0)) with #1 {
   Ok{_0: #2 time: Time} => #2
-  Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: "a time such as `2027-01-31T08:30:00Z`", problem: #3 })
+  Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: form(), problem: #3 })
 }
 fn to_http_date(#0 time: Time) text(to_unix_micros(#0))
 fn parse_http_date(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] read(new(#0)) with #1 {

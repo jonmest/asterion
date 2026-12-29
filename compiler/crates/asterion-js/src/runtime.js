@@ -1546,8 +1546,9 @@ const $ = (() => {
   // part: regex needs: core
   // Regular expressions (PRG-51). On JavaScript only the part whose meaning is the same as the
   // crate `regex` works: a pattern between `^` and `$`, with characters, exact classes, dot,
-  // groups and at most one of `*`, `+`, and `?`, and no escapes, `|`, or `{}`. Any other pattern
-  // says that only the native target has it.
+  // groups and at most one of `*`, `+`, and `?`, and no `|` or `{}`. A `\` only stands before a sign or
+  // a space that means itself then, or before `u{}`, as in what the library makes of a text in a
+  // pattern. Any other pattern says that only the native target has it.
   const regexBrowser = (pattern) => {
     const chars = Array.from(pattern);
     if (chars[0] !== "^" || chars[chars.length - 1] !== "$") return null;
@@ -1555,6 +1556,19 @@ const $ = (() => {
     let repeats = 0;
     const names = [];
     const isRangeChar = (character) => /^[A-Za-z0-9]$/.test(character);
+    const literal = (character) => `\\u{${character.codePointAt(0).toString(16)}}`;
+    // The character after a `\` that means itself. `\<` and `\>` are the ends of a word.
+    const parseEscape = () => {
+      if (/^[ !-/:;=?@[-`{-~]$/.test(chars[at + 1])) {
+        at += 2;
+        return literal(chars[at - 1]);
+      }
+      const [found, code] = /^\\u\{([0-9A-Fa-f]{1,6})\}/.exec(chars.slice(at, at + 10).join("")) ?? [];
+      const number = Number.parseInt(code, 16);
+      if (found === undefined || number > 0x10ffff || (number >= 0xd800 && number < 0xe000)) return null;
+      at += found.length;
+      return `\\u{${code}}`;
+    };
     const parseClass = () => {
       at += 1;
       let body = "";
@@ -1565,8 +1579,13 @@ const $ = (() => {
           at += 1;
           return `[${body}]`;
         }
-        if (character === "[" || character === "\\" || character === "^") return null;
-        if (isRangeChar(character)) {
+        // Two of the last three are a sign of their own.
+        if ("[^-&~".includes(character)) return null;
+        if (character === "\\") {
+          const escaped = parseEscape();
+          if (escaped === null) return null;
+          body += escaped;
+        } else if (isRangeChar(character)) {
           const end = chars[at + 2];
           if (chars[at + 1] === "-" && end !== undefined) {
             if (!isRangeChar(end) || character.charCodeAt(0) > end.charCodeAt(0)) return null;
@@ -1576,11 +1595,9 @@ const $ = (() => {
             body += character;
             at += 1;
           }
-        } else if (character === "_" || character === " " || character === "," || character === ":") {
-          body += character;
-          at += 1;
         } else {
-          return null;
+          body += literal(character);
+          at += 1;
         }
       }
       return null;
@@ -1625,7 +1642,11 @@ const $ = (() => {
         at += 1;
         return { text: "[^\\n]", group: false };
       }
-      if ("\\|{}]*+?^$)".includes(character) || character === undefined) return null;
+      if (character === "\\") {
+        const escaped = parseEscape();
+        return escaped === null ? null : { text: escaped, group: false };
+      }
+      if ("|{}]*+?^$)".includes(character) || character === undefined) return null;
       at += 1;
       return { text: character, group: false };
     };
@@ -1726,12 +1747,20 @@ const $ = (() => {
   // Time zones, from the database of the browser (PRG-58). A format of it is slow to make, so each
   // zone keeps its own.
   const zoneFormats = new Map();
-  // How the database writes names. A browser takes one in any letters, and only for some of them it says
-  // how they are written, so this finds `us/eastern` and `US/EASTERN`.
-  const ZONE_NAME = /^(?!ETC|.*(?!CHAT)[A-Z]{4})[A-Z][^/]*(?:\/[A-Z][^/]*)*$/;
+  // How the database writes the second name of a zone. A browser takes a name in any letters, and only says
+  // how the first one is written. It also takes `PST` and others that no database has.
+  const SECOND_NAME = new RegExp(
+    "^(?:(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Brazil|Canada|Chile|Europe|Indian|Mexico|Pacific|US)" +
+      "(?:[/_-](?:[A-Z][a-z]+|au|es|of|IN|ACT|LHI|NSW|McMurdo|DumontDUrville|ComodRivadavia|DeNoronha|EasterIsland|Baja[A-Z][a-z]+))+" +
+      "|Etc/(?:GMT(?:0|[+-]\\d\\d?)?|UCT|UTC|Greenwich|Universal|Zulu)" +
+      "|CET|CST6CDT|Cuba|EET|EST(?:5EDT)?|Egypt|Eire|GB(?:-Eire)?|GMT(?:[+-]?0)?|Greenwich|HST|Hongkong|Iceland|Iran|Israel" +
+      "|Jamaica|Japan|Kwajalein|Libya|MET|MST(?:7MDT)?|NZ(?:-CHAT)?|Navajo|PRC|PST8PDT|Poland|Portugal|ROC|ROK|Singapore" +
+      "|Turkey|UCT|UTC|Universal|W-SU|WET|Zulu)$",
+  );
   const zoneFormat = (name) => {
     const known = zoneFormats.get(name);
-    if (known !== undefined || !ZONE_NAME.test(name)) return known;
+    // `+01:00` and `SystemV/PST8` are zones for a browser too.
+    if (known !== undefined || !/^(?!SystemV)[A-Z]/.test(name)) return known;
     const parts = ["year", "month", "day", "hour", "minute", "second"];
     const options = Object.fromEntries(parts.map((part) => [part, "numeric"]));
     let format;
@@ -1746,7 +1775,7 @@ const $ = (() => {
       return undefined;
     }
     const found = format.resolvedOptions().timeZone;
-    if (found !== name && found.toLowerCase() === name.toLowerCase()) return undefined;
+    if (found !== name && (found.toLowerCase() === name.toLowerCase() || !SECOND_NAME.test(name))) return undefined;
     zoneFormats.set(name, format);
     return format;
   };
