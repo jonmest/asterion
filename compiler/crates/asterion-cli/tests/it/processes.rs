@@ -34,7 +34,7 @@ too much failed: `yes` was stopped after more than 1000 bytes of output
 too long failed: `/bin/sh` was stopped after 100ms
 no text failed: the output of `/bin/sh` is not text in UTF-8
 no terminal: 2
-a zero character failed: `echo`: nul byte found in provided data
+a zero character failed: `echo`: an argument cannot have a zero character
 a pipe: 1 apple, 2 pear
 two pipes: apple, pear
 the first input: olleh

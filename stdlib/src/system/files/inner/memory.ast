@@ -23,7 +23,7 @@ type Opened = {
 
   /// Where it goes with `keep`.
   place: String,
-  position: usize,
+  position: u64,
   is_kept: Bool,
   lock: Option[LockKind],
 }
@@ -177,13 +177,14 @@ pub(pkg) fn read(
   count: usize,
 ) -> (Memory, Array[u8]) does Fail[FileError] {
   let opened = to_read(memory, file, "read")?
-  let bytes = memory.disk.bytes(opened.file).part(opened.position, count)
+  let bytes =
+    memory.disk.bytes(opened.file).part(place(opened, "read", opened.position, count: 1)?, count)
   (moved_by(memory, file, bytes.len()), bytes)
 }
 
 fn moved_by(memory: Memory, file: i32, count: usize) -> Memory {
   let opened = opened(memory, file)
-  with_opened(memory, file, { opened with position: opened.position + count })
+  with_opened(memory, file, { opened with position: opened.position + count.to_u64() })
 }
 
 /// The bytes at a place in a file.
@@ -194,18 +195,22 @@ pub(pkg) fn read_at(
   count: usize,
 ) -> Array[u8] does Fail[FileError] {
   let opened = to_read(memory, file, "read")?
-  memory.disk.bytes(opened.file).part(place(position), count)
+  memory.disk.bytes(opened.file).part(place(opened, "read", position, count: 1)?, count)
 }
 
 /// The next line of a file without its line end, and the memory after that, also if it is no text.
 pub(pkg) fn read_line(memory: Memory, file: i32) -> (Memory, Result[Option[String], FileError]) {
-  let opened = match to_read(memory, file, "read") {
-    Ok(opened) => opened
+  let found = attempt {
+    let opened = to_read(memory, file, "read")?
+    (opened, place(opened, "read", opened.position, count: 1)?)
+  }
+
+  let (opened, from) = match found {
+    Ok(found) => found
     Err(error) => return (memory, Err(error))
   }
 
   let bytes = memory.disk.bytes(opened.file)
-  let from = opened.position
   if from >= bytes.len() { return (memory, Ok(None)) }
 
   let end = bytes.position(from, 10)
@@ -227,16 +232,43 @@ pub(pkg) fn read_line(memory: Memory, file: i32) -> (Memory, Result[Option[Strin
   }
 }
 
-/// A position as an index.
-fn place(position: u64) -> usize {
-  position.to_usize()
+/// A position as an index, for `count` bytes from there on. The largest that a system takes is that of an `i64`, and
+/// no file is so long.
+fn place(
+  opened: Opened,
+  tried: String,
+  position: u64,
+  count: usize = 0,
+) -> usize does Fail[FileError] {
+  if position > i64.largest().to_u64() - count.to_u64() {
+    refuse(tried, opened.path, Other("the system does not allow this here"))
+  }
+  position.try_to_usize().unwrap_or(usize.largest())
+}
+
+/// The same for a file that will have these bytes.
+fn place_for(
+  opened: Opened,
+  tried: String,
+  position: u64,
+  count: usize,
+) -> usize does Fail[FileError] {
+  let place = place(opened, tried, position, count:)?
+  if position > (usize.largest() - count).to_u64() {
+    refuse(tried, opened.path, Other("the file would be too large"))
+  }
+  place
 }
 
 /// Writes bytes where the program is in the file.
 pub(pkg) fn write(memory: Memory, file: i32, bytes: Array[u8]) -> Memory does Fail[FileError] {
   let opened = to_write(memory, file, "write")?
   let old = memory.disk.bytes(opened.file)
-  let from = if opened.mode == Some(Append) { old.len() } else { opened.position }
+  let from = if opened.mode == Some(Append) {
+    old.len()
+  } else {
+    place_for(opened, "write", opened.position, bytes.len())?
+  }
   let disk = memory.disk.with_bytes(opened.file, old.written(from, bytes))
   moved_by({ memory with disk }, file, bytes.len())
 }
@@ -252,31 +284,31 @@ pub(pkg) fn write_at(
   if opened.mode == Some(Append) {
     refuse("write at a place in", opened.path, WrongMode)
   }
-  let new = memory.disk.bytes(opened.file).written(place(position), bytes)
+  let from = place_for(opened, "write", position, bytes.len())?
+  let new = memory.disk.bytes(opened.file).written(from, bytes)
   { memory with disk: memory.disk.with_bytes(opened.file, new) }
 }
 
 /// Cuts a file, or makes it longer with zeros.
 pub(pkg) fn set_size(memory: Memory, file: i32, size: u64) -> Memory does Fail[FileError] {
   let opened = to_write(memory, file, "set the size of")?
-  let new = memory.disk.bytes(opened.file).resized(place(size))
+  let new = memory.disk.bytes(opened.file).resized(place_for(opened, "set the size of", size, 0)?)
   { memory with disk: memory.disk.with_bytes(opened.file, new) }
 }
 
 /// Sets where the program is in the file.
 pub(pkg) fn seek(memory: Memory, file: i32, position: u64) -> Memory {
-  with_opened(memory, file, { opened(memory, file) with position: place(position) })
+  with_opened(memory, file, { opened(memory, file) with position })
 }
 
 /// Where the program is in the file.
 pub(pkg) fn position(memory: local Memory, file: i32) -> u64 {
   let opened = opened(memory, file)
-  let place = if opened.mode == Some(Append) {
-    memory.disk.bytes(opened.file).len()
+  if opened.mode == Some(Append) {
+    memory.disk.bytes(opened.file).len().to_u64()
   } else {
     opened.position
   }
-  place.to_u64()
 }
 
 /// Describes an open file.

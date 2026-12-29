@@ -109,7 +109,11 @@ pub fn set_size(file: u64, size: u64) -> Pair {
         file.check_write("set the size of")?;
         file.write_waiting("write")?;
         file.forget_read();
-        let changed = file.file.set_len(size);
+        // Rust has words of its own for a size that the system cannot be asked for.
+        let changed = match i64::try_from(size) {
+            Ok(_) => file.file.set_len(size),
+            Err(_) => Err(io::Error::from_raw_os_error(libc::EINVAL)),
+        };
         changed.map_err(|error| file.failed("set the size of", &error))
     };
     change_file(file, work)

@@ -7,7 +7,9 @@ import std/system/paths
 /// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes
 /// the operation fail with this problem. `check` can also note the use, or wait. Everything that it
 /// lets through reaches the files outside, on the disk or `in_memory`. What is done with an open
-/// file counts as a use of the path that it was opened with.
+/// file counts as a use of the path that it was opened with. What is done with a whole folder, as by
+/// `copy_folder`, `move`, and `remove_all`, is one use of its path, and `check` does not hear of what is
+/// in it.
 /// also: spy, mock, intercept
 pub(pkg) fn checked[T, E](
   check: fn(FileUse) -> Result[Unit, FileProblem] does E,

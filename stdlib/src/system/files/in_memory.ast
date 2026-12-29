@@ -4,6 +4,7 @@ import std/system/files/checking with checked
 import std/system/files/effect with
   Files, number_of_file, number_of_walk, number_of_watch, numbered_file, numbered_walk,
   numbered_watch
+import std/system/files/inner/asked with from_root
 import std/system/files/inner/disk
 import std/system/files/inner/memory
 import std/system/files/inner/trees
@@ -28,11 +29,14 @@ pub(pkg) fn in_memory[T, E](
 
   with kept_in_memory(contents)
   let check = fn(use: FileUse) {
-    match failing.find(fn(one) paths.is_inside(use.path, one.0)) {
+    match failing.find(fn(one) {
+      paths.is_inside(from_root(use.path), from_root(one.0))
+    }) {
       Some((_, problem)) => Err(problem)
       None => Ok(())
     }
   }
+
   checked(check, body)
 }
 

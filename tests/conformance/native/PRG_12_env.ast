@@ -35,6 +35,12 @@ test "all variables, in the order of their names" {
   assert(started([], fn() Env.variable("EMPTY")?) == Ok(""))
 }
 
+test "a name that is not UTF-8 is written as in a path" {
+  let odd = [("A\u{0}e9", "1"), ("AA", "2")]
+  with env.in_memory(variables: odd)
+  assert(Env.variables() == odd && Env.variable("A\u{0}e9") == Ok("1"))
+}
+
 test "the failure says which variable" {
   assert(EnvError.Missing("HOME").display() == "the environment variable `HOME` is not set")
 }

@@ -191,6 +191,32 @@ test "five programs at once take as long as one" {
   assert(took == Duration.seconds(1))
 }
 
+test "what one program of a pipe writes for the next one does not count" {
+  with processes.answered(fn(command) match command.program() {
+    "cat" => Ok(processes.prints("a long text"))
+    _ => Ok(processes.prints("11"))
+  })
+  let count = Command.new("cat", []).pipe(Command.new("wc", ["-c"], most_bytes: 2))
+  assert(Processes.output(count) == Ok("11"))
+}
+
+test "a program that was started has the limits and the end of the input of a real one" {
+  with processes.answered(fn(_) Ok(processes.prints("out")))
+
+  let small = Command.new("make", [], most_bytes: 2)
+  let too_much = ProcessError { program: "make", problem: TooMuchOutput(2) }
+  assert(processes.started(small, fn(one) one.wait())? == Err(too_much))
+
+  // What was read before does not count.
+  with one = processes.started(small)?
+  assert(Processes.read_part(one, false, 1) == Ok("o".to_bytes()))
+  assert(one.input().write_text("a") == Ok(()))
+  assert(one.wait() == Ok(Code(0)))
+
+  let ended = ProcessError { program: "make", problem: InputEnded }
+  assert(one.input().write_text("b") == Err(ended))
+}
+
 test "only an output that is kept can be read, and no more of it than the command says" {
   let wrote = Finished { exit: Code(0), output: "out".to_bytes(), errors: "err".to_bytes() }
   with processes.answered(fn(_) Ok(wrote))

@@ -1,0 +1,10 @@
+left behind: false
+2020-01-02T03:04:05.678901Z true 1969-12-31T23:59:59.500000Z
+Some(Some([FileChange { path: "d/f", kind: Changed }]))
+Some(Some([FileChange { path: "d/f", kind: Changed }]))
+[("ODD\u{0}e9", "\u{0}ff"), ("ODDA", ""), ("ODD~", "last"), ("ODDé", "é")]
+[true, true, true, true]
+Other("an argument cannot have a zero character")
+Other("a program cannot have a zero character")
+Other("a variable cannot have a zero character")
+Other("a folder cannot have a zero character")

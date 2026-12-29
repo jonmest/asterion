@@ -100,7 +100,9 @@ pub(pkg) fn append_text(
   private: Bool = false,
 ) -> Unit does Files, Fail[FileError] {
   let mode: FileMode = if private { Private(Append) } else { Append }
-  open(path, mode)?.write_text(text)?
+  let file = open(path, mode)?
+  defer file.close()
+  file.write_text(text)?
 }
 
 /// Copies the file at `from` to `to`, and replaces a file there, whose permissions stay. A new file

@@ -14,8 +14,33 @@ use super::problems::{self, Problem};
 use super::terminal;
 use crate::files;
 
+/// Fails for a text that no program can get. The system would read it only up to its first zero character.
+fn check_texts(command: &Command) -> Result<(), Problem> {
+    let variables = command
+        .variables
+        .iter()
+        .flat_map(|variable| [&variable.name, &variable.value]);
+    let texts = [("a program", vec![&command.program])];
+    let others = [
+        ("an argument", command.arguments.iter().collect()),
+        ("a variable", variables.collect()),
+        ("a folder", command.folder.iter().collect()),
+    ];
+    for (what, texts) in texts.into_iter().chain(others) {
+        if texts
+            .into_iter()
+            .any(|text| files::bytes_of_text(text).is_none())
+        {
+            let message = format!("{what} cannot have a zero character");
+            return Err(Problem::Other(message));
+        }
+    }
+    Ok(())
+}
+
 /// Starts a program. The system sends it `SIGTERM` when the thread that called this ends.
 pub(super) fn start(command: Command) -> Result<Child, Problem> {
+    check_texts(&command)?;
     // What this program wrote before comes before what the other one writes.
     console::flush().ok();
     let folder = command.folder.map(|folder| bytes_of(&folder));

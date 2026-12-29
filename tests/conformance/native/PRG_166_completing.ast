@@ -72,6 +72,18 @@ test "values that are known, and names of files for all others" {
   assert(offered(["add", "--", "--c"]) == ["files"])
 }
 
+/// Shows what a disk has.
+type Shown = Files | Folders deriving (Arguments)
+
+test "a command with the name `files` does not stand for the names of files" {
+  for shell in ["bash", "zsh", "fish"] {
+    with env.in_memory(variables: [("ASTERION_COMPLETE", shell)], arguments: ["fil"])
+    let (_, written) = console.collected { args.run(Program.new("show"), fn(_: Shown) ()) }
+    // A shell shows two that are the same as one.
+    assert(written.output == "files\nfiles\n")
+  }
+}
+
 test "a value after a sign, in the form of each shell" {
   // bash takes the sign for a word.
   assert(offered(["add", "--color", "=", "gr"]) == ["green", "gray"])

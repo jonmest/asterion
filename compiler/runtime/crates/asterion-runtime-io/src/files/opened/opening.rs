@@ -101,6 +101,7 @@ pub(super) fn open_file(path: String, mode: Mode, access: Access) -> Result<Open
         is_kept: false,
         position: (mode != Mode::Append && is_file).then_some(0),
         waiting: Waiting::default(),
+        lock: None,
     })
 }
 

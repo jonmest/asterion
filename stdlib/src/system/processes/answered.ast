@@ -9,14 +9,21 @@ pub(pkg) fn prints(text: String) -> Finished {
   Finished { exit: Code(0), output: text.to_bytes(), errors: [] }
 }
 
-/// A process that a test plays: what of its outputs was not read yet.
-type Played = { exits: Array[Exit], output: Array[u8], errors: Array[u8] }
+/// A process that a test plays: what of its outputs was not read yet, and whether its input has ended.
+type Played = {
+  command: Command,
+  exits: Array[Exit],
+  output: Array[u8],
+  errors: Array[u8],
+  has_ended: Bool,
+}
 
-/// What this program gets of what `command` wrote.
-fn kept_of(command: Command, finished: Finished) -> Finished {
+/// What this program gets of what `command` wrote. The output of one that is not the last of a pipe is for the next
+/// one.
+fn kept_of(command: Command, finished: Finished, is_last: Bool) -> Finished {
   let (output, errors, _) = destinations(command)
   { finished with
-    output: if output == Kept { finished.output } else { [] },
+    output: if output == Kept && is_last { finished.output } else { [] },
     errors: if errors == Kept { finished.errors } else { [] },
   }
 }
@@ -25,7 +32,8 @@ fn kept_of(command: Command, finished: Finished) -> Finished {
 /// of a pipe, and says how it ended and what it wrote, or why it does not run. It answers for one
 /// program after the other, also if several tasks ask. A program that is started has written
 /// everything at once, and what is written to it goes nowhere. As with a real one, only an output
-/// that is `Kept` can be read, and more than `most_bytes` of it is a failure.
+/// that is `Kept` can be read, more than `most_bytes` of it is a failure, and so is writing after the
+/// end of the input.
 ///
 /// ```ml
 /// import std/system/processes with Command, Processes
@@ -46,11 +54,14 @@ pub(pkg) fn answered[T, E](
   let mut played: Map[i32, Played] = Map.new()
   let mut count: i32 = 0
 
-  let ask = fn(command: Command) programs(command).map(fn(one) {
-    let finished =
-      answer(one).map_err(fn(problem) ProcessError { program: one.program(), problem })?
-    kept_of(one, finished)
-  })?
+  let ask = fn(command: Command) {
+    let all = programs(command)
+    all.enumerate().map(fn((place, one)) {
+      let finished =
+        answer(one).map_err(fn(problem) ProcessError { program: one.program(), problem })?
+      kept_of(one, finished, place + 1 == all.len())
+    })?
+  }
 
   let finish = fn(command: Command) {
     let (_, _, most) = destinations(command)
@@ -72,12 +83,15 @@ pub(pkg) fn answered[T, E](
 
     Processes.start(command) => match ask(command) {
       Err(error) => resume(Err(error))
+
       Ok(all) => {
         count += 1
         played = played.insert(count, Played {
+          command,
           exits: all.map(fn(finished) finished.exit),
           output: all[all.len() - 1].output,
           errors: all.flat_map(fn(finished) finished.errors),
+          has_ended: false,
         })
         resume(Ok(numbered(count)))
       }
@@ -97,16 +111,29 @@ pub(pkg) fn answered[T, E](
     }
 
     Processes.write_part(process, _) => {
-      let _ = known(process)
-      resume(Ok(()))
+      let { command, has_ended, .. } = known(process)
+      let first = programs(command)[0].program()
+      resume(if has_ended {
+        Err(ProcessError { program: first, problem: InputEnded })
+      } else {
+        Ok(())
+      })
     }
 
     Processes.close_input(process) => {
-      let _ = known(process)
+      played = played.insert(number_of(process), { known(process) with has_ended: true })
       resume(())
     }
 
-    Processes.wait_for_end(process) => resume(Ok(known(process).exits))
+    Processes.wait_for_end(process) => {
+      let { command, exits, output, errors, .. } = known(process)
+      let (_, _, most) = destinations(command)
+      resume(if output.len().max(errors.len()) > most {
+        Err(ProcessError { program: command.program(), problem: TooMuchOutput(most) })
+      } else {
+        Ok(exits)
+      })
+    }
 
     Processes.send_signal(process, _) => {
       let _ = known(process)

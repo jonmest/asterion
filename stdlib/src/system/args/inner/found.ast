@@ -124,10 +124,17 @@ fn with_option(found: Found, option: Argument, written: Option[String]) -> Found
     (false, Some(text), _) => with_value(found, option, text)
     (false, None, [next, ..left]) if !is_option(next) =>
       with_value({ found with left }, option, next)
+
+    (false, None, [_, ..]) if option.kind.is_secret => wrong(
+      found.level,
+      "`--${option.name}` needs a value: one that begins with `-` is written `--${option.name}=<${option.name}>`",
+    )
+
     (false, None, [next, ..]) => wrong(
       found.level,
       "`--${option.name}` needs a value: if that is `${next}`, write `--${option.name}=${next}`",
     )
+
     (false, None, []) => wrong(found.level, "`--${option.name}` needs a value")
   }
 }

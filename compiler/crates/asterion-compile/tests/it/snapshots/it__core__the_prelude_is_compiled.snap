@@ -37623,10 +37623,17 @@ fn candidates(#0 program: Program, #1 top: Level, #2 words: Array[String], #3 sh
     }
   }
   match #18 {
-    None{} => "files"
-    Some{_0: #19 offers: Array[(String, String)]} => join(impl Iter for Array[T].map[(String, String), String, ()](impl Iter for Array[T].filter[(String, String), ()](#19, fn(#20 offer: (String, String)) starts_with(#20.0, #13)), fn(#21 offer: (String, String)) line(join(#11, #21.0), first_paragraph(#21.1), #3)), "\n")
+    None{} => files
+    Some{_0: #19 offers: Array[(String, String)]} => {
+      let #22 lines: Array[String] = impl Iter for Array[T].map[(String, String), String, ()](impl Iter for Array[T].filter[(String, String), ()](#19, fn(#20 offer: (String, String)) starts_with(#20.0, #13)), fn(#21 offer: (String, String)) line(join(#11, #21.0), first_paragraph(#21.1), #3))
+      match impl Eq for Array[T].eq[String] by {impl Eq for String}(#22, Array[String].of(files)) {
+        true => join(files, "\n", files)
+        false => join(#22, "\n")
+      }
+    }
   }
 }
+fn files() "files"
 fn joined(#0 words: Array[String]) {
   let #5 start: Array[String] = Array[String].of()
   {
@@ -37881,6 +37888,7 @@ fn with_option(#0 found: Found, #1 option: Argument, #2 written: Option[String])
   (true, Some{_0: _}, _) => wrong(#0.level, join("`--", #1.name, "` takes no value"))
   (false, Some{_0: #3 text: String}, _) => with_value(#0, #1, #3)
   (false, None{}, Link{_0: #4 next: String, _1: #5 left: List[String]}) if not(is_option(#4)) => with_value(Found { left: #5, words: #0.words, commands: #0.commands, level: #0.level }, #1, #4)
+  (false, None{}, Link{_0: _, _1: _}) if #1.kind.is_secret => wrong(#0.level, join("`--", #1.name, "` needs a value: one that begins with `-` is written `--", #1.name, "=<", #1.name, ">`"))
   (false, None{}, Link{_0: #6 next: String, _1: _}) => wrong(#0.level, join("`--", #1.name, "` needs a value: if that is `", #6, "`, write `--", #1.name, "=", #6, "`"))
   (false, None{}, Empty{}) => wrong(#0.level, join("`--", #1.name, "` needs a value"))
 }
@@ -38590,7 +38598,7 @@ fn impl Eq for Count.eq(#0 self: Count, #1 other: Count) match #0 {
     _ => false
   }
 }
-fn single() Kind { is_flag: false, count: Count.Once { }, choices: Array[String].of() }
+fn single() Kind { is_flag: false, is_secret: false, count: Count.Once { }, choices: Array[String].of() }
 fn value[T, X: Display](#0 read: fn(String) -> T does Fail[X]) Reader[T] { shape: Shape.Single { _0: single() }, read: fn(#1 given: Given) does Fail[String] {
   let #2 word: Word = word_of(#1)
   match try #3 handler: Fail[X] #0(#2.text) with #3 {
@@ -38643,7 +38651,7 @@ fn choice[T](#0 about: String, #1 variants: Array[Variant], #2 make: fn(String, 
 } }
 fn unknown(#0 name: String) panic(join("there is no variant `", #0, "`"))
 fn as_field(#0 shape: Shape) match #0 {
-  Commands{_0: _, _1: #1 variants: Array[Variant], _2: #2 is_needed: Bool} if impl Iter for Array[T].all[Variant, ()](#1, fn(#3 variant: Variant) is_empty[Described](#3.parts)) => Shape.Single { _0: Kind { is_flag: false, count: match #2 {
+  Commands{_0: _, _1: #1 variants: Array[Variant], _2: #2 is_needed: Bool} if impl Iter for Array[T].all[Variant, ()](#1, fn(#3 variant: Variant) is_empty[Described](#3.parts)) => Shape.Single { _0: Kind { is_flag: false, is_secret: false, count: match #2 {
     true => Count.Once { }
     false => Count.AtMostOnce { }
   }, choices: impl Iter for Array[T].map[Variant, String, ()](#1, fn(#4 variant: Variant) #4.word) } }
@@ -38718,7 +38726,7 @@ fn impl Arguments for Secret[T].reader[T: Arguments]() {
     Single{_0: #1 kind: Kind} if match impl Eq for Count.eq(#1.count, Count.Once { }) {
       true => not(#1.is_flag)
       false => false
-    } => Shape.Single { _0: #1 }
+    } => Shape.Single { _0: Kind { is_secret: true, is_flag: #1.is_flag, count: #1.count, choices: #1.choices } }
     Impossible{_0: #2 why: String} => Shape.Impossible { _0: #2 }
     _ => Shape.Impossible { _0: "a `Secret` holds what is read from one text" }
   }
@@ -38734,7 +38742,7 @@ fn impl Arguments for TimeOfDay.reader() value[TimeOfDay, TimeError] by {impl Di
 fn impl Arguments for LocalDateTime.reader() value[LocalDateTime, TimeError] by {impl Display for TimeError}(parse)
 fn impl Arguments for Zone.reader() value[Zone, TimeError] by {impl Display for TimeError}(parse)
 fn impl Arguments for Uuid.reader() value[Uuid, UuidError] by {impl Display for UuidError}(parse)
-fn impl Arguments for Bool.reader() reader_of[Bool](Shape.Single { _0: Kind { is_flag: true, count: Count.AtMostOnce { }, choices: Array[String].of() } }, fn(#0 given: Given) does Fail[String] match #0.here {
+fn impl Arguments for Bool.reader() reader_of[Bool](Shape.Single { _0: Kind { is_flag: true, is_secret: false, count: Count.AtMostOnce { }, choices: Array[String].of() } }, fn(#0 given: Given) does Fail[String] match #0.here {
   Words{_0: [#1 word: Word, ..]} => match #1.text {
     ("true" | "1") => true
     ("false" | "0") => false
@@ -38762,7 +38770,7 @@ fn impl Arguments for Char.reader() value[Char, String] by {impl Display for Str
 fn impl Arguments for Option[T].reader[T: Arguments]() {
   let #0 inside: Reader[T] = reader[T] by {#0}()
   let #5 shape: Shape = match shape_of[T](#0) {
-    Single{_0: #1 kind: Kind} if impl Eq for Count.eq(#1.count, Count.Once { }) => Shape.Single { _0: Kind { count: Count.AtMostOnce { }, is_flag: #1.is_flag, choices: #1.choices } }
+    Single{_0: #1 kind: Kind} if impl Eq for Count.eq(#1.count, Count.Once { }) => Shape.Single { _0: Kind { count: Count.AtMostOnce { }, is_flag: #1.is_flag, is_secret: #1.is_secret, choices: #1.choices } }
     Commands{_0: #2 about: String, _1: #3 variants: Array[Variant], _2: true} => Shape.Commands { _0: #2, _1: #3, _2: false }
     Impossible{_0: #4 why: String} => Shape.Impossible { _0: #4 }
     _ => Shape.Impossible { _0: "an `Option` holds what is given once" }
@@ -38776,7 +38784,7 @@ fn impl Arguments for Option[T].reader[T: Arguments]() {
 fn impl Arguments for Array[T].reader[T: Arguments]() {
   let #0 inside: Reader[T] = reader[T] by {#0}()
   let #3 shape: Shape = match as_field(shape_of[T](#0)) {
-    Single{_0: #1 kind: Kind} if impl Eq for Count.eq(#1.count, Count.Once { }) => Shape.Single { _0: Kind { count: Count.AnyNumber { }, is_flag: #1.is_flag, choices: #1.choices } }
+    Single{_0: #1 kind: Kind} if impl Eq for Count.eq(#1.count, Count.Once { }) => Shape.Single { _0: Kind { count: Count.AnyNumber { }, is_flag: #1.is_flag, is_secret: #1.is_secret, choices: #1.choices } }
     Impossible{_0: #2 why: String} => Shape.Impossible { _0: #2 }
     _ => Shape.Impossible { _0: "an `Array` holds what is read from one text" }
   }
@@ -38800,10 +38808,13 @@ fn collected[T, E](#0 input: String, #1 columns: Option[usize], #2 body: fn() ->
       true => return Option[String].None { }
       false => ()
     }
-    let #7 end: usize = unwrap_or[usize](position[u8, ()](#5, fn(#6 byte: u8) u8.equal(#6, 10u8)), len[u8](#5))
-    let #8 line: String = text(take[u8](#5, #7))
-    #5 = skip[u8](#5, usize.add(#7, 1usize))
-    Option[String].Some { _0: unwrap_or[String](strip_suffix(#8, "\r"), #8) }
+    let #7 end: Option[usize] = position[u8, ()](#5, fn(#6 byte: u8) u8.equal(#6, 10u8))
+    let #8 line: String = text(take[u8](#5, unwrap_or[usize](#7, len[u8](#5))))
+    #5 = skip[u8](#5, usize.add(unwrap_or[usize](#7, len[u8](#5)), 1usize))
+    Option[String].Some { _0: match is_some[usize](#7) {
+      true => unwrap_or[String](strip_suffix(#8, "\r"), #8)
+      false => #8
+    } }
   }
   let #18 result: T = handle #2() with #11 {
     #11 handler: Console
@@ -39428,7 +39439,7 @@ fn in_memory[T, E](#0 contents: Array[(String, String)], #1 failing: Array[(Stri
     false => ()
   }
   kept_in_memory[T, E](#0, fn() does (Files, E) {
-    let #6 check: fn(FileUse) -> Result[Unit, FileProblem] = fn(#3 use: FileUse) match impl Iter for Array[T].find[(String, FileProblem), ()](#1, fn(#4 one: (String, FileProblem)) is_inside(#3.path, #4.0)) {
+    let #6 check: fn(FileUse) -> Result[Unit, FileProblem] = fn(#3 use: FileUse) match impl Iter for Array[T].find[(String, FileProblem), ()](#1, fn(#4 one: (String, FileProblem)) is_inside(from_root(#3.path), from_root(#4.0))) {
       Some{_0: (_, #5 problem: FileProblem)} => Result[Unit, FileProblem].Err { _0: #5 }
       None{} => Result[Unit, FileProblem].Ok { _0: () }
     }
@@ -39725,7 +39736,14 @@ fn part(#0 content: Content, #1 from: usize, #2 count: usize) {
   slice[u8](array_share(#5), usize.subtract(#1, usize.multiply(#4, block_size)), usize.subtract(#3, usize.multiply(#4, block_size)))
 }
 fn to_bytes(#0 content: Content) part(#0, 0usize, #0.size)
-fn block(#0 content: Content, #1 number: usize) get_or[Array[u8]](#0.blocks, #1, Array[u8].of())
+fn block(#0 content: Content, #1 number: usize) {
+  let #2 left: usize = usize.subtract(#0.size, impl Ord for usize.min(#0.size, usize.multiply(#1, block_size)))
+  padded(get_or[Array[u8]](#0.blocks, #1, Array[u8].of()), impl Ord for usize.min(#2, block_size))
+}
+fn padded(#0 bytes: Array[u8], #1 size: usize) match usize.less(len[u8](#0), #1) {
+  true => concat[u8](#0, repeat[u8](0u8, usize.subtract(#1, len[u8](#0))))
+  false => #0
+}
 fn position(#0 content: Content, #1 from: usize, #2 wanted: u8) {
   let mut #3 at: usize = #1
   loop0 match usize.less(#3, #0.size) {
@@ -39754,8 +39772,8 @@ fn position(#0 content: Content, #1 from: usize, #2 wanted: u8) {
   Option[usize].None { }
 }
 fn resized(#0 content: Content, #1 size: usize) {
-  match usize.greater(#1, #0.size) {
-    true => return written(#0, #0.size, repeat[u8](0u8, usize.subtract(#1, #0.size)))
+  match usize.greater_or_equal(#1, #0.size) {
+    true => return Content { size: #1, blocks: #0.blocks }
     false => ()
   }
   let #2 last: usize = usize.divide(#1, block_size)
@@ -39774,30 +39792,26 @@ fn written(#0 content: Content, #1 from: usize, #2 bytes: Array[u8]) {
     true => return #0
     false => ()
   }
-  let #3 filled: Content = match usize.greater(#1, #0.size) {
-    true => resized(#0, #1)
-    false => #0
-  }
-  let #4 end: usize = usize.add(#1, len[u8](#2))
-  let mut #5 blocks: Map[usize, Array[u8]] = #3.blocks
-  let mut #6 at: usize = #1
-  loop0 match usize.less(#6, #4) {
+  let #3 end: usize = usize.add(#1, len[u8](#2))
+  let mut #4 blocks: Map[usize, Array[u8]] = #0.blocks
+  let mut #5 at: usize = #1
+  loop0 match usize.less(#5, #3) {
     true => {
-      let #7 number: usize = usize.divide(#6, block_size)
-      let #8 start: usize = usize.multiply(#7, block_size)
-      let #9 next: usize = impl Ord for usize.min(#4, usize.add(#8, block_size))
-      let #10 old: Array[u8] = block(#3, #7)
-      let #11 new: Array[u8] = concat[u8](take[u8](#10, usize.subtract(#6, #8)), slice[u8](#2, usize.subtract(#6, #1), usize.subtract(#9, #1)))
-      let #12 key: usize = #7
-      let #13 value: Array[u8] = concat[u8](#11, skip[u8](#10, usize.subtract(#9, #8)))
-      let #14 place: usize = map_find(#5, #12, impl Ord for usize.compare)
-      #5 = map_put_owned(#5, #14, #12, #13)
-      #6 = #9
+      let #6 number: usize = usize.divide(#5, block_size)
+      let #7 start: usize = usize.multiply(#6, block_size)
+      let #8 next: usize = impl Ord for usize.min(#3, usize.add(#7, block_size))
+      let #9 old: Array[u8] = padded(block(#0, #6), usize.subtract(#5, #7))
+      let #10 new: Array[u8] = concat[u8](take[u8](#9, usize.subtract(#5, #7)), slice[u8](#2, usize.subtract(#5, #1), usize.subtract(#8, #1)))
+      let #11 key: usize = #6
+      let #12 value: Array[u8] = concat[u8](#10, skip[u8](#9, usize.subtract(#8, #7)))
+      let #13 place: usize = map_find(#4, #11, impl Ord for usize.compare)
+      #4 = map_put_owned(#4, #13, #11, #12)
+      #5 = #8
       ()
     }
     false => break loop0
   }
-  Content { size: impl Ord for usize.max(#3.size, #4), blocks: array_share(#5) }
+  Content { size: impl Ord for usize.max(#0.size, #3), blocks: array_share(#4) }
 }
 fn impl Eq for Last.eq(#0 self: Last, #1 other: Last) match #0 {
   Through{} => match #1 {
@@ -40026,7 +40040,7 @@ fn about(#0 disk: Disk, #1 number: usize) {
   let (#5 kind: FileKind, #6 size: usize, #7 links: usize) = match #2.body {
     Bytes{_0: #4 bytes: Content} => (FileKind.PlainFile { }, len(#4), links(#0.places, #1))
     Inside{} => (FileKind.Folder { }, 0usize, 1usize)
-    Leads{_0: _} => (FileKind.Link { }, 0usize, 1usize)
+    Leads{_0: _} => (FileKind.Link { }, 0usize, links(#0.places, #1))
   }
   FileInfo { kind: #5, size: convert_usize_to_u64(#6), changed: #3(#2.changed), read: #3(#2.read), created: Option[Time].Some { _0: #3(#2.created) }, permissions: #2.permissions, user: #2.user, group: #2.group, links: convert_usize_to_u64(#7), id: join("1:", usize.text(#1)) }
 }
@@ -40229,8 +40243,13 @@ fn set_permissions(#0 disk: Disk, #1 path: String, #2 permissions: u32) does Fai
   change(#0, #4, fn(#5 node: Node) Node { permissions: #2, body: #5.body, user: #5.user, group: #5.group, changed: #5.changed, read: #5.read, created: #5.created, version: #5.version })
 }
 fn set_owner(#0 disk: Disk, #1 path: String, #2 user: u32, #3 group: u32) does Fail[FileError] {
-  let (_, #4 number: usize) = known(#0, "change the owner of", #1, Last.Through { })
-  change(#0, #4, fn(#5 node: Node) Node { user: #2, group: #3, body: #5.body, permissions: #5.permissions, changed: #5.changed, read: #5.read, created: #5.created, version: #5.version })
+  let #4 tried: String = "change the owner of"
+  handle check_owner(#2, #3) with #7 {
+    #7 handler: Fail[FileProblem]
+      raise(#5 error: FileProblem) => perform Fail[FileError].raise(fn(#6 problem: FileProblem) FileError { path: #1, tried: #4, problem: #6 }(#5))
+  }
+  let (_, #8 number: usize) = known(#0, #4, #1, Last.Through { })
+  change(#0, #8, fn(#9 node: Node) Node { user: #2, group: #3, body: #9.body, permissions: #9.permissions, changed: #9.changed, read: #9.read, created: #9.created, version: #9.version })
 }
 fn set_dates(#0 disk: Disk, #1 path: String, #2 changed: Option[Time], #3 read: Option[Time]) does Fail[FileError] {
   let (_, #4 number: usize) = known(#0, "change the dates of", #1, Last.Through { })
@@ -40285,7 +40304,7 @@ fn open_as(#0 memory: Memory, #1 path: String, #2 mode: Option[FileMode], #3 acc
     }
   }
   let #13 count: i32 = i32.add(#0.count, 1i32)
-  let #14 opened: Opened = Opened { path: #1, mode: #2, access: #3, file: #11, place: #12, position: 0usize, is_kept: false, lock: Option[LockKind].None { } }
+  let #14 opened: Opened = Opened { path: #1, mode: #2, access: #3, file: #11, place: #12, position: 0u64, is_kept: false, lock: Option[LockKind].None { } }
   Memory { disk: #10, open: insert[Opened](#0.open, #13, #14), count: #13, walks: #0.walks, watches: #0.watches }
 }
 fn opened(#0 memory: Memory, #1 file: i32) unwrap_or_else[Opened, ()](get[Opened](#0.open, #1), fn() panic("the file was closed"))
@@ -40318,53 +40337,70 @@ fn to_write(#0 memory: Memory, #1 file: i32, #2 tried: String) does Fail[FileErr
 }
 fn read(#0 memory: Memory, #1 file: i32, #2 count: usize) does Fail[FileError] {
   let #3 opened: Opened = to_read(#0, #1, "read")
-  let #4 bytes: Array[u8] = part(bytes(#0.disk, #3.file), #3.position, #2)
+  let #4 bytes: Array[u8] = part(bytes(#0.disk, #3.file), place(#3, "read", #3.position, 1usize), #2)
   (moved_by(#0, #1, len[u8](#4)), #4)
 }
 fn moved_by(#0 memory: Memory, #1 file: i32, #2 count: usize) {
   let #3 opened: Opened = opened(#0, #1)
-  with_opened(#0, #1, Opened { position: usize.add(#3.position, #2), path: #3.path, mode: #3.mode, access: #3.access, file: #3.file, place: #3.place, is_kept: #3.is_kept, lock: #3.lock })
+  with_opened(#0, #1, Opened { position: u64.add(#3.position, convert_usize_to_u64(#2)), path: #3.path, mode: #3.mode, access: #3.access, file: #3.file, place: #3.place, is_kept: #3.is_kept, lock: #3.lock })
 }
 fn read_at(#0 memory: Memory, #1 file: i32, #2 position: u64, #3 count: usize) does Fail[FileError] {
   let #4 opened: Opened = to_read(#0, #1, "read")
-  part(bytes(#0.disk, #4.file), place(#2), #3)
+  part(bytes(#0.disk, #4.file), place(#4, "read", #2, 1usize), #3)
 }
 fn read_line(#0 memory: Memory, #1 file: i32) {
-  let #5 opened: Opened = match try #2 handler: Fail[FileError] to_read(#0, #1, "read") with #2 {
-    Ok{_0: #3 opened: Opened} => #3
-    Err{_0: #4 error: FileError} => return (#0, Result[Option[String], FileError].Err { _0: #4 })
+  let #4 found: Result[(Opened, usize), FileError] = try #2 handler: Fail[FileError] {
+    let #3 opened: Opened = to_read(#0, #1, "read") with #2
+    (#3, place(#3, "read", #3.position, 1usize) with #2)
   }
-  let #6 bytes: Content = bytes(#0.disk, #5.file)
-  let #7 from: usize = #5.position
-  match usize.greater_or_equal(#7, len(#6)) {
+  let (#7 opened: Opened, #8 from: usize) = match #4 {
+    Ok{_0: #5 found: (Opened, usize)} => #5
+    Err{_0: #6 error: FileError} => return (#0, Result[Option[String], FileError].Err { _0: #6 })
+  }
+  let #9 bytes: Content = bytes(#0.disk, #7.file)
+  match usize.greater_or_equal(#8, len(#9)) {
     true => return (#0, Result[Option[String], FileError].Ok { _0: Option[String].None { } })
     false => ()
   }
-  let #8 end: Option[usize] = position(#6, #7, 10u8)
-  let #9 line: Array[u8] = part(#6, #7, usize.subtract(unwrap_or[usize](#8, len(#6)), #7))
-  let #10 line: Array[u8] = match match is_some[usize](#8) {
-    true => impl Eq for Option[T].eq(last[u8](#9), Option[u8].Some { _0: 13u8 })
+  let #10 end: Option[usize] = position(#9, #8, 10u8)
+  let #11 line: Array[u8] = part(#9, #8, usize.subtract(unwrap_or[usize](#10, len(#9)), #8))
+  let #12 line: Array[u8] = match match is_some[usize](#10) {
+    true => impl Eq for Option[T].eq(last[u8](#11), Option[u8].Some { _0: 13u8 })
     false => false
   } {
-    true => take[u8](#9, usize.subtract(len[u8](#9), 1usize))
-    false => #9
+    true => take[u8](#11, usize.subtract(len[u8](#11), 1usize))
+    false => #11
   }
-  let #12 memory: Memory = moved_by(#0, #1, usize.subtract(unwrap_or[usize](map[usize, usize, ()](#8, fn(#11 end: usize) usize.add(#11, 1usize)), len(#6)), #7))
-  match from_bytes(#10) {
-    Some{_0: #13 text: String} => (#12, Result[Option[String], FileError].Ok { _0: Option[String].Some { _0: #13 } })
+  let #14 memory: Memory = moved_by(#0, #1, usize.subtract(unwrap_or[usize](map[usize, usize, ()](#10, fn(#13 end: usize) usize.add(#13, 1usize)), len(#9)), #8))
+  match from_bytes(#12) {
+    Some{_0: #15 text: String} => (#14, Result[Option[String], FileError].Ok { _0: Option[String].Some { _0: #15 } })
     None{} => {
-      let #14 error: FileError = FileError { path: #5.path, tried: "read a line of", problem: FileProblem.NotText { } }
-      (#12, Result[Option[String], FileError].Err { _0: #14 })
+      let #16 error: FileError = FileError { path: #7.path, tried: "read a line of", problem: FileProblem.NotText { } }
+      (#14, Result[Option[String], FileError].Err { _0: #16 })
     }
   }
 }
-fn place(#0 position: u64) impl Numeric for u64.to_usize(#0)
+fn place(#0 opened: Opened, #1 tried: String, #2 position: u64, #3 count: usize) does Fail[FileError] {
+  match u64.greater(#2, u64.subtract(impl Numeric for i64.to_u64(impl Numeric for i64.largest()), convert_usize_to_u64(#3))) {
+    true => refuse(#1, #0.path, FileProblem.Other { _0: "the system does not allow this here" })
+    false => ()
+  }
+  unwrap_or[usize](impl Numeric for u64.try_to_usize(#2), impl Numeric for usize.largest())
+}
+fn place_for(#0 opened: Opened, #1 tried: String, #2 position: u64, #3 count: usize) does Fail[FileError] {
+  let #4 place: usize = place(#0, #1, #2, #3)
+  match u64.greater(#2, convert_usize_to_u64(usize.subtract(impl Numeric for usize.largest(), #3))) {
+    true => refuse(#1, #0.path, FileProblem.Other { _0: "the file would be too large" })
+    false => ()
+  }
+  #4
+}
 fn write(#0 memory: Memory, #1 file: i32, #2 bytes: Array[u8]) does Fail[FileError] {
   let #3 opened: Opened = to_write(#0, #1, "write")
   let #4 old: Content = bytes(#0.disk, #3.file)
   let #5 from: usize = match impl Eq for Option[T].eq[FileMode] by {impl Eq for FileMode}(#3.mode, Option[FileMode].Some { _0: FileMode.Append { } }) {
     true => len(#4)
-    false => #3.position
+    false => place_for(#3, "write", #3.position, len[u8](#2))
   }
   let #6 disk: Disk = with_bytes(#0.disk, #3.file, written(#4, #5, #2))
   moved_by(Memory { disk: #6, count: #0.count, open: #0.open, walks: #0.walks, watches: #0.watches }, #1, len[u8](#2))
@@ -40375,25 +40411,25 @@ fn write_at(#0 memory: Memory, #1 file: i32, #2 position: u64, #3 bytes: Array[u
     true => refuse("write at a place in", #4.path, FileProblem.WrongMode { })
     false => ()
   }
-  let #5 new: Content = written(bytes(#0.disk, #4.file), place(#2), #3)
-  Memory { disk: with_bytes(#0.disk, #4.file, #5), count: #0.count, open: #0.open, walks: #0.walks, watches: #0.watches }
+  let #5 from: usize = place_for(#4, "write", #2, len[u8](#3))
+  let #6 new: Content = written(bytes(#0.disk, #4.file), #5, #3)
+  Memory { disk: with_bytes(#0.disk, #4.file, #6), count: #0.count, open: #0.open, walks: #0.walks, watches: #0.watches }
 }
 fn set_size(#0 memory: Memory, #1 file: i32, #2 size: u64) does Fail[FileError] {
   let #3 opened: Opened = to_write(#0, #1, "set the size of")
-  let #4 new: Content = resized(bytes(#0.disk, #3.file), place(#2))
+  let #4 new: Content = resized(bytes(#0.disk, #3.file), place_for(#3, "set the size of", #2, 0usize))
   Memory { disk: with_bytes(#0.disk, #3.file, #4), count: #0.count, open: #0.open, walks: #0.walks, watches: #0.watches }
 }
 fn seek(#0 memory: Memory, #1 file: i32, #2 position: u64) with_opened(#0, #1, {
   let #3 record: Opened = opened(#0, #1)
-  Opened { position: place(#2), path: #3.path, mode: #3.mode, access: #3.access, file: #3.file, place: #3.place, is_kept: #3.is_kept, lock: #3.lock }
+  Opened { position: #2, path: #3.path, mode: #3.mode, access: #3.access, file: #3.file, place: #3.place, is_kept: #3.is_kept, lock: #3.lock }
 })
 fn position(#0 memory: Memory, #1 file: i32) {
   let #2 opened: Opened = opened(#0, #1)
-  let #3 place: usize = match impl Eq for Option[T].eq[FileMode] by {impl Eq for FileMode}(#2.mode, Option[FileMode].Some { _0: FileMode.Append { } }) {
-    true => len(bytes(#0.disk, #2.file))
+  match impl Eq for Option[T].eq[FileMode] by {impl Eq for FileMode}(#2.mode, Option[FileMode].Some { _0: FileMode.Append { } }) {
+    true => convert_usize_to_u64(len(bytes(#0.disk, #2.file)))
     false => #2.position
   }
-  convert_usize_to_u64(#3)
 }
 fn file_info(#0 memory: Memory, #1 file: i32) about(#0.disk, opened(#0, #1).file)
 fn sync(#0 memory: Memory, #1 file: i32) {
@@ -40515,6 +40551,13 @@ fn without_umask(#0 permissions: u32) {
     false => #3
   }
   u32.add(u32.add(u32.multiply(u32.divide(#0, 64u32), 64u32), u32.multiply(#4(#1), 8u32)), #4(#2))
+}
+fn check_owner(#0 user: u32, #1 group: u32) does Fail[FileProblem] match match u32.equal(#0, impl Numeric for u32.largest()) {
+  true => true
+  false => u32.equal(#1, impl Numeric for u32.largest())
+} {
+  true => perform Fail[FileProblem].raise(FileProblem.Other { _0: join("no user and no group has the number ", u32.text(impl Numeric for u32.largest())) })
+  false => ()
 }
 fn octal(#0 number: u32) match u32.less(#0, 8u32) {
   true => join(u32.text(#0))
@@ -41215,11 +41258,30 @@ fn temporary_folder[T, E](#0 body: fn(String) -> T does (Files, E)) does (Files,
     Ok{_0: #1 value: String} => #1
     Err{_0: #2 error: FileError} => perform Fail[FileError].raise(#2)
   }
-  defer {
-    perform Files.remove_all(#3)
-    ()
-  }
+  defer remove_whole(#3)
   #0(#3)
+}
+fn remove_whole(#0 folder: String) does Files {
+  match is_ok[Unit, FileError](perform Files.remove_all(#0)) {
+    true => return ()
+    false => ()
+  }
+  perform Files.set_permissions(#0, 448u32)
+  match perform Files.start_walk(#0, Array[String].of(), Option[usize].None { }) {
+    Ok{_0: #1 walk: FileWalk} => loop0 match perform Files.next_entry(#1) {
+      Some{_0: #2 found: Result[FileEntry, FileError]} => match #2 {
+        Ok{_0: {path: #3 path: String, kind: Folder{}}} => {
+          perform Files.set_permissions(#3, 448u32)
+          ()
+        }
+        _ => ()
+      }
+      _ => break loop0
+    }
+    _ => ()
+  }
+  perform Files.remove_all(#0)
+  ()
 }
 fn temporary_file[T, E](#0 body: fn(String) -> T does (Files, E)) does (Files, Fail[FileError], E) temporary_folder[T, (Fail[FileError], E)](fn(#1 folder: String) does (Files, Fail[FileError], E) {
   let #2 path: String = join(#1, "file")
@@ -41312,7 +41374,9 @@ fn append_text(#0 path: String, #1 text: String, #2 private: Bool) does (Files, 
     true => FileMode.Private { _0: FileMode.Append { } }
     false => FileMode.Append { }
   }
-  write_text(open(#0, #3), #1)
+  let #4 file: File = open(#0, #3)
+  defer close(#4)
+  write_text(#4, #1)
 }
 fn copy(#0 from: String, #1 to: String, #2 keep_dates: Bool) does (Files, Fail[FileError]) match perform Files.copy_file(#0, #1, #2) {
   Ok{_0: #3 value: Unit} => #3
@@ -41997,7 +42061,8 @@ fn stem(#0 path: String) {
 }
 fn with_name(#0 path: String, #1 name: String) match parent(#0) {
   Some{_0: #2 folder: String} => join(#2, #1)
-  None{} => #1
+  None{} if is_absolute(#0) => join("/", #1)
+  None{} => without_start(#1)
 }
 fn with_extension(#0 path: String, #1 extension: String) {
   let #2 stem: String = stem(#0)
@@ -42033,11 +42098,18 @@ fn common(#0 paths: Array[String]) {
         false => break loop0
       }
       let #6 shared: Array[String] = take[String](#3, #4)
+      let #8 is_outside: fn(Array[String]) -> Bool = fn(#7 parts: Array[String]) match impl Eq for Option[T].eq[String] by {impl Eq for String}(get[String](#7, #4), Option[String].Some { _0: ".." }) {
+        true => true
+        false => impl Eq for Option[T].eq[String] by {impl Eq for String}(get[String](#7, #4), Option[String].Some { _0: "/" })
+      }
       match impl Eq for Option[T].eq[String] by {impl Eq for String}(first[String](#6), Option[String].Some { _0: "/" }) {
         true => Option[String].Some { _0: join("/", join(skip[String](#6, 1usize), "/")) }
-        false => match match is_empty[String](#6) {
-          true => not(is_empty[String](#3))
-          false => false
+        false => match match impl Iter for Array[T].any[Array[String], ()](#2, #8) {
+          true => true
+          false => match is_empty[String](#6) {
+            true => not(impl Iter for Array[T].any[Array[String], ()](#2, is_empty[String]))
+            false => false
+          }
         } {
           true => Option[String].None { }
           false => Option[String].Some { _0: normalize(join(#6, "/")) }
@@ -42190,12 +42262,15 @@ fn without_end(#0 path: String) {
   #1
 }
 fn prints(#0 text: String) Finished { exit: Exit.Code { _0: 0i32 }, output: to_bytes(#0), errors: Array[u8].of() }
-fn kept_of(#0 command: Command, #1 finished: Finished) {
-  let (#2 output: Destination, #3 errors: Destination, _) = destinations(#0)
-  Finished { output: match impl Eq for Destination.eq(#2, Destination.Kept { }) {
+fn kept_of(#0 command: Command, #1 finished: Finished, #2 is_last: Bool) {
+  let (#3 output: Destination, #4 errors: Destination, _) = destinations(#0)
+  Finished { output: match match impl Eq for Destination.eq(#3, Destination.Kept { }) {
+    true => #2
+    false => false
+  } {
     true => #1.output
     false => Array[u8].of()
-  }, errors: match impl Eq for Destination.eq(#3, Destination.Kept { }) {
+  }, errors: match impl Eq for Destination.eq(#4, Destination.Kept { }) {
     true => #1.errors
     false => Array[u8].of()
   }, exit: #1.exit }
@@ -42203,82 +42278,105 @@ fn kept_of(#0 command: Command, #1 finished: Finished) {
 fn answered[T, E](#0 answer: fn(Command) -> Result[Finished, ProcessProblem] does E, #1 body: fn() -> T does (E, Processes)) does E {
   let mut #2 played: Map[i32, Played] = new[i32, Played]()
   let mut #3 count: i32 = 0i32
-  let #10 ask: fn(Command) -> Array[Finished] does (E, Fail[ProcessError]) = fn(#4 command: Command) does (E, Fail[ProcessError]) impl Iter for Array[T].map[Command, Finished, (E, Fail[ProcessError])](programs(#4), fn(#5 one: Command) does (E, Fail[ProcessError]) {
-    let #9 finished: Finished = match #0(#5) {
-      Ok{_0: #6 value: Finished} => #6
-      Err{_0: #7 error: ProcessProblem} => perform Fail[ProcessError].raise(fn(#8 problem: ProcessProblem) ProcessError { program: program(#5), problem: #8 }(#7))
-    }
-    kept_of(#5, #9)
-  })
-  let #19 finish: fn(Command) -> Array[Finished] does (E, Fail[ProcessError]) = fn(#11 command: Command) does (E, Fail[ProcessError]) {
-    let (_, _, #12 most: usize) = destinations(#11)
-    let #13 all: Array[Finished] = #10(#11)
+  let #13 ask: fn(Command) -> Array[Finished] does (E, Fail[ProcessError]) = fn(#4 command: Command) does (E, Fail[ProcessError]) {
+    let #5 all: Array[Command] = programs(#4)
+    impl Iter for Array[T].map[(usize, Command), Finished, (E, Fail[ProcessError])](enumerate[Command](#5), fn(#6 value: (usize, Command)) does (E, Fail[ProcessError]) {
+      let (#7 place: usize, #8 one: Command) = #6
+      {
+        let #12 finished: Finished = match #0(#8) {
+          Ok{_0: #9 value: Finished} => #9
+          Err{_0: #10 error: ProcessProblem} => perform Fail[ProcessError].raise(fn(#11 problem: ProcessProblem) ProcessError { program: program(#8), problem: #11 }(#10))
+        }
+        kept_of(#8, #12, usize.equal(usize.add(#7, 1usize), len[Command](#5)))
+      }
+    })
+  }
+  let #22 finish: fn(Command) -> Array[Finished] does (E, Fail[ProcessError]) = fn(#14 command: Command) does (E, Fail[ProcessError]) {
+    let (_, _, #15 most: usize) = destinations(#14)
+    let #16 all: Array[Finished] = #13(#14)
     {
-      let #14 items: Array[(Command, Finished)] = zip[Command, Finished](programs(#11), #13)
-      let mut #15 state: usize = impl Iter for Array[T].start[(Command, Finished)](#14)
-      loop0 match impl Iter for Array[T].next[(Command, Finished)](#14, #15) {
-        Some{_0: ((#17 one: Command, #18 finished: Finished), #16 next: usize)} => {
-          #15 = #16
-          match usize.greater(impl Ord for usize.max(len[u8](#18.output), len[u8](#18.errors)), #12) {
-            true => perform Fail[ProcessError].raise(ProcessError { program: program(#17), problem: ProcessProblem.TooMuchOutput { _0: #12 } })
+      let #17 items: Array[(Command, Finished)] = zip[Command, Finished](programs(#14), #16)
+      let mut #18 state: usize = impl Iter for Array[T].start[(Command, Finished)](#17)
+      loop0 match impl Iter for Array[T].next[(Command, Finished)](#17, #18) {
+        Some{_0: ((#20 one: Command, #21 finished: Finished), #19 next: usize)} => {
+          #18 = #19
+          match usize.greater(impl Ord for usize.max(len[u8](#21.output), len[u8](#21.errors)), #15) {
+            true => perform Fail[ProcessError].raise(ProcessError { program: program(#20), problem: ProcessProblem.TooMuchOutput { _0: #15 } })
             false => ()
           }
         }
         _ => break loop0
       }
     }
-    #13
+    #16
   }
-  let #21 known: fn(Process) -> Played = fn(#20 process: Process) unwrap_or_else[Played, ()](get[Played](#2, number_of(#20)), fn() panic("the process was stopped"))
-  handle #1() with #24 {
-    #24 handler: Processes
-      run_to_end(#22 command: Command) => resume(try #23 handler: Fail[ProcessError] #19(#22) with #23)
-      start(#25 command: Command) => match try #26 handler: Fail[ProcessError] #10(#25) with #26 {
-        Err{_0: #27 error: ProcessError} => resume(Result[Process, ProcessError].Err { _0: #27 })
-        Ok{_0: #28 all: Array[Finished]} => {
+  let #24 known: fn(Process) -> Played = fn(#23 process: Process) unwrap_or_else[Played, ()](get[Played](#2, number_of(#23)), fn() panic("the process was stopped"))
+  handle #1() with #27 {
+    #27 handler: Processes
+      run_to_end(#25 command: Command) => resume(try #26 handler: Fail[ProcessError] #22(#25) with #26)
+      start(#28 command: Command) => match try #29 handler: Fail[ProcessError] #13(#28) with #29 {
+        Err{_0: #30 error: ProcessError} => resume(Result[Process, ProcessError].Err { _0: #30 })
+        Ok{_0: #31 all: Array[Finished]} => {
           #3 = i32.add(#3, 1i32)
-          let #45 key: i32 = #3
-          let #46 value: Played = Played { exits: impl Iter for Array[T].map[Finished, Exit, ()](#28, fn(#29 finished: Finished) #29.exit), output: array_element(#28, usize.subtract(len[Finished](#28), 1usize)).output, errors: impl Iter for Array[T].flat_map[Finished, u8, ()](#28, fn(#30 finished: Finished) #30.errors) }
-          let #47 place: usize = map_find(#2, #45, impl Ord for i32.compare)
-          #2 = map_put_owned(#2, #47, #45, #46)
+          let #57 key: i32 = #3
+          let #58 value: Played = Played { command: #28, exits: impl Iter for Array[T].map[Finished, Exit, ()](#31, fn(#32 finished: Finished) #32.exit), output: array_element(#31, usize.subtract(len[Finished](#31), 1usize)).output, errors: impl Iter for Array[T].flat_map[Finished, u8, ()](#31, fn(#33 finished: Finished) #33.errors), has_ended: false }
+          let #59 place: usize = map_find(#2, #57, impl Ord for i32.compare)
+          #2 = map_put_owned(#2, #59, #57, #58)
           resume(Result[Process, ProcessError].Ok { _0: numbered(#3) })
         }
       }
-      read_part(#31 process: Process, #32 errors: Bool, #33 most: usize) => {
-        let #34 one: Played = #21(#31)
-        let #35 left: Array[u8] = match #32 {
-          true => #34.errors
-          false => #34.output
+      read_part(#34 process: Process, #35 errors: Bool, #36 most: usize) => {
+        let #37 one: Played = #24(#34)
+        let #38 left: Array[u8] = match #35 {
+          true => #37.errors
+          false => #37.output
         }
-        let #36 after: Array[u8] = skip[u8](#35, #33)
-        let #37 one: Played = match #32 {
-          true => Played { errors: #36, exits: #34.exits, output: #34.output }
-          false => Played { output: #36, exits: #34.exits, errors: #34.errors }
+        let #39 after: Array[u8] = skip[u8](#38, #36)
+        let #40 one: Played = match #35 {
+          true => Played { errors: #39, command: #37.command, exits: #37.exits, output: #37.output, has_ended: #37.has_ended }
+          false => Played { output: #39, command: #37.command, exits: #37.exits, errors: #37.errors, has_ended: #37.has_ended }
         }
-        let #48 key: i32 = number_of(#31)
-        let #49 value: Played = #37
-        let #50 place: usize = map_find(#2, #48, impl Ord for i32.compare)
-        #2 = map_put_owned(#2, #50, #48, #49)
-        resume(Result[Array[u8], ProcessError].Ok { _0: take[u8](#35, #33) })
+        let #60 key: i32 = number_of(#34)
+        let #61 value: Played = #40
+        let #62 place: usize = map_find(#2, #60, impl Ord for i32.compare)
+        #2 = map_put_owned(#2, #62, #60, #61)
+        resume(Result[Array[u8], ProcessError].Ok { _0: take[u8](#38, #36) })
       }
-      write_part(#38 process: Process, #39 value: Array[u8]) => {
-        #21(#38)
-        resume(Result[Unit, ProcessError].Ok { _0: () })
+      write_part(#41 process: Process, #42 value: Array[u8]) => {
+        let {command: #43 command: Command, has_ended: #44 has_ended: Bool} = #24(#41)
+        let #45 first: String = program(array_element(programs(#43), 0usize))
+        resume(match #44 {
+          true => Result[Unit, ProcessError].Err { _0: ProcessError { program: #45, problem: ProcessProblem.InputEnded { } } }
+          false => Result[Unit, ProcessError].Ok { _0: () }
+        })
       }
-      close_input(#40 process: Process) => {
-        #21(#40)
+      close_input(#46 process: Process) => {
+        let #63 key: i32 = number_of(#46)
+        let #64 value: Played = {
+          let #47 record: Played = #24(#46)
+          Played { has_ended: true, command: #47.command, exits: #47.exits, output: #47.output, errors: #47.errors }
+        }
+        let #65 place: usize = map_find(#2, #63, impl Ord for i32.compare)
+        #2 = map_put_owned(#2, #65, #63, #64)
         resume(())
       }
-      wait_for_end(#41 process: Process) => resume(Result[Array[Exit], ProcessError].Ok { _0: #21(#41).exits })
-      send_signal(#42 process: Process, #43 value: ProcessSignal) => {
-        #21(#42)
+      wait_for_end(#48 process: Process) => {
+        let {command: #49 command: Command, exits: #50 exits: Array[Exit], output: #51 output: Array[u8], errors: #52 errors: Array[u8]} = #24(#48)
+        let (_, _, #53 most: usize) = destinations(#49)
+        resume(match usize.greater(impl Ord for usize.max(len[u8](#51), len[u8](#52)), #53) {
+          true => Result[Array[Exit], ProcessError].Err { _0: ProcessError { program: program(#49), problem: ProcessProblem.TooMuchOutput { _0: #53 } } }
+          false => Result[Array[Exit], ProcessError].Ok { _0: #50 }
+        })
+      }
+      send_signal(#54 process: Process, #55 value: ProcessSignal) => {
+        #24(#54)
         resume(())
       }
-      stop(#44 process: Process) => {
-        #21(#44)
-        let #51 key: i32 = number_of(#44)
-        let #52 place: usize = map_find(#2, #51, impl Ord for i32.compare)
-        #2 = map_without_owned(#2, #52)
+      stop(#56 process: Process) => {
+        #24(#56)
+        let #66 key: i32 = number_of(#56)
+        let #67 place: usize = map_find(#2, #66, impl Ord for i32.compare)
+        #2 = map_without_owned(#2, #67)
         resume(())
       }
   }
@@ -56804,6 +56902,9 @@ fn get_or[V](#0 map: Map[usize, V], #1 key: usize, #2 default: V) {
     false => #2
   }
 }
+fn impl Numeric for i64.largest() 9223372036854775807i64
+fn impl Numeric for usize.largest() 9007199254740991usize
+fn impl Numeric for u32.largest() 4294967295u32
 fn update[V, E](#0 map: Map[usize, V], #1 key: usize, #2 change: fn(Option[V]) -> V does E) does E {
   let #3 place: usize = map_find(#0, #1, impl Ord for usize.compare)
   let #4 value: V = #2(match is_there(#3) {
@@ -56890,7 +56991,6 @@ fn impl Numeric for u64.to_u16(#0 self: u64) impl Numeric for u64._to_u16_at("",
 fn impl Float for f64.pow(#0 self: f64, #1 exponent: f64) pow_f64(#0, #1)
 fn new(#0 number: i32) normal(i32.less(#0, 0i32), whole_of(unsigned_abs(#0)), 0usize)
 fn impl Numeric for i64.smallest() -9223372036854775808i64
-fn impl Numeric for i64.largest() 9223372036854775807i64
 fn impl Integer for i32.try_mul(#0 self: i32, #1 other: i32) {
   match match i32.equal(#0, 0i32) {
     true => true
@@ -57286,7 +57386,6 @@ fn impl Numeric for u16._to_u32_at(#0 place: String, #1 number: u16) convert_u16
 fn impl Numeric for u16._to_u64_at(#0 place: String, #1 number: u16) convert_u16_to_u64(#1)
 fn impl Numeric for u16._to_usize_at(#0 place: String, #1 number: u16) convert_u16_to_usize(#1)
 fn impl Numeric for u32.smallest() 0u32
-fn impl Numeric for u32.largest() 4294967295u32
 fn impl Numeric for u32.from_u64(#0 number: u64) match u64.less_or_equal(#0, 4294967295u64) {
   true => narrow_u64_to_u32(#0)
   false => panic(join(u64.text(#0), " is larger than ", impl Display for u32.display(impl Numeric for u32.largest()), ", the largest number of its type"))
@@ -57351,7 +57450,6 @@ fn impl Numeric for u64._to_usize_at(#0 place: String, #1 number: u64) match u64
   false => does_not_fit[u64] by {impl Display for u64}(#0, #1, "usize")
 }
 fn impl Numeric for usize.smallest() 0usize
-fn impl Numeric for usize.largest() 9007199254740991usize
 fn impl Numeric for usize.from_u64(#0 number: u64) match u64.less_or_equal(#0, 9007199254740991u64) {
   true => narrow_u64_to_usize(#0)
   false => panic(join(u64.text(#0), " is larger than ", impl Display for usize.display(impl Numeric for usize.largest()), ", the largest number of its type"))
@@ -57889,6 +57987,7 @@ let shells
 let for_bash
 let for_zsh
 let for_fish
+let files
 let widest
 let asking
 let current

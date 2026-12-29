@@ -9,7 +9,7 @@ import std/system/args/reader with
 impl Arguments for Bool {
   fn reader() -> Reader[Self] {
     reader_of(
-      Single(Kind { is_flag: true, count: AtMostOnce, choices: [] }),
+      Single(Kind { is_flag: true, is_secret: false, count: AtMostOnce, choices: [] }),
       fn(given) match given.here {
         Words([word, ..]) => match word.text {
           "true" | "1" => true

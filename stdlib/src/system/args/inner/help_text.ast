@@ -72,7 +72,7 @@ pub(pkg) fn help(program: Program, level: Level, is_long: Bool) -> String {
 
 /// How an argument is given: `--port <port>`, `--loud`, or `<files>...`.
 fn form(argument: Argument) -> String {
-  let { is_flag, count, choices } = argument.kind
+  let { is_flag, count, choices, .. } = argument.kind
   let value = if choices.is_empty() { argument.name } else { choices.join("|") }
   let more = if count == AnyNumber { "..." } else { "" }
   if argument.is_positional {

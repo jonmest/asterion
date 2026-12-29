@@ -1,7 +1,8 @@
 /// The bytes of a file in memory, in blocks: a program that writes a long file in small parts changes
 /// one block with each of them, and not a copy of the whole file.
 
-/// Bytes in blocks of `block_size`, of which the last one can be shorter.
+/// Bytes in blocks of `block_size`. What no block has is zeros, as on a disk, so a file that somebody made very long
+/// takes no room.
 pub(pkg) opaque type Content = { size: usize, blocks: Map[usize, Array[u8]] }
 
 let block_size: usize = 1024
@@ -42,7 +43,17 @@ pub(pkg) fn to_bytes(content: local Content) -> Array[u8] {
 }
 
 fn block(content: local Content, number: usize) -> Array[u8] {
-  content.blocks.get_or(number, [])
+  let left = content.size - content.size.min(number * block_size)
+  padded(content.blocks.get_or(number, []), left.min(block_size))
+}
+
+/// The bytes with zeros behind them, if there are fewer than `size`.
+fn padded(bytes: Array[u8], size: usize) -> Array[u8] {
+  if bytes.len() < size {
+    bytes.concat(Array.repeat(0, size - bytes.len()))
+  } else {
+    bytes
+  }
 }
 
 /// The place of the next byte that is `wanted`, from a place on.
@@ -61,9 +72,7 @@ pub(pkg) fn position(content: local Content, from: usize, wanted: u8) -> Option[
 
 /// The first `size` bytes, with zeros behind them if there are fewer.
 pub(pkg) fn resized(content: Content, size: usize) -> Content {
-  if size > content.size {
-    return written(content, content.size, Array.repeat(0, size - content.size))
-  }
+  if size >= content.size { return { content with size } }
 
   let last = size / block_size
   let blocks = content.blocks.filter(fn((number, _)) number < last)
@@ -78,20 +87,19 @@ pub(pkg) fn resized(content: Content, size: usize) -> Content {
 pub(pkg) fn written(content: Content, from: usize, bytes: Array[u8]) -> Content {
   if bytes.is_empty() { return content }
 
-  let filled = if from > content.size { resized(content, from) } else { content }
   let end = from + bytes.len()
-  let mut blocks = filled.blocks
+  let mut blocks = content.blocks
   let mut at = from
 
   while at < end {
     let number = at / block_size
     let start = number * block_size
     let next = end.min(start + block_size)
-    let old = block(filled, number)
+    let old = padded(block(content, number), at - start)
     let new = old.take(at - start).concat(bytes.slice(at - from, next - from))
     blocks = blocks.insert(number, new.concat(old.skip(next - start)))
     at = next
   }
 
-  Content { size: filled.size.max(end), blocks }
+  Content { size: content.size.max(end), blocks }
 }

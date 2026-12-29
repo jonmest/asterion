@@ -5,7 +5,7 @@ import std/core/list with List
 import std/system/files/inner/asked with
   asks_for_folder, check_names, check_target, current, from_root, itself
 import std/system/files/inner/content with Content
-import std/system/files/inner/permissions with Access, octal, without_umask
+import std/system/files/inner/permissions with Access, check_owner, octal, without_umask
 import std/system/files/inner/placed with Placed
 import std/system/files/kinds with FileEntry, FileError, FileInfo, FileKind, FileProblem
 import std/system/paths
@@ -261,7 +261,7 @@ pub(pkg) fn about(disk: local Disk, number: usize) -> FileInfo {
   let (kind, size, links) = match node.body {
     Bytes(bytes) => (FileKind.PlainFile, bytes.len(), disk.places.links(number))
     Inside => (Folder, 0, 1)
-    Leads(_) => (Link, 0, 1)
+    Leads(_) => (Link, 0, disk.places.links(number))
   }
 
   FileInfo {
@@ -473,7 +473,9 @@ pub(pkg) fn set_owner(
   user: u32,
   group: u32,
 ) -> Disk does Fail[FileError] {
-  let (_, number) = known(disk, "change the owner of", path, Through)?
+  let tried = "change the owner of"
+  check_owner(user, group).map_err(fn(problem) FileError { path, tried, problem })?
+  let (_, number) = known(disk, tried, path, Through)?
   change(disk, number, fn(node) { node with user, group })
 }
 
