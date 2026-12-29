@@ -106,3 +106,13 @@ test "what is no number" {
   assert(back[0].is_nan() && back[1] == -endless)
   assert(yaml.decode("- .inf\n- -.INF\n")? == [endless, -endless])
 }
+
+test "zero is zero with every exponent" {
+  for text in ["0e999", "-0e999", "0.00e-999", "0E99999999999", "0e-5"] {
+    let Number(number) = json.parse(text)? else { panic("${text} is a number") }
+    assert(number.try_to_i64() == Some(0) && number.try_to_u64() == Some(0))
+    assert(number.try_to_decimal() == Some(decimal"0") && "${number}" == text)
+    let whole: Result[i32, String] = read(text)
+    assert(whole == Ok(0))
+  }
+}

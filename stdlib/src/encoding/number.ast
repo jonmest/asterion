@@ -193,6 +193,12 @@ let most_zeros: usize = 100
 fn without_exponent(text: local String) -> Option[String] {
   let small = text.replace("E", "e")
   let Some((mantissa, exponent)) = small.split_once("e") else { return Some("${text}") }
+
+  // Zero stays zero, however large the exponent is.
+  if mantissa.chars().all(fn(digit) digit == '0' || digit == '.' || digit == '-') {
+    return Some(mantissa)
+  }
+
   let Ok(moved) = i32.parse(exponent.strip_prefix("+").unwrap_or(exponent)) else { return None }
   if moved < -1000000000 { return None }
 

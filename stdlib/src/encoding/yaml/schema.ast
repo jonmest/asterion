@@ -29,7 +29,13 @@ pub(pkg) fn number_of(text: String) -> Option[Number] {
   if text.starts_with("0x") { return of_base(text, 16) }
 
   let is_negative = first == 45
-  let digits = source.after(if is_negative || first == 43 { 1 } else { 0 })
+  let has_sign = is_negative || first == 43
+
+  if has_sign && (source.unit(1) == 43 || source.unit(1) == 45) {
+    return None
+  }
+
+  let digits = source.after(if has_sign { 1 } else { 0 })
 
   match digits {
     ".inf" | ".Inf" | ".INF" => {
