@@ -94,7 +94,7 @@ pub(pkg) fn contains(key: String) -> Bool does Redis, Fail[RedisError] {
   ask(cmd"exists ${key}")?
 }
 
-/// Says when a key is gone, and gives whether it is there now.
+/// Says when a key is gone, and gives whether it was there. A time that is over takes the key away at once.
 /// also: pexpire, persist, ttl, set_ttl
 pub(pkg) fn expire(key: String, expires: Expiry) -> Bool does Redis, Fail[RedisError] {
   match expires {
@@ -104,7 +104,8 @@ pub(pkg) fn expire(key: String, expires: Expiry) -> Bool does Redis, Fail[RedisE
       false => contains(key)?
     }
     Unchanged => contains(key)?
-    After(duration) => ask(cmd"pexpire ${key} ${duration}")?
+    // As with `set`, a part of a millisecond is one.
+    After(duration) => ask(cmd"pexpire ${key} ${duration.to_millis().max(1)}")?
     At(time) => ask(cmd"pexpireat ${key} ${time}")?
   }
 }
@@ -124,26 +125,28 @@ pub(pkg) fn keys[E](pattern: String) -> Stream[String, (Redis, Fail[RedisError],
   let next = fn(state: Scan) {
     let mut place = state.place
     let mut found = state.found
+    let mut at = state.at
 
     while true {
-      if let Some(key) = found.first() {
-        return Some((key, Scan { place, found: found.skip(1) }))
+      if let Some(key) = found.get(at) {
+        return Some((key, Scan { place, found, at: at + 1 }))
       }
       let Some(from) = place else { return None }
       let (after, keys): (String, Array[String]) =
         ask(cmd"scan ${from} match ${pattern} count 500")?
       place = if after == "0" { None } else { Some(after) }
       found = keys
+      at = 0
     }
 
     None
   }
 
-  Stream.unfold(Scan { place: Some("0"), found: [] }, next, fn(_) ())
+  Stream.unfold(Scan { place: Some("0"), found: [], at: 0 }, next, fn(_) ())
 }
 
-/// Where a look at all keys goes on, and what it found and nobody read yet.
-type Scan = { place: Option[String], found: Array[String] }
+/// Where a look at all keys goes on, what it found, and how much of that somebody read.
+type Scan = { place: Option[String], found: Array[String], at: usize }
 
 /// The value of a key, or else what `make` gives, which is kept under the key for the next ones. It is
 /// a cache, and never the reason why something fails: a value that cannot be read, as after a new

@@ -4609,7 +4609,7 @@ fn query_optional[T: FromRow](query: Query) -> Option[T] does Database, Fail[Dat
 /// The stream has a connection from its first row to its end, also while the loop does something slow.
 /// Other statements in the loop take another connection. Inside of a transaction, they share that of the
 /// transaction. SQLite then shows changes that the loop itself makes to rows that were not read yet, and
-/// Postgres does not.
+/// Postgres does not. Outside of a transaction, a stream only reads: a statement that changes something fails.
 ///
 /// Also known as `fetch`, `cursor`, `iterate`, `stream`.
 fn query_stream[T: FromRow, E](query: Query) -> Stream[T, (Database, Fail[DatabaseError], E)]
@@ -5012,7 +5012,9 @@ fn sql(text: Array[String], parts: Array[SqlPart]) -> Query
 /// the data as it was at its start and changes nothing, and it never waits for those that do.
 ///
 /// A transaction inside of another takes back only its own changes. After a statement failed, no other
-/// one of the same transaction runs, so put one that may fail into a transaction of its own.
+/// one of the same transaction runs, so put one that may fail into a transaction of its own. Only a time limit
+/// of the program around that one does not help in Postgres: a statement that is cancelled in its middle ends
+/// the connection, and with it all of the transaction, which fails with `NotConnected`.
 ///
 /// Also known as `with_transaction`, `begin`, `atomic`.
 fn transaction[T, E](
@@ -5158,7 +5160,7 @@ pub type ColumnValue =
 fn changed(count: usize) -> Rows
 
 /// Makes an answer with rows, for `driver.answered` or another handler of `Database`: the names of the
-/// columns, and for each row a value for each of them.
+/// columns, and for each row a value for each of them. Panics if a row has more or fewer.
 fn rows(columns: Array[String], rows: Array[Array[ColumnValue]]) -> Rows
 
 /// Runs `body` with a database that is only a function from a statement to its answer, for a test that
@@ -5283,7 +5285,7 @@ fn logged[T, E](
 ///
 /// | Measurement | What it is |
 /// |---|---|
-/// | `database_statement_duration_seconds` | How long statements ran, by `statement`: `select`, `insert`, `update`, `delete`, or `other` |
+/// | `database_statement_duration_seconds` | How long statements ran, by `statement`: `select`, `insert`, `update`, `delete`, or `other`. That of `insert_all` and of the first rows of a stream has the time in it that they waited for a connection |
 /// | `database_wait_duration_seconds` | How long they waited until a connection was free |
 /// | `database_transaction_duration_seconds` | How long transactions were open |
 /// | `database_failures_total` | What failed, by `statement` and `failure`, such as `Conflict` |
@@ -5666,7 +5668,7 @@ fn cached[T: Encode + Decode, E](
 /// Also known as `exists`, `has`.
 fn contains(key: String) -> Bool does Redis, Fail[RedisError]
 
-/// Says when a key is gone, and gives whether it is there now.
+/// Says when a key is gone, and gives whether it was there. A time that is over takes the key away at once.
 ///
 /// Also known as `pexpire`, `persist`, `ttl`, `set_ttl`.
 fn expire(key: String, expires: Expiry) -> Bool does Redis, Fail[RedisError]

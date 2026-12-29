@@ -6,7 +6,7 @@ use asterion_runtime_database::Problem;
 use rusqlite::Error;
 use rusqlite::ffi::{
     SQLITE_BUSY, SQLITE_BUSY_SNAPSHOT, SQLITE_CONSTRAINT_DATATYPE, SQLITE_INTERRUPT, SQLITE_LOCKED,
-    SQLITE_TOOBIG,
+    SQLITE_MISMATCH, SQLITE_TOOBIG,
 };
 
 use crate::settings::Settings;
@@ -41,7 +41,8 @@ pub(crate) fn of(error: &Error, settings: &Settings) -> Problem {
     };
     match (code, code & 0xff) {
         (SQLITE_BUSY_SNAPSHOT, _) => Problem::Conflict(message),
-        (SQLITE_CONSTRAINT_DATATYPE, _) => Problem::BadValue(message),
+        // The second one is for a primary key that is a whole number.
+        (SQLITE_CONSTRAINT_DATATYPE, _) | (_, SQLITE_MISMATCH) => Problem::BadValue(message),
         (_, SQLITE_INTERRUPT) => Problem::late(settings.limit),
         (_, SQLITE_BUSY | SQLITE_LOCKED) => Problem::Conflict(format!(
             "another program changes the database, and `wait` was over ({:?})",
@@ -112,7 +113,6 @@ fn name(code: i32) -> &'static str {
         17 => "SQLITE_SCHEMA",
         18 => "SQLITE_TOOBIG",
         19 => "SQLITE_CONSTRAINT",
-        20 => "SQLITE_MISMATCH",
         21 => "SQLITE_MISUSE",
         22 => "SQLITE_NOLFS",
         23 => "SQLITE_AUTH",

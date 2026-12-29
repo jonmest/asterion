@@ -183,3 +183,29 @@ test "each migration has a name of its own, and an older table says what to do" 
     other => panic(other.debug())
   }
 }
+
+test "nothing of a migration is lost after a character with the number 0" {
+  with sqlite.in_memory
+  let cut = migration(
+    "1-cut",
+    "create table one (a integer);\u{0} create table two (a integer)",
+  )
+
+  assert(
+    problem(Database.migrate([cut]), "1-cut")
+      == "has a character with the number 0, which no SQL has",
+  )
+
+  let count: i64 =
+    Database.query_one(sql"select count(*) from sqlite_schema where name in ('one', 'two')")?
+  assert(count == 0)
+}
+
+test "the mark with which some editors begin a file is no part of a migration" {
+  with sqlite.in_memory
+  let mark: Array[u8] = [239, 187, 191]
+  let file = ("1-tidy.sql", mark.concat("-- no transaction\nvacuum".to_bytes()))
+  let found = Migration.from_files([file])?
+  assert(found == [migration("1-tidy", "-- no transaction\nvacuum")])
+  Database.migrate(found)?
+}

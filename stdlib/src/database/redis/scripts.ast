@@ -76,12 +76,15 @@ pub(pkg) let claiming: String = """
 
 /// Says that the member ARGV[2] still works on the entries after ARGV[3], if that is 0, or gives them
 /// back as if nobody had begun them and nobody had been heard of for ARGV[3] milliseconds. Gives the
-/// names of those that the member does not have any more.
+/// names of those that another member has, or that are done. One that is not in the stream any more is not
+/// among them: `xclaim` forgets who has it from Redis 7 on, and nobody else can get it.
 pub(pkg) let holding: String = """
   local lost = {}
   for place = 4, #ARGV do
     local held = redis.call('xpending', KEYS[1], ARGV[1], ARGV[place], ARGV[place], 1)
-    if not held[1] or held[1][2] ~= ARGV[2] then
+    if not held[1] then
+      if redis.call('xrange', KEYS[1], ARGV[place], ARGV[place])[1] then table.insert(lost, ARGV[place]) end
+    elseif held[1][2] ~= ARGV[2] then
       table.insert(lost, ARGV[place])
     elseif ARGV[3] == '0' then
       redis.call('xclaim', KEYS[1], ARGV[1], ARGV[2], 0, ARGV[place], 'justid')

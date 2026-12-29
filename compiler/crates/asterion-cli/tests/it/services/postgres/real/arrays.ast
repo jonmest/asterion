@@ -1,0 +1,57 @@
+//! Arrays of types that Asterion has none for, which the server sends as text, and values that the server repeats in what
+//! it refuses.
+
+import std/database with Database, DatabaseError, Query, sql
+import std/database/postgres
+import std/system/env with Env
+import std/time with Date
+
+/// Whether texts are the same after they were an array of a type.
+fn is_same(kind: String, items: Array[Option[String]]) -> Bool does Database {
+  let kind = Query.from_text(kind)
+  let back: Result[Array[Option[String]], DatabaseError] =
+    Database.query_one(sql"select ${Query.array(items)}::${kind}[]")
+  back == Ok(items)
+}
+
+fn main() {
+  with postgres.connect(Env.variable("DATABASE_URL")?)?
+  for (kind, text) in [
+    ("inet", "10.0.0.1"),
+    ("point", "(1,2)"),
+    ("int4range", "[1,5)"),
+    ("timetz", "10:00:00+02"),
+    ("macaddr", "08:00:2b:01:02:03"),
+    ("tsvector", "'a' 'b'"),
+    ("xml", "<a b=\"\\\">{x}, y; NULL</a>"),
+    ("xml", "NULL"),
+    ("xml", ""),
+    ("text", "NULL"),
+  ] {
+    print_line("${kind} ${is_same(kind, [Some(text), None, Some(text)])} ${is_same(kind, [])}")
+  }
+
+  let shifted: Array[String] = Database.query_one(sql"select '[0:1]={10.0.0.1,10.0.0.2}'::inet[]")?
+  let square: String = Database.query_one(sql"select '{{10.0.0.1},{10.0.0.2}}'::inet[]")?
+  let line: String = Database.query_one(sql"select '{10.0.0.1}'::inet[]")?
+  print_line("${shifted.debug()} ${square} ${line}")
+
+  for query in [
+    sql"select '{{10.0.0.1},{10.0.0.2}}'::inet[]",
+    sql"select '{(3,4),(1,2);(3,4),(1,2)}'::box[]",
+  ] {
+    let refused: Result[Array[String], DatabaseError] = Database.query_one(query)
+    print_line(refused.map_err(fn(error) "${error}").debug())
+  }
+
+  let day = Date.new(2026, 12, 24).expect("a date")
+  for query in [
+    sql"select ${1.5e300}::float4",
+    sql"select ${1234.5678}::float8::text::int8",
+    sql"select ${day}::date::text::int8",
+    sql"select ${"secret".to_bytes()}::bytea::text::int8",
+  ] {
+    let refused = Database.execute(query)
+    print_line(refused.map_err(fn(error) "${error}").debug())
+  }
+}

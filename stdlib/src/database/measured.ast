@@ -73,7 +73,7 @@ fn ran(kind: String, took: Duration) -> Unit does Metrics {
 ///
 /// | Measurement | What it is |
 /// |---|---|
-/// | `database_statement_duration_seconds` | How long statements ran, by `statement`: `select`, `insert`, `update`, `delete`, or `other` |
+/// | `database_statement_duration_seconds` | How long statements ran, by `statement`: `select`, `insert`, `update`, `delete`, or `other`. That of `insert_all` and of the first rows of a stream has the time in it that they waited for a connection |
 /// | `database_wait_duration_seconds` | How long they waited until a connection was free |
 /// | `database_transaction_duration_seconds` | How long transactions were open |
 /// | `database_failures_total` | What failed, by `statement` and `failure`, such as `Conflict` |

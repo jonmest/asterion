@@ -139,9 +139,9 @@ fn drawn(numbers: Array[u8]) -> i64 does Store, Fail[Reply] {
   number
 }
 
-/// The ticket that has a lock, and its number.
+/// The ticket that has a lock, and its number. Something else under the key is a ticket that nobody has.
 fn holder(lock: Array[u8]) -> Option[(String, String)] does Store, Fail[Reply] {
-  text(lock)?.and_then(fn(held) as_text(held).split_once(" "))
+  text(lock)?.map(fn(held) as_text(held).split_once(" ").unwrap_or(("", "")))
 }
 
 fn joined(stream: Array[u8], name: Array[u8], start: Array[u8]) -> Reply does Store, Fail[Reply] {
@@ -202,20 +202,26 @@ fn held(
   silent: i64,
   ids: Array[Array[u8]],
 ) -> Reply does Store, Fail[Reply] {
-  let (_, group) = group_of(stream, name)?
+  let (log, group) = group_of(stream, name)?
   let since = Store.now().minus(Duration.millis(silent))
   let wanted = ids.map(fn(id) read_id(as_text(id))?)?
   let is_mine = fn(one: Pending) one.member == member && wanted.contains(one.id)
 
   let mine = group.pending.filter(is_mine).map(fn(one) one.id)
-  let pending = group.pending.map(fn(one) {
-    if !is_mine(one) { return one }
-    { one with
-      since: since,
-      tries: if silent == 0 { one.tries } else { one.tries - 1 },
-    }
+  let pending = group.pending.filter_map(fn(one) {
+    if !is_mine(one) { return Some(one) }
+    // As a server from Redis 7 on, which forgets who had an entry that is gone.
+    if entry_of(log, one.id).is_none() { return None }
+    let tries = if silent == 0 { one.tries } else { one.tries - 1 }
+    Some({ one with since, tries })
   })
 
   put_group(stream, name, { group with pending })?
-  Several(wanted.filter(fn(id) !mine.contains(id)).map(fn(id) shown(text_of(id))))
+
+  let lost = wanted.filter(fn(id) {
+    if mine.contains(id) { return false }
+    group.pending.any(fn(one) one.id == id) || entry_of(log, id).is_some()
+  })
+
+  Several(lost.map(fn(id) shown(text_of(id))))
 }

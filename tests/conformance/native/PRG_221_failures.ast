@@ -73,3 +73,26 @@ test "a failure is a sentence for a person" {
     "the migration `1-shops` has no statement",
   ])
 }
+
+test "a reference that is restricted is a broken rule as every other one" {
+  with sqlite.in_memory
+  Database.execute(sql"create table shops (id integer primary key)")?
+  Database.execute(sql"create table orders (shop integer references shops (id) on delete restrict on update restrict)")?
+  Database.execute(sql"create trigger no_seven before insert on shops when new.id = 7 begin select raise(abort, 'not seven'); end")?
+  Database.execute(sql"insert into shops values (1)")?
+  Database.execute(sql"insert into orders values (1)")?
+
+  assert(broken(Database.execute(sql"delete from shops")) == (Some(ForeignKey), "", ""))
+  assert(broken(Database.execute(sql"update shops set id = 2")) == (Some(ForeignKey), "", ""))
+
+  assert(
+    Database.execute(sql"insert into shops values (7)")
+      == Err(Rejected { code: "SQLITE_CONSTRAINT", message: "not seven" }),
+  )
+
+  Database.execute(sql"create unique index \"it's one\" on orders (shop + 1)")?
+  assert(
+    broken(Database.execute(sql"insert into orders values (1)"))
+      == (Some(Unique), "it's one", "orders"),
+  )
+}

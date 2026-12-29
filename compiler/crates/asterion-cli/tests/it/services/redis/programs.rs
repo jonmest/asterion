@@ -109,6 +109,14 @@ fn a_real_redis_does_the_same_as_the_one_in_memory() {
     }
 }
 
+// [PRG-256]
+#[test]
+fn an_entry_that_goes_while_somebody_works_on_it_is_done_with_a_real_redis() {
+    if let Some(server) = real_server(12) {
+        assert_eq!(printed("removed.ast", &[&server]), "[\"first\"]\n");
+    }
+}
+
 // [PRG-250]
 #[test]
 fn ten_programs_work_with_a_server_in_memory() {

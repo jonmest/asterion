@@ -1,6 +1,7 @@
 /// The trait `FromColumn` of `std/database`, and how each type is read.
 
 import std/core/decimal with Decimal
+import std/database/braces
 import std/database/cell as cells with ColumnCell, is_loose, wrong
 import std/database/error with DatabaseError
 import std/database/length
@@ -43,10 +44,16 @@ pub(pkg) trait FromColumn {
   fn array_from_column(cell: ColumnCell) -> Array[Self] does Fail[DatabaseError] {
     let kind = cell.kind().strip_suffix("[]").unwrap_or("ANY")
     let column = { cell.column() with kind }
-    match cell.value() {
-      List(items) => items.map(fn(value) Self.from_column(cells.cell(column, value))?)?
-      Text(text) if cell.is_loose() =>
-        elements(cell, text)?.map(fn(value) Self.from_column(cells.cell(column, value))?)?
+
+    match (cell.json(), cell.value()) {
+      (Some(List(items)), _) => items.map(fn(json) Self.from_column(element(column, json))?)?
+      (_, List(items)) => items.map(fn(value) Self.from_column(cells.cell(column, value))?)?
+      (None, Text(text)) if cell.is_loose() =>
+        elements(cell, text)?.map(fn(json) Self.from_column(element(column, json))?)?
+      (None, Text(text)) if cell.kind().ends_with("[]") => match braces.read(text) {
+        Some(items) => items.map(fn(value) Self.from_column(cells.cell(column, value))?)?
+        None => expected("an array", cell)
+      }
       _ => expected("an array", cell)
     }
   }
@@ -74,16 +81,21 @@ pub(pkg) fn unknown_variant(
 }
 
 /// The values in text with an array of JSON.
-fn elements(cell: local ColumnCell, text: String) -> Array[ColumnValue] does Fail[DatabaseError] {
+fn elements(cell: local ColumnCell, text: String) -> Array[Value] does Fail[DatabaseError] {
   match json.parse(text) {
-    Ok(List(items)) => items.map(element)
+    Ok(List(items)) => items
     Ok(_) => wrong(cell, "the text is not an array of JSON")
     Err(error) => wrong(cell, "${error}")
   }
 }
 
+/// The cell of an element of an array of JSON.
+fn element(column: cells.Column, json: Value) -> ColumnCell {
+  cells.element(column, value_of(json), json)
+}
+
 /// A value of JSON as one of a database.
-fn element(value: Value) -> ColumnValue {
+fn value_of(value: Value) -> ColumnValue {
   match value {
     Null => Null
     Boolean(value) => Bool(value)
@@ -93,7 +105,7 @@ fn element(value: Value) -> ColumnValue {
     }
     Text(text) | Moment(text) => Text(text)
     Bytes(bytes) => Text(base64.encode(bytes))
-    List(items) => List(items.map(element))
+    List(items) => List(items.map(value_of))
     Object(_) => JsonText(json.encode(value))
   }
 }
@@ -219,20 +231,31 @@ impl FromColumn for usize {
 impl FromColumn for f32 {
   fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
     match cell.value() {
-      Float(number) if cell.kind() == "float4" || cell.is_loose() => number.to_f32()
+      Float(number) if cell.kind() == "float4" => number.to_f32()
+      _ if cell.is_loose() => loose_float(cell, "f32")?.to_f32()
       _ => expected("f32", cell)
     }
   }
 }
 
-/// SQLite gives a whole number for some calculations, such as `coalesce(avg(price), 0)`.
 impl FromColumn for f64 {
   fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
     match cell.value() {
       Float(number) => number
-      Integer(number) if cell.is_loose() => number.to_f64()
+      _ if cell.is_loose() => loose_float(cell, "f64")?
       _ => expected("f64", cell)
     }
+  }
+}
+
+/// A number of SQLite, which gives a whole one for some calculations, such as `coalesce(avg(price), 0)`, or of an
+/// array of JSON, where `-0.0` is one that is not whole.
+fn loose_float(cell: local ColumnCell, wanted: local String) -> f64 does Fail[DatabaseError] {
+  match (cell.json(), cell.value()) {
+    (Some(Number(number)), _) => number.to_f64()
+    (_, Float(number)) => number
+    (_, Integer(number)) => number.to_f64()
+    _ => expected(wanted, cell)
   }
 }
 
@@ -391,6 +414,7 @@ impl FromColumn for Char {
 /// From `json` or `jsonb`, or the text of SQLite.
 impl FromColumn for Value {
   fn from_column(cell: ColumnCell) -> Self does Fail[DatabaseError] {
+    if let Some(json) = cell.json() { return json }
     match cell.value() {
       JsonText(text) => json_of(cell, text)?
       Text(text) if cell.is_loose() => json_of(cell, text)?

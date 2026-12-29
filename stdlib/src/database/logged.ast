@@ -16,10 +16,12 @@ type Work = {
   text: String,
   statements: usize,
   rows: usize,
+  /// The number of the transaction around it.
+  outer: Option[i64],
 }
 
 fn work(start: Duration, text: String) -> Work {
-  Work { start, text, statements: 0, rows: 0 }
+  Work { start, text, statements: 0, rows: 0, outer: None }
 }
 
 /// Counts a statement of a transaction, if it is in one.
@@ -28,6 +30,16 @@ fn counted(transaction: local Option[Transaction], text: fn() -> String) -> Unit
     Begun.change(OfTransaction(transaction.number()), fn(work) {
       let text = if work.statements == 0 { text() } else { work.text }
       { work with text, statements: work.statements + 1 }
+    })
+  }
+}
+
+/// Counts the statements of a transaction that ended for the one around it.
+fn counted_around(part: local Option[Work]) -> Unit does Begun[Work] {
+  if let Some({ outer: Some(outer), text, statements, .. }) = part {
+    Begun.change(OfTransaction(outer), fn(work) {
+      let text = if work.statements == 0 { text } else { work.text }
+      { work with text, statements: work.statements + statements }
     })
   }
 }
@@ -165,15 +177,17 @@ pub(pkg) fn logged[T, E](
       let start = Clock.elapsed()
       let begun = Database.begin(transaction, isolation, read_only)
 
-      if let Ok(transaction) = begun {
+      if let Ok(new) = begun {
         let took = Clock.elapsed() - start
         if took > longest {
           log.warning("slow begin", fields: [
             Field.new("millis", millis(took)),
-            Field.new("waited_millis", millis(transaction.waited())),
+            Field.new("waited_millis", millis(new.waited())),
           ])
         }
-        Begun.keep(OfTransaction(transaction.number()), work(Clock.elapsed(), ""))
+        let outer = transaction.map(fn(outer) outer.number())
+        let work = { work(Clock.elapsed(), "") with outer }
+        Begun.keep(OfTransaction(new.number()), work)
       }
 
       resume(begun)
@@ -185,6 +199,7 @@ pub(pkg) fn logged[T, E](
       let number = transaction.number()
       Database.finish(transaction)
       let work = Begun.end(OfTransaction(number))
+      counted_around(work)
       ended("slow transaction", longest, work, fn(work) [Field.new("statements", work.statements)])
       resume(())
     }

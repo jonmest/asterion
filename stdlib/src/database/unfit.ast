@@ -35,6 +35,8 @@ pub(pkg) fn expected(
     Null => "it is null, and ${shown} cannot be; an `Option` can"
     Text(text) if !found.is_loose() && !is_text(kind) =>
       "${shown} cannot be `${text}`; a condition in the query can leave such rows out"
+    Unread if found.is_loose() =>
+      "it is text that is not UTF-8; `cast(.. as blob)` in the query gives its bytes"
     Unread => "the type of the column was changed a moment ago; ask again"
     Bool(_) | Integer(_) | Float(_) | Bytes(_) | List(_) | JsonText(_) | Decimal(_) | Text(_) | TooLargeInteger(_) =>
       "${shown} cannot be read from `${kind}`"

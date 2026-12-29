@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use asterion_runtime_database::{Constraint, MOST_BYTES, Problem, Value};
 
+use crate::value::encode;
 use crate::wire::ServerError;
 
 /// Why the work of a connection did not end well.
@@ -273,17 +274,19 @@ pub(crate) fn without_values(message: &str, values: &[Value]) -> String {
             Value::Whole(number) => message = without(message, &number.to_string()),
             Value::Large(number) => message = without(message, &number.to_string()),
             Value::Items(items) => message = without_items(&message, items),
-            // The server writes the others in another form, and never as a whole.
-            Value::Null
-            | Value::Flag(_)
-            | Value::Float(_)
+            // A statement can make a text of them first, and the server repeats that.
+            Value::Float(_)
             | Value::Moment(_)
             | Value::Bytes(_)
             | Value::Length(_)
-            | Value::Unread
             | Value::Day(_)
             | Value::Hours(_)
-            | Value::Shown { .. } => {}
+            | Value::Shown { .. } => {
+                for text in encode::as_told(value) {
+                    message = without(message, &text);
+                }
+            }
+            Value::Null | Value::Flag(_) | Value::Unread => {}
         }
     }
     message
@@ -452,6 +455,17 @@ mod tests {
         assert_eq!(hide("a \"a\" bad", text("a")), "a \"...\" bad");
         assert_eq!(hide("the username", text("name")), "the username");
         assert_eq!(hide("nothing", text("")), "nothing");
+        for told in ["1.2345678e3", "1234.5678"] {
+            let message = format!("\"{told}\" is out of range for type real");
+            assert_eq!(
+                hide(&message, Value::Float(1234.5678)),
+                "\"...\" is out of range for type real"
+            );
+        }
+        assert_eq!(
+            hide("no number: \"2026-12-22\"", Value::Day(20_809)),
+            "no number: \"...\""
+        );
         let items = Value::Items(vec![text("x y"), Value::Whole(3)]);
         assert_eq!(
             hide("malformed array literal: \"{\"x y\",3}\"", items),

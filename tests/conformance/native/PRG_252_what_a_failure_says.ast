@@ -45,3 +45,26 @@ test "a value that cannot be read is not in the text of the failure" {
       == "number: expected a whole number, found a string; color: there is no variant ..; notes: expected a whole number, found true or false",
   )
 }
+
+opaque type Email = String deriving (Codec(email))
+
+fn email(text: String) -> Email does Fail[String] {
+  if text.ends_with(".test") {
+    Email(text)
+  } else {
+    Fail.raise("no `@` in ${text}")
+  }
+}
+
+test "what the check of a type says about a value is not in the text of the failure" {
+  let example = fn() email("a.test").expect("an address")
+  assert(problem("secret", example) == "the function that checks its type refuses it")
+  assert(
+    problem("[\"secret\"]", fn() [example()])
+      == "[0]: the function that checks its type refuses it",
+  )
+  assert(
+    problem("[\"@ secret\"]", fn() [example()])
+      == "[0]: the function that checks its type refuses it",
+  )
+}

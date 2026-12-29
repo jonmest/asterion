@@ -2,6 +2,7 @@
 
 import std/database/error with DatabaseError
 import std/database/value as values with ColumnValue
+import std/encoding with Value
 
 /// The name of a column of an answer, and the name of its type in the database: such as `int4` or
 /// `text[]` in Postgres, and in SQLite `INTEGER`, `REAL`, `TEXT`, or `BLOB`, or `ANY` for a column with
@@ -9,10 +10,26 @@ import std/database/value as values with ColumnValue
 pub(pkg) type Column = { name: String, kind: String } deriving (Eq, Debug)
 
 /// A value in a row, with its column.
-pub(pkg) opaque type ColumnCell = { column: Column, value: ColumnValue } deriving (Eq, Debug)
+pub(pkg) opaque type ColumnCell = {
+  column: Column,
+  value: ColumnValue,
+  /// What an element of an array of JSON is, as SQLite has them: a `ColumnValue` does not say whether `1` was
+  /// a number or a text there, and has fewer numbers.
+  json: Option[Value],
+} deriving (Eq, Debug)
 
 pub(pkg) fn cell(column: Column, value: ColumnValue) -> ColumnCell {
-  ColumnCell { column, value }
+  ColumnCell { column, value, json: None }
+}
+
+/// The cell of an element of an array of JSON.
+pub(pkg) fn element(column: Column, value: ColumnValue, json: Value) -> ColumnCell {
+  ColumnCell { column, value, json: Some(json) }
+}
+
+/// What an element of an array of JSON is.
+pub(pkg) fn json(cell: local ColumnCell) -> Option[Value] {
+  cell.json
 }
 
 /// The value in a cell.

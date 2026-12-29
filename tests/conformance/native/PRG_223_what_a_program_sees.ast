@@ -177,3 +177,24 @@ test "a trace that nobody keeps has no span of a statement" {
 
   assert(result.is_ok() && ended == 0)
 }
+
+test "a transaction has the statements of those inside of it" {
+  let (_, entries) = log.collected {
+    slow_one {
+      with observed.logged(longest: duration"1500ms")
+      database.transaction {
+        database.transaction {
+          Database.execute(sql"select 1")?
+          database.transaction { Database.execute(sql"select 2")? }?
+        }?
+        Database.execute(sql"select 3")?
+        Async.sleep(duration"2s")
+      }?
+    }
+  }
+
+  assert(
+    entries.map(fn(entry) entry.fields.debug())
+      == ["[millis=2000, statements=3, sql=\"select 1\"]"],
+  )
+}

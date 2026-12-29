@@ -2,7 +2,7 @@
 /// can count it and other programs can read it, and everything else as JSON.
 
 import std/database/redis/error with RedisError
-import std/encoding with Decode, DecodeError, Encode, Shape
+import std/encoding with Decode, DecodeError, Encode, Shape, Value
 import std/encoding/json
 
 /// The bytes that stand for a value.
@@ -54,15 +54,22 @@ pub(pkg) fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError] {
     }
   }
 
-  read.map_err(fn(error) Unreadable(misfit(shape, error)))?
+  read.map_err(fn(error) {
+    let text = String.from_bytes(bytes).unwrap_or("")
+    let given = match (shape, json.parse(text)) {
+      (AnyText | Binary, _) | (_, Err(_)) => Value.Text(text)
+      (_, Ok(value)) => value
+    }
+    Unreadable(misfit(shape, given, error))
+  })?
 }
 
 /// What does not fit the type, without the values that are there: what Redis has can be a secret, and
 /// the text of a failure goes into logs.
-fn misfit(shape: Shape, error: DecodeError) -> String {
+fn misfit(shape: Shape, given: Value, error: DecodeError) -> String {
   let texts = error.mistakes.take(5).map(fn(mistake) {
     let place = known_place(shape, mistake.path)
-    let problem = if mistake.by_check && !mistake.problem.contains("`") {
+    let problem = if mistake.by_check && !names_it_once(mistake.problem, given.at(mistake.path)) {
       "the function that checks its type refuses it"
     } else {
       without_value(mistake.problem)
@@ -70,6 +77,14 @@ fn misfit(shape: Shape, error: DecodeError) -> String {
     if place.is_empty() { problem } else { "${place}: ${problem}" }
   })
   texts.join("; ")
+}
+
+/// Whether what a check says has the value at its first place in `` and nowhere else. The program words it, so the value
+/// can stand anywhere in it.
+fn names_it_once(problem: String, value: Option[Value]) -> Bool {
+  let Some(Text(text)) = value else { return false }
+  let parts = problem.split("`")
+  parts.get(1) == Some(text) && parts.count(fn(part) part.contains(text)) == 1
 }
 
 /// A problem names the value at most once and at first, such as `there is no variant ..`.

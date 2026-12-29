@@ -254,6 +254,18 @@ fn dates_go_to_a_real_server_and_back_if_there_is_one() {
     );
 }
 
+// [PRG-216] [PRG-126]
+#[test]
+fn arrays_of_any_type_come_back_from_a_real_server_if_there_is_one() {
+    let Some(url) = real_server() else {
+        return;
+    };
+    assert_eq!(
+        printed("real/arrays.ast", &url),
+        include_str!("real/arrays.txt")
+    );
+}
+
 /// The address of a real server, if there is one. `just test` prints the answer.
 pub(super) fn real_server() -> Option<String> {
     let url = env::var_os("ASTERION_TEST_POSTGRES").map(|url| url.into_string().unwrap());

@@ -116,6 +116,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/database/answered", include_str!("../../../../../stdlib/src/database/answered.ast")),
     ("std/database/ask", include_str!("../../../../../stdlib/src/database/ask.ast")),
     ("std/database/begun", include_str!("../../../../../stdlib/src/database/begun.ast")),
+    ("std/database/braces", include_str!("../../../../../stdlib/src/database/braces.ast")),
     ("std/database/cell", include_str!("../../../../../stdlib/src/database/cell.ast")),
     ("std/database/column", include_str!("../../../../../stdlib/src/database/column.ast")),
     ("std/database/driver", include_str!("../../../../../stdlib/src/database/driver.ast")),
