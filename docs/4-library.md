@@ -15379,8 +15379,8 @@ Works only in native programs.
 ### Functions of `Pretend`
 
 ```ml
-/// The provider of `app`, which sends browsers back to the addresses `backs` and nowhere else. Its tokens are good for
-/// `lives`.
+/// The provider of `app`, which sends browsers back to the addresses `backs` and nowhere else after they signed in. After
+/// they signed out it sends them to any address, for which a real one has a list as well. Its tokens are good for `lives`.
 fn new(
   app: App,
   backs: Array[String],
@@ -15434,7 +15434,8 @@ fn agree(started: Response, subject: String) -> Request does Http
 /// The same for somebody who said no.
 fn decline(started: Response) -> Request does Http
 
-/// The request with the cookies that `answer` sets, beside those that it has, as a browser sends it next.
+/// The request with the cookies that `answer` sets, beside those that it has, and without those that it ends, as a browser
+/// sends it next.
 ///
 /// Also known as `cookie_jar`, `follow`.
 fn with_cookies_of(request: Request, answer: Response) -> Request

@@ -47,11 +47,14 @@ fn origin_of(link: String) -> String {
   "${place.scheme()}://${place.host()}"
 }
 
-/// The request with the cookies that `answer` sets, beside those that it has, as a browser sends it next.
+/// The request with the cookies that `answer` sets, beside those that it has, and without those that it ends, as a browser
+/// sends it next.
 /// also: cookie_jar, follow
 pub(pkg) fn with_cookies_of(request: Request, answer: Response) -> Request {
   let new = answer.header_values("set-cookie").filter_map(fn(line) {
-    line.split(";")[0].split_once("=")
+    let parts = line.split(";")
+    let is_over = parts.skip(1).any(fn(part) part.trim().to_lower() == "max-age=0")
+    parts[0].split_once("=").map(fn(pair) (pair.0, pair.1, is_over))
   })
 
   let old = request
@@ -61,6 +64,6 @@ pub(pkg) fn with_cookies_of(request: Request, answer: Response) -> Request {
     .filter_map(fn(pair) pair.trim().split_once("="))
 
   let stay = old.filter(fn(pair) !new.any(fn(other) other.0 == pair.0))
-  let all = stay.concat(new).filter(fn(pair) !pair.1.is_empty())
+  let all = stay.concat(new.filter(fn(pair) !pair.2).map(fn(pair) (pair.0, pair.1)))
   request.with_header("cookie", all.map(fn(pair) "${pair.0}=${pair.1}").join("; "))
 }

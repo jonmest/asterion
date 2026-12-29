@@ -39,6 +39,7 @@ pub(pkg) effect Desk {
   fn keep(text: String, grant: Grant, ends: Time) -> Unit
   /// The grant of a text that has not ended.
   fn find(text: String) -> Option[Grant]
+  /// Forgets a text that is no token.
   fn drop(text: String) -> Unit
   /// Ends everything of one sign-in.
   fn end_all(family: String) -> Unit
@@ -66,7 +67,12 @@ pub(pkg) fn remembering[T, E](body: fn() -> T does (Desk, E)) -> T does Clock, E
     }
 
     Desk.end_all(family) => {
-      all = all.filter(fn((_, ticket)) ticket.grant.family != family)
+      // They stay, because a signed token would look good otherwise.
+      all = all.map_values(fn(ticket) if ticket.grant.family == family {
+        { ticket with grant: { ticket.grant with use: Used } }
+      } else {
+        ticket
+      })
       resume(())
     }
   }

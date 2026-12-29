@@ -2,13 +2,15 @@
 
 import std/crypto with digest
 import std/crypto/jwt with Claims, TokenKey
+import std/crypto/jwt/token with read_without_checking
 import std/encoding with Number, Value
 import std/encoding/base64
 import std/net/http with Request, Response
 import std/net/http/headers with kind_of
 import std/net/urls
 import std/system/random with Random
-import std/time with Clock, duration
+import std/time with Clock, Duration, duration
+import std/web/oauth/inner/checking
 import std/web/oauth/pretend/desk with Desk, Grant
 import std/web/oauth/pretend/there with Known, access_token, addresses_of, issuer_of, key_of
 import std/web/oauth/provider with Addresses
@@ -30,6 +32,11 @@ fn query_of(request: Request) -> Form {
 
 fn form_of(request: Request) -> Form {
   urls.decode_query(String.from_bytes(request.body).unwrap_or(""))
+}
+
+/// Whether `asked`, which has no query, is this address. An address of `Provider.new` can have one.
+fn is_same(address: Option[String], asked: String) -> Bool {
+  address.map(fn(address) address.split("?")[0]) == Some(asked)
 }
 
 fn is_told_at(address: String, issuer: String) -> Bool {
@@ -86,7 +93,7 @@ fn is_there(there: Known, request: Request) -> Bool {
   ]
 
   is_told_at(address, issuer_of(there)) ||
-    own.contains(Some(address)) ||
+    own.any(fn(one) is_same(one, address)) ||
     Some(address) == user.map(fn(user) "${user}/emails")
 }
 
@@ -95,7 +102,7 @@ pub(pkg) fn answer_to(there: Known, request: Request) -> Response does Work {
   let address = request.url.split("?")[0]
   let query = query_of(request)
   let place = addresses_of(there)
-  let is_at = fn(one: Option[String]) one == Some(address)
+  let is_at = fn(one: Option[String]) is_same(one, address)
 
   if is_told_at(address, issuer_of(there)) {
     http.json(told(place))
@@ -118,7 +125,7 @@ pub(pkg) fn answer_to(there: Known, request: Request) -> Response does Work {
 fn answer_to_app(there: Known, request: Request, address: String) -> Response does Work {
   let form = form_of(request)
   let place = addresses_of(there)
-  let is_at = fn(one: Option[String]) one == Some(address)
+  let is_at = fn(one: Option[String]) is_same(one, address)
   let names = form.map(fn(pair) pair.0)
 
   if request.method != Post ||
@@ -134,9 +141,9 @@ fn answer_to_app(there: Known, request: Request, address: String) -> Response do
   } else if is_at(place.device) {
     device(there, form)
   } else if is_at(place.introspect) {
-    introspect(value(form, "token"))
+    introspect(there, value(form, "token"))
   } else {
-    revoke(value(form, "token"))
+    revoke(there, value(form, "token"))
     http.empty(status: 200)
   }
 }
@@ -298,12 +305,19 @@ fn proves(there: Known, request: Request, form: Form) -> Bool does Clock {
   }
 }
 
+fn has_no_proof(there: Known) -> Bool {
+  if let Nothing = there.app.content().proof { true } else { false }
+}
+
 let device_code: String = "urn:ietf:params:oauth:grant-type:device_code"
 
 fn tokens(there: Known, form: Form) -> Response does Work {
   let kind = value(form, "grant_type")
 
   let ticket = match kind {
+    // Nobody knows who asks for an app without a secret.
+    "client_credentials" if has_no_proof(there) => return problem(401, "unauthorized_client")
+
     "client_credentials" => {
       let grant = { nobody(there, new_ticket()) with
         use: ForAccess,
@@ -465,25 +479,46 @@ fn device(there: Known, form: Form) -> Response does Work {
 }
 
 /// Ends a token, and with one for renewing all that came from it (RFC 7009).
-fn revoke(text: String) -> Unit does Work {
+fn revoke(there: Known, text: String) -> Unit does Work {
   match Desk.find(text) {
     Some({ use: ForRefresh, family, .. }) => Desk.end_all(family)
-    _ => Desk.drop(text)
+    _ => Desk.keep(text, nobody(there, text), Clock.now().plus(duration"30d"))
   }
 }
 
-fn introspect(text: String) -> Response does Work {
-  let Some(grant) = Desk.find(text).filter(fn(grant) grant.use == ForAccess) else {
+/// Whether a token holds. A test can have signed it itself, so its signature says it, unless it was ended before.
+fn introspect(there: Known, text: String) -> Response does Work {
+  if has_no_proof(there) { return problem(403, "invalid_request") }
+
+  let claims = match Desk.find(text) {
+    Some({ use, .. }) if use != ForAccess => None
+    _ => signed_by(there, text)
+  }
+
+  let Some({ subject, audience, expires, more, .. }) = claims else {
     return http.json(Value.Object([("active", Value.Boolean(false))]))
   }
 
-  let audience = if grant.audience.is_empty() { grant.client } else { grant.audience }
-
-  http.json(Value.Object([
+  // Real ones say of an ID token as well that it is good.
+  let is_id = more.any(fn(claim) claim.0 == "nonce" || claim.0 == "auth_time")
+  let told = [
     ("active", Value.Boolean(true)),
-    ("sub", Value.Text(grant.subject)),
-    ("aud", Value.Text(audience)),
-    ("client_id", Value.Text(grant.client)),
-    ("scope", Value.Text(grant.scopes)),
-  ]))
+    ("iss", Value.Text(issuer_of(there))),
+    ("aud", audience.encode()),
+    ("exp", expires.map(fn(end) end.to_unix_seconds()).encode()),
+    ("token_type", Value.Text(if is_id { "ID" } else { "Bearer" })),
+  ]
+
+  let who = subject.map(fn(subject) [("sub", Value.Text(subject))]).unwrap_or([])
+  let others = more.filter(fn(claim) !told.any(fn(own) own.0 == claim.0))
+  http.json(Value.Object(told.concat(who).concat(others)))
+}
+
+/// What a token says that this provider signed and that has not ended.
+fn signed_by(there: Known, text: String) -> Option[Claims] does Clock {
+  let audience = read_without_checking(text).and_then(fn(read) read.1.audience.first())
+  let kind = checking.kind_of(text)
+  audience.and_then(fn(audience) {
+    jwt.check(text, [key_of(there)], audience, kind:, leeway: Duration.zero()).ok()
+  })
 }

@@ -21,8 +21,8 @@ pub(pkg) type Known = {
   lives: Duration,
 } deriving (Debug)
 
-/// The provider of `app`, which sends browsers back to the addresses `backs` and nowhere else. Its tokens are good for
-/// `lives`.
+/// The provider of `app`, which sends browsers back to the addresses `backs` and nowhere else after they signed in. After
+/// they signed out it sends them to any address, for which a real one has a list as well. Its tokens are good for `lives`.
 pub fn new(
   app: App,
   backs: Array[String],
