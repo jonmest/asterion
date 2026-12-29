@@ -145,6 +145,19 @@ test "a type without an end is not a property that holds" {
   assert(message.starts_with("no input was made: each one takes more than 2000 choices"))
 }
 
+test "no inputs find nothing out" {
+  let message = assert_panics { forall(inputs: 0, property: fn(_: i32) ()) }
+  assert(message.starts_with("`forall` with 0 inputs finds nothing out"))
+}
+
+test "the edges of `f32` come, and what is beyond them" {
+  let mut seen: Set[f32] = Set.new()
+  forall(inputs: 2000, property: fn(number: f32) { seen = seen.insert(number) })
+  for edge in [f32.largest(), f32.smallest(), 1e-45, f32.nan(), f32.infinity(), 0.0] {
+    assert(seen.contains(edge))
+  }
+}
+
 /// The small input for which a condition holds, of which there is one among the 100.
 test "values at the edges come" {
   let found = assert_panics { forall(fn(number: i32) { assert(number != 2147483647) }) }

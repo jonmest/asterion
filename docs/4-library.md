@@ -14028,9 +14028,15 @@ pub effect Choices {
 ```
 
 ```ml
-/// Calls `property` with `inputs` that are made up, and panics with a small one for which it
-/// panics or fails. Only a test can call it. The inputs are the same every time, unless
+/// Calls `property` with inputs that are made up, as many as `inputs`, and panics with a small one for
+/// which it panics or fails. Only a test can call it. The inputs are the same every time, unless
 /// `asterion test --seed` gives another seed.
+///
+/// ```ml
+/// test "the order of a sum" {
+///   forall(inputs: 1000, property: fn((a, b): (i16, i16)) assert(a.wrapping_add(b) == b.wrapping_add(a)))
+/// }
+/// ```
 ///
 /// Also known as `property`, `quickcheck`, `proptest`, `fuzz`.
 fn forall[T: Arbitrary + Debug, X: Display, E](

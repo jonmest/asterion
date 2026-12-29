@@ -132,8 +132,17 @@ impl Arbitrary for f64 {
   }
 }
 
+/// The nearest ones to those of `f64`, and at times one at the edges of `f32`.
 impl Arbitrary for f32 {
-  fn arbitrary() -> f32 does Choices { f64.arbitrary().to_f32() }
+  fn arbitrary() -> f32 does Choices {
+    let number = f64.arbitrary().to_f32()
+    if number.is_finite() || Choices.choose(3) < 3 {
+      number
+    } else {
+      let edges: Array[f32] = [f32.largest(), f32.smallest(), 1e-45, 1.1754944e-38]
+      edges.get(chosen(edges.len() - 1)).unwrap_or(number)
+    }
+  }
 }
 
 /// Mostly those of ASCII that can be seen, from `a` on, then those that often go wrong, and all

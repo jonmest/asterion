@@ -16,7 +16,11 @@ use asterion_mir::{Block, Class, LocalId, Statement, Value};
 fn is_of_system(function: BuiltIn) -> bool {
     matches!(
         function,
-        BuiltIn::Zone(_) | BuiltIn::TestSeed | BuiltIn::Reached | BuiltIn::WriteNote
+        BuiltIn::Zone(_)
+            | BuiltIn::TestSeed
+            | BuiltIn::NoteFailure
+            | BuiltIn::Reached
+            | BuiltIn::WriteNote
     )
 }
 
@@ -162,8 +166,9 @@ impl Lowering<'_, '_> {
         )))
     }
 
-    /// A question to the database of time zones, or `test_seed()`, which `asterion test` was given, or `reached(point)` for the coverage, or
-    /// `write_note(text)` on the standard error.
+    /// A question to the database of time zones, or `test_seed()`, which `asterion test` was given, or
+    /// `reached(point)` for the coverage, or `write_note(text)` on the standard error, or
+    /// `note_failure(text)` for the message of a test that does not end.
     fn of_system(&mut self, function: BuiltIn, values: &[Valued]) -> Lowered<Valued> {
         let locals = values.iter().map(|value| value.local).collect();
         if let BuiltIn::Zone(operation) = function {
@@ -177,7 +182,12 @@ impl Lowering<'_, '_> {
             let seed = Value::Runtime(RuntimeFunction::TestSeed, locals);
             return self.assign("seed", Ty::Integer(Integer::U64), seed);
         }
-        let noted = Value::Runtime(RuntimeFunction::Reached, locals);
+        let noting = if function == BuiltIn::NoteFailure {
+            RuntimeFunction::NoteFailure
+        } else {
+            RuntimeFunction::Reached
+        };
+        let noted = Value::Runtime(noting, locals);
         self.local_value("noted", Class::Number, noted)?;
         self.unit()
     }

@@ -7,6 +7,9 @@ import std/testing/arbitrary with Arbitrary, Choices
 extern "intrinsic" {
   fn catch_panic[T, E](body: fn() -> T does E) -> Option[String] does E
   fn test_seed() -> u64 does ()
+
+  /// Notes what the test found out so far, for the message if it does not end.
+  fn note_failure(text: local String) -> Unit does ()
 }
 
 /// How many choices an input may take.
@@ -18,14 +21,22 @@ fn most_tries() -> usize { 5000 }
 /// An input that failed.
 type Failing[T] = { value: T, choices: Array[u64], message: String }
 
-/// Calls `property` with `inputs` that are made up, and panics with a small one for which it
-/// panics or fails. Only a test can call it. The inputs are the same every time, unless
+/// Calls `property` with inputs that are made up, as many as `inputs`, and panics with a small one for
+/// which it panics or fails. Only a test can call it. The inputs are the same every time, unless
 /// `asterion test --seed` gives another seed.
 /// also: property, quickcheck, proptest, fuzz
+///
+/// ```ml
+/// test "the order of a sum" {
+///   forall(inputs: 1000, property: fn((a, b): (i16, i16)) assert(a.wrapping_add(b) == b.wrapping_add(a)))
+/// }
+/// ```
 pub(pkg) fn forall[T: Arbitrary + Debug, X: Display, E](
   inputs: usize = 100,
   property: fn(T) -> Unit does (Fail[X], E),
 ) -> Unit does E {
+  if inputs == 0 { panic("`forall` with 0 inputs finds nothing out") }
+
   let seed = test_seed()
   let mut made = false
 
@@ -37,7 +48,8 @@ pub(pkg) fn forall[T: Arbitrary + Debug, X: Display, E](
     if let Some((value, choices)) = make(choose) {
       made = true
       if let Some(message) = failure(property, value) {
-        let found = smaller(property, Failing { value, choices, message })
+        let found = smaller(property, noted(Failing { value, choices, message }))
+        note_failure("")
         panic("the property does not hold for this input:\n    ${found.best.value.debug()}\n  ${
             found.best.message
           }\n  seed ${seed}: input ${number + 1} failed first, and was made smaller ${found.times} times")
@@ -90,12 +102,21 @@ fn failure[T, X: Display, E](
   }
 }
 
+/// Notes an input that failed, so that it is not lost if the search for a simpler one takes longer than a
+/// test may.
+fn noted[T: Debug](found: Failing[T]) -> Failing[T] {
+  note_failure("\n  while it looked for an input that is simpler than this one, for which the property does not hold:\n    ${
+      found.value.debug()
+    }\n  ${found.message}")
+  found
+}
+
 /// A search for a simpler input that fails.
 type Search[T] = { best: Failing[T], times: usize, tries: usize }
 
 /// The simplest input found for which `property` does not hold either, and how often a simpler one
 /// was found on the way.
-fn smaller[T: Arbitrary, X: Display, E](
+fn smaller[T: Arbitrary + Debug, X: Display, E](
   property: fn(T) -> Unit does (Fail[X], E),
   first: Failing[T],
 ) -> Search[T] does E {
@@ -111,7 +132,7 @@ fn smaller[T: Arbitrary, X: Display, E](
 
 /// Tries an input that is made of some choices, and keeps it if `property` does not hold and it is
 /// simpler than the best one.
-fn tried[T: Arbitrary, X: Display, E](
+fn tried[T: Arbitrary + Debug, X: Display, E](
   property: fn(T) -> Unit does (Fail[X], E),
   search: Search[T],
   choices: Array[u64],
@@ -127,7 +148,7 @@ fn tried[T: Arbitrary, X: Display, E](
     None => search
     Some(message) => {
       { search with
-        best: Failing { value, choices, message },
+        best: noted(Failing { value, choices, message }),
         times: search.times + 1,
       }
     }
@@ -144,7 +165,7 @@ fn is_simpler(choices: Array[u64], others: Array[u64]) -> Bool {
 
 /// Leaves out some choices that follow each other, first many and then few. This takes elements
 /// out of arrays and texts.
-fn with_fewer_numbers[T: Arbitrary, X: Display, E](
+fn with_fewer_numbers[T: Arbitrary + Debug, X: Display, E](
   property: fn(T) -> Unit does (Fail[X], E),
   search: Search[T],
 ) -> Search[T] does E {
@@ -169,7 +190,7 @@ fn with_fewer_numbers[T: Arbitrary, X: Display, E](
 }
 
 /// Makes each choice as small as it can be: 0, or the smallest one that is found by halving.
-fn with_smaller_numbers[T: Arbitrary, X: Display, E](
+fn with_smaller_numbers[T: Arbitrary + Debug, X: Display, E](
   property: fn(T) -> Unit does (Fail[X], E),
   search: Search[T],
 ) -> Search[T] does E {

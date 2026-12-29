@@ -13,6 +13,7 @@ use asterion_runtime_values::{bytes, text};
 use crate::coverage;
 use crate::exports::clients;
 use crate::stopping;
+use crate::tests;
 
 pub(crate) extern "C" fn ast_reached(point: u64) {
     coverage::reached(point);
@@ -95,6 +96,10 @@ pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_test_seed() -> u64 {
     env::test_seed()
+}
+
+pub(crate) extern "C" fn ast_note_failure(text: u64) {
+    tests::note_failure(&text::string(text));
 }
 
 pub(crate) extern "C" fn ast_zone_is_known(name: u64) -> u64 {

@@ -5,6 +5,7 @@
 
 use std::env;
 use std::io;
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,14 @@ const SECONDS: u64 = 60;
 
 /// How much more time than the limit a test gets to say what it does.
 const PATIENCE: Duration = Duration::from_secs(5);
+
+/// What the test of this process found out so far, or nothing.
+static FOUND: Mutex<String> = Mutex::new(String::new());
+
+/// Notes what the test found out so far, for the message if it does not end.
+pub(crate) fn note_failure(text: &str) {
+    text.clone_into(&mut FOUND.lock().unwrap_or_else(PoisonError::into_inner));
+}
 
 /// How long a test may take.
 #[derive(Debug, Clone, Copy)]
@@ -127,7 +136,8 @@ fn run_child(function: u64, report: i32, limit: Limit) -> ! {
     threads::enter();
     let watching = thread::Builder::new().spawn(move || {
         thread::sleep(limit.0);
-        let text = format!("{}{}", limit.message(), inspect::text_of_test());
+        let found = FOUND.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let text = format!("{}{found}{}", limit.message(), inspect::text_of_test());
         failure::write_all(report, text.as_bytes());
         // SAFETY: `_exit` ends the process at once.
         unsafe { libc::_exit(failure::FAILED) }
