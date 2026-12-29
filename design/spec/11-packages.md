@@ -50,6 +50,7 @@
     | `std/net/http/around` | `native` |
     | `std/net/http/inner/frames` | `native` |
     | `std/net/http/inner/packing` | `native` |
+    | `std/net/http/inner/upgrade` | `native` |
     | `std/net/http/socket` | `native` |
     | `std/net/http/static` | `native` |
     | `std/net/http/upload` | `native` |
