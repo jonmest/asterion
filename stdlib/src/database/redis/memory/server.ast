@@ -234,7 +234,9 @@ fn hears(wanted: Topic, topic: Array[u8]) -> Bool {
 
 /// The reply to each command. After `multi`, they run at `exec`.
 fn all(commands: Array[RedisCommand]) -> Array[Reply] does Store {
-  let mut queued: Option[Array[Call]] = None
+  let mut is_together = false
+  let mut waiting: Array[Call] = []
+
   commands.map(fn(command) {
     let parts = command.parts()
     let call = Call {
@@ -242,23 +244,25 @@ fn all(commands: Array[RedisCommand]) -> Array[Reply] does Store {
       given: parts.skip(1),
     }
 
-    match (call.name, queued) {
-      ("multi", _) => {
-        queued = Some([])
+    match call.name {
+      "multi" => {
+        is_together = true
         ok()
       }
 
-      ("exec", Some(waiting)) => {
-        queued = None
-        Reply.Several(waiting.map(one))
+      "exec" if is_together => {
+        let calls = waiting
+        waiting = []
+        is_together = false
+        Reply.Several(calls.map(one))
       }
 
-      (_, Some(waiting)) => {
-        queued = Some(waiting.push(call))
+      _ if is_together => {
+        waiting = waiting.push(call)
         shown("QUEUED")
       }
 
-      (_, None) => one(call)
+      _ => one(call)
     }
   })
 }

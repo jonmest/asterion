@@ -1,7 +1,8 @@
 import std/async with Async
 import std/database/redis with Redis, RedisCommand, RedisError, Reply, cmd
 import std/database/redis/lists
-import std/time with Clock, Duration, Time
+import std/database/redis/locks with LockError
+import std/time with Clock, Duration, Time, duration
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
 fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
@@ -137,4 +138,22 @@ test "the longest time to wait is no failure" {
     first
   }
   assert(found == Some("a"))
+}
+
+test "many keys and many commands together take a moment" {
+  with async.simulate
+  with redis.in_memory
+  let numbers = (0..60000).to_array()
+  let set = Redis.transaction(numbers.map(fn(number) cmd"set key:${number} ${number}"))?
+  let mut count = 0
+  for _ in Redis.keys("key:*")? { count += 1 }
+  assert(set.len() == 60000 && count == 60000)
+}
+
+test "a lock is not free while something else is under its name" {
+  with async.simulate
+  with redis.in_memory
+  Redis.set("{a}:lock", "something")?
+  let got: Result[i64, LockError] = locks.alone("a", wait: duration"1s", body: fn(number) number)?
+  assert(got == Err(NotFree("a")))
 }

@@ -126,8 +126,8 @@ pub(pkg) fn keys[E](pattern: String) -> Stream[String, (Redis, Fail[RedisError],
     let mut found = state.found
 
     while true {
-      if let Some(key) = found.first() {
-        return Some((key, Scan { place, found: found.skip(1) }))
+      if let Some(key) = found.get(at) {
+        return Some((key, Scan { place, found, at: at + 1 }))
       }
       let Some(from) = place else { return None }
       let (after, keys): (String, Array[String]) =
@@ -139,11 +139,11 @@ pub(pkg) fn keys[E](pattern: String) -> Stream[String, (Redis, Fail[RedisError],
     None
   }
 
-  Stream.unfold(Scan { place: Some("0"), found: [] }, next, fn(_) ())
+  Stream.unfold(Scan { place: Some("0"), found: [], at: 0 }, next, fn(_) ())
 }
 
-/// Where a look at all keys goes on, and what it found and nobody read yet.
-type Scan = { place: Option[String], found: Array[String] }
+/// Where a look at all keys goes on, what it found, and how much of that somebody read.
+type Scan = { place: Option[String], found: Array[String], at: usize }
 
 /// The value of a key, or else what `make` gives, which is kept under the key for the next ones. It is
 /// a cache, and never the reason why something fails: a value that cannot be read, as after a new
