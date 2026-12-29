@@ -33,7 +33,15 @@ test "a cookie has every attribute, and can be forgotten" {
   assert(cookie_of(http.empty().with_cookie(all)) == text)
 
   let gone = cookie_of(http.empty().without_cookie("a"))
-  assert(gone == "a=; Path=/; Max-Age=0; SameSite=Lax; Secure; HttpOnly")
+  assert(gone == "a=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly")
+}
+
+// [PRG-18]
+test "a cookie that is forgotten says `Secure` only for a name that needs it, because over http browsers then forget nothing" {
+  for name in ["__Host-a", "__secure-a"] {
+    let gone = cookie_of(http.empty().without_cookie(name))
+    assert(gone == "${name}=; Path=/; Max-Age=0; SameSite=Lax; Secure; HttpOnly")
+  }
 }
 
 test "nothing can be put into a cookie from outside" {

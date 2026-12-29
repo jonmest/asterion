@@ -63,10 +63,9 @@ pub fn new(
     panic("the path of the cookie `${name}` has to begin with `/`: browsers take another one for that of the page")
   }
 
-  let start = name.to_lower()
-  let is_of_host = start.starts_with("__host-")
+  let is_of_host = name.to_lower().starts_with("__host-")
 
-  if (is_of_host || start.starts_with("__secure-")) && !https_only && same_site != Anywhere {
+  if is_only_for_https(name) && !https_only && same_site != Anywhere {
     panic("browsers keep a cookie with the name `${name}` only if it is `https_only`")
   }
 
@@ -84,6 +83,12 @@ pub fn new(
     https_only,
     hidden_from_scripts,
   }
+}
+
+/// Whether browsers take a cookie with this name only with `Secure`.
+pub(pkg) fn is_only_for_https(name: local String) -> Bool {
+  let start = name.to_lower()
+  start.starts_with("__host-") || start.starts_with("__secure-")
 }
 
 /// The value of the header `set-cookie`.
