@@ -58,10 +58,10 @@ pub(pkg) fn failing[T, E](
       Storage.begin_upload(key, about, has_sums)
     })
 
-    Storage.put_part(upload, number, bytes) => resume(if is_it(upload.key, name) {
+    Storage.write_part(upload, number, bytes) => resume(if is_it(upload.key, name) {
       Err(error)
     } else {
-      Storage.put_part(upload, number, bytes)
+      Storage.write_part(upload, number, bytes)
     })
 
     Storage.list_parts(upload) => resume(if is_it(upload.key, name) {

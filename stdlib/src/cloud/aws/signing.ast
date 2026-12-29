@@ -62,7 +62,8 @@ pub(pkg) fn authorization(request: Request, scope: Scope, body: String) -> (Stri
 
 /// The URL of `request` with a signature in its query, so that somebody without keys, such as a browser,
 /// can send the request until `lives` after `time`, or until temporary keys end. The method and the
-/// headers have to be the same. For `s3`, the body is not signed.
+/// headers have to be the same. For `s3`, the body is not signed. Panics if `lives` is less than a second or more than
+/// seven days, because AWS takes no such URL.
 /// also: presign, presigned_url
 pub(pkg) fn sign_url(
   request: Request,
@@ -72,6 +73,10 @@ pub(pkg) fn sign_url(
   time: Time,
   lives: Duration,
 ) -> String {
+  if lives.to_seconds() < 1 || lives.to_seconds() > 604800 {
+    panic("a URL of AWS lives at least 1 second and at most 7 days, and not ${lives}")
+  }
+
   let scope = Scope { credentials, region, service, time }
   let session = match credentials.session_text() {
     Some(session) => [("X-Amz-Security-Token", session)]
@@ -88,8 +93,10 @@ pub(pkg) fn sign_url(
     ].concat(session),
   )
 
-  let mark = if request.url.contains("?") { "&" } else { "?" }
-  let url = "${request.url}${mark}${query}"
+  // What comes after a `#` never gets to the server.
+  let start = request.url.split("#")[0]
+  let mark = if start.contains("?") { "&" } else { "?" }
+  let url = "${start}${mark}${query}"
 
   let body = if service == "s3" {
     "UNSIGNED-PAYLOAD"

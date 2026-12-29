@@ -17,10 +17,12 @@ pub(pkg) effect GrpcCaller {
   /// The name in the certificate that the caller presented, if the server asks for one.
   fn name() -> Option[String]
 
-  /// Says something before the answer. It goes out at once, and only the first time counts.
+  /// Says something before the answer. It goes out at once, and only the first time counts. Here and at the end, a
+  /// header that cannot be sent is left out, as is one about the connection such as `te`. The value of a name that ends
+  /// in `-bin` is base64.
   fn send_headers(headers: Array[Header]) -> Unit
 
-  /// Says something after the answer.
+  /// Says something after the answer, in addition to what was said before.
   fn add_trailers(trailers: Array[Header]) -> Unit
 }
 
@@ -30,14 +32,16 @@ pub fn header(name: local String) -> Option[String] does GrpcCaller {
   GrpcCaller.headers().find(fn(header) header.name == name).map(fn(header) header.value)
 }
 
-/// Runs the code of a service in a test, as if a caller said these headers.
+/// Runs the code of a service in a test, as if a caller said these headers. Their names arrive in small letters, as from
+/// a real one.
 pub(pkg) fn called_with[T, E](
   headers: Array[Header],
   body: fn() -> T does (GrpcCaller, E),
 ) -> T does E {
+  let arrived = headers.map(fn(header) ({ header with name: header.name.to_lower() }))
   handle body() {
     GrpcCaller.method() => resume("/test/Test")
-    GrpcCaller.headers() => resume(headers)
+    GrpcCaller.headers() => resume(arrived)
     GrpcCaller.address() => resume("127.0.0.1:1")
     GrpcCaller.name() => resume(None)
     GrpcCaller.send_headers(_) => resume(())

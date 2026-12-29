@@ -8,9 +8,10 @@ use asterion_runtime_io::reactor;
 use hyper::body::Incoming;
 use hyper::client::conn::TrySendError;
 use hyper::client::conn::http2;
-use hyper::{Request, Response};
+use hyper::{HeaderMap, Request, Response};
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use super::opening::{MOST_HEADER, MOST_HEADERS};
 use super::together::{Heard, Ride, Together};
 use crate::executor::Reactor;
 use crate::io::Io;
@@ -21,6 +22,20 @@ use crate::problems::{self, HttpProblem};
 /// answer has a limit of its own, 2 MB. If they had less room together than each alone, some that the program does not
 /// read yet would keep every other one from coming.
 const TOGETHER: u32 = 0x7fff_ffff;
+
+/// How much of the head of an answer is read. That is more than an answer may have, because h2 ends the connection, and
+/// with it all other requests, for a head that is four times as large as this.
+const READ_OF_HEAD: u32 = 256 * 1024;
+
+/// Whether an answer has more in its head than one over HTTP/1.1 may have. Only its own request fails.
+pub(super) fn is_too_large(headers: &HeaderMap) -> bool {
+    let around = ": \r\n".len();
+    let size: usize = headers
+        .iter()
+        .map(|(name, value)| name.as_str().len() + value.len() + around)
+        .sum();
+    size > MOST_HEADER || headers.len() > MOST_HEADERS
+}
 
 /// How many requests the server allows at once, which it can change at any time.
 type Most = Arc<dyn Fn() -> usize + Send + Sync>;
@@ -41,7 +56,9 @@ where
     let together = Arc::new(Together::default());
     let stream = Io(Heard::new(stream, &together));
     let mut builder = http2::Builder::new(Reactor);
-    builder.initial_connection_window_size(TOGETHER);
+    builder
+        .initial_connection_window_size(TOGETHER)
+        .max_header_list_size(READ_OF_HEAD);
     let (sender, connection) = builder
         .handshake(stream)
         .await

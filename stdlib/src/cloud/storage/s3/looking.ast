@@ -60,7 +60,7 @@ pub(pkg) fn info(bucket: Bucket, key: ObjectKey) -> ObjectInfo does Asking, Fail
 
 /// Fails with `Changed` if a condition does not hold already. The server looks again when it writes, but some, such
 /// as Garage, take no conditions and say nothing about it. With them, only two writes at the same
-/// time go wrong.
+/// time go wrong. So a program that may not find out what is there cannot write with a condition.
 pub(pkg) fn check(
   bucket: Bucket,
   key: ObjectKey,

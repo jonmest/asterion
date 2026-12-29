@@ -13,7 +13,8 @@ pub(pkg) type KeyKind =
   /// The same on the larger curve P-384.
   | P384
 
-  /// Keys of 2048 to 4096 bits can sign, and those of up to 8192 bits can check.
+  /// Keys of 2048 to 4096 bits can sign, if their exponent is 65537 or more and the bits are a multiple of 512, as
+  /// `openssl` makes them. Those of up to 8192 bits can check.
   | Rsa
   deriving (Eq, Debug)
 

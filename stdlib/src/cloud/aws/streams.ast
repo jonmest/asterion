@@ -11,7 +11,8 @@ import std/time with Time
 /// A request whose body is still to be written, and what signs the parts of that.
 pub(pkg) type SignedStream = { request: Request, parts: PartSigner }
 
-/// Signs one part after the other. `write` runs a block with it.
+/// Signs one part after the other. `write` runs a block with it. One task writes, because each signature needs the one
+/// before.
 pub(pkg) opaque type PartSigner = { scope: Scope, before: String }
 
 /// How many bytes a part has. Only the last one can have fewer.

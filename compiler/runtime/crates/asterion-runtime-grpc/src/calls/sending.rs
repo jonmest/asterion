@@ -118,6 +118,7 @@ async fn next(body: &mut Body, parts: &mut mpsc::Receiver<Part>) -> Option<Part>
 fn trailers(status: Status) -> HeaderMap {
     let mut trailers = status.trailers;
     trailers.insert(status::CODE, HeaderValue::from(status.code));
+    trailers.remove(status::MESSAGE);
     if !status.message.is_empty()
         && let Ok(message) = HeaderValue::from_str(&status::escaped(&status.message))
     {

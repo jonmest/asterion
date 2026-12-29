@@ -5,7 +5,13 @@ import std/cloud/storage/error with StorageError
 import std/core/list with List
 
 /// The keys on a page, in their order, and what else it has.
-pub(pkg) type KeyPage = { keys: Array[String], folders: Array[String], next: Option[String] }
+pub(pkg) type KeyPage = {
+  keys: Array[String],
+  folders: Array[String],
+  next: Option[String],
+  /// How many of all keys were looked at. The next page needs only those after them.
+  seen: usize,
+}
 
 /// What a page told last. The text in `next` has it with its first letter.
 type Told =
@@ -52,12 +58,12 @@ pub(pkg) fn page_of(keys: Array[String], search: ObjectSearch) -> KeyPage does F
     None => Key("")
   }
 
-  let mut is_whole = true
+  let mut seen = keys.len()
 
-  for key in keys {
+  for (place, key) in keys.enumerate() {
     if key.starts_with(prefix) && !is_told(key, last) {
       if count == most {
-        is_whole = false
+        seen = place
         break
       }
 
@@ -79,6 +85,7 @@ pub(pkg) fn page_of(keys: Array[String], search: ObjectSearch) -> KeyPage does F
   KeyPage {
     keys: found.reverse().to_array(),
     folders: folders.reverse().to_array(),
-    next: if is_whole { None } else { Some(text_of(last)) },
+    next: if seen == keys.len() { None } else { Some(text_of(last)) },
+    seen,
   }
 }

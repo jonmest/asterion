@@ -47,7 +47,7 @@ pub(pkg) effect Storage {
   ) -> PartUpload does Fail[StorageError]
 
   /// Writes one part, or writes it again.
-  fn put_part(
+  fn write_part(
     upload: CheckedUpload,
     number: usize,
     bytes: Array[u8],

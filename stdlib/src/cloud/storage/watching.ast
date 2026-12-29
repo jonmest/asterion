@@ -83,9 +83,9 @@ pub(pkg) fn watched[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, 
     Storage.begin_upload(key, about, has_sums) =>
       resume(seen("begin upload", key.text(), 0) { Storage.begin_upload(key, about, has_sums) })
 
-    Storage.put_part(upload, number, bytes) => resume(
+    Storage.write_part(upload, number, bytes) => resume(
       seen("put part", upload.key.text(), bytes.len().to_u64()) {
-        Storage.put_part(upload, number, bytes)
+        Storage.write_part(upload, number, bytes)
       },
     )
 

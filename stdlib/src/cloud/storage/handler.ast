@@ -17,7 +17,7 @@
 ///     Storage.copy_object(_, _, _) => resume(Err(no))
 ///     Storage.remove_object(_) => resume(Err(no))
 ///     Storage.begin_upload(_, _, _) => resume(Err(no))
-///     Storage.put_part(_, _, _) => resume(Err(no))
+///     Storage.write_part(_, _, _) => resume(Err(no))
 ///     Storage.list_parts(_) => resume(Err(no))
 ///     Storage.finish_upload(_, _, _, _) => resume(Err(no))
 ///     Storage.cancel_upload(_) => resume(Err(no))

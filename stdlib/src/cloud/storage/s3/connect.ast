@@ -26,6 +26,9 @@ import std/time with Clock, Duration, duration
 ///
 /// What can pass, such as a lost connection or a server with too much to do, is tried 5 times.
 ///
+/// At AWS, keys that may read and write objects need the right to list them (`s3:ListBucket`) as well: without it, AWS
+/// does not say that an object is not there, so `find` and a write with a condition fail with `NotAllowed`.
+///
 /// ```ml
 /// import std/cloud/aws
 /// import std/cloud/storage with Storage
@@ -86,7 +89,7 @@ pub(pkg) fn connect_s3[T, E](
     Storage.make_link(purpose, lives) => resume(link(bucket, purpose, lives))
     Storage.begin_upload(key, about, has_sums) =>
       resume(uploads.begin(bucket, key, about, has_sums))
-    Storage.put_part(upload, number, bytes) =>
+    Storage.write_part(upload, number, bytes) =>
       resume(uploads.put_part(bucket, upload, number, bytes))
     Storage.list_parts(upload) => resume(uploads.list(bucket, upload))
     Storage.finish_upload(upload, parts, only, crc32) =>

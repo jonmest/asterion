@@ -35,7 +35,7 @@ test "several programs write the parts of one object, in any order" {
 
     // Another program gets it as text.
     let there: PartUpload = json.decode(json.encode(upload)).expect("the same upload")
-    let last = there.put_part(3, "end".to_bytes())?
+    let last = Storage.put_part(there, 3, "end".to_bytes())?
     let _ = there.put_part(1, large("x"))?
     let first = there.put_part(1, large("a"))?
     let known: Array[UploadedPart] = upload.uploaded_parts()?

@@ -1,9 +1,9 @@
 //! What is in the folder of a storage, and what somebody else puts there.
 
 import std/async with Async
-import std/cloud/storage with About, Storage, StorageError
+import std/cloud/storage with About, ObjectPage, Storage, StorageError
 import std/system/files with FileError, Files
-import std/time with Clock
+import std/time with Clock, duration
 
 /// Runs `body` with a folder on a disk in memory.
 fn in_test[T](
@@ -116,6 +116,38 @@ test "what a program left that was killed is no object" {
     put("a", "a")?
     assert(Files.write_bytes("photos/.asterion-12-half", "ha".to_bytes()) == Ok(()))
     assert(keys()? == ["a"])
+  }?
+}
+
+// [PRG-289]
+test "a list with many pages goes through the files once, unless the program writes meanwhile" {
+  in_test {
+    for name in ["a", "b", "d", "f"] { put(name, name)? }
+
+    let after = fn(page: Option[ObjectPage]) Storage.page(
+      "",
+      most: 1,
+      after: page.and_then(fn(page) page.next),
+    )?
+
+    let of = fn(page: ObjectPage) page.items.map(fn(item) item.key)
+
+    // What somebody else puts into the folder can be left out, and what they take away is.
+    let first = after(None)?
+    assert(Files.write_text("photos/c", "c") == Ok(()) && Files.remove("photos/b") == Ok(()))
+
+    let second = after(Some(first))?
+    let third = after(Some(second))?
+    assert(of(first) == ["a"] && of(second) == [] && of(third) == ["d"])
+
+    // What the program writes is there, and after a while everything is.
+    put("e", "e")?
+    assert(of(after(Some(third))?) == ["e"])
+
+    let again = after(None)?
+    Async.sleep(duration"10s")
+    assert(of(after(Some(again))?) == ["c"])
+    assert(Storage.page("b", most: 1)?.next == None && keys()? == ["a", "c", "d", "e", "f"])
   }?
 }
 

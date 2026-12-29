@@ -16,6 +16,7 @@ use tokio::time::{self, Instant};
 use crate::calls::coming::{Came, Reader};
 use crate::calls::sending::{Part, State, Telling};
 use crate::client::Place;
+use crate::headers;
 use crate::status::{self, Status};
 
 /// How much earlier than here the time of a call can be up on the other side.
@@ -159,9 +160,9 @@ impl Call {
     }
 
     /// Adds headers to the end of the answer.
-    pub(crate) fn add_trailers(&self, more: HeaderMap) {
+    pub(crate) fn add_trailers(&self, more: &HeaderMap) {
         let mut trailers = self.trailers.lock().unwrap_or_else(PoisonError::into_inner);
-        trailers.extend(more);
+        headers::add(&mut trailers, more);
     }
 
     /// Takes the headers that were added to the end.

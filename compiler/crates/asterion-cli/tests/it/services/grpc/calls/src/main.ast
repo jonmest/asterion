@@ -47,6 +47,23 @@ fn echoed(request: Letter) -> Letter does Seen, GrpcCaller, Async, Fail[Status] 
 
     "who" => letter(GrpcCaller.name().unwrap_or("nobody"))
 
+    // More than 16 KiB, twice, because the details have the message as well.
+    "explain" => {
+      let detail = { StringValue.empty() with value: "y".repeat(100000) }
+      let status = Status.new(NotFound, "x".repeat(50000)).with_detail(detail)
+      Fail.raise({ status with trailers: [header("x-right", "c")] })
+    }
+
+    // What the caller said, with headers about its connection, and one that no header can be.
+    "pass on" => {
+      let odd = ["te", "connection", "transfer-encoding", "content-length", "upgrade"]
+      let all = GrpcCaller.headers().concat(odd.map(fn(name) header(name, "5")))
+      GrpcCaller.send_headers(all)
+      GrpcCaller.add_trailers(all)
+      GrpcCaller.add_trailers([header("x-wrong", "a\nb"), header("x-seen", "again")])
+      letter("passed on")
+    }
+
     "burn" => {
       defer Seen.saw("the burning letter is put away")
       panic("the letter burns")
@@ -254,6 +271,31 @@ fn unknown(target: Target, method: String) -> Letter does Grpc, Async, Fail[Stat
   stubs.ask(target, method, letter("hello"))?
 }
 
+/// A failure that says much, while another call runs on the same connection.
+fn long_failure(target: Target) -> Unit does Grpc, Async, Console {
+  with letters.post_at(target)
+  with scope = async.scope
+
+  let beside = scope.spawn { Post.echo(slow("beside", 300)).map(fn(answer) answer.text) }
+  Async.sleep(Duration.millis(50))
+
+  if let Err(failure) = Post.echo(letter("explain")) {
+    let detail: Option[StringValue] = failure.detail()
+    let size = detail.map(fn(detail) detail.value.byte_len())
+    print_line("${failure.code} ${failure.message.byte_len()} ${size.debug()}")
+    print_line(failure.trailers.map(fn(header) "${header.name}: ${header.value}").join(", "))
+  }
+
+  print_line(beside.wait().unwrap_or_else(fn(status) "${status}"))
+}
+
+fn passed_on(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
+  let reply: Replied[Letter] =
+    stubs.ask_with_headers(target, "/letters.v1.Post/Echo", letter("pass on"))?
+  let seen = reply.trailers.filter(fn(header) header.name == "x-seen")
+  print_line("${reply.answer.text}: ${seen.map(fn(header) header.value).join(", ")}")
+}
+
 /// A panic ends its call, and the server goes on.
 fn burn(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
   with letters.post_at(target)
@@ -327,6 +369,21 @@ fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
       burn(target)?
       Async.sleep(Duration.millis(100))
       for line in Seen.all().sort() { print_line(line) }
+    })?
+
+    // A failure that says much, beside another call on the same connection, and headers that are passed on.
+    Some("headers") => served(address, None, NotAsked, fn() {
+      let odd = [
+        header("connection", "close"),
+        header("te", "x"),
+        header("x-name", "Ada"),
+      ]
+
+      let target = Target.new(url, headers: odd)
+      wait_until_there(target)
+      long_failure(target)
+      passed_on(target)?
+      print_line(shown(unknown(Target.new("${url}/api"), "/a/B")).replace(url, "URL"))
     })?
 
     // What a call says about making it again, for servers at these ports that do not answer.

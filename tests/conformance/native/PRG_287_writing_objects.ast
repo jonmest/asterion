@@ -167,9 +167,16 @@ test "a copy, and an object on itself with something else to say" {
     Storage.copy("a", "b")?
     assert(Storage.info("b")?.about == about)
     Storage.copy("a", "a", about: Some(About.new("text/html")))?
+
     let found = Storage.get("a")?
     assert(found.info.about == About.new("text/html") && found.read_text()? == "tea")
     assert(Storage.copy("none", "b") == Err(NotFound("none")))
+
+    // With nothing else to say, nothing changes, not even the date.
+    Async.sleep(duration"1h")
+    Storage.copy("a", "a")?
+    assert(Storage.info("a")? == found.info)
+    assert(Storage.copy("none", "none") == Err(NotFound("none")))
   }?
 }
 

@@ -25,7 +25,7 @@ pub(pkg) fn put_part(
   number: usize,
   bytes: Array[u8],
 ) -> UploadedPart does Storage, Fail[StorageError] {
-  Storage.put_part(known(upload)?, numbered(number)?, bytes)?
+  Storage.write_part(known(upload)?, numbered(number)?, bytes)?
 }
 
 /// A request with which anybody can write the part `number`, as with `upload_link`.

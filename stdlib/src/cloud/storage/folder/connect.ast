@@ -47,6 +47,7 @@ pub(pkg) fn in_folder[T, E](
     path,
     changing: Lock.new(),
     count: Cell { value: Count { number: 0 } },
+    listed: Cell { value: None },
   }
 
   // What a program left behind that was stopped while it wrote.
@@ -84,7 +85,7 @@ pub(pkg) fn in_folder[T, E](
     Storage.begin_upload(key, about, has_sums) =>
       resume(failing { writing_files.begin(folder, key, about, has_sums)? })
 
-    Storage.put_part(upload, number, bytes) =>
+    Storage.write_part(upload, number, bytes) =>
       resume(failing { writing_files.put_part(folder, upload, number, bytes)? })
 
     Storage.list_parts(upload) => resume(failing { writing_files.list_parts(folder, upload)? })

@@ -147,6 +147,42 @@ test "a profile in the files of the AWS tools" {
   assert(no_keys(at_home(), profile: Some("people")).contains("aws configure export-credentials"))
 }
 
+test "a key is all from one file" {
+  let of = fn(config: String, keys: String) {
+    let files = [
+      ("/home/ada/.aws/config", config),
+      ("/home/ada/.aws/credentials", keys),
+    ]
+    { world() with variables: [("HOME", "/home/ada")], files }
+  }
+
+  let key = fn(id: String) "aws_access_key_id = ${id}\naws_secret_access_key = b\n"
+
+  // The token belongs to the key beside it, and to no other.
+  let session = "aws_session_token = c\n"
+  let two = of(
+    "[default]\n${key("x")}${session}region = eu-north-1",
+    "[default]\n${key("a")}",
+  )
+  assert(found(two) == Ok(Credentials.new("a", "b")))
+
+  let (region, _) = within(two) { aws.region()? }
+  assert(region == Ok("eu-north-1"))
+
+  let alone = of("[default]\n${key("x")}", "[default]\n${session}")
+  assert(found(alone) == Ok(Credentials.new("x", "b")))
+
+  // As `aws configure` writes a name with a space.
+  let named = of("[profile 'b c']\n${key("a")}", "")
+  assert(found(named, profile: Some("b c")) == Ok(Credentials.new("a", "b")))
+
+  let half = of("", "[default]\naws_access_key_id = a")
+  assert(
+    no_keys(half)
+      == "the profile `default` has `aws_access_key_id` without `aws_secret_access_key`",
+  )
+}
+
 test "the region of a program" {
   let region = fn(world: World) within(world, profile: Some("dev")) { aws.region()? }.0
   assert(region(at_home()) == Ok("eu-north-1"))

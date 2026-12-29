@@ -17,7 +17,7 @@ import std/encoding/compress with crc32
 import std/encoding/hex
 import std/encoding/json
 import std/system/files with File, FileError, Files
-import std/time with Clock
+import std/time with Clock, Duration
 
 /// A folder with objects.
 pub(pkg) type StorageFolder = {
@@ -25,10 +25,23 @@ pub(pkg) type StorageFolder = {
   /// One change at a time, so that a condition still holds when its object is written.
   changing: Lock,
   count: Cell[Count],
+  listed: Cell[Option[Listed]],
 }
 
 /// How many files and uploads began.
 pub(pkg) type Count = { number: i64 }
+
+/// The keys that the last page left, so that a list with many pages goes through the files once. They
+/// count for the page after that one, for some seconds, and until this program writes something.
+pub(pkg) type Listed = {
+  prefix: String,
+  by_folder: Bool,
+  /// The `next` of that page.
+  next: String,
+  keys: Array[String],
+  /// What `Clock.elapsed()` is at the end of its time.
+  until: Duration,
+}
 
 pub(pkg) effect Disk = Files, Async, Clock, Fail[FileError], Fail[StorageError]
 
@@ -78,6 +91,7 @@ fn replace(
     }
   }
 
+  let _ = folder.listed.swap(None)
   placed?
   is_done = true
 }
@@ -139,6 +153,9 @@ pub(pkg) fn copy(
     (info, Files.open(path, Read)?)
   }
   defer old.close()
+
+  // As on a server, an object that is there with all of this stays as it is.
+  if from == to && about.is_none() { return }
 
   let about = about.unwrap_or(kept(info.about))
 

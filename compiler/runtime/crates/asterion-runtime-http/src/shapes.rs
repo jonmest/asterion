@@ -207,10 +207,16 @@ pub(super) fn from_map(map: &HeaderMap) -> Vec<Header> {
 /// not allowed.
 pub(super) fn into_map(list: &[Header], map: &mut HeaderMap) -> Option<()> {
     for header in list {
-        let name = HeaderName::from_bytes(header.name.as_bytes()).ok()?;
-        map.append(name, value_of(header.value.as_bytes())?);
+        let (name, value) = pair_of(header)?;
+        map.append(name, value);
     }
     Some(())
+}
+
+/// A header as hyper has it, or `None` if its name or its value is not allowed.
+pub(super) fn pair_of(header: &Header) -> Option<(HeaderName, HeaderValue)> {
+    let name = HeaderName::from_bytes(header.name.as_bytes()).ok()?;
+    Some((name, value_of(header.value.as_bytes())?))
 }
 
 /// The value of a header without spaces around it. HTTP/1.1 leaves them out when it reads one, and for HTTP/2 a value with

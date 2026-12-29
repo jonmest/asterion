@@ -21,6 +21,7 @@ use crate::calls::coming::Came;
 use crate::calls::sending::Part;
 use crate::calls::{self, Call};
 use crate::client::{self, Asked};
+use crate::headers;
 use crate::server;
 use crate::shapes;
 use crate::status::{self, Status};
@@ -161,25 +162,17 @@ fn part(link: u64, part: Part) -> Pair {
     results::answer(sent, u64::from)
 }
 
-/// The headers in an array of `Header`, without those that no header can be.
-fn headers(array: u64) -> HeaderMap {
-    let mut headers = HeaderMap::new();
-    // What was added before a wrong one stays.
-    shared::add_headers(array, &mut headers).unwrap_or_default();
-    headers
-}
-
 /// `grpc_start(link, headers)`: sends the first headers of an answer.
 #[must_use]
 pub fn start(link: u64, first: u64) -> Pair {
-    part(link, Part::Head(headers(first)))
+    part(link, Part::Head(headers::of_answer(first)))
 }
 
 /// `grpc_end(link, code, message, trailers)`: ends an answer with its status.
 #[must_use]
 pub fn end(link: u64, code: u64, message: u64, trailers: u64) -> Pair {
     let mut all = call_of(link).map_or_else(HeaderMap::new, |call| call.take_trailers());
-    all.extend(headers(trailers));
+    headers::add(&mut all, &headers::of_answer(trailers));
     let status = Status {
         code: u32::try_from(code).unwrap_or(2),
         message: text::string(message),
@@ -192,7 +185,7 @@ pub fn end(link: u64, code: u64, message: u64, trailers: u64) -> Pair {
 /// `grpc_trail(link, headers)`: adds headers to the end of an answer.
 pub fn trail(link: u64, more: u64) {
     if let Some(call) = call_of(link) {
-        call.add_trailers(headers(more));
+        call.add_trailers(&headers::of_answer(more));
     }
 }
 
