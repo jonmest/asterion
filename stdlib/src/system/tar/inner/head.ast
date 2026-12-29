@@ -56,7 +56,7 @@ pub(pkg) fn read_head(bytes: Array[u8]) -> Option[Head] does Fail[TarError] {
     target: text(bytes, 157, 100),
     permissions: number(bytes, 100, 8)?.bit_and(0o777).to_u32(),
     size: number(bytes, 124, 12)?,
-    seconds: number(bytes, 136, 12)?.try_to_i64().unwrap_or(0),
+    seconds: date(bytes, 136, 12)?,
     kind: bytes[156],
   })
 }
@@ -66,15 +66,27 @@ fn text(bytes: Array[u8], at: usize, count: usize) -> Array[u8] {
   bytes.slice(at, at + count).take_while(fn(byte) byte != 0)
 }
 
+/// The seconds in a field since 1970, which are negative for a date before it: GNU `tar` writes them in base 256 then,
+/// with every bit turned around.
+fn date(bytes: Array[u8], at: usize, count: usize) -> i64 does Fail[TarError] {
+  if bytes[at] != 255 {
+    return number(bytes, at, count)?.try_to_i64().unwrap_or(0)
+  }
+
+  let below = bytes.slice(at, at + count).fold(Some(0), fn(sum: Option[i64], byte) {
+    sum.and_then(fn(sum) sum.try_mul(256)).and_then(fn(sum) sum.try_add(255 - byte.to_i64()))
+  })
+  -1 - below.ok_or(TarError.NotTar("a number in it is broken"))?
+}
+
 /// The number in a field, in base 8, or in base 256 if its first bit is set, as GNU `tar` writes
-/// large ones. A negative one, which only a date can be, is 0.
+/// large ones. A negative one is broken: only a date can be one.
 fn number(bytes: Array[u8], at: usize, count: usize) -> u64 does Fail[TarError] {
   let field = bytes.slice(at, at + count)
   let first = field[0]
   let wrong = TarError.NotTar("a number in it is broken")
 
   if first >= 128 {
-    if first == 255 { return 0 }
     let rest = field.skip(1).fold(Some((first - 128).to_u64()), fn(sum: Option[u64], byte) {
       sum.and_then(fn(sum) sum.try_mul(256)).and_then(fn(sum) sum.try_add(byte.to_u64()))
     })

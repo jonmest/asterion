@@ -8,7 +8,7 @@ import std/system/tar/entry with TarEntry, TarError, TarKind
 import std/system/tar/inner/blocks with Blocks
 import std/system/tar/inner/head with Head, block, read_head, read_records
 import std/system/zip/inner/unpacking with
-  is_inside, make_links, make_room, place_for, stays_inside, write_file
+  folder_for, is_inside, make_links, make_room, place_for, stays_inside, write_file
 import std/time with Time
 
 /// How many bytes a head with a longer name may have.
@@ -194,7 +194,7 @@ fn entry_of(
 
   let changed = match text("mtime") {
     Some(time) => micros_of(time).ok_or(TarError.NotTar("the date of `${name}` is no number"))?
-    None => head.seconds.min(253402300799) * 1000000
+    None => head.seconds.max(-62135596800).min(253402300799) * 1000000
   }
 
   TarEntry {
@@ -259,7 +259,13 @@ pub(pkg) fn extract[E](
     if name != "." {
       if !is_inside(shown(name)) { Fail.raise(TarError.BadName(name)) }
 
-      let path = place_for(folder, name)?.ok_or(TarError.BadName(name))?
+      let place = if entry.kind == Folder {
+        folder_for(folder, name)?
+      } else {
+        place_for(folder, name)?
+      }
+
+      let path = place.ok_or(TarError.BadName(name))?
 
       // Of two with one name, the last one counts.
       links = links.remove(name)
@@ -272,17 +278,19 @@ pub(pkg) fn extract[E](
           write_file(path, permissions, Some(entry.changed), content)?
         }
 
-        Folder => {
-          Files.create_folder(path)?
-          folders = folders.push((path, entry))
-        }
+        Folder => folders = folders.push((path, entry))
 
         Link(to) => {
           if !stays_inside(name, to) { Fail.raise(leads_out(name)) }
           links = links.insert(name, to)
         }
 
-        HardLink(to) => make_second_name(folder, name, path, to)?
+        // A second name of a link is a link to the same place, seen from its own folder.
+        HardLink(second) => match links.get(second) {
+          Some(to) if !stays_inside(name, to) => Fail.raise(leads_out(name))
+          Some(to) => links = links.insert(name, to)
+          None => make_second_name(folder, name, path, second)?
+        }
 
         Special => Fail.raise(TarError.Unsupported { name, reason: "it is a device or a pipe" })
       }

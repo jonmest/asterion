@@ -15,6 +15,9 @@ pub(pkg) type Place = {
   method: u64,
   is_hidden: Bool,
   is_link: Bool,
+
+  /// Who may do what with it, if a program of Unix wrote that.
+  permissions: Option[u32],
   crc: u32,
   start: u64,
 }
@@ -238,7 +241,7 @@ fn place_of(
     entry: ZipEntry {
       name,
       is_folder: name.ends_with("/"),
-      is_executable: mode / 4096 == 8 && mode.bit_and(73) != 0,
+      is_executable: [0, 8].contains(mode / 4096) && mode.bit_and(0o111) != 0,
       size,
       packed_size,
       changed,
@@ -247,6 +250,8 @@ fn place_of(
     method: number(list, at + 10, 2),
     is_hidden: number(list, at + 8, 2) % 2 == 1,
     is_link: mode / 4096 == 10,
+    // Some programs leave them out, and mean no file that nobody can read.
+    permissions: Some(mode.bit_and(0o777).to_u32()).filter(fn(permissions) permissions != 0),
     crc: number(list, at + 16, 4).to_u32(),
     start,
   }
@@ -279,17 +284,36 @@ fn with_extra(said: Said, extra: local Array[u8]) -> Said {
       }
     }
 
-    // The time in seconds since 1970, which is negative before.
+    // The time in seconds since 1970, which is negative before. The largest numbers are also those of 2038 to 2106,
+    // and then the date of DOS says which one is meant.
     if kind == 21589 && number(extra, field, 1) % 2 == 1 {
       let seconds = number(extra, field + 1, 4).to_i64()
-      let seconds = if seconds > 2147483647 { seconds - 4294967296 } else { seconds }
+      let is_late = said.changed.map(fn(time) time.to_unix_seconds() > 2145916800).unwrap_or(false)
+      let seconds = if seconds > 2147483647 && !is_late {
+        seconds - 4294967296
+      } else {
+        seconds
+      }
       said.changed = Some(Time.from_unix_seconds(seconds))
+    }
+
+    // That of Windows, which 7-Zip writes. In it, the first part with the number 1 has the time of the last change.
+    if kind == 10 && number(extra, field + 4, 2) == 1 {
+      said.changed = time_of_windows(number(extra, field + 8, 8)).or(said.changed)
     }
 
     from += 4 + length(extra, from + 2)
   }
 
   said
+}
+
+/// The time in tenths of a microsecond since 1601, or `None` for 0, which stands for no time, and for a year that no date
+/// has.
+fn time_of_windows(ticks: u64) -> Option[Time] {
+  let micros = ticks / 10
+  if micros == 0 || micros > 265046774399999999 { return None }
+  Some(Time.from_unix_micros(micros.to_i64() - 11644473600000000))
 }
 
 /// The time in the form of DOS, which counts from 1980 on and has two seconds in one.

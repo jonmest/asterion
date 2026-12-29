@@ -115,11 +115,12 @@ pub(pkg) fn answered[T, X, E](
 
     match given {
       Ok(Ok({ status, headers, body, .. })) => Ok(match brought(headers) {
-        Some(headers) => {
+        Some(headers) if status >= 200 && status <= 999 => {
           let has_body = request.method != Head && ![204, 205, 304].contains(status)
           made(keep(None, if has_body { body } else { [] }), status, headers)
         }
-        None => made(keep(None, []), 500, [])
+        // As a server does with an answer that it cannot send.
+        _ => refused(failed_answer())
       })
 
       Err(_) => Ok(refused(failed_answer()))

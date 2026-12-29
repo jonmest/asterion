@@ -150,7 +150,8 @@ fn request_path(rest: &str) -> String {
     let (path, query) = rest
         .split_once('?')
         .map_or((rest, None), |(path, query)| (path, Some(query)));
-    let path = without_dots(&encoded(path));
+    // As every browser reads it, and `std/net/urls`.
+    let path = without_dots(&encoded(&path.replace('\\', "/"))).replace('^', "%5E");
     match query {
         Some(query) => format!("{path}?{}", encoded(query)),
         None => path,
@@ -221,6 +222,10 @@ mod tests {
         assert_eq!(
             read("http://127.0.0.1:80/../x/%2e/\u{e9}?q=\u{e9}#x"),
             right("plain 127.0.0.1 80 127.0.0.1 /x/%C3%A9?q=%C3%A9")
+        );
+        assert_eq!(
+            read("http://a/x\\y\\..\\z?file=C:\\x"),
+            right("plain a 80 a /x/z?file=C:\\x")
         );
     }
 

@@ -6,7 +6,8 @@ import std/system/files with FileError, Files
 import std/system/zip/entry with ZipEntry, ZipError
 import std/system/zip/inner/list with Place, read_list
 import std/system/zip/inner/numbers with number
-import std/system/zip/inner/unpacking with make_links, place_for, stays_inside, write_file
+import std/system/zip/inner/unpacking with
+  folder_for, make_links, place_for, stays_inside, write_file
 import std/time with Time
 
 /// A zip file that is read. `E` is what reading its bytes needs.
@@ -246,8 +247,8 @@ fn packed_parts[E](
   Stream.unfold(start, next, fn(_) ())
 }
 
-/// Unpacks every file into `folder`, which is created if it is missing, with its date, and so that
-/// a program can be run. A file that is there already is replaced, and one of the zip file is never
+/// Unpacks every file into `folder`, which is created if it is missing, with its date, and with its permissions if the
+/// zip file has them, except that others than the user may write nothing. A file that is there already is replaced, and one of the zip file is never
 /// there by half. Fails with `TooLarge` before the files have more than `most_bytes` together. After a
 /// failure, the files before it are there.
 ///
@@ -266,24 +267,31 @@ pub fn extract[E](
     left -= size
   }
 
-  let mut folders: Array[(String, Option[Time])] = []
+  let mut folders: Array[(String, Option[Time], Option[u32])] = []
   let mut links: Map[String, String] = Map.new()
   Files.create_folder(folder)?
 
-  for { entry, is_link, .. } in archive.places {
+  for { entry, is_link, permissions, .. } in archive.places {
     let { name, changed, .. } = entry
-    let path = place_for(folder, name)?.ok_or(ZipError.BadName(name))?
+    let is_folder = entry.is_folder && !is_link
+
+    let place = if is_folder {
+      folder_for(folder, name)?
+    } else {
+      place_for(folder, name)?
+    }
+
+    let path = place.ok_or(ZipError.BadName(name))?
 
     if is_link {
       // What such a file has in it is where it leads.
       let to = String.from_bytes(archive.read(name, most_bytes: 4096)?).unwrap_or("")
       if !stays_inside(name, to) { Fail.raise(leads_out(name)) }
       links = links.insert(name, to)
-    } else if entry.is_folder {
-      Files.create_folder(path)?
-      folders = folders.push((path, changed))
+    } else if is_folder {
+      folders = folders.push((path, changed, permissions))
     } else {
-      let permissions = if entry.is_executable { 0o755 } else { 0o644 }
+      let permissions = permissions.unwrap_or(0o644).bit_and(0o755)
       write_file(path, permissions, changed, read_stream(archive, name, most_bytes:))?
     }
   }
@@ -294,8 +302,11 @@ pub fn extract[E](
     Err(LeadsOut(name)) => Fail.raise(leads_out(name))
   }
 
-  // Writing into a folder changes its date.
-  for (path, changed) in folders.reverse() {
+  // Writing into a folder changes its date, and one that nobody may write to takes no file.
+  for (path, changed, permissions) in folders.reverse() {
+    if let Some(permissions) = permissions {
+      Files.set_permissions(path, permissions.bit_and(0o755).bit_or(0o700))?
+    }
     Files.set_dates(path, changed:)?
   }
 }

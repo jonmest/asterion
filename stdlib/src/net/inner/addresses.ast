@@ -45,8 +45,18 @@ pub(pkg) fn has(range: Range, address: Address) -> Bool {
   true
 }
 
-/// The address of `10.0.0.1:80` or `[::1]:80`, the form of the other side of a connection.
+/// The address of `10.0.0.1:80` or `[::1]:80`, the form of the other side of a connection. One of IPv4 that a server for
+/// both kinds gets as `::ffff:10.0.0.1` is `10.0.0.1`, so that it is always the same text.
 pub(pkg) fn without_port(text: String) -> String {
+  let address = before_port(text)
+  let inside = address
+    .to_lower()
+    .strip_prefix("::ffff:")
+    .filter(fn(rest) four_numbers(rest).is_some())
+  inside.unwrap_or(address)
+}
+
+fn before_port(text: String) -> String {
   if let Some((address, _)) = text.strip_prefix("[").and_then(fn(text) text.split_once("]")) {
     return address
   }

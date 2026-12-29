@@ -2,8 +2,8 @@
 
 import std/async with Async, Channel
 import std/core/cell with Cell
-import std/net/http/arrival with Arrival, with_most_bytes
-import std/net/http/headers with Header, is_name, is_value, length_of
+import std/net/http/arrival with Arrival, added_headers, with_most_bytes
+import std/net/http/headers with Header, is_name, is_value, length_of, with_missing
 import std/net/http/inner/forwarded with Proxies, from_person, proxies_of
 import std/net/http/open with HttpOpen
 import std/net/http/refusals with answer_of, answer_to, failed_answer, refusal
@@ -198,11 +198,22 @@ fn serve_on[E](
         })
 
         if let (Some(response), Some(arrival)) = (answered, request.arrival) {
-          send(request, arrival, failure.now().unwrap_or(response))
+          send(
+            request,
+            arrival,
+            with_added(failure.now().unwrap_or(response), arrival),
+          )
         }
       }
     }
   })?
+}
+
+/// The answer with the headers that something around the route adds, which it has already unless the route failed or
+/// panicked. Without them, a page of another site could not see that it did. A failure gives nobody a cookie.
+fn with_added(answer: Response, arrival: Arrival) -> Response {
+  let added = arrival.added_headers().filter(fn(header) header.name.to_lower() != "set-cookie")
+  { answer with headers: with_missing(answer.headers, added) }
 }
 
 /// Sends an answer. If its status or a header of it cannot be sent, that is written as other failures of a

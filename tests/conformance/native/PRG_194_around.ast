@@ -153,3 +153,19 @@ test "a bearer is read from its header" {
   assert(bearer("Bearer abc") == Ok("abc") && bearer("bearer  abc ") == Ok("abc"))
   assert(bearer("Basic abc") == Err(sign_in_first()) && bearer("Bearer ").is_err())
 }
+
+// The refusal went around `cors`, so a page got no status and no `retry-after`, and only that something went wrong.
+test "a page of another site can read a refusal of what stands inside of cors" {
+  let routes = Route.around_all([Route.get("/", fn(_) http.text("tea"))], fn(request, next) {
+    with around.cors(request, origins: ["https://a.example"])
+    with around.secure_headers
+    with around.basic_auth(request, fn(_, _) false)?
+    next()?
+  })
+
+  let request = Request.new(Get, "/").with_header("origin", "https://a.example")
+  let answer = ask(routes, request)?
+  assert(answer.status == 401 && answer.header("www-authenticate").is_some())
+  assert(answer.header("access-control-allow-origin") == Some("https://a.example"))
+  assert(answer.header("x-content-type-options") == Some("nosniff"))
+}

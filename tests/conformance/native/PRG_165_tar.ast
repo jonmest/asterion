@@ -339,3 +339,109 @@ test "two tasks do not mix the bytes of their files" {
 
   assert(message.contains("two tasks use one archive at the same time"))
 }
+
+/// The bytes of an archive without its end, with one entry of another kind that leads to `target`.
+fn leading(name: String, kind: String, target: String) -> Array[u8] does Fail[TarError] {
+  let whole = tar.pack([(name, [])])?
+  with_bytes(with_bytes(whole, 156, kind.to_bytes()), 157, target.to_bytes()).take(512)
+}
+
+fn unpack(packed: Array[u8], to: String) -> Unit does Files, Fail[TarError], Fail[FileError] {
+  tar.extract(in_parts(packed), to)?
+}
+
+// The link stayed, and the file that it leads to got the bytes of `now`. A link to nothing was a name that no file can have.
+test "a file or a link takes the place of a link that is there already" {
+  with files.in_memory([
+    ("one/first.txt", "first"),
+    ("two/first.txt", "first"),
+    ("two/now", "second"),
+  ])
+
+  Files.create_link("one/now", to: "first.txt")?
+  Files.create_link("one/lost", to: "nowhere")?
+  Files.create_link("two/lost", to: "first.txt")?
+
+  let packed = fn(folder: String) {
+    with out = Writer.in_memory
+    with archive = tar.create(out)?
+    archive.add_folder("", folder)?
+  }
+
+  let first: Array[u8] = packed("one")?
+  let second: Array[u8] = packed("two")?
+  for _ in 0..2 { unpack(first, "out")? }
+
+  assert(
+    Files.read_link("out/now") == Ok("first.txt") && Files.read_link("out/lost") == Ok("nowhere"),
+  )
+
+  unpack(second, "out")?
+  assert(
+    Files.link_info("out/now")?.kind == PlainFile && Files.read_text("out/now") == Ok("second"),
+  )
+
+  assert(Files.read_text("out/first.txt") == Ok("first"))
+  assert(Files.read_link("out/lost") == Ok("first.txt"))
+}
+
+test "a file takes the place of a link that leads out, and a folder does not" {
+  with files.in_memory([("secret/key", "x7f")])
+  Files.create_folder("out")?
+  Files.create_link("out/a", to: "../secret/key")?
+  Files.create_link("out/b", to: "../secret")?
+
+  unpack(tar.pack([("a", "tea".to_bytes())])?, "out")?
+  assert(Files.read_text("out/a") == Ok("tea") && Files.read_text("secret/key") == Ok("x7f"))
+
+  for name in ["b/", "b/key"] {
+    let written: Result[Unit, TarError] = unpack(tar.pack([(name, [])])?, "out")?
+    assert(
+      written
+        .map_err(fn(error) "${error}")
+        .err()
+        .unwrap_or("")
+        .contains("cannot have the name \"b"),
+    )
+  }
+
+  assert(Files.read_text("secret/key") == Ok("x7f"))
+}
+
+// `tar` writes two links that are one on the disk in this way, as in a copy that `cp -al` made.
+test "a second name of a link is a link to the same place" {
+  with files.in_memory
+  let end = tar.pack([("a", "tea".to_bytes())])?
+  let packed = [leading("link", "2", "a")?, leading("again", "1", "link")?, end].flatten()
+  unpack(packed, "out")?
+  assert(Files.read_link("out/link") == Ok("a") && Files.read_link("out/again") == Ok("a"))
+
+  // From `in`, it is the same place. From the folder itself, it is outside.
+  let packed = [
+    leading("in/link", "2", "../a")?,
+    leading("again", "1", "in/link")?,
+    end,
+  ].flatten()
+
+  let written: Result[Unit, TarError] = unpack(packed, "other")?
+  assert(written == Err(Unsupported { name: "again", reason: "it is a link out of the folder" }))
+}
+
+test "dates before 1970 as GNU tar writes them, and a size below 0" {
+  let whole = tar.pack([("a", "tea".to_bytes())])?
+  let ones = Array.repeat(255u8, 11)
+
+  for (last, date) in [(255, "1969-12-31T23:59:59Z"), (1, "1969-12-31T23:55:45Z")] {
+    let found = read(with_bytes(whole, 136, ones.push(last)))?
+    assert(found.map(fn(one) one.0.changed) == [Time.parse(date)?])
+  }
+
+  let old = [255, 255, 255, 255, 255, 255, 255, 255, 237, 48, 8, 128]
+  assert(read(with_bytes(whole, 136, old))?[0].0.changed == Time.parse("1960-01-01T00:00:00Z")?)
+
+  // The first one that a date can have, and not a panic.
+  let least = [255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  let found: Result[Array[(TarEntry, String)], TarError] = read(with_bytes(whole, 136, least))
+  assert(found == Err(NotTar("a number in it is broken")))
+  assert(read(with_bytes(whole, 124, ones.push(255))) == Err(NotTar("a number in it is broken")))
+}

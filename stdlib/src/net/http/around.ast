@@ -32,12 +32,12 @@ import std/net/http/headers with with_missing
 import std/net/http/inner/conditions with is_known, of_no_body
 import std/net/http/inner/origins with is_from_another_site, is_named
 import std/net/http/inner/packing
-import std/net/http/refusals with answer_of
+import std/net/http/refusals with answer_of, or_refused
 import std/net/http/streaming with adding_headers
 import std/time with Clock, Duration, duration
 
-/// Lets the pages of other sites read the answers, and answers the question that browsers ask before a request
-/// (CORS). A request from elsewhere goes on without this, so its browser keeps the answer from the page. It
+/// Lets the pages of other sites read the answers, also a refusal, and answers the question that browsers ask before a
+/// request (CORS). A request from elsewhere goes on without this, so its browser keeps the answer from the page. It
 /// belongs into `Route.around_all`, because the question comes with `Options`.
 ///
 /// `origins` are the addresses of the sites, such as `https://shop.example.com`, or `*` for every one, which works only
@@ -52,7 +52,7 @@ pub fn cors[E](
   shown: Array[String] = [],
   cookies: Bool = false,
   lives: Duration = duration"10m",
-  body: fn() -> Response does E,
+  body: fn() -> Response does (Fail[Refusal], E),
 ) -> Response does E {
   let is_every = origins.contains("*")
   if cookies && is_every {
@@ -64,7 +64,7 @@ pub fn cors[E](
   // Caches must not give the answer for one site to another one.
   let vary = Header { name: "vary", value: "origin" }
   if origin.is_empty() || !is_every && !is_named(origin, origins) {
-    return adding_headers([vary], body)
+    return adding_headers([vary], fn() or_refused(body))
   }
 
   let allow = fn(name: String, value: String) Header { name: "access-control-${name}", value }
@@ -98,7 +98,7 @@ pub fn cors[E](
     always = always.push(allow("expose-headers", shown.join(", ")))
   }
 
-  adding_headers(always, body)
+  adding_headers(always, fn() or_refused(body))
 }
 
 /// Refuses a request that changes something and that a page of another site sent, with status 403, so that no other
@@ -127,16 +127,16 @@ pub fn timeout[E](
   async.timeout(within, body).unwrap_or(late)
 }
 
-/// Adds headers that make a browser more careful with a page, unless the answer has them: it takes the type of a file
+/// Adds headers that make a browser more careful with a page, also with a refusal, unless the answer has them: it takes the type of a file
 /// as it is sent, shows the page in no frame of another site, and tells other sites no address of this one.
 /// also: helmet, security_headers
-pub fn secure_headers[E](body: fn() -> Response does E) -> Response does E {
+pub fn secure_headers[E](body: fn() -> Response does (Fail[Refusal], E)) -> Response does E {
   with adding_headers([
     Header { name: "x-content-type-options", value: "nosniff" },
     Header { name: "x-frame-options", value: "SAMEORIGIN" },
     Header { name: "referrer-policy", value: "strict-origin-when-cross-origin" },
   ])
-  body()
+  or_refused(body)
 }
 
 /// Makes the answer smaller in the best form that the client takes: brotli, gzip, or zstd. It is for text, such as HTML,

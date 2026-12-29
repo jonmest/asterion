@@ -1,7 +1,7 @@
 //! A service that is tested without a network: its routes, and a client against them.
 
 import std/async with Async
-import std/net/http with Client, Http, HttpError, HttpStream, Request, Route
+import std/net/http with Client, Header, Http, HttpError, HttpStream, Request, Response, Route
 import std/net/tcp with Connection, Tcp, TcpError
 import std/time with Clock, Duration, duration
 
@@ -140,4 +140,27 @@ test "requests of several tasks do not wait for each other" {
   }
 
   assert(took == duration"500ms")
+}
+
+test "an answer that no server can send is the 500 that a server sends then" {
+  let asked = fn(answer: Response) {
+    let given: Result[Response, HttpError] =
+      http.answered(fn(_) answer, fn() Http.get("http://a.test/"))
+    match given.map_err(fn(error) error.problem) {
+      Err(Status(answer)) => (answer.status, String.from_bytes(answer.body).unwrap_or(""))
+      other => panic(other.debug())
+    }
+  }
+
+  let wrong = [
+    http.empty(status: 0),
+    http.empty(status: 199),
+    http.empty(status: 1000),
+    { http.text("tea") with headers: [Header { name: "x-a", value: "1\n" }] },
+  ]
+
+  for answer in wrong {
+    let (status, text) = asked(answer)
+    assert(status == 500 && text.contains("the server could not answer this request"))
+  }
 }

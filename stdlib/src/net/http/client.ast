@@ -81,11 +81,13 @@ pub fn get(
   path: String,
   query: Array[(String, String)] = [],
 ) -> Response does Http, Fail[HttpError] {
-  let mark = if path.contains("?") { "&" } else { "?" }
+  // What stands behind a `#` is not sent.
+  let sent = path.split("#")[0]
+  let mark = if sent.contains("?") { "&" } else { "?" }
   let path = if query.is_empty() {
     path
   } else {
-    "${path}${mark}${urls.encode_query(query)}"
+    "${sent}${mark}${urls.encode_query(query)}"
   }
   client.send(Request.new(Get, path))?
 }
@@ -196,7 +198,8 @@ pub(pkg) fn prepared(client: Client, request: Request) -> Request does Fail[Http
   let request = { request with url }
   let rest = url.strip_prefix(client.address).unwrap_or("")
 
-  if !is_below || urls.leads_up(rest) {
+  // In a page, an address can be empty, and then `//` in front of a path is another server.
+  if !is_below || urls.leads_up(rest) || client.address.is_empty() && urls.names_server(rest) {
     Fail.raise(failed(request, BadUrl))
   }
 

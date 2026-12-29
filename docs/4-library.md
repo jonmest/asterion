@@ -9049,7 +9049,8 @@ fn new(method: Method, url: String) -> Request
 /// The request with `value` as its body in JSON.
 fn with_json[T: Encode](request: Request, value: T) -> Request
 
-/// The request with the fields of the record `value` as its body, as a form of a page sends them.
+/// The request with the fields of the record `value` as its body, as a form of a page sends them. A record in it is its
+/// JSON, which `read_form` does not read. Panics for a value that is no record and no map.
 fn with_form[T: Encode](request: Request, value: T) -> Request
 
 /// The request with these bytes as its body. `content_type` says what they are, such as `image/png` or
@@ -9104,7 +9105,8 @@ fn read_form[T: Decode](request: Request) -> T does Fail[Refusal]
 /// Also known as `json`, `body`, `bind`.
 fn read_json[T: Decode](request: Request) -> T does Fail[Refusal]
 
-/// The body as text in UTF-8. Another one gives 400.
+/// The body as text in UTF-8. Another one gives 400. Panics in a route with `streamed`, where nobody has read the body, if
+/// its length is known.
 ///
 /// Also known as `text`.
 fn read_text(request: Request) -> String does Fail[Refusal]
@@ -9190,8 +9192,9 @@ fn status(error: HttpError) -> Option[u16]
 /// scripts cannot read, and that pages of other sites cannot send with a form. `domain` also gives it to
 /// the subdomains of that host, and `lives` is how long the browser keeps it. The value can have every
 /// character. Panics if the name, the path, or the domain has one that it cannot have, and for what browsers leave out
-/// or throw away without a word: a path that does not begin with `/`, and a name with `__Host-` or `__Secure-` in front
-/// for a cookie that such a name does not allow.
+/// or throw away without a word: a path that does not begin with `/`, a domain that is a URL or has a port, a name with
+/// `__Host-` or `__Secure-` in front for a cookie that such a name does not allow, and a name and a value that have more
+/// than 4096 bytes together, where most letters outside of English and most signs count three times or more.
 fn new(
   name: String,
   value: String,
@@ -9495,8 +9498,8 @@ fn service() -> Array[Route[App]] {
 Works only in native programs.
 
 ```ml
-/// Lets the pages of other sites read the answers, and answers the question that browsers ask before a request
-/// (CORS). A request from elsewhere goes on without this, so its browser keeps the answer from the page. It
+/// Lets the pages of other sites read the answers, also a refusal, and answers the question that browsers ask before a
+/// request (CORS). A request from elsewhere goes on without this, so its browser keeps the answer from the page. It
 /// belongs into `Route.around_all`, because the question comes with `Options`.
 ///
 /// `origins` are the addresses of the sites, such as `https://shop.example.com`, or `*` for every one, which works only
@@ -9511,7 +9514,7 @@ fn cors[E](
   shown: Array[String] = [],
   cookies: Bool = false,
   lives: Duration = duration"10m",
-  body: fn() -> Response does E,
+  body: fn() -> Response does (Fail[Refusal], E),
 ) -> Response does E
 
 /// Refuses a request that changes something and that a page of another site sent, with status 403, so that no other
@@ -9532,11 +9535,11 @@ fn timeout[E](
   body: fn() -> Response does (Async, E),
 ) -> Response does Async, E
 
-/// Adds headers that make a browser more careful with a page, unless the answer has them: it takes the type of a file
+/// Adds headers that make a browser more careful with a page, also with a refusal, unless the answer has them: it takes the type of a file
 /// as it is sent, shows the page in no frame of another site, and tells other sites no address of this one.
 ///
 /// Also known as `helmet`, `security_headers`.
-fn secure_headers[E](body: fn() -> Response does E) -> Response does E
+fn secure_headers[E](body: fn() -> Response does (Fail[Refusal], E)) -> Response does E
 
 /// Makes the answer smaller in the best form that the client takes: brotli, gzip, or zstd. It is for text, such as HTML,
 /// JSON, and scripts, from 1 KiB on, and also for files of `std/net/http/static` of at most 4 MiB. What a program sends
@@ -9631,7 +9634,7 @@ fn json[T: Encode](value: T) -> Event
 
 /// Answers the request of this route with the events of `stream`, such as those of a channel or a publisher, until it
 /// ends. While nothing happens, a comment is sent every 15 seconds. If the other side goes away, the stream is closed.
-/// `headers` are more of them for the answer.
+/// `headers` are more of them for the answer, and one `cache-control` in them stands in place of `no-cache`.
 ///
 /// Also known as `sse`, `event_stream`.
 fn answer[E](
@@ -9639,7 +9642,8 @@ fn answer[E](
   headers: Array[Header] = [],
 ) -> Response does HttpStream, Async, E
 
-/// The events that a service sends at `path`, until it ends them. Nothing is sent before the first one is asked for.
+/// The events that a service sends at `path`, until it ends them. Nothing is sent before the first one is asked for. An
+/// answer that is no stream of events, such as a page, is `NoAnswer`, and one with status 204 has none.
 ///
 /// Also known as `subscribe`, `EventSource`.
 fn listen[E](client: Client, path: String) -> Stream[Event, (Http, Fail[EventError], E)]
@@ -11379,7 +11383,8 @@ fn encode_query(pairs: Array[(String, String)]) -> String
 /// `=` has an empty value.
 fn decode_query(text: String) -> Array[(String, String)]
 
-/// The fields of a record as a query: `None` is left out, and an array is its name several times.
+/// The fields of a record as a query: `None` is left out, an array is its name several times, and a record in it is its
+/// JSON. Panics for a value that is no record and no map.
 fn pairs[T: Encode](value: T) -> Array[(String, String)]
 ```
 
@@ -13453,7 +13458,8 @@ fn new[T: Decode]() -> Settings[T]
 fn default[T, V: Encode](settings: Settings[T], name: String, value: V) -> Settings[T]
 
 /// Adds a file in TOML, YAML, or JSON, as the end of its name says. With `optional: true`, one that is
-/// not there says nothing.
+/// not there says nothing, and so does an empty one. A record and a map have what all sources say about them, and a list
+/// only what the last one says.
 ///
 /// Also known as `from_file`, `with_file`, `load`.
 fn file[T: Decode](
@@ -13560,7 +13566,8 @@ fn add_stream[E](
   executable: Bool = false,
 ) -> Unit does Fail[TarError], E
 
-/// Adds the file at `path`, with its date and its permissions. It has to stay as it is meanwhile.
+/// Adds the file at `path`, with its date and its permissions. It has to stay as it is meanwhile, because its size
+/// stands before its bytes. So one of `/proc`, whose size the system does not say, is empty here.
 fn add_file[E](
   archive: TarWriter[E],
   name: String,
@@ -13802,8 +13809,8 @@ fn read_stream[E](
   most_bytes: usize = 1073741824,
 ) -> Stream[Array[u8], (Fail[ZipError], E)]
 
-/// Unpacks every file into `folder`, which is created if it is missing, with its date, and so that
-/// a program can be run. A file that is there already is replaced, and one of the zip file is never
+/// Unpacks every file into `folder`, which is created if it is missing, with its date, and with its permissions if the
+/// zip file has them, except that others than the user may write nothing. A file that is there already is replaced, and one of the zip file is never
 /// there by half. Fails with `TooLarge` before the files have more than `most_bytes` together. After a
 /// failure, the files before it are there.
 ///
@@ -13842,7 +13849,7 @@ fn add_stream[E](
   executable: Bool = false,
 ) -> Unit does Fail[ZipError], E
 
-/// Adds the file at `path`, with its date, and whether it is a program.
+/// Adds the file at `path`, with its date and its permissions.
 ///
 /// Also known as `write`.
 fn add_file[E](
@@ -13852,7 +13859,7 @@ fn add_file[E](
 ) -> Unit does Files, Fail[ZipError], Fail[FileError], E
 
 /// Adds everything in the folder at `path`, with `name/` before each name, or nothing if `name` is
-/// empty. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all
+/// empty. A name that is no UTF-8 is a failure, while a tar file takes it. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all
 /// that is in them. A link is a failure, and so is a pipe, a socket, or a device: leave them out,
 /// or add what they lead to with `add_file`.
 ///

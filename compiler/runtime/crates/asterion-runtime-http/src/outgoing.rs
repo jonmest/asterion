@@ -24,6 +24,8 @@ pub(super) enum Outgoing {
     Parts {
         parts: mpsc::Receiver<Bytes>,
         broken: Arc<AtomicBool>,
+        /// How many bytes have to come still, if the head of the answer says how many there are.
+        left: Option<u64>,
         /// Ends when what was written before it broke has gone out.
         breaks: Option<Pin<Box<Sleep>>>,
         watch: Option<Watch>,
@@ -42,6 +44,13 @@ impl Outgoing {
             return Outgoing::Whole(None);
         }
         Outgoing::Whole(Some(Bytes::from(bytes)))
+    }
+
+    /// Says how many bytes the parts have together. If the writer ends earlier, the body is broken off.
+    pub(super) fn has_length(&mut self, length: u64) {
+        if let Outgoing::Parts { left, .. } = self {
+            *left = Some(length);
+        }
     }
 
     /// Whether a writer sends the body.
@@ -75,11 +84,18 @@ impl Body for Outgoing {
             Outgoing::Parts {
                 parts,
                 broken,
+                left,
                 breaks,
                 watch,
             } => match parts.poll_recv(context) {
-                Poll::Ready(Some(bytes)) => Poll::Ready(Some(Ok(Frame::data(bytes)))),
-                Poll::Ready(None) if broken.load(Ordering::Relaxed) => {
+                Poll::Ready(Some(bytes)) => {
+                    let count = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+                    *left = left.map(|left| left.saturating_sub(count));
+                    Poll::Ready(Some(Ok(Frame::data(bytes))))
+                }
+                Poll::Ready(None)
+                    if broken.load(Ordering::Relaxed) || left.is_some_and(|left| left > 0) =>
+                {
                     let breaks = breaks.get_or_insert_with(|| Box::pin(time::sleep(GOES_OUT)));
                     ready!(breaks.as_mut().poll(context));
                     // The program broke it off, and not the client.

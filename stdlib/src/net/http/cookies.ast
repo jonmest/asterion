@@ -1,6 +1,7 @@
 /// Cookies: what a browser keeps for a server and sends with each request.
 
 import std/net/http/headers with Header, all, is_name
+import std/net/inner/codes with is_plain
 import std/net/urls
 import std/time with Duration
 
@@ -37,8 +38,9 @@ impl Debug for Cookie {
 /// scripts cannot read, and that pages of other sites cannot send with a form. `domain` also gives it to
 /// the subdomains of that host, and `lives` is how long the browser keeps it. The value can have every
 /// character. Panics if the name, the path, or the domain has one that it cannot have, and for what browsers leave out
-/// or throw away without a word: a path that does not begin with `/`, and a name with `__Host-` or `__Secure-` in front
-/// for a cookie that such a name does not allow.
+/// or throw away without a word: a path that does not begin with `/`, a domain that is a URL or has a port, a name with
+/// `__Host-` or `__Secure-` in front for a cookie that such a name does not allow, and a name and a value that have more
+/// than 4096 bytes together, where most letters outside of English and most signs count three times or more.
 pub fn new(
   name: String,
   value: String,
@@ -55,7 +57,10 @@ pub fn new(
 
   let is_wrong =
     fn(text: String) text.to_bytes().any(fn(byte) byte == 59 || byte < 32 || byte > 126)
-  if is_wrong(path) || domain.map(is_wrong).unwrap_or(false) {
+  let is_no_host =
+    fn(text: String) text.to_bytes().any(fn(byte) !is_plain(byte) && ![45, 46, 95].contains(byte))
+
+  if is_wrong(path) || domain.map(is_no_host).unwrap_or(false) {
     panic("the path or the domain of the cookie `${name}` has a character that it cannot have")
   }
 
@@ -73,6 +78,11 @@ pub fn new(
     panic("browsers keep a cookie with the name `${name}` only with the path `/` and without a domain")
   }
 
+  let size = name.byte_len() + urls.encode(value).byte_len()
+  if size > most_bytes {
+    panic("the cookie `${name}` has ${size} bytes, and browsers throw one with more than ${most_bytes} away")
+  }
+
   Cookie {
     name,
     value,
@@ -84,6 +94,9 @@ pub fn new(
     hidden_from_scripts,
   }
 }
+
+/// How many bytes the name and the value of a cookie have together at most, as they are sent (RFC 6265bis, 5.6).
+let most_bytes: usize = 4096
 
 /// Whether browsers take a cookie with this name only with `Secure`.
 pub(pkg) fn is_only_for_https(name: local String) -> Bool {
@@ -99,7 +112,10 @@ pub(pkg) fn text_of(cookie: Cookie) -> String {
   }
 
   if let Some(lives) = cookie.lives {
-    parts = parts.push("Max-Age=${lives.to_seconds()}")
+    // A part of a second is a whole one, because a cookie with 0 is gone at once.
+    let seconds = lives.to_seconds()
+    let is_more = lives > Duration.seconds(seconds)
+    parts = parts.push("Max-Age=${if is_more { seconds + 1 } else { seconds }}")
   }
 
   parts = parts.push(match cookie.same_site {

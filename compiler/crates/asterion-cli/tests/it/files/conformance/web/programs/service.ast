@@ -238,6 +238,9 @@ fn address_of_a_proxy_that_is_known_counts(
 
   assert(who(["x-forwarded-for: 2001:db8::1"])?.ends_with("\n2001:db8::1"))
 
+  // A proxy that listens for both kinds of addresses writes one of IPv4 in this way, and it is the same person.
+  assert(who(["x-forwarded-for: ::ffff:192.0.2.7"])?.ends_with("\n192.0.2.7"))
+
   // Somebody before the proxy wrote no address, so the last one that is known counts.
   assert(who(["x-forwarded-for: unknown, 10.1.2.3"])?.ends_with("\n10.1.2.3"))
   assert(who([])?.contains("\n127.0.0.1"))

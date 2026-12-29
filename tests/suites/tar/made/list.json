@@ -153,7 +153,13 @@
  "through-a-link.tar": null,
  "same-out.tar": null,
  "same-before.tar": null,
- "same-link.tar": null,
+ "same-link.tar": {
+  "a.txt": "tea",
+  "dir": null,
+  "dir/b.txt": "cake",
+  "l": "-> a.txt",
+  "m": "-> a.txt"
+ },
  "device.tar": null,
  "pipe.tar": null,
  "folder-and-file.tar": null,
