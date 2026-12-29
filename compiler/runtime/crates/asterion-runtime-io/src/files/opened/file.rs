@@ -26,6 +26,15 @@ pub(super) struct OpenFile {
     /// the end, and in what is no file on a disk, such as a pipe.
     pub(super) position: Option<u64>,
     pub(super) waiting: Waiting,
+    /// The lock that the file has.
+    pub(super) lock: Option<LockKind>,
+}
+
+/// The variants of `LockKind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LockKind {
+    Shared,
+    Alone,
 }
 
 /// Bytes between the program and the system.

@@ -106,8 +106,26 @@ pub(pkg) fn temporary_folder[T, E](
   body: fn(String) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E {
   let folder = Files.create_temporary_folder()?
-  defer { let _ = Files.remove_all(folder) }
+  defer remove_whole(folder)
   body(folder)
+}
+
+/// Removes a folder with everything in it, also with folders that `body` closed to itself, as a tool does that keeps
+/// what it downloaded from being changed.
+fn remove_whole(folder: String) -> Unit does Files {
+  if Files.remove_all(folder).is_ok() { return () }
+
+  let _ = Files.set_permissions(folder, 0o700)
+  if let Ok(walk) = Files.start_walk(folder, [], None) {
+    // What is in a folder is only read after the folder was given.
+    while let Some(found) = Files.next_entry(walk) {
+      if let Ok({ path, kind: Folder }) = found {
+        let _ = Files.set_permissions(path, 0o700)
+      }
+    }
+  }
+
+  let _ = Files.remove_all(folder)
 }
 
 /// Runs `body` with the path of a new empty file that only the user can open, and removes the file

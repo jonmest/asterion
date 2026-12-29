@@ -66,7 +66,8 @@ impl State {
 /// A folder that is watched, or a file in one.
 pub(super) struct Snapshot {
     root: String,
-    /// What the system calls the root, so that another folder in its place is noticed.
+    /// What the system calls the folder that is watched, which is the root or that of the file, so that another
+    /// folder in its place is noticed.
     number: u64,
     /// If the root is a file, its folder is watched, because most programs replace a file with
     /// another one.
@@ -117,6 +118,7 @@ impl Snapshot {
             let parent = path.parent().filter(|parent| *parent != PathBuf::new());
             let parent = parent.map_or_else(|| PathBuf::from("."), PathBuf::from);
             let number = inotify.add(&parent, Links::Followed)?;
+            snapshot.number = fs::metadata(&parent)?.ino();
             let parent = names::text(parent.as_os_str());
             snapshot.folders.insert(number, parent);
             if let Some(state) = state_at(root) {
@@ -220,6 +222,9 @@ impl Snapshot {
     ) -> io::Result<Vec<Change>> {
         let mut touched = BTreeSet::new();
         let mut written = BTreeSet::new();
+        if self.file.is_some() && self.look_at_folder(inotify)? {
+            touched.insert(self.root.clone());
+        }
         for event in events {
             if event.is_overflow() {
                 touched.extend(self.states.keys().cloned());
@@ -297,14 +302,31 @@ impl Snapshot {
         found
     }
 
+    /// If the folder of the file that is watched is gone, nothing is left to watch. If another folder is in its
+    /// place, that one is watched, and this says so.
+    fn look_at_folder(&mut self, inotify: &Inotify) -> io::Result<bool> {
+        let Some((old, folder)) = self.folders.pop_first() else {
+            return Ok(false);
+        };
+        let path = path_of(&folder);
+        let now = fs::metadata(&path).ok().map(|found| found.ino());
+        self.is_over = now.is_none();
+        let is_other = now.is_some_and(|number| number != self.number);
+        let watched = if is_other {
+            inotify.remove(old);
+            inotify.add(&path, Links::Followed)?
+        } else {
+            old
+        };
+        self.folders.insert(watched, folder);
+        self.number = now.unwrap_or(self.number);
+        Ok(is_other)
+    }
+
     /// If the folder that is watched is gone, so is everything in it, and nothing is left to watch.
     /// If another folder is in its place, that one is watched.
     fn look_at_root(&mut self, inotify: &Inotify, changes: &mut Vec<Change>) -> io::Result<()> {
         if self.file.is_some() {
-            self.is_over = self
-                .folders
-                .values()
-                .any(|folder| !path_of(folder).exists());
             return Ok(());
         }
         let path = path_of(&self.root);

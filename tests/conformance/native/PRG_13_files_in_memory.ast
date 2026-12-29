@@ -36,6 +36,16 @@ test "a path and all that is below it fail" {
   assert(shown(Files.write_text("fuller", "x")) == "fine")
 }
 
+test "a path fails from the root and from the folder of the program" {
+  for path in ["out", "/work/out", "./x/../out"] {
+    with files.in_memory([("out/a", "1"), ("outer", "2")], failing: [(path, NoSpace)])
+    for used in ["out/a", "/work/out/a", "./out/b"] {
+      assert(shown(Files.write_text(used, "x")) == "cannot open `${used}`: the disk is full")
+    }
+    assert(shown(Files.write_text("/work/outer", "x")) == "fine")
+  }
+}
+
 test "a file is written, read by lines, and read in parts" {
   with files.in_memory([])
   {

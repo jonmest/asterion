@@ -12266,7 +12266,8 @@ fn list(folder: String) -> Array[String] does Files, Fail[FileError]
 
 /// The paths of the files that fit a pattern of `paths.matches`, in their order:
 /// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that
-/// is in them. A link counts if it leads to a file, and no folder is in the result.
+/// is in them. A link counts if it leads to a file, and no folder is in the result. As with
+/// `walk`, a folder that cannot be read is a failure.
 ///
 /// Also known as `glob`, `search`.
 fn find(
@@ -12300,7 +12301,8 @@ fn walk_results[E](
 
 /// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
 /// already, it gets what is missing, and its files are replaced. Names that fit a pattern in
-/// `leave_out`, such as `.git` or `*.tmp`, are left out, and so are pipes, sockets, and devices.
+/// `leave_out`, such as `.git` or `*.tmp`, are left out, and so are pipes, sockets, and devices. Fails
+/// for more than 400 folders inside each other.
 ///
 /// Also known as `copytree`, `cp_r`, `copy_dir`.
 fn copy_folder(
@@ -12321,8 +12323,8 @@ fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
 ///
 /// It begins with this call and not with the loop, so that no change before the loop is lost, and
 /// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A
-/// task that waits for the next changes can be cancelled. Links are not followed, and what the
-/// program changes itself counts too.
+/// task that waits for the next changes can be cancelled. Links are not followed, so for a file at a
+/// link give `Files.real_path(path)`, and what the program changes itself counts too.
 ///
 /// Also known as `notify`, `on_change`.
 fn watch[E](
@@ -12436,7 +12438,9 @@ fn in_memory[T, E](
 /// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes
 /// the operation fail with this problem. `check` can also note the use, or wait. Everything that it
 /// lets through reaches the files outside, on the disk or `in_memory`. What is done with an open
-/// file counts as a use of the path that it was opened with.
+/// file counts as a use of the path that it was opened with. What is done with a whole folder, as by
+/// `copy_folder`, `move`, and `remove_all`, is one use of its path, and `check` does not hear of what is
+/// in it.
 ///
 /// Also known as `spy`, `mock`, `intercept`.
 fn checked[T, E](
@@ -12515,11 +12519,13 @@ pub effect Files {
   fn sync_file(file: local OpenFile) -> Unit does Fail[FileError]
 
   /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice
-  /// it. It ends with `unlock`, `close`, and the program, however that ends.
+  /// it. It ends with `unlock`, `close`, and the program, however that ends. While a file that has a
+  /// lock waits for one of the other kind, it has none.
   /// also: flock
   fn lock_file(file: local OpenFile, kind: LockKind) -> Unit does Fail[FileError]
 
-  /// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
+  /// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits. If
+  /// it did not, a lock that the file has stays.
   fn lock_file_now(file: local OpenFile, kind: LockKind) -> Bool does Fail[FileError]
 
   /// Lets go of the lock of this file.
@@ -12602,7 +12608,8 @@ pub effect Files {
   /// also: chmod
   fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
 
-  /// Gives a file or folder to a user and a group, by their numbers. Most users may not do this.
+  /// Gives a file or folder to a user and a group, by their numbers. Most users may not do this. Fails
+  /// for 4294967295, which means nobody.
   /// also: chown
   fn set_owner(path: String, user: u32, group: u32) -> Unit does Fail[FileError]
 
@@ -12907,13 +12914,14 @@ fn info(file: local File) -> FileInfo does Files, Fail[FileError]
 fn sync(file: local File) -> Unit does Files, Fail[FileError]
 
 /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
-/// It ends with `unlock`, `close`, and the program, however that ends. `files.locked` is for a
-/// block.
+/// It ends with `unlock`, `close`, and the program, however that ends. While a file that has a lock
+/// waits for one of the other kind, it has none. `files.locked` is for a block.
 ///
 /// Also known as `flock`.
 fn lock(file: local File, kind: LockKind) -> Unit does Files, Fail[FileError]
 
-/// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
+/// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits. If it
+/// did not, a lock that the file has stays.
 ///
 /// Also known as `try_lock`.
 fn lock_now(file: local File, kind: LockKind) -> Bool does Files, Fail[FileError]
@@ -13226,7 +13234,8 @@ pub type ProcessProblem =
 /// of a pipe, and says how it ended and what it wrote, or why it does not run. It answers for one
 /// program after the other, also if several tasks ask. A program that is started has written
 /// everything at once, and what is written to it goes nowhere. As with a real one, only an output
-/// that is `Kept` can be read, and more than `most_bytes` of it is a failure.
+/// that is `Kept` can be read, more than `most_bytes` of it is a failure, and so is writing after the
+/// end of the input.
 ///
 /// ```ml
 /// import std/system/processes with Command, Processes
@@ -13291,7 +13300,8 @@ fn signal(process: Process, signal: ProcessSignal) -> Unit does Processes
 
 ```ml
 /// A program and its arguments. `program` is a name, which is looked for in the folders of `PATH`,
-/// or a path with a `/`. It starts in `folder`, or in that of this program, and gets the
+/// or a path with a `/`, which starts at `folder` as well, unless it starts at the root. It starts in
+/// `folder`, or in that of this program, and gets the
 /// environment variables of this program and `variables`, or `only_these_variables`. With more than
 /// `most_bytes` in one of its outputs that are `Kept`, or after `within`, it is stopped, and that
 /// is a failure. `Command.new("git", ["status"], folder: Some("shop"), within:
@@ -13313,7 +13323,8 @@ fn new(
 
 /// `next`, which reads what `command` writes, as `command | next` in a shell. The system passes the
 /// bytes on, so none of them come through this program. `next` says what is done with the output
-/// and how long all of them may take.
+/// and how long all of them may take. The `input` is that of the first one, so `next` has none of its
+/// own.
 ///
 /// Also known as `pipeline`, `chain`.
 fn pipe(command: Command, next: Command) -> Command

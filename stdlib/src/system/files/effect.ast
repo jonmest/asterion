@@ -74,11 +74,13 @@ pub(pkg) effect Files {
   fn sync_file(file: local OpenFile) -> Unit does Fail[FileError]
 
   /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice
-  /// it. It ends with `unlock`, `close`, and the program, however that ends.
+  /// it. It ends with `unlock`, `close`, and the program, however that ends. While a file that has a
+  /// lock waits for one of the other kind, it has none.
   /// also: flock
   fn lock_file(file: local OpenFile, kind: LockKind) -> Unit does Fail[FileError]
 
-  /// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
+  /// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits. If
+  /// it did not, a lock that the file has stays.
   fn lock_file_now(file: local OpenFile, kind: LockKind) -> Bool does Fail[FileError]
 
   /// Lets go of the lock of this file.
@@ -161,7 +163,8 @@ pub(pkg) effect Files {
   /// also: chmod
   fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
 
-  /// Gives a file or folder to a user and a group, by their numbers. Most users may not do this.
+  /// Gives a file or folder to a user and a group, by their numbers. Most users may not do this. Fails
+  /// for 4294967295, which means nobody.
   /// also: chown
   fn set_owner(path: String, user: u32, group: u32) -> Unit does Fail[FileError]
 

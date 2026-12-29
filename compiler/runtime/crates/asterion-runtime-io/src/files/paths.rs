@@ -1,10 +1,11 @@
 //! What is done with paths: listing, creating, changing, and removing files and folders.
 
-use std::fs::{self, DirBuilder, File, FileTimes, OpenOptions, Permissions};
+use std::ffi::CString;
+use std::fs::{self, DirBuilder, Permissions};
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt, chown};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt, chown};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -220,8 +221,13 @@ pub fn set_permissions(path: u64, permissions: u64) -> Pair {
 #[must_use]
 pub fn set_owner(path: u64, user: u64, group: u64) -> Pair {
     let work = move |place: &Place| {
-        let id = |number: Option<u64>| number.and_then(|number| u32::try_from(number).ok());
-        chown(&place.path, id(Some(user)), id(Some(group))).map_err(|error| place.failed(&error))
+        // For the system, the largest number says that nothing changes.
+        let id = |number: u64| u32::try_from(number).ok().filter(|id| *id != u32::MAX);
+        let (Some(user), Some(group)) = (id(user), id(group)) else {
+            let message = format!("no user and no group has the number {}", u32::MAX);
+            return Err(place.problem(FileProblem::Other(message)));
+        };
+        chown(&place.path, Some(user), Some(group)).map_err(|error| place.failed(&error))
     };
     change_path("change the owner of", path, work)
 }
@@ -229,37 +235,36 @@ pub fn set_owner(path: u64, user: u64, group: u64) -> Pair {
 /// `Files.change_dates(path, changed, read)`, where `None` keeps a date.
 #[must_use]
 pub fn change_dates(path: u64, changed: u64, read: u64) -> Pair {
-    let (changed, read) = (moment(changed), moment(read));
-    let work = move |place: &Place| {
-        let mut times = FileTimes::new();
-        if let Some(changed) = changed {
-            times = times.set_modified(changed);
-        }
-        if let Some(read) = read {
-            times = times.set_accessed(read);
-        }
-        let options = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(&place.path);
-        let set = options.or_else(|_| File::options().write(true).open(&place.path));
-        set.and_then(|file| file.set_times(times))
-            .map_err(|error| place.failed(&error))
-    };
+    let times = [moment(read), moment(changed)];
+    let work =
+        move |place: &Place| set_times(&place.path, &times).map_err(|error| place.failed(&error));
     change_path("change the dates of", path, work)
 }
 
-/// The moment in an `Option[Time]`.
-fn moment(option: u64) -> Option<SystemTime> {
+/// Sets when something was read and changed. This needs no right to read or write it, only to be its user, so it is
+/// not opened.
+fn set_times(path: &Path, times: &[libc::timespec; 2]) -> io::Result<()> {
+    let path = CString::new(path.as_os_str().as_bytes())?;
+    // SAFETY: `path` ends with a zero, and `times` has the two that the call reads.
+    let result = unsafe { libc::utimensat(libc::AT_FDCWD, path.as_ptr(), times.as_ptr(), 0) };
+    if result < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// The moment in an `Option[Time]`, or what keeps the date that is there.
+fn moment(option: u64) -> libc::timespec {
     if values::tag(option) != 0 {
-        return None;
+        return libc::timespec {
+            tv_sec: 0,
+            tv_nsec: libc::UTIME_OMIT,
+        };
     }
     let micros = objects::field(option, 0).cast_signed();
-    let length = Duration::from_micros(micros.unsigned_abs());
-    if micros < 0 {
-        UNIX_EPOCH.checked_sub(length)
-    } else {
-        UNIX_EPOCH.checked_add(length)
+    libc::timespec {
+        tv_sec: micros.div_euclid(1_000_000),
+        tv_nsec: micros.rem_euclid(1_000_000) * 1000,
     }
 }
 

@@ -117,15 +117,16 @@ pub fn sync(file: local File) -> Unit does Files, Fail[FileError] {
 }
 
 /// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
-/// It ends with `unlock`, `close`, and the program, however that ends. `files.locked` is for a
-/// block.
+/// It ends with `unlock`, `close`, and the program, however that ends. While a file that has a lock
+/// waits for one of the other kind, it has none. `files.locked` is for a block.
 /// also: flock
 pub fn lock(file: local File, kind: LockKind) -> Unit does Files, Fail[FileError] {
   let File(file) = file
   Files.lock_file(file, kind)?
 }
 
-/// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
+/// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits. If it
+/// did not, a lock that the file has stays.
 /// also: try_lock
 pub fn lock_now(file: local File, kind: LockKind) -> Bool does Files, Fail[FileError] {
   let File(file) = file

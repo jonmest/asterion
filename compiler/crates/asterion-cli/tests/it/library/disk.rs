@@ -303,6 +303,36 @@ fn files_in_memory_do_what_files_on_a_disk_do() {
     }
 }
 
+// [PRG-13], [PRG-110]
+#[test]
+fn files_in_memory_have_the_same_edges_as_files_on_a_disk() {
+    let folder = commands::package("same_edges", include_str!("disk/edges.ast"));
+    let executable = commands::built(&folder, "same_edges");
+    let ran = run_with_umask(&executable, &folder.join("place"), "022");
+    assert_eq!(
+        (ran.errors, ran.output),
+        (String::new(), "72 72\n".to_owned())
+    );
+}
+
+// [PRG-12], [PRG-53], [PRG-60], [PRG-110], [PRG-112]
+#[test]
+fn closed_folders_other_folders_and_odd_variables_are_what_the_library_says() {
+    let folder = commands::package("odd_places", include_str!("disk/odd.ast"));
+    let executable = commands::built(&folder, "odd_places");
+    let place = folder.join("place");
+    folder::create(&place);
+    let mut command = Command::new(executable);
+    command.current_dir(&place).env("TMPDIR", &place);
+    for (name, value) in [("ODD~", "last"), ("ODD\u{e9}", "é"), ("ODDA", "")] {
+        command.env(name, value);
+    }
+    command.env(OsStr::from_bytes(b"ODD\xe9"), OsStr::from_bytes(b"\xff"));
+    let ran = commands::outcome(&command.output().unwrap());
+    assert_eq!(ran.errors, "");
+    assert_eq!(ran.output, include_str!("disk/odd.txt"));
+}
+
 /// Runs a program in an empty folder with this umask.
 fn run_with_umask(executable: &Path, place: &Path, umask: &str) -> Outcome {
     folder::create(place);

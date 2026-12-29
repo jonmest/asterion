@@ -112,6 +112,9 @@ fn new_path(path: &Path) -> io::Result<PathBuf> {
         let Ok(target) = fs::read_link(&path) else {
             return Ok(path);
         };
+        if target.as_os_str().as_bytes().ends_with(b"/") {
+            return Err(io::Error::from_raw_os_error(libc::EISDIR));
+        }
         path = path.parent().unwrap_or(Path::new("")).join(target);
     }
     Err(io::Error::from_raw_os_error(libc::ELOOP))
