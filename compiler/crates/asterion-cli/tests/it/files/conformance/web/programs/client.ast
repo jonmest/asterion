@@ -209,9 +209,8 @@ fn secure() -> Unit does HttpServer, Async, Fail[HttpError] {
         Async.sleep(Duration.millis(300))
         http.text("slow")
       }),
-      Route.get("/head/{size}", fn(request) {
-        http.text("long").with_header("x-long", "x".repeat(request.param("size")?))
-      }),
+      Route.get("/long", fn(_) http.text("long").with_header("x-long", "x".repeat(200000))),
+      Route.get("/longer", fn(_) http.text("longer").with_header("x-long", "x".repeat(300000))),
     ],
     tls: Some(keys),
   )?
@@ -235,8 +234,8 @@ fn server_with_a_root_of_ones_own() -> Unit does HttpServer, Async, Http, Fail[H
   with tasks = async.scope
   let beside = tasks.spawn { client.get("/slow") }
   Async.sleep(Duration.millis(50))
-  assert(client.get("/head/200000")?.header("x-long").map(String.byte_len) == Some(200000))
-  assert(client.get("/head/300000").is_err())
+  assert(client.get("/long")?.header("x-long").map(String.byte_len) == Some(200000))
+  assert(client.get("/longer").is_err())
   assert(beside.wait()?.read_text()? == "slow")
 }
 

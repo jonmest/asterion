@@ -57,7 +57,7 @@ fn ids_of(upload: CheckedUpload) -> Ids does Fail[StorageError] {
 }
 
 /// Whether a server can have given this id. An upload can come from outside, and MinIO keeps the parts in a folder with
-/// the name of the id: for one without a text or `..`, it would remove those of all others.
+/// the name of the id: for one without a text or `..`, it would remove those of all others with this key.
 fn can_be_id(id: String) -> Bool {
   id.chars().all(fn(character) character.code() >= 32 && character.code() < 127)
     && id.chars().any(fn(character) character.is_ascii_letter() || character.is_digit())

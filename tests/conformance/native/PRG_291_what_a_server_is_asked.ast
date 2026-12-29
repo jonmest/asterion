@@ -247,7 +247,7 @@ let upload: PartUpload = PartUpload { key: "a", id: "u" }
 test "an upload that no server began ends no other one" {
   let part = UploadedPart { number: 1, version: "v", size: 1, crc32: None }
 
-  // MinIO keeps the parts in a folder with this name, so the first ones would be all uploads of the key, or of everybody.
+  // MinIO keeps the parts in a folder with this name, so the first ones would be all uploads of the key.
   for id in [
     "",
     ".",
