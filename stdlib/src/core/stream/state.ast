@@ -1,0 +1,47 @@
+/// What a stream remembers between two values.
+
+import std/core/cell with Cell
+
+/// What a stream goes on with.
+pub(pkg) type Held[S] =
+  /// Nothing was asked yet, so nothing is open.
+  | New
+  | Open(S)
+  /// There are no more values, and nothing was closed yet.
+  | Over(S)
+  | Closed
+  /// A task asks for the next value right now.
+  | Taken
+
+/// The state of a stream, which nobody else gets until `put_state`.
+pub(pkg) fn take_state[S](cell: Cell[Held[S]]) -> Held[S] {
+  let held = cell.swap(Taken)
+  if let Taken = held {
+    panic("two tasks use one stream at the same time; read it in one task, which can send the values to others through a channel")
+  }
+  held
+}
+
+pub(pkg) fn put_state[S](cell: Cell[Held[S]], held: Held[S]) -> Unit {
+  let _ = cell.swap(held)
+}
+
+pub(pkg) fn close_state[S, E](cell: Cell[Held[S]], close: fn(S) -> Unit does E) -> Unit does E {
+  let held = take_state(cell)
+  put_state(cell, Closed)
+  match held {
+    Open(state) | Over(state) => close(state)
+    New | Closed | Taken => ()
+  }
+}
+
+/// What a step read from the source and did not use up, because it failed or was stopped.
+pub(pkg) type Unused[A] = { values: Array[A] }
+
+/// Takes what a step before did not use up.
+pub(pkg) fn take_unused[A](unused: Cell[Unused[A]]) -> Array[A] {
+  // Nearly always there is nothing, which only looking finds out without a new object.
+  let { values } = unused.now()
+  if !values.is_empty() { let _ = unused.swap(Unused { values: [] }) }
+  values
+}

@@ -8792,7 +8792,6 @@ fn impl Iter for Set[T].next[T](#0 self: Set[T], #1 state: usize) {
     (#4, #5)
   })
 }
-fn impl Debug for Stream[T,E].debug[T, E](#0 self: Stream[T, E]) "Stream"
 fn take_state[S](#0 cell: Cell[Held[S]]) {
   let #1 held: Held[S] = swap[Held[S]](#0, Held[S].Taken { })
   match #1 {
@@ -8813,6 +8812,18 @@ fn close_state[S, E](#0 cell: Cell[Held[S]], #1 close: fn(S) -> Unit does E) doe
     (New{} | Closed{} | Taken{}) => ()
   }
 }
+fn take_unused[A](#0 unused: Cell[Unused[A]]) {
+  let {values: #1 values: Array[A]} = now[Unused[A]](#0)
+  match not(is_empty[A](#1)) {
+    true => {
+      swap[Unused[A]](#0, Unused[A] { values: Array[A].of() })
+      ()
+    }
+    false => ()
+  }
+  #1
+}
+fn impl Debug for Stream[T,E].debug[T, E](#0 self: Stream[T, E]) "Stream"
 fn new[S, T, E](#0 open: fn() -> S does E, #1 next: fn(S) -> Option[T] does E, #2 close: fn(S) -> Unit does E) {
   let #3 cell: Cell[Held[S]] = Cell[Held[S]] { value: Held[S].New { } }
   let #10 ask: fn() -> Option[T] does E = fn() does E {
@@ -8861,17 +8872,6 @@ fn unfold[S, T, E](#0 start: S, #1 next: fn(S) -> Option[(T, S)] does E, #2 clos
     }
   }
   Stream[T, E] { ask: #9, end: fn() does E close_state[S, E](#3, #2) }
-}
-fn take_unused[A](#0 unused: Cell[Unused[A]]) {
-  let {values: #1 values: Array[A]} = now[Unused[A]](#0)
-  match not(is_empty[A](#1)) {
-    true => {
-      swap[Unused[A]](#0, Unused[A] { values: Array[A].of() })
-      ()
-    }
-    false => ()
-  }
-  #1
 }
 fn unfold_from[A, S, T, E](#0 source: Stream[A, E], #1 start: S, #2 next: fn(S, fn() -> Option[A] does E) -> Option[(T, S)] does E) {
   let #3 unused: Cell[Unused[A]] = Cell[Unused[A]] { value: Unused[A] { values: Array[A].of() } }

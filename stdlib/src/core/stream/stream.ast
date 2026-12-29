@@ -2,6 +2,7 @@
 /// dot, as `Stream.new(..)` and `stream.map(..)`, without another import.
 
 import std/core/cell with Cell
+import std/core/stream/state with Held, Unused, close_state, put_state, take_state, take_unused
 import std/core/stream/text_lines with Rest, next_line
 
 /// Values that come one after the other. A `for` loop goes through them and closes the stream,
@@ -17,39 +18,6 @@ pub(pkg) opaque type Stream[T, E] = {
 
 impl[T, E] Debug for Stream[T, E] {
   fn debug(local self) -> String { "Stream" }
-}
-
-/// What a stream goes on with.
-type Held[S] =
-  /// Nothing was asked yet, so nothing is open.
-  | New
-  | Open(S)
-  /// There are no more values, and nothing was closed yet.
-  | Over(S)
-  | Closed
-  /// A task asks for the next value right now.
-  | Taken
-
-/// The state of a stream, which nobody else gets until `put_state`.
-fn take_state[S](cell: Cell[Held[S]]) -> Held[S] {
-  let held = cell.swap(Taken)
-  if let Taken = held {
-    panic("two tasks use one stream at the same time; read it in one task, which can send the values to others through a channel")
-  }
-  held
-}
-
-fn put_state[S](cell: Cell[Held[S]], held: Held[S]) -> Unit {
-  let _ = cell.swap(held)
-}
-
-fn close_state[S, E](cell: Cell[Held[S]], close: fn(S) -> Unit does E) -> Unit does E {
-  let held = take_state(cell)
-  put_state(cell, Closed)
-  match held {
-    Open(state) | Over(state) => close(state)
-    New | Closed | Taken => ()
-  }
 }
 
 /// A stream of something that it opens outside of the program, such as a file. `open` runs before the
@@ -136,17 +104,6 @@ pub fn unfold[S, T, E](
   }
 
   Stream { ask, end: fn() close_state(cell, close) }
-}
-
-/// What a step read from the source and did not use up, because it failed or was stopped.
-type Unused[A] = { values: Array[A] }
-
-/// Takes what a step before did not use up.
-fn take_unused[A](unused: Cell[Unused[A]]) -> Array[A] {
-  // Nearly always there is nothing, which only looking finds out without a new object.
-  let { values } = unused.now()
-  if !values.is_empty() { let _ = unused.swap(Unused { values: [] }) }
-  values
 }
 
 /// `unfold` for steps that read several values of another stream, which `ask` gives. A step that is stopped in its
