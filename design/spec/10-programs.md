@@ -2376,7 +2376,7 @@ Each effect is in the module of the standard library with its name, such as `std
   fn main() { browser.run([route("/", counter)]) }
   ```
   - **Drawing:** A function with the effect `View` says what is on the page. It runs again after each change and changes nothing itself: `View` is the alias of `Drawing`, what is on the page, and `Reading`, what the page remembers. The changes of one event, and of everything that is ready to run after it, are drawn once.
-  - **Elements:** Each element that pages often have is a function with a block for what is in it, and with `class:` and `id:`. `element(name)` draws any other one. `attribute(name, value)` and the events of an element stand anywhere in it. Classes add up. Any other attribute that is there twice is a panic.
+  - **Elements:** Each element that pages often have is a function with a block for what is in it, and with `class:` and `id:`. `element(name)` draws any other one. A name has the form that a browser gives it, so `tabIndex` is `tabindex`, and `viewbox` is the `viewBox` of SVG. `attribute(name, value)` and the events of an element stand anywhere in it. Classes add up. Any other attribute that is there twice is a panic.
   - **The browser:** `Browser` of `std/web/page/browser` is the system effect of a page. It has no program but a page (`[PKG-03]`).
 - **[PRG-201]** **Addresses:** An app is an array of `route(path, view)`. The path is written as on a server (`[PRG-61]`). If several fit an address, the one that says most counts, whatever their order.
   - `param("id")` is a part of the address with its percent signs decoded, as the type that it is read as. If the text is none of this type, there is no such page. A name that the path does not have is a panic.
