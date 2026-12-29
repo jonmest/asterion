@@ -141,3 +141,16 @@ test "a column counts characters, and lines end in each way" {
   assert(problem("[\n\n  x]").starts_with("line 3, column 3: "))
   assert(problem("[\r\n\r\n  x]").starts_with("line 3, column 3: "))
 }
+
+test "a value that is very deep is written in a moment" {
+  let start: Value = Null
+  let deep = (0..1500).fold(start, fn(inner, number: i32) {
+    if number % 2 == 0 {
+      Value.List([inner])
+    } else {
+      Value.Object([("a", inner)])
+    }
+  })
+  assert(json.encode(deep, indent: 1).ends_with("\n   ]\n  }\n ]\n}"))
+  assert(yaml.encode(deep).starts_with("a:\n- a:\n  - a:\n    - a:\n"))
+}
