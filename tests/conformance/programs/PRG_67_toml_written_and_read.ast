@@ -38,3 +38,16 @@ test "a control character that is not escaped is refused" {
     assert(read.is_err())
   }
 }
+
+test "quotes at the end of a text over several lines" {
+  for count in 0..10 {
+    for before in ["a\n", "\n", "a\n\\", "\"\"\"\n", "a\nb\"\"\"\"c", "a\n\t"] {
+      let text = "${before}${"\"".repeat(count)}"
+      let value: Value = Object([
+        ("a", Text(text)),
+        ("b", List([Text(text), Object([("c", Text(text))])])),
+      ])
+      assert(toml.parse(toml.encode(value)?)? == value)
+    }
+  }
+}
