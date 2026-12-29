@@ -18,11 +18,21 @@ pub(pkg) fn is_inside(name: String) -> Bool {
     && segments.all(fn(segment) segment != "" && segment != "." && segment != "..")
 }
 
-/// The path for a name below `folder`, whose folder exists then. `None` if a link that is in the
-/// folder already leads out of it.
+/// The path for a file or a link below `folder`, whose folder exists then. `None` if a link that is in the
+/// folder already leads out of it on the way there. What is at the path itself is replaced, so a link there can lead
+/// anywhere.
 pub(pkg) fn place_for(folder: String, name: String) -> Option[String] does Files, Fail[FileError] {
+  let above = paths.parent(name).unwrap_or(".")
+  let Some(place) = Files.inside(folder, above)? else { return None }
+  Files.create_folder(place)?
+  paths.inside(folder, name)
+}
+
+/// The same for a folder, which exists then. One that is there already stays, also if it is a link that leads to
+/// another place in `folder`.
+pub(pkg) fn folder_for(folder: String, name: String) -> Option[String] does Files, Fail[FileError] {
   let Some(path) = Files.inside(folder, name)? else { return None }
-  Files.create_folder(paths.parent(path).unwrap_or(folder))?
+  Files.create_folder(path)?
   Some(path)
 }
 
@@ -35,13 +45,20 @@ pub(pkg) fn write_file[E](
   changed: Option[Time],
   bytes: Stream[Array[u8], E],
 ) -> Unit does Files, Fail[FileError], E {
+  // It would be written to where a link leads, which can be another file of the archive.
+  if Files.link_info(path).map(fn(info) info.kind) == Ok(Link) {
+    Files.remove(path)?
+  }
+
   // Nobody else can read a key in it before it has its permissions.
   let file = Files.replace_file(path, true)?
   defer Files.close_file(file)
   for part in bytes { Files.write_part(file, part)? }
   Files.keep_file(file, false)?
-  Files.set_permissions(path, permissions)?
+
+  // In this order, because nobody can change the dates of a file that nobody may open.
   Files.set_dates(path, changed:)?
+  Files.set_permissions(path, permissions)?
 }
 
 /// Whether a link with this name leads to something below the folder that it is unpacked into. A

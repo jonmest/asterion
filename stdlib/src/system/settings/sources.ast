@@ -68,7 +68,8 @@ pub fn default[T, V: Encode](settings: Settings[T], name: String, value: V) -> S
 }
 
 /// Adds a file in TOML, YAML, or JSON, as the end of its name says. With `optional: true`, one that is
-/// not there says nothing.
+/// not there says nothing, and so does an empty one. A record and a map have what all sources say about them, and a list
+/// only what the last one says.
 /// also: from_file, with_file, load
 pub fn file[T: Decode](
   settings: Settings[T],
@@ -93,7 +94,9 @@ pub fn text[T: Decode](settings: Settings[T], name: String, text: local String) 
     with_layer(with_lines(settings, name, whole.err()), name, toml.parse(text))
   } else if is_yaml {
     let whole: Result[T, DecodeError] = yaml.decode(text, strict: true)
-    with_layer(with_lines(settings, name, whole.err()), name, yaml.parse(text))
+    // A file in which everything is a comment has no settings, as in TOML.
+    let read = yaml.parse(text).map(fn(value) if value == Null { Value.Object([]) } else { value })
+    with_layer(with_lines(settings, name, whole.err()), name, read)
   } else if small.ends_with(".json") {
     let whole: Result[T, DecodeError] = json.decode(text, strict: true)
     with_layer(with_lines(settings, name, whole.err()), name, json.parse(text))

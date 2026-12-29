@@ -112,7 +112,8 @@ pub fn add_stream[E](
   fill(archive, size)
 }
 
-/// Adds the file at `path`, with its date and its permissions. It has to stay as it is meanwhile.
+/// Adds the file at `path`, with its date and its permissions. It has to stay as it is meanwhile, because its size
+/// stands before its bytes. So one of `/proc`, whose size the system does not say, is empty here.
 pub fn add_file[E](
   archive: TarWriter[E],
   name: String,

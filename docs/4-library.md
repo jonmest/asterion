@@ -13437,7 +13437,8 @@ fn new[T: Decode]() -> Settings[T]
 fn default[T, V: Encode](settings: Settings[T], name: String, value: V) -> Settings[T]
 
 /// Adds a file in TOML, YAML, or JSON, as the end of its name says. With `optional: true`, one that is
-/// not there says nothing.
+/// not there says nothing, and so does an empty one. A record and a map have what all sources say about them, and a list
+/// only what the last one says.
 ///
 /// Also known as `from_file`, `with_file`, `load`.
 fn file[T: Decode](
@@ -13544,7 +13545,8 @@ fn add_stream[E](
   executable: Bool = false,
 ) -> Unit does Fail[TarError], E
 
-/// Adds the file at `path`, with its date and its permissions. It has to stay as it is meanwhile.
+/// Adds the file at `path`, with its date and its permissions. It has to stay as it is meanwhile, because its size
+/// stands before its bytes. So one of `/proc`, whose size the system does not say, is empty here.
 fn add_file[E](
   archive: TarWriter[E],
   name: String,
@@ -13786,8 +13788,8 @@ fn read_stream[E](
   most_bytes: usize = 1073741824,
 ) -> Stream[Array[u8], (Fail[ZipError], E)]
 
-/// Unpacks every file into `folder`, which is created if it is missing, with its date, and so that
-/// a program can be run. A file that is there already is replaced, and one of the zip file is never
+/// Unpacks every file into `folder`, which is created if it is missing, with its date, and with its permissions if the
+/// zip file has them, except that others than the user may write nothing. A file that is there already is replaced, and one of the zip file is never
 /// there by half. Fails with `TooLarge` before the files have more than `most_bytes` together. After a
 /// failure, the files before it are there.
 ///
@@ -13826,7 +13828,7 @@ fn add_stream[E](
   executable: Bool = false,
 ) -> Unit does Fail[ZipError], E
 
-/// Adds the file at `path`, with its date, and whether it is a program.
+/// Adds the file at `path`, with its date and its permissions.
 ///
 /// Also known as `write`.
 fn add_file[E](
@@ -13836,7 +13838,7 @@ fn add_file[E](
 ) -> Unit does Files, Fail[ZipError], Fail[FileError], E
 
 /// Adds everything in the folder at `path`, with `name/` before each name, or nothing if `name` is
-/// empty. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all
+/// empty. A name that is no UTF-8 is a failure, while a tar file takes it. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with all
 /// that is in them. A link is a failure, and so is a pipe, a socket, or a device: leave them out,
 /// or add what they lead to with `add_file`.
 ///

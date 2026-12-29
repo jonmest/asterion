@@ -2,8 +2,9 @@
 
 import std/async with Async
 import std/core/stream with Stream, Writer
+import std/encoding/base64
 import std/encoding/hex
-import std/system/files with Files
+import std/system/files with FileError, Files
 import std/system/zip with ZipArchive, ZipEntry, ZipError
 import std/testing with assert_panics
 import std/time with Time, duration
@@ -435,4 +436,115 @@ test "links are made if they stay inside" {
   let reason = "it is a link out of the folder"
   assert(written == Err(Unsupported { name: "sub/out", reason }))
   assert(files.exists("led/sub/out")? == false)
+}
+
+/// Unpacks zip files one after the other into one folder.
+fn unpack(
+  packed: Array[Array[u8]],
+  to: String,
+) -> Unit does Files, Fail[ZipError], Fail[FileError] {
+  for one in packed { zip.open(one)?.extract(to)? }
+}
+
+// The link stayed, and the file that it leads to got the bytes.
+test "a file takes the place of a link that is there already" {
+  with files.in_memory
+  let linked = linked()
+  unpack([linked, linked], "out")?
+
+  let links = Files.walk("out")
+    .to_array()?
+    .unwrap_or([])
+    .filter(fn(entry) entry.kind == Link)
+  assert(links.len() > 0)
+
+  for link in links {
+    unpack([zip.pack([(link.path.skip(4), "another".to_bytes())])?], "out")?
+    assert(Files.link_info(link.path)?.kind == PlainFile)
+    assert(Files.read_text(link.path) == Ok("another"))
+  }
+
+  assert(Files.read_text("out/sub/a.txt") == Ok("tea"))
+}
+
+test "a file that only its user may read stays so" {
+  with files.in_memory([("keys/id", "x7f"), ("keys/run.sh", "echo"), ("keys/deep/a", "tea")])
+  Files.set_permissions("keys/id", 0o600)?
+  Files.set_permissions("keys/run.sh", 0o775)?
+  Files.set_permissions("keys/deep", 0o700)?
+
+  let packed: Array[u8] = {
+    with out = Writer.in_memory
+    with archive = zip.create(out)?
+    archive.add_folder("", "keys")?
+    archive.add("new", [])?
+  }
+
+  unpack([packed], "again")?
+
+  let permissions = ["id", "run.sh", "deep", "deep/a", "new"].map(
+    fn(name) Files.info("again/${name}")?.permissions,
+  )?
+
+  // Others than the user may write nothing.
+  assert(permissions == [0o600, 0o755, 0o700, 0o644, 0o644])
+
+  let programs = zip.open(packed)?.entries().filter(fn(entry) entry.is_executable)
+  assert(programs.map(fn(entry) entry.name) == ["run.sh"])
+}
+
+test "dates before 1970 and after 2038" {
+  for date in [
+    "1901-12-13T20:45:52Z",
+    "1960-01-02T03:04:05Z",
+    "2038-01-19T03:14:09Z",
+    "2100-01-01T00:00:01Z",
+  ] {
+    let changed = Some(Time.parse(date)?)
+    let packed: Array[u8] = {
+      with out = Writer.in_memory
+      with archive = zip.create(out)?
+      archive.add("a", [], changed:)?
+    }
+    assert(zip.open(packed)?.entries().map(fn(entry) entry.changed) == [changed])
+  }
+}
+
+// The date of DOS in them is in the time of the place where they were made.
+test "dates of Info-ZIP after 2038, and those of Windows, which 7-Zip writes" {
+  let dates = [
+    (
+      "UEsDBBQAAAAIAAAAIfCDFtyMAwAAAAEAAAABAAkAYVVUBQABAFeG9KsAAFBLAQIUAxQAAAAIAAAAIfCDFtyMAwAAAAEAAAABAAkAAAAAAAAAAACAAQAAAABhVVQFAAEAV4b0UEsFBgAAAAABAAEAOAAAACsAAAAAAA==",
+      "2100-01-01T00:00:00Z",
+    ),
+    (
+      "UEsDBBQAAAAIAEEQQlCDFtyMAwAAAAEAAAABACQAYQoAIAAAAAAAAQAYAEDL8iHJidYBQMvyIcmJ1gFAy/IhyYnWAasAAFBLAQIUAxQAAAAIAEEQQlCDFtyMAwAAAAEAAAABACQAAAAAAAAAAACAAQAAAABhCgAgAAAAAAABABgAQMvyIcmJ1gFAy/IhyYnWAUDL8iHJidYBUEsFBgAAAAABAAEAUwAAAEYAAAAAAA==",
+      "2020-09-13T12:26:40.5Z",
+    ),
+  ]
+
+  for (packed, date) in dates {
+    let archive = zip.open(base64.decode(packed).expect("base64"))?
+    assert(archive.entries().map(fn(entry) entry.changed) == [Some(Time.parse(date)?)])
+  }
+}
+
+// Its name was taken, so `async.retry` around a download got `Repeated` for a file that is not there.
+test "a file that failed in its middle can be added again" {
+  let parts = fn(last: u8) Stream.from_items([1u8, last]).map(fn(byte) {
+    if byte == 0 { Fail.raise("the connection was lost") }
+    [byte]
+  })
+
+  let packed: Result[Array[u8], String] = Writer.in_memory(fn(out) {
+    with archive = zip.create(out)?
+    let failed: Result[Unit, String] = archive.add_stream("a", parts(0))?
+    assert(failed == Err("the connection was lost"))
+    archive.add_stream("a", parts(2))?
+    let again: Result[Unit, ZipError] = archive.add_stream("a", parts(2))?
+    assert(again == Err(Repeated("a")))
+  })?
+
+  let archive = zip.open(packed.unwrap_or([]))?
+  assert(names(archive) == ["a"] && archive.read("a") == Ok([1, 2]))
 }
