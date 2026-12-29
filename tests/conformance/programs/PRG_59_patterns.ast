@@ -135,6 +135,40 @@ test "parts that are out of range, or do not fit each other, are failures" {
   assert(Date.parse_as("+999999999-01-01", far).is_err())
 }
 
+test "a moment that no `Time` can hold is a failure, and not the last one" {
+  let plain = pattern"${Year}-${Month}-${Day} ${Hour}:${Minute}"
+  let offset = pattern"${Year}-${Month}-${Day} ${Hour}:${Minute} ${Offset}"
+  let tokyo = Zone.parse("Asia/Tokyo").expect("a zone")
+
+  for (text, form, zone) in [
+    ("+294247-01-10 23:00", plain, Zone.utc()),
+    ("-290308-12-21 00:00", plain, Zone.utc()),
+    ("-290308-12-21 23:00", plain, tokyo),
+    ("+294247-01-10 23:00 Z", offset, tokyo),
+    ("+294247-01-10 04:00 -00:01", offset, tokyo),
+  ] {
+    let read = Time.parse_as(text, form, zone).map_err(fn(error) "${error}")
+    assert(read == Err("a part of `${text}` is out of range"))
+  }
+
+  assert(Time.parse_as("+294247-01-10 04:00", plain, Zone.utc()).is_ok())
+  assert(Time.parse_as("+294247-01-10 05:00 +01:00", offset, tokyo).is_ok())
+
+  let exact = pattern"${Year}-${Month}-${Day} ${Hour}:${Minute}:${Second}.${Micros}"
+  for micros in [i64.smallest(), i64.largest()] {
+    let end = Time.from_unix_micros(micros)
+    assert(Time.parse_as(end.format(exact, Zone.utc()), exact, Zone.utc()) == Ok(end))
+  }
+}
+
+test "a text of somebody else does not begin a line in a message" {
+  let message = "${Date.parse("2027\n12:00 error\r\nall is lost").err().expect("a failure")}"
+  assert(
+    message.lines().len() == 1
+      && message.starts_with("`2027 12:00 error  all is lost` is not a date"),
+  )
+}
+
 test "a pattern that cannot do what it is used for is a mistake in the program" {
   let day = date"2026-12-22"
   let hour = pattern"${Hour12}"

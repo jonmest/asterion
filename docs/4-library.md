@@ -11697,8 +11697,8 @@ Numbers are not sent anywhere: Prometheus asks for them, and so can a collector 
 /// labels, in the order in which `count` gives their values. Panics if a name is not allowed.
 fn new(name: String, help: String, labels: Array[String] = []) -> Counter
 
-/// Adds `by` to the number with these values of the labels. Panics if `by` is negative, or if there
-/// are more or fewer values than labels.
+/// Adds `by` to the number with these values of the labels. Panics if `by` is negative, infinite, or `NaN`, or if
+/// there are more or fewer values than labels.
 ///
 /// Also known as `inc`, `increment`, `add`.
 fn count(counter: Counter, by: f64 = 1.0, labels: Array[String] = []) -> Unit does Metrics
@@ -14149,7 +14149,8 @@ the square of it.
 
 In a browser, only patterns work that have to fit a whole text, as for checking a field: they start
 with `^`, end with `$`, and have between them characters, classes such as `[0-9]`, `.`, groups, and one
-`*`, `+`, or `?` at most. Another pattern stops the program when it is made, and says so.
+`*`, `+`, or `?` at most. A `\` stands only before a sign, as in `\.`. Another pattern stops the program when it is
+made, and says so.
 
 - `Regex`, an opaque type. A pattern. `regex"..."` makes one, and `Regex.parse` makes one of a text that is not in the code. Also known as `Pattern`, `RegExp`, `Re`. Traits: `Eq`, `Debug`, `ToRegex`.
 - `RegexPart`, an opaque type. What stands in a `${}` of `regex"..."`.
@@ -14561,7 +14562,7 @@ fn try_times(duration: local Duration, count: i64) -> Option[Duration]
 fn divided_by(duration: local Duration, count: i64) -> Duration
 
 /// The nearest multiple of `to`, and the larger one of two that are equally near. Panics if `to` is
-/// 0. So a person does not see the microseconds of what was measured.
+/// 0, or if the multiple does not fit. So a person does not see the microseconds of what was measured.
 ///
 /// ```ml
 /// import std/time with duration

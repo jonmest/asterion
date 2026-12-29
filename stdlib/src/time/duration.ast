@@ -193,7 +193,7 @@ pub fn divided_by(duration: local Duration, count: i64) -> Duration {
 }
 
 /// The nearest multiple of `to`, and the larger one of two that are equally near. Panics if `to` is
-/// 0. So a person does not see the microseconds of what was measured.
+/// 0, or if the multiple does not fit. So a person does not see the microseconds of what was measured.
 ///
 /// ```ml
 /// import std/time with duration
@@ -207,7 +207,8 @@ pub fn round(duration: local Duration, to: local Duration) -> Duration {
     panic("a length of time cannot be rounded to multiples of 0")
   }
   let rest = count % unit
-  Duration(if rest < unit - rest { count - rest } else { count - rest + unit })
+  let before = Duration(count - rest)
+  if rest < unit - rest { before } else { before + Duration(unit) }
 }
 
 /// Every unit that is not zero, such as `1h 30m 5s`, `1.5s`, or `250ms`, and `0s` for no time at all.

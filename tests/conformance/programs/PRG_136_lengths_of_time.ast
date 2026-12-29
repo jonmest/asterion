@@ -109,6 +109,9 @@ test "rounding" {
 
   let none = assert_panics { let _ = took.round(Duration.zero()) }
   assert(none == "a length of time cannot be rounded to multiples of 0")
+
+  let long = assert_panics { let _ = longest().round(duration"1m") }
+  assert(long == "the sum of two lengths of time is too long")
 }
 
 test "the text has every unit" {
