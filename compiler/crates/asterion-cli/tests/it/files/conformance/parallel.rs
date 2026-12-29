@@ -102,6 +102,12 @@ fn clauses_that_wait_at_the_same_time_take_as_long_as_one() {
     same_in_runs("turns_while_waiting", 1);
 }
 
+// [PRG-123]
+#[test]
+fn tasks_on_all_cores_write_into_one_writer_and_no_byte_is_lost() {
+    same_in_every_run("one_writer");
+}
+
 // [EFF-32]
 #[test]
 fn tasks_on_all_cores_share_the_handlers_that_a_clause_uses() {

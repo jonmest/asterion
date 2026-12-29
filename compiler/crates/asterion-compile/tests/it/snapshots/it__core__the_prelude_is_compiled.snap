@@ -9468,15 +9468,9 @@ fn second(#0 first: u8) match #0 {
 }
 fn new[E](#0 write: fn(Array[u8]) -> Unit does E) Writer[E](#0)
 fn in_memory[E](#0 body: fn(Writer[E]) -> Unit does E) does E {
-  let #1 cell: Cell[Array[u8]] = Cell[Array[u8]] { value: Array[u8].of() }
-  #0(Writer[E](fn(#2 bytes: Array[u8]) does E {
-    let mut #3 all: Array[u8] = swap[Array[u8]](#1, Array[u8].of())
-    let #4 others: Array[u8] = #2
-    #3 = array_concat_owned(#3, #4)
-    swap[Array[u8]](#1, array_share(#3))
-    ()
-  }))
-  swap[Array[u8]](#1, Array[u8].of())
+  let #1 parts: Cell[List[Array[u8]]] = Cell[List[Array[u8]]] { value: List[Array[u8]].of() }
+  #0(Writer[E](fn(#2 bytes: Array[u8]) does E change[List[Array[u8]], Unit](#1, fn(#3 before: List[Array[u8]]) (List[Array[u8]].of(#2).before(#3), ()))))
+  flatten[u8](reverse[Array[u8]](impl Iter for List[T].to_array[Array[u8]](now[List[Array[u8]]](#1))))
 }
 fn write[E](#0 out: Writer[E], #1 bytes: Array[u8]) does E {
   let wrapped(#2 write: fn(Array[u8]) -> Unit does E) = #0

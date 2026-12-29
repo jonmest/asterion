@@ -2484,7 +2484,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `take_while` reads the first value that does not fit, which is lost, and nothing after it.
   - `take` reads no value more than it gives. Everything else that `Array` can do is there after `to_array`, or as a line in the loop.
   - The function that `map` and `filter` take has the effects of the stream. If it can fail in another way, its `Result` is the value: `for number in lines.map(fn(line) i32.parse(line))? { sum += number? }`.
-- **[PRG-123]** **`Writer`:** `Writer[E]` of `std/core/stream` is the one type for bytes that are written in parts. A function that makes one passes it to a block, and what is written is whole when the block ends. `Writer.new(write)` makes one of the function that takes the next bytes, `out.write(bytes)` writes them, and `out.write_text(text)` writes a text as UTF-8. A stream goes into it with a loop, where each side has its own `?`:
+- **[PRG-123]** **`Writer`:** `Writer[E]` of `std/core/stream` is the one type for bytes that are written in parts. A function that makes one passes it to a block, and what is written is whole when the block ends. `Writer.new(write)` makes one of the function that takes the next bytes, `out.write(bytes)` writes them, and `out.write_text(text)` writes a text as UTF-8. `Writer.in_memory(body)` gives all bytes that `body` writes, also if several tasks write at once: each part stays whole, and those of one task are in their order. A stream goes into it with a loop, where each side has its own `?`:
   ```ml
   for part in Files.parts("report.pdf")? { out.write(part)? }
   ```

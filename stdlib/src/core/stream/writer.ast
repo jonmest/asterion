@@ -2,6 +2,7 @@
 /// the dot, as `out.write(bytes)`, without another import.
 
 import std/core/cell with Cell
+import std/core/list with List
 
 /// Where bytes are written in parts, such as a file, the answer to a request, or an archive. A
 /// function that makes one passes it to a block, and what was written is complete when the block
@@ -32,16 +33,14 @@ pub fn new[E](write: kept fn(Array[u8]) -> Unit does E) -> Writer[E] {
 
 /// All bytes that `body` writes, for what fits into the memory:
 /// `let page = Writer.in_memory(fn(out) out.write_text("<p>Hello</p>"))`
+///
+/// Several tasks can write at once. Each part stays whole then, and those of one task are in their order.
 /// also: buffer, BytesIO, to_bytes
 pub fn in_memory[E](body: fn(Writer[E]) -> Unit does E) -> Array[u8] does E {
-  let cell: Cell[Array[u8]] = Cell { value: [] }
-  body(Writer(fn(bytes) {
-    // Nobody else has the bytes meanwhile, so an assignment does not copy the ones before.
-    let mut all = cell.swap([])
-    all = all.concat(bytes)
-    let _ = cell.swap(all)
-  }))
-  cell.swap([])
+  // The parts, the last one first, so that adding one is a single step that no other task can come between.
+  let parts: Cell[List[Array[u8]]] = Cell { value: [] }
+  body(Writer(fn(bytes) parts.change(fn(before) ([bytes, ..before], ()))))
+  parts.now().to_array().reverse().flatten()
 }
 
 /// Writes the next bytes.

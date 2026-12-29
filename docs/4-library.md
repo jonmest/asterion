@@ -3699,6 +3699,8 @@ fn new[E](write: kept fn(Array[u8]) -> Unit does E) -> Writer[E]
 /// All bytes that `body` writes, for what fits into the memory:
 /// `let page = Writer.in_memory(fn(out) out.write_text("<p>Hello</p>"))`
 ///
+/// Several tasks can write at once. Each part stays whole then, and those of one task are in their order.
+///
 /// Also known as `buffer`, `BytesIO`, `to_bytes`.
 fn in_memory[E](body: fn(Writer[E]) -> Unit does E) -> Array[u8] does E
 

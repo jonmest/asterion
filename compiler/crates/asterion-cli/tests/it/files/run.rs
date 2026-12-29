@@ -697,6 +697,28 @@ fn giving_arrays_away_does_not_get_slower_after_many_others() {
     }
 }
 
+/// Writes 200,000 small parts into a writer in memory, and prints how many milliseconds that took.
+const WRITER_LOOP: &str = "import std/core/stream with Writer
+import std/time with Clock
+
+fn main() -> Unit does Clock, Console {
+  let start = Clock.now().to_unix_millis()
+  let all = Writer.in_memory(fn(out) for _ in 0..200000 { out.write([1]) })
+  let took = Clock.now().to_unix_millis() - start
+  assert(all.len() == 200000)
+  Console.print_line(\"${took}\")
+}
+";
+
+// [PRG-123]
+#[test]
+fn writing_in_memory_takes_time_in_proportion_to_the_length() {
+    for target in ["native", "browser"] {
+        let took = time_of("run_writer", target, WRITER_LOOP);
+        assert!(took < 20000, "200,000 parts took {took} ms: {target}");
+    }
+}
+
 const FOREIGN: &str = "extern \"js\" from \"./page.js\" {\n  fn go() -> Unit does ()\n}\n\
                        fn main() -> Unit { go() }\ntest \"a\" { go() }\n";
 
