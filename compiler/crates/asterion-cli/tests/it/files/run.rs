@@ -664,6 +664,39 @@ fn pushing_into_records_in_a_stack_in_a_handler_takes_time_in_proportion_to_the_
     }
 }
 
+/// Gives two million arrays away that a variable had alone, after 300,000 others that it kept, and prints
+/// how many milliseconds the two million took.
+const GIVEN_LOOP: &str = "import std/time with Clock
+
+fn main() -> Unit does Clock, Console {
+  let mut sum: usize = 0
+  for i in 0..300000 {
+    let mut own: Array[usize] = []
+    own = own.push(i)
+    sum += own.len()
+  }
+  let start = Clock.now().to_unix_millis()
+  let mut last: Array[usize] = []
+  for i in 0..2000000 {
+    let mut given: Array[usize] = []
+    given = given.push(i)
+    last = given
+  }
+  let took = Clock.now().to_unix_millis() - start
+  assert(sum == 300000 && last == [1999999])
+  Console.print_line(\"${took}\")
+}
+";
+
+// [EXP-07]
+#[test]
+fn giving_arrays_away_does_not_get_slower_after_many_others() {
+    for target in ["native", "browser"] {
+        let took = time_of("run_given_arrays", target, GIVEN_LOOP);
+        assert!(took < 20000, "2,000,000 arrays took {took} ms: {target}");
+    }
+}
+
 const FOREIGN: &str = "extern \"js\" from \"./page.js\" {\n  fn go() -> Unit does ()\n}\n\
                        fn main() -> Unit { go() }\ntest \"a\" { go() }\n";
 

@@ -1795,9 +1795,12 @@ const $ = (() => {
   // The arrays that only one variable can reach, which may therefore be changed in place
   // (EXP-07). The compiler takes an array out with `array_share` whenever the variable gives it to
   // someone else. The arrays themselves stay as they are, so foreign code sees nothing of this.
-  const owned = new WeakSet();
+  // An array that was taken out has `false` here. V8 never makes the table of a `WeakMap` or `WeakSet`
+  // smaller, and goes through all of it after every few calls of `delete`: once 20,000 arrays were in
+  // it, each call took 35 microseconds, for as long as the page was open.
+  const owned = new WeakMap();
   const owning = (copy) => {
-    owned.add(copy);
+    owned.set(copy, true);
     return copy;
   };
 
@@ -1809,10 +1812,10 @@ const $ = (() => {
   const held = new WeakMap();
   const isHeld = (array, outer) => {
     const token = tokens.get(outer);
-    return token !== undefined && held.get(array) === token && owned.has(outer);
+    return token !== undefined && held.get(array) === token && owned.get(outer);
   };
   const holding = (copy, outer) => {
-    if (!owned.has(outer)) return copy;
+    if (!owned.get(outer)) return copy;
     let token = tokens.get(outer);
     if (token === undefined) {
       token = {};
@@ -1840,27 +1843,27 @@ const $ = (() => {
     array_slice: (array, from, to) => array.slice(from, to),
     array_take: (array, count) => array.slice(0, count),
     array_share: (array) => {
-      owned.delete(array);
+      if (owned.get(array)) owned.set(array, false);
       return array;
     },
     array_push_owned: (array, element) => {
-      if (!owned.has(array)) return owning([...array, element]);
+      if (!owned.get(array)) return owning([...array, element]);
       array.push(element);
       return array;
     },
     array_with_owned: (array, position, value, place) => {
       const at = checkedPosition(array, position, place);
-      if (!owned.has(array)) return owning(array.with(at, value));
+      if (!owned.get(array)) return owning(array.with(at, value));
       array[at] = value;
       return array;
     },
     array_concat_owned: (array, others) => {
-      if (!owned.has(array)) return owning(array.concat(others));
+      if (!owned.get(array)) return owning(array.concat(others));
       for (const element of others) array.push(element);
       return array;
     },
     array_take_owned: (array, count) => {
-      if (!owned.has(array)) return owning(array.slice(0, count));
+      if (!owned.get(array)) return owning(array.slice(0, count));
       if (count < array.length) array.length = count;
       return array;
     },
@@ -1870,7 +1873,7 @@ const $ = (() => {
       return copy;
     },
     array_insert_owned: (array, position, element) => {
-      const changed = owned.has(array) ? array : owning(array.slice());
+      const changed = owned.get(array) ? array : owning(array.slice());
       changed.splice(position, 0, element);
       return changed;
     },
@@ -1880,7 +1883,7 @@ const $ = (() => {
       return copy;
     },
     array_remove_owned: (array, position) => {
-      const changed = owned.has(array) ? array : owning(array.slice());
+      const changed = owned.get(array) ? array : owning(array.slice());
       changed.splice(position, 1);
       return changed;
     },
@@ -1908,7 +1911,7 @@ const $ = (() => {
       return array;
     },
     array_release: (array) => {
-      held.delete(array);
+      if (held.get(array)) held.set(array, undefined);
       return array;
     },
     array_sort_by: (array, compare) => array.slice().sort(signBy(compare)),
@@ -2070,7 +2073,7 @@ const $ = (() => {
   // The map itself with another root, if only one variable can reach it, or else a new one that only one
   // variable can reach.
   const changedMap = (map, more, change) => {
-    if (owned.has(map)) {
+    if (owned.get(map)) {
       map.root = change(map.owner);
       map.count += more;
       return map;
