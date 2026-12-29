@@ -37174,23 +37174,35 @@ fn measure() does (Inspect, Metrics) {
   set(busy_threads, convert_usize_to_f64(#0.busy), Array[String].of())
   set(files, convert_usize_to_f64(#0.files), Array[String].of())
   set(connections, convert_usize_to_f64(#0.connections), Array[String].of())
-  {
-    let #1 items: Array[DatabaseUsage] = #0.databases
-    let mut #2 state: usize = impl Iter for Array[T].start[DatabaseUsage](#1)
-    loop0 match impl Iter for Array[T].next[DatabaseUsage](#1, #2) {
-      Some{_0: (#4 database: DatabaseUsage, #3 next: usize)} => {
-        #2 = #3
-        {
-          let #5 labels: Array[String] = Array[String].of(#4.address)
-          set(database_connections, convert_usize_to_f64(#4.connections), #5)
-          set(database_busy, convert_usize_to_f64(#4.busy), #5)
-          set(database_waiting, convert_usize_to_f64(#4.waiting), #5)
-          set(database_most, convert_usize_to_f64(#4.most), #5)
+  let #12 of_databases: fn(Gauge, fn(DatabaseUsage) -> usize) -> Unit does Metrics = fn(#1 gauge: Gauge, #2 count: fn(DatabaseUsage) -> usize) does Metrics {
+    let mut #3 sums: Map[String, usize] = new[String, usize]()
+    {
+      let #4 items: Array[DatabaseUsage] = #0.databases
+      let mut #5 state: usize = impl Iter for Array[T].start[DatabaseUsage](#4)
+      loop0 match impl Iter for Array[T].next[DatabaseUsage](#4, #5) {
+        Some{_0: (#7 database: DatabaseUsage, #6 next: usize)} => {
+          #5 = #6
+          {
+            let #8 before: usize = get_or[String, usize] by {impl Ord for String}(#3, #7.address, 0usize)
+            let #17 key: String = #7.address
+            let #18 value: usize = usize.add(#8, #2(#7))
+            let #19 place: usize = map_find(#3, #17, compare[String] by {impl Ord for String})
+            #3 = map_put_owned(#3, #19, #17, #18)
+            ()
+          }
         }
+        _ => break loop0
       }
-      _ => break loop0
     }
+    replace(#1, impl Iter for Array[T].map[(String, usize), (Array[String], f64), ()](impl Iter for Map[K,V].to_array[String, usize](array_share(#3)), fn(#9 value: (String, usize)) {
+      let (#10 address: String, #11 sum: usize) = #9
+      (Array[String].of(#10), convert_usize_to_f64(#11))
+    }))
   }
+  #12(database_connections, fn(#13 database: DatabaseUsage) #13.connections)
+  #12(database_busy, fn(#14 database: DatabaseUsage) #14.busy)
+  #12(database_waiting, fn(#15 database: DatabaseUsage) #15.waiting)
+  #12(database_most, fn(#16 database: DatabaseUsage) #16.most)
 }
 fn memory() new("asterion_memory_bytes", "The memory that the program has from the system.", Array[String].of())
 fn tasks() new("asterion_tasks", "The tasks that have not ended.", Array[String].of())
@@ -37661,6 +37673,20 @@ fn count(#0 counter: Counter, #1 by: f64, #2 labels: Array[String]) does Metrics
 }
 fn new(#0 name: String, #1 help: String, #2 labels: Array[String]) Gauge { of: described(#0, #1, #2, MetricKind.Measuring { }) }
 fn set(#0 gauge: Gauge, #1 number: f64, #2 labels: Array[String]) does Metrics changed(#0.of, #2, MetricChange.Set { _0: #1 })
+fn replace(#0 gauge: Gauge, #1 numbers: Array[(Array[String], f64)]) does Metrics {
+  {
+    let #2 items: Array[(Array[String], f64)] = #1
+    let mut #3 state: usize = impl Iter for Array[T].start[(Array[String], f64)](#2)
+    loop0 match impl Iter for Array[T].next[(Array[String], f64)](#2, #3) {
+      Some{_0: ((#5 labels: Array[String], _), #4 next: usize)} => {
+        #3 = #4
+        check_count(#0.of, #5)
+      }
+      _ => break loop0
+    }
+  }
+  perform Metrics.change(#0.of, Array[String].of(), MetricChange.Replaced { _0: #1 })
+}
 fn move_by(#0 gauge: Gauge, #1 amount: f64, #2 labels: Array[String]) does Metrics changed(#0.of, #2, MetricChange.Added { _0: #1 })
 fn new(#0 name: String, #1 help: String, #2 ends: Array[f64], #3 labels: Array[String]) {
   let #5 grow: Bool = impl Iter for Range[usize].all[()](range[usize] by {impl Step for usize}(1usize, len[f64](#2)), fn(#4 position: usize) f64.less(array_element(#2, usize.subtract(#4, 1usize)), array_element(#2, #4)))
@@ -37687,24 +37713,51 @@ fn in_memory[T, E](#0 most: usize, #1 body: fn() -> T does (E, Metrics)) does E 
           true => panic(join("two metrics have the name `", name(#3), "`"))
           false => ()
         }
-        let #11 changed: Family = match get[Array[String], Series] by {impl Ord for Array[T][String] by {impl Ord for String}}(#7.series, #4) {
-          Some{_0: #8 before: Series} => with_series(#7, #4, after(#8, #3, #5))
-          None{} if usize.less(len[Array[String], Series](#7.series), #0) => with_series(#7, #4, after(fresh(#3), #3, #5))
-          None{} => {
-            let #10 before: Series = match #7.others {
-              Some{_0: #9 before: Series} => #9
-              None{} => fresh(#3)
+        let #11 changed: Family = match #5 {
+          Replaced{_0: #8 numbers: Array[(Array[String], f64)]} => {
+            let #13 start: Family = Family { metric: #3, series: new[Array[String], Series](), others: Option[Series].None { } }
+            {
+              let mut #14 family: Family = #13
+              {
+                let #15 items: Array[(Array[String], f64)] = #8
+                let mut #16 state: usize = impl Iter for Array[T].start[(Array[String], f64)](#15)
+                loop0 match impl Iter for Array[T].next[(Array[String], f64)](#15, #16) {
+                  Some{_0: (#17 item: (Array[String], f64), #18 next: usize)} => {
+                    #16 = #18
+                    {
+                      {
+                        let #10 one: (Array[String], f64) = #17
+                        #14 = changed(#14, #10.0, MetricChange.Set { _0: #10.1 }, #0)
+                      }
+                      ()
+                    }
+                  }
+                  _ => break loop0
+                }
+              }
+              #14
             }
-            Family { others: Option[Series].Some { _0: after(#10, #3, #5) }, metric: #7.metric, series: #7.series }
           }
+          _ => changed(#7, #4, #5, #0)
         }
-        let #13 key: String = name(#3)
-        let #14 value: Family = #11
-        let #15 place: usize = map_find(#2, #13, compare[String] by {impl Ord for String})
-        #2 = map_put_owned(#2, #15, #13, #14)
+        let #19 key: String = name(#3)
+        let #20 value: Family = #11
+        let #21 place: usize = map_find(#2, #19, compare[String] by {impl Ord for String})
+        #2 = map_put_owned(#2, #21, #19, #20)
         resume(())
       }
       text() => resume(join(impl Iter for Array[T].map[Family, String, ()](values[String, Family](array_share(#2)), family_text), ""))
+  }
+}
+fn changed(#0 family: Family, #1 labels: Array[String], #2 change: MetricChange, #3 most: usize) {
+  let #4 metric: Metric = #0.metric
+  match get[Array[String], Series] by {impl Ord for Array[T][String] by {impl Ord for String}}(#0.series, #1) {
+    Some{_0: #5 before: Series} => with_series(#0, #1, after(#5, #4, #2))
+    None{} if usize.less(len[Array[String], Series](#0.series), #3) => with_series(#0, #1, after(fresh(#4), #4, #2))
+    None{} => {
+      let #6 before: Series = unwrap_or_else[Series, ()](#0.others, fn() fresh(#4))
+      Family { others: Option[Series].Some { _0: after(#6, #4, #2) }, metric: #0.metric, series: #0.series }
+    }
   }
 }
 fn with_series(#0 family: Family, #1 labels: Array[String], #2 series: Series) Family { series: insert[Array[String], Series] by {impl Ord for Array[T][String] by {impl Ord for String}}(#0.series, #1, #2), metric: #0.metric, others: #0.others }
@@ -37718,6 +37771,7 @@ fn fresh(#0 metric: Metric) {
 fn after(#0 series: Series, #1 metric: Metric, #2 change: MetricChange) match #2 {
   Added{_0: #3 amount: f64} => Series { number: f64.add(#0.number, #3), counts: #0.counts }
   Set{_0: #4 number: f64} => Series { number: #4, counts: #0.counts }
+  Replaced{_0: _} => #0
   Observed{_0: #5 number: f64} => {
     let #6 last: usize = usize.subtract(len[u64](#0.counts), 1usize)
     let #9 range: usize = match kind(#1) {
@@ -37841,16 +37895,22 @@ fn impl Eq for MetricChange.eq(#0 self: MetricChange, #1 other: MetricChange) ma
     Observed{_0: #7 right_0: f64} => f64.equal(#6, #7)
     _ => false
   }
+  Replaced{_0: #8 left_0: Array[(Array[String], f64)]} => match #1 {
+    Replaced{_0: #9 right_0: Array[(Array[String], f64)]} => impl Eq for Array[T].eq[(Array[String], f64)] by {impl Eq for (A,B)[Array[String], f64] by {impl Eq for Array[T][String] by {impl Eq for String}, impl Eq for f64}}(#8, #9)
+    _ => false
+  }
 }
 fn impl Debug for MetricChange.debug(#0 self: MetricChange) match #0 {
   Added{_0: #1 part_0: f64} => join("Added(", impl Debug for f64.debug(#1), ")")
   Set{_0: #2 part_0: f64} => join("Set(", impl Debug for f64.debug(#2), ")")
   Observed{_0: #3 part_0: f64} => join("Observed(", impl Debug for f64.debug(#3), ")")
+  Replaced{_0: #4 part_0: Array[(Array[String], f64)]} => join("Replaced(", impl Debug for Array[T].debug[(Array[String], f64)] by {impl Debug for (A,B)[Array[String], f64] by {impl Debug for Array[T][String] by {impl Debug for String}, impl Debug for f64}}(#4), ")")
 }
 fn impl Debug for MetricChange.debug_parts(#0 self: MetricChange) match #0 {
   Added{_0: #1 part_0: f64} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Added" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for f64.debug_parts(#1)) })) }
   Set{_0: #2 part_0: f64} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Set" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for f64.debug_parts(#2)) })) }
   Observed{_0: #3 part_0: f64} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Observed" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for f64.debug_parts(#3)) })) }
+  Replaced{_0: #4 part_0: Array[(Array[String], f64)]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Replaced" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Array[T].debug_parts[(Array[String], f64)] by {impl Debug for (A,B)[Array[String], f64] by {impl Debug for Array[T][String] by {impl Debug for String}, impl Debug for f64}}(#4)) })) }
 }
 fn name(#0 metric: Metric) #0.name
 fn help(#0 metric: Metric) #0.help
@@ -37935,11 +37995,12 @@ fn is_name(#0 name: String) {
   }
 }
 fn changed(#0 metric: Metric, #1 labels: Array[String], #2 change: MetricChange) does Metrics {
-  match usize.not_equal(len[String](#1), len[String](#0.labels)) {
-    true => panic(join("`", #0.name, "` has ", usize.text(len[String](#0.labels)), " labels and was given ", usize.text(len[String](#1)), " values"))
-    false => ()
-  }
+  check_count(#0, #1)
   perform Metrics.change(#0, #1, #2)
+}
+fn check_count(#0 metric: Metric, #1 labels: Array[String]) match usize.not_equal(len[String](#1), len[String](#0.labels)) {
+  true => panic(join("`", #0.name, "` has ", usize.text(len[String](#0.labels)), " labels and was given ", usize.text(len[String](#1)), " values"))
+  false => ()
 }
 fn impl Eq for SpanContext.eq(#0 self: SpanContext, #1 other: SpanContext) match match String.equal(#0.trace, #1.trace) {
   true => String.equal(#0.span, #1.span)

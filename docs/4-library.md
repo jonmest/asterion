@@ -11487,7 +11487,8 @@ pub type DatabaseUsage = {
 
 ```ml
 /// Sets gauges whose names start with `asterion_` to the numbers of now. Called right before
-/// `Metrics.text()`, it puts them on the page for Prometheus.
+/// `Metrics.text()`, it puts them on the page for Prometheus. What a program has several times open, such as one
+/// database, counts together, and a database that is closed is not there any more.
 fn measure() -> Unit does Inspect, Metrics
 ```
 
@@ -11754,6 +11755,9 @@ pub type MetricChange =
   | Set(f64)
   /// A histogram has one value more.
   | Observed(f64)
+  /// The metric has these numbers now, each with the values of its labels, and no others. The labels of the change
+  /// are empty.
+  | Replaced(Array[(Array[String], f64)])
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 

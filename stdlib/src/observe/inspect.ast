@@ -96,7 +96,8 @@ pub type DatabaseUsage = {
 } deriving (Eq, Debug)
 
 /// Sets gauges whose names start with `asterion_` to the numbers of now. Called right before
-/// `Metrics.text()`, it puts them on the page for Prometheus.
+/// `Metrics.text()`, it puts them on the page for Prometheus. What a program has several times open, such as one
+/// database, counts together, and a database that is closed is not there any more.
 pub fn measure() -> Unit does Inspect, Metrics {
   let now = Inspect.usage()
   memory.set(now.memory.to_f64())
@@ -106,13 +107,19 @@ pub fn measure() -> Unit does Inspect, Metrics {
   files.set(now.files.to_f64())
   connections.set(now.connections.to_f64())
 
-  for database in now.databases {
-    let labels = [database.address]
-    database_connections.set(database.connections.to_f64(), labels:)
-    database_busy.set(database.busy.to_f64(), labels:)
-    database_waiting.set(database.waiting.to_f64(), labels:)
-    database_most.set(database.most.to_f64(), labels:)
+  let of_databases = fn(gauge: Gauge, count: fn(DatabaseUsage) -> usize) {
+    let mut sums: Map[String, usize] = Map.new()
+    for database in now.databases {
+      let before = sums.get_or(database.address, 0)
+      sums = sums.insert(database.address, before + count(database))
+    }
+    gauge.replace(sums.to_array().map(fn((address, sum)) ([address], sum.to_f64())))
   }
+
+  of_databases(database_connections, fn(database) database.connections)
+  of_databases(database_busy, fn(database) database.busy)
+  of_databases(database_waiting, fn(database) database.waiting)
+  of_databases(database_most, fn(database) database.most)
 }
 
 let memory: Gauge = Gauge.new(
