@@ -59,6 +59,15 @@ test "f32 rounds decimal text directly" {
   assert(f32.parse("-18014399583223809") == Ok(-18014400656965632.0f32))
 }
 
+test "a long exponent counts whole, also beside as many digits" {
+  let zeros = "0".repeat(1000000)
+  assert(f64.parse("0.${zeros}25e1000001") == Ok(2.5))
+  assert(
+    f64.parse("-15${zeros}e-1000001") == Ok(-1.5) && f32.parse("0.${zeros}1e1000001") == Ok(1.0f32),
+  )
+  assert(f64.parse("1${zeros}e-2000000") == Ok(0.0) && f64.parse("1${zeros}e1") == Err(OutOfRange))
+}
+
 test "f32 rounds a fraction and an exponent directly" {
   assert(f32.parse("16777217.0000001") == Ok(16777218.0f32))
   assert(f32.parse("1.8014399583223809e16") == Ok(18014400656965632.0f32))

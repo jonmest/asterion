@@ -73,10 +73,58 @@ pub fn read_integer(object: u64, number: u64) -> u64 {
     }
 }
 
+/// Rust reads five digits of an exponent, or six, and takes no notice of the others. Then the number is 0
+/// or infinite, unless the text has so many digits itself that they make up for the exponent.
+const LONG: usize = 60_000;
+
+/// More digits than any number that is exactly between two `f64` has.
+const MOST_DIGITS: usize = 800;
+
+/// A long text with an exponent, written with few digits and all of the exponent.
+fn shortened(text: &str) -> Option<String> {
+    let (sign, rest) = match text.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", text),
+    };
+    let (digits, exponent) = rest.split_once(['e', 'E'])?;
+    let beyond = if exponent.starts_with('-') {
+        i64::MIN / 2
+    } else {
+        i64::MAX / 2
+    };
+    let mut exponent = exponent.parse().unwrap_or(beyond);
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    exponent -= i64::try_from(fraction.len()).ok()?;
+
+    let digits = format!("{whole}{fraction}");
+    let digits = digits.trim_start_matches('0');
+    let (first, others) = digits.split_at_checked(MOST_DIGITS).unwrap_or((digits, ""));
+    exponent += i64::try_from(others.len()).ok()?;
+    // A digit after the others says that the number is a little larger than they are.
+    let more = if others.bytes().any(|digit| digit != b'0') {
+        exponent -= 1;
+        "1"
+    } else {
+        ""
+    };
+
+    let end = i64::try_from(LONG).ok()?;
+    Some(format!(
+        "{sign}0{first}{more}e{}",
+        exponent.clamp(-end, end)
+    ))
+}
+
 /// The nearest floating-point number to the text (TYP-53).
 #[must_use]
 pub fn read_float(object: u64, number: u64) -> u64 {
     let text = str::from_utf8(text::bytes(object)).unwrap_or("");
+    let shorter = if text.len() > LONG {
+        shortened(text)
+    } else {
+        None
+    };
+    let text = shorter.as_deref().unwrap_or(text);
     if words::is_single(number) {
         let value = text.parse::<f32>().unwrap_or(f32::NAN);
         words::single_word(value)
@@ -158,5 +206,34 @@ mod tests {
                 "{input}"
             );
         }
+    }
+
+    // [TYP-53]
+    #[test]
+    fn an_exponent_counts_whole_beside_as_many_digits() {
+        let zeros = "0".repeat(1_000_000);
+        let read = |input: &str, number: NumberType| {
+            let object = text::new(input);
+            let value = read_float(object, number.code());
+            objects::release(object);
+            value
+        };
+        let double = |input: &str| f64::from_bits(read(input, NumberType::F64)).to_string();
+        assert_eq!(double(&format!("0.{zeros}25e1000001")), "2.5");
+        assert_eq!(double(&format!("-0.{zeros}25E+1000000")), "-0.25");
+        assert_eq!(double(&format!("15{zeros}e-1000001")), "1.5");
+        assert_eq!(double(&format!("1{zeros}e-2000000")), "0");
+        assert_eq!(double(&format!("0.{zeros}1e99999999999999999999")), "inf");
+        assert_eq!(double(&format!("1{zeros}e-99999999999999999999")), "0");
+        assert_eq!(double(&format!("0.{zeros}e1000001")), "0");
+        // Exactly between two numbers, and a little above.
+        let middle = format!("9007199254740993{zeros}");
+        assert_eq!(double(&format!("{middle}e-1000000")), "9007199254740992");
+        assert_eq!(double(&format!("{middle}1e-1000001")), "9007199254740994");
+        let single = |input: &str| read(input, NumberType::F32);
+        assert_eq!(
+            single(&format!("16777217{zeros}1e-1000001")),
+            u64::from(16_777_218.0_f32.to_bits())
+        );
     }
 }

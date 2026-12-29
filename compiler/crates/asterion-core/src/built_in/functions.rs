@@ -30,6 +30,9 @@ pub enum BuiltIn {
     Zone(ZoneOperation),
     /// The seed of the inputs that tests make up, as a `u64` (MOD-25).
     TestSeed,
+    /// Notes what a test found out so far, for the message if it does not end (MOD-22). An empty text
+    /// takes the note away.
+    NoteFailure,
     /// An operation of a cell of `std/core/cell`.
     Cell(CellOperation),
     /// Notes that the program came to the point with this number, an `i64`, in the list of
@@ -200,6 +203,7 @@ impl BuiltIn {
             Self::WriteNote,
             Self::JsonText,
             Self::TestSeed,
+            Self::NoteFailure,
             Self::CharCode,
             Self::CharFromCode,
             Self::CharIsLetter,
@@ -259,6 +263,7 @@ impl BuiltIn {
             Self::JsonText => "json_text".to_owned(),
             Self::Zone(operation) => operation.name().to_owned(),
             Self::TestSeed => "test_seed".to_owned(),
+            Self::NoteFailure => "note_failure".to_owned(),
             Self::Cell(operation) => operation.name().to_owned(),
             Self::Reached => "reached".to_owned(),
             Self::Crypto(operation) => operation.name().to_owned(),

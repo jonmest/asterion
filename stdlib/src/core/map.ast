@@ -40,7 +40,7 @@ extern "intrinsic" {
   /// The map without what is at a place, or the same one if nothing is there.
   fn map_without[K, V](map: local Map[K, V], place: usize) -> Map[K, V] does ()
 
-  /// The leaf that a place is in.
+  /// The leaf that a place is in, or a branch for a place that this map does not have.
   fn map_leaf[K, V](map: local Map[K, V], place: usize) -> Node[K, V] does ()
 
   /// The place of the first entry in the leaf after the one that a place is in, or 0.
@@ -191,7 +191,8 @@ pub fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V] {
   map_put(map, place, key, value)
 }
 
-/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already.
+/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already. As with
+/// `update`, an array that is a value is copied each time that `combine` adds to it.
 /// also: merge_value, accumulate, upsert
 ///
 /// ```ml
@@ -454,7 +455,8 @@ impl[K: Debug, V: Debug] Debug for Map[K, V] {
   }
 }
 
-/// The state is the place of the next entry, or 0 after the last one.
+/// The state is the place of the next entry, or 0 after the last one. That of another map, such as this one
+/// before a change, gives an entry that is there, or none.
 impl[K, V] Iter for Map[K, V] {
   type Item = (K, V)
   type State = usize
@@ -465,6 +467,7 @@ impl[K, V] Iter for Map[K, V] {
     if state == 0 { return None }
     let Leaf(keys, values) = map_leaf(self, state) else { return None }
     let position = state / 2 % 64
+    if position >= keys.len() { return None }
     let after = if position + 1 < keys.len() {
       state + 2
     } else {

@@ -4,3 +4,4 @@ mod results;
 mod running;
 
 pub(crate) use results::run;
+pub(crate) use running::note_failure;

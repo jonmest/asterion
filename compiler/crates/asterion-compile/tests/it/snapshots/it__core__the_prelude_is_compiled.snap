@@ -115,7 +115,7 @@ fn impl Debug for u64.debug_parts(#0 self: u64) of_whole(convert_u64_to_f64(#0),
 fn impl Debug for usize.debug(#0 self: usize) join(usize.text(#0))
 fn impl Debug for usize.debug_parts(#0 self: usize) DebugParts.Number { _0: convert_usize_to_f64(#0) }
 fn impl Debug for f32.debug(#0 self: f32) join(f32.text(#0))
-fn impl Debug for f32.debug_parts(#0 self: f32) of_float(convert_f32_to_f64(#0))
+fn impl Debug for f32.debug_parts(#0 self: f32) of_float(unwrap_or[f64, NumberError](try #1 handler: Fail[NumberError] impl Float for f64.parse(join(f32.text(#0))) with #1, convert_f32_to_f64(#0)))
 fn impl Debug for f64.debug(#0 self: f64) join(f64.text(#0))
 fn impl Debug for f64.debug_parts(#0 self: f64) of_float(#0)
 fn impl Debug for Bool.debug(#0 self: Bool) join(Bool.text(#0))
@@ -7959,6 +7959,10 @@ fn impl Iter for Map[K,V].next[K, V](#0 self: Map[K, V], #1 state: usize) {
   match map_leaf(#0, #1) {
     Leaf{_0: #2 keys: Array[K], _1: #3 values: Array[V]} => {
       let #4 position: usize = usize.remainder(usize.divide(#1, 2usize), 64usize)
+      match usize.greater_or_equal(#4, len[K](#2)) {
+        true => return Option[((K, V), usize)].None { }
+        false => ()
+      }
       let #5 after: usize = match usize.less(usize.add(#4, 1usize), len[K](#2)) {
         true => usize.add(#1, 2usize)
         false => map_next_leaf(#0, #1)
@@ -46924,7 +46928,19 @@ fn impl Arbitrary for f64.arbitrary() does Choices match perform Choices.choose(
     unwrap_or[f64](get[f64](#1, chosen(usize.subtract(len[f64](#1), 1usize))), 0.0f64)
   }
 }
-fn impl Arbitrary for f32.arbitrary() does Choices convert_f64_to_f32(impl Arbitrary for f64.arbitrary())
+fn impl Arbitrary for f32.arbitrary() does Choices {
+  let #0 number: f32 = convert_f64_to_f32(impl Arbitrary for f64.arbitrary())
+  match match is_finite_f32(#0) {
+    true => true
+    false => u64.less(perform Choices.choose(3u64), 3u64)
+  } {
+    true => #0
+    false => {
+      let #1 edges: Array[f32] = Array[f32].of(impl Numeric for f32.largest(), impl Numeric for f32.smallest(), 1.401298464324817e-45f32, 1.1754943508222875e-38f32)
+      unwrap_or[f32](get[f32](#1, chosen(usize.subtract(len[f32](#1), 1usize))), #0)
+    }
+  }
+}
 fn impl Arbitrary for Char.arbitrary() does Choices match perform Choices.choose(7u64) {
   6u64 => {
     let #0 odd: Array[Char] = Array[Char].of('\n', '\t', '\r', '\0', '"', '\\', 'é', 'ß', 'İ', '中', '\u{301}', '\u{200f}', '😀')
@@ -47603,6 +47619,10 @@ fn part(#0 characters: Array[Char], #1 from: usize) {
 fn most_choices() 2000usize
 fn most_tries() 5000usize
 fn forall[T: Arbitrary + Debug, X: Display, E](#0 inputs: usize, #1 property: fn(T) -> Unit does (Fail[X], E)) does E {
+  match usize.equal(#0, 0usize) {
+    true => panic("`forall` with 0 inputs finds nothing out")
+    false => ()
+  }
   let #2 seed: u64 = test_seed()
   let mut #3 made: Bool = false
   {
@@ -47621,7 +47641,8 @@ fn forall[T: Arbitrary + Debug, X: Display, E](#0 inputs: usize, #1 property: fn
               #3 = true
               match failure[T, X, E] by {#2}(#1, #11) {
                 Some{_0: #13 message: String} => {
-                  let #14 found: Search[T] = smaller[T, X, E] by {#0, #2}(#1, Failing[T] { value: #11, choices: #12, message: #13 })
+                  let #14 found: Search[T] = smaller[T, X, E] by {#0, #1, #2}(#1, noted[T] by {#1}(Failing[T] { value: #11, choices: #12, message: #13 }))
+                  note_failure("")
                   panic(join("the property does not hold for this input:\n    ", debug[T] by {#1}(#14.best.value), "\n  ", #14.best.message, "\n  seed ", u64.text(#2), ": input ", usize.text(usize.add(#7, 1usize)), " failed first, and was made smaller ", usize.text(#14.times), " times"))
                 }
                 _ => ()
@@ -47673,13 +47694,17 @@ fn failure[T, X: Display, E](#0 property: fn(T) -> Unit does (E, Fail[X]), #1 va
     None{} => #2
   }
 }
-fn smaller[T: Arbitrary, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], E), #1 first: Failing[T]) does E {
+fn noted[T: Debug](#0 found: Failing[T]) {
+  note_failure(join("\n  while it looked for an input that is simpler than this one, for which the property does not hold:\n    ", debug[T] by {#0}(#0.value), "\n  ", #0.message))
+  #0
+}
+fn smaller[T: Arbitrary + Debug, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], E), #1 first: Failing[T]) does E {
   let mut #2 search: Search[T] = Search[T] { best: #1, times: 0usize, tries: most_tries() }
   let mut #3 goes_on: Bool = true
   loop0 match #3 {
     true => {
       let #4 before: usize = #2.times
-      #2 = with_smaller_numbers[T, X, E] by {#0, #1}(#0, with_fewer_numbers[T, X, E] by {#0, #1}(#0, #2))
+      #2 = with_smaller_numbers[T, X, E] by {#0, #1, #2}(#0, with_fewer_numbers[T, X, E] by {#0, #1, #2}(#0, #2))
       #3 = match usize.greater(#2.times, #4) {
         true => usize.greater(#2.tries, 0usize)
         false => false
@@ -47690,7 +47715,7 @@ fn smaller[T: Arbitrary, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X]
   }
   #2
 }
-fn tried[T: Arbitrary, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], E), #1 search: Search[T], #2 choices: Array[u64]) does E {
+fn tried[T: Arbitrary + Debug, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], E), #1 search: Search[T], #2 choices: Array[u64]) does E {
   match usize.equal(#1.tries, 0usize) {
     true => return #1
     false => ()
@@ -47703,9 +47728,9 @@ fn tried[T: Arbitrary, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], 
         true => return #3
         false => ()
       }
-      match failure[T, X, E] by {#1}(#0, #7) {
+      match failure[T, X, E] by {#2}(#0, #7) {
         None{} => #3
-        Some{_0: #9 message: String} => Search[T] { best: Failing[T] { value: #7, choices: #8, message: #9 }, times: usize.add(#3.times, 1usize), tries: #3.tries }
+        Some{_0: #9 message: String} => Search[T] { best: noted[T] by {#1}(Failing[T] { value: #7, choices: #8, message: #9 }), times: usize.add(#3.times, 1usize), tries: #3.tries }
       }
     }
     _ => return #3
@@ -47719,7 +47744,7 @@ fn is_simpler(#0 choices: Array[u64], #1 others: Array[u64]) {
   let #3 differing: Option[(u64, u64)] = impl Iter for Array[T].find[(u64, u64), ()](zip[u64, u64](#0, #1), fn(#2 pair: (u64, u64)) u64.not_equal(#2.0, #2.1))
   unwrap_or[Bool](map[(u64, u64), Bool, ()](#3, fn(#4 pair: (u64, u64)) u64.less(#4.0, #4.1)), false)
 }
-fn with_fewer_numbers[T: Arbitrary, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], E), #1 search: Search[T]) does E {
+fn with_fewer_numbers[T: Arbitrary + Debug, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], E), #1 search: Search[T]) does E {
   let mut #2 search: Search[T] = #1
   let #3 sizes: Array[usize] = Array[usize].of(64usize, 32usize, 16usize, 8usize, 7usize, 6usize, 5usize, 4usize, 3usize, 2usize, 1usize)
   {
@@ -47736,7 +47761,7 @@ fn with_fewer_numbers[T: Arbitrary, X: Display, E](#0 property: fn(T) -> Unit do
           } {
             true => {
               let #9 choices: Array[u64] = #2.best.choices
-              let #10 next: Search[T] = tried[T, X, E] by {#0, #1}(#0, #2, concat[u64](take[u64](#9, usize.subtract(#8, #7)), skip[u64](#9, #8)))
+              let #10 next: Search[T] = tried[T, X, E] by {#0, #1, #2}(#0, #2, concat[u64](take[u64](#9, usize.subtract(#8, #7)), skip[u64](#9, #8)))
               #8 = match usize.greater(#10.times, #2.times) {
                 true => impl Ord for usize.min(#8, len[u64](#10.best.choices))
                 false => usize.subtract(#8, match usize.greater_or_equal(#7, 8usize) {
@@ -47756,7 +47781,7 @@ fn with_fewer_numbers[T: Arbitrary, X: Display, E](#0 property: fn(T) -> Unit do
   }
   #2
 }
-fn with_smaller_numbers[T: Arbitrary, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], E), #1 search: Search[T]) does E {
+fn with_smaller_numbers[T: Arbitrary + Debug, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], E), #1 search: Search[T]) does E {
   let mut #2 search: Search[T] = #1
   {
     let #3 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, len[u64](#2.best.choices))
@@ -47777,7 +47802,7 @@ fn with_smaller_numbers[T: Arbitrary, X: Display, E](#0 property: fn(T) -> Unit 
                 true => break loop1
                 false => ()
               }
-              let #12 next: Search[T] = tried[T, X, E] by {#0, #1}(#0, #2, set[u64](#2.best.choices, #6, #11))
+              let #12 next: Search[T] = tried[T, X, E] by {#0, #1, #2}(#0, #2, set[u64](#2.best.choices, #6, #11))
               match usize.greater(#12.times, #2.times) {
                 true => {
                   #8 = #11
@@ -56840,6 +56865,18 @@ fn impl Numeric for u16.to_f64(#0 self: u16) convert_u16_to_f64(#0)
 fn impl Numeric for u32.to_f64(#0 self: u32) convert_u32_to_f64(#0)
 fn impl Numeric for u64.to_f64(#0 self: u64) convert_u64_to_f64(#0)
 fn impl Numeric for usize.to_f64(#0 self: usize) convert_usize_to_f64(#0)
+fn impl Float for f64.parse(#0 text: String) does Fail[NumberError] {
+  match not(is_decimal_number(#0)) {
+    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+    false => ()
+  }
+  let #1 number: f64 = read_f64(#0)
+  match not(is_finite_f64(#1)) {
+    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+    false => ()
+  }
+  #1
+}
 fn impl Numeric for f32.to_f64(#0 self: f32) convert_f32_to_f64(#0)
 fn impl Ord for usize.min(#0 self: usize, #1 other: usize) match usize.less(#0, #1) {
   true => #0
@@ -58007,18 +58044,6 @@ fn impl Ord for f64.max(#0 self: f64, #1 other: f64) match f64.greater(#0, #1) {
   false => #1
 }
 fn impl Float for f64.is_nan(#0 self: f64) is_nan_f64(#0)
-fn impl Float for f64.parse(#0 text: String) does Fail[NumberError] {
-  match not(is_decimal_number(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
-    false => ()
-  }
-  let #1 number: f64 = read_f64(#0)
-  match not(is_finite_f64(#1)) {
-    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
-    false => ()
-  }
-  #1
-}
 fn impl Ord for i64.min(#0 self: i64, #1 other: i64) match i64.less(#0, #1) {
   true => #0
   false => #1
@@ -58686,6 +58711,8 @@ fn impl Numeric for i64.to_i8(#0 self: i64) impl Numeric for i64._to_i8_at("", #
 fn impl Numeric for i64.to_i16(#0 self: i64) impl Numeric for i64._to_i16_at("", #0)
 fn impl Numeric for u64.to_u16(#0 self: u64) impl Numeric for u64._to_u16_at("", #0)
 fn impl Float for f64.pow(#0 self: f64, #1 exponent: f64) pow_f64(#0, #1)
+fn impl Numeric for f32.largest() 3.4028234663852886e38f32
+fn impl Numeric for f32.smallest() -3.4028234663852886e38f32
 fn new(#0 number: i32) normal(i32.less(#0, 0i32), whole_of(unsigned_abs(#0)), 0usize)
 fn impl Numeric for i64.smallest() -9223372036854775808i64
 fn impl Integer for i32.try_mul(#0 self: i32, #1 other: i32) {
@@ -59182,8 +59209,6 @@ fn impl Numeric for usize._to_u32_at(#0 place: String, #1 number: usize) match u
 }
 fn impl Numeric for usize._to_u64_at(#0 place: String, #1 number: usize) convert_usize_to_u64(#1)
 fn impl Numeric for usize._to_usize_at(#0 place: String, #1 number: usize) #1
-fn impl Numeric for f32.smallest() -3.4028234663852886e38f32
-fn impl Numeric for f32.largest() 3.4028234663852886e38f32
 fn impl Numeric for f32.from_u64(#0 number: u64) convert_u64_to_f32(#0)
 fn impl Numeric for f32._to_i8_at(#0 place: String, #1 number: f32) match match f64.greater(convert_f32_to_f64(#1), -129.0f64) {
   true => f64.less(convert_f32_to_f64(#1), 128.0f64)

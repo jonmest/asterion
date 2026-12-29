@@ -2010,9 +2010,14 @@ const $ = (() => {
     const found = search(node._0, 0, key, sign);
     return path + (found < 0 ? ~found * 2 + 1 : found * 2);
   };
+  // The way to a place of another map can end at a branch, which is the answer then.
   const leafAt = (map, place) => {
     let node = map.root;
-    for (let path = pathOf(place); node.tag === "Branch"; path = belowOf(path)) node = node._1[childOf(path)];
+    for (let path = pathOf(place); node.tag === "Branch"; path = belowOf(path)) {
+      const child = node._1[childOf(path)];
+      if (child === undefined) break;
+      node = child;
+    }
     return node;
   };
 
@@ -3527,8 +3532,12 @@ const $ = (() => {
     return { tag: "None" };
   }
 
+  // Notes what a test found out so far, for the message if it does not end (MOD-22).
+  let noteFailure = () => {};
+
   Object.assign(exported, {
     catch_panic: catchPanic,
+    note_failure: (text) => noteFailure(text),
     // `asterion test --seed` gives the seed in this variable (MOD-25).
     test_seed: () => BigInt(globalThis.process?.env?.ASTERION_TEST_SEED ?? 0),
     catch_panic_waiting: catchPanicWaiting,
@@ -5279,7 +5288,7 @@ const $ = (() => {
     },
   });
 
-  // part: tests needs: core
+  // part: tests needs: catching, core
   // Waits until the timers that foreign code has started are done, so that what they call belongs
   // to the test that started them. Only Node says which timers there are. What waits for a promise
   // that is ready, as the code after an `await`, runs before the first look at the timers.
@@ -5327,8 +5336,17 @@ const $ = (() => {
     const threads = globalThis.process?.getBuiltinModule?.("node:worker_threads");
     if (threads === undefined) return () => {};
     const running = new Int32Array(new SharedArrayBuffer(4)).fill(-1);
+    // What the test found out so far: how many bytes, and the text in UTF-8, the first 64 KiB of it.
+    const length = new Int32Array(new SharedArrayBuffer(4));
+    const found = new Uint8Array(new SharedArrayBuffer(65536));
+    noteFailure = (text) => {
+      const bytes = new TextEncoder().encode(text).subarray(0, found.length);
+      Atomics.store(length, 0, 0);
+      found.set(bytes);
+      Atomics.store(length, 0, bytes.length);
+    };
     const seconds = Number(process.env.ASTERION_TEST_LIMIT ?? 60);
-    const watching = ({ running, names, seconds, failed }) => {
+    const watching = ({ running, length, found, names, seconds, failed }) => {
       const { writeSync } = require("node:fs");
       while (true) {
         const test = Atomics.load(running, 0);
@@ -5341,12 +5359,13 @@ const $ = (() => {
           if (!isOver((seconds * 5) / 6)) continue;
           const time = `${seconds} second${seconds === 1 ? "" : "s"}`;
           const why = `it did not end within ${time}, and the tests after it did not run`;
-          writeSync(1, `${failed} ${name} (${seconds.toFixed(1)}s): ${why}\n`);
+          const noted = new TextDecoder().decode(found.slice(0, Atomics.load(length, 0)));
+          writeSync(1, `${failed} ${name} (${seconds.toFixed(1)}s): ${why}${noted}\n`);
           process.kill(process.pid, "SIGTERM");
         }
       }
     };
-    const data = { running, names, seconds, failed: painted("1;31", "failed") };
+    const data = { running, length, found, names, seconds, failed: painted("1;31", "failed") };
     const code = `(${watching})(require("node:worker_threads").workerData)`;
     new threads.Worker(code, { eval: true, execArgv: [], workerData: data }).unref();
     return (test) => {

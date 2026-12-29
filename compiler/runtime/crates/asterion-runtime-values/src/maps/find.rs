@@ -83,13 +83,18 @@ fn search(keys: u64, from: u64, key: u64, order: &mut impl Compares) -> Found {
     }
 }
 
-/// The leaf that a place is in, which the map keeps.
+/// The leaf that a place is in, which the map keeps. The way to a place of another map can end at a
+/// branch, which is the answer then.
 fn leaf_at(map: u64, place: Place) -> u64 {
     let mut node = objects::field(map, ROOT);
     let mut path = place.path();
     while values::tag(node) == BRANCH {
+        let children = objects::field(node, REST);
         let (child, rest) = path.first();
-        node = arrays::element(objects::field(node, REST), child);
+        if child >= arrays::length(children) {
+            break;
+        }
+        node = arrays::element(children, child);
         path = rest;
     }
     node
@@ -107,7 +112,7 @@ pub fn value(map: u64, place: u64, objects: u64) -> u64 {
     value
 }
 
-/// The leaf that a place is in.
+/// The leaf that a place is in, or a branch for a place that this map does not have.
 #[must_use]
 pub fn leaf(map: u64, place: u64) -> u64 {
     let leaf = leaf_at(map, Place::new(place));

@@ -172,7 +172,7 @@ impl[T: Debug] Debug for Set[T] {
   }
 }
 
-/// The state is that of the map.
+/// The state is that of a map.
 impl[T] Iter for Set[T] {
   type Item = T
   type State = usize
