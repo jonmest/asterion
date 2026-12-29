@@ -373,8 +373,8 @@ async fn reach(host: &str, port: u16) -> Result<TcpStream, HttpProblem> {
     }
 }
 
-/// How large the head of an answer may be, including the status line: the default of Node.
-const MOST_HEADER: usize = 16 * 1024;
+/// How large the head of an answer may be, including the status line: as much as a browser takes.
+pub(super) const MOST_HEADER: u32 = 256 * 1024;
 
 /// How many headers an answer may have: about as many as have room in its head.
 const MOST_HEADERS: usize = 1000;
@@ -385,7 +385,7 @@ where
     S: Read + Write + Unpin + Send + 'static,
 {
     let mut builder = http1::Builder::new();
-    builder.max_header_size(MOST_HEADER);
+    builder.max_header_size(usize::try_from(MOST_HEADER).unwrap_or(usize::MAX));
     builder.max_headers(MOST_HEADERS);
     let (sender, connection) = builder
         .handshake(stream)

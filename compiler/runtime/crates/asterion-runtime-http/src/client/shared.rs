@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use hyper::HeaderMap;
+use hyper::header::{HeaderName, HeaderValue};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio_rustls::{client, server};
@@ -56,6 +57,12 @@ impl Address {
             };
             Problem(HttpProblem::Other(text))
         })?;
+        if target.path != "/" || url.contains('#') {
+            let text = format!(
+                "the URL of a server of gRPC ends after its port, because each method has its own path: `{url}`"
+            );
+            return Err(Problem(HttpProblem::Other(text)));
+        }
         let trust = Trust {
             keys: keys.map(shapes::tls_keys),
             roots,
@@ -207,9 +214,9 @@ pub fn headers(map: &HeaderMap) -> u64 {
     shapes::headers(&shapes::from_map(map))
 }
 
-/// Adds the headers in an array of `Header` to a map. Gives back `None` if a name or a value is not
-/// allowed.
+/// Each of the headers in an array of `Header`, or `None` for one whose name or value is not allowed.
 #[must_use]
-pub fn add_headers(array: u64, map: &mut HeaderMap) -> Option<()> {
-    shapes::into_map(&shapes::header_list(array), map)
+pub fn header_pairs(array: u64) -> Vec<Option<(HeaderName, HeaderValue)>> {
+    let headers = shapes::header_list(array);
+    headers.iter().map(shapes::pair_of).collect()
 }

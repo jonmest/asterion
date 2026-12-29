@@ -11,6 +11,7 @@ use hyper::client::conn::http2;
 use hyper::{Request, Response};
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use super::opening::MOST_HEADER;
 use super::together::{Heard, Ride, Together};
 use crate::executor::Reactor;
 use crate::io::Io;
@@ -41,7 +42,10 @@ where
     let together = Arc::new(Together::default());
     let stream = Io(Heard::new(stream, &together));
     let mut builder = http2::Builder::new(Reactor);
-    builder.initial_connection_window_size(TOGETHER);
+    // A larger head fails only its request. One that is four times as large ends the connection with all of its requests.
+    builder
+        .initial_connection_window_size(TOGETHER)
+        .max_header_list_size(MOST_HEADER);
     let (sender, connection) = builder
         .handshake(stream)
         .await

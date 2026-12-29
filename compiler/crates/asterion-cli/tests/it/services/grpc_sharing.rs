@@ -112,6 +112,27 @@ fn copy(mut from: &TcpStream, mut to: &TcpStream, is_silent: &AtomicBool) {
     to.shutdown(Shutdown::Both).ok();
 }
 
+/// What the program prints about a failure that says much, a call beside it, and headers that are passed on.
+const HEADERS: &str = "\
+NOT_FOUND 50000 Some(100000)
+x-seen: Ada, x-right: c
+beside
+passed on: Ada, again
+the URL of a server of gRPC ends after its port, because each method has its own path: `URL/api` (INVALID_ARGUMENT)
+";
+
+// [PRG-75]
+#[test]
+fn a_failure_can_say_much_and_headers_can_be_passed_on() {
+    let ran = Command::new(built_from("calls", "letters", "grpc_headers"))
+        .args([&free_address(), "headers"])
+        .output()
+        .unwrap();
+    let (output, errors) = proto::texts(&ran);
+    assert_eq!(output, HEADERS, "{errors}");
+    assert!(ran.status.success(), "{errors}");
+}
+
 // [PRG-75], [PRG-238]
 #[test]
 fn no_call_stops_the_others_on_its_connection() {

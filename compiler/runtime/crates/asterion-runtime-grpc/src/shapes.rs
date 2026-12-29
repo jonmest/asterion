@@ -10,6 +10,7 @@ use asterion_runtime_values::{bytes, text, values};
 use http::HeaderMap;
 
 use crate::calls::coming::Came;
+use crate::headers;
 use crate::status::Status;
 
 /// How a server works.
@@ -68,13 +69,11 @@ fn time(option: u64) -> Option<Duration> {
 
 /// An `Outgoing`.
 pub(crate) fn outgoing(outgoing: u64) -> Outgoing {
-    let mut headers = HeaderMap::new();
-    let added = shared::add_headers(objects::field(outgoing, 3), &mut headers);
     Outgoing {
         url: text::string(objects::field(outgoing, 0)),
         keys: inside(objects::field(outgoing, 1)),
         path: text::string(objects::field(outgoing, 2)),
-        headers: added.map(|()| headers),
+        headers: headers::of_call(objects::field(outgoing, 3)),
         limit: time(objects::field(outgoing, 4)),
         most: size(objects::field(outgoing, 5)),
         roots: inside(objects::field(outgoing, 6)).map(text::string),

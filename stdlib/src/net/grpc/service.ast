@@ -106,7 +106,8 @@ pub fn renamed[E](service: Service[E], name: String) -> Service[E] {
 }
 
 /// The services with `wrap` around the answer to each call, such as a log. `next` answers the call, and what `wrap`
-/// gives back has to come from it. A call for a service that is not in the list never gets here.
+/// gives back has to come from it. The caller has the answer already when `next` ends, so a failure after it does not
+/// get there: what can refuse a call stands before. A call for a service that is not in the list never gets here.
 ///
 /// ```ml
 /// import std/net/grpc with Service

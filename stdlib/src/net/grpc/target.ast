@@ -25,7 +25,7 @@ impl Debug for Target {
   }
 }
 
-/// The service at a URL with a port, which begins with `https://`, or with `http://` for one without
+/// The service at a URL with a port and no path, which begins with `https://`, or with `http://` for one without
 /// TLS. Nothing connects before the first call, and all calls to a server share its connections.
 ///
 /// `headers` go with each call. A call that sends one message and gets one may take as long as `within`.

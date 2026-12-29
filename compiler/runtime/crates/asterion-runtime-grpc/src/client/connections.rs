@@ -32,8 +32,9 @@ const TOGETHER: u32 = 0x7fff_ffff;
 /// How many bytes in the smallest messages may be on their way through `h2`.
 const SMALL: u32 = 4 * WINDOW;
 
-/// How large the headers of an answer may be.
-const HEADERS: u32 = 16 * 1024;
+/// How large the headers of an answer may be, and those at its end. A failure can say much in its details. What is larger
+/// than this ends only its call, and what is four times as large the connection with all of its calls.
+const HEADERS: u32 = 1024 * 1024;
 
 /// How many connections to one server there are at most. Another one begins when the server lets the
 /// others have no more calls.
