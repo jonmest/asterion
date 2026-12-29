@@ -106,6 +106,15 @@ fn a_server_notices_by_itself_when_the_program_is_gone() {
                        + current_setting('tcp_user_timeout')::int8 / 1000";
         let expected = 15 * 1_000_000 + 5 * 100_000 + 3 * 10_000 + 60;
         assert_eq!(number(&pool, watched), expected);
+        // It looks at the connection while it works on a statement, too.
+        let looks = "select extract(epoch from current_setting('client_connection_check_interval')\
+                     ::interval)::int8";
+        assert_eq!(number(&pool, looks), 10);
+        let other = "options=-c%20client_connection_check_interval=3s";
+        assert_eq!(
+            number(&open(&with(&schema.address, other), 1, 5000), looks),
+            3
+        );
         // Also after everything was taken off the connection.
         assert_eq!(
             number(&pool, "select length(set_config('a.b', 'c', false))"),

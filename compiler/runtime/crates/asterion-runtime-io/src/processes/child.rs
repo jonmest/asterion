@@ -12,7 +12,7 @@ use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use asterion_runtime_panics::failure;
 use tokio::sync::{oneshot, watch};
@@ -22,6 +22,7 @@ use super::command::{Command, Source};
 use super::pipes::Pipes;
 use super::problems::Problem;
 use super::{start, terminal};
+use crate::machine::leaving;
 use crate::reactor;
 
 /// How long programs that were asked to end have for it, before they are ended.
@@ -193,13 +194,13 @@ impl Child {
 }
 
 /// Stops every program and waits until nothing of them is left, because this program ends.
-pub fn end_all() {
+fn end_all() {
     for (signal, limit) in [(libc::SIGTERM, GRACE), (libc::SIGKILL, AFTER_KILL)] {
         let left: Vec<_> = running(|all| all.values().cloned().collect());
         for child in &left {
             child.signal(signal);
         }
-        if until(limit, || left.iter().all(|child| child.is_gone())) {
+        if leaving::until(limit, || left.iter().all(|child| child.is_gone())) {
             return;
         }
     }
@@ -242,11 +243,11 @@ fn wait_until_ended(group: libc::pid_t) {
 
 /// Ends what a program left running, after it was asked to end and the program itself is gone.
 fn clear(group: libc::pid_t) {
-    if until(GRACE, || is_empty(group)) {
+    if leaving::until(GRACE, || is_empty(group)) {
         return;
     }
     send(group, libc::SIGKILL);
-    until(AFTER_KILL, || is_empty(group));
+    leaving::until(AFTER_KILL, || is_empty(group));
 }
 
 /// Whether no process of a group is left.
@@ -268,20 +269,6 @@ fn is_error(code: i32) -> bool {
 fn send(group: libc::pid_t, signal: libc::c_int) {
     // SAFETY: `kill` has no conditions. The group is one that this program started.
     unsafe { libc::kill(-group, signal) };
-}
-
-/// Asks again and again until something is so, at most for `limit`, and says whether it is.
-fn until(limit: Duration, is_so: impl Fn() -> bool) -> bool {
-    let end = Instant::now() + limit;
-    let mut pause = Duration::from_millis(1);
-    while !is_so() {
-        if Instant::now() >= end {
-            return false;
-        }
-        thread::sleep(pause);
-        pause = (pause * 2).min(Duration::from_millis(50));
-    }
-    true
 }
 
 fn exit_of(status: ExitStatus) -> Exit {

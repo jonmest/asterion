@@ -207,7 +207,8 @@ impl Taking {
             let (stream, client) = match keys {
                 Some(keys) => {
                     let greeting = keys.accept(stream);
-                    let asked = race::either(ending.end.asked_on(began, || true), seat.leaves());
+                    let asked =
+                        race::either(ending.end.asked_on(|| Some(began.elapsed())), seat.leaves());
                     let greeted = race::unless(greeting, asked).await;
                     match greeted.flatten() {
                         Some((stream, client)) => (stream, client),
@@ -249,7 +250,7 @@ async fn serve(
         .data_frame_budget(coming::budget(SMALL))
         .max_header_list_size(HEADERS);
     let greeting = time::timeout(PATIENCE, builder.handshake(stream));
-    let asked = race::either(ending.end.asked_on(began, || true), seat.leaves());
+    let asked = race::either(ending.end.asked_on(|| Some(began.elapsed())), seat.leaves());
     let greeting = race::unless(greeting, asked).await;
     let Some(Ok(Ok(mut connection))) = greeting else {
         return;
@@ -260,7 +261,9 @@ async fn serve(
         let end = async {
             let alive = alive::over(pings, || seat.is_busy(), alive::OF_A_SERVER);
             // Its first call can still be on its way after the greeting.
-            let asked = ending.end.asked_on(began, || seat.is_unused());
+            let asked = ending
+                .end
+                .asked_on(|| seat.is_unused().then(|| began.elapsed()));
             let asked = race::either(asked, seat.leaves());
             if let Some(why) = race::unless(alive, asked).await {
                 over = why;

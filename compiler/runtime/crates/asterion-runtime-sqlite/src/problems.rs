@@ -28,6 +28,11 @@ pub(crate) fn code(error: &Error) -> Option<i32> {
     }
 }
 
+/// Whether another program is in the way.
+pub(crate) fn is_busy(error: &Error) -> bool {
+    code(error).is_some_and(|code| code & 0xff == SQLITE_BUSY)
+}
+
 /// The problem of an error of `SQLite`.
 pub(crate) fn of(error: &Error, settings: &Settings) -> Problem {
     let message = message(error);

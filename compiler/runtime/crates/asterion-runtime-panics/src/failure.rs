@@ -223,8 +223,8 @@ static AT_END: Mutex<Vec<AtEnd>> = Mutex::new(Vec::new());
 /// Something that is put back before the program ends.
 type AtEnd = fn();
 
-/// Has `last` called before the process ends, however it does, except by a signal. Asking for the same
-/// function again does nothing.
+/// Has `last` called before the process ends, however it does, except at once by a second signal. Asking for the
+/// same function again does nothing.
 pub fn at_end(last: fn()) {
     let mut all = AT_END.lock().unwrap_or_else(PoisonError::into_inner);
     if !all.iter().any(|known| ptr::fn_addr_eq(*known, last)) {
@@ -232,10 +232,8 @@ pub fn at_end(last: fn()) {
     }
 }
 
-/// Ends the process after writing everything that waits. If that fails, a program that would have
-/// ended well does not (PRG-11).
-pub fn end(code: i32) -> ! {
-    let written = console::flush();
+/// Does what was asked for with `at_end`.
+pub fn last_things() {
     let all = AT_END
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -243,6 +241,13 @@ pub fn end(code: i32) -> ! {
     for last in all {
         last();
     }
+}
+
+/// Ends the process after writing everything that waits. If that fails, a program that would have
+/// ended well does not (PRG-11).
+pub fn end(code: i32) -> ! {
+    let written = console::flush();
+    last_things();
     match written {
         Err(lost) if code == 0 => end_without_output(lost),
         Ok(()) | Err(_) => process::exit(code),

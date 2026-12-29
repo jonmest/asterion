@@ -1,7 +1,7 @@
 //! Commands that read source files.
 
 mod build;
-mod conformance;
+pub(crate) mod conformance;
 mod file_system;
 mod fmt;
 pub(crate) mod folder;

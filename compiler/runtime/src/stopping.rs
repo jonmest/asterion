@@ -182,7 +182,7 @@ fn end_what_calculates(request: Request) {
 pub(crate) fn after_main() {
     tasks::main_ended();
     if let Some(request) = tasks::asked() {
-        io::end_processes();
+        failure::last_things();
         end(request);
     }
 }

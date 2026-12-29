@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use asterion_runtime_database::Problem;
@@ -29,6 +30,9 @@ const EVERY: &str = "pragma foreign_keys = on; pragma trusted_schema = off; \
 /// What the connection that writes has: others can read while it writes, and what was kept stays
 /// after a power failure.
 const WRITER: &str = "pragma journal_mode = wal; pragma synchronous = full;";
+
+/// How long to wait before `WRITER` is tried again.
+const BETWEEN_TRIES: Duration = Duration::from_millis(5);
 
 /// Looks at how full the tables are, so that queries take the best way, if it is worth it.
 const OPTIMIZE: &str = "pragma optimize = 0x10002";
@@ -167,6 +171,20 @@ impl Link {
     }
 }
 
+/// Runs `WRITER`. The first program that opens a file changes it for that, and `SQLite` itself does not wait for
+/// another one that does the same: programs that start together with a new file would fail.
+fn prepare_file(connection: &Connection, wait: Duration) -> rusqlite::Result<()> {
+    let until = Instant::now() + wait;
+    loop {
+        let done = connection.execute_batch(WRITER);
+        let is_busy = done.as_ref().err().is_some_and(problems::is_busy);
+        if !is_busy || Instant::now() >= until {
+            return done;
+        }
+        thread::sleep(BETWEEN_TRIES);
+    }
+}
+
 fn connected(
     settings: &Settings,
     access: Access,
@@ -185,7 +203,7 @@ fn connected(
     connection.busy_timeout(settings.wait)?;
     connection.set_prepared_statement_cache_capacity(STATEMENTS);
     if access == Access::Writes && settings.path.is_some() {
-        connection.execute_batch(WRITER)?;
+        prepare_file(&connection, settings.wait)?;
         // It can wait until the next time if another program writes now.
         connection.busy_timeout(Duration::ZERO)?;
         connection.execute_batch(OPTIMIZE).ok();

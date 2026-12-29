@@ -216,7 +216,7 @@ pub(crate) fn serve(
     let began = Instant::now();
     async move {
         let accepted = {
-            let asked = around.finishing.asked_on(began, || true);
+            let asked = around.finishing.end().asked_on(|| Some(began.elapsed()));
             let over = race::either(asked, around.seat.leaves());
             race::unless(accept(keys, stream), over).await
         };
