@@ -1,0 +1,214 @@
+/// Where a text of HTML is after a part of it: in a tag, in an attribute, in a comment. It has to be what a
+/// browser says, also for a text with mistakes in it, because a value is only safe where both agree.
+
+/// Where a text of HTML is.
+pub(pkg) type Place =
+  /// The text of an element.
+  | Content
+
+  /// The name of a tag.
+  | Name
+
+  /// A tag, between its attributes or in the name of one.
+  | Tag
+
+  /// An attribute after its `=`, before its value.
+  | Before
+
+  /// The value of an attribute without quotes.
+  | Bare
+
+  /// The value of an attribute between two of this byte.
+  | Quoted(u8)
+  | Comment
+
+  /// A comment that the first `>` ends, as a browser reads `<!doctype html>`, `<?xml ?>`, and `</3>`.
+  | Remark
+
+  /// What `script` and `style` have in them.
+  | Code
+  deriving (Eq)
+
+pub(pkg) type At = {
+  place: Place,
+  /// The name of the tag, in small letters.
+  tag: String,
+  /// The name of the attribute, in small letters.
+  attribute: String,
+  /// The value of the attribute up to here, in small letters.
+  so_far: String,
+  /// What the template itself has of it.
+  own: String,
+}
+
+pub(pkg) fn start() -> At {
+  At {
+    place: Content,
+    tag: "",
+    attribute: "",
+    so_far: "",
+    own: "",
+  }
+}
+
+/// Where a text is after `text`, which begins at `at`.
+pub(pkg) fn after(at: At, text: String) -> At {
+  // Nothing begins in it.
+  if at.place == Content && !text.contains("<") { return at }
+
+  // Names are the same in large and in small letters.
+  let bytes = text.to_lower().to_bytes()
+  let mut at = at
+  let mut index = 0
+
+  while index < bytes.len() {
+    let from = index
+    let byte = bytes[index]
+    index += 1
+
+    match at.place {
+      Content => {
+        index = until(bytes, from, fn(byte) byte == 60) + 1
+        if follows(bytes, index, "!--") {
+          // `<!-->` and `<!--->` end here already.
+          let is_over = follows(bytes, index, "!-->") || follows(bytes, index, "!--->")
+          index += if is_over { 1 } else { 3 }
+          at = { at with place: Comment }
+        } else if index <= bytes.len() {
+          at = { at with
+            place: begun(bytes.get(index), bytes.get(index + 1)),
+            tag: "",
+          }
+        }
+      }
+
+      Comment if byte == 45 && follows(bytes, index, "->") => {
+        index += 2
+        at = { at with place: Content }
+      }
+
+      Comment if byte == 45 && follows(bytes, index, "-!>") => {
+        index += 3
+        at = { at with place: Content }
+      }
+
+      Code if byte == 60 && ends_element(bytes, index, at.tag) => {
+        index += at.tag.byte_len() + 1
+        at = { at with place: Tag, tag: "/${at.tag}", attribute: "" }
+      }
+
+      Comment | Code => ()
+      Quoted(quote) if byte == quote => at = { at with place: Tag, attribute: "" }
+
+      Quoted(quote) => {
+        index = until(bytes, index, fn(byte) byte == quote)
+        let more = part(bytes, from, index)
+        at = { at with so_far: "${at.so_far}${more}", own: "${at.own}${more}" }
+      }
+
+      _ if byte == 62 => at = opened(at)
+      Remark => index = until(bytes, index, fn(byte) byte == 62)
+
+      // In `</p>`, the name is `/p`.
+      Name if is_space(byte) || byte == 47 && at.tag != "" => {
+        at = { at with place: Tag, attribute: "" }
+      }
+
+      Name => {
+        index = until(bytes, index, ends_name)
+        at = { at with tag: "${at.tag}${part(bytes, from, index)}" }
+      }
+
+      // Without a name before it, a `=` is the first character of one.
+      Tag if byte == 61 && at.attribute != "" => at = { at with place: Before }
+      Tag if byte == 47 => at = { at with attribute: "" }
+
+      // A space can come before the `=`, so the name stays until another one begins.
+      Tag if is_space(byte) => ()
+
+      Tag => {
+        index = until(bytes, index, ends_name)
+        at = { at with attribute: part(bytes, from, index) }
+      }
+
+      Before if byte == 34 || byte == 39 => {
+        at = { at with place: Quoted(byte), so_far: "", own: "" }
+      }
+
+      Before => if !is_space(byte) { at = { at with place: Bare } }
+      Bare => if is_space(byte) { at = { at with place: Tag, attribute: "" } }
+    }
+  }
+
+  at
+}
+
+/// What a `<` begins, from the two bytes after it. At the end, a value would come there.
+fn begun(next: Option[u8], after: Option[u8]) -> Place {
+  match next {
+    None => Name
+    Some(33 | 63) => Remark
+    Some(47) => if after.map(is_letter).unwrap_or(true) { Name } else { Remark }
+    Some(byte) => if is_letter(byte) { Name } else { Content }
+  }
+}
+
+/// The first position from `from` on whose byte is one that ends something, or the end.
+fn until(bytes: Array[u8], from: usize, ends: fn(u8) -> Bool) -> usize {
+  let mut index = from
+  while index < bytes.len() && !ends(bytes[index]) { index += 1 }
+  index
+}
+
+/// Whether a byte ends the name of a tag or of an attribute.
+fn ends_name(byte: u8) -> Bool {
+  is_space(byte) || byte == 47 || byte == 61 || byte == 62
+}
+
+/// A part of a text. Its ends are never inside of a character.
+fn part(bytes: Array[u8], from: usize, to: usize) -> String {
+  String.from_bytes(bytes.slice(from, to)).unwrap_or("")
+}
+
+/// Where a text is after the `>` of a tag.
+fn opened(at: At) -> At {
+  let has_code = at.tag == "script" || at.tag == "style"
+  { at with place: if has_code { Code } else { Content } }
+}
+
+/// Whether the tag that ends an element begins at `index`, after its `<`. `</scripts>` does not end a
+/// `script`.
+fn ends_element(bytes: Array[u8], index: usize, tag: String) -> Bool {
+  let after = index + tag.byte_len() + 1
+  follows(bytes, index, "/${tag}") && bytes.get(after).map(ends_name).unwrap_or(false)
+}
+
+/// Whether `text` comes in `bytes` from `index` on.
+fn follows(bytes: Array[u8], index: usize, text: String) -> Bool {
+  let wanted = text.to_bytes()
+  index + wanted.len() <= bytes.len()
+    && (0..wanted.len()).all(fn(at) bytes[index + at] == wanted[at])
+}
+
+/// Whether a byte is a letter of English.
+pub(pkg) fn is_letter(byte: u8) -> Bool {
+  byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122
+}
+
+/// Whether a byte is a space of HTML, to which a vertical tab does not belong.
+fn is_space(byte: u8) -> Bool {
+  byte == 32 || byte == 9 || byte == 10 || byte == 12 || byte == 13
+}
+
+/// What a place is called in a message.
+pub(pkg) fn name_of(at: At) -> String {
+  match at.place {
+    Content => "the text of an element"
+    Name => "the name of a tag"
+    Tag => "the tag `${at.tag}`"
+    Before | Bare => "the attribute `${at.attribute}`, which has no quotes"
+    Quoted(_) => "the attribute `${at.attribute}`"
+    Comment | Remark => "a comment"
+    Code => "the element `${at.tag}`"
+  }
+}

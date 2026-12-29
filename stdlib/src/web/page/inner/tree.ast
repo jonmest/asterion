@@ -1,5 +1,6 @@
 /// What a page consists of, and the one writer of it as HTML.
 
+import std/text/html/addresses
 import std/text/html as safe
 import std/web/page/inner/effects with Attribute
 import std/web/page/inner/names
@@ -56,10 +57,15 @@ pub(pkg) fn property(name: String, value: String) -> Attribute {
   if small.is_empty() || small.chars().any(fn(one) one <= ' ' || "\"'<>/=".contains("${one}")) {
     panic("an attribute cannot have the name ${name.debug()}")
   }
-  if safe.is_code(small) {
+
+  if addresses.is_code(small) {
     panic("the value of the attribute `${name}` would be code: use a function such as `on_click`")
   }
-  Property { name: names.attribute(small), value: safe.safe_value(small, value) }
+
+  Property {
+    name: names.attribute(small),
+    value: addresses.safe_value(small, value),
+  }
 }
 
 /// The value of the attribute `name`.
