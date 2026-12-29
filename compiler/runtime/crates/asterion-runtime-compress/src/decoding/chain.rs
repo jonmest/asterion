@@ -317,6 +317,15 @@ mod tests {
         );
     }
 
+    // [PRG-73]
+    #[test]
+    fn a_length_that_does_not_fit_is_a_broken_body() {
+        let mut longer = ZSTD;
+        longer[5] = 6;
+        let error = refused(Encoding::Zstd, &longer);
+        assert_eq!(error, "the length at the start does not fit the bytes");
+    }
+
     // [PRG-16]
     #[test]
     fn something_else_after_a_part_is_a_broken_body() {

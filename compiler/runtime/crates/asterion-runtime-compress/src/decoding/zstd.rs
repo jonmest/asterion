@@ -19,6 +19,8 @@ pub(super) struct Zstd {
     state: State,
     /// The digest of what the frame gave so far, which `ruzstd` leaves to others.
     digest: Xxh64,
+    /// How many bytes these are.
+    count: u64,
 }
 
 /// How far the decoder has got.
@@ -44,6 +46,7 @@ impl Zstd {
             input: Input::new(),
             state: State::Waiting,
             digest: Xxh64::new(),
+            count: 0,
         }
     }
 
@@ -89,7 +92,7 @@ impl Zstd {
             }
             if self.decoder.can_collect() > 0 {
                 let count = self.decoder.read(out)?;
-                self.digest.update(out.get(..count).unwrap_or_default());
+                self.note(out.get(..count).unwrap_or_default());
                 return Ok(count);
             }
             if self.decoder.is_finished() {
@@ -110,7 +113,7 @@ impl Zstd {
             }
             self.input.skip(read);
             if written > 0 {
-                self.digest.update(out.get(..written).unwrap_or_default());
+                self.note(out.get(..written).unwrap_or_default());
                 return Ok(written);
             }
             if read == 0 {
@@ -119,8 +122,23 @@ impl Zstd {
         }
     }
 
-    /// Compares the check at the end of a frame, if it has one, with what came.
+    /// Remembers what is needed of bytes that the frame gave.
+    fn note(&mut self, given: &[u8]) {
+        self.digest.update(given);
+        let count = u64::try_from(given.len()).unwrap_or(u64::MAX);
+        self.count = self.count.saturating_add(count);
+    }
+
+    /// Compares the length at the start of a frame and the check at its end, if it has them, with what came. `ruzstd`
+    /// gives 0 for a length that is not there.
     fn check(&self) -> io::Result<()> {
+        let length = self.decoder.content_size();
+        if length != 0 && length != self.count {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the length at the start does not fit the bytes",
+            ));
+        }
         let given = self.decoder.get_checksum_from_data();
         let right = u32::try_from(self.digest.finish() & 0xffff_ffff).ok();
         if given.is_some() && given != right {
@@ -151,6 +169,7 @@ impl Zstd {
             Ok(()) => {
                 self.state = State::Ready;
                 self.digest = Xxh64::new();
+                self.count = 0;
             }
             Err(_) if waiting => return Err(would_block()),
             Err(FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::SkipFrame {
