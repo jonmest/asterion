@@ -6462,8 +6462,8 @@ pub type DebugParts =
   | List(Array[DebugParts])
   /// Names with values, as those of a record.
   | Object(Array[(String, DebugParts)])
-  deriving (Eq)
-// Traits: Eq
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
 ```
 
 ## `std/encoding`

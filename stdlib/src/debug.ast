@@ -15,7 +15,7 @@ pub type DebugParts =
   | List(Array[DebugParts])
   /// Names with values, as those of a record.
   | Object(Array[(String, DebugParts)])
-  deriving (Eq)
+  deriving (Eq, Debug)
 
 /// A whole number, as text if it has so many digits that a reader could lose some.
 pub(pkg) fn of_whole(number: f64, digits: String) -> DebugParts {

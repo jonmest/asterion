@@ -169,3 +169,8 @@ test "a function with a type parameter can log its values" {
   let account = DebugParts.Object([("name", Text("Ada")), ("password", Text("***"))])
   assert(entries[0].fields.map(log.value) == [List([account]), account])
 }
+
+test "the parts of a value can be shown themselves, as in a test of what a log gets" {
+  let parts = Some((1, "a")).debug_parts()
+  assert(parts.debug() == "List([Number(1.0), Text(\"a\")])")
+}

@@ -751,6 +751,9 @@ fn on_appear(at: String = caller, run: Run) -> Unit does View
 /// fn app() -> Array[PageRoute] { [route("/", notes_page), route("/notes/:id", note_page)] }
 /// ```
 ///
+/// A service has to know these addresses too, or loading one of them again is a 404: `server.pages` of
+/// `std/web/page/server` gives it a route for each.
+///
 /// Each address is a part of its own, so the page of another note starts fresh. The path `*` alone is
 /// the page for what is not found; without one, the page says that there is none.
 fn route(path: String, view: kept fn() -> Unit does View) -> PageRoute

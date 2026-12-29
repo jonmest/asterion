@@ -17458,6 +17458,22 @@ fn impl Eq for DebugParts.eq(#0 self: DebugParts, #1 other: DebugParts) match #0
     _ => false
   }
 }
+fn impl Debug for DebugParts.debug(#0 self: DebugParts) match #0 {
+  Null{} => join("Null")
+  Boolean{_0: #1 part_0: Bool} => join("Boolean(", impl Debug for Bool.debug(#1), ")")
+  Number{_0: #2 part_0: f64} => join("Number(", impl Debug for f64.debug(#2), ")")
+  Text{_0: #3 part_0: String} => join("Text(", impl Debug for String.debug(#3), ")")
+  List{_0: #4 part_0: Array[DebugParts]} => join("List(", impl Debug for Array[T].debug[DebugParts] by {impl Debug for DebugParts}(#4), ")")
+  Object{_0: #5 part_0: Array[(String, DebugParts)]} => join("Object(", impl Debug for Array[T].debug[(String, DebugParts)] by {impl Debug for (A,B)[String, DebugParts] by {impl Debug for String, impl Debug for DebugParts}}(#5), ")")
+}
+fn impl Debug for DebugParts.debug_parts(#0 self: DebugParts) match #0 {
+  Null{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Null" })) }
+  Boolean{_0: #1 part_0: Bool} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Boolean" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Bool.debug_parts(#1)) })) }
+  Number{_0: #2 part_0: f64} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Number" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for f64.debug_parts(#2)) })) }
+  Text{_0: #3 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Text" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#3)) })) }
+  List{_0: #4 part_0: Array[DebugParts]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "List" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Array[T].debug_parts[DebugParts] by {impl Debug for DebugParts}(#4)) })) }
+  Object{_0: #5 part_0: Array[(String, DebugParts)]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Object" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Array[T].debug_parts[(String, DebugParts)] by {impl Debug for (A,B)[String, DebugParts] by {impl Debug for String, impl Debug for DebugParts}}(#5)) })) }
+}
 fn of_whole(#0 number: f64, #1 digits: String) match f64.less(abs_f64(#0), 1000000000000000.0f64) {
   true => DebugParts.Number { _0: #0 }
   false => DebugParts.Text { _0: #1 }
@@ -36325,24 +36341,32 @@ fn is_start(#0 text: String) match try #1 handler: Fail[UrlError] parse(#0) with
   Err{_0: _} => false
 }
 fn without_password(#0 text: String) {
-  let (#3 scheme: String, #4 rest: String) = match split_once(#0, "://") {
-    Some{_0: (#1 scheme: String, #2 rest: String)} => (join(#1, "://"), #2)
-    None{} => ("", #0)
-  }
-  let #6 end: usize = len[Char](take_while[Char, ()](chars(#4), fn(#5 one: Char) not(contains[Char] by {impl Eq for Char}(Array[Char].of('/', '?', '#', '\\'), #5))))
-  let (#7 server: String, #8 after: String) = (take(#4, #6), skip(#4, #6))
-  match split_last(#7, "@") {
-    Some{_0: (_, #9 server: String)} => return join(#3, "***@", #9, #8)
-    _ => ()
-  }
-  let #11 port: String = unwrap_or[String](map[(String, String), String, ()](split_once(#7, ":"), fn(#10 parts: (String, String)) #10.1), "")
-  let #13 is_password: Bool = match not(starts_with(#7, "[")) {
-    true => not(impl Iter for Array[T].all[Char, ()](chars(#11), fn(#12 one: Char) is_digit(#12)))
+  let #2 is_shown: fn(Char) -> Bool = fn(#1 one: Char) match u32.greater_or_equal(code(#1), 32u32) {
+    true => u32.not_equal(code(#1), 127u32)
     false => false
   }
-  match split_last(#8, "@") {
-    Some{_0: (_, #14 server: String)} if #13 => join(#3, "***@", #14)
-    _ => #0
+  let #4 text: String = from_chars(impl Iter for Array[T].map[Char, Char, ()](chars(#0), fn(#3 one: Char) match #2(#3) {
+    true => #3
+    false => ' '
+  }))
+  let (#7 scheme: String, #8 rest: String) = match split_once(#4, "://") {
+    Some{_0: (#5 scheme: String, #6 rest: String)} => (join(#5, "://"), #6)
+    None{} => ("", #4)
+  }
+  let #10 end: usize = len[Char](take_while[Char, ()](chars(#8), fn(#9 one: Char) not(contains[Char] by {impl Eq for Char}(Array[Char].of('/', '?', '#', '\\'), #9))))
+  let (#11 server: String, #12 after: String) = (take(#8, #10), skip(#8, #10))
+  match split_last(#11, "@") {
+    Some{_0: (_, #13 server: String)} => return join(#7, "***@", #13, #12)
+    _ => ()
+  }
+  let #15 port: String = unwrap_or[String](map[(String, String), String, ()](split_once(#11, ":"), fn(#14 parts: (String, String)) #14.1), "")
+  let #17 is_password: Bool = match not(starts_with(#11, "[")) {
+    true => not(impl Iter for Array[T].all[Char, ()](chars(#15), fn(#16 one: Char) is_digit(#16)))
+    false => false
+  }
+  match split_last(#12, "@") {
+    Some{_0: (_, #18 server: String)} if #17 => join(#7, "***@", #18)
+    _ => #4
   }
 }
 fn usual_port(#0 scheme: String) match #0 {
@@ -60828,6 +60852,10 @@ impl Debug for ColumnValue {
 }
 impl Eq for DebugParts {
   eq = impl Eq for DebugParts.eq
+}
+impl Debug for DebugParts {
+  debug = impl Debug for DebugParts.debug
+  debug_parts = impl Debug for DebugParts.debug_parts
 }
 impl Shaped for i8 {
   shape = impl Shaped for i8.shape
