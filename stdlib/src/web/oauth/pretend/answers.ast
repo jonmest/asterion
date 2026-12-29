@@ -12,37 +12,14 @@ import std/system/random with Random
 import std/time with Clock, Duration, duration
 import std/web/oauth/inner/checking
 import std/web/oauth/pretend/desk with Desk, Grant
+import std/web/oauth/pretend/forms with
+  Form, audience_of, basic, form_of, is_same, is_told_at, query_of, value
 import std/web/oauth/pretend/there with Known, access_token, addresses_of, issuer_of, key_of
 import std/web/oauth/provider with Addresses
 import std/web/oauth/sign_in with Person
 
 /// What the provider needs.
 pub(pkg) effect Work = Desk, Clock, Random
-
-type Form = Array[(String, String)]
-
-/// The value with this name, or an empty text.
-fn value(form: Form, name: String) -> String {
-  form.find(fn(pair) pair.0 == name).map(fn(pair) pair.1).unwrap_or("")
-}
-
-fn query_of(request: Request) -> Form {
-  urls.decode_query(request.url.split_once("?").unwrap_or(("", "")).1)
-}
-
-fn form_of(request: Request) -> Form {
-  urls.decode_query(String.from_bytes(request.body).unwrap_or(""))
-}
-
-/// Whether `asked`, which has no query, is this address. An address of `Provider.new` can have one.
-fn is_same(address: Option[String], asked: String) -> Bool {
-  address.map(fn(address) address.split("?")[0]) == Some(asked)
-}
-
-fn is_told_at(address: String, issuer: String) -> Bool {
-  let issuer = issuer.strip_suffix("/").unwrap_or(issuer)
-  address == "${issuer}/.well-known/openid-configuration"
-}
 
 /// The provider that a request is for. Of several at the same addresses, it is the one that knows the app.
 pub(pkg) fn chosen(all: Array[Known], request: Request) -> Option[Known] does Work {
@@ -64,15 +41,6 @@ pub(pkg) fn chosen(all: Array[Known], request: Request) -> Option[Known] does Wo
     .unwrap_or(value(query.concat(form), "client_id"))
 
   there.find(fn(one) one.app.content().id == client).or(there.first())
-}
-
-/// The name and the secret in a header `authorization`.
-fn basic(sent: String) -> Option[(String, String)] {
-  let bytes = sent.strip_prefix("Basic ").and_then(fn(text) base64.decode(text))
-  let both = bytes.and_then(fn(bytes) String.from_bytes(bytes))
-  both
-    .and_then(fn(text) text.split_once(":"))
-    .map(fn(pair) (urls.decode(pair.0), urls.decode(pair.1)))
 }
 
 fn is_there(there: Known, request: Request) -> Bool {
@@ -192,12 +160,6 @@ fn nobody(there: Known, family: String) -> Grant {
     nonce: "",
     family,
   }
-}
-
-/// Which service a token is asked for, by RFC 8707 or as Auth0 and Keycloak have it.
-fn audience_of(form: Form) -> String {
-  let resource = value(form, "resource")
-  if resource.is_empty() { value(form, "audience") } else { resource }
 }
 
 /// Keeps the start of a sign-in (RFC 9126).

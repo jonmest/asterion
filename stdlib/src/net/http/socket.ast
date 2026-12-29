@@ -16,7 +16,6 @@
 import std/async with Async, CanRetry, Channel
 import std/core/cell with Cell
 import std/core/stream with Stream
-import std/crypto with digest
 import std/encoding/base64
 import std/net/http with
   Header, Http, HttpError, HttpProblem, HttpStream, Refusal, Request, Response
@@ -24,6 +23,7 @@ import std/net/http/headers with words
 import std/net/http/inner/frames with
   Kind, Mistake, closing, closing_content, frame, mask_of, read_frame
 import std/net/http/inner/origins with is_from_another_site
+import std/net/http/inner/upgrade with accepted, asking, not_asked_for, over_http
 import std/net/http/sending with failed, prepared_call, usual_ways
 import std/net/http/streaming with go_on
 import std/system/random with Random
@@ -108,11 +108,6 @@ type Link[E] = {
 }
 
 type Code = { code: Option[u16] }
-
-/// What the server answers to a client that sent `key`.
-fn accepted(key: String) -> String {
-  base64.encode(digest(Sha1, "${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11".to_bytes()))
-}
 
 /// Answers a request that asks for a web socket, and runs `body` with it. It closes the socket when `body` returns. Another
 /// request is refused with status 426, and a page of another site with 403, because any page could use the cookies of a
@@ -200,20 +195,8 @@ pub fn connect[T, E](
   body: fn(Socket) -> T does (Http, Async, Fail[SocketError], E),
 ) -> T does Http, Async, Random, Fail[SocketError], E {
   let key = base64.encode(Random.bytes(16))
-  let asked = [
-    Header { name: "upgrade", value: "websocket" },
-    Header { name: "connection", value: "upgrade" },
-    Header { name: "sec-websocket-key", value: key },
-    Header { name: "sec-websocket-version", value: "13" },
-  ]
-
-  let url = match address.split_once("://") {
-    Some((scheme, rest)) if scheme.to_lower() == "wss" => "https://${rest}"
-    Some((scheme, rest)) if scheme.to_lower() == "ws" => "http://${rest}"
-    _ => address
-  }
-
-  let request: Request = { Request.new(Get, url) with headers: asked.concat(headers) }
+  let url = over_http(address).unwrap_or(address)
+  let request: Request = { Request.new(Get, url) with headers: asking(key).concat(headers) }
   let no_answer = fn(problem: HttpProblem) SocketError.NoAnswer(failed(request, problem))
   if url == address { Fail.raise(no_answer(BadUrl)) }
 
@@ -259,23 +242,6 @@ pub fn connect[T, E](
   let ended: Result[T, SocketError] = used(link, body)
   has_ended = true
   ended?
-}
-
-/// What is wrong with an answer that takes the socket but does something else than was asked for (RFC 6455, 4.1).
-fn not_asked_for(answer: Response, headers: Array[Header]) -> Option[String] {
-  let says = fn(name: String, word: String) words(answer.headers, name).contains(word)
-  let wanted = words(headers, "sec-websocket-protocol")
-  let given = words(answer.headers, "sec-websocket-protocol")
-
-  if !says("upgrade", "websocket") || !says("connection", "upgrade") {
-    Some("its answer does not change to a web socket")
-  } else if words(answer.headers, "sec-websocket-extensions").any(fn(one) !one.is_empty()) {
-    Some("it uses an extension that nobody asked for")
-  } else if given.any(fn(one) !one.is_empty() && !wanted.contains(one)) {
-    Some("it speaks a protocol that nobody asked for")
-  } else {
-    None
-  }
 }
 
 /// What the other side hears if this one is stopped in the middle, as when the program ends.

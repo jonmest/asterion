@@ -1,0 +1,48 @@
+/// How a request becomes a web socket (RFC 6455, 4).
+
+import std/crypto with digest
+import std/encoding/base64
+import std/net/http/headers with Header, words
+import std/net/http/response with Response
+
+/// What the server answers to a client that sent `key`.
+pub(pkg) fn accepted(key: String) -> String {
+  base64.encode(digest(Sha1, "${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11".to_bytes()))
+}
+
+/// What is wrong with an answer that takes the socket but does something else than was asked for (RFC 6455, 4.1).
+pub(pkg) fn not_asked_for(answer: Response, headers: Array[Header]) -> Option[String] {
+  let says = fn(name: String, word: String) words(answer.headers, name).contains(word)
+  let wanted = words(headers, "sec-websocket-protocol")
+  let given = words(answer.headers, "sec-websocket-protocol")
+
+  if !says("upgrade", "websocket") || !says("connection", "upgrade") {
+    Some("its answer does not change to a web socket")
+  } else if words(answer.headers, "sec-websocket-extensions").any(fn(one) !one.is_empty()) {
+    Some("it uses an extension that nobody asked for")
+  } else if given.any(fn(one) !one.is_empty() && !wanted.contains(one)) {
+    Some("it speaks a protocol that nobody asked for")
+  } else {
+    None
+  }
+}
+
+/// The address that `ws://` or `wss://` stands for, or `None` for another one.
+pub(pkg) fn over_http(address: String) -> Option[String] {
+  let (scheme, rest) = address.split_once("://").unwrap_or(("", ""))
+  match scheme.to_lower() {
+    "wss" => Some("https://${rest}")
+    "ws" => Some("http://${rest}")
+    _ => None
+  }
+}
+
+/// The headers of a request that asks for a web socket with this key.
+pub(pkg) fn asking(key: String) -> Array[Header] {
+  [
+    Header { name: "upgrade", value: "websocket" },
+    Header { name: "connection", value: "upgrade" },
+    Header { name: "sec-websocket-key", value: key },
+    Header { name: "sec-websocket-version", value: "13" },
+  ]
+}
