@@ -46890,6 +46890,13 @@ fn exact_time(#0 changed: Option[Time]) {
   }
 }
 fn variant(#0 count: usize) does Choices chosen(usize.subtract(#0, 1usize))
+fn one_of[T](#0 items: Array[T]) does Choices {
+  match is_empty[T](#0) {
+    true => panic("`one_of` needs a value to choose")
+    false => ()
+  }
+  array_element(#0, chosen(usize.subtract(len[T](#0), 1usize)))
+}
 fn made[T: Arbitrary]() does Choices arbitrary[T] by {#0}()
 fn chosen(#0 most: usize) does Choices impl Numeric for u64.to_usize(perform Choices.choose(convert_usize_to_u64(#0)))
 fn goes_on() does Choices u64.greater(perform Choices.choose(7u64), 0u64)

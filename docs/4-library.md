@@ -14032,6 +14032,26 @@ pub effect Choices {
 ```
 
 ```ml
+/// One of `items`, for an `Arbitrary` of your own. A failing input is made smaller towards the first one, so what is
+/// simplest comes first, and one that is there twice comes twice as often. Panics if there is none.
+///
+/// ```ml
+/// import std/testing with Arbitrary, Choices, forall, one_of
+///
+/// type Coin = { cents: i32 } deriving (Debug)
+///
+/// impl Arbitrary for Coin {
+///   fn arbitrary() -> Coin does Choices { Coin { cents: one_of([1, 2, 5, 10, 20, 50]) } }
+/// }
+///
+/// test "a coin is worth something" {
+///   forall(fn(coin: Coin) assert(coin.cents > 0))
+/// }
+/// ```
+///
+/// Also known as `pick`, `element`, `sampled_from`, `frequency`.
+fn one_of[T](items: Array[T]) -> T does Choices
+
 /// Calls `property` with inputs that are made up, as many as `inputs`, and panics with a small one for
 /// which it panics or fails. Only a test can call it. The inputs are the same every time, unless
 /// `asterion test --seed` gives another seed.

@@ -5,7 +5,7 @@
 
 import std/async with Async, Publisher
 import std/net/remote with Versioned
-import std/testing with Arbitrary, Choices, assert_panics, forall
+import std/testing with Arbitrary, Choices, assert_panics, forall, one_of
 import std/time with Clock, Duration
 
 import checks
@@ -47,10 +47,6 @@ impl Arbitrary for Step {
       }
     }
   }
-}
-
-fn one_of[T](items: Array[T]) -> T does Choices {
-  items[Choices.choose(items.len().to_u64() - 1).to_usize()]
 }
 
 /// Does all of `steps`, whose client ids begin with `name`.

@@ -23,6 +23,28 @@ pub(pkg) fn variant(count: usize) -> usize does Choices {
   chosen(count - 1)
 }
 
+/// One of `items`, for an `Arbitrary` of your own. A failing input is made smaller towards the first one, so what is
+/// simplest comes first, and one that is there twice comes twice as often. Panics if there is none.
+/// also: pick, element, sampled_from, frequency
+///
+/// ```ml
+/// import std/testing with Arbitrary, Choices, forall, one_of
+///
+/// type Coin = { cents: i32 } deriving (Debug)
+///
+/// impl Arbitrary for Coin {
+///   fn arbitrary() -> Coin does Choices { Coin { cents: one_of([1, 2, 5, 10, 20, 50]) } }
+/// }
+///
+/// test "a coin is worth something" {
+///   forall(fn(coin: Coin) assert(coin.cents > 0))
+/// }
+/// ```
+pub(pkg) fn one_of[T](items: Array[T]) -> T does Choices {
+  if items.is_empty() { panic("`one_of` needs a value to choose") }
+  items[chosen(items.len() - 1)]
+}
+
 /// A value for a part of a type with a derived `Arbitrary`.
 pub(pkg) fn made[T: Arbitrary]() -> T does Choices { T.arbitrary() }
 
