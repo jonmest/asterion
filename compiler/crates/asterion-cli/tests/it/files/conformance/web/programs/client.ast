@@ -209,8 +209,9 @@ fn secure() -> Unit does HttpServer, Async, Fail[HttpError] {
         Async.sleep(Duration.millis(300))
         http.text("slow")
       }),
-      Route.get("/long", fn(_) http.text("long").with_header("x-long", "x".repeat(200000))),
-      Route.get("/longer", fn(_) http.text("longer").with_header("x-long", "x".repeat(300000))),
+      Route.get("/long", fn(_) http.text("long").with_header("x-long", "x".repeat(15000))),
+      Route.get("/longer", fn(_) http.text("longer").with_header("x-long", "x".repeat(17000))),
+      Route.get("/longest", fn(_) http.text("longest").with_header("x-long", "x".repeat(300000))),
     ],
     tls: Some(keys),
   )?
@@ -230,12 +231,15 @@ fn server_with_a_root_of_ones_own() -> Unit does HttpServer, Async, Http, Fail[H
   let client = Client.new(url, roots: Some("CERTS/root.pem"))
   assert(client.get("/hello")?.read_text()? == "hello")
 
-  // A head as long as a browser takes, and one that is longer, which fails alone although both share a connection.
+  // A head of more than 16 KiB fails alone, however long it is, although the requests share a connection.
   with tasks = async.scope
   let beside = tasks.spawn { client.get("/slow") }
   Async.sleep(Duration.millis(50))
-  assert(client.get("/long")?.header("x-long").map(String.byte_len) == Some(200000))
-  assert(client.get("/longer").is_err())
+  assert(client.get("/long")?.header("x-long").map(String.byte_len) == Some(15000))
+
+  let too_large = fn(error: HttpError) "${error}".contains("message head is too large")
+  assert(client.get("/longer").map_err(too_large).err() == Some(true))
+  assert(client.get("/longest").is_err())
   assert(beside.wait()?.read_text()? == "slow")
 }
 

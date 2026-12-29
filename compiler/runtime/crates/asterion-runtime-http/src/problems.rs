@@ -202,6 +202,12 @@ pub(super) fn of_hyper(error: &hyper::Error) -> HttpProblem {
     HttpProblem::Other(format!("no answer came ({error})"))
 }
 
+/// The problem of an answer over HTTP/2 with too large a head, in the words that hyper has for one over HTTP/1.1.
+#[cfg(feature = "tls")]
+pub(super) fn head_too_large() -> HttpProblem {
+    HttpProblem::Other("no answer came (message head is too large)".to_owned())
+}
+
 /// Whether the server says that it did not begin the request, as when it takes no more of them on this connection
 /// (RFC 9113, 8.7). Servers do so in ordinary work: nginx after a thousand requests, and everyone who is replaced.
 #[cfg(feature = "tls")]

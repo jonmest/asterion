@@ -138,7 +138,16 @@ impl Connection {
             Sender::Http1(sender, _) => sender.try_send_request(request).await,
             #[cfg(feature = "tls")]
             Sender::Http2(shared) => match for_http2(request) {
-                Ok(request) => shared.send(request).await,
+                Ok(request) => match shared.send(request).await {
+                    Ok(response) if sharing::is_too_large(response.headers()) => {
+                        return Err(Unanswered {
+                            problem: problems::head_too_large(),
+                            is_untouched: false,
+                            unsent: None,
+                        });
+                    }
+                    sent => sent,
+                },
                 Err(problem) => {
                     return Err(Unanswered {
                         problem,
@@ -373,11 +382,11 @@ async fn reach(host: &str, port: u16) -> Result<TcpStream, HttpProblem> {
     }
 }
 
-/// How large the head of an answer may be, including the status line: as much as a browser takes.
-pub(super) const MOST_HEADER: u32 = 256 * 1024;
+/// How large the head of an answer may be, including the status line: the default of Node.
+pub(super) const MOST_HEADER: usize = 16 * 1024;
 
 /// How many headers an answer may have: about as many as have room in its head.
-const MOST_HEADERS: usize = 1000;
+pub(super) const MOST_HEADERS: usize = 1000;
 
 /// The handshake of HTTP/1.1. The connection runs on the threads of the reactor.
 async fn http1_on<S>(stream: S) -> Result<Sender, HttpProblem>
@@ -385,7 +394,7 @@ where
     S: Read + Write + Unpin + Send + 'static,
 {
     let mut builder = http1::Builder::new();
-    builder.max_header_size(usize::try_from(MOST_HEADER).unwrap_or(usize::MAX));
+    builder.max_header_size(MOST_HEADER);
     builder.max_headers(MOST_HEADERS);
     let (sender, connection) = builder
         .handshake(stream)
