@@ -4,7 +4,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
-use super::basics::{Client, Server};
+use super::super::basics::{Client, Server};
 
 const PROGRAM: &str = r#"import std/async with Async
 import std/net/http with Header, HttpServer, HttpStream, Response, Route
