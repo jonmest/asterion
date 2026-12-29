@@ -74,6 +74,29 @@ fn a_server_over_tls_reads_its_keys_and_answers_its_own_client() {
     assert!(ran.status.success(), "{errors}");
 }
 
+/// Values with spaces around them, which HTTP/2 forbids and HTTP/1.1 leaves out.
+const SPACES: &str = r#"import std/net/http with Client, HttpServer, Request, Route, Tls
+
+fn main() {
+  let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
+  let routes = [Route.get("/", fn(request) http.text(request.header("x-a").debug()).with_header("x-b", " 1\t"))]
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes, tls: Some(keys))?)?
+  let request = Request.new(Get, "/").with_header("x-a", "\t a b ")
+  let answer = Client.new(url.replace("127.0.0.1", "localhost")).send(request)?
+  print_line("${answer.read_text()?} ${answer.header("x-b").debug()}")
+}
+"#;
+
+// [PRG-16], [PRG-18]
+#[test]
+fn a_value_of_a_header_goes_out_without_spaces_around_it_over_http_2() {
+    let source = SPACES.replace("CERTS", certificates().to_str().unwrap());
+    let ran = run_natively("tls_server_spaces", &source);
+    let errors = String::from_utf8_lossy(&ran.stderr);
+    let expected = "Some(\"a b\") Some(\"1\")\n";
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected, "{errors}");
+}
+
 /// A server over TLS that says where it listens, with a `defer` around `serve`.
 const SERVER: &str = r#"import std/net/http with HttpServer, HttpStream, Route, Tls
 import std/net/tcp

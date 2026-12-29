@@ -292,8 +292,9 @@ fn resolve(base: &str, location: &str) -> Option<String> {
     let parsed = Uri::try_from(base).ok()?;
     let scheme = parsed.scheme_str()?;
     let authority = parsed.authority()?.as_str();
-    // A browser reads a `\` as a `/`, so this can be the address of another server.
-    let location = location.replace('\\', "/");
+    // A browser reads a `\` as a `/`, so this can be the address of another server. In a query it stays.
+    let (place, query) = location.split_at(location.find('?').unwrap_or(location.len()));
+    let location = format!("{}{query}", place.replace('\\', "/"));
     let location = location.as_str();
     if location.starts_with("//") {
         return Some(format!("{scheme}:{location}"));
@@ -323,6 +324,16 @@ fn resolve(base: &str, location: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{readable, resolve};
+
+    // [PRG-16]
+    #[test]
+    fn a_backslash_is_a_slash_in_a_path_and_stays_in_a_query() {
+        let from = "http://a.test/x/y";
+        let found = |location| resolve(from, location).unwrap_or_default();
+        assert_eq!(found("z\\..\\w?file=C:\\x"), "http://a.test/x/w?file=C:\\x");
+        assert_eq!(found("?file=C:\\x"), "http://a.test/x/y?file=C:\\x");
+        assert_eq!(found("\\\\b.test\\x"), "http://b.test/x");
+    }
 
     // [PRG-16]
     #[test]

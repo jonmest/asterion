@@ -121,8 +121,8 @@ pub fn query(request: local Request, name: String) -> Option[String] {
 }
 
 fn pairs_of_query(request: local Request) -> Array[(String, String)] {
-  let (_, rest) = request.url.split_once("?").unwrap_or(("", ""))
-  decode_query(rest.split("#")[0])
+  let (_, query) = request.url.split("#")[0].split_once("?").unwrap_or(("", ""))
+  decode_query(query)
 }
 
 /// The value of a cookie that the browser sent, the first one if there are several with this name.

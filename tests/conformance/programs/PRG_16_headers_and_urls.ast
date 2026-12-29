@@ -1,7 +1,7 @@
 // Headers of requests and answers, queries and path segments with `%` codes, and the text of
 // failures.
 
-import std/net/http with Header, HttpError, Request, Response
+import std/net/http with Client, Header, HttpError, Request, Response
 import std/net/urls
 
 fn names(headers: Array[Header]) -> Array[String] {
@@ -123,4 +123,34 @@ test "a URL without a scheme says that it needs a page" {
   // A server that cannot read its address fails with the same problem.
   let port = "${HttpError { url: "8080", problem: BadUrl, repeatable: false }}"
   assert(port.ends_with("nor an address to listen at, such as `127.0.0.1:8080`"))
+}
+
+test "a query ends before the fragment, and does not begin in it" {
+  let query = fn(url: String) Request.new(Get, url).query("a")
+  assert(
+    query("/#?a=1") == None && query("/?a=1#?a=2") == Some("1") && query("/?a=#a=2") == Some(""),
+  )
+}
+
+// In a page, `//evil.test` is the address of another server, and the headers of the client went there.
+test "a client of a page asks no other server, whatever the path is" {
+  let asked = fn(path: String) {
+    with http.answered(fn(request) http.text(request.url))
+    Client.new("", headers: [Header { name: "x-key", value: "k" }])
+      .get(path)
+      .map(fn(answer) String.from_bytes(answer.body).unwrap_or(""))
+  }
+
+  for path in ["//evil.test/x", "/\\evil.test", "/\t/evil.test", "/\n\\evil.test"] {
+    assert(asked(path).map_err(fn(error) error.problem) == Err(BadUrl))
+  }
+
+  assert(asked("/notes//1") == Ok("/notes//1") && asked("/?to=//a") == Ok("/?to=//a"))
+
+  let below = {
+    with http.answered(fn(request) http.text(request.url))
+    Client.new("/api").get("//evil.test").map(fn(answer) answer.status)
+  }
+
+  assert(below == Ok(200))
 }

@@ -208,9 +208,18 @@ pub(super) fn from_map(map: &HeaderMap) -> Vec<Header> {
 pub(super) fn into_map(list: &[Header], map: &mut HeaderMap) -> Option<()> {
     for header in list {
         let name = HeaderName::from_bytes(header.name.as_bytes()).ok()?;
-        map.append(name, HeaderValue::from_bytes(header.value.as_bytes()).ok()?);
+        map.append(name, value_of(header.value.as_bytes())?);
     }
     Some(())
+}
+
+/// The value of a header without spaces around it. HTTP/1.1 leaves them out when it reads one, and for HTTP/2 a value with
+/// them is a mistake, for which the other side can refuse all of it (RFC 9113, 8.2.1).
+fn value_of(mut text: &[u8]) -> Option<HeaderValue> {
+    while let [b' ' | b'\t', rest @ ..] | [rest @ .., b' ' | b'\t'] = text {
+        text = rest;
+    }
+    HeaderValue::from_bytes(text).ok()
 }
 
 /// The names of headers that requests often have, which are the same text in every request.
@@ -389,7 +398,7 @@ pub(super) fn into_map_of(array: u64, map: &mut HeaderMap) -> Option<()> {
     for position in 0..arrays::length(array) {
         let header = arrays::element(array, position);
         let name = HeaderName::from_bytes(text::bytes(objects::field(header, 0))).ok()?;
-        let value = HeaderValue::from_bytes(text::bytes(objects::field(header, 1))).ok()?;
+        let value = value_of(text::bytes(objects::field(header, 1)))?;
         map.append(name, value);
     }
     Some(())
@@ -440,7 +449,7 @@ mod tests {
 
     use super::{
         Came, Header, arrived_request, header_list, headers, headers_of_map, into_map_of, method,
-        method_tag, number_of,
+        method_tag, number_of, value_of,
     };
     use crate::io::upgraded::Running;
     use crate::server::arrived::Peer;
@@ -459,6 +468,15 @@ mod tests {
             headers,
         };
         arrived_request(number, &came, &peer)
+    }
+
+    // [PRG-16], [PRG-18]
+    #[test]
+    fn a_value_is_sent_without_spaces_around_it() {
+        let sent = |text: &str| value_of(text.as_bytes()).map(|value| value.as_bytes().to_vec());
+        assert_eq!(sent(" \ta b\t "), Some(b"a b".to_vec()));
+        assert_eq!(sent("  "), Some(Vec::new()));
+        assert_eq!(sent(" a\n "), None);
     }
 
     // [PRG-18]
