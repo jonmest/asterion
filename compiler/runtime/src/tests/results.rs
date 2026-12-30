@@ -9,7 +9,7 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::text;
 
 use crate::load::Image;
-use crate::tests::running::{Limit, Test};
+use crate::tests::running::{Ended, Limit, Test};
 
 /// Runs all tests and gives back the exit code.
 pub(crate) fn run(image: &Image) -> i32 {
@@ -31,14 +31,15 @@ pub(crate) fn run(image: &Image) -> i32 {
             name: &full_name,
             function,
         };
-        let failure = test.run(limit);
+        let ended = test.run(limit);
         let time = time_of(start.elapsed());
-        match failure {
-            None => {
-                say(&format!("{} {full_name}{time}", colors.paint(BLUE, "ok")));
+        match ended {
+            Ended::Passed(remarks) => {
+                let ok = colors.paint(BLUE, "ok");
+                say(&format!("{ok} {full_name}{time}{remarks}"));
                 passed += 1;
             }
-            Some(message) => say(&format!(
+            Ended::Failed(message) => say(&format!(
                 "{} {full_name}{time}: {}",
                 colors.paint(RED, "failed"),
                 colors.message(&message)

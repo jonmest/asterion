@@ -1,0 +1,183 @@
+//! Blocks of `every_case` and `random_cases` that do more than calculate, and what other code can do
+//! with the choices: `[MOD-43]`, `[MOD-44]`, `[MOD-30]`.
+
+import std/async (Async)
+import std/testing (
+  Choices,
+  Test,
+  any,
+  array_of,
+  assert_panics,
+  every_case,
+  note,
+  one_of,
+  panic_of,
+  random_cases,
+  seed,
+)
+import std/time (Clock, Duration, duration)
+
+test "a block that waits, in a simulation of its own for each case" {
+  let mut ends: Array[i64] = []
+  every_case {
+    let seconds = one_of([1, 5])
+    let is_twice: Bool = any()
+    let took = async.simulate {
+      let start = Clock.now()
+      Async.sleep(Duration.seconds(seconds))
+      if is_twice { Async.sleep(Duration.seconds(seconds)) }
+      Clock.now().since(start).to_millis()
+    }
+    ends = ends.push(took)
+  }
+
+  assert(ends == [1000, 2000, 5000, 10000])
+}
+
+test "a simulation around all cases, with one clock for all" {
+  let took = async.simulate {
+    let start = Clock.now()
+    random_cases(10) { Async.sleep(Duration.seconds(one_of(1..=1))) }
+    Clock.now().since(start)
+  }
+  assert(took == duration"10s")
+}
+
+test "tasks of a block can choose" {
+  let mut sums: Array[i32] = []
+  every_case {
+    with async.simulate
+    let sum = async.scope(fn(scope) {
+      let first = scope.spawn { one_of([1, 2]) }
+      let second = scope.spawn {
+        Async.sleep(duration"1s")
+        one_of([10, 20])
+      }
+      first.wait() + second.wait()
+    })
+    sums = sums.push(sum)
+  }
+
+  assert(sums == [11, 21, 12, 22])
+}
+
+test "a panic in a task is a failure of the case" {
+  let message = assert_panics {
+    every_case {
+      with async.simulate
+      let number = one_of([1, 2, 3])
+      async.scope(fn(scope) {
+        let _task = scope.spawn { if number == 2 { panic("two") } }
+      })
+    }
+  }
+  assert(message.starts_with("case 2 of `every_case` fails with these values:\n    2\n  two"))
+}
+
+effect Stock { fn left() -> i32 }
+
+fn can_sell(count: i32) -> Bool does Stock { Stock.left() >= count }
+
+test "a handler around the block, and one inside of it" {
+  let mut asked = 0
+  handle every_case(body: fn() { let _ = can_sell(one_of(0..3)) }) {
+    Stock.left() => {
+      asked += 1
+      resume(1)
+    }
+  }
+
+  assert(asked == 3)
+
+  every_case {
+    let left = one_of(0..3)
+    let count = one_of(0..3)
+    let is_sold = handle can_sell(count) { Stock.left() => resume(left) }
+    assert(is_sold == (count <= left))
+  }
+}
+
+type Parcel = { weight: i32, items: Array[i32] } deriving (Eq, Debug)
+
+/// Values with a rule of their own: the weight is that of the items.
+fn parcel() -> Parcel does Choices {
+  let items = array_of(1..=4) { one_of(1..=50) }
+  Parcel { weight: items.sum(), items }
+}
+
+test "a helper makes values with a rule of its own, also the small ones" {
+  random_cases(200) {
+    let parcel = parcel()
+    assert(parcel.weight == parcel.items.sum() && !parcel.items.is_empty())
+  }
+  let message = assert_panics { random_cases(200) { assert(!parcel().items.contains(30)) } }
+  assert(message.lines()[1] == "    [30]")
+}
+
+test "arrays are as large as a test says" {
+  random_cases(20) {
+    let numbers: Array[u8] = array_of([0, 1, 5000]) { any() }
+    assert([0, 1, 5000].contains(numbers.len()))
+  }
+
+  random_cases(3) {
+    let huge = array_of([20000]) { one_of([true, false]) }
+    assert(huge.len() == 20000)
+    // The last ones are as varied as the first ones.
+    let varied = huge.skip(19900).count(fn(is_true) is_true)
+    assert(varied == 100 || (varied > 20 && varied < 80))
+  }
+}
+
+test "a huge array becomes a small one" {
+  let message = assert_panics {
+    random_cases(20) {
+      let numbers = array_of(0..=3000) { one_of(0..=1000) }
+      assert(!numbers.any(fn(number) number > 900) || !numbers.any(fn(number) number == 7))
+    }
+  }
+  assert(["    [7, 901]", "    [901, 7]"].contains(message.lines()[1]))
+}
+
+test "an array that has to be huge gets simple values, and is not shown in full" {
+  let message = assert_panics {
+    random_cases(20, most_tries: 1000) {
+      let numbers: Array[i32] = array_of(0..=2500) { any() }
+      if numbers.len() >= 1000 { panic("too many") }
+    }
+  }
+  let shown = message.lines()[1]
+  assert(shown.starts_with("    [0, 0, 0, ") && shown.ends_with(" ... and 2000 more characters"))
+  assert(message.contains("this case has 2001 choices, too many for `only`"))
+}
+
+/// A function that somebody could write in a package: it tries only the first and the last value of each
+/// choice, and says so.
+fn ends_only[E](body: fn() -> Unit does (Choices, E)) -> Unit does Test, E {
+  for is_last in [false, true] {
+    note("\n  with the ${if is_last { "last" } else { "first" }} value of each choice")
+
+    let panicked = panic_of(fn() {
+      handle body() {
+        Choices.choose(most) => resume(if is_last { most } else { 0 })
+        Choices.begin(_) => resume(())
+        Choices.made(_) => resume(())
+        Choices.give_up() => ()
+      }
+    })
+
+    if let Some(message) = panicked {
+      panic("is_last = ${is_last}, seed ${seed()}: ${message}")
+    }
+  }
+
+  note("")
+}
+
+test "other code can write such a function" {
+  let mut seen: Array[i32] = []
+  ends_only { seen = seen.push(one_of(1..=6)) }
+  assert(seen == [1, 6])
+  let message = assert_panics { ends_only { assert(one_of(1..=6) < 6) } }
+  assert(message.starts_with("is_last = true, seed 0: an assertion does not hold"))
+}

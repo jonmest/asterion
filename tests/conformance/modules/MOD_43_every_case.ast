@@ -1,0 +1,193 @@
+//! Tests that try all combinations of some values: `[MOD-43]`.
+
+import std/testing (any, array_of, assert_panics, assume, every_case, one_of)
+import std/time (date)
+
+type Role = Owner | Editor | Guest deriving (Eq, Ord, Debug, Arbitrary)
+
+type Method = Get | Put | Delete deriving (Eq, Debug)
+
+fn allowed(role: Role, method: Method) -> Bool {
+  match (role, method) {
+    (Owner, _) | (_, Get) => true
+    (Editor, Put) => true
+    _ => false
+  }
+}
+
+test "each way comes once, and the last choice changes first" {
+  let mut seen: Array[(Role, i32)] = []
+  every_case {
+    let role = one_of([Role.Owner, Editor])
+    let number = one_of(1..=3)
+    seen = seen.push((role, number))
+  }
+
+  assert(seen == [
+    (Owner, 1),
+    (Owner, 2),
+    (Owner, 3),
+    (Editor, 1),
+    (Editor, 2),
+    (Editor, 3),
+  ])
+}
+
+test "a choice can depend on the one before it" {
+  let mut seen: Array[(i32, i32)] = []
+  every_case {
+    let from = one_of([1, 2, 3])
+    let to = one_of(from..=3)
+    seen = seen.push((from, to))
+  }
+  assert(seen == [(1, 1), (1, 2), (1, 3), (2, 2), (2, 3), (3, 3)])
+}
+
+test "all days of a range, and every third number" {
+  let mut seen: Array[(String, i32)] = []
+  every_case {
+    let day = one_of(date"2026-02-27"..=date"2026-03-01")
+    seen = seen.push(("${day}", one_of((0..6).step_by(3))))
+  }
+  assert(seen.map(fn(pair) pair.0).distinct() == ["2026-02-27", "2026-02-28", "2026-03-01"])
+  assert(seen.len() == 6 && seen[1].1 == 3)
+}
+
+test "whether there is another choice can depend on one too" {
+  let mut seen: Array[Array[i32]] = []
+  every_case {
+    let first = one_of(0..2)
+    seen = seen.push(if first == 0 { [first] } else { [first, one_of(5..7)] })
+  }
+  assert(seen == [[0], [1, 5], [1, 6]])
+}
+
+test "all values of a type" {
+  let mut seen: Array[(Role, Option[Bool])] = []
+  every_case { seen = seen.push((any(), any())) }
+  assert(seen.len() == 9 && seen.distinct().len() == 9)
+  assert(seen[0] == (Owner, None) && seen[8] == (Guest, Some(true)))
+}
+
+test "all arrays with up to two elements" {
+  let mut seen: Array[Array[Bool]] = []
+  every_case { seen = seen.push(array_of(0..=2) { any() }) }
+
+  assert(seen == [
+    [],
+    [false],
+    [true],
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ])
+}
+
+test "a failure shows the values, the message of the assertion, and how to run only this case" {
+  let message = assert_panics {
+    every_case {
+      let role = one_of([Role.Owner, Editor, Guest])
+      let method = one_of([Method.Get, Put, Delete])
+      assert(allowed(role, method) == (role != Guest))
+    }
+  }
+
+  let lines = message.lines()
+  assert(lines.take(4) == [
+    "case 6 of `every_case` fails with these values:",
+    "    Editor",
+    "    Delete",
+    "  an assertion does not hold",
+  ])
+
+  assert(lines[4].ends_with("assert(allowed(role, method) == (role != Guest))"))
+  assert(lines.skip(5) == [
+    "    left:  false",
+    "    right: true",
+    "  only this case: every_case(only: [1, 2]) { .. }",
+  ])
+}
+
+test "the numbers of a message are the case again, and it never passes" {
+  let run = fn(only: Array[u64], wrong: i32) {
+    assert_panics { every_case(only:) { assert(one_of([5, 6, 7]) != wrong) } }
+  }
+  assert(run([], 7).contains("only this case: every_case(only: [2]) { .. }"))
+  assert(run([2], 7).starts_with("the case of `only` fails with these values:\n    7\n"))
+  assert(run([2], 6).starts_with("the case of `only` does not fail with these values:\n    7\n"))
+}
+
+test "too many cases are a failure that says how many there are at least" {
+  let mut count = 0
+  let message = assert_panics {
+    every_case {
+      let _first = one_of(0..200)
+      let _second = one_of(0..200)
+      count += 1
+    }
+  }
+
+  assert(message.starts_with("there are more than 10000 cases, at least 10150:"))
+  assert(message.contains("as in `every_case(most: 100000) { .. }`"))
+
+  every_case(most: 40000) {
+    let _first = one_of(0..200)
+    let _second = one_of(0..200)
+    count += 1
+  }
+
+  assert(count > 40000)
+}
+
+test "a large range is seen at once" {
+  let mut count = 0
+  let message = assert_panics {
+    every_case {
+      let _number = one_of(0..1000000)
+      count += 1
+    }
+  }
+  assert(message.starts_with("there are more than 10000 cases, at least 1000000:"))
+  assert(count == 1)
+}
+
+test "arrays of any length are too many" {
+  let message = assert_panics {
+    every_case { let _numbers: Array[Bool] = any() }
+  }
+  assert(message.starts_with("there are more than 10000 cases"))
+}
+
+test "what does not count is left out" {
+  let mut seen: Array[i32] = []
+  every_case {
+    let number = one_of(0..10)
+    assume(number % 5 == 0)
+    seen = seen.push(number)
+  }
+  assert(seen == [0, 5])
+}
+
+test "a test in which no case counts fails" {
+  let message = assert_panics { every_case { assume(one_of(0..3) > 5) } }
+  assert(message.starts_with("no case counts: `assume` was false in all 3 of them"))
+}
+
+test "a block that does not do the same again is a mistake" {
+  let mut count = 0
+  let message = assert_panics {
+    every_case {
+      count += 1
+      let _first = one_of(0..count + 1)
+      let _second = one_of(0..2)
+    }
+  }
+  assert(message.starts_with("case 2 of `every_case` could not choose as an earlier case did"))
+}
+
+test "a block without a choice runs once" {
+  let mut count = 0
+  every_case { count += 1 }
+  assert(count == 1)
+}

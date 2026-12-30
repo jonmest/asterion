@@ -1,6 +1,7 @@
 /// `in_test` of `std/database/redis`: a database of a real server for each test.
 
 import std/async (Async)
+import std/core/test_run (Test)
 import std/database/redis/asking (ask)
 import std/database/redis/client/connect as reaching
 import std/database/redis/client/test_server (address)
@@ -40,7 +41,7 @@ let lease: Duration = duration"30s"
 /// }
 /// ```
 /// also: testcontainers, real server
-pub(pkg) fn in_test[T, E](body: fn() -> T does (Redis, Async, Clock, E)) -> T does E {
+pub(pkg) fn in_test[T, E](body: fn() -> T does (Redis, Async, Clock, E)) -> T does Test, E {
   let url = address()
 
   with with_system

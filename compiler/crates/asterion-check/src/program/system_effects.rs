@@ -3,6 +3,10 @@
 pub(crate) use asterion_spec::library::SYSTEM_EFFECTS;
 use asterion_spec::library::{Known, names};
 
+/// The advice for a program with the effect `Test` (MOD-30).
+pub(crate) const ONLY_IN_TESTS: &str = "only a test has `Test`: call this in a `test`, or in a function \
+                                        for tests that has `does Test` in its type";
+
 /// What handles an effect of the system in a test (MOD-23).
 pub(crate) struct ForTests {
     pub(crate) effect: Known,

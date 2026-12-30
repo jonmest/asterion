@@ -8458,6 +8458,16 @@ fn last[T](#0 range: Range[T]) match #0.is_empty {
   true => Option[T].None { }
   false => Option[T].Some { _0: #0.last }
 }
+fn get[T: Step](#0 range: Range[T], #1 position: usize) {
+  match match #0.is_empty {
+    true => true
+    false => u64.greater(convert_usize_to_u64(#1), u64.divide(distance[T] by {#0}(#0), #0.step))
+  } {
+    true => return Option[T].None { }
+    false => ()
+  }
+  Option[T].Some { _0: moved[T] by {#0}(#0, #0.first, u64.multiply(convert_usize_to_u64(#1), #0.step)) }
+}
 fn reverse[T](#0 range: Range[T]) Range[T] { first: #0.last, last: #0.first, step: #0.step, is_empty: #0.is_empty }
 fn step_by[T: Step](#0 range: Range[T], #1 count: usize) step_by_at[T] by {#0}("", #0, #1)
 fn step_by_at[T: Step](#0 place: String, #1 range: Range[T], #2 count: usize) {
@@ -9606,6 +9616,18 @@ fn pad_start(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_start(#0,
 fn pad_end(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_end(#0, #1, #2)
 fn to_upper(#0 text: String) text_to_upper(#0)
 fn to_lower(#0 text: String) text_to_lower(#0)
+fn assert_panics[T, E](#0 body: fn() -> T does E) does (E, Test) match catch_panic(#0) {
+  Some{_0: #1 message: String} => #1
+  None{} => panic("the function did not panic")
+}
+fn assert_panics_at[T, E](#0 place: String, #1 body: fn() -> T does E) does (E, Test) match catch_panic(#1) {
+  Some{_0: #2 message: String} => #2
+  None{} => panic_at(#0, "the function did not panic")
+}
+fn panic_of[T, E](#0 body: fn() -> T does E) does (E, Test) catch_panic(#0)
+fn seed() does Test test_seed()
+fn note(#0 text: String) does Test test_note(#0)
+fn remark(#0 text: String) does Test test_remark(#0)
 fn new(#0 text: String) Source(#0)
 fn units(#0 text: Source) {
   let wrapped(#1 text: String) = #0
@@ -12396,7 +12418,7 @@ fn listen[E](#0 url: String, #1 channel: String) new[Notifications, Option[Strin
   Ok{_0: #2 value: Notifications} => #2
   Err{_0: #3 error: DatabaseError} => perform Fail[DatabaseError].raise(#3)
 }, fn(#4 listening: Notifications) does (E, Postgres, Fail[DatabaseError]) Option[Option[String]].Some { _0: perform Postgres.next_notification(#4) }, fn(#5 listening: Notifications) does (E, Postgres, Fail[DatabaseError]) perform Postgres.stop_listening(#5))
-fn in_test[T, E](#0 migrations: Array[Migration], #1 body: fn() -> T does (Async, Clock, E, Database)) does E with_system(fn() does (Async, Clock, Postgres, E) {
+fn in_test[T, E](#0 migrations: Array[Migration], #1 body: fn() -> T does (Async, Clock, E, Database)) does (E, Test) with_system(fn() does (Async, Clock, Postgres, E) {
   let #2 name: String = made[String](perform Postgres.create_test_database(#0))
   defer {
     perform Postgres.remove_test_database(#2)
@@ -13041,7 +13063,7 @@ fn serving[T, E](#0 url: String, #1 settings: PoolSettings, #2 refused: fn(Redis
   })
 }
 fn lease() duration(Array[String].of("30s"), Array[Never].of())
-fn in_test[T, E](#0 body: fn() -> T does (Async, Clock, E, Redis)) does E {
+fn in_test[T, E](#0 body: fn() -> T does (Async, Clock, E, Redis)) does (E, Test) {
   let #1 url: String = address()
   with_system(fn() does (Async, Clock, Tcp, E) reached[T, (Async, Clock, Tcp, E)](#1, fn() does (Async, Clock, Tcp, E, Redis) {
     let #3 number: usize = made[usize](try #2 handler: Fail[RedisError] taken() with #2)
@@ -44158,7 +44180,8 @@ fn at_most(#0 most: u64) does Random {
   }
   u64.remainder(#3, #1)
 }
-fn seeded[T, E](#0 seed: u64, #1 body: fn() -> T does (E, Random)) does E {
+fn seeded[T, E](#0 seed: u64, #1 body: fn() -> T does (Random, E)) does (E, Test) from_seed[T, E](#0, #1)
+fn from_seed[T, E](#0 seed: u64, #1 body: fn() -> T does (E, Random)) does E {
   let mut #2 state: u64 = #0
   handle #1() with #10 {
     #10 handler: Random
@@ -47294,14 +47317,17 @@ fn exact_time(#0 changed: Option[Time]) {
     None{} => Array[u8].of()
   }
 }
-fn variant(#0 count: usize) does Choices chosen(usize.subtract(#0, 1usize))
-fn one_of[T](#0 items: Array[T]) does Choices {
-  match is_empty[T](#0) {
-    true => panic("`one_of` needs a value to choose")
-    false => ()
+fn impl Eq for Part.eq(#0 self: Part, #1 other: Part) match #0 {
+  Whole{} => match #1 {
+    Whole{} => true
+    _ => false
   }
-  array_element(#0, chosen(usize.subtract(len[T](#0), 1usize)))
+  Element{} => match #1 {
+    Element{} => true
+    _ => false
+  }
 }
+fn variant(#0 count: usize) does Choices chosen(usize.subtract(#0, 1usize))
 fn made[T: Arbitrary]() does Choices arbitrary[T] by {#0}()
 fn chosen(#0 most: usize) does Choices impl Numeric for u64.to_usize(perform Choices.choose(convert_usize_to_u64(#0)))
 fn goes_on() does Choices u64.greater(perform Choices.choose(7u64), 0u64)
@@ -47370,7 +47396,7 @@ fn impl Arbitrary for Char.arbitrary() does Choices match perform Choices.choose
 }
 fn character(#0 code: u64) unwrap_or[Char](and_then[u32, Char, ()](impl Numeric for u64.try_to_u32(#0), fn(#1 code: u32) from_code(#1)), 'a')
 fn impl Arbitrary for String.arbitrary() does Choices from_chars(made[Array[Char]] by {impl Arbitrary for Array[T][Char] by {impl Arbitrary for Char}}())
-fn impl Arbitrary for Option[T].arbitrary[T: Arbitrary]() does Choices match u64.equal(perform Choices.choose(3u64), 0u64) {
+fn impl Arbitrary for Option[T].arbitrary[T: Arbitrary]() does Choices match u64.equal(perform Choices.choose(1u64), 0u64) {
   true => Option[T].None { }
   false => Option[T].Some { _0: arbitrary[T] by {#0}() }
 }
@@ -47435,6 +47461,49 @@ fn impl Arbitrary for Decimal.arbitrary() does Choices {
     }
   }
   unwrap_or[Decimal](divide(new(#0), #3, #1), impl Zero for Decimal.zero())
+}
+fn impl Choosable for Array[T].choosable_count[T](#0 self: Array[T]) len[T](#0)
+fn impl Choosable for Array[T].choosable_at[T](#0 self: Array[T], #1 place: usize) array_element(#0, #1)
+fn impl Choosable for Range[T].choosable_count[T: Step](#0 self: Range[T]) len[T] by {#0}(#0)
+fn impl Choosable for Range[T].choosable_at[T: Step](#0 self: Range[T], #1 place: usize) match get[T] by {#0}(#0, #1) {
+  Some{_0: #2 number: T} => #2
+  None{} => panic(join(usize.text(#1), " is outside of a range with ", usize.text(len[T] by {#0}(#0)), " numbers"))
+}
+fn one_of[C: Choosable, T: Debug](#0 items: C) does Choices {
+  perform Choices.begin(Part.Whole { })
+  let #1 item: T = chosen_from[C, T] by {#0}(#0, "`one_of` needs a value to choose")
+  perform Choices.made(fn() debug[T] by {#1}(#1))
+  #1
+}
+fn any[T: Arbitrary + Debug]() does Choices {
+  perform Choices.begin(Part.Whole { })
+  let #0 value: T = arbitrary[T] by {#0}()
+  perform Choices.made(fn() debug[T] by {#1}(#0))
+  #0
+}
+fn array_of[C: Choosable, T: Debug, E](#0 lengths: C, #1 make: fn() -> T does (Choices, E)) does (Choices, E) {
+  perform Choices.begin(Part.Whole { })
+  let #2 length: usize = chosen_from[C, usize] by {#0}(#0, "`array_of` needs a length to choose")
+  let #5 items: Array[T] = impl Iter for Range[usize].map[T, (Choices, E)](range[usize] by {impl Step for usize}(0usize, #2), fn(#3 value: usize) does (Choices, E) {
+    perform Choices.begin(Part.Element { })
+    let #4 item: T = #1()
+    perform Choices.made(fn() debug[T] by {#1}(#4))
+    #4
+  })
+  perform Choices.made(fn() impl Debug for Array[T].debug[T] by {#1}(#5))
+  #5
+}
+fn assume(#0 condition: Bool) does Choices match not(#0) {
+  true => perform Choices.give_up()
+  false => ()
+}
+fn chosen_from[C: Choosable, T](#0 items: C, #1 without: String) does Choices {
+  let #2 count: usize = choosable_count[C] by {#0}(#0)
+  match usize.equal(#2, 0usize) {
+    true => panic(#1)
+    false => ()
+  }
+  choosable_at[C] by {#0}(#0, impl Numeric for u64.to_usize(perform Choices.choose(convert_usize_to_u64(usize.subtract(#2, 1usize)))))
 }
 fn columns() 72usize
 fn near() 2usize
@@ -48028,222 +48097,336 @@ fn part(#0 characters: Array[Char], #1 from: usize) {
   }
   join(#3, from_chars(slice[Char](#0, impl Ord for usize.min(#1, #2), #2)), #4)
 }
-fn most_choices() 2000usize
-fn most_tries() 5000usize
-fn forall[T: Arbitrary + Debug, X: Display, E](#0 inputs: usize, #1 property: fn(T) -> Unit does (Fail[X], E)) does E {
-  match usize.equal(#0, 0usize) {
-    true => panic("`forall` with 0 inputs finds nothing out")
+fn every_case[W: Display, X: Display, Y: Display, Z: Display, E](#0 most: usize, #1 only: Array[u64], #2 body: fn() -> Unit does (Choices, Fail[W], Fail[X], Fail[Y], Fail[Z], E)) does (E, Test) {
+  let #3 block: fn() -> Option[String] does (Choices, E) = fn() does (Choices, E) failure_of[W, X, Y, Z, E] by {#0, #1, #2, #3}(#2)
+  match not(is_empty[u64](#1)) {
+    true => return run_only[E](#1, #3)
     false => ()
   }
-  let #2 seed: u64 = test_seed()
-  let mut #3 made: Bool = false
+  let mut #4 path: Array[Number] = Array[Number].of()
+  let mut #5 tried: usize = 0usize
+  let mut #6 counted: usize = 0usize
+  let mut #7 is_over: Bool = false
+  loop0 match not(#7) {
+    true => {
+      #5 = usize.add(#5, 1usize)
+      note(join("\n  while it ran case ", usize.text(#5), " of `every_case`"))
+      let #10 case: Case = run[E](usize.add(len[Number](#4), #0), fn(#8 asked: Asked) unwrap_or[u64](map[Number, u64, ()](get[Number](#4, #8.place), fn(#9 number: Number) #9.value), 0u64), #3)
+      match #10.end {
+        Failed{_0: #11 why: String} => {
+          note("")
+          panic(join(text(#10, join("case ", usize.text(#5), " of `every_case` fails"), #11), again(#10, "every_case", "")))
+        }
+        _ => ()
+      }
+      match impl Eq for End.eq(#10.end, End.Held { }) {
+        true => {
+          #6 = usize.add(#6, 1usize)
+          ()
+        }
+        false => ()
+      }
+      match not(goes_like(#10, #4)) {
+        true => panic(text(#10, join("case ", usize.text(#5), " of `every_case` could not choose as an earlier case did"), "something outside of the block changes what it does; make it new inside of the block"))
+        false => ()
+      }
+      let #12 at_least: usize = impl Integer for usize.saturating_add(others(#10.numbers), #5)
+      match match usize.greater(#12, #0) {
+        true => true
+        false => impl Eq for End.eq(#10.end, End.TooLong { })
+      } {
+        true => panic(join("there are more than ", usize.text(#0), " cases, at least ", usize.text(#12), ": choose from fewer values, or say how many there may be, as in `every_case(most: ", usize.text(round_number(#12)), ") { .. }`"))
+        false => ()
+      }
+      match next(#10.numbers) {
+        Some{_0: #13 numbers: Array[Number]} => {
+          #4 = #13
+          ()
+        }
+        None{} => {
+          #7 = true
+          ()
+        }
+      }
+    }
+    false => break loop0
+  }
+  note("")
+  match usize.equal(#6, 0usize) {
+    true => panic(join("no case counts: `assume` was false in all ", usize.text(#5), " of them"))
+    false => ()
+  }
+  match usize.less(#6, usize.divide(#5, 10usize)) {
+    true => remark(join("only ", usize.text(#6), " of ", usize.text(#5), " cases counted; `assume` was false in the others"))
+    false => ()
+  }
+}
+fn others(#0 numbers: Array[Number]) {
+  let mut #1 count: u64 = 0u64
   {
-    let #4 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, #0)
-    let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
-      Some{_0: (#7 number: usize, #6 next: Option[usize])} => {
-        #5 = #6
+    let #2 items: Array[Number] = #0
+    let mut #3 state: usize = impl Iter for Array[T].start[Number](#2)
+    loop0 match impl Iter for Array[T].next[Number](#2, #3) {
+      Some{_0: (#5 number: Number, #4 next: usize)} => {
+        #3 = #4
         {
-          let #10 choose: fn(usize, u64) -> u64 = fn(#8 place: usize, #9 most: u64) match usize.equal(#7, 0usize) {
-            true => 0u64
-            false => random_choice(#2, #7, #8, #9)
-          }
-          match make[T] by {#0}(#10) {
-            Some{_0: (#11 value: T, #12 choices: Array[u64])} => {
-              #3 = true
-              match failure[T, X, E] by {#2}(#1, #11) {
-                Some{_0: #13 message: String} => {
-                  let #14 found: Search[T] = smaller[T, X, E] by {#0, #1, #2}(#1, noted[T] by {#1}(Failing[T] { value: #11, choices: #12, message: #13 }))
-                  note_failure("")
-                  panic(join("the property does not hold for this input:\n    ", debug[T] by {#1}(#14.best.value), "\n  ", #14.best.message, "\n  seed ", u64.text(#2), ": input ", usize.text(usize.add(#7, 1usize)), " failed first, and was made smaller ", usize.text(#14.times), " times"))
-                }
-                _ => ()
-              }
-            }
-            _ => ()
-          }
+          #1 = impl Integer for u64.saturating_add(#1, u64.subtract(#5.most, #5.value))
+          ()
         }
       }
       _ => break loop0
     }
   }
-  match not(#3) {
-    true => panic(join("no input was made: each one takes more than ", usize.text(most_choices()), " choices"))
-    false => ()
-  }
+  impl Numeric for u64.to_usize(impl Ord for u64.min(#1, convert_usize_to_u64(impl Numeric for usize.largest())))
 }
-fn make[T: Arbitrary](#0 choose: fn(usize, u64) -> u64) {
-  let mut #1 count: usize = 0usize
-  let mut #2 choices: List[u64] = List[u64].of()
-  let #6 value: Option[T] = handle Option[T].Some { _0: arbitrary[T] by {#0}() with #5 } {
-    #5 handler: Choices
-      choose(#3 most: u64) => match usize.greater_or_equal(#1, most_choices()) {
-        true => Option[T].None { }
-        false => {
-          let #4 number: u64 = #0(#1, #3)
-          #1 = usize.add(#1, 1usize)
-          #2 = List[u64].of(#4).before(#2)
-          resume(#4)
-        }
-      }
-  }
-  match #6 {
-    Some{_0: #7 value: T} => Option[(T, Array[u64])].Some { _0: (#7, impl Iter for List[T].to_array[u64](reverse[u64](#2))) }
-    None{} => Option[(T, Array[u64])].None { }
-  }
-}
-fn failure[T, X: Display, E](#0 property: fn(T) -> Unit does (E, Fail[X]), #1 value: T) does E {
-  let mut #2 failed: Option[String] = Option[String].None { }
-  let #5 panicked: Option[String] = catch_panic(fn() does E match try #3 handler: Fail[X] #0(#1) with #3 {
-    Err{_0: #4 error: X} => {
-      #2 = Option[String].Some { _0: join("it failed with ", display[X] by {#0}(#4)) }
-      ()
-    }
-    _ => ()
-  })
-  match #5 {
-    Some{_0: #6 message: String} => Option[String].Some { _0: #6 }
-    None{} => #2
-  }
-}
-fn noted[T: Debug](#0 found: Failing[T]) {
-  note_failure(join("\n  while it looked for an input that is simpler than this one, for which the property does not hold:\n    ", debug[T] by {#0}(#0.value), "\n  ", #0.message))
-  #0
-}
-fn smaller[T: Arbitrary + Debug, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], E), #1 first: Failing[T]) does E {
-  let mut #2 search: Search[T] = Search[T] { best: #1, times: 0usize, tries: most_tries() }
-  let mut #3 goes_on: Bool = true
-  loop0 match #3 {
+fn next(#0 numbers: Array[Number]) {
+  let mut #1 place: usize = len[Number](#0)
+  loop0 match usize.greater(#1, 0usize) {
     true => {
-      let #4 before: usize = #2.times
-      #2 = with_smaller_numbers[T, X, E] by {#0, #1, #2}(#0, with_fewer_numbers[T, X, E] by {#0, #1, #2}(#0, #2))
-      #3 = match usize.greater(#2.times, #4) {
-        true => usize.greater(#2.tries, 0usize)
-        false => false
+      #1 = usize.subtract(#1, 1usize)
+      let #2 number: Number = array_element(#0, #1)
+      match u64.less(#2.value, #2.most) {
+        true => return Option[Array[Number]].Some { _0: push[Number](take[Number](#0, #1), Number { value: u64.add(#2.value, 1u64), most: #2.most }) }
+        false => ()
       }
+    }
+    false => break loop0
+  }
+  Option[Array[Number]].None { }
+}
+fn goes_like(#0 case: Case, #1 path: Array[Number]) impl Eq for Array[T].eq[Number] by {impl Eq for Number}(take[Number](#0.numbers, len[Number](#1)), #1)
+fn round_number(#0 count: usize) {
+  let mut #1 round: usize = 10usize
+  loop0 match match usize.less(#1, #0) {
+    true => usize.less(#1, 1000000000000000usize)
+    false => false
+  } {
+    true => {
+      #1 = usize.multiply(#1, 10usize)
       ()
     }
     false => break loop0
   }
-  #2
+  #1
 }
-fn tried[T: Arbitrary + Debug, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], E), #1 search: Search[T], #2 choices: Array[u64]) does E {
-  match usize.equal(#1.tries, 0usize) {
-    true => return #1
-    false => ()
+fn impl Eq for Number.eq(#0 self: Number, #1 other: Number) match u64.equal(#0.value, #1.value) {
+  true => u64.equal(#0.most, #1.most)
+  false => false
+}
+fn impl Eq for End.eq(#0 self: End, #1 other: End) match #0 {
+  Held{} => match #1 {
+    Held{} => true
+    _ => false
   }
-  let #3 search: Search[T] = Search[T] { tries: usize.subtract(#1.tries, 1usize), best: #1.best, times: #1.times }
-  let #6 choose: fn(usize, u64) -> u64 = fn(#4 place: usize, #5 most: u64) impl Ord for u64.min(unwrap_or[u64](get[u64](#2, #4), 0u64), #5)
-  match make[T] by {#0}(#6) {
-    Some{_0: (#7 value: T, #8 choices: Array[u64])} => {
-      match not(is_simpler(#8, #3.best.choices)) {
-        true => return #3
-        false => ()
-      }
-      match failure[T, X, E] by {#2}(#0, #7) {
-        None{} => #3
-        Some{_0: #9 message: String} => Search[T] { best: noted[T] by {#1}(Failing[T] { value: #7, choices: #8, message: #9 }), times: usize.add(#3.times, 1usize), tries: #3.tries }
+  DidNotCount{} => match #1 {
+    DidNotCount{} => true
+    _ => false
+  }
+  TooLong{} => match #1 {
+    TooLong{} => true
+    _ => false
+  }
+  Failed{_0: #2 left_0: String} => match #1 {
+    Failed{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+}
+fn deepest_new_element() 6usize
+fn with_number(#0 before: Progress, #1 number: Number) Progress { place: usize.add(#0.place, 1usize), since: usize.add(#0.since, 1usize), numbers: List[Number].of(#1).before(#0.numbers), shown: #0.shown, elements: #0.elements, open: #0.open }
+fn with_begin(#0 before: Progress, #1 part: Part) {
+  let #2 begins_anew: Bool = match impl Eq for Part.eq(#1, Part.Element { }) {
+    true => usize.less_or_equal(len[Open](#0.open), deepest_new_element())
+    false => false
+  }
+  let (#3 left: usize, #4 since: usize) = match #2 {
+    true => (#0.since, 0usize)
+    false => (0usize, #0.since)
+  }
+  Progress { since: #4, open: List[Open].of(Open { start: #0.place, part: #1, since: #3 }).before(#0.open), place: #0.place, numbers: #0.numbers, shown: #0.shown, elements: #0.elements }
+}
+fn with_made(#0 before: Progress, #1 text: fn() -> String) match #0.open {
+  Link{_0: #2 value: Open, _1: #3 around: List[Open]} => {
+    let #4 after: Progress = Progress { open: #3, since: usize.add(#0.since, #2.since), place: #0.place, numbers: #0.numbers, shown: #0.shown, elements: #0.elements }
+    match #3 {
+      Empty{} => Progress { shown: List[fn() -> String].of(#1).before(#4.shown), place: #4.place, since: #4.since, numbers: #4.numbers, elements: #4.elements, open: #4.open }
+      Link{_0: #5 array: Open, _1: _} => match impl Eq for Part.eq(#2.part, Part.Element { }) {
+        true => {
+          let #6 element: Element = Element { length: #5.start, start: #2.start, end: #4.place }
+          Progress { elements: List[Element].of(#6).before(#4.elements), place: #4.place, since: #4.since, numbers: #4.numbers, shown: #4.shown, open: #4.open }
+        }
+        false => #4
       }
     }
-    _ => return #3
   }
+  _ => return #0
 }
-fn is_simpler(#0 choices: Array[u64], #1 others: Array[u64]) {
-  match usize.not_equal(len[u64](#0), len[u64](#1)) {
-    true => return usize.less(len[u64](#0), len[u64](#1))
-    false => ()
-  }
-  let #3 differing: Option[(u64, u64)] = impl Iter for Array[T].find[(u64, u64), ()](zip[u64, u64](#0, #1), fn(#2 pair: (u64, u64)) u64.not_equal(#2.0, #2.1))
-  unwrap_or[Bool](map[(u64, u64), Bool, ()](#3, fn(#4 pair: (u64, u64)) u64.less(#4.0, #4.1)), false)
+fn failure_of[W: Display, X: Display, Y: Display, Z: Display, E](#0 body: fn() -> Unit does (E, Choices, Fail[W], Fail[X], Fail[Y], Fail[Z])) does (E, Choices) handle {
+  #0() with #2, #4, #6, #8
+  Option[String].None { }
+} {
+  #2 handler: Fail[W]
+    raise(#1 error: W) => Option[String].Some { _0: join("it failed with ", display[W] by {#0}(#1)) }
+  #4 handler: Fail[X]
+    raise(#3 error: X) => Option[String].Some { _0: join("it failed with ", display[X] by {#1}(#3)) }
+  #6 handler: Fail[Y]
+    raise(#5 error: Y) => Option[String].Some { _0: join("it failed with ", display[Y] by {#2}(#5)) }
+  #8 handler: Fail[Z]
+    raise(#7 error: Z) => Option[String].Some { _0: join("it failed with ", display[Z] by {#3}(#7)) }
 }
-fn with_fewer_numbers[T: Arbitrary + Debug, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], E), #1 search: Search[T]) does E {
-  let mut #2 search: Search[T] = #1
-  let #3 sizes: Array[usize] = Array[usize].of(64usize, 32usize, 16usize, 8usize, 7usize, 6usize, 5usize, 4usize, 3usize, 2usize, 1usize)
-  {
-    let #4 items: Array[usize] = #3
-    let mut #5 state: usize = impl Iter for Array[T].start[usize](#4)
-    loop0 match impl Iter for Array[T].next[usize](#4, #5) {
-      Some{_0: (#7 size: usize, #6 next: usize)} => {
-        #5 = #6
-        {
-          let mut #8 end: usize = len[u64](#2.best.choices)
-          loop1 match match usize.greater_or_equal(#8, #7) {
-            true => usize.greater(#2.tries, 0usize)
-            false => false
-          } {
+fn run[E](#0 most_choices: usize, #1 choose: fn(Asked) -> u64, #2 body: fn() -> Option[String] does (E, Choices)) does (E, Test) {
+  let mut #3 now: Progress = Progress { place: 0usize, since: 0usize, numbers: List[Number].of(), shown: List[fn() -> String].of(), elements: List[Element].of(), open: List[Open].of() }
+  let mut #4 end: End = End.Held { }
+  let #12 panicked: Option[String] = panic_of[Unit, E](fn() does E {
+    let #10 failure: Option[String] = handle #2() with #7 {
+      #7 handler: Choices
+        choose(#5 most: u64) => match u64.equal(#5, 0u64) {
+          true => resume(0u64)
+          false => match usize.greater_or_equal(#3.place, #0) {
             true => {
-              let #9 choices: Array[u64] = #2.best.choices
-              let #10 next: Search[T] = tried[T, X, E] by {#0, #1, #2}(#0, #2, concat[u64](take[u64](#9, usize.subtract(#8, #7)), skip[u64](#9, #8)))
-              #8 = match usize.greater(#10.times, #2.times) {
-                true => impl Ord for usize.min(#8, len[u64](#10.best.choices))
-                false => usize.subtract(#8, match usize.greater_or_equal(#7, 8usize) {
-                  true => #7
-                  false => 1usize
-                })
-              }
-              #2 = #10
-              ()
+              #4 = End.TooLong { }
+              Option[String].None { }
             }
-            false => break loop1
+            false => {
+              let #6 value: u64 = impl Ord for u64.min(#1(Asked { place: #3.place, since: #3.since, most: #5 }), #5)
+              #3 = with_number(#3, Number { value: #6, most: #5 })
+              resume(#6)
+            }
           }
         }
-      }
-      _ => break loop0
-    }
-  }
-  #2
-}
-fn with_smaller_numbers[T: Arbitrary + Debug, X: Display, E](#0 property: fn(T) -> Unit does (Fail[X], E), #1 search: Search[T]) does E {
-  let mut #2 search: Search[T] = #1
-  {
-    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, len[u64](#2.best.choices))
-    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
-      Some{_0: (#6 place: usize, #5 next: Option[usize])} => {
-        #4 = #5
-        {
-          let mut #7 low: Option[u64] = Option[u64].None { }
-          let mut #8 high: u64 = unwrap_or[u64](get[u64](#2.best.choices, #6), 0u64)
-          loop1 match match u64.greater(#8, unwrap_or[u64](map[u64, u64, ()](#7, fn(#9 low: u64) u64.add(#9, 1u64)), 0u64)) {
-            true => usize.greater(#2.tries, 0usize)
-            false => false
-          } {
-            true => {
-              let #11 number: u64 = unwrap_or[u64](map[u64, u64, ()](#7, fn(#10 low: u64) u64.add(#10, u64.divide(u64.subtract(#8, #10), 2u64))), 0u64)
-              match usize.greater_or_equal(#6, len[u64](#2.best.choices)) {
-                true => break loop1
-                false => ()
-              }
-              let #12 next: Search[T] = tried[T, X, E] by {#0, #1, #2}(#0, #2, set[u64](#2.best.choices, #6, #11))
-              match usize.greater(#12.times, #2.times) {
-                true => {
-                  #8 = #11
-                  ()
-                }
-                false => {
-                  #7 = Option[u64].Some { _0: #11 }
-                  ()
-                }
-              }
-              #2 = #12
-              ()
-            }
-            false => break loop1
-          }
+        begin(#8 part: Part) => {
+          #3 = with_begin(#3, #8)
+          resume(())
         }
-      }
-      _ => break loop0
+        made(#9 text: fn() -> String) => {
+          #3 = with_made(#3, #9)
+          resume(())
+        }
+        give_up() => {
+          #4 = End.DidNotCount { }
+          Option[String].None { }
+        }
     }
+    match #10 {
+      Some{_0: #11 why: String} => {
+        #4 = End.Failed { _0: #11 }
+        ()
+      }
+      _ => ()
+    }
+  })
+  match #12 {
+    Some{_0: #13 message: String} => {
+      #4 = End.Failed { _0: #13 }
+      ()
+    }
+    _ => ()
   }
-  #2
+  Case { numbers: impl Iter for List[T].to_array[Number](reverse[Number](#3.numbers)), shown: impl Iter for List[T].to_array[fn() -> String](reverse[fn() -> String](#3.shown)), elements: impl Iter for List[T].to_array[Element](reverse[Element](#3.elements)), end: #4 }
 }
-fn random_choice(#0 seed: u64, #1 number: usize, #2 place: usize, #3 most: u64) {
-  let #4 input: u64 = mixed(wrapping_add_u64(#0, wrapping_mul_u64(convert_usize_to_u64(#1), 11400714819323198485u64)))
-  let #5 random: u64 = mixed(wrapping_add_u64(#4, convert_usize_to_u64(#2)))
+fn values(#0 case: Case) impl Iter for Array[T].map[Number, u64, ()](#0.numbers, fn(#1 number: Number) #1.value)
+fn text(#0 case: Case, #1 what: String, #2 why: String) {
+  let #4 values: Array[String] = impl Iter for Array[T].map[fn() -> String, String, ()](#0.shown, fn(#3 value: fn() -> String) join("\n    ", shortened(#3())))
+  let #5 chosen: String = match is_empty[String](#4) {
+    true => ""
+    false => join(" with these values:", join(#4, ""))
+  }
+  join(#1, #5, "\n  ", #2)
+}
+fn shortened(#0 text: String) {
+  let #1 length: usize = char_len(#0)
+  match usize.less_or_equal(#1, 2000usize) {
+    true => return #0
+    false => ()
+  }
+  join(from_chars(take[Char](chars(#0), 1000usize)), " ... and ", usize.text(usize.subtract(#1, 1000usize)), " more characters")
+}
+fn again(#0 case: Case, #1 function: String, #2 others: String) {
+  let #3 numbers: Array[u64] = values(#0)
+  match is_empty[u64](#3) {
+    true => return ""
+    false => ()
+  }
+  match usize.greater(len[u64](#3), 200usize) {
+    true => return join("\n  this case has ", usize.text(len[u64](#3)), " choices, too many for `only`; the same test comes to it again")
+    false => ()
+  }
+  join("\n  only this case: ", #1, "(", #2, "only: ", impl Debug for Array[T].debug[u64] by {impl Debug for u64}(#3), ") { .. }")
+}
+fn run_only[E](#0 only: Array[u64], #1 body: fn() -> Option[String] does (Choices, E)) does (E, Test) {
+  let #3 case: Case = run[E](len[u64](#0), fn(#2 asked: Asked) unwrap_or[u64](get[u64](#0, #2.place), 0u64), #1)
+  let #4 hint: String = "without `only`, all cases are tried"
+  match #3.end {
+    Failed{_0: #5 why: String} => panic(text(#3, "the case of `only` fails", #5))
+    _ if not(impl Eq for Array[T].eq(values(#3), #0)) => panic(join("the block makes other choices now than the case of `only`; ", #4))
+    DidNotCount{} => panic(text(#3, "the case of `only` does not count", #4))
+    TooLong{} => panic(text(#3, "the block chooses more than the case of `only`", #4))
+    Held{} => panic(text(#3, "the case of `only` does not fail", #4))
+  }
+}
+fn random_cases[W: Display, X: Display, Y: Display, Z: Display, E](#0 count: usize, #1 most_tries: usize, #2 most_choices: usize, #3 only: Array[u64], #4 body: fn() -> Unit does (Choices, Fail[W], Fail[X], Fail[Y], Fail[Z], E)) does (E, Test) {
+  match usize.equal(#0, 0usize) {
+    true => panic("`random_cases` with 0 cases finds nothing out")
+    false => ()
+  }
+  let #5 block: fn() -> Option[String] does (Choices, E) = fn() does (Choices, E) failure_of[W, X, Y, Z, E] by {#0, #1, #2, #3}(#4)
+  match not(is_empty[u64](#3)) {
+    true => return run_only[E](#3, #5)
+    false => ()
+  }
+  let #6 seed: u64 = seed()
+  let mut #7 tried: usize = 0usize
+  let mut #8 counted: usize = 0usize
+  loop0 match match usize.less(#8, #0) {
+    true => usize.less(#7, impl Integer for usize.saturating_mul(#0, 10usize))
+    false => false
+  } {
+    true => {
+      let #9 number: usize = #7
+      #7 = usize.add(#7, 1usize)
+      note(join("\n  while it ran case ", usize.text(#7), " of `random_cases`"))
+      let #11 case: Case = run[E](#2, fn(#10 asked: Asked) match usize.equal(#9, 0usize) {
+        true => 0u64
+        false => random_choice(#6, #9, #10)
+      }, #5)
+      match #11.end {
+        Held{} => {
+          #8 = usize.add(#8, 1usize)
+          ()
+        }
+        DidNotCount{} => ()
+        TooLong{} => panic(join("case ", usize.text(#7), " of `random_cases` chooses more than ", usize.text(#2), " numbers: either its values have no end, or it needs `most_choices: ", usize.text(impl Integer for usize.saturating_mul(#2, 10usize)), "`"))
+        Failed{_0: #12 why: String} => fail[E](#11, #12, Found { seed: #6, tried: #7, count: #0, most_tries: #1 }, #5)
+      }
+    }
+    false => break loop0
+  }
+  note("")
+  match usize.equal(#8, 0usize) {
+    true => panic(join("no case counts: `assume` was false in all ", usize.text(#7), " of them"))
+    false => ()
+  }
+  match usize.less(#8, #0) {
+    true => remark(join("only ", usize.text(#8), " of ", usize.text(#7), " cases counted; `assume` was false in the others"))
+    false => ()
+  }
+}
+fn fail[E](#0 case: Case, #1 why: String, #2 found: Found, #3 body: fn() -> Option[String] does (Choices, E)) does (E, Test) {
+  let #4 search: Search = search[E](#0, #1, #2.most_tries, #3)
+  note("")
+  let #5 ended: String = match usize.equal(#4.tries, 0usize) {
+    true => join(", until `most_tries: ", usize.text(#2.most_tries), "` ended the search")
+    false => ""
+  }
+  panic(join(text(#4.best, "a case of `random_cases` fails", #4.why), "\n  seed ", u64.text(#2.seed), ": case ", usize.text(#2.tried), " failed first, and was made simpler ", usize.text(#4.times), " times", #5, again(#4.best, "random_cases", join(usize.text(#2.count), ", "))))
+}
+fn random_choice(#0 seed: u64, #1 number: usize, #2 asked: Asked) {
+  let #3 most: u64 = #2.most
+  let #4 case: u64 = mixed(wrapping_add_u64(#0, wrapping_mul_u64(convert_usize_to_u64(#1), 11400714819323198485u64)))
+  let #5 random: u64 = mixed(wrapping_add_u64(#4, convert_usize_to_u64(#2.place)))
   let #6 other: u64 = mixed(#5)
   match u64.less_or_equal(#3, 64u64) {
     true => {
-      let #7 ends: Bool = u64.less(u64.remainder(#6, convert_usize_to_u64(usize.divide(most_choices(), 2usize))), convert_usize_to_u64(#2))
+      let #7 ends: Bool = u64.less(u64.remainder(#6, 1000u64), convert_usize_to_u64(#2.since))
       return match #7 {
         true => 0u64
         false => u64.remainder(#5, u64.add(#3, 1u64))
@@ -48265,13 +48448,251 @@ fn random_choice(#0 seed: u64, #1 number: usize, #2 place: usize, #3 most: u64) 
     }
   }
 }
-fn assert_panics[T, E](#0 body: fn() -> T does E) does E match catch_panic(#0) {
-  Some{_0: #1 message: String} => #1
-  None{} => panic("the function did not panic")
+fn search[E](#0 case: Case, #1 why: String, #2 tries: usize, #3 body: fn() -> Option[String] does (Choices, E)) does (Test, E) {
+  let mut #4 search: Search = noted(Search { best: #0, why: #1, times: 0usize, tries: #2, end: 0usize })
+  let mut #5 goes_on: Bool = true
+  loop0 match #5 {
+    true => {
+      let #6 before: usize = #4.times
+      #4 = with_shorter_arrays[E](half(#4), #3)
+      #4 = with_fewer_elements[E](half(#4), #3)
+      #4 = with_zeros[E](half(#4), #3)
+      #4 = with_fewer_choices[E](half(#4), #3)
+      #4 = with_smaller_numbers[E](Search { end: 0usize, best: #4.best, why: #4.why, times: #4.times, tries: #4.tries }, #3)
+      #5 = match usize.greater(#4.times, #6) {
+        true => can_try(#4)
+        false => false
+      }
+      ()
+    }
+    false => break loop0
+  }
+  #4
 }
-fn assert_panics_at[T, E](#0 place: String, #1 body: fn() -> T does E) does E match catch_panic(#1) {
-  Some{_0: #2 message: String} => #2
-  None{} => panic_at(#0, "the function did not panic")
+fn half(#0 search: Search) Search { end: usize.divide(#0.tries, 2usize), best: #0.best, why: #0.why, times: #0.times, tries: #0.tries }
+fn can_try(#0 search: Search) usize.greater(#0.tries, #0.end)
+fn noted(#0 search: Search) does Test {
+  note(join("\n  while it looked for a simpler case than this one:\n  ", text(#0.best, "a case of `random_cases` fails", #0.why)))
+  #0
+}
+fn tried[E](#0 search: Search, #1 choices: Array[u64], #2 body: fn() -> Option[String] does (Choices, E)) does (E, Test) {
+  let #3 best: Array[u64] = values(#0.best)
+  match not(can_try(#0)) {
+    true => return #0
+    false => ()
+  }
+  let #4 search: Search = Search { tries: impl Integer for usize.saturating_sub(#0.tries, usize.add(1usize, usize.divide(len[u64](#3), 1000usize))), best: #0.best, why: #0.why, times: #0.times, end: #0.end }
+  let #6 case: Case = run[E](len[u64](#3), fn(#5 asked: Asked) unwrap_or[u64](get[u64](#1, #5.place), 0u64), #2)
+  match #6.end {
+    Failed{_0: #7 why: String} if is_simpler(values(#6), #3) => noted(Search { best: #6, why: #7, times: usize.add(#4.times, 1usize), tries: #4.tries, end: #4.end })
+    _ => #4
+  }
+}
+fn is_simpler(#0 choices: Array[u64], #1 others: Array[u64]) {
+  match usize.not_equal(len[u64](#0), len[u64](#1)) {
+    true => return usize.less(len[u64](#0), len[u64](#1))
+    false => ()
+  }
+  let #3 differing: Option[(u64, u64)] = impl Iter for Array[T].find[(u64, u64), ()](zip[u64, u64](#0, #1), fn(#2 pair: (u64, u64)) u64.not_equal(#2.0, #2.1))
+  unwrap_or[Bool](map[(u64, u64), Bool, ()](#3, fn(#4 pair: (u64, u64)) u64.less(#4.0, #4.1)), false)
+}
+fn with_shorter_arrays[E](#0 search: Search, #1 body: fn() -> Option[String] does (Choices, E)) does (E, Test) {
+  let mut #2 search: Search = #0
+  {
+    let #4 items: Array[usize] = distinct(impl Iter for Array[T].map[Element, usize, ()](#2.best.elements, fn(#3 element: Element) #3.length))
+    let mut #5 state: usize = impl Iter for Array[T].start[usize](#4)
+    loop0 match impl Iter for Array[T].next[usize](#4, #5) {
+      Some{_0: (#7 place: usize, #6 next: usize)} => {
+        #5 = #6
+        {
+          #2 = with_smaller_number[E](#2, #7, #1)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
+}
+fn with_zeros[E](#0 search: Search, #1 body: fn() -> Option[String] does (Choices, E)) does (E, Test) {
+  let mut #2 search: Search = #0
+  let mut #3 parts: List[(usize, usize)] = List[(usize, usize)].of((0usize, len[Number](#2.best.numbers)))
+  loop0 match #3 {
+    Link{_0: (#4 start: usize, #5 end: usize), _1: #6 others: List[(usize, usize)]} => {
+      #3 = #6
+      let #7 choices: Array[u64] = values(#2.best)
+      let #8 part: Array[u64] = skip[u64](take[u64](#7, #5), #4)
+      match match usize.less(len[u64](#8), 8usize) {
+        true => true
+        false => impl Iter for Array[T].all[u64, ()](#8, fn(#9 number: u64) u64.equal(#9, 0u64))
+      } {
+        true => continue loop0
+        false => ()
+      }
+      let #10 zeros: Array[u64] = repeat[u64](0u64, len[u64](#8))
+      let #11 next: Search = tried[E](#2, array_concat(take[u64](#7, #4), array_concat(#10, skip[u64](#7, #5))), #1)
+      match usize.equal(#11.times, #2.times) {
+        true => {
+          let #12 middle: usize = usize.divide(usize.add(#4, #5), 2usize)
+          #3 = List[(usize, usize)].of((#4, #12), (#12, #5)).before(#3)
+          ()
+        }
+        false => ()
+      }
+      #2 = #11
+      ()
+    }
+    _ => break loop0
+  }
+  #2
+}
+fn with_fewer_elements[E](#0 search: Search, #1 body: fn() -> Option[String] does (Choices, E)) does (E, Test) {
+  let mut #2 search: Search = #0
+  let mut #3 end: usize = len[Element](#2.best.elements)
+  let mut #4 size: usize = 1usize
+  loop0 match match usize.greater(#3, 0usize) {
+    true => can_try(#2)
+    false => false
+  } {
+    true => {
+      let #5 elements: Array[Element] = #2.best.elements
+      let #6 last: Element = array_element(#5, usize.subtract(#3, 1usize))
+      let mut #7 first: Element = #6
+      let mut #8 count: usize = 1usize
+      loop1 match match usize.less(#8, #4) {
+        true => usize.less(#8, #3)
+        false => false
+      } {
+        true => {
+          let #9 before: Element = array_element(#5, usize.subtract(usize.subtract(#3, 1usize), #8))
+          match match usize.not_equal(#9.length, #6.length) {
+            true => true
+            false => usize.not_equal(#9.end, #7.start)
+          } {
+            true => break loop1
+            false => ()
+          }
+          #7 = #9
+          #8 = usize.add(#8, 1usize)
+          ()
+        }
+        false => break loop1
+      }
+      let #10 choices: Array[u64] = values(#2.best)
+      let #11 length: u64 = array_element(#10, #6.length)
+      let #12 fewer: Array[u64] = concat[u64](take[u64](set[u64](#10, #6.length, impl Integer for u64.saturating_sub(#11, convert_usize_to_u64(#8))), #7.start), skip[u64](#10, #6.end))
+      let #13 next: Search = tried[E](#2, #12, #1)
+      match usize.greater(#13.times, #2.times) {
+        true => {
+          #3 = impl Ord for usize.min(usize.subtract(#3, #8), len[Element](#13.best.elements))
+          #4 = usize.multiply(#4, 2usize)
+          ()
+        }
+        false => match usize.greater(#8, 1usize) {
+          true => {
+            #4 = 1usize
+            ()
+          }
+          false => {
+            #3 = usize.subtract(#3, 1usize)
+            ()
+          }
+        }
+      }
+      #2 = #13
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn with_fewer_choices[E](#0 search: Search, #1 body: fn() -> Option[String] does (Choices, E)) does (E, Test) {
+  let mut #2 search: Search = #0
+  let #3 sizes: Array[usize] = Array[usize].of(64usize, 32usize, 16usize, 8usize, 7usize, 6usize, 5usize, 4usize, 3usize, 2usize, 1usize)
+  {
+    let #4 items: Array[usize] = #3
+    let mut #5 state: usize = impl Iter for Array[T].start[usize](#4)
+    loop0 match impl Iter for Array[T].next[usize](#4, #5) {
+      Some{_0: (#7 size: usize, #6 next: usize)} => {
+        #5 = #6
+        {
+          let mut #8 end: usize = len[Number](#2.best.numbers)
+          loop1 match match usize.greater_or_equal(#8, #7) {
+            true => can_try(#2)
+            false => false
+          } {
+            true => {
+              let #9 choices: Array[u64] = values(#2.best)
+              let #10 fewer: Array[u64] = concat[u64](take[u64](#9, usize.subtract(#8, #7)), skip[u64](#9, #8))
+              let #11 next: Search = tried[E](#2, #10, #1)
+              #8 = match usize.greater(#11.times, #2.times) {
+                true => impl Ord for usize.min(#8, len[Number](#11.best.numbers))
+                false => usize.subtract(#8, match usize.greater_or_equal(#7, 8usize) {
+                  true => #7
+                  false => 1usize
+                })
+              }
+              #2 = #11
+              ()
+            }
+            false => break loop1
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
+}
+fn with_smaller_numbers[E](#0 search: Search, #1 body: fn() -> Option[String] does (Choices, E)) does (E, Test) {
+  let mut #2 search: Search = #0
+  {
+    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, len[Number](#2.best.numbers))
+    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+      Some{_0: (#6 place: usize, #5 next: Option[usize])} => {
+        #4 = #5
+        {
+          #2 = with_smaller_number[E](#2, #6, #1)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
+}
+fn with_smaller_number[E](#0 search: Search, #1 place: usize, #2 body: fn() -> Option[String] does (Choices, E)) does (E, Test) {
+  let mut #3 search: Search = #0
+  let mut #4 low: Option[u64] = Option[u64].None { }
+  let mut #6 high: u64 = unwrap_or[u64](map[Number, u64, ()](get[Number](#3.best.numbers, #1), fn(#5 number: Number) #5.value), 0u64)
+  loop0 match match u64.greater(#6, unwrap_or[u64](map[u64, u64, ()](#4, fn(#7 low: u64) u64.add(#7, 1u64)), 0u64)) {
+    true => can_try(#3)
+    false => false
+  } {
+    true => {
+      let #9 number: u64 = unwrap_or[u64](map[u64, u64, ()](#4, fn(#8 low: u64) u64.add(#8, u64.divide(u64.subtract(#6, #8), 2u64))), 0u64)
+      match usize.greater_or_equal(#1, len[Number](#3.best.numbers)) {
+        true => break loop0
+        false => ()
+      }
+      let #10 next: Search = tried[E](#3, set[u64](values(#3.best), #1, #9), #2)
+      match usize.greater(#10.times, #3.times) {
+        true => {
+          #6 = #9
+          ()
+        }
+        false => {
+          #4 = Option[u64].Some { _0: #9 }
+          ()
+        }
+      }
+      #3 = #10
+      ()
+    }
+    false => break loop0
+  }
+  #3
 }
 fn from_windows_1252(#0 bytes: Array[u8]) from_chars(impl Iter for Array[T].map[u8, Char, ()](#0, fn(#1 byte: u8) character(#1)))
 fn character(#0 byte: u8) {
@@ -55413,7 +55834,7 @@ fn went_on[E](#0 page: Pretended, #1 beside: Beside, #2 end: Option[Time], #3 co
       }
   }
   let (#36 is_over: Bool, #37 at: Time) = simulate[(Bool, Time), E](#1.began, fn() does (E, Async, Clock) {
-    let #35 is_over: Bool = seeded[Bool, (E, Async, Clock)](#1.seed, fn() does (E, Async, Clock, Random) match #2 {
+    let #35 is_over: Bool = from_seed[Bool, (E, Async, Clock)](#1.seed, fn() does (E, Async, Clock, Random) match #2 {
       Some{_0: #33 end: Time} => {
         let #34 limit: Duration = impl Add for Duration.add(since(#33, #1.began), millis(1i64))
         unwrap_or[Bool](timeout[Bool, (E, Clock, Random)](#34, #32), false)
@@ -59206,6 +59627,28 @@ fn impl Float for f64.pow(#0 self: f64, #1 exponent: f64) pow_f64(#0, #1)
 fn impl Numeric for f32.largest() 3.4028234663852886e38f32
 fn impl Numeric for f32.smallest() -3.4028234663852886e38f32
 fn new(#0 number: i32) normal(i32.less(#0, 0i32), whole_of(unsigned_abs(#0)), 0usize)
+fn impl Integer for u64.saturating_add(#0 self: u64, #1 other: u64) match impl Integer for u64.try_add(#0, #1) {
+  Some{_0: #2 sum: u64} => #2
+  None{} => match u64.less(#1, 0u64) {
+    true => impl Numeric for u64.smallest()
+    false => impl Numeric for u64.largest()
+  }
+}
+fn impl Integer for usize.saturating_mul(#0 self: usize, #1 other: usize) match impl Integer for usize.try_mul(#0, #1) {
+  Some{_0: #2 product: usize} => #2
+  None{} => match Bool.equal(usize.less(#0, 0usize), usize.less(#1, 0usize)) {
+    true => impl Numeric for usize.largest()
+    false => impl Numeric for usize.smallest()
+  }
+}
+fn distinct(#0 items: Array[usize]) distinct_by[usize, ()](#0, fn(#1 item: usize) #1)
+fn impl Integer for u64.saturating_sub(#0 self: u64, #1 other: u64) match impl Integer for u64.try_sub(#0, #1) {
+  Some{_0: #2 difference: u64} => #2
+  None{} => match u64.less(#1, 0u64) {
+    true => impl Numeric for u64.largest()
+    false => impl Numeric for u64.smallest()
+  }
+}
 fn impl Numeric for i64.smallest() -9223372036854775808i64
 fn impl Integer for i32.try_mul(#0 self: i32, #1 other: i32) {
   match match i32.equal(#0, 0i32) {
@@ -59945,6 +60388,33 @@ fn impl Integer for usize.try_add(#0 self: usize, #1 other: usize) {
     false => Option[usize].None { }
   }
 }
+fn impl Integer for usize.try_mul(#0 self: usize, #1 other: usize) {
+  match match usize.equal(#0, 0usize) {
+    true => true
+    false => usize.equal(#1, 0usize)
+  } {
+    true => return Option[usize].Some { _0: 0usize }
+    false => ()
+  }
+  let #2 fits: Bool = match Bool.equal(usize.less(#0, 0usize), usize.less(#1, 0usize)) {
+    true => match usize.greater(#0, 0usize) {
+      true => usize.less_or_equal(#0, usize.divide(impl Numeric for usize.largest(), #1))
+      false => usize.greater_or_equal(#0, usize.divide(impl Numeric for usize.largest(), #1))
+    }
+    false => match usize.greater(#0, 0usize) {
+      true => usize.greater_or_equal(#1, usize.divide(impl Numeric for usize.smallest(), #0))
+      false => usize.greater_or_equal(#0, usize.divide(impl Numeric for usize.smallest(), #1))
+    }
+  }
+  match #2 {
+    true => Option[usize].Some { _0: usize.multiply(#0, #1) }
+    false => Option[usize].None { }
+  }
+}
+fn distinct_by[T, E](#0 items: Array[T], #1 key: fn(T) -> usize does E) does E {
+  let #3 firsts: Array[usize] = sort(values[usize, usize](runs[usize](impl Iter for Array[T].map[T, usize, E](#0, #1), fn(#2 places: Array[usize]) array_element(#2, 0usize))), false)
+  impl Iter for Array[T].map[usize, T, ()](#3, fn(#4 place: usize) array_element(#0, #4))
+}
 fn between_at(#0 place: String, #1 low: i32, #2 high: i32) does Random {
   match i32.greater(#1, #2) {
     true => panic_at(#0, join("there is no number from ", impl Display for i32.display(#1), " to ", impl Display for i32.display(#2)))
@@ -59982,6 +60452,35 @@ fn moved(#0 range: Range[usize], #1 number: usize, #2 way: u64) {
     true => u64.add(#3, #2)
     false => u64.subtract(#3, #2)
   })
+}
+fn runs[B](#0 keys: Array[usize], #1 change: fn(Array[usize]) -> B) {
+  let #2 places: Array[usize] = array_places(#0, impl Ord for usize.compare, false)
+  let mut #3 firsts: Array[usize] = Array[usize].of()
+  let mut #4 values: Array[B] = Array[B].of()
+  let mut #5 from: usize = 0usize
+  {
+    let #6 items: Range[usize] = range_with_end[usize] by {impl Step for usize}(1usize, len[usize](#2))
+    let mut #7 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#6)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#6, #7) {
+      Some{_0: (#9 to: usize, #8 next: Option[usize])} => {
+        #7 = #8
+        match match usize.equal(#9, len[usize](#2)) {
+          true => true
+          false => not(impl Eq for Ordering.eq(impl Ord for usize.compare(array_element(#0, array_element(#2, #5)), array_element(#0, array_element(#2, #9))), Ordering.Equal { }))
+        } {
+          true => {
+            #3 = array_grow(#3, array_element(#0, array_element(#2, #5)))
+            #4 = array_grow(#4, #1(array_slice(#2, #5, #9)))
+            #5 = #9
+            ()
+          }
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  from_sorted[usize, B](#3, #4)
 }
 let row
 let epoch
@@ -65296,6 +65795,9 @@ impl CanRetry for ZipError {
   is_temporary = CanRetry.is_temporary[ZipError] by {own}
   retry_after = CanRetry.retry_after[ZipError] by {own}
 }
+impl Eq for Part {
+  eq = impl Eq for Part.eq
+}
 impl Arbitrary for Unit {
   arbitrary = impl Arbitrary for Unit.arbitrary
 }
@@ -65380,8 +65882,24 @@ impl Arbitrary for Date {
 impl Arbitrary for Decimal {
   arbitrary = impl Arbitrary for Decimal.arbitrary
 }
+impl Choosable for Array[T][T] {
+  type Item = T
+  choosable_count = impl Choosable for Array[T].choosable_count[T]
+  choosable_at = impl Choosable for Array[T].choosable_at[T]
+}
+impl Choosable for Range[T][T: Step] {
+  type Item = T
+  choosable_count = impl Choosable for Range[T].choosable_count[T] by {#0}
+  choosable_at = impl Choosable for Range[T].choosable_at[T] by {#0}
+}
 impl Eq for Place {
   eq = impl Eq for Place.eq
+}
+impl Eq for Number {
+  eq = impl Eq for Number.eq
+}
+impl Eq for End {
+  eq = impl Eq for End.eq
 }
 impl Eq for Html {
   eq = impl Eq for Html.eq

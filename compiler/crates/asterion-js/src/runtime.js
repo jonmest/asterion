@@ -3532,12 +3532,15 @@ const $ = (() => {
     return { tag: "None" };
   }
 
-  // Notes what a test found out so far, for the message if it does not end (MOD-22).
-  let noteFailure = () => {};
+  // Notes what a test does now, for the message if it does not end (MOD-22).
+  let noteTest = () => {};
+  // The lines below the result of the test that runs.
+  let remarks = [];
 
   Object.assign(exported, {
     catch_panic: catchPanic,
-    note_failure: (text) => noteFailure(text),
+    test_note: (text) => noteTest(text),
+    test_remark: (text) => void remarks.push(`\n  ${text}`),
     // `asterion test --seed` gives the seed in this variable (MOD-25).
     test_seed: () => BigInt(globalThis.process?.env?.ASTERION_TEST_SEED ?? 0),
     catch_panic_waiting: catchPanicWaiting,
@@ -5337,17 +5340,17 @@ const $ = (() => {
     const threads = globalThis.process?.getBuiltinModule?.("node:worker_threads");
     if (threads === undefined) return () => {};
     const running = new Int32Array(new SharedArrayBuffer(4)).fill(-1);
-    // What the test found out so far: how many bytes, and the text in UTF-8, the first 64 KiB of it.
+    // What the test does now: how many bytes, and the text in UTF-8, the first 64 KiB of it.
     const length = new Int32Array(new SharedArrayBuffer(4));
-    const found = new Uint8Array(new SharedArrayBuffer(65536));
-    noteFailure = (text) => {
-      const bytes = new TextEncoder().encode(text).subarray(0, found.length);
+    const noted = new Uint8Array(new SharedArrayBuffer(65536));
+    noteTest = (text) => {
+      const bytes = new TextEncoder().encode(text).subarray(0, noted.length);
       Atomics.store(length, 0, 0);
-      found.set(bytes);
+      noted.set(bytes);
       Atomics.store(length, 0, bytes.length);
     };
     const seconds = Number(process.env.ASTERION_TEST_LIMIT ?? 60);
-    const watching = ({ running, length, found, names, seconds, failed }) => {
+    const watching = ({ running, length, noted, names, seconds, failed }) => {
       const { writeSync } = require("node:fs");
       while (true) {
         const test = Atomics.load(running, 0);
@@ -5360,13 +5363,13 @@ const $ = (() => {
           if (!isOver((seconds * 5) / 6)) continue;
           const time = `${seconds} second${seconds === 1 ? "" : "s"}`;
           const why = `it did not end within ${time}, and the tests after it did not run`;
-          const noted = new TextDecoder().decode(found.slice(0, Atomics.load(length, 0)));
-          writeSync(1, `${failed} ${name} (${seconds.toFixed(1)}s): ${why}${noted}\n`);
+          const text = new TextDecoder().decode(noted.slice(0, Atomics.load(length, 0)));
+          writeSync(1, `${failed} ${name} (${seconds.toFixed(1)}s): ${why}${text}\n`);
           process.kill(process.pid, "SIGTERM");
         }
       }
     };
-    const data = { running, length, found, names, seconds, failed: painted("1;31", "failed") };
+    const data = { running, length, noted, names, seconds, failed: painted("1;31", "failed") };
     const code = `(${watching})(require("node:worker_threads").workerData)`;
     new threads.Worker(code, { eval: true, execArgv: [], workerData: data }).unref();
     return (test) => {
@@ -5413,6 +5416,7 @@ const $ = (() => {
       };
       for (const [test, { name, failures = {}, run }] of tests.entries()) {
         starts(test);
+        remarks = [];
         const start = performance.now();
         const handlers = (fail) => Object.fromEntries(Object.entries(failures).map(failing(fail)));
         let found = problem((fail) => run(handlers(fail)));
@@ -5428,7 +5432,7 @@ const $ = (() => {
         const time = took < 1 ? "" : ` (${took.toFixed(1)}s)`;
         if (found === undefined) {
           passed += 1;
-          console.log(`${painted("38;5;33", "ok")} ${name}${time}`);
+          console.log(`${painted("38;5;33", "ok")} ${name}${time}${remarks.join("")}`);
         } else {
           const message = found.panic ?? found.error;
           console.log(`${painted("1;31", "failed")} ${name}${time}: ${paintedMessage(message)}`);

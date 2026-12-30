@@ -86,11 +86,11 @@ fn only_the_tests_with_a_text_in_their_module_or_name_run() {
 
 // [MOD-25]
 #[test]
-fn a_seed_gives_other_inputs_and_the_same_ones_again() {
+fn a_seed_gives_other_cases_and_the_same_ones_again() {
     let file = folder::empty("test_seed").join("a.ast");
-    let source = "import std/testing (forall)\n\n\
-                  test \"a\" { forall(fn(numbers: Array[u64]) { \
-                  assert(numbers.len() < 9 || numbers[7] % 2 == 0) }) }\n";
+    let source = "import std/testing (any, random_cases)\n\n\
+                  test \"a\" { random_cases(100) { let numbers: Array[u64] = any(); \
+                  assert(numbers.len() < 9 || numbers[7] % 2 == 0) } }\n";
     fs::write(&file, source).unwrap();
     let path = file.to_str().unwrap();
     let results = |target: &str, seed: &[&str]| {
@@ -104,17 +104,56 @@ fn a_seed_gives_other_inputs_and_the_same_ones_again() {
         usual.contains("    [0, 0, 0, 0, 0, 0, 0, 1, 0]\n"),
         "{usual}"
     );
-    assert!(usual.contains("  seed 0: input "), "{usual}");
+    assert!(usual.contains("  seed 0: case "), "{usual}");
     assert_eq!(results("native", &["--seed", "0"]), usual);
     let other = results("native", &["--seed", "18446744073709551615"]);
     assert!(
-        other.contains("  seed 18446744073709551615: input "),
+        other.contains("  seed 18446744073709551615: case "),
         "{other}"
     );
     assert_eq!(
         results("browser", &["--seed", "18446744073709551615"]),
         other
     );
+}
+
+// [MOD-22], [MOD-44]
+#[test]
+fn a_test_says_how_many_cases_counted_if_they_are_few() {
+    let file = folder::empty("test_remarks").join("a.ast");
+    let source = "import std/testing (assume, every_case, one_of, random_cases, remark)\n\n\
+                  test \"few\" { random_cases(10) { assume(one_of(0..=99) + one_of(0..=99) == 0) } }\n\
+                  test \"few of all\" { every_case { assume(one_of(0..=99) == 0) } }\n\
+                  test \"enough\" { every_case { assume(one_of(0..=99) < 10) } }\n\
+                  test \"says\" { remark(\"one\"); remark(\"two\") }\n\
+                  test \"fails\" { remark(\"one\"); panic(\"no\") }\n";
+    fs::write(&file, source).unwrap();
+    let path = file.to_str().unwrap();
+    for target in ["native", "browser"] {
+        let output = program::asterion(&["test", path, "--target", target]);
+        let results = String::from_utf8(output.stdout).unwrap();
+        let lines: Vec<_> = results.lines().collect();
+        let few = lines[1].strip_suffix(" of 100 cases counted; `assume` was false in the others");
+        assert!(
+            few.is_some_and(|few| few.starts_with("  only ")),
+            "{results}"
+        );
+        assert_eq!(
+            [
+                lines[0], lines[2], lines[3], lines[4], lines[5], lines[6], lines[7], lines[8]
+            ],
+            [
+                "ok a: few",
+                "ok a: few of all",
+                "  only 1 of 100 cases counted; `assume` was false in the others",
+                "ok a: enough",
+                "ok a: says",
+                "  one",
+                "  two",
+                "failed a: fails: no",
+            ]
+        );
+    }
 }
 
 // [ARC-22]

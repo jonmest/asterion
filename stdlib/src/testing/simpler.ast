@@ -1,0 +1,251 @@
+/// The search for a simpler case that fails, after `random_cases` found one.
+
+import std/core/list (List)
+import std/core/test_run (Test)
+import std/testing/arbitrary (Choices)
+import std/testing/one_case (Case)
+
+/// How far the search is.
+pub(pkg) type Search = {
+  /// The simplest case so far, and why it fails.
+  best: Case,
+  why: String,
+  /// How often a simpler one was found.
+  times: usize,
+  /// How many tries are left.
+  tries: usize,
+  /// The step of the search that runs now ends when no more than these are left, so that something is
+  /// left for the steps after it.
+  end: usize,
+}
+
+/// The simplest case found for which `body` fails too. A case is simpler with fewer choices, and among those
+/// with as many, with smaller ones first.
+pub(pkg) fn search[E](
+  case: Case,
+  why: String,
+  tries: usize,
+  body: fn() -> Option[String] does (Choices, E),
+) -> Search does Test, E {
+  let mut search = noted(Search { best: case, why, times: 0, tries, end: 0 })
+  let mut goes_on = true
+
+  while goes_on {
+    let before = search.times
+    search = with_shorter_arrays(half(search), body)
+    search = with_fewer_elements(half(search), body)
+    search = with_zeros(half(search), body)
+    search = with_fewer_choices(half(search), body)
+    search = with_smaller_numbers({ ..search, end: 0 }, body)
+    goes_on = search.times > before && search.can_try()
+  }
+
+  search
+}
+
+/// The search with half of its tries for the next step.
+fn half(search: Search) -> Search {
+  { ..search, end: search.tries / 2 }
+}
+
+fn can_try(search: local Search) -> Bool { search.tries > search.end }
+
+/// Says which case fails, so that it is not lost if the search takes longer than a test may.
+fn noted(search: Search) -> Search does Test {
+  test_run.note("\n  while it looked for a simpler case than this one:\n  ${
+      search.best.text("a case of `random_cases` fails", search.why)
+    }")
+  search
+}
+
+/// Runs the case with some choices, and keeps it if it fails and is simpler than the best one. A case
+/// with thousands of choices takes as long as several, and so it is one try for each thousand.
+fn tried[E](
+  search: Search,
+  choices: Array[u64],
+  body: fn() -> Option[String] does (Choices, E),
+) -> Search does Test, E {
+  let best = search.best.values()
+  if !search.can_try() { return search }
+
+  let search = { ..search, tries: search.tries.saturating_sub(1 + best.len() / 1000) }
+  let case = one_case.run(best.len(), fn(asked) choices.get(asked.place).unwrap_or(0), body)
+  match case.end {
+    Failed(why) if is_simpler(case.values(), best) => {
+      noted({ ..search, best: case, why, times: search.times + 1 })
+    }
+    _ => search
+  }
+}
+
+fn is_simpler(choices: Array[u64], others: Array[u64]) -> Bool {
+  if choices.len() != others.len() {
+    return choices.len() < others.len()
+  }
+  let differing = choices.zip(others).find(fn(pair) pair.0 != pair.1)
+  differing.map(fn(pair) pair.0 < pair.1).unwrap_or(false)
+}
+
+/// Makes the lengths of arrays smaller, which leaves out their last elements.
+fn with_shorter_arrays[E](
+  search: Search,
+  body: fn() -> Option[String] does (Choices, E),
+) -> Search does Test, E {
+  let mut search = search
+  for place in search.best.elements.map(fn(element) element.length).distinct() {
+    search = with_smaller_number(search, place, body)
+  }
+  search
+}
+
+/// Makes all choices 0 at once, or those of each half, and so on, for halves with at least 8 choices.
+fn with_zeros[E](
+  search: Search,
+  body: fn() -> Option[String] does (Choices, E),
+) -> Search does Test, E {
+  let mut search = search
+  let mut parts: List[(usize, usize)] = [(0, search.best.numbers.len())]
+
+  while let [(start, end), ..others] = parts {
+    parts = others
+
+    let choices = search.best.values()
+    let part = choices.take(end).skip(start)
+    if part.len() < 8 || part.all(fn(number) number == 0) { continue }
+
+    let zeros = Array.repeat(0u64, part.len())
+    let next = tried(
+      search,
+      choices.take(start).concat(zeros).concat(choices.skip(end)),
+      body,
+    )
+
+    if next.times == search.times {
+      let middle = (start + end) / 2
+      parts = [(start, middle), (middle, end), ..parts]
+    }
+
+    search = next
+  }
+
+  search
+}
+
+/// Takes elements out of arrays whose first choice is their length, which gets smaller with them: from the last
+/// element to the first, and after each one that is not needed twice as many at once.
+fn with_fewer_elements[E](
+  search: Search,
+  body: fn() -> Option[String] does (Choices, E),
+) -> Search does Test, E {
+  let mut search = search
+  let mut end = search.best.elements.len()
+  let mut size: usize = 1
+
+  while end > 0 && search.can_try() {
+    let elements = search.best.elements
+    let last = elements[end - 1]
+
+    // Those of the same array that follow each other, with no element of an array inside of them between.
+    let mut first = last
+    let mut count: usize = 1
+
+    while count < size && count < end {
+      let before = elements[end - 1 - count]
+      if before.length != last.length || before.end != first.start { break }
+      first = before
+      count += 1
+    }
+
+    let choices = search.best.values()
+    let length = choices[last.length]
+
+    let fewer = choices
+      .set(last.length, length.saturating_sub(count.to_u64()))
+      .take(first.start)
+      .concat(choices.skip(last.end))
+
+    let next = tried(search, fewer, body)
+
+    if next.times > search.times {
+      end = (end - count).min(next.best.elements.len())
+      size *= 2
+    } else if count > 1 {
+      size = 1
+    } else {
+      end -= 1
+    }
+
+    search = next
+  }
+
+  search
+}
+
+/// Leaves out some choices that follow each other, first many and then few. This takes elements
+/// out of the arrays and texts of `any`.
+fn with_fewer_choices[E](
+  search: Search,
+  body: fn() -> Option[String] does (Choices, E),
+) -> Search does Test, E {
+  let mut search = search
+  let sizes: Array[usize] = [64, 32, 16, 8, 7, 6, 5, 4, 3, 2, 1]
+
+  for size in sizes {
+    let mut end = search.best.numbers.len()
+    while end >= size && search.can_try() {
+      let choices = search.best.values()
+      let fewer = choices.take(end - size).concat(choices.skip(end))
+      let next = tried(search, fewer, body)
+      end = if next.times > search.times {
+        end.min(next.best.numbers.len())
+      } else {
+        end - (if size >= 8 { size } else { 1 })
+      }
+      search = next
+    }
+  }
+
+  search
+}
+
+/// Makes each choice as small as it can be.
+fn with_smaller_numbers[E](
+  search: Search,
+  body: fn() -> Option[String] does (Choices, E),
+) -> Search does Test, E {
+  let mut search = search
+  for place in 0..search.best.numbers.len() {
+    search = with_smaller_number(search, place, body)
+  }
+  search
+}
+
+/// Makes one choice 0, or the smallest number that is found by halving.
+fn with_smaller_number[E](
+  search: Search,
+  place: usize,
+  body: fn() -> Option[String] does (Choices, E),
+) -> Search does Test, E {
+  let mut search = search
+
+  // The largest choice that does not fail, or that was not tried yet, and the smallest that does.
+  let mut low: Option[u64] = None
+  let mut high = search.best.numbers
+    .get(place)
+    .map(fn(number) number.value)
+    .unwrap_or(0)
+
+  while high > low.map(fn(low) low + 1).unwrap_or(0) && search.can_try() {
+    let number = low.map(fn(low) low + (high - low) / 2).unwrap_or(0)
+    if place >= search.best.numbers.len() { break }
+    let next = tried(search, search.best.values().set(place, number), body)
+    if next.times > search.times {
+      high = number
+    } else {
+      low = Some(number)
+    }
+    search = next
+  }
+
+  search
+}

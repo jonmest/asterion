@@ -364,10 +364,12 @@ macro_rules! with_runtime_functions {
             fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
             /// The names of the time zones that the database lists, as an array of texts (PRG-137).
             fn ast_zone_names() -> Word = ZoneNames;
-            /// The seed of the inputs that tests make up (MOD-25).
+            /// The number of `asterion test --seed` (MOD-25).
             fn ast_test_seed() -> Word = TestSeed;
-            /// Notes what the test found out so far, for the message if it does not end (MOD-22).
-            fn ast_note_failure(text) -> Nothing = NoteFailure;
+            /// Notes what the test does now, for the message if it does not end (MOD-22).
+            fn ast_test_note(text) -> Nothing = TestNote;
+            /// Adds a line below the result of the test (MOD-22).
+            fn ast_test_remark(text) -> Nothing = TestRemark;
             /// The seconds that a time zone is ahead of UTC at a moment, which is given in seconds
             /// since the start of 1970 in UTC (PRG-58).
             fn ast_zone_offset(name, seconds) -> Word = ZoneOffset;

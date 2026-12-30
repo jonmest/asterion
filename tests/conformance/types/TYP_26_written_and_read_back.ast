@@ -7,7 +7,7 @@ import std/encoding/json
 import std/net/urls (Url)
 import std/observe/log (LogLevel)
 import std/system/uuid (Uuid)
-import std/testing (forall)
+import std/testing (Choices, Test, any, every_case, random_cases)
 import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone)
 
 /// Fails unless the value comes back, wherever it stands.
@@ -32,6 +32,11 @@ fn comes_back_as_value[T: Encode + Decode + Ord + Debug](value: T) -> Unit {
   same(none)
 }
 
+/// Fails unless each of 100 values that `make` makes comes back.
+fn all_come_back[T: Encode + Decode + Ord + Debug](make: fn() -> T does Choices) -> Unit does Test {
+  random_cases(100) { comes_back(make()) }
+}
+
 fn same[T: Encode + Decode + Eq + Debug](value: T) -> Unit {
   let text = json.encode(value)
   let back: Result[T, DecodeError] = json.decode(text)
@@ -41,41 +46,45 @@ fn same[T: Encode + Decode + Eq + Debug](value: T) -> Unit {
 }
 
 test "numbers" {
-  forall(fn(number: i8) comes_back(number))
-  forall(fn(number: i16) comes_back(number))
-  forall(fn(number: i32) comes_back(number))
-  forall(fn(number: i64) comes_back(number))
-  forall(fn(number: u8) comes_back(number))
-  forall(fn(number: u16) comes_back(number))
-  forall(fn(number: u32) comes_back(number))
-  forall(fn(number: u64) comes_back(number))
-  forall(fn(number: usize) comes_back(number))
-  forall(fn(number: f32) comes_back(number))
-  forall(fn(number: f64) comes_back(number))
-  forall(fn(number: Decimal) comes_back(number))
+  all_come_back(i8.arbitrary)
+  all_come_back(i16.arbitrary)
+  all_come_back(i32.arbitrary)
+  all_come_back(i64.arbitrary)
+  all_come_back(u8.arbitrary)
+  all_come_back(u16.arbitrary)
+  all_come_back(u32.arbitrary)
+  all_come_back(u64.arbitrary)
+  all_come_back(usize.arbitrary)
+  all_come_back(f32.arbitrary)
+  all_come_back(f64.arbitrary)
+  all_come_back(Decimal.arbitrary)
 }
 
 test "text and others" {
-  forall(fn(value: Bool) comes_back(value))
-  forall(fn(value: Char) comes_back(value))
-  forall(fn(value: String) comes_back(value))
+  every_case {
+    let value: Bool = any()
+    comes_back(value)
+  }
+  all_come_back(Char.arbitrary)
+  all_come_back(String.arbitrary)
   same(())
   same([Value.Null, Value.Object([("a", Value.Null)])])
   same([Number.new(3), Number.from_f64(3.0), Number.from_f64(-2.5)])
 }
 
 test "times and dates" {
-  forall(fn(time: Time) comes_back(time))
-  forall(fn(length: Duration) comes_back(length))
+  all_come_back(Time.arbitrary)
+  all_come_back(Duration.arbitrary)
   assert(json.encode(Duration.minutes(90)) == "\"PT1H30M\"")
   assert(json.encode(Duration.millis(3_600_001)) == "\"PT1H0.001S\"")
 
-  forall(fn(date: Date) {
+  random_cases(100) {
+    let date: Date = any()
     let time: TimeOfDay = Time.from_unix_millis(37_815_250).to_local(Zone.utc()).time
     comes_back(date)
     comes_back(time)
     comes_back(LocalDateTime { date, time })
-  })
+  }
 
   comes_back(try_zone("Europe/Stockholm"))
 }

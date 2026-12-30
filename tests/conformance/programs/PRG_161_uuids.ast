@@ -1,9 +1,9 @@
 // UUIDs of both kinds, as text and as bytes.
 
 import std/encoding/json
-import std/system/random (Random)
+import std/system/random
 import std/system/uuid (Uuid, UuidError)
-import std/testing (forall)
+import std/testing (any, array_of, random_cases)
 import std/time (Clock, Time)
 
 fn at[T, E](millis: i64, body: fn() -> T does (Clock, E)) -> T does E {
@@ -68,9 +68,9 @@ test "the bytes are those of the text" {
 }
 
 test "any 16 bytes are the same after text and back" {
-  forall(fn(seed: u64) {
-    let bytes = random.seeded(seed) { Random.bytes(16) }
+  random_cases(100) {
+    let bytes: Array[u8] = array_of(16..=16) { any() }
     let id = Uuid.from_bytes(bytes).unwrap_or(Uuid.nil())
     assert(id.to_bytes() == bytes && Uuid.parse("${id}") == Ok(id))
-  })
+  }
 }

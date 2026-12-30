@@ -1,0 +1,103 @@
+/// Choosing the values of a test, in the block of `every_case` or `random_cases`.
+
+import std/testing/arbitrary (Arbitrary, Choices)
+
+/// What `one_of` can choose from: arrays, and ranges of whole numbers.
+pub(pkg) trait Choosable {
+  type Item
+
+  /// How many there are.
+  fn choosable_count(local self) -> usize
+
+  /// The one at a place, which counts from 0 and is smaller than the count.
+  fn choosable_at(local self, place: usize) -> Self.Item
+}
+
+impl[T] Choosable for Array[T] {
+  type Item = T
+  fn choosable_count(local self) -> usize { self.len() }
+  fn choosable_at(local self, place: usize) -> T { self[place] }
+}
+
+impl[T: Step] Choosable for Range[T] {
+  type Item = T
+  fn choosable_count(local self) -> usize { self.len() }
+
+  fn choosable_at(local self, place: usize) -> T {
+    match self.get(place) {
+      Some(number) => number
+      None => panic("${place} is outside of a range with ${self.len()} numbers")
+    }
+  }
+}
+
+/// One of `items`, an array or a range, such as `one_of([Owner, Guest])` and `one_of(0..=100)`. Put what is
+/// simplest first: a failing case is made simpler towards it. By chance, one that is there twice comes twice as often,
+/// and of a large range the first and the last ones and those near the beginning come most. Panics if there is none.
+/// also: pick, element, sampled_from, frequency, between
+///
+/// ```ml
+/// import std/testing (Choices, every_case, one_of)
+///
+/// type Order = { cents: i64, coupon: i64 } deriving (Debug)
+///
+/// fn order() -> Order does Choices {
+///   let cents = one_of([1, 99, 10000])
+///   Order { cents, coupon: one_of(0..=cents.min(5)) }
+/// }
+///
+/// test "a coupon is never more than the price" {
+///   every_case {
+///     let Order { cents, coupon } = order()
+///     assert(coupon <= cents)
+///   }
+/// }
+/// ```
+pub(pkg) fn one_of[C: Choosable[Item = T], T: Debug](items: C) -> T does Choices {
+  Choices.begin(Whole)
+  let item = chosen_from(items, "`one_of` needs a value to choose")
+  Choices.made(fn() item.debug())
+  item
+}
+
+/// Any value of a type with `Arbitrary`, which the place of the call says, as in `let events: Array[Event] = any()`.
+/// By chance, values at the edges, such as the largest number and an empty text, come more often than others.
+/// also: arbitrary, generate
+pub(pkg) fn any[T: Arbitrary + Debug]() -> T does Choices {
+  Choices.begin(Whole)
+  let value = T.arbitrary()
+  Choices.made(fn() value.debug())
+  value
+}
+
+/// An array of what `make` gives. Its length is one of `lengths`, an array or a range, so a test
+/// says how large its arrays are: `array_of(0..=3) { any() }`, or `array_of([0, 1, 5000]) { one_of(kinds) }`.
+/// also: vec, list_of, sized
+pub(pkg) fn array_of[C: Choosable[Item = usize], T: Debug, E](
+  lengths: C,
+  make: fn() -> T does (Choices, E),
+) -> Array[T] does Choices, E {
+  Choices.begin(Whole)
+  let length = chosen_from(lengths, "`array_of` needs a length to choose")
+  let items = (0..length).map(fn(_) {
+    Choices.begin(Element)
+    let item = make()
+    Choices.made(fn() item.debug())
+    item
+  })
+  Choices.made(fn() items.debug())
+  items
+}
+
+/// Goes on only if `condition` is true. Otherwise this case ends here and does not count: it did not
+/// pass and did not fail. If few cases of a test count, its result says how many, and a test without any fails.
+/// also: precondition, given, discard, filter
+pub(pkg) fn assume(condition: Bool) -> Unit does Choices {
+  if !condition { Choices.give_up() }
+}
+
+fn chosen_from[C: Choosable[Item = T], T](items: local C, without: local String) -> T does Choices {
+  let count = items.choosable_count()
+  if count == 0 { panic(without) }
+  items.choosable_at(Choices.choose((count - 1).to_u64()).to_usize())
+}

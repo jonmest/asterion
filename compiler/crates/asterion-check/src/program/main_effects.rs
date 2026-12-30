@@ -9,6 +9,7 @@ use asterion_spec::library::{names, paths};
 
 use crate::checker::Checker;
 use crate::code::effects::scopes::Performed;
+use crate::program::system_effects::ONLY_IN_TESTS;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::Comparison;
 
@@ -40,6 +41,7 @@ impl Checker<'_, '_> {
         }
         let source = self.source(performed, effect);
         let can = self.can(effect, source.name);
+        let mut rule = SpecRule::PRG_03;
         let (message, note) = if let Some(error) = self.error_of(effect) {
             let is_open = !self.unifier.variables_in(error).is_empty();
             if is_open || self.implements(error, "Display") {
@@ -53,6 +55,12 @@ impl Checker<'_, '_> {
             let look = self.how_to_look(&source, effect);
             let note = format!("{look}, or write `impl Display for {error}`");
             (message, note)
+        } else if self.context.is_of_tests(item) {
+            rule = SpecRule::MOD_30;
+            (
+                format!("{can}, but `main` cannot"),
+                ONLY_IN_TESTS.to_owned(),
+            )
         } else {
             let note = if self.context.is(item, names::LOG) {
                 format!(
@@ -71,7 +79,7 @@ impl Checker<'_, '_> {
             };
             (format!("{can}, but nothing here handles it"), note)
         };
-        let report = Report::new(SpecRule::PRG_03, self.place(source.node), message).note(note);
+        let report = Report::new(rule, self.place(source.node), message).note(note);
         let report = self.passed_on(report, &source, performed.node);
         self.report(report);
     }

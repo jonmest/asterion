@@ -31,8 +31,9 @@ impl Checker<'_, '_> {
     pub(crate) fn only_failures(&mut self, performed: &mut Performed) {
         for effect in self.unifier.effects(performed.row).known {
             let is_failure = self.error_of(effect).is_some();
+            let is_of_tests = matches!(self.unifier.get(effect), Ty::Effect(item, _) if self.context.is_of_tests(*item));
             let is_same = |other: &TyId| self.unifier.compare(effect, *other) == Comparison::Equal;
-            if is_failure || performed.caught.iter().any(is_same) {
+            if is_failure || is_of_tests || performed.caught.iter().any(is_same) {
                 continue;
             }
             let need = Need {

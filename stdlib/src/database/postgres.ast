@@ -16,6 +16,7 @@
 
 import std/async (Async)
 import std/core/stream (Stream)
+import std/core/test_run (Test)
 import std/database/answer (Rows)
 import std/database/ask (Database, Isolation)
 import std/database/error (DatabaseError)
@@ -223,7 +224,7 @@ pub fn listen[E](
 pub fn in_test[T, E](
   migrations: Array[Migration],
   body: fn() -> T does (Database, Async, Clock, E),
-) -> T does E {
+) -> T does Test, E {
   with with_system
   let name = made(Postgres.create_test_database(migrations))
   defer {

@@ -7,6 +7,7 @@ use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, Failure, Use};
 use crate::context::Context;
+use crate::program::system_effects::ONLY_IN_TESTS;
 use crate::traits::contents;
 use crate::traits::search;
 use crate::traits::search::Search;
@@ -230,9 +231,14 @@ impl Start<'_, '_> {
         if self.context.fail() != Some(item) {
             let name = self.text(&unifier.types, effect);
             let message = format!("nothing handles `{name}` outside of `main`");
-            let report = Report::new(SpecRule::PRG_03, place, message);
-            let help = "the system only handles effects of the standard library, such as `Files` \
-                        from `std/system/files`";
+            let (rule, help) = if self.context.is_of_tests(item) {
+                (SpecRule::MOD_30, ONLY_IN_TESTS)
+            } else {
+                let help = "the system only handles effects of the standard library, such as \
+                            `Files` from `std/system/files`";
+                (SpecRule::PRG_03, help)
+            };
+            let report = Report::new(rule, place, message);
             diagnostics.error(report.note(help));
             return None;
         }

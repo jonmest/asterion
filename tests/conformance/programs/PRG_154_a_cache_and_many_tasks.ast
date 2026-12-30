@@ -4,7 +4,7 @@
 
 import std/async (Async)
 import std/async/cache (Cache)
-import std/testing (forall)
+import std/testing (any, array_of, one_of, random_cases)
 import std/time (Clock, Duration)
 
 type Step =
@@ -126,16 +126,17 @@ fn seeing(body: fn() -> Unit does Seen) -> Unit {
 }
 
 test "one value at a time for each key, and none from before a removal" {
-  forall(fn(given: (Array[Array[Step]], Bool)) {
-    let (tasks, is_small) = given
+  random_cases(100) {
+    let tasks: Array[Array[Step]] = array_of(0..=8) { any() }
+    let most = one_of([1usize, 3])
+
     with seeing
     with async.simulate
 
-    let most = if is_small { 1 } else { 3 }
     let cache: Cache[u8, Value, String] = Cache.new(most:, lives: Duration.millis(lives))
 
     async.scope(fn(all) {
-      for steps in tasks.take(8) {
+      for steps in tasks {
         all.spawn { for step in steps { run(cache, step) } }
       }
     })
@@ -145,5 +146,5 @@ test "one value at a time for each key, and none from before a removal" {
       let last = async.timeout(Duration.hours(1)) { cache.get(key) { made(key, 1, false)? } }
       assert(last.is_some())
     }
-  })
+  }
 }

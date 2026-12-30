@@ -1,0 +1,304 @@
+//! Tests with values made by chance: `[MOD-25]`.
+
+import std/core/decimal (Decimal)
+import std/core/list (List)
+import std/testing (Arbitrary, Choices, Test, any, assert_panics, assume, one_of, random_cases)
+import std/time (Date, Duration, Time, Zone)
+
+test "a property that holds" {
+  random_cases(100) {
+    let items: Array[i32] = any()
+    assert(items.reverse().reverse() == items)
+  }
+}
+
+/// The values in the message of a case that fails, which are on lines of their own.
+fn values(message: String) -> Array[String] {
+  message
+    .lines()
+    .skip(1)
+    .take_while(fn(line) line.starts_with("    "))
+    .map(fn(line) line.trim())
+}
+
+/// The message of a test that fails for some values of a type.
+fn failing[T: Arbitrary + Debug](holds: fn(T) -> Bool) -> String does Test {
+  assert_panics {
+    random_cases(100) { if !holds(any()) { panic("no") } }
+  }
+}
+
+test "the message has small values, why it fails, the seed, and how to run only this case" {
+  let message = assert_panics {
+    random_cases(100) {
+      let items: Array[i32] = any()
+      let is_checked: Bool = any()
+      if is_checked && items.len() > 2 { panic("too long") }
+    }
+  }
+
+  let lines = message.lines()
+  assert(lines[0] == "a case of `random_cases` fails with these values:")
+  assert(lines[1] == "    [0, 0, 0]")
+  assert(lines[2] == "    true")
+  assert(lines[3] == "  too long")
+
+  let seed = lines.find(fn(line) line.starts_with("  seed ")).unwrap_or("")
+  assert(seed.contains("failed first, and was made simpler"))
+
+  let only = lines.find(fn(line) line.starts_with("  only this case: ")).unwrap_or("")
+  assert(only.starts_with("  only this case: random_cases(100, only: [1, 0, 0, 1, "))
+}
+
+test "numbers become as small as they can be" {
+  assert(values(failing(fn(number: i32) number < 1000)) == ["1000"])
+  assert(values(failing(fn(number: i64) number > -77)) == ["-77"])
+  assert(values(failing(fn(number: u8) number != 255)) == ["255"])
+}
+
+test "what does not matter becomes the simplest value" {
+  let numbers = failing(fn(both: (String, Array[u64])) !both.1.any(fn(number) number > 9))
+  assert(values(numbers) == ["(\"\", [10])"])
+  assert(values(failing(fn(text: String) text.char_len() < 3)) == ["\"aaa\""])
+}
+
+type NoNumber = { text: String } deriving (Eq, Debug)
+
+impl Display for NoNumber {
+  fn display(self) -> String { "`${self.text}` is no number" }
+}
+
+test "a failure is like a panic" {
+  let message = assert_panics {
+    random_cases(100) {
+      let is_right: Bool = any()
+      if is_right { Fail.raise(NoNumber { text: "x" }) }
+    }
+  }
+  assert(values(message) == ["true"])
+  assert(message.contains("it failed with `x` is no number"))
+}
+
+type Late = { days: i32 } deriving (Eq, Debug)
+
+impl Display for Late {
+  fn display(self) -> String { "${self.days} days late" }
+}
+
+test "a block can fail in several ways" {
+  let message = assert_panics {
+    random_cases(100) {
+      let days = one_of(0..=20)
+      let is_right: Bool = any()
+      if days == 20 { Fail.raise(NoNumber { text: "x" }) }
+      if days > 3 && is_right { Fail.raise(Late { days }) }
+    }
+  }
+  assert(values(message) == ["4", "true"])
+  assert(message.contains("it failed with 4 days late"))
+}
+
+effect Count { fn add() -> Unit }
+
+test "a block has the effects of the test" {
+  let mut count = 0
+  handle random_cases(100, body: fn() Count.add()) {
+    Count.add() => {
+      count = count + 1
+      resume(())
+    }
+  }
+  assert(count == 100)
+}
+
+type Shape =
+  | Named(Shape, Shape)
+  | Circle { radius: u16 }
+  | Nothing
+  | Square(u16, Color)
+  deriving (Eq, Debug, Arbitrary)
+
+type Color = Red | Green deriving (Eq, Debug, Arbitrary)
+
+type Drawing = { title: Option[String], shapes: List[Shape] } deriving (Eq, Debug, Arbitrary)
+
+fn has_square(shape: Shape) -> Bool {
+  match shape {
+    Named(left, right) => has_square(left) || has_square(right)
+    Square(_, Green) => true
+    _ => false
+  }
+}
+
+test "records and variants are derived" {
+  let message = failing(fn(drawing: Drawing) !drawing.shapes.any(has_square))
+  assert(values(message) == ["Drawing { title: None, shapes: [Square(0, Green)] }"])
+}
+
+/// The first variant has three more of them inside.
+type Tree[T] = Join(Tree[T], Tree[T], Tree[T]) | Leaf(T) deriving (Eq, Debug, Arbitrary)
+
+fn depth[T](tree: Tree[T]) -> i32 {
+  match tree {
+    Leaf(_) => 1
+    Join(first, second, third) => depth(first).max(depth(second)).max(depth(third)) + 1
+  }
+}
+
+test "types that contain themselves come to an end" {
+  let message = failing(fn(tree: Tree[Bool]) depth(tree) < 3)
+  let leaf = "Leaf(false)"
+  assert(values(message)[0].contains("Join(${leaf}, ${leaf}, ${leaf})"))
+}
+
+opaque type Even = { half: i32 } deriving (Eq, Debug)
+
+impl Arbitrary for Even {
+  fn arbitrary() -> Even does Choices {
+    Even { half: Choices.choose(50).to_i32() }
+  }
+}
+
+test "an opaque type makes its values itself, also the small ones" {
+  let message = failing(fn(even: Even) even.half >= 0 && even.half <= 50 && even.half < 7)
+  assert(values(message) == ["Even { half: 7 }"])
+}
+
+/// A type whose values never end.
+type Endless = { inside: Array[Endless] } deriving (Eq, Debug)
+
+impl Arbitrary for Endless {
+  fn arbitrary() -> Endless does Choices {
+    while true { let _ = Choices.choose(9) }
+    Endless { inside: [] }
+  }
+}
+
+test "a type without an end is not a property that holds" {
+  let message = failing(fn(_: Endless) true)
+  assert(message.starts_with("case 1 of `random_cases` chooses more than 100000 numbers"))
+}
+
+test "no cases find nothing out" {
+  let message = assert_panics { random_cases(0) { let _number: i32 = any() } }
+  assert(message.starts_with("`random_cases` with 0 cases finds nothing out"))
+}
+
+test "the edges of `f32` come, and what is beyond them" {
+  let mut seen: Set[f32] = Set.new()
+  random_cases(2000) { seen = seen.insert(any()) }
+  for edge in [f32.largest(), f32.smallest(), 1e-45, f32.nan(), f32.infinity(), 0.0] {
+    assert(seen.contains(edge))
+  }
+}
+
+/// The small value for which a condition does not hold, of which there is one among the 100.
+test "values at the edges come" {
+  assert(values(failing(fn(number: i32) number != 2147483647)) == ["2147483647"])
+  let below = failing(fn(number: i64) number >= -4611686018427387904)
+  assert(values(below) == ["-4611686018427387905"])
+  let largest = failing(fn(number: u64) number != 18446744073709551615)
+  assert(values(largest) == ["18446744073709551615"])
+  let largest = failing(fn(size: usize) size != 9007199254740991)
+  assert(values(largest) == ["9007199254740991"])
+  assert(values(failing(fn(number: f64) !number.is_nan())) == ["NaN"])
+  let long = failing(fn(text: String) text.byte_len() == text.char_len())
+  assert(values(long) == ["\"é\""])
+}
+
+test "values of the types of the library" {
+  random_cases(100) {
+    let date: Date = any()
+    assert(date.year() >= 1 && date.year() <= 9999)
+
+    let time: Time = any()
+    let year = time.to_local(Zone.utc()).date.year()
+    assert(year >= 1 && year <= 9999)
+
+    let duration: Duration = any()
+    assert(duration.to_millis() >= 0)
+
+    let value: Decimal = any()
+    assert(value.places() <= 18 && value + value - value == value)
+
+    let items: Set[i8] = any()
+    assert(items.len() == items.to_array().len())
+
+    let pairs: Map[Char, Bool] = any()
+    assert(pairs.len() == pairs.keys().len())
+
+    let numbers: (i8, i16, u16, u32) = any()
+    assert(numbers == numbers)
+
+    let others: (f32, Result[Unit, Char], List[Bool]) = any()
+    assert(others.1 == others.1)
+  }
+
+  let simplest = failing(fn(_: (Date, Time, Decimal)) false)
+  assert(values(simplest) == ["(1970-01-01, 1970-01-01T00:00:00.000000Z, decimal\"0\")"])
+}
+
+/// Runs one more case after those that fail, to see what the message says that somebody pastes.
+test "the numbers of a message are the case again, and it never passes" {
+  let block = fn(only: Array[u64], most: i32) {
+    assert_panics {
+      random_cases(100, only:) {
+        let number: i32 = any()
+        assert(number < most)
+      }
+    }
+  }
+
+  assert(values(block([], 1000)) == ["1000"])
+  assert(block([], 1000).contains("only this case: random_cases(100, only: [1000, 0]) { .. }"))
+
+  let again = block([1000, 0], 1000)
+  assert(again.starts_with("the case of `only` fails with these values:\n    1000\n  an assertion"))
+
+  let repaired = block([1000, 0], 2000)
+  assert(repaired.starts_with("the case of `only` does not fail with these values:\n    1000"))
+  assert(repaired.contains("without `only`, all cases are tried"))
+  assert(block([1000], 2000).starts_with("the block chooses more than the case of `only`"))
+  assert(block([1000, 0, 7], 2000).starts_with("the block makes other choices now"))
+}
+
+test "a case that does not count is made up for" {
+  let mut counted = 0
+  let mut tried = 0
+  random_cases(100) {
+    let number = one_of(0..=3)
+    tried += 1
+    assume(number > 0)
+    counted += 1
+  }
+  assert(counted == 100 && tried > 100 && tried < 200)
+}
+
+test "a test in which no case counts fails" {
+  let message = assert_panics { random_cases(100) { assume(false) } }
+  assert(message.starts_with("no case counts: `assume` was false in all 1000 of them"))
+}
+
+test "a smaller case that does not count is not the one that fails" {
+  let message = assert_panics {
+    random_cases(100) {
+      let number: u16 = any()
+      assume(number % 2 == 1)
+      assert(number < 500)
+    }
+  }
+  assert(values(message) == ["501"])
+}
+
+test "the search ends after as many tries as it may take" {
+  let search = fn(most_tries: usize) {
+    assert_panics {
+      random_cases(100, most_tries:) {
+        let number: u64 = any()
+        assert(number < 1000)
+      }
+    }
+  }
+  assert(search(1).contains(", until `most_tries: 1` ended the search"))
+  assert(!search(5000).contains("ended the search"))
+}

@@ -13,6 +13,7 @@
 /// ```
 
 import std/core/integer (unsigned_abs)
+import std/core/test_run (Test)
 
 /// Secure random values.
 pub effect Random {
@@ -137,7 +138,12 @@ fn at_most(most: u64) -> u64 does Random {
 /// Only a test can call it: whoever knows the seed knows every value, so a password or a key made
 /// with it would be no secret.
 /// also: with_seed, reproducible
-pub fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E {
+pub fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does Test, E {
+  from_seed(seed, body)
+}
+
+/// `seeded`, for the parts of the library that play a machine and not a secret.
+pub(pkg) fn from_seed[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E {
   let mut state = seed
   handle body() {
     Random.bytes(count) => {

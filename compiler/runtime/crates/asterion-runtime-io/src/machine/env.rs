@@ -46,7 +46,7 @@ pub fn var(name: u64) -> u64 {
     answer(&key, value.as_deref())
 }
 
-/// The seed of the inputs that tests make up, which `asterion test --seed` gives in a variable
+/// The number that what tests make up follows from, which `asterion test --seed` gives in a variable
 /// (MOD-25).
 #[must_use]
 pub fn test_seed() -> u64 {

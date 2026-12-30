@@ -1,0 +1,126 @@
+/// Tests that try values made by chance: `random_cases`.
+
+import std/core/test_run (Test)
+import std/system/random (mixed)
+import std/testing/arbitrary (Choices)
+import std/testing/one_case (Asked, Case)
+import std/testing/simpler
+
+/// Runs `body` with choices by chance until `count` cases counted, and fails with a simple case for which it
+/// panics or fails. They are the same ones every time, unless `asterion test --seed` gives another
+/// seed. In the first case, each value is the simplest one.
+/// The block can fail in up to four ways.
+/// also: property, forall, quickcheck, proptest, fuzz
+///
+/// ```ml
+/// import std/testing (any, random_cases)
+///
+/// test "the order of a sum" {
+///   random_cases(1000) {
+///     let a: i16 = any()
+///     let b: i16 = any()
+///     assert(a.wrapping_add(b) == b.wrapping_add(a))
+///   }
+/// }
+/// ```
+///
+/// After a failure, up to `most_tries` simpler cases are tried, and one with thousands of choices counts as several. A case that chooses more than `most_choices` numbers
+/// is a failure, because its values may have no end. `only` is for looking at one case, and comes from the message
+/// of a failure. A variable outside of the block keeps what earlier cases did to it, so what has to be new for each
+/// case, such as a database, is made inside of the block.
+pub(pkg) fn random_cases[W: Display, X: Display, Y: Display, Z: Display, E](
+  count: usize,
+  most_tries: usize = 5000,
+  most_choices: usize = 100000,
+  only: Array[u64] = [],
+  body: fn() -> Unit does (Choices, Fail[W], Fail[X], Fail[Y], Fail[Z], E),
+) -> Unit does Test, E {
+  if count == 0 {
+    panic("`random_cases` with 0 cases finds nothing out")
+  }
+
+  let block = fn() one_case.failure_of(body)
+  if !only.is_empty() { return one_case.run_only(only, block) }
+
+  let seed = test_run.seed()
+  let mut tried: usize = 0
+  let mut counted: usize = 0
+
+  while counted < count && tried < count.saturating_mul(10) {
+    let number = tried
+    tried += 1
+    test_run.note("\n  while it ran case ${tried} of `random_cases`")
+
+    let case = one_case.run(
+      most_choices,
+      fn(asked) if number == 0 { 0 } else { random_choice(seed, number, asked) },
+      block,
+    )
+
+    match case.end {
+      Held => { counted += 1 }
+      DidNotCount => ()
+      TooLong => panic("case ${tried} of `random_cases` chooses more than ${most_choices} numbers: either its values have no end, or it needs `most_choices: ${
+          most_choices.saturating_mul(10)
+        }`")
+      Failed(why) => fail(case, why, Found { seed, tried, count, most_tries }, block)
+    }
+  }
+
+  test_run.note("")
+  if counted == 0 {
+    panic("no case counts: `assume` was false in all ${tried} of them")
+  }
+
+  if counted < count {
+    test_run.remark("only ${counted} of ${tried} cases counted; `assume` was false in the others")
+  }
+}
+
+/// Where a case that failed was found.
+type Found = { seed: u64, tried: usize, count: usize, most_tries: usize }
+
+/// Looks for a simpler case that fails, and ends the test with it.
+fn fail[E](
+  case: Case,
+  why: String,
+  found: Found,
+  body: fn() -> Option[String] does (Choices, E),
+) -> Unit does Test, E {
+  let search = simpler.search(case, why, found.most_tries, body)
+  test_run.note("")
+  let ended = if search.tries == 0 {
+    ", until `most_tries: ${found.most_tries}` ended the search"
+  } else {
+    ""
+  }
+  panic("${search.best.text("a case of `random_cases` fails", search.why)}\n  seed ${found.seed}: case ${found.tried} failed first, and was made simpler ${search.times} times${ended}${
+      search.best.again("random_cases", "${found.count}, ")
+    }")
+}
+
+/// The next choice of a case. Large ranges give small numbers and those at the edges more often than
+/// others. The further a case goes, the more often the choice is 0 where there are few of them, so
+/// that arrays and types that contain themselves come to an end.
+fn random_choice(seed: u64, number: usize, asked: Asked) -> u64 {
+  let most = asked.most
+  let case = mixed(seed.wrapping_add(number.to_u64().wrapping_mul(0x9e3779b97f4a7c15)))
+  let random = mixed(case.wrapping_add(asked.place.to_u64()))
+  let other = mixed(random)
+
+  if most <= 64 {
+    let ends = other % 1000 < asked.since.to_u64()
+    return if ends { 0 } else { random % (most + 1) }
+  }
+
+  match other % 16 {
+    0 => 0
+    1 => most
+    2 => most - 1
+    _ => {
+      let bits = other / 16 % 64 + 1
+      let small = random.shift_right((64 - bits).to_usize())
+      if small <= most { small } else { random % (most + 1) }
+    }
+  }
+}

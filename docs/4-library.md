@@ -328,6 +328,15 @@ fn first[T](range: local Range[T]) -> Option[T]
 /// ```
 fn last[T](range: local Range[T]) -> Option[T]
 
+/// The number at a position, which counts from 0, or `None` if there are fewer.
+///
+/// ```ml
+/// assert((10..=20).step_by(5).get(2) == Some(20) && (0..3).get(3) == None)
+/// ```
+///
+/// Also known as `at`, `nth`.
+fn get[T: Step](range: local Range[T], position: usize) -> Option[T]
+
 /// The same numbers from the last one to the first.
 ///
 /// ```ml
@@ -547,7 +556,7 @@ fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 ### More
 
 - `Map[K, V]`, an opaque type. Values by their keys, in the order of the keys. Also known as `HashMap`, `BTreeMap`, `Dict`, `Dictionary`, `TreeMap`, `Hash`, `Object`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `FromReply`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
-- `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. Neither has a value if `b` is smaller than `a`; `(1..5).reverse()` goes down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
+- `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. Neither has a value if `b` is smaller than `a`; `(1..5).reverse()` goes down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`, `Choosable`.
 - `Set[T]`, an opaque type. Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove` take the smallest one next. Also known as `HashSet`, `BTreeSet`, `TreeSet`, `SortedSet`, `Heap`, `PriorityQueue`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`, `Debug`, `ToExitCode`.
 
@@ -5542,7 +5551,7 @@ fn listen[E](
 fn in_test[T, E](
   migrations: Array[Migration],
   body: fn() -> T does (Database, Async, Clock, E),
-) -> T does E
+) -> T does Test, E
 ```
 
 ## `std/database/redis`
@@ -5671,7 +5680,7 @@ fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
 /// }
 /// ```
 /// also: testcontainers, real server
-fn in_test[T, E](body: fn() -> T does (Redis, Async, Clock, E)) -> T does E
+fn in_test[T, E](body: fn() -> T does (Redis, Async, Clock, E)) -> T does Test, E
 ```
 
 ### Values under a key
@@ -13603,7 +13612,7 @@ fn text(length: usize, characters: local String) -> String does Random
 /// with it would be no secret.
 ///
 /// Also known as `with_seed`, `reproducible`.
-fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E
+fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does Test, E
 ```
 
 ## `std/system/settings`
@@ -14165,10 +14174,10 @@ fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[ZipError]
 ```
 
 ## `std/testing`
-What only tests can do: expecting a panic, and trying many inputs that the computer makes up.
+What only tests can do: try a block with many values, and expect a panic.
 
 ```ml
-import std/testing (assert_panics, forall)
+import std/testing (any, assert_panics, every_case, one_of, random_cases)
 
 fn half(number: i32) -> i32 {
   if number % 2 != 0 { panic("${number} is odd") }
@@ -14179,72 +14188,215 @@ test "an odd number has no half" {
   assert(assert_panics { half(3) }.contains("3 is odd"))
 }
 
-test "twice the half is the number" {
-  forall(fn(number: i32) { if number % 2 == 0 { assert(half(number) * 2 == number) } })
+test "a half and a half is the whole, for each small pair" {
+  every_case {
+    let left = one_of([0, 2, 4])
+    let right = one_of([0, 2, 4])
+    assert(half(left) + half(right) == half(left + right))
+  }
+}
+
+test "twice the half is the number, for many numbers" {
+  random_cases(1000) {
+    let number: i16 = any()
+    let even = number.to_i32() * 2
+    assert(half(even) * 2 == even)
+  }
 }
 ```
 
+`every_case` runs its block for every way in which its choices can go, and `random_cases` for many ways by
+chance. In both, `one_of`, `any`, and `array_of` choose a value, a function of your own that calls them has
+`does Choices`, and a failure shows the values in the order in which they were chosen. A package can write
+more of this kind: it handles `Choices`, and has `panic_of`, `seed`, `note`, and `remark`.
+
 ```ml
+/// Marks functions that only a test can call. It has no operations, so nothing can handle it, and it
+/// stays visible in every caller up to a `test`, which has it. `main` cannot have it.
+pub effect Test {}
+
 /// Types whose values can be made up. `deriving (Arbitrary)` writes it for records and sum types.
 pub trait Arbitrary {
   /// Makes a value of this type from `Choices`. With only zeros, it should be the simplest one.
   fn arbitrary() -> Self does Choices
 }
 
-/// The numbers that a value is made of. Its operations are for a handler, and can change:
-/// `forall` handles them, and an `Arbitrary` of your own is made of those that are there.
+/// The choices that a case of a test is made of. A test and its helpers choose with `one_of`, `any`, and
+/// `array_of`. The operations are for functions like these, and for whoever handles them, as
+/// `every_case` does.
 pub effect Choices {
-  /// A number from 0 to `most`. A failing input is made smaller with smaller numbers, so 0 should
-  /// stand for what is simplest.
+  /// A number from 0 to `most`. 0 should stand for what is simplest: `every_case` begins with it,
+  /// and after a failure `random_cases` looks for smaller numbers.
   fn choose(most: u64) -> u64
+
+  /// Says that all choices up to the `made` that belongs to it are for one value.
+  fn begin(part: Part) -> Unit
+
+  /// Says that the value of the last `begin` is there. A failure shows the text of each value that is no
+  /// part of another one.
+  fn made(text: kept fn() -> String) -> Unit
+
+  /// Ends this case, which does not count.
+  fn give_up() -> Never
+}
+
+/// What some choices that belong together are for.
+pub type Part =
+  /// A value.
+  | Whole
+  /// An element of an array whose length is the first choice of the value around it. After a failure,
+  /// arrays become shorter one element at a time. By chance, an element is as varied as a value that
+  /// stands alone, however many come before it.
+  | Element
+  deriving (Eq)
+// Traits: Eq
+
+/// What `one_of` can choose from: arrays, and ranges of whole numbers.
+pub trait Choosable {
+  type Item
+
+  /// How many there are.
+  fn choosable_count(local self) -> usize
+
+  /// The one at a place, which counts from 0 and is smaller than the count.
+  fn choosable_at(local self, place: usize) -> Self.Item
 }
 ```
 
 ```ml
-/// One of `items`, for an `Arbitrary` of your own. A failing input is made smaller towards the first one, so what is
-/// simplest comes first, and one that is there twice comes twice as often. Panics if there is none.
-///
-/// ```ml
-/// import std/testing (Arbitrary, Choices, forall, one_of)
-///
-/// type Coin = { cents: i32 } deriving (Debug)
-///
-/// impl Arbitrary for Coin {
-///   fn arbitrary() -> Coin does Choices { Coin { cents: one_of([1, 2, 5, 10, 20, 50]) } }
-/// }
-///
-/// test "a coin is worth something" {
-///   forall(fn(coin: Coin) assert(coin.cents > 0))
-/// }
-/// ```
-///
-/// Also known as `pick`, `element`, `sampled_from`, `frequency`.
-fn one_of[T](items: Array[T]) -> T does Choices
-
-/// Calls `property` with inputs that are made up, as many as `inputs`, and panics with a small one for
-/// which it panics or fails. Only a test can call it. The inputs are the same every time, unless
-/// `asterion test --seed` gives another seed.
-///
-/// ```ml
-/// import std/testing (forall)
-///
-/// test "the order of a sum" {
-///   forall(inputs: 1000, property: fn((a, b): (i16, i16)) assert(a.wrapping_add(b) == b.wrapping_add(a)))
-/// }
-/// ```
-///
-/// Also known as `property`, `quickcheck`, `proptest`, `fuzz`.
-fn forall[T: Arbitrary + Debug, X: Display, E](
-  inputs: usize = 100,
-  property: fn(T) -> Unit does (Fail[X], E),
-) -> Unit does E
-
-/// Runs `body`, which has to panic, and gives the message of the panic. Only a test can call it.
+/// Runs `body`, which has to panic, and gives the message of the panic.
 ///
 /// The `defer` expressions that are pending in `body` do not run, as in a program that panics.
 ///
 /// Also known as `assert_throws`, `expect_panic`, `should_panic`.
-fn assert_panics[T, E](body: fn() -> T does E) -> String does E
+fn assert_panics[T, E](body: fn() -> T does E) -> String does Test, E
+
+/// Says what the test does now. Whoever looks at a test that did not end in time sees the last text,
+/// after `it did not end within 60 seconds`. An empty text takes it away.
+///
+/// Also known as `progress`.
+fn note(text: local String) -> Unit does Test
+
+/// Runs `body`, and gives the message of the panic that ended it, or `None` if there was none. It is
+/// for functions that try many inputs, as `every_case` does; a test that expects a panic has
+/// `assert_panics`.
+///
+/// Also known as `catch_unwind`.
+fn panic_of[T, E](body: fn() -> T does E) -> Option[String] does Test, E
+
+/// Adds a line below the result of the test, also if it passes.
+///
+/// Also known as `warn`, `log`.
+fn remark(text: local String) -> Unit does Test
+
+/// The number of `asterion test --seed`, or 0 without it. What a test makes up follows from it.
+fn seed() -> u64 does Test
+
+/// Any value of a type with `Arbitrary`, which the place of the call says, as in `let events: Array[Event] = any()`.
+/// By chance, values at the edges, such as the largest number and an empty text, come more often than others.
+///
+/// Also known as `arbitrary`, `generate`.
+fn any[T: Arbitrary + Debug]() -> T does Choices
+
+/// An array of what `make` gives. Its length is one of `lengths`, an array or a range, so a test
+/// says how large its arrays are: `array_of(0..=3) { any() }`, or `array_of([0, 1, 5000]) { one_of(kinds) }`.
+///
+/// Also known as `vec`, `list_of`, `sized`.
+fn array_of[C: Choosable[Item = usize], T: Debug, E](
+  lengths: C,
+  make: fn() -> T does (Choices, E),
+) -> Array[T] does Choices, E
+
+/// Goes on only if `condition` is true. Otherwise this case ends here and does not count: it did not
+/// pass and did not fail. If few cases of a test count, its result says how many, and a test without any fails.
+///
+/// Also known as `precondition`, `given`, `discard`, `filter`.
+fn assume(condition: Bool) -> Unit does Choices
+
+/// One of `items`, an array or a range, such as `one_of([Owner, Guest])` and `one_of(0..=100)`. Put what is
+/// simplest first: a failing case is made simpler towards it. By chance, one that is there twice comes twice as often,
+/// and of a large range the first and the last ones and those near the beginning come most. Panics if there is none.
+///
+/// ```ml
+/// import std/testing (Choices, every_case, one_of)
+///
+/// type Order = { cents: i64, coupon: i64 } deriving (Debug)
+///
+/// fn order() -> Order does Choices {
+///   let cents = one_of([1, 99, 10000])
+///   Order { cents, coupon: one_of(0..=cents.min(5)) }
+/// }
+///
+/// test "a coupon is never more than the price" {
+///   every_case {
+///     let Order { cents, coupon } = order()
+///     assert(coupon <= cents)
+///   }
+/// }
+/// ```
+///
+/// Also known as `pick`, `element`, `sampled_from`, `frequency`, `between`.
+fn one_of[C: Choosable[Item = T], T: Debug](items: C) -> T does Choices
+
+/// Runs `body` once for every way in which its choices can go, in the order of the values: the last
+/// choice changes first. A choice can depend on the ones before it. There are no random numbers.
+/// The block can fail in up to four ways.
+///
+/// ```ml
+/// import std/testing (any, every_case, one_of)
+///
+/// fn may_write(role: String, is_retired: Bool) -> Bool { role != "guest" && !is_retired }
+///
+/// test "nobody writes to a retired app" {
+///   every_case {
+///     let role = one_of(["owner", "editor", "guest"])
+///     let is_retired: Bool = any()
+///     if is_retired { assert(!may_write(role, is_retired)) }
+///   }
+/// }
+/// ```
+///
+/// If there are more than `most` cases, the test fails and says how many there are at least. `only`
+/// is for looking at one case, and comes from the message of a failure. A variable outside of the block keeps what
+/// earlier cases did to it, so what has to be new for each case, such as a database, is made inside of the block.
+///
+/// Also known as `parametrize`, `table_test`, `cartesian`, `product`, `combinations`.
+fn every_case[W: Display, X: Display, Y: Display, Z: Display, E](
+  most: usize = 10000,
+  only: Array[u64] = [],
+  body: fn() -> Unit does (Choices, Fail[W], Fail[X], Fail[Y], Fail[Z], E),
+) -> Unit does Test, E
+
+/// Runs `body` with choices by chance until `count` cases counted, and fails with a simple case for which it
+/// panics or fails. They are the same ones every time, unless `asterion test --seed` gives another
+/// seed. In the first case, each value is the simplest one.
+/// The block can fail in up to four ways.
+///
+/// ```ml
+/// import std/testing (any, random_cases)
+///
+/// test "the order of a sum" {
+///   random_cases(1000) {
+///     let a: i16 = any()
+///     let b: i16 = any()
+///     assert(a.wrapping_add(b) == b.wrapping_add(a))
+///   }
+/// }
+/// ```
+///
+/// After a failure, up to `most_tries` simpler cases are tried, and one with thousands of choices counts as several. A case that chooses more than `most_choices` numbers
+/// is a failure, because its values may have no end. `only` is for looking at one case, and comes from the message
+/// of a failure. A variable outside of the block keeps what earlier cases did to it, so what has to be new for each
+/// case, such as a database, is made inside of the block.
+///
+/// Also known as `property`, `forall`, `quickcheck`, `proptest`, `fuzz`.
+fn random_cases[W: Display, X: Display, Y: Display, Z: Display, E](
+  count: usize,
+  most_tries: usize = 5000,
+  most_choices: usize = 100000,
+  only: Array[u64] = [],
+  body: fn() -> Unit does (Choices, Fail[W], Fail[X], Fail[Y], Fail[Z], E),
+) -> Unit does Test, E
 ```
 
 ## `std/text/encodings`

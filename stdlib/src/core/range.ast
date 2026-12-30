@@ -76,6 +76,19 @@ pub fn last[T](range: local Range[T]) -> Option[T] {
   if range.is_empty { None } else { Some(range.last) }
 }
 
+/// The number at a position, which counts from 0, or `None` if there are fewer.
+/// also: at, nth
+///
+/// ```ml
+/// assert((10..=20).step_by(5).get(2) == Some(20) && (0..3).get(3) == None)
+/// ```
+pub fn get[T: Step](range: local Range[T], position: usize) -> Option[T] {
+  if range.is_empty || position.to_u64() > range.distance() / range.step {
+    return None
+  }
+  Some(range.moved(range.first, position.to_u64() * range.step))
+}
+
 /// The same numbers from the last one to the first.
 /// also: rev, reversed, backwards
 ///

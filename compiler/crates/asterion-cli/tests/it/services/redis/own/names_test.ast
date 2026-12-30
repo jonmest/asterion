@@ -3,6 +3,7 @@
 import std/async (Async)
 import std/database/redis (Redis, RedisError)
 import std/system/env (Env)
+import std/testing (Test)
 import std/time (duration)
 
 fn take(name: String, person: String) -> Bool does Redis, Fail[RedisError] {
@@ -21,7 +22,7 @@ test "nothing of another test is there" {
   assert(!Redis.contains("name:tea")?)
 }
 
-fn own(person: String) -> String does Fail[RedisError] {
+fn own(person: String) -> String does Test, Fail[RedisError] {
   with redis.in_test
   assert(take("tea", person)?)
   Async.sleep(duration"100ms")

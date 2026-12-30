@@ -340,23 +340,44 @@ fn assert_panics_is_only_for_tests() {
     assert_eq!(
         problems,
         [
-            "shop/main.ast:2 error[MOD-30] `assert_panics` can only be used in a test",
-            "shop/main.ast:3 error[MOD-30] `assert_panics` can only be used in a test",
+            "shop/main.ast:2 error[MOD-30] `assert_panics` can use the effect `Test`, but `main` cannot",
+            "shop/main.ast:3 error[EFF-06] `assert_panics` can use the effect `Test`, but the type of \
+             `helper` does not say so",
+        ]
+    );
+}
+
+// [MOD-30]
+#[test]
+fn main_cannot_have_the_effect_of_tests() {
+    let problems = problems(
+        "//! package: shop\n//! file: main\nimport std/testing (Test, assert_panics)\n\
+         fn helper() -> String does Test { assert_panics(fn() { panic(\"x\") }) }\n\
+         fn main() -> Unit does Test { let _message = helper() }\n\
+         fn other() -> Unit { let _message = handle helper() { } }\n",
+    );
+    assert_eq!(
+        problems,
+        [
+            "shop/main.ast:3 error[MOD-30] nothing handles `Test` outside of `main`",
+            "shop/main.ast:4 error[EFF-11] this `handle` has no clause for an operation",
         ]
     );
 }
 
 // [MOD-25]
 #[test]
-fn forall_is_only_for_tests() {
+fn random_cases_are_only_for_tests() {
     let problems = problems(
-        "//! package: shop\n//! file: main\nimport std/testing (forall)\n\
-         fn main() -> Unit { forall(fn(_: Bool) ()) }\n\
-         test \"fine\" { forall(fn(_: Bool) ()) }\n",
+        "//! package: shop\n//! file: main\nimport std/testing (random_cases)\n\
+         fn main() -> Unit { random_cases(1) {} }\n\
+         test \"fine\" { random_cases(1) {} }\n",
     );
     assert_eq!(
         problems,
-        ["shop/main.ast:2 error[MOD-25] `forall` can only be used in a test"]
+        [
+            "shop/main.ast:2 error[MOD-30] `random_cases` can use the effect `Test`, but `main` cannot"
+        ]
     );
 }
 
@@ -369,11 +390,22 @@ fn a_program_cannot_take_random_values_from_a_seed() {
         )))
     };
     let key = "fn key() -> Array[u8] { random.seeded(7) { Random.bytes(32) } }";
+    let refused = "`seeded` can use the effect `Test`, but the type of `key` does not say so";
     assert_eq!(
         problems("main", key),
-        ["shop/main.ast:3 error[PRG-160] `seeded` can only be used in a test"]
+        [format!("shop/main.ast:3 error[EFF-06] {refused}")]
     );
-    assert_eq!(problems("keys_test", key), [""; 0]);
+    let main = "fn main() { let _key = random.seeded(7) { Random.bytes(32) } }";
+    assert_eq!(
+        problems("main", main),
+        ["shop/main.ast:3 error[MOD-30] `seeded` can use the effect `Test`, but `main` cannot"]
+    );
+    let of_tests =
+        "fn key() -> Array[u8] does testing.Test { random.seeded(7) { Random.bytes(32) } }";
+    assert_eq!(
+        problems("keys_test", &format!("import std/testing\n\n{of_tests}")),
+        [""; 0]
+    );
     let test = "test \"a roll\" { assert(random.seeded(7) { Random.between(1, 6) } <= 6) }";
     assert_eq!(problems("main", test), [""; 0]);
 }
@@ -383,8 +415,8 @@ fn a_program_cannot_take_random_values_from_a_seed() {
 fn assert_panics_can_be_used_in_a_test_file() {
     let compilation = compile(
         "//! package: shop\n//! file: main\npub fn double(count: i32) -> i32 { count * 2 }\n\
-         //! file: order_test\nimport std/testing (assert_panics)\n\
-         fn expect_stop(body: fn() -> i32) -> String { assert_panics(body) }\n\
+         //! file: order_test\nimport std/testing (Test, assert_panics)\n\
+         fn expect_stop(body: fn() -> i32) -> String does Test { assert_panics(body) }\n\
          test \"a helper of a test file\" { assert(expect_stop(fn() { panic(\"x\") }).starts_with(\"x\")) }\n",
     );
     let found = program::problems(&compilation);

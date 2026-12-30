@@ -5,7 +5,7 @@ import std/async (Async)
 import std/crypto (Key)
 import std/net/http (Header, Request, Response)
 import std/system/random (Random)
-import std/testing (forall)
+import std/testing (any, one_of, random_cases)
 import std/time (Clock, Duration, Time)
 import std/web/sessions (Session, SessionSettings, SessionStore)
 
@@ -100,14 +100,15 @@ fn months(
 
 test "a session lives as long as its settings say, however somebody comes and goes" {
   with random.seeded(7)
-  forall(inputs: 60, property: fn((idle, longest, visits): (u8, u16, Array[(Visit, u16)])) {
-    let idle = Duration.hours((idle % 200 + 1).to_i64())
-    let longest = Duration.hours((longest % 900 + 1).to_i64())
+  random_cases(60) {
+    let idle = Duration.hours(one_of(1..=200))
+    let longest = Duration.hours(one_of(1..=900))
+    let visits: Array[(Visit, u16)] = any()
     for in_store in [false, true] {
       async.simulate {
         with sessions.in_memory
         months(idle, longest, visits, in_store)
       }
     }
-  })
+  }
 }

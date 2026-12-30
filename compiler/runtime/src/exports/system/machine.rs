@@ -98,8 +98,12 @@ pub(crate) extern "C" fn ast_test_seed() -> u64 {
     env::test_seed()
 }
 
-pub(crate) extern "C" fn ast_note_failure(text: u64) {
-    tests::note_failure(&text::string(text));
+pub(crate) extern "C" fn ast_test_note(text: u64) {
+    tests::note(&text::string(text));
+}
+
+pub(crate) extern "C" fn ast_test_remark(text: u64) {
+    tests::remark(&text::string(text));
 }
 
 pub(crate) extern "C" fn ast_zone_is_known(name: u64) -> u64 {

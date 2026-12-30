@@ -31,15 +31,27 @@ test "polls" {
 test "ends" { assert(true) }
 "#;
 
-/// A property that fails, and does not end for a smaller input.
-const PROPERTY: &str = r#"import std/testing (forall)
+/// A test that fails, and does not end for a simpler case.
+const PROPERTY: &str = r#"import std/testing (any, random_cases)
 
 test "is small" {
-  forall(fn(number: i32) {
+  random_cases(100) {
+    let number: i32 = any()
     let mut left = number
     while left == 7 { left = left * 1 }
     assert(number < 7)
-  })
+  }
+}
+"#;
+
+/// A test whose third case does not end.
+const CASES: &str = r#"import std/testing (every_case, one_of)
+
+test "all end" {
+  every_case {
+    let number = one_of(1..=9)
+    while number == 3 {}
+  }
 }
 "#;
 
@@ -92,16 +104,27 @@ fn a_test_that_does_not_end_fails_with_what_it_does() {
 
 // [MOD-25]
 #[test]
-fn an_input_that_failed_is_shown_when_the_search_for_a_smaller_one_does_not_end() {
+fn a_case_that_failed_is_shown_when_the_search_for_a_simpler_one_does_not_end() {
     for target in ["native", "browser"] {
         let (results, _) = results_of("long_property", target, PROPERTY);
-        let found = "\n  while it looked for an input that is simpler than this one, for which the \
-                     property does not hold:\n    9\n  an assertion does not hold\n  \
-                     src/main.ast:7: assert(number < 7)\n    left:  9\n    right: 7\n";
+        let found = "\n  while it looked for a simpler case than this one:\n  \
+                     a case of `random_cases` fails with these values:\n    9\n  \
+                     an assertion does not hold\n  \
+                     src/main.ast:8: assert(number < 7)\n    left:  9\n    right: 7\n";
         assert!(
             results.contains("failed main: is small: it did not end within 2 seconds"),
             "{results}"
         );
+        assert!(results.contains(found), "{results}");
+    }
+}
+
+// [MOD-22], [MOD-43]
+#[test]
+fn a_case_that_does_not_end_is_named() {
+    for target in ["native", "browser"] {
+        let (results, _) = results_of("long_case", target, CASES);
+        let found = "\n  while it ran case 3 of `every_case`\n";
         assert!(results.contains(found), "{results}");
     }
 }

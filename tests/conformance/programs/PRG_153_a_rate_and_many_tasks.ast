@@ -3,7 +3,7 @@
 
 import std/async (Async)
 import std/async/rate (Rate)
-import std/testing (forall)
+import std/testing (any, array_of, one_of, random_cases)
 import std/time (Clock, Duration)
 
 type Step =
@@ -49,16 +49,16 @@ fn run(rate: Rate, step: Step) -> Unit does Async, Clock, Counted {
 }
 
 test "never more than so many in any stretch of time, whoever waits and gives up" {
-  forall(fn(given: (Array[Array[Step]], u8, u8)) {
-    let (tasks, most, each) = given
-    let most = 1 + most.to_u64().try_to_usize().unwrap_or(0) % 4
-    let each = 1 + each.to_i64() % 50
+  random_cases(100) {
+    let tasks: Array[Array[Step]] = array_of(0..=8) { any() }
+    let most: usize = one_of(1..=4)
+    let each: i64 = one_of(1..=50)
     let mut counted: Array[(String, i64)] = []
 
     handle async.simulate(fn() {
       let rate = Rate.new(most:, each: Duration.millis(each))
       async.scope(fn(all) {
-        for steps in tasks.take(8) {
+        for steps in tasks {
           all.spawn { for step in steps { run(rate, step) } }
         }
       })
@@ -80,5 +80,5 @@ test "never more than so many in any stretch of time, whoever waits and gives up
         assert(place < most || time - times[place - most] >= each)
       }
     }
-  })
+  }
 }

@@ -1,0 +1,216 @@
+/// One case of a test: what its block chose, and how it ended.
+
+import std/core/list (List)
+import std/core/test_run (Test, panic_of)
+import std/testing/arbitrary (Choices, Part)
+
+/// A case that ran.
+pub(pkg) type Case = {
+  /// What was chosen, in order.
+  numbers: Array[Number],
+  /// The text of each value, in order.
+  shown: Array[fn() -> String],
+  /// The elements of arrays, each after those inside of it.
+  elements: Array[Element],
+  end: End,
+}
+
+/// A number that was chosen, from 0 to `most`.
+pub(pkg) type Number = { value: u64, most: u64 } deriving (Eq)
+
+/// Where the choices for an element of an array are: from `start` up to `end`. The choice at
+/// `length` says how many elements the array has.
+pub(pkg) type Element = { length: usize, start: usize, end: usize }
+
+/// How a case ended.
+pub(pkg) type End =
+  | Held
+  | DidNotCount
+  /// It chose more often than it may.
+  | TooLong
+  | Failed(String)
+  deriving (Eq)
+
+/// A question for the next number.
+pub(pkg) type Asked = {
+  /// How many were chosen before it.
+  place: usize,
+  /// How many of them count for how varied it is: an element of an array begins anew.
+  since: usize,
+  most: u64,
+}
+
+/// How far a case is, with everything in the order from the last one to the first.
+type Progress = {
+  place: usize,
+  since: usize,
+  numbers: List[Number],
+  shown: List[fn() -> String],
+  elements: List[Element],
+  open: List[Open],
+}
+
+/// A value that is not there yet.
+type Open = { start: usize, part: Part, since: usize }
+
+/// How deep in other values an element of an array still begins anew. A type or a function that contains
+/// itself has elements inside of elements, and could go on for ever.
+fn deepest_new_element() -> usize { 6 }
+
+fn with_number(before: Progress, number: Number) -> Progress {
+  {
+    ..before,
+    place: before.place + 1,
+    since: before.since + 1,
+    numbers: [number, ..before.numbers],
+  }
+}
+
+/// A value begins.
+fn with_begin(before: Progress, part: Part) -> Progress {
+  let begins_anew = part == Part.Element && before.open.len() <= deepest_new_element()
+  // What the value takes is added to this at its end.
+  let (left, since) = if begins_anew { (before.since, 0) } else { (0, before.since) }
+  {
+    ..before,
+    since,
+    open: [Open { start: before.place, part, since: left }, ..before.open],
+  }
+}
+
+/// The value that began last is there.
+fn with_made(before: Progress, text: kept fn() -> String) -> Progress {
+  let [value, ..around] = before.open else { return before }
+  let after = { ..before, open: around, since: before.since + value.since }
+
+  match around {
+    [] => { ..after, shown: [text, ..after.shown] }
+    [array, ..] => if value.part == Part.Element {
+      let element = Element { length: array.start, start: value.start, end: after.place }
+      { ..after, elements: [element, ..after.elements] }
+    } else {
+      after
+    }
+  }
+}
+
+/// Runs a block of a test, and gives the text of the failure that ended it, if there was one.
+pub(pkg) fn failure_of[W: Display, X: Display, Y: Display, Z: Display, E](
+  body: fn() -> Unit does (Choices, Fail[W], Fail[X], Fail[Y], Fail[Z], E),
+) -> Option[String] does Choices, E {
+  handle {
+    body()?
+    None
+  } {
+    Fail[W].raise(error) => Some("it failed with ${error}")
+    Fail[X].raise(error) => Some("it failed with ${error}")
+    Fail[Y].raise(error) => Some("it failed with ${error}")
+    Fail[Z].raise(error) => Some("it failed with ${error}")
+  }
+}
+
+/// Runs `body`, which gives the text of its failure, and which chooses at most `most_choices` numbers, with
+/// those that `choose` gives.
+pub(pkg) fn run[E](
+  most_choices: usize,
+  choose: fn(Asked) -> u64,
+  body: fn() -> Option[String] does (Choices, E),
+) -> Case does Test, E {
+  let mut now = Progress { place: 0, since: 0, numbers: [], shown: [], elements: [], open: [] }
+  let mut end = Held
+
+  let panicked = panic_of(fn() {
+    let failure = handle body() {
+      // Without another number there is nothing to choose.
+      Choices.choose(most) => if most == 0 {
+        resume(0)
+      } else if now.place >= most_choices {
+        end = TooLong
+        None
+      } else {
+        let value = choose(Asked { place: now.place, since: now.since, most }).min(most)
+        now = with_number(now, Number { value, most })
+        resume(value)
+      }
+
+      Choices.begin(part) => {
+        now = with_begin(now, part)
+        resume(())
+      }
+
+      Choices.made(text) => {
+        now = with_made(now, text)
+        resume(())
+      }
+
+      Choices.give_up() => {
+        end = DidNotCount
+        None
+      }
+    }
+
+    if let Some(why) = failure { end = Failed(why) }
+  })
+
+  if let Some(message) = panicked { end = Failed(message) }
+
+  Case {
+    numbers: now.numbers.reverse().to_array(),
+    shown: now.shown.reverse().to_array(),
+    elements: now.elements.reverse().to_array(),
+    end,
+  }
+}
+
+/// Only the numbers.
+pub(pkg) fn values(case: local Case) -> Array[u64] {
+  case.numbers.map(fn(number) number.value)
+}
+
+/// What a failure says: `what` failed, the values that were chosen, one on each line, and `why`.
+pub(pkg) fn text(case: local Case, what: local String, why: local String) -> String {
+  let values = case.shown.map(fn(value) "\n    ${shortened(value())}")
+  let chosen = if values.is_empty() {
+    ""
+  } else {
+    " with these values:${values.join("")}"
+  }
+  "${what}${chosen}\n  ${why}"
+}
+
+/// The text, or its beginning and how long it is, if nobody would read all of it.
+fn shortened(text: String) -> String {
+  let length = text.char_len()
+  if length <= 2000 { return text }
+  "${String.from_chars(text.chars().take(1000))} ... and ${length - 1000} more characters"
+}
+
+/// How to run only this case, with the arguments that the function needs besides `only`.
+pub(pkg) fn again(case: local Case, function: local String, others: local String) -> String {
+  let numbers = case.values()
+  if numbers.is_empty() { return "" }
+  if numbers.len() > 200 {
+    return "\n  this case has ${numbers.len()} choices, too many for `only`; the same test comes to it again"
+  }
+  "\n  only this case: ${function}(${others}only: ${numbers.debug()}) { .. }"
+}
+
+/// Runs the one case with the numbers `only`, and never passes: a test that tries one case says
+/// nothing about the others.
+pub(pkg) fn run_only[E](
+  only: Array[u64],
+  body: fn() -> Option[String] does (Choices, E),
+) -> Unit does Test, E {
+  let case = run(only.len(), fn(asked) only.get(asked.place).unwrap_or(0), body)
+  let hint = "without `only`, all cases are tried"
+
+  match case.end {
+    Failed(why) => panic(case.text("the case of `only` fails", why))
+    _ if case.values() != only => {
+      panic("the block makes other choices now than the case of `only`; ${hint}")
+    }
+    DidNotCount => panic(case.text("the case of `only` does not count", hint))
+    TooLong => panic(case.text("the block chooses more than the case of `only`", hint))
+    Held => panic(case.text("the case of `only` does not fail", hint))
+  }
+}

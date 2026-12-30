@@ -2,7 +2,7 @@
 
 import std/async (Async)
 import std/async/rate (Rate, TooMany)
-import std/testing (assert_panics, forall)
+import std/testing (array_of, assert_panics, one_of, random_cases)
 import std/time (Clock, Duration, Time)
 
 fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
@@ -63,14 +63,14 @@ fn counted(times: Array[i64], most: usize, each: i64) -> Array[Option[i64]] {
 }
 
 test "never more than so many in any stretch of time" {
-  forall(fn(given: (Array[u8], u8, u8)) {
-    let (pauses, most, each) = given
-    let most = 1 + most.to_u64().try_to_usize().unwrap_or(0) % 5
-    let each = 1 + each.to_i64()
+  random_cases(100) {
+    let pauses: Array[i64] = array_of(0..=60) { one_of(0..40) }
+    let most: usize = one_of(1..=5)
+    let each: i64 = one_of(1..=256)
     let mut now: i64 = 0
 
     let times = pauses.map(fn(pause) {
-      now += pause.to_i64() % 40
+      now += pause
       now
     })
 
@@ -83,7 +83,7 @@ test "never more than so many in any stretch of time" {
     }
 
     assert(found == counted(times, most, each))
-  })
+  }
 }
 
 test "thousands in a time count as exactly as a few" {

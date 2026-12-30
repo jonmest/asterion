@@ -1,6 +1,6 @@
 import std/database (Database, sql)
 import std/database/postgres
-import std/testing (forall)
+import std/testing (any, random_cases)
 
 import core/made_up (all_apps, all_orgs)
 import core/registry (Event)
@@ -27,18 +27,22 @@ fn keeps(first: Array[Event], second: Array[Event]) -> Unit does Logs, Fail[Logs
 }
 
 test "logs in memory answer like the core" {
-  forall(fn((first, second): (Array[Event], Array[Event])) {
+  random_cases(100) {
+    let first: Array[Event] = any()
+    let second: Array[Event] = any()
     with logs.in_memory
     keeps(first, second)?
-  })
+  }
 }
 
-/// The database is made once, and emptied for each input.
+/// The database is made once, and emptied for each case.
 test "logs in Postgres answer like the core" {
   with postgres.in_test(logs_in_postgres.migrations())
-  forall(fn((first, second): (Array[Event], Array[Event])) {
+  random_cases(100) {
+    let first: Array[Event] = any()
+    let second: Array[Event] = any()
     Database.execute(sql"truncate names, retired, switches").expect("the tables are there")
     with logs_in_postgres.keep
     keeps(first, second)?
-  })
+  }
 }

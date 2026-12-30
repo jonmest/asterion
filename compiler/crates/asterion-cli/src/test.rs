@@ -22,7 +22,7 @@ pub(crate) struct Chosen<'arguments> {
     only: Option<&'arguments str>,
     /// The file whose tests run, if it is only one of its package (PKG-32).
     file: Option<&'arguments OneFile>,
-    /// The seed of the inputs that tests make up, if it is not the usual one (MOD-25).
+    /// The number that cases by chance follow from, if it is not the usual one (MOD-25).
     seed: Option<u64>,
     /// Whether to show which lines the tests reach (CMD-03).
     pub(crate) has_coverage: bool,
@@ -158,9 +158,7 @@ pub(crate) fn with_arguments(command: Command) -> Command {
         .long("seed")
         .value_name("number")
         .value_parser(value_parser!(u64))
-        .help(
-            "Gives the tests that make up their inputs other ones than the usual, from this number",
-        );
+        .help("Gives `random_cases` other cases than the usual, which follow from this number");
     let coverage = Arg::new("coverage")
         .long("coverage")
         .action(ArgAction::SetTrue)

@@ -1,7 +1,7 @@
 // [PRG-122] Any steps on a stream give what the same steps give on an array, which `tests/suites` compares with Rust.
 
 import std/core/stream (Stream)
-import std/testing (forall)
+import std/testing (any, one_of, random_cases)
 
 type Step =
   | Plus(i32)
@@ -54,10 +54,12 @@ fn on_array(items: Array[i32], step: Step) -> Array[i32] {
 fn sum(items: Array[i32]) -> i32 = items.fold(0, fn(all, one) all.wrapping_add(one))
 
 test "steps on a stream do what they do on an array" {
-  forall(inputs: 300, property: fn((items, steps): (Array[i32], Array[Step])) {
+  random_cases(300) {
+    let items: Array[i32] = any()
+    let steps: Array[Step] = any()
     let stream = steps.fold(Stream.from_items(items), on_stream)
     assert(stream.to_array() == Some(steps.fold(items, on_array)))
-  })
+  }
 }
 
 effect Seen {
@@ -77,12 +79,11 @@ fn opened(items: Array[i32]) -> Stream[i32, Seen] {
 }
 
 test "a stream is closed as often as it was opened, whoever ends it" {
-  forall(inputs: 200, property: fn((items, others, count, ends): (
-    Array[i32],
-    Array[i32],
-    u8,
-    Bool,
-  )) {
+  random_cases(200) {
+    let items: Array[i32] = any()
+    let others: Array[i32] = any()
+    let count: usize = one_of(0..7)
+    let ends: Bool = any()
     let mut open = 0
     let mut closed = 0
 
@@ -91,8 +92,8 @@ test "a stream is closed as often as it was opened, whoever ends it" {
         at,
         one,
       )) (at.to_i32(), one)))
-      let stream = if ends { stream.take(few(count)) } else { stream }
-      let mut left = few(count)
+      let stream = if ends { stream.take(count) } else { stream }
+      let mut left = count
       for _ in stream {
         if left == 0 { break }
         left -= 1
@@ -105,5 +106,5 @@ test "a stream is closed as often as it was opened, whoever ends it" {
     }
 
     assert(open == closed)
-  })
+  }
 }

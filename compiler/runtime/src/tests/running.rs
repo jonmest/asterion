@@ -26,12 +26,31 @@ const SECONDS: u64 = 60;
 /// How much more time than the limit a test gets to say what it does.
 const PATIENCE: Duration = Duration::from_secs(5);
 
-/// What the test of this process found out so far, or nothing.
-static FOUND: Mutex<String> = Mutex::new(String::new());
+/// What the test of this process does now, or nothing.
+static NOTED: Mutex<String> = Mutex::new(String::new());
 
-/// Notes what the test found out so far, for the message if it does not end.
-pub(crate) fn note_failure(text: &str) {
-    text.clone_into(&mut FOUND.lock().unwrap_or_else(PoisonError::into_inner));
+/// The lines below the result of the test of this process.
+static REMARKS: Mutex<String> = Mutex::new(String::new());
+
+/// Notes what the test does now, for the message if it does not end.
+pub(crate) fn note(text: &str) {
+    text.clone_into(&mut NOTED.lock().unwrap_or_else(PoisonError::into_inner));
+}
+
+/// Adds a line below the result of the test.
+pub(crate) fn remark(text: &str) {
+    let mut remarks = REMARKS.lock().unwrap_or_else(PoisonError::into_inner);
+    remarks.push_str("\n  ");
+    remarks.push_str(text);
+}
+
+/// How a test ended.
+#[derive(Debug)]
+pub(super) enum Ended {
+    /// It passed, with the lines below its result.
+    Passed(String),
+    /// It failed, with this message.
+    Failed(String),
 }
 
 /// How long a test may take.
@@ -69,12 +88,12 @@ pub(super) struct Test<'name> {
 }
 
 impl Test<'_> {
-    /// Runs the test in a child process, and gives back the message of its failure.
-    pub(super) fn run(self, limit: Limit) -> Option<String> {
+    /// Runs the test in a child process.
+    pub(super) fn run(self, limit: Limit) -> Ended {
         let mut files = [0; 2];
         // SAFETY: `files` has room for the two descriptors that `pipe2` writes.
         if unsafe { libc::pipe2(files.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
-            return Some("cannot start the test".to_owned());
+            return Ended::Failed("cannot start the test".to_owned());
         }
         let [reading, writing] = files;
         // SAFETY: `getpid` has no conditions.
@@ -96,18 +115,18 @@ impl Test<'_> {
             unsafe { libc::kill(child, libc::SIGKILL) };
         }
         let status = wait(child);
-        match (status, message) {
-            (_, None) => Some(limit.message()),
-            (Some(0), Some(_)) => None,
+        Ended::Failed(match (status, message) {
+            (_, None) => limit.message(),
+            (Some(0), Some(remarks)) => return Ended::Passed(remarks),
             // The system does not say more, and most often it is this.
             (None, Some(message)) if message.is_empty() => {
-                Some("the system ended the test, as it does when no memory is left".to_owned())
+                "the system ended the test, as it does when no memory is left".to_owned()
             }
             (_, Some(message)) if message.is_empty() => {
-                Some("the test ended without a message".to_owned())
+                "the test ended without a message".to_owned()
             }
-            (_, message) => message,
-        }
+            (_, Some(message)) => message,
+        })
     }
 
     /// Reads what the child says until it ends, and says on the way that it still runs. `None` if it
@@ -136,8 +155,8 @@ fn run_child(function: u64, report: i32, limit: Limit) -> ! {
     threads::enter();
     let watching = thread::Builder::new().spawn(move || {
         thread::sleep(limit.0);
-        let found = FOUND.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        let text = format!("{}{found}{}", limit.message(), inspect::text_of_test());
+        let noted = NOTED.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let text = format!("{}{noted}{}", limit.message(), inspect::text_of_test());
         failure::write_all(report, text.as_bytes());
         // SAFETY: `_exit` ends the process at once.
         unsafe { libc::_exit(failure::FAILED) }
@@ -152,6 +171,10 @@ fn run_child(function: u64, report: i32, limit: Limit) -> ! {
     {
         failure::write_all(report, message.as_bytes());
         failure::end(OBJECTS_LEFT);
+    }
+    if failed.is_none() {
+        let remarks = REMARKS.lock().unwrap_or_else(PoisonError::into_inner);
+        failure::write_all(report, remarks.as_bytes());
     }
     failure::end(i32::from(failed.is_some()))
 }

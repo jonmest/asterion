@@ -1,0 +1,122 @@
+/// Tests that try all combinations of some values: `every_case`.
+
+import std/core/test_run (Test)
+import std/testing/arbitrary (Choices)
+import std/testing/one_case (Case, Number)
+
+/// Runs `body` once for every way in which its choices can go, in the order of the values: the last
+/// choice changes first. A choice can depend on the ones before it. There are no random numbers.
+/// The block can fail in up to four ways.
+/// also: parametrize, table_test, cartesian, product, combinations
+///
+/// ```ml
+/// import std/testing (any, every_case, one_of)
+///
+/// fn may_write(role: String, is_retired: Bool) -> Bool { role != "guest" && !is_retired }
+///
+/// test "nobody writes to a retired app" {
+///   every_case {
+///     let role = one_of(["owner", "editor", "guest"])
+///     let is_retired: Bool = any()
+///     if is_retired { assert(!may_write(role, is_retired)) }
+///   }
+/// }
+/// ```
+///
+/// If there are more than `most` cases, the test fails and says how many there are at least. `only`
+/// is for looking at one case, and comes from the message of a failure. A variable outside of the block keeps what
+/// earlier cases did to it, so what has to be new for each case, such as a database, is made inside of the block.
+pub(pkg) fn every_case[W: Display, X: Display, Y: Display, Z: Display, E](
+  most: usize = 10000,
+  only: Array[u64] = [],
+  body: fn() -> Unit does (Choices, Fail[W], Fail[X], Fail[Y], Fail[Z], E),
+) -> Unit does Test, E {
+  let block = fn() one_case.failure_of(body)
+  if !only.is_empty() { return one_case.run_only(only, block) }
+
+  let mut path: Array[Number] = []
+  let mut tried: usize = 0
+  let mut counted: usize = 0
+  let mut is_over = false
+
+  while !is_over {
+    tried += 1
+    test_run.note("\n  while it ran case ${tried} of `every_case`")
+
+    let case = one_case.run(
+      // Each case has one choice at least that no earlier case had, so a longer one has too many.
+      path.len() + most,
+      fn(asked) path.get(asked.place).map(fn(number) number.value).unwrap_or(0),
+      block,
+    )
+
+    if let Failed(why) = case.end {
+      test_run.note("")
+      panic("${case.text("case ${tried} of `every_case` fails", why)}${case.again("every_case", "")}")
+    }
+
+    if case.end == Held { counted += 1 }
+    if !goes_like(case, path) {
+      panic(case.text(
+        "case ${tried} of `every_case` could not choose as an earlier case did",
+        "something outside of the block changes what it does; make it new inside of the block",
+      ))
+    }
+
+    let at_least = others(case.numbers).saturating_add(tried)
+    if at_least > most || case.end == TooLong {
+      panic("there are more than ${most} cases, at least ${at_least}: choose from fewer values, or say how many there may be, as in `every_case(most: ${round_number(at_least)}) { .. }`")
+    }
+
+    match next(case.numbers) {
+      Some(numbers) => { path = numbers }
+      None => { is_over = true }
+    }
+  }
+
+  test_run.note("")
+  if counted == 0 {
+    panic("no case counts: `assume` was false in all ${tried} of them")
+  }
+
+  if counted < tried / 10 {
+    test_run.remark("only ${counted} of ${tried} cases counted; `assume` was false in the others")
+  }
+}
+
+/// How many cases there are at least besides those that ran: each choice has one for each value
+/// after the one of this case.
+fn others(numbers: local Array[Number]) -> usize {
+  let mut count: u64 = 0
+  for number in numbers {
+    count = count.saturating_add(number.most - number.value)
+  }
+  count.min(usize.largest().to_u64()).to_usize()
+}
+
+/// The numbers for the next case: the last choice that has another value takes it, and all after it
+/// begin anew. `None` after the last case.
+fn next(numbers: Array[Number]) -> Option[Array[Number]] {
+  let mut place = numbers.len()
+  while place > 0 {
+    place -= 1
+    let number = numbers[place]
+    if number.value < number.most {
+      return Some(numbers.take(place).push({ ..number, value: number.value + 1 }))
+    }
+  }
+  None
+}
+
+/// Whether the case was asked for the same choices as the case before it, as far as they were the
+/// same.
+fn goes_like(case: local Case, path: local Array[Number]) -> Bool {
+  case.numbers.take(path.len()) == path
+}
+
+/// The next power of ten, which reads better in code than the number itself.
+fn round_number(count: usize) -> usize {
+  let mut round: usize = 10
+  while round < count && round < 1000000000000000 { round *= 10 }
+  round
+}

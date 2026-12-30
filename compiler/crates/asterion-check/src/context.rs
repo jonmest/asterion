@@ -190,6 +190,11 @@ impl<'program> Context<'program> {
         self.is(item, names::IO)
     }
 
+    /// Whether this is `Test`, which marks what only a test can do (MOD-30).
+    pub(crate) fn is_of_tests(&self, item: ItemId) -> bool {
+        self.is(item, names::TEST)
+    }
+
     /// The standard effect `Async` from `std/async`, if loaded (EFF-20).
     #[must_use]
     pub fn async_effect(&self) -> Option<ItemId> {

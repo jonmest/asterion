@@ -644,14 +644,10 @@ test "a disk that is full is a failure" {
 
 A failure that nothing catches ends a test, and is shown with the calls that led there. A test that takes longer than 60 seconds fails and says what it waits for.
 
-`forall` calls a function with 100 made-up values, and shows the simplest one that fails. `assert_panics` runs a function that has to panic:
+`assert_panics` runs a function that has to panic:
 
 ```ml
-import std/testing (assert_panics, forall)
-
-test "going back and forth changes nothing" {
-  forall(fn(items: Array[i32]) { assert(items.reverse().reverse() == items) })
-}
+import std/testing (assert_panics)
 
 test "an index outside of the array stops the program" {
   let items = [1, 2, 3]
@@ -659,7 +655,55 @@ test "an index outside of the array stops the program" {
 }
 ```
 
-A type of your own needs `deriving (Arbitrary)` for `forall`.
+#### Many Cases in One Test
+Two functions run a block again and again, each time with other values. `every_case` tries every combination of a few values. `random_cases` tries as many as you say, by chance, for what has too many:
+
+```ml
+import std/testing (Choices, any, array_of, every_case, one_of, random_cases)
+
+type Role = Owner | Editor | Guest deriving (Eq, Debug, Arbitrary)
+
+fn may_write(role: Role, is_retired: Bool) -> Bool { role != Guest && !is_retired }
+
+test "nobody writes to a retired app" {
+  every_case {
+    let role: Role = any()
+    let is_retired: Bool = any()
+    if is_retired { assert(!may_write(role, is_retired)) }
+  }
+}
+
+type Parcel = { weight: i32, items: Array[i32] } deriving (Debug)
+
+fn parcel() -> Parcel does Choices {
+  let items = array_of(1..=20) { one_of(1..=500) }
+  Parcel { weight: items.sum(), items }
+}
+
+test "a parcel is at least as heavy as each thing in it" {
+  random_cases(1000) {
+    let { weight, items } = parcel()
+    assert(items.all(fn(item) item <= weight))
+  }
+}
+```
+
+In both, `one_of` takes one of an array or a range, `any` makes a value of the type that is written there, and `array_of` makes an array as long as you say. A choice can depend on the ones before it, and a function with `does Choices` can make them for several tests. A type of your own needs `deriving (Arbitrary)` for `any`. `assume(condition)` leaves out a case that says nothing.
+
+A failure shows the values and how to run only this case. `random_cases` looks for a simple one first:
+
+```text
+failed main: reversing changes nothing: a case of `random_cases` fails with these values:
+    [1, 0]
+  an assertion does not hold
+  main.ast:6: assert(items.reverse() == items)
+    left:  [0, 1]
+    right: [1, 0]
+  seed 0: case 3 failed first, and was made simpler 37 times
+  only this case: random_cases(100, only: [1, 1, 0, 1, 0, 0, 0]) { .. }
+```
+
+The cases are the same ones every time, unless `asterion test --seed 7` asks for others. What has to be new for each case, such as a database, is made inside of the block: a variable outside of it keeps what earlier cases did.
 
 ## 6. Programs
 ### Arguments and Options

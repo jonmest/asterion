@@ -385,7 +385,6 @@ impl<'program> Checker<'program, '_> {
         self.check_evidence();
         self.note_placed_calls();
         self.warn_about_unfinished();
-        self.check_test_only_functions();
         self.check_tasks();
         self.check_modes();
         let mut checked = self.collect();

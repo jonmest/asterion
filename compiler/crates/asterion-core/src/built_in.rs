@@ -17,7 +17,7 @@ pub use cell::CellOperation;
 pub use collections::CollectionOperation;
 pub use compress::CompressOperation;
 pub use crypto::CryptoOperation;
-pub use functions::BuiltIn;
+pub use functions::{BuiltIn, TestOperation};
 pub use grpc::GrpcOperation;
 pub use http::{HttpOperation, NoticeOperation};
 pub use numbers::{CountOperation, NumberOperation};

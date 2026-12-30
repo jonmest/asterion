@@ -337,6 +337,8 @@ const SYSTEM_EFFECTS: &[Known] = &[
     names::SQLITE,
     names::GRPC,
     names::KAFKA,
+    // It has no operations (MOD-30).
+    names::TEST,
 ];
 
 /// Whether the native target has an effect of the system with this name.

@@ -216,7 +216,7 @@ fn went_on[E](
   }
 
   let (is_over, at) = async.simulate(start: beside.began) {
-    let is_over = random.seeded(beside.seed) {
+    let is_over = random.from_seed(beside.seed) {
       match end {
         // What happens at the very end of the time still happens.
         Some(end) => {

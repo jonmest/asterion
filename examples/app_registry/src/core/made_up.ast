@@ -33,4 +33,4 @@ impl Arbitrary for Event {
 }
 
 /// Switches move much more often than apps change.
-type Kind = Rename | Retire | Switch
+type Kind = Rename | Retire | Switch deriving (Debug)

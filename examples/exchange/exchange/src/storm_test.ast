@@ -5,7 +5,7 @@
 
 import std/async (Async, Publisher)
 import std/net/remote (Versioned)
-import std/testing (Arbitrary, Choices, assert_panics, forall, one_of)
+import std/testing (Arbitrary, Choices, Test, any, assert_panics, one_of, random_cases)
 import std/time (Clock, Duration)
 
 import checks
@@ -138,7 +138,9 @@ fn on_a_bad_day[T, E](
 }
 
 test "every invariant holds after a bad day of the clearing house, and every trade settles" {
-  forall(fn((steps, plan): (Array[Step], Array[Luck])) {
+  random_cases(100) {
+    let steps: Array[Step] = any()
+    let plan: Array[Luck] = any()
     let (problems, unsettled) = on_a_bad_day(plan) {
       do_steps("c", steps)
       Async.sleep(Duration.minutes(5))
@@ -147,11 +149,13 @@ test "every invariant holds after a bad day of the clearing house, and every tra
     }
     assert(problems == [])
     assert(unsettled == [])
-  })
+  }
 }
 
 test "after a bad day, anybody can buy" {
-  forall(fn((steps, plan): (Array[Step], Array[Luck])) {
+  random_cases(100) {
+    let steps: Array[Step] = any()
+    let plan: Array[Luck] = any()
     let bought = on_a_bad_day(plan) {
       do_steps("c", steps)
       Async.sleep(Duration.minutes(5))
@@ -159,7 +163,7 @@ test "after a bad day, anybody can buy" {
       sim.submit(order).map(fn(_) ())
     }
     assert(bought == Ok(()))
-  })
+  }
 }
 
 test "an order whose hold got no answer can be sent again with all of the cash" {
@@ -215,7 +219,7 @@ fn until_killed(
   last: usize,
   is_kept: Bool,
   body: fn() -> Unit does (Exchange, Clearing, Clock, Async),
-) -> Option[EngineFile] does Clearing {
+) -> Option[EngineFile] does Clearing, Test {
   let mut file = start
   let mut saves: usize = 0
 
@@ -247,15 +251,15 @@ fn until_killed(
 fn after_a_kill(
   steps: Array[Step],
   disk: Array[Disk],
-  last: u8,
+  last: usize,
   is_kept: Bool,
   later: Array[Step],
-) -> (Array[String], Bool) {
+) -> (Array[String], Bool) does Test {
   let mut problems: Array[String] = []
   let mut has_file = false
 
   clearing_room.memory {
-    let file = until_killed(None, disk, (last % 16).to_usize() + 1, is_kept) {
+    let file = until_killed(None, disk, last, is_kept) {
       do_steps("before", steps)
     }
     has_file = file.is_some()
@@ -274,28 +278,35 @@ fn after_a_kill(
 test "every invariant holds after the engine was killed at any save and came back" {
   let mut times_with_a_file = 0
 
-  forall(fn((steps, later, last, is_kept): (Array[Step], Array[Step], u8, Bool)) {
+  random_cases(100) {
+    let steps: Array[Step] = any()
+    let last = one_of(1..=16)
+    let is_kept: Bool = any()
+    let later: Array[Step] = any()
     let (problems, has_file) = after_a_kill(steps, [], last, is_kept, later)
     if has_file { times_with_a_file += 1 }
     assert(problems == [])
-  })
+  }
 
   assert(times_with_a_file > 0)
 }
 
 test "every invariant holds after saves failed and the engine was killed" {
-  forall(fn(
-    (steps, disk, (last, is_kept), later): (Array[Step], Array[Disk], (u8, Bool), Array[Step]),
-  ) {
+  random_cases(100) {
+    let steps: Array[Step] = any()
+    let disk: Array[Disk] = any()
+    let last = one_of(1..=16)
+    let is_kept: Bool = any()
+    let later: Array[Step] = any()
     let (problems, _) = after_a_kill(steps, disk, last, is_kept, later)
     assert(problems == [])
-  })
+  }
 }
 
 /// An engine takes a sell of ada, and then a buy of ben that is sent twice at once, whose saves go
 /// as `disk` says. A second later it is gone, and the next one begins from its file. Gives whether
 /// the buy was taken each time, the trades that were on the tape then, and what is wrong in the end.
-fn buy_with(disk: Array[Disk]) -> ((Bool, Bool), usize, Array[String]) {
+fn buy_with(disk: Array[Disk]) -> ((Bool, Bool), usize, Array[String]) does Test {
   let mut taken = (false, false)
   let mut trades: usize = 0
   let mut problems: Array[String] = []

@@ -159,7 +159,6 @@ pub mod names {
     declarations! {
         ARBITRARY = TESTING "Arbitrary";
         ARGUMENTS = ARGS "Arguments";
-        ASSERT_PANICS = TESTING "assert_panics";
         ASYNC = ASYNC "Async";
         ASYNC_SIMULATE = ASYNC "simulate";
         BROWSER = BROWSER "Browser";
@@ -186,7 +185,6 @@ pub mod names {
         FIELD_MADE = RECORD "made";
         FILES = FILES "Files";
         FILES_IN_MEMORY = FILES "in_memory";
-        FORALL = TESTING "forall";
         FROM_COLUMN = DATABASE "FromColumn";
         FROM_ROW = DATABASE "FromRow";
         GRPC = GRPC "Grpc";
@@ -198,7 +196,6 @@ pub mod names {
         HTTP_TLS = HTTP "Tls";
         HTTP_WITHOUT_SERVER = HTTP "without_server";
         INSPECT = INSPECT "Inspect";
-        IN_TEST = POSTGRES "in_test";
         IO = FOREIGN "IO";
         KAFKA = KAFKA "KafkaClient";
         KAFKA_COLLECTED = KAFKA "collected";
@@ -225,7 +222,6 @@ pub mod names {
         RANDOM_SEEDED = RANDOM "seeded";
         REDIS = REDIS "Redis";
         REDIS_IN_MEMORY = REDIS "in_memory";
-        REDIS_IN_TEST = REDIS "in_test";
         REGEX_TAG = REGEX "regex";
         REMOTE_API = REMOTE "Api";
         RESULT_OK_OR = RESULT "ok_or";
@@ -242,6 +238,7 @@ pub mod names {
         TASK = ASYNC "Task";
         TCP = TCP "Tcp";
         TCP_ANSWERED = TCP "answered";
+        TEST = TESTING "Test";
         TIME_TAG = TIME "time";
         TO_ROW = DATABASE "ToRow";
         TO_SQL = DATABASE "ToSql";

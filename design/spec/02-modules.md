@@ -115,10 +115,10 @@
     assert(parse("anna") == Err(MissingAt))
   }
   ```
-  - `asterion test` runs every test of a package, in the order of the modules and of their code, and writes one line for each on the standard output, `ok <module>: <name>`, or `failed <module>: <name>: <why>`, and then how many passed. After the name of a test that took a second or longer, the line says how long, as in `ok cart: many orders (1.4s)`.
-  - **Tests that do not end:** After 10 seconds, the standard error says which test runs, as in `still running: cart: many orders (10s)`. After 60 seconds, the test fails: its message says so and lists what it does, which is its calls (`[MODE-42]`), and under `async.simulate` what each task does with its calls (`[EFF-43]`). The next tests run as usual. `asterion test --time-limit <seconds>` sets another limit, and the first line comes after a sixth of it. JavaScript cannot stop such a test, so for the target `browser` the message has no calls, and the run ends there.
+  - `asterion test` runs every test of a package, in the order of the modules and of their code, and writes one line for each on the standard output, `ok <module>: <name>`, or `failed <module>: <name>: <why>`, and then how many passed. After the name of a test that took a second or longer, the line says how long, as in `ok cart: many orders (1.4s)`. What a test that passes has to say (`[MOD-30]`) stands below its line, with two spaces before it.
+  - **Tests that do not end:** After 10 seconds, the standard error says which test runs, as in `still running: cart: many orders (10s)`. After 60 seconds, the test fails: its message says so, and what it did last (`[MOD-30]`), such as the case that `every_case` was at, and lists its calls (`[MODE-42]`), and under `async.simulate` what each task does with its calls (`[EFF-43]`). The next tests run as usual. `asterion test --time-limit <seconds>` sets another limit, and the first line comes after a sixth of it. JavaScript cannot stop such a test, so for the target `browser` the message has no calls, and the run ends there.
   - `asterion test --only <text>` runs only the tests with this text in `<module>: <name>`, so `--only "cart: "` runs those of one module. `asterion test src/cart.ast` runs the tests of this file (`[PKG-32]`). If there is no such test, also in no other package of the workspace, the message says so, and the exit code is 1, because a mistyped text would otherwise look like tests that pass.
-- **[MOD-23]** A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. For a `Fail`, the message is `it failed with` and the `Debug` text of the failure, or its `Display` text if the type has no `Debug`, and then the calls that led to the `raise` (`[MODE-42]`). If the type has neither, the message names the type. `assert(condition)`, in the prelude, panics when the condition is false. The message of that panic says that an assertion does not hold, and on the next line gives the path of the file in its package, the line of the call, and the call as it is written. If the condition is a comparison with `==`, `!=`, `<`, `<=`, `>`, or `>=` whose operands have a type that implements `Debug`, the message ends with the `Debug` text of the two operands, `left` and `right`, each on its own line. If the condition joins others with `&&`, each of them is checked on its own in their order, and the message has a line `is false:` with the first one that is false, and what this paragraph says about it alone. In the code of a test and of a test file, a condition that asks a value something, such as `page.shows("tea")` or `!found.is_empty()`, ends the message with that value: its code, or `the value` if that is longer than 40 bytes, and its `Debug` text, if its type implements `Debug`. For the page of `std/web/page/visit`, that is its text. In the code of a test and of a test file (`[MOD-03]`), if one of the two is longer than 50 bytes and they differ, the message shows how instead: both texts are put on lines, with each part of a long value and each line of a long text on a line of its own, `-` stands before a line that only the left value has and `+` before one that only the right value has, marks under two such lines show the part that differs, and `...` stands for lines that are the same and not near a difference. The operands are still evaluated once each, in the order of the code. All effects other than `Fail` SHALL be handled inside the test. If the library has a handler for tests, such as `files.in_memory` for `Files` (`[PRG-13]`), the message about an effect that is not handled names it. The test runner, which is not part of the program, notices the panic and goes on with the next test. A test is over only when the timers that it started through foreign code are over, and a panic in a function that foreign code calls until then is a panic of the test. A test whose timers are not over after 5 seconds fails, and its timers are stopped.
+- **[MOD-23]** A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. For a `Fail`, the message is `it failed with` and the `Debug` text of the failure, or its `Display` text if the type has no `Debug`, and then the calls that led to the `raise` (`[MODE-42]`). If the type has neither, the message names the type. `assert(condition)`, in the prelude, panics when the condition is false. The message of that panic says that an assertion does not hold, and on the next line gives the path of the file in its package, the line of the call, and the call as it is written. If the condition is a comparison with `==`, `!=`, `<`, `<=`, `>`, or `>=` whose operands have a type that implements `Debug`, the message ends with the `Debug` text of the two operands, `left` and `right`, each on its own line. If the condition joins others with `&&`, each of them is checked on its own in their order, and the message has a line `is false:` with the first one that is false, and what this paragraph says about it alone. In the code of a test and of a test file, a condition that asks a value something, such as `page.shows("tea")` or `!found.is_empty()`, ends the message with that value: its code, or `the value` if that is longer than 40 bytes, and its `Debug` text, if its type implements `Debug`. For the page of `std/web/page/visit`, that is its text. In the code of a test and of a test file (`[MOD-03]`), if one of the two is longer than 50 bytes and they differ, the message shows how instead: both texts are put on lines, with each part of a long value and each line of a long text on a line of its own, `-` stands before a line that only the left value has and `+` before one that only the right value has, marks under two such lines show the part that differs, and `...` stands for lines that are the same and not near a difference. The operands are still evaluated once each, in the order of the code. All effects other than `Fail` and `Test` (`[MOD-30]`) SHALL be handled inside the test. If the library has a handler for tests, such as `files.in_memory` for `Files` (`[PRG-13]`), the message about an effect that is not handled names it. The test runner, which is not part of the program, notices the panic and goes on with the next test. A test is over only when the timers that it started through foreign code are over, and a panic in a function that foreign code calls until then is a panic of the test. A test whose timers are not over after 5 seconds fails, and its timers are stopped.
 - **[MOD-30]** **Expecting a panic:** `assert_panics(body)` of `std/testing` runs `body`, a function without parameters, and gives the message of the panic that ends it, as a `String`, with the line of its place after it as `[MODE-26]` says. So a test can check what a function does when its caller makes a mistake:
   ```ml
   import std/testing (assert_panics)
@@ -128,44 +128,72 @@
     assert(assert_panics { items[9] }.contains("no element at position 9"))
   }
   ```
-  - Its type is `fn assert_panics[T, E](body: fn() -> T does E) -> String does E`, so the effects of `body` are those of the call. A `Fail` that `body` raises is not a panic: it goes on to the handler around the call, and `assert_panics` gives nothing.
+  - Its type is `fn assert_panics[T, E](body: fn() -> T does E) -> String does Test, E`, so the effects of `body` are those of the call, and `Test`. A `Fail` that `body` raises is not a panic: it goes on to the handler around the call, and `assert_panics` gives nothing.
   - If `body` does not panic, `assert_panics` panics itself, with a message that says so and the place of the call, so the test fails (`[MOD-23]`).
   - A panic ends `body` as it ends a program (`[MODE-26]`): the `defer` expressions that are pending inside `body` do not run, no `handle` or `attempt` inside `body` sees it, and nothing in `body` can catch it, except another `assert_panics`. Only the call of `assert_panics` stops it, and the code after the call goes on as in any test: values that `body` changed stay changed, and the `defer` expressions and handlers around the call work as always.
   - A panic in a task that `body` starts in a scope inside of `body` ends that scope and is then the panic of `body` (`[EFF-22]`). The same holds under `async.simulate` inside of `body`, and `assert_panics` may also be inside of `async.simulate`. A panic of a task that `body` did not start is not caught by it.
-  - Only the code of a test can call `assert_panics`: the body of a `test` (`[MOD-22]`) and the code of a test file (`[MOD-03]`), which are both left out of a program. Anywhere else it is a compile-time error, so a program still cannot catch a panic.
-- **[MOD-25]** **Tests with many inputs:** `forall(property)` of `std/testing` calls a function with 100 inputs that it makes up, or with as many as `forall(inputs: 1000, property: ..)` says. The test fails with the first input for which the function panics or fails:
+  - **`Test`** is the effect of what only a test can do. It has no operations, so nothing can handle it, and it stays visible in the type of every function up to a `test`, which has it. `main` cannot have it, so a program cannot catch a panic. A function for tests says it as any other effect, in a test file, in a module, and in a package: `fn message_of(row: String) -> String does Test`.
+  - Every package can write functions for tests as those of `std/testing` are written. `panic_of(body)` gives `Some` with the message of the panic, or `None`. `testing.seed()` gives the number of `--seed` (`[MOD-25]`). `testing.note(text)` says what the test does now, for the message of a test that does not end, and `testing.remark(text)` adds a line below its result (`[MOD-22]`).
+- **[MOD-43]** **All combinations:** `every_case { .. }` of `std/testing` runs its block once for every way in which its choices (`[MOD-44]`) can go:
   ```ml
-  import std/testing (forall)
+  import std/testing (any, every_case, one_of)
 
-  test "reversing twice changes nothing" {
-    forall(fn(items: Array[i32]) {
-      assert(items.reverse().reverse() == items)
-    })
+  test "nobody writes to a retired app" {
+    every_case {
+      let role = one_of([Owner, Editor, Guest])
+      let is_retired: Bool = any()
+      assert(may_write(role, is_retired) == (role != Guest && !is_retired))
+    }
   }
   ```
-  - Its type is `fn forall[T: Arbitrary + Debug, X: Display, E](inputs: usize = 100, property: fn(T) -> Unit does (Fail[X], E)) -> Unit does E`. A function with several inputs takes a tuple. For an input that the property says nothing about, the function returns.
-  - **The input is made smaller:** After a failure, `forall` looks for a simpler input with which the function also fails: a shorter array, a number nearer to 0, an earlier variant. The test fails with the simplest one that it found, as the `Debug` text of it, which looks like the code that creates it, with the message of its failure, and with the seed:
+  - The first case takes the first value of each choice. The next one takes the next value of the last choice that has another one, and all choices after it begin anew. So the last choice changes first, as the inner one of two loops. Which choices there are MAY depend on the ones before. There are no random numbers, and the first case that fails ends the test.
+  - **Not too many:** `every_case(most: 100000) { .. }` sets how many cases there may be, 10,000 if nothing is said. As soon as it is certain that there are more, the test fails, and the message says how many there are at least: those that ran, and one for each value that a choice of the last one has left.
+  - The same choices SHALL lead to the same next choice. If they do not, because the block uses something outside of it that changed, the test fails and says so: otherwise some cases would be left out.
+- **[MOD-25]** **Cases by chance:** `random_cases(1000) { .. }` of `std/testing` runs its block with choices (`[MOD-44]`) by chance until 1000 cases counted. The number is always written:
+  ```ml
+  import std/testing (any, random_cases)
+
+  test "reversing twice changes nothing" {
+    random_cases(100) {
+      let items: Array[i32] = any()
+      assert(items.reverse().reverse() == items)
+    }
+  }
+  ```
+  - **A simple case:** After a failure, `random_cases` looks for a simpler case that fails too, also in another way: a shorter array, a number nearer to 0, an earlier variant. It makes the numbers behind the choices fewer and smaller, and never changes a value itself, so what a helper or an `Arbitrary` promises about its values holds for the simple ones as well. It stops after 5000 tries, or as many as `most_tries:` says, where a case counts once more for each thousand of its choices, and the message says so if that ended the search. If the time of the test (`[MOD-22]`) is over before, the message has the simplest case so far.
+  - **The same cases every time:** They follow from a number, the **seed**, which is 0. So a test gives the same result until the code changes. `asterion test --seed <number>` takes other cases, and with the seed of a failure the same ones. In the first case, each choice is the first or simplest value.
+  - A case that chooses more than 100,000 numbers, or as many as `most_choices:` says, is a failure, because its values may have no end. Types that contain themselves come to an end: the further a case goes, the more often a choice between few things takes the first one. An element of `array_of` begins anew, so a large array has elements as varied as a small one.
+- **[MOD-44]** **Choices of a test:** In the blocks of `every_case` and `random_cases`, and in functions with `does Choices`, these functions of `std/testing` choose:
+
+  | Function | What it gives |
+  |---|---|
+  | `one_of(items)` | One of an array or of a range of whole numbers: `one_of([1, 5])`, `one_of(0..=100)`. The simplest one comes first. The trait `Choosable` says what else it can take |
+  | `any()` | A value of a type with `Arbitrary`, which its place says: `let events: Array[Event] = any()` |
+  | `array_of(lengths) { .. }` | An array of what the block gives, whose length is one of `lengths`: `array_of(0..=3) { any() }`, `array_of([0, 1, 5000]) { one_of(kinds) }` |
+  | `assume(condition)` | Nothing. If the condition is false, the case ends here and does not count |
+
+  - **A failure** shows the values in the order in which they were chosen, each on a line of its own as its `Debug` text, or the beginning of it if it is longer than 2000 characters, then the message of the failure, which is that of any test (`[MOD-23]`), and then how to run only this case. Of values inside of others it shows only the outer one. The values of a helper that uses `one_of` itself are those that it chose. For a `Fail`, of which the block can have up to four, the message is `it failed with` and its `Display` text:
     ```text
-    failed main: reversing changes nothing: the property does not hold for this input:
+    failed main: reversing changes nothing: a case of `random_cases` fails with these values:
         [1, 0]
       an assertion does not hold
-      main.ast:5: assert(items.reverse() == items)
+      main.ast:6: assert(items.reverse() == items)
         left:  [0, 1]
         right: [1, 0]
-      seed 0: input 3 failed first, and was made smaller 37 times
-      main.ast:3 in test "reversing changes nothing"
+      seed 0: case 3 failed first, and was made simpler 37 times
+      only this case: random_cases(100, only: [1, 1, 0, 1, 0, 0, 0]) { .. }
+      main.ast:4 in test "reversing changes nothing"
     ```
-    If the time of the test (`[MOD-22]`) is over before that, the message has the simplest input so far.
-  - **The same inputs every time:** The inputs follow from a number, the **seed**, which is 0. So a test gives the same result until the code changes. `asterion test --seed <number>` takes other inputs, and with the seed of a failure the same ones. The first input is always the simplest value of the type.
-  - **`Arbitrary`** is the trait of types whose values can be made up. `std/testing` has it for `Unit`, `Bool`, `Char`, `String`, all numbers, `Option`, `Result`, `List`, `Array`, tuples of two to four, `Map`, `Set`, `Duration`, `Time`, `Date`, and `Decimal`. Values at the edges, such as the largest number, `NaN`, an empty text, and characters of several bytes, come more often than others.
-  - `deriving (Arbitrary)` writes it for a record and a sum type. The name needs no import. Every type inside needs the trait too, and a type parameter gets it as a bound. An `opaque` type cannot derive it, because values that somebody made up could break what its module promises. It is written by hand, from the values of other types, from `one_of(items)`, which gives one of an array, or from `Choices.choose(most)`, which gives a number from 0 to `most`:
+  - **Only one case:** `only:`, which both functions have, runs the one case with these numbers. A case with more than 200 choices has no such line: the same test comes to it again. It never passes: if the case holds by now, the test fails and says that `only` hides all others.
+  - **Cases that do not count:** `random_cases` tries others in their place, at most ten times as many as it was asked for. If less than were asked for counted, or less than a tenth of those of `every_case`, a line below the result of the test says how many (`[MOD-22]`). If none counted, the test fails.
+  - **State outside of the block** is not reset. A variable, a handler, and a database around the block keep what earlier cases did to them. What has to be new for each case is made inside of the block, as with `with sqlite.in_memory` or `with async.simulate`. The block has all effects of the code around it, and handlers MAY be around it and inside of it.
+  - **`Arbitrary`** is the trait of types whose values can be made up. `std/testing` has it for `Unit`, `Bool`, `Char`, `String`, all numbers, `Option`, `Result`, `List`, `Array`, tuples of two to four, `Map`, `Set`, `Duration`, `Time`, `Date`, and `Decimal`. By chance, values at the edges, such as the largest number, `NaN`, an empty text, and characters of several bytes, come more often than others. In `every_case`, a type with too many values for it makes the test fail, as said above.
+  - `deriving (Arbitrary)` writes it for a record and a sum type. The name needs no import. Every type inside needs the trait too, and a type parameter gets it as a bound. An `opaque` type cannot derive it, because values that somebody made up could break what its module promises. It is written by hand with the functions above:
     ```ml
     impl Arbitrary for Email {
       fn arbitrary() -> Email does Choices {
-        Email("${Choices.choose(999)}@example.com")
+        Email("${one_of(0..1000)}@example.com")
       }
     }
     ```
-    An input is made smaller by choosing smaller numbers and fewer of them, and never by changing the value. So what such an implementation promises holds for the small inputs as well, and nothing has to be written for them. The simplest value SHOULD be the one for which every choice is 0.
-  - An input that takes more than 2000 choices is given up, so types that contain themselves are fine. If this happens to every input of a test, the test fails and says so.
-  - Only the code of a test can call `forall`, as with `assert_panics` (`[MOD-30]`), whose words about a panic hold here as well: pending `defer` expressions of the function do not run, and changes that it made before the panic stay.
+  - `Choices` is an effect like any other, and its operations are public: a program or a package MAY handle it to try cases in another way.

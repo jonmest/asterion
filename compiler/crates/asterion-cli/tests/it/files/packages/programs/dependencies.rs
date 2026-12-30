@@ -391,9 +391,9 @@ fn a_package_can_test_that_a_function_panics() {
     fs::write(shop.join("src/main.ast"), main).unwrap();
     let outcome = run(&shop);
     assert!(
-        outcome
-            .errors
-            .contains("error[MOD-30]: `assert_panics` can only be used in a test"),
+        outcome.errors.contains(
+            "error[MOD-30]: `assert_panics` can use the effect `Test`, but `main` cannot"
+        ),
         "{}",
         outcome.errors
     );

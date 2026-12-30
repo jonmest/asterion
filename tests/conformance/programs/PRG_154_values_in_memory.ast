@@ -2,7 +2,7 @@
 
 import std/async (Async)
 import std/async/cache (Cache)
-import std/testing (assert_panics, forall)
+import std/testing (any, assert_panics, one_of, random_cases)
 import std/time (Clock, Duration)
 
 effect Shop {
@@ -152,10 +152,11 @@ test "without a time to live, only those who ask at the same time share a value"
 type Step = Get(u8) | Remove(u8) | Clear | Pass(u8) deriving (Eq, Debug, Arbitrary)
 
 test "a value is never older than its time, nor than the last removal" {
-  forall(fn(given: (Array[Step], u8)) {
-    let (steps, most) = given
+  random_cases(100) {
+    let steps: Array[Step] = any()
+    let most: usize = one_of(1..=4)
+
     async.simulate {
-      let most = 1 + most.to_u64().try_to_usize().unwrap_or(0) % 4
       let times: Cache[u8, i64, Never] = Cache.new(most:, lives: Duration.millis(50))
       let now = fn() Clock.elapsed().to_millis()
       let mut removed: Map[u8, i64] = Map.new()
@@ -186,7 +187,7 @@ test "a value is never older than its time, nor than the last removal" {
         }
       }
     }
-  })
+  }
 }
 
 test "the value that was just made is not the one that goes, also if all others were used" {

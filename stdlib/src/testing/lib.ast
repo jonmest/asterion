@@ -1,7 +1,7 @@
-/// What only tests can do: expecting a panic, and trying many inputs that the computer makes up.
+/// What only tests can do: try a block with many values, and expect a panic.
 ///
 /// ```ml
-/// import std/testing (assert_panics, forall)
+/// import std/testing (any, assert_panics, every_case, one_of, random_cases)
 ///
 /// fn half(number: i32) -> i32 {
 ///   if number % 2 != 0 { panic("${number} is odd") }
@@ -12,11 +12,30 @@
 ///   assert(assert_panics { half(3) }.contains("3 is odd"))
 /// }
 ///
-/// test "twice the half is the number" {
-///   forall(fn(number: i32) { if number % 2 == 0 { assert(half(number) * 2 == number) } })
+/// test "a half and a half is the whole, for each small pair" {
+///   every_case {
+///     let left = one_of([0, 2, 4])
+///     let right = one_of([0, 2, 4])
+///     assert(half(left) + half(right) == half(left + right))
+///   }
+/// }
+///
+/// test "twice the half is the number, for many numbers" {
+///   random_cases(1000) {
+///     let number: i16 = any()
+///     let even = number.to_i32() * 2
+///     assert(half(even) * 2 == even)
+///   }
 /// }
 /// ```
+///
+/// `every_case` runs its block for every way in which its choices can go, and `random_cases` for many ways by
+/// chance. In both, `one_of`, `any`, and `array_of` choose a value, a function of your own that calls them has
+/// `does Choices`, and a failure shows the values in the order in which they were chosen. A package can write
+/// more of this kind: it handles `Choices`, and has `panic_of`, `seed`, `note`, and `remark`.
 
-pub import std/testing/arbitrary (Arbitrary, Choices, one_of)
-pub import std/testing/forall (forall)
-pub import std/testing/panics (assert_panics)
+pub import std/core/test_run (Test, assert_panics, note, panic_of, remark, seed)
+pub import std/testing/arbitrary (Arbitrary, Choices, Part)
+pub import std/testing/choices (Choosable, any, array_of, assume, one_of)
+pub import std/testing/every_case (every_case)
+pub import std/testing/random_cases (random_cases)

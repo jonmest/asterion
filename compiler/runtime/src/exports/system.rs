@@ -19,9 +19,9 @@ pub(crate) use files::{
 pub(crate) use machine::{
     ast_clock_elapsed, ast_clock_now, ast_clock_zone, ast_debugger_tasks, ast_env_args,
     ast_env_var, ast_env_vars, ast_inspect_memory, ast_inspect_numbers, ast_inspect_processor,
-    ast_inspect_tasks, ast_note_failure, ast_print, ast_print_bytes, ast_print_error,
-    ast_print_error_line, ast_random_bytes, ast_reached, ast_read_bytes, ast_read_line,
-    ast_read_secret, ast_terminal, ast_test_seed, ast_zone_is_known, ast_zone_names,
+    ast_inspect_tasks, ast_print, ast_print_bytes, ast_print_error, ast_print_error_line,
+    ast_random_bytes, ast_reached, ast_read_bytes, ast_read_line, ast_read_secret, ast_terminal,
+    ast_test_note, ast_test_remark, ast_test_seed, ast_zone_is_known, ast_zone_names,
     ast_zone_offset,
 };
 pub(crate) use others::{

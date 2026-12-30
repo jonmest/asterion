@@ -28,11 +28,8 @@ pub enum BuiltIn {
     JsonText,
     /// A question to the database of time zones.
     Zone(ZoneOperation),
-    /// The seed of the inputs that tests make up, as a `u64` (MOD-25).
-    TestSeed,
-    /// Notes what a test found out so far, for the message if it does not end (MOD-22). An empty text
-    /// takes the note away.
-    NoteFailure,
+    /// What a test says to its run, and what it asks for.
+    Test(TestOperation),
     /// An operation of a cell of `std/core/cell`.
     Cell(CellOperation),
     /// Notes that the program came to the point with this number, an `i64`, in the list of
@@ -202,8 +199,6 @@ impl BuiltIn {
             Self::QuoteCharacter,
             Self::WriteNote,
             Self::JsonText,
-            Self::TestSeed,
-            Self::NoteFailure,
             Self::CharCode,
             Self::CharFromCode,
             Self::CharIsLetter,
@@ -230,6 +225,7 @@ impl BuiltIn {
         ]
         .into_iter()
         .chain(ZoneOperation::ALL.into_iter().map(Self::Zone))
+        .chain(TestOperation::ALL.into_iter().map(Self::Test))
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
         .chain(
             CollectionOperation::IN_LIBRARY
@@ -262,8 +258,7 @@ impl BuiltIn {
             Self::WriteNote => "write_note".to_owned(),
             Self::JsonText => "json_text".to_owned(),
             Self::Zone(operation) => operation.name().to_owned(),
-            Self::TestSeed => "test_seed".to_owned(),
-            Self::NoteFailure => "note_failure".to_owned(),
+            Self::Test(operation) => operation.name().to_owned(),
             Self::Cell(operation) => operation.name().to_owned(),
             Self::Reached => "reached".to_owned(),
             Self::Crypto(operation) => operation.name().to_owned(),
@@ -328,4 +323,30 @@ impl BuiltIn {
 /// The name of a function between two types, such as `convert_i32_to_i64`.
 fn name_of_two(name: &str, from: Number, to: Number) -> String {
     format!("{name}_{}_to_{}", from.name(), to.name())
+}
+
+/// A function that only the code of a test calls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TestOperation {
+    /// The number of `asterion test --seed`, as a `u64` (MOD-25).
+    Seed,
+    /// Notes what a test does now, for the message if it does not end (MOD-22). An empty text takes the
+    /// note away.
+    Note,
+    /// Adds a line below the result of a test (MOD-22).
+    Remark,
+}
+
+impl TestOperation {
+    /// All of them.
+    const ALL: [Self; 3] = [Self::Seed, Self::Note, Self::Remark];
+
+    /// Its name in code.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Seed => "test_seed",
+            Self::Note => "test_note",
+            Self::Remark => "test_remark",
+        }
+    }
 }

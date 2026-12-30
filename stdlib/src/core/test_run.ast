@@ -1,0 +1,55 @@
+/// What only a test can do: expect a panic, and talk to the run that it is a part of.
+
+/// Marks functions that only a test can call. It has no operations, so nothing can handle it, and it
+/// stays visible in every caller up to a `test`, which has it. `main` cannot have it.
+pub(pkg) effect Test {}
+
+extern "intrinsic" {
+  fn catch_panic[T, E](body: fn() -> T does E) -> Option[String] does (Test, E)
+  fn test_seed() -> u64 does Test
+  fn test_note(text: local String) -> Unit does Test
+  fn test_remark(text: local String) -> Unit does Test
+}
+
+/// Runs `body`, which has to panic, and gives the message of the panic.
+/// also: assert_throws, expect_panic, should_panic
+///
+/// The `defer` expressions that are pending in `body` do not run, as in a program that panics.
+pub(pkg) fn assert_panics[T, E](body: fn() -> T does E) -> String does Test, E {
+  match catch_panic(body) {
+    Some(message) => message
+    None => panic("the function did not panic")
+  }
+}
+
+/// `assert_panics`, for a caller that says where the call is (MODE-26).
+fn assert_panics_at[T, E](place: local String, body: fn() -> T does E) -> String does Test, E {
+  match catch_panic(body) {
+    Some(message) => message
+    None => panic_at(place, "the function did not panic")
+  }
+}
+
+/// Runs `body`, and gives the message of the panic that ended it, or `None` if there was none. It is
+/// for functions that try many inputs, as `every_case` does; a test that expects a panic has
+/// `assert_panics`.
+/// also: catch_unwind
+pub(pkg) fn panic_of[T, E](body: fn() -> T does E) -> Option[String] does Test, E {
+  catch_panic(body)
+}
+
+/// The number of `asterion test --seed`, or 0 without it. What a test makes up follows from it.
+pub(pkg) fn seed() -> u64 does Test { test_seed() }
+
+/// Says what the test does now. Whoever looks at a test that did not end in time sees the last text,
+/// after `it did not end within 60 seconds`. An empty text takes it away.
+/// also: progress
+pub(pkg) fn note(text: local String) -> Unit does Test {
+  test_note(text)
+}
+
+/// Adds a line below the result of the test, also if it passes.
+/// also: warn, log
+pub(pkg) fn remark(text: local String) -> Unit does Test {
+  test_remark(text)
+}

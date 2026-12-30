@@ -896,7 +896,9 @@ std/random.{checked_between checked_text} -> -   # an `if` before it
 std/uuid.{Uuid UuidError parse} -> std/system/uuid.*
 std/uuid.new_random -> std/system/uuid.new
 std/packed.{text bytes} -> std/system/embed.*
-std/property.{Choices Arbitrary forall} -> std/testing.*
+std/property.{Choices Arbitrary} -> std/testing.*
+std/property.forall !> std/testing.random_cases   # a block that chooses its values: `random_cases(100) { let number: i32 = any(); .. }`
+std/testing.forall !> std/testing.random_cases   # a block that chooses its values: `random_cases(100) { let number: i32 = any(); .. }`
 std/property.{variant made} -> -   # only `deriving` needs it
 std/testing.assert_panics -> std/testing.*
 std/paths.{join parent name extension stem with_name with_extension parts is_absolute common is_inside inside matches shown normalize relative} -> std/system/paths.*

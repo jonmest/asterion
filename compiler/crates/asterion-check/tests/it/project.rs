@@ -23,17 +23,22 @@ mod generated;
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 
 /// The folders of the library that every program of a test gets, but for `MESSAGES`.
-const FOLDERS: [&str; 4] = ["std/core/", "std/async/", "std/encoding", "std/time/"];
+const FOLDERS: [&str; 5] = [
+    "std/core/",
+    "std/async/",
+    "std/encoding",
+    "std/testing",
+    "std/time/",
+];
 
 /// Messages of Protocol Buffers, which no program of a test uses.
 const MESSAGES: &str = "std/encoding/proto";
 
 /// The modules of the library that the programs of the tests use, beyond those of these `FOLDERS`.
-const MODULES: [&str; 6] = [
+const MODULES: [&str; 5] = [
     "std/debug",
     "std/system/random",
     "std/system/uuid",
-    "std/testing/compared",
     "std/text/html",
     "std/text/regex",
 ];
