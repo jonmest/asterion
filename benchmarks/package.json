@@ -1,0 +1,8 @@
+{
+  "name": "benchmarks",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "pg": "8.22.0"
+  }
+}

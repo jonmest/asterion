@@ -9,6 +9,7 @@ Asterion is a strict ML-family language. Start with `docs/`. `design/` says what
 | `just check` | Before a change is done. The same plus Clippy, dependencies, and tests |
 | `just fmt` | Formats the code |
 | `just suites` | Runs the public test suites in `tests/suites/`, and prints a table |
+| `just bench` | Measures the programs in `benchmarks/` against Rust, Go, and Node, and prints tables |
 | `just formal` | Builds the Lean proofs |
 | `just tools` | Installs the tools |
 | `just install` | Installs `asterion`, and `ast` as a short name for it |
@@ -27,6 +28,7 @@ Asterion is a strict ML-family language. Start with `docs/`. `design/` says what
 | `design/later/` | Ideas that are not part of the language now. Do not implement them |
 | `design/engineering.md` | How the Rust code is written and checked |
 | `design/decisions/` | Why things are the way they are |
+| `benchmarks/` | Programs that show how fast ours are. Whoever works on speed leaves `benchmarks/held-back/` closed |
 
 ## Rules that matter most
 1. The specification comes first. If code and specification disagree, the code is wrong until the specification is changed on purpose.
