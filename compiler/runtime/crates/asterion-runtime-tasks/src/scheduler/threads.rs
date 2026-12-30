@@ -59,10 +59,6 @@ pub fn tokio() -> &'static Runtime {
     })
 }
 
-/// How many tasks a thread of Tokio runs one after the other from its place in `kept_back`, before it gives the next
-/// one to the queue of Tokio, so that the work of Tokio and its other tasks get their turn.
-const MOST_IN_A_ROW: u32 = 3;
-
 thread_local! {
     /// Whether this thread runs a task of `main` (`run_on_thread`).
     static RUNS: StdCell<bool> = const { StdCell::new(false) };
@@ -88,8 +84,8 @@ fn own_place() -> Option<&'static Place> {
 
 /// Hands a task of `main` that is ready to a thread that has nothing to do, if there is one. Otherwise,
 /// this thread keeps it back, if it runs a task and has none to run next, and runs it once that task
-/// waits or ended, without a turn through the queue of Tokio, as Tokio does with the task that a task
-/// woke last: a task that waits for another often wakes it and then waits.
+/// waits or ended, as Tokio does with the task that a task woke last: a task that waits for another often
+/// wakes it and then waits.
 pub(crate) fn spawn(cell: Arc<Cell>) {
     if one_is_free() {
         to_others(cell);
@@ -101,10 +97,13 @@ pub(crate) fn spawn(cell: Arc<Cell>) {
     };
     match place.put(cell) {
         // A thread that became free just now did not see the task.
-        Ok(()) if one_is_free() => look_after_kept(),
+        Ok(()) if one_is_free() => {
+            look_after_kept();
+            free_the_slot();
+        }
         Ok(()) => {}
         // Another task was here first, and stays.
-        Err(cell) => to_tokio(cell),
+        Err(cell) => to_others(cell),
     }
 }
 
@@ -141,13 +140,17 @@ async fn free_kept() {
     }
 }
 
-/// Hands a task of `main` that is ready to a thread that has nothing to do.
+/// Hands a task of `main` that is ready to the first thread that has nothing to do.
 fn to_others(cell: Arc<Cell>) {
     to_tokio(cell);
-    // Tokio keeps the task that a thread started last for this thread, and no other one can take it from
-    // there. So this takes its place, and the task goes to where others look. It also wakes a thread,
-    // which matters when no task runs here: this thread then waited for connections and timers, and if it
-    // calculated now, nobody would wait for them.
+    free_the_slot();
+}
+
+/// Tokio keeps what a thread started last for this thread, and no other one can take it from there. So this
+/// takes its place, and what was there goes to where others look. It also wakes a thread, which matters when
+/// no task runs here: this thread then waited for connections and timers, and if it calculated now, nobody
+/// would wait for them.
+fn free_the_slot() {
     drop(tokio().spawn(async {}));
 }
 
@@ -184,26 +187,20 @@ pub(crate) fn after(action: After) {
     }
 }
 
-/// Runs a task of `main` on the thread of Tokio that this is, and then the tasks that it handed
-/// this thread. A task that was woken while it ran goes back into the queue; when the last
-/// task that runs stops, the scheduler may have ended.
+/// Runs a task of `main` on the thread of Tokio that this is. A task that was woken while it ran goes back
+/// into the queue; when the last task that runs stops, the scheduler may have ended.
+///
+/// Tokio then runs what it keeps for this thread, before all else: work that this task began, such as waiting
+/// for the next request of a server. No other thread can take it from there, so a task that this thread kept
+/// back does not run before it, but takes its place: the work goes to where a free thread finds it, and
+/// Tokio runs the task here next. Otherwise the work would wait for as long as that task calculates.
 fn run_on_thread(cell: &Arc<Cell>) {
     RUNS.set(true);
-    let mut cell = Arc::clone(cell);
-    let mut in_a_row = 0;
-    loop {
-        run_one(&cell);
-        let Some(next) = own_place().and_then(Place::take) else {
-            break;
-        };
-        in_a_row += 1;
-        if in_a_row > MOST_IN_A_ROW {
-            to_tokio(next);
-            break;
-        }
-        cell = next;
-    }
+    run_one(cell);
     RUNS.set(false);
+    if let Some(next) = kept_back::of_this_thread().and_then(Place::take) {
+        to_tokio(next);
+    }
 }
 
 /// Runs a task of `main` until it waits or ended.
@@ -293,4 +290,131 @@ fn running(hot: &mut Hot) -> Pair {
     hot.state = State::Running;
     hot.thread = Thread::On;
     mem::replace(&mut hot.answer, answer(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc::{self, Receiver};
+    use std::sync::{Arc, Barrier, Mutex, PoisonError};
+    use std::thread;
+    use std::time::Duration;
+
+    use asterion_runtime_fibers::fibers::{Caught, Results};
+    use asterion_runtime_fibers::frames::Frame;
+
+    use super::super::super::cells::{self, Cell, NewTask};
+    use super::super::super::outside::{Parked, Work, park};
+    use super::super::super::scopes::Code;
+    use super::super::super::{Clock, Target, answer, current, registry};
+    use super::super::run::{Place, run};
+    use super::{PARKED_ONCE, tokio};
+
+    /// Only a program that hangs waits for as long.
+    const TOO_LONG: Duration = Duration::from_secs(20);
+
+    /// Runs `body` as the first task of a scheduler of `main`, once every thread has had nothing to do: one that is
+    /// new counts as free.
+    fn in_main(body: impl FnOnce() + Send + 'static) {
+        // Each of these tests needs all threads for itself.
+        static ONE: Mutex<()> = Mutex::new(());
+        let _alone = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        while PARKED_ONCE.load(Ordering::Relaxed) < tokio().metrics().num_workers() {
+            thread::sleep(Duration::from_millis(1));
+        }
+        let root = Box::new(move || {
+            body();
+            answer(0)
+        });
+        assert_eq!(run(Clock::Real, Frame::here(), root).status, 0);
+    }
+
+    /// Starts a task from the one that runs.
+    fn start(body: impl FnOnce() + Send + 'static) {
+        let running = current(Target::Real).expect("a task runs");
+        let new = NewTask {
+            scope: None,
+            number: 0,
+            code: Code::Rust(Box::new(move || {
+                body();
+                answer(0)
+            })),
+            results: Results::Numbers,
+            caught: Caught::No,
+            held: false,
+        };
+        let task = Cell::new(registry::next(), &running.cell.origin(), new);
+        registry::add_task(&task);
+        let woken = task.queue(&mut task.hot(), Place::Back);
+        cells::schedule(woken.into_iter().collect());
+    }
+
+    /// Starts tasks that keep every other thread busy until the sender goes, and waits until they do. Gives
+    /// `None` on a machine with one thread.
+    fn keep_the_others_busy() -> Option<mpsc::Sender<()>> {
+        let others = tokio().metrics().num_workers() - 1;
+        let all = Arc::new(Barrier::new(others + 1));
+        let (go, held): (Vec<_>, Vec<Receiver<()>>) = (0..others).map(|_| mpsc::channel()).unzip();
+        for held in held {
+            let all = Arc::clone(&all);
+            start(move || {
+                all.wait();
+                held.recv().ok();
+            });
+        }
+        all.wait();
+        let (sender, end) = mpsc::channel::<()>();
+        thread::spawn(move || {
+            end.recv().ok();
+            drop(go);
+        });
+        (others > 0).then_some(sender)
+    }
+
+    // A server waits for the next request while the task of the last one calculates.
+    // [EFF-21], [PRG-18]
+    #[test]
+    fn what_a_task_waits_for_goes_on_while_the_task_that_it_started_calculates() {
+        let (tell, told) = mpsc::channel();
+        in_main(move || {
+            let Some(others) = keep_the_others_busy() else {
+                tell.send(true).ok();
+                return;
+            };
+            let (went_on, goes_on) = mpsc::channel();
+            // No thread is free, so it runs here once this task waits, and then the others become free.
+            start(move || {
+                drop(others);
+                tell.send(goes_on.recv_timeout(TOO_LONG).is_ok()).ok();
+            });
+            let parked = park(Work::Request, |deliver| {
+                tokio().spawn(async move { deliver.give(Box::new(())) });
+                Box::new(|| {})
+            });
+            assert!(matches!(parked, Parked::Done(_)));
+            went_on.send(()).ok();
+        });
+        assert_eq!(told.recv_timeout(TOO_LONG), Ok(true));
+    }
+
+    // [EFF-32]
+    #[test]
+    fn the_tasks_that_a_task_starts_run_while_it_calculates() {
+        let (tell, told) = mpsc::channel();
+        in_main(move || {
+            let Some(others) = keep_the_others_busy() else {
+                tell.send(true).ok();
+                return;
+            };
+            let (began, begins) = mpsc::channel();
+            for _ in 0..3 {
+                let began = began.clone();
+                start(move || began.send(()).unwrap_or_default());
+            }
+            drop(others);
+            let all = (0..3).all(|_| begins.recv_timeout(TOO_LONG).is_ok());
+            tell.send(all).ok();
+        });
+        assert_eq!(told.recv_timeout(TOO_LONG), Ok(true));
+    }
 }
