@@ -35,9 +35,9 @@ test "without a search, a new note goes to the top and a changed one stays in it
 
 test "a note that is gone leaves the list, also during a search" {
   let stats = Stats { notes: 1, requests: 9 }
-  let all = opened([note(2, "B"), note(1, "A")], "") |> hearing([], Gone { id: 2, stats })
+  let all = opened([note(2, "B"), note(1, "A")], "") |> hearing(_, [], Gone { id: 2, stats })
   assert(titles(all) == ["A"] && all.shows("1 note, 9 requests"))
-  let found = opened([note(2, "B")], "B") |> hearing([], Gone { id: 2, stats })
+  let found = opened([note(2, "B")], "B") |> hearing(_, [], Gone { id: 2, stats })
   assert(found.shows("No note contains \"B\"."))
 }
 

@@ -95,8 +95,8 @@ closure     = "fn" "(" list(closure_param) ")"
               ( body | "->" type [ "does" row ] block ) ;
 closure_param = pattern [ ":" type ] ;
 
-pipeline    = or { "|>" stage } ;
-stage       = ( name | "Self" ) { "." name } [ arguments ] { "?" } ;
+pipeline    = or { "|>" stage { "?" } } ;
+stage       = ( name | "Self" ) { "." name } [ arguments ] | "(" expr ")" ;
 or          = and { "||" and } ;
 and         = compare { "&&" compare } ;
 compare     = range [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) range ] ;
@@ -107,7 +107,7 @@ unary       = { "-" | "!" } postfix ;
 postfix     = primary { "." name | "." digits | call | "[" expr "]" | "?" } ;
 call        = arguments [ block ] | block ;
 
-arguments   = "(" list([ lower ":" ] expr | lower ":" | "_") ")" ;
+arguments   = "(" list([ lower ":" ] ( expr | "_" ) | lower ":") ")" ;
 name        = lower | Upper ;
 
 primary     = literal | template | name | "self" | "Self" | "resume" | hole
@@ -134,7 +134,7 @@ header      = expr ;
 - **[GRM-23]** **A block after a call** (`call`, `[EXP-50]`) starts on the line where the call ends, and only one block follows a call. A block without `arguments` follows only a `lower` name, alone or after `.`. After an `Upper` name, `{` starts a record creation instead. A `stage` of a pipeline has no block.
 - **[GRM-14]** In an expression, `[ ]` after a value always means indexing. Type arguments are not written in expressions; annotate the binding instead: `let queue: Queue[i32] = Queue.new()`.
 - **[GRM-15]** `?` after an expression is the postfix operator `[EFF-18]`. Where an expression is expected, it starts a typed hole `[LEX-10]`.
-- **[GRM-16]** In a pipeline, a trailing `?` applies to the result of the stage: `x |> parse()?` means `parse(x)?`. `_` may appear only as a direct argument of a stage (`[EXP-11]`).
+- **[GRM-16]** In a pipeline, a trailing `?` applies to what the function gives: `x |> parse?` means `parse(x)?`, and `x |> read(_, limit)?` means `read(x, limit)?`. In an expression, `_` SHALL stand only for a whole argument of a call (`[EXP-11]`). In `f((_))`, `f(_ + 1)`, `f(_.name)`, `[_]`, and `"${_}"` it does not, and the message says to write a closure. In a pattern, `_` is something else (`[EXP-13]`), and no text can be both a pattern and an expression.
 - **[GRM-17]** The range check for a number literal includes a `-` directly before it, so `-2147483648` is a valid `i32`. Precedence is not affected: `-2.abs()` means `-(2.abs())`.
 - **[GRM-18]** `(e)` is grouping, `()` is the `Unit` value, and `(a, b)` is a tuple. `[a, b]` creates a `List` or an `Array` (`[EXP-49]`). `..` may appear once there, before the last item. In `{ ..e, name: e }`, it stands before the first item, and only there (`[EXP-23]`). A `{` with `..` after it always begins a record update, because no statement starts with `..`.
 

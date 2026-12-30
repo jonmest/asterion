@@ -296,8 +296,8 @@ fn a_body_after_equals_is_a_block_with_one_expression() {
             "fn f(x: i32) -> i32 { match x { 0 => 1, _ => 2 } }\nfn g() -> i32 { 3 }",
         ),
         (
-            "fn f(x: i32) -> i32 =\n  x\n    |> g()\n    |> h()\nfn g(x: i32) -> i32 = x",
-            "fn f(x: i32) -> i32 { x |> g() |> h() }\nfn g(x: i32) -> i32 { x }",
+            "fn f(x: i32) -> i32 =\n  x\n    |> g\n    |> h\nfn g(x: i32) -> i32 = x",
+            "fn f(x: i32) -> i32 { x |> g |> h }\nfn g(x: i32) -> i32 { x }",
         ),
         (
             "pub fn f[T: Ord](a: T) -> T does Log = a",

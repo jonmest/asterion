@@ -6,8 +6,8 @@ use std::sync::Arc;
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_span::{Arena, FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
-use asterion_syntax::ast;
-use asterion_syntax::{SyntaxElement, SyntaxToken};
+use asterion_syntax::ast::{self, AstNode};
+use asterion_syntax::{SyntaxElement, SyntaxNode, SyntaxToken};
 
 use crate::code::tree::Located;
 use crate::derive::remote::{self, Origin};
@@ -24,10 +24,7 @@ use crate::source_map::{Declaration, Numbers, Parent, Read};
 use crate::types::{ParamId, TypeId, TypeRef};
 
 /// Whether `node` has `kind` as a token. Then the parser reported what is wrong after it.
-pub(crate) fn has_token(
-    node: &asterion_syntax::SyntaxNode,
-    kind: asterion_syntax::SyntaxKind,
-) -> bool {
+pub(crate) fn has_token(node: &SyntaxNode, kind: asterion_syntax::SyntaxKind) -> bool {
     asterion_syntax::child_tokens(node).any(|token| token.kind() == kind)
 }
 
@@ -433,8 +430,18 @@ fn after(token: &SyntaxToken) -> After {
         Some(next) if next.text() == "(" => After::Arguments,
         // A function in front of a text, as in `sql"select 1"`.
         Some(next) if next.text().starts_with('"') => After::Arguments,
+        _ if is_piped(token) => After::Arguments,
         _ => After::Other,
     }
+}
+
+/// Whether `name` is the function in `x |> name`, which needs no parentheses (EXP-10).
+fn is_piped(name: &SyntaxToken) -> bool {
+    let node = name.parent();
+    let pipe = node.as_ref().and_then(SyntaxNode::parent);
+    pipe.and_then(ast::PipeExpr::cast)
+        .and_then(|pipe| pipe.function())
+        .is_some_and(|function| Some(function.syntax()) == node.as_ref())
 }
 
 /// What stands after a name that is not known.
@@ -442,7 +449,7 @@ fn after(token: &SyntaxToken) -> After {
 pub(crate) enum After {
     /// A dot, so that the name can be that of a module.
     Dot,
-    /// A `(` or a text, so that the name is that of a function or a variant.
+    /// A `(` or a text, or a `|>` before it, so that the name is that of a function or a variant.
     Arguments,
     Other,
 }

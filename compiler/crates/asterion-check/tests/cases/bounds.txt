@@ -6,7 +6,7 @@ impl[T: Show] Show for List[T] { fn show(self) -> String { "" } }
 fn one[T: Show](x: T) -> T { x }
 fn two(x: Item) -> Unit { let _ = one(x); let list: List[Item] = [x]; let _ = one(list); let _ = one(1) }
 fn three[T](x: T) -> T { one(x) }
-fn four(x: i32) -> Unit { let _: fn(i32) -> i32 = one; let _ = x |> one() }
+fn four(x: i32) -> Unit { let _: fn(i32) -> i32 = one; let _ = x |> one }
 ----
 import std/core/list (List)
 

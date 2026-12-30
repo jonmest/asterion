@@ -62,5 +62,5 @@ import shapes (Shape_area)
 => main:1 error[MOD-08] `Shape_area`: `shapes` does not declare `Shape_area` (did you mean `Shape`?)
 
 trait Shape { fn unit() -> Self }
-impl Shape for i32 { fn unit() -> Self { 1 |> Self() } }
+impl Shape for i32 { fn unit() -> Self { 1 |> Self } }
 => main:2 error[MOD-24] `Self`: `Self` is a type, not a value

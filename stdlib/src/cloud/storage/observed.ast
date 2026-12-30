@@ -26,7 +26,7 @@
 /// effect App = Storage, Log, Trace
 ///
 /// fn service(photos: Array[Route[App]]) -> Array[Route[App]] {
-///   photos |> Route.around_all(fn(request, next) {
+///   photos |> Route.around_all(_, fn(request, next) {
 ///     with observed.traced(request)
 ///     with files.traced
 ///     next()?

@@ -274,6 +274,32 @@ fn inlay_hints_show_inferred_types_and_effects() {
     );
 }
 
+// [PKG-24], [EXP-10], [EXP-11]
+#[test]
+fn a_gap_has_a_type_and_no_hint() {
+    let text = "fn add(a: i32, b: i32) -> i32 { a + b }\n\nfn main() -> Unit {\n  \
+                let next = add(_, 1 + 1)\n  let three = 1 |> next |> add(_, 1 + 0)\n  \
+                let _ = three\n}\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", text),
+        inlay_request(1, "src/main.ast", 7),
+        memory::at(2, "textDocument/hover", "src/main.ast", 3, 17),
+        memory::at(3, "textDocument/definition", "src/main.ast", 4, 20),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", text)]), &messages);
+    let hints = memory::answer(&answers, 1)["result"].as_array().unwrap();
+    let labels: Vec<_> = hints.iter().map(|hint| hint["label"].clone()).collect();
+    assert_eq!(labels, [": fn(i32) -> i32", ": i32"]);
+    let hover = &memory::answer(&answers, 2)["result"]["contents"]["value"];
+    assert_eq!(hover, "```asterion\n_: i32\n```");
+    let definition = &memory::answer(&answers, 3)["result"];
+    assert!(
+        definition.to_string().contains("\"line\":3"),
+        "{definition}"
+    );
+}
+
 // [PKG-24], [PRG-78]
 #[test]
 fn an_inlay_hint_shows_the_effects_that_main_leaves_out() {

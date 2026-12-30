@@ -16,7 +16,7 @@
 ///
 /// fn service(key: Key) -> Array[Route[(Clock, Random)]] {
 ///   let settings = SessionSettings.new(key)
-///   [Route.get("/me", me)] |> Route.around(fn(request, next) {
+///   [Route.get("/me", me)] |> Route.around(_, fn(request, next) {
 ///     with sessions.in_cookie(settings, request)
 ///     next()?
 ///   })

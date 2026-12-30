@@ -355,7 +355,7 @@ impl Checker<'_, '_> {
     /// Whether `id` is a variant that is written by name alone and that only the expected type can
     /// place, or an array or tuple that contains one (TYP-40).
     pub(crate) fn waits_for_type(&self, id: ExprId) -> bool {
-        let content = &self.body.expressions[id].content;
+        let content = &self.body.expressions[self.held_value(id)].content;
         if let Expr::Constructor(constructor) | Expr::Record { constructor, .. } = content {
             return is_bare(*constructor);
         }
@@ -481,7 +481,7 @@ impl Checker<'_, '_> {
         let Pattern::Variable(local, _) = self.body.patterns[*pattern].content else {
             return report.note("or write the type of the `let` around it");
         };
-        let name = self.text(self.body.locals[local].name);
+        let name = self.local_text(local);
         report.note(format!(
             "or write the type of `{name}` in its `let`, as in `let {name}: ... = ...`: code \
              after the `let` does not decide it"

@@ -39,7 +39,7 @@ fn one_mistake_gives_one_error() {
         "let x = a == b == c",
         "let mut (a, b) = t",
         "let f = a || return b",
-        "x = f(_)",
+        "x = f(_ + 1)",
         "(a = b)",
         "let x 5",
         "a b",

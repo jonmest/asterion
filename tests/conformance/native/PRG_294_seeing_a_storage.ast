@@ -80,7 +80,7 @@ test "the spans of a request are parts of its own" {
       http.empty()
     }
 
-    let routes = [Route.get("/", answer)] |> Route.around_all(fn(request, next) {
+    let routes = [Route.get("/", answer)] |> Route.around_all(_, fn(request, next) {
       with observed.traced(request)
       with files.traced
       next()?

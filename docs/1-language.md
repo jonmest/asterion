@@ -65,6 +65,15 @@ numbers.map(fn(number) number * 2)   // [6, 2, 4]
 numbers.filter(fn(number) number > 1)   // [3, 2]
 ```
 
+If the closure only calls a function, `_` says it shorter: `f(_, 5)` is a function that waits for the argument at the **gap** `_`, as `fn(value) f(value, 5)` does. A call has at most one gap:
+
+```ml
+[1, 20].map(i32.min(_, 5))   // [1, 5]
+["art", "coffee"].filter("the art of tea".contains(_))   // ["art"]
+```
+
+The other arguments are worked out once, when the function is made.
+
 A closure without parameters at the end of a call can be written as a block after it. So `f(a) { ... }` means `f(a, fn() { ... })`:
 
 ```ml
@@ -98,13 +107,14 @@ fn has_room(count: usize) -> Bool = names.len() + count <= most
 
 `import std/system/files (Files)` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
 
-`value |> f(a)` means `f(value, a)`, so steps read from left to right, also for a function that has no dot. `_` puts the value at another place:
+`value |> f` means `f(value)`, so steps read from left to right, also for a function that has no dot. For a function with more arguments, `_` says where the value goes, and other code stands in parentheses:
 
 ```ml
 fn plus(number: i32, more: i32) -> i32 = number + more
 
-3 |> plus(4) |> i32.max(5)   // 7
+3 |> plus(_, 4) |> i32.max(_, 5)   // 7
 100 |> i32.clamp(250, 0, _)   // 100
+3 |> (fn(number) number * number) |> Some   // Some(9)
 ```
 
 ## 2. Records, Choices, and `match`

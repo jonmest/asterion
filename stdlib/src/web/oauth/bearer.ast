@@ -18,7 +18,7 @@
 /// fn service() -> Array[Route[(OAuth, Clock)]] {
 ///   let provider = Provider.openid("https://id.example.com")
 ///   let guard = Guard.new(provider, "https://orders.example.com")
-///   orders() |> Route.around(fn(request, next) {
+///   orders() |> Route.around(_, fn(request, next) {
 ///     with bearer.required(guard, request)?
 ///     next()?
 ///   })

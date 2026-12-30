@@ -995,7 +995,7 @@ Each effect is in the module of the standard library with its name, such as `std
     - Without such a function, the five are not written, and a use of one, as `Notes.at`, is an error that says to declare `api` in the module of the effect. The long form stays the same program, for an API whose `api` is elsewhere, and for a call that needs something that the short forms do not say. Two effects of one module have the same `api`, and so the same path, and a server takes only one of them (`[PRG-61]`): each effect that a server answers with `route` has a module of its own.
     - **A service that calls another service** puts `at` around the code of one request, and not around `HttpServer.serve`: a problem on the way then ends that one request, and the service goes on. Around `HttpServer.serve`, it would end the server. `calling.unavailable(api, request, problem)` answers such a request with status 503 and `{"problem": "<text>"}`, which `read` gives to the caller as `Refused { status: 503, message }`, and with the headers `api-version` and `request-id` that every other answer of `api` to `request` has (`[PRG-21]`). The text has no address; the cause of the answer has the one of the other service:
       ```ml
-      let routes = [Orders.route(taking_orders)] |> Route.around(fn(request, next) {
+      let routes = [Orders.route(taking_orders)] |> Route.around(_, fn(request, next) {
         let answered = Stock.at(stock_url()) { next()? }
         match answered {
           Ok(response) => response
@@ -2189,7 +2189,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   fn service(key: Key) -> Array[Route[(Clock, Random)]] {
     let settings = SessionSettings.new(key)
-    [Route.get("/me", me)] |> Route.around(fn(request, next) {
+    [Route.get("/me", me)] |> Route.around(_, fn(request, next) {
       with sessions.in_cookie(settings, request)
       next()?
     })

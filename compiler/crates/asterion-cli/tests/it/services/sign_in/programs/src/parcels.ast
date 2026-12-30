@@ -40,7 +40,7 @@ fn parcels() -> Array[Route[(OAuth, Clock)]] {
     bearer.needs("parcels:read")?
     http.text("Oslo, for ${Bearer.access().client.unwrap_or("nobody")}")
   })]
-  own |> Route.around(fn(request, next) {
+  own |> Route.around(_, fn(request, next) {
     with bearer.required(guard, request)?
     next()?
   })

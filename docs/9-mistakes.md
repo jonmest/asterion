@@ -16,12 +16,12 @@ fn count(names: Array[String]) -> usize { names.size() }
 fn count(names: Array[String]) -> usize { names.len() }
 ```
 
-A function of your own can follow a dot only for a type of the same file. For other types, write `shout(name)` or `name |> shout()`:
+A function of your own can follow a dot only for a type of the same file. For other types, write `shout(name)` or `name |> shout`:
 
 ```ml
 fn shout(name: String) -> String { "${name.to_upper()}!" }
 
-"tea" |> shout()   // "TEA!"
+"tea" |> shout   // "TEA!"
 ```
 
 A function in a field needs parentheses: `(shape.area)()`.

@@ -116,6 +116,8 @@ expressions/EXP_07_states_of_a_fold.ast
 expressions/EXP_07_tuples_that_grow.ast
 expressions/EXP_07_two_variables_with_one_array.ast
 expressions/EXP_08_default_values.ast
+expressions/EXP_10_pipelines.ast
+expressions/EXP_11_gaps.ast
 expressions/EXP_12_match.ast
 expressions/EXP_12_match_on_a_field.ast
 expressions/EXP_13_patterns.ast

@@ -1,0 +1,179 @@
+// `_` as an argument of a call makes a function that waits for it. Everything else in the call is
+// worked out once, when the function is made.
+
+type Shape =
+  | Square(i32)
+  | Box { width: i32, height: i32 }
+  deriving (Eq, Debug)
+
+type Rule = { limit: i32, check: fn(i32, i32) -> Bool }
+
+effect Steps {
+  fn note(step: String) -> i32
+}
+
+/// The value of `body`, and the steps that it notes, each of which gives how many there were.
+fn noted[T](body: fn() -> T does Steps) -> (T, Array[String]) {
+  let mut steps = []
+  let value = handle body() {
+    Steps.note(step) => {
+      steps = steps.push(step)
+      resume(steps.len().to_i32())
+    }
+  }
+  (value, steps)
+}
+
+fn between(value: i32, min: i32 = 0, max: i32 = 10) -> i32 {
+  value.max(min).min(max)
+}
+
+fn joined(first: String, second: String, third: String) -> String {
+  "${first}${second}${third}"
+}
+
+fn twice(change: fn(i32) -> i32, value: i32) -> i32 {
+  change(change(value))
+}
+
+fn pair[A, B](first: A, second: B) -> (A, B) { (first, second) }
+
+fn filled(count: usize, value: Option[i64]) -> Array[Option[i64]] {
+  Array.repeat(value, count)
+}
+
+fn wrapped(before: String, body: fn() -> String) -> String {
+  "${before}${body()}"
+}
+
+fn adder(more: i32) -> fn(i32, i32) -> i32 {
+  fn(left, right) left + right + more
+}
+
+fn half(number: i32) -> i32 does Fail[String] {
+  if number % 2 == 1 { Fail.raise("${number} is odd") }
+  number / 2
+}
+
+fn half_of(number: i32, name: String) -> i32 does Fail[String] {
+  half(number).map_err(fn(problem) "${name}: ${problem}")?
+}
+
+test "a gap is a closure with one parameter" {
+  let numbers = [-5, 5, 50]
+  assert(numbers.map(between(_, min: 0, max: 10)) == [0, 5, 10])
+  assert(numbers.map(between(_)) == numbers.map(fn(number) between(number)))
+  assert(numbers.map(between(7, min: _)) == [7, 7, 10])
+}
+
+test "in calls of all kinds" {
+  // A method, with the value before the dot from outside.
+  let title = "the art of tea"
+  assert(["art", "coffee", "tea"].filter(title.contains(_)) == ["art", "tea"])
+  assert(["a", "e"].map(title.replace(_, "-")) == ["the -rt of te-", "th- art of t-a"])
+  assert(["-", "+"].map("a b".replace(" ", _)) == ["a-b", "a+b"])
+
+  // A variant, a function of a type, a function in a variable, and one in a field.
+  assert([1, 2].map(Some(_)) == [Some(1), Some(2)])
+  assert([1, 2].map(Square(_)) == [Shape.Square(1), Shape.Square(2)])
+  assert([1, 200].map(i32.min(_, 100)) == [1, 100])
+
+  let add = fn(left: i32, right: i32) left + right
+  assert([1, 2].map(add(_, 10)) == [11, 12])
+
+  let rule = Rule { limit: 3, check: fn(value, limit) value < limit }
+  assert([2, 3].map((rule.check)(_, rule.limit)) == [true, false])
+  assert([1, 2].map(adder(100)(_, 10)) == [111, 112])
+}
+
+test "it belongs to the innermost call" {
+  assert(twice(between(_, max: 3), 8) == 3)
+  assert([[1, 20], [30]].map(Array.map(_, between(_))) == [[1, 10], [10]])
+}
+
+test "the other arguments give and get their types" {
+  let numbers: Array[usize] = [1, 2]
+  assert(numbers.map(filled(_, Some(3))) == [[Some(3)], [Some(3), Some(3)]])
+  assert(numbers.map(filled(_, None)).flatten().len() == 3)
+  assert(numbers.map(pair(_, ["a"])) == [(1, ["a"]), (2, ["a"])])
+
+  let empty: Array[(usize, Array[String])] = numbers.map(pair(_, []))
+  assert(empty == [(1, []), (2, [])])
+
+  let boxes = [1, 2].map(pair(_, Box { width: 1, height: 2 }))
+  assert(boxes == [
+    (1, Shape.Box { width: 1, height: 2 }),
+    (2, Shape.Box { width: 1, height: 2 }),
+  ])
+
+  assert([1, 2].map(pair(_, fn(n: i32) n + 1)).map(fn(item) item.1(item.0)) == [2, 3])
+}
+
+test "the other arguments are worked out once, from left to right" {
+  let (sums, steps) = noted(fn() {
+    let make = fn(step: String) {
+      let _ = Steps.note(step)
+      step
+    }
+    let write = joined(make("a"), _, make("b"))
+    let _ = Steps.note("made")
+    ["1", "2"].map(write)
+  })
+
+  assert(sums == ["a1b", "a2b"])
+  assert(steps == ["a", "b", "made"])
+}
+
+test "the function is worked out once, and before the arguments" {
+  let (sums, steps) = noted(fn() {
+    let add = { Steps.note("function") |> adder }(_, Steps.note("argument"))
+    [10, 20].map(add)
+  })
+  assert(sums == [13, 23])
+  assert(steps == ["function", "argument"])
+  let (texts, steps) = noted(fn() ["1", "2"].map("${Steps.note("value")}".replace(_, "x")))
+  assert(texts == ["x", "1"])
+  assert(steps == ["value"])
+}
+
+test "a variable that changes later has its value from before" {
+  let mut limit = 3
+  let limited = between(_, max: limit)
+  limit = 7
+  assert([5, 9].map(limited) == [3, 3])
+  assert([5, 9].map(between(_, max: limit)) == [5, 7])
+}
+
+test "what the function does happens where it is called" {
+  let (_, steps) = noted(fn() {
+    let note = Steps.note(_)
+    let _ = Steps.note("first")
+    note("second")
+  })
+  assert(steps == ["first", "second"])
+
+  // A failure is in what the function gives, as after every call without a `?`.
+  assert([4, 3].map(half_of(_, "it")) == [Ok(2), Err("it: 3 is odd")])
+
+  // A `?` in another argument leaves the code around the gap.
+  let limited = attempt {
+    let limited = between(_, max: half(5)?)
+    limited(1)
+  }
+
+  assert(limited == Err("5 is odd"))
+}
+
+test "with a block as the last argument" {
+  let write = wrapped(_) { "tea" }
+  assert([">", "- "].map(write) == [">tea", "- tea"])
+}
+
+test "over several lines" {
+  let write = joined(
+    "a long text that fills most of this line",
+    _,
+    "another long text that does so as well",
+  )
+  assert(write(", ").contains("line, another"))
+}

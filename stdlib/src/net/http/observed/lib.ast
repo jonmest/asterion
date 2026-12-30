@@ -13,7 +13,7 @@
 ///
 /// fn service() -> Array[Route[App]] {
 ///   let orders = [Route.get("/orders", fn(_) http.text("none"))]
-///   orders |> Route.around_all(fn(request, next) {
+///   orders |> Route.around_all(_, fn(request, next) {
 ///     with observed.traced(request)
 ///     with observed.logged(request)
 ///     with observed.measured(request)?

@@ -2727,7 +2727,7 @@ import std/observe/trace (Trace)
 effect App = Storage, Log, Trace
 
 fn service(photos: Array[Route[App]]) -> Array[Route[App]] {
-  photos |> Route.around_all(fn(request, next) {
+  photos |> Route.around_all(_, fn(request, next) {
     with observed.traced(request)
     with files.traced
     next()?
@@ -5253,7 +5253,7 @@ import std/observe/trace (Trace)
 effect App = Database, Log, Trace
 
 fn service(orders: Array[Route[App]]) -> Array[Route[App]] {
-  orders |> Route.around_all(fn(request, next) {
+  orders |> Route.around_all(_, fn(request, next) {
     with observed.traced(request)
     with statements.traced
     next()?
@@ -8192,7 +8192,7 @@ fn renamed[E](service: Service[E], name: String) -> Service[E]
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   let services = health.with_health([]) |> Service.around(fn(next) {
+///   let services = health.with_health([]) |> Service.around(_, fn(next) {
 ///     with observed.logged
 ///     next()
 ///   })
@@ -8310,7 +8310,7 @@ fn main() {
   with metrics.in_memory
   with trace.ignored
   // The list has the services of the program, such as `orders.orders_service(taking_orders)`.
-  let services = health.with_health([]) |> Service.around(fn(next) {
+  let services = health.with_health([]) |> Service.around(_, fn(next) {
     with observed.traced
     with observed.logged
     with observed.measured
@@ -8567,7 +8567,7 @@ fn answer_with_many[Q: ProtoMessage, A: ProtoMessage, E](
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   let services = health.with_health([]) |> Service.around(fn(next) {
+///   let services = health.with_health([]) |> Service.around(_, fn(next) {
 ///     with observed.logged
 ///     next()
 ///   })
@@ -9316,7 +9316,7 @@ fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]]
 /// Puts `wrap` around the function of each route. It gets the request, and `next`, which answers it, so it can
 /// do something before and after, answer itself, or take an effect of the routes away:
 ///
-/// `orders() |> Route.around(fn(request, next) { with signed_in(request)  next()? })`
+/// `orders() |> Route.around(_, fn(request, next) { with signed_in(request)  next()? })`
 ///
 /// The body of a request was read before, unless the route reads it itself.
 ///
@@ -9513,7 +9513,7 @@ effect App = Async, Clock, Log, Random, HttpStream
 
 fn service() -> Array[Route[App]] {
   let orders = [Route.get("/orders", fn(_) http.text("none"))]
-  orders |> Route.around_all(fn(request, next) {
+  orders |> Route.around_all(_, fn(request, next) {
     with observed.logged(request)
     with around.secure_headers
     with around.compressed(request)
@@ -9693,7 +9693,7 @@ effect App = Clock, Http, Log, Metrics, Random, Trace
 
 fn service() -> Array[Route[App]] {
   let orders = [Route.get("/orders", fn(_) http.text("none"))]
-  orders |> Route.around_all(fn(request, next) {
+  orders |> Route.around_all(_, fn(request, next) {
     with observed.traced(request)
     with observed.logged(request)
     with observed.measured(request)?
@@ -15352,7 +15352,7 @@ fn orders() -> Array[Route[Bearer]] {
 fn service() -> Array[Route[(OAuth, Clock)]] {
   let provider = Provider.openid("https://id.example.com")
   let guard = Guard.new(provider, "https://orders.example.com")
-  orders() |> Route.around(fn(request, next) {
+  orders() |> Route.around(_, fn(request, next) {
     with bearer.required(guard, request)?
     next()?
   })
@@ -15827,7 +15827,7 @@ fn me(_request: Request) -> Response does Session[Unit] {
 
 fn service(key: Key) -> Array[Route[(Clock, Random)]] {
   let settings = SessionSettings.new(key)
-  [Route.get("/me", me)] |> Route.around(fn(request, next) {
+  [Route.get("/me", me)] |> Route.around(_, fn(request, next) {
     with sessions.in_cookie(settings, request)
     next()?
   })

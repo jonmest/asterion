@@ -51,7 +51,7 @@ fn routes() -> Array[Route[(Session[Unit], SessionStore, Database, Random, Async
 fn service(
   settings: SessionSettings,
 ) -> Array[Route[(SessionStore, Database, Clock, Random, Async)]] {
-  routes() |> Route.around(fn(request, next) {
+  routes() |> Route.around(_, fn(request, next) {
     with sessions.in_store(settings, request)
     next()?
   })

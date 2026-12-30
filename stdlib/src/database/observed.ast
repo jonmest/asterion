@@ -30,7 +30,7 @@
 /// effect App = Database, Log, Trace
 ///
 /// fn service(orders: Array[Route[App]]) -> Array[Route[App]] {
-///   orders |> Route.around_all(fn(request, next) {
+///   orders |> Route.around_all(_, fn(request, next) {
 ///     with observed.traced(request)
 ///     with statements.traced
 ///     next()?

@@ -238,7 +238,7 @@ import std/net/http/around
 import std/net/tcp
 
 fn first() -> Array[Route[(Async, HttpStream)]] {
-  [Route.get("/text", fn(_) http.text("tea ".repeat(500)))] |> Route.around(fn(request, next) {
+  [Route.get("/text", fn(_) http.text("tea ".repeat(500)))] |> Route.around(_, fn(request, next) {
     with around.compressed(request)
     next()?
   })

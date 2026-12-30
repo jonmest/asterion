@@ -6,6 +6,7 @@
 use asterion_diag::ErrorReported;
 use asterion_span::{Arena, ArenaIndex, ItemId, NodeId, Symbol};
 
+use crate::code::operators::{BinaryOperator, UnaryOperator};
 use crate::code::pattern_tree::Pattern;
 use crate::modules::names::{Constructor, Primitive};
 use crate::source_map::Author;
@@ -42,11 +43,22 @@ pub struct Body {
     pub parameters: Vec<LocalId>,
     /// The result.
     pub value: ExprId,
+    /// The calls without a gap after `|>`.
+    pub piped: Vec<Piped>,
     /// Whether the parser found where the code ends. Otherwise only the parser reports something
     /// about it (ARC-02).
     pub is_whole: bool,
     /// Who wrote the code.
     pub author: Author,
+}
+
+/// The call `f(y)` in `x |> f(y)`, which has to give a function (EXP-10).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Piped {
+    /// The call.
+    pub call: ExprId,
+    /// What it says if `x` should be an argument of it, such as `f(_, y)`, unless that is long.
+    pub meant: Option<String>,
 }
 
 /// A local variable or parameter.
@@ -433,6 +445,9 @@ pub enum ClosureForm {
     BlockAfterCall,
     /// The code after `with` in its block, which `with` passes as the last argument (EXP-51).
     With,
+    /// `f(_, a)`, a call that waits for one argument (EXP-11). What is worked out before it is in
+    /// the statements of a block around the closure.
+    Gap,
 }
 
 /// `b: T` in front of the code of a closure.
@@ -453,48 +468,4 @@ pub struct Argument {
     pub value: ExprId,
     /// Its place.
     pub node: NodeId,
-}
-
-/// An operator between two values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BinaryOperator {
-    /// `a || b`
-    Or,
-    /// `a && b`
-    And,
-    /// `a == b`
-    Equal,
-    /// `a != b`
-    NotEqual,
-    /// `a < b`
-    Less,
-    /// `a <= b`
-    LessOrEqual,
-    /// `a > b`
-    Greater,
-    /// `a >= b`
-    GreaterOrEqual,
-    /// `a..b`
-    Range,
-    /// `a..=b`
-    RangeInclusive,
-    /// `a + b`
-    Add,
-    /// `a - b`
-    Subtract,
-    /// `a * b`
-    Multiply,
-    /// `a / b`
-    Divide,
-    /// `a % b`
-    Remainder,
-}
-
-/// An operator before a value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnaryOperator {
-    /// `-`
-    Negate,
-    /// `!`
-    Not,
 }

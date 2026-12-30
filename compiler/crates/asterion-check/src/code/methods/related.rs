@@ -446,7 +446,8 @@ impl Checker<'_, '_> {
         let Expr::Local(local) = self.body.expressions[receiver].content else {
             return "value".to_owned();
         };
-        self.text(self.body.locals[local].name)
+        let name = self.written_name(local).map(|name| self.text(name));
+        name.unwrap_or_else(|| "value".to_owned())
     }
 
     /// Whether the first parameter of a function takes values of the type `ty`, without a look at

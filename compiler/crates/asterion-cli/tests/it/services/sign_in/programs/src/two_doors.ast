@@ -61,7 +61,7 @@ fn service(key: Key) -> Array[Route[(OAuth, Clock, Random, Database)]] {
     http.text(Session.current().map(fn(found) found.person).unwrap_or("nobody"))
   })
   door(google(), "google", key).concat(door(github(), "github", key)).push(me)
-  |> Route.around(fn(request, next) {
+  |> Route.around(_, fn(request, next) {
     with sessions.in_cookie(settings, request)
     next()?
   })

@@ -88,7 +88,7 @@ impl Checker<'_, '_> {
     }
 
     fn variable_name(&self, local: LocalId) -> String {
-        self.text(self.body.locals[local].name)
+        self.local_text(local)
     }
 
     fn kept(&self, Problem { limit, how }: Problem) -> Report {
@@ -96,7 +96,7 @@ impl Checker<'_, '_> {
         let closure = match self.block_form_at(limit.node) {
             Some(ClosureForm::BlockAfterCall) => "the block after the call",
             Some(ClosureForm::With) => "the code after `with`",
-            Some(ClosureForm::Fn) | None => "this closure",
+            Some(ClosureForm::Fn | ClosureForm::Gap) | None => "this closure",
         };
         let what = match limit.reason {
             Reason::Parameter => format!("`{name}` is `local`"),

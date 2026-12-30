@@ -93,6 +93,7 @@ impl<'program, 'body> Code<'program, 'body> {
             lets: Vec::new(),
             within: Vec::new(),
             later: Vec::new(),
+            held: Vec::new(),
             rounds,
         }
     }

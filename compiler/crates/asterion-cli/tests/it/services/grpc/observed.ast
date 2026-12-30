@@ -57,7 +57,7 @@ fn main() {
 
   let (ended, entries) = log.collected(
     fn() trace.collected(fn() {
-      let services = health.with_health([]) |> Service.around(fn(next) {
+      let services = health.with_health([]) |> Service.around(_, fn(next) {
         with observed.traced
         with observed.logged
         with observed.measured

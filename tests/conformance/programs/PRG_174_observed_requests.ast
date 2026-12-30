@@ -189,7 +189,7 @@ test "requests are measured by method and status, and those that run are counted
 test "a request has the name of its route, and one that no route answers has none" {
   let routes =
     Route.group("/shop", [Route.get("/orders/:id", fn(_) http.text(""))])
-    |> Route.around_all(fn(request, next) {
+    |> Route.around_all(_, fn(request, next) {
       with observed.traced(request)
       with observed.measured(request)?
       next()?

@@ -46,7 +46,7 @@ fn routes(app: App) -> Array[Route[(OAuth, Clock, Random, Session[Visit])]] {
 
 fn service(app: App) -> Array[Route[(OAuth, SessionStore, Clock, Random)]] {
   let settings = SessionSettings.new(browser.key())
-  routes(app) |> Route.around(fn(request, next) {
+  routes(app) |> Route.around(_, fn(request, next) {
     with sessions.in_store(settings, request)
     next()?
   })

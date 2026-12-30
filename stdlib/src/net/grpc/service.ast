@@ -117,7 +117,7 @@ pub fn renamed[E](service: Service[E], name: String) -> Service[E] {
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   let services = health.with_health([]) |> Service.around(fn(next) {
+///   let services = health.with_health([]) |> Service.around(_, fn(next) {
 ///     with observed.logged
 ///     next()
 ///   })

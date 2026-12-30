@@ -63,7 +63,7 @@ fn main() {
   with log.to_standard_error(least: Error)
   let service = stock.stock_service(counting)
 
-  let logged = [service] |> Service.around(fn(next) {
+  let logged = [service] |> Service.around(_, fn(next) {
     with observed.logged
     next()
   })

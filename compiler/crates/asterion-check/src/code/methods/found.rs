@@ -169,6 +169,9 @@ impl<'program> Checker<'program, '_> {
 
     /// What to write when an expression that gives back a new value is ignored (EXP-45).
     pub(crate) fn ignored_advice(&self, value: ExprId, ty: TyId) -> String {
+        if let Some(note) = self.gap_note(self.node(value)) {
+            return note.to_owned();
+        }
         self.change_advice(value, ty)
             .unwrap_or_else(|| "write `let _ = ...` to ignore it on purpose".to_owned())
     }

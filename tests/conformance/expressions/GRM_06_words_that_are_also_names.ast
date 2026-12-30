@@ -41,7 +41,7 @@ test "variables" {
   assert(type + opaque + trait + impl[1] + effect + extern + pub + unique + once == 52)
 
   let import = 1
-  import.max(2) |> test(_, 1) |> print_nothing()
+  import.max(2) |> test(_, 1) |> print_nothing
 }
 
 fn print_nothing(unboxed: i32) -> Unit {

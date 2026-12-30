@@ -227,7 +227,9 @@ impl Checker<'_, '_> {
     /// after the other arguments and the effects of the call if those say what type they belong to
     /// (TYP-40).
     fn turn(&self, argument: ExprId, parameter: Option<TyId>) -> Turn {
-        if matches!(self.body.expressions[argument].content, Expr::Closure(_)) {
+        let argument = self.held_value(argument);
+        let is_closure = matches!(self.body.expressions[argument].content, Expr::Closure(_));
+        if is_closure || self.gap_closure(argument).is_some() {
             return Turn::Closures;
         }
         let is_known = parameter.is_none_or(|ty| self.unifier.variables_in(ty).is_empty());

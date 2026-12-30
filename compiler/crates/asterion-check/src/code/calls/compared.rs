@@ -25,6 +25,12 @@ pub(super) enum Problem {
     Missing(Vec<usize>),
 }
 
+impl WrongNumber {
+    pub(super) fn is_missing(&self) -> bool {
+        matches!(self.problem, Problem::Missing(_))
+    }
+}
+
 /// Pairs of an argument and a parameter that belong together, by their positions.
 type Pairs = Vec<Pair>;
 

@@ -78,8 +78,28 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   - No other parameter with a default value can be given without its name, so a reader never counts them. In `value.name(arguments)` (`[EXP-39]`), the value is the first argument, so none of the others is.
   - If a parameter without a default value misses its argument because of this, as in `in_memory([("a.txt", "old")])` alone, the message SHALL say which one.
 - **[EXP-09]** Shorthand punning is permitted when the variable name matches the parameter label (`transfer(from:, to:, amount:)`).
-- **[EXP-10]** The pipeline operator `lhs |> f(args...)` desugars to passing `lhs` as the first unlabeled argument of `f` (`f(lhs, args...)`).
-- **[EXP-11]** A placeholder `_` MAY be used in a pipeline stage to position `lhs` in a non-first or labeled argument slot (`x |> clamp(_, min: 0, max: 10)`).
+- **[EXP-10]** **Pipelines:** `x |> f` means `f(x)`, and nothing more. On the right of `|>` stands a function, and the value on its left is the one argument that it gets. No other argument is ever added.
+  ```ml
+  text |> json.parse?                 // json.parse(text)?
+  entries |> most_requested(_, top)   // most_requested(entries, top)
+  3 |> (fn(n) n * n)                  // 9
+  ```
+  - The function is written as a name, alone or after `.` (`xml.read`, `Order.new`), as a call with a gap (`[EXP-11]`), or as any expression in parentheses, such as a closure. A name is called as it is in `f(x)`: parameters with a default value get it (`[EXP-08]`), and `x |> order.add` is the call `order.add(x)` (`[EXP-39]`).
+  - A call without a gap is what stands for the function then: `x |> f(y)` means `f(y)(x)`. If `f(y)` gives no function, it is a compile-time error, and the message SHALL show the call with the gap, `f(_, y)`. For `x |> f()`, it shows `f`.
+  - The value on the left is worked out first, then what stands on the right, from left to right, and then the function is called. So the steps happen in the order in which they are read (`[EXP-03]`).
+  - A `?` after the function is about what the call gives (`[GRM-16]`).
+  - `x |> f(_, y)` makes no function: it is compiled as `f(x, y)` is.
+- **[EXP-11]** **A gap:** `_` as an argument of a call is a gap, and the call is then a function that waits for this argument: `f(_, a)` means `fn(value) f(value, a)`. It stands wherever a function can.
+  ```ml
+  numbers.map(clamp(_, min: 0, max: 10))
+  names.filter(title.contains(_))
+  let greet = message(_, from: "Ada")
+  ```
+  - A gap MAY have the name of a parameter, `f(a, key: _)`, and MAY be in the call of a method, `text.replace(_, "b")`, of a variant, `Some(_)`, and of an operation of an effect. There is none for the value before a dot: `_.name` is a compile-time error, and the message says to write `fn(value) value.name`.
+  - It belongs to the innermost call around it, so `f(g(_))` means `f(fn(value) g(value))`. A call has at most one. For two, the message says to write a closure.
+  - **What is worked out when:** The other arguments, the value before the dot, and the function, if it is an expression, are worked out once, from left to right, when the function is made. `f(_, next())` means `{ let second = next(); fn(value) f(value, second) }`. A default value is that of the call.
+  - The types, the effects, and the modes are those of this closure: what the other arguments do belongs to the code around the gap, and what `f` does belongs to whoever calls the function. If `f` can fail, the function gives a `Result`, as every call without a `?` does (`[EFF-18]`). A `?` in another argument leaves the code around it, and `f(_, a)?` is a compile-time error, because the function was not called yet. The message says so.
+  - A block after a call (`[EXP-50]`) is an argument like the others, so `f(_) { body }` waits for the argument before the block. The call of a `with` has no gap (`[EXP-51]`), because it is made at once.
 - **[EXP-50]** **A block after a call:** `f(a, b) { body }` means `f(a, b, fn() { body })`. The block is a closure without parameters (`[EXP-26]`), and it is the last argument. When it is the only argument, the parentheses are left out: `f { body }`.
   ```ml
   lock.run {
@@ -116,7 +136,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   }
   ```
   - It is only another way to write the nested form, and it means exactly the same, except that a failure of the rest needs no `?` at each call around it: the types, the effects, the modes, and the order of evaluation are those of the nested form. The call is the last statement of the block, so its value is the value of the block, and the value of the rest is its last expression, which the call gets from the closure.
-  - What follows `with` (and `=`) SHALL be a call with its arguments in parentheses or a function named by a name, alone or after `.`, as before a block (`[EXP-50]`): `with f(a)`, `with f`, `with lock.run`, `with Ui.section`. `with f()` is a compile-time error, because `with f` says the same. The rest is the argument of the last parameter, as a block after a call is (`[EXP-50]`), so it MAY follow arguments with names, as in `with framed(before: "<", after: ">")`. The call SHALL NOT have a block after it, because the rest is its block. A `?` may follow the call, as in `with postgres.connect(url)?`. Anything else after `with`, such as `with x + 1`, is a compile-time error.
+  - What follows `with` (and `=`) SHALL be a call with its arguments in parentheses or a function named by a name, alone or after `.`, as before a block (`[EXP-50]`): `with f(a)`, `with f`, `with lock.run`, `with Ui.section`. `with f()` is a compile-time error, because `with f` says the same. The rest is the argument of the last parameter, as a block after a call is (`[EXP-50]`), so it MAY follow arguments with names, as in `with framed(before: "<", after: ">")`. The call SHALL NOT have a block after it, because the rest is its block, and no gap (`[EXP-11]`), because it would not be made. A `?` may follow the call, as in `with postgres.connect(url)?`. Anything else after `with`, such as `with x + 1`, is a compile-time error.
   - **`?` after a `with`** is about the function that is called, and not about the rest. If the effects that this function declares name a `Fail`, as those of `postgres.connect` do, the call SHALL have a `?`, and otherwise it SHALL NOT. The failures that only the rest passes on, through a type parameter for effects, were marked there with a `?`, and go on without another one. So the call of a `with` never gives a `Result`: `with` is the one place where a failure of a call is not in its value, because the value is that of the block around the `with`. To look at a failure of the whole, put the `with` and the rest into a block of `attempt` (`[EFF-49]`).
   - A `with` SHALL have at least one statement after it in its block. Otherwise it is a compile-time error, because it would pass nothing to the call.
   - The rest follows every rule of a block after a call (`[EXP-50]`), also with parameters: `return`, `break`, and `continue` SHALL NOT leave it, because they would look as if they left the function or loop around the `with`. `?` and `Fail` leave it as from any closure.

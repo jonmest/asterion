@@ -9,7 +9,14 @@ fn f() -> i32 { add(a: 1, 2) + add(a: 1, a: 2) }
 
 fn add(a: i32, b: i32) -> i32 { a + b }
 fn f() -> i32 { 1 |> add(_, _) }
-=> main:2 error[EXP-11] `add(_, _)`: `_` can be used only once in a call
+fn g() -> Unit { let _ = add(_, _); let _ = add(b: _, a: _); let _ = add(_, 2)? }
+fn h() -> i32 { with add(_, 1)
+  2 }
+=> main:2 error[EXP-11] `_`: a call has at most one `_`; for several, write a closure, as in `fn(first, second) add(first, second)`
+=> main:3 error[EXP-11] `_`: a call has at most one `_`; for several, write a closure, as in `fn(first, second) add(first, second)`
+=> main:3 error[EXP-11] `a: _`: a call has at most one `_`; for several, write a closure, as in `fn(first, second) add(b: first, a: second)`
+=> main:3 error[EXP-11] `add(_, 2)?`: with `_`, this is a function that does not call `add` yet, so there is no failure for `?`; write the `?` where the function is called, or write `fn(value) add(value, 2)?`
+=> main:4 error[EXP-51] `_`: `with` makes this call at once, so no argument can be left open with `_`
 
 fn f(x: Result[i32, i32]) -> i32 {
   match x {

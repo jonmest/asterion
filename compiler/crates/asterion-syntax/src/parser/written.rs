@@ -160,7 +160,7 @@ impl Parser<'_> {
                 let fix = SyntaxFix::to(&with_parentheses, self.range_of(pipeline));
                 (format!("{with_parentheses} {rest}"), Some(fix))
             }
-            None => (format!("(items |> sorted()) {operator} other"), None),
+            None => (format!("(items |> sorted) {operator} other"), None),
         };
         let message = format!("a pipeline before `{operator}` needs parentheses: write `{shown}`");
         self.error_about(SpecRule::GRM_11, pipeline, message, fix);

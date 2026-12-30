@@ -1,0 +1,53 @@
+fn add(left: i32, right: i32) -> i32 { left + right }
+fn less(value: i32, by: i32 = 1) -> i32 { value - by }
+fn one() -> i32 { 1 }
+fn a() -> i32 { 3 |> add(4) }
+fn b() -> i32 { 3 |> less(2) }
+fn c() -> i32 { 3 |> one() }
+fn d() -> i32 { 3 |> add() }
+fn e() -> i32 { 3 |> less(by: 2) }
+fn f() -> i32 { 3 |> add(1, 2, 3) }
+----
+fn add(left: i32, right: i32) -> i32 { left + right }
+fn a(first: i32) -> i32 { first |> 2.add }
+fn b(first: i32) -> i32 { first |> first }
+fn c() -> i32 { 3 |> (fn(a, b) a + b) }
+fn d() -> String { "a" |> (fn(text) text + 1) }
+fn e() -> i32 { "a" |> add(_, 1) }
+fn f() -> i32 { 1 |> add("a", _) }
+----
+fn add(left: i32, right: i32) -> i32 { left + right }
+fn run(change: fn(i32) -> i32) -> i32 { change(1) }
+fn compare(change: fn(i32, i32) -> i32) -> i32 { change(1, 2) }
+fn a() -> i32 { add(_, 1) }
+fn b() -> i32 { add(_, 1); 2 }
+fn c() -> i32 { run(add(_, "a")) }
+fn d() -> i32 { compare(add(_, 1)) }
+fn e() -> i32 { add(_, 1)("a") }
+fn f() -> i32 { run(add(_, 1, 2)) }
+fn g() -> i32 { run(add(_, more: one())) }
+fn h() -> i32 { run(add(_, left: 1)) }
+----
+fn read(path: i32, limit: i32) -> i32 does Fail[String] { Fail.raise("${path + limit}") }
+fn run(change: fn(i32) -> i32) -> i32 { change(1) }
+fn a() -> i32 { run(read(_, 1)) }
+fn b() -> i32 does Fail[String] { run(add(_, read(1, 2))) }
+fn passed(change: fn(i32) -> i32 does Fail[String]) -> i32 { 1 }
+fn c() -> i32 { passed(read(_, 1)) }
+fn add(left: i32, right: i32) -> i32 { left + right }
+----
+effect Log { fn write(text: String) -> i32 }
+fn add(left: i32, right: i32) -> i32 { left + right }
+fn run(change: fn(i32) -> i32 does Log) -> i32 { 1 }
+fn logged(value: i32) -> i32 does Log { Log.write("${value}") }
+fn a() -> i32 { run(add(_, Log.write("a"))) }
+fn b() -> fn(i32) -> i32 { add(_, logged(1)) }
+----
+type Tx = { id: i32, parts: Array[i32] }
+fn load(tx: local Tx, id: i32) -> i32 { tx.id + id }
+fn count(more: local Array[i32], id: i32) -> i32 { id }
+fn a(tx: local Tx) -> fn(i32) -> i32 { load(tx, _) }
+fn b(tx: local Tx) -> fn(i32) -> i32 { count(tx.parts, _) }
+----
+fn same[T](first: T, second: Array[T]) -> i32 { 1 }
+fn a() -> i32 { let f = same(_, []); 1 }

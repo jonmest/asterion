@@ -319,16 +319,12 @@ fn references_are_left_out() {
 #[test]
 fn an_operator_after_a_pipeline_shows_the_parentheses() {
     for (code, operator, shown) in [
-        ("[1] |> double() == [2]", "==", "([1] |> double()) == [2]"),
-        (
-            "a |> f() |> g()? < b + 1",
-            "<",
-            "(a |> f() |> g()?) < b + 1",
-        ),
-        ("a |> f() && b == c || d", "&&", "(a |> f()) && b == c || d"),
-        ("a |> f() - 1", "-", "(a |> f()) - 1"),
-        ("a |> f() == b |> g()", "==", "(items |> sorted()) == other"),
-        ("a\n  |> f()\n  == b", "==", "(items |> sorted()) == other"),
+        ("[1] |> double == [2]", "==", "([1] |> double) == [2]"),
+        ("a |> f |> g? < b + 1", "<", "(a |> f |> g?) < b + 1"),
+        ("a |> f && b == c || d", "&&", "(a |> f) && b == c || d"),
+        ("a |> f - 1", "-", "(a |> f) - 1"),
+        ("a |> f == b |> g", "==", "(items |> sorted) == other"),
+        ("a\n  |> f\n  == b", "==", "(items |> sorted) == other"),
     ] {
         let message = format!("a pipeline before `{operator}` needs parentheses: write `{shown}`");
         assert_eq!(found(code), [format!("1:1 GRM-11 {message}")], "{code}");
@@ -336,7 +332,7 @@ fn an_operator_after_a_pipeline_shows_the_parentheses() {
         assert_eq!(found(&call), [format!("1:8 GRM-11 {message}")], "{call}");
         assert_eq!(found(shown), [""; 0]);
     }
-    for code in ["a + b |> f()\n-c", "a == b |> f()", "f(a |> g(), b)"] {
+    for code in ["a + b |> f\n-c", "a == b |> f", "f(a |> g, b)"] {
         assert_eq!(found(code), [""; 0], "{code}");
     }
 }
@@ -356,9 +352,9 @@ fn a_second_condition_after_let_shows_where_it_goes() {
             "`match a { Some(n) if n > 2 => ..., _ => ... }`",
         ),
         (
-            "if let Some(n) = a |> f() && let Some(m) = b { f(n, m) }",
-            "1:30 EXP-46",
-            "`if let Some(n) = a |> f() { if let Some(m) = b { ... } }`",
+            "if let Some(n) = a |> f && let Some(m) = b { f(n, m) }",
+            "1:28 EXP-46",
+            "`if let Some(n) = a |> f { if let Some(m) = b { ... } }`",
         ),
         (
             "if a == 1 && let Some(n) = b { f(n) } else { g() }",

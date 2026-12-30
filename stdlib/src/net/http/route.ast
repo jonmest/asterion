@@ -141,7 +141,7 @@ pub fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]] {
 /// Puts `wrap` around the function of each route. It gets the request, and `next`, which answers it, so it can
 /// do something before and after, answer itself, or take an effect of the routes away:
 ///
-/// `orders() |> Route.around(fn(request, next) { with signed_in(request)  next()? })`
+/// `orders() |> Route.around(_, fn(request, next) { with signed_in(request)  next()? })`
 ///
 /// The body of a request was read before, unless the route reads it itself.
 /// also: middleware, layer, use

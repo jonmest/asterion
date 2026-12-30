@@ -13,7 +13,7 @@
 ///   with metrics.in_memory
 ///   with trace.ignored
 ///   // The list has the services of the program, such as `orders.orders_service(taking_orders)`.
-///   let services = health.with_health([]) |> Service.around(fn(next) {
+///   let services = health.with_health([]) |> Service.around(_, fn(next) {
 ///     with observed.traced
 ///     with observed.logged
 ///     with observed.measured

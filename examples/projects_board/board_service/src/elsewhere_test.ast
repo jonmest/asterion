@@ -51,7 +51,7 @@ fn visit(
   choose: fn(Response) -> Request does Http,
 ) -> (Option[String], String) does Http, OAuth, Store, Clock, Random {
   let back = answer(choose(answer(Request.new(Get, "/sign-in"))))
-  let me = Request.new(Get, "/me") |> pretend.with_cookies_of(back)
+  let me = Request.new(Get, "/me") |> pretend.with_cookies_of(_, back)
   (
     back.header("location"),
     String.from_bytes(answer(me).body).unwrap_or(""),

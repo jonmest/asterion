@@ -733,7 +733,7 @@ fn a_keyword_used_as_a_name_without_a_declaration_gives_one_message() {
             "main.ast:3 error[LEX-11] `else` is a word of the language and cannot be a name: choose another name, such as `else_value`",
         ),
         (
-            "fn main() -> Unit {\n  let _ = 1 |> for()\n}",
+            "fn main() -> Unit {\n  let _ = 1 |> for\n}",
             "main.ast:2 error[LEX-11] `for` is a word of the language and cannot be a name: choose another name, such as `for_value`",
         ),
         (
@@ -927,7 +927,7 @@ fn a_name_that_another_module_has_names_the_import_to_write() {
          import std/net/http (Request)\n\
          fn a(request: Request) -> Route { request }\n\
          fn b() -> Unit { sleep(1) }\n\
-         fn c() -> Unit { let _ = [1, 2] |> sum(); let _ = sum([1]); let _ = filled(1, 2) }\n\
+         fn c() -> Unit { let _ = [1, 2] |> sum; let _ = sum([1]); let _ = filled(1, 2) }\n\
          fn d() -> Unit { let _ = http.Shape; let _ = http.sleep(1) }\n\
          fn e() -> Unit { let _ = Gzip }\n\
          fn g() -> Unit { count = 1 }\n"
@@ -1618,7 +1618,7 @@ fn a_form_of_another_language_is_checked_as_what_was_meant() {
         "if let Some(n) = Some(3) && n > 2 { n == 3 } else { false }",
         "if true && let Some(n) = Some(3) { n == 3 } else { false }",
         "if let Some(n) = Some(3) && let Some(m) = Some(n) { n == m } else { false }",
-        "[1] |> double() == [2] && pair().0 == 1",
+        "[1] |> double == [2] && pair().0 == 1",
     ] {
         let source = format!("{pair}{double}pub fn f() -> Bool {{\n  {code}\n}}\n");
         let found = problems(&source);
@@ -1779,7 +1779,7 @@ fn what_is_missing_is_said_as_it_is_written() {
         import std/web/sessions (Session, SessionSettings)\n\
         fn main() {\n  let settings = SessionSettings.new(Key.new())\n  \
         let routes = [Route.get(\"/\", fn(_) http.text(\"${Session.current().is_some()}\"))]\n  \
-        let _ = routes |> Route.around(fn(request, next) {\n    \
+        let _ = routes |> Route.around(_, fn(request, next) {\n    \
         with sessions.in_store(settings, request)\n    next()?\n  })\n}\n";
     let message = "import std/encoding/proto/well_known (StringValue)\n\
         fn tea() -> StringValue { StringValue { value: \"tea\" } }\n";

@@ -17,7 +17,11 @@ impl Checker<'_, '_> {
         let Expr::Closure(closure) = &self.body.expressions[argument].content else {
             return None;
         };
-        (closure.form != ClosureForm::Fn).then_some(closure.form)
+        let is_block = matches!(
+            closure.form,
+            ClosureForm::BlockAfterCall | ClosureForm::With
+        );
+        is_block.then_some(closure.form)
     }
 
     /// Reports that what is called at `node` is a `ty` and not a function. Returns the type that
@@ -44,7 +48,7 @@ impl Checker<'_, '_> {
             Some(ClosureForm::With) => {
                 report.note("`with` calls it, with the rest of the block as the last argument")
             }
-            Some(ClosureForm::Fn) | None => report,
+            Some(ClosureForm::Fn | ClosureForm::Gap) | None => report,
         };
         let error = self.report(report);
         self.poison(error)
@@ -129,6 +133,6 @@ pub(crate) fn last_argument_note(form: ClosureForm) -> Option<&'static str> {
     match form {
         ClosureForm::BlockAfterCall => Some("the block after the call is its last argument"),
         ClosureForm::With => Some("`with` passes the rest of the block as its last argument"),
-        ClosureForm::Fn => None,
+        ClosureForm::Fn | ClosureForm::Gap => None,
     }
 }

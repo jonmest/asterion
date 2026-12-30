@@ -325,7 +325,7 @@ fn from_while(tx: local List[Tx]) -> List[Tx] {
 
 type Tx = { id: i32 }
 fn keep(tx: Tx, offset: i32) -> i32 { tx.id + offset }
-fn plain(tx: local Tx) -> i32 { tx |> keep(0) }
+fn plain(tx: local Tx) -> i32 { tx |> keep(_, 0) }
 fn placed(tx: local Tx) -> i32 { tx |> keep(_, 1) }
 => main:3 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it
 => main:4 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it

@@ -48,7 +48,7 @@ fn expression() -> impl Strategy<Value = String> {
                 two().prop_map(|(a, x, b, c, y, d)| {
                     format!("match a {{{a}A(_) =>{b}{x},{c}_ => {y}{d}}}")
                 }),
-                two().prop_map(|(a, x, b, c, y, d)| format!("({x}{a}|>{b}g({y}{c}){d}|> h()?)")),
+                two().prop_map(|(a, x, b, c, y, d)| format!("({x}{a}|>{b}g(_,{y}{c}){d}|> h?)")),
                 two().prop_map(|(a, x, b, c, y, d)| format!("a{a}.b({x}{b})?{c}.c.d({y}){d}.e()")),
                 one().prop_map(|(a, x, b)| format!("f(a, fn(x) {{{a}{x}{b}}})")),
                 one().prop_map(|(a, x, b)| format!("f(a) {{{a}{x}{b}}}")),
@@ -138,7 +138,7 @@ fn long_and_deep_code_does_not_crash() {
     let cases = [
         format!("{}a", "a + ".repeat(900)),
         format!("a{}", ".b()".repeat(300)),
-        format!("a{}", " |> b()".repeat(300)),
+        format!("a{}", " |> b".repeat(300)),
         format!("{}a{}", "f(".repeat(150), ")".repeat(150)),
         format!("{}a{}", "f(a, fn() ".repeat(40), ")".repeat(40)),
         format!("{}a{}", "f(a, fn() { b\n".repeat(40), "})".repeat(40)),

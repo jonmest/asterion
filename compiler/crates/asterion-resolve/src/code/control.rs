@@ -10,10 +10,9 @@ use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::expressions;
+use crate::code::operators::BinaryOperator;
 use crate::code::pattern_tree::Pattern;
-use crate::code::tree::{
-    Arm, BinaryOperator, Clause, Expr, ExprId, Mutability, ReturnClause, Statement,
-};
+use crate::code::tree::{Arm, Clause, Expr, ExprId, Mutability, ReturnClause, Statement};
 
 /// What an assignment calculates before it (EXP-54). One with `=` does not calculate.
 const ASSIGNING: &[(SyntaxKind, BinaryOperator)] = &[

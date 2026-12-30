@@ -31,6 +31,13 @@ impl Checker<'_, '_> {
     /// How to pass a failure with `error` on from the code `of`: a `?` after it, and what the
     /// function around it needs for that. `None` if the code here may not fail.
     pub(crate) fn question_hint(&mut self, of: ExprId, error: TyId, start: &str) -> Option<Hint> {
+        // After `f(_, a)`, it would be about the function that this makes (EXP-11).
+        if self.gap_note(self.node(of)).is_some() {
+            return Some(Hint {
+                message: "write a closure with a `?`, as in `fn(value) f(value, 1)?`".to_owned(),
+                edits: Vec::new(),
+            });
+        }
         if let Some(message) = self.advice_for_failure(error) {
             let edits = Vec::new();
             return Some(Hint { message, edits });

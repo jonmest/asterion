@@ -568,6 +568,16 @@ fn blocks_after_calls() {
     assert_snapshot!(report(include_str!("../cases/blocks_after_calls.txt")));
 }
 
+// [EXP-10], [EXP-11]
+#[test]
+fn calls_with_a_gap_and_pipelines() {
+    for case in split(include_str!("../cases/gaps_valid.txt")) {
+        let problems = Project::new(case).problems();
+        assert!(problems.is_empty(), "{case}\n{}", problems.join("\n"));
+    }
+    assert_snapshot!(report(include_str!("../cases/gaps.txt")));
+}
+
 // [EXP-51]
 #[test]
 fn with_statements() {

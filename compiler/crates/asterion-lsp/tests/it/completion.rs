@@ -305,8 +305,24 @@ fn signature_help_shows_the_parameters_and_marks_the_current_one() {
     assert_eq!(method["activeParameter"], 1);
     let second = signature_at_end("  let a = point.x.clamp(0.0, ");
     assert_eq!(second["activeParameter"], 2);
+    // After `_`, which waits for the first argument, comes the second.
+    let gap = signature_at_end("  let a = point.x.clamp(_, ");
+    assert_eq!(gap["activeParameter"], 2);
+    let piped = signature_at_end("  let a = 1.0 |> point.x.clamp(_, ");
+    assert_eq!(piped["activeParameter"], 2);
     // Outside of a call there is none.
     assert_eq!(signature_at_end("  let a = (1, 2)"), Value::Null);
+}
+
+// [PKG-24], [EXP-10]
+#[test]
+fn functions_are_offered_after_the_sign_of_a_pipeline() {
+    for line in ["  let a = point |> le", "  let a = point |> "] {
+        let answer = complete_at_end(line);
+        assert!(labels(&answer).contains(&"length".to_owned()), "{line}");
+    }
+    let answer = complete_at_end("  let a = point |> geometry.");
+    assert!(labels(&answer).contains(&"length".to_owned()));
 }
 
 // [PKG-24], [EXP-19]

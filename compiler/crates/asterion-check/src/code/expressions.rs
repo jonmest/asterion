@@ -5,10 +5,10 @@
 
 use asterion_diag::{Edge, Edit, Fix, Report};
 use asterion_resolve::{Arm, Expr, ExprId, LocalId, PatternId, Primitive, Sign, Statement};
-use asterion_span::{NodeId, Symbol};
+use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
-use crate::checker::{Checker, Hole};
+use crate::checker::Checker;
 use crate::code::effects::resume::Impossible;
 use crate::code::effects::scopes::Limit;
 use crate::code::literals::generic::Written;
@@ -18,7 +18,6 @@ use crate::matches::coverage::{Candidate, Choice, ChoiceKind};
 use crate::matches::usefulness::Counts;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
-use crate::types::unify::{Origin, VariableKind};
 
 /// A pattern, and the type of the value that it is compared with.
 #[derive(Debug, Clone, Copy)]
@@ -118,7 +117,7 @@ impl Checker<'_, '_> {
         match &self.body.expressions[id].content {
             E::Error(error) => self.poison(*error),
             E::Literal(literal) => self.literal(*literal, Sign::Plus, n, Written::Here(id)),
-            E::Local(local) => self.local(*local, n),
+            E::Local(local) => self.local(*local, n, want),
             E::Function(_)
             | E::Const(_)
             | E::Constructor(_)
@@ -172,7 +171,8 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn local(&mut self, local: LocalId, node: NodeId) -> TyId {
+    fn local(&mut self, local: LocalId, node: NodeId, want: Option<Want>) -> TyId {
+        self.use_held(local, want);
         match self.found.locals.get(&local) {
             Some(ty) => *ty,
             None => self.lost_variable(node),
@@ -237,23 +237,6 @@ impl Checker<'_, '_> {
         self.poison(error)
     }
 
-    fn hole(&mut self, name: Option<Symbol>, node: NodeId, want: Option<Want>) -> TyId {
-        let ty = match want {
-            Some(want) => want.ty,
-            None => self.unifier.variable(VariableKind::Any, Origin::Hole, node),
-        };
-        let visible = self.visible.clone();
-        let allowed = self.allowed_here();
-        self.holes.push(Hole {
-            name,
-            ty,
-            node,
-            visible,
-            allowed,
-        });
-        ty
-    }
-
     fn tuple(&mut self, elements: &[ExprId], want: Option<Want>) -> TyId {
         if elements.is_empty() {
             return self.unifier.types.primitive(Primitive::Unit);
@@ -289,6 +272,9 @@ impl Checker<'_, '_> {
         want: Option<Want>,
     ) -> TyId {
         self.scoped(|checker| {
+            if let Some(closure) = value.filter(|value| checker.gap_closure(*value).is_some()) {
+                return checker.gap(statements, closure, want);
+            }
             let first = checker.later.len();
             for statement in statements {
                 checker.statement(*statement);

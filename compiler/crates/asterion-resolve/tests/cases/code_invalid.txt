@@ -3,6 +3,9 @@ fn f() -> i32 { add(a: 1, 2) + add(a: 1, a: 2) }
 ----
 fn add(a: i32, b: i32) -> i32 { a + b }
 fn f() -> i32 { 1 |> add(_, _) }
+fn g() -> Unit { let _ = add(_, _); let _ = add(b: _, a: _); let _ = add(_, 2)? }
+fn h() -> i32 { with add(_, 1)
+  2 }
 ----
 fn f(x: Result[i32, i32]) -> i32 {
   match x {

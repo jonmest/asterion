@@ -62,7 +62,7 @@ fn service(app: App, key: Key) -> Array[Route[(OAuth, Clock, Random)]] {
   door(app, "/in", [], key)
     .concat(door(app, "/again", [("max_age", "300")], key))
     .push(Route.get("/salaries", salaries))
-  |> Route.around(fn(request, next) {
+  |> Route.around(_, fn(request, next) {
     with sessions.in_cookie(settings, request)
     next()?
   })

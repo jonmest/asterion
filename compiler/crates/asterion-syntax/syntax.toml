@@ -159,15 +159,14 @@ ClosureParam = { pattern = "Pattern", annotation = "Type" }
 ReturnExpr = { value = "Expr" }
 BreakExpr = {}
 ContinueExpr = {}
-PipeExpr = { value = "Expr", stage = "Stage" }
-Stage = { arguments = "ArgList" }
+PipeExpr = { value = "Expr", function = "Expr#2" }
 BinaryExpr = { left = "Expr", right = "Expr#2" }
 UnaryExpr = { operand = "Expr" }
 FieldExpr = { value = "Expr" }
 CallExpr = { function = "Expr", arguments = "ArgList", block = "BlockArg" }
 BlockArg = { body = "Block" }
 ArgList = { arguments = "Arg*" }
-Arg = { name = "LowerIdent", value = "Expr", placeholder = "Underscore" }
+Arg = { name = "LowerIdent", value = "Expr", gap = "Underscore" }
 IndexExpr = { value = "Expr", index = "Expr#2" }
 QuestionExpr = { value = "Expr" }
 

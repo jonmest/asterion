@@ -81,6 +81,6 @@ test "closures in one array fail in different ways" {
     }),
     on(none),
   ]
-  let answer = asked(routes |> first(fn(next) next().unwrap_or(500)))
+  let answer = asked(routes |> first(_, fn(next) next().unwrap_or(500)))
   assert(answer == Ok(500))
 }

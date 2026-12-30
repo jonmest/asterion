@@ -135,7 +135,6 @@ fn has_space(parent: SyntaxKind, left: SyntaxKind, right: SyntaxKind) -> bool {
         SyntaxKind::TemplateExpr,
         SyntaxKind::ParenExpr,
         SyntaxKind::IndexExpr,
-        SyntaxKind::Stage,
     ];
     /// Parts that touch what is before them.
     const NONE_BEFORE: &[SyntaxKind] = &[

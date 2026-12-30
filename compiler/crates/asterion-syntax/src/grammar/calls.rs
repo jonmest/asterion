@@ -70,7 +70,7 @@ pub(super) fn at_block_in_header(p: &mut Parser<'_>) -> bool {
 /// Reads `(a, b)` after `value`, and a block after it. Also says where a further block would be.
 pub(super) fn call(p: &mut Parser<'_>, value: Value) -> (Value, Tail) {
     let call = value.node.precede(p);
-    let arguments = atoms::arguments(p, atoms::Placeholders::Forbidden);
+    let arguments = atoms::arguments(p);
     let mut tail = Tail::Value;
     if at_block_in_header(p) {
         tail = Tail::Block;
@@ -184,8 +184,19 @@ pub(super) fn misplaced_block(p: &mut Parser<'_>, tail: Tail) {
     error.complete(p, SyntaxKind::Error);
 }
 
-/// Reads each `|> f(a)` after `value`, with the `?` after it (GRM-16).
-pub(super) fn stages(p: &mut Parser<'_>, mut value: Value) -> Value {
+/// What the end of a pipeline is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum End {
+    /// A function, with a `?` or without.
+    Stage,
+    /// Something that needs parentheses around the pipeline, which was reported.
+    Mistake,
+}
+
+/// Reads each `|> f` after `value`, which begins at the token `start`, with the `?` after it
+/// (EXP-10, GRM-16). Also says what the end is.
+pub(super) fn stages(p: &mut Parser<'_>, mut value: Value, start: usize) -> (Value, End) {
+    let mut end = End::Stage;
     while p.continues_with(SyntaxKind::PipeGt) {
         let pipe = value.node.precede(p);
         p.bump();
@@ -195,32 +206,51 @@ pub(super) fn stages(p: &mut Parser<'_>, mut value: Value) -> Value {
             let question = value.node.precede(p);
             value = expressions::other(question.complete(p, SyntaxKind::QuestionExpr));
         }
+        let has_more = p.at(SyntaxKind::Dot)
+            || p.continues_with(SyntaxKind::LParen)
+            || p.continues_with(SyntaxKind::LBracket);
+        end = End::Stage;
+        if has_more {
+            end = End::Mistake;
+            p.report_more_after_stage(start);
+            value = expressions::rest_of_postfix(p, value, start);
+        }
     }
-    value
+    (value, end)
 }
 
-/// Reads `Queue.push(_, item)` after `|>`.
+/// Reads what stands after `|>`: a name such as `Order.new`, a call with a gap such as
+/// `Queue.push(_, item)`, or code in parentheses.
 fn stage(p: &mut Parser<'_>) {
     const NAME: TokenSet = TokenSet::new(&[SyntaxKind::LowerIdent, SyntaxKind::UpperIdent]);
-    let is_name = |p: &Parser<'_>| {
-        p.at_any(NAME) || p.at(SyntaxKind::SelfTypeKw) || p.current().is_keyword_token()
-    };
-    if !is_name(p) {
+    if p.at(SyntaxKind::LParen) {
+        atoms::parentheses(p);
+    } else if p.at_closure() {
+        let start = p.position();
+        expressions::any_expr(p);
+        p.report_closure_after_pipe(start);
+    } else if p.at_any(NAME) || p.at(SyntaxKind::SelfTypeKw) || p.current().is_keyword_token() {
+        let name = p.start();
+        stage_name(p);
+        let mut function = name.complete(p, SyntaxKind::NameExpr);
+        while p.at(SyntaxKind::Dot) && is_name_at(p, 1) {
+            let field = function.precede(p);
+            p.bump();
+            stage_name(p);
+            function = field.complete(p, SyntaxKind::FieldExpr);
+        }
+        if p.continues_with(SyntaxKind::LParen) {
+            let call = function.precede(p);
+            atoms::arguments(p);
+            call.complete(p, SyntaxKind::CallExpr);
+        }
+    } else {
         return p.error(
             SpecRule::GRM_21,
-            "a pipeline continues with the name of a function",
+            "a function stands after `|>`: a name, a call with `_` for the value, or code in \
+             parentheses, as in `x |> f`, `x |> f(_, y)`, or `x |> (fn(n) n + 1)`",
         );
     }
-    let stage = p.start();
-    stage_name(p);
-    while p.at(SyntaxKind::Dot) && is_name_at(p, 1) {
-        p.bump();
-        stage_name(p);
-    }
-    if p.continues_with(SyntaxKind::LParen) {
-        atoms::arguments(p, atoms::Placeholders::Allowed);
-    }
-    stage.complete(p, SyntaxKind::Stage);
     if at_block(p) {
         misplaced_block(p, Tail::Stage);
     }

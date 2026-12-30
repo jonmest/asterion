@@ -163,6 +163,7 @@ impl Checker<'_, '_> {
         let Pattern::Variable(local, None) = self.body.patterns[pattern].content else {
             return None;
         };
+        self.written_name(local)?;
         let whole = self.found.type_of(value)?;
         let local = self.body.locals[local];
         self.contains(whole, ty).then(|| Unwritten {
@@ -373,6 +374,16 @@ impl Checker<'_, '_> {
     /// used at `used`.
     pub(crate) fn annotated_parameter(&mut self, name: &str, node: NodeId, used: NodeId) -> Hint {
         let (record, certainty) = self.record_with_fields(used);
+        if name == "_" {
+            let example = record.map(|record| self.writer().text(record));
+            let example = example.unwrap_or_else(|| "i32".to_owned());
+            return Hint {
+                message: format!(
+                    "write a closure with the type of its parameter, as in `fn(value: {example}) ...`"
+                ),
+                edits: Vec::new(),
+            };
+        }
         let (Some(record), Certainty::Only) = (record, certainty) else {
             let example = record.map(|record| self.writer().text(record));
             let example = example.unwrap_or_else(|| {

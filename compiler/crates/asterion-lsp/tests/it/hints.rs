@@ -764,9 +764,9 @@ fn a_form_of_another_language_can_be_changed_to_the_one_that_is_meant() {
             "let a = n.shift_right(4).bit_and(15)",
         ),
         (
-            "let a = [n] |> f() == [2]",
-            "[n] |> f()",
-            "let a = ([n] |> f()) == [2]",
+            "let a = [n] |> f == [2]",
+            "[n] |> f",
+            "let a = ([n] |> f) == [2]",
         ),
         (
             "let (mut a, b) = (n, 1)",

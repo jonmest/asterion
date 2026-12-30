@@ -65,7 +65,7 @@ fn add(left: i32, right: i32) -> i32 { left + right }
 fn f(left: i32) -> i32 {
   let right = 2
   let a = add(left:, right:)
-  a |> add(left) |> add(right: _, left: 1) |> add(3, _)
+  a |> add(_, left) |> add(right: _, left: 1) |> add(3, _)
 }
 ----
 type Button = { on_click: fn(i32) -> i32 }
@@ -137,12 +137,12 @@ impl[T: Shape] Shape for Option[T] {
 }
 impl Shape for i32 {
   fn area(local self) -> i32 { self }
-  fn unit() -> i32 { Self.parse("1")? + ("1" |> Self.parse()?) }
+  fn unit() -> i32 { Self.parse("1")? + ("1" |> Self.parse?) }
 }
 opaque type Side = i32
 impl Shape for Side {
   fn area(self) -> i32 { let Self(side) = self; side * side }
-  fn unit() -> Self { 1 |> Self() }
+  fn unit() -> Self { 1 |> Self }
 }
 fn area() -> i32 { 1 }
 type Box[T] = { x: T }

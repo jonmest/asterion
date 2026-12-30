@@ -14,7 +14,7 @@ fn order_id(text: String) -> OrderId does Fail[String] {
 }
 
 test "functions of built-in types work in all forms" {
-  let count = "ab" |> String.byte_len()
+  let count = "ab" |> String.byte_len
   let size = String.byte_len
   assert(count == 2 && size("abcd") == 4)
   assert(order_id("ab") == Err("an order ID has 3 characters"))

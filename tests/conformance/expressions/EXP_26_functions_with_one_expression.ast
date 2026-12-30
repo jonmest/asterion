@@ -76,8 +76,8 @@ fn sign(number: i32) -> String = match number {
 
 fn steps(number: i32) -> i32 =
   number
-  |> double()
-  |> triple()
+  |> double
+  |> triple
 
 fn sum(first_number: i32, second_number: i32, third_number: i32) -> i32 =
   first_number * 100 + second_number * 10 + third_number + first_number * second_number

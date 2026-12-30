@@ -138,22 +138,22 @@ fn an_array_with_one_call_stays_whole_if_it_can() {
 // [ARC-24]
 #[test]
 fn the_steps_of_a_pipeline_stand_under_its_start() {
-    let after_list = "fn f() {\n  [\n    a,\n    b,\n  ]\n    |> around(fn() { c })\n}\n";
-    let lines = "fn f() {\n  [\n    a,\n    b,\n  ]\n  |> around(fn() { c })\n}\n";
+    let after_list = "fn f() {\n  [\n    a,\n    b,\n  ]\n    |> around(_, fn() { c })\n}\n";
+    let lines = "fn f() {\n  [\n    a,\n    b,\n  ]\n  |> around(_, fn() { c })\n}\n";
     assert_eq!(tidy(after_list), lines);
-    let value = "fn f() {\n  let x = orders(a)\n    |> sorted\n    |> first(1)\n  x\n}\n";
+    let value = "fn f() {\n  let x = orders(a)\n    |> sorted\n    |> first(_, 1)\n  x\n}\n";
     let value_lines =
-        "fn f() {\n  let x =\n    orders(a)\n    |> sorted\n    |> first(1)\n  x\n}\n";
+        "fn f() {\n  let x =\n    orders(a)\n    |> sorted\n    |> first(_, 1)\n  x\n}\n";
     assert_eq!(tidy(value), value_lines);
     stays("fn f() = a |> b |> c\n");
     // A single step can start on the line of the value.
-    stays("let a = orders(1) |> around(fn(request, next) {\n  log(request)\n  next()\n})\n");
+    stays("let a = orders(1) |> around(_, fn(request, next) {\n  log(request)\n  next()\n})\n");
     let start = "o".repeat(60);
     let long = format!(
-        "let a = {start}(1) |> route.around_all_of(fn(request, next, another) {{\n  next()\n  1\n}})\n"
+        "let a = {start}(1) |> route.around_all_of(_, fn(request, next, a) {{\n  next()\n  1\n}})\n"
     );
     let long_lines = format!(
-        "let a =\n  {start}(1)\n  |> route.around_all_of(fn(request, next, another) {{\n    next()\n    1\n  }})\n"
+        "let a =\n  {start}(1)\n  |> route.around_all_of(_, fn(request, next, a) {{\n    next()\n    1\n  }})\n"
     );
     assert_eq!(tidy(&long), long_lines);
 }

@@ -44,7 +44,7 @@ fn routes() -> Array[Route[(Bearer, Database)]] {
 }
 
 fn service(guard: Guard) -> Array[Route[(OAuth, Clock, Database)]] {
-  routes() |> Route.around(fn(request, next) {
+  routes() |> Route.around(_, fn(request, next) {
     with bearer.required(guard, request)?
     next()?
   })

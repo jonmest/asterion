@@ -2,8 +2,9 @@
 
 use asterion_span::NodeId;
 
+use crate::code::operators::BinaryOperator;
 use crate::code::pattern_tree::Pattern;
-use crate::code::tree::{BinaryOperator, Expr, ExprId, Literal, LocalId, PatternId};
+use crate::code::tree::{Expr, ExprId, Literal, LocalId, PatternId};
 use crate::derive::code::{Definition, Parts, RecordField, Writer};
 use crate::derive::signature::Derivable;
 use crate::modules::names::{Constructor, Primitive};

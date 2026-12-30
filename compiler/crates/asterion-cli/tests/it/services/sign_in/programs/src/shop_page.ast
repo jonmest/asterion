@@ -54,7 +54,7 @@ fn routes(app: App, key: Key) -> Array[Route[(OAuth, Clock, Random, Session[Visi
 
 fn service(app: App, key: Key) -> Array[Route[(OAuth, Clock, Random)]] {
   let settings = SessionSettings.new(key)
-  routes(app, key) |> Route.around(fn(request, next) {
+  routes(app, key) |> Route.around(_, fn(request, next) {
     with sessions.in_cookie(settings, request)
     next()?
   })

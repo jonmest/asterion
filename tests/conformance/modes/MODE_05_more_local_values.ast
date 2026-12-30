@@ -72,7 +72,7 @@ test "if let and while let give ordinary values for the parts of a local value" 
 
 // [MODE-05]
 fn piped(tx: local Tx) -> i32 {
-  let plain = tx |> load(0)
+  let plain = tx |> load(_, 0)
   let placed = tx |> load(_, 2)
   plain + placed
 }

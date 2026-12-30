@@ -1,5 +1,5 @@
 fn add(a: i32, b: i32) -> i32 { a + b }
-fn f() -> i32 { add(b: 1, a: 2) |> add(3) |> add(b: 4, a: _) }
+fn f() -> i32 { add(b: 1, a: 2) |> add(_, 3) |> add(b: 4, a: _) }
 ----
 type Expr =
   | Number(i64)
@@ -178,7 +178,7 @@ fn describe(problem: Problem) -> String {
 fn same(order: Order) -> Bool {
   let a = discount(order)
   let b = order.discount()
-  let c = order |> discount()
+  let c = order |> discount
   a.total == b.total && b.total == c.total
 }
 ----

@@ -35,14 +35,14 @@ fn update(model: Model, msg: Msg) -> (Model, Cmd) {
   }
 }
 fn handle_request(req: Request) -> Response does Db, Http, Fail[AppError] {
-  let id = req.param("id")? |> OrderId.parse()?
+  let id = req.param("id")? |> OrderId.parse?
   Db.transaction(fn(tx) {
     let order = tx.load(id)?
     let events = decide(order, req.body.command)?
     for e in events { tx.append(id, e) }
     order
   })
-  |> Response.json()
+  |> Response.json
 }
 ----
 fn curried(a: A) -> (fn(B) -> C) does Db { x }

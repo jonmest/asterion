@@ -152,7 +152,7 @@ fn echo_shows_a_value_in_a_pure_function_and_gives_it_back() {
 fn total(cart: Cart) -> i32 {
   let sum = echo(cart.items.fold(0, fn(a, b) a + b)) * 2
   echo(cart)
-  cart.name |> echo()
+  cart.name |> echo
   sum
 }
 

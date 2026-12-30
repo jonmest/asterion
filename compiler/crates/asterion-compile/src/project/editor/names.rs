@@ -123,7 +123,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
         }
         if let Some(argument) = ast::Arg::cast(parent.clone()) {
             let place = self.parameter(&argument, token);
-            if argument.value().is_some() || argument.placeholder().is_some() {
+            if argument.value().is_some() || argument.gap().is_some() {
                 return alone(place);
             }
             let forms = [Form::ShortParameter, Form::ShortArgument];
@@ -412,18 +412,9 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
 
     /// The parameter that an argument with a name is for.
     fn parameter(&self, argument: &ast::Arg, token: &SyntaxToken) -> Option<Span> {
-        let call = argument.syntax().ancestors().skip(1).find(|node| {
-            matches!(
-                node.kind(),
-                SyntaxKind::CallExpr | SyntaxKind::PipeExpr | SyntaxKind::Stage
-            )
-        })?;
-        let function = match ast::CallExpr::cast(call.clone()) {
-            Some(call) => call.function()?.syntax().clone(),
-            None => call
-                .children()
-                .find(|node| ast::Expr::cast(node.clone()).is_some())?,
-        };
+        let mut around = argument.syntax().ancestors();
+        let call = around.find_map(ast::CallExpr::cast)?;
+        let function = call.function()?.syntax().clone();
         let name = asterion_syntax::child_tokens(&function)
             .filter(tokens::is_identifier)
             .last()?;
