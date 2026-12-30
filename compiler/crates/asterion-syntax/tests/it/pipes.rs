@@ -110,9 +110,14 @@ fn a_gap_in_another_place_says_what_to_write() {
     ] {
         says(code, &format!("1:{column} GRM-16 {call} {closure}"));
     }
-    for code in ["f(_.name)", "_.name", "f(_.name(1))"] {
+    for (code, shown) in [
+        ("f(_.name)", "name"),
+        ("_.name", "name"),
+        ("f(_.name())", "name()"),
+        ("f(_.name(1))", "name(...)"),
+    ] {
         let column = code.find('_').unwrap() + 1;
-        let closure = "write a closure, as in `fn(value) value.name`";
+        let closure = format!("write a closure, as in `fn(value) value.{shown}`");
         says(code, &format!("1:{column} GRM-16 {call} {closure}"));
     }
 }

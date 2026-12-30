@@ -43,9 +43,14 @@ impl Parser<'_> {
             "a value that is not needed is given to `_` with `let`, as in `let _ = f(x)`".to_owned()
         } else if self.nth(1) == SyntaxKind::Dot && self.nth(2) == SyntaxKind::LowerIdent {
             let name = self.input.text(self.position + 2);
+            let call = match (self.nth(3), self.nth(4)) {
+                (SyntaxKind::LParen, SyntaxKind::RParen) => "()",
+                (SyntaxKind::LParen, _) => "(...)",
+                _ => "",
+            };
             format!(
                 "`_` stands only for a whole argument of a call, as in `f(_, 1)`; write a closure, as in \
-                 `fn(value) value.{name}`"
+                 `fn(value) value.{name}{call}`"
             )
         } else {
             "`_` stands only for a whole argument of a call, as in `f(_, 1)`; elsewhere, write a \
