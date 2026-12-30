@@ -124,12 +124,7 @@ impl Splitter<'_> {
                 true
             }
             Statement::Let(local, value) if self.scalars.contains_key(local) => {
-                let mut value = value.clone();
-                if !matches!(value, Value::Copy(_)) {
-                    // What goes into it can be taken apart as well.
-                    self.make_again(change::locals_read(&mut value), output);
-                }
-                self.define(*local, &value, output);
+                self.define(*local, value.clone(), output);
                 true
             }
             Statement::Let(local, Value::Field(object, field)) => {
@@ -187,18 +182,22 @@ impl Splitter<'_> {
     }
 
     /// The parts of an object that is made or copied.
-    fn define(&mut self, local: LocalId, value: &Value, output: &mut Vec<Statement>) {
+    fn define(&mut self, local: LocalId, mut value: Value, output: &mut Vec<Statement>) {
+        if !matches!(value, Value::Copy(_)) {
+            // What goes into it can be taken apart as well.
+            self.make_again(change::locals_read(&mut value), output);
+        }
         let Some(scalars) = self.scalars.get(&local) else {
             return;
         };
-        if let Value::Copy(from) = value {
+        if let Value::Copy(from) = &value {
             let others = self.scalars.get(from).into_iter().flat_map(Scalars::all);
             let pairs = scalars.all().zip(others);
             output.extend(pairs.map(|(own, other)| Statement::Let(own, Value::Copy(other))));
             return;
         }
         // The first field of a closure is the address of its code, which nobody reads.
-        let (tag, first, fields) = match value {
+        let (tag, first, fields) = match &value {
             Value::New { tag, fields } => (*tag, 0, fields.as_slice()),
             Value::Closure(_, captured) => (0, 1, captured.as_slice()),
             Value::Static(StaticId(id)) => {
