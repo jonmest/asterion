@@ -11,7 +11,7 @@ fn show_bag(v: Bag) -> String {
   "${v.name} ${v.count} ${show_strings(v.items)}"
 }
 
-fn held(v: Array[String], f: fn(i64) -> i64) -> Array[String] {
+fn held[E](v: Array[String], f: fn(i64) -> i64 does E) -> Array[String] does E {
   let mut out: Array[String] = []
   for i in 0..v.len() {
     let n = f(i.to_i64())
@@ -20,7 +20,7 @@ fn held(v: Array[String], f: fn(i64) -> i64) -> Array[String] {
   out
 }
 
-fn slowly(v: Array[String], f: fn(i64) -> i64, left: i64) -> Array[String] {
+fn slowly[E](v: Array[String], f: fn(i64) -> i64 does E, left: i64) -> Array[String] does E {
   if left == 0 {
     v
   } else {
@@ -35,18 +35,18 @@ fn emitting(v: Array[String]) -> Array[String] does Emit {
   out
 }
 
-fn failing(v: Bag, f: fn(i64) -> i64) -> Bag does Fail[String] {
+fn failing[E](v: Bag, f: fn(i64) -> i64 does E) -> Bag does Fail[String], E {
   let n = f(1)
   if n > 3 { Fail.raise("${v.name}") }
   { ..v, count: v.count + f(2), name: "${v.name}${n}" }
 }
 
-fn text_of(v: String, f: fn(i64) -> i64) -> String {
+fn text_of[E](v: String, f: fn(i64) -> i64 does E) -> String does E {
   let n = f(3)
   "${v}${n}${v.byte_len()}"
 }
 
-fn table_of(v: Map[i64, String], f: fn(i64) -> i64) -> Map[i64, String] {
+fn table_of[E](v: Map[i64, String], f: fn(i64) -> i64 does E) -> Map[i64, String] does E {
   let mut out = v
   for (k, s) in v { out = out.insert(k + 1, "${s}${f(k)}") }
   out

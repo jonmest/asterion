@@ -8,11 +8,11 @@ effect Notes {
   fn add(note: String) -> i64
 }
 
-fn slowly(
+fn slowly[E](
   notes: Array[String],
-  step: fn(i64) -> i64 does Async,
+  step: fn(i64) -> i64 does (Async, E),
   left: i64,
-) -> Array[String] does Async {
+) -> Array[String] does Async, E {
   if left == 0 { return notes }
   let number = step(left)
   Async.sleep(Duration.millis(1))
