@@ -13,7 +13,7 @@
 /// fn main() {
 ///   with log.to_standard_error
 ///   if Env.arguments() == ["serve"] {
-///     // The list has `orders.orders_service(taking_orders)` as well.
+///     // The list has `orders.orders_service(taking.orders)` as well.
 ///     grpc.serve("0.0.0.0:50051", health.with_health([]))?
 ///   } else {
 ///     // `with orders.orders_at(server)` begins the code that performs `Orders`.

@@ -183,7 +183,7 @@ impl Checker<'_, '_> {
     ) -> Report {
         let Some(of) = self.traits_with(name, form).first().copied() else {
             if let Some(of) = self.trait_not_named(ty, name, form) {
-                return self.with_advice_about_not_named(report, of);
+                return self.with_advice_about_not_named(report, ty, of);
             }
             let program = self.context.program();
             let elsewhere = asterion_resolve::trait_elsewhere(program, self.item.file, name, form);
@@ -203,20 +203,27 @@ impl Checker<'_, '_> {
                 None => report,
             };
         };
-        let (ty_name, of_name) = (self.writer().text(ty), self.text(of.name));
+        let of_name = self.text(of.name);
         let label = format!("`{of_name}` has this function");
         let report = report.label(self.context.name_of(of), label);
         if let Ty::Param(parameter) = *self.unifier.get(ty) {
             let report = report.note(self.how_to_ask_for(parameter, &[of]));
             self.with_bounds_to_add(report, parameter, &[of])
         } else {
-            let report = report.note(format!("`{ty_name}` does not implement `{of_name}`"));
-            self.with_derived_function(report, ty, of)
+            self.with_implementation(report, ty, of)
         }
     }
 
-    /// Says which trait a module that is not imported has, and the import line to write.
-    fn with_advice_about_not_named(&self, report: Report, of: ItemId) -> Report {
+    /// Says which trait a module that is not imported has, and the import line to write, together with the
+    /// implementation if the type has none. The report stays as it was if this package cannot write that one.
+    fn with_advice_about_not_named(&mut self, report: Report, ty: TyId, of: ItemId) -> Report {
+        let mut search = Search::new(self.context, self.signature, &mut self.unifier);
+        let has_it = matches!(search.is_possible(ty, of), Ok(true));
+        let is_open = self.owner_of_type(ty).is_none();
+        let missing = self.implementation_to_write(ty, of).filter(|_| !has_it);
+        if !has_it && !is_open && missing.is_none() {
+            return report;
+        }
         let trait_name = self.text(of.name);
         let program = self.context.program();
         let modules = program.modules;
@@ -228,7 +235,15 @@ impl Checker<'_, '_> {
             let label = format!("`{trait_name}` has this function");
             report.label(self.context.name_of(of), label)
         };
-        report.hint(self.import_of_trait(module, trait_name))
+        let mut hint = self.import_of_trait(module.clone(), trait_name.clone());
+        if let Some(written) = missing {
+            hint.message = format!(
+                "the trait `{trait_name}` of `{module}` has this function, and `{}` does not implement \
+                 it: write `import {module} ({trait_name})` and {written}",
+                self.writer().text(ty)
+            );
+        }
+        report.hint(hint)
     }
 
     /// The import that brings the trait with a function that is missing.
@@ -299,8 +314,11 @@ impl Checker<'_, '_> {
         if let Some(found) = self.function_on(id, ty, name, node) {
             return found;
         }
-        let (ty_name, text) = (self.writer().text(ty), self.text(name));
-        let message = format!("there is no function `{text}` for the type `{ty_name}`");
+        let message = format!(
+            "`{}` has no function `{}`",
+            self.writer().text(ty),
+            self.text(name)
+        );
         let report = Report::new(SpecRule::TYP_37, self.place(node), message);
         let report = self.with_advice_about_traits(report, ty, name, CalledOn::Type);
         let error = self.report(report);
@@ -335,7 +353,7 @@ impl Checker<'_, '_> {
             let error = self.function_of_other_type(other.id, ty, node);
             return Err(self.poison(error));
         }
-        let report = self.no_such_function(ty, name, CalledOn::Type, node);
+        let report = self.no_such_function(ty, name, node, None);
         let error = self.report(report);
         Err(self.poison(error))
     }

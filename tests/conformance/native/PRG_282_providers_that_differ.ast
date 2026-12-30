@@ -23,13 +23,13 @@ fn world[T](
   answer: kept fn(String, i64) -> Option[Response],
   body: fn() -> T does (OAuth, Clock, Async),
 ) -> T does Random {
-  with async.simulate
+  with async.simulated
   let start = Clock.elapsed()
   let instead = fn(request: Request) -> Option[Response] does Clock {
     let name = request.path().strip_prefix("/pretend/").unwrap_or("")
     answer(name, (Clock.elapsed() - start).to_seconds())
   }
-  with pretend.in_memory([Pretend.new(app(), [], [])], instead: Some(instead))
+  with pretend.oauth([Pretend.new(app(), [], [])], instead: Some(instead))
   body()
 }
 

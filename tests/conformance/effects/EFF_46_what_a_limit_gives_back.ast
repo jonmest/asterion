@@ -6,7 +6,7 @@ import std/time (Clock, Duration)
 fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
 
 test "locks, places in a line, and tasks" {
-  let found = async.simulate {
+  let found = async.simulated {
     with tasks = async.scope
     let lock = Lock.new()
     let numbers: Channel[i32] = tasks.channel(1)
@@ -30,7 +30,7 @@ test "locks, places in a line, and tasks" {
 }
 
 test "it takes longer if deferred code waits" {
-  let found = async.simulate {
+  let found = async.simulated {
     let late = async.timeout(Duration.millis(10)) {
       defer Async.sleep(Duration.millis(30))
       Async.sleep(Duration.hours(1))
@@ -41,7 +41,7 @@ test "it takes longer if deferred code waits" {
 }
 
 test "at the same moment, the limit comes first, and the outer one of two" {
-  let found = async.simulate {
+  let found = async.simulated {
     let limit = Duration.millis(10)
     let one = async.timeout(limit) { Async.sleep(limit) }
     let two = async.timeout(limit) { async.timeout(limit) { Async.sleep(limit) } }
@@ -51,7 +51,7 @@ test "at the same moment, the limit comes first, and the outer one of two" {
 }
 
 test "a limit of nothing, for code that waits and for code that does not" {
-  let found = async.simulate {
+  let found = async.simulated {
     let none = Duration.millis(0)
     (async.timeout(none) { Async.sleep(none) }, async.timeout(none) { 1 })
   }

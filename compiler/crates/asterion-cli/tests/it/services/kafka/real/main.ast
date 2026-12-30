@@ -46,7 +46,7 @@ fn read(
 fn main() {
   with log.to_standard_error(least: Warning)
   let topic = "asterion-test"
-  with kafka.connect(Env.variable("KAFKA_SERVERS")?, login: login())?
+  with kafka.client(Env.variable("KAFKA_SERVERS")?, login: login())?
   match Env.arguments() {
     ["write", run] => write(topic, run)?
     ["read", run] => read(topic, run, duration"5ms")?

@@ -20,7 +20,7 @@ use crate::types::ty::{Ty, TyId};
 impl Checker<'_, '_> {
     pub(super) fn no_function(&self, ty: TyId, name: Symbol) -> String {
         let (text, ty) = (self.text(name), self.name_of_type(ty));
-        format!("there is no function `{text}` for the type `{ty}`")
+        format!("`{ty}` has no function `{text}`")
     }
 
     /// The report about a function that neither the module of a type nor its traits have.
@@ -28,9 +28,10 @@ impl Checker<'_, '_> {
         &mut self,
         ty: TyId,
         name: Symbol,
-        called: CalledOn,
         node: NodeId,
+        call: Option<MethodCall<'_>>,
     ) -> Report {
+        let called = call.map_or(CalledOn::Type, |_| CalledOn::Value);
         let (text, type_name) = (self.text(name), self.name_of_type(ty));
         let (program, from) = (self.context.program(), self.item.file);
         let hidden = self
@@ -57,17 +58,17 @@ impl Checker<'_, '_> {
         if hidden.is_some() {
             return report;
         }
-        // Nothing is known of a type that the compiler still has to find.
-        let is_known = !matches!(self.unifier.get(ty), Ty::Variable(_) | Ty::Error(_));
-        let place = is_known.then(|| self.where_a_dot_looks(ty));
-        let report = self.with_what_was_meant(report, ty, name, called);
-        match place {
-            Some(place) => report.note(place),
-            None => report,
+        let helped = self.with_what_was_meant(report.clone(), ty, name, called);
+        if helped == report {
+            // Nothing is there that could have been meant.
+            let report = self.with_all_names(report, ty, &text);
+            return self.with_how_to_add(report, ty, name, call);
         }
+        helped
     }
 
-    /// The report with what to write in place of a function that a type does not have.
+    /// The report with what to write in place of a function that a type does not have, or as it was if
+    /// nothing is like it.
     fn with_what_was_meant(
         &mut self,
         report: Report,
@@ -133,12 +134,12 @@ impl Checker<'_, '_> {
             return None;
         }
         // A name that a trait has is no typing mistake for one of another trait, as `map` for `max`.
-        let names = self.functions_about(ty);
-        let advice =
-            asterion_resolve::nearest(report.clone(), &self.text(name), &names, Listing::Few);
+        let (names, text) = (self.functions_about(ty), self.text(name));
+        let nearest = |listing| asterion_resolve::nearest(report.clone(), &text, &names, listing);
         let is_about_loops = Some(first) == self.context.prelude_trait("Iter");
-        let says_enough = advice != *report || (is_about_loops && !self.can_implement(ty, "Iter"));
-        says_enough.then_some(advice)
+        let says_enough =
+            nearest(Listing::Few) != *report || (is_about_loops && !self.can_implement(ty, "Iter"));
+        says_enough.then(|| nearest(Listing::Close))
     }
 
     /// What to write in place of `value.body()`, where `body` is a field.
@@ -245,18 +246,18 @@ impl Checker<'_, '_> {
         // Those of traits are too many for a list, but one of them can have been mistyped.
         let from_traits = self.names_from_traits(ty);
         let every = [&names[..], &from_traits[..]].concat();
-        let close = asterion_resolve::nearest(report.clone(), written, &every, Listing::Close);
-        if close != report {
-            return close;
-        }
-        // Nobody has to be told what is in the same file.
+        asterion_resolve::nearest(report, written, &every, Listing::Close)
+    }
+
+    /// Adds the names of all functions of the type `ty`, if they are few and in another file: nobody has
+    /// to be told what is in the same one.
+    // [MOD-32]
+    fn with_all_names(&self, report: Report, ty: TyId, written: &str) -> Report {
         let declared = self.declaration_of_type(ty);
-        let all = if declared.is_some_and(|item| item.file == self.item.file) {
-            Listing::Close
-        } else {
-            Listing::Few
-        };
-        asterion_resolve::nearest(report, written, &names, all)
+        if declared.is_some_and(|item| item.file == self.item.file) {
+            return report;
+        }
+        asterion_resolve::nearest(report, written, &self.functions_about(ty), Listing::Few)
     }
 
     /// How a function of the type `ty` is called: `value.skip(count)`, or `Map.new()` if it takes no
@@ -437,8 +438,7 @@ impl Checker<'_, '_> {
             ", ..."
         };
         Some(format!(
-            "only functions of the module of `{}` are called with a dot: write `{path}({value}{more})`",
-            self.name_of_type(ty)
+            "`{text}` is a function of its own, so write `{path}({value}{more})`"
         ))
     }
 
@@ -451,7 +451,7 @@ impl Checker<'_, '_> {
     }
 
     /// The name of a variable, or a word for any other code.
-    fn receiver_text(&self, receiver: ExprId) -> String {
+    pub(super) fn receiver_text(&self, receiver: ExprId) -> String {
         let Expr::Local(local) = self.body.expressions[receiver].content else {
             return "value".to_owned();
         };

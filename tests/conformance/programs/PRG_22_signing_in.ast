@@ -69,7 +69,7 @@ test "a refusal does not look like a failure of the operation" {
 }
 
 test "both sides run in one process" {
-  let mine: Result[String, CallProblem] = async.simulate {
+  let mine: Result[String, CallProblem] = async.simulated {
     with Notes.answered(serving)
     with Notes.at("http://notes")?
     Notes.mine()

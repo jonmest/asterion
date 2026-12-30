@@ -1,0 +1,41 @@
+/// Queens on a chessboard once more, where every try is given up from the inside with an effect. A clause
+/// resumes at most once here, so the choices are a loop, and not an operation that comes back many times.
+
+import std/core/list (List)
+
+import rounds
+
+effect Search {
+  fn give_up() -> Never
+}
+
+fn check(row: i64, queens: local List[i64], away: i64) -> Unit does Search {
+  if let [queen, ..others] = queens {
+    if row == queen || row == queen + away || row == queen - away {
+      Search.give_up()
+    }
+    check(row, others, away + 1)
+  }
+}
+
+/// In how many ways the columns that are left can be filled.
+fn ways(size: i64, columns: i64, queens: List[i64]) -> i64 {
+  if columns == 0 { return 1 }
+
+  let mut sum: i64 = 0
+  for row in 0..size {
+    sum += handle {
+      check(row, queens, 1)
+      ways(size, columns - 1, [row, ..queens])
+    } {
+      Search.give_up() => 0
+    }
+  }
+
+  sum
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() "${ways(size, size, [])}")
+}

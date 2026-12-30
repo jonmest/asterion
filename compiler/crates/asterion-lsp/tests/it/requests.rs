@@ -274,6 +274,127 @@ fn inlay_hints_show_inferred_types_and_effects() {
     );
 }
 
+/// The lines of a program that have a hint which begins with `handles`, with that hint after them.
+fn handled(text: &str) -> Vec<String> {
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", text),
+        inlay_request(1, "src/main.ast", 100),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", text)]), &messages);
+    let hints = memory::answer(&answers, 1)["result"].as_array().unwrap();
+    let lines: Vec<_> = text.lines().collect();
+    let handled = hints.iter().filter_map(|hint| {
+        let label = hint["label"].as_str().unwrap();
+        let place = |name: &str| usize::try_from(hint["position"][name].as_u64().unwrap()).unwrap();
+        let line = lines[place("line")];
+        label.starts_with("handles").then(|| {
+            assert_eq!(place("character"), line.len(), "{line}: {label}");
+            assert_eq!(hint["paddingLeft"], true);
+            format!("{} | {label}", line.trim())
+        })
+    });
+    handled.collect()
+}
+
+// [PKG-24], [EXP-51]
+#[test]
+fn an_inlay_hint_shows_what_a_with_handles() {
+    let library = "\
+import std/async
+import std/database/postgres
+import std/net/kafka
+import std/observe/log
+import std/system/random
+import std/web/oauth/pretend
+
+fn main() {
+  with log.to_standard_error
+  with kafka.client(\"a:1\")?
+  with postgres.database(
+    \"b\",
+    connections: 3,
+  )?
+  with log.fields([])
+  with scope = async.scope
+  let _ = scope
+}
+
+test \"a\" {
+  with async.simulated
+  with random.seeded(1)
+  with pretend.oauth([])
+  ()
+}
+";
+    assert_eq!(
+        handled(library),
+        [
+            "with log.to_standard_error | handles Log",
+            "with kafka.client(\"a:1\")? | handles Kafka",
+            ")? | handles Database",
+            "with async.simulated | handles Async, Clock",
+            "with random.seeded(1) | handles Random",
+            "with pretend.oauth([]) | handles Http, OAuth",
+        ]
+    );
+}
+
+// [PKG-24], [EXP-51]
+#[test]
+fn what_a_with_handles_comes_from_the_types() {
+    let own = "\
+effect Ask { fn ask() -> i32 }
+effect Keep[T] { fn keep(value: T) -> Unit }
+
+fn asking[T, E](body: fn() -> T does (Ask, E)) -> T does E {
+  handle body() { Ask.ask() => resume(1) }
+}
+
+fn keeping[T, V, E](first: V, body: fn(V) -> T does (Keep[V], E)) -> T does E {
+  handle body(first) { Keep.keep(_) => resume(()) }
+}
+
+/// It needs the effect that it gives to its block.
+fn asking_twice[T, E](body: fn() -> T does (Ask, E)) -> T does Ask, E {
+  let _ = Ask.ask()
+  with asking
+  body()
+}
+
+fn caught[X: Display, Y: Display, E](
+  body: fn() -> Unit does (Fail[X], Fail[Y], E),
+) -> Unit does E {
+  let _ = attempt { let _ = attempt { body()? }; () }
+}
+
+type Handler = { run: fn(fn() -> Unit does (Ask, Console)) -> Unit does Console }
+
+fn f(handler: Handler) -> Unit does Console, Ask {
+  with asking_twice
+  with asking
+  with value = keeping(\"a\")
+  with caught
+  if value == \"b\" { Fail.raise(1) }
+  let quiet = fn(body: fn() -> Unit does Console) -> Unit does Console { body() }
+  with quiet
+  let run = handler.run
+  with run
+  print_line(\"${Ask.ask()}\")
+}
+";
+    assert_eq!(
+        handled(own),
+        [
+            "with asking | handles Ask",
+            "with asking | handles Ask",
+            "with value = keeping(\"a\") | handles Keep[String]",
+            "with caught | handles Fail[i32]",
+            "with run | handles Ask",
+        ]
+    );
+}
+
 // [PKG-24], [EXP-10], [EXP-11]
 #[test]
 fn a_gap_has_a_type_and_no_hint() {

@@ -504,6 +504,7 @@ mod tests {
     use asterion_mir::{
         Block, Class, Convention, Function, Local, LocalId, Program, Statement, Value,
     };
+    use asterion_mir::{Holds, Taken};
 
     fn range(number: NumberType) -> (i128, i128) {
         match number {
@@ -564,6 +565,7 @@ mod tests {
             name: name.to_owned(),
             class: Class::Number,
             site: None,
+            holds: Holds::Value,
         };
         let body = Block(vec![
             Statement::Let(LocalId(0), Value::Number(1)),
@@ -582,6 +584,7 @@ mod tests {
                 name: "convert".to_owned(),
                 convention: Convention::Code,
                 parameters: Vec::new(),
+                taken: Taken::NOTHING,
                 locals: vec![local("value"), local("result")],
                 body,
             }],

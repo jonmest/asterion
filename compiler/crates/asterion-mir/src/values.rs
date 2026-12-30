@@ -90,8 +90,8 @@ pub enum Value {
         /// The number.
         operand: LocalId,
     },
-    /// Calls a function. It gives back a new value.
-    Call(FunctionId, Vec<LocalId>),
+    /// Calls a function, which takes over the arguments that it says. It gives back a new value.
+    Call(FunctionId, Vec<LocalId>, Taken),
     /// Calls a closure with arguments. The closure is the first argument of its function.
     CallClosure(LocalId, Vec<LocalId>),
     /// Calls a function of the runtime library.
@@ -101,17 +101,6 @@ pub enum Value {
         /// The position of its variant.
         tag: u16,
         /// Its fields.
-        fields: Vec<LocalId>,
-    },
-    /// Whether an object can be used in place for a new object with this tag and fields: its
-    /// reference count is one, its shape is that of the new object, and its mask says the same
-    /// fields hold objects. Gives 1 if so, otherwise 0. It only reads the object and its fields.
-    Reusable {
-        /// The old object.
-        object: LocalId,
-        /// The position of the variant of the new object.
-        tag: u16,
-        /// The fields of the new object.
         fields: Vec<LocalId>,
     },
     /// A new closure: the code of a function, and the values that it captures, which it takes over.
@@ -227,4 +216,53 @@ pub enum Compared {
     Word,
     /// As text (TYP-49).
     Text,
+}
+
+/// The positions of the parameters whose references a function takes over: the caller gives its own away, and
+/// the function lets go of it, or hands it on. All others are borrowed: the caller keeps its reference.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Taken(u64);
+
+impl Taken {
+    /// None of them.
+    pub const NOTHING: Self = Self(0);
+
+    /// These, and the parameter at `position` as well. One behind the 64th stays borrowed.
+    #[must_use]
+    pub fn and(self, position: usize) -> Self {
+        Self(self.0 | bit(position))
+    }
+
+    /// Whether the parameter at `position` is one of them.
+    #[must_use]
+    pub fn has(self, position: usize) -> bool {
+        self.0 & bit(position) != 0
+    }
+
+    /// Whether there is none.
+    #[must_use]
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+}
+
+fn bit(position: usize) -> u64 {
+    let position = u32::try_from(position).ok();
+    position
+        .and_then(|position| 1u64.checked_shl(position))
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Taken;
+
+    // [ARC-14]
+    #[test]
+    fn a_position_that_does_not_fit_stays_borrowed() {
+        let taken = Taken::NOTHING.and(0).and(63).and(64);
+        assert!(taken.has(0) && taken.has(63));
+        assert!(!taken.has(1) && !taken.has(64) && !taken.has(1000));
+        assert!(Taken::NOTHING.is_empty() && !taken.is_empty());
+    }
 }

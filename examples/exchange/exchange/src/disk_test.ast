@@ -22,11 +22,11 @@ fn from_file[T, E](
 ) -> T does Clearing, Files, E {
   let start = journal.load("engine").expect("a file that can be read")
   let (result, _) = console.collected {
-    async.simulate {
+    async.simulated {
       async.scope(fn(scope) {
         let publisher: Publisher[Versioned[Change]] = scope.publisher()
-        with journal.file_journal("engine")
-        engine.serving(start, publisher, body)
+        with journal.in_folder("engine")
+        engine.exchange(start, publisher, body)
       })
     }
   }
@@ -41,7 +41,7 @@ fn buys(client: String) -> OrderInput {
 
 test "a trade that could not be saved is not settled, and its number loses no later trade" {
   let mut is_full = false
-  with clearing_room.memory
+  with clearing_room.in_memory
   with files.in_memory
   with files.checked(fn(use) if use.writes && is_full { Err(NoSpace) } else { Ok(()) })
 

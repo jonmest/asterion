@@ -162,5 +162,5 @@ fn slow_cache() -> String does Async {
 }
 
 test "a clause for an effect with bounds can wait" {
-  assert(async.simulate(slow_cache) == "one")
+  assert(async.simulated(slow_cache) == "one")
 }

@@ -74,7 +74,7 @@ test "a disk that is full while a file is written" {
 
 // [EFF-33]
 test "a check that waits lets other tasks use files meanwhile" {
-  let took = async.simulate {
+  let took = async.simulated {
     with files.in_memory(contents: [("a.txt", "tea")])
     with files.checked(fn(_) {
       Async.sleep(Duration.seconds(1))

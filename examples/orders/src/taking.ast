@@ -13,7 +13,7 @@ pub effect Book {
 }
 
 /// Runs `body` with `Book` kept in memory.
-pub fn in_memory[T, E](body: fn() -> T does (Book, E)) -> T does E {
+pub fn book_in_memory[T, E](body: fn() -> T does (Book, E)) -> T does E {
   let mut orders: Array[Order] = []
   handle body() {
     Book.keep(item, count) => {
@@ -44,7 +44,7 @@ fn place(item: String, count: i32) -> Order does Stock, Book, Fail[OrderProblem]
 }
 
 /// Runs `body` with `Orders` done by taking the items from `Stock` and keeping the orders in `Book`.
-pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Book, E {
+pub fn orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Book, E {
   handle body() {
     Orders.place(item, count) => resume(place(item, count))
     Orders.placed() => resume(Book.all())

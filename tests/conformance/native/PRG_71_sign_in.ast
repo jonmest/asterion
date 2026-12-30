@@ -40,7 +40,7 @@ fn routes(plan: SignIn) -> Array[Route[(OAuth, Clock, Random)]] {
 /// One moment, and random bytes that count up.
 fn still[T, E](body: fn() -> T does (Clock, Random, Async, E)) -> T does E {
   let mut next: u8 = 0
-  async.simulate {
+  async.simulated {
     handle body() {
       Clock.now() => resume(Time.from_unix_millis(1800000000000))
       Clock.elapsed() => resume(Duration.zero())
@@ -68,7 +68,7 @@ fn there(app: App) -> Pretend {
 fn signed_in(app: App, subject: String, path: String) -> String {
   let answer: Result[Response, HttpError] = still {
     attempt {
-      with pretend.in_memory([there(app)])
+      with pretend.oauth([there(app)])
       let routes = routes(plan(app))
       let started = http.answer(routes, Request.new(Get, path))?
       http.answer(routes, pretend.agree(started, subject))?
@@ -142,7 +142,7 @@ test "a provider that is away is a failure that the program sees" {
   let answer: Result[Response, HttpError] = still {
     attempt {
       with http.answered(fn(_) http.empty(status: 503))
-      with oauth.connect
+      with oauth.client
       http.answer(
         routes(plan(app_of(Provider.google(), "s"))),
         Request.new(Get, "/in"),

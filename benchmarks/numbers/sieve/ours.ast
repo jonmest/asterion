@@ -1,0 +1,24 @@
+/// The number of primes below a limit, by crossing out multiples.
+
+import rounds
+
+fn primes(limit: usize) -> usize {
+  let mut open = Array.repeat(true, limit)
+  let mut found: usize = 0
+
+  for number in 2..limit {
+    if open[number] {
+      found += 1
+      for multiple in (number * number..limit).step_by(number) {
+        open[multiple] = false
+      }
+    }
+  }
+
+  found
+}
+
+fn main() {
+  let size = rounds.size().to_usize()
+  rounds.run(fn() "${primes(size)}")
+}

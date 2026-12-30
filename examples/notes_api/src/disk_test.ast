@@ -18,27 +18,27 @@ fn input(title: String, text: String) -> NoteInput {
 }
 
 test "a disk that is full for a moment fails the change that it meets, and nothing else" {
-  with async.simulate(start: Time.from_unix_millis(1000))
+  with async.simulated(start: Time.from_unix_millis(1000))
   let mut is_full = false
 
   with files.in_memory
   with files.checked(fn(use) if use.writes && is_full { Err(NoSpace) } else { Ok(()) })
 
-  let ended = storage.file_notes("notes") {
-    with routes.counting_requests
+  let ended = storage.in_folder("notes") {
+    with routes.requests
     with scope = async.scope
 
     let changes: Publisher[Versioned[Change]] = scope.publisher()
-    with routes.publishing(changes)
+    with routes.changes(changes)
 
-    routes.serving { assert(Notes.add(input("Tea", "")).is_ok()) }.expect("the first change")
+    routes.notes { assert(Notes.add(input("Tea", "")).is_ok()) }.expect("the first change")
 
     is_full = true
 
     let refused = [
-      routes.serving { let _ = Notes.add(input("Cake", "")) },
-      routes.serving { let _ = Notes.change(1, input("Coffee", "")) },
-      routes.serving { let _ = Notes.remove(1) },
+      routes.notes { let _ = Notes.add(input("Cake", "")) },
+      routes.notes { let _ = Notes.change(1, input("Coffee", "")) },
+      routes.notes { let _ = Notes.remove(1) },
       Store.create_many([Draft { title: "Bread", text: "" }]).map(fn(_) ()),
     ]
 
@@ -47,7 +47,7 @@ test "a disk that is full for a moment fails the change that it meets, and nothi
     }
 
     is_full = false
-    routes.serving { assert(Notes.add(input("Milk", "")).is_ok()) }.expect("the last change")
+    routes.notes { assert(Notes.add(input("Milk", "")).is_ok()) }.expect("the last change")
 
     // Nobody hears of a change that was not saved.
     assert(Changes.version() == 2)

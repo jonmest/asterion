@@ -46,7 +46,7 @@ fn long[T, E](
 }
 
 test "an answer that is too long is given up" {
-  let (result, read, is_closed) = async.simulate {
+  let (result, read, is_closed) = async.simulated {
     long(fn() ()) {
       let text: Result[String, CallProblem] = attempt {
         with Notes.at("http://notes")?
@@ -62,7 +62,7 @@ test "an answer that is too long is given up" {
 }
 
 test "an answer that stops in its middle is closed when the time is up" {
-  let (result, _, is_closed) = async.simulate {
+  let (result, _, is_closed) = async.simulated {
     long(fn() Async.sleep(duration"5m")) {
       let text: Result[String, CallProblem] = attempt {
         with Notes.at("http://notes")?

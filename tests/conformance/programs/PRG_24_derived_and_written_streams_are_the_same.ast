@@ -73,7 +73,7 @@ test "the derived and the written code make the same request" {
 
 test "through both, the caller reads the same values over HTTP" {
   let read = fn(derived: Bool) {
-    async.simulate {
+    async.simulated {
       async.scope(fn(s) {
         let titles: Channel[String] = s.channel(4)
         if derived {

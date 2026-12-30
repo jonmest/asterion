@@ -127,7 +127,7 @@ fn after(millis: i64) -> i64 does Async {
 }
 
 fn main() -> Unit does Async, Console {
-  print_line(async.map([60, 1, 30], at_once: 2, change: after).debug())
+  print_line(async.map([60, 1, 30], parallel: 2, change: after).debug())
   print_line(async.first([fn() after(60000), fn() after(1)]))
   async.scope(fn(s) {
     let ready: Channel[String] = s.channel(1)
@@ -397,11 +397,11 @@ effect Outer {
 
 fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().to_unix_millis()
-  let pure_sim = async.simulate(fn() {
+  let pure_sim = async.simulated(fn() {
     Async.sleep(Duration.seconds(60))
     21
   })
-  let waiting_sim = handle async.simulate(fn() {
+  let waiting_sim = handle async.simulated(fn() {
     let label = Outer.tag()
     Async.sleep(Duration.seconds(60))
     "${label}:${pure_sim * 2}"

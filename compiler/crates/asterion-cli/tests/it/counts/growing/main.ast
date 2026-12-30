@@ -31,7 +31,7 @@ type Input = { tag: Array[String], files: Array[String] } deriving (Arguments)
 type Config = { a: String } deriving (Decode, Debug)
 
 fn in_redis(body: fn() -> Unit does (Redis, Async, Clock, Fail[RedisError])) -> usize {
-  with async.simulate
+  with async.simulated
   let ended = redis.in_memory { body() }
   if ended.is_ok() { 1 } else { panic("a command failed") }
 }
@@ -180,7 +180,7 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
     (
       "send",
       fn(n) {
-        with async.simulate
+        with async.simulated
         with log.ignored
         let (_, sent) = kafka.collected(body: fn() {
           for name in numbers(n) {

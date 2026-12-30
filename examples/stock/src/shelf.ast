@@ -6,7 +6,7 @@ import stock_api (Stock)
 pub type Row = { item: String, count: i32 } deriving (Eq, Debug)
 
 /// Runs `body` with `Stock` done by a shelf that starts with `rows`.
-pub fn shelf[T, E](rows: Array[Row], body: fn() -> T does (Stock, E)) -> T does E {
+pub fn stock[T, E](rows: Array[Row], body: fn() -> T does (Stock, E)) -> T does E {
   let mut rows = rows
   handle body() {
     Stock.left(item) => resume(
@@ -34,7 +34,7 @@ pub fn first_rows() -> Array[Row] {
 }
 
 test "the shelf gives what it has, and refuses more than that" {
-  let result = shelf(first_rows()) {
+  let result = stock(first_rows()) {
     let taken = Stock.reserve("tea", 3)
     let too_many = Stock.reserve("tea", 3)
     let unknown = Stock.reserve("cake", 1)
@@ -50,7 +50,7 @@ test "the shelf gives what it has, and refuses more than that" {
 }
 
 test "the last piece can be taken, and each item is counted alone" {
-  let result = shelf(first_rows()) {
+  let result = stock(first_rows()) {
     let taken = Stock.reserve("cups", 2)
     let one_more = Stock.reserve("cups", 1)
     (

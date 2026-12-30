@@ -90,7 +90,7 @@ fn main() {
   let provider = Provider.new("slow", start: "${url}/start", tokens: "${url}/tokens")
   let app = App.new(provider, "shop", secret: Some(Secret.new("s")))
   let service = fn(scope: String) TokenService.new(app, url, scopes: [scope])
-  with oauth.connect
+  with oauth.client
 
   let same = together(fn(_) assert(service("read").token().is_ok()))
   print_line("the same token for all: ${same}, asked ${Asked.count()} times")

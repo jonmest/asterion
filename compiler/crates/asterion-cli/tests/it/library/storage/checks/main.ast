@@ -39,7 +39,7 @@ fn main() {
 
   {
     with aws.keys(credentials)
-    with storage.connect_s3(address, bucket, region)
+    with storage.in_s3(address, bucket, region)
     for item in Storage.list("checks/")? { Storage.remove(item.key)? }
 
     // Strange keys, of which some differ only for a computer, in a path that is signed.
@@ -74,17 +74,17 @@ fn main() {
   {
     with too_late
     with aws.keys(credentials)
-    with storage.connect_s3(address, bucket, region)
+    with storage.in_s3(address, bucket, region)
     print_line("a clock that is wrong: ${code(attempt { put("checks/late")? })} ${Storage.get("checks/signed")?.bytes.len()}")
   }
   {
     with aws.keys(Credentials.new(args[3], "another secret"))
-    with storage.connect_s3(address, bucket, region)
+    with storage.in_s3(address, bucket, region)
     print_line("another secret: ${code(Storage.find("checks/late"))} ${code(attempt { put("checks/no")? })}")
   }
   {
     with aws.keys(credentials)
-    with storage.connect_s3(address, "a-bucket-that-nobody-made", region)
+    with storage.in_s3(address, "a-bucket-that-nobody-made", region)
     let about = About.new("text/plain")
     let all = [
       code(Storage.find("a")), code(Storage.get("a")), code(attempt { put("a")? }), code(Storage.remove("a")),
@@ -94,7 +94,7 @@ fn main() {
   }
   {
     with aws.keys(credentials)
-    with storage.connect_s3("http://127.0.0.1:1", bucket, region)
+    with storage.in_s3("http://127.0.0.1:1", bucket, region)
     print_line("nobody there: ${code(Storage.find("a")).contains("cannot be reached")}")
   }
 }

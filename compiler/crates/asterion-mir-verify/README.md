@@ -23,9 +23,9 @@ and the numbered statement that it is about; it prints nothing. The parts:
   until what holds at its start settles. `owners.rs` is what each local holds: how many references
   it owns, and what taking, handing over, and letting go of one does to it. `changes.rs` invalidates
   borrowed values when a base is handed over, an array function changes it, or a call can change a
-  cell, and records when an object was changed in place.
-- `src/guards.rs`: finds the `Reusable` checks that guard a branch, and the cells whose one
-  field may change at any time.
+  cell.
+- `src/cells.rs`: finds the class of the value in each cell, an object whose one field may change at
+  any time (`Holds::Cell`).
 - `src/state.rs`: what a local can hold, and how two ways that meet are compared.
 - `src/mistake.rs`: `Mistake` and what it is about. A mistake is data, not text: `Display` writes
   the message, and the names are those of the printed form of MIR.
@@ -39,10 +39,9 @@ and the numbered statement that it is about; it prints nothing. The parts:
   stopped calls. A local that holds a borrowed value depends on the local it was read from, and
   using it after a `Drop`, `Set`, or `SetField` of that base is a mistake, and so is using it
   after the base is handed over, an array function changes it, or a call can change its cell. A
-  loop whose ways do not settle is a mistake. A `SetField` of an object that is not a cell sits
-  under a `Reusable` check of the same object with the same fields, on a value that the function
-  owns. A cell field gets a value of the same class, a reuse check does not survive an alias or a
-  call of its object, and reading an object after a guarded field write is a mistake.
+  loop whose ways do not settle is a mistake, and so is a `SetField` of an object that is not a
+  cell. A cell field gets a value of the same class. A call gives away exactly the arguments that the
+  function takes over (`Function::taken`).
 
 ## What callers rely on
 

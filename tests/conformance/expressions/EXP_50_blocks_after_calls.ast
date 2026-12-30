@@ -33,7 +33,7 @@ test "without other arguments, the parentheses are left out" {
   let counter = Counter.make { 1 }
   assert(counter.counted { 2 } == 3)
   assert(Counter.counted(counter) { 4 } == 5)
-  assert(async.simulate { 6 } == 6)
+  assert(async.simulated { 6 } == 6)
 }
 
 test "the value of the block is its last expression, and a call can go on after it" {
@@ -141,7 +141,7 @@ test "a `{` on the next line starts a statement of its own" {
 }
 
 test "tasks and locks read well with a block" {
-  let pages = async.simulate {
+  let pages = async.simulated {
     let lock = Lock.new()
     async.scope(fn(s) {
       let first = s.spawn {
@@ -156,7 +156,7 @@ test "tasks and locks read well with a block" {
   }
   assert(pages == "intro guide")
 
-  let late = async.simulate {
+  let late = async.simulated {
     async.timeout(Duration.millis(10)) {
       Async.sleep(Duration.millis(20))
       1

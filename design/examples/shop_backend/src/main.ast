@@ -27,8 +27,8 @@ effect StartupFailures =
 fn main() -> Unit does Env, Net, IO, Async, Console, Random, StartupFailures {
   let config = load_config()?
   log.to_console(fn() {
-    postgres.connect(config.database, fn() {
-      store.postgres_orders(fn() {
+    postgres.database(config.database, fn() {
+      store.in_postgres(fn() {
         Async.scope(fn(s) {
           s.spawn(fn() HttpServer.serve(config.port, [Route.all([api.route()])])?)
           s.spawn(fn() kafka.consumer(config.brokers, "payments", payments.consume)?)

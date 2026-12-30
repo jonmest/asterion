@@ -1,0 +1,277 @@
+//! What compiled programs do not make (ARC-11, ARC-14): objects that are opened at once, copies of a value that
+//! nobody needs any more, and handlers that are looked up again.
+//!
+//! A test runs a program with few and with many rounds, and compares how many objects it made, and with how many
+//! bytes (`ASTERION_CHECK_OBJECTS`). No test looks at a clock. The other half are programs where the same steps would
+//! be wrong. Needs the runtime library next to `asterion`: `just runtime`.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::commands;
+use crate::files::folder;
+use crate::program;
+
+/// How often the loop of a program runs.
+const FEW: u64 = 100;
+const MANY: u64 = 1_100;
+
+/// The objects that a program made, and their bytes.
+#[derive(Debug, Clone, Copy)]
+struct Made {
+    objects: u64,
+    bytes: u64,
+}
+
+/// The program `main` with these declarations before it, in a file of its own.
+fn written(name: &str, declarations: &str, main: &str) -> PathBuf {
+    let file = folder::empty(&format!("waste_{name}")).join("main.ast");
+    folder::write(
+        &file,
+        &format!("{declarations}\nfn main() {{\n{main}\n}}\n"),
+    );
+    file
+}
+
+/// Runs a program natively. It has to write `expected`, and every object has to be gone at its end.
+fn made(file: &Path, expected: Option<&str>) -> Made {
+    let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", file.to_str().unwrap()])
+        .env("ASTERION_CHECK_OBJECTS", "1")
+        .output();
+    let ran = commands::outcome(&ran.unwrap());
+    assert_eq!(ran.code, Some(0), "{}{}", ran.output, ran.errors);
+    if let Some(expected) = expected {
+        assert_eq!(ran.output, expected);
+    }
+    let line = ran
+        .errors
+        .lines()
+        .find_map(|line| line.strip_prefix("objects made: "));
+    let line = line.unwrap_or_else(|| panic!("no count in {}", ran.errors));
+    let (objects, bytes) = line.split_once(", with ").unwrap();
+    Made {
+        objects: objects.parse().unwrap(),
+        bytes: bytes.trim_end_matches(" bytes").parse().unwrap(),
+    }
+}
+
+/// How many objects each round of a loop makes, and how many bytes. `main` has `ROUNDS` where the number of its
+/// rounds is.
+fn each_round(name: &str, declarations: &str, main: &str) -> Made {
+    let [few, many] = [FEW, MANY].map(|rounds| {
+        let main = main.replace("ROUNDS", &rounds.to_string());
+        made(&written(name, declarations, &main), None)
+    });
+    let rounds = MANY - FEW;
+    Made {
+        objects: (many.objects - few.objects) / rounds,
+        bytes: (many.bytes - few.bytes) / rounds,
+    }
+}
+
+fn assert_makes_nothing(name: &str, declarations: &str, main: &str) {
+    let made = each_round(name, declarations, main);
+    assert_eq!((made.objects, made.bytes), (0, 0), "{name}");
+}
+
+/// Runs a program that has to write `expected`, on both targets.
+fn assert_writes(name: &str, declarations: &str, main: &str, expected: &str) {
+    let file = written(name, declarations, main);
+    made(&file, Some(expected));
+    let ran = commands::outcome(&program::asterion(&[
+        "run",
+        "--target",
+        "browser",
+        file.to_str().unwrap(),
+    ]));
+    assert_eq!(
+        (ran.code, ran.output.as_str()),
+        (Some(0), expected),
+        "{}",
+        ran.errors
+    );
+}
+
+// [ARC-11]
+#[test]
+fn a_value_that_is_opened_at_once_is_never_made() {
+    let half = "fn half(n: i64) -> Option[i64] { if n % 2 == 0 { Some(n / 2) } else { None } }
+fn quarter(n: i64) -> Option[i64] { match half(n) { Some(m) => half(m), None => None } }
+fn both(n: i64) -> (i64, i64) { (n + 1, n * 2) }";
+    let main = "  let mut sum: i64 = 0
+  for n in 0..ROUNDS {
+    sum += half(n).unwrap_or(1) + quarter(n).unwrap_or(3)
+    let (more, twice) = both(n)
+    sum += more - twice
+  }
+  print_line(\"${sum}\")";
+    assert_makes_nothing("opened", half, main);
+}
+
+// [ARC-11]
+#[test]
+fn a_failure_that_is_passed_on_and_caught_in_one_function_is_never_made() {
+    let declarations = "fn checked(n: i64) -> i64 does Fail[i64] { if n % 3 == 0 { Fail.raise(n) } else { n + 1 } }
+fn passed_on(n: i64) -> i64 does Fail[i64] { checked(n)? + 1 }";
+    let main = "  let mut sum: i64 = 0
+  for n in 0..ROUNDS { sum += match (attempt { passed_on(n)? }) { Ok(value) => value, Err(value) => -value } }
+  print_line(\"${sum}\")";
+    assert_makes_nothing("failure", declarations, main);
+}
+
+// [ARC-11]
+#[test]
+fn a_record_that_changes_in_a_loop_is_never_made() {
+    let declarations = "type Point = { x: i64, y: i64, name: String }";
+    let main = "  let mut point = Point { x: 0, y: 0, name: \"p\" }
+  for n in 0..ROUNDS { point = { ..point, x: point.x + n }; point = { ..point, y: point.y - n } }
+  print_line(\"${point.x} ${point.y} ${point.name}\")";
+    assert_makes_nothing("record", declarations, main);
+}
+
+// [ARC-11], [EFF-04]
+#[test]
+fn a_function_that_calls_what_it_gets_needs_no_object_for_it() {
+    let declarations = "fn apply(step: fn(i64) -> i64, n: i64) -> i64 { step(n) }";
+    let main = "  let mut sum: i64 = 0
+  for n in 0..ROUNDS { sum += apply(fn(k) k + sum % 2, n) }
+  print_line(\"${sum}\")";
+    assert_makes_nothing("closure", declarations, main);
+}
+
+// [EXP-07], [ARC-14]
+#[test]
+fn a_function_changes_an_argument_that_its_caller_gives_away() {
+    let declarations = "type Bag = { items: Array[i64], count: i64 }
+fn added(bag: Bag, item: i64) -> Bag { { ..bag, items: bag.items.push(item), count: bag.count + 1 } }
+fn twice(bag: Bag, item: i64) -> Bag { added(added(bag, item), item) }";
+    let main = "  let mut bag = Bag { items: [], count: 0 }
+  for n in 0..ROUNDS { bag = twice(bag, n) }
+  print_line(\"${bag.count} ${bag.items.len()}\")";
+    // A copy of all items in each round would be thousands of bytes. The array gets a larger place a few times.
+    let made = each_round("argument", declarations, main);
+    assert!(made.objects <= 2 && made.bytes < 250, "{made:?}");
+}
+
+// [EXP-07], [ARC-14]
+#[test]
+fn a_fold_changes_the_array_that_goes_from_round_to_round() {
+    let main = "  let all = (0..ROUNDS).fold([], fn(items: Array[i64], n: i64) items.push(n))
+  print_line(\"${all.len()}\")";
+    let made = each_round("fold", "", main);
+    assert!(made.objects <= 1 && made.bytes < 100, "{made:?}");
+}
+
+// [EXP-07]
+#[test]
+fn what_somebody_else_still_has_is_never_changed() {
+    let declarations = "type Bag = { items: Array[i64], count: i64 }
+fn added(bag: Bag, item: i64) -> Bag { { ..bag, items: bag.items.push(item), count: bag.count + 1 } }
+fn joined(left: Array[i64], right: Array[i64]) -> Array[i64] { left.push(9).concat(right) }";
+    let main = "  let first = added(Bag { items: [1], count: 1 }, 2)
+  let second = added(first, 3)
+  let third = added(first, 4)
+  print_line(\"${first.items.debug()} ${second.items.debug()} ${third.items.debug()}\")
+  print_line(\"${joined(first.items, first.items).debug()} ${first.items.debug()}\")
+  let mut all: Array[Bag] = []
+  let mut bag = first
+  for n in 0..3 { all = all.push(bag); bag = added(bag, n) }
+  print_line(all.map(fn(bag) bag.items.len().debug()).join(\" \"))";
+    let expected = "[1, 2] [1, 2, 3] [1, 2, 4]\n[1, 2, 9, 1, 2] [1, 2]\n2 3 4\n";
+    assert_writes("shared", declarations, main, expected);
+}
+
+/// Functions without effects in their types that give something else each time.
+const STEPS: &str = "fn twice(step: fn(i32) -> i32) -> (i32, i32) { (step(1), step(1)) }
+fn often(step: fn(i32) -> i32, count: i32) -> i32 { let mut last: i32 = 0; for _ in 0..count { last = step(1) }; last }
+fn unused(step: fn(i32) -> i32) -> i32 { let _ = step(1); 7 }";
+
+// [MODE-20]
+#[test]
+fn a_function_value_that_changes_a_variable_runs_as_often_as_it_is_called() {
+    let main = "  let mut sum: i32 = 0
+  let step = fn(n: i32) { sum += n; sum }
+  print_line(twice(step).debug())
+  print_line(\"${often(step, 5)} ${sum}\")
+  print_line(\"${unused(step)} ${sum}\")
+  print_line([1, 1, 1].map(fn(n: i32) { sum += n; sum }).debug())
+  print_line(\"${[1, 1].fold(0, fn(all: i32, n: i32) { sum += n; all + sum })} ${sum}\")";
+    let expected = "(1, 2)\n7 7\n7 8\n[9, 10, 11]\n25 13\n";
+    assert_writes("changes", STEPS, main, expected);
+}
+
+// [MODE-20]
+#[test]
+fn a_function_value_that_reads_a_variable_sees_each_change_of_it() {
+    let main = "  let mut seen: i32 = 0
+  let read = fn(n: i32) seen + n
+  let mut all: Array[i32] = []
+  for _ in 0..3 { all = all.push(read(1)); seen += 10; all = all.push(read(1)) }
+  print_line(all.debug())";
+    assert_writes("reads", "", main, "[1, 11, 11, 21, 21, 31]\n");
+}
+
+// [MODE-20]
+#[test]
+fn two_values_that_hold_something_that_changes_are_two() {
+    let declarations = "import std/core/stream (Stream)
+fn first(numbers: Stream[i32, ()]) -> i32 { numbers.next().unwrap_or(0) }
+fn numbers() -> Stream[i32, ()] { Stream.from_items([1, 2, 3]) }";
+    let main = "  let one = numbers()
+  let other = numbers()
+  let a = one.next()
+  let b = one.next()
+  let mut all = [a.unwrap_or(0), b.unwrap_or(0), first(one), first(one), first(other), first(other)]
+  for _ in 0..2 { let fresh = numbers(); all = all.push(first(fresh)); all = all.push(first(fresh)) }
+  print_line(all.debug())";
+    let expected = "[1, 2, 3, 0, 1, 2, 1, 2, 1, 2]\n";
+    assert_writes("two", declarations, main, expected);
+}
+
+// [EFF-04], [EXP-36]
+#[test]
+fn the_order_of_effects_and_of_panics_stays() {
+    let declarations = "effect Log { fn write(text: String) -> Unit }
+fn half(n: i32) -> Option[i32] does Log { Log.write(\"half ${n}\"); if n % 2 == 0 { Some(n / 2) } else { None } }
+fn work(n: i32) -> i32 does Log {
+  defer Log.write(\"end ${n}\")
+  match half(n) { Some(m) => { Log.write(\"some\"); m }, None => { Log.write(\"none\"); 0 } }
+}";
+    let main = "  let sum = handle { work(4) + work(3) } { Log.write(text) => { print_line(text); resume(()) } }
+  print_line(\"${sum}\")
+  let stopped = handle { let first = work(6); first + work(8) } {
+    Log.write(text) => if text == \"end 6\" { -1 } else { print_line(text); resume(()) }
+  }
+  print_line(\"${stopped}\")";
+    let file = written("order", declarations, main);
+    let ran = commands::outcome(&program::asterion(&[
+        "run",
+        "--target",
+        "native",
+        file.to_str().unwrap(),
+    ]));
+    let page = commands::outcome(&program::asterion(&[
+        "run",
+        "--target",
+        "browser",
+        file.to_str().unwrap(),
+    ]));
+    assert_eq!((ran.code, &ran.output), (page.code, &page.output));
+    assert!(
+        ran.output
+            .starts_with("half 4\nsome\nend 4\nhalf 3\nnone\nend 3\n2\nhalf 6\nsome\n"),
+        "{}",
+        ran.output
+    );
+}
+
+// [ARC-11], [TYP-43]
+#[test]
+fn a_float_that_is_equal_to_zero_keeps_its_sign() {
+    let declarations = "fn above(x: f64) -> f64 { if x == 0.0 { 1.0 / x } else { x } }
+fn below(x: f64) -> f64 { if x != 0.0 { return x }; 1.0 / x }";
+    let main = "  print_line(\"${above(-0.0)} ${above(0.0)} ${below(-0.0)} ${below(0.0)}\")";
+    let expected = "-Infinity Infinity -Infinity Infinity\n";
+    assert_writes("sign", declarations, main, expected);
+}

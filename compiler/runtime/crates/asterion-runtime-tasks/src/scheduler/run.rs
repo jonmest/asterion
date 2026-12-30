@@ -158,7 +158,7 @@ fn wait_for_threads(scheduler: Id, receiver: &Receiver<Finish>) {
 
 /// Runs the tasks of a simulation one after the other on this stack, until the first one ended.
 /// Gives back the message of a panic when every task waited and nothing could wake one, inside of
-/// `catch_panic`: the tasks were stopped, and the panic goes on from `async.simulate`.
+/// `catch_panic`: the tasks were stopped, and the panic goes on from `async.simulated`.
 fn run_here(scheduler: Id) -> Option<String> {
     let mut stuck = None;
     loop {

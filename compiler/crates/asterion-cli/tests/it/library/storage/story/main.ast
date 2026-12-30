@@ -213,7 +213,7 @@ fn main() {
     }
     ["server", address, bucket, region, key, secret] => {
       with aws.keys(Credentials.new(key, secret))
-      with storage.connect_s3(address, bucket, region)
+      with storage.in_s3(address, bucket, region)
       story()?
     }
     _ => {

@@ -45,6 +45,8 @@ struct Inner {
     phase: Phase,
     receivers: VecDeque<Arc<Cell>>,
     senders: VecDeque<Sender>,
+    /// Whether nothing refers to the channel but its publisher.
+    is_left: bool,
 }
 
 /// A task that waits to send a value.
@@ -122,6 +124,17 @@ impl Then {
 impl Channel {
     fn inner(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Notes that only its publisher refers to the channel, and says whether it is open.
+    fn leave(&self) -> bool {
+        let mut inner = self.inner();
+        inner.is_left = true;
+        inner.phase == Phase::Open
+    }
+
+    pub(super) fn is_left(&self) -> bool {
+        self.inner().is_left
     }
 
     /// Whether its values are objects.
@@ -362,6 +375,7 @@ pub(crate) fn make(
             phase: Phase::Open,
             receivers: VecDeque::new(),
             senders: VecDeque::new(),
+            is_left: false,
         }),
     });
     world.channels.insert(id, Arc::clone(&channel));
@@ -395,6 +409,10 @@ pub(crate) fn close(world: &mut World, channel: &Channel) {
     if let Some(scope) = registry::scope(channel.scope) {
         scope.details().channels.remove(&channel.id);
     }
+    if channel.is_left() {
+        world.channels.remove(&channel.id);
+        channel.drop_values().finish_in(world);
+    }
 }
 
 /// Closes a channel and drops the values in it, as the end of its scope does.
@@ -406,8 +424,17 @@ pub(crate) fn drop_channel(world: &mut World, channel: Id) {
     found.drop_values().finish_in(world);
 }
 
-/// The object of a channel was freed. Its scope can go on for long, and forgets the channel.
+/// The object of a channel was freed. Its scope can go on for long, and forgets the channel. That of a subscriber
+/// stays with its publisher until somebody closes it, as the program sees it: nobody takes its values, so
+/// `publish` closes it once it is full (EFF-48).
 pub(crate) fn let_go(world: &mut World, channel: Id) {
+    let subscribed = world.channels.get(&channel).filter(|found| {
+        let publisher = found.publisher.as_ref();
+        publisher.is_some_and(|publisher| world.publishers.contains_key(publisher))
+    });
+    if subscribed.is_some_and(|found| found.leave()) {
+        return;
+    }
     drop_channel(world, channel);
     let scope = world.channels.remove(&channel).map(|found| found.scope);
     if let Some(scope) = scope.and_then(registry::scope) {

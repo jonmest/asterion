@@ -7,6 +7,7 @@
 
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Definition, Effects, Evidence, Expr, ExprId, Ty, VariableId};
+use asterion_mir::{Holds, Taken};
 
 use crate::code::function::{Lowering, Valued};
 use crate::context::Context;
@@ -217,6 +218,7 @@ impl Context<'_> {
             name: name.to_owned(),
             class,
             site: None,
+            holds: Holds::Value,
         };
         let (closure, handlers, error, token, failure, types) = (
             LocalId(0),
@@ -255,6 +257,7 @@ impl Context<'_> {
                 name: "Fail.raise of try".to_owned(),
                 convention: Convention::Code,
                 parameters: vec![closure, handlers, error],
+                taken: Taken::NOTHING,
                 locals,
                 body: Block(statements),
             },

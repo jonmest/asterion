@@ -1,0 +1,70 @@
+/// How each case of the sweep is measured, and the values that they work with.
+
+import std/time (Clock)
+
+/// Something that the library does, or that people write every day. The name begins with the module and the
+/// function, such as `array.sort`, which a test of the repository looks for. `measured` gives microseconds.
+pub type Case = { name: String, measured: fn(i64) -> i64 does Clock }
+
+/// Something that is done once with many items. What `make` does before is not measured.
+pub fn once[D, T](name: String, make: kept fn(i64) -> D, run: kept fn(D) -> T) -> Case {
+  Case { name, measured: fn(size) measured(make, run, size) }
+}
+
+/// Something that is done with each of many numbers.
+pub fn each[T](name: String, change: kept fn(i64) -> T) -> Case {
+  once(name, numbers, fn(items) { for item in items { let _ = change(item) } })
+}
+
+/// Something that is done with each of many short texts.
+pub fn each_word[T](name: String, change: kept fn(String) -> T) -> Case {
+  once(name, words, fn(items) { for item in items { let _ = change(item) } })
+}
+
+/// The best of a few rounds.
+fn measured[D, T](make: fn(i64) -> D, run: fn(D) -> T, size: i64) -> i64 does Clock {
+  let begin = Clock.elapsed()
+  let mut best = i64.largest()
+  let mut rounds = 0
+
+  while rounds < 1 || rounds < 40 && (Clock.elapsed() - begin).to_millis() < 8 {
+    let items = make(size)
+    let start = Clock.elapsed()
+    let _ = run(items)
+    best = best.min((Clock.elapsed() - start).to_micros())
+    rounds += 1
+  }
+
+  best
+}
+
+/// Different numbers in no order.
+pub fn numbers(size: i64) -> Array[i64] {
+  (0..size).map(fn(at) at * 7919 % 1000003)
+}
+
+/// Only the size, for what makes its items itself.
+pub fn size(size: i64) -> i64 { size }
+
+pub fn words(size: i64) -> Array[String] {
+  (0..size).map(fn(at) "w${at * 7919 % 100003}")
+}
+
+/// One text with all words.
+pub fn text(size: i64) -> String { words(size).join(" ") }
+
+/// A map and its keys, in another order.
+pub type Table = { map: Map[i64, i64], keys: Array[i64] }
+
+pub fn table(size: i64) -> Table {
+  let keys = numbers(size)
+  Table { map: Map.from_array(keys.map(fn(key) (key, key + 1))), keys }
+}
+
+pub fn set(size: i64) -> Set[i64] { Set.from_array(numbers(size)) }
+
+pub type Point = { x: i64, name: String } deriving (Eq, Ord, Debug)
+
+pub fn points(size: i64) -> Array[Point] {
+  numbers(size).map(fn(number) Point { x: number, name: "p${number % 997}" })
+}

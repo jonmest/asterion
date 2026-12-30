@@ -24,7 +24,7 @@ fn whole[T, E](body: fn() -> T does (Http, HttpStream, E)) -> T does E {
 fn board[T](
   body: kept fn() -> T does (Store, Clock, Random, Http, HttpStream, Async, Fail[String]),
 ) -> T does Fail[String] {
-  async.simulate {
+  async.simulated {
     async.scope(fn(scope) {
       let mut count = 0
       with store.holding(store.nothing(), fn(_) (), scope.publisher())
@@ -61,7 +61,7 @@ fn called[T, X](
   let request = request.with_header("cookie", cookie)
 
   let response = {
-    with store.keeping_sessions
+    with store.session_store
     with elsewhere.named(None)
     with sessions.in_store(SessionSettings.new(key()), request)
     routes.answer(request).expect("no failure").expect("an answer")
@@ -144,7 +144,7 @@ test "the projects are for those who are signed in" {
 
 test "a change that cannot be saved fails alone, and changes nothing" {
   let mut is_full = false
-  async.simulate {
+  async.simulated {
     with scope = async.scope
     let save = fn(_) { if is_full { Fail.raise("the disk is full") } }
     with store.holding(store.nothing(), save, scope.publisher())

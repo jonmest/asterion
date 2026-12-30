@@ -151,7 +151,7 @@ impl Settings {
         // The client would look for a server with this name, and say it with the password.
         if list.contains('@') {
             let message = "the servers cannot have a name and a password in front, as a URL has; \
-                           `login` of `kafka.connect` takes them";
+                           `login` of `kafka.client` takes them";
             return Err(Problem::NotConnected(message.to_owned()));
         }
         // Nobody would ask for it, and the program would be let in as nobody or not at all.

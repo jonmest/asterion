@@ -77,7 +77,7 @@ fn shown(event: Event) -> String {
 }
 
 test "follow gives the answer, the data of each event, and the end, to the function" {
-  let heard = async.simulate {
+  let heard = async.simulated {
     async.scope(fn(outer) {
       let changes: Channel[Change] = outer.channel(4)
       remote.answered(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
@@ -100,7 +100,7 @@ test "follow gives the answer, the data of each event, and the end, to the funct
 }
 
 test "follow gives a refusal whole, and a request that fails as broken" {
-  let heard = async.simulate {
+  let heard = async.simulated {
     async.scope(fn(outer) {
       let changes: Channel[Change] = outer.channel(4)
       remote.answered(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {

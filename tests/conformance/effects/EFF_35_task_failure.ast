@@ -7,7 +7,7 @@ effect Log {
 
 fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let mut events: Array[String] = []
-  let value = handle async.simulate(body) {
+  let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
       resume(())
@@ -183,7 +183,7 @@ test "a Result inside a task keeps its failure from the other tasks" {
 // |   effects/EFF_35_task_failure.ast:186 in test "panic in a task runs sibling defer and then propagates"
 test "panic in a task runs sibling defer and then propagates" {
   let mut events: Array[String] = []
-  handle async.simulate(fn() {
+  handle async.simulated(fn() {
     async.scope(fn(s) {
       s.spawn(fn() {
         defer Log.write("sibling-cleaned")

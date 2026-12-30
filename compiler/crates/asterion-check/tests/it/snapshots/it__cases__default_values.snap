@@ -80,7 +80,7 @@ fn e() -> i32 { all(1, a: 2) }
 => main:1 error[PRG-04] `again()`: `round` needs its own value
 => main:5 error[EXP-08] `2`: `needed` needs 1 argument, but gets 2 (a parameter with a default value is given by its name, as in `a: ...`)
 => main:6 error[EXP-08] `1`: `all` needs no arguments, but gets 2 (a parameter with a default value is given by its name, as in `a: ...`)
-=> main:7 error[EXP-39] `1.all(2)`: there is no function `all` for the type `i32` (only functions of the module of `i32` are called with a dot: write `all(value, ...)`) (a dot looks in `std/core/integer`, the module of `i32`, and then in the traits that this file can name)
+=> main:7 error[EXP-39] `1.all(2)`: `i32` has no function `all` (`all` is a function of its own, so write `all(value, ...)`)
 => main:8 error[EXP-08] `1`: `all` needs no arguments, but gets 2 (a parameter with a default value is given by its name, as in `b: ...`)
 
 fn sum(items: Array[i32], most: usize = items.len) -> usize { let _ = items; most }

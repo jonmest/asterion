@@ -1,0 +1,19 @@
+/// What people like to read: one step after the other. `by_hand` is the same as a loop.
+
+import rounds
+
+type Order = { total: i64, is_paid: Bool }
+
+fn income(orders: local Array[Order]) -> i64 {
+  orders
+    .filter(fn(order) order.is_paid)
+    .map(fn(order) order.total * 2)
+    .sum()
+}
+
+fn main() {
+  let orders = rounds.numbers(rounds.size(), 1000).map(fn(number) {
+    Order { total: number, is_paid: number % 3 != 0 }
+  })
+  rounds.run(fn() "${income(orders)}")
+}

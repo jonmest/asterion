@@ -99,7 +99,7 @@ test "what the given function does and gives up reaches the caller" {
 }
 
 test "the given function can wait" {
-  with async.simulate
+  with async.simulated
   let waited = [1, 2].map(fn(item) {
     Async.sleep(Duration.millis(1))
     item * 2

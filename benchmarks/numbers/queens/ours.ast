@@ -1,0 +1,26 @@
+/// In how many ways as many queens as rows fit on a chessboard, with a bit for each column that is taken.
+
+import rounds
+
+/// The ways to fill the other rows. `left` and `right` are what the queens reach diagonally in this row.
+fn ways(all: i32, columns: i32, left: i32, right: i32) -> i32 {
+  if columns == all { return 1 }
+
+  let mut free = all.bit_and(columns.bit_or(left).bit_or(right).bit_not())
+  let mut sum = 0
+
+  while free != 0 {
+    let place = free.bit_and(-free)
+    free = free.bit_xor(place)
+    let next_left = left.bit_or(place).shift_left(1)
+    let next_right = right.bit_or(place).shift_right(1)
+    sum += ways(all, columns.bit_or(place), next_left, next_right)
+  }
+
+  sum
+}
+
+fn main() {
+  let size = rounds.size().to_usize()
+  rounds.run(fn() "${ways(1.shift_left(size) - 1, 0, 0, 0)}")
+}

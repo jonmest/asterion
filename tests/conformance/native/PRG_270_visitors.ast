@@ -89,7 +89,7 @@ fn seen[E](
 }
 
 fn world[T](body: fn() -> T does (Clock, Random, Async)) -> T does Random {
-  with async.simulate(start: Time.from_unix_seconds(1800000000))
+  with async.simulated(start: Time.from_unix_seconds(1800000000))
   body()
 }
 

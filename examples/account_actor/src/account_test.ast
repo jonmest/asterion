@@ -1,4 +1,4 @@
-/// Tests of the account under `async.simulate`, so they take no time and run the same each time.
+/// Tests of the account under `async.simulated`, so they take no time and run the same each time.
 
 import std/async (Async, Channel)
 import std/time (Duration)
@@ -7,7 +7,7 @@ import account (Message, Refused)
 
 /// Runs `body` with an account, and closes its inbox when `body` is done.
 fn open_account[T](body: fn(Channel[Message]) -> T does Async) -> T {
-  async.simulate(fn() {
+  async.simulated(fn() {
     async.scope(fn(s) {
       let inbox: Channel[Message] = s.channel(4)
       s.spawn(fn() account.serve(inbox))
@@ -60,7 +60,7 @@ test "deposits from a hundred tasks at once are all counted" {
 }
 
 test "an account whose inbox is closed answers nothing" {
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     async.scope(fn(s) {
       let inbox: Channel[Message] = s.channel(4)
       s.spawn(fn() account.serve(inbox))

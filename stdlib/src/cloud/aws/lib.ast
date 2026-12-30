@@ -20,7 +20,7 @@
 /// }
 ///
 /// fn main() {
-///   with aws.connect?
+///   with aws.machine_keys?
 ///   print_line(queues(aws.region()?)?)
 /// }
 /// ```
@@ -28,7 +28,7 @@
 /// Files are in `std/cloud/storage`, and DynamoDB in the package `dynamodb`.
 
 /// Keys
-pub import std/cloud/aws/connect (connect)
+pub import std/cloud/aws/connect (machine_keys)
 
 pub import std/cloud/aws/credentials (Credentials)
 

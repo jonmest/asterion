@@ -168,7 +168,7 @@ fn a_trait_of_another_package_has_to_be_named() {
     assert!(compilation.program.is_none());
     assert_eq!(
         program::problems(&compilation),
-        ["shop/main.ast:1 error[EXP-39] there is no function `area` for the type `i32`"]
+        ["shop/main.ast:1 error[EXP-39] `i32` has no function `area`"]
     );
     let hints: Vec<&str> = compilation
         .diagnostics

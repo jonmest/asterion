@@ -1206,3 +1206,11 @@ fn functions_of_types_and_effects_behind_an_index() {
 fn messages_name_the_index_and_not_the_parts_of_a_folder() {
     assert_snapshot!(report(include_str!("../cases/indexes.txt")));
 }
+
+// [EXP-39], [EXP-40], [MOD-32], [TYP-21], [TYP-24]
+#[test]
+fn a_function_that_is_not_there_says_what_to_write() {
+    let report = report(include_str!("../cases/missing_functions.txt"));
+    assert!(!report.contains(" dot"), "{report}");
+    assert_snapshot!(report);
+}

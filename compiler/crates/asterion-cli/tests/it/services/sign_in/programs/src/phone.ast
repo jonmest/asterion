@@ -58,7 +58,7 @@ test "a token of the app counts once, and one of another app never" {
   let there = Pretend.new(app, [], [pretend.person("7", "Ada", "ada@shop.test")])
 
   with browser.world
-  with pretend.in_memory([there])
+  with pretend.oauth([there])
   with sessions.in_memory
   with browser.opened
 

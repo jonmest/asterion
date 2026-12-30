@@ -29,7 +29,7 @@ fn rest() -> Option[Array[String]] does Kafka, Async, Fail[KafkaError] {
 }
 
 test "after a failure, the message comes to the next member, and those before it do not" {
-  let (found, _) = async.simulate {
+  let (found, _) = async.simulated {
     with log.ignored
     with kafka.collected(given: numbers(5))
     let failed: Result[Unit, Broken] = kafka.consume("group", ["in"], each: fn(received: Received) {
@@ -41,7 +41,7 @@ test "after a failure, the message comes to the next member, and those before it
 }
 
 test "after a limit of time, what was in work comes again, and nobody waits for it" {
-  let (found, _) = async.simulate {
+  let (found, _) = async.simulated {
     with log.ignored
     with kafka.collected(given: numbers(4))
     let given_up = async.timeout(duration"1s") {
@@ -53,7 +53,7 @@ test "after a limit of time, what was in work comes again, and nobody waits for 
 }
 
 test "a message that waited for its next try does not hold up the next member" {
-  let (found, _) = async.simulate {
+  let (found, _) = async.simulated {
     with log.ignored
     with kafka.collected(given: numbers(1))
     let away = fn(_: Received) Async.sleep(Duration.days(1))

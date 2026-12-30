@@ -65,7 +65,7 @@ pub(crate) const FOR_TESTS: &[ForTests] = &[
     ),
     ForTests::new(
         names::ASYNC,
-        names::ASYNC_SIMULATE,
+        names::ASYNC_SIMULATED,
         [
             "write `with ",
             "` before it, in which waiting takes no time",
@@ -76,7 +76,7 @@ pub(crate) const FOR_TESTS: &[ForTests] = &[
         names::CLOCK_AT,
         [
             "write `with ",
-            "(time)` before it, where the clock stands still, or `with async.simulate` for code that waits",
+            "(time)` before it, where the clock stands still, or `with async.simulated` for code that waits",
         ],
     ),
     ForTests::new(
@@ -138,7 +138,7 @@ pub(crate) const FOR_TESTS: &[ForTests] = &[
     ),
     ForTests::new(
         names::OAUTH,
-        names::OAUTH_IN_MEMORY,
+        names::OAUTH_PRETENDED,
         [
             "write `with ",
             "([...])` before it, which plays the provider",

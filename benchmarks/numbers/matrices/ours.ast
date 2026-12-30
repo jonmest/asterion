@@ -1,0 +1,31 @@
+/// The product of two matrices, each an array of rows.
+
+import rounds
+
+type Matrix = Array[Array[f64]]
+
+fn matrix(size: i32, change: fn(i32, i32) -> f64) -> Matrix {
+  (0..size).map(fn(row) (0..size).map(fn(column) change(row, column)))
+}
+
+fn times(one: local Matrix, other: local Matrix) -> Matrix {
+  let columns = (0..other.len()).map(fn(at) other.map(fn(row) row[at]))
+  one.map(
+    fn(row) columns.map(fn(column) {
+      let mut sum = 0.0
+      for at in 0..row.len() { sum += row[at] * column[at] }
+      sum
+    }),
+  )
+}
+
+fn main() {
+  let size = rounds.size()
+  let one = matrix(size, fn(row, column) (row - column).to_f64() / 10.0)
+  let other = matrix(size, fn(row, column) (row + column).to_f64() / 100.0)
+  rounds.run(fn() {
+    let product = times(one, other)
+    let middle = size.to_usize() / 2
+    "${product[middle][middle].to_fixed(3)}/${product[0][1].to_fixed(3)}"
+  })
+}

@@ -24,7 +24,7 @@ fn bill_all() -> Unit does Kafka, Bills, Async, Fail[KafkaError], Fail[DecodeErr
 
 fn main() {
   with log.to_standard_error
-  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
+  with kafka.client(Env.variable("KAFKA_SERVERS")?)?
   Console.print_line("waiting for orders")
   handle bill_all()? {
     Bills.add(event) => {
@@ -40,7 +40,7 @@ fn billed(
   messages: Array[Message],
 ) -> (Array[OrderPlaced], Array[Message]) does Fail[KafkaError], Fail[DecodeError] {
   let mut billed: Map[String, OrderPlaced] = Map.new()
-  let (_, sent) = async.simulate {
+  let (_, sent) = async.simulated {
     with log.ignored
     with kafka.collected(given: messages, twice: true)
     handle bill_all()? {

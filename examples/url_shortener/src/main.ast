@@ -64,7 +64,7 @@ fn short_code(number: u32) -> String {
 }
 
 /// Runs `body` with links kept in memory and codes counted up from 1.
-pub fn in_memory[T, E](body: fn() -> T does (Links, E)) -> T does E {
+pub fn links_in_memory[T, E](body: fn() -> T does (Links, E)) -> T does E {
   let mut links: Map[String, Link] = Map.new()
   let mut next: u32 = 1
 
@@ -120,7 +120,7 @@ pub fn routes() -> Array[Route[Links]] {
 
 fn main() {
   with log.to_standard_error
-  in_memory { HttpServer.serve("127.0.0.1:8083", routes())? }?
+  links_in_memory { HttpServer.serve("127.0.0.1:8083", routes())? }?
 }
 
 fn ask(method: Method, path: String) -> Response does Links, Fail[HttpError] {
@@ -149,7 +149,7 @@ test "a URL needs http or https and at most 2000 characters" {
 }
 
 test "a link can be shortened, followed, and counted" {
-  with in_memory
+  with links_in_memory
   let made = post("https://example.com/books/1")?
   assert(made.status == 201)
   assert(made.read_text()? == "{\"code\":\"1\"}")
@@ -162,7 +162,7 @@ test "a link can be shortened, followed, and counted" {
 }
 
 test "bad input, unknown codes, and wrong methods are refused" {
-  with in_memory
+  with links_in_memory
   assert(post("ftp://example.com")?.status == 422)
 
   let broken =

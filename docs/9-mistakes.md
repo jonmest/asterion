@@ -10,13 +10,13 @@ Wrong:
 fn count(names: Array[String]) -> usize { names.size() }
 ```
 
-`value.name()` calls a function that the module of the type of `value` has for it, or else one of a trait. Here it has another name: `asterion doc Array` lists what an array has.
+The function has another name here: `asterion doc Array` lists all that an array has.
 
 ```ml
 fn count(names: Array[String]) -> usize { names.len() }
 ```
 
-A function of your own can follow a dot only for a type of your own, from the file of the type or passed on by its index. For other types, write `shout(name)` or `name |> shout`:
+For a type of your own, write the function in the file of the type, and call it as `order.total()`. For any other type, write a function and call it by its name, as `shout(name)` or `name |> shout`:
 
 ```ml
 fn shout(name: String) -> String { "${name.to_upper()}!" }

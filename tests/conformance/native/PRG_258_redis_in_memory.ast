@@ -6,7 +6,7 @@ import std/time (Clock, Duration, Time, duration)
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
 fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
-  with async.simulate(start: Time.from_unix_millis(1798104600250))
+  with async.simulated(start: Time.from_unix_millis(1798104600250))
   let ended = redis.in_memory { body() }
   match ended {
     Ok(value) => value
@@ -141,7 +141,7 @@ test "the longest time to wait is no failure" {
 }
 
 test "many keys and many commands together take a moment" {
-  with async.simulate
+  with async.simulated
   with redis.in_memory
   let numbers = (0..60000).to_array()
   let set = Redis.transaction(numbers.map(fn(number) cmd"set key:${number} ${number}"))?
@@ -151,7 +151,7 @@ test "many keys and many commands together take a moment" {
 }
 
 test "a lock is not free while something else is under its name" {
-  with async.simulate
+  with async.simulated
   with redis.in_memory
   Redis.set("{a}:lock", "something")?
   let got: Result[i64, LockError] = locks.alone("a", wait: duration"1s", body: fn(number) number)?

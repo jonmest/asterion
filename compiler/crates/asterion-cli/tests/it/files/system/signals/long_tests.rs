@@ -17,7 +17,7 @@ fn round(count: i32) -> i32 {
 test "calculates" { assert(round(1) == 0) }
 
 test "polls" {
-  async.simulate {
+  async.simulated {
     async.scope(fn(scope) {
       let line: Channel[i32] = scope.channel(1)
       scope.spawn {
@@ -83,7 +83,7 @@ fn a_test_that_does_not_end_fails_with_what_it_does() {
     let calls = "    src/main.ast:13 in a function in test \"polls\"\n    \
                  src/main.ast:12 in test \"polls\"\n";
     let polls = "failed main: polls: it did not end within 2 seconds\n  \
-                 the body of `async.simulate` waits to receive from channel 1\n    \
+                 the body of `async.simulated` waits to receive from channel 1\n    \
                  src/main.ast:19 in a function in test \"polls\"\n";
     assert!(results.contains(&format!("{polls}{calls}")), "{results}");
     assert!(results.contains("  task 1 "), "{results}");

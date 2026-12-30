@@ -31,13 +31,13 @@ fn take(request: Request) -> Response does Kafka, Random, Fail[Refusal], Fail[Ka
 
 fn main() {
   with log.to_standard_error
-  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
+  with kafka.client(Env.variable("KAFKA_SERVERS")?)?
   HttpServer.serve("127.0.0.1:8085", routes())?
 }
 
 /// Answers a request with topics that are only in memory, and gives the messages as well.
 fn posted[T: Encode](order: T) -> (Response, Array[Message]) does Fail[HttpError] {
-  let (answered, messages) = async.simulate {
+  let (answered, messages) = async.simulated {
     with log.ignored
     with kafka.collected
     handle http.answer(routes(), Request.new(Post, "/orders").with_json(order)) {

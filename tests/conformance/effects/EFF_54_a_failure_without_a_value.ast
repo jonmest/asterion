@@ -55,7 +55,7 @@ fn price(prices: Cache[String, i32, Never], name: String) -> i32 does Async, Clo
 }
 
 test "a function does not have to say it" {
-  let sum = async.simulate {
+  let sum = async.simulated {
     let prices = Cache.new(most: 10, lives: Duration.minutes(1))
     price(prices, "tea") + price(prices, "bread")
   }

@@ -169,7 +169,7 @@ fn treated[X: Display, E](
 ///   connection.read_line()?
 /// }
 ///
-/// let answer = async.simulate {
+/// let answer = async.simulated {
 ///   with tcp.answered(fn(connection) {
 ///     while let Some(line) = connection.read_line()? { connection.write_text("${line} pong\n")? }
 ///   })

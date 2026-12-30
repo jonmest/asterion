@@ -44,19 +44,20 @@ type Held = {
 ///
 /// With `profile`, it is only this profile. Temporary keys are renewed by one task, five minutes before
 /// they end, while all others go on with the old ones.
+/// also: connect, default_credentials
 ///
 /// ```ml
 /// import std/cloud/aws
 /// import std/net/http (Request)
 ///
 /// fn main() {
-///   with aws.connect?
+///   with aws.machine_keys?
 ///   let region = aws.region()?
 ///   let request = Request.new(Get, "${aws.address("lambda", region)?}/2015-03-31/functions/")
 ///   print_line(aws.send(request, "lambda", region)?.read_text()?)
 /// }
 /// ```
-pub(pkg) fn connect[T, E](
+pub(pkg) fn machine_keys[T, E](
   profile: Option[String] = None,
   body: fn() -> T does (AwsKeys, E),
 ) -> T does Http, Env, Files, Clock, Async, Fail[AwsError], E {

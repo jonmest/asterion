@@ -20,10 +20,10 @@ fn j(order: Order) -> i32 { read(order, .title) }
 => main:6 error[TYP-06] `sizes`: `Pool` has no field called `sizes` (did you mean `size`?)
 => main:7 error[EXP-67] `size`: `.more` is `Option[Pool]` and no record, so it has no field `size` (a path goes only through fields that always hold a record; a function that looks at both cases is written with `fn`)
 => main:8 error[EXP-67] `size`: `.total` is `i32` and no record, so it has no field `size`
-=> main:9 error[TYP-15] `"title"`: `field` of `read` should be `FieldOf[Order, String]`, but is `String` (a field is written by its name after a dot, and not as a text: `.title`)
-=> main:10 error[TYP-15] `"poolSize"`: `field` of `read` should be `FieldOf[Order, u32]`, but is `String` (a field is written by its name after a dot, and not as a text: `.pool_size`)
-=> main:11 error[TYP-15] `"pool.size"`: `field` of `read` should be `FieldOf[Order, u32]`, but is `String` (a field is written by its name after a dot, and not as a text: `.pool.size`)
-=> main:12 error[TYP-15] `"the size"`: `field` of `read` should be `FieldOf[Order, u32]`, but is `String` (a field is written by its name after a dot, as in `.title`)
+=> main:9 error[TYP-15] `"title"`: `field` of `read` should be `FieldOf[Order, String]`, but is `String` (a field is not a text: write `.title`)
+=> main:10 error[TYP-15] `"poolSize"`: `field` of `read` should be `FieldOf[Order, u32]`, but is `String` (a field is not a text: write `.pool_size`)
+=> main:11 error[TYP-15] `"pool.size"`: `field` of `read` should be `FieldOf[Order, u32]`, but is `String` (a field is not a text: write `.pool.size`)
+=> main:12 error[TYP-15] `"the size"`: `field` of `read` should be `FieldOf[Order, u32]`, but is `String` (a field is written as `.title`, and not as a text)
 => main:13 error[EXP-67] `title`: `T` is no record, so it has no field `title`
 => main:14 error[EXP-67] `.title`: `.title` is `String`, and a field that is `i32` is needed here
 
@@ -51,10 +51,10 @@ fn h() -> i32 { .total }
 => main:8 error[EXP-67] `.total`: nothing says of which record `.total` is a field (write its type at a `let`, as in `let total: FieldOf[Order, i32] = .total`)
 => main:9 error[EXP-67] `.title`: `.title` is `String`, and a field that is `i32` is needed here
 => main:10 error[EXP-67] `.total`: `.total` names a field and is no function: `fn(value) value.total` is one
-=> main:11 error[EXP-67] `.title`: `.title` names a field, and `String` is needed here: for the value of the field, write the record before the dot
+=> main:11 error[EXP-67] `.title`: `.title` names a field, and `String` is needed here: for the value of the field, write the record in front, as in `record.title`
 => main:12 error[TYP-15] `total`: `change` of `map` should be `fn(Order) -> i32`, but is `FieldOf[Order, i32]` (this is a field and no function: the function that reads it is `field.get(_)`)
-=> main:13 error[EXP-67] `.paid`: `.paid` names a field, and `Kind` is needed here: for the value of the field, write the record before the dot
-=> main:14 error[EXP-67] `.total`: `.total` names a field, and `i32` is needed here: for the value of the field, write the record before the dot
+=> main:13 error[EXP-67] `.paid`: `.paid` names a field, and `Kind` is needed here: for the value of the field, write the record in front, as in `record.paid`
+=> main:14 error[EXP-67] `.total`: `.total` names a field, and `i32` is needed here: for the value of the field, write the record in front, as in `record.total`
 
 import std/core/record (FieldOf)
 type Order = { title: String, total: i32 }

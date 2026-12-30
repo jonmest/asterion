@@ -1,0 +1,73 @@
+/// A web service with the six kinds of requests that the measurements of TechEmpower had: a text, JSON, a
+/// row of a table, many rows, a page, and rows that are changed. It is started with its port, and
+/// `DATABASE_URL` says where its Postgres is.
+
+import std/database (Database, DatabaseError, sql)
+import std/database/postgres
+import std/net/http (HttpServer, Refusal, Request, Response, Route)
+import std/observe/log
+import std/system/env (Env)
+import std/system/random (Random)
+import std/text/html
+
+type Greeting = { message: String } deriving (Encode)
+
+type World = { id: i64, number: i64 } deriving (Encode, FromRow)
+
+type Fortune = { id: i64, message: String } deriving (FromRow)
+
+effect App = Database, Random
+
+fn random_world() -> World does App, Fail[DatabaseError] {
+  let id: i64 = Random.between(1, 10000)
+  Database.query_one(sql"select id, number from worlds where id = ${id}")?
+}
+
+/// How many rows a request asks for, from 1 to 100.
+fn count(request: Request) -> i64 {
+  request
+    .query("count")
+    .and_then(fn(text) i64.parse(text).ok())
+    .unwrap_or(1)
+    .clamp(low: 1, high: 100)
+}
+
+fn many(request: Request) -> Response does App, Fail[DatabaseError], Fail[Refusal] {
+  http.json((0..count(request)).map(fn(_) random_world()?)?)
+}
+
+fn changed(request: Request) -> Response does App, Fail[DatabaseError], Fail[Refusal] {
+  let worlds = (0..count(request)).map(fn(_) {
+    let world = { ..random_world()?, number: Random.between(1, 10000) }
+    Database.execute(sql"update worlds set number = ${world.number} where id = ${world.id}")?
+    world
+  })?
+  http.json(worlds)
+}
+
+fn page(_request: Request) -> Response does App, Fail[DatabaseError], Fail[Refusal] {
+  let kept: Array[Fortune] = Database.query(sql"select id, message from fortunes")?
+  let all = kept.push(Fortune { id: 0, message: "Added while the page was asked for" })
+  let rows = all.sort_by(fn(fortune) fortune.message).map(fn(fortune) {
+    html"<tr><td>${fortune.id}</td><td>${fortune.message}</td></tr>"
+  })
+  http.html(html"<!DOCTYPE html><html><head><title>Fortunes</title></head><body><table><tr><th>id</th><th>message</th></tr>${rows}</table></body></html>")
+}
+
+fn routes() -> Array[Route[App]] {
+  [
+    Route.get("/text", fn(_) http.text("Hello, World!")),
+    Route.get("/json", fn(_) http.json(Greeting { message: "Hello, World!" })),
+    Route.get("/one", fn(_) http.json(random_world()?)),
+    Route.get("/many", many),
+    Route.get("/page", page),
+    Route.get("/changed", changed),
+  ]
+}
+
+fn main() {
+  let port = Env.arguments().first().ok_or("which port?")?
+  with log.to_standard_error
+  with postgres.database(Env.variable("DATABASE_URL")?, connections: 16)?
+  HttpServer.serve("127.0.0.1:${port}", routes())?
+}

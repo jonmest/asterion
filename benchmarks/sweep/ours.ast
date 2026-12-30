@@ -1,0 +1,34 @@
+/// Everything that the basic types can do, each with a few items and with many. The program is started with
+/// the sizes, from the smallest to the largest, and writes a line for each case: its name, and the
+/// microseconds for each size. After one that takes longer than 0.3 seconds, a case ends.
+
+import std/system/env (Env)
+
+import arrays
+import maps
+import numbers
+import options
+import patterns
+import texts
+
+fn main() {
+  let sizes = Env.arguments().map(i64.parse)?
+  let all = [
+    arrays.all(),
+    maps.all(),
+    texts.all(),
+    numbers.all(),
+    options.all(),
+    patterns.all(),
+  ]
+
+  for case in all.flatten() {
+    let mut line = case.name
+    for size in sizes {
+      let time = (case.measured)(size)
+      line = "${line}|${time}"
+      if time > 300000 { break }
+    }
+    print_line(line)
+  }
+}

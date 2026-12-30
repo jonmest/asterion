@@ -1,0 +1,58 @@
+/// What a compiler does with constants: sums are put in another order so that their numbers stand together,
+/// and are then worked out.
+
+import rounds
+
+type Expression =
+  | Number(i64)
+  | Variable(i64)
+  | Sum(Expression, Expression)
+  | Product(Expression, Expression)
+
+fn made(depth: i64, value: i64) -> Expression {
+  if depth == 0 {
+    if value % 3 == 0 { Variable(value % 5) } else { Number(value % 7) }
+  } else if depth % 4 == 0 {
+    Product(made(depth - 1, value + 1), made(depth - 1, value + 2))
+  } else {
+    Sum(made(depth - 1, value + 1), made(depth - 1, value * 2 % 1000))
+  }
+}
+
+/// The same with all numbers of a sum or a product at its end.
+fn ordered(expression: Expression) -> Expression {
+  match expression {
+    Sum(one, other) => match (ordered(one), ordered(other)) {
+      (Number(a), Number(b)) => Number((a + b) % 1000)
+      (Number(a), Sum(rest, Number(b))) | (Sum(rest, Number(b)), Number(a)) =>
+        Sum(rest, Number((a + b) % 1000))
+      (Sum(first, Number(a)), Sum(second, Number(b))) =>
+        Sum(Sum(first, second), Number((a + b) % 1000))
+      (Number(a), rest) => Sum(rest, Number(a))
+      (one, other) => Sum(one, other)
+    }
+
+    Product(one, other) => match (ordered(one), ordered(other)) {
+      (Number(a), Number(b)) => Number(a * b % 1000)
+      (Number(a), rest) => Product(rest, Number(a))
+      (one, other) => Product(one, other)
+    }
+
+    Number(_) | Variable(_) => expression
+  }
+}
+
+fn parts(expression: local Expression) -> i64 {
+  match expression {
+    Number(_) | Variable(_) => 1
+    Sum(one, other) | Product(one, other) => parts(one) + parts(other) + 1
+  }
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() {
+    let expression = made(size, 1)
+    "${parts(expression)}/${parts(ordered(expression))}"
+  })
+}

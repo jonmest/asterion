@@ -6,7 +6,7 @@ It is written for whoever changes the language or the compiler. Everything here 
 making the example run and pass `asterion test examples/exchange`.
 
 The short version: the effect system, handlers, `deriving (Remote)`, streams, `Decimal`,
-`async.simulate`, opaque validated types, and the API lock all did what they promised, and the
+`async.simulated`, opaque validated types, and the API lock all did what they promised, and the
 same engine code really did run against memory, HTTP, a failing clearing house, and a stopped
 clock. The friction was mostly at the seams: transport failures versus operation failures,
 context not crossing task boundaries, ownership of arrays handed to helpers, persistence without
@@ -293,7 +293,7 @@ the language guide would save the surprise.
 ## 10. Tests cannot use `Files`, so file persistence is tested by hand
 
 `asterion test` runs tests without system effects. That is a sensible rule, but it means
-`ledger_file.load`/`save`, `journal.file_journal`, and `clearing_files.persistent` have no
+`ledger_file.load`/`save`, `journal.in_folder`, and `clearing_files.in_folder` have no
 automated test. To test them without a browser we either had to build an in-memory `Files`
 handler (as `tests/conformance/programs/PRG_13_files.ast` and `examples/notes_api` do, which is
 a fair amount of code to stand in for open/read/write/rename) or do what we did: automate the
@@ -342,7 +342,7 @@ exact; it only adds up across every clause of a hand-written handler.
   house where every call is unreachable, a file-backed clearing house, and an HTTP clearing
   service, because the effect was the only thing that changed. Scenario 3 (`outage`) is a
   convincing demonstration of the language's thesis in under 100 lines.
-- **`async.simulate` with a fixed clock.** A 250 ms retry task runs in simulated time; the
+- **`async.simulated` with a fixed clock.** A 250 ms retry task runs in simulated time; the
   scenario calls `Async.sleep(Duration.millis(300))` and sees the trade move from
   `settled: false` to `settled: true` with no real waiting. The scheduler behavior was what the
   docs said.

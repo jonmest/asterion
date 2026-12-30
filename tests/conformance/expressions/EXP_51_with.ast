@@ -172,7 +172,7 @@ test "`with` works in branches, loops, and closures, and with a method" {
   }
   assert(seen == 3 && doubled == 6 && add(1) == 2)
 
-  let pages = async.simulate {
+  let pages = async.simulated {
     let lock = Lock.new()
     with lock.run
     "alone"
@@ -182,7 +182,7 @@ test "`with` works in branches, loops, and closures, and with a method" {
 }
 
 test "tasks read well with `with`" {
-  let pages = async.simulate {
+  let pages = async.simulated {
     with scope = async.scope
     let first = scope.spawn { "intro" }
     let second = scope.spawn { "guide" }

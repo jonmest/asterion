@@ -358,7 +358,7 @@ fn a_program_without_a_profile_has_no_names_for_one() {
                 type Unusual = { name: String }\n\n\
                 fn make(name: String) -> Unusual { Unusual { name } }\n\n\
                 fn main() -> Unit does Console, Inspect {\n  \
-                let all = [make(\"a\"), make(\"b\")]\n  \
+                let all = [make(\"a\")].push(make(\"b\"))\n  \
                 print_line(\"${Inspect.CALL.tasks > 0 && all.len() == 2}\")\n}\n";
     let numbers = asks.replace("CALL.tasks", "usage().threads");
     let memory = asks.replace("CALL.tasks", "memory_profile().len()");

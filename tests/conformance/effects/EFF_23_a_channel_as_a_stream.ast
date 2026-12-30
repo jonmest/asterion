@@ -5,7 +5,7 @@ import std/core/stream (Stream)
 import std/time (Duration)
 
 test "a stream that is closed before its first value closes the channel" {
-  async.simulate {
+  async.simulated {
     with scope = async.scope
     let numbers: Channel[i32] = scope.channel(1)
     let stream: Stream[i32, Async] = numbers.stream()
@@ -19,7 +19,7 @@ test "a stream that is closed before its first value closes the channel" {
 }
 
 test "a task that waits to send learns that the loop has ended" {
-  let sent = async.simulate {
+  let sent = async.simulated {
     async.scope(fn(scope) {
       let numbers: Channel[i32] = scope.channel(1)
       let sender = scope.spawn {
@@ -36,7 +36,7 @@ test "a task that waits to send learns that the loop has ended" {
 }
 
 test "a value that comes after a time limit is not lost" {
-  let found = async.simulate {
+  let found = async.simulated {
     async.scope(fn(scope) {
       let numbers: Channel[i32] = scope.channel(1)
       let stream: Stream[i32, Async] = numbers.stream()

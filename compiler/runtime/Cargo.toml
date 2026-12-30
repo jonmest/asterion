@@ -117,7 +117,16 @@ socket2 = { version = "=0.6.7", features = ["all"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "cache", "hooks"] }
-regex = { version = "=1.13.2", default-features = false, features = ["std", "unicode"] }
+regex = { version = "=1.13.2", default-features = false, features = [
+    "std",
+    "unicode",
+    "perf-backtrack",
+    "perf-cache",
+    "perf-dfa",
+    "perf-inline",
+    "perf-literal",
+    "perf-onepass",
+] }
 
 [lints]
 workspace = true

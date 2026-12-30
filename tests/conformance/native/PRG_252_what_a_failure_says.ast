@@ -8,7 +8,7 @@ type Card = { number: u64, until: Date, color: Color, notes: Map[String, i64] } 
 
 /// The text of the failure of reading what another program left under a key.
 fn problem[T: Decode](kept: String, _example: fn() -> T) -> String {
-  with async.simulate
+  with async.simulated
   with redis.in_memory
   Redis.set("a", kept).expect("a server")
   let read: Result[Option[T], RedisError] = Redis.get("a")

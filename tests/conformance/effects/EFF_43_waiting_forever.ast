@@ -1,13 +1,13 @@
 import std/async (Async, Channel)
 import std/time (Duration)
 
-// panics: `async.simulate` cannot go on: every task waits, and nothing can wake one
-// |   the body of `async.simulate` waits to receive from channel 1
+// panics: `async.simulated` cannot go on: every task waits, and nothing can wake one
+// |   the body of `async.simulated` waits to receive from channel 1
 // |   effects/EFF_43_waiting_forever.ast:13 in a function in test "a receive that nobody sends to is a panic that says so"
 // |   effects/EFF_43_waiting_forever.ast:10 in a function in test "a receive that nobody sends to is a panic that says so"
 // |   effects/EFF_43_waiting_forever.ast:9 in test "a receive that nobody sends to is a panic that says so"
 test "a receive that nobody sends to is a panic that says so" {
-  async.simulate(fn() {
+  async.simulated(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
       let _ = numbers.receive()
@@ -15,8 +15,8 @@ test "a receive that nobody sends to is a panic that says so" {
   })
 }
 
-// panics: `async.simulate` cannot go on: every task waits, and nothing can wake one
-// |   the body of `async.simulate` waits to receive from channel 1
+// panics: `async.simulated` cannot go on: every task waits, and nothing can wake one
+// |   the body of `async.simulated` waits to receive from channel 1
 // |     effects/EFF_43_waiting_forever.ast:39 in a function in test "each task that waits has a line"
 // |   task 1 waits to send to channel 2, which is full
 // |     effects/EFF_43_waiting_forever.ast:35 in a function in test "each task that waits has a line"
@@ -25,7 +25,7 @@ test "a receive that nobody sends to is a panic that says so" {
 // |   effects/EFF_43_waiting_forever.ast:28 in a function in test "each task that waits has a line"
 // |   effects/EFF_43_waiting_forever.ast:27 in test "each task that waits has a line"
 test "each task that waits has a line" {
-  async.simulate(fn() {
+  async.simulated(fn() {
     async.scope(fn(s) {
       let first: Channel[i32] = s.channel(1)
       let second: Channel[i32] = s.channel(1)
@@ -41,13 +41,13 @@ test "each task that waits has a line" {
   })
 }
 
-// panics: `async.simulate` cannot go on: every task waits, and nothing can wake one
+// panics: `async.simulated` cannot go on: every task waits, and nothing can wake one
 // |   task 1 waits to receive from channel 1
 // |   effects/EFF_43_waiting_forever.ast:54 in a function in test "a consumer that nobody closes the channel for"
 // |   effects/EFF_43_waiting_forever.ast:50 in a function in test "a consumer that nobody closes the channel for"
 // |   effects/EFF_43_waiting_forever.ast:49 in test "a consumer that nobody closes the channel for"
 test "a consumer that nobody closes the channel for" {
-  async.simulate(fn() {
+  async.simulated(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(4)
       s.spawn(fn() {
@@ -59,7 +59,7 @@ test "a consumer that nobody closes the channel for" {
 }
 
 test "a task that sleeps can still wake the others" {
-  let got = async.simulate(fn() {
+  let got = async.simulated(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
       s.spawn(fn() {

@@ -1,0 +1,47 @@
+/// The values of a tree one after the other, for somebody who stops before the end.
+
+import rounds
+
+type Tree = Leaf | Node { left: Tree, value: i64, right: Tree }
+
+fn tree(depth: i64) -> Tree {
+  if depth == 0 {
+    Leaf
+  } else {
+    let part = tree(depth - 1)
+    Node { left: part, value: depth, right: part }
+  }
+}
+
+effect Yield {
+  fn value(number: i64) -> Unit
+}
+
+fn walk(tree: local Tree) -> Unit does Yield {
+  if let Node { left, value, right } = tree {
+    walk(left)
+    Yield.value(value)
+    walk(right)
+  }
+}
+
+/// The sum of the first values that is not below `limit`, or of all.
+fn sum_until(tree: local Tree, limit: i64) -> i64 {
+  let mut sum: i64 = 0
+  handle {
+    walk(tree)
+    sum
+  } {
+    Yield.value(number) => {
+      sum += number
+      if sum < limit { resume(()) } else { sum }
+    }
+  }
+}
+
+fn main() {
+  let depth = rounds.size().to_i64()
+  let tree = tree(depth)
+  let limit = Array.repeat(2.to_i64(), depth.to_usize() - 1).product() * 3
+  rounds.run(fn() "${sum_until(tree, limit)}")
+}

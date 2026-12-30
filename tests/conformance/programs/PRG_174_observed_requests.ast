@@ -144,7 +144,7 @@ test "a request without an ID, or with one that nobody could read, gets a new on
 
 test "a request that is stopped has an entry too" {
   let (_, entries) = timed {
-    with async.simulate
+    with async.simulated
     log.collected {
       with async.timeout(Duration.seconds(1))
       observed.logged(Request.new(Get, "/slow")) {
@@ -221,7 +221,7 @@ test "a request has the name of its route, and one that no route answers has non
 
 test "a request that is stopped runs no more and is not measured" {
   let text = timed {
-    with async.simulate
+    with async.simulated
     with metrics.in_memory
     let answered: Option[Result[Response, String]] = async.timeout(Duration.seconds(1)) {
       observed.measured(Request.new(Get, "/slow")) {

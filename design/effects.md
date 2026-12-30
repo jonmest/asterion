@@ -106,24 +106,24 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `HttpServer` | Listen, and answer requests with the routes for them, also over TLS | `HttpServer.serve` | `PRG-18`, `PRG-61`, `PRG-183` | done | Native programs only |
 | `Http` | Send a request and read the answer, also in parts | `Http.get`, `post`, `send`, and the functions of a `Client` | `PRG-16`, `PRG-186` | done | |
 | `HttpStream` | A route reads the body of its request in parts and sends its answer in parts, also events over time and web sockets | `request.body_stream`, `http.stream_answer`, `upload.save`, `events.answer`, `socket.accept` | `PRG-19`, `PRG-62`, `PRG-63` | done | Native programs only |
-| `Postgres` | Ask a Postgres database, with transactions, rows in parts, many rows at once, migrations, and what others send with `notify` | `open` and the operations of `Database`, `connect` and `in_test` of `std/database/postgres`, which handle `Database`, and `listen` | `PRG-28`, `PRG-215`, `PRG-224` | done | Machine code only |
-| `Sqlite` | Ask a SQLite database in a file or in memory, with transactions, rows in parts, many rows at once, and migrations | `open` and the operations of `Database`, and `connect` and `in_memory` of `std/database/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |
-| `KafkaClient` | Send messages, and read them alone or as a member of a group | The operations of `Kafka` with a connection, `open`, and `close`, and `connect` of `std/net/kafka`, which handles `Kafka` | `PRG-31`, `PRG-130` to `PRG-134`, `PRG-225` to `PRG-234` | done | Machine code only |
+| `Postgres` | Ask a Postgres database, with transactions, rows in parts, many rows at once, migrations, and what others send with `notify` | `open` and the operations of `Database`, `database` and `in_test` of `std/database/postgres`, which handle `Database`, and `listen` | `PRG-28`, `PRG-215`, `PRG-224` | done | Machine code only |
+| `Sqlite` | Ask a SQLite database in a file or in memory, with transactions, rows in parts, many rows at once, and migrations | `open` and the operations of `Database`, and `database` and `in_memory` of `std/database/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |
+| `KafkaClient` | Send messages, and read them alone or as a member of a group | The operations of `Kafka` with a connection, `open`, and `close`, and `client` of `std/net/kafka`, which handles `Kafka` | `PRG-31`, `PRG-130` to `PRG-134`, `PRG-225` to `PRG-234` | done | Machine code only |
 | `Processes` | Run a program or several with pipes between them, or start it and talk with it; send it a signal; stop it with all it started | `run_to_end`, `start`, `read_part`, `write_part`, `close_input`, `wait_for_end`, `send_signal`, `stop`, and `run`, `output`, `finish`, `started` | `PRG-60`, `PRG-162`, `PRG-163` | done | |
 | `Async` | Tasks that belong to a scope | `scope`, `spawn`, `wait`, `check` | `EFF-21`, `EFF-22`, `EFF-31`, `EFF-35`, `EFF-36` | done | |
-| | Tasks in parallel, and handlers that tasks share | none | `EFF-32`, `EFF-33` | partial | Checked on every target. The turn of a clause needs a lock in machine code, which does not exist yet; on JavaScript it holds by itself. `async.simulate` tries only one order |
+| | Tasks in parallel, and handlers that tasks share | none | `EFF-32`, `EFF-33` | partial | Checked on every target. The turn of a clause needs a lock in machine code, which does not exist yet; on JavaScript it holds by itself. `async.simulated` tries only one order |
 | | Clauses that go on after `resume` around code that runs tasks | none | `EFF-34` (`later/tasks.md`) | open | The owner decides between a bound such as `NoAsync`, a check at the call, and no rule |
 | | Wait | `sleep` | `EFF-41` | done | |
 | | Time limits | `timeout` | `EFF-46` | done | |
 | | One task at a time | `Lock.new`, `run`, `run_now` | `EFF-47` | done | |
-| | Running it in a test | `simulate` | `EFF-24` | done | |
+| | Running it in a test | `simulated` | `EFF-24` | done | |
 | | Channels | `channel`, `send`, `send_now`, `receive`, `close`, `ask` | `EFF-23`, `EFF-56` | done | Nothing waits on several channels at once |
 | | Publishers, which hand each value to every subscriber, and drop one that is full | `publisher`, `subscribe`, `publish`, `subscribers` | `EFF-48` | done | |
 | | Replies that cannot be forgotten | `reply` | `EFF-42` | deferred | `once` (`later/once.md`). A question can carry a channel for its answer until then, as `examples/account_actor` does |
 | | A panic when every task waits forever, with what each one waits for | none | `EFF-43` | done | |
 | | Cancel long calculations | `check` | `EFF-36` | deferred | The same |
 | `IO` | Mark calls to C and JavaScript | none (`PRG-08`) | `FFI-01` to `FFI-04` | partial | The same as above |
-| | Wait for a promise of JavaScript | none | `FFI-12` | done | Not for a function that comes from JavaScript, and not under `async.simulate` |
+| | Wait for a promise of JavaScript | none | `FFI-12` | done | Not for a function that comes from JavaScript, and not under `async.simulated` |
 | | Functions that JavaScript calls, with the handlers around the call that passed them | | `FFI-27` | partial | Not with `Async`, and not with a type parameter for effects in the row of an `extern` declaration |
 
 ## 5. Other Effects of the Standard Library

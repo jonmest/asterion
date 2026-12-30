@@ -1,8 +1,7 @@
 //! New objects: records, variants, tuples, closures, and arrays.
 
-use asterion_abi::{COUNT, Kind, MASK, MASKED, RuntimeFunction, SHAPE, Shape};
+use asterion_abi::{COUNT, Kind, MASKED, RuntimeFunction, SHAPE, Shape};
 use asterion_mir::{Class, FunctionId, LocalId};
-use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{InstBuilder, SourceLoc, Value};
 
@@ -63,51 +62,6 @@ impl Translator<'_, '_> {
         let mut values = vec![self.builder.ins().func_addr(I64, callee)];
         values.extend(self.all(captured)?);
         self.fill(Kind::Closure, 0, values, captured)
-    }
-
-    /// 1 if `object` has one reference and the shape and mask of a new object with this tag and
-    /// fields, otherwise 0.
-    pub(crate) fn reusable(
-        &mut self,
-        object: LocalId,
-        tag: u16,
-        fields: &[LocalId],
-    ) -> Made<Value> {
-        let count = u32::try_from(fields.len()).map_err(|_| Problem::TooLarge)?;
-        let shape = Shape {
-            kind: Kind::Fields,
-            tag,
-            fields: count,
-        };
-        let shape = self.builder.ins().iconst(I64, shape.word().cast_signed());
-        let base = self.get(object)?;
-        let references = self
-            .builder
-            .ins()
-            .load(I64, function::trusted(), base, COUNT);
-        let actual_shape = self
-            .builder
-            .ins()
-            .load(I64, function::trusted(), base, SHAPE);
-        let any = self.builder.ins().icmp_imm(IntCC::Equal, references, 1);
-        let same_shape = self.builder.ins().icmp(IntCC::Equal, actual_shape, shape);
-        let mut all = self.builder.ins().band(any, same_shape);
-        for (mask, offset) in self.masks_of(0, fields)? {
-            // An object of another shape can end before the masks after the fields of this one.
-            let place = if offset == MASK {
-                base
-            } else {
-                let there = self.builder.ins().iadd_imm(base, i64::from(offset - MASK));
-                self.builder.ins().select(same_shape, there, base)
-            };
-            let actual = self
-                .builder
-                .ins()
-                .load(I64, function::trusted(), place, MASK);
-            let same_mask = self.builder.ins().icmp(IntCC::Equal, actual, mask);
-            all = self.builder.ins().band(all, same_mask);
-        }
-        Ok(self.builder.ins().uextend(I64, all))
     }
 
     /// The masks of an object, and where each of them is. Its fields are `first` numbers, and then

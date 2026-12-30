@@ -126,13 +126,13 @@ fn on_a_bad_day[T, E](
   plan: Array[Luck],
   body: fn() -> T does (Exchange, Clearing, Clock, Async, E),
 ) -> T does E {
-  async.simulate {
+  async.simulated {
     async.scope(fn(scope) {
       let publisher: Publisher[Versioned[Change]] = scope.publisher()
-      with clearing_room.memory
-      with journal.memory
+      with clearing_room.in_memory
+      with journal.ignored
       with lossy(plan)
-      engine.serving(None, publisher, body)
+      engine.exchange(None, publisher, body)
     })
   }
 }
@@ -224,10 +224,10 @@ fn until_killed[E](
   let mut saves: usize = 0
 
   let message = assert_panics {
-    async.simulate {
+    async.simulated {
       async.scope(fn(scope) {
         let publisher: Publisher[Versioned[Change]] = scope.publisher()
-        handle engine.serving(start, publisher, body) {
+        handle engine.exchange(start, publisher, body) {
           EngineJournal.save(next) => {
             let luck = disk.get(saves).unwrap_or(Kept)
             saves += 1
@@ -258,7 +258,7 @@ fn after_a_kill(
   let mut problems: Array[String] = []
   let mut has_file = false
 
-  clearing_room.memory {
+  clearing_room.in_memory {
     let file = until_killed(None, disk, last, is_kept) {
       do_steps("before", steps)
     }
@@ -314,7 +314,7 @@ fn buy_with(disk: Array[Disk]) -> ((Bool, Bool), usize, Array[String]) does Test
   let buy = scenarios.ticket("b", "ben", "TEA", Side.Buy, OrderKind.Resting, "10.00", 2)
   let of_sell = [Kept, Kept, Kept]
 
-  clearing_room.memory {
+  clearing_room.in_memory {
     let file = until_killed(None, of_sell.concat(disk), 1_000_000, true) {
       assert(sim.submit(sell).is_ok())
       taken = (sim.submit(buy).is_ok(), sim.submit(buy).is_ok())
@@ -348,15 +348,15 @@ test "orders and cancels are refused while saves fail, and go on afterwards" {
   let mut is_full = false
   let mut asked = 0
 
-  let (refused, still_open, bought, problems) = async.simulate {
+  let (refused, still_open, bought, problems) = async.simulated {
     async.scope(fn(scope) {
       let publisher: Publisher[Versioned[Change]] = scope.publisher()
-      with clearing_room.memory
+      with clearing_room.in_memory
 
       with counting(fn() asked += 1)
       with saved_if(fn() !is_full)
 
-      engine.serving(None, publisher) {
+      engine.exchange(None, publisher) {
         let sell = scenarios.ticket("s", "ada", "TEA", Side.Sell, OrderKind.Resting, "10.00", 5)
         let buy = scenarios.ticket("b", "ben", "TEA", Side.Buy, OrderKind.Resting, "10.00", 2)
         assert(sim.submit(sell).is_ok())

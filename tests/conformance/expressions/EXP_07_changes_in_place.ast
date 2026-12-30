@@ -186,7 +186,7 @@ test "a closure that changes the variable while a change waits" {
 }
 
 test "a task keeps the array while the variable changes" {
-  let (from_task, after) = async.simulate(fn() {
+  let (from_task, after) = async.simulated(fn() {
     async.scope(fn(s) {
       let mut items = [1]
       items = items.push(2)

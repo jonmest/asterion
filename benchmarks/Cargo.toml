@@ -1,0 +1,257 @@
+# The programs in Rust. What they use is here and nowhere in the compiler (decision 0107).
+[package]
+name = "benchmarks"
+version = "0.0.0"
+edition = "2024"
+publish = false
+autobins = false
+
+[workspace]
+
+[lib]
+name = "rounds"
+path = "shared/rounds.rs"
+
+[dependencies]
+base64 = "0.22"
+csv = "1.4"
+rayon = "1.12"
+regex = "1.13"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+tokio = { version = "1.54", features = ["macros", "net", "rt-multi-thread", "sync"] }
+
+# Only for the services.
+askama = { version = "0.16", optional = true }
+axum = { version = "0.8", optional = true }
+deadpool-postgres = { version = "0.14", optional = true }
+rand = { version = "0.9", optional = true }
+
+[features]
+services = ["dep:askama", "dep:axum", "dep:deadpool-postgres", "dep:rand"]
+
+[[bin]]
+name = "loops"
+path = "basics/loops/rust.rs"
+
+[[bin]]
+name = "calls"
+path = "basics/calls/rust.rs"
+
+[[bin]]
+name = "closures"
+path = "basics/closures/rust.rs"
+
+[[bin]]
+name = "records"
+path = "basics/records/rust.rs"
+
+[[bin]]
+name = "options"
+path = "basics/options/rust.rs"
+
+[[bin]]
+name = "failures"
+path = "basics/failures/rust.rs"
+
+[[bin]]
+name = "matches"
+path = "basics/matches/rust.rs"
+
+[[bin]]
+name = "array_steps"
+path = "basics/array_steps/rust.rs"
+
+[[bin]]
+name = "array_push"
+path = "basics/array_push/rust.rs"
+
+[[bin]]
+name = "array_write"
+path = "basics/array_write/rust.rs"
+
+[[bin]]
+name = "map_insert"
+path = "basics/map_insert/rust.rs"
+
+[[bin]]
+name = "map_find"
+path = "basics/map_find/rust.rs"
+
+[[bin]]
+name = "map_walk"
+path = "basics/map_walk/rust.rs"
+
+[[bin]]
+name = "sort_numbers"
+path = "basics/sort_numbers/rust.rs"
+
+[[bin]]
+name = "sort_records"
+path = "basics/sort_records/rust.rs"
+
+[[bin]]
+name = "text_build"
+path = "basics/text_build/rust.rs"
+
+[[bin]]
+name = "text_split"
+path = "basics/text_split/rust.rs"
+
+[[bin]]
+name = "text_compare"
+path = "basics/text_compare/rust.rs"
+
+[[bin]]
+name = "bodies"
+path = "numbers/bodies/rust.rs"
+
+[[bin]]
+name = "spectral"
+path = "numbers/spectral/rust.rs"
+
+[[bin]]
+name = "fannkuch"
+path = "numbers/fannkuch/rust.rs"
+
+[[bin]]
+name = "mandelbrot"
+path = "numbers/mandelbrot/rust.rs"
+
+[[bin]]
+name = "matrices"
+path = "numbers/matrices/rust.rs"
+
+[[bin]]
+name = "sieve"
+path = "numbers/sieve/rust.rs"
+
+[[bin]]
+name = "queens"
+path = "numbers/queens/rust.rs"
+
+[[bin]]
+name = "trees"
+path = "data/trees/rust.rs"
+
+[[bin]]
+name = "search_tree"
+path = "data/search_tree/rust.rs"
+
+[[bin]]
+name = "recent"
+path = "data/recent/rust.rs"
+
+[[bin]]
+name = "words"
+path = "data/words/rust.rs"
+
+[[bin]]
+name = "scheduler"
+path = "data/scheduler/rust.rs"
+
+[[bin]]
+name = "chain"
+path = "clean/chain/rust.rs"
+
+[[bin]]
+name = "by_hand"
+path = "clean/by_hand/rust.rs"
+
+[[bin]]
+name = "derive"
+path = "clean/derive/rust.rs"
+
+[[bin]]
+name = "simplify"
+path = "clean/simplify/rust.rs"
+
+[[bin]]
+name = "countdown"
+path = "effects/countdown/rust.rs"
+
+[[bin]]
+name = "iterator"
+path = "effects/iterator/rust.rs"
+
+[[bin]]
+name = "generator"
+path = "effects/generator/rust.rs"
+
+[[bin]]
+name = "board"
+path = "effects/board/rust.rs"
+
+[[bin]]
+name = "parsing"
+path = "effects/parsing/rust.rs"
+
+[[bin]]
+name = "product"
+path = "effects/product/rust.rs"
+
+[[bin]]
+name = "after_resume"
+path = "effects/after_resume/rust.rs"
+
+[[bin]]
+name = "triples"
+path = "effects/triples/rust.rs"
+
+[[bin]]
+name = "json_write"
+path = "text/json_write/rust.rs"
+
+[[bin]]
+name = "json_read"
+path = "text/json_read/rust.rs"
+
+[[bin]]
+name = "csv"
+path = "text/csv/rust.rs"
+
+[[bin]]
+name = "pattern"
+path = "text/pattern/rust.rs"
+
+[[bin]]
+name = "base64_both"
+path = "text/base64_both/rust.rs"
+
+[[bin]]
+name = "digests"
+path = "text/digests/rust.rs"
+
+[[bin]]
+name = "many"
+path = "tasks/many/rust.rs"
+
+[[bin]]
+name = "ping_pong"
+path = "tasks/ping_pong/rust.rs"
+
+[[bin]]
+name = "all_cores"
+path = "tasks/all_cores/rust.rs"
+
+[[bin]]
+name = "lock"
+path = "tasks/lock/rust.rs"
+
+[[bin]]
+name = "registry"
+path = "real/registry/rust.rs"
+
+[[bin]]
+name = "log_report"
+path = "real/log_report/rust.rs"
+
+[[bin]]
+name = "hello"
+path = "around/hello/rust.rs"
+
+[[bin]]
+name = "web"
+path = "services/web/rust.rs"
+required-features = ["services"]

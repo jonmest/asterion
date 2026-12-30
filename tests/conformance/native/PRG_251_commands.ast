@@ -4,7 +4,7 @@ import std/time (Duration, Time)
 
 /// What a server in memory gets of a command: `echo` gives its one word back.
 fn echoed(command: RedisCommand) -> Array[String] {
-  with async.simulate
+  with async.simulated
   with redis.in_memory
   let _: Result[usize, RedisError] = Redis.ask(cmd"rpush words ${command}")
   let words: Result[Array[String], RedisError] = Redis.ask(cmd"lrange words 0 -1")
@@ -46,7 +46,7 @@ test "text for a log has no value in it" {
 
 test "what changes a connection is refused, and the text says what to use" {
   let asked = fn(command: RedisCommand) {
-    with async.simulate
+    with async.simulated
     with redis.in_memory
     let reply: Result[Reply, RedisError] = Redis.ask(command)
     reply.map_err(fn(error) "${error}")
@@ -63,7 +63,7 @@ test "what changes a connection is refused, and the text says what to use" {
 }
 
 test "one refusal among several says how many of the others were done" {
-  with async.simulate
+  with async.simulated
   with redis.in_memory
 
   Redis.set("name", "Ada")?

@@ -8,7 +8,7 @@
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   with postgres.connect(Env.variable("DATABASE_URL")?, connections: 20)?
+///   with postgres.database(Env.variable("DATABASE_URL")?, connections: 20)?
 ///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
 ///   print_line("${count} orders")
 /// }
@@ -42,7 +42,7 @@ pub opaque type PostgresPool = { number: i64, held: Held }
 /// For a handler of `Postgres`: a connection that hears what others send to a channel.
 pub opaque type Notifications = { number: i64, held: Held }
 
-/// The client of Postgres, which only the native target has. `connect`, `Postgres.listen`, and
+/// The client of Postgres, which only the native target has. `database`, `Postgres.listen`, and
 /// `in_test` perform its operations. Its operations are for a handler, and can change.
 pub effect Postgres {
   /// Opens a first connection, so that a wrong address or password is a failure at once.
@@ -129,7 +129,8 @@ pub effect Postgres {
 /// or for a server that starts, and may take `within`. A server that goes away, a pooler such as
 /// PgBouncer between the two, and a password in the address that is changed later need no settings:
 /// statements that cannot be sent fail with `NotConnected`, and the next ones find a new connection.
-pub fn connect[T, E](
+/// also: connect, pool
+pub fn database[T, E](
   url: String,
   connections: usize = 10,
   wait: Duration = duration"5s",
@@ -186,7 +187,7 @@ fn serving[T, E](pool: PostgresPool, body: fn() -> T does (Database, E)) -> T do
 /// }
 /// ```
 ///
-/// It has a connection of its own beside those of `connect`, and connects again for as long as it takes.
+/// It has a connection of its own beside those of `database`, and connects again for as long as it takes.
 /// It fails only if the first connection does, or if a pooler stands between, where nothing would ever
 /// arrive: use the address of the database itself then.
 /// also: subscribe, notify

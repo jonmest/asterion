@@ -26,7 +26,7 @@ pub(pkg) type Isolation =
   | Serializable
   deriving (Eq, Debug)
 
-/// A database. `postgres.connect` and `sqlite.connect` give one to the code in their block, and
+/// A database. `postgres.database` and `sqlite.database` give one to the code in their block, and
 /// `sqlite.in_memory` and `postgres.in_test` to a test. Programs call `Database.query`
 /// and the others. Its operations are for a handler, and can change: `driver.answered` is one.
 pub(pkg) effect Database {

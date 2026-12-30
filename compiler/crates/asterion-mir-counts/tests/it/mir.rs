@@ -5,6 +5,7 @@ use asterion_mir::{
     Block, Class, Convention, Function, FunctionId, LabelId, Local, LocalId, Program, Statement,
     Static, StaticId, Value,
 };
+use asterion_mir::{Holds, Taken};
 use asterion_mir_verify::Stage;
 
 /// A local by its number.
@@ -18,31 +19,32 @@ pub(crate) fn label(id: u32) -> LabelId {
 }
 
 /// A function whose first `parameters` locals are its parameters. `locals` names the locals in
-/// their order; a name that ends with `*` holds objects, the others numbers.
+/// their order; a name that ends with `*` holds objects, one that ends with `^` a cell, the others numbers.
 pub(crate) fn function(
     name: &str,
     parameters: u32,
     locals: &str,
     body: Vec<Statement>,
 ) -> Function {
-    let locals = locals
-        .split_whitespace()
-        .map(|name| match name.strip_suffix('*') {
-            Some(name) => Local {
-                name: name.to_owned(),
-                class: Class::Object,
-                site: None,
-            },
-            None => Local {
-                name: name.to_owned(),
-                class: Class::Number,
-                site: None,
-            },
-        });
+    let locals = locals.split_whitespace().map(|name| Local {
+        name: name.trim_end_matches(['*', '^']).to_owned(),
+        class: if name.ends_with(['*', '^']) {
+            Class::Object
+        } else {
+            Class::Number
+        },
+        site: None,
+        holds: if name.ends_with('^') {
+            Holds::Cell
+        } else {
+            Holds::Value
+        },
+    });
     Function {
         name: name.to_owned(),
         convention: Convention::Code,
         parameters: (0..parameters).map(LocalId).collect(),
+        taken: Taken::NOTHING,
         locals: locals.collect(),
         body: Block(body),
     }
@@ -79,7 +81,11 @@ pub(crate) fn static_text() -> Value {
 
 /// A call of function `id`.
 pub(crate) fn call(id: u32, arguments: &[u32]) -> Value {
-    Value::Call(FunctionId(id), arguments.iter().map(|id| l(*id)).collect())
+    Value::Call(
+        FunctionId(id),
+        arguments.iter().map(|id| l(*id)).collect(),
+        Taken::NOTHING,
+    )
 }
 
 /// `if condition { then } else { otherwise }`.
@@ -153,10 +159,9 @@ pub(crate) fn lines(mistakes: &[asterion_mir_verify::Mistake]) -> String {
     lines.join("\n")
 }
 
-/// Adds the counts, moves the `Drop`s up, checks that the check of MIR finds nothing, and gives
-/// back function `id`.
+/// Adds the counts, checks that the check of MIR finds nothing, and gives back function `id`.
 pub(crate) fn released(program: Program, id: usize) -> Function {
-    let program = asterion_mir_counts::release_early(asterion_mir_counts::add_counts(program));
+    let program = asterion_mir_counts::add_counts(program);
     let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
     assert!(mistakes.is_empty(), "{}\n{program}", lines(&mistakes));
     program.functions.get(id).unwrap().clone()

@@ -1,0 +1,34 @@
+/// A function that gives a record with some fields changed, as code that keeps a state does.
+
+import rounds
+
+type Account = {
+  owner: String,
+  balance: i64,
+  payments: i64,
+  largest: i64,
+  is_open: Bool,
+}
+
+fn paid(account: Account, amount: i64) -> Account {
+  {
+    ..account,
+    balance: account.balance + amount,
+    payments: account.payments + 1,
+    largest: account.largest.max(amount),
+  }
+}
+
+fn after_all(size: i64) -> Account {
+  let mut account = Account { owner: "Ada", balance: 0, payments: 0, largest: 0, is_open: true }
+  for number in 0..size { account = account.paid(number % 1000) }
+  account
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() {
+    let account = after_all(size)
+    "${account.owner}/${account.balance}/${account.payments}/${account.largest}/${account.is_open}"
+  })
+}

@@ -1,4 +1,4 @@
-/// The effect `Dynamo`, which `connect` handles, and tests.
+/// The effect `Dynamo`, which `client` handles, and tests.
 
 import std/encoding (Encode)
 

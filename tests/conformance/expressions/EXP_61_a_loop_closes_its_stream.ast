@@ -153,7 +153,7 @@ fn slow() -> Stream[i32, (Log, Async)] {
 
 test "a task that is cancelled closes its stream" {
   let notes = logged {
-    let ended = async.simulate {
+    let ended = async.simulated {
       async.timeout(Duration.millis(2500)) {
         for number in slow() { Log.note("${number}") }
       }
@@ -165,7 +165,7 @@ test "a task that is cancelled closes its stream" {
 
 test "a stream can be asked again after a time limit" {
   let notes = logged {
-    let found = async.simulate {
+    let found = async.simulated {
       let numbers = slow()
       let early = async.timeout(Duration.millis(500)) { numbers.next() }
       let first = numbers.next()
@@ -196,7 +196,7 @@ fn closing_slowly(last: i32, closes_badly: Bool) -> Stream[i32, (Log, Async, Fai
 /// What `body` notes if its task is cancelled after one second.
 fn cancelled(body: fn() -> Unit does (Log, Async)) -> Array[String] {
   logged {
-    let ended = async.simulate { async.timeout(Duration.seconds(1)) { body() } }
+    let ended = async.simulated { async.timeout(Duration.seconds(1)) { body() } }
     assert(ended == None)
   }
 }

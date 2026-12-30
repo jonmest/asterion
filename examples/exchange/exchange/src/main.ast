@@ -99,9 +99,9 @@ fn run_clearing() -> Unit
   match Env.arguments().get(1) {
     Some(folder) => {
       Console.print_line("the ledger is saved in ${folder}/ledger.json")
-      clearing_files.persistent(folder, 0, fn() clearing_http()?)?
+      clearing_files.in_folder(folder, 0, fn() clearing_http()?)?
     }
-    None => clearing_room.memory(fn() clearing_http()?)?
+    None => clearing_room.in_memory(fn() clearing_http()?)?
   }
 }
 
@@ -136,11 +136,11 @@ fn run_exchange() -> Unit
     let publisher: Publisher[Versioned[Change]] = s.publisher()
     clearing_client.through_http(url, fn() {
       match folder {
-        Some(folder) => journal.file_journal(folder, fn() {
-          engine.serving(initial, publisher, fn() exchange_http()?)?
+        Some(folder) => journal.in_folder(folder, fn() {
+          engine.exchange(initial, publisher, fn() exchange_http()?)?
         })?
-        None => journal.memory(fn() {
-          engine.serving(initial, publisher, fn() exchange_http()?)?
+        None => journal.ignored(fn() {
+          engine.exchange(initial, publisher, fn() exchange_http()?)?
         })?
       }
     })?

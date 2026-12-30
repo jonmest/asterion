@@ -64,7 +64,7 @@ test "a metric is there from its first change on, also as 0" {
 }
 
 test "tasks measure together" {
-  let text = async.simulate {
+  let text = async.simulated {
     with metrics.in_memory
     async.scope(fn(scope) {
       for _ in 0..20 {

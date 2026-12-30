@@ -15,7 +15,7 @@ fn news() -> Response does HttpStream, Async {
 }
 
 fn text_of(body: kept fn() -> Response does (HttpStream, Async)) -> String {
-  let answer = async.simulate {
+  let answer = async.simulated {
     with http.without_server
     http.answer([Route.all(fn(_) body())], Request.new(Get, "/"))
   }
@@ -28,7 +28,7 @@ test "each event has its name, its number, and its lines" {
 
 test "the answer has the kind of events, and no cache keeps it" {
   let routes = [Route.get("/news", fn(_) news())]
-  let answer = async.simulate {
+  let answer = async.simulated {
     with http.without_server
     http.answer(routes, Request.new(Get, "/news"))
   }?
@@ -103,7 +103,7 @@ fn heard_in_parts(text: String, size: usize) -> Array[(Option[String], String)] 
     }),
   )
 
-  let read = async.simulate {
+  let read = async.simulated {
     with http.answered(fn(request) http.answer([route], request)?)
     events.listen(Client.new("http://a.test"), "/")
       .map(fn(event) (event.name, event.data))
@@ -135,7 +135,7 @@ test "bytes that are no text do not end an event" {
     ),
   )
 
-  let read = async.simulate {
+  let read = async.simulated {
     with http.answered(fn(request) http.answer([route], request)?)
     events.listen(Client.new("http://a.test"), "/").map(fn(event) event.data).to_array()?
   }

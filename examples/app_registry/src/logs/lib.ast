@@ -1,0 +1,27 @@
+/// Where the logs are kept, as the rest of the program sees it. What keeps them is chosen in `main`.
+
+import core/names (AppId, OrgId)
+import core/registry (Access, Log)
+
+/// The logs, and why one did not do what was asked
+pub import logs/effect (Logs, LogsError)
+
+/// What keeps them
+pub import logs/in_postgres (in_postgres, migrations)
+
+pub import logs/in_memory (in_memory)
+
+/// Whether an organization can use an app. Two logs are enough to know that.
+pub fn access(org: OrgId, app: AppId) -> Access does Logs, Fail[LogsError] {
+  let events = Logs.read([OfOrg(org), OfApp(app)])?
+  registry.after(events).access(org, app)
+}
+
+/// The apps that an organization can use, with their names. Its own log says which ones it can be
+/// about, and only the logs of these are read.
+pub fn active_apps(org: OrgId) -> Array[(AppId, String)] does Logs, Fail[LogsError] {
+  let switches = Logs.read([OfOrg(org)])?
+  let apps = registry.after(switches).apps_of(org)
+  let changes = Logs.read(apps.map(fn(app) Log.OfApp(app)))?
+  registry.after(switches.concat(changes)).active_apps(org)
+}

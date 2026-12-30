@@ -231,9 +231,9 @@ fn slowly(left: i32, all: Array[i32]) -> Array[i32] does Async {
 }
 
 test "tasks that wait in it" {
-  with async.simulate
+  with async.simulated
   let started = Clock.elapsed()
-  let all = async.map([1, 2, 3], at_once: 3, change: fn(left) slowly(left, [0]))
+  let all = async.map([1, 2, 3], parallel: 3, change: fn(left) slowly(left, [0]))
   assert(all == [[0, 1], [0, 2, 1], [0, 3, 2, 1]])
   assert(Clock.elapsed() - started == Duration.seconds(3))
 }

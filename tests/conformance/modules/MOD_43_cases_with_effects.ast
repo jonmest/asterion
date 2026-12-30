@@ -22,7 +22,7 @@ test "a block that waits, in a simulation of its own for each case" {
   every_case {
     let seconds = one_of([1, 5])
     let is_twice: Bool = any()
-    let took = async.simulate {
+    let took = async.simulated {
       let start = Clock.now()
       Async.sleep(Duration.seconds(seconds))
       if is_twice { Async.sleep(Duration.seconds(seconds)) }
@@ -35,7 +35,7 @@ test "a block that waits, in a simulation of its own for each case" {
 }
 
 test "a simulation around all cases, with one clock for all" {
-  let took = async.simulate {
+  let took = async.simulated {
     let start = Clock.now()
     random_cases(10) { Async.sleep(Duration.seconds(one_of(1..=1))) }
     Clock.now().since(start)
@@ -46,7 +46,7 @@ test "a simulation around all cases, with one clock for all" {
 test "tasks of a block can choose" {
   let mut sums: Array[i32] = []
   every_case {
-    with async.simulate
+    with async.simulated
     let sum = async.scope(fn(scope) {
       let first = scope.spawn { one_of([1, 2]) }
       let second = scope.spawn {
@@ -64,7 +64,7 @@ test "tasks of a block can choose" {
 test "a panic in a task is a failure of the case" {
   let message = assert_panics {
     every_case {
-      with async.simulate
+      with async.simulated
       let number = one_of([1, 2, 3])
       async.scope(fn(scope) {
         let _task = scope.spawn { if number == 2 { panic("two") } }

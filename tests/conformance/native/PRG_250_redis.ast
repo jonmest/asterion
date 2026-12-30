@@ -7,7 +7,7 @@ import std/web/sessions (SessionStore, StoredSession)
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
 fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
-  with async.simulate(start: Time.from_unix_millis(1798104600250))
+  with async.simulated(start: Time.from_unix_millis(1798104600250))
   let ended = redis.in_memory { body() }
   match ended {
     Ok(value) => value
@@ -113,7 +113,7 @@ test "sessions are kept until they end, change, and are deleted together" {
   }
 
   let ended: Result[Unit, RedisError] = attempt {
-    with async.simulate
+    with async.simulated
     with redis.in_memory
     with sessions.in_redis
 
@@ -152,7 +152,7 @@ test "sessions are kept until they end, change, and are deleted together" {
 }
 
 test "a part of a millisecond is one, for a new value and for one that is there" {
-  with async.simulate
+  with async.simulated
   with redis.in_memory
   Redis.set("a", 1)?
   assert(Redis.expire("a", After(duration"1us"))? && Redis.contains("a")?)

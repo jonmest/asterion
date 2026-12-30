@@ -1,6 +1,7 @@
 //! The functions of implementations as closures in the objects of evidence, and calls of them.
 
 use asterion_core::{Evidence, Function as CoreFunction, TraitFunction, Ty, Used};
+use asterion_mir::Taken;
 use asterion_span::ItemId;
 
 use crate::code::function::{Lowering, Valued};
@@ -191,7 +192,11 @@ fn forward(
     }
     arguments.extend(forwarded.parameters.iter().copied());
     let called = code.context().function(used.function)?;
-    let result = code.let_local("result", Class::Number, Value::Call(called, arguments))?;
+    let result = code.let_local(
+        "result",
+        Class::Number,
+        Value::Call(called, arguments, Taken::NOTHING),
+    )?;
     if !types::effects_of(&function.body.effects)?.is_empty() {
         pass_on_stop(code)?;
     }

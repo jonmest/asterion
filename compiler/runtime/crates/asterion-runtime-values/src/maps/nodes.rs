@@ -74,14 +74,14 @@ impl Node {
         arrays::length(self.keys)
     }
 
-    /// Changes the keys. The function gives a new reference and takes none.
+    /// Changes the keys with a function that takes the reference to them and gives one to the new ones.
     pub(super) fn change_keys(&mut self, change: impl FnOnce(u64) -> u64) {
-        self.keys = changed(self.keys, change);
+        self.keys = change(self.keys);
     }
 
     /// The same for the values or children.
     pub(super) fn change_rest(&mut self, change: impl FnOnce(u64) -> u64) {
-        self.rest = changed(self.rest, change);
+        self.rest = change(self.rest);
     }
 
     /// Changes the child at a position with a function that takes the reference to it, gives another node
@@ -100,7 +100,7 @@ impl Node {
         }
         objects::retain(child);
         let (child, more) = change(child, Reach::Shared);
-        self.change_rest(|children| arrays::with(children, position, child));
+        self.change_rest(|children| arrays::with_owned(children, position, child));
         objects::release(child);
         more
     }
@@ -125,11 +125,4 @@ impl Node {
 /// A new node, which takes the references to its arrays.
 pub(super) fn new(tag: u16, keys: u64, rest: u64) -> u64 {
     values::fields(tag, &[keys, rest], 0b11)
-}
-
-/// What a function makes of an array, whose reference is let go.
-pub(super) fn changed(array: u64, change: impl FnOnce(u64) -> u64) -> u64 {
-    let after = change(array);
-    objects::release(array);
-    after
 }

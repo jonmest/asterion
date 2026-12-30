@@ -9,7 +9,7 @@ import std/time (Duration)
 
 /// The text of an answer whose events come after these pauses, in seconds.
 fn sent(pauses: Array[i64]) -> String {
-  async.simulate {
+  async.simulated {
     let next = fn(count: usize) {
       let Some(pause) = pauses.get(count) else { return None }
       Async.sleep(Duration.seconds(pause))
@@ -34,7 +34,7 @@ test "the time counts from the last event on" {
 
 test "a program can say what a cache does with the events" {
   let headers = fn(more: Array[Header]) {
-    with async.simulate
+    with async.simulated
     with http.without_server
     events.answer(Stream.from_items([]), headers: more).header_values("cache-control")
   }

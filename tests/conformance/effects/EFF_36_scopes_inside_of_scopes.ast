@@ -13,20 +13,20 @@ fn nested[E](depth: usize, inside: kept fn() -> Unit does (Async, E)) -> Unit do
 }
 
 test "a time limit stops 20,000 scopes that are inside of each other" {
-  let ended = async.simulate {
+  let ended = async.simulated {
     async.timeout(duration"1s", fn() nested(20000, fn() Async.sleep(duration"1h")))
   }
   assert(ended == None)
 }
 
 test "a failure passes 20,000 scopes" {
-  let ended = async.simulate { nested(20000, fn() Fail.raise("inside")) }
+  let ended = async.simulated { nested(20000, fn() Fail.raise("inside")) }
   assert(ended == Err("inside"))
 }
 
 test "a task that waits forever inside of 20,000 scopes is found" {
   let stuck = assert_panics {
-    async.simulate {
+    async.simulated {
       with tasks = async.scope
       let line: Channel[i32] = tasks.channel(1)
       nested(20000, fn() { let _ = line.receive() })

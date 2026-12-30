@@ -12,6 +12,14 @@ pub fn taken_over(value: &Value) -> Vec<LocalId> {
         Value::New { fields, .. } => fields.clone(),
         Value::Closure(_, captured) => captured.clone(),
         Value::Array(elements) => elements.clone(),
+        Value::Call(_, arguments, taken) => {
+            let arguments = arguments.iter().enumerate();
+            let taken = arguments.filter(|(position, _)| taken.has(*position));
+            taken.map(|(_, argument)| *argument).collect()
+        }
+        Value::Runtime(function, arguments) if takes_first(*function) => {
+            arguments.first().copied().into_iter().collect()
+        }
         Value::Copy(_)
         | Value::Number(_)
         | Value::Static(_)
@@ -24,16 +32,77 @@ pub fn taken_over(value: &Value) -> Vec<LocalId> {
         | Value::Wrapping { .. }
         | Value::Bits { .. }
         | Value::Float { .. }
-        | Value::Call(..)
         | Value::CallClosure(..)
         | Value::Runtime(..)
-        | Value::Reusable { .. }
         | Value::Field(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
         | Value::Types(_)
         | Value::Token(_) => Vec::new(),
+    }
+}
+
+/// Whether a function of the runtime library takes over its first argument, to change it in place if nobody
+/// else has it.
+#[must_use]
+pub fn takes_first(function: RuntimeFunction) -> bool {
+    matches!(
+        function,
+        RuntimeFunction::ArrayPushOwned
+            | RuntimeFunction::ArrayConcatOwned
+            | RuntimeFunction::ArrayWithOwned
+            | RuntimeFunction::ArrayTakeOwned
+            | RuntimeFunction::ArrayInsertOwned
+            | RuntimeFunction::ArrayRemoveOwned
+            | RuntimeFunction::MapPutOwned
+            | RuntimeFunction::MapWithoutOwned
+            | RuntimeFunction::TextAppendOwned
+    )
+}
+
+/// Whether a value only looks a handler up in an object of handlers. It gives the same each time.
+#[must_use]
+pub fn is_lookup(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Runtime(
+            RuntimeFunction::Handler
+                | RuntimeFunction::RowHandlers
+                | RuntimeFunction::CalleeHandlers,
+            _
+        )
+    )
+}
+
+/// Whether a value can be left out if nobody reads it: computing it changes nothing, cannot fail, and ends.
+#[must_use]
+pub fn is_pure(value: &Value) -> bool {
+    match value {
+        Value::Copy(_)
+        | Value::Number(_)
+        | Value::Static(_)
+        | Value::Global(_)
+        | Value::Compare { .. }
+        | Value::Not(_)
+        | Value::Convert { .. }
+        | Value::Wrapping { .. }
+        | Value::Float { .. }
+        | Value::New { .. }
+        | Value::Closure(..)
+        | Value::Array(_)
+        | Value::Field(..)
+        | Value::Tag(_)
+        | Value::Length(_)
+        | Value::Element(..)
+        | Value::Types(_)
+        | Value::Token(_) => true,
+        Value::Bits { .. } => !gives_signal(value),
+        Value::Runtime(..) => is_lookup(value),
+        Value::Arithmetic { .. }
+        | Value::Negate { .. }
+        | Value::Call(..)
+        | Value::CallClosure(..) => false,
     }
 }
 
@@ -63,7 +132,6 @@ pub fn gives_signal(value: &Value) -> bool {
         | Value::Wrapping { .. }
         | Value::Float { .. }
         | Value::New { .. }
-        | Value::Reusable { .. }
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Field(..)
@@ -94,7 +162,6 @@ pub fn is_borrowed(value: &Value) -> bool {
         | Value::CallClosure(..)
         | Value::Runtime(..)
         | Value::New { .. }
-        | Value::Reusable { .. }
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Tag(_)
@@ -109,19 +176,11 @@ pub fn is_borrowed(value: &Value) -> bool {
 #[must_use]
 pub fn changes_argument(value: &Value) -> Option<LocalId> {
     match value {
-        Value::Runtime(
-            RuntimeFunction::ArrayPushOwned
-            | RuntimeFunction::ArrayConcatOwned
-            | RuntimeFunction::ArrayWithOwned
-            | RuntimeFunction::ArrayTakeOwned
-            | RuntimeFunction::ArrayInsertOwned
-            | RuntimeFunction::ArrayRemoveOwned
-            | RuntimeFunction::MapPutOwned
-            | RuntimeFunction::MapWithoutOwned
-            | RuntimeFunction::TextAppendOwned
-            | RuntimeFunction::EmptyPlace,
-            arguments,
-        ) => arguments.first().copied(),
+        Value::Runtime(function, arguments)
+            if takes_first(*function) || *function == RuntimeFunction::EmptyPlace =>
+        {
+            arguments.first().copied()
+        }
         Value::Copy(_)
         | Value::Number(_)
         | Value::Static(_)
@@ -138,7 +197,6 @@ pub fn changes_argument(value: &Value) -> Option<LocalId> {
         | Value::CallClosure(..)
         | Value::Runtime(..)
         | Value::New { .. }
-        | Value::Reusable { .. }
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Field(..)
@@ -150,28 +208,17 @@ pub fn changes_argument(value: &Value) -> Option<LocalId> {
     }
 }
 
-/// Whether a runtime function can call code of the program, such as a closure.
+/// Whether other code of the program can run while a value is computed, and give a variable in a cell another
+/// value: that of a function or a closure, or that of another task or fiber while the runtime library waits or
+/// gives a turn back. Only of what the runtime library does with one array, map, or text at once is this known
+/// not to be so.
 #[must_use]
-pub fn calls_closure(value: &Value) -> bool {
+pub fn runs_code(value: &Value) -> bool {
     match value {
-        Value::Runtime(function, _) => matches!(
-            function,
-            RuntimeFunction::ArraySortBy
-                | RuntimeFunction::ArrayPlaces
-                | RuntimeFunction::MapFind
-                | RuntimeFunction::CatchPanic
-                | RuntimeFunction::FiberStart
-                | RuntimeFunction::FiberSuspend
-                | RuntimeFunction::AsyncSleep
-                | RuntimeFunction::AsyncScope
-                | RuntimeFunction::AsyncSpawn
-                | RuntimeFunction::AsyncCheck
-                | RuntimeFunction::AsyncTimeout
-                | RuntimeFunction::AsyncSimulate
-                | RuntimeFunction::WithSystem
-                | RuntimeFunction::AsyncLocked
-                | RuntimeFunction::AsyncLockedNow
-        ),
+        Value::Call(..) | Value::CallClosure(..) => true,
+        Value::Runtime(function, _) => {
+            !takes_first(*function) && !is_lookup(value) && *function != RuntimeFunction::EmptyPlace
+        }
         Value::Copy(_)
         | Value::Number(_)
         | Value::Static(_)
@@ -184,10 +231,7 @@ pub fn calls_closure(value: &Value) -> bool {
         | Value::Wrapping { .. }
         | Value::Bits { .. }
         | Value::Float { .. }
-        | Value::Call(..)
-        | Value::CallClosure(..)
         | Value::New { .. }
-        | Value::Reusable { .. }
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Field(..)

@@ -102,7 +102,7 @@ fn in_tasks() -> i32 does Async {
 }
 
 test "each task has its own variables" {
-  assert(async.simulate { in_tasks() } == 12)
+  assert(async.simulated { in_tasks() } == 12)
 }
 
 test "a closure that says its other effects" {

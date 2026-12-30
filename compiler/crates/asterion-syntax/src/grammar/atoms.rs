@@ -166,8 +166,8 @@ fn hole(p: &mut Parser<'_>) -> Completed {
 /// Reads `.title` or `.pool.size`, which names a field of a record (EXP-67).
 fn named_field(p: &mut Parser<'_>) -> Completed {
     let named = p.start();
-    let mut upper = "a variant is written without a dot before it, and the name of a field starts with a \
-                     lowercase letter";
+    let mut upper = "a variant is written by its name alone, and the name of a field starts with a lowercase \
+                     letter";
     loop {
         if let Some(message) = wrong_name(p.nth(1), upper) {
             p.error(SpecRule::EXP_67, message);
@@ -197,8 +197,7 @@ fn wrong_name(after: SyntaxKind, upper: &'static str) -> Option<&'static str> {
     }
     let is_number = matches!(after, SyntaxKind::Integer | SyntaxKind::Float);
     is_number.then_some(
-        "after this dot stands the name of a field; a number has a digit before its dot, as in \
-         `0.5`",
+        "a number starts with a digit, as in `0.5`, and a field with a letter, as in `.title`",
     )
 }
 

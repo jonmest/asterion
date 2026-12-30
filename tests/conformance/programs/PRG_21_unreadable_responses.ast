@@ -62,7 +62,7 @@ fn stream_response(body: String) -> Response {
 
 fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
   http.answered(fn(_) response) {
-    async.simulate(fn() {
+    async.simulated(fn() {
       Notes.through(fn(call) calling.send(api(), "", call)?) {
         Notes.changes().values().next()?
       }

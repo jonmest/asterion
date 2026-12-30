@@ -17,7 +17,7 @@ fn is_same(kind: String, items: Array[Option[String]]) -> Bool does Database {
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with postgres.connect(Env.variable("DATABASE_URL")?)?
+  with postgres.database(Env.variable("DATABASE_URL")?)?
   for (kind, text) in [
     ("inet", "10.0.0.1"),
     ("point", "(1,2)"),

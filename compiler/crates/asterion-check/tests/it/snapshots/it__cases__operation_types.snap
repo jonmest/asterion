@@ -107,7 +107,7 @@ fn a() -> Unit {
     }
   }
 }
-=> main:5 error[EXP-39] `value.debug()`: there is no function `debug` for the type `T` (write `T: Debug` where `T` is declared, at the operation `put` of the effect `Store`) (`T` has no module, so a dot looks only in the traits that this file can name) [line 57: `Debug` has this function]
+=> main:5 error[EXP-39] `value.debug()`: `T` has no function `debug` (write `T: Debug` where `T` is declared, at the operation `put` of the effect `Store`) [line 57: `Debug` has this function]
 
 effect Store { fn put[T](value: T) -> Unit }
 fn a() -> Unit { handle Store.put(1) { Store.put(value) => resume(value) } }

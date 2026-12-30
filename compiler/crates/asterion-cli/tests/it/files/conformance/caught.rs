@@ -114,7 +114,8 @@ fn a_release_that_is_left_out_on_the_way_out_of_a_panic_is_found() {
     ];
     let ran = test(&unwound, &unchecked);
     let output = String::from_utf8_lossy(&ran.stdout);
-    assert!(output.contains("objects still alive: 1 of"), "{output}");
+    // The object that is left holds two others.
+    assert!(output.contains("objects still alive: 3 of"), "{output}");
     assert_eq!(ran.status.code(), Some(1));
 }
 

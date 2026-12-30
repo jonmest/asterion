@@ -1,0 +1,32 @@
+/// Something that 100 tasks change together, one at a time: what they share is behind a handler, which takes
+/// one operation after the other.
+
+import std/async (Async)
+
+import rounds
+
+effect Total {
+  fn add(number: i64) -> Unit
+}
+
+fn work(times: i64) -> Unit does Total {
+  for number in 0..times { Total.add(number % 7) }
+}
+
+fn total(times: i64) -> i64 does Async {
+  let mut total: i64 = 0
+  handle async.scope(fn(scope) {
+    for _ in 0..100 { scope.spawn { work(times) } }
+  }) {
+    Total.add(number) => {
+      total += number
+      resume(())
+    }
+  }
+  total
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() "${total(size)}")
+}

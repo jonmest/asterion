@@ -1,0 +1,16 @@
+/// A digest (SHA-256) of a digest of a digest: many short calls of the runtime, so the way there and back
+/// counts more than the calculation.
+
+import std/crypto (Hash)
+import std/encoding/hex
+
+import rounds
+
+fn main() {
+  let size = rounds.size()
+  rounds.run(fn() {
+    let mut bytes = "start".to_bytes()
+    for _ in 0..size { bytes = Hash.Sha256.digest(bytes) }
+    hex.encode(bytes)
+  })
+}

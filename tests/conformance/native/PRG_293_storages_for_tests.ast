@@ -54,7 +54,7 @@ test "a failure says whether another try helps" {
   assert(never.all(fn(error) !error.can_retry() && !error.is_temporary()))
 
   with storage.in_memory
-  let tried = async.simulate {
+  let tried = async.simulated {
     with storage.failing("a", slow)
     async.retry(tries: 2, first: duration"1s") { Storage.remove("a")? }
   }

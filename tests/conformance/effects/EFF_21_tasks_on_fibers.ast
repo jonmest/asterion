@@ -8,7 +8,7 @@ effect Log { fn write(entry: String) -> Unit }
 
 fn logged(code: fn() -> Unit does (Log, Async)) -> Array[String] {
   let mut lines: Array[String] = []
-  handle async.simulate(code) {
+  handle async.simulated(code) {
     Log.write(entry) => {
       lines = lines.push(entry)
       resume(())
@@ -51,7 +51,7 @@ effect Log2 { fn note(entry: String) -> Unit }
 
 test "a failure of a task cancels the others and goes on" {
   let mut notes: Array[String] = []
-  let result = handle async.simulate(fn() { failing() }) {
+  let result = handle async.simulated(fn() { failing() }) {
     Log2.note(entry) => {
       notes = notes.push(entry)
       resume(())

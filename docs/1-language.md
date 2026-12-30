@@ -107,9 +107,9 @@ fn has_room(count: usize) -> Bool = names.len() + count <= most
 
 `import std/system/files (Files)` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
 
-**Where a dot looks.** Every type has one module: the one that you import it from. A function belongs to the type of its first parameter. `value.name()` calls the function `name` of the type in its module. If the type has none there, it is a function of a trait that the type implements and that your file can name. Nothing else is looked at. The library follows the same rule: the module of `Array` is `std/core/array`. So a function that you write for a type of somebody else has no dot: `shout(name)`, or `name |> shout`.
+**Which function `value.name()` calls.** A function belongs to the type of its first parameter, and stands in the module of this type: `total(order: Order)` in the file of `Order` is `order.total()`. If the type has no function with this name, it can be one of a trait that the type implements and that your file can name. There are no other places, so a function that you write for a type of somebody else is called by its own name: `shout(name)`, or `name |> shout`.
 
-`value |> f` means `f(value)`, so steps read from left to right, also for a function that has no dot. For a function with more arguments, `_` says where the value goes, and other code stands in parentheses:
+`value |> f` means `f(value)`, so steps read from left to right, also for such a function. For a function with more arguments, `_` says where the value goes, and other code stands in parentheses:
 
 ```ml
 fn plus(number: i32, more: i32) -> i32 = number + more
@@ -542,7 +542,7 @@ A handler that is used more than once is a function that takes the code as a blo
 <!-- goes on -->
 ```ml
 /// Runs `body` with these orders. Changes are kept until it ends.
-fn in_memory[T, E](orders: Map[i32, Order], body: fn() -> T does (Store, E)) -> T does E {
+fn orders_in_memory[T, E](orders: Map[i32, Order], body: fn() -> T does (Store, E)) -> T does E {
   let mut orders = orders
   handle body() {
     Store.load(id) => resume(orders.get_or(id, Order { id, total: 0 }))
@@ -554,14 +554,18 @@ fn in_memory[T, E](orders: Map[i32, Order], body: fn() -> T does (Store, E)) -> 
 }
 
 test "a discount is kept" {
-  with in_memory(Map.new())
+  with orders_in_memory(Map.new())
   Store.save(Order { id: 7, total: 20 })
   apply_discount(7)
   assert(Store.load(7).total == 15)
 }
 ```
 
-`with in_memory(orders)` puts the rest of the block under the handler, so the code does not move to the right. It means `in_memory(orders) { the rest }`. It has a `?` only if the function after `with` itself can fail, as in `with postgres.connect(url)?`, and not for what fails below it. A name before `=` is a parameter of that block: `with scope = async.scope` means `async.scope(fn(scope) { the rest })`.
+`with orders_in_memory(orders)` puts the rest of the block under the handler, so the code does not move to the right. It means `orders_in_memory(orders) { the rest }`. It has a `?` only if the function after `with` itself can fail, as in `with postgres.database(url)?`, and not for what fails below it.
+
+**Its name says what the code below gets,** so that a reader sees it without the types: `with postgres.database(url)?` gives a `Database`, and `with redis.client(url)?` a `Redis`. It is a thing and not an action, and `in_memory` stands at its end if that is where it keeps everything. The name of the module counts as well: `log.to_standard_error` needs no second `log`. [Your editor](7-tools.md#in-your-editor) can show the effects at the end of the line.
+
+A name before `=` is a parameter of that block: `with scope = async.scope` means `async.scope(fn(scope) { the rest })`.
 
 An operation can fail. The clause then resumes with a `Result`. An operation has at most one `Fail`, so use one type with several variants for several problems:
 
@@ -570,13 +574,13 @@ effect Shop {
   fn buy(item: String) -> i32 does Fail[String]
 }
 
-fn open_shop[T, E](body: fn() -> T does (Shop, E)) -> T does E {
+fn shop[T, E](body: fn() -> T does (Shop, E)) -> T does E {
   handle body() {
     Shop.buy(item) => resume(if item == "tea" { Ok(4) } else { Err("we have no ${item}") })
   }
 }
 
-open_shop { Shop.buy("cake") }   // Err("we have no cake")
+shop { Shop.buy("cake") }   // Err("we have no cake")
 ```
 
 If the work of a clause can fail itself, write `resume(save(order))`, which gives the `Result` to the code that called the operation. With `save(order)?`, the failure goes to where the handler stands and ends all code under it.
@@ -615,7 +619,7 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 | `Console` | `console.collected(input: "Ada\n") { greet() }`, which gives the result and what was written |
 | `Clock` | `with time.clock_at(moment)` |
 | `Random` | `with random.seeded(7)` |
-| `Async` | `async.simulate { ... }`, in which waiting takes no time |
+| `Async` | `async.simulated { ... }`, in which waiting takes no time |
 | `Http` | `http.answered(answer) { ... }`, with your own answers |
 | `Log` | `log.collected { ... }`, or `with log.ignored` |
 | `Database` | `with sqlite.in_memory`, a real database without a file |
@@ -1110,7 +1114,7 @@ import std/net/http (Http, HttpError)
 import std/time (Duration)
 
 fn sizes(addresses: Array[String]) -> Array[usize] does Async, Http, Fail[HttpError] {
-  async.map(addresses, at_once: 8, change: fn(address) Http.get(address)?.body.len())?
+  async.map(addresses, parallel: 8, change: fn(address) Http.get(address)?.body.len())?
 }
 
 fn main() {
@@ -1123,7 +1127,7 @@ fn main() {
 }
 ```
 
-`async.each` works on a stream, also on one without an end, such as orders that wait in a table. It asks for the next item only when one can begin: `with order = async.each(waiting(), at_once: 8)`.
+`async.each` works on a stream, also on one without an end, such as orders that wait in a table. It asks for the next item only when one can begin: `with order = async.each(waiting(), parallel: 8)`.
 
 If one of them fails, the others are stopped, and the failure goes on. `async.timeout` gives `None` when the time is up, `async.both(a, b)` gives two results of different types, and `async.first([a, b])` the result of whatever ends first. `Async.sleep(Duration.millis(500))` waits. `async.retry { ... }` [tries again](8-services.md#trying-again) after a failure.
 
@@ -1146,7 +1150,7 @@ fn fetch_two() -> String does Pages, Async {
 }
 
 test "two pages at once" {
-  let pages = async.simulate {
+  let pages = async.simulated {
     handle fetch_two() {
       Pages.load(name) => {
         Async.sleep(Duration.seconds(1))
@@ -1158,7 +1162,7 @@ test "two pages at once" {
 }
 ```
 
-A task that gives nothing can stand alone: `scope.spawn { save(note) }`. `task.cancel()` stops a task. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulate`, no real time passes, and the tasks take turns in a fixed order. Its clock goes on with every sleep, from 1970 or from the `start` in `async.simulate(start: start) { ... }`, so a test of a whole day is over at once.
+A task that gives nothing can stand alone: `scope.spawn { save(note) }`. `task.cancel()` stops a task. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulated`, no real time passes, and the tasks take turns in a fixed order. Its clock goes on with every sleep, from 1970 or from the `start` in `async.simulated(start: start) { ... }`, so a test of a whole day is over at once.
 
 Tasks run on several processor cores, so a task cannot change a `mut` variable from outside:
 
@@ -1204,10 +1208,10 @@ fn count_visits() -> i32 does Async {
   count
 }
 
-async.simulate { count_visits() }   // 2
+async.simulated { count_visits() }   // 2
 ```
 
-Another task can come between two operations. So write one operation that does both steps, such as `Counter.add(1)`, and not `get` and then `set`. For something outside of the program, such as a file that is read and then written, `Lock.new()` makes a lock, and `lock.run { ... }` runs code that only one task at a time may run, or five with `Lock.new(at_once: 5)`.
+Another task can come between two operations. So write one operation that does both steps, such as `Counter.add(1)`, and not `get` and then `set`. For something outside of the program, such as a file that is read and then written, `Lock.new()` makes a lock, and `lock.run { ... }` runs code that only one task at a time may run, or five with `Lock.new(at_most: 5)`.
 
 ### Channels
 Tasks send each other values through a `Channel`. `scope.channel(8)` makes one in which 8 values can wait. `send` waits while it is full, and `for` receives until somebody calls `close`:
@@ -1227,7 +1231,7 @@ fn total(count: i32) -> i32 does Async {
   sum
 }
 
-async.simulate { total(4) }   // 10
+async.simulated { total(4) }   // 10
 ```
 
 `send` fails with `Closed` after `close`, which is why there is an `attempt` around the loop. [`examples/account_actor`](../examples/account_actor) is a task that owns a bank account and answers messages: `inbox.ask(...)` sends it a question and waits for the answer. If every task waits and nothing can wake one, the program stops and says what each of them waits for.
@@ -1451,7 +1455,7 @@ pub effect Notes {
 pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 /// The service: its real code handles `Notes`.
-fn stored[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T does E {
+fn notes[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T does E {
   handle body() {
     Notes.list(query) => resume(titles.filter(fn(title) title.contains(query)))
     Notes.add(title) => resume(if title.is_empty() { Err("a note needs a title") } else { Ok(()) })
@@ -1476,10 +1480,10 @@ fn save(title: String) -> Call[Unit, String] {
 
 test "the page's calls are answered by the service's code in this process" {
   let (request, answer) = load("t")
-  let response = stored(["tea", "cake", "toast"]) { route(request) }
+  let response = notes(["tea", "cake", "toast"]) { route(request) }
   assert(answer(Ok(response)) == Ok(["tea", "toast"]))
   let (request, answer) = save("")
-  assert(answer(Ok(stored([]) { route(request) })) == Err(Failed("a note needs a title")))
+  assert(answer(Ok(notes([]) { route(request) })) == Err(Failed("a note needs a title")))
 }
 ```
 
@@ -1581,11 +1585,11 @@ A page that loads its data with its script shows nothing until the script has ru
 ```ml
 server.pages(app.app(), folder, fn(call) {
   let _ = Requests.next()
-  calling.answer(notes_shared.api(), call, fn(call) routes.serving { Notes.serve(call) }?)?
+  calling.answer(notes_shared.api(), call, fn(call) routes.notes { Notes.serve(call) }?)?
 })
 ```
 
-`server.pages` of `std/web/page/server` gives a route for each page of the app, and one for the files in `folder`. For a page, it draws what is at the address and does the loads that the draw wants: each request goes to the function, and the page is drawn again with its answer, until no load is left. A stream and a call that changes something (only `GET` is answered) are left for the page. Here the API being an effect pays off: `routes.serving`, the handler that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. Each call has the cookies of the request for the page, so a handler that asks `Caller` who calls sees the person who asked for the page. An address without a page gets status 404.
+`server.pages` of `std/web/page/server` gives a route for each page of the app, and one for the files in `folder`. For a page, it draws what is at the address and does the loads that the draw wants: each request goes to the function, and the page is drawn again with its answer, until no load is left. A stream and a call that changes something (only `GET` is answered) are left for the page. Here the API being an effect pays off: `routes.notes`, the handler that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. Each call has the cookies of the request for the page, so a handler that asks `Caller` who calls sees the person who asked for the page. An address without a page gets status 404.
 
 The last draw goes into the element `app` of `index.html`. The answers that were used go after it, as JSON in `<script type="application/json" id="page-answers">`, with every `<` written as `\u003c`, so that no text of a note can end the element. In the browser, the script draws the same first page with these answers, and takes over the elements that the server wrote, one by one: an element keeps its place, its focus, and what a person typed, ticked, or chose in it before the script ran, and the page hears that as if it happened now. The service sends such a page with `cache-control: no-store`, because it holds the notes of the moment.
 
@@ -1647,7 +1651,7 @@ fn place(item: String, count: i32) -> Order does Stock, Book, Fail[OrderProblem]
   }
 }
 
-pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Book, E {
+pub fn orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Book, E {
   handle body() {
     Orders.place(item, count) => resume(place(item, count))
     Orders.placed() => resume(Book.all())
@@ -1655,7 +1659,7 @@ pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Bo
 }
 ```
 
-Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, `Orders.route(taking_orders)` is the route of a server that answers `Orders` with `taking_orders`, and `Orders.answered(taking_orders) { ... }` answers the calls of a test in the same process. A module has one `api()`, so a second effect that others can call goes into a module of its own. This service puts something around each call, so it asks `calling.answer` itself, which gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`, and `observed.logged` of `std/net/http/observed` writes a line for it:
+Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, `Orders.route(orders)` is the route of a server that answers `Orders` with the function `orders`, and `Orders.answered(orders) { ... }` answers the calls of a test in the same process. A module has one `api()`, so a second effect that others can call goes into a module of its own. This service puts something around each call, so it asks `calling.answer` itself, which gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`, and `observed.logged` of `std/net/http/observed` writes a line for it:
 
 <!-- from: examples/orders/src/main.ast -->
 ```ml
@@ -1663,7 +1667,7 @@ Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. 
 fn main() {
   Console.print_line("the stock service is asked at ${stock_url()}")
   with log.to_standard_error
-  with taking.in_memory
+  with taking.book_in_memory
   HttpServer.serve(address(), service())?
 }
 
@@ -1676,7 +1680,7 @@ pub fn service() -> Array[Route[App]] {
 
 pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
   let answered = Stock.at(stock_url()) {
-    calling.answer(orders_api.api(), request, fn(call) taking.taking_orders { Orders.serve(call) })
+    calling.answer(orders_api.api(), request, fn(call) taking.orders { Orders.serve(call) })
   }
   match answered {
     Ok(Some(response)) => response
@@ -1693,9 +1697,9 @@ A test runs `place` against the real code of the stock service in one process, w
 <!-- from: examples/orders/src/orders_test.ast -->
 ```ml
 test "an order takes the items from the stock, and the stock refuses more than it has" {
-  let result = shelf.shelf(rows()) {
-    with taking.in_memory
-    with taking.taking_orders
+  let result = shelf.stock(rows()) {
+    with taking.book_in_memory
+    with taking.orders
     let first = Orders.place("tea", 2)
     let second = Orders.place("tea", 2)
     let none = Orders.place("tea", 0)
@@ -1754,8 +1758,8 @@ effect Cart {
 
 fn api() -> Api { Api { path: "/api/cart", version: "1" } }
 
-/// What the service does: `HttpServer.serve(address, [Cart.route(serving)])`.
-fn serving[T, E](body: fn() -> T does (Cart, E)) -> T does Caller, E {
+/// What the service does: `HttpServer.serve(address, [Cart.route(cart)])`.
+fn cart[T, E](body: fn() -> T does (Cart, E)) -> T does Caller, E {
   let Some(person) = Caller.request().cookie("session") else { Caller.sign_in() }
   handle body() {
     Cart.count() => resume(if person == "ada" { 3 } else { 0 })
@@ -1763,8 +1767,8 @@ fn serving[T, E](body: fn() -> T does (Cart, E)) -> T does Caller, E {
 }
 
 test "who is not signed in has no cart" {
-  let answer: Result[i32, CallProblem] = async.simulate {
-    with Cart.answered(serving)
+  let answer: Result[i32, CallProblem] = async.simulated {
+    with Cart.answered(cart)
     with Cart.at("http://shop")?
     Cart.count()
   }

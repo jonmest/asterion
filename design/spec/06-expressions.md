@@ -106,16 +106,16 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   ```ml
   fn main() {
     with log.to_standard_error
-    with storage.file_notes(folder)
-    with routes.counting_requests
+    with storage.in_folder(folder)
+    with routes.requests
     with scope = async.scope
     HttpServer.serve(address(), routes())?
   }
   // means
   fn main() {
     log.to_standard_error {
-      storage.file_notes(folder) {
-        routes.counting_requests {
+      storage.in_folder(folder) {
+        routes.requests {
           async.scope(fn(scope) {
             HttpServer.serve(address(), routes())?
           })?
@@ -125,8 +125,8 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   }
   ```
   - It is only another way to write the nested form, and it means exactly the same, except that a failure of the rest needs no `?` at each call around it: the types, the effects, the modes, and the order of evaluation are those of the nested form. The call is the last statement of the block, so its value is the value of the block, and the value of the rest is its last expression, which the call gets from the closure.
-  - What follows `with` (and `=`) SHALL be a call with its arguments in parentheses or a function named by a name, alone or after `.`, as before a block (`[EXP-50]`): `with f(a)`, `with f`, `with lock.run`, `with Ui.section`. `with f()` is a compile-time error, because `with f` says the same. The rest is the argument of the last parameter, as a block after a call is (`[EXP-50]`), so it MAY follow arguments with names, as in `with framed(before: "<", after: ">")`. The call SHALL NOT have a block after it, because the rest is its block, and no gap (`[EXP-11]`), because it would not be made. A `?` may follow the call, as in `with postgres.connect(url)?`. Anything else after `with`, such as `with x + 1`, is a compile-time error.
-  - **`?` after a `with`** is about the function that is called, and not about the rest. If the effects that this function declares name a `Fail`, as those of `postgres.connect` do, the call SHALL have a `?`, and otherwise it SHALL NOT. The failures that only the rest passes on, through a type parameter for effects, were marked there with a `?`, and go on without another one. So the call of a `with` never gives a `Result`: `with` is the one place where a failure of a call is not in its value, because the value is that of the block around the `with`. To look at a failure of the whole, put the `with` and the rest into a block of `attempt` (`[EFF-49]`).
+  - What follows `with` (and `=`) SHALL be a call with its arguments in parentheses or a function named by a name, alone or after `.`, as before a block (`[EXP-50]`): `with f(a)`, `with f`, `with lock.run`, `with Ui.section`. `with f()` is a compile-time error, because `with f` says the same. The rest is the argument of the last parameter, as a block after a call is (`[EXP-50]`), so it MAY follow arguments with names, as in `with framed(before: "<", after: ">")`. The call SHALL NOT have a block after it, because the rest is its block, and no gap (`[EXP-11]`), because it would not be made. A `?` may follow the call, as in `with postgres.database(url)?`. Anything else after `with`, such as `with x + 1`, is a compile-time error.
+  - **`?` after a `with`** is about the function that is called, and not about the rest. If the effects that this function declares name a `Fail`, as those of `postgres.database` do, the call SHALL have a `?`, and otherwise it SHALL NOT. The failures that only the rest passes on, through a type parameter for effects, were marked there with a `?`, and go on without another one. So the call of a `with` never gives a `Result`: `with` is the one place where a failure of a call is not in its value, because the value is that of the block around the `with`. To look at a failure of the whole, put the `with` and the rest into a block of `attempt` (`[EFF-49]`).
   - A `with` SHALL have at least one statement after it in its block. Otherwise it is a compile-time error, because it would pass nothing to the call.
   - The rest follows every rule of a block after a call (`[EXP-50]`), also with parameters: `return`, `break`, and `continue` SHALL NOT leave it, because they would look as if they left the function or loop around the `with`. `?` and `Fail` leave it as from any closure.
   - A `with` may be in any block with statements: the body of a function or test, a branch, a loop, a closure, a block after a call, and the rest of another `with`. A `defer` before a `with` belongs to the block around it, and runs after the call has ended (`[EXP-34]`). A `defer` after a `with` belongs to the rest, and runs when the rest ends, while the function that was called still runs.
@@ -247,10 +247,16 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-38]** A call made while its function has pending deferred expressions is not a tail call, so `[EXP-30]` does not apply to it.
 
 ## 11. Method Calls & Indexing
-- **[EXP-39]** **What a dot calls:** Each type has one module: the one that others import it from (`[MOD-34]`). A type that every module knows without an import, such as `Option`, has the module that gives it to the prelude. A function belongs to the type of its first parameter, whatever is in the brackets, or to every type if that is a type parameter. `value.name(args)` calls the function `name` of the type in this module (`[MOD-45]`), with `value` as the first argument, and arguments that do not fit it are an error. If the type has none there, the call is of the function `name` of a trait that the type implements and that the calling module can name. Nothing else is looked at, also in the library, and no import of the module is needed. So `tx.commit()` and `Tx.commit(tx)` are the same call.
+- **[EXP-39]** **Calling a function of a type:** Each type has one module: the one that others import it from (`[MOD-34]`). A type that every module knows without an import, such as `Option`, has the module that gives it to the prelude. A function belongs to the type of its first parameter, whatever is in the brackets, or to every type if that is a type parameter. `value.name(args)` calls the function `name` of the type in this module (`[MOD-45]`), with `value` as the first argument, and arguments that do not fit it are an error. If the type has none there, the call is of the function `name` of a trait that the type implements and that the calling module can name. Nothing else is looked at, also in the library, and no import of the module is needed. So `tx.commit()` and `Tx.commit(tx)` are the same call.
   - The type of `value` SHALL be known at that point; otherwise the compiler asks for an annotation, at the parameter if `value` is a parameter of a closure (`[TYP-41]`). A type parameter, a tuple, and a function have no module, so only traits give them functions.
   - **The traits that a module can name** are those that it declares, those that it imports, directly or through an imported module whose name can be written before that of the trait, as in `shapes.Area`, and those of the prelude, also if the module has something else with their name. If several of them have the function, the call is a compile-time error that lists them and shows the call for each, `Trait.name(value, args)`. But a trait whose name the module hides comes after the others.
-  - **No such function:** The message SHALL say in one line where it looked, and then what to write: the `import` of a trait that has the function, or the call without a dot, `name(value, args)`, if the calling module or one that it imports has a function for such a value. A function that a program adds for a type of somebody else is called in this way, or as `value |> name` (`[EXP-10]`).
+  - **No such function:** The message SHALL say what to write, and not how the function was searched for. It gives the first of these that fits:
+    1. `name(value, args)`, if the calling module or one that it imports has a function `name` for such a value.
+    2. The name that the function has here, or one that is close (`[MOD-32]`).
+    3. The `import` of a trait that has the function.
+    4. The trait that has it and that the type does not implement, with the `deriving` or the implementation to add, if this package can add it.
+    5. For a type of this package, the start of the declaration, `fn name(value: Type)`, and the file that it belongs in, which is that of the type.
+    6. For any other type, a function of the program, `name(value)`. It can also be written `value |> name` (`[EXP-10]`).
 - **[EXP-64]** **A function for something else:** If neither the module of the type nor a trait has a function `name` for `value.name(args)`, but the module has one that belongs to something else, the message SHALL name it, what it takes first, and how it is called. In `http`, `fn text(status: i32, text: String) -> Response` does not belong to `Response`, so `response.text()` has this message, and calls the function `text` of a trait if there is one. A package can thus add a function for one of its types, or for none, without a change for calls on the others. If the type has a function that people may call by this name (`[MOD-32]`), or one whose name has it as a word, the message SHALL name that one instead: `page.text()` names `read_text`.
 - **[EXP-40]** `Type.name(args)` calls the function `name` that the module of `Type` has for it, as in `[EXP-39]`, if that function takes or gives a `Type`: one of its parameters or its result has the type, or contains it, as `Option[Type]` does. If the module has none like this, it is that of a trait. So `Duration.parse(text)` and `Date.parse(text)` are two functions, although one import has both types. `Effect.name(args)` performs an effect operation. If the effect has no operation `name`, it calls the function `name` that `deriving (Remote)` wrote for the effect (`[PRG-20]`), or else the one that the module of the effect has for it, if that function has the effect. So the name before the dot says what a call is about, also when a module has several types and effects:
   ```ml

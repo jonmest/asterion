@@ -35,7 +35,7 @@ fn work() -> Unit does Dynamo {
 }
 
 test "what is slow or fails, and no key and no value" {
-  let ((text, spans), entries) = async.simulate {
+  let ((text, spans), entries) = async.simulated {
     with log.collected
     with trace.collected
     with metrics.in_memory

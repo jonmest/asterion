@@ -117,7 +117,7 @@ fn slow_fill() -> (Option[String], Array[String]) does Async {
 }
 
 test "a clause of an operation with type parameters can wait" {
-  let (result, waited) = async.simulate(slow_fill)
+  let (result, waited) = async.simulated(slow_fill)
   assert(result == Some("x"))
   assert(waited == ["number=1", "text=\"two\"", "list=[true, false]"])
 }

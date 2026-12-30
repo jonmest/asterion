@@ -125,7 +125,7 @@ import std/net/http (Client, Http, HttpError, Request)
 import std/time (Clock, Duration)
 
 fn at_once(client: Client, count: usize) -> usize does Http, Async, Fail[HttpError] {
-  let said = async.map((0..count).to_array(), at_once: count, change: fn(_) client.get("/")?.read_text()?)?
+  let said = async.map((0..count).to_array(), parallel: count, change: fn(_) client.get("/")?.read_text()?)?
   said.map(fn(text) usize.parse(text).unwrap_or(1000)).max().unwrap_or(0)
 }
 

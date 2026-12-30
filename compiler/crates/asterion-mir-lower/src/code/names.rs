@@ -8,6 +8,7 @@ use asterion_mir::names::{Names, Role, TypeId, Variable};
 use asterion_mir::{
     Block, Class, Convention, Function, FunctionId, Local, LocalId, SiteId, Statement, Value,
 };
+use asterion_mir::{Holds, Taken};
 use asterion_span::{FileId, UnorderedMap};
 
 use crate::code::function::{Lowering, Valued};
@@ -66,6 +67,7 @@ fn add_function(context: &mut Context<'_>, name: &str, value: Value) -> Lowered<
         name: "result".to_owned(),
         class: Class::Number,
         site: None,
+        holds: Holds::Value,
     };
     let body = vec![
         Statement::Let(LocalId(0), value),
@@ -77,6 +79,7 @@ fn add_function(context: &mut Context<'_>, name: &str, value: Value) -> Lowered<
             name: name.to_owned(),
             convention: Convention::Entry,
             parameters: Vec::new(),
+            taken: Taken::NOTHING,
             locals: vec![result],
             body: Block(body),
         },

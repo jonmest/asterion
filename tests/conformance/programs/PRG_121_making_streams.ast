@@ -72,7 +72,7 @@ test "two streams of the same call share nothing" {
 
 test "two tasks cannot ask one stream at the same time" {
   let message = assert_panics {
-    async.simulate {
+    async.simulated {
       let slow = Stream.new(
         fn() (),
         fn(_) {

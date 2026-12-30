@@ -68,7 +68,7 @@ fn answer(serve: kept fn() -> Unit does (HttpServer, HttpStream, Async, Clock, L
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  print_line(answer(fn() pretend.in_memory([], body: serve)?)?)
+  print_line(answer(fn() pretend.oauth([], body: serve)?)?)
   print_line(answer(fn() http.without_server(serve)?)?)
 }
 "#;
@@ -107,7 +107,7 @@ fn main() {
     http.empty()
   }
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", slow)], most: 1)?)?
-  let answers = async.map([1, 2], at_once: 2, change: fn(_) Http.get(url)?.status)?
+  let answers = async.map([1, 2], parallel: 2, change: fn(_) Http.get(url)?.status)?
   print_line(answers.debug())
 }
 "#;
@@ -149,7 +149,7 @@ fn main() {
   ]
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes, most: 1)?)?
   let _ = Http.get("${url}/panic")
-  let _ = async.map([1, 2], at_once: 2, change: fn(_) Http.get("${url}/slow").is_ok())
+  let _ = async.map([1, 2], parallel: 2, change: fn(_) Http.get("${url}/slow").is_ok())
   panic("over\n\"and\" out")
 }
 "#;

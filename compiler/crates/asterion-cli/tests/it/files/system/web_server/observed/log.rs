@@ -41,7 +41,7 @@ fn main() {
     let start = Clock.elapsed()
     with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes)?)?
     let numbers = Array.repeat(1, 20)
-    let answers = async.map(numbers, at_once: 20, change: fn(_) Http.get(url).is_err())
+    let answers = async.map(numbers, parallel: 20, change: fn(_) Http.get(url).is_err())
     assert(answers.all(fn(is_refused) is_refused))
     print_line("nobody waited: ${Clock.elapsed() - start < duration"700ms"}")
   } {
