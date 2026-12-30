@@ -9,6 +9,7 @@ use asterion_mir_lower::{Paths, Problem};
 use asterion_mir_verify::Stage;
 use asterion_span::{FileId, UnorderedSet};
 
+use crate::build::native::steps::Steps;
 use crate::disk;
 
 /// MIR with reference counts, checked after each step unless `ASTERION_CHECK_MIR=0`, or `None`
@@ -18,13 +19,16 @@ pub(super) fn of(
     standard: &UnorderedSet<FileId>,
     err: &mut impl Write,
 ) -> io::Result<Option<Mir>> {
+    let mut steps = Steps::new();
     let lowered = asterion_mir_lower::lower_with_standard(program, standard);
     let Some(mir) = shown(lowered, err)? else {
         return Ok(None);
     };
+    steps.done("the lowering to MIR", err)?;
     if !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);
     }
+    steps.done("the check after the lowering", err)?;
     let cores = disk::cores();
     let mut mir = asterion_mir_counts::add_counts(mir, cores);
     if let Some(slip) = slip() {
@@ -34,7 +38,10 @@ pub(super) fn of(
     let mir = asterion_mir_counts::remove_copies(mir, cores);
     let mir = asterion_mir_counts::remove_borrowed_counts(mir, cores);
     let mir = asterion_mir_counts::reuse_in_place(mir, cores);
-    counted(mir, err)
+    steps.done("the reference counts", err)?;
+    let mir = counted(mir, err)?;
+    steps.done("the check of the counts", err)?;
+    Ok(mir)
 }
 
 /// MIR for a debugger (PRG-76), as `of` gives it. The passes that would take a value away from a variable before its block ends are left out.

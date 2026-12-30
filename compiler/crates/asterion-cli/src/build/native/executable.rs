@@ -26,6 +26,7 @@ use super::launch::{self, How, Objects};
 use super::mir;
 use super::start_file;
 use super::starts::{self, Start};
+use super::steps::Steps;
 
 /// Writes the executable of the program at `path` into `dist`, named after the package.
 pub(crate) fn build(
@@ -60,6 +61,7 @@ pub(crate) fn built(
     let Some((Executable { bytes, .. }, (library, begun))) = made else {
         return Ok(None);
     };
+    let mut steps = Steps::new();
     let Some(locked) = dist::locked(path, err)? else {
         return Ok(None);
     };
@@ -79,6 +81,7 @@ pub(crate) fn built(
     };
     let to = folder_of(path).join("dist");
     dist::write(&to, &build, Use::Running)?;
+    steps.done("the files in `dist`", err)?;
     let [made] = made;
     let to = to.join(made.file.name);
     writeln!(err, "wrote {}", to.display())?;
@@ -255,6 +258,7 @@ fn prepare_as(
     code: Code,
     err: &mut impl Write,
 ) -> io::Result<Option<Prepared>> {
+    let mut steps = Steps::new();
     let compiled = match wanted {
         Wanted::Build => program::compile(path, Some(PackageTarget::Native), library, err)?,
         Wanted::Run => program::compile_to_run(path, PackageTarget::Native, code, library, err)?,
@@ -263,6 +267,7 @@ fn prepare_as(
     let Some(mut compiled) = compiled else {
         return Ok(None);
     };
+    steps.done("the files, names, types, and Core", err)?;
     if wanted == Wanted::Build
         && text::refuses_unfinished(&compiled.compilation, Aim::Finished, err)?
     {
@@ -441,7 +446,9 @@ fn image(
     standard: &UnorderedSet<FileId>,
     err: &mut impl Write,
 ) -> io::Result<Option<Vec<u8>>> {
+    let mut steps = Steps::new();
     let program = program.clone().with_closures_in_place();
+    steps.done("closures at their calls", err)?;
     if disk::variable("ASTERION_DEBUG_CORE").is_some() {
         writeln!(err, "{program}")?;
     }
@@ -464,7 +471,10 @@ fn image(
             Err(problem) => writeln!(err, "error: the compiler made a mistake: {problem}")?,
         }
     }
-    match asterion_codegen_native::compile(&mir, machine, disk::cores()) {
+    let mut steps = Steps::new();
+    let image = asterion_codegen_native::compile(&mir, machine, disk::cores());
+    steps.done("the machine code and the image", err)?;
+    match image {
         Ok(image) => {
             if disk::variable("ASTERION_DEBUG_SIZE").is_some() {
                 writeln!(err, "native image: {} bytes", image.len())?;

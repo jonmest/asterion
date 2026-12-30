@@ -68,3 +68,31 @@ fn a_service_is_the_same_program_with_one_processor_and_with_many() {
 fn a_program_of_many_packages_is_the_same_with_one_processor_and_with_many() {
     is_the_same_on_all_cores("exchange", "exchange");
 }
+
+// [ARC-25]
+#[test]
+fn a_build_says_how_long_its_steps_take_only_if_it_is_asked() {
+    let folder = folder::empty("steps_of_a_build");
+    folder::write(
+        &folder.join("src/main.ast"),
+        "fn main() { print_line(\"hello\") }\n",
+    );
+    let times = |command: &mut Command| {
+        let output = command.arg("build").arg(&folder).output().unwrap();
+        assert!(output.status.success());
+        let said = String::from_utf8(output.stderr).unwrap();
+        let record = text(&folder.join("dist/build.json"));
+        (
+            said.lines()
+                .filter(|line| line.starts_with("time: "))
+                .count(),
+            record,
+        )
+    };
+    let asterion = env!("CARGO_BIN_EXE_asterion");
+    let (without, record) = times(&mut Command::new(asterion));
+    let (with, same) = times(Command::new(asterion).env("ASTERION_DEBUG_TIME", "1"));
+    assert_eq!(without, 0);
+    assert!(with > 5, "{with}");
+    assert_eq!(record, same);
+}
