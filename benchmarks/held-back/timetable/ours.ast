@@ -1,0 +1,128 @@
+/// A timetable for a school: every lesson needs an hour and a room, so that no teacher and no class is in
+/// two places at once. The planner tries one place after the other, and goes back when nothing fits.
+
+import rounds
+
+type Lesson = { class: String, subject: String, teacher: String, pupils: i64 } deriving (Eq, Debug)
+
+type Room = { name: String, places: i64, has_laboratory: Bool } deriving (Eq, Debug)
+
+type Slot = { day: i64, hour: i64 } deriving (Eq, Ord, Debug)
+
+type Placed = { lesson: Lesson, slot: Slot, room: Room } deriving (Eq, Debug)
+
+type Plan = Array[Placed]
+
+let rooms: Array[Room] = [
+  Room { name: "A1", places: 24, has_laboratory: false },
+  Room { name: "A2", places: 30, has_laboratory: false },
+  Room { name: "B1", places: 28, has_laboratory: true },
+  Room { name: "hall", places: 60, has_laboratory: false },
+]
+
+fn slots() -> Array[Slot] {
+  (0..5).flat_map(fn(day) (1..=6).map(fn(hour) Slot { day, hour }))
+}
+
+fn needs_laboratory(subject: String) -> Bool {
+  subject == "chemistry" || subject == "physics"
+}
+
+fn fits_in(lesson: Lesson, room: Room) -> Bool {
+  lesson.pupils <= room.places && (room.has_laboratory || !needs_laboratory(lesson.subject))
+}
+
+/// Whether two lessons at the same time get in each other's way.
+fn collide(one: Placed, other: Placed) -> Bool {
+  one.slot == other.slot
+    && (one.room.name == other.room.name ||
+      one.lesson.teacher == other.lesson.teacher ||
+      one.lesson.class == other.lesson.class)
+}
+
+/// A class has a subject only once a day.
+fn is_twice_a_day(one: Placed, other: Placed) -> Bool {
+  one.slot.day == other.slot.day
+    && one.lesson.class == other.lesson.class
+    && one.lesson.subject == other.lesson.subject
+}
+
+fn is_allowed(plan: Plan, new: Placed) -> Bool {
+  !plan.any(fn(placed) collide(placed, new) || is_twice_a_day(placed, new))
+}
+
+/// Every place where a lesson can still go. Early hours come first.
+fn choices(plan: Plan, lesson: Lesson) -> Array[Placed] {
+  let possible = rooms.filter(fn(room) fits_in(lesson, room))
+  slots()
+    .sort_by(fn(slot) (slot.hour, slot.day))
+    .flat_map(fn(slot) possible.map(fn(room) Placed { lesson, slot, room }))
+    .filter(fn(placed) is_allowed(plan, placed))
+}
+
+/// The lesson that has the fewest choices is the hardest, so it comes first.
+fn hardest(plan: Plan, lessons: Array[Lesson]) -> Option[(usize, Array[Placed])] {
+  lessons
+    .enumerate()
+    .map(fn((at, lesson)) (at, choices(plan, lesson)))
+    .min_by(fn((_, choices)) choices.len())
+}
+
+fn complete(plan: Plan, lessons: Array[Lesson]) -> Option[Plan] {
+  let Some((at, choices)) = hardest(plan, lessons) else { return Some(plan) }
+  let rest = lessons.remove(at)
+  choices.find_map(fn(choice) complete(plan.push(choice), rest))
+}
+
+/// The hours in which a class waits between two lessons.
+fn gaps(plan: Plan) -> i64 {
+  let days = plan.group_by(fn(placed) (placed.lesson.class, placed.slot.day))
+  days
+    .values()
+    .map(fn(placed) {
+      let hours = placed.map(fn(one) one.slot.hour).sort()
+      let first = hours.first().unwrap_or(0)
+      let last = hours.last().unwrap_or(0)
+      last - first + 1 - hours.len().to_i64()
+    })
+    .sum()
+}
+
+fn shown(placed: Placed) -> String {
+  let days = ["Mo", "Tu", "We", "Th", "Fr"]
+  "${days[placed.slot.day.to_usize()]}${placed.slot.hour} ${placed.room.name} ${placed.lesson.class} ${placed.lesson.subject}"
+}
+
+fn lessons(classes: i64) -> Array[Lesson] {
+  let subjects = [
+    ("maths", 3),
+    ("chemistry", 2),
+    ("music", 1),
+    ("history", 2),
+    ("physics", 1),
+  ]
+
+  (0..classes).flat_map(fn(number) {
+    let class = "class ${number + 1}"
+    subjects.flat_map(
+      fn((subject, times)) (0..times).map(fn(_) {
+        let teacher = "${subject} teacher ${number % 2}"
+        Lesson { class, subject, teacher, pupils: 22 + number * 3 % 9 }
+      }),
+    )
+  })
+}
+
+fn main() {
+  let lessons = lessons(rounds.size().to_i64())
+  rounds.run(fn() match complete([], lessons) {
+    Some(plan) => {
+      let first = plan
+        .sort_by(fn(placed) (placed.slot, placed.room.name))
+        .first()
+        .map(shown)
+      "${plan.len()}/${gaps(plan)}/${first.unwrap_or("nothing").replace(" ", "_")}"
+    }
+    None => "there is no plan"
+  })
+}

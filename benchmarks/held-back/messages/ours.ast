@@ -1,0 +1,249 @@
+/// Reads a file of settings with sections, and says everything that is wrong in it at once, with the line,
+/// the place in it, and what was probably meant:
+///
+///     [server]
+///     port = 8080
+///     hosts = ["a.example.com", "b.example.com"]
+
+import rounds
+
+type Value =
+  | Text(String)
+  | Number(i64)
+  | Switch(Bool)
+  | List(Array[Value])
+  deriving (Eq, Debug)
+
+type Kind = TextKind | NumberKind { least: i64, most: i64 } | SwitchKind | ListKind
+
+type Mistake = { line: usize, column: usize, text: String } deriving (Eq, Debug)
+
+type Setting = { section: String, name: String, value: Value } deriving (Debug)
+
+/// What was read until now, and all mistakes on the way.
+type Reading = {
+  section: String,
+  settings: Array[Setting],
+  mistakes: Array[Mistake],
+}
+
+/// The rest of a line, and at which character it begins.
+type Rest = { signs: Array[Char], column: usize }
+
+/// Which settings there are, and what each one can be.
+fn known() -> Map[String, Kind] {
+  Map.from_array([
+    ("server.port", NumberKind { least: 1, most: 65535 }),
+    ("server.hosts", ListKind),
+    ("server.name", TextKind),
+    ("log.level", TextKind),
+    ("log.is_verbose", SwitchKind),
+    ("cache.size", NumberKind { least: 0, most: 1000000 }),
+    ("cache.is_shared", SwitchKind),
+  ])
+}
+
+// Reading a value
+
+fn skip_spaces(rest: Rest) -> Rest {
+  let spaces = rest.signs.take_while(fn(sign) sign == ' ').len()
+  forward(rest, spaces)
+}
+
+fn forward(rest: Rest, count: usize) -> Rest {
+  Rest { signs: rest.signs.skip(count), column: rest.column + count }
+}
+
+fn mistake_at(rest: Rest, text: String) -> Mistake {
+  Mistake { line: 0, column: rest.column, text }
+}
+
+fn read_value(before: Rest) -> (Value, Rest) does Fail[Mistake] {
+  let rest = skip_spaces(before)
+  match rest.signs.first() {
+    None => Fail.raise(mistake_at(rest, "a value is missing"))
+    Some('"') => read_text(rest)?
+    Some('[') => read_list(forward(rest, 1))?
+    Some(sign) if sign.is_digit() || sign == '-' => read_number(rest)?
+    Some(_) => read_switch(rest)?
+  }
+}
+
+fn read_text(rest: Rest) -> (Value, Rest) does Fail[Mistake] {
+  let inside = forward(rest, 1)
+  let length = inside.signs.position(fn(sign) sign == '"')
+  let length = length.ok_or(mistake_at(rest, "this text has no `\"` at its end"))?
+  (
+    Text(String.from_chars(inside.signs.take(length))),
+    forward(inside, length + 1),
+  )
+}
+
+fn read_word(rest: Rest) -> String {
+  String.from_chars(rest.signs.take_while(fn(sign) ![' ', ',', ']', '#'].contains(sign)))
+}
+
+fn read_number(rest: Rest) -> (Value, Rest) does Fail[Mistake] {
+  let word = read_word(rest)
+  let number = i64.parse(word).ok_or(mistake_at(rest, "`${word}` is not a whole number"))?
+  (Number(number), forward(rest, word.char_len()))
+}
+
+fn read_switch(rest: Rest) -> (Value, Rest) does Fail[Mistake] {
+  let word = read_word(rest)
+  let value = match word {
+    "true" | "yes" => true
+    "false" | "no" => false
+    _ => Fail.raise(mistake_at(rest, "`${word}` is not a value: a text stands between `\"`"))
+  }
+  (Switch(value), forward(rest, word.char_len()))
+}
+
+fn read_list(before: Rest) -> (Value, Rest) does Fail[Mistake] {
+  let mut values: Array[Value] = []
+  let mut rest = skip_spaces(before)
+
+  while rest.signs.first() != Some(']') {
+    let (value, after) = read_value(rest)?
+    values = values.push(value)
+    rest = skip_spaces(after)
+    match rest.signs.first() {
+      Some(',') => rest = skip_spaces(forward(rest, 1))
+      Some(']') => ()
+      _ => Fail.raise(mistake_at(rest, "a list goes on with `,` or ends with `]`"))
+    }
+  }
+
+  (List(values), forward(rest, 1))
+}
+
+// Checking a setting
+
+fn check(value: Value, kind: Kind) -> Option[String] {
+  match (kind, value) {
+    (TextKind, Text(_)) | (SwitchKind, Switch(_)) | (ListKind, List(_)) => None
+    (NumberKind { least, most }, Number(number)) if number >= least && number <= most => None
+    (NumberKind { least, most }, Number(_)) => Some("the number has to be from ${least} to ${most}")
+    (TextKind, _) => Some("this has to be a text")
+    (NumberKind { .. }, _) => Some("this has to be a number")
+    (SwitchKind, _) => Some("this has to be `true` or `false`")
+    (ListKind, _) => Some("this has to be a list")
+  }
+}
+
+/// How many letters have to be changed, added, or removed to make one word of the other.
+fn distance(one: String, other: String) -> usize {
+  let letters = other.chars()
+  let first = (0..letters.len() + 1).to_array()
+
+  let last = one
+    .chars()
+    .enumerate()
+    .fold(first, fn(row, (at, letter)) {
+      letters.enumerate().fold([at + 1], fn(new: Array[usize], (place, wanted)) {
+        let changed = row[place] + if letter == wanted { 0 } else { 1 }
+        new.push(changed.min(row[place + 1] + 1).min(new[place] + 1))
+      })
+    })
+
+  last[letters.len()]
+}
+
+fn probably(name: String) -> String {
+  let close = known().keys().min_by(fn(other) distance(name, other))
+  match close {
+    Some(other) if distance(name, other) <= 3 => ". Did you mean `${other}`?"
+    _ => ""
+  }
+}
+
+fn read_setting(section: String, line: String) -> Setting does Fail[Mistake] {
+  let all = Rest { signs: line.chars(), column: 1 }
+  let (left, _) =
+    line.split_once("=").ok_or(mistake_at(all, "a setting has the form `name = value`"))?
+  let name = left.trim()
+  let whole = "${section}.${name}"
+  let kind =
+    known().get(whole).ok_or(mistake_at(all, "there is no setting `${whole}`${probably(whole)}"))?
+
+  let start = skip_spaces(forward(all, left.char_len() + 1))
+  let (value, end) = read_value(start)?
+
+  if let Some(sign) = skip_spaces(end).signs.first() {
+    if sign != '#' {
+      Fail.raise(mistake_at(skip_spaces(end), "nothing can follow the value"))
+    }
+  }
+
+  if let Some(problem) = check(value, kind) {
+    Fail.raise(mistake_at(start, problem))
+  }
+
+  Setting { section, name, value }
+}
+
+fn read_line(reading: Reading, number: usize, line: String) -> Reading {
+  let text = line.trim()
+  if text.is_empty() || text.starts_with("#") { return reading }
+  if let Some(name) = text.strip_prefix("[").and_then(fn(rest) rest.strip_suffix("]")) {
+    return { ..reading, section: name }
+  }
+  match read_setting(reading.section, line) {
+    Ok(setting) => { ..reading, settings: reading.settings.push(setting) }
+    Err(mistake) => { ..reading, mistakes: reading.mistakes.push({ ..mistake, line: number }) }
+  }
+}
+
+fn read(text: String) -> Reading {
+  let start = Reading { section: "", settings: [], mistakes: [] }
+  text
+    .lines()
+    .enumerate()
+    .fold(start, fn(reading, (at, line)) read_line(reading, at + 1, line))
+}
+
+/// The mistake below its line, with a mark at the place.
+fn shown(mistake: Mistake, lines: Array[String]) -> String {
+  let number = "${mistake.line}"
+  let mark = "^".pad_start(mistake.column)
+  "error: ${mistake.text}\n${number} | ${lines[mistake.line - 1]}\n${" ".repeat(number.char_len())} | ${mark}"
+}
+
+fn part(number: i64) -> String {
+  let port = if number % 11 == 0 { 70000 } else { 8000 + number % 100 }
+  let level = if number % 7 == 0 { "warn" } else { "\"warn\"" }
+  let shared = if number % 13 == 0 { "is_shraed" } else { "is_shared" }
+
+  let hosts = if number % 17 == 0 {
+    "[\"a.example.com\" \"b\"]"
+  } else {
+    "[\"a.example.com\", \"b\"]"
+  }
+
+  """
+  # Part ${number}
+  [server]
+  port = ${port}
+  hosts = ${hosts}   # two of them
+  name = "server ${number}"
+
+  [log]
+  level = ${level}
+  is_verbose = ${number % 2 == 0}
+
+  [cache]
+  size = ${number * 10}
+  ${shared} = yes
+  """
+}
+
+fn main() {
+  let text = (0..rounds.size().to_i64()).map(part).join("\n")
+  rounds.run(fn() {
+    let reading = read(text)
+    let lines = text.lines()
+    let messages = reading.mistakes.map(fn(mistake) shown(mistake, lines))
+    let columns = reading.mistakes.map(fn(mistake) mistake.column).sum()
+    "${reading.settings.len()}/${messages.len()}/${columns}/${messages.join("\n").byte_len()}"
+  })
+}

@@ -1,0 +1,147 @@
+/// A report about sales from a table: the income of each month and region, how it changed, the best
+/// products, and the day of the week on which people buy the most. Rows that are wrong are counted.
+
+import std/core/decimal (Decimal)
+import std/encoding/csv
+import std/time (Date)
+
+import rounds
+
+/// A row as it is in the file. All of it is text, because some of it is wrong.
+type Row = {
+  date: String,
+  region: String,
+  product: String,
+  count: String,
+  price: String,
+} deriving (Decode)
+
+type Sale = { date: Date, region: String, product: String, income: Decimal }
+
+type Month = { year: i32, month: u8 } deriving (Eq, Ord)
+
+/// The income of a month in a region, and how much more it is than in the month before.
+type Line = {
+  month: Month,
+  region: String,
+  income: Decimal,
+  change: Option[Decimal],
+}
+
+type Problem = WrongDate(String) | WrongCount(String) | WrongPrice(String) deriving (Eq, Ord, Debug)
+
+fn sale(row: Row) -> Sale does Fail[Problem] {
+  let date = Date.parse(row.date).map_err(fn(_) WrongDate(row.date))?
+  let count = i64.parse(row.count).map_err(fn(_) WrongCount(row.count))?
+  if count < 1 { Fail.raise(WrongCount(row.count)) }
+  let price = Decimal.parse(row.price).map_err(fn(_) WrongPrice(row.price))?
+  Sale {
+    date,
+    region: row.region,
+    product: row.product,
+    income: price * Decimal.new(count),
+  }
+}
+
+fn month(date: Date) -> Month {
+  Month { year: date.year().to_i32(), month: date.month().to_u8() }
+}
+
+fn total(sales: Array[Sale]) -> Decimal {
+  sales.map(fn(sale) sale.income).sum()
+}
+
+fn month_before(month: Month) -> Month {
+  if month.month == 1 {
+    Month { year: month.year - 1, month: 12 }
+  } else {
+    { ..month, month: month.month - 1 }
+  }
+}
+
+fn by_month(sales: Array[Sale]) -> Array[Line] {
+  let incomes = sales.group_by(fn(sale) (sale.region, month(sale.date))).map_values(total)
+  incomes.map(fn(((region, month), income)) {
+    let before = incomes.get((region, month_before(month)))
+    Line {
+      month,
+      region,
+      income,
+      change: before.map(fn(before) income - before),
+    }
+  })
+}
+
+fn best_products(sales: Array[Sale], most: usize) -> Array[(String, Decimal)] {
+  sales
+    .group_by(fn(sale) sale.product)
+    .map_values(total)
+    .to_array()
+    .sort_by(fn((_, income)) income, descending: true)
+    .take(most)
+}
+
+fn busiest_day(sales: Array[Sale]) -> Option[(u8, usize)] {
+  let counts = sales.count_by(fn(sale) sale.date.weekday().number().to_u8())
+  counts.to_array().max_by(fn((_, count)) count)
+}
+
+fn shown(line: Line) -> String {
+  let change = match line.change {
+    Some(change) if change < Decimal.new(0) => change.to_fixed(2)
+    Some(change) => "+${change.to_fixed(2)}"
+    None => "new"
+  }
+  let month = "${line.month.year}-${"${line.month.month}".pad_start(2, fill: '0')}"
+  "${month} ${line.region.pad_end(6)} ${line.income.to_fixed(2).pad_start(12)} ${change.pad_start(12)}"
+}
+
+fn report(text: String) -> Array[String] {
+  let rows: Array[Row] = csv.decode(text).expect("a table with these columns")
+  let read = rows.map(fn(row) sale(row))
+  let sales = read.filter_map(fn(sale) sale.ok())
+
+  let problems = read.filter_map(fn(sale) sale.err()).count_by(fn(problem) match problem {
+    WrongDate(_) => "date"
+    WrongCount(_) => "count"
+    WrongPrice(_) => "price"
+  })
+
+  by_month(sales)
+    .map(shown)
+    .concat(best_products(sales, 3).map(fn((product, income)) "${product}: ${income.to_fixed(2)}"))
+    .concat(problems.map(fn((kind, count)) "${count} with a wrong ${kind}"))
+    .push(busiest_day(sales).map(fn((day, count)) "day ${day}: ${count}").unwrap_or("no sales"))
+    .push("all: ${total(sales).to_fixed(2)}")
+}
+
+fn row(number: i64) -> String {
+  let regions = ["north", "south", "\"east\""]
+  let products = ["tea", "\"cake, large\"", "bread", "milk", "coffee"]
+
+  let date = if number % 61 == 0 {
+    "2026-02-30"
+  } else {
+    "202${number % 3 + 4}-${"${number / 7 % 12 + 1}".pad_start(2, fill: '0')}-${"${number / 11 % 28 + 1}".pad_start(2, fill: '0')}"
+  }
+
+  let count = if number % 53 == 0 { "many" } else { "${number % 9 + 1}" }
+  let price = if number % 71 == 0 {
+    "4,50"
+  } else {
+    "${number % 40 + 1}.${number % 90 + 10}"
+  }
+
+  let region = regions[(number / 5 % 3).to_usize()]
+  let product = products[(number / 3 % 5).to_usize()]
+  "${date},${region},${product},${count},\"${price}\""
+}
+
+fn main() {
+  let rows = rounds.numbers(rounds.size(), 1000000).map(row)
+  let text = ["date,region,product,count,price"].concat(rows).join("\n")
+  rounds.run(fn() {
+    let lines = report(text)
+    "${lines.len()}/${lines.first().unwrap_or("").words().join("_")}/${lines.take_last(2).join("/").replace(" ", "")}"
+  })
+}

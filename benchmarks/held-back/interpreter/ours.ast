@@ -1,0 +1,414 @@
+/// An interpreter for a small language with whole numbers, variables, `if`, `while`, and functions. It has
+/// the three usual steps: the text becomes tokens, the tokens become a tree, and the tree is run.
+
+import rounds
+
+type Token = Number(i64) | Word(String) | Sign(String) | End deriving (Eq, Debug)
+
+type Expression =
+  | Constant(i64)
+  | Variable(String)
+  | Call { function: String, arguments: Array[Expression] }
+  | Calculation { operator: String, left: Expression, right: Expression }
+
+type Statement =
+  | Set { name: String, value: Expression }
+  | While { condition: Expression, body: Array[Statement] }
+  | If {
+    condition: Expression,
+    then: Array[Statement],
+    otherwise: Array[Statement],
+  }
+  | Return(Expression)
+  | Print(Expression)
+
+type Function = { parameters: Array[String], body: Array[Statement] }
+
+type Program = { functions: Map[String, Function], statements: Array[Statement] }
+
+type Problem =
+  | Unexpected { found: Token, wanted: String }
+  | UnknownSign(Char)
+  | UnknownVariable(String)
+  | UnknownFunction(String)
+  | WrongArguments(String)
+  | DivisionByZero
+  deriving (Debug)
+
+// From the text to tokens
+
+fn is_part_of_word(character: Char) -> Bool {
+  character.is_letter() || character.is_digit() || character == '_'
+}
+
+fn tokens(text: String) -> Array[Token] does Fail[Problem] {
+  let mut left = text.trim_start()
+  let mut found: Array[Token] = []
+  while !left.is_empty() {
+    let (token, rest) = first_token(left)?
+    found = found.push(token)
+    left = rest.trim_start()
+  }
+  found
+}
+
+/// The token at the start of a text, and what comes after it.
+fn first_token(text: String) -> (Token, String) does Fail[Problem] {
+  let line = text.lines().first().unwrap_or("")
+  let word = String.from_chars(line.chars().take_while(is_part_of_word))
+
+  if !word.is_empty() {
+    let token = i64.parse(word).map(Number).unwrap_or(Word(word))
+    return (token, text.skip(word.char_len()))
+  }
+
+  let signs = [
+    "==",
+    "<=",
+    "(",
+    ")",
+    "{",
+    "}",
+    "+",
+    "-",
+    "*",
+    "/",
+    "%",
+    "<",
+    "=",
+    ",",
+  ]
+
+  match signs.find(fn(sign) text.starts_with(sign)) {
+    Some(sign) => (Sign(sign), text.skip(sign.char_len()))
+    None => Fail.raise(UnknownSign(line.chars()[0]))
+  }
+}
+
+// From tokens to the tree
+
+/// The tokens that nobody has read yet.
+effect Tokens {
+  fn peek() -> Token
+  fn next() -> Token
+}
+
+fn from_array[T, E](tokens: Array[Token], body: fn() -> T does (Tokens, E)) -> T does E {
+  let mut at: usize = 0
+  handle body() {
+    Tokens.peek() => resume(tokens.get(at).unwrap_or(End))
+    Tokens.next() => {
+      let token = tokens.get(at).unwrap_or(End)
+      at += 1
+      resume(token)
+    }
+  }
+}
+
+/// Reads a sign or a word if it comes next, and says whether it did.
+fn skip(token: Token) -> Bool does Tokens {
+  let is_next = Tokens.peek() == token
+  if is_next { let _ = Tokens.next() }
+  is_next
+}
+
+fn expect(sign: String) -> Unit does Tokens, Fail[Problem] {
+  let found = Tokens.next()
+  if found != Sign(sign) {
+    Fail.raise(Unexpected { found, wanted: "`${sign}`" })
+  }
+}
+
+fn name() -> String does Tokens, Fail[Problem] {
+  match Tokens.next() {
+    Word(name) => name
+    found => Fail.raise(Unexpected { found, wanted: "a name" })
+  }
+}
+
+fn program() -> Program does Tokens, Fail[Problem] {
+  let mut functions: Map[String, Function] = Map.new()
+  let mut statements: Array[Statement] = []
+
+  while Tokens.peek() != End {
+    if skip(Word("fn")) {
+      let name = name()?
+      functions = functions.insert(name, Function { parameters: parameters()?, body: block()? })
+    } else {
+      statements = statements.push(statement()?)
+    }
+  }
+
+  Program { functions, statements }
+}
+
+fn parameters() -> Array[String] does Tokens, Fail[Problem] {
+  expect("(")?
+  let mut names: Array[String] = []
+  while !skip(Sign(")")) {
+    names = names.push(name()?)
+    let _ = skip(Sign(","))
+  }
+  names
+}
+
+fn block() -> Array[Statement] does Tokens, Fail[Problem] {
+  expect("{")?
+  let mut statements: Array[Statement] = []
+  while !skip(Sign("}")) { statements = statements.push(statement()?) }
+  statements
+}
+
+fn statement() -> Statement does Tokens, Fail[Problem] {
+  match name()? {
+    "while" => While { condition: expression()?, body: block()? }
+
+    "if" => {
+      let condition = expression()?
+      let then = block()?
+      If {
+        condition,
+        then,
+        otherwise: if skip(Word("else")) { block()? } else { [] },
+      }
+    }
+
+    "return" => Return(expression()?)
+    "print" => Print(expression()?)
+
+    name => {
+      expect("=")?
+      Set { name, value: expression()? }
+    }
+  }
+}
+
+fn expression() -> Expression does Tokens, Fail[Problem] {
+  calculation(sum, ["==", "<", "<="])?
+}
+
+fn sum() -> Expression does Tokens, Fail[Problem] {
+  calculation(product, ["+", "-"])?
+}
+
+fn product() -> Expression does Tokens, Fail[Problem] {
+  calculation(value, ["*", "/", "%"])?
+}
+
+/// Parts with these operators between them, from the left to the right.
+fn calculation(
+  part: fn() -> Expression does (Tokens, Fail[Problem]),
+  operators: Array[String],
+) -> Expression does Tokens, Fail[Problem] {
+  let mut left = part()?
+  while let Sign(operator) = Tokens.peek() {
+    if !operators.contains(operator) { break }
+    let _ = Tokens.next()
+    left = Calculation { operator, left, right: part()? }
+  }
+  left
+}
+
+fn value() -> Expression does Tokens, Fail[Problem] {
+  match Tokens.next() {
+    Number(number) => Constant(number)
+
+    Word(name) => if Tokens.peek() == Sign("(") {
+      Call { function: name, arguments: arguments()? }
+    } else {
+      Variable(name)
+    }
+
+    Sign("(") => {
+      let inside = expression()?
+      expect(")")?
+      inside
+    }
+
+    found => Fail.raise(Unexpected { found, wanted: "a value" })
+  }
+}
+
+fn arguments() -> Array[Expression] does Tokens, Fail[Problem] {
+  expect("(")?
+  let mut values: Array[Expression] = []
+  while !skip(Sign(")")) {
+    values = values.push(expression()?)
+    let _ = skip(Sign(","))
+  }
+  values
+}
+
+// Running the tree
+
+type Variables = Map[String, i64]
+
+/// How a statement ends: the next one follows, or the function gives a value.
+type Outcome = GoesOn(Variables) | Returned(i64)
+
+effect Output {
+  fn print(number: i64) -> Unit
+}
+
+fn calculated(operator: String, left: i64, right: i64) -> i64 does Fail[Problem] {
+  match operator {
+    "+" => left + right
+    "-" => left - right
+    "*" => left * right
+    "/" => left.try_div(right).ok_or(DivisionByZero)?
+    "%" => left.try_rem(right).ok_or(DivisionByZero)?
+    "==" => if left == right { 1 } else { 0 }
+    "<" => if left < right { 1 } else { 0 }
+    _ => if left <= right { 1 } else { 0 }
+  }
+}
+
+fn evaluate(
+  expression: Expression,
+  variables: Variables,
+  functions: Map[String, Function],
+) -> i64 does Output, Fail[Problem] {
+  match expression {
+    Constant(number) => number
+    Variable(name) => variables.get(name).ok_or(UnknownVariable(name))?
+
+    Calculation { operator, left, right } => calculated(
+      operator,
+      evaluate(left, variables, functions)?,
+      evaluate(right, variables, functions)?,
+    )?
+
+    Call { function, arguments } => {
+      let values = arguments.map(fn(argument) evaluate(argument, variables, functions)?)?
+      call(function, values, functions)?
+    }
+  }
+}
+
+fn call(
+  name: String,
+  values: Array[i64],
+  functions: Map[String, Function],
+) -> i64 does Output, Fail[Problem] {
+  let function = functions.get(name).ok_or(UnknownFunction(name))?
+  if values.len() != function.parameters.len() {
+    Fail.raise(WrongArguments(name))
+  }
+  let variables = Map.from_array(function.parameters.zip(values))
+  match run_all(function.body, variables, functions)? {
+    Returned(value) => value
+    GoesOn(_) => 0
+  }
+}
+
+fn run_all(
+  statements: Array[Statement],
+  variables: Variables,
+  functions: Map[String, Function],
+) -> Outcome does Output, Fail[Problem] {
+  let mut variables = variables
+  for statement in statements {
+    match run_one(statement, variables, functions)? {
+      GoesOn(new) => variables = new
+      Returned(value) => return Returned(value)
+    }
+  }
+  GoesOn(variables)
+}
+
+fn run_one(
+  statement: Statement,
+  variables: Variables,
+  functions: Map[String, Function],
+) -> Outcome does Output, Fail[Problem] {
+  match statement {
+    Set { name, value } => GoesOn(variables.insert(name, evaluate(value, variables, functions)?))
+    Return(value) => Returned(evaluate(value, variables, functions)?)
+
+    Print(value) => {
+      Output.print(evaluate(value, variables, functions)?)
+      GoesOn(variables)
+    }
+
+    If { condition, then, otherwise } => {
+      let is_true = evaluate(condition, variables, functions)? != 0
+      run_all(if is_true { then } else { otherwise }, variables, functions)?
+    }
+
+    While { condition, body } => run_while(condition, body, variables, functions)?
+  }
+}
+
+fn run_while(
+  condition: Expression,
+  body: Array[Statement],
+  variables: Variables,
+  functions: Map[String, Function],
+) -> Outcome does Output, Fail[Problem] {
+  let mut variables = variables
+  while evaluate(condition, variables, functions)? != 0 {
+    match run_all(body, variables, functions)? {
+      GoesOn(new) => variables = new
+      Returned(value) => return Returned(value)
+    }
+  }
+  GoesOn(variables)
+}
+
+/// All that a program prints.
+fn printed(text: String) -> Array[i64] does Fail[Problem] {
+  let tokens = tokens(text)?
+  let program = from_array(tokens) { program()? }?
+  let mut printed: Array[i64] = []
+
+  let outcome = handle run_all(program.statements, Map.new(), program.functions) {
+    Output.print(number) => {
+      printed = printed.push(number)
+      resume(())
+    }
+  }
+
+  let _ = outcome?
+  printed
+}
+
+fn example(size: i32) -> String {
+  """
+  fn power(base, times) {
+    result = 1
+    while 0 < times {
+      result = result * base % 1000007
+      times = times - 1
+    }
+    return result
+  }
+
+  fn fibonacci(number) {
+    if number < 2 { return number }
+    return fibonacci(number - 1) + fibonacci(number - 2)
+  }
+
+  number = 0
+  total = 0
+  while number < ${size} {
+    if number % 3 == 0 {
+      total = total + power(number, 5)
+    } else {
+      total = total - number * (2 + 1)
+    }
+    number = number + 1
+  }
+  print total
+  print fibonacci(12)
+  """
+}
+
+fn main() {
+  let text = example(rounds.size())
+  rounds.run(fn() {
+    match printed(text) {
+      Ok(numbers) => numbers.map(fn(number) "${number}").join(",")
+      Err(problem) => problem.debug()
+    }
+  })
+}
