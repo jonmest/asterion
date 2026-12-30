@@ -360,7 +360,7 @@ impl Writer {
                 inner.loops += 1;
                 inner.add(&name, Type::Crate);
                 let number = self.value(&inner, Type::Int, less);
-                format!("({all}).map(fn({name}) {{ {name} with n: {number} }})")
+                format!("({all}).map(fn({name}) {{ ..{name}, n: {number} }})")
             }
             _ => {
                 let one = self.value(scope, Type::Crate, less);
@@ -377,7 +377,7 @@ impl Writer {
                 let one = self.value(scope, Type::Crate, less);
                 let items = self.value(scope, Type::Ints, less);
                 let number = self.value(scope, Type::Int, less);
-                format!("{{\nlet {old} = {one}\n{{ {old} with items: {items}, n: {number} }}\n}}")
+                format!("{{\nlet {old} = {one}\n{{ ..{old}, items: {items}, n: {number} }}\n}}")
             }
             1 => {
                 let all = self.value(scope, Type::Crates, less);

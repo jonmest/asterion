@@ -15,9 +15,9 @@ fn asterion(folder: &Path, arguments: &[&str]) -> Output {
         .unwrap()
 }
 
-const ZIP_ON_DISK: &str = r#"import std/core/stream with Stream
-import std/system/files with FileError, Files
-import std/system/zip with ZipError
+const ZIP_ON_DISK: &str = r#"import std/core/stream (Stream)
+import std/system/files (FileError, Files)
+import std/system/zip (ZipError)
 
 fn main() -> Unit does Console, Files, Fail[ZipError], Fail[FileError] {
   {

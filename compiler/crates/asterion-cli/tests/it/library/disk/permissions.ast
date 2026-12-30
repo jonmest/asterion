@@ -1,6 +1,6 @@
 /// Makes files in every way, on the disk and then in memory, and writes who may use them.
 
-import std/system/files with FileError, FileMode, Files
+import std/system/files (FileError, FileMode, Files)
 
 fn tell(what: String, path: String) -> Unit does Console, Files, Fail[FileError] {
   let mode = Files.info(path)?.permissions

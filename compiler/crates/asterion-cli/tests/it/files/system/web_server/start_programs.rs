@@ -55,17 +55,17 @@ fn only_a_program_that_sends_requests_or_serves_over_tls_gets_the_start_program_
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     copy(&examples.join("web_server"), &place);
     assert!(built(&place, "web_server").starts_with(&plain));
-    let client = "import std/net/http with Http\n\n\
+    let client = "import std/net/http (Http)\n\n\
                   fn main() {\n  \
                   Console.print_line(Http.get(\"https://example.com/\")?.read_text()?)\n}\n";
     assert!(program("start_program_client", client).starts_with(&full));
-    let parts = "import std/net/http with Client, Request\n\n\
+    let parts = "import std/net/http (Client, Request)\n\n\
                  fn main() {\n  \
                  let client = Client.new(\"https://example.com\")\n  \
                  let _ = client.send_stream(Request.new(Post, \"/\"), \
                  fn(out) out.write_text(\"a\")?)?\n}\n";
     assert!(program("start_program_parts", parts).starts_with(&full));
-    let tls = "import std/net/http with HttpServer, Route, Tls\n\n\
+    let tls = "import std/net/http (HttpServer, Route, Tls)\n\n\
                fn main() {\n  \
                let keys = Tls { certificate: \"a.pem\", key: \"b.pem\" }\n  \
                let routes = [Route.all(fn(request) http.text(request.url))]\n  \

@@ -51,5 +51,5 @@ fn c() -> i32 { let f = fn(x) x.max(1); match f(2) { 2 => 1, _ => 0 } }
 //! file: problems
 pub type Problem = Missing | Taken deriving (Eq)
 //! file: main
-import problems with Problem
+import problems (Problem)
 fn a() -> Bool { let is_missing = fn(problem) problem == Missing; is_missing(Problem.Taken) }

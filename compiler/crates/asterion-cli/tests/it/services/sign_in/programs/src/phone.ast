@@ -1,17 +1,17 @@
 //! 10. An app on a phone, where Google signed somebody in already: it sends the ID token, and the service gives it a
 //! session of its own.
 
-import std/core/secret with Secret
-import std/crypto/jwt with Claims
-import std/encoding with Value
-import std/net/http with Request, Route
-import std/system/random with Random
+import std/core/secret (Secret)
+import std/crypto/jwt (Claims)
+import std/encoding (Value)
+import std/net/http (Request, Route)
+import std/system/random (Random)
 import std/system/uuid
-import std/time with Clock, duration
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/pretend with Pretend
+import std/time (Clock, duration)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/pretend (Pretend)
 import std/web/oauth/sign_in
-import std/web/sessions with Session, SessionSettings, SessionStore
+import std/web/sessions (Session, SessionSettings, SessionStore)
 
 import browser
 
@@ -66,7 +66,7 @@ test "a token of the app counts once, and one of another app never" {
   let token = fn(audience: String, nonce: String) {
     let claims = Claims.new("7", audience, duration"5m")
     jwt.sign(
-      { claims with more: [("nonce", Value.Text(nonce))] },
+      { ..claims, more: [("nonce", Value.Text(nonce))] },
       there.signing_key(),
     )
   }

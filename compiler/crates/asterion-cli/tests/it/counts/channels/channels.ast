@@ -1,4 +1,4 @@
-import std/async with Channel, Publisher
+import std/async (Channel, Publisher)
 
 type Question = | Number { number: i32, answer: Channel[i32] }
 

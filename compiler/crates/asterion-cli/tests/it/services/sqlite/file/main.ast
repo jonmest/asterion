@@ -1,11 +1,11 @@
 //! What `std/database/sqlite` does with files, in the folder that the program gets as its argument.
 
-import std/async with Async
-import std/database with Database, DatabaseError, Migration, sql
-import std/database/sqlite with Sqlite
-import std/system/env with Env
-import std/system/files with FileError, Files
-import std/time with Clock, Duration
+import std/async (Async)
+import std/database (Database, DatabaseError, Migration, sql)
+import std/database/sqlite (Sqlite)
+import std/system/env (Env)
+import std/system/files (FileError, Files)
+import std/time (Clock, Duration)
 
 fn migrations() -> Array[Migration] {
   let things = "create table things (id integer primary key, name text not null unique)"

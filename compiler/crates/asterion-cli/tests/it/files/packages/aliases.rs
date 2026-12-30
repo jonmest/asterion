@@ -3,7 +3,7 @@
 use crate::files::packages::helpers::{self, manifest};
 use crate::program;
 
-const SHARED: &str = "import std/encoding with Decode, Encode
+const SHARED: &str = "import std/encoding (Decode, Encode)
 
 pub type Status =
   | Open
@@ -30,9 +30,9 @@ pub type View = shared.View
 pub type Card = shared.View
 ";
 
-const MAIN: &str = "import forms with Card, Status, View
+const MAIN: &str = "import forms (Card, Status, View)
 import shared
-import std/encoding with Decode, Encode\nimport std/encoding/json
+import std/encoding (Decode, Encode)\nimport std/encoding/json
 
 type Page = { views: Array[View], first: Status } deriving (Eq, Debug, Encode, Decode)
 
@@ -60,7 +60,7 @@ test \"variants\" {
 
 test \"records\" {
   let view = View { id: 1, status: Open }
-  assert(same(view) == shared.make(1) && { view with id: 2 }.id == 2)
+  assert(same(view) == shared.make(1) && { ..view, id: 2 }.id == 2)
   let View { id, .. } = Card { id: 3, status: Open }
   assert(id == 3)
 }

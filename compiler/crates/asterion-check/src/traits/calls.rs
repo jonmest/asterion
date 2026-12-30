@@ -244,7 +244,7 @@ impl Checker<'_, '_> {
         Hint {
             message: format!(
                 "the trait `{trait_name}` of `{module}` has this function, and this module does \
-                 not import it: write `import {module} with {trait_name}`"
+                 not import it: write `import {module} ({trait_name})`"
             ),
             edits: vec![Edit::Import {
                 file: self.item.file,

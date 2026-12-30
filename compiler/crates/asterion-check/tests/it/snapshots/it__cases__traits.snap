@@ -8,7 +8,7 @@ impl Shape for Option[i32] {}
 => main:2 error[TYP-36] `Shape`: `Shape` also needs `area`, `sides`
 => main:3 error[TYP-36] `Shape`: `Shape` also needs `area`, `sides`
 
-import std/core/list with List
+import std/core/list (List)
 
 trait Show { fn show(self) -> String }
 impl Show for i32 { fn show(self) -> String { "" } }
@@ -26,7 +26,7 @@ impl[T] Show for T { fn show(self) -> String { "" } }
 impl Show for i32 { fn show(self) -> String { "" } }
 => main:3 error[TYP-22] `i32`: `Show` is already implemented for `i32`, or for some of these types [line 2: the other implementation]
 
-import std/core/list with List
+import std/core/list (List)
 
 trait Show { fn show(self) -> String }
 impl[T, U] Show for Option[T] { fn show(self) -> String { "" } }
@@ -34,7 +34,7 @@ impl[T, T] Show for List[T] { fn show(self) -> String { "" } }
 => main:4 error[TYP-41] `U`: nothing says what `U` is, because the type of this implementation does not mention it
 => main:5 error[MOD-29] `T`: there are two type parameters called `T` [line 5: the first one]
 
-import std/core/list with List
+import std/core/list (List)
 
 impl NoFail for i32 {}
 trait Safe: NoFail {}
@@ -53,7 +53,7 @@ trait D: D {}
 => main:3 error[TYP-36] `B`: `C` cannot require itself, directly or through other traits
 => main:4 error[TYP-36] `D`: `D` cannot require itself, directly or through other traits
 
-import std/core/list with List
+import std/core/list (List)
 
 trait Show { fn show(self, other: Self) -> String }
 impl Show for Option { fn show(self, other: Self) -> String { "" } }
@@ -66,8 +66,8 @@ trait Wrong { fn wrong(self) -> Option }
 //! file: std/show
 pub trait Show { fn show(self) -> String }
 //! file: main
-import std/core/list with List
-import std/show with Show
+import std/core/list (List)
+import std/show (Show)
 type Own = { x: i32 }
 impl Show for Own { fn show(self) -> String { "" } }
 impl Show for List[Own] { fn show(self) -> String { "" } }
@@ -78,7 +78,7 @@ impl[T] Show for T { fn show(self) -> String { "" } }
 => main:7 error[TYP-21] `T`: `Show` and this type both belong to other packages (two packages could do this in different ways; put the value into a type of your own, and implement the trait for that type)
 => main:7 error[TYP-22] `T`: `Show` is already implemented for `T`, or for some of these types [line 4: the other implementation]
 
-import std/core/list with List
+import std/core/list (List)
 
 type Number[T] = i32
 trait Show { fn show(self) -> String }

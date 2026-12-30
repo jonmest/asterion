@@ -119,7 +119,7 @@ fn commit_with_foreign_code(world: &World) -> String {
     let folder = world.repository.join("src");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("page.js"), "export const draw = () => {};\n").unwrap();
-    let page = "import std/foreign with IO\n\n\
+    let page = "import std/foreign (IO)\n\n\
                 extern \"js\" from \"./page.js\" { fn draw() -> Unit does IO }\n";
     fs::write(folder.join("page.ast"), page).unwrap();
     let lines = "version = \"1.0.0\"\ntargets = [\"native\", \"browser\"]\n\

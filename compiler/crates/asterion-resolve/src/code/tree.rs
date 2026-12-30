@@ -156,7 +156,7 @@ pub enum Expr {
         /// The fields.
         fields: Box<[FieldValue]>,
     },
-    /// `{ order with total: 5 }`
+    /// `{ ..order, total: 5 }`
     Update {
         /// The record that is copied.
         base: ExprId,

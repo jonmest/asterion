@@ -140,17 +140,17 @@ fn main() {
 // [PRG-16], [PRG-19]
 #[test]
 fn the_client_on_native_keeps_connections_and_follows_answers_as_fetch_does() {
-    let serves = "import std/async with Async\n\
-                  import std/time with Duration\n\
-                  import std/net/http with HttpServer, Request, Response, Route\n\
-                  import std/net/tcp with Connection, Tcp, TcpError\n";
+    let serves = "import std/async (Async)\n\
+                  import std/time (Duration)\n\
+                  import std/net/http (HttpServer, Request, Response, Route)\n\
+                  import std/net/tcp (Connection, Tcp, TcpError)\n";
     let serving = same::serving("native_client", &format!("{serves}{RAW}{ROUTE}{SERVE}"), 2);
     let [address, raw] = serving.addresses.as_slice() else {
         panic!("two servers listen");
     };
     let asks = |imports: &str, main: &str| {
         let main = main.replace("ADDRESS", address).replace("RAW", raw);
-        format!("import std/net/http with {imports}\nimport std/net/urls\n{SHOWN}{main}")
+        format!("import std/net/http ({imports})\nimport std/net/urls\n{SHOWN}{main}")
     };
     let of_both = "Http, HttpError, HttpProblem, Method, Request, Response";
     let printed = same::same_on_both("native_client", &asks(of_both, MAIN));
@@ -221,7 +221,7 @@ fn follows(printed: &str) {
 /// A server that answers with bodies compressed with gzip, deflate, raw deflate, or with a wrong
 /// gzip body, and says which `accept-encoding` the client sent.
 const COMPRESSED_SERVER: &str = r#"import std/async
-import std/net/tcp with Connection, Tcp, TcpError
+import std/net/tcp (Connection, Tcp, TcpError)
 
 fn response(path: String) -> Array[u8] {
   if path == "/gzip" {
@@ -268,7 +268,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const COMPRESSED: &str = r#"import std/net/http with Http, HttpError, HttpProblem, Response
+const COMPRESSED: &str = r#"import std/net/http (Http, HttpError, HttpProblem, Response)
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -302,7 +302,7 @@ fn main() {
 "#;
 
 /// A key in a header with a name of its own, and what else the request says.
-const KEYS: &str = r#"import std/net/http with Http, Method, Request
+const KEYS: &str = r#"import std/net/http (Http, Method, Request)
 import std/net/urls
 
 fn shown(request: Request) -> String does Http {
@@ -329,8 +329,8 @@ fn main() {
 "#;
 
 /// The server of it, whose `/back` points to the first address again.
-const KEYS_SERVER: &str = r#"import std/async with Scope
-import std/net/http with HttpServer, Request, Response, Route
+const KEYS_SERVER: &str = r#"import std/async (Scope)
+import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
 
 fn answer(address: String, request: Request) -> Response {
@@ -389,7 +389,7 @@ fn the_client_sends_accept_encoding_and_decodes_gzip_and_deflate_as_node_does() 
 }
 
 /// What the client keeps of the headers about a body.
-const DECODED: &str = r#"import std/net/http with Http
+const DECODED: &str = r#"import std/net/http (Http)
 
 fn main() {
   for path in ["gzip", "ready"] {
@@ -412,7 +412,7 @@ fn the_headers_about_a_body_go_when_it_is_decoded() {
 
 /// A server that answers with the `user-agent` header that it received, in any case of its name.
 const AGENT_SERVER: &str = r#"import std/async
-import std/net/tcp with Connection, Tcp, TcpError
+import std/net/tcp (Connection, Tcp, TcpError)
 
 fn response(path: String) -> Array[u8] {
   if path == "/gzip" {
@@ -460,7 +460,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const AGENT: &str = r#"import std/net/http with Http, HttpError, HttpProblem, Request, Response
+const AGENT: &str = r#"import std/net/http (Http, HttpError, HttpProblem, Request, Response)
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -506,7 +506,7 @@ fn the_client_sends_asterion_as_its_user_agent_on_both_targets() {
 }
 /// A server that sorts and answers the headers of each request that it receives.
 const HEADERS_SERVER: &str = r#"import std/async
-import std/net/tcp with Connection, Tcp, TcpError
+import std/net/tcp (Connection, Tcp, TcpError)
 
 fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
   while let Some(line) = connection.read_line()? {
@@ -539,7 +539,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const HEADERS: &str = r#"import std/net/http with Http, HttpError, Request, Response
+const HEADERS: &str = r#"import std/net/http (Http, HttpError, Request, Response)
 
 fn shown(result: Result[Response, HttpError], port: String) -> String {
   match result {
@@ -602,7 +602,7 @@ fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
 }
 /// A server that answers with the request line and the headers that it received, in order.
 const URLS_SERVER: &str = r#"import std/async
-import std/net/tcp with Connection, Tcp, TcpError
+import std/net/tcp (Connection, Tcp, TcpError)
 
 fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
   while let Some(line) = connection.read_line()? {
@@ -624,7 +624,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const URLS: &str = r#"import std/net/http with Http, HttpError, HttpProblem, Response
+const URLS: &str = r#"import std/net/http (Http, HttpError, HttpProblem, Response)
 
 fn shown(result: Result[Response, HttpError], port: String) -> String {
   match result {
@@ -692,7 +692,7 @@ fn the_client_reads_urls_as_a_browser_does_on_both_targets() {
 }
 /// A server that closes in the middle of a body or sends a header of 20,000 bytes.
 const PROBLEMS_SERVER: &str = r#"import std/async
-import std/net/tcp with Connection, Tcp, TcpError
+import std/net/tcp (Connection, Tcp, TcpError)
 
 fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
   while let Some(line) = connection.read_line()? {
@@ -716,7 +716,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const PROBLEMS: &str = r#"import std/net/http with Client, Http, HttpError, HttpProblem, Request
+const PROBLEMS: &str = r#"import std/net/http (Client, Http, HttpError, HttpProblem, Request)
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -764,9 +764,9 @@ fn the_client_reports_a_body_cut_short_and_large_headers_as_fetch_does() {
 /// A server that answers with bodies compressed with gzip, deflate, raw deflate, brotli, zstd, or
 /// several of them one after another, in whole or in parts, and says which `accept-encoding` the
 /// client sent.
-const CODINGS_SERVER: &str = r#"import std/async with Async
-import std/net/tcp with Connection, Tcp, TcpError
-import std/time with Duration
+const CODINGS_SERVER: &str = r#"import std/async (Async)
+import std/net/tcp (Connection, Tcp, TcpError)
+import std/time (Duration)
 
 fn body_for(path: String) -> Array[u8] {
   if path == "/gzip" {
@@ -856,7 +856,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Async, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const CODINGS: &str = r#"import std/net/http with Client, Http, HttpError, HttpProblem, Request, Response
+const CODINGS: &str = r#"import std/net/http (Client, Http, HttpError, HttpProblem, Request, Response)
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -920,7 +920,7 @@ fn the_client_decodes_brotli_and_zstd_as_fetch_does_on_both_targets() {
 }
 /// A server that answers with broken or cut-off bodies for each encoding.
 const BROKEN_ANSWERS_SERVER: &str = r#"import std/async
-import std/net/tcp with Connection, Tcp, TcpError
+import std/net/tcp (Connection, Tcp, TcpError)
 
 fn body_for(path: String) -> Array[u8] {
   if path == "/cut-gzip" {
@@ -977,7 +977,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const BROKEN_ANSWERS: &str = r#"import std/net/http with Http, HttpError, HttpProblem, Response
+const BROKEN_ANSWERS: &str = r#"import std/net/http (Http, HttpError, HttpProblem, Response)
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -1033,7 +1033,7 @@ fn the_client_fails_on_broken_and_cut_off_answers_as_it_does_for_gzip() {
 /// A server that does not answer the first try of a request, whose path ends with the number of the
 /// try. For `/busy` it says 503, for `/full` 429, and for `/half` the body ends too early.
 const AGAIN_SERVER: &str = r#"import std/async
-import std/net/tcp with Connection, Tcp, TcpError
+import std/net/tcp (Connection, Tcp, TcpError)
 
 fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
   let line = connection.read_line()?.unwrap_or("")
@@ -1058,9 +1058,9 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client sends, and how often.
-const AGAIN: &str = r#"import std/async with Async
-import std/net/http with Client, Http, HttpError, Method, Request
-import std/time with Duration
+const AGAIN: &str = r#"import std/async (Async)
+import std/net/http (Client, Http, HttpError, Method, Request)
+import std/time (Duration)
 
 fn ask(server: Client, name: String, method: Method, headers: fn(Request) -> Request) -> Unit does Http, Async, Console {
   let mut number = 0

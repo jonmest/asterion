@@ -2,7 +2,7 @@
 
 use crate::files::foreign::page;
 
-const RESULTS: &str = r#"import std/foreign with IO
+const RESULTS: &str = r#"import std/foreign (IO)
 
 type Point = { x: i32, inside: Inside[String] }
 

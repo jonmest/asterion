@@ -1,13 +1,13 @@
 //! Five questions at once, each of which the server of the test answers after half a second, and a task
 //! that listens and never hears anything, while the log, the numbers, and the trace look at all of them.
 
-import std/async with Async
-import std/database/redis with Redis, RedisError, cmd
+import std/async (Async)
+import std/database/redis (Redis, RedisError, cmd)
 import std/observe/log
 import std/observe/metrics
 import std/observe/trace
-import std/system/env with Env
-import std/time with Clock, Duration, duration
+import std/system/env (Env)
+import std/time (Clock, Duration, duration)
 
 /// How long the five take together.
 fn five() -> Duration does Redis, Async, Clock, Fail[RedisError] {

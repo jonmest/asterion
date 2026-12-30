@@ -97,4 +97,4 @@ fn read() -> Unit  {
 }
 main.ast:15 error[TYP-14] `Stream` needs all effects as its second argument, as in `Stream[i32, (Async, Console)]`
 main.ast:15 error[MOD-24] `Async` is not imported here
-  help: `Async` is in `std/async`: write `import std/async with Async` at the top of the file
+  help: `Async` is in `std/async`: write `import std/async (Async)` at the top of the file

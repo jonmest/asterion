@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 extern "js" from "./page.js" {
   fn no_effects_written(text: String) -> Unit
@@ -51,7 +51,7 @@ extern "js" from "./page.js" {
   fn with_effects(run: fn() -> Unit does Fail[String]) -> Unit does ()
 }
 ----
-import std/core/list with List
+import std/core/list (List)
 
 type Handler = { run: fn(String) -> String }
 type Wrapped[T] = | One(T) | Other { inside: List[Wrapped[T]] }
@@ -129,7 +129,7 @@ extern "js" from "./page.js" {
   fn back_to_it[T]() -> fn(T) -> Unit does () does ()
 }
 ----
-import std/async with Async
+import std/async (Async)
 extern "js" from "./page.js" {
   fn next() -> i32 does Async
   fn waits_for(f: fn() -> Unit does Async) -> Unit does Async

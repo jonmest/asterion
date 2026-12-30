@@ -8,7 +8,7 @@ const STORE: &str =
     "pub type Store = { count: i32 }\n\npub fn empty() -> Store { Store { count: 0 } }\n";
 
 const MAIN: &str = "\
-import ^store with Store
+import ^store (Store)
 import std/core/list
 
 pub fn count(start: i32) -> i32 {
@@ -38,7 +38,7 @@ fn a_module_is_renamed_with_its_file_and_its_imports() {
     changed.is_right();
     assert_eq!(changed.module("shop", "storage"), STORE);
     let main = changed.module("shop", "main");
-    assert!(main.starts_with("import storage with Store\n"), "{main}");
+    assert!(main.starts_with("import storage (Store)\n"), "{main}");
     assert!(main.contains("let kept: Store = storage.empty()"), "{main}");
     assert!(main.contains("let again: storage.Store = kept"), "{main}");
     // The name after `as` stays.
@@ -94,7 +94,7 @@ fn a_file_that_the_editor_moves_changes_the_imports() {
     assert!(
         changed
             .module("shop", "main")
-            .starts_with("import data/kept_store with Store\n")
+            .starts_with("import data/kept_store (Store)\n")
     );
     assert!(
         changed

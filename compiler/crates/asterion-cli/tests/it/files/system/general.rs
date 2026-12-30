@@ -12,7 +12,7 @@ use super::browser;
 use super::deadline::{DEADLINE, TARGETS};
 use crate::files::folder;
 
-const STARTED: &str = r#"import std/system/env with Env, EnvError
+const STARTED: &str = r#"import std/system/env (Env, EnvError)
 
 fn main() -> Unit does Console, Env, Fail[EnvError] {
   for argument in Env.arguments() { Console.print_line(argument) }
@@ -26,7 +26,7 @@ fn main() -> Unit does Console, Env, Fail[EnvError] {
 }
 "#;
 
-const TIMED: &str = r#"import std/time with Clock, Duration
+const TIMED: &str = r#"import std/time (Clock, Duration)
 
 fn main() -> Unit does Clock, Console {
   let now = Clock.now().to_unix_millis()
@@ -60,7 +60,7 @@ fn a_program_reads_the_clock() {
     }
 }
 
-const DRAWN: &str = r#"import std/system/random with Random
+const DRAWN: &str = r#"import std/system/random (Random)
 
 fn main() -> Unit does Console, Random {
   let number = random.between(1, 6)
@@ -153,8 +153,8 @@ fn a_program_gets_its_arguments_and_the_environment() {
     assert_eq!(output.status.code(), Some(1));
 }
 
-const SLEEPING: &str = r#"import std/async with Async
-import std/time with Clock, Duration
+const SLEEPING: &str = r#"import std/async (Async)
+import std/time (Clock, Duration)
 
 fn main() -> Unit does Async, Clock, Console {
   Console.print_line("before")
@@ -229,7 +229,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
             "panic: a bug\n  src/main.ast:LINE in main\n",
         ),
     ];
-    let header = "import std/async with Async\nimport std/time with Duration\n\n";
+    let header = "import std/async (Async)\nimport std/time (Duration)\n\n";
     for (name, sync_code, async_code, code, stdout, stderr) in cases {
         let kinds = [("sync", sync_code), ("async", async_code)];
         let both = TARGETS.map(|target| kinds.map(|(kind, body)| (kind, body, target)));
@@ -259,8 +259,8 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
 #[test]
 fn waiting_defer_and_browser_mode_work() {
     let folder = folder::empty("system_async_extras");
-    let defer_fail = r#"import std/async with Async
-import std/time with Duration
+    let defer_fail = r#"import std/async (Async)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console, Fail[String] {
   defer {
@@ -314,14 +314,14 @@ fn async_main_reports_value_panic_and_stack_overflow() {
     let cases = [
         (
             "value_panic",
-            "import std/async with Async\nimport std/time with Duration\n\n\
+            "import std/async (Async)\nimport std/time (Duration)\n\n\
              let bad: i32 = 1 / (1 - 1)\n\n\
              fn main() -> Unit does Async { let _ = bad; Async.sleep(Duration.millis(1)) }\n",
             "panic: division by zero\n  src/main.ast:4 in bad\n",
         ),
         (
             "stack_overflow",
-            "import std/async with Async\nimport std/time with Duration\n\n\
+            "import std/async (Async)\nimport std/time (Duration)\n\n\
              fn deep(n: i32) -> i32 does Async { if n == 0 { Async.sleep(Duration.millis(2)) }; 1 + deep(n + 1) }\n\n\
              fn main() -> Unit does Async { let _ = deep(0) }\n",
             "panic: the program ran out of stack\n  src/main.ast:4 in deep\n  ... the same call \
@@ -376,7 +376,7 @@ fn main() -> Unit does Console {
     assert_eq!(String::from_utf8(node.stdout).unwrap(), "11\n");
 }
 
-const REFUSED_AND_UNKNOWN: &str = r#"import std/net/http with Http, HttpProblem
+const REFUSED_AND_UNKNOWN: &str = r#"import std/net/http (Http, HttpProblem)
 
 fn show(url: String) -> Unit does Console, Http {
   match Http.get(url) {

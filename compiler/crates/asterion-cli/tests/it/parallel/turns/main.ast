@@ -2,8 +2,8 @@
 // `handle`, so no other clause of it runs at the same time, and no change is lost (EFF-33). A
 // clause that waits gives the turn back meanwhile, and gets it again before it goes on.
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 effect Tally {
   fn add(amount: i32) -> Unit

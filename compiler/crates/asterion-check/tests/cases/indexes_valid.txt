@@ -6,7 +6,7 @@ pub(pkg) fn hide(value: i32) -> Hidden { Hidden(value) }
 fn doubled(shape: Shape) -> i32 { shape.side * 2 }
 pub(pkg) fn twice(shape: Shape) -> i32 { shape.doubled() }
 //! file: std/shapes/area
-import std/shapes/shape with Hidden, Shape
+import std/shapes/shape (Hidden, Shape)
 pub(pkg) trait Round { fn round(self) -> i32 }
 impl Round for Shape { fn round(self) -> i32 { self.side } }
 pub(pkg) fn area(shape: Shape) -> i32 { shape.side * shape.side }
@@ -21,18 +21,18 @@ pub fn scaled(tick: Tick, by: i32) -> Tick { Tick { count: tick.count * by } }
 //! file: std/shapes/draw
 pub(pkg) effect Draw { fn line(length: i32) -> Unit }
 //! file: std/shapes/tools
-import std/shapes/draw with Draw
-import std/shapes/shape with Shape
+import std/shapes/draw (Draw)
+import std/shapes/shape (Shape)
 pub(pkg) fn drawn(shape: Shape) -> Unit does Draw { Draw.line(shape.side) }
 pub(pkg) fn on_paper[T, E](body: fn() -> T does (Draw, E)) -> T does E {
   handle body() { Draw.line(_) => resume(()) }
 }
 //! file: std/shapes
-pub import std/shapes/shape with Shape, Hidden, square, hide
-pub import std/shapes/area with area, scaled, parse, shown, Round
-pub import std/shapes/clock with Tick
-pub import std/shapes/draw with Draw
-pub import std/shapes/tools with drawn, on_paper
+pub import std/shapes/shape (Shape, Hidden, square, hide)
+pub import std/shapes/area (area, scaled, parse, shown, Round)
+pub import std/shapes/clock (Tick)
+pub import std/shapes/draw (Draw)
+pub import std/shapes/tools (drawn, on_paper)
 pub fn perimeter(shape: Shape) -> i32 { shape.side * 4 }
 //! file: main
 import std/shapes

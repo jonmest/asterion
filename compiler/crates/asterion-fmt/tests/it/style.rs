@@ -183,45 +183,6 @@ fn nothing_follows_the_rest_of_a_list() {
     assert_eq!(asterion_fmt::format(&long).unwrap(), long);
 }
 
-// [EXP-23]
-#[test]
-fn an_update_keeps_fields_without_values() {
-    let code = "fn f(p: P, x: i32, y: i32) -> P { {  p with x ,y:y+1,\n  z } }\n";
-    let kept = "fn f(p: P, x: i32, y: i32) -> P { { p with x, y: y + 1, z } }\n";
-    assert_eq!(tidy(code), kept);
-    let long = format!(
-        "fn f(p: P) -> P {{\n  {{ p with {}, x }}\n}}\n",
-        "a".repeat(90)
-    );
-    let broken = format!(
-        "fn f(p: P) -> P {{\n  {{ p with\n    {},\n    x,\n  }}\n}}\n",
-        "a".repeat(90)
-    );
-    assert_eq!(tidy(&long), broken);
-}
-
-// [MOD-08]
-#[test]
-fn the_names_of_an_import_follow_with() {
-    let format = |text: &str| asterion_fmt::format(text).unwrap();
-    assert_eq!(
-        format("import  domain/order   as o with  Order,confirm\n"),
-        "import domain/order as o with Order, confirm\n"
-    );
-    assert_eq!(
-        format("import domain/order\n  with Order,\n  confirm\n"),
-        "import domain/order with Order, confirm\n"
-    );
-    let long = "import ui/html with Html, button, class, disabled, div, h1, h2, li, on_click, \
-                paragraph, text, ul, more\n";
-    let wrapped = "import ui/html with\n  Html, button, class, disabled, div, h1, h2, li, more, \
-                   on_click, paragraph, text, ul\n";
-    assert_eq!(format(long), wrapped);
-    assert_eq!(format(wrapped), wrapped);
-    let commented = "import ui/html with\n  // the page\n  Html,\n  button // a button\n";
-    assert_eq!(format(commented), commented);
-}
-
 fn tidy(code: &str) -> String {
     let formatted = asterion_fmt::format(code).unwrap();
     assert_eq!(asterion_fmt::format(&formatted).unwrap(), formatted);
@@ -391,7 +352,7 @@ fn a_function_keeps_the_form_of_its_body() {
     assert_eq!(tidy(member), member);
     // A block after `=` loses the `=`, but a record update keeps it.
     assert_eq!(tidy("fn one() -> i32 = { 1 }\n"), "fn one() -> i32 { 1 }\n");
-    let update = "fn a(x: A) -> A = { x with a: 1 }\n";
+    let update = "fn a(x: A) -> A = { ..x, a: 1 }\n";
     assert_eq!(tidy(update), update);
     // An expression that does not fit after the signature goes on the next line.
     let product = format!("{} * {}", "a".repeat(40), "b".repeat(40));
@@ -459,7 +420,7 @@ fn a_line_break_after_the_equals_of_a_type_does_not_split_its_variants() {
 // [ARC-24]
 #[test]
 fn a_blank_line_between_arguments_stays_whatever_the_last_one_is() {
-    let text = "fn f() -> Unit {\n  let y = a.b(a)?.c.d(f(a,\n\n\n{ a with x: a})).e()\n}\n";
+    let text = "fn f() -> Unit {\n  let y = a.b(a)?.c.d(f(a,\n\n\n{ ..a, x: a})).e()\n}\n";
     let once = asterion_fmt::format(text).unwrap();
     assert!(once.contains("a,\n\n"), "{once}");
     assert_eq!(asterion_fmt::format(&once).unwrap(), once);

@@ -9,14 +9,14 @@ use crate::program;
 const DATA: &str = "\
 //! package: data
 //! file: lib
-pub import yaml with parse_all
+pub import yaml (parse_all)
 //! file: yaml/lib
 /// Reading
-pub import yaml/parser with parse, Document, Reader
-pub(pkg) import yaml/parser with parse_all
+pub import yaml/parser (parse, Document, Reader)
+pub(pkg) import yaml/parser (parse_all)
 
 /// Writing
-pub import yaml/writer with to_yaml
+pub import yaml/writer (to_yaml)
 //! file: yaml/parser
 import yaml/lines
 
@@ -29,7 +29,7 @@ pub(pkg) fn inside(document: Document) -> i32 { document.read() }
 //! file: yaml/lines
 pub(pkg) fn of(text: String) -> Array[String] { text.split(\"\\n\") }
 //! file: yaml/writer
-import yaml/parser with Document
+import yaml/parser (Document)
 
 pub(pkg) fn to_yaml(document: Document) -> String { document.lines.join(\"\\n\") }
 ";
@@ -44,7 +44,7 @@ fn what_nobody_can_reach_in_a_part_has_a_warning() {
     let text = "\
 //! package: calendar
 //! file: lib
-pub import day with Day, Clock
+pub import day (Day, Clock)
 //! file: day
 pub(pkg) opaque type Day = i32
 pub(pkg) effect Clock { fn now() -> i32 }
@@ -81,7 +81,7 @@ fn a_function_beside_a_trait_that_the_index_passes_on_can_be_reached() {
     let text = "\
 //! package: shapes
 //! file: lib
-pub import shape with Shape
+pub import shape (Shape)
 //! file: shape
 pub(pkg) trait Shape {
   fn area(local self) -> i32
@@ -111,7 +111,7 @@ fn another_package_uses_what_an_index_passes_on() {
     let text = shop(
         "\
 import data
-import data/yaml with Document, Reader
+import data/yaml (Document, Reader)
 
 fn main() -> Unit {
   let document: Document = yaml.parse(\"a\")
@@ -131,7 +131,7 @@ fn another_package_does_not_import_the_parts_of_a_folder() {
     let text = shop(
         "\
 import data/yaml/lines
-import data/yaml/parser with parse
+import data/yaml/parser (parse)
 import data/yaml/writer as out
 import data/yaml/parsr
 
@@ -160,7 +160,7 @@ fn main() -> Unit {
         written.collect::<Vec<_>>(),
         [
             "",
-            "`data/yaml` passes on what it has: write `import data/yaml with parse`",
+            "`data/yaml` passes on what it has: write `import data/yaml (parse)`",
             "`data/yaml` passes on what it has: write `import data/yaml as out`",
             "",
         ]
@@ -173,7 +173,7 @@ fn messages_to_other_packages_name_the_index() {
     let text = shop(
         "\
 import data/yaml
-import data/yaml as other with inside
+import data/yaml (inside) as other
 
 fn first() -> i32 { yaml.parse(\"a\").inside() }
 fn second() -> Unit { let _ = to_yaml(yaml.parse(\"a\")) }
@@ -193,7 +193,7 @@ fn main() -> Unit { let _ = first() + third(); second() }
     let compilation = compile(&text);
     let text = format!("{:?}", compilation.diagnostics);
     assert!(
-        text.contains("`to_yaml` is in `data/yaml`: write `import data/yaml with to_yaml`"),
+        text.contains("`to_yaml` is in `data/yaml`: write `import data/yaml (to_yaml)`"),
         "{text}"
     );
     assert!(!text.contains("yaml/parser"), "{text}");
@@ -205,9 +205,9 @@ fn only_what_a_package_has_for_itself_is_passed_on() {
     let text = "\
 //! package: shop -> data
 //! file: main
-pub import data/yaml with Document
-pub import std/core/list with List, first
-pub import order with Order
+pub import data/yaml (Document)
+pub import std/core/list (List, first)
+pub import order (Order)
 
 fn main() -> Unit {}
 //! file: order
@@ -231,7 +231,7 @@ fn an_index_passes_on_the_types_that_its_functions_need() {
     let text = "\
 //! package: data
 //! file: yaml/lib
-pub import yaml/parser with parse, Holder
+pub import yaml/parser (parse, Holder)
 //! file: yaml/parser
 pub(pkg) type Json = | Null
 pub(pkg) type Holder = { json: Json }
@@ -255,11 +255,11 @@ pub(pkg) fn inside() -> Json { Null }
     let right = "\
 //! package: data
 //! file: yaml/lib
-pub import yaml/parser with Json
+pub import yaml/parser (Json)
 //! file: yaml/parser
 pub(pkg) type Json = | Null
 //! file: yaml/tools
-import yaml/parser with Json
+import yaml/parser (Json)
 pub fn nothing() -> Json { Null }
 ";
     assert_eq!(program::problems(&compile(right)), [""; 0]);
@@ -294,7 +294,7 @@ fn a_folder_for_tests_can_have_an_index() {
 //! file: main
 fn main() -> Unit {}
 //! file: tests/shared/lib
-pub(pkg) import tests/shared/orders with order
+pub(pkg) import tests/shared/orders (order)
 //! file: tests/shared/orders
 pub(pkg) fn order() -> i32 { 1 }
 //! file: tests/orders
@@ -324,14 +324,14 @@ fn an_index_for_both_targets_passes_on_nothing_that_only_the_browser_has() {
     let text = "\
 //! package: ui
 //! file: lib
-pub import page with title
-pub import screen with draw
+pub import page (title)
+pub import screen (draw)
 //! file: page
 pub(pkg) fn title() -> String { \"\" }
 //! file: screen/lib
-pub(pkg) import screen/parts with draw
+pub(pkg) import screen/parts (draw)
 //! file: screen/parts
-import std/foreign with IO
+import std/foreign (IO)
 extern \"js\" from \"./a.js\" { pub(pkg) fn draw() -> Unit does IO }
 ";
     let mut packages = packages(text);
@@ -354,8 +354,8 @@ fn an_effect_with_remote_is_passed_on_with_what_was_written_for_it() {
     let text = "\
 //! package: page -> notes
 //! file: main
-import notes with Notes
-import std/net/http with Http, HttpError
+import notes (Notes)
+import std/net/http (Http, HttpError)
 
 fn count() -> i32 does Http, Fail[HttpError] {
   Notes.through(\"http://localhost\") { Notes.count() + Notes.twice() }
@@ -363,9 +363,9 @@ fn count() -> i32 does Http, Fail[HttpError] {
 fn main() -> Unit { let _ = count }
 //! package: notes
 //! file: lib
-pub import board/notes with Notes, twice
+pub import board/notes (Notes, twice)
 //! file: board/notes
-import std/net/remote with Api
+import std/net/remote (Api)
 
 pub(pkg) effect Notes { fn count() -> i32 } deriving (Remote)
 pub(pkg) fn api() -> Api { Api { path: \"/api\", version: \"1\" } }

@@ -7,12 +7,12 @@ use super::programs::{built, has_client, text};
 use super::server::{Fault, Server};
 
 /// Five messages at once, each of which the server keeps after half a second.
-const FIVE: &str = r#"import std/async with Async
-import std/system/env with Env
+const FIVE: &str = r#"import std/async (Async)
+import std/system/env (Env)
 import std/observe/log
 import std/observe/metrics
 import std/net/kafka
-import std/time with Clock, duration
+import std/time (Clock, duration)
 
 fn main() {
   with log.to_standard_error(least: Error)

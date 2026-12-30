@@ -1,8 +1,8 @@
 // Tasks on all cores write into one writer that keeps the bytes in memory. None is lost, no part is
 // cut by another one, and the parts of each task are in their order (PRG-123).
 
-import std/async with Async
-import std/core/stream with Writer
+import std/async (Async)
+import std/core/stream (Writer)
 
 fn main() -> Unit does (Console, Async) {
   let all = Writer.in_memory(fn(out) {

@@ -232,7 +232,7 @@ impl Taint {
         self
     }
 
-    /// The same value with `step` replaced by `taint`, as `{ record with field: value }` makes.
+    /// The same value with `step` replaced by `taint`, as `{ ..record, field: value }` makes.
     #[must_use]
     pub(crate) fn replaced(mut self, step: Step, taint: Self) -> Self {
         self.parts.retain(|part| part.step != step);

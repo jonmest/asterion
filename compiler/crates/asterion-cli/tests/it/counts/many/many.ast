@@ -1,6 +1,6 @@
-import std/async with Async
-import std/time with Duration
-import std/testing with assert_panics
+import std/async (Async)
+import std/time (Duration)
+import std/testing (assert_panics)
 
 effect Log {
   fn write(entry: String) -> Unit

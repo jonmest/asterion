@@ -2,9 +2,9 @@
 //! here. The argument is the path of the file.
 
 import std/async
-import std/database with Database, DatabaseError, Migration, sql
+import std/database (Database, DatabaseError, Migration, sql)
 import std/database/sqlite
-import std/system/env with Env
+import std/system/env (Env)
 
 /// The second one calculates for a while without a lock, so that all of them are at it at the same time. Then each
 /// makes the table, which only the first one can.

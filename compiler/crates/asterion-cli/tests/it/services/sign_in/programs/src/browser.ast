@@ -1,10 +1,10 @@
 //! What the tests of these programs share: a browser, which keeps its cookies, and a world that is the same each time.
 
-import std/async with Async
-import std/crypto with Key
-import std/net/http with Http, Request, Response
-import std/time with Clock, Time
-import std/web/oauth/pretend with with_cookies_of
+import std/async (Async)
+import std/crypto (Key)
+import std/net/http (Http, Request, Response)
+import std/time (Clock, Time)
+import std/web/oauth/pretend (with_cookies_of)
 
 /// The browser of somebody.
 pub effect Browser {

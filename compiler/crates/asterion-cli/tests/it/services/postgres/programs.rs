@@ -128,12 +128,12 @@ fn a_connection_that_cannot_be_made_says_why_without_the_password() {
 }
 
 /// A program with one connection, which a slow statement uses while a second task waits for it.
-const COUNTING: &str = r#"import std/async with Async
-import std/time with Duration
-import std/database with Database, DatabaseError, sql
-import std/database/postgres with Postgres
-import std/system/env with Env, EnvError
-import std/observe/inspect with Inspect
+const COUNTING: &str = r#"import std/async (Async)
+import std/time (Duration)
+import std/database (Database, DatabaseError, sql)
+import std/database/postgres (Postgres)
+import std/system/env (Env, EnvError)
+import std/observe/inspect (Inspect)
 
 fn main() -> Unit does Postgres, Env, Async, Console, Inspect, Fail[EnvError], Fail[DatabaseError] {
   let url = Env.variable("DATABASE_URL")?
@@ -201,7 +201,7 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let start = |name: &str| folder::read(&start.with_file_name(name));
     let client = built("postgres_client", include_str!("scripted/main.ast"));
     assert!(client.starts_with(&start("asterion-start")));
-    let answered = "import std/database with Database, sql\nimport std/database/driver\n\n\
+    let answered = "import std/database (Database, sql)\nimport std/database/driver\n\n\
                     fn main() -> Unit does Console {\n  \
                     let done = driver.answered(fn(_) driver.changed(1)) {\n    \
                     Database.execute(sql\"delete from orders\")\n  }\n  \
@@ -290,10 +290,10 @@ pub(super) fn ran(name: &str, source: &str, url: &str) -> String {
     text(&output.stdout)
 }
 
-const CONNECTING: &str = "import std/system/env with Env, EnvError\n\
-                          import std/database with DatabaseError, sql\n\
-                          import std/database/postgres with Postgres, PostgresPool\n\
-                          import std/time with duration\n\n";
+const CONNECTING: &str = "import std/system/env (Env, EnvError)\n\
+                          import std/database (DatabaseError, sql)\n\
+                          import std/database/postgres (Postgres, PostgresPool)\n\
+                          import std/time (duration)\n\n";
 
 // [PRG-28]
 #[test]
@@ -353,7 +353,7 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
 #[test]
 fn a_forgotten_transaction_is_taken_back_when_its_last_value_goes() {
     Server::during(|server| {
-        let body = r#"import std/async with Async
+        let body = r#"import std/async (Async)
 
 fn lose(pool: PostgresPool) -> Unit does Postgres, Fail[DatabaseError] {
   let outer = Postgres.begin(pool, None, Standard, false)?

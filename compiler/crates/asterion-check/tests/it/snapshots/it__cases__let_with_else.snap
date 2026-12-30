@@ -20,7 +20,7 @@ fn h(x: Option[i32]) -> i32 { let [n] = x else { return 0 }; n }
 => main:8 error[EFF-06] `Fail.raise("none")`: this can fail with `String`, but the type of `g` does not say so (write `does Fail[String]` after the type of the result)
 => main:9 error[EXP-13] `[n]`: this fits only `List[_]`, but the value is `Option[i32]`
 
-import std/core/list with List
+import std/core/list (List)
 
 fn a(x: Option[i32]) -> i32 { let Some(n) = x; n }
 fn b(x: i32) -> i32 { let n = x else { return 0 }; n }

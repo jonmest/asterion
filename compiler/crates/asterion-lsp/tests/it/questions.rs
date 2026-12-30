@@ -18,7 +18,7 @@ pub fn area(shape: Shape) -> f64 {
 }
 ";
 
-const MAIN: &str = "import shapes with Shape, area
+const MAIN: &str = "import shapes (Shape, area)
 
 fn main() -> Unit {
   let shapes: Array[Shape] = [Circle(2.0), Square { side: 1.0 }]
@@ -44,7 +44,7 @@ fn hover_shows_the_type_and_the_declaration() {
     let answers = ask(&[
         memory::at(1, "textDocument/hover", "src/main.ast", 4, 7),
         memory::at(2, "textDocument/hover", "src/main.ast", 4, 26),
-        memory::at(3, "textDocument/hover", "src/main.ast", 0, 30),
+        memory::at(3, "textDocument/hover", "src/main.ast", 0, 26),
     ]);
     let hover = |id| memory::answer(&answers, id)["result"]["contents"]["value"].clone();
     assert_eq!(hover(1), "```asterion\ntotal: Array[f64]\n```");

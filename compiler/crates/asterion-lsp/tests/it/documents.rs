@@ -6,7 +6,7 @@ use crate::memory::{self, Memory};
 
 const SIZES: &str = "/// How many there are.\npub fn size() -> i32 { 3 }\n";
 
-const MAIN: &str = "import sizes with size
+const MAIN: &str = "import sizes (size)
 
 fn apply(f: fn(i32) -> i32) -> i32 { f(1) }
 

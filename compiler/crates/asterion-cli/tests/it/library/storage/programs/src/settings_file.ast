@@ -1,7 +1,7 @@
 //! One file that several programs change: nobody writes over what another one wrote meanwhile.
 
-import std/async with Async
-import std/cloud/storage with About, Storage, StorageError
+import std/async (Async)
+import std/cloud/storage (About, Storage, StorageError)
 import std/encoding/json
 
 fn change(

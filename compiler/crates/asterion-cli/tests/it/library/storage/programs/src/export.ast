@@ -1,11 +1,11 @@
 //! The export of a table that does not fit into the memory, as CSV, and reading it again.
 
-import std/async with Async
-import std/cloud/storage with About, Storage, StorageError, attachment
-import std/core/stream with Stream
-import std/database with Database, DatabaseError, sql
+import std/async (Async)
+import std/cloud/storage (About, Storage, StorageError, attachment)
+import std/core/stream (Stream)
+import std/database (Database, DatabaseError, sql)
 import std/database/sqlite
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/csv
 
 type Sale = { id: i64, item: String, price: i64 } deriving (Eq, FromRow, ToRow, Codec)

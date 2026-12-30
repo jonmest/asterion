@@ -8,7 +8,7 @@ use std::net::TcpStream;
 use super::super::basics::{Client, Server};
 use crate::files::system::deadline::DEADLINE;
 
-const SOURCE: &str = r#"import std/net/http with HttpServer, HttpStream, Request, Response, Route
+const SOURCE: &str = r#"import std/net/http (HttpServer, HttpStream, Request, Response, Route)
 import std/net/tcp
 
 fn half(_request: Request) -> Response does HttpStream, Fail[String] {

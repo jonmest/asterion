@@ -1,8 +1,8 @@
 // Tasks that wait for the turn of a handler, and are cancelled by one on another core just after they
 // got it. A clause does not stop there, and the task does at its next operation.
 
-import std/async with Async, Task
-import std/time with duration
+import std/async (Async, Task)
+import std/time (duration)
 
 effect Counter {
   fn add() -> Unit

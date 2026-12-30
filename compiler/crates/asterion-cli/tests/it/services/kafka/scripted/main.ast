@@ -1,10 +1,10 @@
 //! Talks to the server of `server.rs`: sends three messages, and stops twice in the middle of
 //! handling one.
 
-import std/async with Async
-import std/encoding with DecodeError
-import std/net/kafka with Kafka, KafkaError, Received
-import std/system/env with Env
+import std/async (Async)
+import std/encoding (DecodeError)
+import std/net/kafka (Kafka, KafkaError, Received)
+import std/system/env (Env)
 
 type Order = { id: i64 } deriving (Debug, Codec)
 

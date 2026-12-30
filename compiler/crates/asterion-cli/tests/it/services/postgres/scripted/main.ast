@@ -1,9 +1,9 @@
 //! Talks to the server of `server.rs`, which knows the answers to these statements.
 
-import std/database with Database, DatabaseError, FromRow, sql
-import std/database/postgres with Postgres
-import std/system/env with Env, EnvError
-import std/time with Duration
+import std/database (Database, DatabaseError, FromRow, sql)
+import std/database/postgres (Postgres)
+import std/system/env (Env, EnvError)
+import std/time (Duration)
 
 type Order = { id: i32, customer: String, note: Option[String] } deriving (Debug, FromRow)
 

@@ -73,7 +73,7 @@ fn join(program: &Program, body: &mut Body) -> bool {
     let mut budget = MOST;
     let mut has_changed = false;
     for id in code {
-        // `{ state with count: 1 }` keeps the old record in a variable, which the change in place knows as it is.
+        // `{ ..state, count: 1 }` keeps the old record in a variable, which the change in place knows as it is.
         if in_place::new_record(body, id).is_some() {
             continue;
         }

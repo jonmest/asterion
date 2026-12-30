@@ -1,15 +1,15 @@
 //! What a program is told when its storage does not work. The argument is the address of `server.rs`, which does what a key
 //! tells it to.
 
-import std/async with Async
-import std/cloud/aws with Credentials
-import std/cloud/storage with About, Storage, StorageError
+import std/async (Async)
+import std/cloud/aws (Credentials)
+import std/cloud/storage (About, Storage, StorageError)
 import std/cloud/storage/observed
-import std/system/env with Env
-import std/observe/log with Log
+import std/system/env (Env)
+import std/observe/log (Log)
 import std/observe/metrics
 import std/observe/trace
-import std/time with Clock, duration
+import std/time (Clock, duration)
 
 fn show[T: Debug, E](
   name: String,

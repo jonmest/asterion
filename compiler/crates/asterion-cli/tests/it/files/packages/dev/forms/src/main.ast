@@ -1,11 +1,11 @@
 /// A page with everything that people do without a mouse. `forms.mjs` uses it in a browser.
 
-import std/async with Async
-import std/time with Duration
-import std/web/page with
+import std/async (Async)
+import std/time (Duration)
+import std/web/page (
   View, attribute, button, checkbox, choice, copy, dialog, div, download, each, element, field,
   file_field, focus, form, go, h1, h2, input, li, link, long_field, notice, on_appear, on_input,
-  on_key, on_leave, p, param, query, route, section, start, state, stored, submit, text, title, ul
+  on_key, on_leave, p, param, query, route, section, start, state, stored, submit, text, title, ul)
 import std/web/page/browser
 
 /// Tasks, and the form that adds one, which takes a moment as a service would.

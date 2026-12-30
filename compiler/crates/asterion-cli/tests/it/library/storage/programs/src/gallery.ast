@@ -1,6 +1,6 @@
 //! Showing a video: a player asks for a part of it, and gets the next one only if nobody replaced it meanwhile.
 
-import std/cloud/storage with About, Storage, StorageError
+import std/cloud/storage (About, Storage, StorageError)
 
 pub fn run() -> Unit does Storage, Console, Fail[StorageError] {
   let film = About.new("video/mp4", metadata: [("title", "Té y café"), ("length", "10")])

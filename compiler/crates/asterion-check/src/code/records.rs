@@ -248,7 +248,7 @@ impl Checker<'_, '_> {
         self.poison(error)
     }
 
-    /// `{ order with total: 5 }` (EXP-23)
+    /// `{ ..order, total: 5 }` (EXP-23)
     pub(crate) fn update(&mut self, base: ExprId, values: &[FieldValue]) -> TyId {
         let ty = self.expr(base, None);
         let ty = self.plain(base, ty);
@@ -276,8 +276,8 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Reports a field after `with` whose value would give the record other type arguments, as
-    /// `{ order with state: Paid }` for an `Order[Draft]`: `with` keeps the type (EXP-23).
+    /// Reports a field after `..order` whose value would give the record other type arguments, as
+    /// `{ ..order, state: Paid }` for an `Order[Draft]`: the type stays the same (EXP-23).
     fn other_type_of_record(
         &mut self,
         base: ExprId,
@@ -312,10 +312,11 @@ impl Checker<'_, '_> {
         let writer = self.writer();
         let (whole, found) = (writer.text(ty), writer.text(found));
         let field = self.text(changed.name);
-        let message = format!(
-            "`with` gives a record of the same type, `{whole}`, in which `{field}` cannot be `{found}`"
-        );
         let base = self.name_text(base);
+        let message = format!(
+            "`{{ ..{base} }}` gives a record of the same type, `{whole}`, in which `{field}` cannot be \
+             `{found}`"
+        );
         let fields = record.fields.iter().map(|field| {
             let name = self.text(field.name);
             if values.iter().any(|value| value.name == field.name) {

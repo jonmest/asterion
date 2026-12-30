@@ -1,10 +1,10 @@
 //! A backup of a large file, which nobody can read without the key, and bringing it back.
 
-import std/async with Async
-import std/cloud/storage with About, Storage, StorageError
-import std/crypto with Key, KeyError
-import std/system/files with FileError, Files
-import std/system/random with Random
+import std/async (Async)
+import std/cloud/storage (About, Storage, StorageError)
+import std/crypto (Key, KeyError)
+import std/system/files (FileError, Files)
+import std/system/random (Random)
 
 fn back_up(
   path: String,

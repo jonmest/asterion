@@ -2,20 +2,20 @@
 //! topics that nobody used before. Those that would run for ever get a few seconds. Each prints what
 //! became of its messages.
 
-import std/async with Async
+import std/async (Async)
 import std/crypto
-import std/database with Database, DatabaseError, sql
+import std/database (Database, DatabaseError, sql)
 import std/database/sqlite
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/hex
 import std/encoding/json
-import std/net/http with HttpError, Refusal, Request, Response, Route
-import std/net/kafka with Kafka, KafkaError
-import std/observe/log with LogEntry
-import std/observe/metrics with Metrics
-import std/system/env with Env
-import std/system/files with FileError, Files
-import std/time with Clock, Time, duration
+import std/net/http (HttpError, Refusal, Request, Response, Route)
+import std/net/kafka (Kafka, KafkaError)
+import std/observe/log (LogEntry)
+import std/observe/metrics (Metrics)
+import std/system/env (Env)
+import std/system/files (FileError, Files)
+import std/time (Clock, Time, duration)
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Eq, Debug, Codec)
 
@@ -93,7 +93,7 @@ fn empty_outbox() -> usize does Kafka, Database, Fail[KafkaError], Fail[Database
 fn price() -> Unit does Kafka, Async, Fail[KafkaError], Fail[DecodeError] {
   with received = kafka.consume("prices", ["orders"])?
   let order: Order = received.decode()?
-  kafka.send(kafka.json("priced", { order with sum: order.sum * 2 }).with_key(order.customer))?
+  kafka.send(kafka.json("priced", { ..order, sum: order.sum * 2 }).with_key(order.customer))?
 }
 
 // 7. What was set aside, once more after the repair.

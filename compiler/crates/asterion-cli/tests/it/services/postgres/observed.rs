@@ -5,15 +5,15 @@ use super::programs::ran;
 use super::server::Server;
 
 /// Five statements at once, each of which the client stops after half a second.
-const FIVE: &str = r#"import std/async with Async
-import std/database with Database, sql
+const FIVE: &str = r#"import std/async (Async)
+import std/database (Database, sql)
 import std/database/observed
 import std/database/postgres
-import std/system/env with Env
+import std/system/env (Env)
 import std/observe/log
 import std/observe/metrics
 import std/observe/trace
-import std/time with Clock, duration
+import std/time (Clock, duration)
 
 fn main() {
   with log.to_standard_error(least: Error, style: JsonLines)

@@ -1,6 +1,6 @@
 /// Writes who may read a file that `files.write` has not put at its path yet, and who may read it then.
 
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 
 fn told(
   what: String,

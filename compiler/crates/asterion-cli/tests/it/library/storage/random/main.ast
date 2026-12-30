@@ -2,10 +2,10 @@
 //! folder, and a server have to print the same. The arguments are the first seed, how many seeds, `within` or `apart`, and the storage:
 //! `memory`, `folder <path>`, or `server <address> <bucket> <region> <key> <secret>`.
 
-import std/async with Async
-import std/cloud/aws with Credentials
-import std/cloud/storage with About, ObjectInfo, PartUpload, PutCondition, Storage, StorageError, UploadedPart
-import std/system/env with Env
+import std/async (Async)
+import std/cloud/aws (Credentials)
+import std/cloud/storage (About, ObjectInfo, PartUpload, PutCondition, Storage, StorageError, UploadedPart)
+import std/system/env (Env)
 
 /// Numbers that look like chance, the same for the same seed.
 effect Chance {

@@ -2,7 +2,7 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/row_parameters.txt\"))"
 ---
-import std/core/list with List
+import std/core/list (List)
 
 type Job[E] = { run: fn() -> Unit does E }
 fn a(job: Job[i32]) -> Unit {}

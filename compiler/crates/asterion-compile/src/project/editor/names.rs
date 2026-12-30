@@ -381,7 +381,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
     }
 
     /// The field of a record or variant that `token` names in `Point { x: 1 }`, in a pattern, or
-    /// after `with`.
+    /// in `{ ..point, x: 1 }`.
     fn field(&self, parent: &SyntaxNode, token: &SyntaxToken) -> Option<Span> {
         let around = parent.ancestors().skip(1).find(|node| {
             matches!(

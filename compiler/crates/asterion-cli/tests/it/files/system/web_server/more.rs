@@ -8,7 +8,7 @@ use crate::files::system::deadline::DEADLINE;
 // [PRG-18]
 #[test]
 fn a_failing_function_gives_500_writes_an_error_and_the_server_answers_again() {
-    let source = r#"import std/net/http with HttpServer, Request, Response, Route
+    let source = r#"import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
 
 fn handler(request: Request) -> Response does Fail[String] {
@@ -42,8 +42,8 @@ fn main() {
 // [PRG-18], [EFF-09]
 #[test]
 fn main_does_not_name_the_failure_of_the_request_function() {
-    let source = r#"import std/async with CanRetry
-import std/net/http with HttpServer, Request, Response, Route
+    let source = r#"import std/async (CanRetry)
+import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
 
 type Missing = { id: i32 }
@@ -77,7 +77,7 @@ fn main() {
 #[test]
 fn a_body_over_two_megabytes_gives_413_without_reaching_the_program() {
     const LIMIT: usize = 2 * 1024 * 1024;
-    let source = r#"import std/net/http with HttpServer, Request, Response, Route
+    let source = r#"import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
 
 fn handler(request: Request) -> Response {
@@ -117,7 +117,7 @@ fn main() {
 // [PRG-18]
 #[test]
 fn listening_twice_fails_with_in_use() {
-    let source = r#"import std/net/http with HttpProblem, HttpServer
+    let source = r#"import std/net/http (HttpProblem, HttpServer)
 import std/net/tcp
 
 fn main() {
@@ -142,8 +142,8 @@ fn main() {
 #[test]
 fn a_timeout_around_serve_ends_the_program_and_frees_the_port() {
     let source = r#"import std/async
-import std/time with Duration
-import std/net/http with HttpServer, Request, Response, Route
+import std/time (Duration)
+import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
 
 fn handler(request: Request) -> Response {
@@ -174,9 +174,9 @@ fn main() {
 // [PRG-18], [EFF-21]
 #[test]
 fn a_server_and_a_client_of_it_itself_run_in_two_tasks() {
-    let source = r#"import std/async with Async
-import std/time with Duration
-import std/net/http with Http, HttpError, HttpServer, Request, Response, Route
+    let source = r#"import std/async (Async)
+import std/time (Duration)
+import std/net/http (Http, HttpError, HttpServer, Request, Response, Route)
 import std/net/tcp
 
 fn handler(request: Request) -> Response {
@@ -220,7 +220,7 @@ fn main() {
 // [PRG-18]
 #[test]
 fn an_unknown_method_gives_501_without_reaching_the_program() {
-    let source = r#"import std/net/http with HttpServer, Request, Response, Route
+    let source = r#"import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
 
 fn handler(request: Request) -> Response {
@@ -251,7 +251,7 @@ fn main() {
 // [PRG-18]
 #[test]
 fn listen_fails_with_bad_url_for_an_address_that_cannot_be_read() {
-    let source = r#"import std/net/http with HttpProblem, HttpServer
+    let source = r#"import std/net/http (HttpProblem, HttpServer)
 
 fn main() {
   let result = HttpServer.serve("not an address", [])

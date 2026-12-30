@@ -18,7 +18,7 @@ assets = ["style.css"]
 /// The package that both the page and the service use.
 const API: &str = r#"/// What the page can ask of the service.
 
-import std/net/remote with Api
+import std/net/remote (Api)
 
 pub effect Tasks {
   /// The titles of all tasks, the first one first.
@@ -46,9 +46,23 @@ test "a task needs a title" {
 /// The page: the tasks of the service, and a form that adds one.
 const PAGE: &str = r#"/// The page: the tasks of the service, and a form that adds one.
 
-import PACKAGE_NAME_api with Tasks
-import std/web/page with
-  PageRoute, View, ask, field, form, h1, li, load, route, show, state, submit, text, ul
+import PACKAGE_NAME_api (Tasks)
+import std/web/page (
+  PageRoute,
+  View,
+  ask,
+  field,
+  form,
+  h1,
+  li,
+  load,
+  route,
+  show,
+  state,
+  submit,
+  text,
+  ul,
+)
 import std/web/page/browser
 
 fn tasks_page() -> Unit does View {
@@ -84,7 +98,7 @@ fn main() { browser.run(app()) }
 /// The page test: the real page code against a service in the same process.
 const PAGE_TEST: &str = r#"/// The page as a person uses it, with a service that is only a handler in this process.
 
-import PACKAGE_NAME_api with Tasks
+import PACKAGE_NAME_api (Tasks)
 import main
 import std/async
 import std/web/page/visit
@@ -135,10 +149,10 @@ button { font: inherit; margin: 0.5rem 0; padding: 0.25rem 1rem; }
 /// The service: answers `Tasks`, and sends the files of the page.
 const SERVICE: &str = r#"/// The service: keeps the tasks while it runs, and sends the files of the page.
 
-import PACKAGE_NAME_api with Tasks
-import std/net/http with HttpServer
+import PACKAGE_NAME_api (Tasks)
+import std/net/http (HttpServer)
 import std/net/http/static
-import std/system/env with Env
+import std/system/env (Env)
 
 /// Runs `body` with the tasks in memory.
 fn in_memory[T, E](body: fn() -> T does (Tasks, E)) -> T does E {

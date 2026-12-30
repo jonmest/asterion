@@ -4,7 +4,7 @@
 //! ```text
 //! <!-- goes on -->
 //! <!-- with
-//! import std/clock with Duration
+//! import std/clock (Duration)
 //! -->
 //! ```
 

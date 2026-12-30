@@ -48,7 +48,7 @@ type Pair = { left: i32, right: i32 }
 fn pair() -> Pair does Fail[String] { Fail.raise("no") }
 fn a() -> i32 does Fail[String] { pair().left }
 fn b() -> i32 does Fail[String] { let Pair { left, .. } = pair(); left }
-fn c() -> Pair does Fail[String] { { pair() with left: 1 } }
+fn c() -> Pair does Fail[String] { { ..pair(), left: 1 } }
 fn d(items: fn() -> Array[i32] does Fail[String]) -> i32 does Fail[String] { items()[0] }
 => main:3 error[EFF-19] `pair()`: `pair` can fail, so this is a `Result`, and the `Pair` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
 => main:4 error[EFF-19] `pair()`: `pair` can fail, so this is a `Result`, and the `Pair` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)

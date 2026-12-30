@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 fn a(items: Array[i32]) -> i32 { match items { [first, ..rest] => first, [] => 0 } }
 fn b(items: Array[i32]) -> i32 { match items { [] => 0, [_, _, ..] => 1 } }

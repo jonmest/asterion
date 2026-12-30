@@ -4,7 +4,7 @@ expression: formatted
 ---
 /// About the module.
 
-import domain/order with Order, confirm
+import domain/order (Order, confirm)
 import util/json as j
 
 // about f
@@ -108,7 +108,7 @@ fn g() -> Unit {
     // two
     Paid(Some(_), _) =>
       very_long_function_name(with_some_arguments, and_more_arguments, and_even_more_args)
-    _ => { order with total: 5, paid: true }
+    _ => { ..order, total: 5, paid: true }
   }
 
   Async.scope(fn(s) {

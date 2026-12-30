@@ -1,10 +1,10 @@
 //! Arrays of types that Asterion has none for, which the server sends as text, and values that the server repeats in what
 //! it refuses.
 
-import std/database with Database, DatabaseError, Query, sql
+import std/database (Database, DatabaseError, Query, sql)
 import std/database/postgres
-import std/system/env with Env
-import std/time with Date
+import std/system/env (Env)
+import std/time (Date)
 
 /// Whether texts are the same after they were an array of a type.
 fn is_same(kind: String, items: Array[Option[String]]) -> Bool does Database {

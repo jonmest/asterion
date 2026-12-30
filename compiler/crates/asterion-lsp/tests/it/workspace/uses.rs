@@ -17,7 +17,7 @@ pub type State =
 ";
 
 const SERVICE: &str = "\
-import board_api with Board, State, Task
+import board_api (Board, State, Task)
 
 /// Runs `body`, and forgets what it adds.
 pub fn serve(body: fn() -> Unit does Board) -> Unit {
@@ -35,7 +35,7 @@ pub fn next(state: State) -> State {
 ";
 
 const PAGE: &str = "\
-import board_api with Board
+import board_api (Board)
 
 pub fn tea() -> Unit does Board { Board.add(\"tea\") }
 ";

@@ -1,8 +1,8 @@
 // While a clause waits, in a function from outside, others have the turn: five tasks that each wait for 300
 // milliseconds take as long as one (EFF-33).
 
-import std/async with Async
-import std/time with Clock, Duration
+import std/async (Async)
+import std/time (Clock, Duration)
 
 effect Ask {
   fn ask(number: i32) -> i32

@@ -2,9 +2,9 @@
 // read, or that there is no such file, can come at the moment of the cancel. It must not end the wait for
 // the lock in its place.
 
-import std/async with Async, Channel, Lock
-import std/system/files with Files
-import std/time with Duration
+import std/async (Async, Channel, Lock)
+import std/system/files (Files)
+import std/time (Duration)
 
 fn main() {
   with tasks = async.scope

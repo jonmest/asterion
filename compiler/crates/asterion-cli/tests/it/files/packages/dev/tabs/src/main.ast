@@ -1,6 +1,6 @@
 /// A page that is opened in many tabs.
 
-import std/web/page with PageRoute, View, p, route, text
+import std/web/page (PageRoute, View, p, route, text)
 import std/web/page/browser
 
 fn hello() -> Unit does View { p { text("version one") } }

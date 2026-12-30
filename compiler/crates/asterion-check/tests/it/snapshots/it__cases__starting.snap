@@ -38,7 +38,7 @@ fn main() -> Unit does Console, Fail[String], Fail[Problem] {
 }
 => main:4 error[PRG-03] `Fail[Problem]`: a failure of type `Problem` cannot end the program, because `Problem` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)
 
-import std/core/list with List
+import std/core/list (List)
 
 fn main() -> Unit does Fail[List[i32]], Fail[()] { if true { Fail.raise([1]) }; Fail.raise(()) }
 => main:3 error[PRG-03] `Fail[List[i32]]`: a failure of type `List[i32]` cannot end the program, because `List[i32]` does not implement `Display` (look at the `Result` of the call in `main`, instead of a `?` after it)

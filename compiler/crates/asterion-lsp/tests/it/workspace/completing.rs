@@ -16,7 +16,7 @@ fn labels(items: &[Value]) -> Vec<&str> {
 }
 
 const REMOTE: &str = "\
-import std/net/remote with Api
+import std/net/remote (Api)
 
 pub effect Notes {
   fn count() -> i32
@@ -65,7 +65,7 @@ fn a_type_brings_its_import() {
             "pub fn half(price: Dec^) -> Unit { let _ = price }\n",
             "Decimal"
         ),
-        "import std/core/decimal with Decimal\n\npub fn half(price: Decimal) -> Unit { let _ = price }\n"
+        "import std/core/decimal (Decimal)\n\npub fn half(price: Decimal) -> Unit { let _ = price }\n"
     );
 }
 
@@ -73,9 +73,9 @@ fn a_type_brings_its_import() {
 #[test]
 fn a_name_joins_the_import_that_is_there() {
     let text = "\
-import std/async with Async
+import std/async (Async)
 import std/core/list
-import std/net/http with Http, Response
+import std/net/http (Http, Response)
 
 pub fn ask(request: Req^) -> Response does Http, Async { Http.send(request)? }
 
@@ -84,7 +84,7 @@ pub fn none() -> usize { list.len([1]) }
     let changed = chosen(&World::file(text), "Request");
     let main = changed.module("shop", "main");
     assert!(
-        main.contains("import std/net/http with Http, Request, Response\n"),
+        main.contains("import std/net/http (Http, Request, Response)\n"),
         "{main}"
     );
 }
@@ -93,15 +93,17 @@ pub fn none() -> usize { list.len([1]) }
 #[test]
 fn a_new_import_has_its_place_in_the_order() {
     let text = "\
-import std/async with Async
+import std/async (Async)
 import std/encoding
 
 pub fn wait() -> Unit does Async, Clo^ { let _ = json.parse }
 ";
     let main = chosen(&World::file(text), "Clock");
-    assert!(main.module("shop", "main").starts_with(
-        "import std/async with Async\nimport std/encoding\nimport std/time with Clock\n"
-    ));
+    assert!(
+        main.module("shop", "main").starts_with(
+            "import std/async (Async)\nimport std/encoding\nimport std/time (Clock)\n"
+        )
+    );
 }
 
 // [PKG-24], [ARC-24]
@@ -109,7 +111,7 @@ pub fn wait() -> Unit does Async, Clo^ { let _ = json.parse }
 fn imports_stay_as_the_formatter_leaves_them() {
     for imports in [
         "import std/net/http/events\n\n",
-        "import std/async with Async\nimport std/net/http\n\nimport prices\n\n",
+        "import std/async (Async)\nimport std/net/http\n\nimport prices\n\n",
         "import prices\n\n",
         "",
     ] {
@@ -143,10 +145,10 @@ fn a_function_of_another_module_is_written_with_the_module() {
         "{changed}"
     );
     // The file calls functions of the module without it.
-    let text = "import std/system/paths with extension\n\npub fn wait() -> Unit {\n  let _ = extension\n  let _ = normali^\n}\n";
+    let text = "import std/system/paths (extension)\n\npub fn wait() -> Unit {\n  let _ = extension\n  let _ = normali^\n}\n";
     let changed = chosen_in(text, "normalize");
     assert!(
-        changed.starts_with("import std/system/paths with extension, normalize\n"),
+        changed.starts_with("import std/system/paths (extension, normalize)\n"),
         "{changed}"
     );
 }
@@ -168,7 +170,7 @@ fn what_follows_a_name_without_an_import_brings_it() {
     assert!(
         effect
             .module("shop", "main")
-            .starts_with("import std/system/files with Files\n")
+            .starts_with("import std/system/files (Files)\n")
     );
 }
 
@@ -179,7 +181,7 @@ fn a_function_of_a_trait_brings_the_trait() {
     let main = chosen(&World::file(text), "encode");
     assert!(
         main.module("shop", "main")
-            .starts_with("import std/encoding with Encode\n")
+            .starts_with("import std/encoding (Encode)\n")
     );
 }
 
@@ -224,13 +226,13 @@ fn names_of_the_package_and_of_the_packages_that_it_uses_are_offered() {
     assert!(
         order
             .module("shop", "main")
-            .starts_with("import domain/order with Order\n")
+            .starts_with("import domain/order (Order)\n")
     );
     let price = chosen(&world, "OrderPrice");
     assert!(
         price
             .module("shop", "main")
-            .starts_with("import prices with OrderPrice\n")
+            .starts_with("import prices (OrderPrice)\n")
     );
 }
 

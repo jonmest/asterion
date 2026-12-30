@@ -1,9 +1,9 @@
 /// What `redis.in_test` gives a test: a database that is empty, and nothing of the test itself is taken away.
 
-import std/async with Async
-import std/database/redis with Redis, RedisError
-import std/system/env with Env
-import std/time with duration
+import std/async (Async)
+import std/database/redis (Redis, RedisError)
+import std/system/env (Env)
+import std/time (duration)
 
 fn take(name: String, person: String) -> Bool does Redis, Fail[RedisError] {
   let script = "return redis.call('set', KEYS[1], ARGV[1], 'nx') and 1 or 0"

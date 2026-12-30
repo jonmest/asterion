@@ -1,10 +1,10 @@
 //! Ten programs as people write them with `std/database/redis`. The argument is the address of a server,
 //! whose database is emptied, or `memory`. Both print the same.
 
-import std/async with Async
-import std/database/redis with Redis, RedisError, cmd
-import std/system/env with Env
-import std/time with Clock
+import std/async (Async)
+import std/database/redis (Redis, RedisError, cmd)
+import std/system/env (Env)
+import std/time (Clock)
 
 import board
 import bulk

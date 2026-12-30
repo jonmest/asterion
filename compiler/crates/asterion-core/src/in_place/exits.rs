@@ -1,7 +1,7 @@
 //! Whether a step can end without giving the variable its new value, after it changed an array in
 //! place.
 //!
-//! `state = { state with items: state.items.push(1), count: f() }` changes `items` in place before
+//! `state = { ..state, items: state.items.push(1), count: f() }` changes `items` in place before
 //! it calls `f`. If `f` panics in a test of `assert_panics`, or the step is left with `break` or an
 //! operation whose clause does not resume, the variable keeps the old record, whose array changed
 //! anyway. So nothing that can panic or leave the step may run after a change in place. A change

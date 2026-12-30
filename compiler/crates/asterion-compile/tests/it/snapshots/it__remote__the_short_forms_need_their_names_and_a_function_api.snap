@@ -3,7 +3,7 @@ source: crates/asterion-compile/tests/it/remote.rs
 expression: report(SHORT_FORMS)
 ---
 
-import std/net/remote with Api
+import std/net/remote (Api)
 effect Stock {
   fn at(item: String) -> i32
   fn route(item: String) -> i32

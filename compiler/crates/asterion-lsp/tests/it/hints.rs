@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::memory::{self, Memory};
 
-const ALL: &str = r#"import std/system/random with Random
+const ALL: &str = r#"import std/system/random (Random)
 
 pub fn divide(left: i32, right: i32) -> i32 { left / right }
 
@@ -95,7 +95,7 @@ test "a test block gets no hints" {
 const ZERO: &str =
     "pub fn zero(value: i32) -> i32 { value / 0 }\n\nfn main() -> Unit { let _ = 1 }\n";
 
-const REQUEST: &str = r#"import std/net/http with HttpServer, Request, Response, Route
+const REQUEST: &str = r#"import std/net/http (HttpServer, Request, Response, Route)
 
 fn answer(request: Request) -> Response {
   let count = i32.parse(request.query("count").unwrap_or("1")).unwrap_or(1)
@@ -643,27 +643,26 @@ fn an_import_that_is_missing_can_be_added() {
     let code = "fn f(a: Route) -> Unit {}\n\nfn main() -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
     assert_eq!(titles, ["Import `Route` from `std/net/http`"]);
-    assert_eq!(changed, format!("import std/net/http with Route\n\n{code}"));
+    assert_eq!(changed, format!("import std/net/http (Route)\n\n{code}"));
     let code = "/// About this module.\n\n/// About f.\nfn f(a: Route) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
     assert!(
-        changed.starts_with(
-            "/// About this module.\n\nimport std/net/http with Route\n\n/// About f."
-        )
+        changed
+            .starts_with("/// About this module.\n\nimport std/net/http (Route)\n\n/// About f.")
     );
-    let code = "import std/crypto\nimport std/encoding with Value\n\nfn f(a: Route, b: Value) -> Unit {}\n";
+    let code =
+        "import std/crypto\nimport std/encoding (Value)\n\nfn f(a: Route, b: Value) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
-    let start =
-        "import std/crypto\nimport std/encoding with Value\nimport std/net/http with Route\n\n";
+    let start = "import std/crypto\nimport std/encoding (Value)\nimport std/net/http (Route)\n\n";
     assert!(changed.starts_with(start), "{changed}");
     // The standard library comes before other modules, as the formatter puts it.
     let code = "import app\n\nfn f(a: Route) -> Unit {}\n";
     let (_, changed) = fixed(code, "Route");
-    let start = "import std/net/http with Route\n\nimport app\n\n";
+    let start = "import std/net/http (Route)\n\nimport app\n\n";
     assert!(changed.starts_with(start), "{changed}");
-    let code = "import std/net/http as web with Request\n\nfn f(a: Route, b: Request) -> Unit {}\n";
+    let code = "import std/net/http (Request) as web\n\nfn f(a: Route, b: Request) -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
-    let line = "import std/net/http as web with Request, Route";
+    let line = "import std/net/http (Request, Route) as web";
     assert_eq!(titles, ["Import `Route` from `std/net/http`"]);
     assert!(changed.starts_with(&format!("{line}\n\n")), "{changed}");
     let code = "fn f() -> Unit { let _ = json.parse(\"1\") }\n";
@@ -680,9 +679,9 @@ fn an_import_that_is_wrong_can_be_changed() {
     let end = "\nfn main() -> Unit {}\n";
     for (before, part, after) in [
         (
-            "import std/sky with Route\n",
+            "import std/sky (Route)\n",
             "import std",
-            "import std/net/http with Route\n",
+            "import std/net/http (Route)\n",
         ),
         (
             "import std/encoding/jsn as j\n",
@@ -690,30 +689,30 @@ fn an_import_that_is_wrong_can_be_changed() {
             "import std/encoding/json as j\n",
         ),
         (
-            "import std/time with Route, Time\n",
+            "import std/time (Route, Time)\n",
             "Route",
-            "import std/net/http with Route\nimport std/time with Time\n",
+            "import std/net/http (Route)\nimport std/time (Time)\n",
         ),
         (
-            "import std/time with Route\n",
+            "import std/time (Route)\n",
             "Route",
-            "import std/net/http with Route\n",
+            "import std/net/http (Route)\n",
         ),
         (
-            "import std/encoding/compress with Gzip\n",
+            "import std/encoding/compress (Gzip)\n",
             "Gzip",
-            "import std/encoding/compress with Format\n",
+            "import std/encoding/compress (Format)\n",
         ),
         (
-            "import std/time with sleep\n",
+            "import std/time (sleep)\n",
             "sleep",
-            "import std/async with Async\n",
+            "import std/async (Async)\n",
         ),
-        ("import std/system/console with Some\n", "Some", ""),
+        ("import std/system/console (Some)\n", "Some", ""),
         (
-            "import std/time with DecodeError\nimport std/encoding with Value\n",
+            "import std/time (DecodeError)\nimport std/encoding (Value)\n",
             "DecodeError",
-            "import std/encoding with DecodeError, Value\n",
+            "import std/encoding (DecodeError, Value)\n",
         ),
     ] {
         let (_, changed) = fixed(&format!("{before}{end}"), part);
@@ -738,7 +737,7 @@ fn a_statement_after_a_block_can_go_on_its_own_line() {
 // [PKG-24], [TYP-41]
 #[test]
 fn a_type_that_has_to_be_written_can_be_added() {
-    let code = "import std/encoding with Decode, DecodeError\nimport std/encoding/json\n\n\
+    let code = "import std/encoding (Decode, DecodeError)\nimport std/encoding/json\n\n\
                 type User = { name: String } deriving (Decode)\n\n\
                 fn f(text: String) -> String {\n  \
                   let found = json.decode(text)\n  \

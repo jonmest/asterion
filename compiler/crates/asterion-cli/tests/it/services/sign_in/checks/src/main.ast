@@ -2,9 +2,9 @@
 //! `std/web/oauth/pretend` if the argument is `memory`. Both print the same.
 
 import std/async
-import std/system/env with Env
-import std/time with Clock
-import std/web/oauth with OAuthError, Provider
+import std/system/env (Env)
+import std/time (Clock)
+import std/web/oauth (OAuthError, Provider)
 import std/web/oauth/pretend
 
 import apps

@@ -62,9 +62,9 @@ fn through[T, E](
 }
 ";
 
-const CALLER: &str = r#"import std/net/http with Http, HttpServer, Request, Response, Route
-import std/net/remote with Api, CallProblem
-import std/net/remote/calling with Answer
+const CALLER: &str = r#"import std/net/http (Http, HttpServer, Request, Response, Route)
+import std/net/remote (Api, CallProblem)
+import std/net/remote/calling (Answer)
 
 fn work() -> (Result[i32, NoteProblem], Result[i32, NoteProblem], usize) does Notes {
   let first = Notes.add("tea")
@@ -88,10 +88,10 @@ fn main() {
 }
 "#;
 
-const SERVICE: &str = r"import std/net/http with HttpServer, Request, Response, Route
+const SERVICE: &str = r"import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
-import std/net/remote with Api
-import std/net/remote/calling with Answer
+import std/net/remote (Api)
+import std/net/remote/calling (Answer)
 
 fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?

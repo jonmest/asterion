@@ -8,7 +8,7 @@
 //! and then `map = map_put(map, place, key, value)`.
 //!
 //! This is done for functions of the library whose value is such a change of a parameter, or the record in one
-//! with such a change of a field, as `{ request with headers: request.headers.push(header) }`, after steps that
+//! with such a change of a field, as `{ ..request, headers: request.headers.push(header) }`, after steps that
 //! only calculate, and only where nothing between the read of the variable and the change can change it.
 
 pub(crate) mod changers;

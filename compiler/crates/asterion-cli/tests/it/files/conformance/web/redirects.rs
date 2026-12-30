@@ -5,13 +5,13 @@ use crate::files::conformance::same;
 
 /// A server that sends every request on to `/other`, and says when it is asked for that, and requests of `std/net/http`,
 /// `std/cloud/aws`, and `std/cloud/storage` to it.
-const SOURCE: &str = r#"import std/async with Async
-import std/cloud/aws with AwsError, Credentials
-import std/cloud/storage with Storage
-import std/time with Clock, Duration
-import std/net/http with Client, Http, HttpError, HttpServer, Request, Response, Route
+const SOURCE: &str = r#"import std/async (Async)
+import std/cloud/aws (AwsError, Credentials)
+import std/cloud/storage (Storage)
+import std/time (Clock, Duration)
+import std/net/http (Client, Http, HttpError, HttpServer, Request, Response, Route)
 import std/net/tcp
-import std/system/random with Random
+import std/system/random (Random)
 
 fn routes(address: String) -> Array[Route[Console]] {
   [
@@ -55,12 +55,12 @@ fn ask(url: String) -> Unit does Http, Async, Clock, Random, Console, Fail[HttpE
 "#;
 
 /// A request with a header that cannot be sent.
-const HEADER: &str = r#"import std/net/http with Header, Http, Request
+const HEADER: &str = r#"import std/net/http (Header, Http, Request)
 
 fn main() {
   for value in ["SECRET\nPART", "SECRET\u{0}"] {
     let headers = [Header { name: "x-token", value }]
-    let request = { Request.new(Get, "http://127.0.0.1:18399/") with headers }
+    let request = { ..Request.new(Get, "http://127.0.0.1:18399/"), headers }
     print_line(Http.send(request).map_err(fn(error) error.problem).debug())
   }
 }
@@ -89,9 +89,9 @@ fn a_request_for_one_address_is_not_sent_to_another() {
 }
 
 /// Answers with the status in the path, and points to `to` if there is one.
-const POINTING: &str = r#"import std/async with Async
-import std/time with Duration
-import std/net/http with HttpServer, Request, Response, Route
+const POINTING: &str = r#"import std/async (Async)
+import std/time (Duration)
+import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
 
 fn answer(request: Request) -> Response {
@@ -118,8 +118,8 @@ fn main() {
 
 /// What the failures of requests to it say about another try, of which some never got an answer from
 /// the address that it pointed to.
-const AGAIN: &str = r#"import std/async with CanRetry
-import std/net/http with Http, Request
+const AGAIN: &str = r#"import std/async (CanRetry)
+import std/net/http (Http, Request)
 import std/net/urls
 
 fn shown(request: Request) -> String does Http {
@@ -187,15 +187,15 @@ fn a_request_that_a_server_took_is_not_sent_again_for_what_another_one_says() {
 }
 
 /// Sends every request to the address in `to`, or says what it was asked for.
-const LETTERS_SERVER: &str = r#"import std/async with Async
-import std/time with Duration
-import std/net/http with HttpServer, Request, Route
+const LETTERS_SERVER: &str = r#"import std/async (Async)
+import std/time (Duration)
+import std/net/http (HttpServer, Request, Route)
 
 fn main() {
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(fn(request: Request) {
     let answer = http.text("${request.method} ${request.url}", status: 200)
     match request.query("to") {
-      Some(to) => { answer with status: 307 }.with_header("location", to)
+      Some(to) => { ..answer, status: 307 }.with_header("location", to)
       None => answer
     }
   })])?)?
@@ -204,7 +204,7 @@ fn main() {
 }
 "#;
 
-const LETTERS_CLIENT: &str = r#"import std/net/http with Http, Request
+const LETTERS_CLIENT: &str = r#"import std/net/http (Http, Request)
 import std/net/urls
 
 fn main() {

@@ -2,7 +2,7 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/bounds.txt\"))"
 ---
-import std/core/list with List
+import std/core/list (List)
 
 trait Show { fn show(self) -> String }
 type Item = { x: i32 }
@@ -18,7 +18,7 @@ fn four(x: i32) -> Unit { let _: fn(i32) -> i32 = one; let _ = x |> one() }
 => main:9 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
 => main:9 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
 
-import std/core/list with List
+import std/core/list (List)
 
 trait Show { fn show(self) -> String }
 trait Named: Show { fn name(self) -> String }
@@ -81,7 +81,7 @@ fn g(a: Point, b: Point) -> Bool { a == b }
 //! file: email
 pub opaque type Email = String
 //! file: main
-import email with Email
+import email (Email)
 fn f(a: Email, b: Email) -> Bool { a == b }
 => main:2 error[TYP-23] `a == b`: `Email` does not implement `Eq`
 

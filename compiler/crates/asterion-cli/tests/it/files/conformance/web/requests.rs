@@ -6,10 +6,19 @@ use std::fs;
 use crate::files::conformance::same;
 
 /// A server, and a client in the same program that prints what it gets.
-const PROGRAM: &str = r#"import std/async with Async
-import std/system/files with Files
-import std/net/http with
-  Client, Cookie, Http, HttpServer, HttpStream, Refusal, Request, Response, Route
+const PROGRAM: &str = r#"import std/async (Async)
+import std/system/files (Files)
+import std/net/http (
+  Client,
+  Cookie,
+  Http,
+  HttpServer,
+  HttpStream,
+  Refusal,
+  Request,
+  Response,
+  Route,
+)
 import std/net/http/around
 import std/net/http/static
 import std/net/http/upload
@@ -128,15 +137,15 @@ fn routes_answer_requests_over_a_network() {
 
 /// A server whose answers are packed, and a client that says what came. The last route breaks off. The client of
 /// the library leaves out the headers about a packed body that it unpacked, so they come from the connection.
-const PACKED: &str = r#"import std/async with Async
-import std/core/stream with Stream
+const PACKED: &str = r#"import std/async (Async)
+import std/core/stream (Stream)
 import std/net/tcp
-import std/system/files with Files
-import std/net/http with Header, Http, HttpServer, HttpStream, Method, Request, Route
+import std/system/files (Files)
+import std/net/http (Header, Http, HttpServer, HttpStream, Method, Request, Route)
 import std/net/http/around
 import std/net/http/events
 import std/net/http/static
-import std/time with Duration
+import std/time (Duration)
 
 fn routes() -> Array[Route[(Async, Files, HttpStream)]] {
   let routes: Array[Route[(Async, Files, HttpStream)]] = [
@@ -223,8 +232,8 @@ fn answers_go_over_a_network_in_a_smaller_form() {
 }
 
 /// A service whose answers are those of another one, some with another body, and what comes over one connection.
-const PASSED_ON: &str = r#"import std/async with Async
-import std/net/http with Http, HttpError, HttpServer, HttpStream, Response, Route
+const PASSED_ON: &str = r#"import std/async (Async)
+import std/net/http (Http, HttpError, HttpServer, HttpStream, Response, Route)
 import std/net/http/around
 import std/net/tcp
 
@@ -239,7 +248,7 @@ fn second(first: String) -> Array[Route[(Http, HttpStream)]] {
   let text = fn() -> Response does Http, Fail[HttpError] { Http.get("${first}/text")? }
   [
     Route.get("/same", fn(_) text()?),
-    Route.get("/shorter", fn(_) { { text()? with body: "cake".to_bytes() } }),
+    Route.get("/shorter", fn(_) { { ..text()?, body: "cake".to_bytes() } }),
     Route.get("/wrong", fn(_) http.text("cake").with_header("content-length", "2")),
     Route.get("/chunks", fn(_) http.text("cake").with_header("transfer-encoding", "chunked")),
     Route.get("/known", fn(_) http.empty(status: 304).with_header("content-length", "9")),

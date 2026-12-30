@@ -51,11 +51,11 @@ pub fn amount(order: Order) -> i64 {
 //! file: ticket
 pub type Status = | Open | Closed
 //! file: main
-import order with Order
+import order (Order)
 import ticket
 
 fn new(id: i32) -> Order { Order { id, status: Open } }
-fn pay(order: Order) -> Order { { order with status: Paid { amount: 5 } } }
+fn pay(order: Order) -> Order { { ..order, status: Paid { amount: 5 } } }
 fn f() -> i64 { pay(new(1)).amount() }
 fn g(status: ticket.Status, order: Order) -> i32 {
   match (status, order.status) {
@@ -164,7 +164,7 @@ type Problem =
   | TooExpensive { limit: i32 }
 
 fn discount(order: Order) -> Order {
-  { order with total: order.total - 5 }
+  { ..order, total: order.total - 5 }
 }
 
 fn describe(problem: Problem) -> String {
@@ -182,7 +182,7 @@ fn same(order: Order) -> Bool {
   a.total == b.total && b.total == c.total
 }
 ----
-import std/core/list with List
+import std/core/list (List)
 
 fn map[A, B](items: List[A], change: fn(A) -> B) -> List[B] {
   match items {
@@ -231,7 +231,7 @@ fn other(text: String) -> i32 does Fail[String] {
 fn nested(text: String) -> Result[Result[i32, i32], String] { attempt { attempt { both(text)? }? } }
 fn order() -> i32 does Fail[i32], Fail[String] { both("a")? }
 ----
-import std/core/list with List
+import std/core/list (List)
 
 fn map[A, B, E](items: List[A], change: fn(A) -> B does E) -> List[B] does E {
   match items { [] => [], [first, ..rest] => [change(first), ..map(rest, change)] }
@@ -274,7 +274,7 @@ effect State[S] { fn get() -> S; fn put(state: S) -> Unit }
 effect Db { fn query(text: String) -> i32 does Fail[String] }
 fn discount(id: i32) -> Unit does Store {
   let order = Store.load(id)
-  Store.save({ order with total: order.total - 1 })
+  Store.save({ ..order, total: order.total - 1 })
 }
 fn a() -> Unit {
   handle discount(1) {

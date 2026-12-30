@@ -1,13 +1,13 @@
 //! Everything that `std/cloud/storage` can do, with each of its storages: `memory`, `folder <path>`, or `server
 //! <address> <bucket> <region> <key> <secret>`. All print the same.
 
-import std/async with Async
-import std/cloud/aws with Credentials
-import std/cloud/storage with
-  About, FolderLinks, ObjectPage, PutCondition, Storage, StorageError, attachment
-import std/crypto with Key
-import std/system/env with Env
-import std/time with Duration
+import std/async (Async)
+import std/cloud/aws (Credentials)
+import std/cloud/storage (
+  About, FolderLinks, ObjectPage, PutCondition, Storage, StorageError, attachment)
+import std/crypto (Key)
+import std/system/env (Env)
+import std/time (Duration)
 
 /// Shows how something ended.
 fn show[T: Debug, E](
@@ -161,7 +161,7 @@ fn own_parts() -> Unit does Storage, Console, Fail[StorageError] {
   let part = upload.put_part(1, "tea".to_bytes())?
   show("parts with a condition", fn() upload.finish([part], only: IfAbsent)?)
   show("no parts", fn() upload.finish([])?)
-  show("the wrong order", fn() upload.finish([{ part with number: 2 }, part])?)
+  show("the wrong order", fn() upload.finish([{ ..part, number: 2 }, part])?)
   show("a part 0", fn() upload.put_part(0, [])?)
   upload.cancel()?
   upload.cancel()?

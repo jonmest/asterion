@@ -6,7 +6,7 @@ use crate::files::conformance::same;
 /// A service that sends events, and closes the connection after the first one, in the middle of the
 /// second one, or after the end of the answer.
 const SERVICE: &str = r#"import std/async
-import std/net/tcp with Connection, Tcp, TcpError
+import std/net/tcp (Connection, Tcp, TcpError)
 
 fn chunk(connection: Connection, text: String) -> Unit does Tcp, Fail[TcpError] {
   connection.write_text("${text.byte_len().to_base(16)}\r\n${text}\r\n")?
@@ -33,9 +33,9 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// Reads the values as a caller and as a page do.
-const CALLER: &str = r#"import std/async with Async
-import std/net/http with Http
-import std/net/remote with Api, CallProblem, Feed
+const CALLER: &str = r#"import std/async (Async)
+import std/net/http (Http)
+import std/net/remote (Api, CallProblem, Feed)
 import std/net/remote/calling
 
 type Change = { title: String } deriving (Eq, Debug, Codec)

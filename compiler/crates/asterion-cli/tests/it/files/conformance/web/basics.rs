@@ -4,7 +4,7 @@ use crate::files::conformance::same;
 
 /// A server in parts that reads a body in parts, answers in parts, fails, and answers with 404,
 /// and the client, which sends whole bodies and bodies in parts, and fails in the ways of `fetch`.
-const WEB: &str = r#"import std/net/http with Client, Http, HttpError, HttpServer, HttpStream, Request, Response, Route
+const WEB: &str = r#"import std/net/http (Client, Http, HttpError, HttpServer, HttpStream, Request, Response, Route)
 
 fn routes() -> Array[Route[HttpStream]] {
   [
@@ -74,9 +74,9 @@ fn a_web_server_answers_the_client_of_its_own_program() {
 
 /// A client that stops waiting for an answer: the task of the request function is cancelled, so
 /// its `defer` runs and it does not go on.
-const LEFT: &str = r#"import std/async with Async
-import std/time with Duration
-import std/net/http with Http, HttpServer, Request, Response, Route
+const LEFT: &str = r#"import std/async (Async)
+import std/time (Duration)
+import std/net/http (Http, HttpServer, Request, Response, Route)
 
 fn slow(request: Request) -> Response does Async, Console {
   if request.path() == "/ready" {

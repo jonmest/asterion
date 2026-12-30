@@ -22,12 +22,12 @@ pub(crate) fn wrong_form(
     let path = &import.path;
     if import.names.is_empty() {
         let message =
-            "an import with `pub` passes on the names after `with`, and this one has none";
+            "an import with `pub` passes on the names in its parentheses, and this one has none";
         let report = Report::new(SpecRule::MOD_33, place, message);
         return Some(
             report
                 .note(format!(
-                    "write `{} with ...` with the names that others get from this module",
+                    "write `{} (...)` with the names that others get from this module",
                     import.head(path)
                 ))
                 .note(format!(
@@ -68,7 +68,7 @@ pub(crate) fn problem(
         let message = format!("`{name}` is from another package, so this one cannot pass it on");
         let report = Report::new(SpecRule::MOD_34, place, message);
         return Some(report.note(format!(
-            "others write `import {path} with {name}`; to use it here, import it without `pub`"
+            "others write `import {path} ({name})`; to use it here, import it without `pub`"
         )));
     }
     if given.visibility == Visibility::Public {
@@ -246,7 +246,7 @@ pub(crate) fn from_index(
     }
     let index = modules.path_from(from, modules.place_of(item.id))?;
     let message = format!("`{name}` is imported from `{index}`, and not from its own module");
-    let line = format!("import {index} with {name}");
+    let line = format!("import {index} ({name})");
     let edits = vec![
         Edit::DropImported(place),
         Edit::Import {
@@ -284,7 +284,7 @@ pub(crate) fn imports_of_parts(
     }
     let lines = lines.into_iter();
     lines
-        .map(|(path, names)| format!("`import {path} with {}`", names.join(", ")))
+        .map(|(path, names)| format!("`import {path} ({})`", names.join(", ")))
         .collect()
 }
 

@@ -1,9 +1,9 @@
 //! 9. Work that is due at a time. Several machines look for it, and each piece is done by one of them.
 
-import std/async with Async
-import std/database/redis with Redis, RedisError
+import std/async (Async)
+import std/database/redis (Redis, RedisError)
 import std/database/redis/sorted_sets
-import std/time with Clock, Duration, Time
+import std/time (Clock, Duration, Time)
 
 fn remind(text: String, at: Time) -> Unit does Redis, Fail[RedisError] {
   let _is_new = sorted_sets.set("reminders", text, at.to_unix_millis().to_f64())?

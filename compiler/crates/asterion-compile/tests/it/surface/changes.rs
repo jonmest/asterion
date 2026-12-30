@@ -135,7 +135,7 @@ fn adding_to_what_others_have_to_handle_needs_the_first_number() {
             ),
             (
                 "pub fn f() -> i32 { 1 }",
-                "import std/foreign with IO\nextern \"js\" from \"./a.js\" { fn g() -> Unit does IO }\n\
+                "import std/foreign (IO)\nextern \"js\" from \"./a.js\" { fn g() -> Unit does IO }\n\
                  pub fn f() -> i32 { 1 }",
             ),
         ],
@@ -208,7 +208,7 @@ fn everything_else_needs_the_third_number() {
                 "type Hidden = { a: i64 } deriving (Eq)\npub fn f() -> i32 { 1 }",
             ),
             (
-                "//! file: main\nimport other with A\npub fn f(a: A) -> A { a }\n//! file: other\npub type A = { a: i32 }\n",
+                "//! file: main\nimport other (A)\npub fn f(a: A) -> A { a }\n//! file: other\npub type A = { a: i32 }\n",
                 "//! file: main\nimport other\npub fn f(a: other.A) -> other.A { a }\n//! file: other\npub type A = { a: i32 }\n",
             ),
         ],
@@ -402,22 +402,22 @@ fn system_effects_inside_the_types_of_public_declarations_are_noticed() {
     let cases = [
         (
             "Files",
-            "import std/system/files with Files\n\npub fn f() -> i32 { 1 }\n\
+            "import std/system/files (Files)\n\npub fn f() -> i32 { 1 }\n\
              pub fn g() -> fn() -> String does Files { fn() -> String does Files { \"\" } }",
         ),
         (
             "IO",
-            "import std/foreign with IO\n\npub fn f() -> i32 { 1 }\n\
+            "import std/foreign (IO)\n\npub fn f() -> i32 { 1 }\n\
              pub fn g(run: fn() -> Unit does IO) -> Unit { () }",
         ),
         (
             "Files",
-            "import std/system/files with Files\n\npub fn f() -> i32 { 1 }\n\
+            "import std/system/files (Files)\n\npub fn f() -> i32 { 1 }\n\
              pub let g: fn() -> String does Files = fn() -> String does Files { \"\" }",
         ),
         (
             "IO",
-            "import std/foreign with IO\n\npub fn f() -> i32 { 1 }\n\
+            "import std/foreign (IO)\n\npub fn f() -> i32 { 1 }\n\
              pub trait Run { fn run(self, work: fn() -> Unit does IO) -> Unit }\n\
              pub type A = { a: i32 }\n\
              impl Run for A {\n\
@@ -436,7 +436,7 @@ fn system_effects_inside_the_types_of_public_declarations_are_noticed() {
 #[test]
 fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
     let own = program::compile(
-        "//! file: main\nimport util with T\npub fn f() -> T { T { a: 1 } }\n\
+        "//! file: main\nimport util (T)\npub fn f() -> T { T { a: 1 } }\n\
          //! file: util\npub type T = { a: i32 }\n",
     );
     let own = own
@@ -462,7 +462,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
         offers: Vec::new(),
         sources: vec![source(
             "main",
-            "import util with T\npub fn f() -> T { T { a: 1 } }\n",
+            "import util (T)\npub fn f() -> T { T { a: 1 } }\n",
         )],
     };
     let util = Package {
@@ -494,9 +494,9 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
 // [PKG-14]
 #[test]
 fn a_type_with_the_same_name_from_another_module_is_a_change() {
-    let old = "//! file: main\nimport a with Id\npub fn f(id: Id) -> Id { id }\n\
+    let old = "//! file: main\nimport a (Id)\npub fn f(id: Id) -> Id { id }\n\
                //! file: a\npub type Id = { a: i32 }\n//! file: b\npub type Id = { a: i32 }\n";
-    let new = old.replace("import a with Id", "import b with Id");
+    let new = old.replace("import a (Id)", "import b (Id)");
     let (number, reasons) = changes(old, &new);
     assert_eq!(number, Number::First);
     assert_eq!(
@@ -579,7 +579,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
 // [PKG-14]
 #[test]
 fn a_dependency_in_public_declarations_cannot_move_to_an_incompatible_version() {
-    let public = "import money with Money\n\npub fn price() -> Money { Money { cents: 1 } }\n";
+    let public = "import money (Money)\n\npub fn price() -> Money { Money { cents: 1 } }\n";
     let changes = with_dependency(public, "2.x").changes_since(&with_dependency(public, "1.x"));
     assert_eq!(asterion_compile::number(&changes), Number::First);
     let reasons: Vec<_> = changes.into_iter().map(|change| change.reason).collect();
@@ -588,7 +588,7 @@ fn a_dependency_in_public_declarations_cannot_move_to_an_incompatible_version() 
         ["`money`, whose declarations are part of the public ones, moved from 1.x to 2.x"]
     );
     // Other packages do not see a dependency that is only used inside.
-    let inside = "import money with Money\n\npub fn price() -> i32 { Money { cents: 1 }.cents }\n";
+    let inside = "import money (Money)\n\npub fn price() -> i32 { Money { cents: 1 }.cents }\n";
     let changes = with_dependency(inside, "2.x").changes_since(&with_dependency(inside, "1.x"));
     assert_eq!(changes, []);
 }
@@ -596,7 +596,7 @@ fn a_dependency_in_public_declarations_cannot_move_to_an_incompatible_version() 
 // [PKG-14]
 #[test]
 fn a_dependency_in_an_effect_row_of_a_public_function_type_is_public() {
-    let public = "import money with Money\n\n\
+    let public = "import money (Money)\n\n\
                   pub fn run(work: fn() -> Unit does Fail[Money]) -> Unit { () }\n";
     let changes = with_dependency(public, "2.x").changes_since(&with_dependency(public, "1.x"));
     assert_eq!(asterion_compile::number(&changes), Number::First);
@@ -610,7 +610,7 @@ fn a_dependency_in_an_effect_row_of_a_public_function_type_is_public() {
 // [PKG-14]
 #[test]
 fn a_dependency_named_only_by_a_private_function_is_not_public() {
-    let private = "import money with Money\n\nfn price() -> Money { Money { cents: 1 } }\n";
+    let private = "import money (Money)\n\nfn price() -> Money { Money { cents: 1 } }\n";
     let changes = with_dependency(private, "2.x").changes_since(&with_dependency(private, "1.x"));
     assert_eq!(changes, []);
 }
@@ -618,7 +618,7 @@ fn a_dependency_named_only_by_a_private_function_is_not_public() {
 // [PKG-14]
 #[test]
 fn a_dependency_behind_a_private_alias_of_an_implementation_is_public() {
-    let code = "import money with Money\n\ntype Hidden = Money\n\
+    let code = "import money (Money)\n\ntype Hidden = Money\n\
                 pub trait Run { fn run(self) -> i32 }\n\
                 impl Run for Hidden { fn run(self) -> i32 { 1 } }\n";
     let changes = with_dependency(code, "2.x").changes_since(&with_dependency(code, "1.x"));
@@ -774,17 +774,17 @@ fn taking_away_a_target_needs_a_new_first_number() {
 #[test]
 fn a_declaration_behind_an_index_is_one_of_the_index() {
     let one = "//! file: yaml\npub type Json = | Null\npub fn parse() -> Json { Null }\n";
-    let split = "//! file: yaml\npub import yaml/parser with parse\npub import yaml/json with Json\n\
+    let split = "//! file: yaml\npub import yaml/parser (parse)\npub import yaml/json (Json)\n\
                  //! file: yaml/json\npub(pkg) type Json = | Null\n\
-                 //! file: yaml/parser\nimport yaml/json with Json\n\
+                 //! file: yaml/parser\nimport yaml/json (Json)\n\
                  pub(pkg) fn parse() -> Json { Null }\npub(pkg) fn inside() -> Json { Null }\n";
     assert_eq!(changes(one, split), (Number::Third, Vec::new()));
     assert_eq!(changes(split, one), (Number::Third, Vec::new()));
-    let without = split.replace("pub import yaml/parser with parse\n", "");
+    let without = split.replace("pub import yaml/parser (parse)\n", "");
     let (number, reasons) = changes(split, &without);
     assert_eq!(number, Number::First);
     assert_eq!(reasons, ["`yaml.parse` is gone"]);
-    let more = split.replace("with parse\n", "with parse, inside\n");
+    let more = split.replace("(parse)\n", "(parse, inside)\n");
     let (number, reasons) = changes(split, &more);
     assert_eq!(number, Number::Second);
     assert_eq!(reasons, ["`yaml.inside` is new"]);

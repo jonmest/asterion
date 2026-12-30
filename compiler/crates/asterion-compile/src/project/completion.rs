@@ -125,7 +125,7 @@ impl Compilation {
             .collect()
     }
 
-    /// The names that `import path with` can bring into `file`.
+    /// The names that an import of `path` can bring into `file`.
     #[must_use]
     pub fn import_names(&self, library: &Library, file: FileId, path: &str) -> Vec<Candidate> {
         let Some(asked) = Asked::new(self, library, file) else {

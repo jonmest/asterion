@@ -27,9 +27,9 @@ fn run(executable: &Path, place: &Path, arguments: &[&str]) -> Outcome {
 // [PRG-112], [EXP-19]
 #[test]
 fn a_task_sees_what_another_one_changes_and_can_be_cancelled() {
-    let main = "import std/async with Async
-import std/system/files with FileError, Files
-import std/time with Duration
+    let main = "import std/async (Async)
+import std/system/files (FileError, Files)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   Files.create_folder(\"in\")?
@@ -84,9 +84,9 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
 
 /// Takes the lock and holds it until its input ends, or says what `locked_now` gives, or waits for
 /// the lock for a short time, or for as long as it takes.
-const LOCKING: &str = "import std/async with Async
-import std/system/env with Env\nimport std/system/files with FileError, Files
-import std/time with Duration
+const LOCKING: &str = "import std/async (Async)
+import std/system/env (Env)\nimport std/system/files (FileError, Files)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console, Env, Files, Fail[FileError] {
   match Env.arguments() {
@@ -147,7 +147,7 @@ fn a_lock_holds_back_other_programs_until_its_program_ends_in_any_way() {
 // [PRG-13], [PRG-53]
 #[test]
 fn a_named_pipe_is_told_apart_and_holds_nobody_up() {
-    let main = "import std/system/files with FileError, Files
+    let main = "import std/system/files (FileError, Files)
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   for entry in Files.walk(\"in\")? { print_line(\"${entry.path} ${entry.kind.debug()}\") }
@@ -177,7 +177,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 // [PRG-13]
 #[test]
 fn small_pieces_of_a_saved_file_are_written_together() {
-    let main = "import std/system/files with FileError, Files
+    let main = "import std/system/files (FileError, Files)
 
 fn calls() -> i64 does Files, Fail[FileError] {
   let mut count: i64 = 0
@@ -209,9 +209,9 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 }
 
 /// Stops to wait for a line more often than there are threads for work that blocks, reads a file, and then a line.
-const GIVES_UP: &str = "import std/async with Async
-import std/system/files with Files
-import std/time with Duration
+const GIVES_UP: &str = "import std/async (Async)
+import std/system/files (Files)
+import std/time (Duration)
 
 fn main() {
   for _ in 0..600 {
@@ -244,9 +244,9 @@ fn a_line_that_nobody_waits_for_any_more_takes_no_thread_from_files() {
 }
 
 /// Forty tasks print more than a pipe holds, and another one goes on meanwhile and says so on the standard error.
-const MANY_PRINT: &str = "import std/async with Async
-import std/system/files with Files
-import std/time with Duration
+const MANY_PRINT: &str = "import std/async (Async)
+import std/system/files (Files)
+import std/time (Duration)
 
 fn main() {
   async.scope(fn(scope) {
@@ -291,8 +291,8 @@ fn tasks_that_print_for_a_reader_that_stopped_hold_up_no_others() {
 }
 
 /// Forty tasks write more to the standard error than its reader takes, and another one waits twenty times.
-const MANY_ERRORS: &str = "import std/async with Async
-import std/time with Duration
+const MANY_ERRORS: &str = "import std/async (Async)
+import std/time (Duration)
 
 fn main() {
   async.scope(fn(scope) {

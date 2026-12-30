@@ -135,18 +135,6 @@ fn an_array_with_one_call_stays_whole_if_it_can() {
     ));
 }
 
-// [ARC-24], [EXP-23]
-#[test]
-fn the_fields_of_an_update_stand_under_the_record() {
-    let code = "fn f() {\n  {\n    order with\n      total: 5,\n      paid: true,\n  }\n}\n";
-    let lines = "fn f() {\n  { order with\n    total: 5,\n    paid: true,\n  }\n}\n";
-    assert_eq!(tidy(code), lines);
-    assert_eq!(
-        tidy("let a = {\n  order with paid: true }\n"),
-        "let a = { order with paid: true }\n"
-    );
-}
-
 // [ARC-24]
 #[test]
 fn the_steps_of_a_pipeline_stand_under_its_start() {

@@ -11,8 +11,8 @@ const FILES: [(&str, &str, &str); 5] = [
     (
         "std/sky/calendar",
         "lib",
-        "/// Days.\n\n/// Days\npub import std/sky/calendar/day with Day, DayError, today\n\
-         pub import std/sky/calendar/week with FirstDay\n",
+        "/// Days.\n\n/// Days\npub import std/sky/calendar/day (Day, DayError, today)\n\
+         pub import std/sky/calendar/week (FirstDay)\n",
     ),
     (
         "std/sky/calendar/day",
@@ -35,7 +35,7 @@ const FILES: [(&str, &str, &str); 5] = [
     (
         "std/sky/calendar/first_day",
         "",
-        "import std/sky/calendar/week with FirstDay\n\n\
+        "import std/sky/calendar/week (FirstDay)\n\n\
          pub fn is_early(first: FirstDay) -> Bool { first == FirstDay.Monday }\n",
     ),
     (
@@ -90,7 +90,7 @@ fn said(text: &str) -> Vec<String> {
 fn types_of_an_index_bring_their_functions_from_their_own_files() {
     let compilation = compile(
         "\
-import std/sky/calendar with Day, DayError, FirstDay
+import std/sky/calendar (Day, DayError, FirstDay)
 import std/sky/moon
 
 test \"two types of one index have a function with the same name\" {
@@ -107,15 +107,14 @@ test \"two types of one index have a function with the same name\" {
 // [MOD-40]
 #[test]
 fn a_part_of_an_index_cannot_be_imported_from_outside() {
-    let found = said(
-        "import std/sky/calendar/day with Day, next\n\nfn f(day: Day) -> Day { day.next() }\n",
-    );
+    let found =
+        said("import std/sky/calendar/day (Day, next)\n\nfn f(day: Day) -> Day { day.next() }\n");
     assert_eq!(
         found,
         [
             "`std/sky/calendar/day` is a part of `std/sky/calendar`, and only its own package can import it\n  \
           `next` needs no import: it is called on a value, as in `value.next(...)`, or on its type, \
-          as in `Type.next(...)`\n  write `import std/sky/calendar with Day`"
+          as in `Type.next(...)`\n  write `import std/sky/calendar (Day)`"
         ]
     );
 }
@@ -142,19 +141,19 @@ fn the_import_that_a_message_shows_has_only_what_the_index_gives() {
                       or on its type, as in `Type.next(...)`";
     let part = "is a part of `std/sky/calendar`, and only its own package can import it";
     assert_eq!(
-        said("import std/sky/calendar/day with next\n"),
+        said("import std/sky/calendar/day (next)\n"),
         [format!("`std/sky/calendar/day` {part}\n  {by_the_dot}")]
     );
     assert_eq!(
-        said("import std/sky/calendar/week with FirstDay, Moon\n"),
+        said("import std/sky/calendar/week (FirstDay, Moon)\n"),
         [format!(
             "`std/sky/calendar/week` {part}\n  `std/sky/calendar` has no `Moon` for other \
-             packages\n  write `import std/sky/calendar with FirstDay`"
+             packages\n  write `import std/sky/calendar (FirstDay)`"
         )]
     );
     // `Iter` has a function `next` as well, which is not meant.
     assert_eq!(
-        said("import std/sky/calendar with next\n"),
+        said("import std/sky/calendar (next)\n"),
         [format!(
             "`std/sky/calendar` does not declare `next`\n  {by_the_dot}"
         )]
@@ -165,7 +164,7 @@ fn the_import_that_a_message_shows_has_only_what_the_index_gives() {
 #[test]
 fn a_function_of_a_trait_without_a_value_is_called_on_its_type() {
     assert_eq!(
-        said("import std/core/list with zero, pow, parse, sum\n"),
+        said("import std/core/list (zero, pow, parse, sum)\n"),
         [
             "`std/core/list` does not declare `zero`\n  `zero` is a function of the trait `Zero`: write `Type.zero(...)`",
             "`std/core/list` does not declare `pow`\n  `pow` is called on a number: write `value.pow(...)`",
@@ -183,11 +182,11 @@ fn a_function_of_a_trait_without_a_value_is_called_on_its_type() {
 // [MOD-42]
 #[test]
 fn a_module_in_another_folder_is_named_without_what_it_does_not_have() {
-    let found = said("import std/calendar with Day, Moon\nimport std/sky\n");
+    let found = said("import std/calendar (Day, Moon)\nimport std/sky\n");
     assert_eq!(
         found,
         [
-            "there is no module `std/calendar`\n  the module is `std/sky/calendar`, which has no `Moon`: write `import std/sky/calendar with Day`",
+            "there is no module `std/calendar`\n  the module is `std/sky/calendar`, which has no `Moon`: write `import std/sky/calendar (Day)`",
             "there is no module `std/sky`\n  `std/sky` is a folder with modules, such as `std/sky/calendar`",
         ]
     );
@@ -197,12 +196,12 @@ fn a_module_in_another_folder_is_named_without_what_it_does_not_have() {
 #[test]
 fn a_wrong_folder_is_answered_with_the_right_one() {
     let found = said(
-        "import std/calendar with Day\nimport std/time/moon\n\nfn f(day: Day) -> i32 { let _ = day\n  moon.phase(1) }\n",
+        "import std/calendar (Day)\nimport std/time/moon\n\nfn f(day: Day) -> i32 { let _ = day\n  moon.phase(1) }\n",
     );
     assert_eq!(
         found,
         [
-            "there is no module `std/calendar`\n  the module is `std/sky/calendar`: write `import std/sky/calendar with Day`",
+            "there is no module `std/calendar`\n  the module is `std/sky/calendar`: write `import std/sky/calendar (Day)`",
             "there is no module `std/time/moon`\n  the module is `std/sky/moon`: write `import std/sky/moon`",
         ]
     );
@@ -212,7 +211,7 @@ fn a_wrong_folder_is_answered_with_the_right_one() {
 #[test]
 fn what_needs_no_import_any_more_says_how_it_is_called() {
     let found = said(
-        "import std/range with reverse\nimport std/ordering\nimport std/array\n\nfn f() -> Range[i32] { (0..3).reverse() }\n",
+        "import std/range (reverse)\nimport std/ordering\nimport std/array\n\nfn f() -> Range[i32] { (0..3).reverse() }\n",
     );
     assert_eq!(
         found,
@@ -223,7 +222,7 @@ fn what_needs_no_import_any_more_says_how_it_is_called() {
         ]
     );
     let found =
-        said("import std/console with Console\n\nfn f() -> Unit does Console { print_line(1) }\n");
+        said("import std/console (Console)\n\nfn f() -> Unit does Console { print_line(1) }\n");
     assert_eq!(
         found,
         ["there is no module `std/console`\n  `Console` needs no import: every module knows it"]

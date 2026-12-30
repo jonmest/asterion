@@ -1,6 +1,6 @@
 ---
 source: crates/asterion-compile/tests/it/core.rs
-expression: "core(\"\ntype Order = { id: i32, total: i32 }\ntype Status = | Open | Paid { amount: i32 } | Split(i32, Status)\npub opaque type Email = String\n\nfn cheaper(order: Order) -> Order { { order with total: order.total - 5 } }\nfn amount(status: Status) -> i32 {\n  match status {\n    Open => 0\n    Paid { amount } | Split(amount, _) if amount > 1 => amount\n    all @ _ => amount(all)\n  }\n}\nfn open(email: Email) -> String { let Email(text) = email; text }\nfn create() -> (Email, Status) { (Email(\\\"a\\\"), Split(-1, Open)) }\n\")"
+expression: "core(\"\ntype Order = { id: i32, total: i32 }\ntype Status = | Open | Paid { amount: i32 } | Split(i32, Status)\npub opaque type Email = String\n\nfn cheaper(order: Order) -> Order { { ..order, total: order.total - 5 } }\nfn amount(status: Status) -> i32 {\n  match status {\n    Open => 0\n    Paid { amount } | Split(amount, _) if amount > 1 => amount\n    all @ _ => amount(all)\n  }\n}\nfn open(email: Email) -> String { let Email(text) = email; text }\nfn create() -> (Email, Status) { (Email(\\\"a\\\"), Split(-1, Open)) }\n\")"
 ---
 fn cheaper(#0 order: Order) Order { total: i32.subtract(#0.total, 5i32), id: #0.id }
 fn amount(#0 status: Status) match #0 {

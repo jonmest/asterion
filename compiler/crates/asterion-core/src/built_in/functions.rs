@@ -140,7 +140,7 @@ pub enum BuiltIn {
     /// [`Self::ArrayPushOwned`].
     ArrayTakeOwned,
     /// Like [`Self::ArrayPush`], for an array in a field of a record that is an element of an
-    /// array in a variable, as `stack[i] = { stack[i] with f: stack[i].f.push(item) }`. The first
+    /// array in a variable, as `stack[i] = { ..stack[i], f: stack[i].f.push(item) }`. The first
     /// argument is that outer array, before those of [`Self::ArrayPush`]. If this made the array
     /// for the same outer array, and only the variable can reach the outer array, the array itself
     /// is changed. Otherwise, the result is a copy noted for the outer array. The compiler adds

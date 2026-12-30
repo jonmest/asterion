@@ -5,7 +5,7 @@ pub fn fill(n: i32) -> Array[Open] {
   let mut stack = [Open { name: "a", children: [] }]
   for i in 0..n {
     stack[stack.len() - 1] = {
-      stack[stack.len() - 1] with children: stack[stack.len() - 1].children.push(i)
+      ..stack[stack.len() - 1], children: stack[stack.len() - 1].children.push(i)
     }
   }
   stack

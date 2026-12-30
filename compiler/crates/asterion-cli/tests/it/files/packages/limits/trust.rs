@@ -9,7 +9,7 @@ use crate::program;
 
 /// A dependency `ui` with foreign code, which its functions reach in several ways, and a function
 /// that does not reach it.
-const UI: &str = "import std/foreign with IO
+const UI: &str = "import std/foreign (IO)
 
 extern \"js\" from \"./page.js\" {
   pub fn draw(text: String) -> Unit does IO
@@ -65,7 +65,7 @@ fn imports(main: &str, package: &str) -> String {
     let effect = if main.starts_with("fn main() -> Unit does Console") {
         ""
     } else {
-        "import std/foreign with IO"
+        "import std/foreign (IO)"
     };
     format!("{effect}\nimport {package}\n\n")
 }
@@ -215,7 +215,7 @@ fn foreign_code_that_only_a_test_reaches_needs_trust_only_for_tests() {
 // [PKG-11]
 #[test]
 fn foreign_code_of_a_dependency_of_a_dependency_needs_trust_when_it_is_reached() {
-    let pages = "import std/foreign with IO\nimport ui\n\n\
+    let pages = "import std/foreign (IO)\nimport ui\n\n\
                  pub fn first() -> Unit does IO { ui.show(\"first\") }\n\n\
                  pub fn plain() -> String { ui.html(\"plain\") }\n";
     let files = |main: &str| {
@@ -308,7 +308,7 @@ fn audit_says_whether_main_reaches_foreign_code() {
 #[test]
 fn audit_follows_a_library_without_main_from_every_public_function() {
     let plain = "import ui\n\npub fn plain() -> String { ui.html(\"plain\") }\n";
-    let page = "import std/foreign with IO\nimport ui\n\n\
+    let page = "import std/foreign (IO)\nimport ui\n\n\
                 pub fn plain() -> String { ui.html(\"plain\") }\n\
                 pub fn page() -> Unit does IO { ui.show(\"page\") }\n";
     let trusted = format!(
@@ -393,7 +393,7 @@ fn audit_with_tests_lists_what_only_tests_reach() {
          the test \"measures\" in `main_test` reaches `ui.measure` through `impl Display for \
          Widget.display` in `ui`\n"
     );
-    let main = "import std/foreign with IO\nimport ui\n\n\
+    let main = "import std/foreign (IO)\nimport ui\n\n\
                 fn main() -> Unit does IO { ui.show(\"hi\") }\n";
     fs::write(shop.join("src/main.ast"), main).unwrap();
     let trusting = format!(

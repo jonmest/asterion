@@ -83,10 +83,10 @@ Order { id: a
 ====
 Order { id: a - b }
 ----
-{ r with x: a
+{ ..r, x: a
  - b }
 ====
-{ r with x: a - b }
+{ ..r, x: a - b }
 ----
 -2.abs()
 ====

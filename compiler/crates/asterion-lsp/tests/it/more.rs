@@ -199,25 +199,38 @@ fn completion_in_imports_offers_modules_and_visible_names() {
         std_labels.contains(&"system/console".to_owned()),
         "{std_labels:?}"
     );
-    let main_with = "import geometry with \nfn main() -> Unit { }\n";
-    let mut second = host(main_with);
-    let messages = run(
-        &mut second,
-        &[
-            initialize(),
-            open(MAIN_ROOT, "main.ast", main_with),
-            at(1, "textDocument/completion", (MAIN_ROOT, "main.ast"), 0, 21),
-        ],
-    );
-    let names = labels(answer(&messages, 1));
-    assert_eq!(names, ["Point", "origin"], "{names:?}");
+    // The names can also be on lines of their own, and the bracket may be open still.
+    for (import, line, column) in [
+        ("import geometry ()", 0, 17),
+        ("import geometry (", 0, 17),
+        ("import geometry (\n  Point,\n  \n)", 2, 2),
+    ] {
+        let main = format!("{import}\nfn main() -> Unit {{ }}\n");
+        let mut second = host(&main);
+        let messages = run(
+            &mut second,
+            &[
+                initialize(),
+                open(MAIN_ROOT, "main.ast", &main),
+                at(
+                    1,
+                    "textDocument/completion",
+                    (MAIN_ROOT, "main.ast"),
+                    line,
+                    column,
+                ),
+            ],
+        );
+        let names = labels(answer(&messages, 1));
+        assert_eq!(names, ["Point", "origin"], "{import}: {names:?}");
+    }
 }
 
 // [PKG-24]
 #[test]
 fn completion_in_a_record_literal_offers_its_fields() {
     let geometry = "pub type Point = { x: f64, y: f64 }\n";
-    let main = "import geometry with Point\nfn main() -> Unit {\n  let p = Point { \n}\n";
+    let main = "import geometry (Point)\nfn main() -> Unit {\n  let p = Point { \n}\n";
     let mut host = World {
         packages: vec![Package {
             sources: vec![
@@ -299,7 +312,8 @@ fn completion_after_an_effect_name_offers_its_operations() {
 
 const LIB: &str = "/// Adds one.\npub fn add_one(value: i32) -> i32 { value + 1 }\n";
 
-const DEP_MAIN: &str = "import lib with add_one\n\nfn main() -> Unit {\n  let answer = add_one(1)\n  let _ = answer\n}\n";
+const DEP_MAIN: &str =
+    "import lib (add_one)\n\nfn main() -> Unit {\n  let answer = add_one(1)\n  let _ = answer\n}\n";
 
 // [PKG-24]
 #[test]
@@ -338,7 +352,7 @@ fn definition_hover_and_references_work_in_a_path_dependency() {
 }
 
 fn git_world() -> World {
-    let main = "import gitlib with add_one\n\nfn main() -> Unit {\n  let answer = add_one(1)\n  let _ = answer\n}\n";
+    let main = "import gitlib (add_one)\n\nfn main() -> Unit {\n  let answer = add_one(1)\n  let _ = answer\n}\n";
     let git_source = source(GIT_ROOT, "lib.ast", "lib", LIB);
     let main_package = Package {
         name: Some("shop".to_owned()),
@@ -361,7 +375,7 @@ fn git_world() -> World {
 // [PKG-24]
 #[test]
 fn definition_hover_and_references_work_in_a_git_package_and_rename_refuses_it() {
-    let main = "import gitlib with add_one\n\nfn main() -> Unit {\n  let answer = add_one(1)\n  let _ = answer\n}\n";
+    let main = "import gitlib (add_one)\n\nfn main() -> Unit {\n  let answer = add_one(1)\n  let _ = answer\n}\n";
     let mut world = git_world();
     let mut rename = at(4, "textDocument/rename", (MAIN_ROOT, "main.ast"), 3, 15);
     rename["params"]["newName"] = json!("plus_one");

@@ -16,10 +16,10 @@ const MANIFEST: &str = "[workspace]\npackages = [\"shared\", \"page\", \"service
                         files = \"APP_FILES\"\nassets = [\"style.css\"]\n";
 
 const SERVICE: &str = r#"import shared
-import std/async with Async
-import std/net/http with HttpServer, HttpStream, Request, Response, Route
-import std/system/env with Env
-import std/time with Duration
+import std/async (Async)
+import std/net/http (HttpServer, HttpStream, Request, Response, Route)
+import std/system/env (Env)
+import std/time (Duration)
 
 fn endless(count: i64) -> i64 { 1 + endless(count + 1) }
 

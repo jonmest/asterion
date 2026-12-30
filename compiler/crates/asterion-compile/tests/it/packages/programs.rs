@@ -76,7 +76,7 @@ const SHOP: &str = "\
 //! package: shop -> money
 //! file: main
 import money
-import money/rates with Rate, double
+import money/rates (Rate, double)
 import util
 
 fn main() -> Unit {
@@ -129,7 +129,7 @@ fn a_module_cannot_have_the_name_of_a_dependency() {
 #[test]
 fn a_name_that_a_dependency_has_names_the_import_to_write() {
     let compilation = compile(
-        "//! package: shop -> shapes\n//! file: main\nimport std/net/http with Square\n\
+        "//! package: shop -> shapes\n//! file: main\nimport std/net/http (Square)\n\
          fn one(square: Square, side: Side) -> Unit { paint_twice(1) }\n\
          //! package: shapes\n//! file: lib\npub type Square = { side: i32 }\n\
          //! file: parts\npub type Side = { length: i32 }\n\
@@ -148,10 +148,10 @@ fn a_name_that_a_dependency_has_names_the_import_to_write() {
     assert_eq!(
         hints,
         [
-            "`Square` is in `shapes`: write `import shapes with Square`",
-            "`Side` is in `shapes/parts`: write `import shapes/parts with Side` at the top of \
+            "`Square` is in `shapes`: write `import shapes (Square)`",
+            "`Side` is in `shapes/parts`: write `import shapes/parts (Side)` at the top of \
              the file",
-            "`paint_twice` is in `shapes/parts`: write `import shapes/parts with paint_twice` at the top of \
+            "`paint_twice` is in `shapes/parts`: write `import shapes/parts (paint_twice)` at the top of \
              the file",
         ]
     );
@@ -180,7 +180,7 @@ fn a_trait_of_another_package_has_to_be_named() {
         hints,
         [
             "the trait `Area` of `shapes` has this function, and this module does not import \
-             it: write `import shapes with Area`"
+             it: write `import shapes (Area)`"
         ]
     );
 }
@@ -202,12 +202,12 @@ fn a_trait_of_another_package_can_be_named_through_its_module() {
 #[test]
 fn only_pub_declarations_leave_a_package() {
     let problems = problems(
-        "//! package: shop -> money\n//! file: main\nimport money with hidden, private\n\
+        "//! package: shop -> money\n//! file: main\nimport money (hidden, private)\n\
          fn f() -> i32 { money.hidden() + hidden() + private() + money.Coin { cents: 1 }.cents() }\n\
          //! package: money\n//! file: lib\npub type Coin = { cents: i32 }\n\
          pub(pkg) fn cents(coin: Coin) -> i32 { coin.cents }\n\
          pub(pkg) fn hidden() -> i32 { 1 }\nfn private() -> i32 { 1 }\n\
-         //! file: user\nimport lib with hidden\npub fn f() -> i32 { hidden() }\n",
+         //! file: user\nimport lib (hidden)\npub fn f() -> i32 { hidden() }\n",
     );
     assert_eq!(
         problems,
@@ -224,7 +224,7 @@ fn only_pub_declarations_leave_a_package() {
 #[test]
 fn a_name_for_several_effects_of_another_package_stands_for_them() {
     let problems = problems(
-        "//! package: shop -> base\n//! file: main\nimport base with App, Log, Tick, both\n\
+        "//! package: shop -> base\n//! file: main\nimport base (App, Log, Tick, both)\n\
          fn named() -> i32 does App { both() }\n\
          fn plain() -> i32 does Log, Tick { named() }\n\
          fn part() -> i32 does Log { named() }\n\
@@ -296,7 +296,7 @@ fn an_import_of_a_package_that_is_not_a_dependency_says_which_line_to_add() {
 #[test]
 fn assert_panics_is_only_for_tests() {
     let problems = problems(
-        "//! package: shop\n//! file: main\nimport std/testing with assert_panics\n\
+        "//! package: shop\n//! file: main\nimport std/testing (assert_panics)\n\
          fn main() -> Unit { let _first = assert_panics { 1 } }\n\
          fn helper() -> String { assert_panics(fn() { panic(\"x\") }) }\n\
          test \"fine\" { let _message = assert_panics { panic(\"x\") } }\n",
@@ -314,7 +314,7 @@ fn assert_panics_is_only_for_tests() {
 #[test]
 fn forall_is_only_for_tests() {
     let problems = problems(
-        "//! package: shop\n//! file: main\nimport std/testing with forall\n\
+        "//! package: shop\n//! file: main\nimport std/testing (forall)\n\
          fn main() -> Unit { forall(fn(_: Bool) ()) }\n\
          test \"fine\" { forall(fn(_: Bool) ()) }\n",
     );
@@ -329,7 +329,7 @@ fn forall_is_only_for_tests() {
 fn a_program_cannot_take_random_values_from_a_seed() {
     let problems = |file: &str, code: &str| {
         program::problems(&compile(&format!(
-            "//! package: shop\n//! file: {file}\nimport std/system/random with Random\n\n{code}\n"
+            "//! package: shop\n//! file: {file}\nimport std/system/random (Random)\n\n{code}\n"
         )))
     };
     let key = "fn key() -> Array[u8] { random.seeded(7) { Random.bytes(32) } }";
@@ -347,7 +347,7 @@ fn a_program_cannot_take_random_values_from_a_seed() {
 fn assert_panics_can_be_used_in_a_test_file() {
     let compilation = compile(
         "//! package: shop\n//! file: main\npub fn double(count: i32) -> i32 { count * 2 }\n\
-         //! file: order_test\nimport std/testing with assert_panics\n\
+         //! file: order_test\nimport std/testing (assert_panics)\n\
          fn expect_stop(body: fn() -> i32) -> String { assert_panics(body) }\n\
          test \"a helper of a test file\" { assert(expect_stop(fn() { panic(\"x\") }).starts_with(\"x\")) }\n",
     );
@@ -374,7 +374,7 @@ fn the_tests_of_a_dependency_are_not_those_of_the_program() {
 #[test]
 fn a_trait_of_another_package_is_not_implemented_for_a_type_of_another_package() {
     let problems = problems(
-        "//! package: shop -> money\n//! file: main\nimport money with Coin, Named\n\
+        "//! package: shop -> money\n//! file: main\nimport money (Coin, Named)\n\
          type Own = { id: i32 }\n\
          impl Named for Own { fn name(self) -> String { \"own\" } }\n\
          impl Named for Coin { fn name(self) -> String { \"coin\" } }\n\
@@ -425,7 +425,7 @@ fn errors(text: &str) -> Vec<String> {
 fn only_a_test_file_imports_a_test_file() {
     let text = WITH_TESTS.replace(
         "//! file: tests/helpers",
-        "//! file: util\nimport order_test\nimport tests/helpers with one\n//! file: tests/helpers",
+        "//! file: util\nimport order_test\nimport tests/helpers (one)\n//! file: tests/helpers",
     );
     assert_eq!(
         errors(&text),
@@ -459,8 +459,8 @@ fn audit_finds_system_effects_inside_the_types_of_public_declarations() {
          //! file: main\nfn main() -> Unit {}\n\
          //! package: numbers\n\
          //! file: lib\n\
-         import std/system/files with Files\n\
-         import std/foreign with IO\n\
+         import std/system/files (Files)\n\
+         import std/foreign (IO)\n\
          \n\
          pub fn returns() -> fn() -> String does Files {\n\
            fn() -> String does Files { \"\" }\n\
@@ -483,9 +483,9 @@ fn audit_includes_implementations_for_a_private_alias_of_a_public_type() {
          //! file: main\nimport numbers\nfn main() -> Unit { numbers.work() }\n\
          //! package: numbers -> base\n\
          //! file: lib\n\
-         import base with Run\n\
-         import std/system/files with Files\n\
-         import std/foreign with IO\n\n\
+         import base (Run)\n\
+         import std/system/files (Files)\n\
+         import std/foreign (IO)\n\n\
          pub type Work = { value: i32 }\n\
          type Hidden = Work\n\
          impl Run for Hidden {\n\
@@ -494,8 +494,8 @@ fn audit_includes_implementations_for_a_private_alias_of_a_public_type() {
          pub fn work() -> Unit { () }\n\
          //! package: base\n\
          //! file: lib\n\
-         import std/system/files with Files\n\
-         import std/foreign with IO\n\n\
+         import std/system/files (Files)\n\
+         import std/foreign (IO)\n\n\
          pub trait Run {\n\
            fn run(self, work: fn() -> Unit does IO) -> Unit does Files\n\
          }\n",
@@ -517,7 +517,7 @@ fn audit_does_not_count_effects_inside_an_opaque_type() {
          //! file: main\nfn main() -> Unit {}\n\
          //! package: numbers\n\
          //! file: lib\n\
-         import std/system/files with Files\n\n\
+         import std/system/files (Files)\n\n\
          pub opaque type Handle = { f: fn() -> String does Files }\n",
     );
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
@@ -534,14 +534,14 @@ fn audit_counts_the_types_that_inherited_functions_use() {
          //! file: main\nfn main() -> Unit {}\n\
          //! package: numbers -> base\n\
          //! file: lib\n\
-         import base with Make, Take\n\n\
+         import base (Make, Take)\n\n\
          pub opaque type Id = i32 deriving (Make)\n\
          pub type Work = { value: i32 }\n\
          impl Take for Work {}\n\
          //! package: base\n\
          //! file: lib\n\
-         import std/system/files with Files\n\
-         import std/time with Clock\n\n\
+         import std/system/files (Files)\n\
+         import std/time (Clock)\n\n\
          pub trait Make {\n\
            type Action\n\
            fn make(self) -> Self.Action\n\
@@ -565,8 +565,8 @@ fn audit_counts_the_types_that_inherited_functions_use() {
 fn audit_counts_the_functions_that_an_implementation_does_not_write_itself() {
     let base = "//! package: base\n\
                 //! file: lib\n\
-                import std/system/files with Files\n\
-                import std/time with Clock\n\n\
+                import std/system/files (Files)\n\
+                import std/time (Clock)\n\n\
                 pub trait Run {\n\
                   fn run(self) -> Unit does Files\n\
                   fn later(self) -> Unit does Clock { () }\n\
@@ -578,7 +578,7 @@ fn audit_counts_the_functions_that_an_implementation_does_not_write_itself() {
              //! file: main\nfn main() -> Unit {{}}\n\
              //! package: numbers -> base\n\
              //! file: lib\n\
-             import base with Run\n\
+             import base (Run)\n\
              {numbers}{base}"
         ));
         assert_eq!(program::problems(&compilation), Vec::<String>::new());
@@ -592,17 +592,17 @@ fn audit_counts_the_functions_that_an_implementation_does_not_write_itself() {
     let derived = "\npub opaque type Id = i32 deriving (Run)\n";
     assert_eq!(effects_of(derived), ["Clock", "Files"]);
     // `later` has its code in the trait.
-    let written = "import std/system/files with Files\n\n\
+    let written = "import std/system/files (Files)\n\n\
                    pub type Work = { value: i32 }\n\
                    impl Run for Work { fn run(self) -> Unit does Files { () } }\n";
     assert_eq!(effects_of(written), ["Clock", "Files"]);
     // An argument that an alias does not use hides nothing.
-    let phantom = "import std/system/files with Files\n\n\
+    let phantom = "import std/system/files (Files)\n\n\
                    pub type Work = { value: i32 }\n\
                    type Secret = { x: i32 }\ntype Phantom[A] = Work\n\
                    impl Run for Phantom[Secret] { fn run(self) -> Unit does Files { () } }\n";
     assert_eq!(effects_of(phantom), ["Clock", "Files"]);
-    let private = "import std/system/files with Files\n\n\
+    let private = "import std/system/files (Files)\n\n\
                    type Work = { value: i32 }\n\
                    impl Run for Work { fn run(self) -> Unit does Files { () } }\n";
     assert_eq!(effects_of(private), Vec::<String>::new());
@@ -616,11 +616,11 @@ fn audit_looks_through_an_alias_from_another_package() {
          //! file: main\nfn main() -> Unit {}\n\
          //! package: numbers -> base\n\
          //! file: lib\n\
-         import base with Reader\n\n\
+         import base (Reader)\n\n\
          pub fn get() -> Reader { fn() -> String { \"\" } }\n\
          //! package: base\n\
          //! file: lib\n\
-         import std/system/files with Files\n\n\
+         import std/system/files (Files)\n\n\
          pub type Reader = fn() -> String does Files\n",
     );
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
@@ -640,9 +640,9 @@ fn audit_includes_functions_of_public_implementations() {
          //! file: main\nimport numbers\nfn main() -> Unit { numbers.work() }\n\
          //! package: numbers -> base\n\
          //! file: lib\n\
-         import base with Run\n\
-         import std/system/files with Files\n\
-         import std/foreign with IO\n\n\
+         import base (Run)\n\
+         import std/system/files (Files)\n\
+         import std/foreign (IO)\n\n\
          pub type Work = { value: i32 }\n\
          impl Run for Work {\n\
            fn run(self, work: fn() -> Unit does IO) -> Unit does Files { () }\n\
@@ -650,8 +650,8 @@ fn audit_includes_functions_of_public_implementations() {
          pub fn work() -> Unit { () }\n\
          //! package: base\n\
          //! file: lib\n\
-         import std/system/files with Files\n\
-         import std/foreign with IO\n\n\
+         import std/system/files (Files)\n\
+         import std/foreign (IO)\n\n\
          pub trait Run {\n\
            fn run(self, work: fn() -> Unit does IO) -> Unit does Files\n\
          }\n",

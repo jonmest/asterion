@@ -170,7 +170,7 @@ fn what_cannot_be_derived_is_reported_at_the_operation() {
 }
 
 const SHORT_FORMS: &str = r#"
-import std/net/remote with Api
+import std/net/remote (Api)
 effect Stock {
   fn at(item: String) -> i32
   fn route(item: String) -> i32
@@ -292,7 +292,7 @@ effect Notes { fn get(id: i32) -> Result[i32, String] } deriving (Remote)
 ";
 
 const DEPENDENCY_PROGRAM: &str = r"
-import model with Note
+import model (Note)
 
 effect Notes { fn add(note: Note) -> i32 } deriving (Remote)
 ";
@@ -326,26 +326,26 @@ fn a_nested_type_is_reported_at_the_innermost_type_with_its_path() {
 }
 
 const STREAM_PROBLEMS: &str = r"
-import std/net/remote with Feed
+import std/net/remote (Feed)
 effect Notes {
   fn add_all(titles: Feed[String]) -> Unit
   fn count() -> i32
 } deriving (Remote)
 ----
-import std/net/remote with Feed
+import std/net/remote (Feed)
 effect Notes {
   fn maybe() -> Option[Feed[String]]
   fn pages() -> Feed[Feed[String]]
   fn count() -> i32
 } deriving (Remote)
 ----
-import std/net/remote with Feed
+import std/net/remote (Feed)
 effect Notes {
   fn changes() -> Feed[String] does Fail[String]
   fn count() -> i32
 } deriving (Remote)
 ----
-import std/net/remote with Feed
+import std/net/remote (Feed)
 type Note = { title: String }
 effect Notes { fn changes() -> Feed[Note] } deriving (Remote)
 ";
@@ -357,7 +357,7 @@ fn what_cannot_be_derived_for_a_stream_is_reported_at_the_operation() {
 }
 
 const VALID_STREAMS: &str = r#"
-import std/net/remote with Feed
+import std/net/remote (Feed)
 
 pub effect Notes {
   fn changes(query: String) -> Feed[String]
@@ -377,7 +377,7 @@ fn an_operation_that_gives_a_stream_is_derived() {
 }
 
 const STREAM_OF_PLAIN_TYPE: &str = r"
-import std/net/remote with Feed
+import std/net/remote (Feed)
 type Change = { id: i32 }
 effect Notes {
   fn changes() -> Feed[Change]
@@ -400,8 +400,8 @@ fn the_values_of_a_stream_are_what_has_to_be_sent() {
 fn a_stream_as_a_result_is_answered_with_the_feed_to_write() {
     let source = STREAM_OF_PLAIN_TYPE
         .replace(
-            "with Feed",
-            "with Api\nimport std/async with Async\nimport std/core/stream with Stream",
+            "(Feed)",
+            "(Api)\nimport std/async (Async)\nimport std/core/stream (Stream)",
         )
         .replace("Feed[Change]", "Stream[i32, Async]");
     let found = report(&source);

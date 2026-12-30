@@ -1,4 +1,4 @@
-import std/async with Channel, Publisher
+import std/async (Channel, Publisher)
 
 // Whoever sends closes the channel, and whoever receives empties it after that.
 test "a scope forgets the channels that were closed before they were empty" {

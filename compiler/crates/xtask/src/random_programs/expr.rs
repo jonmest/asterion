@@ -319,7 +319,7 @@ fn field_read_value(ctx: &mut Ctx<'_>, env: &Env, ty: Type, depth: u32) -> Optio
         let new_value = value(ctx, env, ty, depth - 1);
         let updated = ctx.fresh();
         let updated_expr = format!(
-            "{{ let {updated}: {record_name} = {{ {local} with {}: {new_value} }}; {updated}.{} }}",
+            "{{ let {updated}: {record_name} = {{ ..{local}, {}: {new_value} }}; {updated}.{} }}",
             field.name, field.name
         );
         return Some(format!(
@@ -356,7 +356,7 @@ fn record_update_value(ctx: &mut Ctx<'_>, env: &Env, index: usize, depth: u32) -
     let new_value = value(ctx, env, field.ty, depth - 1);
     let local = ctx.fresh();
     format!(
-        "{{ let {local}: {name} = {base}; {{ {local} with {}: {new_value} }} }}",
+        "{{ let {local}: {name} = {base}; {{ ..{local}, {}: {new_value} }} }}",
         field.name
     )
 }

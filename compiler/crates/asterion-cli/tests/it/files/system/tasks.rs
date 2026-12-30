@@ -87,8 +87,8 @@ fn build(name: &str, source: &str, expected: &Expected<'_>) {
 // [EFF-21], [EFF-41], [PRG-05]
 #[test]
 fn two_sleeping_tasks_run_concurrently() {
-    let source = r#"import std/async with Async
-import std/time with Clock, Duration
+    let source = r#"import std/async (Async)
+import std/time (Clock, Duration)
 
 fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().to_unix_millis()
@@ -118,8 +118,8 @@ fn main() -> Unit does Async, Clock, Console {
 // [EFF-21], [EFF-36], [EXP-19]
 #[test]
 fn many_tasks_with_a_limit_the_first_result_and_a_cancelled_task() {
-    let source = r#"import std/async with Async, Channel
-import std/time with Duration
+    let source = r#"import std/async (Async, Channel)
+import std/time (Duration)
 
 fn after(millis: i64) -> i64 does Async {
   Async.sleep(Duration.millis(millis))
@@ -150,8 +150,8 @@ fn main() -> Unit does Async, Console {
 // [EFF-46], [EFF-36], [PRG-05]
 #[test]
 fn timeout_really_cancels_and_runs_defer() {
-    let source = r#"import std/async with Async
-import std/time with Clock, Duration
+    let source = r#"import std/async (Async)
+import std/time (Clock, Duration)
 
 fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().to_unix_millis()
@@ -182,8 +182,8 @@ fn main() -> Unit does Async, Clock, Console {
 // [EFF-35], [PRG-05]
 #[test]
 fn panic_in_a_task_runs_other_defer_and_exits_101() {
-    let source = r#"import std/async with Async
-import std/time with Duration
+    let source = r#"import std/async (Async)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -206,8 +206,8 @@ fn main() -> Unit does Async, Console {
         "panic: broken task\n  src/main.ast:12 in a function in main\n  src/main.ast:4 in main\n",
     );
 
-    let body_panic = r#"import std/async with Async
-import std/time with Duration
+    let body_panic = r#"import std/async (Async)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -235,8 +235,8 @@ fn main() -> Unit does Async, Console {
 // [EFF-35], [MODE-26]
 #[test]
 fn only_the_first_panic_is_written_and_a_defer_that_waits_forever_does_not_hide_it() {
-    let source = r#"import std/async with Async
-import std/time with Duration
+    let source = r#"import std/async (Async)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -268,8 +268,8 @@ fn main() -> Unit does Async, Console {
 
 /// A program with a panic, a task that needs a second to clean up, and one whose `defer` takes
 /// longer than any test may. `LAST` is one more task.
-const TOO_LONG: &str = r#"import std/async with Async
-import std/time with Duration
+const TOO_LONG: &str = r#"import std/async (Async)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -322,8 +322,8 @@ fn a_task_that_never_stops_does_not_keep_a_native_program_that_panicked() {
 // [EFF-32]
 #[test]
 fn a_task_that_was_started_while_all_threads_worked_runs_as_soon_as_one_is_free() {
-    let source = r#"import std/async with Async
-import std/time with Clock, Duration
+    let source = r#"import std/async (Async)
+import std/time (Clock, Duration)
 
 fn calculate(millis: i64) -> i32 does Clock {
   let start = Clock.elapsed()
@@ -359,8 +359,8 @@ fn main() {
 // [EFF-35], [PRG-05]
 #[test]
 fn failure_in_a_task_exits_1_after_defer() {
-    let source = r#"import std/async with Async
-import std/time with Duration
+    let source = r#"import std/async (Async)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console, Fail[String] {
   defer Console.print_line("main-defer")
@@ -388,8 +388,8 @@ fn main() -> Unit does Async, Console, Fail[String] {
 // [EFF-24], [PRG-05]
 #[test]
 fn simulate_runs_inside_waiting_main_without_real_delay() {
-    let source = r#"import std/async with Async
-import std/time with Clock, Duration
+    let source = r#"import std/async (Async)
+import std/time (Clock, Duration)
 
 effect Outer {
   fn tag() -> String
@@ -427,8 +427,8 @@ fn main() -> Unit does Async, Clock, Console {
 // [EFF-36], [EFF-46], [PRG-05]
 #[test]
 fn timeout_cancels_loop_calling_check_in_real_runtime() {
-    let source = r#"import std/async with Async
-import std/time with Clock, Duration
+    let source = r#"import std/async (Async)
+import std/time (Clock, Duration)
 
 fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().to_unix_millis()
@@ -460,9 +460,9 @@ fn fifty_tasks_increment_one_file_under_a_lock() {
     let dir = folder::empty("system_tasks_lock");
     let counter = dir.join("counter.txt");
     let source = format!(
-        r#"import std/async with Async, Lock, Task
-import std/system/files with FileError, Files
-import std/time with Duration
+        r#"import std/async (Async, Lock, Task)
+import std/system/files (FileError, Files)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
   let path = "{}"
@@ -511,8 +511,8 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
 // [EFF-23]
 #[test]
 fn tasks_send_each_other_values_through_a_channel() {
-    let source = r#"import std/async with Async, Channel
-import std/time with Duration
+    let source = r#"import std/async (Async, Channel)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -541,7 +541,7 @@ fn main() -> Unit does Async, Console {
 // [EFF-43]
 #[test]
 fn a_program_whose_tasks_all_wait_forever_panics() {
-    let source = r#"import std/async with Async, Channel
+    let source = r#"import std/async (Async, Channel)
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {

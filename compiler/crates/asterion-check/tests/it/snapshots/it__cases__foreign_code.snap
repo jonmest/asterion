@@ -2,7 +2,7 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/foreign.txt\"))"
 ---
-import std/core/list with List
+import std/core/list (List)
 
 extern "js" from "./page.js" {
   fn no_effects_written(text: String) -> Unit
@@ -69,7 +69,7 @@ extern "js" from "./page.js" {
 }
 => main:8 error[FFI-27] `fn() -> Unit does Fail[String]`: foreign code can call this function while the function that gets it runs, so the row of that function needs every effect of this one
 
-import std/core/list with List
+import std/core/list (List)
 
 type Handler = { run: fn(String) -> String }
 type Wrapped[T] = | One(T) | Other { inside: List[Wrapped[T]] }
@@ -181,7 +181,7 @@ extern "js" from "./page.js" {
 => main:13 error[FFI-23] `fn() -> i32 does E`: a function from foreign code can have only the effect `IO`
 => main:14 error[FFI-23] `fn() -> T does ()`: foreign code never gets a value of this type parameter, so it cannot give one to the program
 
-import std/async with Async
+import std/async (Async)
 extern "js" from "./page.js" {
   fn next() -> i32 does Async
   fn waits_for(f: fn() -> Unit does Async) -> Unit does Async

@@ -12,8 +12,8 @@ use super::serving::programs::{by_node, serving};
 const SOON: Duration = Duration::from_secs(4);
 
 /// A server that answers with the path of the request and its body.
-const ECHO: &str = r#"import std/time with Duration
-import std/net/http with HttpServer, Route
+const ECHO: &str = r#"import std/time (Duration)
+import std/net/http (HttpServer, Route)
 import std/net/tcp
 
 fn main() {
@@ -41,9 +41,9 @@ fn a_body_that_comes_slowly_holds_up_no_other_request() {
 }
 
 /// A server with a route that waits a moment and then calculates for longer than anybody else should wait.
-const CALCULATES: &str = r#"import std/async with Async
-import std/time with Clock, Duration
-import std/net/http with HttpServer, Route
+const CALCULATES: &str = r#"import std/async (Async)
+import std/time (Clock, Duration)
+import std/net/http (HttpServer, Route)
 import std/net/tcp
 
 fn calculate(seconds: i64) -> i32 does Clock {
@@ -161,10 +161,10 @@ fn a_connection_without_a_whole_head_is_closed() {
 
 /// A server over TLS with five places, which reads bodies whole or in parts as `PARTS` says, and
 /// answers with the size of the body. It prints when its function for `/parts` ends.
-const SIZES: &str = r#"import std/async with Async
-import std/net/http with HttpServer, HttpStream, Refusal, Request, Response, Route, Tls
+const SIZES: &str = r#"import std/async (Async)
+import std/net/http (HttpServer, HttpStream, Refusal, Request, Response, Route, Tls)
 import std/net/tcp
-import std/time with Duration
+import std/time (Duration)
 
 fn size(request: Request) -> Response does Async, Console, HttpStream, Fail[Refusal] {
   if !PARTS { return http.text("${request.body.len()}") }

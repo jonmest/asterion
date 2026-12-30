@@ -1,10 +1,10 @@
 //! Sends two messages and works on each: `WORK` says for how many milliseconds, and what is printed says
 //! how far the block came.
 
-import std/async with Async
+import std/async (Async)
 import std/net/kafka
-import std/system/env with Env
-import std/time with Clock, Duration, duration
+import std/system/env (Env)
+import std/time (Clock, Duration, duration)
 
 fn main() {
   let work = i64.parse(Env.variable("WORK")?).unwrap_or(0)

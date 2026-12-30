@@ -1,18 +1,18 @@
 //! Ten programs as people write them with `std/cloud/storage`. The arguments are the storage: `memory`, `folder <path>
 //! <port>`, or `server <address> <bucket> <region> <key> <secret>`. All print the same.
 
-import std/async with Async
-import std/cloud/aws with Credentials
-import std/cloud/storage with FolderLinks, Storage, StorageError
-import std/crypto with Key
-import std/database with DatabaseError
-import std/encoding with DecodeError
-import std/encoding/compress with CompressError
-import std/system/env with Env
-import std/system/files with FileError, Files
-import std/net/http with Http, HttpError, HttpServer
-import std/system/random with Random
-import std/time with Clock
+import std/async (Async)
+import std/cloud/aws (Credentials)
+import std/cloud/storage (FolderLinks, Storage, StorageError)
+import std/crypto (Key)
+import std/database (DatabaseError)
+import std/encoding (DecodeError)
+import std/encoding/compress (CompressError)
+import std/system/env (Env)
+import std/system/files (FileError, Files)
+import std/net/http (Http, HttpError, HttpServer)
+import std/system/random (Random)
+import std/time (Clock)
 
 import album
 import archive

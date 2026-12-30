@@ -56,8 +56,8 @@ fn main() -> Unit does Console {
 }
 "#;
 
-const DEEP_WAITING: &str = r#"import std/async with Async
-import std/time with Duration
+const DEEP_WAITING: &str = r#"import std/async (Async)
+import std/time (Duration)
 
 fn deep_defer(n: i32) -> i32 does Async, Console {
   defer {
@@ -104,9 +104,9 @@ fn stack_overflow_skips_waiting_defer() {
     );
 }
 
-const LATE_PANIC: &str = r#"import std/async with Async
-import std/time with Duration
-import std/foreign with IO
+const LATE_PANIC: &str = r#"import std/async (Async)
+import std/time (Duration)
+import std/foreign (IO)
 
 extern "js" from "./native.js" {
   fn later(ms: i32, f: kept fn() -> Unit) -> Unit does IO
@@ -195,9 +195,9 @@ fn a_foreign_callback_panic_flushes_output_in_a_browser() {
     );
 }
 
-const THROW_WAIT: &str = r#"import std/async with Async
-import std/time with Duration
-import std/foreign with IO
+const THROW_WAIT: &str = r#"import std/async (Async)
+import std/time (Duration)
+import std/foreign (IO)
 
 extern "js" from "./native.js" {
   fn throw_js() -> Unit does IO
@@ -210,7 +210,7 @@ fn main() -> Unit does Async, Console, IO {
 }
 "#;
 
-const THROW_SYNC: &str = r#"import std/foreign with IO
+const THROW_SYNC: &str = r#"import std/foreign (IO)
 
 extern "js" from "./native.js" {
   fn throw_js() -> Unit does IO
@@ -249,8 +249,8 @@ fn an_uncaught_foreign_error_flushes_output_in_a_browser() {
     }
 }
 
-const WAITS: &str = r#"import std/async with Async
-import std/time with Duration
+const WAITS: &str = r#"import std/async (Async)
+import std/time (Duration)
 
 fn main() {
   print_line("begins")

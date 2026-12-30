@@ -6,7 +6,7 @@ use crate::files::folder;
 
 /// A server whose answers are packed, and two requests, of which the second wants them as they are.
 const AS_IT_CAME: &str = r#"import std/encoding/compress
-import std/net/http with Header, Http, HttpServer, Request, Response, Route
+import std/net/http (Header, Http, HttpServer, Request, Response, Route)
 
 fn main() {
   let small = compress.pack(Gzip, "tea".to_bytes())
@@ -40,10 +40,10 @@ fn a_request_for_no_encoding_gets_the_bytes_as_they_are_kept() {
 
 /// A service as it runs while it is developed, with a provider in memory, and a client that has a network. Its answer
 /// in parts comes whole. Then the same service where somebody put `http.without_server` around it.
-const PRETENDED: &str = r#"import std/async with Async
-import std/net/http with Http, HttpError, HttpServer, HttpStream, Route
-import std/system/random with Random
-import std/time with Clock
+const PRETENDED: &str = r#"import std/async (Async)
+import std/net/http (Http, HttpError, HttpServer, HttpStream, Route)
+import std/system/random (Random)
+import std/time (Clock)
 import std/web/oauth/pretend
 
 fn serve() -> Unit does HttpServer, HttpStream, Async, Fail[HttpError] {
@@ -91,9 +91,9 @@ fn a_pretended_provider_can_stand_around_a_real_server() {
 }
 
 /// A server for one connection, and two requests at the same time, of which the second waits for the first.
-const FULL: &str = r#"import std/async with Async
-import std/net/http with Http, HttpServer, Route
-import std/time with Duration
+const FULL: &str = r#"import std/async (Async)
+import std/net/http (Http, HttpServer, Route)
+import std/time (Duration)
 
 fn main() {
   let slow = fn(_) {
@@ -123,10 +123,10 @@ fn a_server_with_no_room_for_more_connections_says_so_once() {
 }
 
 /// A service whose log is JSON, in which a request panics, two others need the only place, and `main` panics.
-const NOTES: &str = r#"import std/async with Async
-import std/net/http with Http, HttpServer, Route
+const NOTES: &str = r#"import std/async (Async)
+import std/net/http (Http, HttpServer, Route)
 import std/observe/log
-import std/time with Duration
+import std/time (Duration)
 
 fn main() {
   with log.to_standard_error(style: JsonLines)
@@ -181,11 +181,11 @@ fn what_the_library_says_is_json_in_a_log_that_is_json() {
 const LISTENS: &str = r#"import std/net/grpc
 import std/net/grpc/health
 import std/net/grpc/observed as calls
-import std/net/http with Http, HttpServer, Route
+import std/net/http (Http, HttpServer, Route)
 import std/net/http/observed
 import std/observe/log
 import std/async
-import std/time with Duration
+import std/time (Duration)
 
 fn main() {
   let (_, entries) = log.collected {
@@ -221,10 +221,10 @@ fn the_log_says_when_a_server_listens_and_when_it_stops() {
 
 /// Settings that mean "without" to somebody who is not asked: no time for a request, and certificates of clients for
 /// servers that nobody shows one to.
-const NOTHING: &str = r#"import std/async with Async
-import std/net/grpc with Status
-import std/net/http with Client, HttpError, HttpServer, Route
-import std/time with Duration
+const NOTHING: &str = r#"import std/async (Async)
+import std/net/grpc (Status)
+import std/net/http (Client, HttpError, HttpServer, Route)
+import std/time (Duration)
 
 fn main() {
   let slow = fn(_) {

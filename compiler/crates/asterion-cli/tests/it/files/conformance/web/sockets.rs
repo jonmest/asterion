@@ -5,12 +5,12 @@ use super::serving::programs::{Run, by_node, serving};
 
 /// A server with a socket that sends back what it gets, and one that says that the other side went
 /// away. The program first uses the first one itself.
-const ECHO: &str = r#"import std/async with Async, Channel
-import std/time with Duration
-import std/net/http with Http, HttpServer, HttpStream, Route, Tls
-import std/net/http/socket with Socket, SocketError
+const ECHO: &str = r#"import std/async (Async, Channel)
+import std/time (Duration)
+import std/net/http (Http, HttpServer, HttpStream, Route, Tls)
+import std/net/http/socket (Socket, SocketError)
 import std/net/tcp
-import std/system/random with Random
+import std/system/random (Random)
 
 fn echo(chat: Socket) -> Unit does Async, Fail[SocketError] {
   for message in chat.messages()? { chat.send(message)? }
@@ -114,13 +114,13 @@ fn web_sockets_carry_messages_between_programs() {
 }
 
 /// A client of two servers: one says good-bye after its message, and one is gone in the middle of the next one.
-const CUT: &str = r#"import std/async with Async
+const CUT: &str = r#"import std/async (Async)
 import std/crypto
 import std/encoding/base64
-import std/net/http with Http
-import std/net/http/socket with Socket, SocketError
-import std/net/tcp with Connection, Tcp, TcpError
-import std/system/random with Random
+import std/net/http (Http)
+import std/net/http/socket (Socket, SocketError)
+import std/net/tcp (Connection, Tcp, TcpError)
+import std/system/random (Random)
 
 fn answer(connection: Connection, rest: Array[u8]) -> Unit does Tcp, Fail[TcpError] {
   let mut key = ""

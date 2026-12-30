@@ -88,9 +88,9 @@ fn main() {
 fn a_limit_of_time_around_reading_loses_nothing() {
     let program = built(
         "net_limits_of_time",
-        r#"import std/async with Async
-import std/net/tcp with Connection
-import std/time with duration
+        r#"import std/async (Async)
+import std/net/tcp (Connection)
+import std/time (duration)
 
 /// Whether `numbers` lines come whole and in order to a task that stops waiting all the time.
 fn main() {
@@ -128,10 +128,10 @@ fn main() {
 fn a_limit_of_time_around_an_event_loses_nothing_of_it() {
     let program = built(
         "net_limits_around_events",
-        r#"import std/async with Async
-import std/net/http with Client, HttpServer, Route
+        r#"import std/async (Async)
+import std/net/http (Client, HttpServer, Route)
 import std/net/http/events
-import std/time with duration
+import std/time (duration)
 
 fn main() {
   let route = Route.get(
@@ -169,11 +169,11 @@ fn main() {
 fn a_limit_that_is_over_in_the_middle_of_a_read_loses_nothing() {
     let program = built(
         "net_limits_in_a_read",
-        r#"import std/async with Async
-import std/net/tcp with Connection, Tcp, TcpError
-import std/system/env with Env
-import std/system/files with FileError, Files
-import std/time with duration
+        r#"import std/async (Async)
+import std/net/tcp (Connection, Tcp, TcpError)
+import std/system/env (Env)
+import std/system/files (FileError, Files)
+import std/time (duration)
 
 let numbers: usize = 3000
 
@@ -239,8 +239,8 @@ fn main() {
 fn a_limit_that_is_over_before_its_body_gives_what_the_body_took() {
     let program = built(
         "net_limit_and_channel",
-        r#"import std/async with Async, Channel
-import std/time with Clock, duration
+        r#"import std/async (Async, Channel)
+import std/time (Clock, duration)
 
 /// Calculates for longer than the limit, in which nothing can stop it.
 fn calculate() -> Unit does Clock {

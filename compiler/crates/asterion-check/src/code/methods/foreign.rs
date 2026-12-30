@@ -87,7 +87,7 @@ const ARRAYS: &[(&[&str], &str)] = &[
     ),
     (
         &["shuffle", "shuffled"],
-        "an order by chance is `Random.shuffle(items)`, with `import std/system/random with Random`",
+        "an order by chance is `Random.shuffle(items)`, with `import std/system/random (Random)`",
     ),
     (
         &["find_last", "rfind", "last_index_of", "rposition"],

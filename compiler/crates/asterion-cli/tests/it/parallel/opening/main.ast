@@ -1,7 +1,7 @@
 // Tasks that are cancelled by one on another core, at the moment at which they open a scope or a time limit.
 
-import std/async with Async, Task
-import std/time with duration
+import std/async (Async, Task)
+import std/time (duration)
 
 /// Cancels tasks at the moment at which they open a scope. Each waits for an hour in there.
 fn rounds() -> Unit does Async {

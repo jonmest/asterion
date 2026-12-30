@@ -1,15 +1,15 @@
 //! A service on this machine and what clients send it: limits, slow parts, streams, and proxies.
 
-import std/async with Async
-import std/core/stream with Stream
-import std/net/http with Client, Http, HttpError, HttpServer, HttpStream, Request, Route
+import std/async (Async)
+import std/core/stream (Stream)
+import std/net/http (Client, Http, HttpError, HttpServer, HttpStream, Request, Route)
 import std/net/http/around
-import std/net/http/events with Event
+import std/net/http/events (Event)
 import std/net/http/upload
-import std/net/tcp with Tcp, TcpError
-import std/system/files with FileError, Files
-import std/system/random with Random
-import std/time with Clock, Duration
+import std/net/tcp (Tcp, TcpError)
+import std/system/files (FileError, Files)
+import std/system/random (Random)
+import std/time (Clock, Duration)
 
 effect Here = Async, Clock, Files, HttpStream, Random
 

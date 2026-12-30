@@ -43,7 +43,7 @@ fn a_layer_imports_from_a_layer_that_it_uses() {
             ("shop/src/domain.ast", "pub fn base() -> i32 { 40 }\n"),
             (
                 "shop/src/app.ast",
-                "import domain with base\n\npub fn answer() -> i32 { base() + 2 }\n",
+                "import domain (base)\n\npub fn answer() -> i32 { base() + 2 }\n",
             ),
         ],
     );
@@ -69,7 +69,7 @@ fn a_layer_cannot_import_a_layer_that_it_does_not_use() {
             ("shop/src/app.ast", "pub fn answer() -> i32 { 1 }\n"),
             (
                 "shop/src/domain.ast",
-                "import app with answer\n\npub fn base() -> i32 { answer() }\n",
+                "import app (answer)\n\npub fn base() -> i32 { answer() }\n",
             ),
         ],
     );
@@ -171,7 +171,7 @@ fn only_a_layer_with_foreign_may_contain_extern_declarations() {
                 ("shop/src/domain.ast", "pub fn base() -> i32 { 1 }\n"),
                 (
                     "shop/src/adapters.ast",
-                    "import std/foreign with IO\n\n\
+                    "import std/foreign (IO)\n\n\
                      extern \"js\" from \"./page.js\" { fn now() -> i64 does IO }\n\n\
                      pub fn gate() -> Unit does IO { let _ = now() }\n",
                 ),
@@ -237,11 +237,11 @@ fn main_and_test_files_import_from_every_layer() {
             ("shop/src/domain.ast", "pub fn base() -> i32 { 1 }\n"),
             (
                 "shop/src/app.ast",
-                "import domain with base\n\npub fn answer() -> i32 { base() }\n",
+                "import domain (base)\n\npub fn answer() -> i32 { base() }\n",
             ),
             (
                 "shop/src/adapters.ast",
-                "import app with answer\nimport domain with base\n\n\
+                "import app (answer)\nimport domain (base)\n\n\
                  pub fn gate() -> i32 { base() + answer() }\n",
             ),
         ],

@@ -10,10 +10,10 @@ use std::time::Duration;
 use super::programs::{Serving, by_node, serving};
 
 /// A server, with `SETTINGS` for `serve`.
-const SERVER: &str = r#"import std/async with Async
-import std/net/http with HttpServer, Route
+const SERVER: &str = r#"import std/async (Async)
+import std/net/http (HttpServer, Route)
 import std/net/tcp
-import std/time with Duration
+import std/time (Duration)
 
 fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?

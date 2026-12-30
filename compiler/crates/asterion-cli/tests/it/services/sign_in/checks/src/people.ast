@@ -1,9 +1,9 @@
 //! What a person does in a browser: at the provider for tests, and at the pages of a real Keycloak.
 
-import std/net/http with Client, Http, Request, Response
-import std/net/urls with Url
+import std/net/http (Client, Http, Request, Response)
+import std/net/urls (Url)
 import std/text/regex
-import std/web/oauth/pretend with with_cookies_of
+import std/web/oauth/pretend (with_cookies_of)
 
 /// Somebody at a browser. Each time, they sign in anew.
 pub effect Somebody {
@@ -53,7 +53,7 @@ fn place_of(answer: Response) -> String {
 fn asked(request: Request) -> Response does Http {
   let home = Url.parse(request.url).expect("a link").origin()
   let path = request.url.strip_prefix(home).unwrap_or("/")
-  match Client.new(home, follows_redirects: false).send({ request with url: path }) {
+  match Client.new(home, follows_redirects: false).send({ ..request, url: path }) {
     Ok(answer) => answer
     Err({ problem: Status(answer), .. }) => answer
     Err(error) => panic("${error}")

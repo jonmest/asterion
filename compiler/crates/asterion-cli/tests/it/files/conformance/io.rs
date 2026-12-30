@@ -4,7 +4,7 @@
 use super::same;
 
 /// Opens, reads, writes, lists, and removes files, and fails in the ways of `FileProblem`.
-const FILES: &str = r#"import std/system/files with FileError, Files
+const FILES: &str = r#"import std/system/files (FileError, Files)
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("data/sub")?
@@ -37,8 +37,8 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 /// A server and a client in one program, the ways in which connecting and listening fail, and a
 /// wait for a connection that a time limit cancels.
 const NET: &str = r#"import std/async
-import std/time with Duration
-import std/net/tcp with Tcp, TcpError
+import std/time (Duration)
+import std/net/tcp (Tcp, TcpError)
 
 fn problem[T](result: Result[T, TcpError]) -> String {
   match result {
@@ -72,9 +72,9 @@ fn main() {
 "#;
 
 /// Tasks that write entries at the same time, each longer than a pipe takes in one piece.
-const LOG: &str = r#"import std/async with Async
-import std/time with Clock
-import std/observe/log with Field
+const LOG: &str = r#"import std/async (Async)
+import std/time (Clock)
+import std/observe/log (Field)
 
 fn main() -> Unit does Console, Clock, Async {
   with log.to_standard_error

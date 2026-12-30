@@ -47,7 +47,7 @@ pub(crate) fn built(folder: &Path, name: &str) -> PathBuf {
 // [PRG-52], [PRG-42]
 #[test]
 fn a_command_reads_its_options_and_its_variables() {
-    let main = "import std/system/args with Arguments, Program\nimport std/system/env with Env
+    let main = "import std/system/args (Arguments, Program)\nimport std/system/env (Env)
 
 /// Greets people.
 type Options = {
@@ -93,7 +93,7 @@ fn main() -> ExitCode does Env, Console {
 }
 
 /// Works in the folder that it is started in.
-const FOLDERS: &str = "import std/system/files with FileError, Files\nimport std/system/paths
+const FOLDERS: &str = "import std/system/files (FileError, Files)\nimport std/system/paths
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   let all = Files.walk(\"tree\").map(fn(entry) \"${entry.path} ${entry.kind.debug()}\").to_array()?

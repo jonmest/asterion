@@ -20,7 +20,7 @@ pub fn area(shape: Shape) -> f64 {
 }
 ";
 
-const MAIN: &str = "import shapes with Shape, area
+const MAIN: &str = "import shapes (Shape, area)
 
 fn main() -> Unit {
   let shape = Circle(2.0)
@@ -86,7 +86,7 @@ fn references_find_every_use_across_files() {
     assert_eq!(
         starts(memory::answer(&answers, 1)),
         [
-            (main.clone(), at(0, 26)),
+            (main.clone(), at(0, 22)),
             (main.clone(), at(4, 13)),
             (main.clone(), at(5, 15)),
             (shapes.clone(), at(6, 7)),
@@ -95,7 +95,7 @@ fn references_find_every_use_across_files() {
     assert_eq!(
         starts(memory::answer(&answers, 2)),
         [
-            (main.clone(), at(0, 26)),
+            (main.clone(), at(0, 22)),
             (main.clone(), at(4, 13)),
             (main, at(5, 15)),
         ]

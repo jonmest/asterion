@@ -1,17 +1,17 @@
 //! 6. One account that somebody reaches from Google and from GitHub. What belongs together is what the person joined
 //! while they were signed in, and never what has the same address for e-mail.
 
-import std/core/secret with Secret
-import std/crypto with Key
-import std/database with Database, DatabaseError, sql
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/database (Database, DatabaseError, sql)
 import std/database/sqlite
-import std/net/http with Request, Route
-import std/system/random with Random
-import std/time with Clock
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/sign_in with Person, SignIn
-import std/web/sessions with Session, SessionSettings
+import std/net/http (Request, Route)
+import std/system/random (Random)
+import std/time (Clock)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/sign_in (Person, SignIn)
+import std/web/sessions (Session, SessionSettings)
 
 import browser
 

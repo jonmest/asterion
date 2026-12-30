@@ -44,9 +44,9 @@ server.listen(0, "127.0.0.1", () => way.listen(0, "127.0.0.1", () => console.log
 "#;
 
 /// Holds answers open, and asks for something small beside them.
-const HOLDS: &str = r#"import std/async with Async
-import std/net/http with Client, Download, Http, Request
-import std/time with Duration
+const HOLDS: &str = r#"import std/async (Async)
+import std/net/http (Client, Download, Http, Request)
+import std/time (Duration)
 
 fn told(client: Client, path: String) -> String does Http {
   match client.get(path) {
@@ -120,9 +120,9 @@ server.listen(0, "127.0.0.1", () => way.listen(0, "127.0.0.1", () => console.log
 "#;
 
 /// Asks many things at once and one after the other, and says how many connections there were at most.
-const MANY: &str = r#"import std/async with Async, Channel
-import std/net/http with Client, Http, HttpError, Request
-import std/time with Clock, Duration
+const MANY: &str = r#"import std/async (Async, Channel)
+import std/net/http (Client, Http, HttpError, Request)
+import std/time (Clock, Duration)
 
 fn at_once(client: Client, count: usize) -> usize does Http, Async, Fail[HttpError] {
   let said = async.map((0..count).to_array(), at_once: count, change: fn(_) client.get("/")?.read_text()?)?
@@ -174,7 +174,7 @@ fn many_requests_over_http2_share_few_connections_and_do_not_wait_for_one_that_l
 }
 
 /// Asks for each path, and says how it ended.
-const ASKS: &str = r#"import std/net/http with Http
+const ASKS: &str = r#"import std/net/http (Http)
 
 fn main() {
   for path in ["many", "chunk"] {
@@ -220,9 +220,9 @@ fn an_answer_may_have_many_headers_and_one_that_breaks_the_rules_is_no_lost_conn
 }
 
 /// Two requests that must not be sent twice, with a second and a half between them.
-const POSTS: &str = r#"import std/async with Async
-import std/net/http with Http
-import std/time with Duration
+const POSTS: &str = r#"import std/async (Async)
+import std/net/http (Http)
+import std/time (Duration)
 
 fn main() {
   for path in ["short", "short", "long", "long"] {
@@ -264,7 +264,7 @@ fn a_connection_that_the_server_closes_soon_is_left_before() {
 }
 
 /// Two requests of which the server does the second one and goes away.
-const PUTS: &str = r#"import std/net/http with Http, Request
+const PUTS: &str = r#"import std/net/http (Http, Request)
 
 fn main() {
   for path in ["one", "two"] {

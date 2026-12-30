@@ -1,11 +1,11 @@
 //! 6. A report that one machine makes, and a store that refuses the work of a machine that lost the lock
 //! without knowing it.
 
-import std/async with Async
-import std/database/redis with Redis, RedisError
+import std/async (Async)
+import std/database/redis (Redis, RedisError)
 import std/database/redis/hashes
-import std/database/redis/locks with LockError
-import std/time with Clock, Duration
+import std/database/redis/locks (LockError)
+import std/time (Clock, Duration)
 
 type Report = { text: String, number: i64 } deriving (Codec)
 

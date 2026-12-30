@@ -27,7 +27,7 @@ fn asterion(arguments: &[&str], folder: &Path) -> Said {
     }
 }
 
-const FILES: &str = "import std/system/files with Files\n\n\
+const FILES: &str = "import std/system/files (Files)\n\n\
                      fn main() -> Unit does Console, Files {\n  \
                      print_line(\"${Files.info(\"none\").is_ok()}\")\n}\n";
 
@@ -74,7 +74,7 @@ fn a_program_is_native_unless_its_package_is_for_the_browser() {
 // [PKG-03]
 #[test]
 fn a_library_works_everywhere_unless_it_says_otherwise() {
-    let library = "import std/system/files with Files\n\n\
+    let library = "import std/system/files (Files)\n\n\
                    pub fn there(path: String) -> Bool does Files { Files.info(path).is_ok() }\n\n\
                    test \"two\" { assert(1 + 1 == 2) }\n";
     let folder = helpers::folder_with(
@@ -104,7 +104,7 @@ fn a_library_works_everywhere_unless_it_says_otherwise() {
 // [PKG-03]
 #[test]
 fn modules_for_the_browser_are_left_out_of_native_programs() {
-    let screen = "import std/foreign with IO\nimport words\n\n\
+    let screen = "import std/foreign (IO)\nimport words\n\n\
                   extern \"js\" from \"./screen.js\" { fn show(text: String) -> Unit does IO }\n\n\
                   pub fn run() -> Unit does IO { show(words.one()) }\n\n\
                   test \"in a page\" { assert(words.one() == \"one\") }\n";
@@ -141,7 +141,8 @@ fn modules_for_the_browser_are_left_out_of_native_programs() {
         "ok screen: in a page\nok words: anywhere\n2 of 2 tests passed\n"
     );
     // A native program cannot import the part for the browser.
-    let page = "import ui/screen\nimport std/foreign with IO\n\nfn main() -> Unit does IO { screen.run() }\n";
+    let page =
+        "import ui/screen\nimport std/foreign (IO)\n\nfn main() -> Unit does IO { screen.run() }\n";
     fs::write(service.join("src/main.ast"), page).unwrap();
     let refused = asterion(&["run"], &service);
     let expected = "error[PKG-03]: `ui/screen` works only in the browser, and this module is for \
@@ -215,7 +216,7 @@ fn a_page_whose_file_cannot_be_read_says_what_is_wrong_with_the_file() {
 fn a_mistake_in_an_app_is_told_by_check_as_well() {
     let app = "[workspace]\npackages = [\"page\", \"service\"]\n\n[app]\npage = \"page\"\n\
                service = \"service\"\naddress = \"ADDRESS\"\nfiles = \"FILES\"\n";
-    let page = "import std/web/page with View\n\nfn main() -> Unit does View {}\n";
+    let page = "import std/web/page (View)\n\nfn main() -> Unit does View {}\n";
     let folder = helpers::folder_with(
         "app_check",
         &[

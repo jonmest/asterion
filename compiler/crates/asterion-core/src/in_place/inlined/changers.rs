@@ -101,7 +101,7 @@ impl Changers {
         arguments.get(position).copied()
     }
 
-    /// The record of which `{ record with field: record.field.push(x) }` changes a field.
+    /// The record of which `{ ..record, field: record.field.push(x) }` changes a field.
     fn changed_record(&self, body: &Body, library: &Library, value: ExprId) -> Option<ExprId> {
         let kept = kept_record(body, value);
         let mut fields = branches::new_record(body, value)?.iter();

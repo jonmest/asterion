@@ -2,7 +2,7 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/modes.txt\"))"
 ---
-import std/core/list with List
+import std/core/list (List)
 
 type Tx = { id: i32 } deriving (Eq)
 type Holder = { tx: Tx }
@@ -84,7 +84,7 @@ fn uses_parameter(make: fn() -> i32) -> i32 { (of_parameter(make))() }
 => main:23 error[MODE-05] `make`: `make` is `local`, so it cannot be returned (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
 => main:26 error[MODE-05] `make`: `make` is `local`, so it cannot be passed to a parameter that may keep it (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
 
-import std/core/list with List
+import std/core/list (List)
 
 type Button = { on_click: fn() -> i32 }
 fn button(on_click: kept fn() -> i32) -> Button { Button { on_click } }
@@ -132,7 +132,7 @@ fn value_through_return(tx: local Tx) -> Tx {
 => main:14 error[MODE-05] `make`: `make` is `local`, so it cannot be returned (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
 => main:16 error[MODE-05] `value`: `tx` is `local`, so it cannot be returned
 
-import std/core/list with List
+import std/core/list (List)
 
 type Tx = { id: i32 }
 trait Runner { fn run(self, body: fn() -> i32) -> i32 }
@@ -160,7 +160,7 @@ fn in_list(all: List[fn(local Tx) -> i32]) -> List[fn(Tx) -> i32] { all }
 => main:20 error[TYP-15] `keeps`: this should be `i32`, but is `fn(kept fn() -> i32) -> i32` (this is a function; add `(...)` to call it) [line 20: the type of the result]
 => main:21 error[TYP-15] `all`: the first parameter of a function inside this `List` should be `Tx`, but is `local Tx` {expected `List[fn(Tx) -> i32]`, actual `List[fn(local Tx) -> i32]`} [line 21: the type of the result]
 
-import std/core/list with List
+import std/core/list (List)
 
 type Tx = { id: i32 }
 fn result(tx: Tx) -> local Tx { tx }
@@ -253,7 +253,7 @@ fn wrong(items: local Array[String]) -> Array[String] {
 }
 => main:3 error[MODE-05] `item`: `item` is `local` because the collection is, so it cannot be passed to a parameter that may keep it
 
-import std/core/list with List
+import std/core/list (List)
 
 fn outer(items: local Array[String]) -> String {
   let mut saved = ""
@@ -310,7 +310,7 @@ fn insert_item(names: local Set[String], item: local String) -> Set[String] {
 => main:2 error[MODE-05] `key`: `key` is `local`, so it cannot be passed to a parameter that may keep it
 => main:5 error[MODE-05] `item`: `item` is `local`, so it cannot be passed to a parameter that may keep it
 
-import std/core/list with List
+import std/core/list (List)
 
 type Tx = { id: i32 }
 fn from_if(tx: local Option[Tx]) -> Option[Tx] {
@@ -340,10 +340,10 @@ fn wrong(tx: local Tx) -> Option[Tx] {
 type Tx = { id: i32 }
 type Holder = { tx: Tx, count: i32 }
 fn wrong(tx: local Tx, old: Holder) -> Holder {
-  { old with tx: tx }
+  { ..old, tx: tx }
 }
 fn wrong_base(old: local Holder, tx: local Tx) -> Holder {
-  { old with tx: tx }
+  { ..old, tx: tx }
 }
 => main:4 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
 => main:7 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
@@ -406,7 +406,7 @@ fn shared_before() -> i32 {
     }
   }
 }
-fn copied_after() -> i32 { handle runs() { Run.run(tx) => { let copy = { tx with id: resume(0) }; copy.id } } }
+fn copied_after() -> i32 { handle runs() { Run.run(tx) => { let copy = { ..tx, id: resume(0) }; copy.id } } }
 fn changed_after() -> i32 { handle runs() { Run.run(tx) => { let mut copy = tx; copy.id = resume(0); 0 } } }
 effect Outer { fn outer(body: fn(i32) -> i32) -> i32 }
 effect Inner { fn a() -> Unit, fn b() -> Unit }
@@ -510,7 +510,7 @@ fn stored_as_it_is(tx: local Tx) -> usize { plain"x = ${tx}" }
 fn fine(tx: Tx) -> usize { plain"x = ${tx}" }
 => main:3 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
 
-import std/time with Duration
+import std/time (Duration)
 type Point = { x: i32, y: i32 }
 type Name = String
 fn text(value: local String) -> String { value }

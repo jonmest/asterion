@@ -3,8 +3,8 @@
 // does not say that there is no result. The deferred code of such a task waits for another task, and gets
 // the result of that one.
 
-import std/async with Async, Task
-import std/time with Duration, duration
+import std/async (Async, Task)
+import std/time (Duration, duration)
 
 /// Whether the deferred code got the right text.
 fn round(number: i64) -> Bool does Async {

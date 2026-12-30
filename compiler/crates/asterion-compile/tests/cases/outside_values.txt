@@ -1,4 +1,4 @@
-import std/net/http with HttpServer, Request, Response, Route
+import std/net/http (HttpServer, Request, Response, Route)
 
 fn answer(request: Request) -> Response {
   let text = request.query("count").unwrap_or("1")
@@ -10,7 +10,7 @@ fn main() {
   HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
-import std/system/env with Env
+import std/system/env (Env)
 
 fn main() -> Unit does Console, Env {
   let items = [10, 20, 30]
@@ -21,7 +21,7 @@ fn main() -> Unit does Console, Env {
   }
 }
 ----
-import std/system/env with Env
+import std/system/env (Env)
 
 fn main() -> Unit does Console, Env {
   let mut items = [10, 20, 30]
@@ -30,7 +30,7 @@ fn main() -> Unit does Console, Env {
   print_line("${items[0]}")
 }
 ----
-import std/system/env with Env
+import std/system/env (Env)
 
 fn main() -> Unit does Console, Env {
   let width = Env.variable("WIDTH").unwrap_or("80")
@@ -38,7 +38,7 @@ fn main() -> Unit does Console, Env {
   print_line("${1000u32 % columns}")
 }
 ----
-import std/net/http with HttpServer, Route
+import std/net/http (HttpServer, Route)
 
 fn main() {
   HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(request) {
@@ -48,7 +48,7 @@ fn main() {
   })])?
 }
 ----
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   let text = files.read_text("settings.txt")?
@@ -59,8 +59,8 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   print_line("ab".repeat(times))
 }
 ----
-import std/system/env with Env
-import std/system/random with Random
+import std/system/env (Env)
+import std/system/random (Random)
 
 fn main() -> Unit does Console, Env, Random {
   let arguments = Env.arguments()
@@ -70,7 +70,7 @@ fn main() -> Unit does Console, Env, Random {
   print_line("${100 / arguments.len()}")
 }
 ----
-import std/net/http with HttpServer, Request, Response, Route
+import std/net/http (HttpServer, Request, Response, Route)
 
 fn average(total: i32, count: i32) -> i32 { total / count }
 
@@ -87,7 +87,7 @@ fn main() {
   HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(request) answer(request))])?
 }
 ----
-import std/net/http with HttpServer, Request, Response, Route
+import std/net/http (HttpServer, Request, Response, Route)
 
 type Page = { size: usize, number: usize }
 
@@ -102,9 +102,9 @@ fn main() {
   HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
-import std/async with Async
-import std/net/http with Http, HttpError, HttpServer, HttpStream
-import std/net/remote with Api
+import std/async (Async)
+import std/net/http (Http, HttpError, HttpServer, HttpStream)
+import std/net/remote (Api)
 
 effect Shop {
   fn share(total: i32, people: i32) -> i32
@@ -122,9 +122,9 @@ fn main() -> Unit does Http, HttpServer, HttpStream, Async, Fail[HttpError] {
   HttpServer.serve("127.0.0.1:8080", [Shop.route(serving)])?
 }
 ----
-import std/net/http with Http, HttpError
-import std/net/tcp with Connection, Tcp, TcpError
-import std/system/random with Random
+import std/net/http (Http, HttpError)
+import std/net/tcp (Connection, Tcp, TcpError)
+import std/system/random (Random)
 
 pub fn talk(connection: Connection) -> Unit does Console, Tcp, Random, Fail[TcpError] {
   let line = connection.read_line()?.unwrap_or("-")
@@ -144,7 +144,7 @@ pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
 
 fn main() -> Unit {}
 ----
-import std/net/http with HttpServer, Refusal, Request, Response, Route
+import std/net/http (HttpServer, Refusal, Request, Response, Route)
 
 fn answer(request: Request) -> Response does Fail[Refusal] {
   let count: i32 = request.param("count")?

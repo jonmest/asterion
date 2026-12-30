@@ -5,8 +5,8 @@ use crate::files::folder;
 use crate::program;
 
 /// Tests that never end: one that calculates, and one whose tasks go on for ever.
-const TESTS: &str = r#"import std/async with Async, Channel
-import std/time with Duration
+const TESTS: &str = r#"import std/async (Async, Channel)
+import std/time (Duration)
 
 fn round(count: i32) -> i32 {
   let mut n = count
@@ -32,7 +32,7 @@ test "ends" { assert(true) }
 "#;
 
 /// A property that fails, and does not end for a smaller input.
-const PROPERTY: &str = r#"import std/testing with forall
+const PROPERTY: &str = r#"import std/testing (forall)
 
 test "is small" {
   forall(fn(number: i32) {

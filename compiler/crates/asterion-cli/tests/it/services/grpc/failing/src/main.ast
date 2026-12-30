@@ -1,15 +1,15 @@
 /// A service of gRPC whose handler fails in ways of its own: each failure is the end of one call, and the server goes on.
 
-import std/async with Async, CanRetry
+import std/async (Async, CanRetry)
 import std/encoding/proto
-import std/net/grpc with Service, Status, Target
+import std/net/grpc (Service, Status, Target)
 import std/net/grpc/observed
-import std/net/tcp with Tcp, TcpError
+import std/net/tcp (Tcp, TcpError)
 import std/observe/log
-import std/system/env with Env
-import std/time with Duration
+import std/system/env (Env)
+import std/time (Duration)
 
-import stock with Item, Left, Stock
+import stock (Item, Left, Stock)
 
 type Away = {}
 
@@ -34,14 +34,14 @@ fn counting[T, E](
   body: fn() -> T does (Stock, E),
 ) -> T does Fail[Status], Fail[Away], Fail[String], E {
   handle body() {
-    Stock.count(item) => resume(Ok({ Left.empty() with count: count(item.name)? }))
+    Stock.count(item) => resume(Ok({ ..Left.empty(), count: count(item.name)? }))
   }
 }
 
 fn ask(address: String) -> Unit does grpc.Grpc, Async, Console {
   with stock.stock_at(Target.new("http://${address}"))
   for name in ["bread", "gold", "tea", "milk", "bread"] {
-    let left: Result[Left, Status] = Stock.count({ Item.empty() with name: name })
+    let left: Result[Left, Status] = Stock.count({ ..Item.empty(), name: name })
     print_line(match left {
       Ok(left) => "${name}: ${left.count}"
       Err(status) => "${name}: ${status}"

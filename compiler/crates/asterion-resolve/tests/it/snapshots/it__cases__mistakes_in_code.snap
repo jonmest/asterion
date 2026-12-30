@@ -70,6 +70,6 @@ fn f() -> i32 { let pair = (1, 2); pair.99999999999 + pair.Name }
 => main:1 error[LEX-07] `pair.Name`: the names of fields start with a lowercase letter
 
 type P = { x: i32 }
-fn f(p: P) -> P { let _ = P { x: 1, x: 2 }; { p with x: 1, x: 2 } }
+fn f(p: P) -> P { let _ = P { x: 1, x: 2 }; { ..p, x: 1, x: 2 } }
 => main:2 error[MOD-29] `x`: there are two fields called `x` [main:2: the first one]
 => main:2 error[MOD-29] `x`: there are two fields called `x` [main:2: the first one]

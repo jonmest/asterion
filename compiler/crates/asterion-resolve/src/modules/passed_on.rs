@@ -42,7 +42,7 @@ pub(crate) struct Way {
     pub(crate) node: NodeId,
 }
 
-/// A name after `with` of an import that passes on names.
+/// A name of an import that passes on names.
 #[derive(Clone, Copy)]
 struct Link {
     name: Symbol,

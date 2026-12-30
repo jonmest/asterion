@@ -1,11 +1,11 @@
 //! A mirror of a folder: only what changed goes into the storage, and what is gone here goes there too.
 
-import std/async with Async
-import std/cloud/storage with About, Storage, StorageError
-import std/crypto with digest
+import std/async (Async)
+import std/cloud/storage (About, Storage, StorageError)
+import std/crypto (digest)
 import std/encoding/hex
-import std/system/files with FileError, Files
-import std/net/http with media_type
+import std/system/files (FileError, Files)
+import std/net/http (media_type)
 
 type Moved = { sent: usize, removed: usize } deriving (Debug)
 

@@ -2,8 +2,8 @@
 // clause holds in the function as well, whether its type says `Async`, a row, or nothing, and other
 // tasks have the turn while the function waits (EFF-33). How long that takes is in `turns_while_waiting`.
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 effect Ask {
   fn ask(number: i32) -> i32

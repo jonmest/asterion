@@ -1,6 +1,6 @@
 ---
 source: crates/asterion-compile/tests/it/problems.rs
-expression: "problems_with_advice(\"import std/time with Date, Duration, Time\\n\\\n         fn end(start: Time, length: Duration) -> Time { start + length }\\n\\\n         fn took(start: Time, end: Time) -> Duration { end - start }\\n\\\n         fn half(length: Duration) -> Duration { length / 2 }\\n\\\n         fn nights(from: Date, to: Date) -> i64 { to - from }\\n\\\n         fn shown(time: Time) -> i32 { time.hour() }\\n\")"
+expression: "problems_with_advice(\"import std/time (Date, Duration, Time)\\n\\\n         fn end(start: Time, length: Duration) -> Time { start + length }\\n\\\n         fn took(start: Time, end: Time) -> Duration { end - start }\\n\\\n         fn half(length: Duration) -> Duration { length / 2 }\\n\\\n         fn nights(from: Date, to: Date) -> i64 { to - from }\\n\\\n         fn shown(time: Time) -> i32 { time.hour() }\\n\")"
 ---
 main.ast:2 error[TYP-23] it is not possible to calculate with values of type `Time`
   write `value.plus(duration)`

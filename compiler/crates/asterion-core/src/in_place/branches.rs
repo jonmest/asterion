@@ -63,7 +63,7 @@ fn ends(body: &Body, tree: &Tree, value: ExprId) -> Option<Vec<ExprId>> {
     Some(found)
 }
 
-/// The steps of a block and its value. `{ state with count: 1 }` is one that only keeps the old record, and
+/// The steps of a block and its value. `{ ..state, count: 1 }` is one that only keeps the old record, and
 /// the pass knows it as it is.
 fn block(body: &Body, id: ExprId) -> Option<(&[Step], ExprId)> {
     let Expr::Block { steps, value } = &body.expressions[id] else {
@@ -72,7 +72,7 @@ fn block(body: &Body, id: ExprId) -> Option<(&[Step], ExprId)> {
     new_record(body, id).is_none().then_some((steps, *value))
 }
 
-/// The fields of the record that `R { count: 1 }` or `{ state with count: 1 }` makes. The second is a block
+/// The fields of the record that `R { count: 1 }` or `{ ..state, count: 1 }` makes. The second is a block
 /// that keeps the old record in a variable first.
 pub(crate) fn new_record(body: &Body, id: ExprId) -> Option<&[Field]> {
     let mut record = id;

@@ -133,7 +133,7 @@ type Order = { id: i32, total: i32 }
 type Status = | Open | Paid { amount: i32 } | Split(i32, Status)
 pub opaque type Email = String
 
-fn cheaper(order: Order) -> Order { { order with total: order.total - 5 } }
+fn cheaper(order: Order) -> Order { { ..order, total: order.total - 5 } }
 fn amount(status: Status) -> i32 {
   match status {
     Open => 0
@@ -309,26 +309,24 @@ fn a_field_of_a_record_changes_in_place_however_the_step_is_written() {
         let (one, inner) = (new("value.held"), new("value.state.held"));
         for step in [
             format!("value.held = {one}"),
-            format!("value = {{ value with held: {one} }}"),
-            format!("value = {{ value with held: {one}, count: value.count + 1 }}"),
+            format!("value = {{ ..value, held: {one} }}"),
+            format!("value = {{ ..value, held: {one}, count: value.count + 1 }}"),
             format!("value = State {{ words: value.words, held: {one}, count: 1 }}"),
-            format!("value = {{ value with words: value.words.insert(1, 1), held: {one} }}"),
-            format!(
-                "value = if value.count > 3 {{ {{ value with held: {one} }} }} else {{ value }}"
-            ),
+            format!("value = {{ ..value, words: value.words.insert(1, 1), held: {one} }}"),
+            format!("value = if value.count > 3 {{ {{ ..value, held: {one} }} }} else {{ value }}"),
         ] {
             let state = format!("State[{kind}]");
             functions.push((format!("(start: {state}) -> {state}"), step, owned));
         }
         for step in [
             format!("value.state.held = {inner}"),
-            format!("value = {{ value with state: {{ value.state with held: {inner} }} }}"),
+            format!("value = {{ ..value, state: {{ ..value.state, held: {inner} }} }}"),
         ] {
             let around = format!("Around[{kind}]");
             functions.push((format!("(start: {around}) -> {around}"), step, owned));
         }
     }
-    let kept = "{ value with words: value.words.insert(1, 1), held: value.held.insert(item) }";
+    let kept = "{ ..value, words: value.words.insert(1, 1), held: value.held.insert(item) }";
     functions.push((
         "[T: Ord](start: State[Set[T]], item: T) -> State[Set[T]]".to_owned(),
         format!("value = {kept}"),
@@ -475,21 +473,21 @@ type State = { items: Array[i32], count: i32, inner: Inner }
 effect Emit { fn item(n: i32) -> Unit }
 fn grown(n: i32) -> State {
   let mut state = State { items: [], count: 0, inner: Inner { items: [] } }
-  state = { state with items: state.items.push(n), count: state.count + 1 }
+  state = { ..state, items: state.items.push(n), count: state.count + 1 }
   state.items = state.items.push(n)
   state.items[0] = state.items[1]
   state.inner.items = state.inner.items.push(n)
   state.count = state.count + 1
   let inner = state.inner
-  state = { state with items: state.items.push(1), count: state.items[0] }
-  state = { state with items: state.items.push(2), inner }
+  state = { ..state, items: state.items.push(1), count: state.items[0] }
+  state = { ..state, items: state.items.push(2), inner }
   state
 }
 fn collected(body: fn() -> Unit does Emit) -> Array[i32] {
   let mut state = State { items: [], count: 0, inner: Inner { items: [] } }
   handle body() {
     Emit.item(n) => {
-      state = { state with items: state.items.push(n) }
+      state = { ..state, items: state.items.push(n) }
       resume(())
     }
   }
@@ -690,7 +688,7 @@ fn stacked(body: fn() -> Unit does Page) -> Array[i32] {
   handle body() {
     Page.text(n) => {
       let last = stack.len() - 1
-      stack[last] = { stack[last] with children: stack[last].children.push(n), count: n + 1 }
+      stack[last] = { ..stack[last], children: stack[last].children.push(n), count: n + 1 }
       resume(())
     }
     Page.close() => {
@@ -706,7 +704,7 @@ fn stacked(body: fn() -> Unit does Page) -> Array[i32] {
 }
 fn copied(n: usize) -> Array[Open] {
   let mut stack: Array[Open] = []
-  stack[n] = { stack[0] with children: stack[0].children.push(1) }
+  stack[n] = { ..stack[0], children: stack[0].children.push(1) }
   stack
 }
 "

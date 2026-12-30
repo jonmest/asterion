@@ -5,7 +5,7 @@ use asterion_span::{FileId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::modules::elsewhere::{self, Advice, Missing, Place, Role};
-use crate::modules::item_tree::{Import, ImportedName};
+use crate::modules::item_tree::{self, Import, ImportedName};
 use crate::modules::names::Program;
 use crate::modules::other_names::Parts;
 use crate::modules::suggest;
@@ -195,14 +195,10 @@ pub(crate) fn imported_twice(program: &Program<'_>, same: &[&Import], place: Loc
             names.push(name);
         }
     }
-    let with = if names.is_empty() {
-        String::new()
-    } else {
-        format!(" with {}", names.join(", "))
-    };
+    let names = item_tree::in_parentheses(&names);
     let message = format!("`{path}` is imported twice");
     let note = format!(
-        "write one line, which gives the name `{binding}` as well: `import {path}{alias}{with}`"
+        "write one line, which gives the name `{binding}` as well: `import {path}{names}{alias}`"
     );
     Report::new(SpecRule::MOD_08, place, message).note(note)
 }

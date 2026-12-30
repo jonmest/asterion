@@ -7,8 +7,8 @@ use crate::program;
 
 /// An effect, handlers of it that go on after `resume` and that do not, and functions that use it in
 /// tasks.
-const AROUND: &str = r"import std/async with Async
-import std/time with Duration
+const AROUND: &str = r"import std/async (Async)
+import std/time (Duration)
 
 pub effect Ask { fn ask(n: i32) -> i32 }
 
@@ -195,8 +195,8 @@ fn closures_that_use_each_other_twice_are_looked_at_once() {
 }
 
 /// Functions that call one argument in a clause, and another one under its `handle`.
-const NOTING: &str = r"import std/async with Async
-import std/time with Duration
+const NOTING: &str = r"import std/async (Async)
+import std/time (Duration)
 
 pub effect Ask { fn ask(n: i32) -> i32 }
 

@@ -179,8 +179,8 @@ impl Kind {
             (Self::Tuple, 0) => format!("({array}, all.1)"),
             (Self::Tuple, _) => format!("({array}, all.1 + 1)"),
             (Self::Record, 0) => format!("Folded {{ items: {array}, count: all.count + 1 }}"),
-            (Self::Record, 1) => format!("{{ all with items: {array}, count: all.count + 1 }}"),
-            (Self::Record, _) => format!("{{ all with items: {array} }}"),
+            (Self::Record, 1) => format!("{{ ..all, items: {array}, count: all.count + 1 }}"),
+            (Self::Record, _) => format!("{{ ..all, items: {array} }}"),
         }
     }
 }

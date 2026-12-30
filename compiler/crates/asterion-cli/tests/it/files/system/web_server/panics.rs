@@ -12,13 +12,13 @@ use crate::files::system::deadline::DEADLINE;
 
 /// Routes that divide 100 by the last part of their path while they hold something. The server ends
 /// when `/end` is asked for, so that the check for objects at the end of `main` counts what is left.
-const HOLDING: &str = r#"import std/async with Async, Channel, Lock
-import std/time with Duration
-import std/system/files with Files
-import std/core/list with List
-import std/database with Database, FromRow, sql
+const HOLDING: &str = r#"import std/async (Async, Channel, Lock)
+import std/time (Duration)
+import std/system/files (Files)
+import std/core/list (List)
+import std/database (Database, FromRow, sql)
 import std/database/sqlite
-import std/net/http with HttpServer, HttpStream, Refusal, Request, Route
+import std/net/http (HttpServer, HttpStream, Refusal, Request, Route)
 import std/net/tcp
 
 effect Notes {
@@ -184,8 +184,8 @@ fn main() {
 "#;
 
 /// Routes that go through a stream whose end is written to the standard error.
-const STREAMING: &str = r#"import std/core/stream with Stream
-import std/net/http with HttpServer, Refusal, Request, Route
+const STREAMING: &str = r#"import std/core/stream (Stream)
+import std/net/http (HttpServer, Refusal, Request, Route)
 import std/net/tcp
 
 fn numbers() -> Stream[i32, Console] {
@@ -213,7 +213,7 @@ fn main() {
 "#;
 
 /// A server that ends when a request is as bad as its path says.
-const ENDING: &str = r#"import std/net/http with HttpServer, Route
+const ENDING: &str = r#"import std/net/http (HttpServer, Route)
 import std/net/tcp
 
 effect Stock {

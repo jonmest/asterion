@@ -9,10 +9,10 @@ use std::time::Duration;
 use super::serving::programs::{by_node, serving, serving_with_files};
 
 /// A server that has two connections open at once. The answer to a path with `slow` takes some time.
-const TWO: &str = r#"import std/async with Async
-import std/net/http with HttpServer, Request, Route
+const TWO: &str = r#"import std/async (Async)
+import std/net/http (HttpServer, Request, Route)
 import std/net/tcp
-import std/time with Duration
+import std/time (Duration)
 
 fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
@@ -141,10 +141,10 @@ fn a_connection_ends_for_one_that_waits_when_the_program_may_open_no_more_files(
 }
 
 /// A server over TLS whose answer to `/slow` takes longer than a connection may be unused.
-const SLOW: &str = r#"import std/async with Async
-import std/net/http with HttpServer, Request, Response, Route, Tls
+const SLOW: &str = r#"import std/async (Async)
+import std/net/http (HttpServer, Request, Response, Route, Tls)
 import std/net/tcp
-import std/time with Duration
+import std/time (Duration)
 
 fn answer(request: Request) -> Response does Async {
   if request.path() == "/slow" { Async.sleep(Duration.millis(5500)) }

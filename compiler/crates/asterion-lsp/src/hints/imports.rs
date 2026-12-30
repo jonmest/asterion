@@ -19,9 +19,11 @@ struct Written {
     /// Whether it passes on its names (MOD-33). Then it keeps them and its place.
     passes_on: bool,
     path: String,
-    /// The import up to its names, with the other name of the module if it has one.
+    /// The import up to its path.
     start: String,
     names: Vec<Name>,
+    /// ` as ord`, if the module has another name.
+    alias: String,
     state: State,
 }
 
@@ -87,7 +89,7 @@ impl<'source> Imports<'source> {
     pub(crate) fn add(&mut self, path: &str, name: Option<&str>) {
         let mut written = self.written.iter_mut();
         let Some(import) = written.find(|import| !import.passes_on && import.path == path) else {
-            let names = name.map_or_else(String::new, |name| format!(" with {name}"));
+            let names = name.map_or_else(String::new, |name| format!(" ({name})"));
             self.new.push(format!("import {path}{names}"));
             return;
         };
@@ -188,9 +190,9 @@ impl Written {
     fn text(&self) -> String {
         let names: Vec<_> = self.names.iter().map(|name| name.text.as_str()).collect();
         if names.is_empty() {
-            return self.start.clone();
+            return format!("{}{}", self.start, self.alias);
         }
-        let line = format!("{} with {}", self.start, names.join(", "));
+        let line = format!("{} ({}){}", self.start, names.join(", "), self.alias);
         // Many names are written below each other.
         let written = asterion_fmt::format(&line);
         written.map_or(line, |written| written.trim_end().to_owned())
@@ -203,29 +205,23 @@ fn written(import: &ast::Import) -> Written {
         format!("{} ", visibility.syntax().text())
     });
     let mut path = String::new();
-    let mut is_path = true;
+    let mut alias = String::new();
     for token in asterion_syntax::child_tokens(import.syntax()) {
         let kind = token.kind();
-        if kind == SyntaxKind::WithKw {
-            break;
-        }
-        if kind.is_trivia() {
+        if kind.is_trivia() || kind == SyntaxKind::ImportKw {
             continue;
         }
-        let is_name = kind == SyntaxKind::LowerIdent;
-        let follows_name = !start.ends_with([' ', '/']);
-        if is_name && follows_name && !start.is_empty() {
+        let follows_name = !path.is_empty() && !path.ends_with('/');
+        if kind == SyntaxKind::LowerIdent && follows_name {
             // `as`, and the name after it.
-            is_path = false;
-            start.push(' ');
-        }
-        start.push_str(token.text());
-        if kind == SyntaxKind::ImportKw {
-            start.push(' ');
-        } else if is_path {
+            alias.push(' ');
+            alias.push_str(token.text());
+        } else {
             path.push_str(token.text());
         }
     }
+    start.push_str("import ");
+    start.push_str(&path);
     let names = import.names().into_iter().flat_map(|list| list.names());
     let names = names.filter_map(|name| name.upper().or(name.lower()));
     let names = names.map(|name| Name {
@@ -242,6 +238,7 @@ fn written(import: &ast::Import) -> Written {
         passes_on: visibility.is_some(),
         path,
         start,
+        alias,
         names: names.collect(),
         state: State::Same,
     }

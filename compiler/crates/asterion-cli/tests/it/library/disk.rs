@@ -23,7 +23,7 @@ fn run(name: &str, main: &str, prepare: impl FnOnce(&Path)) -> (Outcome, PathBuf
 // [PRG-13]
 #[test]
 fn saving_keeps_permissions_and_links() {
-    let main = "import std/system/files with FileError, Files
+    let main = "import std/system/files (FileError, Files)
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   Files.write_text(\"run.sh\", \"echo b\")?
@@ -58,7 +58,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 // [PRG-113], [PRG-53]
 #[test]
 fn a_name_that_is_not_utf8_is_a_path_as_every_other_one() {
-    let main = "import std/system/files with FileError, Files
+    let main = "import std/system/files (FileError, Files)
 import std/encoding\nimport std/encoding/json
 import std/system/paths
 
@@ -103,7 +103,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 // [PRG-53]
 #[test]
 fn a_folder_that_is_closed_is_an_error_in_the_middle_of_the_walk() {
-    let main = "import std/system/files with FileError, Files
+    let main = "import std/system/files (FileError, Files)
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   for found in Files.walk_results(\"sample\", leave_out: [\".git\"]) {
@@ -136,7 +136,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 // [EXP-61], [PRG-112]
 #[test]
 fn nothing_stays_open_after_a_loop_through_a_stream() {
-    let main = "import std/system/files with FileError, Files
+    let main = "import std/system/files (FileError, Files)
 
 fn open_now() -> usize does Files, Fail[FileError] { Files.list(\"/proc/self/fd\")?.len() }
 
@@ -189,7 +189,7 @@ fn a_folder_moves_to_another_disk_with_its_dates_and_permissions() {
     // not, this is a move on one disk, with the same result.
     let other = Path::new("/dev/shm").join(format!("asterion-move-{}", process::id()));
     let main = format!(
-        "import std/system/files with FileError, Files
+        "import std/system/files (FileError, Files)
 
 fn main() -> Unit does Console, Files, Fail[FileError] {{
   let old = Files.info(\"album/a.sh\")?
@@ -222,7 +222,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {{
 // [PRG-13]
 #[test]
 fn what_the_system_makes_up_and_pipes_are_read_as_files_are() {
-    let main = "import std/system/files with FileError, Files
+    let main = "import std/system/files (FileError, Files)
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   print_line(Files.read_text(\"/proc/self/status\")?.contains(\"VmPeak\").debug())
@@ -246,7 +246,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 // [PRG-12], [PRG-33], [PRG-11]
 #[test]
 fn a_command_knows_its_zone_and_writes_its_progress_in_one_place() {
-    let main = "import std/time with Clock, TimeError
+    let main = "import std/time (Clock, TimeError)
 
 fn main() -> Unit does Console, Clock, Fail[TimeError] {
   Console.write_error(\"\\r40%\")

@@ -191,7 +191,7 @@ fn the_audit_says_that_a_package_can_start_programs() {
         &runner.join("asterion.toml"),
         "[package]\nname = \"runner\"\ntargets = [\"native\"]\n",
     );
-    let library = "import std/system/processes with Command, ProcessError, Processes
+    let library = "import std/system/processes (Command, ProcessError, Processes)
 
 pub fn version() -> String does Processes, Fail[ProcessError] {
   Processes.output(Command.new(\"git\", [\"--version\"]))?

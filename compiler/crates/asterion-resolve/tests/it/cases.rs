@@ -41,7 +41,7 @@ pub type Shape =
 
 /// The functions that derived code calls.
 const DERIVED: &str = "
-import std/encoding with DecodeError, Shape, Value
+import std/encoding (DecodeError, Shape, Value)
 
 pub fn shape_of[T](_type: fn(T) -> Unit) -> Shape { AnyValue }
 pub fn decode_field[T](value: Value, name: String, position: usize) -> T does Fail[DecodeError] { stop() }
@@ -55,7 +55,7 @@ fn stop[T]() -> T does Fail[DecodeError] { Fail.raise(DecodeError { place: \"\" 
 
 /// The function that derived code gives a value to that an own function checks.
 const READING: &str = "
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 
 pub fn checked[A, T, X](value: A, check: fn(A) -> T does Fail[X]) -> T does Fail[DecodeError] {
   Fail.raise(DecodeError { place: \"\" })

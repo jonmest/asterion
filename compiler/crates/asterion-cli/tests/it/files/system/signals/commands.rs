@@ -13,7 +13,7 @@ use super::super::deadline::TARGETS;
 use crate::files::folder;
 use crate::files::packages::helpers;
 
-const SERVER: &str = r#"import std/net/http with HttpServer, Request, Response, Route
+const SERVER: &str = r#"import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
 
 fn handler(request: Request) -> Response {

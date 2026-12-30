@@ -300,7 +300,7 @@ fn ctrl_c_shows_where_the_program_waits_in_gdb() {
     }
     let path = only("debugger_gdb_ctrl_c", &["gdb"]);
     let place = folder::empty("debugger_waits");
-    let source = "import std/async with Async\nimport std/time with Duration\n\n\
+    let source = "import std/async (Async)\nimport std/time (Duration)\n\n\
                   fn main() -> Unit does Async {\n  let time = 100\n  \
                   Async.sleep(Duration.seconds(time))\n}\n";
     folder::write(&place.join("src/main.ast"), source);

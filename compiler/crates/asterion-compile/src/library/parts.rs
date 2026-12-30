@@ -294,7 +294,7 @@ mod tests {
             "fn wrong() -> i32 { true }",
             "fn wrong() -> i32 { unknown }",
             "fn wrong() -> String { Files.read_text(\"a\") }",
-            "import std/filez with Files",
+            "import std/filez (Files)",
             "fn wrong( { }",
         ];
         for mistake in mistakes {

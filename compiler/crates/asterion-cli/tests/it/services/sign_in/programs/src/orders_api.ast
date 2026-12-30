@@ -1,14 +1,14 @@
 //! 2. An API for other programs: everybody sees their own orders, and only who may write can add one.
 
-import std/core/secret with Secret
-import std/database with Database, sql
+import std/core/secret (Secret)
+import std/database (Database, sql)
 import std/database/sqlite
-import std/net/http with Refusal, Request, Response, Route
+import std/net/http (Refusal, Request, Response, Route)
 import std/system/random
-import std/time with Clock
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/bearer with Bearer, Guard
-import std/web/oauth/pretend with Pretend
+import std/time (Clock)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/bearer (Bearer, Guard)
+import std/web/oauth/pretend (Pretend)
 
 import browser
 
