@@ -179,7 +179,6 @@ module.exports = grammar({
         'type',
         field('name', $.type_identifier),
         optional(field('type_parameters', $.type_parameters)),
-        optional(field('outside', $.outside_name)),
         '=',
         field('body', choice($.record_fields, $.sum_variants, $._type)),
         optional($.deriving_clause),
@@ -227,24 +226,35 @@ module.exports = grammar({
     deriving_item: ($) =>
       seq(
         field('trait', $.type_name),
-        optional(seq('(', commaSep(field('arg', $.identifier)), ')')),
+        optional(
+          seq('(', commaSep(choice(field('arg', $.identifier), $.name_style)), ')'),
+        ),
       ),
+
+    // How the trait writes names for other programs: `Codec(names: "camelCase")`.
+    name_style: ($) => seq('names', ':', field('style', $.string_literal)),
 
     trait_declaration: ($) =>
       seq(
         optional($.visibility),
         'trait',
         field('name', $.type_identifier),
-        optional(seq(':', field('bounds', $.trait_bounds))),
-        '{',
-        repeat(
-          choice(
-            seq($.associated_type_declaration, optional(choice(',', ';'))),
-            $.function_declaration,
-            seq($.function_signature, optional(choice(',', ';'))),
+        choice(
+          // A name for several traits: `trait Codec = Encode + Decode`.
+          seq('=', $.type_name, repeat1(seq('+', $.type_name))),
+          seq(
+            optional(seq(':', field('bounds', $.trait_bounds))),
+            '{',
+            repeat(
+              choice(
+                seq($.associated_type_declaration, optional(choice(',', ';'))),
+                $.function_declaration,
+                seq($.function_signature, optional(choice(',', ';'))),
+              ),
+            ),
+            '}',
           ),
         ),
-        '}',
       ),
 
     associated_type_declaration: ($) =>
@@ -980,6 +990,7 @@ module.exports = grammar({
         'unique',
         'once',
         'handle',
+        'names',
       ),
     type_identifier: (_) => /[A-Z][a-zA-Z0-9_]*/,
   },

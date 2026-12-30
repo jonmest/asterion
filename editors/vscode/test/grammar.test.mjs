@@ -156,6 +156,20 @@ for (const [line, ...scopes] of words) {
   const found = tokenize(line).lines[0].filter((token) => token.text === word);
   assert.deepEqual(found.map((token) => token.scopes.at(-1)), scopes, line);
 }
+
+// How a trait writes names (TYP-67), and a name for several traits (TYP-101).
+const derived = tokenize('type User = { names: u8 } deriving (Eq, Codec(check, names: "camelCase"))');
+assertScope(derived, "deriving", "keyword.declaration.asterion");
+assertScope(derived, "Codec", "entity.name.type.asterion");
+assertScope(derived, "names", "variable.other.asterion");
+assertScope(derived, "camelCase", "string.quoted.double.asterion");
+const several = tokenize("pub trait Codec = Encode + Decode");
+assertScope(several, "pub", "storage.modifier.asterion");
+assertScope(several, "trait", "keyword.declaration.type.asterion");
+for (const name of ["Codec", "Encode", "Decode"]) {
+  assertScope(several, name, "entity.name.type.asterion");
+}
+
 assertScope(tokenize("a.b += 1"), "+=", "keyword.operator.assignment.asterion");
 
 // Verify nested block comment and multiline string close cleanly at EOF
