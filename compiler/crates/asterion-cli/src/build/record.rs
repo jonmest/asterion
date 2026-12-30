@@ -87,13 +87,13 @@ fn count(all: &mut Sha256, number: usize) {
 }
 
 impl Build<'_> {
-    /// The hash of everything that the build read: the compiler with its library, the target, the
-    /// source files, the files of foreign code, and what else an image has.
-    fn input(&self) -> String {
+    /// The hash of everything that the build read: the compiler with its library, whose hash is
+    /// `library`, the target, the source files, the files of foreign code, and what else an image has.
+    fn input(&self, library: &str) -> String {
         let mut all = Sha256::new();
         part(&mut all, COMPILER);
         part(&mut all, self.target);
-        part(&mut all, library(self.added));
+        part(&mut all, library);
         part(&mut all, &self.compiled.read);
         for file in self.foreign.iter().chain(self.read) {
             part(&mut all, &file.name);
@@ -119,19 +119,21 @@ impl Build<'_> {
             })
             .collect();
         output.sort();
+        // The start program in it has some megabytes, so its hash is made once.
+        let library = library(self.added);
         let mut record = String::from("{\n");
         let mut line = |key: &str, value: String| {
             let _infallible = writeln!(record, "  {}: {value},", text(key));
         };
         line("compiler", text(COMPILER));
         line("target", text(self.target));
-        line("library", text(&library(self.added)));
+        line("library", text(&library));
         line("name", optional(name));
         line("version", optional(version.as_deref()));
         line("effects", list(&compilation.effects));
         line("foreign", (!self.foreign.is_empty()).to_string());
         line("packages", block('[', &packages, ']'));
-        line("input", text(&self.input()));
+        line("input", text(&self.input(&library)));
         if let Some(image) = self.image {
             line("image", image.to_owned());
         }
