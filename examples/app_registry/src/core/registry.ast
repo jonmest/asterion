@@ -52,6 +52,24 @@ pub fn after(events: Array[Event]) -> Registry {
   events.fold(new(), apply)
 }
 
+/// What an app is called, if anybody has said so.
+pub fn name(registry: local Registry, app: local AppId) -> Option[String] {
+  registry.apps.get(app).and_then(fn(known) known.name())
+}
+
+/// The apps that a source has said something about for an organization, whether it can use them or not.
+pub fn apps_of(registry: local Registry, org: local OrgId) -> Array[AppId] {
+  registry.orgs.get(org).map(fn(org) org.apps()).unwrap_or([])
+}
+
+/// The apps that an organization can use, with their names, in the order of their ids.
+pub fn active_apps(registry: local Registry, org: local OrgId) -> Array[(AppId, String)] {
+  registry
+    .apps_of(org)
+    .filter(fn(app) registry.access(org, app) == Active)
+    .filter_map(fn(app) registry.name(app).map(fn(name) (app, name)))
+}
+
 pub fn access(registry: local Registry, org: local OrgId, app: local AppId) -> Access {
   let known = registry.apps.get(app).unwrap_or(apps.unknown())
   let switches = registry.orgs.get(org).unwrap_or(orgs.new())

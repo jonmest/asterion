@@ -1,0 +1,49 @@
+import std/net/http with HttpError, Request
+import std/time with Time
+
+import core/names with Source
+import core/orgs with Switched
+import core/registry with Event
+import logs with Logs
+import web
+
+/// Acme pays for both apps, and a finding holds the mail back.
+fn history() -> Array[Event] {
+  let at = Time.from_unix_seconds(0)
+  let (mail, calendar, acme) = (names.app("mail"), names.app("calendar"), names.org("acme"))
+  let paid = Source { kind: "subscription", id: "7" }
+
+  [
+    AppChanged(mail, Named { name: "Mail", at }),
+    AppChanged(calendar, Named { name: "Calendar", at }),
+    SwitchMoved(acme, Switched { app: mail, by: paid, at, to: On }),
+    SwitchMoved(acme, Switched { app: calendar, by: paid, at, to: On }),
+    SwitchMoved(acme, Switched {
+      app: mail,
+      by: Source { kind: "finding", id: "42" },
+      at,
+      to: Off,
+    }),
+  ]
+}
+
+fn answer(path: String) -> String does Fail[HttpError] {
+  with logs.in_memory
+  Logs.add(history()).expect("memory is always there")
+  http.answer(web.routes(), Request.new(Get, path))?.read_text()?
+}
+
+test "an organization has a list of the apps that it can use" {
+  assert(answer("/orgs/acme/apps")? == "[{\"id\":\"calendar\",\"name\":\"Calendar\"}]")
+  assert(answer("/orgs/globex/apps")? == "[]")
+}
+
+test "an app that is held says by what" {
+  assert(
+    answer("/orgs/acme/apps/calendar")? == "{\"isActive\":true,\"why\":\"active\",\"heldBy\":[]}",
+  )
+  assert(
+    answer("/orgs/acme/apps/mail")?
+      .contains("\"why\":\"held\",\"heldBy\":[{\"kind\":\"finding\",\"id\":\"42\"}]"),
+  )
+}

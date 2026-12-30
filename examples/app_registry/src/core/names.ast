@@ -1,6 +1,6 @@
 /// The names that the core knows things by. It never looks inside of them.
 
-pub opaque type AppId = String deriving (Eq, Ord, Debug, Display, ToSql, FromColumn(app))
+pub opaque type AppId = String deriving (Eq, Ord, Debug, Display, Encode, ToSql, FromColumn(app))
 
 pub opaque type OrgId = String deriving (Eq, Ord, Debug, Display, ToSql, FromColumn(org))
 

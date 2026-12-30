@@ -12,6 +12,8 @@ fn answers_like_the_core(events: Array[Event]) -> Unit does Logs, Fail[LogsError
   let model = registry.after(events)
 
   for org in all_orgs() {
+    assert(logs.active_apps(org)? == model.active_apps(org))
+
     for app in all_apps() {
       assert(logs.access(org, app)? == model.access(org, app))
     }

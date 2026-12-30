@@ -37,6 +37,12 @@ pub fn apply(org: Org, event: Switched) -> Org {
   Org(switches.insert_with((app, by), Switch { moved: at, position: to }, Ord.max))
 }
 
+/// Every app that a source has said something about, in the order of their ids.
+pub fn apps(org: local Org) -> Array[AppId] {
+  let Org(switches) = org
+  Set.from_array(switches.keys().map(fn((app, _)) app)).to_array()
+}
+
 /// The sources whose switch for `app` stands at `position`.
 pub fn sources(org: local Org, app: local AppId, position: local Position) -> Array[Source] {
   let Org(switches) = org
