@@ -30,7 +30,7 @@ fn write_two() -> i64 does Notes, Async {
 
 fn main() {
   let mut notes: Array[String] = ["start"]
-  let total = async.simulate {
+  let total = async.simulated {
     handle write_two() {
       Notes.add(note) => {
         notes = slowly(
