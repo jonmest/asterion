@@ -79,7 +79,7 @@ fn simplified(functions: Vec<Function>) -> Program {
         names: None,
     };
     check(&program);
-    let program = asterion_mir_simplify::simplify(program);
+    let program = asterion_mir_simplify::simplify(program, Cores::ONE);
     check(&program);
     program
 }

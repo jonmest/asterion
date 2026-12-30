@@ -29,7 +29,7 @@ pub(super) fn of(
         return Ok(None);
     }
     steps.done("the check after the lowering", err)?;
-    let mir = asterion_mir_simplify::simplify(mir);
+    let mir = asterion_mir_simplify::simplify(mir, disk::cores());
     steps.done("the simplifier", err)?;
     if !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);

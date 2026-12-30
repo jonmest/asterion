@@ -27,12 +27,29 @@ These are milliseconds before and after, the least of 12 and of 24 builds in tur
 
 When the machine is quieter, app_registry takes 0.42 seconds instead of 1.69. A program with 20 modules, `build large` of `just bench around`, takes 0.49 seconds, as in Go, and 3.7 times less than before. `asterion run` and `asterion test` go the same way: `examples/word_count` starts after 0.17 instead of 0.41 seconds, and the tests of `exchange` take 1.8 instead of 4.6. `asterion check` of app_registry takes 0.13 instead of 0.17.
 
+The counts and the simplifier of decisions 0108 and 0109 came at the same time and changed the steps after Core. With them, in milliseconds, on one core as they were and on all cores, the least of 20 and of 10 builds in turns:
+
+| Step | app_registry | A `match` with 1,800 arms |
+|---|---|---|
+| Up to Core | 251, 244 | 34, 34 |
+| Lowering to MIR | 13, 19 | 3, 4 |
+| The simplifier | 183, 58 | 22, 37 |
+| Reference counts | 23, 14 | 3, 3 |
+| The three checks of MIR | 105, 26 | 79, 90 |
+| Machine code | 571, 52 | 313, 270 |
+| The start program, the executable, and `dist` | 272, 11 | 75, 3 |
+| **All** | **1,556, 441** | **625, 488** |
+
+One long function is the work of one core, so there only the start program and the inner checks of Cranelift are won. The steps before get a little slower while another core reads and hashes the start program. We did not look for the reason.
+
 ## Choice
 **What is repeated goes first, and then the cores.** The start program was hashed twice for the record of a build, the lines of all modules of the library were looked for twice, its indexes were parsed again, and Cranelift checked its code five times. This helps on a machine with one core as well.
 
-**Threads are in one place,** `Cores` in `asterion-span`. `Cores::map` gives each processor the next part of a list, and puts what they made in the order of the list. `Cores::both` does two different things at once. It is some 60 lines on `std::thread::scope`. The crate `rayon` would do the same with a pool of threads, and brings five more crates. We start threads some ten times in a build, which costs less than a millisecond each time, so a pool wins nothing.
+**Threads are in one place,** `Cores` in `asterion-span`. `Cores::map` gives each processor the next part of a list, and puts what they made in the order of the list. `Cores::both` does two different things at once, and `Cores::map_after` begins a part when those that it needs are done. All of it is some 250 lines on `std::thread::scope`. The crate `rayon` would do the same with a pool of threads, and brings five more crates. We start threads some ten times in a build, which costs less than a millisecond each time, so a pool wins nothing.
 
-**The output never depends on the number of cores.** Only work that needs nothing of the other parts is shared: parsing a file, a pass on a function of MIR, its check, and its machine code. What gives numbers to names, functions, or texts stays in one thread and in its order. Tests build two examples with one core and with all, and compare each byte (`[ARC-25]`).
+**The output never depends on the number of cores.** Work is shared that needs nothing of the other parts: parsing a file, adding the counts to a function, its check, and its machine code. What a function takes over from its callers is found for all functions together, on one core (decision 0108). What gives numbers to names, functions, or texts stays in one thread and in its order. Tests build two examples with one core and with all, and compare each byte (`[ARC-25]`).
+
+**The simplifier (decision 0109) goes along the calls.** It needs the simpler code of what a function calls, so a function begins when that is done, and the function with the longest line of others waiting for it comes first. Functions that call each other in a circle are done one after the other by one core. We also tried steps: all functions that need only what is done, then the next ones. Each step waited for its slowest function, and it took nearly three times as long. The places of code that is copied get numbers of the function at first, and the last ones when all is done.
 
 **A step gets the number of cores from whoever calls it,** as it gets files. Only the command line asks the system, once for each step. It takes what the process may use, so the limit of a container and `taskset` count.
 
@@ -59,12 +76,12 @@ We did not find that either of them runs the first check in a release, which we 
 
 **The hashes are begun early.** The executable begins with the start program, so its hash goes on from that of the start program, which another core calculates while the machine code is made. The record in `dist` is the same as before.
 
-`asterion-mir-counts`, `asterion-mir-verify`, and `asterion-codegen-native` may use `asterion-span` for this.
+`asterion-mir-simplify`, `asterion-mir-counts`, `asterion-mir-verify`, and `asterion-codegen-native` may use `asterion-span` for this.
 
 ## What it costs
 - **Memory of the compiler:** 145 MB instead of 132 MB for app_registry, 197 MB instead of 154 MB for exchange, and 31 MB instead of 38 MB for the smallest program. Each thread has the code of one function in memory.
 - **Processor time:** a build of app_registry needs 2.1 seconds of it with all cores, 1.3 with one, and 1.7 before all this. Two threads on one core slow each other down, and so does memory that one thread takes and another gives back. When 16 builds run at the same time, all of them are done in 2.7 instead of 3.9 seconds.
-- Each pass of `asterion-mir-counts` has the cores as a parameter.
+- The functions that share their work have the cores as a parameter.
 
 ## What we did not choose
 - **Another way to give out memory,** such as `mimalloc`. With `tcmalloc` in its place, the passes on MIR were faster, and the whole build by a tenth at most. It would be a crate with C code.

@@ -22,7 +22,7 @@ use asterion_mir::{
 
 use crate::fresh::{self, Into, Names};
 use crate::passes::simpler;
-use crate::sites::Sites;
+use crate::sites::Added;
 use crate::uses::Uses;
 
 /// How many statements a function can have to come to each of its calls.
@@ -41,6 +41,20 @@ pub(crate) struct Body {
     /// How many panics it has, each of which stops all that is around it.
     panics: usize,
     loops: usize,
+}
+
+/// The functions whose code can come to a call.
+pub(crate) struct Bodies<'program> {
+    /// Those of the other groups.
+    pub(crate) others: &'program dyn Fn(FunctionId) -> Option<&'program Body>,
+    /// Those that are done in the same group.
+    pub(crate) own: BTreeMap<FunctionId, Body>,
+}
+
+impl Bodies<'_> {
+    fn get(&self, id: FunctionId) -> Option<&Body> {
+        self.own.get(&id).or_else(|| (self.others)(id))
+    }
 }
 
 /// What a function is for its callers, if its code can come to them.
@@ -90,8 +104,8 @@ fn can_move(statement: &Statement, id: FunctionId) -> bool {
 
 /// What all functions share while the code of others comes to them.
 pub(crate) struct Inliner<'program> {
-    pub(crate) bodies: &'program BTreeMap<FunctionId, Body>,
-    pub(crate) sites: &'program mut Sites,
+    pub(crate) bodies: Bodies<'program>,
+    pub(crate) sites: Added<'program>,
     pub(crate) statics: &'program [Static],
     /// What a panic can end.
     pub(crate) panics: Panics,
@@ -256,7 +270,7 @@ impl Caller<'_, '_> {
         arguments: &[LocalId],
         next: Option<&Statement>,
     ) -> Option<Names> {
-        let body = self.inliner.bodies.get(&function)?;
+        let body = self.inliner.bodies.get(function)?;
         let is_checked = matches!(next, Some(Statement::Stopped { .. }));
         // A panic in a request runs the deferred code of the caller, which only a call says.
         if is_checked && body.panics > 0 && self.inliner.panics == Panics::EndRequest
@@ -344,7 +358,7 @@ impl Caller<'_, '_> {
             function,
             mut names,
         } = call;
-        let Some(body) = self.inliner.bodies.get(&function) else {
+        let Some(body) = self.inliner.bodies.get(function) else {
             return;
         };
         self.has_changed = true;
