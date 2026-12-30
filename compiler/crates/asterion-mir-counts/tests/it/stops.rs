@@ -62,19 +62,15 @@ fn a_call_that_was_stopped_has_no_value_to_let_go_of_on_the_way_out() {
         "\
 main(l0)
   locals: l0 handlers (number), l1 s (object), l2 t (object), l3 made (object), l4 stopped (number), l5 signal (number)
- 0  l1 = static s0
- 1  l2 = runtime ast_text_join(l1, l1)
- 2  l3 = call f1(l0)
- 3  if stopped l4 l5 {
- 4    drop l2
- 5    drop l1
- 6    unwind l4 l5
-    }
- 7  dup l3
- 8  drop l3
- 9  drop l2
-10  drop l1
-11  return l3
+0  l1 = static s0
+1  l2 = runtime ast_text_join(l1, l1)
+2  drop l2
+3  drop l1
+4  l3 = call f1(l0)
+5  if stopped l4 l5 {
+6    unwind l4 l5
+   }
+7  return l3
 "
     );
 }
@@ -109,14 +105,11 @@ main(l0)
 0  l1 = static s0
 1  l2 = call f1(l0)
 2  l5 = length l1
-3  if stopped l3 l4 {
-4    drop l1
+3  drop l1
+4  if stopped l3 l4 {
 5    unwind l3 l4
    }
-6  dup l2
-7  drop l2
-8  drop l1
-9  return l2
+6  return l2
 "
     );
 }
@@ -126,8 +119,8 @@ main(l0)
 fn the_local_of_a_call_that_was_stopped_holds_nothing_to_let_go_of() {
     let mut program = asterion_mir_counts::add_counts(calls_make(vec![unwind()]), Cores::ONE);
     let main = program.functions.first_mut().unwrap();
-    let Some(Statement::Stopped { then, .. }) = main.body.0.get_mut(3) else {
-        panic!("no `Stopped` at statement 3");
+    let Some(Statement::Stopped { then, .. }) = main.body.0.get_mut(5) else {
+        panic!("no `Stopped` at statement 5");
     };
     then.0.insert(0, mir::release(3));
     assert_eq!(
@@ -136,7 +129,7 @@ fn the_local_of_a_call_that_was_stopped_holds_nothing_to_let_go_of() {
             Stage::Counted,
             Cores::ONE
         )),
-        "in f0 `main`, local l3 `made`, statement 4: it lets go of a value that it does not have yet, which would crash the program"
+        "in f0 `main`, local l3 `made`, statement 6: it lets go of a value that it does not have yet, which would crash the program"
     );
 }
 
@@ -177,7 +170,7 @@ fn a_cell_takes_over_its_new_value_and_reads_borrow_it() {
     let main = mir::function(
         "main",
         0,
-        "s* cell* t* read* length",
+        "s* cell^ t* read* length",
         vec![
             mir::define(0, mir::static_text()),
             mir::define(
@@ -202,21 +195,17 @@ fn a_cell_takes_over_its_new_value_and_reads_borrow_it() {
         mir::counted(mir::program(vec![main]), 0),
         "\
 main()
-  locals: l0 s (object), l1 cell (object), l2 t (object), l3 read (object), l4 length (number)
- 0  l0 = static s0
- 1  dup l0
- 2  l1 = new 0 {l0}
- 3  l2 = runtime ast_text_join(l0, l0)
- 4  dup l2
- 5  set l1.0 = l2
- 6  l3 = field l1.0
- 7  dup l3
- 8  l4 = length l3
- 9  drop l3
-10  drop l2
-11  drop l1
-12  drop l0
-13  return l4
+  locals: l0 s (object), l1 cell (cell), l2 t (object), l3 read (object), l4 length (number)
+0  l0 = static s0
+1  dup l0
+2  l1 = new 0 {l0}
+3  l2 = runtime ast_text_join(l0, l0)
+4  drop l0
+5  set l1.0 = l2
+6  l3 = field l1.0
+7  l4 = length l3
+8  drop l1
+9  return l4
 "
     );
 }
@@ -237,17 +226,40 @@ fn a_parameter_is_borrowed_again_after_it_hands_over_a_reference_of_its_own() {
     assert_eq!(
         mir::counted(mir::program(vec![main]), 0),
         "\
-main(l0)
+main(take l0)
   locals: l0 p (object), l1 first (object), l2 second (object)
 0  dup l0
 1  l1 = new 0 {l0}
-2  dup l0
+2  drop l1
 3  l2 = new 0 {l0}
-4  dup l2
-5  drop l2
-6  drop l1
-7  return l2
+4  return l2
 "
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_copy_without_counts_never_gives_its_object_to_a_local_with_counts() {
+    let main = mir::function(
+        "main",
+        0,
+        "s* lent kept*",
+        vec![
+            mir::define(0, mir::static_text()),
+            mir::define(1, Value::Copy(mir::l(0))),
+            mir::declare(2),
+            mir::set(2, 1),
+            mir::ret(2),
+        ],
+    );
+    let program = mir::program(vec![main]);
+    assert_eq!(
+        mir::lines(&asterion_mir_verify::verify(
+            &program,
+            Stage::Lowered,
+            Cores::ONE
+        )),
+        "in f0 `main`, local l1 `lent`, statement 3: it stands for an object without a reference of its own, and gives it to a local that needs one"
     );
 }
 

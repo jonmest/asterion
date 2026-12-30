@@ -80,7 +80,7 @@ test "sealed values, passwords, and tokens" {
   assert(tokens.expires == Some(time"2027-01-01T00:00:00Z") && tokens.scopes == ["mail"])
 
   let argon = "$argon2id$v=19$m=8192,t=1,p=1$zKSvf1mpjjOnvKlDw98akg$X6d3juGqrfrtghHtUDLlm3x3rua7J3jreE/uwnFZ05g"
-  with async.simulate
+  with async.simulated
   assert(passwords.matches("tea", Some(argon)) && !passwords.matches("Tea", Some(argon)))
 }
 

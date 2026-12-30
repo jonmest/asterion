@@ -11,9 +11,17 @@ use crate::code::function::{Lowering, Valued};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{TypeScope, TypeText};
 use asterion_mir::Value;
-use asterion_mir::{Class, FunctionId, LocalId, Statement};
+use asterion_mir::{Class, FunctionId, Holds, LocalId, Statement};
 
 impl Lowering<'_, '_> {
+    /// Notes that a local holds a cell, which other code can change.
+    pub(crate) fn mark_cell(&mut self, LocalId(local): LocalId) {
+        let position = usize::try_from(local).ok();
+        if let Some(local) = position.and_then(|position| self.locals.get_mut(position)) {
+            local.holds = Holds::Cell;
+        }
+    }
+
     /// A function of the program as a value.
     pub(crate) fn function_value(&mut self, used: &Used) -> Lowered<Valued> {
         let signature = self.context.signature(used.function)?;

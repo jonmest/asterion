@@ -4,6 +4,7 @@
 
 pub mod blocks;
 mod calculations;
+pub mod change;
 pub mod ends;
 mod homes;
 pub mod names;
@@ -13,10 +14,12 @@ mod shared;
 mod tree;
 mod values;
 
-pub use homes::Homes;
+pub use homes::{Homes, Stay, Stays};
 pub use shared::Shared;
 pub use tree::{
-    Block, Class, Convention, Function, FunctionId, GlobalId, LabelId, Local, LocalId, Program,
-    Site, SiteId, Statement, Static, StaticField, StaticId, Test,
+    Block, Class, Convention, Function, FunctionId, GlobalId, Holds, LabelId, Local, LocalId,
+    Program, Site, SiteId, Statement, Static, StaticField, StaticId, Test,
 };
-pub use values::{BitOperator, Compared, Comparison, FloatOperator, Operator, TypeBit, Value};
+pub use values::{
+    BitOperator, Compared, Comparison, FloatOperator, Operator, Taken, TypeBit, Value,
+};

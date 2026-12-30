@@ -22,7 +22,7 @@ fn answers(inbox: Channel[Question]) -> Unit does Async {
 }
 
 fn asking[T](body: fn(Channel[Question]) -> T does (Async, Clock)) -> T {
-  async.simulate {
+  async.simulated {
     with tasks = async.scope
     let inbox: Channel[Question] = tasks.channel(8)
     let reading = tasks.spawn { answers(inbox) }
@@ -36,7 +36,7 @@ fn asking[T](body: fn(Channel[Question]) -> T does (Async, Clock)) -> T {
 test "each question gets its own answer" {
   let found = asking(fn(inbox) {
     let double = fn(number: i32) inbox.ask(fn(answer) Double { number, answer })
-    let numbers = async.map([1, 2, 3], at_once: 3, change: double)
+    let numbers = async.map([1, 2, 3], parallel: 3, change: double)
     (numbers, inbox.ask(Name))
   })
   assert(found == ([Some(2), Some(4), Some(6)], Some("Ada")))
@@ -61,7 +61,7 @@ test "a limit ends the wait for a task that does not answer, and a late answer d
 }
 
 test "nobody waits for an answer after the scope of the inbox" {
-  let found = async.simulate {
+  let found = async.simulated {
     with outside = async.scope
     let inboxes: Channel[Channel[Question]] = outside.channel(1)
 
@@ -75,7 +75,7 @@ test "nobody waits for an answer after the scope of the inbox" {
     let inbox = inboxes.receive().expect("the inbox")
 
     // The first question waits in the inbox, and the others wait for room in it.
-    let asked = async.map([1, 2, 3], at_once: 3, change: fn(_) inbox.ask(Name))
+    let asked = async.map([1, 2, 3], parallel: 3, change: fn(_) inbox.ask(Name))
     gone.wait()
     (asked, inbox.ask(Name), Clock.elapsed())
   }
@@ -84,7 +84,7 @@ test "nobody waits for an answer after the scope of the inbox" {
 }
 
 test "an answer that came before the end of the scope counts" {
-  let found = async.simulate {
+  let found = async.simulated {
     with outside = async.scope
     let inboxes: Channel[Channel[Question]] = outside.channel(1)
 

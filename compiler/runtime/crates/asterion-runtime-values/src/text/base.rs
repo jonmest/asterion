@@ -122,13 +122,15 @@ pub fn join(left: u64, right: u64) -> u64 {
     from_parts(&[bytes(left), bytes(right)])
 }
 
-/// `join`, but in place if nothing else refers to the first text and it has the room. A text that
-/// grows gets more room than it needs, so that a loop that adds to it takes a time that fits what it adds.
-/// The shape has the room in bytes, or 0 for a text that never grew.
+/// `join`, which takes the reference to the first text, and changes the text itself if that was the only one
+/// and it has the room. A text that grows gets more room than it needs, so that a loop that adds to it takes
+/// a time that fits what it adds. The shape has the room in bytes, or 0 for a text that never grew.
 #[must_use]
 pub fn append_owned(text: u64, more: u64) -> u64 {
     if !objects::is_only(text) || text == more {
-        return join(text, more);
+        let joined = join(text, more);
+        objects::release(text);
+        return joined;
     }
     let (old, added) = (bytes(text).len(), bytes(more));
     let Some(total) = old.checked_add(added.len()) else {
@@ -138,7 +140,6 @@ pub fn append_owned(text: u64, more: u64) -> u64 {
     if usize::try_from(room).is_ok_and(|room| total <= room) {
         put(text, old, added);
         memory::write(text, LENGTH, u64::try_from(total).unwrap_or(u64::MAX));
-        objects::retain(text);
         return text;
     }
     let room = u32::try_from(total.saturating_mul(2).max(SMALLEST_ROOM)).unwrap_or(0);
@@ -150,6 +151,7 @@ pub fn append_owned(text: u64, more: u64) -> u64 {
     memory::write(object, LENGTH, u64::try_from(total).unwrap_or(u64::MAX));
     put(object, 0, bytes(text));
     put(object, old, added);
+    objects::release(text);
     object
 }
 
@@ -298,14 +300,14 @@ mod tests {
         let (start, more) = (super::new("ab"), super::new("é"));
         let first = append_owned(start, more);
         assert_ne!(first, start);
-        objects::release(start);
         let second = append_owned(first, more);
         assert_eq!((second, as_str(second)), (first, "abéé"));
-        // `first` has a reference too, so this is a copy.
+        // Somebody else has a reference too, so this is a copy.
+        objects::retain(second);
         let third = append_owned(second, more);
         assert_ne!(third, second);
         assert_eq!((as_str(second), as_str(third)), ("abéé", "abééé"));
-        for object in [first, second, third, more] {
+        for object in [second, third, more] {
             objects::release(object);
         }
     }

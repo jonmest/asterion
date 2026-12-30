@@ -109,7 +109,7 @@ fn told(client: Client, number: usize) -> String does Http {
 
 fn ask(url: String, roots: Option[String]) -> Unit does Http, Async, Console {
   let client = Client.new(url, roots:, within: Duration.seconds(3))
-  let _ = async.map((1usize..=400).to_array(), at_once: 8, change: fn(number) {
+  let _ = async.map((1usize..=400).to_array(), parallel: 8, change: fn(number) {
     print_line(told(client, number))
   })
 }

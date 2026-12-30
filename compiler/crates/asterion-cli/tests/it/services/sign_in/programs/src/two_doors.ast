@@ -76,7 +76,7 @@ test "somebody joins two accounts, and nobody else gets in with the same address
   let mail = "ada@shop.test"
 
   with browser.world
-  with pretend.in_memory([
+  with pretend.oauth([
     at(google(), "google", [pretend.person("7", "Ada", mail)]),
     at(github(), "github", [pretend.person("1", "Ada", mail), pretend.person("2", "Eve", mail)]),
   ])

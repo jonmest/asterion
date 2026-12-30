@@ -10,6 +10,5 @@ main.ast:4 error[TYP-23] it is not possible to calculate with values of type `Du
   write `value.divided_by(count)`
 main.ast:5 error[TYP-23] it is not possible to calculate with values of type `Date`
   write `value.days_since(earlier)`
-main.ast:6 error[EXP-39] there is no function `hour` for the type `Time`
+main.ast:6 error[EXP-39] `Time` has no function `hour`
   what calendars and clocks show at a moment depends on the zone: `time.to_local(zone)` has a `date` and a `time`
-  a dot looks in `std/time`, the module of `Time`, and then in the traits that this file can name

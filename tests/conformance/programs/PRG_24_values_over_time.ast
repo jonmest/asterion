@@ -47,7 +47,7 @@ fn titles(
 }
 
 test "in one process, the caller reads the values of the service's channel as they come" {
-  let got = async.simulate {
+  let got = async.simulated {
     async.scope(fn(s) {
       let news: Publisher[Change] = s.publisher()
       let read = no_network {
@@ -70,7 +70,7 @@ test "in one process, the caller reads the values of the service's channel as th
 }
 
 test "the stream ends when the channel of the service is closed and empty" {
-  let got = async.simulate {
+  let got = async.simulated {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(4)
       numbers.send(1)?
@@ -93,7 +93,7 @@ test "the stream ends when the channel of the service is closed and empty" {
 
 test "over HTTP, the answer opens a stream of events, one line of JSON for each value" {
   let mut heard: Array[String] = []
-  let left = async.simulate {
+  let left = async.simulated {
     async.scope(fn(s) {
       let news: Publisher[Change] = s.publisher()
       let serve = fn(call) serving(news) { Notes.serve(call) }
@@ -123,7 +123,7 @@ test "over HTTP, the answer opens a stream of events, one line of JSON for each 
 }
 
 test "over HTTP, the derived calls read the values, and closing ends the subscription" {
-  let got = async.simulate {
+  let got = async.simulated {
     async.scope(fn(s) {
       let news: Publisher[Change] = s.publisher()
       let serve = fn(call) serving(news) { Notes.serve(call) }
@@ -145,7 +145,7 @@ test "over HTTP, the derived calls read the values, and closing ends the subscri
 }
 
 test "a call that the service does not take is answered whole, before any value" {
-  let got = async.simulate {
+  let got = async.simulated {
     async.scope(fn(s) {
       let news: Publisher[Change] = s.publisher()
       let serve = fn(call) serving(news) { Notes.serve(call) }
@@ -189,7 +189,7 @@ fn breaking[T, E](text: String, body: fn() -> T does (Http, E)) -> T does E {
 
 test "a stream that breaks gives its values, and then raises Unreachable" {
   let mut came: Array[String] = []
-  let broken: Result[Unit, CallProblem] = async.simulate {
+  let broken: Result[Unit, CallProblem] = async.simulated {
     breaking(": a comment\n\ndata: {\"title\":\"tea\"}\n\n") {
       Notes.through(fn(call) calling.send(api(), "", call)?) {
         for change in Notes.changes().values()? {
@@ -205,7 +205,7 @@ test "a stream that breaks gives its values, and then raises Unreachable" {
 }
 
 test "an event that is no value of the operation raises Unreadable" {
-  let unreadable = async.simulate {
+  let unreadable = async.simulated {
     with http.answered(fn(_) http.bytes("data: {\"name\":1}\n\n".to_bytes(), "text/event-stream"))
     Notes.through(fn(call) calling.send(api(), "", call)?) {
       titles(Notes.changes().values(), 1)?
@@ -222,7 +222,7 @@ test "one value where a stream is expected, and a stream where one value is, can
   let feed: Result[Feed[i32], CallProblem] = calling.feed(Answer.Value(1.encode()))
   assert(feed.is_err())
 
-  let one = async.simulate {
+  let one = async.simulated {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
       let answer = calling.reply_feed(Feed.new(numbers.stream()))
@@ -235,7 +235,7 @@ test "one value where a stream is expected, and a stream where one value is, can
 }
 
 test "answer cannot send a stream, and refuses such a call with 501" {
-  let status = async.simulate {
+  let status = async.simulated {
     async.scope(fn(s) {
       let news: Publisher[Change] = s.publisher()
       let request = calling.request(api(), "", NotesCall.Changes)

@@ -22,7 +22,7 @@ test "messages of every length come and go" {
     Text("ö".repeat(100)),
   ]
 
-  let sent = async.simulate { socket.collected(given, echo) }
+  let sent = async.simulated { socket.collected(given, echo) }
   assert(sent == Ok([
     Text("TEA"),
     Bytes([1, 2]),
@@ -32,7 +32,7 @@ test "messages of every length come and go" {
 }
 
 test "a message that is too large ends the socket" {
-  let sent = async.simulate { socket.collected([Text("a".repeat(1048577))], echo) }
+  let sent = async.simulated { socket.collected([Text("a".repeat(1048577))], echo) }
   assert(sent == Err(SocketError.TooLarge { most_bytes: 1048576 }))
 }
 
@@ -42,7 +42,7 @@ fn asking(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
 
 fn status(request: Request) -> Option[u16] {
   let routes = [Route.get("/", asking)]
-  let answered = async.simulate {
+  let answered = async.simulated {
     with http.without_server
     http.answer(routes, request)
   }

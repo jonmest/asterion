@@ -58,15 +58,23 @@ struct LabelScope {
 impl Analysis {
     fn block(&mut self, block: &Block) -> Flow {
         self.around.push(Home {
-            locals: self.homes.in_block(block).to_vec(),
+            locals: BTreeSet::new(),
             start: self.facts.clone(),
         });
-        let stops = |statement| self.statement(statement) == Flow::Stops;
-        let flow = if block.0.iter().any(stops) {
-            Flow::Stops
-        } else {
-            Flow::Continues
-        };
+        let mut stays = self.homes.in_block(block);
+        let mut flow = Flow::Continues;
+        for (position, statement) in block.0.iter().enumerate() {
+            if let Some(home) = self.around.last_mut() {
+                home.locals.extend(stays.begin(position));
+            }
+            flow = self.statement(statement);
+            if flow == Flow::Stops {
+                break;
+            }
+            if let Some(home) = self.around.last_mut() {
+                home.forget(&stays.end(position), &mut self.facts);
+            }
+        }
         if let Some(home) = self.around.pop() {
             home.leave(&mut self.facts);
         }
@@ -114,7 +122,7 @@ impl Analysis {
             Statement::Continue(_)
             | Statement::Return(_)
             | Statement::Unwind { .. }
-            | Statement::Panic(_) => return Flow::Stops,
+            | Statement::Panic(..) => return Flow::Stops,
             Statement::SetGlobal(..)
             | Statement::SetField { .. }
             | Statement::Dup(_)
@@ -356,7 +364,6 @@ impl Analysis {
             | Value::Call(..)
             | Value::CallClosure(..)
             | Value::New { .. }
-            | Value::Reusable { .. }
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)
@@ -428,6 +435,7 @@ mod tests {
         BitOperator, Block, Class, Compared, Comparison, Convention, Function, Local, LocalId,
         Operator, Statement, Value,
     };
+    use asterion_mir::{Holds, Taken};
 
     const I64: NumberType = NumberType::I64;
 
@@ -436,6 +444,7 @@ mod tests {
             name: name.to_owned(),
             class: Class::Number,
             site: None,
+            holds: Holds::Value,
         }
     }
 
@@ -459,6 +468,7 @@ mod tests {
             name: "test".to_owned(),
             convention: Convention::Code,
             parameters: Vec::new(),
+            taken: Taken::NOTHING,
             locals: (0..locals)
                 .map(|position| local(&format!("l{position}")))
                 .collect(),
@@ -503,6 +513,7 @@ mod tests {
             name: "long".to_owned(),
             convention: Convention::Code,
             parameters: Vec::new(),
+            taken: Taken::NOTHING,
             locals,
             body: Block(statements),
         };
@@ -1121,6 +1132,72 @@ mod tests {
         );
         let safety = analyze(&changed);
         assert_eq!(safety.of(LocalId(5)).known(), None);
+    }
+
+    // [ARC-20]
+    #[test]
+    fn each_arm_of_a_match_in_one_long_block_is_looked_at_once() {
+        // Each arm compares the first local with a number of its own. If each `Break` took back what all arms before
+        // it found, this would take minutes, and end at the limit of time of a test.
+        let count: u32 = 30_000;
+        let mut arms = Vec::new();
+        for arm in 0..count {
+            let (number, is_equal) = (LocalId(2 + arm * 2), LocalId(3 + arm * 2));
+            arms.push(Statement::Let(number, Value::Number(arm.into())));
+            let compared = compare(Comparison::Equal, NumberType::I64, LocalId(0), number);
+            arms.push(Statement::Let(is_equal, compared));
+            arms.push(Statement::If {
+                condition: is_equal,
+                then: Block(vec![
+                    Statement::Set(LocalId(1), number),
+                    Statement::Break(label(0)),
+                ]),
+                otherwise: Block::default(),
+            });
+        }
+        let last = LocalId(2 + count * 2);
+        let body = vec![
+            Statement::Declare(LocalId(1)),
+            Statement::Labeled(label(0), Block(arms)),
+            Statement::Let(
+                last,
+                compare(Comparison::Equal, NumberType::I64, LocalId(1), LocalId(1)),
+            ),
+        ];
+        let locals = usize::try_from(last.0).unwrap() + 1;
+        let safety = analyze(&function(locals, body));
+        assert_eq!(safety.of(last).known(), Some(Truth::Holds));
+    }
+
+    // [EXP-42]
+    #[test]
+    fn what_is_known_about_a_value_outlives_the_local_that_nothing_names_any_more() {
+        // `l3` is a copy of `l2`, which nothing names after that.
+        let function = function(
+            7,
+            vec![
+                Statement::Let(LocalId(1), Value::Number(9)),
+                Statement::Let(LocalId(2), Value::Length(LocalId(0))),
+                Statement::Let(LocalId(3), Value::Copy(LocalId(2))),
+                Statement::Let(
+                    LocalId(4),
+                    compare(Comparison::Less, NumberType::Usize, LocalId(1), LocalId(3)),
+                ),
+                Statement::If {
+                    condition: LocalId(4),
+                    then: Block(vec![
+                        Statement::Let(LocalId(5), Value::Length(LocalId(0))),
+                        Statement::Let(
+                            LocalId(6),
+                            compare(Comparison::Less, NumberType::Usize, LocalId(1), LocalId(5)),
+                        ),
+                    ]),
+                    otherwise: Block::default(),
+                },
+            ],
+        );
+        let safety = analyze(&function);
+        assert_eq!(safety.of(LocalId(6)).known(), Some(Truth::Holds));
     }
 
     // [EXP-19]

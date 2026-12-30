@@ -26,7 +26,7 @@ Every technical word we use, sorted by where you meet it.
 | **Pipeline** | Steps from left to right with `\|>`: `text \|> parse \|> check` is `check(parse(text))` |
 | **Range** | Whole numbers in a row: `0..3` is 0, 1, and 2 |
 | **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.run { ... }` |
-| **`with`** (a statement) | A statement that passes the rest of its block to a call, as the block after the call: `with routes.counting_requests`. With names before `=`, the rest is a closure with these parameters: `with scope = async.scope` |
+| **`with`** (a statement) | A statement that passes the rest of its block to a call, as the block after the call: `with routes.requests`. With names before `=`, the rest is a closure with these parameters: `with scope = async.scope` |
 | **Callback** | A function that you give to another function, which then calls it |
 | **Module** | One file. `lib.ast` is the module of its folder |
 | **Index** (of a folder) | A module that passes on declarations of other modules with `pub import`, so that others do not have to know those. Most are the `lib.ast` of a folder |
@@ -72,7 +72,7 @@ Every technical word we use, sorted by where you meet it.
 | **Lock** | A value that lets only one task at a time run a piece of code, or as many as it has places. A lock on a *file* does this for several programs |
 | **Turn** | The time in which a clause of a handler that tasks share deals with one operation alone, from its start until it calls `resume`, ends, or waits |
 | **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
-| **Simulation** | A run of code that waits, in a test, where the clock jumps to the next moment at which something happens: `async.simulate { ... }` |
+| **Simulation** | A run of code that waits, in a test, where the clock jumps to the next moment at which something happens: `async.simulated { ... }` |
 | **Trying again**, **`CanRetry`** | Doing something once more after it failed. A failure with `CanRetry` says whether that is safe and can help |
 | **Repeatable** | Doing it twice does no more than doing it once, such as asking for a page, or a payment with a key by which the other side knows it again |
 | **Rate** | How often something may happen in a time, for each key: five tries to sign in, in a quarter of an hour |
@@ -255,7 +255,7 @@ Every technical word we use, sorted by where you meet it.
 | **Code action**, **quick fix** | Something an editor offers to change code with one command, such as adding an import that is missing. The language server offers these for most messages |
 | **Reference** (of a name) | A use of a name in the code. The language server finds every use of a name in all packages of the workspace |
 | **Highlight** (in a document) | The uses of a name in the file that is open, which an editor marks |
-| **Inlay hint** | Text that an editor shows beside code that was not written there, such as the inferred type of a `let` or the effects of a function |
+| **Inlay hint** | Text that an editor shows beside code that was not written there, such as the inferred type of a `let`, the effects of a function, or what a `with` handles |
 | **Folding range** | Lines of a file that an editor can hide together, such as a block, a match, a declaration, a comment of several lines, or a group of imports |
 | **Workspace symbol** | A name declared in a file of the project that an editor finds by a part of the name |
 | **Semantic token** | A word of a file with the kind that its meaning gives it, such as a type, a function, or a variable, so that an editor can color it |

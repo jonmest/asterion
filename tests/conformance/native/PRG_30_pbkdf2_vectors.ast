@@ -20,7 +20,7 @@ test "PBKDF2 makes the keys of Project Wycheproof" {
 
     let text = String.from_bytes(bytes(secret)).unwrap_or("")
     let length = usize.parse(length).unwrap_or(0)
-    let made = async.simulate { passwords.key(text, bytes(salt), length, method: Some(method)) }
+    let made = async.simulated { passwords.key(text, bytes(salt), length, method: Some(method)) }
     assert(made == bytes(key))
   }
 }

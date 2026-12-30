@@ -29,7 +29,7 @@ let most_tries: usize = 5
 /// How many entries are set aside one after the other before the fault is most likely not theirs.
 let most_aside: usize = 10
 
-/// Calls `each` with every entry of the stream that comes to this program, `at_once` of them at the
+/// Calls `each` with every entry of the stream that comes to this program, `parallel` of them at the
 /// same time, until the task is cancelled. All programs that name the same `group` share the entries. An
 /// entry is done when `each` has ended for it, and never before. So none is lost, and one can come
 /// twice: `each` has to be safe to repeat.
@@ -48,13 +48,13 @@ pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + C
   stream: String,
   group: String,
   start: GroupStart = Oldest,
-  at_once: usize = 10,
+  parallel: usize = 10,
   within: Duration = duration"1m",
   retry_for: Duration = duration"15m",
   set_aside: Option[String] = None,
   each: kept fn(StreamEntry) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
 ) -> Unit does Redis, Async, Clock, Fail[RedisError], E {
-  if at_once == 0 {
+  if parallel == 0 {
     panic("`streams.consume` needs at least one entry at once")
   }
 
@@ -106,13 +106,13 @@ pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + C
 
     while true {
       let busy = member.now().working.len()
-      if busy >= at_once {
+      if busy >= parallel {
         let _ = freed.receive()
       } else {
         let now = Clock.elapsed()
         let is_due = looked_at.map(fn(time) now - time >= duration"5s").unwrap_or(true)
         let name = member.now().name
-        let free = at_once - busy
+        let free = parallel - busy
 
         let came: Result[Array[(StreamEntry, usize)], RedisError] = if is_due {
           left_behind(place, name, free)

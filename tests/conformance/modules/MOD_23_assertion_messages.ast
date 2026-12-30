@@ -101,7 +101,7 @@ fn slow(value: i32) -> i32 does Async {
 
 fn waits() -> Unit does Async { assert(slow(1) <= slow(1)) }
 
-test "a side can wait" { async.simulate(waits) }
+test "a side can wait" { async.simulated(waits) }
 
 fn parse(text: String) -> i32 does Fail[String] {
   if text == "1" { 1 } else { Fail.raise("not a number: ${text}") }

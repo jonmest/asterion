@@ -8,7 +8,7 @@
 //! through the code around it, until a handler takes it. On the way, it notes whether it left a scope. A
 //! function has a summary of what leaves it, so that calls are followed: the effects that its tasks use
 //! ([`Summary::effects`]), and the parameters that it calls under such a handler ([`Summary::under`]).
-//! `async.simulate` and whatever else handles `Async` runs its tasks itself, where they can reach a
+//! `async.simulated` and whatever else handles `Async` runs its tasks itself, where they can reach a
 //! handler around it.
 
 use asterion_span::ItemId;

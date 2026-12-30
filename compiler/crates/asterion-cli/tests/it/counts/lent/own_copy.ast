@@ -1,0 +1,16 @@
+fn sorted[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Array[T] does E {
+  let keys = items.map(key)
+  (0..keys.len())
+    .to_array()
+    .sort_by(fn(place) keys[place])
+    .map(fn(place) items[place])
+}
+
+fn main() {
+  let mut a = [3, 1, 2]
+  a = sorted(a, fn(n) {
+    a = a.push(0)
+    n
+  })
+  print_line("own copy of sort_by: ${a.debug()}")
+}

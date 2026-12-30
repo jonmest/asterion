@@ -243,7 +243,7 @@ fn describe(order: Order) -> String {
 fn app() -> Array[PageRoute] { [route("/", cart_page)] }
 
 fn main() {
-  shop.open_slowly { browser.run(app()) }
+  shop.http_answered_slowly { browser.run(app()) }
 }
 
 let empty: Cart = Cart { lines: [], order: Editing, problems: [] }
@@ -262,7 +262,7 @@ test "adding a product twice gives one line" {
 }
 
 test "Pay sends the order as JSON, and the answer empties the cart" {
-  shop.open {
+  shop.http_answered {
     let filled = visit.open(app()).click("Add", in_row: "Tea")
     let (sending, call) = filled.click_until_call("Pay")
     assert(sending.shows("Sending your order..."))

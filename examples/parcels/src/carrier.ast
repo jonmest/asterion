@@ -8,7 +8,7 @@ import std/net/grpc (Status)
 import std/time (Clock, Duration)
 
 import grpc_extras (BadRequest, BadRequestFieldViolation)
-import parcels (Parcel, Parcels, Receipt, Step, StepKind)
+import parcels (Parcel, Parcels, Receipt, Step, StepKind) as messages
 
 /// The heaviest parcel, in grams.
 let heaviest: i32 = 20000
@@ -42,7 +42,7 @@ pub effect Book {
 }
 
 /// Keeps the parcels in memory.
-pub fn in_memory[T, E](body: fn() -> T does (Book, E)) -> T does E {
+pub fn book_in_memory[T, E](body: fn() -> T does (Book, E)) -> T does E {
   let mut last: i64 = 0
   handle body() {
     Book.add(_) => {
@@ -64,7 +64,7 @@ fn step(kind: StepKind) -> Step does Clock, Async {
 }
 
 /// Runs `body` with `Parcels` done by the carrier.
-pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, Async, E {
+pub fn parcels[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, Async, E {
   with scope = async.scope
   handle body() {
     Parcels.send(parcel) => resume(

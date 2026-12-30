@@ -80,6 +80,13 @@ fn depth(node: u64, fewest: u64) -> u32 {
     first + 1
 }
 
+/// What a function makes of a map that it only borrows, whose reference this lets go of.
+fn let_go(map: u64, change: impl FnOnce(u64) -> u64) -> u64 {
+    let changed = change(map);
+    objects::release(map);
+    changed
+}
+
 /// The next number of a simple generator.
 fn next(seed: &mut u64) -> u64 {
     *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
@@ -103,10 +110,10 @@ fn random_changes_do_what_they_do_to_a_map_of_rust() {
             }
             // It grows first, then shrinks to nothing.
             let grows = next(&mut seed) % 10 < if step < steps / 2 { 7 } else { 2 };
-            let changed = match (grows, next(&mut seed) % 3) {
-                (true, 0) => put(map, place, key, step, 0),
+            map = match (grows, next(&mut seed) % 3) {
+                (true, 0) => let_go(map, |map| put(map, place, key, step, 0)),
                 (true, _) => put_owned(map, place, key, step, 0),
-                (false, 0) => without(map, place),
+                (false, 0) => let_go(map, |map| without(map, place)),
                 (false, _) => without_owned(map, place),
             };
             if grows {
@@ -114,8 +121,6 @@ fn random_changes_do_what_they_do_to_a_map_of_rust() {
             } else {
                 model.remove(&key);
             }
-            objects::release(map);
-            map = changed;
             if next(&mut seed).is_multiple_of(steps / 20) {
                 objects::retain(map);
                 kept.push((map, model.clone()));
@@ -142,14 +147,12 @@ fn a_map_of_texts_lets_go_of_all_of_them() {
         let at = usize::try_from(next(&mut seed)).unwrap_or(0) % texts.len();
         let key = texts.get(at).copied().unwrap_or(0);
         let place = place_of(map, key, &mut ByText);
-        let changed = match next(&mut seed) % 4 {
-            0 => put(map, place, key, key, 0b11),
+        map = match next(&mut seed) % 4 {
+            0 => let_go(map, |map| put(map, place, key, key, 0b11)),
             1 => put_owned(map, place, key, key, 0b11),
-            2 => without(map, place),
+            2 => let_go(map, |map| without(map, place)),
             _ => without_owned(map, place),
         };
-        objects::release(map);
-        map = changed;
     }
     let entries = entries(map);
     assert!(entries.is_sorted_by(|left, right| text::bytes(left.0) < text::bytes(right.0)));
@@ -168,7 +171,6 @@ fn keys_in_their_order_fill_the_leaves() {
         let place = place_of(map, key, &mut Numbers);
         let changed = put_owned(map, place, key, key, 0);
         assert_eq!(changed, map, "it changes in place");
-        objects::release(map);
     }
     let mut leaves = 0;
     let mut place = 1;
@@ -187,7 +189,7 @@ fn keys_that_come_backwards_after_others_do_not_get_a_leaf_each() {
     let after = (0..10_000).rev().map(|at| 2_000 + at);
     for key in (0..WIDTH * WIDTH).chain(after) {
         let place = place_of(map, key, &mut Numbers);
-        objects::release(put_owned(map, place, key, key, 0));
+        assert_eq!(put_owned(map, place, key, key, 0), map);
     }
     depth(objects::field(map, ROOT), 0);
     objects::release(map);

@@ -6,7 +6,7 @@
 /// import std/database/sqlite
 ///
 /// fn main() {
-///   with sqlite.connect("notes.db")?
+///   with sqlite.database("notes.db")?
 ///   let sql = "create table notes (id integer primary key, text text not null) strict"
 ///   Database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
 ///   let count: i64 = Database.query_one(sql"select count(*) from notes")?
@@ -73,7 +73,7 @@ type Held = { number: i32 }
 /// For a handler of `Sqlite`: a database that is open. `Sqlite.close` ends its use.
 pub opaque type SqlitePool = { number: i64, held: Held }
 
-/// Files with a database, which only the native target has. `connect` performs its operations.
+/// Files with a database, which only the native target has. `database` performs its operations.
 /// Its operations are for a handler, and can change.
 pub effect Sqlite {
   /// Opens the file, so that one that is no database is a failure at once.
@@ -139,7 +139,8 @@ pub effect Sqlite {
 /// So a program has several connections, and what holds for one of them is refused as a statement: `attach`, and a
 /// `pragma` that changes a setting, such as `foreign_keys`. A temporary table belongs to one of them as well,
 /// so a transaction that makes one also drops it.
-pub fn connect[T, E](
+/// also: connect, open
+pub fn database[T, E](
   path: String,
   readers: usize = 4,
   wait: Duration = duration"5s",

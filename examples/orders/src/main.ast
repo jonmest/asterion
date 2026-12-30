@@ -35,7 +35,7 @@ fn stock_url() -> String does Env {
 fn main() {
   Console.print_line("the stock service is asked at ${stock_url()}")
   with log.to_standard_error
-  with taking.in_memory
+  with taking.book_in_memory
   HttpServer.serve(address(), service())?
 }
 
@@ -52,7 +52,7 @@ pub fn service() -> Array[Route[App]] {
 /// cannot be reached, this request gets 503, and the service goes on.
 pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
   let answered = Stock.at(stock_url()) {
-    calling.answer(orders_api.api(), request, fn(call) taking.taking_orders { Orders.serve(call) })
+    calling.answer(orders_api.api(), request, fn(call) taking.orders { Orders.serve(call) })
   }
   match answered {
     Ok(Some(response)) => response

@@ -1,6 +1,7 @@
 //! Where the code of functions is in the image.
 
 use asterion_abi::{Header, Machine, NumberType};
+use asterion_mir::{Holds, Taken};
 use std::num::NonZeroUsize;
 
 use asterion_mir::{Block, Class, Comparison, Convention, Function, FunctionId, Local, LocalId};
@@ -15,6 +16,7 @@ fn local(name: &str) -> Local {
         name: name.to_owned(),
         class: Class::Number,
         site: None,
+        holds: Holds::Value,
     }
 }
 
@@ -24,6 +26,7 @@ fn constant(name: &str, number: u64) -> Function {
         name: name.to_owned(),
         convention: Convention::Code,
         parameters: Vec::new(),
+        taken: Taken::NOTHING,
         locals: vec![local("number")],
         body: Block(vec![
             Statement::Let(LocalId(0), Value::Number(number)),
@@ -61,6 +64,7 @@ fn counting(name: &str, to: u64) -> Function {
         name: name.to_owned(),
         convention: Convention::Code,
         parameters: Vec::new(),
+        taken: Taken::NOTHING,
         locals: ["count", "one", "next", "end", "more"].map(local).into(),
         body: Block(vec![
             Statement::Let(LocalId(0), Value::Number(0)),

@@ -63,7 +63,7 @@ pub(pkg) fn all_routes(
     Some(folder) => {
       server.pages(app.app(), folder, fn(call) {
         let _ = Requests.next()
-        calling.answer(notes_shared.api(), call, fn(call) routes.serving { Notes.serve(call) }?)?
+        calling.answer(notes_shared.api(), call, fn(call) routes.notes { Notes.serve(call) }?)?
       })
     }
     None => []
@@ -103,10 +103,10 @@ fn main() {
   with log.to_standard_error
   let folder = notes_folder()?
   let page_folder = page_folder()
-  with storage.file_notes(folder)?
-  with routes.counting_requests
+  with storage.in_folder(folder)?
+  with routes.requests
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
-  with routes.publishing(changes)
+  with routes.changes(changes)
   HttpServer.serve(address(), Route.around_all(all_routes(page_folder), logged))?
 }

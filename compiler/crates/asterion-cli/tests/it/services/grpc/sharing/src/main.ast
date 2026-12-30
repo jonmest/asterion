@@ -105,7 +105,7 @@ fn in_line(url: String) -> Unit does Grpc, Async, Console, Fail[Status] {
 
 /// Four calls at once to a server that ends each connection after a while.
 fn refused_together(url: String) -> Unit does Grpc, Async, Clock, Console {
-  let said = async.map([1, 2, 3, 4], at_once: 4, change: fn(_) small(url))
+  let said = async.map([1, 2, 3, 4], parallel: 4, change: fn(_) small(url))
   print_line("to a server that closes: ${said.map(fn(said) said.contains("(UNAVAILABLE)")).debug()}")
 }
 

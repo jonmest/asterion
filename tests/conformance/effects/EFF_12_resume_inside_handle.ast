@@ -247,7 +247,7 @@ test "resume in a handle with question mark" {
 
 test "defer around resume runs in order" {
   let mut steps: Array[String] = []
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     handle { Ask.ask(1) } {
       Ask.ask(x) => {
         defer {
@@ -285,7 +285,7 @@ test "defer around resume runs in order" {
 
 test "defer order around resume while waiting" {
   let mut steps: Array[String] = []
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     handle { Ask.ask(1) } {
       Ask.ask(x) => {
         defer {
@@ -317,7 +317,7 @@ test "defer order around resume while waiting" {
 }
 
 test "waiting handle catches its own failure and not the failure of the continued code" {
-  let own = async.simulate(fn() {
+  let own = async.simulated(fn() {
     handle { Ask.ask(20) } {
       Ask.ask(x) => {
         Async.sleep(Duration.millis(1))
@@ -333,7 +333,7 @@ test "waiting handle catches its own failure and not the failure of the continue
   })
   assert(own == -7)
 
-  let after = async.simulate(fn() {
+  let after = async.simulated(fn() {
     handle { Ask.ask(2) } {
       Ask.ask(x) => {
         Async.sleep(Duration.millis(1))
@@ -354,7 +354,7 @@ test "waiting handle catches its own failure and not the failure of the continue
 
 test "resume in two handles in a clause of a waiting handler without sleeping there" {
   let mut notes: Array[String] = []
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     handle {
       Async.sleep(Duration.millis(1))
       Ask.ask(4)
@@ -380,9 +380,9 @@ test "resume in two handles in a clause of a waiting handler without sleeping th
   assert(notes == ["n 4"])
 }
 
-test "resume in waiting clauses and nested handles inside async.simulate" {
+test "resume in waiting clauses and nested handles inside async.simulated" {
   let mut steps: Array[String] = []
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     handle { Ask.ask(3) } {
       Ask.ask(x) => handle {
         Async.sleep(Duration.millis(1))
@@ -416,7 +416,7 @@ test "resume in waiting clauses and nested handles inside async.simulate" {
   assert(result == 31)
   assert(steps == ["in 3", "got 30", "ok 30"])
 
-  let escaped: Result[i32, i32] = async.simulate(fn() {
+  let escaped: Result[i32, i32] = async.simulated(fn() {
     attempt {
       handle {
         let a = Ask.ask(2)
@@ -558,7 +558,7 @@ test "resume in a handle for an operation with type parameters, also while waiti
   let (result, seen) = keep_store(fill_store)
   assert(result == Some("x"))
   assert(seen == ["number=1", "text=\"two\""])
-  let (waited, waited_seen) = async.simulate(slow_store)
+  let (waited, waited_seen) = async.simulated(slow_store)
   assert(waited == Some("x"))
   assert(waited_seen == ["number=1", "text=\"two\""])
 }

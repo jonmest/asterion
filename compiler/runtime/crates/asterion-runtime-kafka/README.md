@@ -37,7 +37,7 @@ for the next try, and setting messages aside. Only the start program
   take yet.
 - **`notices/`.** What a person should hear of, for the log of the program: `gone.rs` reads that
   messages were deleted, and `servers.rs` reads the log of `librdkafka` for the servers that are away.
-  Each notice goes into the `Notices` of `asterion-runtime-io`, which a task of `kafka.connect` writes.
+  Each notice goes into the `Notices` of `asterion-runtime-io`, which a task of `kafka.client` writes.
 - **`problems/`.** The variants of `KafkaError` (`variants.rs`) for the errors of `librdkafka`
   (`codes.rs`), and the words that say what to do when a server cannot be reached (`reasons.rs`).
 - **`blocking.rs`.** Calls that block, on threads that may.

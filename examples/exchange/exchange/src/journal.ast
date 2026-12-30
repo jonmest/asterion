@@ -4,7 +4,7 @@
 /// The live exchange calls `EngineJournal.save` before each thing that it asks of the clearing
 /// house, and asks only if the save succeeded. A crash after a settlement leaves its trade marked
 /// unsettled; the retry loop settles it again, and the clearing house ignores a trade that it has
-/// already settled. `file_journal` writes the snapshot with `Files.write_text`; `memory` keeps
+/// already settled. `in_folder` writes the snapshot with `Files.write_text`; `ignored` keeps
 /// nothing, for tests and simulation.
 
 import std/encoding (DecodeError)
@@ -43,7 +43,7 @@ pub effect EngineJournal {
 
 /// Runs `body` with `EngineJournal` ignored. Good for tests and simulation, where nothing needs
 /// to survive the process.
-pub fn memory[T, E](body: fn() -> T does (EngineJournal, E)) -> T does E {
+pub fn ignored[T, E](body: fn() -> T does (EngineJournal, E)) -> T does E {
   handle body() {
     EngineJournal.save(_) => resume(Ok(()))
   }
@@ -72,7 +72,7 @@ pub fn load(folder: String) -> Result[Option[EngineFile], String] does Files {
 /// Runs `body` with `EngineJournal.save` writing `folder/engine.json` with `Files.write_text`.
 /// The engine tries again and again, so the console hears only of the first save that fails, and of
 /// the first one that succeeds after it.
-pub fn file_journal[T, E](
+pub fn in_folder[T, E](
   folder: String,
   body: fn() -> T does (EngineJournal, E),
 ) -> T does (Files, Console, E) {

@@ -44,7 +44,7 @@
   - If the cleanup performs an operation whose handler saves `resume` again instead of calling it, the program panics.
 
 ## What is in the specification
-Waiting, timers, scopes, tasks, tasks in parallel and the handlers that they share, cancelling, time limits, locks, channels, publishers, the panic when every task waits forever, and `simulate` for tests are in `spec/04-effects.md`, section 6 (`[EFF-20]` to `[EFF-24]`, `[EFF-26]`, `[EFF-31]` to `[EFF-33]`, `[EFF-35]`, `[EFF-36]`, `[EFF-41]`, `[EFF-43]`, `[EFF-46]` to `[EFF-48]`). They need no `once`, because only the runtime continues code that waits: the function of a task is an ordinary function that the runtime calls once.
+Waiting, timers, scopes, tasks, tasks in parallel and the handlers that they share, cancelling, time limits, locks, channels, publishers, the panic when every task waits forever, and `async.simulated` for tests are in `spec/04-effects.md`, section 6 (`[EFF-20]` to `[EFF-24]`, `[EFF-26]`, `[EFF-31]` to `[EFF-33]`, `[EFF-35]`, `[EFF-36]`, `[EFF-41]`, `[EFF-43]`, `[EFF-46]` to `[EFF-48]`). They need no `once`, because only the runtime continues code that waits: the function of a task is an ordinary function that the runtime calls once.
 
 Channels need no `once` either. A value that is sent cannot change, so the sender and the receiver can both keep it. An array that the sender changed in place loses its mark when it is passed to `send` (`decisions/0022-arrays-changed-in-place.md`), so the next change on either side copies it once. A `local` value, and a closure that shares a `mut` variable, cannot be passed to `send` at all (`[MODE-05]`, `[MODE-20]`). So the worst that sending does is one copy, never two tasks that change the same array.
 
@@ -54,7 +54,7 @@ What stays here needs more:
 - Whether clauses that go on after `resume` may handle code that runs tasks (`[EFF-34]`).
 
 ## A test scheduler that tries other orders
-`async.simulate` runs tasks in one fixed order (`[EFF-24]`), first in, first out, and switches only when a task waits. So a test sees one of the orders that `[EFF-32]` allows, and never the case where another task comes between two operations that do not wait. What it would need:
+`async.simulated` runs tasks in one fixed order (`[EFF-24]`), first in, first out, and switches only when a task waits. So a test sees one of the orders that `[EFF-32]` allows, and never the case where another task comes between two operations that do not wait. What it would need:
 - **A seed:** `async.simulate_with(seed, body)`, or a seed given by `asterion test --orders 100`, picks which ready task runs next, and which of the timers that are due at the same moment fires first. The same seed gives the same run, and a failing test prints its seed.
 - **More places to switch:** with `[EFF-31]` and `[EFF-33]`, tasks can only meet through operations: of a handler around their scope, whose clause has a turn, and of `Async` (channels, locks, publishers, `wait`). Switching at each of these is therefore enough to produce every result that tasks in parallel can produce. On JavaScript, a switch at an operation that is not of `Async` needs that operation to be called through the waiting copy of the code (`0021`), so under this scheduler every operation of a handler around a scope would count as one that can wait.
 - **Searching:** trying random seeds finds most mistakes; a search that tries each different order of the operations of two or three tasks once (as Loom does for Rust) finds all of them in small tests.

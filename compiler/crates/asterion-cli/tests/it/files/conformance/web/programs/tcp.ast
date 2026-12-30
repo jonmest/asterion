@@ -114,7 +114,7 @@ fn bytes_go_both_ways_also_more_than_the_system_keeps() -> Unit
 
 fn server_has_many_connections_at_once() -> Unit does Tcp, Async, Clock, Log, Fail[TcpError] {
   with address = tcp.served(echo)?
-  let answers = async.map((0..50).to_array(), at_once: 50, change: fn(number) {
+  let answers = async.map((0..50).to_array(), parallel: 50, change: fn(number) {
     with connection = tcp.connect(address)?
     connection.write_text("${number}\n")?
     connection.read_line()?

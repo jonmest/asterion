@@ -25,7 +25,7 @@ pub fn run() -> Unit does Redis, Async, Clock, Console, Fail[RedisError] {
   remind("water the plants", now.minus(Duration.seconds(2)))?
   remind("call Ada", now.minus(Duration.seconds(1)))?
   remind("sleep", now.plus(Duration.hours(1)))?
-  let found = async.map([1, 2, 3], at_once: 3, change: fn(_) due(now)?)?
+  let found = async.map([1, 2, 3], parallel: 3, change: fn(_) due(now)?)?
   print_line(found.flatten().sort().debug())
   print_line("${sorted_sets.len("reminders")?} left")
 }

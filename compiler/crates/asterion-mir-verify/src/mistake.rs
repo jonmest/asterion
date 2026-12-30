@@ -46,6 +46,9 @@ pub enum What {
     NoSuchLocal(LocalId),
     /// A call of a function that the program does not have.
     NoSuchFunction(FunctionId),
+    /// A call of a function, or its address, that says something else about what the function takes over than the
+    /// function itself.
+    TakesSomethingElse(FunctionId),
     /// A static object that the program does not have.
     NoSuchStatic(StaticId),
     /// A value outside of functions that the program does not have.
@@ -74,6 +77,8 @@ pub enum What {
     UncheckedSignal,
     /// A number goes into a local that holds objects, where a `Drop` would take it for one.
     NumberAsObject,
+    /// A local without counts gives the object that it stands for to a local with counts.
+    LentAsObject,
     /// The local is used before it has a value.
     NoValue,
     /// `Drop` of a local that has no value yet.
@@ -89,18 +94,16 @@ pub enum What {
         /// Where the base changed.
         since: Since,
     },
-    /// A reuse check is on a local that does not hold objects.
-    ReusableNotObject,
-    /// A reuse check is on a borrowed parameter.
-    ReusableParameter,
-    /// A reuse check is on a local that does not own a reference at that point.
-    ReusableNotOwned(Since),
-    /// A field is changed without a reuse check of an owned object.
-    SetFieldWithoutReusable,
-    /// A field is changed under a reuse check that does not match it.
-    SetFieldMismatch,
-    /// A local is read after a field of its object was changed in place.
-    UsedAfterInPlaceChange,
+    /// A value is lent to code that runs, and was read from a cell that this code can change.
+    LentFromCell {
+        /// The local with the cell.
+        cell: LocalId,
+    },
+    /// A cell goes to a place that is not marked as one, or the other way round. Then nobody would know that other
+    /// code can change what is read there.
+    CellUnmarked,
+    /// A field is changed of an object that is no cell.
+    SetFieldOfNoCell,
     /// The class of a value does not match the field of the cell it is written to.
     CellFieldMismatch,
     /// The ways through a loop do not settle after the check's number of rounds.
@@ -172,6 +175,9 @@ impl Display for What {
             What::NoSuchFunction(function) => {
                 write!(formatter, "there is no function f{}", function.0)
             }
+            What::TakesSomethingElse(function) => {
+                write!(formatter, "it does not say what f{} takes over", function.0)
+            }
             What::NoSuchStatic(id) => write!(formatter, "there is no static object s{}", id.0),
             What::NoSuchGlobal(id) => write!(formatter, "there is no value g{}", id.0),
             What::NoSuchLabel(label) => {
@@ -205,15 +211,13 @@ impl Display for What {
                 formatter,
                 "it is used after it let go of its reference {since}"
             ),
-            What::UsedAfterBaseChanged { .. }
-            | What::UsedAfterInPlaceChange
+            What::LentAsObject
+            | What::UsedAfterBaseChanged { .. }
+            | What::LentFromCell { .. }
+            | What::CellUnmarked
             | What::CellFieldMismatch
             | What::LoopNotSettled
-            | What::ReusableNotObject
-            | What::ReusableParameter
-            | What::ReusableNotOwned(_)
-            | What::SetFieldWithoutReusable
-            | What::SetFieldMismatch => reuse(self, formatter),
+            | What::SetFieldOfNoCell => reuse(self, formatter),
             What::ReleaseWithoutValue
             | What::CountTooEarly
             | What::CountOfNumber
@@ -226,12 +230,12 @@ impl Display for What {
     }
 }
 
-/// The text of a mistake in the counts.
+/// The text of a mistake about what a value borrows from, or about a cell.
 fn reuse(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
     match what {
-        What::UsedAfterInPlaceChange => {
-            formatter.write_str("it is read after a field of its object changed in place")
-        }
+        What::LentAsObject => formatter.write_str(
+            "it stands for an object without a reference of its own, and gives it to a local that needs one",
+        ),
         What::CellFieldMismatch => {
             formatter.write_str("its class does not match the field of the cell")
         }
@@ -241,20 +245,17 @@ fn reuse(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
             "it is used after the base {} it was read from changed {since}, which may have freed it",
             print::local(*base)
         ),
-        What::ReusableNotObject => {
-            formatter.write_str("it is checked for reuse but does not hold objects")
-        }
-        What::ReusableParameter => {
-            formatter.write_str("it is checked for reuse but is a borrowed parameter")
-        }
-        What::ReusableNotOwned(since) => write!(
+        What::LentFromCell { cell } => write!(
             formatter,
-            "it is checked for reuse but does not own a reference (it last changed {since})"
+            "code runs here that has it without a reference of its own, and can change the cell {} that it was \
+             read from, which would free it",
+            print::local(*cell)
         ),
-        What::SetFieldWithoutReusable => formatter
-            .write_str("it changes a field of an object that is not under a matching reuse check"),
-        What::SetFieldMismatch => {
-            formatter.write_str("its reuse check does not match the object, shape, or mask")
+        What::CellUnmarked => formatter.write_str(
+            "a cell and a place that is not marked as one meet here, so a change of the cell would go unnoticed",
+        ),
+        What::SetFieldOfNoCell => {
+            formatter.write_str("it changes a field of an object that is no cell")
         }
         What::ReleaseWithoutValue
         | What::CountTooEarly
@@ -266,6 +267,7 @@ fn reuse(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
         | What::Unbalanced { .. }
         | What::NoSuchLocal(_)
         | What::NoSuchFunction(_)
+        | What::TakesSomethingElse(_)
         | What::NoSuchStatic(_)
         | What::NoSuchGlobal(_)
         | What::NoSuchLabel(_)

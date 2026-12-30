@@ -1,4 +1,4 @@
-/// The connections of `connect`: who gets one, when a new one is opened, and what happens while the
+/// The connections of `client`: who gets one, when a new one is opened, and what happens while the
 /// server is away.
 
 import std/async (Async, CanRetry, Channel)

@@ -47,8 +47,8 @@ fn world[T](
     _ => None
   }
 
-  with async.simulate(start: Time.from_unix_seconds(1800000000))
-  with pretend.in_memory([there], instead: Some(instead))
+  with async.simulated(start: Time.from_unix_seconds(1800000000))
+  with pretend.oauth([there], instead: Some(instead))
 
   body()
 }

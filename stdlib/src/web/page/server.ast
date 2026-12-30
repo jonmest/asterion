@@ -32,7 +32,7 @@ import std/web/page/routes (PageRoute)
 /// id `app`, which is empty in the file.
 ///
 /// `answer` answers the calls that the page needs to begin, in this process: for an API, it is
-/// `fn(request) calling.answer(api(), request, fn(call) serving { Notes.serve(call) })` with
+/// `fn(request) calling.answer(api(), request, fn(call) notes { Notes.serve(call) })` with
 /// `std/net/remote/calling`. Each has the cookies of whoever asked for the page, so it shows what that
 /// person may see. A call that gets `None` is left for the script. If it fails, this page does, as a route that fails.
 ///

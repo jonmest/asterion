@@ -33,7 +33,7 @@ fn send(letter: Letter) -> Unit does Redis, Fail[PostError], Fail[RedisError] {
 }
 
 fn work() -> Unit does Redis, Async, Clock, Fail[RedisError] {
-  with entry = streams.consume("letters", "post", at_once: 2, set_aside: Some("letters-failed"))?
+  with entry = streams.consume("letters", "post", parallel: 2, set_aside: Some("letters-failed"))?
   let letter: Letter = streams.decode(entry)?
   send(letter)?
 }

@@ -2797,7 +2797,7 @@ const $ = (() => {
       }
     }
     lines.sort((left, right) => left.number - right.number);
-    const first = scheduler.isSim ? "the body of `async.simulate`" : "`main`";
+    const first = scheduler.isSim ? "the body of `async.simulated`" : "`main`";
     const name = (number) => (number === 0 ? first : `task ${number}`);
     return lines.map((line) => `\n  ${name(line.number)} waits ${line.waitsFor}`).join("");
   };
@@ -3188,7 +3188,7 @@ const $ = (() => {
     return scheduler;
   };
 
-  const SIM_DEADLOCK = "`async.simulate` cannot go on: every task waits, and nothing can wake one";
+  const SIM_DEADLOCK = "`async.simulated` cannot go on: every task waits, and nothing can wake one";
 
   const asyncSimulate = (body, handlers, asyncKey) => {
     const scheduler = startSimulation(body, handlers, asyncKey);
@@ -3198,7 +3198,7 @@ const $ = (() => {
       if (next !== undefined) {
         const forwarded = stepTask(scheduler, next);
         if (forwarded !== null) {
-          panic("code inside `async.simulate` waited on a task or handler from outside");
+          panic("code inside `async.simulated` waited on a task or handler from outside");
         }
         continue;
       }
@@ -3637,7 +3637,7 @@ const $ = (() => {
     // Cancelling the task drops what the promise is settled with later.
     wait: function* (border, run, values, handlers) {
       if (currentTask?.scheduler.isSim) {
-        panic(`the foreign function \`${border.name}\` waits for a promise, which \`async.simulate\` cannot do`);
+        panic(`the foreign function \`${border.name}\` waits for a promise, which \`async.simulated\` cannot do`);
       }
       const promise = callForeign(border, { parameters: border.parameters, result: shapes.any }, run, values, handlers);
       const value = yield new PromiseWait(Promise.resolve(promise), undefined, border.name);

@@ -9,7 +9,7 @@
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   // The list has the services of the program, such as `orders.orders_service(taking_orders)`.
+///   // The list has the services of the program, such as `orders.orders_service(taking.orders)`.
 ///   grpc.serve("0.0.0.0:50051", health.with_health([]))?
 /// }
 ///

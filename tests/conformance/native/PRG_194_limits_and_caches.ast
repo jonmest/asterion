@@ -99,7 +99,7 @@ test "a name and a password are asked for" {
 }
 
 test "more requests than a rate allows are refused, until time has passed" {
-  let statuses = async.simulate {
+  let statuses = async.simulated {
     let rate = Rate.new(most: 2, each: Duration.seconds(10))
     let ask = fn(who: String) {
       let route = Route.get("/", fn(_) {

@@ -9,7 +9,7 @@ import std/web/oauth/app (App)
 import std/web/oauth/error (OAuthError, shown)
 import std/web/oauth/provider (Addresses, Provider)
 
-/// Asking providers. `oauth.connect` is its handler, and `pretend.in_memory` of `std/web/oauth/pretend` in a test. Programs
+/// Asking providers. `oauth.client` is its handler, and `pretend.oauth` of `std/web/oauth/pretend` in a test. Programs
 /// use `sign_in`, `bearer`, and `tokens`, which ask. Its operations are for a handler, and can change.
 pub(pkg) effect OAuth {
   fn ask_provider(question: ProviderQuestion) -> ProviderAnswer does Fail[OAuthError]

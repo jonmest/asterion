@@ -25,7 +25,7 @@ pub(pkg) type RedisError =
   /// The value that is there, or the reply, cannot be read as the type that was asked for.
   | Unreadable(String)
 
-  /// The reply has more bytes than `connect` allows. The command was done.
+  /// The reply has more bytes than `client` allows. The command was done.
   | TooLarge { most_bytes: usize }
 
   /// The address or the command cannot be used, so nothing was sent.

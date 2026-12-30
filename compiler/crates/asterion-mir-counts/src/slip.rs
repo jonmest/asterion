@@ -39,11 +39,11 @@ fn slip_from(
         return None;
     }
     let function = program.functions.get_mut(usize::try_from(id.0).ok()?)?;
+    let mut fixed = Vec::new();
+    statics_in(&function.body, &mut fixed);
     let found = match slip {
-        Slip::LeaveOutRelease | Slip::AddRelease => slip_in(&mut function.body, slip),
+        Slip::LeaveOutRelease | Slip::AddRelease => slip_in(&mut function.body, slip, &fixed),
         Slip::LeaveOutReleaseOnPanic => {
-            let mut fixed = Vec::new();
-            statics_in(&function.body, &mut fixed);
             panics(&function.body) && slip_on_panic(&mut function.body, &fixed)
         }
     };
@@ -64,7 +64,7 @@ fn slip_from(
 fn calls_in(Block(statements): &Block, called: &mut Vec<FunctionId>) {
     for statement in statements {
         match statement {
-            Statement::Let(_, Value::Call(function, _) | Value::Closure(function, _)) => {
+            Statement::Let(_, Value::Call(function, _, _) | Value::Closure(function, _)) => {
                 called.push(*function);
             }
             Statement::Let(..)
@@ -81,7 +81,7 @@ fn calls_in(Block(statements): &Block, called: &mut Vec<FunctionId>) {
             | Statement::Continue(_)
             | Statement::Return(_)
             | Statement::Unwind { .. }
-            | Statement::Panic(_)
+            | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_) => {}
         }
@@ -94,7 +94,7 @@ fn calls_in(Block(statements): &Block, called: &mut Vec<FunctionId>) {
 /// Whether a block or a block inside of it has a `Panic`.
 fn panics(Block(statements): &Block) -> bool {
     statements.iter().any(|statement| {
-        matches!(statement, Statement::Panic(_))
+        matches!(statement, Statement::Panic(..))
             || blocks::inner_blocks(statement).into_iter().any(panics)
     })
 }
@@ -144,7 +144,7 @@ fn slip_on_panic(Block(statements): &mut Block, fixed: &[LocalId]) -> bool {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::Panic(_)
+            | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_) => Vec::new(),
         };
@@ -157,11 +157,13 @@ fn slip_on_panic(Block(statements): &mut Block, fixed: &[LocalId]) -> bool {
     false
 }
 
-/// Makes the mistake at the first `Drop` of a block, and says whether it found one.
-fn slip_in(Block(statements): &mut Block, slip: Slip) -> bool {
+/// Makes the mistake at the first `Drop` in a block of an object that is not static, and says whether it found one.
+fn slip_in(Block(statements): &mut Block, slip: Slip, fixed: &[LocalId]) -> bool {
     let mut found = None;
     for (position, statement) in statements.iter_mut().enumerate() {
-        if let Statement::Drop(local) = statement {
+        if let Statement::Drop(local) = statement
+            && !fixed.contains(local)
+        {
             found = Some((position, *local));
             break;
         }
@@ -182,12 +184,12 @@ fn slip_in(Block(statements): &mut Block, slip: Slip) -> bool {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::Panic(_)
+            | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_) => Vec::new(),
         };
         for block in inner {
-            if slip_in(block, slip) {
+            if slip_in(block, slip, fixed) {
                 return true;
             }
         }

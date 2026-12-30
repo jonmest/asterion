@@ -11,8 +11,10 @@ use asterion_abi::Kind;
 use crate::blocks;
 use crate::calculations;
 use crate::tree::{
-    Block, Class, Convention, Function, Local, LocalId, Program, Statement, Static, StaticField,
+    Block, Class, Convention, Function, Holds, Local, LocalId, Program, Statement, Static,
+    StaticField,
 };
+use crate::values::Taken;
 use crate::values::{TypeBit, Value};
 
 impl Display for Program {
@@ -43,7 +45,6 @@ impl Display for Program {
 
 impl Display for Function {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        let parameters: Vec<String> = self.parameters.iter().map(|id| local(*id)).collect();
         let called = match self.convention {
             Convention::Code => "",
             Convention::Entry => " entry",
@@ -52,7 +53,7 @@ impl Display for Function {
             formatter,
             "{}({}){called}",
             self.name,
-            parameters.join(", ")
+            arguments(&self.parameters, self.taken)
         )?;
         let locals = self.locals.iter().enumerate();
         let locals: Vec<String> = locals
@@ -161,7 +162,7 @@ impl Printer<'_, '_> {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::Panic(_)
+            | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_) => self.numbered(depth, &simple(statement)),
         }
@@ -186,7 +187,7 @@ fn simple(statement: &Statement) -> String {
         Statement::Break(label) => format!("break '{}", label.0),
         Statement::Continue(label) => format!("continue '{}", label.0),
         Statement::Return(value) => format!("return {}", local(*value)),
-        Statement::Panic(message) => format!("panic {}", local(*message)),
+        Statement::Panic(message, _) => format!("panic {}", local(*message)),
         Statement::Dup(target) => format!("dup {}", local(*target)),
         Statement::Drop(target) => format!("drop {}", local(*target)),
         Statement::If { .. }
@@ -215,8 +216,8 @@ impl Display for Printed<'_, Value> {
             | Value::Bits { .. }
             | Value::Float { .. } => calculations::calculation(self.0),
             Value::Not(operand) => format!("not {}", local(*operand)),
-            Value::Call(function, arguments) => {
-                format!("call f{}({})", function.0, locals(arguments))
+            Value::Call(function, all, taken) => {
+                format!("call f{}({})", function.0, arguments(all, *taken))
             }
             Value::CallClosure(closure, arguments) => {
                 format!("call closure {}({})", local(*closure), locals(arguments))
@@ -225,11 +226,6 @@ impl Display for Printed<'_, Value> {
                 format!("runtime {}({})", function.name(), locals(arguments))
             }
             Value::New { tag, fields } => format!("new {tag} {{{}}}", locals(fields)),
-            Value::Reusable {
-                object,
-                tag,
-                fields,
-            } => format!("reusable {} {tag} {{{}}}", local(*object), locals(fields)),
             Value::Closure(function, captured) => {
                 format!("closure f{} {{{}}}", function.0, locals(captured))
             }
@@ -281,10 +277,23 @@ fn locals(list: &[LocalId]) -> String {
     list.join(", ")
 }
 
+/// The arguments of a call, or the parameters of a function, with those that the function takes over.
+fn arguments(list: &[LocalId], taken: Taken) -> String {
+    let list = list.iter().enumerate();
+    let list: Vec<String> = list
+        .map(|(position, id)| {
+            let take = if taken.has(position) { "take " } else { "" };
+            format!("{take}{}", local(*id))
+        })
+        .collect();
+    list.join(", ")
+}
+
 /// A local with its name and class, for the list of locals.
 fn described(position: usize, local: &Local) -> String {
     let class = match local.class {
         Class::Number => "number".to_owned(),
+        Class::Object if local.holds == Holds::Cell => "cell".to_owned(),
         Class::Object => "object".to_owned(),
         Class::Unknown { types, bit } => format!("object if {} bit {bit}", self::local(types)),
     };

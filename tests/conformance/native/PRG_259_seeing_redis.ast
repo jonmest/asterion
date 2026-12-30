@@ -52,7 +52,7 @@ fn shown(entry: LogEntry) -> String {
 
 test "the log has what was slow and what failed, and no value" {
   let (_, entries) = log.collected {
-    with async.simulate
+    with async.simulated
     with slow_server
     with redis.logged
     work()
@@ -66,7 +66,7 @@ test "the log has what was slow and what failed, and no value" {
 }
 
 test "the numbers have the first word of each command" {
-  let text = async.simulate {
+  let text = async.simulated {
     with metrics.in_memory
     slow_server { redis.measured(work) }
     Metrics.text()
@@ -86,7 +86,7 @@ test "the numbers have the first word of each command" {
 
 test "each question is a span" {
   let (_, spans) = trace.collected {
-    with async.simulate
+    with async.simulated
     with slow_server
     with redis.traced
     work()
@@ -102,7 +102,7 @@ test "each question is a span" {
 
 test "around the answer to a request, each question is a part of its span" {
   let (_, spans) = trace.collected {
-    with async.simulate
+    with async.simulated
     with slow_server
     with trace.span("GET", kind: Server)
     with redis.traced
@@ -118,7 +118,7 @@ test "whoever is signed out everywhere is not signed in under a session that beg
   let ends = now.plus(Duration.hours(1))
   let record = StoredSession { person: Some("Ada"), value: "", started: now, used: now, ends }
 
-  with async.simulate(start: now)
+  with async.simulated(start: now)
   with redis.in_memory
 
   // The last command of `remove_all` finds a session that was not there when it began.

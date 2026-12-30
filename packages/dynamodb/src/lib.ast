@@ -1,5 +1,5 @@
 /// DynamoDB, the database of AWS for items under a key. A record with `deriving (Codec)` is an item, conditions and
-/// changes are written with `expr`, whose names and values never become a part of its text, and `connect` handles the
+/// changes are written with `expr`, whose names and values never become a part of its text, and `client` handles the
 /// effect `Dynamo` with the keys of `std/cloud/aws`.
 ///
 /// ```ml
@@ -15,14 +15,14 @@
 /// }
 ///
 /// fn main() {
-///   with aws.connect?
-///   with dynamodb.connect(aws.region()?)
+///   with aws.machine_keys?
+///   with dynamodb.client(aws.region()?)
 ///   print_line(visit("tea")?.debug())
 /// }
 /// ```
 
 /// Reaching DynamoDB
-pub import client/connect (connect)
+pub import client/connect (client)
 
 pub import error (DynamoError)
 

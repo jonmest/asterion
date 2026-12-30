@@ -5,7 +5,7 @@
 use asterion_abi::Kind;
 
 use crate::names::Names;
-use crate::values::Value;
+use crate::values::{Taken, Value};
 
 /// A local variable of a function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -32,7 +32,7 @@ pub struct LabelId(pub u32);
 pub struct SiteId(pub u32);
 
 /// A place in the code of the program.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Site {
     /// The function that it is in, as the program names it.
     pub function: String,
@@ -134,8 +134,12 @@ pub struct Function {
     pub name: String,
     /// How it is called.
     pub convention: Convention,
-    /// Its parameters. The caller keeps its references to their values: the function borrows them.
+    /// Its parameters. The caller keeps its references to their values, and the function borrows them, but for
+    /// those in `taken`.
     pub parameters: Vec<LocalId>,
+    /// The parameters whose references the function takes over. Only calls that name the function can know this,
+    /// so a function whose address is a value has none.
+    pub taken: Taken,
     /// All its locals. A [`LocalId`] is a position in this list.
     pub locals: Vec<Local>,
     /// Its code, which ends with `Return` on every path that does not stop the program.
@@ -151,10 +155,22 @@ pub struct Local {
     pub class: Class,
     /// Where the code that computes its value is. The standard library has no places.
     pub site: Option<SiteId>,
+    /// Whether it holds the value itself, or a cell.
+    pub holds: Holds,
+}
+
+/// What the object in a local is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Holds {
+    /// A value, which nobody can see change.
+    Value,
+    /// A cell: an object whose one field is a variable that closures or clauses share. Whoever has it can give the
+    /// variable another value at any call.
+    Cell,
 }
 
 /// Whether a local holds objects, which have reference counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
     /// A number, a `Bool`, a `Char`, or `()`.
     Number,
@@ -252,8 +268,9 @@ pub enum Statement {
         /// The new value.
         value: LocalId,
     },
-    /// Stops the program with a message.
-    Panic(LocalId),
+    /// Stops the program with a message. The place is where the code is that a panic lists, if it is not that of the
+    /// message.
+    Panic(LocalId, Option<SiteId>),
     /// Adds a reference to the object in a local.
     Dup(LocalId),
     /// Lets go of a reference to the object in a local.

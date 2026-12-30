@@ -13,12 +13,12 @@ import std/time (Time, duration)
 fn with_each(
   body: fn() -> Unit does (Storage, Files, Async, Fail[StorageError]),
 ) -> Unit does Fail[StorageError] {
-  async.simulate {
+  async.simulated {
     with files.in_memory(contents: [])
     with storage.in_memory
     body()?
   }?
-  async.simulate {
+  async.simulated {
     with files.in_memory(contents: [])
     with storage.in_folder("photos")
     body()?
@@ -112,11 +112,11 @@ fn headers_of_a_link() -> Array[Header] does Storage, Fail[StorageError] {
 
 test "a link in memory asks for the same headers as that of a server" {
   with random.seeded(7)
-  with async.simulate(start: Time.from_unix_seconds(1800000000))
+  with async.simulated(start: Time.from_unix_seconds(1800000000))
   with http.answered(fn(_) http.empty())
   with aws.keys(Credentials.new("id", "secret"))
   let memory = storage.in_memory { headers_of_a_link()? }?
-  let server = storage.connect_s3("https://storage.example", "photos", "us-east-1") {
+  let server = storage.in_s3("https://storage.example", "photos", "us-east-1") {
     headers_of_a_link()?
   }?
   assert(memory == server && memory.len() == 3)

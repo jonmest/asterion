@@ -56,7 +56,7 @@ test "a clause that panics runs inside of the catch of the operation that called
 
 test "a panic of another task is not caught by a task that waits inside of a catch" {
   let message = assert_panics {
-    async.simulate(fn() {
+    async.simulated(fn() {
       async.scope(fn(s) {
         s.spawn(fn() {
           let inner = assert_panics {

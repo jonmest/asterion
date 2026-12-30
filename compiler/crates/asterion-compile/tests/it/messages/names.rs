@@ -28,76 +28,53 @@ fn compare(cases: &[(&str, &str)]) {
     }
 }
 
-/// The same for calls with a dot, whose message ends with the place where the dot looked: each case has the
-/// type and its module between the code and the message.
-// [EXP-39]
-fn compare_calls(cases: &[(&str, &str, &str)]) {
-    for (code, place, wanted) in cases {
-        let (ty, module) = place.split_once(" in ").unwrap();
-        let wanted = format!(
-            "{wanted}; a dot looks in `{module}`, the module of `{ty}`, and then in the traits that this \
-             file can name"
-        );
-        assert_eq!(said(&program::compile(code)), wanted, "{code}");
-    }
-}
-
 // [MOD-32]
 #[test]
 fn a_function_with_another_name_in_other_languages_is_named() {
-    compare_calls(&[
+    compare(&[
         (
             "fn f() -> Array[i32] { [1, 5, 3].drop(1) }",
-            "Array in std/core/array",
-            "there is no function `drop` for the type `Array[i32]`: `drop` is called `skip` here, as \
+            "`Array[i32]` has no function `drop`: `drop` is called `skip` here, as \
              in `value.skip(count)`",
         ),
         (
             "fn f(ages: Map[String, i32]) -> Bool { ages.contains_key(\"a\") }",
-            "Map in std/core/map",
-            "there is no function `contains_key` for the type `Map`: `contains_key` is called \
+            "`Map` has no function `contains_key`: `contains_key` is called \
              `contains` here, as in `value.contains(key)`",
         ),
         (
             "fn f() -> Map[String, i32] { Map.empty() }",
-            "Map in std/core/map",
-            "there is no function `empty` for the type `Map`: `empty` is called `new` here, as in \
+            "`Map` has no function `empty`: `empty` is called `new` here, as in \
              `Map.new()`",
         ),
         (
             "fn f() -> i32 { Some(1).unwrap() }",
-            "Option in std/core/option",
-            "there is no function `unwrap` for the type `Option`: `unwrap` is called `expect` here, \
+            "`Option` has no function `unwrap`: `unwrap` is called `expect` here, \
              as in `value.expect(message)`",
         ),
         (
             "fn f(items: Array[i32]) -> Option[usize] { items.index_of(3) }",
-            "Array in std/core/array",
-            "there is no function `index_of` for the type `Array[i32]`: `index_of` is called \
+            "`Array[i32]` has no function `index_of`: `index_of` is called \
              `position` here, as in `value.position(fn(...) ...)`",
         ),
         (
             "fn f(text: String) -> usize { text.byte_length() }",
-            "String in std/core/string",
-            "there is no function `byte_length` for the type `String`: `byte_length` is called \
+            "`String` has no function `byte_length`: `byte_length` is called \
              `byte_len` here, as in `value.byte_len()`",
         ),
         (
             "fn f() -> i32 { i32.MAX }",
-            "i32 in std/core/integer",
-            "there is no function `MAX` for the type `i32`: `MAX` is called `largest` here, as in \
+            "`i32` has no function `MAX`: `MAX` is called `largest` here, as in \
              `i32.largest()`",
         ),
         (
             "fn f() -> Array[i32] { Array.filled(0, 3) }",
-            "Array in std/core/array",
-            "there is no function `filled` for the type `Array[_]`: `filled` is called `repeat` here, \
+            "`Array[_]` has no function `filled`: `filled` is called `repeat` here, \
              as in `Array.repeat(item, count)`",
         ),
         (
             "fn f() -> usize { \"abc\".length() }",
-            "String in std/core/string",
-            "there is no function `length` for the type `String`: `length` is called `byte_len` or \
+            "`String` has no function `length`: `length` is called `byte_len` or \
              `char_len` here",
         ),
     ]);
@@ -249,9 +226,8 @@ fn a_name_in_the_value_of_its_own_let_is_explained() {
 fn a_name_that_only_looks_alike_is_not_suggested() {
     compare(&[(
         "fn f() -> Bool { true.nit() }",
-        "there is no function `nit` for the type `Bool`: \
-             a dot looks in `std/core/bool`, the module of `Bool`, and then in the traits \
-             that this file can name",
+        "`Bool` has no function `nit`: `Bool` is a type of the standard library: write a function of \
+             your own and call it `nit(value)`",
     )]);
 }
 
@@ -265,10 +241,8 @@ fn a_package_can_have_other_names_too() {
     let cases = [
         (
             "fn f(shape: Shape) -> i32 { shape.surface() }",
-            "there is no function `surface` for the type `Shape`: `surface` is called `area` here, as \
-             in `value.area()`; \
-             a dot looks in `shapes`, the module of `Shape`, and then in the traits \
-             that this file can name",
+            "`Shape` has no function `surface`: `surface` is called `area` here, as \
+             in `value.area()`",
         ),
         (
             "fn f() -> Shape { Disc(1) }",
@@ -276,9 +250,8 @@ fn a_package_can_have_other_names_too() {
         ),
         (
             "fn f(shape: Shape) -> i32 { shape.hidden() }",
-            "there is no function `hidden` for the type `Shape`: it has `area`; \
-             a dot looks in `shapes`, the module of `Shape`, and then in the traits \
-             that this file can name",
+            "`Shape` has no function `hidden`: it has `area`; to add it, write \
+             `pub fn hidden(shape: Shape)` in the file of `Shape`; `Shape` is declared in this file",
         ),
     ];
     for (code, wanted) in cases {
@@ -300,23 +273,19 @@ fn a_function_of_several_traits_says_what_the_type_calls_it() {
 
 // [EXP-39]
 #[test]
-fn a_function_that_is_not_called_with_a_dot_is_shown_without_one() {
+fn a_function_of_its_own_is_called_by_its_name() {
     compare(&[
         (
             "import std/time (Date)\n\nfn is_shown(day: Date) -> Bool { day == day }\n\n\
              fn f(day: Date) -> Bool { day.is_shown() }",
-            "there is no function `is_shown` for the type `Date`: only functions of the module of \
-             `Date` are called with a dot: write `is_shown(day)`; \
-             a dot looks in `std/time`, the module of `Date`, and then in the traits \
-             that this file can name",
+            "`Date` has no function `is_shown`: `is_shown` is a function of its own, \
+             so write `is_shown(day)`",
         ),
         (
             "import std/system/paths\n\nfn f() -> String { \"a/b\".normalize() }\n\n\
              fn g() -> String { paths.name(\"a/b\") }",
-            "there is no function `normalize` for the type `String`: only functions of the module of \
-             `String` are called with a dot: write `paths.normalize(value)`; \
-             a dot looks in `std/core/string`, the module of `String`, and then in the traits \
-             that this file can name",
+            "`String` has no function `normalize`: `normalize` is a function of its own, \
+             so write `paths.normalize(value)`",
         ),
     ]);
 }

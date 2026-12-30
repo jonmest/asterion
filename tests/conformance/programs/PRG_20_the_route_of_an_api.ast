@@ -42,7 +42,7 @@ fn failing[T, E](body: fn() -> T does (Stock, E)) -> T does Fail[Away], Fail[Str
 }
 
 test "a handler that fails ends only its call, and the caller learns whether it goes away" {
-  with async.simulate
+  with async.simulated
   with http.answered(fn(request) {
     with http.without_server
     with http.answered(fn(_) http.empty(status: 404))

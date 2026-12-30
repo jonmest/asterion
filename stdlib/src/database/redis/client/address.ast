@@ -81,7 +81,7 @@ fn check_words(words: local String) -> Unit does Fail[RedisError] {
   for word in words.split("&") {
     let name = word.split("=").first().unwrap_or("")
     if !name.is_empty() && name != "protocol" {
-      wrong("`${name}` is not known; `redis.connect` has parameters for its limits, and a certificate is always checked")
+      wrong("`${name}` is not known; `redis.client` has parameters for its limits, and a certificate is always checked")
     }
   }
 }

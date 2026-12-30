@@ -30,7 +30,7 @@ fn letter() -> Unit does Storage, Async, Fail[StorageError] {
 }
 
 test "the log has what fails and what is slow, and no bytes and links" {
-  let (done, entries) = async.simulate {
+  let (done, entries) = async.simulated {
     with log.collected
     with storage.in_memory
     with storage.failing("away", TimedOut("nothing came"))
@@ -47,7 +47,7 @@ test "the log has what fails and what is slow, and no bytes and links" {
 }
 
 test "numbers about operations, bytes, and failures" {
-  let text = async.simulate {
+  let text = async.simulated {
     with metrics.in_memory
     with storage.in_memory
     with storage.failing("away", TimedOut("nothing came"))
@@ -69,7 +69,7 @@ test "numbers about operations, bytes, and failures" {
 }
 
 test "the spans of a request are parts of its own" {
-  let (_, spans) = async.simulate {
+  let (_, spans) = async.simulated {
     with trace.collected
     with log.collected
     with storage.in_memory
@@ -102,14 +102,14 @@ test "a password in the address of a server is shown nowhere" {
     let login = one_of(["ada:hunter2", "ada:a/hunter2"])
     let bucket_in_name: Bool = any()
 
-    let ((told, spans), entries) = async.simulate {
+    let ((told, spans), entries) = async.simulated {
       with log.collected
       with trace.collected
       with http.answered(fn(_) http.text("no", status: 500))
       with random.seeded(7)
       with aws.keys(Credentials.new("id", "hunter2"))
 
-      with storage.connect_s3(
+      with storage.in_s3(
         "https://${login}@away.test",
         "photos",
         "eu-north-1",

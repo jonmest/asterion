@@ -26,7 +26,7 @@ impl Checker<'_, '_> {
     }
 
     /// Whether an implementation is for a type, whatever is in the brackets of both.
-    fn is_for(&self, implementation: ItemId, ty: TyId) -> bool {
+    pub(super) fn is_for(&self, implementation: ItemId, ty: TyId) -> bool {
         let found = self.context.implementation(implementation);
         found.is_some_and(|found| {
             let all = self.context.signatures;

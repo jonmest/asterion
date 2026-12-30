@@ -11,7 +11,7 @@ fn run(
   body: fn() -> Unit does (Kafka, Async, Fail[KafkaError], Fail[DecodeError], Fail[String]),
 ) -> (String, Array[Message]) {
   let mut ended = "ended"
-  let (_, sent) = async.simulate {
+  let (_, sent) = async.simulated {
     with log.ignored
     kafka.collected(given: given) {
       handle body()? {

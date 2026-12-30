@@ -33,12 +33,12 @@ fn migrations() -> Array[Migration] {
 
 fn main() {
   let path = Env.arguments()[0]
-  let results = async.map([1, 2, 3], at_once: 3, change: fn(_) {
-    let done: Result[Unit, DatabaseError] = sqlite.connect(path) { Database.migrate(migrations())? }
+  let results = async.map([1, 2, 3], parallel: 3, change: fn(_) {
+    let done: Result[Unit, DatabaseError] = sqlite.database(path) { Database.migrate(migrations())? }
     done
   })
   print_line(results.debug())
-  with sqlite.connect(path)?
+  with sqlite.database(path)?
   let names: Array[String] = Database.query(sql"select name from asterion_migrations order by position")?
   let count: i64 = Database.query_one(sql"select count(*) from made")?
   print_line("${names.debug()}, and ${count} row")

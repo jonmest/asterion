@@ -237,7 +237,7 @@ fn main() {
   let (first, count) = (i64.parse(first)?, i64.parse(count)?)
   let mut wrong = 0
 
-  with redis.connect(address)?
+  with redis.client(address)?
   for seed in first..first + count {
     let commands = from_seed(seed) { (0..120).map(fn(_) command()) }
     let _: Unit = Redis.ask(cmd"flushdb")?

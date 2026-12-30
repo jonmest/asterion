@@ -366,7 +366,7 @@ fn main() { browser.run(app()) }
 
 It also needs a file `guests_page/index.html`. Copy [the one of the example](../examples/guest_book/guests_page/index.html), or start `asterion dev` without it, and it shows you one.
 
-`guests_service/src/main.ast` handles the same effect with the real names. `with in_memory` puts the rest of `main` under this handler:
+`guests_service/src/main.ast` handles the same effect with the real names. `with guests_in_memory` puts the rest of `main` under this handler:
 
 <!-- file: examples/guest_book/guests_service/src/main.ast -->
 ```ml
@@ -381,7 +381,7 @@ import std/system/env (Env)
 import guests_api (Guests)
 
 /// Runs `body` with a guest book in memory.
-fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
+fn guests_in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   let mut names: Array[String] = []
   handle body() {
     Guests.all() => resume(names)
@@ -396,7 +396,7 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
 fn main() {
   with log.to_standard_error
   let folder = Env.variable("GUESTS_FILES")?
-  with in_memory
+  with guests_in_memory
   HttpServer.serve(Env.variable("GUESTS_ADDRESS")?, [
     remote.route(guests_api.api(), Guests.serve),
     static.files("/", folder),
@@ -404,7 +404,7 @@ fn main() {
 }
 
 test "a name that was signed is in the book" {
-  let names = in_memory {
+  let names = guests_in_memory {
     let _ = Guests.sign(" Ada ")
     let _ = Guests.sign("")
     Guests.all()
@@ -437,7 +437,7 @@ import main
 
 test "a person signs, and sees the name" {
   let mut names = ["Ada"]
-  with async.simulate
+  with async.simulated
 
   handle Guests.answered(fn(call) call(), fn() {
     let page = visit.open(main.app()).type_into("Your name", "Bo").press("Enter")

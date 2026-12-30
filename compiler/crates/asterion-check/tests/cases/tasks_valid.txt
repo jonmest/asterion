@@ -40,7 +40,7 @@ import std/async (Async)
 effect Counter { fn inc() -> Unit }
 fn under_simulate(work: fn() -> Unit does (Async, Counter)) -> i32 {
   let mut count = 0
-  handle async.simulate(fn() { work(); count }) {
+  handle async.simulated(fn() { work(); count }) {
     Counter.inc() => { count = count + 1; resume(()) }
   }
 }

@@ -7,6 +7,6 @@ import std/time (duration)
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  with kafka.connect(Env.variable("KAFKA_SERVERS")?, within: duration"3s")?
+  with kafka.client(Env.variable("KAFKA_SERVERS")?, within: duration"3s")?
   print_line("connected")
 }

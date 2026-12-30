@@ -95,7 +95,7 @@ fn far_away[T, E](body: fn() -> T does (SessionStore, E)) -> T does SessionStore
 }
 
 fn world[T](body: fn() -> T does World) -> T does Random {
-  with async.simulate(start: Time.from_unix_seconds(1800000000))
+  with async.simulated(start: Time.from_unix_seconds(1800000000))
   with sessions.in_memory
   with far_away
   body()

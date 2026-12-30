@@ -1,0 +1,51 @@
+// Tasks reach a variable together through the clauses of a handler around their scope. A clause gives the array to a
+// function that runs code which changes the variable, and waits in between.
+
+import std/async (Async)
+import std/time (Duration)
+
+effect Notes {
+  fn add(note: String) -> i64
+}
+
+fn slowly(
+  notes: Array[String],
+  step: fn(i64) -> i64 does Async,
+  left: i64,
+) -> Array[String] does Async {
+  if left == 0 { return notes }
+  let number = step(left)
+  Async.sleep(Duration.millis(1))
+  let rest = slowly(notes, step, left - 1)
+  rest.push("${number}${notes.join("")}")
+}
+
+fn write_two() -> i64 does Notes, Async {
+  async.scope(fn(scope) {
+    let first = scope.spawn { Notes.add("a") + Notes.add("b") }
+    let second = scope.spawn { Notes.add("c") + Notes.add("d") }
+    first.wait() + second.wait()
+  })
+}
+
+fn main() {
+  let mut notes: Array[String] = ["start"]
+  let total = async.simulated {
+    handle write_two() {
+      Notes.add(note) => {
+        notes = slowly(
+          notes,
+          fn(number) {
+            notes = notes.push(note)
+            number
+          },
+          2,
+        ).take(3)
+        resume(notes.len().to_i64())
+      }
+    }
+  }
+
+  print_line("${total} ${notes.len()}")
+  for note in notes { print_line("${note.byte_len()}") }
+}

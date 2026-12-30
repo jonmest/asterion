@@ -3,6 +3,7 @@
 
 use asterion_abi::{Kind, RuntimeFunction, SYSTEM_ASYNC};
 use asterion_core::{AsyncOperation, Effects, ExprId, Integer, Ty};
+use asterion_mir::{Holds, Taken};
 
 use crate::code::function::{Lowering, Valued};
 use crate::context::Context;
@@ -164,7 +165,7 @@ impl Lowering<'_, '_> {
         self.waits(RuntimeFunction::AsyncTimeout, arguments, option)
     }
 
-    /// `async.simulate(body)`: the key of `Async` comes from the type of `body`.
+    /// `async.simulated(body)`: the key of `Async` comes from the type of `body`.
     fn simulate(&mut self, body: &Valued, effects: &Effects) -> Lowered<Valued> {
         let Ty::Function {
             result,
@@ -173,7 +174,7 @@ impl Lowering<'_, '_> {
         } = &body.ty
         else {
             return Err(Problem::Broken(
-                "`async.simulate` of something that is not a function",
+                "`async.simulated` of something that is not a function",
             ));
         };
         let handlers = self.async_handlers(effects)?;
@@ -296,6 +297,7 @@ impl Context<'_> {
                 name: name.to_owned(),
                 class: Class::Number,
                 site: None,
+                holds: Holds::Value,
             });
             id
         };
@@ -318,6 +320,7 @@ impl Context<'_> {
                 name: "Async.sleep".to_owned(),
                 convention: Convention::Code,
                 parameters: vec![closure, handlers, micros],
+                taken: Taken::NOTHING,
                 locals,
                 body: Block(statements),
             },

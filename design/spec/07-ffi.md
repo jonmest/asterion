@@ -47,4 +47,4 @@ This is what programs need to call JavaScript. Everything else about the border 
   - A task that is cancelled while it waits for the promise, by `async.timeout` or by a failing task of its scope, stops waiting at once and runs its pending `defer` expressions (`[EFF-36]`). What the promise is settled with later is dropped. Foreign code is not told.
   - Once the foreign function has returned its promise, foreign code that calls a function of the program calls it after the call, also while the promise is not settled: a `handle` or `attempt` of the program around the call does not answer it (`[FFI-27]`).
   - A promise that is never settled holds the call forever. If nothing else is left that could wake the program, it ends with a panic that names the function (`[PRG-05]`), and does not look like a success.
-  - Under `async.simulate`, calling such a function is a panic, because the simulation cannot know when the promise is settled, and two runs would not do the same (`[EFF-24]`).
+  - Under `async.simulated`, calling such a function is a panic, because the simulation cannot know when the promise is settled, and two runs would not do the same (`[EFF-24]`).

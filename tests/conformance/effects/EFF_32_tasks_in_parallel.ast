@@ -31,9 +31,9 @@ fn take_twice(stock: i32) -> ((Bool, Bool), i32) does Async {
 }
 
 test "one operation checks and changes the shared stock, and wait fixes the order of the results" {
-  let ((first, second), left) = async.simulate { take_twice(3) }
+  let ((first, second), left) = async.simulated { take_twice(3) }
   assert(left == 1)
   // Which task got the stock depends on their order; that only one did does not.
   assert(first != second)
-  assert(async.simulate { take_twice(4) } == ((true, true), 0))
+  assert(async.simulated { take_twice(4) } == ((true, true), 0))
 }

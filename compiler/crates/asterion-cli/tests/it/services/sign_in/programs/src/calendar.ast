@@ -93,7 +93,7 @@ test "a calendar is read hours after somebody signed in, by five tasks at once" 
   let who = "7@https://id.test"
 
   with browser.world
-  with pretend.in_memory(
+  with pretend.oauth(
     [there],
     instead: Some(fn(request) {
       if !request.url.starts_with("https://calendar.test/") { return None }

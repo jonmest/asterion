@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::mistake::{Owned, Place, Since};
 use crate::owners;
-use asterion_mir::{LabelId, LocalId, Shared};
+use asterion_mir::{LabelId, LocalId, Shared, Stay};
 
 /// What a local holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,8 +47,9 @@ pub(crate) struct Slot {
     pub(crate) since: Since,
     /// For a borrowed value, the local whose object it was read from.
     pub(crate) base: Option<LocalId>,
-    /// Whether a field of the object was changed in place under a reuse check.
-    pub(crate) in_place: bool,
+    /// Whether the local borrows the value, also while it has references of its own besides. When these are gone,
+    /// it still can be read, for as long as the one that it borrows from has it.
+    pub(crate) is_lent: bool,
 }
 
 impl Slot {
@@ -58,7 +59,21 @@ impl Slot {
             held,
             since: Since(Some(place)),
             base: None,
-            in_place: false,
+            is_lent: held == Held::Borrowed,
+        }
+    }
+
+    /// The same local with another number of references, since a statement.
+    pub(crate) fn owning(self, count: u32, place: Place) -> Slot {
+        let held = match count {
+            0 if self.is_lent => Held::Borrowed,
+            0 => Held::Released,
+            more => Held::Owned(more),
+        };
+        Slot {
+            held,
+            since: Since(Some(place)),
+            ..self
         }
     }
 
@@ -105,10 +120,15 @@ pub(crate) fn meet(one: Flow, other: Flow, disagreements: &mut Vec<Disagreement>
                 other: right.owned(),
             });
         } else if let Some(slot) = met.get_mut(local) {
-            slot.in_place |= right.in_place;
-            if left.held != right.held || left.base != right.base {
+            if left.held != right.held
+                || left.held.owned() == 0
+                    && (left.base != right.base || left.is_lent != right.is_lent)
+            {
                 slot.held = Held::Mixed;
                 slot.base = None;
+            } else if left.base != right.base || left.is_lent != right.is_lent {
+                slot.base = None;
+                slot.is_lent = false;
             }
         }
     }
@@ -130,8 +150,8 @@ pub(crate) struct Frame {
 
 /// A block around the current statement that some locals are at home in.
 pub(crate) struct Home {
-    /// These locals.
-    pub(crate) locals: Vec<LocalId>,
+    /// Those of them that have a value, or did not let go of one, in the order in which they got it.
+    pub(crate) locals: BTreeSet<Stay>,
     /// What held at the start of the block.
     pub(crate) start: Flow,
 }
@@ -144,7 +164,7 @@ impl Home {
         let (Some(slots), Some(start)) = (flow, &self.start) else {
             return;
         };
-        for local in self.locals.iter().rev() {
+        for Stay { local, .. } in self.locals.iter().rev() {
             let Some(position) = owners::position(*local) else {
                 continue;
             };
@@ -165,15 +185,19 @@ impl Home {
     }
 }
 
+/// Whether a local has no value.
+pub(crate) fn has_nothing(local: LocalId, slots: &Shared<Slot>) -> bool {
+    let slot = owners::position(local).and_then(|position| slots.get(position));
+    slot.is_some_and(|slot| slot.held == Held::Nothing)
+}
+
 /// Whether two states say the same about what every local holds, wherever it changed.
 pub(crate) fn same_holdings(one: &Flow, other: &Flow) -> bool {
     match (one, other) {
         (None, None) => true,
         (Some(one), Some(other)) => one.differences(other).into_iter().all(|local| {
             let same = |left: &Slot, right: &Slot| {
-                left.held == right.held
-                    && left.base == right.base
-                    && left.in_place == right.in_place
+                left.held == right.held && left.base == right.base && left.is_lent == right.is_lent
             };
             let both = one.get(local).zip(other.get(local));
             both.is_some_and(|(left, right)| same(left, right))

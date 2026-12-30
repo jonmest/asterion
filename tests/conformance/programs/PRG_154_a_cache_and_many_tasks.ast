@@ -131,7 +131,7 @@ test "one value at a time for each key, and none from before a removal" {
     let most = one_of([1usize, 3])
 
     with seeing
-    with async.simulate
+    with async.simulated
 
     let cache: Cache[u8, Value, String] = Cache.new(most:, lives: Duration.millis(lives))
 

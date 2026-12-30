@@ -1,4 +1,4 @@
-/// `connect` of `std/web/oauth`, which asks providers and keeps what they say.
+/// `client` of `std/web/oauth`, which asks providers and keeps what they say.
 
 import std/async (Async, Channel)
 import std/async/cache (Cache)
@@ -31,6 +31,7 @@ import std/web/oauth/provider (Addresses, Provider)
 ///
 /// What is old is renewed behind the requests that use it, so none of them waits for a provider that is slow, and one
 /// that is away is not noticed for hours.
+/// also: connect
 ///
 /// ```ml
 /// import std/net/http (HttpServer, Route)
@@ -40,11 +41,11 @@ import std/web/oauth/provider (Addresses, Provider)
 /// fn main() {
 ///   with log.to_standard_error
 ///   let routes: Array[Route[OAuth]] = []
-///   with oauth.connect
+///   with oauth.client
 ///   HttpServer.serve("127.0.0.1:8080", routes)?
 /// }
 /// ```
-pub(pkg) fn connect[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clock, Random, E {
+pub(pkg) fn client[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clock, Random, E {
   with scope = async.scope
 
   let desk = Desk {

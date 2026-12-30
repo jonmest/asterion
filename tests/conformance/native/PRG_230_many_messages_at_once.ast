@@ -39,7 +39,7 @@ fn seen(
   let mut seen: Array[Array[String]] = []
   let mut ended = "ended"
 
-  let (_, sent) = async.simulate {
+  let (_, sent) = async.simulated {
     with log.ignored
     handle kafka.collected(given: given, body: fn() {
       handle body()? {
@@ -112,7 +112,7 @@ test "in a chain, a batch waits for others, but not for longer than `wait`" {
   let (seen, ended, _) = seen(numbers(4)) {
     let _ = async.both(
       fn() {
-        with received = kafka.consume("first", ["orders"], at_once: 1)?
+        with received = kafka.consume("first", ["orders"], parallel: 1)?
         Async.sleep(duration"10s")
         kafka.send(received.forward("slow"))?
       },

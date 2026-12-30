@@ -64,7 +64,7 @@ fn sign_in(
 }
 
 /// Runs `body` with `Board` done by what is stored, for one caller.
-fn serving[T, E](
+fn board[T, E](
   body: fn() -> T does (Board, E),
 ) -> T does Store, Clock, Random, Session[Unit], Elsewhere, Caller, Async, Fail[String], E {
   handle body() {
@@ -107,5 +107,5 @@ pub fn answer(
 ) -> Option[Response]
   does (Store, Clock, Random, Session[Unit], Elsewhere, Http, HttpStream, Async, Fail[String])
 {
-  calling.answer_in_parts(api(), request, fn(call) serving { Board.serve(call) }?)?
+  calling.answer_in_parts(api(), request, fn(call) board { Board.serve(call) }?)?
 }

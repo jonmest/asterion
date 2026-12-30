@@ -241,6 +241,16 @@ This adds `import std/core/decimal (Decimal)`, or the name to the import of `std
 `total` would then stand for something else in shop/src/main.ast:12
 ```
 
+**It shows what the code does not say.** An editor can write it in grey beside the code: the type of a `let`, the effects of a function without `does`, and what each `with` handles:
+
+```text
+with log.to_standard_error                   handles Log
+with postgres.database(url)?                 handles Database
+with scope = async.scope
+```
+
+The last line has none, because `async.scope` handles nothing. These are called inlay hints. VS Code shows them unless `editor.inlayHints.enabled` is `off`, and Neovim after `vim.lsp.inlay_hint.enable(true)`.
+
 From an operation of an effect, "go to implementation" leads to the clauses that handle it.
 
 [`editors/`](../editors) also has what Neovim, Helix, and others need for colors.

@@ -11,8 +11,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
+use crate::cells;
 use crate::check::{Reporter, Stage};
-use crate::guards::{self, Guard};
+use crate::made::Made;
 use crate::mistake::{Place, Since, What};
 use crate::owners;
 
@@ -21,7 +22,7 @@ use crate::state::{self, Disagreement, Flow, Frame, Held, Home, Slot};
 use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ownership;
-use asterion_mir::{Block, Class, Homes, LabelId, LocalId, Shared, Statement};
+use asterion_mir::{Block, Class, Homes, LabelId, LocalId, Shared, Statement, Stay};
 
 /// How often a loop is walked at most until what holds at its start settles.
 const ROUNDS: usize = 4;
@@ -29,19 +30,25 @@ const ROUNDS: usize = 4;
 /// Checks the ways through a function.
 pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
     let code = reporter.code;
-    let info = guards::scan(code);
     let nothing = Slot {
         held: Held::Nothing,
         since: Since(None),
         base: None,
-        in_place: false,
+        is_lent: false,
     };
     let mut slots = Shared::default();
     slots.grow(code.locals.len(), &nothing);
-    for parameter in &code.parameters {
+    for (position, parameter) in code.parameters.iter().enumerate() {
+        let is_counted = reporter.class(*parameter).is_some_and(Class::is_counted);
+        let is_taken = stage == Stage::Counted && is_counted && code.taken.has(position);
         let slot = owners::position(*parameter).and_then(|position| slots.get_mut(position));
         if let Some(slot) = slot {
-            slot.held = Held::Borrowed;
+            slot.is_lent = !is_taken;
+            slot.held = if is_taken {
+                Held::Owned(1)
+            } else {
+                Held::Borrowed
+            };
         }
     }
     let mut walker = Walker {
@@ -54,10 +61,8 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
         next: 0,
         last_call: None,
         ending: false,
-        guards: info.conditions,
-        cells: info.cells,
-        pending: BTreeMap::new(),
-        active: Vec::new(),
+        made: Made::of(code),
+        cells: cells::of(code),
         read_from: BTreeMap::new(),
         without_owned: Shared::default(),
     };
@@ -85,43 +90,59 @@ pub(crate) struct Walker<'reporter, 'program> {
     last_call: Option<LocalId>,
     /// Whether the statement before was a call that never comes back: only a `Stopped` goes on.
     ending: bool,
-    /// The reuse checks of the function, by the condition local that holds them.
-    guards: BTreeMap<LocalId, Guard>,
+    /// The objects that the function makes.
+    pub(crate) made: Made,
     /// The locals that hold cells, and the class of the value in the field if known.
     pub(crate) cells: BTreeMap<LocalId, Option<Class>>,
-    /// Where the object of each reuse check last changed when the check was made.
-    pending: BTreeMap<LocalId, Since>,
-    /// The reuse checks whose true branch is being walked, innermost last.
-    pub(crate) active: Vec<ActiveGuard>,
     /// The locals that were read from a field or an element of each local, or copied from it.
     pub(super) read_from: BTreeMap<LocalId, BTreeSet<LocalId>>,
     /// What held at the last end of the function where no local owned a reference.
     pub(super) without_owned: Shared<Slot>,
 }
 
-/// A reuse check whose true branch is being walked.
-#[derive(Debug, Clone)]
-pub(crate) struct ActiveGuard {
-    /// The check.
-    pub(crate) guard: Guard,
-    /// Where its object last changed when the check was made.
-    pub(crate) since: Since,
-}
-
 impl Walker<'_, '_> {
     fn block(&mut self, block: &Block) {
+        let start = self.flow.clone();
         self.around.push(Home {
-            locals: self.homes.in_block(block).to_vec(),
-            start: self.flow.clone(),
+            locals: BTreeSet::new(),
+            start: start.clone(),
         });
-        for statement in &block.0 {
+        let mut stays = self.homes.in_block(block);
+        for (position, statement) in block.0.iter().enumerate() {
+            if let Some(home) = self.around.last_mut() {
+                home.locals.extend(stays.begin(position));
+            }
             let place = Place(self.next);
             self.next = self.next.saturating_add(1);
             self.statement(statement, place);
+            let gone = stays.end(position);
+            // The `Stopped` after a value says whether the local has it.
+            let after = position.saturating_add(1);
+            if matches!(block.0.get(after), Some(Statement::Stopped { .. })) {
+                stays.end_later(gone, after);
+            } else if !gone.is_empty() {
+                self.forget(gone, &start);
+            }
         }
         self.end_way();
         if let Some(home) = self.around.pop() {
             home.leave(&mut self.flow, &self.read_from);
+        }
+    }
+
+    /// Forgets locals of the block that nothing names any more.
+    fn forget(&mut self, gone: Vec<Stay>, start: &Flow) {
+        let gone = Home {
+            locals: gone.into_iter().collect(),
+            start: start.clone(),
+        };
+        gone.leave(&mut self.flow, &self.read_from);
+        if let (Some(home), Some(slots)) = (self.around.last_mut(), &self.flow) {
+            for stay in &gone.locals {
+                if state::has_nothing(stay.local, slots) {
+                    home.locals.remove(stay);
+                }
+            }
         }
     }
 
@@ -169,7 +190,7 @@ impl Walker<'_, '_> {
                 signal,
                 then,
             } => self.stopped([*value, *signal], then, place),
-            Statement::Panic(message) => {
+            Statement::Panic(message, _) => {
                 self.hand_over(*message, place);
                 self.end(place);
             }
@@ -188,47 +209,48 @@ impl Walker<'_, '_> {
     }
 
     fn set_field(&mut self, object: LocalId, field: u32, value: LocalId, place: Place) {
-        let cell = field == 0
-            && self.cells.contains_key(&object)
-            && self.reporter.class(object) == Some(Class::Object);
-        self.use_local_for_count(object, place);
+        self.use_local(object, place);
         self.check_set_field(object, field, value, place);
         self.hand_over(value, place);
         if self.stage == Stage::Counted {
             self.invalidate(object, place);
-            if !cell {
-                self.mark_in_place(object, place);
-            }
+            // Two locals can have the same cell.
+            self.invalidate_cells(place);
         }
     }
 
     fn drop(&mut self, local: LocalId, place: Place) {
         self.drop_local(local, place);
         if self.stage == Stage::Counted {
-            self.invalidate(local, place);
+            self.invalidate_if_gone(local, place);
         }
     }
 
     fn if_statement(&mut self, condition: LocalId, then: &Block, otherwise: &Block, place: Place) {
         self.use_local(condition, place);
-        let guard = self.guard_of(condition);
-        self.branches(&[then, otherwise], guard.as_ref(), place);
+        self.branches(&[then, otherwise], place);
     }
 
     fn switch_statement(&mut self, value: LocalId, cases: &[Block], place: Place) {
         self.use_local(value, place);
         let cases: Vec<&Block> = cases.iter().collect();
-        self.branches(&cases, None, place);
+        self.branches(&cases, place);
     }
 
     /// `Let`: the value reads or takes over its operands, and the local holds what it gives.
     fn define(&mut self, local: LocalId, value: &Value, place: Place) {
-        let taken = ownership::taken_over(value);
-        for operand in blocks::locals_read(value) {
-            if taken.contains(&operand) {
-                self.hand_over(operand, place);
-            } else {
-                self.use_local(operand, place);
+        // One that is taken over and read as well needs a reference for each.
+        let mut read = blocks::locals_read(value);
+        for operand in ownership::taken_over(value) {
+            self.hand_over(operand, place);
+            if let Some(position) = read.iter().position(|other| *other == operand) {
+                read.remove(position);
+            }
+        }
+        for operand in read {
+            self.use_local(operand, place);
+            if ownership::runs_code(value) {
+                self.lend(operand, place);
             }
         }
         self.note_escapes(value, place);
@@ -240,9 +262,6 @@ impl Walker<'_, '_> {
         {
             self.reporter
                 .about(Some(local), Some(place), What::CellFieldMismatch);
-        }
-        if let Value::Reusable { object, fields, .. } = value {
-            self.check_reusable(local, *object, fields, place);
         }
         if self.reporter.ends.never_returns(value) {
             self.ending = true;
@@ -265,49 +284,7 @@ impl Walker<'_, '_> {
         }
     }
 
-    /// Checks a `Reusable` value and remembers where its object last changed.
-    fn check_reusable(
-        &mut self,
-        condition: LocalId,
-        object: LocalId,
-        fields: &[LocalId],
-        place: Place,
-    ) {
-        let since = self.known(object).map_or(Since(None), |slot| slot.since);
-        self.pending.insert(condition, since);
-        if self.reporter.class(object) != Some(Class::Object) {
-            self.reporter
-                .about(Some(object), Some(place), What::ReusableNotObject);
-        }
-        if self.reporter.code.parameters.contains(&object) {
-            self.reporter
-                .about(Some(object), Some(place), What::ReusableParameter);
-        }
-        if self.stage == Stage::Counted {
-            let held = self.known(object).map(|slot| slot.held);
-            if let Some(held) = held
-                && !matches!(held, Held::Owned(_))
-            {
-                self.reporter
-                    .about(Some(object), Some(place), What::ReusableNotOwned(since));
-            }
-            for field in fields {
-                if self.reporter.class(*field).is_none() {
-                    self.reporter.exists(*field, Some(place));
-                }
-            }
-        }
-    }
-
-    /// The reuse check that guards the true branch of `condition`, if any.
-    fn guard_of(&self, condition: LocalId) -> Option<ActiveGuard> {
-        let guard = self.guards.get(&condition)?.clone();
-        let since = self.pending.get(&condition).copied().unwrap_or(Since(None));
-        Some(ActiveGuard { guard, since })
-    }
-
-    /// Checks that a `SetField` either changes a cell, or sits under a matching reuse check on
-    /// an owned object with the same shape and mask.
+    /// Checks that a `SetField` changes a cell: another object never changes, because others can have it.
     fn check_set_field(&mut self, object: LocalId, field: u32, value: LocalId, place: Place) {
         if field == 0
             && self.cells.contains_key(&object)
@@ -323,31 +300,8 @@ impl Walker<'_, '_> {
             }
             return;
         }
-        let held = self.known(object).map(|slot| (slot.held, slot.since));
-        let value_class = self.reporter.class(value);
-        let mut same_object = false;
-        for active in self.active.iter().rev() {
-            if active.guard.object != object {
-                continue;
-            }
-            same_object = true;
-            let field_class = usize::try_from(field)
-                .ok()
-                .and_then(|index| active.guard.fields.get(index))
-                .and_then(|local| self.reporter.class(*local));
-            let owned = held.is_some_and(|(held, since)| {
-                matches!(held, Held::Owned(_)) && since == active.since
-            });
-            if owned && value_class.is_some() && value_class == field_class {
-                return;
-            }
-        }
-        let what = if same_object {
-            What::SetFieldMismatch
-        } else {
-            What::SetFieldWithoutReusable
-        };
-        self.reporter.about(Some(object), Some(place), what);
+        self.reporter
+            .about(Some(object), Some(place), What::SetFieldOfNoCell);
     }
 
     /// A block that `Break` can leave.
@@ -384,23 +338,13 @@ impl Walker<'_, '_> {
         self.flow = self.meet(before, after, place);
     }
 
-    /// The blocks of an `if` or a `switch`, each from what holds before it. The first block runs
-    /// under a reuse check if there is one.
-    fn branches(&mut self, blocks: &[&Block], guard: Option<&ActiveGuard>, place: Place) {
+    /// The blocks of an `if` or a `switch`, each from what holds before it.
+    fn branches(&mut self, blocks: &[&Block], place: Place) {
         let before = self.flow.take();
         let mut after = None;
-        for (index, block) in blocks.iter().enumerate() {
+        for block in blocks {
             self.flow.clone_from(&before);
-            let pushed = index == 0 && guard.is_some();
-            if let Some(guard) = guard.cloned()
-                && pushed
-            {
-                self.active.push(guard);
-            }
             self.block(block);
-            if pushed {
-                self.active.pop();
-            }
             let ended = self.flow.take();
             after = self.meet(after, ended, place);
         }

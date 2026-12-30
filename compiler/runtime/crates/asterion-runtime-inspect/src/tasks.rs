@@ -39,7 +39,7 @@ pub fn written_in_test() -> String {
     for mut group in groups(&tasks) {
         // The time of the simulation says nothing about the machine.
         group.times = None;
-        let line = first_line(&group, "the body of `async.simulate`");
+        let line = first_line(&group, "the body of `async.simulated`");
         let calls = trace::listed(group.calls).replace('\n', "\n  ");
         // Writing to a `String` cannot fail.
         write!(text, "\n  {line}{calls}").ok();

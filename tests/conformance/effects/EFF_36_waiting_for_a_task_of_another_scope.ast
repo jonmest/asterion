@@ -10,7 +10,7 @@ fn after[T](
   task: kept fn() -> String does (Async, Fail[String]),
   outer: fn(Task[String]) -> T does Async,
 ) -> T {
-  async.simulate {
+  async.simulated {
     with tasks = async.scope
     let started: Channel[Task[String]] = tasks.channel(1)
     let _ = async.timeout(duration"1s") {
@@ -56,7 +56,7 @@ test "waiting for a task that a time limit stopped is a panic" {
 
 test "a task that waits already for one of another scope panics when that ends" {
   let message = assert_panics {
-    async.simulate {
+    async.simulated {
       with tasks = async.scope
       let started: Channel[Task[String]] = tasks.channel(1)
       tasks.spawn { let _ = started.receive().expect("a task").wait() }

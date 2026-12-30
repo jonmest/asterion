@@ -11,7 +11,7 @@
 /// }
 ///
 /// fn main() {
-///   let prices = async.map(["tea", "bread", "milk"], at_once: 2, change: price)
+///   let prices = async.map(["tea", "bread", "milk"], parallel: 2, change: price)
 ///   print_line("${prices.sum()}")
 /// }
 /// ```
@@ -34,4 +34,4 @@ pub import std/async/publisher (publisher, Publisher)
 pub import std/async/lock (Lock)
 
 /// Tests
-pub import std/async/simulate (simulate, epoch)
+pub import std/async/simulate (simulated, epoch)

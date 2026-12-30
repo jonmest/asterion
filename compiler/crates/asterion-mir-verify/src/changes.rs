@@ -1,32 +1,20 @@
 //! Changes to fields, calls, and array functions that can free or change a borrowed value.
 
-use crate::mistake::{Place, Since};
+use std::collections::BTreeSet;
+
+use crate::mistake::{Place, What};
+use crate::state::Held;
 use crate::walk::Walker;
 use asterion_mir::LocalId;
 use asterion_mir::Value;
 use asterion_mir::ownership;
 
 impl Walker<'_, '_> {
-    /// Remembers that a field of `object` changed in place under a reuse check, so that reading
-    /// the object later as its old value is a mistake.
-    pub(crate) fn mark_in_place(&mut self, object: LocalId, place: Place) {
-        let since = Since(Some(place));
-        if let Some(slot) = self.slot(object) {
-            slot.in_place = true;
-            slot.since = since;
-        }
-        for active in &mut self.active {
-            if active.guard.object == object {
-                active.since = since;
-            }
-        }
-    }
-
     /// Records that values that can keep or change an object have used a local.
     pub(crate) fn note_escapes(&mut self, value: &Value, place: Place) {
         match value {
             Value::Copy(source) => self.touch(*source, place),
-            Value::Call(_, arguments) | Value::Runtime(_, arguments) => {
+            Value::Call(_, arguments, _) | Value::Runtime(_, arguments) => {
                 for argument in arguments {
                     self.touch(*argument, place);
                 }
@@ -49,7 +37,6 @@ impl Walker<'_, '_> {
             | Value::Bits { .. }
             | Value::Float { .. }
             | Value::New { .. }
-            | Value::Reusable { .. }
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)
@@ -65,10 +52,13 @@ impl Walker<'_, '_> {
     pub(crate) fn invalidate_changed(&mut self, value: &Value, place: Place) {
         match value {
             value @ Value::Runtime(..) => {
-                if let Some(first) = ownership::changes_argument(value) {
+                // An array that is taken over changes only if this was its last reference, and then it is gone here.
+                if let Some(first) = ownership::changes_argument(value)
+                    && ownership::taken_over(value).is_empty()
+                {
                     self.invalidate(first, place);
                 }
-                if ownership::calls_closure(value) {
+                if ownership::changes_cells(value) {
                     self.invalidate_cells(place);
                 }
             }
@@ -86,7 +76,6 @@ impl Walker<'_, '_> {
             | Value::Bits { .. }
             | Value::Float { .. }
             | Value::New { .. }
-            | Value::Reusable { .. }
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)
@@ -95,6 +84,27 @@ impl Walker<'_, '_> {
             | Value::Element(..)
             | Value::Types(_)
             | Value::Token(_) => {}
+        }
+    }
+
+    /// Code that runs has a value while it runs. Without a reference of its own, the value stays only if what it was
+    /// read from stays as it is, and a cell does not: that code can change it.
+    pub(crate) fn lend(&mut self, local: LocalId, place: Place) {
+        let mut next = Some(local);
+        let mut seen = BTreeSet::new();
+        while let Some(current) = next.filter(|current| seen.insert(*current)) {
+            let Some(slot) = self.known(current) else {
+                return;
+            };
+            if slot.held != Held::Borrowed {
+                return;
+            }
+            next = slot.base;
+            if let Some(cell) = next.filter(|base| self.cells.contains_key(base)) {
+                self.reporter
+                    .about(Some(local), Some(place), What::LentFromCell { cell });
+                return;
+            }
         }
     }
 
@@ -126,7 +136,6 @@ pub(crate) fn remember_base(walker: &mut Walker<'_, '_>, local: LocalId, value: 
         | Value::CallClosure(..)
         | Value::Runtime(..)
         | Value::New { .. }
-        | Value::Reusable { .. }
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Tag(_)
@@ -134,8 +143,16 @@ pub(crate) fn remember_base(walker: &mut Walker<'_, '_>, local: LocalId, value: 
         | Value::Types(_)
         | Value::Token(_) => None,
     };
+    // Without counts, it can still stand for an object, and needs what it was read from just as well.
+    let is_object = if let Value::Copy(from) = value {
+        walker.is_counted(*from)
+    } else if let Value::Field(object, field) = value {
+        walker.made.holds_object(*object, *field)
+    } else {
+        false
+    };
     if let Some(base) = base
-        && walker.is_counted(local)
+        && (walker.is_counted(local) || is_object)
     {
         walker.set_base(local, base);
     }

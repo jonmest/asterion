@@ -35,8 +35,8 @@ fn message(world: &World, scheduler: Id, with_calls: With) -> String {
     };
     let (first, heading) = match found.clock {
         Clock::Simulated => (
-            "the body of `async.simulate`",
-            "`async.simulate` cannot go on: every task waits, and nothing can wake one",
+            "the body of `async.simulated`",
+            "`async.simulated` cannot go on: every task waits, and nothing can wake one",
         ),
         Clock::Real => (
             "`main`",

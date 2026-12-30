@@ -10,19 +10,19 @@ import std/observe/log
 
 import config
 import inbox
-import logs_in_postgres
+import logs
 import web
 
 fn main() {
   let config = config.load()?
 
   with log.to_standard_error
-  with kafka.connect(config.kafka)?
-  with postgres.connect(config.database_url.reveal())?
+  with kafka.client(config.kafka)?
+  with postgres.database(config.database_url.reveal())?
 
-  Database.migrate(logs_in_postgres.migrations())?
+  Database.migrate(logs.migrations())?
 
-  with logs_in_postgres.keep
+  with logs.in_postgres
 
   // If one of the two ends, so does the program.
   async.first([

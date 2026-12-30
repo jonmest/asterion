@@ -14,7 +14,7 @@ type Prices = Cache[String, i32, String]
 /// Runs `body` with a shop that needs 100 milliseconds for an answer, which is how often it was asked,
 /// and fails for `"none"`. Gives the names that it was asked for as well.
 fn with_shop[T](body: fn() -> T does (Async, Clock, Shop)) -> (T, Array[String]) {
-  async.simulate {
+  async.simulated {
     let mut asked: Array[String] = []
     handle body() {
       Shop.price(name) => {
@@ -36,7 +36,7 @@ test "once for all who ask at the same time, and again when its time is over" {
   let (found, asked) = with_shop {
     let prices: Prices = Cache.new(most: 10, lives: Duration.seconds(1))
     let first =
-      async.map(["tea", "tea", "milk", "tea"], at_once: 4, change: fn(name) price(prices, name))
+      async.map(["tea", "tea", "milk", "tea"], parallel: 4, change: fn(name) price(prices, name))
     Async.sleep(Duration.millis(999))
     let before = price(prices, "tea")
     Async.sleep(Duration.millis(1))
@@ -52,7 +52,7 @@ test "all who wait get the same failure, and it is not kept" {
   let (found, asked) = with_shop {
     let prices: Prices = Cache.new(most: 10, lives: Duration.seconds(1))
     let first =
-      async.map(["none", "none", "none"], at_once: 3, change: fn(name) price(prices, name))
+      async.map(["none", "none", "none"], parallel: 3, change: fn(name) price(prices, name))
     (first, price(prices, "none"))
   }
   assert(found == ([Err("no 1"), Err("no 1"), Err("no 1")], Err("no 2")))
@@ -93,7 +93,7 @@ test "a value that is made while its key is removed is not kept" {
   let (found, asked) = with_shop {
     let prices: Prices = Cache.new(most: 10, lives: Duration.minutes(1))
     let (before, after) = async.both(
-      fn() async.map([0, 40], at_once: 2, change: fn(millis) {
+      fn() async.map([0, 40], parallel: 2, change: fn(millis) {
         Async.sleep(Duration.millis(millis))
         price(prices, "tea")
       }),
@@ -126,7 +126,7 @@ test "a full cache takes new values, and keeps those that are used" {
 
 test "asking for a key while its value is made is a panic, and not a wait without end" {
   let message = assert_panics {
-    async.simulate {
+    async.simulated {
       let numbers: Cache[String, i32, Never] = Cache.new(most: 3, lives: Duration.hours(1))
       numbers.get("a") { numbers.get("b") { numbers.get("a") { 1 } } }
     }
@@ -134,7 +134,7 @@ test "asking for a key while its value is made is a panic, and not a wait withou
   assert(message.contains("this task already holds the lock"))
 
   let none = assert_panics {
-    async.simulate { let _: Prices = Cache.new(most: 0, lives: Duration.hours(1)) }
+    async.simulated { let _: Prices = Cache.new(most: 0, lives: Duration.hours(1)) }
   }
 
   assert(none.contains("room for at least one value"))
@@ -143,7 +143,7 @@ test "asking for a key while its value is made is a panic, and not a wait withou
 test "without a time to live, only those who ask at the same time share a value" {
   let (found, asked) = with_shop {
     let prices: Prices = Cache.new(most: 3, lives: Duration.millis(0))
-    let both = async.map(["tea", "tea"], at_once: 2, change: fn(name) price(prices, name))
+    let both = async.map(["tea", "tea"], parallel: 2, change: fn(name) price(prices, name))
     (both, price(prices, "tea"))
   }
   assert(found == ([Ok(1), Ok(1)], Ok(2)) && asked == ["tea", "tea"])
@@ -156,7 +156,7 @@ test "a value is never older than its time, nor than the last removal" {
     let steps: Array[Step] = any()
     let most: usize = one_of(1..=4)
 
-    async.simulate {
+    async.simulated {
       let times: Cache[u8, i64, Never] = Cache.new(most:, lives: Duration.millis(50))
       let now = fn() Clock.elapsed().to_millis()
       let mut removed: Map[u8, i64] = Map.new()

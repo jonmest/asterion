@@ -7,7 +7,7 @@ effect Log {
 
 fn scenario() -> Array[String] {
   let mut events: Array[String] = []
-  handle async.simulate(fn() {
+  handle async.simulated(fn() {
     async.scope(fn(s) {
       s.spawn(fn() {
         Log.write("start-1")
@@ -58,12 +58,12 @@ test "simulate runs tasks in start order and equal timers in set order, twice th
 
 test "simulate inside simulate has its own independent clock" {
   let mut events: Array[String] = []
-  handle async.simulate(fn() {
+  handle async.simulated(fn() {
     async.scope(fn(outer) {
       outer.spawn(fn() {
         Async.sleep(Duration.millis(10))
         Log.write("outer-10-before")
-        let inner_value = async.simulate(fn() {
+        let inner_value = async.simulated(fn() {
           Async.sleep(Duration.seconds(100))
           Log.write("inner-done")
           42
@@ -93,8 +93,8 @@ effect OuterWait {
 
 test "simulate inside simulate works with a waiting outer handler" {
   let mut events: Array[String] = []
-  handle async.simulate(fn() {
-    handle async.simulate(fn() {
+  handle async.simulated(fn() {
+    handle async.simulated(fn() {
       Log.write("inner-start")
       OuterWait.pause("mid")
       Async.sleep(Duration.millis(1000))
@@ -124,9 +124,9 @@ test "simulate inside simulate works with a waiting outer handler" {
 
 test "simulate with a waiting outer handler runs inner defer when cancelled" {
   let mut events: Array[String] = []
-  let result = handle async.simulate(fn() {
+  let result = handle async.simulated(fn() {
     async.timeout(Duration.millis(10), fn() {
-      handle async.simulate(fn() {
+      handle async.simulated(fn() {
         defer {
           Async.sleep(Duration.millis(5))
           Log.write("inner-defer")
@@ -154,7 +154,7 @@ test "simulate with a waiting outer handler runs inner defer when cancelled" {
 }
 
 test "failure raised inside simulate can be caught outside simulate" {
-  let result: Result[i32, String] = async.simulate(fn() {
+  let result: Result[i32, String] = async.simulated(fn() {
     Async.sleep(Duration.millis(10))
     Fail.raise("escaped")
   })
@@ -162,7 +162,7 @@ test "failure raised inside simulate can be caught outside simulate" {
 }
 
 test "simulate handles large sleeps without waiting in real time" {
-  let value = async.simulate(fn() {
+  let value = async.simulated(fn() {
     Async.sleep(Duration.seconds(86400))
     123
   })
@@ -174,8 +174,8 @@ effect Slot {
   fn get() -> Task[Unit]
 }
 
-// panics: `async.simulate` cannot go on: every task waits, and nothing can wake one
-// |   the body of `async.simulate` waits for task 1
+// panics: `async.simulated` cannot go on: every task waits, and nothing can wake one
+// |   the body of `async.simulated` waits for task 1
 // |     effects/EFF_24_simulate.ast:193 in a function in test "simulate panics when tasks deadlock"
 // |   task 1 waits for task 1
 // |     effects/EFF_24_simulate.ast:190 in a function in test "simulate panics when tasks deadlock"
@@ -183,7 +183,7 @@ effect Slot {
 // |   effects/EFF_24_simulate.ast:186 in test "simulate panics when tasks deadlock"
 test "simulate panics when tasks deadlock" {
   let mut saved: Option[Task[Unit]] = None
-  handle async.simulate(fn() {
+  handle async.simulated(fn() {
     async.scope(fn(s) {
       let task = s.spawn(fn() {
         Async.check()
@@ -225,12 +225,12 @@ test "the clock of a simulation goes on with what sleeps" {
     "2026-12-24T09:30:01.750000Z",
     "2026-12-24T09:31:30.250000Z",
   ]
-  assert(async.simulate(times, start:) == seen)
-  assert(async.simulate(times, start:) == seen)
+  assert(async.simulated(times, start:) == seen)
+  assert(async.simulated(times, start:) == seen)
 }
 
 test "a simulation measures what sleeps" {
-  let took = async.simulate(start: Time.from_unix_millis(0)) {
+  let took = async.simulated(start: Time.from_unix_millis(0)) {
     let start = Clock.elapsed()
     Async.sleep(Duration.millis(1500))
     Clock.elapsed() - start
@@ -245,7 +245,7 @@ fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
 
 test "the clock of a simulation stops at the longest length of time" {
   let longest = Duration.micros(i64.largest())
-  let seen = async.simulate(start: Time.from_unix_seconds(0)) {
+  let seen = async.simulated(start: Time.from_unix_seconds(0)) {
     Async.sleep(longest)
     Async.sleep(longest)
     Clock.elapsed()
@@ -255,7 +255,7 @@ test "the clock of a simulation stops at the longest length of time" {
 
 test "a simulation has a clock of its own, which begins with 1970" {
   let seen = stopped_clock(fn() {
-    async.simulate(fn() {
+    async.simulated(fn() {
       Async.sleep(Duration.seconds(5))
       Clock.now().to_unix_millis()
     })

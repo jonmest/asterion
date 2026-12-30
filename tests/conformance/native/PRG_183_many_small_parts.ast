@@ -27,7 +27,7 @@ test "a form whose fields have long names" {
 
 test "a web socket with many messages at once" {
   let given: Array[SocketMessage] = Array.repeat(Text("a"), 100000)
-  let sent = async.simulate {
+  let sent = async.simulated {
     socket.collected(given, fn(chat) {
       let mut count = 0
       for _ in chat.messages()? { count += 1 }

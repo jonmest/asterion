@@ -80,23 +80,8 @@ pub(super) fn with_state(program: &Program) -> UnorderedMap<ItemId, Callee> {
         if assigns
             && function.body.places.is_of_library()
             && let Some(ty) = types.get(&function.id)
-            && let Some(callee) = callee(function, ty, Kind::States(&functions))
+            && let Some(callee) = callee(function, ty, &functions)
         {
-            found.insert(function.id, callee);
-        }
-    }
-    found
-}
-
-/// All of them in a program.
-pub(super) fn all(program: &Program) -> UnorderedMap<ItemId, Callee> {
-    let types = types_of(program);
-    let mut found = UnorderedMap::default();
-    for function in &program.functions {
-        let Some(ty) = types.get(&function.id) else {
-            continue;
-        };
-        if let Some(callee) = callee(function, ty, Kind::All) {
             found.insert(function.id, callee);
         }
     }
@@ -111,16 +96,12 @@ fn types_of(program: &Program) -> UnorderedMap<ItemId, &FunctionType> {
     types
 }
 
-/// What a function has to be to come to the place of a call.
-#[derive(Clone, Copy)]
-enum Kind<'program> {
-    /// One that calls a function that it gets.
-    All,
-    /// One with a [`State`]. It can also go through a stream, which it closes with a `defer`.
-    States(&'program UnorderedMap<ItemId, &'program Function>),
-}
-
-fn callee(function: &Function, ty: &FunctionType, kind: Kind<'_>) -> Option<Callee> {
+/// A function with a [`State`]. It can also go through a stream, which it closes with a `defer`.
+fn callee(
+    function: &Function,
+    ty: &FunctionType,
+    functions: &UnorderedMap<ItemId, &Function>,
+) -> Option<Callee> {
     let takes_function = |ty: &Ty| matches!(ty, Ty::Function { .. });
     if !ty.parameters.iter().any(takes_function) {
         return None;
@@ -131,8 +112,7 @@ fn callee(function: &Function, ty: &FunctionType, kind: Kind<'_>) -> Option<Call
         code.any(wanted)
     };
     let defers = has(|expression| matches!(expression, Expr::Defer { .. }));
-    let may_defer =
-        matches!(kind, Kind::States(_)) && !has(|expression| matches!(expression, Expr::Return(_)));
+    let may_defer = !has(|expression| matches!(expression, Expr::Return(_)));
     if defers && !may_defer || !code.iter().all(|id| can_move(function, *id)) {
         return None;
     }
@@ -142,19 +122,14 @@ fn callee(function: &Function, ty: &FunctionType, kind: Kind<'_>) -> Option<Call
             calls.filter(|_| takes_function(ty))
         })
         .collect();
-    let is_called = called.iter().flatten().any(|count| *count > 0);
-    let state = state(&function.body, &code, &called);
-    let is_wanted = match kind {
-        Kind::All => is_called,
-        Kind::States(_) => state.is_some(),
-    };
-    is_wanted.then(|| Callee {
+    let state = Some(state(&function.body, &code, &called)?);
+    Some(Callee {
         function: function.clone(),
         ty: ty.clone(),
         state,
         called,
         effects: effects_of(&function.body),
-        passes_effects_on: passes_effects_on(&function.body, kind),
+        passes_effects_on: passes_effects_on(&function.body, functions),
     })
 }
 
@@ -185,13 +160,12 @@ fn state(body: &Body, code: &[ExprId], called: &[Option<usize>]) -> Option<State
 
 /// Whether a call in the code of a function has effects among its types. For a [`State`], this does not
 /// matter if the code of the function that is called names no effect itself, as that of a stream.
-fn passes_effects_on(body: &Body, kind: Kind<'_>) -> bool {
+fn passes_effects_on(body: &Body, functions: &UnorderedMap<ItemId, &Function>) -> bool {
     body.expressions.iter().any(|(_, expression)| {
         let (Expr::Call { used, .. } | Expr::Function(used)) = expression else {
             return false;
         };
-        if let Kind::States(functions) = kind
-            && let Some(called) = functions.get(&used.function)
+        if let Some(called) = functions.get(&used.function)
             && effects_of(&called.body).is_empty()
         {
             return false;

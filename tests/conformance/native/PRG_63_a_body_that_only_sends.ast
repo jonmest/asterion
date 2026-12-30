@@ -13,7 +13,7 @@ fn prices(chat: Socket) -> Unit does Async, Fail[SocketError] {
 }
 
 test "a body that only sends ends a second after the other side did" {
-  let (ended, time): (Result[Array[SocketMessage], SocketError], Duration) = async.simulate {
+  let (ended, time): (Result[Array[SocketMessage], SocketError], Duration) = async.simulated {
     let start = Clock.elapsed()
     let ended = socket.collected([], prices)
     (ended, Clock.elapsed() - start)
@@ -31,6 +31,6 @@ test "a body still answers what came before the end" {
     chat.send_text("good-bye")?
   }
   let given = [SocketMessage.Text("a"), Text("b"), Text("c")]
-  let sent = async.simulate { socket.collected(given, slow) }
+  let sent = async.simulated { socket.collected(given, slow) }
   assert(sent == Ok(given.push(Text("good-bye"))))
 }

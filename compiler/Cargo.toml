@@ -23,6 +23,7 @@ asterion-lsp = { path = "crates/asterion-lsp" }
 asterion-mir = { path = "crates/asterion-mir" }
 asterion-mir-counts = { path = "crates/asterion-mir-counts" }
 asterion-mir-lower = { path = "crates/asterion-mir-lower" }
+asterion-mir-simplify = { path = "crates/asterion-mir-simplify" }
 asterion-mir-verify = { path = "crates/asterion-mir-verify" }
 asterion-proto = { path = "crates/asterion-proto" }
 asterion-rename = { path = "crates/asterion-rename" }

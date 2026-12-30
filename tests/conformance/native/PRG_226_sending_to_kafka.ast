@@ -7,7 +7,7 @@ fn sent(body: fn() -> Unit does (Kafka, Fail[KafkaError])) -> Array[Message] {
     let ended: Result[Unit, KafkaError] = body()
     if let Err(problem) = ended { panic("${problem}") }
   }
-  async.simulate { log.ignored { kafka.collected(body: all) } }.1
+  async.simulated { log.ignored { kafka.collected(body: all) } }.1
 }
 
 test "messages are sent in their order" {

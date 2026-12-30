@@ -7,7 +7,7 @@ effect Log {
 
 fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let mut events: Array[String] = []
-  let value = handle async.simulate(body) {
+  let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
       resume(())
@@ -115,7 +115,7 @@ test "a task runs until it waits and tasks take turns" {
 }
 
 test "1000 tasks in one scope all run and return their values" {
-  let total = async.simulate(fn() {
+  let total = async.simulated(fn() {
     async.scope(fn(s) {
       let mut tasks: Array[Task[i32]] = []
       let mut index = 0
@@ -230,6 +230,6 @@ fn run_pure_scope(s: local Scope[()]) -> i32 does Async {
 }
 
 test "empty scope row annotation works" {
-  let value = async.simulate(fn() async.scope(fn(s) run_pure_scope(s)))
+  let value = async.simulated(fn() async.scope(fn(s) run_pure_scope(s)))
   assert(value == 7)
 }

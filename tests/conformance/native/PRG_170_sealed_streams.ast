@@ -194,9 +194,9 @@ fn impatient[E](stream: Stream[Array[u8], (Async, Clock, E)]) -> Array[u8] does 
 test "a task that stops waiting in the middle of a segment loses nothing, on either side" {
   let given = (0..3000).map(fn(number) "${number} ").to_array().join("").to_bytes()
   let sealed = counted {
-    async.simulate { impatient(key(1).seal_stream(slow(given.chunks(1000)))) }
+    async.simulated { impatient(key(1).seal_stream(slow(given.chunks(1000)))) }
   }
   let opened: Result[Array[u8], KeyError] =
-    async.simulate { impatient(key(1).open_stream(slow(sealed.chunks(1500)))) }
+    async.simulated { impatient(key(1).open_stream(slow(sealed.chunks(1500)))) }
   assert(opened == Ok(given))
 }

@@ -3,6 +3,7 @@
 
 use asterion_abi::{Header, Machine, RuntimeFunction};
 use asterion_mir::{Block, Class, Convention, Function, FunctionId, GlobalId, Local, LocalId};
+use asterion_mir::{Holds, Taken};
 use asterion_mir::{Program, Statement, Static, StaticId, Value};
 use asterion_span::Cores;
 
@@ -16,9 +17,10 @@ fn uses_everything(callee: u32) -> Function {
         name: name.to_owned(),
         class: Class::Number,
         site: None,
+        holds: Holds::Value,
     };
     let values = vec![
-        Value::Call(FunctionId(callee), Vec::new()),
+        Value::Call(FunctionId(callee), Vec::new(), Taken::NOTHING),
         Value::Static(StaticId(1)),
         Value::Global(GlobalId(1)),
         Value::Closure(FunctionId(callee), Vec::new()),
@@ -35,6 +37,7 @@ fn uses_everything(callee: u32) -> Function {
         name: "uses_everything".to_owned(),
         convention: Convention::Code,
         parameters: Vec::new(),
+        taken: Taken::NOTHING,
         locals: names.map(number).into(),
         body: Block(body),
     }

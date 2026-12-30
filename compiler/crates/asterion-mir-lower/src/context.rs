@@ -387,19 +387,6 @@ impl Sites {
             inside: at,
         })
     }
-
-    /// The place `site` of a function that the inliner copied to the call at `outer`. Code without
-    /// a place of its own, as that of the standard library, is at the call.
-    pub(crate) fn copied(&mut self, site: Option<SiteId>, outer: Option<SiteId>) -> Option<SiteId> {
-        let Some(site) = site else {
-            return outer;
-        };
-        let position = usize::try_from(site.0).ok()?;
-        let mut copied = self.all.get(position)?.clone();
-        // Only code that makes an object has a place around it before it is copied.
-        copied.inside = self.copied(copied.inside, outer);
-        self.add(copied)
-    }
 }
 
 /// A function that calls a function of the program, for its value.

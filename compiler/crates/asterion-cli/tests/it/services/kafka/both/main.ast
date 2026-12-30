@@ -84,7 +84,7 @@ fn work() -> Unit does Kafka, Async, Clock, Console, Fail[KafkaError] {
 
   // Everything is wrong: ten are set aside.
   let ended: Result[Unit, WorkError] = for_a_while(fn() {
-    with _ = kafka.consume("d", ["both-a"], at_once: 1, set_aside: Some("both-c"))?
+    with _ = kafka.consume("d", ["both-a"], parallel: 1, set_aside: Some("both-c"))?
     Fail.raise(WorkError.Wrong)
   })?
   print_line("${ended.debug()} ${all("both-c")?.len()}")
@@ -120,9 +120,9 @@ fn work() -> Unit does Kafka, Async, Clock, Console, Fail[KafkaError] {
 fn main() {
   with log.to_standard_error(least: Warning)
   match Env.arguments() {
-    ["memory"] => { let _ = async.simulate { kafka.collected(fn() work()?)? } }
+    ["memory"] => { let _ = async.simulated { kafka.collected(fn() work()?)? } }
     _ => {
-      with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
+      with kafka.client(Env.variable("KAFKA_SERVERS")?)?
       work()?
     }
   }

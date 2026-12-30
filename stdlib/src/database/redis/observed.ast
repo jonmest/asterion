@@ -1,5 +1,5 @@
 /// Seeing what a program does with Redis: in the log, in numbers, and in traces. `logged` and `measured`
-/// stand after `redis.connect`, and `traced` stands around the answer to each request, because its spans
+/// stand after `redis.client`, and `traced` stands around the answer to each request, because its spans
 /// are parts of the span around it. Commands are shown with `$1` where a value or a key is.
 
 import std/database/redis/command (RedisCommand)
@@ -21,7 +21,7 @@ import std/time (Clock, Duration, duration)
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   with redis.connect(Env.variable("REDIS_URL")?)?
+///   with redis.client(Env.variable("REDIS_URL")?)?
 ///   with redis.logged
 ///   Redis.set("greeting", "Good evening")?
 /// }

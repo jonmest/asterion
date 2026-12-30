@@ -27,7 +27,7 @@ test "three days with a limit" {
     (ended, Clock.elapsed().to_millis())
   }
 
-  let (ended, measured) = handle async.simulate(start:, body:) {
+  let (ended, measured) = handle async.simulated(start:, body:) {
     Bell.ring(time) => {
       rings = rings.push(time)
       resume(())
@@ -47,8 +47,8 @@ test "three days with a limit" {
 effect Bell { fn ring(time: Time) -> Unit }
 
 test "ten thousand tasks for a year" {
-  let ended = async.simulate {
-    let hours = async.map((1..=10000).to_array(), at_once: 10000, change: fn(number) {
+  let ended = async.simulated {
+    let hours = async.map((1..=10000).to_array(), parallel: 10000, change: fn(number) {
       Async.sleep(Duration.hours(number % 8760))
       1
     })
@@ -59,7 +59,7 @@ test "ten thousand tasks for a year" {
 
 test "it says which task waits for what" {
   let message = assert_panics {
-    async.simulate {
+    async.simulated {
       let (left, right) = (Lock.new(), Lock.new())
       let both = fn(first: Lock, second: Lock) {
         with first.run
@@ -71,6 +71,6 @@ test "it says which task waits for what" {
   }
 
   let [_, body, task] = message.split("\n") else { return assert(message == "") }
-  assert(body == "  the body of `async.simulate` waits for a lock")
+  assert(body == "  the body of `async.simulated` waits for a lock")
   assert(task == "  task 1 waits for a lock")
 }

@@ -278,7 +278,7 @@ fn ask[M, T](#0 inbox: Channel[M], #1 question: fn(Channel[T]) -> M) does Async 
     Err{_0: Closed{}} => Option[T].None { }
   }
 }
-fn new(#0 at_once: usize) does Async {
+fn new(#0 at_most: usize) does Async {
   match usize.equal(#0, 0usize) {
     true => panic("a lock needs a place for at least one task")
     false => ()
@@ -547,13 +547,13 @@ fn wait[T](#0 task: Task[T]) does Async async_wait(#0)
 fn cancel[T](#0 task: Task[T]) does Async async_cancel(#0)
 fn timeout[T, E](#0 within: Duration, #1 body: fn() -> T does (Async, E)) does (Async, E) async_timeout(#0, #1)
 fn epoch() from_unix_millis(0i64)
-fn simulate[T, E](#0 start: Time, #1 body: fn() -> T does (Async, E, Clock)) does E async_simulate(fn() does (Async, E) handle #1() with #2 {
+fn simulated[T, E](#0 start: Time, #1 body: fn() -> T does (Async, E, Clock)) does E async_simulate(fn() does (Async, E) handle #1() with #2 {
   #2 handler: Clock
     now() => resume(plus(#0, async_elapsed()))
     elapsed() => resume(async_elapsed())
     zone() => resume(Result[Zone, TimeError].Ok { _0: utc() })
 })
-fn map[A, B, E](#0 items: Array[A], #1 at_once: usize, #2 change: fn(A) -> B does (E, Async)) does (E, Async) {
+fn map[A, B, E](#0 items: Array[A], #1 parallel: usize, #2 change: fn(A) -> B does (E, Async)) does (E, Async) {
   match usize.equal(#1, 0usize) {
     true => panic("`async.map` needs at least one task at once")
     false => ()
@@ -604,7 +604,7 @@ fn map[A, B, E](#0 items: Array[A], #1 at_once: usize, #2 change: fn(A) -> B doe
   })
   impl Iter for Array[T].map[(usize, B), B, ()](sort_by[(usize, B), ()](#16, fn(#17 result: (usize, B)) #17.0, false), fn(#18 result: (usize, B)) #18.1)
 }
-fn each[T, E](#0 items: Stream[T, E], #1 at_once: usize, #2 each: fn(T) -> Unit does (E, Async)) does (E, Async) {
+fn each[T, E](#0 items: Stream[T, E], #1 parallel: usize, #2 each: fn(T) -> Unit does (E, Async)) does (E, Async) {
   match usize.equal(#1, 0usize) {
     true => panic("`async.each` needs at least one task at once")
     false => ()
@@ -882,7 +882,7 @@ fn is_hex(#0 character: Char) match match is_digit(#0) {
     false => false
   }
 }
-fn connect[T, E](#0 profile: Option[String], #1 body: fn() -> T does (E, AwsKeys)) does (Env, Files, Fail[AwsError], Http, Clock, E, Async) {
+fn machine_keys[T, E](#0 profile: Option[String], #1 body: fn() -> T does (E, AwsKeys)) does (Env, Files, Fail[AwsError], Http, Clock, E, Async) {
   let #2 source: Source = found(#0)
   scope[T, (Files, Fail[AwsError], Http, Clock, E)](fn(#3 tasks: Scope[(Files, Fail[AwsError], Http, Clock, E)]) does (Files, Fail[AwsError], Http, Clock, E, Async) {
     let #4 bell: Channel[Unit] = channel[Unit, (Files, Fail[AwsError], Http, Clock, E)](#3, 1usize)
@@ -3910,7 +3910,7 @@ fn pieces_of(#0 open: OpenObject) does (Storage, Fail[StorageError]) {
   impl Iter for List[T].to_array[Array[u8]](reverse[Array[u8]](#2))
 }
 fn part_bytes() 8388608u64
-fn get_file(#0 key: String, #1 path: String, #2 at_once: usize) does (Storage, Fail[StorageError], Files, Fail[FileError], Async) {
+fn get_file(#0 key: String, #1 path: String, #2 parallel: usize) does (Storage, Fail[StorageError], Files, Fail[FileError], Async) {
   match usize.equal(#2, 0usize) {
     true => panic("`storage.get_file` needs at least one part at once")
     false => ()
@@ -3963,7 +3963,7 @@ fn get_file(#0 key: String, #1 path: String, #2 at_once: usize) does (Storage, F
     }
   })
 }
-fn each_part[E](#0 info: ObjectInfo, #1 at_once: usize, #2 add: fn(Array[u8]) -> Unit does E) does (Fail[StorageError], Storage, E, Async) scope[Unit, (Fail[StorageError], Storage, E)](fn(#3 tasks: Scope[(Fail[StorageError], Storage, E)]) does (Fail[StorageError], Storage, E, Async) {
+fn each_part[E](#0 info: ObjectInfo, #1 parallel: usize, #2 add: fn(Array[u8]) -> Unit does E) does (Fail[StorageError], Storage, E, Async) scope[Unit, (Fail[StorageError], Storage, E)](fn(#3 tasks: Scope[(Fail[StorageError], Storage, E)]) does (Fail[StorageError], Storage, E, Async) {
   let #9 read: fn(u64) -> Array[Array[u8]] does (Fail[StorageError], Storage) = fn(#4 from: u64) does (Fail[StorageError], Storage) {
     let #5 range: ObjectRange = ObjectRange { from: #4, count: Option[u64].Some { _0: part_bytes }, version: Option[String].Some { _0: #0.version } }
     let #8 open: OpenObject = match perform Storage.open_object(checked_key(#0.key), #5) {
@@ -4247,7 +4247,7 @@ fn url_of(#0 bucket: Bucket, #1 address: String, #2 path: String, #3 query: Arra
     false => join(#7, "?", encode_query(#3))
   }
 }
-fn connect_s3[T, E](#0 address: String, #1 bucket: String, #2 region: String, #3 bucket_in_name: Bool, #4 link_address: Option[String], #5 within: Duration, #6 body: fn() -> T does (E, Storage)) does (E, AwsKeys, Http, Async, Clock, Random) {
+fn in_s3[T, E](#0 address: String, #1 bucket: String, #2 region: String, #3 bucket_in_name: Bool, #4 link_address: Option[String], #5 within: Duration, #6 body: fn() -> T does (E, Storage)) does (E, AwsKeys, Http, Async, Clock, Random) {
   let #7 bucket: Bucket = Bucket { address: #0, name: #1, region: #2, is_in_name: #3, link_address: unwrap_or[String](#4, #0), within: #5, seen: Cell[Seen] { value: Seen { is_there: false } } }
   handle #6() with #13 {
     #13 handler: Storage
@@ -5370,7 +5370,7 @@ fn unclear(#0 key: String, #1 only: PutCondition, #2 error: StorageError) match 
   (ConnectionLost{_0: _} | TimedOut{_0: _} | Rejected{code: ("InternalError" | "500" | "502" | "504")}) => StorageError.Other { _0: join("nobody knows whether `", #0, "` was written, because ", impl Display for StorageError.display(#2)) }
   _ => #2
 }
-fn write[T, E](#0 key: String, #1 about: About, #2 only: PutCondition, #3 size: Option[u64], #4 at_once: usize, #5 body: fn(Writer[(Async, Fail[StorageError], Storage)]) -> T does (Async, Fail[StorageError], Storage, E)) does (Async, Fail[StorageError], Storage, E) {
+fn write[T, E](#0 key: String, #1 about: About, #2 only: PutCondition, #3 size: Option[u64], #4 parallel: usize, #5 body: fn(Writer[(Async, Fail[StorageError], Storage)]) -> T does (Async, Fail[StorageError], Storage, E)) does (Async, Fail[StorageError], Storage, E) {
   match usize.equal(#4, 0usize) {
     true => panic("`storage.write` needs at least one part at once")
     false => ()
@@ -5402,7 +5402,7 @@ fn give_up(#0 upload: CheckedUpload) does (Async, Storage) {
   timeout[Result[Unit, StorageError], Storage](duration(Array[String].of("10s"), Array[Never].of()), fn() does (Async, Storage) perform Storage.cancel_upload(#0))
   ()
 }
-fn put_file(#0 key: String, #1 path: String, #2 about: About, #3 only: PutCondition, #4 at_once: usize) does (Files, Fail[FileError], Storage, Async, Fail[StorageError]) {
+fn put_file(#0 key: String, #1 path: String, #2 about: About, #3 only: PutCondition, #4 parallel: usize) does (Files, Fail[FileError], Storage, Async, Fail[StorageError]) {
   let #7 size: u64 = match perform Files.info(#1) {
     Ok{_0: #5 value: FileInfo} => #5
     Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6)
@@ -12393,7 +12393,7 @@ fn from_files(#0 files: Array[(String, Array[u8])], #1 one_by_one: Array[String]
   impl Iter for Array[T].map[(i64, Migration), Migration, ()](sort_by[(i64, Migration), ()](#2, fn(#24 one: (i64, Migration)) #24.0, false), fn(#25 one: (i64, Migration)) #25.1)
 }
 fn fail(#0 name: String, #1 problem: String) does Fail[DatabaseError] perform Fail[DatabaseError].raise(DatabaseError.BadMigration { name: #0, problem: #1 })
-fn connect[T, E](#0 url: String, #1 connections: usize, #2 wait: Duration, #3 within: Duration, #4 body: fn() -> T does (Database, E)) does (Postgres, Fail[DatabaseError], Log, E) {
+fn database[T, E](#0 url: String, #1 connections: usize, #2 wait: Duration, #3 within: Duration, #4 body: fn() -> T does (Database, E)) does (Postgres, Fail[DatabaseError], Log, E) {
   let #7 pool: PostgresPool = match perform Postgres.open(#0, #1, #2, #3) {
     Ok{_0: #5 value: PostgresPool} => #5
     Err{_0: #6 error: DatabaseError} => perform Fail[DatabaseError].raise(#6)
@@ -13013,7 +13013,7 @@ fn check_words(#0 words: String) does Fail[RedisError] {
           true => String.not_equal(#5, "protocol")
           false => false
         } {
-          true => wrong(join("`", #5, "` is not known; `redis.connect` has parameters for its limits, and a certificate is always checked"))
+          true => wrong(join("`", #5, "` is not known; `redis.client` has parameters for its limits, and a certificate is always checked"))
           false => ()
         }
       }
@@ -13021,7 +13021,7 @@ fn check_words(#0 words: String) does Fail[RedisError] {
     _ => break loop0
   }
 }
-fn connect[T, E](#0 url: String, #1 connections: usize, #2 wait: Duration, #3 within: Duration, #4 most_bytes: usize, #5 body: fn() -> T does (E, Redis)) does (E, Fail[RedisError], Tcp, Async, Clock) {
+fn client[T, E](#0 url: String, #1 connections: usize, #2 wait: Duration, #3 within: Duration, #4 most_bytes: usize, #5 body: fn() -> T does (E, Redis)) does (E, Fail[RedisError], Tcp, Async, Clock) {
   let #6 settings: PoolSettings = PoolSettings { connections: #1, wait: #2, within: #3, most_bytes: #4 }
   serving[T, (E, Fail[RedisError])](#0, #6, fn(#7 error: RedisError) does (E, Fail[RedisError]) perform Fail[RedisError].raise(#7), fn() does (E, Fail[RedisError], Redis) #5())
 }
@@ -13029,7 +13029,7 @@ fn usual() PoolSettings { connections: 10usize, wait: duration(Array[String].of(
 fn serving[T, E](#0 url: String, #1 settings: PoolSettings, #2 refused: fn(RedisError) -> Never does E, #3 body: fn() -> T does (E, Redis)) does (E, Clock, Tcp, Async) {
   let {connections: #4 connections: usize, wait: #5 wait: Duration, within: #6 within: Duration, most_bytes: #7 most_bytes: usize} = #1
   match usize.equal(#4, 0usize) {
-    true => panic("`redis.connect` needs at least one connection")
+    true => panic("`redis.client` needs at least one connection")
     false => ()
   }
   let #11 target: Target = match try #8 handler: Fail[RedisError] read_address(#0) with #8 {
@@ -17030,7 +17030,7 @@ fn impl Debug for GroupStart.debug_parts(#0 self: GroupStart) match #0 {
 fn silent() duration(Array[String].of("30s"), Array[Never].of())
 fn most_tries() 5usize
 fn most_aside() 10usize
-fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 stream: String, #1 group: String, #2 start: GroupStart, #3 at_once: usize, #4 within: Duration, #5 retry_for: Duration, #6 set_aside: Option[String], #7 each: fn(StreamEntry) -> Unit does (E, Async, Fail[X], Fail[Y], Fail[Z])) does (Redis, Fail[RedisError], Clock, E, Async) {
+fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 stream: String, #1 group: String, #2 start: GroupStart, #3 parallel: usize, #4 within: Duration, #5 retry_for: Duration, #6 set_aside: Option[String], #7 each: fn(StreamEntry) -> Unit does (E, Async, Fail[X], Fail[Y], Fail[Z])) does (Redis, Fail[RedisError], Clock, E, Async) {
   match usize.equal(#3, 0usize) {
     true => panic("`streams.consume` needs at least one entry at once")
     false => ()
@@ -17693,7 +17693,7 @@ fn kind_of(#0 text: String) {
   let #4 kinds: Array[String] = Array[String].of("select", "insert", "update", "delete")
   unwrap_or[String](impl Iter for Array[T].find[String, ()](#4, fn(#5 kind: String) starts_with(#3, #5)), "other")
 }
-fn connect[T, E](#0 path: String, #1 readers: usize, #2 wait: Duration, #3 within: Duration, #4 body: fn() -> T does (E, Database)) does (Sqlite, Fail[DatabaseError], E) {
+fn database[T, E](#0 path: String, #1 readers: usize, #2 wait: Duration, #3 within: Duration, #4 body: fn() -> T does (E, Database)) does (Sqlite, Fail[DatabaseError], E) {
   let #7 pool: SqlitePool = match perform Sqlite.open(#0, #1, #2, #3) {
     Ok{_0: #5 value: SqlitePool} => #5
     Err{_0: #6 error: DatabaseError} => perform Fail[DatabaseError].raise(#6)
@@ -34001,7 +34001,7 @@ fn impl Debug for Login.debug_parts(#0 self: Login) match #0 {
   Scram512{user: #5 part_user: String, password: #6 part_password: Secret[String]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("Scram512", DebugParts.Object { _0: Array[(String, DebugParts)].of(("user", impl Debug for String.debug_parts(#5)), ("password", impl Debug for Secret[T].debug_parts[String](#6))) })) }
   Certificate{chain: #7 part_chain: String, key: #8 part_key: Secret[String]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("Certificate", DebugParts.Object { _0: Array[(String, DebugParts)].of(("chain", impl Debug for String.debug_parts(#7)), ("key", impl Debug for Secret[T].debug_parts[String](#8))) })) }
 }
-fn connect[T, E](#0 servers: String, #1 login: Login, #2 roots: Option[String], #3 within: Duration, #4 body: fn() -> T does (E, Kafka)) does (Async, KafkaClient, Fail[KafkaError], E, Log) told[T, (KafkaClient, Fail[KafkaError], E)](fn(#5 notices: Notices) does (Async, KafkaClient, Fail[KafkaError], E) {
+fn client[T, E](#0 servers: String, #1 login: Login, #2 roots: Option[String], #3 within: Duration, #4 body: fn() -> T does (E, Kafka)) does (Async, KafkaClient, Fail[KafkaError], E, Log) told[T, (KafkaClient, Fail[KafkaError], E)](fn(#5 notices: Notices) does (Async, KafkaClient, Fail[KafkaError], E) {
   let #8 connection: KafkaConnection = match perform KafkaClient.open(#0, #1, #2, #3, #5) {
     Ok{_0: #6 value: KafkaConnection} => #6
     Err{_0: #7 error: KafkaError} => perform Fail[KafkaError].raise(#7)
@@ -34026,9 +34026,9 @@ fn connect[T, E](#0 servers: String, #1 login: Login, #2 roots: Option[String], 
       changes() => resume(perform KafkaClient.changes(#8))
   }
 })
-fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 group: String, #1 topics: Array[String], #2 start: KafkaStart, #3 at_once: usize, #4 within: Duration, #5 retry_for: Duration, #6 set_aside: Option[String], #7 each: fn(Received) -> Unit does (E, Fail[X], Fail[Y], Fail[Z], Async)) does (Kafka, Fail[KafkaError], E, Fail[X], Fail[Y], Fail[Z], Async) {
+fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 group: String, #1 topics: Array[String], #2 start: KafkaStart, #3 parallel: usize, #4 within: Duration, #5 retry_for: Duration, #6 set_aside: Option[String], #7 each: fn(Received) -> Unit does (E, Fail[X], Fail[Y], Fail[Z], Async)) does (Kafka, Fail[KafkaError], E, Fail[X], Fail[Y], Fail[Z], Async) {
   match usize.equal(#3, 0usize) {
-    true => panic("`at_once` is how many messages are in work together: at least 1")
+    true => panic("`parallel` is how many messages are in work together: at least 1")
     false => ()
   }
   let #8 work: Work = begin(#0, #1, #2, #4, #5, #6)
@@ -51262,7 +51262,7 @@ fn end_of(#0 said: Array[(String, Value)]) does Fail[OAuthError] match claim_of(
   }
   _ => return Option[Time].None { }
 }
-fn connect[T, E](#0 body: fn() -> T does (E, OAuth)) does (Http, Clock, Random, E, Async) scope[T, (Http, Clock, Random, E)](fn(#1 scope: Scope[(Http, Clock, Random, E)]) does (Http, Clock, Random, E, Async) {
+fn client[T, E](#0 body: fn() -> T does (E, OAuth)) does (Http, Clock, Random, E, Async) scope[T, (Http, Clock, Random, E)](fn(#1 scope: Scope[(Http, Clock, Random, E)]) does (Http, Clock, Random, E, Async) {
   let #2 desk: Desk = Desk { facts: new[String, Held, OAuthError] by {impl Ord for String}(10000usize, days(365i64)), begun: new[String, Unit, Never] by {impl Ord for String}(10000usize, every), jobs: channel[fn() -> Unit does (Http, Clock, Random, Async), (Http, Clock, Random, E)](#1, 1000usize) }
   let #5 renewing: Task[Unit] = spawn[Unit, (Http, Clock, Random, E)](#1, fn() does (Http, Clock, Random, E, Async) scope[Unit, (Http, Clock, Random)](fn(#3 jobs: Scope[(Http, Clock, Random)]) does (Http, Clock, Random, Async) loop0 match receive[fn() -> Unit does (Http, Clock, Random, Async)](#2.jobs) {
     Some{_0: #4 job: fn() -> Unit does (Http, Clock, Random, Async)} => {
@@ -52203,7 +52203,7 @@ fn audience_of(#0 form: Array[(String, String)]) {
     false => #1
   }
 }
-fn in_memory[T, E](#0 there: Array[Pretend], #1 instead: Option[fn(Request) -> Option[Response] does E], #2 body: fn() -> T does (E, Http, OAuth)) does (E, Clock, Random, Async) {
+fn oauth[T, E](#0 there: Array[Pretend], #1 instead: Option[fn(Request) -> Option[Response] does E], #2 body: fn() -> T does (E, Http, OAuth)) does (E, Clock, Random, Async) {
   let #4 there: Array[Known] = impl Iter for Array[T].map[Pretend, Known, ()](#0, fn(#3 one: Pretend) content(#3))
   remembering[T, (E, Clock, Random, Async)](fn() does (Desk, E, Clock, Random, Async) answered[T, String, (Desk, E, Clock, Random, Async)](fn(#5 request: Request) does (Desk, E, Clock, Random, Async, Fail[HttpError], Fail[String], HttpStream) without_failure[(Desk, E, Clock, Random)](fn() does (Desk, E, Clock, Random) {
     let #7 own: Option[Response] = match #1 {
@@ -52218,7 +52218,7 @@ fn in_memory[T, E](#0 there: Array[Pretend], #1 instead: Option[fn(Request) -> O
       Some{_0: #9 there: Known} => answer_to(#9, #5)
       None{} => empty(404u16)
     }
-  }), fn() does (Desk, E, Clock, Random, Async, Http) connect[T, (E, Http)](fn() does (E, Http, OAuth) #2())))
+  }), fn() does (Desk, E, Clock, Random, Async, Http) client[T, (E, Http)](fn() does (E, Http, OAuth) #2())))
 }
 fn without_failure[E](#0 body: fn() -> Response does E) does (E, Fail[String]) #0()
 fn impl Debug for Known.debug(#0 self: Known) join("Known { app: ", impl Debug for Registered.debug(#0.app), ", backs: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.backs), ", people: ", impl Debug for Array[T].debug[Person] by {impl Debug for Person}(#0.people), ", lives: ", impl Debug for Duration.debug(#0.lives), " }")
@@ -55836,7 +55836,7 @@ fn went_on[E](#0 page: Pretended, #1 beside: Beside, #2 end: Option[Time], #3 co
         false
       }
   }
-  let (#36 is_over: Bool, #37 at: Time) = simulate[(Bool, Time), E](#1.began, fn() does (E, Async, Clock) {
+  let (#36 is_over: Bool, #37 at: Time) = simulated[(Bool, Time), E](#1.began, fn() does (E, Async, Clock) {
     let #35 is_over: Bool = from_seed[Bool, (E, Async, Clock)](#1.seed, fn() does (E, Async, Clock, Random) match #2 {
       Some{_0: #33 end: Time} => {
         let #34 limit: Duration = impl Add for Duration.add(since(#33, #1.began), millis(1i64))

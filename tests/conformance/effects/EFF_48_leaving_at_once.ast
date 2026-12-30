@@ -5,7 +5,7 @@ import std/async (Async, Channel, Publisher)
 import std/time (Duration)
 
 test "a subscriber leaves when the scope of the task that listened ends" {
-  let counts = async.simulate {
+  let counts = async.simulated {
     async.scope(fn(s) {
       let news: Publisher[i32] = s.publisher()
       let listening = async.scope(fn(page) {
@@ -26,7 +26,7 @@ test "a subscriber leaves when the scope of the task that listened ends" {
 }
 
 test "subscribing and leaving 10,000 times beside 10,000 others keeps only the others" {
-  let counts = async.simulate {
+  let counts = async.simulated {
     async.scope(fn(s) {
       let news: Publisher[i32] = s.publisher()
       let mut others: Array[Channel[i32]] = []

@@ -4,7 +4,7 @@ import std/async (Async)
 import std/time (Clock, Duration)
 
 test "a simulation waits for all of it" {
-  let took = async.simulate {
+  let took = async.simulated {
     for millis in [0, 1, 7, 1000, 86400000] {
       Async.sleep_about(Duration.millis(millis))
     }
@@ -14,7 +14,7 @@ test "a simulation waits for all of it" {
 }
 
 test "also a length below a millisecond" {
-  let took = async.simulate {
+  let took = async.simulated {
     Async.sleep_about(Duration.micros(601))
     Clock.elapsed()
   }

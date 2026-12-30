@@ -15,7 +15,7 @@ fn seen(
   body: fn() -> Unit does (Kafka, Async, Clock, Seen, Fail[KafkaError]),
 ) -> (Array[String], Array[Message]) does Fail[KafkaError] {
   let mut seen: Array[String] = []
-  let (_, sent) = async.simulate {
+  let (_, sent) = async.simulated {
     with log.ignored
     handle kafka.collected(given: given, twice: twice, body: body) {
       Seen.add(text) => {
@@ -57,19 +57,19 @@ test "each message comes once, and those of one key in order" {
   }
 }
 
-test "messages of other keys are handled at the same time, up to `at_once`" {
-  let time = fn(at_once: usize) {
+test "messages of other keys are handled at the same time, up to `parallel`" {
+  let time = fn(parallel: usize) {
     let mut end: i64 = 0
     let messages =
       ["a", "b", "c", "d", "e", "f"].map(fn(key) kafka.text("orders", key).with_key(key))
 
-    let _ = async.simulate {
+    let _ = async.simulated {
       with log.ignored
       kafka.collected(given: messages) {
         kafka.consume(
           "billing",
           ["orders"],
-          at_once: at_once,
+          parallel: parallel,
           each: fn(_) Async.sleep(duration"1s"),
         )?
         end = Clock.elapsed().to_seconds()
@@ -105,7 +105,7 @@ test "a chain of readers comes to its end" {
 test "two groups get every message, and two members of one group share them" {
   let (seen, _) = seen(numbers(9, fn(number) "${number}"), false) {
     let read = fn(group: String, name: String) {
-      with received = kafka.consume(group, ["orders"], at_once: 1)?
+      with received = kafka.consume(group, ["orders"], parallel: 1)?
       Async.sleep(duration"1s")
       Seen.add("${name}${value(received)}")
     }
@@ -155,7 +155,7 @@ test "a new group begins where it wants to, and an old one where it was" {
 test "what makes no sense is a panic" {
   let run = fn(body: fn() -> Unit does (Kafka, Async, Clock, Fail[KafkaError])) {
     assert_panics {
-      let _ = async.simulate { log.ignored { kafka.collected(given: []) { body()? } } }
+      let _ = async.simulated { log.ignored { kafka.collected(given: []) { body()? } } }
     }
   }
 
@@ -165,7 +165,7 @@ test "what makes no sense is a panic" {
   }
 
   assert(run(fn() kafka.consume("a", [], each: each)?).contains("at least one topic"))
-  assert(run(fn() kafka.consume("a", ["b"], at_once: 0, each: each)?).contains("at least 1"))
+  assert(run(fn() kafka.consume("a", ["b"], parallel: 0, each: each)?).contains("at least 1"))
 
   assert(
     run(fn() kafka.consume("a", ["b"], within: duration"0s", each: each)?).contains("`within`"),

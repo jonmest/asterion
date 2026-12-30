@@ -4,7 +4,7 @@ use asterion_codegen_native::Problem;
 
 use asterion_abi::Machine;
 use asterion_mir::{Block, Class, Convention, Function, FunctionId, Local, LocalId};
-use asterion_mir::{Program, Statement, Value};
+use asterion_mir::{Holds, Program, Statement, Taken, Value};
 use asterion_span::Cores;
 
 fn function(name: &str, parameters: Vec<LocalId>, first: Value) -> Function {
@@ -12,11 +12,13 @@ fn function(name: &str, parameters: Vec<LocalId>, first: Value) -> Function {
         name: name.to_owned(),
         class: Class::Number,
         site: None,
+        holds: Holds::Value,
     };
     Function {
         name: name.to_owned(),
         convention: Convention::Code,
         parameters,
+        taken: Taken::NOTHING,
         locals: ["result", "given"].map(local).into(),
         body: Block(vec![
             Statement::Let(LocalId(0), first),
@@ -36,7 +38,7 @@ fn a_call_with_an_argument_too_many_is_refused_in_every_build() {
             function(
                 "wrong",
                 Vec::new(),
-                Value::Call(FunctionId(0), vec![LocalId(1)]),
+                Value::Call(FunctionId(0), vec![LocalId(1)], Taken::NOTHING),
             ),
         ],
         ..Program::default()

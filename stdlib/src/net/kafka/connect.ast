@@ -39,7 +39,7 @@ pub(pkg) type Login =
 /// For a handler of `KafkaClient`: connections that are open.
 pub(pkg) opaque type KafkaConnection = { number: i64 }
 
-/// The client of Kafka, which only native programs have. `connect` performs its operations, which
+/// The client of Kafka, which only native programs have. `client` performs its operations, which
 /// are those of `Kafka` but for the connections themselves. Its operations are for a handler, and can change.
 pub(pkg) effect KafkaClient {
   fn open(
@@ -95,6 +95,7 @@ pub(pkg) effect KafkaClient {
 ///
 /// What happens with Kafka is in the log while `body` runs: servers that go away, members that come, messages that are
 /// tried again. So `with log.to_standard_error` stands before it, or `with log.ignored`. A slow log holds up no message.
+/// also: connect
 ///
 /// ```ml
 /// import std/net/kafka
@@ -105,11 +106,11 @@ pub(pkg) effect KafkaClient {
 /// fn main() {
 ///   with log.to_standard_error
 ///   let password = Secret.new(Env.variable("KAFKA_PASSWORD")?)
-///   with kafka.connect("one.example.com:9093", login: Scram512 { user: "billing", password })?
+///   with kafka.client("one.example.com:9093", login: Scram512 { user: "billing", password })?
 ///   kafka.send(kafka.text("greetings", "hello"))?
 /// }
 /// ```
-pub(pkg) fn connect[T, E](
+pub(pkg) fn client[T, E](
   servers: String,
   login: Login = Nobody,
   roots: Option[String] = None,

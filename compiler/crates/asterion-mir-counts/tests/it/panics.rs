@@ -48,7 +48,7 @@ fn catching() -> Program {
                     place: None,
                 },
             ),
-            mir::when(1, vec![Statement::Panic(mir::l(3))], vec![]),
+            mir::when(1, vec![Statement::Panic(mir::l(3), None)], vec![]),
             mir::ret(6),
         ],
     );
@@ -66,29 +66,24 @@ work(l0, l1)
   locals: l0 closure (object), l1 flag (number), l2 s (object), l3 t (object), l4 looked (number), l5 one (number), l6 sum (number), l7 panicked (number), l8 signal (number), l9 panicked (number), l10 signal (number)
  0  l2 = static s0
  1  l3 = runtime ast_text_join(l2, l2)
- 2  l4 = call f2(l1)
- 3  if stopped l7 l8 {
- 4    drop l3
- 5    drop l2
+ 2  drop l2
+ 3  l4 = call f2(l1)
+ 4  if stopped l7 l8 {
+ 5    drop l3
  6    unwind l7 l8
     }
  7  l5 = number 1
  8  l6 = add i32 l4 l5
  9  if stopped l9 l10 {
 10    drop l3
-11    drop l2
-12    unwind l9 l10
+11    unwind l9 l10
     }
-13  if l1 {
-14    dup l3
-15    drop l3
-16    drop l2
-17    panic l3
+12  if l1 {
+13    panic l3
     } else {
+14    drop l3
     }
-18  drop l3
-19  drop l2
-20  return l6
+15  return l6
 "
     );
 }
@@ -107,21 +102,18 @@ fn a_program_that_never_catches_a_panic_needs_no_checks() {
         "\
 work(l0, l1)
   locals: l0 closure (object), l1 flag (number), l2 s (object), l3 t (object), l4 looked (number), l5 one (number), l6 sum (number)
- 0  l2 = static s0
- 1  l3 = runtime ast_text_join(l2, l2)
- 2  l4 = call f2(l1)
- 3  l5 = number 1
- 4  l6 = add i32 l4 l5
- 5  if l1 {
- 6    dup l3
- 7    drop l3
- 8    drop l2
- 9    panic l3
-    } else {
-    }
-10  drop l3
-11  drop l2
-12  return l6
+0  l2 = static s0
+1  l3 = runtime ast_text_join(l2, l2)
+2  drop l2
+3  l4 = call f2(l1)
+4  l5 = number 1
+5  l6 = add i32 l4 l5
+6  if l1 {
+7    panic l3
+   } else {
+8    drop l3
+   }
+9  return l6
 "
     );
 }
@@ -143,7 +135,7 @@ fn a_value_that_can_panic_without_a_check_is_a_mistake_where_panics_are_caught()
     let mistakes = asterion_mir_verify::verify(&program, Stage::Counted, Cores::ONE);
     assert_eq!(
         mir::lines(&mistakes),
-        "in f1 `work`, statement 2: no `Stopped` checks the stop signal that this value can give"
+        "in f1 `work`, statement 3: no `Stopped` checks the stop signal that this value can give"
     );
 }
 

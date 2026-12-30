@@ -1,4 +1,4 @@
-//! What `redis.connect` does with a server that a test plays.
+//! What `redis.client` does with a server that a test plays.
 
 import std/async (Async, CanRetry)
 import std/database/redis (Redis, RedisError, Reply, cmd)
@@ -16,10 +16,10 @@ fn scripted[T](
   let mut waiting: Array[String] = []
   let mut written: Array[String] = []
 
-  with async.simulate
+  with async.simulated
   let result = tcp.answered(fn(_) ()) {
     let url = "redis://ada:se%20cret@cache/2"
-    handle redis.connect(url, connections: 1, most_bytes: 100, body:) {
+    handle redis.client(url, connections: 1, most_bytes: 100, body:) {
       Tcp.open_plain(address, millis) => {
         written = written.push("open ${address}")
         match script.get(opened) {
@@ -165,8 +165,8 @@ test "while the server is away, only the first commands wait" {
 fn problem(url: String) -> String {
   let (result, _) = {
     let connected = fn() {
-      with async.simulate
-      redis.connect(url, body: asked)
+      with async.simulated
+      redis.client(url, body: asked)
     }
 
     let ended = handle connected() {

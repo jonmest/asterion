@@ -370,7 +370,7 @@ const MANY: &str = r#"import std/async
 import std/net/http (Http, Request)
 
 fn main() {
-  let ended = async.map((0..8).to_array(), at_once: 8, change: fn(_) {
+  let ended = async.map((0..8).to_array(), parallel: 8, change: fn(_) {
     (0..10).to_array().map(fn(number) {
       let request = Request.new(if number % 2 == 0 { Get } else { Post }, "https://localhost:PORT/")
       match Http.send(request) {

@@ -26,8 +26,8 @@ fn world[T](
   instead: kept fn(Request) -> Option[Response],
   body: fn() -> T does (OAuth, Http, Clock, Random, Async),
 ) -> T does Random {
-  with async.simulate
-  with pretend.in_memory([there()], instead: Some(instead))
+  with async.simulated
+  with pretend.oauth([there()], instead: Some(instead))
   body()
 }
 

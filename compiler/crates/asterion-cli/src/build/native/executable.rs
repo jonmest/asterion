@@ -446,13 +446,10 @@ fn image(
     standard: &UnorderedSet<FileId>,
     err: &mut impl Write,
 ) -> io::Result<Option<Vec<u8>>> {
-    let mut steps = Steps::new();
-    let program = program.clone().with_closures_in_place();
-    steps.done("closures at their calls", err)?;
     if disk::variable("ASTERION_DEBUG_CORE").is_some() {
         writeln!(err, "{program}")?;
     }
-    let Some(mir) = mir::of(&program, standard, err)? else {
+    let Some(mir) = mir::of(program, standard, err)? else {
         return Ok(None);
     };
     if disk::variable("ASTERION_DEBUG_SIZE").is_some() {

@@ -8,7 +8,7 @@ import domain/order (Event)
 import postgres (Db, DbError, sql)
 import shop_api (OrderId)
 
-pub fn postgres_orders[T, E](body: fn() -> T does (OrderStore, E)) -> T does Db, Random, E {
+pub fn in_postgres[T, E](body: fn() -> T does (OrderStore, E)) -> T does Db, Random, E {
   handle body() {
     OrderStore.new_id() => resume(random_id())
     OrderStore.load(id) => resume(load(id).map_err(explain))

@@ -46,7 +46,7 @@ fn with_shop[T](
   answers: Array[Result[i32, ShopError]],
   body: fn() -> T does (Async, Clock, Shop),
 ) -> (T, Array[i64]) {
-  async.simulate {
+  async.simulated {
     let mut asked: Array[i64] = []
     handle body() {
       Shop.sell(_) => {
@@ -165,7 +165,7 @@ effect Log { fn write(text: String) -> Unit }
 
 test "each try cleans up before the next one" {
   let mut lines: Array[String] = []
-  let result = handle async.simulate(fn() {
+  let result = handle async.simulated(fn() {
     let mut number = 0
     async.retry(tries: 2) {
       number += 1

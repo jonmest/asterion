@@ -230,7 +230,7 @@ pub(super) struct Signature {
     pub(super) calls_itself: bool,
 }
 
-/// Whether the program has tasks, which `async.simulate` runs in a fixed order.
+/// Whether the program has tasks, which `async.simulated` runs in a fixed order.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tasks {
     Never,

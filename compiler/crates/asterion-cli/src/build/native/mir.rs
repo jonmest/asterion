@@ -29,22 +29,23 @@ pub(super) fn of(
         return Ok(None);
     }
     steps.done("the check after the lowering", err)?;
-    let cores = disk::cores();
-    let mut mir = asterion_mir_counts::add_counts(mir, cores);
+    let mir = asterion_mir_simplify::simplify(mir);
+    steps.done("the simplifier", err)?;
+    if !verified(&mir, Stage::Lowered, err)? {
+        return Ok(None);
+    }
+    steps.done("the check after the simplifier", err)?;
+    let mut mir = asterion_mir_counts::add_counts_but(mir, borrowed(), disk::cores());
     if let Some(slip) = slip() {
         asterion_mir_counts::make_slip(&mut mir, slip);
     }
-    let mir = asterion_mir_counts::release_early(mir, cores);
-    let mir = asterion_mir_counts::remove_copies(mir, cores);
-    let mir = asterion_mir_counts::remove_borrowed_counts(mir, cores);
-    let mir = asterion_mir_counts::reuse_in_place(mir, cores);
     steps.done("the reference counts", err)?;
     let mir = counted(mir, err)?;
     steps.done("the check of the counts", err)?;
     Ok(mir)
 }
 
-/// MIR for a debugger (PRG-76), as `of` gives it. The passes that would take a value away from a variable before its block ends are left out.
+/// MIR for a debugger (PRG-76), as `of` gives it. Its variables keep their values until their blocks end.
 pub(super) fn for_debugger(
     program: &Program,
     standard: &UnorderedSet<FileId>,
@@ -58,10 +59,7 @@ pub(super) fn for_debugger(
     if !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);
     }
-    let cores = disk::cores();
-    let mir =
-        asterion_mir_counts::release_early(asterion_mir_counts::add_counts(mir, cores), cores);
-    counted(mir, err)
+    counted(asterion_mir_counts::add_counts(mir, disk::cores()), err)
 }
 
 /// The program, or `None` after its problem was shown.
@@ -122,6 +120,16 @@ fn verified(mir: &Mir, stage: Stage, err: &mut impl Write) -> io::Result<bool> {
         )?;
     }
     Ok(false)
+}
+
+/// The number of the local that only borrows on purpose, from `ASTERION_COUNT_SLIP=borrow-<number>`. Only a debug
+/// build of `asterion` reads it.
+fn borrowed() -> Option<usize> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let value = disk::variable("ASTERION_COUNT_SLIP")?;
+    value.to_str()?.strip_prefix("borrow-")?.parse().ok()
 }
 
 /// A mistake in the counts that a test makes on purpose with `ASTERION_COUNT_SLIP`, to show that

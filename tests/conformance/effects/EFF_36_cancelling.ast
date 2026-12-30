@@ -11,7 +11,7 @@ effect Abort {
 
 fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let mut events: Array[String] = []
-  let value = handle async.simulate(body) {
+  let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
       resume(())
@@ -224,7 +224,7 @@ test "waiting task is cancelled at once without waiting for its sleep" {
 // |   effects/EFF_36_cancelling.ast:227 in a function in test "a handler stopping a defer of a cancelled task panics"
 // |   effects/EFF_36_cancelling.ast:227 in test "a handler stopping a defer of a cancelled task panics"
 test "a handler stopping a defer of a cancelled task panics" {
-  let _ = handle async.simulate(fn() {
+  let _ = handle async.simulated(fn() {
     async.timeout(Duration.millis(10), fn() {
       defer Abort.stop()
       Async.sleep(Duration.millis(50))
@@ -240,7 +240,7 @@ test "a handler stopping a defer of a cancelled task panics" {
 // |   effects/EFF_36_cancelling.ast:244 in a function in test "a handler stopping a defer during sibling failure panics even inside attempt"
 // |   effects/EFF_36_cancelling.ast:243 in test "a handler stopping a defer during sibling failure panics even inside attempt"
 test "a handler stopping a defer during sibling failure panics even inside attempt" {
-  let _ = handle async.simulate(fn() {
+  let _ = handle async.simulated(fn() {
     let _: Result[Unit, String] = async.scope(fn(s) {
       s.spawn(fn() {
         defer {

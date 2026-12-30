@@ -2,6 +2,7 @@
 
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Function as CoreFunction, Program as CoreProgram, Test as CoreTest, Ty};
+use asterion_mir::{Holds, Taken};
 use asterion_span::{FileId, UnorderedSet};
 
 use crate::code::function::Lowering;
@@ -9,7 +10,6 @@ use crate::code::names::{self, Naming, Paths};
 use crate::code::rounds::{self, Inputs};
 use crate::context::Context;
 use crate::effects::{self, Written};
-use crate::inline;
 use crate::problem::{Lowered, Problem};
 use crate::types::{self, TypeScope};
 use asterion_mir::Value;
@@ -36,7 +36,7 @@ pub fn lower_with_standard(
     core: &CoreProgram,
     standard: &UnorderedSet<FileId>,
 ) -> Result<Program, Problem> {
-    lower_in(Context::new(core, standard)?, standard, |_| None)
+    lower_in(Context::new(core, standard)?, |_| None)
 }
 
 /// Lowers a program for a debugger: it knows its variables and their types, each variable keeps its
@@ -51,12 +51,11 @@ pub fn lower_for_debugger(
 ) -> Result<Program, Problem> {
     let mut context = Context::new(core, standard)?;
     context.naming = Some(Naming::new(paths.folder));
-    lower_in(context, standard, paths.of)
+    lower_in(context, paths.of)
 }
 
 fn lower_in(
     mut context: Context<'_>,
-    standard: &UnorderedSet<FileId>,
     path_of: impl Fn(FileId) -> Option<String>,
 ) -> Result<Program, Problem> {
     let core = context.core;
@@ -94,7 +93,6 @@ fn lower_in(
     if context.naming.is_some() {
         names::add_functions(&mut context)?;
     }
-    let pure = pure_functions(&context, core, standard)?;
     let mut functions = Vec::new();
     for function in context.output {
         functions.push(function.ok_or(Problem::Broken("a function was not lowered"))?);
@@ -106,34 +104,10 @@ fn lower_in(
         start: Some(start),
         main,
         tests,
-        sites: Vec::new(),
+        sites: context.sites.all,
         names: context.naming.map(Naming::finish),
     };
-    if program.names.is_some() {
-        return Ok(Program {
-            sites: context.sites.all,
-            ..program
-        });
-    }
-    Ok(inline::inline_program(program, &pure, context.sites))
-}
-
-/// The functions of the program that have no effects, which the inliner may copy into callers.
-fn pure_functions<'core>(
-    context: &Context<'core>,
-    core: &'core CoreProgram,
-    standard: &UnorderedSet<FileId>,
-) -> Lowered<UnorderedSet<FunctionId>> {
-    let mut pure = UnorderedSet::default();
-    if standard.is_empty() {
-        return Ok(pure);
-    }
-    for function in &core.functions {
-        if types::effects_of(&function.body.effects)?.is_empty() {
-            pure.insert(context.function(function.id)?);
-        }
-    }
-    Ok(pure)
+    Ok(program)
 }
 
 /// Lowers a function of Core into the place that the context reserved for it.
@@ -216,7 +190,10 @@ fn entry<'core>(
         statements.push(Statement::Let(LocalId(0), Value::Static(handlers)));
         arguments.push(LocalId(0));
     }
-    statements.push(Statement::Let(LocalId(1), Value::Call(target, arguments)));
+    statements.push(Statement::Let(
+        LocalId(1),
+        Value::Call(target, arguments, Taken::NOTHING),
+    ));
     if has_effects {
         statements.push(effects::passed_on(LocalId(3), LocalId(4)));
     }
@@ -228,6 +205,7 @@ fn entry<'core>(
             name: "entry".to_owned(),
             convention: Convention::Entry,
             parameters: Vec::new(),
+            taken: Taken::NOTHING,
             locals,
             body: Block(statements),
         },
@@ -248,7 +226,10 @@ fn start(context: &mut Context<'_>) -> Lowered<FunctionId> {
         let class = context.class(&ty, &TypeScope::default())?;
         let computed = LocalId(u32::try_from(locals.len()).map_err(|_| Problem::Broken("many"))?);
         locals.push(local("value", class));
-        statements.push(Statement::Let(computed, Value::Call(function, Vec::new())));
+        statements.push(Statement::Let(
+            computed,
+            Value::Call(function, Vec::new(), Taken::NOTHING),
+        ));
         if class.is_counted() {
             let done = LocalId(u32::try_from(locals.len()).map_err(|_| Problem::Broken("many"))?);
             locals.push(local("static", Class::Number));
@@ -268,6 +249,7 @@ fn start(context: &mut Context<'_>) -> Lowered<FunctionId> {
             name: "start".to_owned(),
             convention: Convention::Entry,
             parameters: Vec::new(),
+            taken: Taken::NOTHING,
             locals,
             body: Block(statements),
         },
@@ -280,5 +262,6 @@ fn local(name: &str, class: Class) -> Local {
         name: name.to_owned(),
         class,
         site: None,
+        holds: Holds::Value,
     }
 }
