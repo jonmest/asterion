@@ -1,0 +1,52 @@
+# `asterion-mir-simplify`
+
+`asterion-mir-simplify` takes out of MIR what a program does not need (ARC-11, decision 0109): objects that are made
+and opened at once, lookups of handlers that are known, and calls of small functions. It takes a lowered MIR `Program`
+from `asterion-mir-lower` and gives one back that does the same, before `asterion-mir-counts` adds the reference counts.
+
+## How it works
+
+`simplify` goes through the functions, first those that others call (`src/order.rs`). For each one, two
+steps go round until nothing changes, or until a limit (`src/rounds.rs`):
+
+1. **`inline.rs`** puts the code of small functions in the place of their calls. The place of the code goes along
+   (`sites.rs`), so that a panic lists the same calls.
+2. The small passes in `src/passes/`, each of which gives the others something to do:
+
+| File | What it does |
+|---|---|
+| `known.rs`, `simpler.rs` | Replaces what is known: a copy, a field or the variant of an object that the function made, a call of a closure that it made, a handler that it made, an `if` whose condition is known |
+| `tidy.rs` | Takes labels and `Break`s away that are not needed, and moves code after a block into the only branch that goes on |
+| `place.rs` | Lets a local begin where it gets its value |
+| `thread.rs` | Moves a `match` into the branches that say which variant they give |
+| `groups.rs`, `scalars.rs` | Takes objects apart that never leave the function: their fields become locals |
+| `unused.rs` | Takes out values that nobody reads, if calculating them changes nothing |
+
+At the end, `early.rs` reads the fields of an object before something takes one of them over, and `reached.rs` takes
+out the functions, static objects, and locals that nothing names any more. `uses.rs` and `fresh.rs` are what the passes
+share.
+
+## What callers rely on
+
+- The result passes `asterion_mir_verify::verify(..., Stage::Lowered)`, and the program does the same in the same order.
+- **A call is never joined with another one, moved, or left out**, also if its type has no effects: a function value can
+  change a variable outside of it, and a stream, a cache, or a cell gives something else each time.
+- No pass knows a function of the standard library or of the runtime library by its name, but for the lookups of
+  handlers, which are a part of the language.
+- A program for a debugger does not come here, because it shows each variable.
+
+## Heads-up when changing it
+
+- A local without counts (`Class::Number`) can hold an object: the handlers of a function, and the value of a stop,
+  which passes its one reference on. `known.rs` says when an object can stand for one.
+- The limits (`SMALL` and `LARGE` in `inline.rs`, `ROUNDS` in `rounds.rs`, `PASSES` in `passes/run.rs`) keep the programs small and the
+  compiler fast. They are not chosen for one program: decision 0109 has the numbers.
+
+## Tests
+
+`tests/it/` has small functions written by hand, with what is left of them, and the check of MIR after each. What whole
+programs make is counted in `asterion-cli/tests/it/tools/waste.rs`, together with programs where these steps must not happen.
+
+```text
+cargo nextest run -p asterion-mir-simplify --locked
+```

@@ -281,6 +281,12 @@ external = []
 internal = ["asterion-abi", "asterion-core", "asterion-mir", "asterion-span", "asterion-spec"]
 external = []
 
+# The simplifier of MIR, which runs before the reference counts are added (decision 0109).
+[crates.asterion-mir-simplify]
+internal = ["asterion-abi", "asterion-mir"]
+external = []
+test-only = ["asterion-mir-verify"]
+
 # The reference counts of MIR, with the ways out of a panic (decision 0030).
 [crates.asterion-mir-counts]
 internal = ["asterion-abi", "asterion-mir"]
@@ -335,6 +341,7 @@ internal = [
   "asterion-mir",
   "asterion-mir-counts",
   "asterion-mir-lower",
+  "asterion-mir-simplify",
   "asterion-mir-verify",
   "asterion-proto",
   "asterion-render",

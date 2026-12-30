@@ -39,8 +39,8 @@ does not parse, check, or generate code.
   this type costs (TYP-70). Functions with bounds for numbers or for `Iter` get copies as well
   (TYP-84), and what the traits for numbers leave open is decided there (`copies/of_number.rs`). It
   runs before the two steps below, which look at the copies.
-- **Closures at the call (`copies/closures.rs`).** `with_closures_in_place` puts a function that calls
-  the function it gets where it is called, for the native target (TYP-84).
+- **States of `fold` (`copies/closures.rs`).** `with_states_in_place` puts `fold`, and functions like it, where they
+  are called, if their state can have an array or text in it (EXP-07).
 - **Known declarations (`whole/known.rs`).** `Program::known` has the declarations of the library that
   targets treat in a special way, such as the loops over an `Array` or a `Range`, and what goes through one (`whole/loops.rs`). Whoever makes Core
   fills it; no target looks for a name.

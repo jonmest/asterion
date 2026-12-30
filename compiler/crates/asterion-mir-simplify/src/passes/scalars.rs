@@ -1,0 +1,268 @@
+//! Takes objects apart that never leave their function: instead of the object, the function keeps its variant and
+//! each of its fields in a local.
+//!
+//! ```text
+//! match half(n) { Some(m) => m, None => 1 }        let mut p = Point { x: 0, y: 0 }
+//!                                                  for n in numbers { p = { ..p, x: p.x + n } }
+//! ```
+//!
+//! After `half` came to its call, one way makes `Some` and the other one `None`, and the `match` opens it. Here, the
+//! one way gives the number 1 for the variant and a value for the field, the other one the number 0. Nothing is made.
+//! The same holds for a record in a variable: its fields are variables of their own then.
+//!
+//! For an object that leaves the function only after a loop that changes it, a new one is made there.
+
+use std::collections::BTreeMap;
+use std::mem;
+
+use asterion_mir::change;
+use asterion_mir::{
+    Block, Class, Function, Holds, Local, LocalId, Statement, Static, StaticId, Value,
+};
+
+use crate::passes::groups::{self, Apart, Part, Shape};
+
+/// Changes a function, and says whether it did. `blank` is an object without fields, which stands where a field has
+/// no value.
+pub(crate) fn take_apart(function: &mut Function, statics: &[Static], blank: StaticId) -> bool {
+    let apart = groups::find(function, statics);
+    if apart.is_empty() {
+        return false;
+    }
+    let mut splitter = Splitter {
+        locals: &mut function.locals,
+        statics,
+        blank,
+        scalars: BTreeMap::new(),
+    };
+    for (local, apart) in apart {
+        splitter.add(local, apart);
+    }
+    let body = mem::take(&mut function.body);
+    function.body = splitter.block(body);
+    true
+}
+
+/// The locals that a local with an object becomes. Those of all locals of a group are in the same order.
+struct Scalars {
+    tag: Option<LocalId>,
+    parts: BTreeMap<Part, LocalId>,
+    made_again: Option<Shape>,
+}
+
+impl Scalars {
+    fn all(&self) -> impl Iterator<Item = LocalId> {
+        self.tag.into_iter().chain(self.parts.values().copied())
+    }
+}
+
+struct Splitter<'function> {
+    locals: &'function mut Vec<Local>,
+    statics: &'function [Static],
+    blank: StaticId,
+    scalars: BTreeMap<LocalId, Scalars>,
+}
+
+impl Splitter<'_> {
+    fn add(&mut self, local: LocalId, apart: Apart) {
+        let Apart {
+            has_tag,
+            parts,
+            made_again,
+        } = apart;
+        let scalars = Scalars {
+            tag: has_tag.then(|| self.beside(local, Class::Number)),
+            parts: (parts.into_iter())
+                .map(|part| (part, self.beside(local, part.class)))
+                .collect(),
+            made_again,
+        };
+        self.scalars.insert(local, scalars);
+    }
+
+    /// A new local with the name and the place of another one.
+    fn beside(&mut self, local: LocalId, class: Class) -> LocalId {
+        let like = usize::try_from(local.0).ok();
+        let like = like.and_then(|like| self.locals.get(like));
+        let id = LocalId(u32::try_from(self.locals.len()).unwrap_or(u32::MAX));
+        self.locals.push(Local {
+            name: like.map(|like| like.name.clone()).unwrap_or_default(),
+            class,
+            site: like.and_then(|like| like.site),
+            holds: Holds::Value,
+        });
+        id
+    }
+
+    fn class(&self, LocalId(local): LocalId) -> Class {
+        let position = usize::try_from(local).ok();
+        let local = position.and_then(|position| self.locals.get(position));
+        local.map_or(Class::Number, |local| local.class)
+    }
+
+    fn block(&mut self, Block(statements): Block) -> Block {
+        let mut output = Vec::new();
+        for mut statement in statements {
+            for inner in change::inner_blocks(&mut statement) {
+                *inner = self.block(mem::take(inner));
+            }
+            if !self.is_apart(&statement, &mut output) {
+                self.leaving(statement, &mut output);
+            }
+        }
+        Block(output)
+    }
+
+    /// Writes what a statement does with an object that is taken apart. Gives `false` if it is about no such object.
+    fn is_apart(&mut self, statement: &Statement, output: &mut Vec<Statement>) -> bool {
+        match statement {
+            Statement::Declare(local) => {
+                let Some(scalars) = self.scalars.get(local) else {
+                    return false;
+                };
+                output.extend(scalars.all().map(Statement::Declare));
+                true
+            }
+            Statement::Let(local, value) if self.scalars.contains_key(local) => {
+                self.define(*local, value, output);
+                true
+            }
+            Statement::Let(local, Value::Field(object, field)) => {
+                let part = self.part(*object, *field, *local);
+                output.extend(part.map(|part| Statement::Let(*local, Value::Copy(part))));
+                self.scalars.contains_key(object)
+            }
+            Statement::Let(local, Value::Tag(object)) => {
+                let tag = self.scalars.get(object).and_then(|scalars| scalars.tag);
+                output.extend(tag.map(|tag| Statement::Let(*local, Value::Copy(tag))));
+                tag.is_some()
+            }
+            Statement::Set(local, from) => {
+                let pair = self.scalars.get(local).zip(self.scalars.get(from));
+                let Some((scalars, others)) = pair else {
+                    return false;
+                };
+                let pairs = scalars.all().zip(others.all());
+                output.extend(pairs.map(|(own, other)| Statement::Set(own, other)));
+                true
+            }
+            Statement::SetField {
+                object,
+                field,
+                value,
+            } => {
+                let part = self.part(*object, *field, *value);
+                if let Some(part) = part {
+                    self.leaving(Statement::Set(part, *value), output);
+                }
+                part.is_some()
+            }
+            Statement::Let(..)
+            | Statement::SetGlobal(..)
+            | Statement::If { .. }
+            | Statement::Switch { .. }
+            | Statement::Loop(..)
+            | Statement::Labeled(..)
+            | Statement::Break(_)
+            | Statement::Continue(_)
+            | Statement::Return(_)
+            | Statement::Stopped { .. }
+            | Statement::Unwind { .. }
+            | Statement::Panic(..)
+            | Statement::Dup(_)
+            | Statement::Drop(_) => false,
+        }
+    }
+
+    /// The local for a field with values of the class of `like`.
+    fn part(&self, object: LocalId, field: u32, like: LocalId) -> Option<LocalId> {
+        let class = self.class(like);
+        let scalars = self.scalars.get(&object)?;
+        scalars.parts.get(&Part { field, class }).copied()
+    }
+
+    /// The parts of an object that is made or copied.
+    fn define(&mut self, local: LocalId, value: &Value, output: &mut Vec<Statement>) {
+        let Some(scalars) = self.scalars.get(&local) else {
+            return;
+        };
+        if let Value::Copy(from) = value {
+            let others = self.scalars.get(from).into_iter().flat_map(Scalars::all);
+            let pairs = scalars.all().zip(others);
+            output.extend(pairs.map(|(own, other)| Statement::Let(own, Value::Copy(other))));
+            return;
+        }
+        // The first field of a closure is the address of its code, which nobody reads.
+        let (tag, first, fields) = match value {
+            Value::New { tag, fields } => (*tag, 0, fields.as_slice()),
+            Value::Closure(_, captured) => (0, 1, captured.as_slice()),
+            Value::Static(StaticId(id)) => {
+                let position = usize::try_from(*id).ok();
+                match position.and_then(|position| self.statics.get(position)) {
+                    Some(Static::Object { tag, .. }) => (*tag, 0, &[][..]),
+                    Some(Static::Text(_)) | None => (0, 0, &[][..]),
+                }
+            }
+            Value::Copy(_)
+            | Value::Number(_)
+            | Value::Global(_)
+            | Value::Arithmetic { .. }
+            | Value::Negate { .. }
+            | Value::Compare { .. }
+            | Value::Not(_)
+            | Value::Convert { .. }
+            | Value::Wrapping { .. }
+            | Value::Bits { .. }
+            | Value::Float { .. }
+            | Value::Call(..)
+            | Value::CallClosure(..)
+            | Value::Runtime(..)
+            | Value::Array(_)
+            | Value::Field(..)
+            | Value::Tag(_)
+            | Value::Length(_)
+            | Value::Element(..)
+            | Value::Types(_)
+            | Value::Token(_) => (0, 0, &[][..]),
+        };
+        if let Some(own) = scalars.tag {
+            output.push(Statement::Let(own, Value::Number(tag.into())));
+        }
+        for (part, own) in &scalars.parts {
+            let position = part.field.checked_sub(first);
+            let position = position.and_then(|position| usize::try_from(position).ok());
+            let given = position.and_then(|position| fields.get(position));
+            let given = given.filter(|given| self.class(**given) == part.class);
+            let value = match given {
+                Some(given) => Value::Copy(*given),
+                None if part.class == Class::Number => Value::Number(0),
+                None => Value::Static(self.blank),
+            };
+            output.push(Statement::Let(*own, value));
+        }
+    }
+
+    /// A statement that an object may leave the function with: it is made here.
+    fn leaving(&mut self, mut statement: Statement, output: &mut Vec<Statement>) {
+        for local in change::locals_used(&mut statement) {
+            let Some(scalars) = self.scalars.get(local) else {
+                continue;
+            };
+            let Some(Shape { tag, classes }) = &scalars.made_again else {
+                continue;
+            };
+            let fields = (0..).zip(classes).filter_map(|(field, class)| {
+                let class = *class;
+                scalars.parts.get(&Part { field, class }).copied()
+            });
+            let value = Value::New {
+                tag: *tag,
+                fields: fields.collect(),
+            };
+            let made = self.beside(*local, Class::Object);
+            output.push(Statement::Let(made, value));
+            *local = made;
+        }
+        output.push(statement);
+    }
+}

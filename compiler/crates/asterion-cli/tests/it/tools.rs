@@ -10,4 +10,5 @@ mod lines;
 mod mistyped;
 mod places;
 mod tasks;
+mod waste;
 mod watch;

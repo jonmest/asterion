@@ -25,6 +25,10 @@ pub(super) fn of(
     if !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);
     }
+    let mir = asterion_mir_simplify::simplify(mir);
+    if !verified(&mir, Stage::Lowered, err)? {
+        return Ok(None);
+    }
     let mut mir = asterion_mir_counts::add_counts(mir);
     if let Some(slip) = slip() {
         asterion_mir_counts::make_slip(&mut mir, slip);
