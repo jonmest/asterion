@@ -1,7 +1,6 @@
 //! The facts that a function has about its values and locals at one place.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
+use std::collections::BTreeSet;
 
 use asterion_abi::NumberType;
 use asterion_mir::{Comparison, LocalId};
@@ -57,9 +56,32 @@ pub(crate) struct KeyInfo {
     range: Option<(NumberType, Interval)>,
     /// How it computes a truth value, if it is a comparison or its negation.
     truth: Option<TruthSource>,
+    /// The key of its length, if it is an array.
+    length: Option<ValueKey>,
+    /// The comparisons that hold between it and values that were made before it.
+    relations: Relations,
 }
 
 impl KeyInfo {
+    pub(super) fn length(&self) -> Option<ValueKey> {
+        self.length
+    }
+
+    /// What this and another one know of the same value on two ways.
+    fn known_to_both(&self, other: &Self) -> Self {
+        let mut both = KeyInfo {
+            length: self.length.filter(|_| self.length == other.length),
+            relations: self.relations.known_to_both(&other.relations),
+            ..KeyInfo::default()
+        };
+        if (self.constant, self.range, self.truth) == (other.constant, other.range, other.truth) {
+            both.constant = self.constant;
+            both.range = self.range;
+            both.truth = self.truth;
+        }
+        both
+    }
+
     pub(super) fn truth(&self) -> Option<TruthSource> {
         self.truth
     }
@@ -72,10 +94,6 @@ pub(crate) struct Facts {
     /// What is known about each key. Nothing is known about the keys after its end.
     pub(super) info: Shared<KeyInfo>,
     pub(crate) next: usize,
-    /// The key of the length of each array value key.
-    pub(super) lengths: Rc<BTreeMap<ValueKey, ValueKey>>,
-    /// The comparisons that hold between value keys.
-    pub(super) relations: Relations,
 }
 
 impl Facts {
@@ -84,8 +102,6 @@ impl Facts {
             locals: Shared::default(),
             info: Shared::default(),
             next: 0,
-            lengths: Rc::default(),
-            relations: Relations::default(),
         };
         for _ in 0..locals {
             let key = facts.fresh_key();
@@ -191,24 +207,22 @@ impl Facts {
 
     /// The key of the length of the array with this value key, made once.
     pub(crate) fn length_key(&mut self, array: ValueKey) -> ValueKey {
-        if let Some(key) = self.lengths.get(&array) {
-            return *key;
+        if let Some(key) = self.info.get(array.0).and_then(KeyInfo::length) {
+            return key;
         }
         let key = self.fresh_key();
-        Rc::make_mut(&mut self.lengths).insert(array, key);
+        if let Some(info) = self.info_mut(array) {
+            info.length = Some(key);
+        }
         key
     }
 
     /// Forgets the cached length of an array that changes in place, and what followed from it.
     pub(crate) fn changed_array(&mut self, array: ValueKey) {
-        let mut keys = BTreeSet::new();
-        keys.insert(array);
-        if self.lengths.contains_key(&array)
-            && let Some(length) = Rc::make_mut(&mut self.lengths).remove(&array)
-        {
-            keys.insert(length);
+        let has_length = self.info.get(array.0).and_then(KeyInfo::length).is_some();
+        if has_length && let Some(info) = self.info_mut(array) {
+            info.length = None;
         }
-        self.relations.forget(&keys);
     }
 
     /// The range of a shift count: its own recorded type, or the 64-bit word that the check reads
@@ -243,7 +257,11 @@ impl Facts {
                 Comparison::NotEqual | Comparison::Less | Comparison::Greater => Truth::Fails,
             });
         }
-        if let Some(truth) = self.relations.truth(operator, number.code(), left, right) {
+        let relations = self.info.get(left.max(right).0);
+        let relations = relations.map(|info| &info.relations);
+        if let Some(truth) =
+            relations.and_then(|known| known.truth(operator, number.code(), left, right))
+        {
             return Some(truth);
         }
         let a = self.interval(left, number)?;
@@ -279,7 +297,10 @@ impl Facts {
                     Truth::Holds => operator,
                     Truth::Fails => super::interval::opposite(operator),
                 };
-                self.relations.insert(operator, number.code(), left, right);
+                // The value that was made last has it, so that it is gone with that one.
+                if let Some(info) = self.info_mut(left.max(right)) {
+                    info.relations.insert(operator, number.code(), left, right);
+                }
                 self.constrain(operator, number, left, right);
             }
             Some(TruthSource::Not(inner)) => self.assume_key(inner, truth.flip()),
@@ -409,14 +430,16 @@ impl Facts {
     /// Forgets what another way does not know. A local that differs gets a key of its own. All keys from
     /// `made` on were made for such locals, and nothing is known about them, so they stay.
     fn know_only(&mut self, other: &Facts, made: usize) {
-        self.lengths = super::relations::shared_lengths(&self.lengths, &other.lengths);
-        self.relations = self.relations.merge(&other.relations);
         self.info.shorten(other.info.len(), &other.info);
-        let nothing = KeyInfo::default();
         for position in self.info.differences_in_both(&other.info) {
-            let is_known = self.info.get(position) != Some(&nothing);
-            if is_known && let Some(info) = self.info.get_mut(position) {
-                *info = KeyInfo::default();
+            let both = self.info.get(position).zip(other.info.get(position));
+            let Some(both) = both.map(|(own, other)| own.known_to_both(other)) else {
+                continue;
+            };
+            if self.info.get(position) != Some(&both)
+                && let Some(info) = self.info.get_mut(position)
+            {
+                *info = both;
             }
         }
         for position in self.locals.differences(&other.locals) {

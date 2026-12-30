@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::mistake::{Owned, Place, Since};
 use crate::owners;
-use asterion_mir::{LabelId, LocalId, Shared};
+use asterion_mir::{LabelId, LocalId, Shared, Stay};
 
 /// What a local holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,8 +150,8 @@ pub(crate) struct Frame {
 
 /// A block around the current statement that some locals are at home in.
 pub(crate) struct Home {
-    /// These locals.
-    pub(crate) locals: Vec<LocalId>,
+    /// Those of them that have a value, or did not let go of one, in the order in which they got it.
+    pub(crate) locals: BTreeSet<Stay>,
     /// What held at the start of the block.
     pub(crate) start: Flow,
 }
@@ -164,7 +164,7 @@ impl Home {
         let (Some(slots), Some(start)) = (flow, &self.start) else {
             return;
         };
-        for local in self.locals.iter().rev() {
+        for Stay { local, .. } in self.locals.iter().rev() {
             let Some(position) = owners::position(*local) else {
                 continue;
             };
@@ -185,12 +185,10 @@ impl Home {
     }
 }
 
-impl Home {
-    /// Whether a local has no value any more.
-    pub(crate) fn is_back(&self, local: LocalId, slots: &Shared<Slot>) -> bool {
-        let slot = owners::position(local).and_then(|position| slots.get(position));
-        self.locals.contains(&local) && slot.is_some_and(|slot| slot.held == Held::Nothing)
-    }
+/// Whether a local has no value.
+pub(crate) fn has_nothing(local: LocalId, slots: &Shared<Slot>) -> bool {
+    let slot = owners::position(local).and_then(|position| slots.get(position));
+    slot.is_some_and(|slot| slot.held == Held::Nothing)
 }
 
 /// Whether two states say the same about what every local holds, wherever it changed.

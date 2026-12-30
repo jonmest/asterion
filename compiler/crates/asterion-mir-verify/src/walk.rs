@@ -100,41 +100,45 @@ impl Walker<'_, '_> {
     fn block(&mut self, block: &Block) {
         let start = self.flow.clone();
         self.around.push(Home {
-            locals: Vec::new(),
+            locals: BTreeSet::new(),
             start: start.clone(),
         });
-        let mut stays = self.homes.in_block(block).to_vec().into_iter().peekable();
-        // The last statement that names each local that has a value.
-        let mut named: Vec<Stay> = Vec::new();
+        let mut stays = self.homes.in_block(block);
         for (position, statement) in block.0.iter().enumerate() {
-            while let Some(stay) = stays.next_if(|stay| stay.first == position) {
-                named.push(stay);
-                if let Some(home) = self.around.last_mut() {
-                    home.locals.push(stay.local);
-                }
+            if let Some(home) = self.around.last_mut() {
+                home.locals.extend(stays.begin(position));
             }
             let place = Place(self.next);
             self.next = self.next.saturating_add(1);
             self.statement(statement, place);
-            let gone: Vec<Stay> = named.extract_if(.., |stay| stay.last == position).collect();
+            let gone = stays.end(position);
             // The `Stopped` after a value says whether the local has it.
-            let is_checked = matches!(block.0.get(position + 1), Some(Statement::Stopped { .. }));
-            if gone.is_empty() || is_checked {
-                continue;
-            }
-            let locals: Vec<LocalId> = gone.iter().map(|stay| stay.local).collect();
-            let gone = Home {
-                locals,
-                start: start.clone(),
-            };
-            gone.leave(&mut self.flow, &self.read_from);
-            if let (Some(home), Some(slots)) = (self.around.last_mut(), &self.flow) {
-                home.locals.retain(|local| !gone.is_back(*local, slots));
+            let after = position.saturating_add(1);
+            if matches!(block.0.get(after), Some(Statement::Stopped { .. })) {
+                stays.end_later(gone, after);
+            } else if !gone.is_empty() {
+                self.forget(gone, &start);
             }
         }
         self.end_way();
         if let Some(home) = self.around.pop() {
             home.leave(&mut self.flow, &self.read_from);
+        }
+    }
+
+    /// Forgets locals of the block that nothing names any more.
+    fn forget(&mut self, gone: Vec<Stay>, start: &Flow) {
+        let gone = Home {
+            locals: gone.into_iter().collect(),
+            start: start.clone(),
+        };
+        gone.leave(&mut self.flow, &self.read_from);
+        if let (Some(home), Some(slots)) = (self.around.last_mut(), &self.flow) {
+            for stay in &gone.locals {
+                if state::has_nothing(stay.local, slots) {
+                    home.locals.remove(stay);
+                }
+            }
         }
     }
 

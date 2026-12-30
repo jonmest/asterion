@@ -6,27 +6,39 @@
 //! otherwise carry along the values of all arms before it.
 
 use std::collections::BTreeSet;
-use std::rc::Rc;
 
-use asterion_mir::LocalId;
+use asterion_mir::Stay;
 
 use super::key::{Facts, KeyInfo, TruthSource, ValueKey};
 
 /// A block around the current statement.
 pub(super) struct Home {
-    /// The locals that are at home in it.
-    pub(super) locals: Vec<LocalId>,
+    /// The locals that are at home in it and that were named so far, without those that nothing names any more.
+    pub(super) locals: BTreeSet<Stay>,
     /// What was known at its start.
     pub(super) start: Facts,
 }
 
+fn positions<'stay>(stays: impl IntoIterator<Item = &'stay Stay>) -> impl Iterator<Item = usize> {
+    let stays = stays.into_iter();
+    stays.filter_map(|stay| usize::try_from(stay.local.0).ok())
+}
+
 impl Home {
+    /// Forgets which values these locals have, because nothing names them any more.
+    pub(super) fn forget(&mut self, gone: &[Stay], facts: &mut Facts) {
+        facts.locals.take_back(positions(gone), &self.start.locals);
+        for stay in gone {
+            self.locals.remove(stay);
+        }
+    }
+
     /// Forgets what nobody can ask for after the block.
     pub(super) fn leave(&self, facts: &mut Facts) {
         let start = &self.start;
-        let positions = self.locals.iter();
-        let positions = positions.filter_map(|local| usize::try_from(local.0).ok());
-        facts.locals.take_back(positions, &start.locals);
+        facts
+            .locals
+            .take_back(positions(&self.locals), &start.locals);
         let kept = self.kept(facts);
         let infos: Vec<(ValueKey, KeyInfo)> = kept
             .iter()
@@ -39,12 +51,6 @@ impl Home {
                 *slot = info;
             }
         }
-        let stays = |key: ValueKey| key.0 < start.next || kept.contains(&key);
-        facts.relations.keep(&start.relations, stays);
-        if !Rc::ptr_eq(&facts.lengths, &start.lengths) {
-            Rc::make_mut(&mut facts.lengths)
-                .retain(|array, length| stays(*array) && stays(*length));
-        }
     }
 
     /// The values made in the block that can still be asked for: those of the locals that changed, the
@@ -53,18 +59,17 @@ impl Home {
         let changed = facts.locals.differences(&self.start.locals).into_iter();
         let changed = changed.filter_map(|position| facts.locals.get(position).copied());
         let mut left: Vec<ValueKey> = changed.collect();
-        if !Rc::ptr_eq(&facts.lengths, &self.start.lengths) {
-            let is_old = |array: &ValueKey| array.0 < self.start.next;
-            let old = facts.lengths.iter().filter(|(array, _)| is_old(array));
-            left.extend(old.map(|(_, length)| *length));
-        }
+        let old = facts.info.differences_in_both(&self.start.info);
+        let old = old.into_iter().filter_map(|key| facts.info.get(key));
+        left.extend(old.filter_map(KeyInfo::length));
         let mut kept = BTreeSet::new();
         while let Some(key) = left.pop() {
             if key.0 < self.start.next || !kept.insert(key) {
                 continue;
             }
-            left.extend(facts.lengths.get(&key).copied());
-            match facts.info.get(key.0).and_then(KeyInfo::truth) {
+            let info = facts.info.get(key.0);
+            left.extend(info.and_then(KeyInfo::length));
+            match info.and_then(KeyInfo::truth) {
                 Some(
                     TruthSource::Number {
                         left: one,

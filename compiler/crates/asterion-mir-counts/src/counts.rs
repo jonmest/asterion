@@ -354,7 +354,7 @@ impl Counter<'_> {
     /// reference of their own, so that it need not stay.
     fn is_lent_on(&mut self, local: LocalId, lent: &[LocalId], live: &Live) -> bool {
         let needs = |other: &LocalId| self.about.lenders(*other).any(|lender| lender == local);
-        let borrowers = live.read().chain(lent.iter().copied()).filter(needs);
+        let borrowers = live.borrowing().chain(lent.iter().copied()).filter(needs);
         let borrowers: Vec<LocalId> = borrowers.collect();
         self.conflicts.extend(borrowers.iter().copied());
         !borrowers.is_empty()
@@ -364,13 +364,15 @@ impl Counter<'_> {
     fn changes(&mut self, local: LocalId, live: &Live) {
         if live.lends(local) {
             let needs = |other: &LocalId| self.about.lenders(*other).any(|lender| lender == local);
-            self.conflicts.extend(live.read().filter(needs));
+            self.conflicts.extend(live.borrowing().filter(needs));
         }
     }
 
     /// Any cell can change.
     fn changes_cells(&mut self, live: &Live) {
-        let from_cells = live.read().filter(|local| self.about.is_from_cell(*local));
+        let from_cells = live
+            .borrowing()
+            .filter(|local| self.about.is_from_cell(*local));
         self.conflicts.extend(from_cells);
     }
 
