@@ -1,12 +1,12 @@
 /// The topic of the billing system. Whoever pays for a plan is to have its apps.
 
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/json
-import std/time with Time
+import std/time (Time)
 
-import core/names with Source
-import core/orgs with Position, Switched
-import core/registry with Event
+import core/names (Source)
+import core/orgs (Position, Switched)
+import core/registry (Event)
 
 type Subscription = {
   id: String,

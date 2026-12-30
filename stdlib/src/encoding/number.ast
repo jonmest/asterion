@@ -1,8 +1,8 @@
 /// The type `Number` of `std/encoding`: a number with the digits that somebody wrote.
 
-import std/core/decimal with Decimal
-import std/core/units with Source
-import std/debug with DebugParts
+import std/core/decimal (Decimal)
+import std/core/units (Source)
+import std/debug (DebugParts)
 
 /// A number of a file or of another program. It keeps what was written: `19.90`, `1e400`, and
 /// `9007199254740993` come out as they went in, and `1.0` is not `1`. Two numbers are equal if
@@ -292,7 +292,7 @@ fn broken(text: local Source, at: usize, whole: Digits, is_negative: Bool) -> Sc
   let mut places: usize = 0
 
   if text.unit(whole.end) == 46 {
-    all = digits(text, whole.end + 1, { whole with end: whole.end + 1 })
+    all = digits(text, whole.end + 1, { ..whole, end: whole.end + 1 })
     places = all.end - whole.end - 1
     if places == 0 {
       return Malformed { at: all.end, problem: "expected a digit after the point" }

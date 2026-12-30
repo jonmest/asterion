@@ -2,10 +2,10 @@
 /// not keep it.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with Clock
-/// import std/database/redis with Redis, RedisError
-/// import std/database/redis/locks with LockError
+/// import std/async (Async)
+/// import std/time (Clock)
+/// import std/database/redis (Redis, RedisError)
+/// import std/database/redis/locks (LockError)
 ///
 /// fn nightly(report: fn() -> Unit) -> Unit
 ///   does Redis, Async, Clock, Fail[LockError], Fail[RedisError] {
@@ -14,12 +14,12 @@
 /// }
 /// ```
 
-import std/async with Async, CanRetry
-import std/database/redis/asking with script
-import std/database/redis/driver with Redis
-import std/database/redis/error with RedisError
+import std/async (Async, CanRetry)
+import std/database/redis/asking (script)
+import std/database/redis/driver (Redis)
+import std/database/redis/error (RedisError)
 import std/database/redis/scripts
-import std/time with Clock, Duration, duration
+import std/time (Clock, Duration, duration)
 
 /// Why code did not run under a lock, or not to its end.
 pub type LockError =

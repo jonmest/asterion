@@ -1,7 +1,7 @@
 //! What a program sends with `Http`, and what it does with the answers. Other services are played by a
 //! function (`[PRG-188]`).
 
-import std/net/http with Header, Http, HttpError, HttpProblem, Request, Response
+import std/net/http (Header, Http, HttpError, HttpProblem, Request, Response)
 
 /// Sends back what came, and has a few answers that are of no use.
 fn service(request: Request) -> Response {

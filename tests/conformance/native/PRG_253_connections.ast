@@ -1,9 +1,9 @@
 //! What `redis.connect` does with a server that a test plays.
 
-import std/async with Async, CanRetry
-import std/database/redis with Redis, RedisError, Reply, cmd
-import std/net/tcp with Tcp, TcpError
-import std/time with Clock, Duration
+import std/async (Async, CanRetry)
+import std/database/redis (Redis, RedisError, Reply, cmd)
+import std/net/tcp (Tcp, TcpError)
+import std/time (Clock, Duration)
 
 /// What a server that only knows a few answers does with the bytes that it gets: it answers each
 /// write with the next part of `script`, and closes the connection after an empty one.

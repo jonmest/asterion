@@ -1,12 +1,12 @@
 /// A page that a service wrote, in `index.html`, and that a person used before this script ran. `written.mjs`
 /// uses it in a browser.
 
-import std/async with Async
-import std/time with Duration
-import std/web/page with
+import std/async (Async)
+import std/time (Duration)
+import std/web/page (
   PageRoute, View, attribute, button, checkbox, choice, div, each, element, field, file_field,
   focus, h1, input, li, link, long_field, on_appear, on_input, on_key, p, param, route, state,
-  stored, text, title, ul
+  stored, text, title, ul)
 import std/web/page/browser
 
 fn home() -> Unit does View {

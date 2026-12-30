@@ -20,6 +20,8 @@ Every technical word we use, sorted by where you meet it.
 | **Name for several traits** | A short name for traits that are often needed together: `trait Codec = Encode + Decode` |
 | **Name for the outside** | What a field or a variant is called in JSON, a database, and everywhere else outside of the program: `"userId"` in `user_id as "userId"` |
 | **Closure** | A function without a name, written where it is needed: `fn(x) x + 1` |
+| **Gap** | The `_` in a call such as `f(_, 5)`, which makes a function that waits for this argument |
+| **Pipeline** | Steps from left to right with `\|>`: `text \|> parse \|> check` is `check(parse(text))` |
 | **Range** | Whole numbers in a row: `0..3` is 0, 1, and 2 |
 | **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.run { ... }` |
 | **`with`** (a statement) | A statement that passes the rest of its block to a call, as the block after the call: `with routes.counting_requests`. With names before `=`, the rest is a closure with these parameters: `with scope = async.scope` |

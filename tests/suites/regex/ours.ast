@@ -1,7 +1,7 @@
 //! What the library has for regular expressions, for the harness of the suites.
 
-import std/encoding with Value
-import std/text/regex with Match, Regex
+import std/encoding (Value)
+import std/text/regex (Match, Regex)
 
 import cases
 import values

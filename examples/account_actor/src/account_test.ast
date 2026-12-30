@@ -1,9 +1,9 @@
 /// Tests of the account under `async.simulate`, so they take no time and run the same each time.
 
-import std/async with Async, Channel
-import std/time with Duration
+import std/async (Async, Channel)
+import std/time (Duration)
 
-import account with Message, Refused
+import account (Message, Refused)
 
 /// Runs `body` with an account, and closes its inbox when `body` is done.
 fn open_account[T](body: fn(Channel[Message]) -> T does Async) -> T {

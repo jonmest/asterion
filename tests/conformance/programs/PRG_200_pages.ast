@@ -1,7 +1,20 @@
 /// Pages are functions that say what is there now.
 
-import std/web/page with
-  PageRoute, View, attribute, button, div, element, h1, img, keyed, p, route, state, text
+import std/web/page (
+  PageRoute,
+  View,
+  attribute,
+  button,
+  div,
+  element,
+  h1,
+  img,
+  keyed,
+  p,
+  route,
+  state,
+  text,
+)
 import std/web/page/visit
 
 /// A number that a button counts up.

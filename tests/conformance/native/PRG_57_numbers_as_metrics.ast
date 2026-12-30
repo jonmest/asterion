@@ -1,9 +1,9 @@
 //! `Inspect` with handlers of a program, and the numbers of the runtime library among those of
 //! `std/observe/metrics`.
 
-import std/observe/inspect with DatabaseUsage, Inspect, InspectError, Usage
-import std/observe/metrics with Metrics
-import std/time with Duration
+import std/observe/inspect (DatabaseUsage, Inspect, InspectError, Usage)
+import std/observe/metrics (Metrics)
+import std/time (Duration)
 
 let some: Usage = Usage {
   memory: 4096,
@@ -68,7 +68,7 @@ test "one database that is open twice counts together, and one that is closed is
     Inspect.tasks() => resume("")
     Inspect.cpu_profile(_) => resume(Ok([]))
     Inspect.memory_profile() => resume([])
-    Inspect.usage() => resume({ some with databases })
+    Inspect.usage() => resume({ ..some, databases })
   }
 
   let of = fn(address: String, connections: usize) DatabaseUsage {

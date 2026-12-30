@@ -3,12 +3,12 @@
 /// because its spans are parts of the span around it.
 ///
 /// ```ml
-/// import std/database with Database, sql
+/// import std/database (Database, sql)
 /// import std/database/observed
 /// import std/database/postgres
 /// import std/observe/log
-/// import std/system/env with Env
-/// import std/time with duration
+/// import std/system/env (Env)
+/// import std/time (duration)
 ///
 /// fn main() {
 ///   with log.to_standard_error
@@ -20,17 +20,17 @@
 /// ```
 ///
 /// ```ml
-/// import std/database with Database
+/// import std/database (Database)
 /// import std/database/observed as statements
-/// import std/net/http with Route
+/// import std/net/http (Route)
 /// import std/net/http/observed
-/// import std/observe/log with Log
-/// import std/observe/trace with Trace
+/// import std/observe/log (Log)
+/// import std/observe/trace (Trace)
 ///
 /// effect App = Database, Log, Trace
 ///
 /// fn service(orders: Array[Route[App]]) -> Array[Route[App]] {
-///   orders |> Route.around_all(fn(request, next) {
+///   orders |> Route.around_all(_, fn(request, next) {
 ///     with observed.traced(request)
 ///     with statements.traced
 ///     next()?
@@ -44,8 +44,8 @@
 /// | How long statements take, wait, and how many fail | `observed.measured` |
 /// | What a request asked, one after the other | `observed.traced` |
 
-pub import std/database/logged with logged
+pub import std/database/logged (logged)
 
-pub import std/database/measured with measured
+pub import std/database/measured (measured)
 
-pub import std/database/traced with traced
+pub import std/database/traced (traced)

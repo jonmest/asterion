@@ -2,7 +2,7 @@
 /// with an open file stands behind its dot. `std/system/paths` changes paths as text.
 ///
 /// ```ml
-/// import std/system/files with Files, FileError
+/// import std/system/files (Files, FileError)
 ///
 /// fn main() {
 ///   Files.write_text("tea.txt", "green\nblack\n")?
@@ -27,28 +27,65 @@
 /// ```
 
 /// Whole files
-pub import std/system/files/whole with
-  read_text, lines, write_text, append_text, copy, read_bytes, write_bytes, parts, write
+pub import std/system/files/whole (
+  read_text,
+  lines,
+  write_text,
+  append_text,
+  copy,
+  read_bytes,
+  write_bytes,
+  parts,
+  write,
+)
 
 /// Folders
-pub import std/system/files/folders with
-  list, find, walk, walk_results, copy_folder, folder_size, watch
+pub import std/system/files/folders (
+  list,
+  find,
+  walk,
+  walk_results,
+  copy_folder,
+  folder_size,
+  watch,
+)
 
 /// Paths, dates, locks, and places for a while
-pub import std/system/files/places with
-  exists, inside, absolute, is_same, set_dates, locked, locked_now, temporary_file, temporary_folder
+pub import std/system/files/places (
+  exists,
+  inside,
+  absolute,
+  is_same,
+  set_dates,
+  locked,
+  locked_now,
+  temporary_file,
+  temporary_folder,
+)
 
 /// Open files
-pub import std/system/files/file with open, File
+pub import std/system/files/file (open, File)
 
 /// Tests, and limits for code of others
-pub import std/system/files/in_memory with in_memory
+pub import std/system/files/in_memory (in_memory)
 
-pub import std/system/files/checking with checked, only_reading
+pub import std/system/files/checking (checked, only_reading)
 
 /// What these take and give
-pub import std/system/files/effect with Files, OpenFile, FileWalk, FileWatch
+pub import std/system/files/effect (Files, OpenFile, FileWalk, FileWatch)
 
-pub import std/system/files/kinds with
-  FileError, FileProblem, FileInfo, FileKind, FileEntry, FileMode, FileChange, ChangeKind, FileUse,
-  LinkRule, LockKind, DiskSpace, UserFolder
+pub import std/system/files/kinds (
+  FileError,
+  FileProblem,
+  FileInfo,
+  FileKind,
+  FileEntry,
+  FileMode,
+  FileChange,
+  ChangeKind,
+  FileUse,
+  LinkRule,
+  LockKind,
+  DiskSpace,
+  UserFolder,
+)

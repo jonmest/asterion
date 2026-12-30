@@ -1,17 +1,17 @@
 // A server and its callers in one program. The Rust test beside it compares what it prints.
 
-import std/async with Async, CanRetry, Channel, Closed
-import std/core/stream with Stream
+import std/async (Async, CanRetry, Channel, Closed)
+import std/core/stream (Stream)
 import std/encoding/proto
-import std/encoding/proto/well_known with StringValue
-import std/net/grpc with Grpc, GrpcCaller, Status, Target
+import std/encoding/proto/well_known (StringValue)
+import std/net/grpc (Grpc, GrpcCaller, Status, Target)
 import std/net/grpc/health
-import std/net/grpc/stubs with Replied
-import std/net/http with ClientCertificates, Header, Tls
-import std/system/env with Env
-import std/time with Clock, Duration
+import std/net/grpc/stubs (Replied)
+import std/net/http (ClientCertificates, Header, Tls)
+import std/system/env (Env)
+import std/time (Clock, Duration)
 
-import letters with Count, Letter, Post
+import letters (Count, Letter, Post)
 
 /// What the server saw, which the program prints at the end.
 effect Seen {
@@ -20,11 +20,11 @@ effect Seen {
 }
 
 fn letter(text: String) -> Letter {
-  { Letter.empty() with text: text }
+  { ..Letter.empty(), text: text }
 }
 
 fn slow(text: String, millis: i64) -> Letter {
-  { Letter.empty() with text: text, pause_millis: millis }
+  { ..Letter.empty(), text: text, pause_millis: millis }
 }
 
 fn wait_for(letter: Letter) -> Unit does Async {
@@ -41,7 +41,7 @@ fn echoed(request: Letter) -> Letter does Seen, GrpcCaller, Async, Fail[Status] 
 
   match request.text {
     "no" => {
-      let detail = { StringValue.empty() with value: "come back on Monday" }
+      let detail = { ..StringValue.empty(), value: "come back on Monday" }
       Fail.raise(Status.new(FailedPrecondition, "no letters today: ☃").with_detail(detail))
     }
 
@@ -49,9 +49,9 @@ fn echoed(request: Letter) -> Letter does Seen, GrpcCaller, Async, Fail[Status] 
 
     // More than 16 KiB, twice, because the details have the message as well.
     "explain" => {
-      let detail = { StringValue.empty() with value: "y".repeat(100000) }
+      let detail = { ..StringValue.empty(), value: "y".repeat(100000) }
       let status = Status.new(NotFound, "x".repeat(50000)).with_detail(detail)
-      Fail.raise({ status with trailers: [header("x-right", "c")] })
+      Fail.raise({ ..status, trailers: [header("x-right", "c")] })
     }
 
     // What the caller said, with headers about its connection, and one that no header can be.
@@ -104,7 +104,7 @@ fn carrying[T, E](body: fn() -> T does (Post, E)) -> T does Seen, GrpcCaller, As
           wait_for(request)
           count += 1
         }
-        { Count.empty() with letters: count }
+        { ..Count.empty(), letters: count }
       },
     )
 
@@ -423,7 +423,7 @@ fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
       let refused = async.map([1, 2], 2, fn(_) {
         let mut refused = 0
         for _ in 0..10000 {
-          if Post.echo({ Letter.empty() with text: "quick" }).is_err() {
+          if Post.echo({ ..Letter.empty(), text: "quick" }).is_err() {
             refused += 1
           }
         }
@@ -438,7 +438,7 @@ fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
       wait_until_there(Target.new(url))
 
       with letters.post_at(Target.new(url))
-      let slow = { Letter.empty() with text: "slow", pause_millis: 1500 }
+      let slow = { ..Letter.empty(), text: "slow", pause_millis: 1500 }
       print_line("sending")
 
       let ends = async.map([1, 2, 3], 3, fn(_) {

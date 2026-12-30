@@ -1,18 +1,18 @@
 /// A service that answers the calls of an API, over HTTP or in the same process.
 
-import std/async with Async, CanRetry
-import std/core/stream with Stream
-import std/encoding with Decode, Value
-import std/net/http with Header, Http, HttpStream, Refusal, Request, Response, Route
+import std/async (Async, CanRetry)
+import std/core/stream (Stream)
+import std/encoding (Decode, Value)
+import std/net/http (Header, Http, HttpStream, Refusal, Request, Response, Route)
 import std/net/http/events
-import std/net/http/open with made
-import std/net/http/route as routes with at
-import std/net/http/sending with request_of
-import std/net/remote/answer with Answer
-import std/net/remote/answering with finished, longest_body, problem, respond
-import std/net/remote/api with Api, CallProblem, start_of
-import std/net/remote/caller with Call, Caller
-import std/net/remote/feed with Feed, values_here
+import std/net/http/open (made)
+import std/net/http/route (at) as routes
+import std/net/http/sending (request_of)
+import std/net/remote/answer (Answer)
+import std/net/remote/answering (finished, longest_body, problem, respond)
+import std/net/remote/api (Api, CallProblem, start_of)
+import std/net/remote/caller (Call, Caller)
+import std/net/remote/feed (Feed, values_here)
 
 /// The route of a server that answers the calls of `api` with `serve`, the values of a `Feed` as events:
 /// `HttpServer.serve(address, [Notes.route(serving), static.files("/", folder)])`. `deriving (Remote)` writes
@@ -157,7 +157,7 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
 
       open = open.map(fn(other) {
         if other.number == number {
-          { other with bytes, at: end }
+          { ..other, bytes, at: end }
         } else {
           other
         }

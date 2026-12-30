@@ -68,10 +68,7 @@ pub(super) fn atom(p: &mut Parser<'_>) -> Option<Value> {
         return Some(expressions::other(parse(p)));
     }
     if p.at(SyntaxKind::Underscore) {
-        p.error(
-            SpecRule::GRM_16,
-            "`_` can only stand for an argument in a pipeline",
-        );
+        p.report_gap_outside_call();
         let wildcard = p.start();
         p.bump();
         return Some(expressions::other(wildcard.complete(p, SyntaxKind::Error)));
@@ -166,7 +163,7 @@ fn hole(p: &mut Parser<'_>) -> Completed {
 }
 
 /// `(a)` is grouping, and `()` and `(a, b)` are tuples (GRM-18).
-fn parentheses(p: &mut Parser<'_>) -> Completed {
+pub(super) fn parentheses(p: &mut Parser<'_>) -> Completed {
     let parentheses = p.start();
     p.bump();
     let count = p.list(SyntaxKind::RParen, element);
@@ -289,13 +286,6 @@ pub(super) fn foreign_closure(p: &mut Parser<'_>) -> Option<Completed> {
     Some(closure.complete(p, SyntaxKind::ClosureExpr))
 }
 
-/// Whether `_` can stand for an argument.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Placeholders {
-    Allowed,
-    Forbidden,
-}
-
 /// Whether a call has arguments in its parentheses, as far as a block after them cares (EXP-50).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Arguments {
@@ -303,20 +293,20 @@ pub(super) enum Arguments {
     Some,
 }
 
-pub(super) fn arguments(p: &mut Parser<'_>, placeholders: Placeholders) -> Arguments {
+pub(super) fn arguments(p: &mut Parser<'_>) -> Arguments {
     let arguments = p.start();
     p.bump();
     let mut last = Arguments::None;
     p.list(SyntaxKind::RParen, |p| {
-        argument(p, placeholders);
+        argument(p);
         last = Arguments::Some;
     });
     arguments.complete(p, SyntaxKind::ArgList);
     last
 }
 
-/// Reads `value`, `name: value`, `name:`, or `_`.
-fn argument(p: &mut Parser<'_>, placeholders: Placeholders) {
+/// Reads `value`, `name: value`, `name:`, `_`, or `name: _` (EXP-11).
+fn argument(p: &mut Parser<'_>) {
     let argument = p.start();
     let keyword_label = p.current().is_keyword_token() && p.nth(1) == SyntaxKind::Colon;
     let has_name = keyword_label
@@ -331,8 +321,12 @@ fn argument(p: &mut Parser<'_>, placeholders: Placeholders) {
         p.bump();
     }
     let is_shorthand = has_name && (p.at(SyntaxKind::Comma) || p.at(SyntaxKind::RParen));
-    let has_placeholder = placeholders == Placeholders::Allowed && p.eat(SyntaxKind::Underscore);
-    if !is_shorthand && !has_placeholder {
+    // In `f(_ + 1)`, it does not stand for the whole argument, which is a mistake.
+    let is_gap =
+        p.at(SyntaxKind::Underscore) && matches!(p.nth(1), SyntaxKind::Comma | SyntaxKind::RParen);
+    if is_gap {
+        p.bump();
+    } else if !is_shorthand {
         element(p);
     }
     argument.complete(p, SyntaxKind::Arg);

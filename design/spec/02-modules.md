@@ -12,8 +12,8 @@
 
 ## 3. Imports & Resolution
 - **[MOD-07]** All `import` declarations SHALL appear at the top of the file before any other declarations.
-- **[MOD-08]** Imports are qualified by default (`import domain/order` binds `order`); an import MAY give the module another name (`import domain/order as ord`), and MAY bring names with it that are then used without the module (`import domain/order with Order, confirm`), or both (`import domain/order as ord with Order`). An import with names also binds the module's own name, so `order.replay` works after `import domain/order with Order`. A long list of names goes on after `with` or after a `,` at the end of a line. If two imports, or an import and a declaration, give the same name, it is a compile-time error; use an alias.
-- **[MOD-31]** **Names that are elsewhere:** If an import or a use names something that is not there, and a module that the file can import has it, the message SHALL name that module and show the whole import to write, together with the names that the file imports from there already: "`Route` is in `std/net/http`: write `import std/net/http with Route`". For a variant, an operation of an effect, and a function of a trait, it is the import of the type, effect, or trait. A name from an import that failed is not reported again where it is used, and neither is a method of a trait that the import would have brought. For a function that is not in the module before the dot, such as `http.sleep`, the message names no operation of an effect elsewhere, because it only has the same name.
+- **[MOD-08]** Imports are qualified by default (`import domain/order` binds `order`); an import MAY give the module another name (`import domain/order as ord`), and MAY bring names with it that are then used without the module (`import domain/order (Order, confirm)`), or both (`import domain/order (Order) as ord`). An import with names also binds the module's own name, so `order.replay` works after `import domain/order (Order)`. The names stand in parentheses, on one line or on several, and there is at least one. If two imports, or an import and a declaration, give the same name, it is a compile-time error; use an alias.
+- **[MOD-31]** **Names that are elsewhere:** If an import or a use names something that is not there, and a module that the file can import has it, the message SHALL name that module and show the whole import to write, together with the names that the file imports from there already: "`Route` is in `std/net/http`: write `import std/net/http (Route)`". For a variant, an operation of an effect, and a function of a trait, it is the import of the type, effect, or trait. A name from an import that failed is not reported again where it is used, and neither is a method of a trait that the import would have brought. For a function that is not in the module before the dot, such as `http.sleep`, the message names no operation of an effect elsewhere, because it only has the same name.
 - **[MOD-32]** **Other names:** A line such as `/// also: drop, slice_from` in the doc comment of a declaration, a variant, or an operation (`[LEX-05]`) lists what people may call it who know another language or library. Code cannot use these names.
   - If code uses a name that is not there, and the type, effect, or module that should have it has a declaration with this other name, the message SHALL say what it is called: "`drop` is called `skip` here". Names of the prelude are found in this way everywhere, and types, effects, and traits also in the modules that a file can import (`[MOD-31]`).
   - Otherwise, the message suggests a name that differs by a small typing mistake, or else names with the same words, such as `contains` for `contains_key`, or else lists all names if they are few. A declaration that only the standard library can use is not mentioned.
@@ -21,7 +21,7 @@
   - `asterion doc` finds a declaration by its other names as well (`[CMD-06]`).
 - **[MOD-24]** **Looking up names:** Local variables come first, then the module's own declarations and imports, then the prelude. A local variable therefore hides a module of the same name: after `let order = ...`, `order.total` is a field. If the module has a function that code calls on such a variable, and the type of the variable does not, the message SHALL say that the variable hides the module. Types, effects, and traits share one namespace within a module.
 - **[MOD-29]** **No duplicate names:** Names SHALL be unique among the declarations of a module, the fields of a record or variant, the variants of a type, the operations of an effect, the functions of a trait or implementation, the parameters and the type parameters of a declaration, and the variables of a pattern. The alternatives of an or-pattern are separate patterns (`[EXP-13]`).
-- **[MOD-09]** Wildcard imports (`import domain/order with *`) are NOT permitted; every unqualified symbol in scope SHALL be explicitly named.
+- **[MOD-09]** Wildcard imports (`import domain/order (*)`) are NOT permitted; every unqualified symbol in scope SHALL be explicitly named.
 
 ### Passing on
 - **[MOD-33]** **An index:** `pub import` passes on declarations of other modules of the package, as if they were declared here for everyone. `pub(pkg) import` passes them on to the package only. A module with such an import is an **index**. Most are the `lib.ast` of a folder (`[MOD-01]`):
@@ -29,15 +29,15 @@
   /// YAML, as people write it in settings files.
 
   /// Reading
-  pub import yaml/parser with parse, parse_all
+  pub import yaml/parser (parse, parse_all)
 
   /// Writing
-  pub import yaml/writer with encode_text, to_text
+  pub import yaml/writer (encode_text, to_text)
   ```
-  Others write `import yaml` and `yaml.parse(text)`, or `import yaml with parse`, and do not have to know the files. For them, `[MOD-31]` and `[MOD-32]` work as if `parse` were declared in `yaml`.
+  Others write `import yaml` and `yaml.parse(text)`, or `import yaml (parse)`, and do not have to know the files. For them, `[MOD-31]` and `[MOD-32]` work as if `parse` were declared in `yaml`.
   - Everything with a name of its own can be passed on: types, effects, traits, functions, and top-level values. A type comes with its variants and fields, an effect with its operations and what `deriving (Remote)` wrote for it, and a trait with its functions. An opaque type stays opaque (`[MOD-14]`).
-  - The names after `with` are needed. A whole module is not passed on: others import `net/route` by its path, if it has something for them. A name is passed on as it is, and not under another one.
-  - The names can also be used in the index itself, but the import gives the module no name there: `import yaml/parser` does, next to it. So `pub import shapes/area with area` is fine, and `as` is an error.
+  - The names in parentheses are needed. A whole module is not passed on: others import `net/route` by its path, if it has something for them. A name is passed on as it is, and not under another one.
+  - The names can also be used in the index itself, but the import gives the module no name there: `import yaml/parser` does, next to it. So `pub import shapes/area (area)` is fine, and `as` is an error.
   - A name that is passed on is never unused (`[ARC-21]`). An index can have declarations and other imports of its own, and several imports that pass on names of one module.
 - **[MOD-34]** **One place for each name:** A declaration has one module that others import it from. So a module can pass on only what `pub(pkg)` makes visible to it, and each name of a module can be passed on by one index only. A `pub import` of something that is `pub` already is an error, also if it is from another package, and so is a second index for one name. The word before a declaration says who can import it from its own file, and the word before `import` who can import it from the index. If `src/yaml/lib.ast` has the import above, `src/yaml/parser.ast` has:
   ```ml
@@ -50,15 +50,15 @@
 
 - **[MOD-40]** **The parts of an index:** A module is a part of an index if the index passes on one of its declarations with `pub import`, directly or through another index, and it has no `pub import` itself. Another package SHALL NOT import a part, also if it has declarations that are `pub`. They are functions of the types that the index passes on, and are found by them (`[EXP-39]`, `[EXP-40]`):
   ```ml
-  // src/calendar/day.ast, a part of `calendar`, which has `pub import calendar/day with Day`
+  // src/calendar/day.ast, a part of `calendar`, which has `pub import calendar/day (Day)`
   pub(pkg) opaque type Day = i32
 
   pub fn parse(text: String) -> Option[Day] { usize.parse(text).ok().map(new) }
 
   pub fn next(day: Day) -> Day { Day(day.number() + 1) }
   ```
-  Another package writes `import calendar with Day`, and then `Day.parse(text)` and `day.next()`. So two types of one index can both have a function `parse`, and nobody has to know which file has it.
-  - For `import calendar/day with Day`, the message SHALL show `import calendar with Day`. A name in the import that the index does not pass on is left out there, and the message says how it is called.
+  Another package writes `import calendar (Day)`, and then `Day.parse(text)` and `day.next()`. So two types of one index can both have a function `parse`, and nobody has to know which file has it.
+  - For `import calendar/day (Day)`, the message SHALL show `import calendar (Day)`. A name in the import that the index does not pass on is left out there, and the message says how it is called.
   - If code calls such a function as one of the index, as in `calendar.next(day)`, the message SHALL say that it is called on a value or on the type.
   - A declaration of a part that is `pub`, but that no other package can reach, because it is no function of a type or effect of this part that the index passes on, and does not stand beside a trait of it that the index passes on (`[TYP-83]`), SHALL have a warning.
   - A module in the folder of an index that is no part of it, as `net/route` next to `net/lib`, is imported by its own path.
@@ -104,7 +104,7 @@
 - **[MOD-42]** **Modules that moved:** If an import names a module of the standard library that is not there, and there is one with the same last word in another folder, the message SHALL name it and show the whole import, without the names that this module does not have, and say which these are. The same holds for the paths and names that the library had in earlier versions: the message SHALL say where each of them is now, or why it is gone. If the names of one import are in several modules now, it shows an import for each.
   ```text
   error[MOD-08]: there is no module `std/http`
-    `Request` is in `std/net/http` now: write `import std/net/http with Request`
+    `Request` is in `std/net/http` now: write `import std/net/http (Request)`
   ```
 - **[MOD-20]** The one system effect in the prelude is `Console` (`[PRG-11]`), because nearly every program writes text. It is still not an ambient global: a function that uses it, also through `print_line`, names it in its effects (`[EFF-06]`), so its signature says what it can do to the outside world, and so do the lists of `[PKG-12]`. `main` can leave that to its code (`[PRG-78]`). No other I/O, clock, randomness, or environment effect SHALL be in the prelude or be an ambient global: code that reads files or the clock says so with an import at the top.
 
@@ -121,7 +121,7 @@
 - **[MOD-23]** A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. For a `Fail`, the message is `it failed with` and the `Debug` text of the failure, or its `Display` text if the type has no `Debug`, and then the calls that led to the `raise` (`[MODE-42]`). If the type has neither, the message names the type. `assert(condition)`, in the prelude, panics when the condition is false. The message of that panic says that an assertion does not hold, and on the next line gives the path of the file in its package, the line of the call, and the call as it is written. If the condition is a comparison with `==`, `!=`, `<`, `<=`, `>`, or `>=` whose operands have a type that implements `Debug`, the message ends with the `Debug` text of the two operands, `left` and `right`, each on its own line. If the condition joins others with `&&`, each of them is checked on its own in their order, and the message has a line `is false:` with the first one that is false, and what this paragraph says about it alone. In the code of a test and of a test file, a condition that asks a value something, such as `page.shows("tea")` or `!found.is_empty()`, ends the message with that value: its code, or `the value` if that is longer than 40 bytes, and its `Debug` text, if its type implements `Debug`. For the page of `std/web/page/visit`, that is its text. In the code of a test and of a test file (`[MOD-03]`), if one of the two is longer than 50 bytes and they differ, the message shows how instead: both texts are put on lines, with each part of a long value and each line of a long text on a line of its own, `-` stands before a line that only the left value has and `+` before one that only the right value has, marks under two such lines show the part that differs, and `...` stands for lines that are the same and not near a difference. The operands are still evaluated once each, in the order of the code. All effects other than `Fail` SHALL be handled inside the test. If the library has a handler for tests, such as `files.in_memory` for `Files` (`[PRG-13]`), the message about an effect that is not handled names it. The test runner, which is not part of the program, notices the panic and goes on with the next test. A test is over only when the timers that it started through foreign code are over, and a panic in a function that foreign code calls until then is a panic of the test. A test whose timers are not over after 5 seconds fails, and its timers are stopped.
 - **[MOD-30]** **Expecting a panic:** `assert_panics(body)` of `std/testing` runs `body`, a function without parameters, and gives the message of the panic that ends it, as a `String`, with the line of its place after it as `[MODE-26]` says. So a test can check what a function does when its caller makes a mistake:
   ```ml
-  import std/testing with assert_panics
+  import std/testing (assert_panics)
 
   test "an index outside of the array stops the program" {
     let items = [1, 2, 3]
@@ -135,7 +135,7 @@
   - Only the code of a test can call `assert_panics`: the body of a `test` (`[MOD-22]`) and the code of a test file (`[MOD-03]`), which are both left out of a program. Anywhere else it is a compile-time error, so a program still cannot catch a panic.
 - **[MOD-25]** **Tests with many inputs:** `forall(property)` of `std/testing` calls a function with 100 inputs that it makes up, or with as many as `forall(inputs: 1000, property: ..)` says. The test fails with the first input for which the function panics or fails:
   ```ml
-  import std/testing with forall
+  import std/testing (forall)
 
   test "reversing twice changes nothing" {
     forall(fn(items: Array[i32]) {

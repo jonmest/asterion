@@ -6,7 +6,7 @@ use crate::memory::{self, Memory};
 
 const SHAPES: &str = "pub type Shape =\n  | Square { side: f64 }\n  | Circle(f64)\n\npub effect Log {\n  fn write(text: String) -> Unit\n}\n\npub fn area(shape: Shape) -> f64 {\n  match shape {\n    Square { side } => side * side\n    Circle(radius) => 3.14 * radius * radius\n  }\n}\n";
 
-const MAIN: &str = "import shapes with Shape, area\n\nfn main() -> Unit {\n  let side = 2.0\n  let shape: Shape = Square { side }\n  let total = area(shape)\n  // total stays in comments\n  let msg = \"value ${total}\"\n  let _ = match shape {\n    Square { side } => side + 1.0\n    Circle(radius) => radius + 1.0\n  }\n  let _ = msg\n}\n";
+const MAIN: &str = "import shapes (Shape, area)\n\nfn main() -> Unit {\n  let side = 2.0\n  let shape: Shape = Square { side }\n  let total = area(shape)\n  // total stays in comments\n  let msg = \"value ${total}\"\n  let _ = match shape {\n    Square { side } => side + 1.0\n    Circle(radius) => radius + 1.0\n  }\n  let _ = msg\n}\n";
 
 fn package() -> Memory {
     Memory::new(&[("src/main.ast", MAIN), ("src/shapes.ast", SHAPES)])
@@ -128,7 +128,7 @@ fn renaming_a_function_changes_it_everywhere_and_compiles() {
         shapes.contains("  measure(shape)") || shapes.contains("fn measure"),
         "{shapes}"
     );
-    assert!(main.contains("import shapes with Shape, measure"), "{main}");
+    assert!(main.contains("import shapes (Shape, measure)"), "{main}");
     assert!(main.contains("let total = measure(shape)"), "{main}");
     assert!(main.contains("// total stays in comments"), "{main}");
     compiles_clean(&files, &changed_files);
@@ -279,7 +279,7 @@ fn renaming_changes_the_names_in_default_values() {
 pub let usual: i32 = 5 * 4
 pub fn tag(text: Array[String], _values: Array[Never]) -> String { text.join(\"\") }
 ";
-    let main = "import limits with Kind, tag
+    let main = "import limits (Kind, tag)
 fn all(most: i32 = limits.usual, kind: Kind = Main, name: String = tag\"a\") -> String {
   \"${most} ${kind == Main} ${name}\"
 }
@@ -492,7 +492,7 @@ fn a_name_for_the_outside_stays_when_the_name_in_the_code_changes() {
 // [PKG-24], [EXP-19]
 #[test]
 fn renaming_a_type_changes_it_in_a_for() {
-    let main = "import shapes with Shape\n\nfn main() -> Unit {\n  let shapes = []\n  \
+    let main = "import shapes (Shape)\n\nfn main() -> Unit {\n  let shapes = []\n  \
                 for shape: Shape in shapes { echo shape }\n}\n";
     let messages = [
         memory::initialize(&[]),

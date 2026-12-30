@@ -1,15 +1,39 @@
 /// Commands for streams.
 
 import std/database/redis/memory/line
-import std/database/redis/memory/log with
-  Group, Id, Log, LogEntry, Pending, after, entry_of, lowest, new_log, next_id, read_id,
-  shown_entry, text_of
-import std/database/redis/memory/store with
-  Call, Store, as_text, count_of, counted, ok, refuse, shown, syntax_error, unknown, words,
-  wrong_count, wrong_type
-import std/database/redis/memory/waiting with millis
-import std/database/redis/reply with Reply
-import std/time with Duration, Time
+import std/database/redis/memory/log (
+  Group,
+  Id,
+  Log,
+  LogEntry,
+  Pending,
+  after,
+  entry_of,
+  lowest,
+  new_log,
+  next_id,
+  read_id,
+  shown_entry,
+  text_of,
+)
+import std/database/redis/memory/store (
+  Call,
+  Store,
+  as_text,
+  count_of,
+  counted,
+  ok,
+  refuse,
+  shown,
+  syntax_error,
+  unknown,
+  words,
+  wrong_count,
+  wrong_type,
+)
+import std/database/redis/memory/waiting (millis)
+import std/database/redis/reply (Reply)
+import std/time (Duration, Time)
 
 /// The reply to a command, or `None` if it is another one.
 pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
@@ -26,7 +50,7 @@ pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
       let left = log.entries.slice(0, log.entries.len()).filter(fn(entry) !gone.contains(entry.id))
       let count = log.entries.len() - left.len()
       if count > 0 {
-        put(key, { log with entries: line.empty().followed(left) })
+        put(key, { ..log, entries: line.empty().followed(left) })
       }
       counted(count)
     }
@@ -41,7 +65,7 @@ pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
         Some(found) => {
           let gone = words(call).skip(2).map(fn(word) read_id(word)?)?
           let pending = found.pending.filter(fn(one) !gone.contains(one.id))
-          put_group(key, group, { found with pending })?
+          put_group(key, group, { ..found, pending })?
           counted(found.pending.len() - pending.len())
         }
       }
@@ -86,7 +110,7 @@ pub(pkg) fn put_group(
   group: Group,
 ) -> Unit does Store, Fail[Reply] {
   let log = log_of(key)?.unwrap_or(new_log())
-  put(key, { log with groups: log.groups.insert(name, group) })
+  put(key, { ..log, groups: log.groups.insert(name, group) })
 }
 
 fn add(call: Call, key: Array[u8]) -> Reply does Store, Fail[Reply] {
@@ -126,7 +150,7 @@ fn add(call: Call, key: Array[u8]) -> Reply does Store, Fail[Reply] {
   let entries = log.entries.followed([LogEntry { id, fields }])
   let count = entries.len()
   let entries = entries.kept(count.saturating_sub(most.unwrap_or(count)), count)
-  put(key, { log with entries, last: id })
+  put(key, { ..log, entries, last: id })
   shown(text_of(id))
 }
 
@@ -195,14 +219,14 @@ fn groups(call: Call, key: Array[u8], group: Array[u8]) -> Reply does Store, Fai
       }
       let last = if start == "$" { log.last } else { read_id(start)? }
       let made = Group { last, pending: [], members: Map.new() }
-      put(key, { log with groups: log.groups.insert(group, made) })
+      put(key, { ..log, groups: log.groups.insert(group, made) })
       ok()
     }
 
     ("destroy", []) => {
       let Some(log) = log else { no_stream() }
       let was_there = log.groups.contains(group)
-      put(key, { log with groups: log.groups.remove(group) })
+      put(key, { ..log, groups: log.groups.remove(group) })
       store.yes(was_there)
     }
 
@@ -272,7 +296,7 @@ fn read_group(call: Call) -> Reply does Store, Fail[Reply] {
   let { most, key, from } = question(call, 3)?
   let (log, group) = group_of(key, name, place: " in XREADGROUP with GROUP option")?
   let now = Store.now()
-  let group = { group with members: group.members.insert(member, now) }
+  let group = { ..group, members: group.members.insert(member, now) }
 
   if from != ">" {
     let after = read_id(from)?
@@ -288,7 +312,7 @@ fn read_group(call: Call) -> Reply does Store, Fail[Reply] {
   let entries = after(log, group.last, most)
   let taken = entries.map(fn(entry) Pending { id: entry.id, member, since: now, tries: 1 })
   let last = entries.last().map(fn(entry) entry.id).unwrap_or(group.last)
-  put_group(key, name, { group with last, pending: group.pending.concat(taken) })?
+  put_group(key, name, { ..group, last, pending: group.pending.concat(taken) })?
   if entries.is_empty() { Nothing } else { found_in(key, entries) }
 }
 

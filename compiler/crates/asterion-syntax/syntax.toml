@@ -143,7 +143,7 @@ RestExpr = { value = "Expr" }
 RecordExpr = { name = "Expr", fields = "RecordExprFields" }
 RecordExprFields = { fields = "RecordExprField*" }
 RecordExprField = { name = "LowerIdent", value = "Expr" }
-UpdateExpr = { base = "Expr", fields = "RecordExprField*" }
+UpdateExpr = { base = "RestExpr",fields = "RecordExprField*" }
 IfExpr = { condition = "Expr", let_condition = "LetCondition", then_block = "Block@1", else_block = "Block#2@1", else_if = "IfExpr@1" }
 LetCondition = { pattern = "Pattern", value = "Expr" }
 MatchExpr = { value = "Expr", arms = "MatchArmList" }
@@ -162,15 +162,14 @@ ClosureParam = { pattern = "Pattern", annotation = "Type" }
 ReturnExpr = { value = "Expr" }
 BreakExpr = {}
 ContinueExpr = {}
-PipeExpr = { value = "Expr", stage = "Stage" }
-Stage = { arguments = "ArgList" }
+PipeExpr = { value = "Expr", function = "Expr#2" }
 BinaryExpr = { left = "Expr", right = "Expr#2" }
 UnaryExpr = { operand = "Expr" }
 FieldExpr = { value = "Expr" }
 CallExpr = { function = "Expr", arguments = "ArgList", block = "BlockArg" }
 BlockArg = { body = "Block" }
 ArgList = { arguments = "Arg*" }
-Arg = { name = "LowerIdent", value = "Expr", placeholder = "Underscore" }
+Arg = { name = "LowerIdent", value = "Expr", gap = "Underscore" }
 IndexExpr = { value = "Expr", index = "Expr#2" }
 QuestionExpr = { value = "Expr" }
 

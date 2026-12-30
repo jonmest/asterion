@@ -1,11 +1,11 @@
 /// Reads values one after the other from bytes that come in parts, for the streams of JSON and CSV.
 /// The same reader as for a whole text sees a window of it, which has whole values.
 
-import std/core/cell with Cell
-import std/core/stream with Stream
-import std/core/units with Position, Source
-import std/encoding/error with DecodeError, at_position, problem
-import std/encoding/inner/document with Window, without_mark
+import std/core/cell (Cell)
+import std/core/stream (Stream)
+import std/core/units (Position, Source)
+import std/encoding/error (DecodeError, at_position, problem)
+import std/encoding/inner/document (Window, without_mark)
 
 /// What a reader finds in a window.
 pub(pkg) type Step[S, P, T] =
@@ -89,7 +89,7 @@ pub(pkg) fn pieces[S, P, T, E](
           }
           return Some((
             value,
-            { reading with window: window.moved_to(end), at: end, state: state },
+            { ..reading, window: window.moved_to(end), at: end, state: state },
           ))
         }
 
@@ -97,7 +97,7 @@ pub(pkg) fn pieces[S, P, T, E](
         More { .. } if is_last => return None
 
         More { at, state, open } => {
-          let from = { reading with at: at, state: state }
+          let from = { ..reading, at: at, state: state }
           reading = match longer(from, open, most_bytes, goes_on, ask) {
             Ok(reading) => reading
             Err(mistake) => fail(mistake)
@@ -179,7 +179,8 @@ fn longer[S, P, E](
   let joined = texts.join("")
   let text = if reading.is_first { without_mark(joined) } else { joined }
 
-  { reading with
+  {
+    ..reading,
     window: Window { text: Source.new(text), base, from: 0 },
     at: 0,
     cut: cut,

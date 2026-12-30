@@ -1,7 +1,7 @@
 /// The file `index.html` of a page, and the first page in it.
 
 import std/text/html/markup as safe
-import std/web/page/inner/tree with Html
+import std/web/page/inner/tree (Html)
 
 /// A tag that begins an element: its name, and its attributes with their values, in small letters.
 type Tag = { name: String, attributes: Array[(String, String)] }

@@ -1,7 +1,7 @@
 //! Digests, with the examples of FIPS 180, RFC 6234, and RFC 4231.
 
-import std/core/stream with Stream
-import std/crypto with Hash, digest, digest_stream, hmac, is_same
+import std/core/stream (Stream)
+import std/crypto (Hash, digest, digest_stream, hmac, is_same)
 import std/encoding/hex
 
 test "the digests of a short text" {

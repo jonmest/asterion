@@ -1,6 +1,6 @@
 //! A large file that is sent in parts, and goes on after the program was stopped in the middle.
 
-import std/cloud/storage with About, PartUpload, Storage, StorageError
+import std/cloud/storage (About, PartUpload, Storage, StorageError)
 import std/encoding/json
 
 let part_bytes: usize = 5242880

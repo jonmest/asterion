@@ -1,8 +1,8 @@
 // `Stock.route(code)`, which `deriving (Remote)` writes for a server, next to other routes.
 
-import std/async with CanRetry
-import std/net/http with Route
-import std/net/remote with Api, CallProblem, Caller
+import std/async (CanRetry)
+import std/net/http (Route)
+import std/net/remote (Api, CallProblem, Caller)
 
 effect Stock {
   fn left(item: String) -> i32

@@ -1,10 +1,10 @@
 /// The type `App` of `std/web/oauth`. Its functions are called with the type or a value before the dot, as
 /// `App.new(Provider.google(), id)`.
 
-import std/core/secret with Secret
-import std/crypto/jwt with TokenKey
-import std/crypto/keys with PrivateKey
-import std/web/oauth/provider with Provider
+import std/core/secret (Secret)
+import std/crypto/jwt (TokenKey)
+import std/crypto/keys (PrivateKey)
+import std/web/oauth/provider (Provider)
 
 /// This program as a provider knows it. It never shows its secret.
 /// also: Client, ClientCredentials
@@ -62,7 +62,7 @@ pub fn with_key(app: App, key: TokenKey) -> App {
   if !key.can_sign() {
     panic("the key of an app has to sign: make it with `TokenKey.signing`")
   }
-  App({ registered with proof: Signed(key) })
+  App({ ..registered, proof: Signed(key) })
 }
 
 /// The app with this id (`Services ID`) of a team at Apple, which has no secret but a key: the file that Apple gives

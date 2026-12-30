@@ -1,14 +1,14 @@
 /// The values of TOML: what stands after a `=`.
 
-import std/core/units with Source, digit
-import std/encoding/inner/document with Wrong, deepest, fail
-import std/encoding/inner/places with Inside, Place, single
-import std/encoding/number with Number, of_base, written
-import std/encoding/toml/lines with blanks, name, space
-import std/encoding/toml/moments with in_one_form, looks_like_moment, moment_end
-import std/encoding/toml/strings with string
-import std/encoding/toml/tables with no_tables, too_deep, value_of, with_value
-import std/encoding/value as shared with Value
+import std/core/units (Source, digit)
+import std/encoding/inner/document (Wrong, deepest, fail)
+import std/encoding/inner/places (Inside, Place, single)
+import std/encoding/number (Number, of_base, written)
+import std/encoding/toml/lines (blanks, name, space)
+import std/encoding/toml/moments (in_one_form, looks_like_moment, moment_end)
+import std/encoding/toml/strings (string)
+import std/encoding/toml/tables (no_tables, too_deep, value_of, with_value)
+import std/encoding/value (Value) as shared
 
 /// A value that was read, and the position after it.
 pub(pkg) type Read = { value: Value, end: usize }

@@ -5,11 +5,11 @@
 /// `ClearingProblem.Unreachable`, so the engine sees one failure type and can leave a trade
 /// unsettled for the next message to retry.
 
-import std/async with Async
-import std/net/http with Http
-import std/net/remote with CallProblem
+import std/async (Async)
+import std/net/http (Http)
+import std/net/remote (CallProblem)
 
-import clearing_api with Clearing, ClearingProblem
+import clearing_api (Clearing, ClearingProblem)
 
 /// Runs `body` with every `Clearing` operation sent to the service at `url`.
 pub fn through_http[T, E](

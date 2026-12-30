@@ -121,7 +121,7 @@ Nobody can call `subtract`, but the message about it then says that it is called
 <!-- in: compiler/crates/asterion-cli/tests/it/library/documents/right -->
 ```text
 $ ast run - <<'END'
-import std/system/files with Files
+import std/system/files (Files)
 let names = Files.read_text("names.txt")?.lines()
 print_line("${names.len()} names, first ${names.first().unwrap_or("nobody")}")
 END
@@ -221,13 +221,13 @@ An editor that runs `ast lsp`, the **language server**, shows the errors and war
 let price = Decim            Decimal          std/core/decimal
 ```
 
-This adds `import std/core/decimal with Decimal`, or the name to the import of `std/core/decimal` that is there. A function comes with its module: `normali` offers `paths.normalize`. `json.` offers what `std/encoding/json` has before it is imported, and `order.` also the functions of traits that need an import, such as `encode`.
+This adds `import std/core/decimal (Decimal)`, or the name to the import of `std/core/decimal` that is there. A function comes with its module: `normali` offers `paths.normalize`. `json.` offers what `std/encoding/json` has before it is imported, and `order.` also the functions of traits that need an import, such as `encode`.
 
 **It repairs mistakes.** Most messages that say what to write can do it. Put the cursor on the message and ask for the fixes, which are called code actions or quick fixes:
 
 | The message | What the fix writes |
 |---|---|
-| `Clock` is not imported | `import std/time with Clock` |
+| `Clock` is not imported | `import std/time (Clock)` |
 | The type of a function does not say an effect | `does Clock` after the result, with the import |
 | A `match`, a `handle`, or a record is not complete | Each arm, clause, or field that is missing, with `todo()` to fill in |
 | A call can fail, and its value is needed | `?` after it, and `Fail` in the type of the function if it is not there |

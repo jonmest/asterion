@@ -1,9 +1,18 @@
 /// The effect `Files` of `std/system/files`. A program calls most of its operations by the
 /// functions that check what they get.
 
-import std/system/files/kinds with
-  DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileMode, LinkRule, LockKind, UserFolder
-import std/time with Time
+import std/system/files/kinds (
+  DiskSpace,
+  FileChange,
+  FileEntry,
+  FileError,
+  FileInfo,
+  FileMode,
+  LinkRule,
+  LockKind,
+  UserFolder,
+)
+import std/time (Time)
 
 /// For a handler of `Files`: a file that it opened. A program has a `File` around it.
 pub(pkg) opaque type OpenFile = { number: i32, held: Held }

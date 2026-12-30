@@ -8,7 +8,7 @@ import std/time/calendar
 /// also: DateFormat, DateTimeFormatter, strftime
 ///
 /// ```ml
-/// import std/time with Time, Zone, pattern
+/// import std/time (Time, Zone, pattern)
 ///
 /// let start = Time.parse("2027-01-31T08:30:00Z")?
 /// let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}"

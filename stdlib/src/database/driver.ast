@@ -3,7 +3,7 @@
 /// Programs that only ask a database do not need it.
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError, sql
+/// import std/database (Database, DatabaseError, sql)
 /// import std/database/driver
 ///
 /// fn stock(item: String) -> i64 does Database, Fail[DatabaseError] {
@@ -17,12 +17,12 @@
 /// assert(found == Ok(12))
 /// ```
 
-pub import std/database/answer with Rows, changed, rows
+pub import std/database/answer (Rows, changed, rows)
 
-pub import std/database/answered with answered
+pub import std/database/answered (answered)
 
-pub import std/database/unfit with expected
+pub import std/database/unfit (expected)
 
-pub import std/database/handles with OpenRows, Transaction, open_rows_of, transaction_of
+pub import std/database/handles (OpenRows, Transaction, open_rows_of, transaction_of)
 
-pub import std/database/value with ColumnValue
+pub import std/database/value (ColumnValue)

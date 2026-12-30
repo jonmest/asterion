@@ -311,6 +311,7 @@ impl Writer<'_> {
             locals: self.locals,
             parameters,
             value,
+            piped: Vec::new(),
             is_whole: true,
             author: Author::Deriving,
         }

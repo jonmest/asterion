@@ -4,9 +4,9 @@
 /// A text says nothing of its type, so the shape of the type says what each one stands for. A field is one
 /// text, or a list of them for a name that comes several times. A record in a field has no form here.
 
-import std/encoding with Decode, DecodeError, Encode, Mistake, Shape, Value
+import std/encoding (Decode, DecodeError, Encode, Mistake, Shape, Value)
 import std/encoding/base64
-import std/encoding/inner/one_text with from_text, more_than_a_text, texts_in
+import std/encoding/inner/one_text (from_text, more_than_a_text, texts_in)
 
 /// Reads a record from names and texts. A name that comes several times is a list, and a mistake where
 /// the type takes one value. A list that does not come is empty. A `Bool` is `true` or `false`, or `on` for
@@ -207,7 +207,7 @@ fn worded(error: DecodeError, word: fn(Array[String]) -> Array[String]) -> Decod
     ) {
       (Some((expected, _)), [word]) => {
         let shown = if word.is_empty() { "nothing" } else { "`${word.take(40)}`" }
-        { mistake with problem: "${expected}, found ${shown}" }
+        { ..mistake, problem: "${expected}, found ${shown}" }
       }
       _ => mistake
     }),

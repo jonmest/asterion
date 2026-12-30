@@ -1,6 +1,6 @@
 //! The text of a moment, and reading what RFC 3339 allows.
 
-import std/time with Time, TimeError, TimeProblem, duration
+import std/time (Time, TimeError, TimeProblem, duration)
 
 fn at(millis: i64) -> Time { Time.from_unix_millis(millis) }
 
@@ -119,7 +119,7 @@ test "an error says what it is" {
   let error = TimeError { text: "2026-12-18", form, problem: NotRead }
   assert(Time.parse("2026-12-18") == Err(error))
   assert("${error}" == "`2026-12-18` is not a time such as `2027-01-31T08:30:00Z`")
-  let far = { error with text: "2026-13-01T00:00:00Z", problem: OutOfRange }
+  let far = { ..error, text: "2026-13-01T00:00:00Z", problem: OutOfRange }
   assert("${far}" == "a part of `2026-13-01T00:00:00Z` is out of range")
 }
 

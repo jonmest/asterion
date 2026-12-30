@@ -1,4 +1,4 @@
-import modules/shapes with Draw, Named, Shape, square
+import modules/shapes (Draw, Named, Shape, square)
 import modules/shapes/span
 
 test "functions are called with the name of the index" {

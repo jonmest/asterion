@@ -364,7 +364,7 @@ fn a_package_can_test_that_a_function_panics() {
     let lib = "pub fn at(items: Array[i32], position: usize) -> i32 { items[position] }\n\n\
                test \"in the module\" {\n  \
                assert(assert_panics { at([1], 3) }.contains(\"no element at position 3\"))\n}\n";
-    let beside = "import std/testing with assert_panics\nimport lib with at\n\n\
+    let beside = "import std/testing (assert_panics)\nimport lib (at)\n\n\
                   test \"beside the code\" {\n  \
                   assert(assert_panics { at([1, 2], 2) }.contains(\"in an array with 2 elements\"))\n}\n";
     let folder = helpers::folder_with(
@@ -373,7 +373,7 @@ fn a_package_can_test_that_a_function_panics() {
             ("shop/asterion.toml", &manifest("shop", &[])),
             (
                 "shop/src/lib.ast",
-                &format!("import std/testing with assert_panics\n{lib}"),
+                &format!("import std/testing (assert_panics)\n{lib}"),
             ),
             ("shop/src/lib_test.ast", beside),
         ],
@@ -386,7 +386,7 @@ fn a_package_can_test_that_a_function_panics() {
         "ok lib: in the module\nok lib_test: beside the code\n2 of 2 tests passed\n"
     );
     // A program cannot catch a panic, so a normal build refuses the function.
-    let main = "import std/testing with assert_panics\n\nfn main() -> Unit {\n  \
+    let main = "import std/testing (assert_panics)\n\nfn main() -> Unit {\n  \
                 let _message = assert_panics { 1 }\n}\n";
     fs::write(shop.join("src/main.ast"), main).unwrap();
     let outcome = run(&shop);

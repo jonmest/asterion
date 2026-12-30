@@ -1,11 +1,11 @@
 //! People who sign in.
 
-import std/net/http with Request, Response
-import std/web/oauth with OAuthError, Provider
-import std/web/oauth/sign_in with Returned, SignIn
+import std/net/http (Request, Response)
+import std/web/oauth (OAuthError, Provider)
+import std/web/oauth/sign_in (Returned, SignIn)
 
-import apps with Work, back, board, signs, tool, why
-import people with Somebody
+import apps (Work, back, board, signs, tool, why)
+import people (Somebody)
 
 /// What a request to the routes of a sign-in leads to.
 type Came = { found: Option[Result[Returned, OAuthError]], answer: Response }
@@ -96,7 +96,7 @@ pub fn run(provider: Provider) -> Unit does Work, Fail[OAuthError] {
 
   let code = fn(request: Request) request.query("code").expect("a code")
   let (one, other) = (Somebody.agrees(started(plan)), Somebody.agrees(started(plan)))
-  let mixed = { one with url: one.url.replace(code(one), code(other)) }
+  let mixed = { ..one, url: one.url.replace(code(one), code(other)) }
   show("a code of another sign-in", arrived(plan, mixed))
 
   let elsewhere = SignIn.new(board(provider), "https://evil.test/back", apps.key())

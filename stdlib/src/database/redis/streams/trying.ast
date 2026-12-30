@@ -1,8 +1,8 @@
 /// Trying to handle an entry until it is clear what becomes of it.
 
-import std/async with Async, CanRetry
-import std/database/redis/streams/entry with StreamEntry
-import std/time with Clock, Duration, duration
+import std/async (Async, CanRetry)
+import std/database/redis/streams/entry (StreamEntry)
+import std/time (Clock, Duration, duration)
 
 /// Why an entry was not handled.
 type Problem = { text: String, is_temporary: Bool, retry_after: Option[Duration] }

@@ -1,10 +1,10 @@
 // `print` and `print_line` of the prelude write the `Display` text of any value, with the
 // operations of `Console`, which is in the prelude too. `console.collected` handles them for a test.
 
-import std/async with Async
-import std/core/decimal with Decimal
+import std/async (Async)
+import std/core/decimal (Decimal)
 import std/system/console
-import std/time with Duration, Time
+import std/time (Duration, Time)
 
 fn report(best: i32) -> Unit does Console {
   print_line(best)

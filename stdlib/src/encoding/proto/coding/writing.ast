@@ -1,8 +1,8 @@
 /// The functions with which `to_fields` of a message makes its fields.
 
-import std/encoding/proto/coding/kinds with Kind
-import std/encoding/proto/inner/wire with Field
-import std/encoding/proto/message as messages with Unknown
+import std/encoding/proto/coding/kinds (Kind)
+import std/encoding/proto/inner/wire (Field)
+import std/encoding/proto/message (Unknown) as messages
 
 /// All fields of a message, from those of each field, and the unknown ones at the end.
 pub(pkg) fn fields(known: Array[Array[Field]], unknown: Unknown) -> Array[Field] {

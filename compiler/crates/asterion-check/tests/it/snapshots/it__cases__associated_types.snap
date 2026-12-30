@@ -2,7 +2,7 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/associated.txt\"))"
 ---
-import std/core/list with List
+import std/core/list (List)
 
 trait Container {
   type Item
@@ -104,7 +104,7 @@ fn unclear[T: C[Item = String]](x: T) -> String { x.b() }
 fn clear[T: C + B[Item = String]](x: T) -> String { x.b() }
 => main:4 error[TYP-34] `Item`: `Item` can be the type of `B` or of `A`
 
-import std/core/list with List
+import std/core/list (List)
 
 trait A { type Item; fn a(self) -> Self.Item }
 trait B { type Item; fn b(self) -> Self.Item }

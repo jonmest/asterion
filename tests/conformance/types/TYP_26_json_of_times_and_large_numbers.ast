@@ -1,9 +1,9 @@
 // A `Time` is its text in JSON, and an `i64` or `u64` is a number with all of its digits, which is read
 // from a text as well.
 
-import std/encoding with Decode
+import std/encoding (Decode)
 import std/encoding/json
-import std/time with Time
+import std/time (Time)
 
 type Visit = { at: Time, count: i64 } deriving (Eq, Debug, Codec)
 

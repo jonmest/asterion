@@ -1,8 +1,8 @@
 /// The answer to a call, before it is a response and after it was one.
 
-import std/encoding with Decode, Encode, Value
-import std/net/remote/api with CallProblem
-import std/net/remote/feed as feeds with Feed
+import std/encoding (Decode, Encode, Value)
+import std/net/remote/api (CallProblem)
+import std/net/remote/feed (Feed) as feeds
 
 /// What the code of the service gave for one call: the result of the operation, the failure that
 /// its type declares, or the values of an operation that gives a `Feed`.

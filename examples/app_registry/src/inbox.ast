@@ -3,12 +3,12 @@
 /// Messages come twice after a crash, and those of two topics in any order. Neither matters: a log
 /// has each event once, and the core looks at the time that the source gave it.
 
-import std/async with Async
-import std/encoding with DecodeError
-import std/net/kafka with Kafka, KafkaError
+import std/async (Async)
+import std/encoding (DecodeError)
+import std/net/kafka (Kafka, KafkaError)
 
-import core/registry with Event
-import logs with Logs, LogsError
+import core/registry (Event)
+import logs (Logs, LogsError)
 import sources/billing
 import sources/catalog
 import sources/security

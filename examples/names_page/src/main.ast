@@ -1,4 +1,4 @@
-import std/web/page with PageRoute, View, button, h1, li, route, state, text, ul
+import std/web/page (PageRoute, View, button, h1, li, route, state, text, ul)
 import std/web/page/browser
 import std/web/page/visit
 

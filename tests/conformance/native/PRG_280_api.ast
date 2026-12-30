@@ -1,18 +1,18 @@
 // An API that takes tokens, a program without a browser, and signing out at the provider.
 
-import std/async with Async
-import std/core/secret with Secret
-import std/crypto/jwt with Claims
-import std/encoding with Value
-import std/net/http with Request, Response, Route
-import std/net/urls with Url
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone
-import std/web/oauth with App, OAuth, OAuthError, Provider
-import std/web/oauth/bearer with Bearer, Guard
-import std/web/oauth/pretend with Pretend
+import std/async (Async)
+import std/core/secret (Secret)
+import std/crypto/jwt (Claims)
+import std/encoding (Value)
+import std/net/http (Request, Response, Route)
+import std/net/urls (Url)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone)
+import std/web/oauth (App, OAuth, OAuthError, Provider)
+import std/web/oauth/bearer (Bearer, Guard)
+import std/web/oauth/pretend (Pretend)
 import std/web/oauth/sign_in
-import std/web/oauth/tokens as others with TokenService
+import std/web/oauth/tokens (TokenService) as others
 
 effect Later { fn pass(time: Duration) -> Unit }
 
@@ -115,11 +115,11 @@ test "a request with a good token gets to the route, and others are told what is
     let twice = signed.add_header("authorization", "Bearer ${good}")
     assert(ask(guard, twice).status == 400)
 
-    let post = ask(guard, { signed with method: Post })
+    let post = ask(guard, { ..signed, method: Post })
     assert(why(post) == "403 Bearer error=\"insufficient_scope\", scope=\"orders:write\"")
 
     let writer = pretend.token_for(there(), "7", name(), ["orders:read", "orders:write"])
-    let post = { signed with method: Post }.with_header("authorization", "bearer ${writer}")
+    let post = { ..signed, method: Post }.with_header("authorization", "bearer ${writer}")
     assert(ask(guard, post).status == 201)
   }
 }
@@ -136,7 +136,7 @@ test "a token that does not hold is refused, and the answer says why" {
 
     // A token that belongs to a key of the sender, which is not looked at here.
     let claims = Claims.new("7", name(), Duration.minutes(1))
-    let bound = { claims with more: [("cnf", Value.Object([]))] }
+    let bound = { ..claims, more: [("cnf", Value.Object([]))] }
     let bound = asked_with(guard, jwt.sign(bound, there().signing_key()))
     assert(why(bound) == invalid("the token is for another use"))
     Later.pass(Duration.minutes(12))

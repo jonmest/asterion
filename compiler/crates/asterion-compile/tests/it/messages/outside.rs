@@ -148,7 +148,7 @@ fn an_option_in_an_option_and_other_keys_have_no_form_outside() {
     let lacks = |ty: &str| format!("TYP-26] `{ty}` does not implement `Encode`");
     let field = |ty: &str| {
         format!(
-            "import std/encoding with Value\nimport std/core/secret with Secret\n\
+            "import std/encoding (Value)\nimport std/core/secret (Secret)\n\
              type Row = {{ a: u8 }} deriving (Eq, Ord, Encode)\n\
              type Name = One | Two deriving (Eq, Ord, Encode)\n\
              type Tagged = One | Two deriving (Eq, Ord, Encode(tag: \"type\"))\n\

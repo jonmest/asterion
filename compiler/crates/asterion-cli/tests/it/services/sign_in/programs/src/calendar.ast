@@ -1,18 +1,18 @@
 //! 8. A service that asks the calendar of a person while they are away. Their tokens are sealed in a table, and are
 //! renewed by one task at a time, because the provider takes each `refresh` only once.
 
-import std/async with Async
-import std/core/secret with Secret
-import std/crypto with Key
-import std/database with Database, DatabaseError, sql
+import std/async (Async)
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/database (Database, DatabaseError, sql)
 import std/database/sqlite
-import std/net/http with Client, Http, Request, Route
-import std/system/random with Random
-import std/time with Clock, duration
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/sign_in with SignIn
-import std/web/oauth/tokens with Tokens
+import std/net/http (Client, Http, Request, Route)
+import std/system/random (Random)
+import std/time (Clock, duration)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/sign_in (SignIn)
+import std/web/oauth/tokens (Tokens)
 
 import browser
 

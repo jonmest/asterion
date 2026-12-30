@@ -15,7 +15,7 @@ fn workspace(name: &str) -> PathBuf {
     let money = "/// Amounts of money.\n\n/// An amount in cents.\npub opaque type Cents = i64 \
                  deriving (Eq, Debug)\n\n/// Makes an amount.\npub fn cents(count: i64) -> Cents \
                  { Cents(count) }\n\nfn hidden() -> Unit {}\n";
-    let shop = "/// What is in the cart.\n\nimport money/all with Cents\n\n\
+    let shop = "/// What is in the cart.\n\nimport money/all (Cents)\n\n\
                 /// The total of `prices`, a value of `Cents` <each>.\n///\n\
                 /// ```ml\n/// import money/all\n/// import shop/cart\n///\n\
                 /// assert(cart.total([all.cents(1)]) == all.cents(1))\n/// ```\n\

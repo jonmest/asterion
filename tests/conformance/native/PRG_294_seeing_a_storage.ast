@@ -1,16 +1,16 @@
 //! What a program does with its storage in the log, in numbers, and in traces.
 
-import std/async with Async
-import std/cloud/aws with Credentials
-import std/cloud/storage with About, Storage, StorageError
+import std/async (Async)
+import std/cloud/aws (Credentials)
+import std/cloud/storage (About, Storage, StorageError)
 import std/cloud/storage/observed as files
-import std/net/http with Request, Route
+import std/net/http (Request, Route)
 import std/net/http/observed
 import std/observe/log
-import std/observe/metrics with Metrics
+import std/observe/metrics (Metrics)
 import std/observe/trace
 import std/system/random
-import std/time with duration
+import std/time (duration)
 
 fn letter() -> Unit does Storage, Async, Fail[StorageError] {
   Storage.put(
@@ -80,7 +80,7 @@ test "the spans of a request are parts of its own" {
       http.empty()
     }
 
-    let routes = [Route.get("/", answer)] |> Route.around_all(fn(request, next) {
+    let routes = [Route.get("/", answer)] |> Route.around_all(_, fn(request, next) {
       with observed.traced(request)
       with files.traced
       next()?

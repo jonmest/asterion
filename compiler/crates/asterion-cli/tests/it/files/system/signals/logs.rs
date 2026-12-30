@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::files::folder;
 
 /// Writes more than a pipe holds, waits until its standard input ends, and writes once more.
-const TALKATIVE: &str = r#"import std/observe/log with Field
+const TALKATIVE: &str = r#"import std/observe/log (Field)
 
 fn main() {
   with log.to_standard_error
@@ -23,9 +23,9 @@ fn main() {
 /// Six tasks write an entry that a pipe has no room for beside another one. Meanwhile the program writes a
 /// hundred that are below the level, and at the end it prints whether they waited, and whether an entry
 /// took longer than the reader and the entries before it.
-const CROWDED: &str = r#"import std/async with Async
-import std/observe/log with Field, Log
-import std/time with Clock, Duration, duration
+const CROWDED: &str = r#"import std/async (Async)
+import std/observe/log (Field, Log)
+import std/time (Clock, Duration, duration)
 
 fn write_much() -> Duration does Log, Clock {
   let start = Clock.elapsed()
@@ -51,8 +51,8 @@ fn main() {
 
 /// Writes an entry that is much longer than a pipe, and prints whether that held it for longer than the
 /// second that it may wait. Then it waits until its standard input ends, and writes once more.
-const LONG: &str = r#"import std/observe/log with Field
-import std/time with Clock, duration
+const LONG: &str = r#"import std/observe/log (Field)
+import std/time (Clock, duration)
 
 fn main() {
   with log.to_standard_error

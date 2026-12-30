@@ -26,7 +26,7 @@ pub fn untitled(id: i32) -> Task { Task { id, title: \"\" } }
 ";
 
 const SERVICE: &str = "\
-import board_api with Board, Problem, Task, Titled, untitled
+import board_api (Board, Problem, Task, Titled, untitled)
 
 /// A task of this service.
 pub type Row = { task: Task }
@@ -49,7 +49,7 @@ pub fn why(problem: Problem) -> i32 {
   }
 }
 
-pub fn first() -> Task { { untitled(id: 1) with title: \"first\" } }
+pub fn first() -> Task { { ..untitled(id: 1), title: \"first\" } }
 
 test \"tasks are added\" {
   let task = serve { Board.add(\"tea\") }
@@ -60,7 +60,7 @@ test \"tasks are added\" {
 ";
 
 const PAGE: &str = "\
-import board_api with Board
+import board_api (Board)
 
 pub fn add_all(titles: Array[String]) -> Unit does Board {
   for title in titles {
@@ -72,7 +72,7 @@ pub fn add_all(titles: Array[String]) -> Unit does Board {
 ";
 
 const API_TEST: &str = "\
-import lib with Board, untitled
+import lib (Board, untitled)
 
 test \"an API can be pretended\" {
   let task = handle { Board.add(\"tea\") } {
@@ -151,7 +151,7 @@ fn a_field_is_renamed_in_every_package() {
     let title = renamed("title: String }", "name");
     let service = title.module("board_service", "lib");
     assert!(service.contains("Task { id: 1, name: title }"), "{service}");
-    assert!(service.contains("with name: \"first\""), "{service}");
+    assert!(service.contains(", name: \"first\" }"), "{service}");
     assert!(service.contains("fn title(self) -> String { self.task.name }"));
     assert!(
         title

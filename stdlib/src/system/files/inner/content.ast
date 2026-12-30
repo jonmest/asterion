@@ -72,7 +72,7 @@ pub(pkg) fn position(content: local Content, from: usize, wanted: u8) -> Option[
 
 /// The first `size` bytes, with zeros behind them if there are fewer.
 pub(pkg) fn resized(content: Content, size: usize) -> Content {
-  if size >= content.size { return { content with size } }
+  if size >= content.size { return { ..content, size } }
 
   let last = size / block_size
   let blocks = content.blocks.filter(fn((number, _)) number < last)

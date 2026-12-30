@@ -1,8 +1,8 @@
 /// The type `SessionSettings` of `std/web/sessions`.
 
-import std/crypto with Key
-import std/net/http with Cookie, SameSite
-import std/time with Duration, Time, duration
+import std/crypto (Key)
+import std/net/http (Cookie, SameSite)
+import std/time (Duration, Time, duration)
 
 /// How long sessions live, and what their cookie is like.
 pub(pkg) opaque type SessionSettings = {

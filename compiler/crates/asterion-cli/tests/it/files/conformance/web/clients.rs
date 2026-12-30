@@ -6,9 +6,9 @@ use crate::files::conformance::{same, tls};
 use super::serving::programs::{by_node, serving};
 
 /// A server that asks for certificates as `CLIENTS` says, and answers with the name of the client.
-const SERVER: &str = r#"import std/async with Async
-import std/time with Duration
-import std/net/http with HttpError, HttpServer, Request, Response, Route, Tls
+const SERVER: &str = r#"import std/async (Async)
+import std/time (Duration)
+import std/net/http (HttpError, HttpServer, Request, Response, Route, Tls)
 
 fn answer(request: Request) -> Response {
   if let Some(url) = request.query("to") { return http.redirect(url, status: 302) }
@@ -29,7 +29,7 @@ fn main() {
 "#;
 
 /// Requests to a server where a certificate is optional and to one where it is required.
-const CLIENT: &str = r#"import std/net/http with Client, HttpError, Request, Response, Tls
+const CLIENT: &str = r#"import std/net/http (Client, HttpError, Request, Response, Tls)
 import std/net/urls
 
 fn shown(result: Result[Response, HttpError]) -> String {
@@ -54,9 +54,9 @@ fn main() {
   let required = "https://localhost:REQUIRED"
   let keys = Tls { certificate: "CERTS/client.pem", key: "CERTS/key.pem" }
   let with_keys = fn(address: String, keys: Tls) Client.new(address, certificate: Some(keys))
-  let nameless = { keys with certificate: "CERTS/client_without_name.pem" }
-  let stranger = { keys with certificate: "CERTS/client_stranger.pem" }
-  let missing = { keys with certificate: "none.pem" }
+  let nameless = { ..keys, certificate: "CERTS/client_without_name.pem" }
+  let stranger = { ..keys, certificate: "CERTS/client_stranger.pem" }
+  let missing = { ..keys, certificate: "none.pem" }
   print_line(shown(Client.new(optional).get("/")))
   print_line(shown(with_keys(optional, keys).get("/")))
   print_line(shown(with_keys(optional, nameless).get("/")))
@@ -154,8 +154,8 @@ fn a_client_without_exactly_one_clear_name_has_none() {
 
 /// A service that says what it read in a header, gives it back in one of an answer, and does the same
 /// with an answer in parts.
-const NAMES_SERVER: &str = r#"import std/async with Async
-import std/net/http with HttpServer, Request, Response, Route
+const NAMES_SERVER: &str = r#"import std/async (Async)
+import std/net/http (HttpServer, Request, Response, Route)
 
 fn said(request: Request) -> String { request.header("x-name").unwrap_or("none") }
 
@@ -176,7 +176,7 @@ fn main() {
 }
 "#;
 
-const NAMES_CLIENT: &str = r#"import std/net/http with Http, Request
+const NAMES_CLIENT: &str = r#"import std/net/http (Http, Request)
 
 fn main() {
   for path in ["/whole", "/parts"] {

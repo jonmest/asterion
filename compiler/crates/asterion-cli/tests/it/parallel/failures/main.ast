@@ -2,7 +2,7 @@
 // first failure goes on, and the others are let go of (EFF-35): the runtime library marks every
 // object, so one that is left alive ends the program with an error.
 
-import std/async with Async
+import std/async (Async)
 
 fn work(seed: i32) -> i32 {
   let mut total = seed

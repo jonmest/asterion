@@ -1,6 +1,6 @@
-import std/async with Async
-import std/core/list with List
-import std/time with Duration, Time, Zone
+import std/async (Async)
+import std/core/list (List)
+import std/time (Duration, Time, Zone)
 
 effect Log {
   fn write(entry: String) -> Unit

@@ -1,8 +1,8 @@
 /// The real code of the order service: it asks `Stock` for what an order needs, and keeps the
 /// orders in `Book`.
 
-import orders_api with Order, OrderProblem, Orders
-import stock_api with Stock, StockProblem
+import orders_api (Order, OrderProblem, Orders)
+import stock_api (Stock, StockProblem)
 
 /// The orders that were placed, which the service keeps while it runs.
 pub effect Book {

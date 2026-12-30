@@ -1,13 +1,20 @@
 //! What a client of S3 sends, and when it sends it again. The tests play the server. What happens to a connection that
 //! breaks in the middle is tested with a real one, in `asterion-cli/tests/it/library/storage`.
 
-import std/async with Async, CanRetry
-import std/cloud/aws with Credentials
-import std/cloud/storage with
-  About, ObjectItem, ObjectPage, PartUpload, Storage, StorageError, UploadedPart
-import std/net/http with Header, HttpError, HttpProblem, Request
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone, duration
+import std/async (Async, CanRetry)
+import std/cloud/aws (Credentials)
+import std/cloud/storage (
+  About,
+  ObjectItem,
+  ObjectPage,
+  PartUpload,
+  Storage,
+  StorageError,
+  UploadedPart,
+)
+import std/net/http (Header, HttpError, HttpProblem, Request)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone, duration)
 
 /// What the server does with a request.
 type Reply =
@@ -43,7 +50,7 @@ fn against[T](
     match reply {
       Says(status, headers, text) => {
         let headers = headers.map(fn(pair) Header { name: pair.0, value: pair.1 })
-        { http.empty(status:) with headers, body: text.to_bytes() }
+        { ..http.empty(status:), headers, body: text.to_bytes() }
       }
       Breaks(problem) => Fail.raise(HttpError { url: "", problem, repeatable: false })
     }
@@ -263,7 +270,7 @@ test "an upload that no server began ends no other one" {
     "x.n.",
     "x.n...",
   ] {
-    let odd = { upload with id }
+    let odd = { ..upload, id }
     let (answer, asked) = against([]) { odd.cancel()? }
     assert(answer == Ok(()) && asked.is_empty())
 
@@ -278,7 +285,7 @@ test "an upload that no server began ends no other one" {
 test "an object in parts whose last answer was lost" {
   let part = UploadedPart { number: 1, version: "v", size: 1, crc32: None }
   let finish = fn(replies: Array[Reply]) {
-    against(replies) { { upload with id: "${mark.1}.n.u/1" }.finish([part])? }
+    against(replies) { { ..upload, id: "${mark.1}.n.u/1" }.finish([part])? }
   }
 
   // The status can be 200 and the text a failure.
@@ -314,7 +321,7 @@ test "who got no answer finishes an object in parts again" {
   let finish = fn(there: (String, String)) {
     let head = Says(200, [("etag", "\"w\""), there], "")
     against([head, head]) {
-      { upload with id: "${mark.1}.n.u" }.finish([part], only: IfAbsent)?
+      { ..upload, id: "${mark.1}.n.u" }.finish([part], only: IfAbsent)?
     }
   }
   let (answer, asked) = finish(mark)

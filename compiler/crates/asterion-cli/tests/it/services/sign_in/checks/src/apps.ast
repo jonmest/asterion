@@ -1,17 +1,17 @@
 //! The apps that the provider knows, and what all checks need.
 
-import std/async with Async
-import std/core/secret with Secret
-import std/crypto with Key
-import std/crypto/jwt with TokenKey
-import std/crypto/keys with PrivateKey
-import std/net/http with Http
-import std/system/random with Random
-import std/time with Clock, duration
-import std/web/oauth with App, OAuth, OAuthError, Provider
-import std/web/oauth/pretend with Pretend
+import std/async (Async)
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/crypto/jwt (TokenKey)
+import std/crypto/keys (PrivateKey)
+import std/net/http (Http)
+import std/system/random (Random)
+import std/time (Clock, duration)
+import std/web/oauth (App, OAuth, OAuthError, Provider)
+import std/web/oauth/pretend (Pretend)
 
-import people with Somebody
+import people (Somebody)
 
 pub effect Work = OAuth, Http, Somebody, Async, Clock, Random, Console
 

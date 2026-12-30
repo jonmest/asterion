@@ -2,15 +2,15 @@
 //! of sessions that is as slow. It prints how often the provider was asked, and whether five tasks that ask at the same
 //! time take less than twice as long as one.
 
-import std/async with Async
-import std/core/secret with Secret
-import std/database/redis with Redis
-import std/encoding with Value
-import std/net/http with Client, HttpServer, Route
-import std/time with Clock, duration
-import std/web/oauth with App, Provider
-import std/web/oauth/tokens with TokenService
-import std/web/sessions with SessionStore
+import std/async (Async)
+import std/core/secret (Secret)
+import std/database/redis (Redis)
+import std/encoding (Value)
+import std/net/http (Client, HttpServer, Route)
+import std/time (Clock, duration)
+import std/web/oauth (App, Provider)
+import std/web/oauth/tokens (TokenService)
+import std/web/sessions (SessionStore)
 
 /// How often the provider was asked for a token.
 effect Asked {

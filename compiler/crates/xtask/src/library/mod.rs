@@ -129,10 +129,10 @@ mod tests {
     #[test]
     fn what_an_index_passes_on_is_checked_in_its_parts() {
         let index = format!(
-            "{EXAMPLE}pub import std/net/pool/inner/size with Pool, PoolOptions, try_open\n\
-             pub import std/net/pool/inner/more with MoreError, PoolError\n"
+            "{EXAMPLE}pub import std/net/pool/inner/size (Pool, PoolOptions, try_open)\n\
+             pub import std/net/pool/inner/more (MoreError, PoolError)\n"
         );
-        let size = "pub(pkg) import std/net/pool/inner/deep with try_open\n\
+        let size = "pub(pkg) import std/net/pool/inner/deep (try_open)\n\
                     pub(pkg) type Pool = { size: i32 }\npub(pkg) type PoolOptions = { size: i32 }\n";
         let more = "pub(pkg) type PoolError = | Full\npub(pkg) type MoreError = | More\n\
                     pub(pkg) type Inside = i32\n";
@@ -162,11 +162,11 @@ mod tests {
 
     #[test]
     fn a_module_that_keeps_all_principles_has_no_findings() {
-        let inner = "import std/core/list with List\n\
+        let inner = "import std/core/list (List)\n\
                      pub(pkg) type UrlError = | Empty deriving (Debug)\n\
                      pub(pkg) fn parse(text: String, strict: Bool = false) -> String \
                      does Fail[UrlError] { text }\n";
-        let index = format!("{EXAMPLE}pub import std/net/urls/inner/read with UrlError, parse\n");
+        let index = format!("{EXAMPLE}pub import std/net/urls/inner/read (UrlError, parse)\n");
         let all = [
             ("std/net/urls/inner/read", inner),
             ("std/net/urls/lib", &index),
@@ -187,7 +187,7 @@ mod tests {
                 ),
                 (
                     "std/time/bare",
-                    "import std/net/http with Request\npub fn go() -> Unit { () }\n"
+                    "import std/net/http (Request)\npub fn go() -> Unit { () }\n"
                 ),
             ]),
             [

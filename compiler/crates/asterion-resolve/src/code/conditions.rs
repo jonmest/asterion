@@ -1,6 +1,7 @@
 //! The parts of a condition, for the message of an assertion (MOD-23).
 
-use crate::code::tree::{BinaryOperator, Body, Expr, ExprId, UnaryOperator};
+use crate::code::operators::{BinaryOperator, UnaryOperator};
+use crate::code::tree::{Body, Expr, ExprId};
 
 impl Body {
     /// The conditions that `&&` joins in this one, in the order of the code, or only this one.

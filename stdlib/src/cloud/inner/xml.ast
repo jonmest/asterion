@@ -1,8 +1,8 @@
 /// The XML in the answers of S3 and of the services of AWS that give keys: elements and their texts.
 /// Attributes, comments, and the prefixes of names say nothing there and are left out.
 
-import std/core/list with List
-import std/core/units as source with Source, part, stands_at, unit, units, until
+import std/core/list (List)
+import std/core/units (Source, part, stands_at, unit, units, until) as source
 
 /// An element with the text that is directly in it and the elements in it.
 pub(pkg) type Element = { name: String, text: String, inside: Array[Element] }
@@ -74,7 +74,7 @@ fn outermost(text: String) -> Option[Element] does Fail[Broken] {
       if local_name(source.part(next + 2, at - 1)) != top.name {
         Fail.raise(Broken)
       }
-      top = { outer with inside: [closed(top), ..outer.inside] }
+      top = { ..outer, inside: [closed(top), ..outer.inside] }
       around = rest
       depth -= 1
     } else {
@@ -88,7 +88,7 @@ fn outermost(text: String) -> Option[Element] does Fail[Broken] {
 
       let started = Open { name, texts: [], inside: [] }
       if is_empty {
-        top = { top with inside: [closed(started), ..top.inside] }
+        top = { ..top, inside: [closed(started), ..top.inside] }
       } else {
         around = [top, ..around]
         top = started
@@ -101,7 +101,7 @@ fn outermost(text: String) -> Option[Element] does Fail[Broken] {
 }
 
 fn with_text(open: Open, text: String) -> Open {
-  { open with texts: [text, ..open.texts] }
+  { ..open, texts: [text, ..open.texts] }
 }
 
 fn closed(open: Open) -> Element {

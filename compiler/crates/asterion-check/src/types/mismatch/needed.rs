@@ -153,10 +153,12 @@ impl Checker<'_, '_> {
         };
         let mut expressions = self.body.expressions.iter();
         let found_here = expressions.find(|(_, expr)| expr.node == node);
-        let subject = match found_here.map(|(_, expr)| &expr.content) {
-            Some(Expr::Local(local)) => format!("`{}`", self.text(self.body.locals[*local].name)),
-            Some(_) | None => "this number".to_owned(),
+        let name = match found_here.map(|(_, expr)| &expr.content) {
+            Some(Expr::Local(local)) => self.written_name(*local),
+            Some(_) | None => None,
         };
+        let subject = name.map(|name| format!("`{}`", self.text(name)));
+        let subject = subject.unwrap_or_else(|| "this number".to_owned());
         let ty = self.writer().text(found);
         let reason = self.reason(fixed.because);
         let message = format!("{subject} is `{ty}` because {reason}");
@@ -307,6 +309,17 @@ impl Checker<'_, '_> {
             Some(shown) => shown.add_to(report),
             None => report,
         };
+        self.with_repair(report, found, want, node)
+    }
+
+    /// Adds to the report about a type that does not fit what to write at `node` instead.
+    fn with_repair(&mut self, report: Report, found: TyId, want: Want, node: NodeId) -> Report {
+        if let Because::ClosureResult(ClosureForm::Gap) = want.because {
+            return report;
+        }
+        if let (Ty::Function(_), Some(note)) = (self.unifier.get(found), self.gap_note(node)) {
+            return report.note(note);
+        }
         if let Some(advice) = self.advice_for_answer(found, want.ty) {
             return report.note(advice);
         }
@@ -314,6 +327,7 @@ impl Checker<'_, '_> {
         if let Because::Item(_) = want.because {
             return self.advice_for_items(report, found, want.ty, node);
         }
+        let are_numbers = self.is_number(want.ty) && self.is_number(found);
         let repair = self.repair(want.ty, found, node);
         let report = repair.into_iter().fold(report, Report::fix);
         if are_numbers {
@@ -411,6 +425,10 @@ impl Checker<'_, '_> {
             Because::ClosureResult(ClosureForm::With) => {
                 report.note("this is the value of the code after `with`")
             }
+            Because::ClosureResult(ClosureForm::Gap) => report.note(
+                "`_` makes a function that gives what the call gives; to do more with that, write \
+                     a closure, as in `fn(value) f(value, 1)?`",
+            ),
             Because::Condition | Because::Logic => report.note(self.advice_for_condition(found)),
             Because::Argument { .. }
             | Because::ClosureParameter

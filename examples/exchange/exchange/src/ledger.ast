@@ -7,13 +7,29 @@
 /// through every operation: cash and shares are never negative, held amounts never exceed their
 /// balances, and the totals of cash and of each symbol never change.
 
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 
-import clearing_api with ClearingProblem
-import exchange_api with
-  AccountView, PositionView, Price, Quantity, Side, Symbol, TradeView, Trader, known_symbols,
-  known_traders, parse_price, price_amount, quantity, quantity_count, symbol, symbol_text, trader,
-  trader_text
+import clearing_api (ClearingProblem)
+import exchange_api (
+  AccountView,
+  PositionView,
+  Price,
+  Quantity,
+  Side,
+  Symbol,
+  TradeView,
+  Trader,
+  known_symbols,
+  known_traders,
+  parse_price,
+  price_amount,
+  quantity,
+  quantity_count,
+  symbol,
+  symbol_text,
+  trader,
+  trader_text,
+)
 
 /// How much of one symbol an account has, and how much is held for open sell orders.
 pub type Position = { shares: i64, held: i64 } deriving (Eq, Debug)
@@ -85,7 +101,7 @@ fn position_of(account: Account, symbol: Symbol) -> Position {
 }
 
 fn with_position(account: Account, symbol: Symbol, position: Position) -> Account {
-  { account with positions: account.positions.insert(symbol, position) }
+  { ..account, positions: account.positions.insert(symbol, position) }
 }
 
 /// What `order` holds, if the ledger has a hold for it.
@@ -137,7 +153,7 @@ pub fn hold(
         if available < cost {
           Err(InsufficientCash { trader: name, needed: cost, available })
         } else {
-          let changed = { account with held_cash: account.held_cash + cost }
+          let changed = { ..account, held_cash: account.held_cash + cost }
           let accounts = ledger.accounts.insert(trader, changed)
 
           let record = Hold {
@@ -151,7 +167,7 @@ pub fn hold(
             remaining_shares: 0,
           }
 
-          Ok({ ledger with accounts, holds: ledger.holds.insert(order, record) })
+          Ok({ ..ledger, accounts, holds: ledger.holds.insert(order, record) })
         }
       }
 
@@ -167,8 +183,7 @@ pub fn hold(
             available: available.to_i32(),
           })
         } else {
-          let changed =
-            with_position(account, symbol, { position with held: position.held + count })
+          let changed = with_position(account, symbol, { ..position, held: position.held + count })
           let accounts = ledger.accounts.insert(trader, changed)
 
           let record = Hold {
@@ -182,7 +197,7 @@ pub fn hold(
             remaining_shares: count,
           }
 
-          Ok({ ledger with accounts, holds: ledger.holds.insert(order, record) })
+          Ok({ ..ledger, accounts, holds: ledger.holds.insert(order, record) })
         }
       }
     }
@@ -199,7 +214,7 @@ fn broken(order: i32, reason: String) -> Result[Ledger, ClearingProblem] {
 /// with its number is refused: it must not look settled, because nothing was moved for it.
 pub fn settle(ledger: Ledger, trade: TradeView) -> Result[Ledger, ClearingProblem] {
   match ledger.settled.get(trade.id) {
-    Some(known) if known == { trade with settled: known.settled } => return Ok(ledger)
+    Some(known) if known == { ..trade, settled: known.settled } => return Ok(ledger)
     Some(_) => return broken(trade.buyer_order, "trade ${trade.id} was another one before")
     None => ()
   }
@@ -260,12 +275,13 @@ pub fn settle(ledger: Ledger, trade: TradeView) -> Result[Ledger, ClearingProble
   }
 
   let changed_buyer = with_position(
-    { buyer_account with
+    {
+      ..buyer_account,
       cash: buyer_account.cash - cost,
       held_cash: buyer_account.held_cash - reserved,
     },
     symbol,
-    { buyer_position with shares: buyer_position.shares + count },
+    { ..buyer_position, shares: buyer_position.shares + count },
   )
 
   // The seller's account is read after the buyer's change, so a trader who trades with
@@ -285,17 +301,18 @@ pub fn settle(ledger: Ledger, trade: TradeView) -> Result[Ledger, ClearingProble
   }
 
   let changed_seller = with_position(
-    { seller_account with cash: seller_account.cash + cost },
+    { ..seller_account, cash: seller_account.cash + cost },
     symbol,
-    { seller_position with
+    {
+      ..seller_position,
       shares: seller_position.shares - count,
       held: seller_position.held - count,
     },
   )
 
   let accounts = accounts_after_buyer.insert(trade.seller, changed_seller)
-  let buyer_left = { buyer with remaining_cash: buyer.remaining_cash - reserved }
-  let seller_left = { seller with remaining_shares: seller.remaining_shares - count }
+  let buyer_left = { ..buyer, remaining_cash: buyer.remaining_cash - reserved }
+  let seller_left = { ..seller, remaining_shares: seller.remaining_shares - count }
 
   let holds = ledger.holds
     .insert(trade.buyer_order, buyer_left)
@@ -303,12 +320,12 @@ pub fn settle(ledger: Ledger, trade: TradeView) -> Result[Ledger, ClearingProble
     .filter(fn((_, hold)) hold.remaining_cash > Decimal.zero() || hold.remaining_shares > 0)
 
   let settled = ledger.settled.insert(trade.id, trade)
-  Ok({ ledger with accounts, holds, settled })
+  Ok({ ..ledger, accounts, holds, settled })
 }
 
 /// Frees whatever `order` still holds, and refuses a hold for it from now on.
 pub fn release(ledger: Ledger, order: i32) -> Ledger {
-  let ended = { ledger with released: ledger.released.insert(order) }
+  let ended = { ..ledger, released: ledger.released.insert(order) }
   match ledger.holds.get(order) {
     None => ended
 
@@ -317,16 +334,18 @@ pub fn release(ledger: Ledger, order: i32) -> Ledger {
 
       Some(account) => {
         let changed = match held.side {
-          Buy => { account with held_cash: account.held_cash - held.remaining_cash }
+          Buy => { ..account, held_cash: account.held_cash - held.remaining_cash }
           Sell => {
             let position = position_of(account, held.symbol)
-            with_position(account, held.symbol, { position with
+            with_position(account, held.symbol, {
+              ..position,
               held: position.held - held.remaining_shares,
             })
           }
         }
 
-        { ended with
+        {
+          ..ended,
           accounts: ledger.accounts.insert(held.trader, changed),
           holds: ledger.holds.remove(order),
         }
@@ -503,7 +522,7 @@ test "a buy hold, a settle, and a release keep the totals and never move anythin
     assert(ben_view.cash == Decimal.new(100020))
     assert(settle(settled, trade) == Ok(settled))
 
-    let other = settle(settled, { trade with seller_order: 3 })
+    let other = settle(settled, { ..trade, seller_order: 3 })
     assert(other == Err(BrokenHold { order: 1, reason: "trade 1 was another one before" }))
 
     let released = release(settled, 69)

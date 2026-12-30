@@ -1,15 +1,15 @@
 /// Requests: those that a client sends, and those that came to a server.
 
-import std/core/stream with Stream
-import std/encoding with Decode, DecodeError, Encode
+import std/core/stream (Stream)
+import std/encoding (Decode, DecodeError, Encode)
 import std/encoding/json
-import std/net/http/arrival with Arrival, HttpStream, address, certificate, most_bytes
-import std/net/http/cookies with sent
-import std/net/http/headers with Header, Method, added, all, found, kind_of, length_of, replaced
+import std/net/http/arrival (Arrival, HttpStream, address, certificate, most_bytes)
+import std/net/http/cookies (sent)
+import std/net/http/headers (Header, Method, added, all, found, kind_of, length_of, replaced)
 import std/net/http/inner/multipart
-import std/net/http/refusals with Refusal, refusal, refuse, unfit
+import std/net/http/refusals (Refusal, refusal, refuse, unfit)
 import std/net/inner/fields
-import std/net/urls with decode_query, encode_query
+import std/net/urls (decode_query, encode_query)
 
 /// A request to a server. `Request.new(Put, "/books/7").with_json(book)` makes one.
 pub(pkg) type Request = {
@@ -60,7 +60,7 @@ pub fn with_form[T: Encode](request: Request, value: T) -> Request {
 /// The request with these bytes as its body. `content_type` says what they are, such as `image/png` or
 /// `text/plain; charset=utf-8`. Panics if it cannot be the value of a header.
 pub fn with_body(request: Request, body: Array[u8], content_type: String) -> Request {
-  { request with body }.with_header("content-type", content_type)
+  { ..request, body }.with_header("content-type", content_type)
 }
 
 /// The value of the first header with `name`, without regard to case.
@@ -76,12 +76,12 @@ pub fn header_values(request: local Request, name: String) -> Array[String] {
 /// The request with this header, in place of those with the same name. Panics on what no header can have,
 /// such as a line end.
 pub fn with_header(request: Request, name: String, value: String) -> Request {
-  { request with headers: replaced(request.headers, name, value) }
+  { ..request, headers: replaced(request.headers, name, value) }
 }
 
 /// The request with one more header, also if it has one with this name already. Panics as `with_header` does.
 pub fn add_header(request: Request, name: String, value: String) -> Request {
-  { request with headers: added(request.headers, name, value) }
+  { ..request, headers: added(request.headers, name, value) }
 }
 
 /// The path, before the `?`, with its `%` codes as they came.

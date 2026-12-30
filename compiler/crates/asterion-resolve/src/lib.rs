@@ -22,11 +22,12 @@ mod types;
 
 pub use code::body::body;
 pub use code::literals::plain_text;
+pub use code::operators::{BinaryOperator, UnaryOperator};
 pub use code::pattern_tree::{FieldPattern, Pattern, Rest, Sign};
 pub use code::tree::{
-    Argument, Arm, BinaryOperator, Body, Clause, Closure, ClosureForm, ClosureParameter, Expr,
-    ExprId, FieldValue, FunctionOwner, Literal, Local, LocalId, Located, Mutability, PatternId,
-    ReturnClause, Statement, TextPart, UnaryOperator,
+    Argument, Arm, Body, Clause, Closure, ClosureForm, ClosureParameter, Expr, ExprId, FieldValue,
+    FunctionOwner, Literal, Local, LocalId, Located, Mutability, PatternId, Piped, ReturnClause,
+    Statement, TextPart,
 };
 pub use constructors::unknown_variant;
 pub use defaults::{DefaultValue, ParameterDefault};

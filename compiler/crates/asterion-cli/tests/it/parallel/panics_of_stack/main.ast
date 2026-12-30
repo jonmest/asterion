@@ -1,8 +1,8 @@
 // A task runs out of stack in the middle of making text, and the others run their deferred code
 // (EFF-35, EXP-48).
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 fn deeper(n: usize) -> usize {
   let text = "a${n}"

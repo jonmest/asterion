@@ -1,6 +1,6 @@
-import std/encoding with DecodeError
-import std/net/kafka with KafkaHeader, KafkaPlace, Message, Received
-import std/time with Time
+import std/encoding (DecodeError)
+import std/net/kafka (KafkaHeader, KafkaPlace, Message, Received)
+import std/time (Time)
 
 type Order = { id: i32, customer: String } deriving (Eq, Debug, Codec)
 

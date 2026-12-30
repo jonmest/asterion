@@ -1,8 +1,8 @@
 /// The type `Duration` of `std/time`.
 
-import std/core/units with Source
-import std/debug with DebugParts
-import std/time/error with TimeError, TimeProblem
+import std/core/units (Source)
+import std/debug (DebugParts)
+import std/time/error (TimeError, TimeProblem)
 import std/time/reading
 
 /// A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of
@@ -10,7 +10,7 @@ import std/time/reading
 /// also: TimeDelta, TimeSpan, Interval
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// let lesson = duration"45m"
 /// assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s")
@@ -33,7 +33,7 @@ pub(pkg) type DurationParts = {
 /// a length of time has the form that `Duration.parse` reads.
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// assert(duration"1h 30m" == duration"90m")
 /// ```
@@ -101,7 +101,7 @@ pub fn to_seconds_f64(duration: local Duration) -> f64 {
 /// The units of a length of time.
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// let left = duration"26h 5m".parts()
 /// assert((left.days, left.hours, left.minutes) == (1, 2, 5))
@@ -144,7 +144,7 @@ impl Sub for Duration {
 /// `-`, or `None` if the second one is longer.
 ///
 /// ```ml
-/// import std/time with Duration, duration
+/// import std/time (Duration, duration)
 ///
 /// let (limit, took) = (duration"5s", duration"8s")
 /// assert(limit.try_sub(took).unwrap_or(Duration.zero()) == duration"0s")
@@ -167,7 +167,7 @@ pub fn times(duration: local Duration, count: i64) -> Duration {
 /// `times`, or `None` if the number is negative or the result does not fit.
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// // A number that somebody else sent.
 /// let seconds: i64 = 9223372036854775807
@@ -186,7 +186,7 @@ pub fn try_times(duration: local Duration, count: i64) -> Option[Duration] {
 /// also: div, split
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// assert(duration"1h".divided_by(8) == duration"7m 30s")
 /// ```
@@ -199,7 +199,7 @@ pub fn divided_by(duration: local Duration, count: i64) -> Duration {
 /// 0, or if the multiple does not fit. So a person does not see the microseconds of what was measured.
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// assert(duration"2m 31.468203s".round(duration"1s") == duration"2m 31s")
 /// assert(duration"2m 31.468203s".round(duration"1m") == duration"3m")
@@ -247,7 +247,7 @@ impl Debug for Duration {
 /// also: to_iso8601
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// assert(duration"1d 90m".to_iso() == "PT25H30M")
 /// ```
@@ -280,7 +280,7 @@ fn with_fraction(whole: i64, fraction: i64, places: usize) -> String {
 /// `date.plus_months(1)` counts those.
 ///
 /// ```ml
-/// import std/time with Duration, duration
+/// import std/time (Duration, duration)
 ///
 /// assert(Duration.parse("PT1H30M")? == duration"1h 30m")
 /// assert("${Duration.parse("PT90M")?}" == "1h 30m")

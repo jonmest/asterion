@@ -1,4 +1,4 @@
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 // Code that a function gets and calls does the same whether it comes to the place of the call or not.
 

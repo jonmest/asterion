@@ -1,6 +1,6 @@
 /// The type `Histogram` of `std/observe/metrics`.
 
-import std/observe/metrics/metric with Metric, Metrics
+import std/observe/metrics/metric (Metric, Metrics)
 
 /// How often values were in each of several ranges, such as the times of requests, so that Prometheus
 /// can say how long the slowest hundredth took.

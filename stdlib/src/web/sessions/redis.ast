@@ -2,14 +2,14 @@
 
 // Not from `std/database/redis`, whose client, streams, and server in memory every program with sessions would check.
 import std/database/redis/asking
-import std/database/redis/command with RedisCommand, cmd
-import std/database/redis/driver with Redis
-import std/database/redis/error with RedisError
+import std/database/redis/command (RedisCommand, cmd)
+import std/database/redis/driver (Redis)
+import std/database/redis/error (RedisError)
 import std/database/redis/scripts
 import std/database/redis/values
 import std/encoding/json
-import std/time with Time
-import std/web/sessions/store with SessionError, SessionStore, StoredSession
+import std/time (Time)
+import std/web/sessions/store (SessionError, SessionStore, StoredSession)
 
 /// What a session is besides its value, which has a key of its own: somebody can change the value while somebody
 /// else notes that the session was used, and neither takes back what the other did.
@@ -26,8 +26,8 @@ fn away(error: RedisError) -> SessionError { NoStore("${error}") }
 /// gone by itself when it ends.
 ///
 /// ```ml
-/// import std/database/redis with Redis
-/// import std/web/sessions with SessionStore
+/// import std/database/redis (Redis)
+/// import std/web/sessions (SessionStore)
 ///
 /// fn ready(service: fn() -> Unit does (SessionStore, Redis)) -> Unit does Redis {
 ///   with sessions.in_redis
@@ -58,7 +58,7 @@ fn found(id: String) -> Option[StoredSession] does Redis, Fail[RedisError] {
     [Some(session), Some(value)] => {
       // One that another version of this program wrote in another form is none.
       let session: Option[StoredSession] = json.decode(session).ok()
-      session.map(fn(session) { session with value })
+      session.map(fn(session) { ..session, value })
     }
     _ => None
   }
@@ -66,7 +66,7 @@ fn found(id: String) -> Option[StoredSession] does Redis, Fail[RedisError] {
 
 /// Everything but the value.
 fn text_of(session: StoredSession) -> String {
-  json.encode({ session with value: "" })
+  json.encode({ ..session, value: "" })
 }
 
 /// What notes a session under its person, whom a visitor has not.
@@ -89,7 +89,7 @@ fn added(id: String, session: StoredSession) -> Unit does Redis, Fail[RedisError
 
 fn renewed(id: String, used: Time, ends: Time) -> Unit does Redis, Fail[RedisError] {
   let Some(old) = found(id)? else { return () }
-  let session = { old with used, ends }
+  let session = { ..old, used, ends }
   let at = ends.to_unix_millis()
   done(
     [

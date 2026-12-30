@@ -1,12 +1,12 @@
 /// Requests to other services. `Client` is for many to the same one.
 
-import std/core/stream with Stream
-import std/encoding with Encode
-import std/net/http/headers with Header, Method, found, length_of, replaced
-import std/net/http/open with HttpOpen
-import std/net/http/request with Request
-import std/net/http/response with HttpError, HttpProblem, Response
-import std/time with Duration
+import std/core/stream (Stream)
+import std/encoding (Encode)
+import std/net/http/headers (Header, Method, found, length_of, replaced)
+import std/net/http/open (HttpOpen)
+import std/net/http/request (Request)
+import std/net/http/response (HttpError, HttpProblem, Response)
+import std/time (Duration)
 
 /// The certificate and the key of a server, or of a client that presents them: the paths of two PEM files,
 /// of which the first one also has the certificates that lead to a root.
@@ -87,7 +87,7 @@ pub(pkg) fn usual_ways() -> Ways {
 
 /// For a request whose answer is only of use from the address that is asked.
 pub(pkg) fn only_here(within: Duration, most_bytes: usize) -> Ways {
-  { usual_ways() with within, most_bytes, follows_redirects: false }
+  { ..usual_ways(), within, most_bytes, follows_redirects: false }
 }
 
 /// The answer to a `Get` of `url`. It has 30 seconds and 16 MiB, and a status from 400 on is a failure, here
@@ -118,27 +118,27 @@ pub(pkg) fn failed(request: Request, problem: HttpProblem) -> HttpError {
 /// The request as another service gets it.
 pub(pkg) fn request_of(call: HttpCall) -> Request {
   let HttpCall { method, url, headers, body, .. } = call
-  { Request.new(method, url) with headers, body }
+  { ..Request.new(method, url), headers, body }
 }
 
 pub(pkg) fn with_whole_body(call: HttpCall, body: Array[u8]) -> HttpCall {
-  { call with body }
+  { ..call, body }
 }
 
 pub(pkg) fn url_of(call: HttpCall) -> String { call.url }
 
 /// The call for an answer that goes on for as long as somebody reads it.
 pub(pkg) fn without_end(call: HttpCall) -> HttpCall {
-  { call with within: 0 }
+  { ..call, within: 0 }
 }
 
 /// The call, for which an answer that points elsewhere is the answer.
 pub(pkg) fn without_redirects(call: HttpCall) -> HttpCall {
-  { call with follows_redirects: false }
+  { ..call, follows_redirects: false }
 }
 
 pub(pkg) fn with_call_header(call: HttpCall, name: String, value: String) -> HttpCall {
-  { call with headers: replaced(call.headers, name, value) }
+  { ..call, headers: replaced(call.headers, name, value) }
 }
 
 pub(pkg) fn prepared_call(request: Request, ways: Ways, is_whole: Bool) -> HttpCall {

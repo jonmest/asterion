@@ -1,17 +1,17 @@
 // A service and its caller, both watched: what is in the log, in the numbers, and in the traces.
 
-import std/async with Async
-import std/encoding/proto with ProtoMessage
-import std/encoding/proto/well_known with Empty
-import std/net/grpc with Service, Status, Target
+import std/async (Async)
+import std/encoding/proto (ProtoMessage)
+import std/encoding/proto/well_known (Empty)
+import std/net/grpc (Service, Status, Target)
 import std/net/grpc/health
 import std/net/grpc/observed
 import std/net/grpc/stubs
-import std/net/tcp with Tcp, TcpError
-import std/observe/log with Field, LogEntry
-import std/observe/metrics with Metrics
-import std/observe/trace with Span
-import std/time with Duration
+import std/net/tcp (Tcp, TcpError)
+import std/observe/log (Field, LogEntry)
+import std/observe/metrics (Metrics)
+import std/observe/trace (Span)
+import std/time (Duration)
 
 /// The fields that are the same each time.
 fn shown(fields: Array[Field]) -> String {
@@ -57,7 +57,7 @@ fn main() {
 
   let (ended, entries) = log.collected(
     fn() trace.collected(fn() {
-      let services = health.with_health([]) |> Service.around(fn(next) {
+      let services = health.with_health([]) |> Service.around(_, fn(next) {
         with observed.traced
         with observed.logged
         with observed.measured

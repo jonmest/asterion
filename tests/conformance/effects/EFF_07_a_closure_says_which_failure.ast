@@ -1,7 +1,7 @@
 // [EFF-07]: a value before a dot that can fail in two ways, and a function that takes one of them. The type that
 // is written for the parameter of the closure says which one.
 
-import std/core/stream with Stream
+import std/core/stream (Stream)
 
 type NoDigit = { text: String } deriving (Eq, Debug)
 type TooLarge = { number: i32 } deriving (Eq, Debug)

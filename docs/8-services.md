@@ -17,7 +17,7 @@ A page with a service behind it is in [Start](0-start.md), and part 8 of [the la
 `Http.get` sends a request and gives the answer:
 
 ```ml
-import std/net/http with Http, HttpError
+import std/net/http (Http, HttpError)
 
 fn title(url: String) -> String does Http, Fail[HttpError] {
   let title = Http.get(url)
@@ -36,7 +36,7 @@ A status from 400 on is a failure, and `error.status()` says which one it is. So
 A **client** is for asking one service many times. It keeps the address, the headers, and the limits:
 
 ```ml
-import std/net/http with Client, Http, HttpError
+import std/net/http (Client, Http, HttpError)
 import std/net/urls
 
 type Book = { id: String, title: String } deriving (Codec)
@@ -56,8 +56,8 @@ fn rename(id: String, title: String) -> Book does Http, Fail[HttpError] {
 A service that is asked over a network does not always answer. `async.retry` runs a block again if that helps:
 
 <!-- with
-import std/net/http with Client, Http, HttpError
-import std/async with Async
+import std/net/http (Client, Http, HttpError)
+import std/async (Async)
 type Book = { id: u32, title: String } deriving (Codec)
 -->
 ```ml
@@ -74,8 +74,8 @@ The pauses begin with a tenth of a second, double, and differ by chance, so that
 It is the same for a database: a transaction that got in the way of another one is done again, and one whose end nobody knows is not. If doing it twice does no more than doing it once, because a key in the table takes care of that, say so:
 
 <!-- with
-import std/async with Async
-import std/database with Database, DatabaseError, sql
+import std/async (Async)
+import std/database (Database, DatabaseError, sql)
 -->
 ```ml
 fn pay(key: String, amount: i64) -> Unit does Database, Async, Fail[DatabaseError] {
@@ -91,12 +91,12 @@ A failure of your own needs one line, which says that another try does not help,
 `Rate` of `std/async/rate` counts for each key, such as a name or an address. `take` fails with `TooMany`, which says how long it takes until the next one:
 
 <!-- with
-import std/async with Async
-import std/time with Clock
-import std/net/http with Refusal, Request, Response
+import std/async (Async)
+import std/time (Clock)
+import std/net/http (Refusal, Request, Response)
 -->
 ```ml
-import std/async/rate with Rate
+import std/async/rate (Rate)
 
 fn sign_in(request: Request, logins: Rate) -> Response does Async, Clock, Fail[Refusal] {
   let name: String = request.param("name")?
@@ -111,13 +111,13 @@ The program makes `logins` once where it starts, with `Rate.new(most: 5, each: D
 `Cache` of `std/async/cache` keeps values in memory, here a thousand books for a minute. If a hundred requests ask for the same book at the same time, the shop is asked once:
 
 <!-- with
-import std/async with Async
-import std/time with Clock, Duration
-import std/net/http with Client, Http, HttpError
+import std/async (Async)
+import std/time (Clock, Duration)
+import std/net/http (Client, Http, HttpError)
 type Book = { id: u32, title: String } deriving (Codec)
 -->
 ```ml
-import std/async/cache with Cache
+import std/async/cache (Cache)
 
 fn book(books: Cache[u32, Book, HttpError], shop: Client, id: u32) -> Book does Http, Async, Clock, Fail[HttpError] {
   books.get(id) { shop.get("/books/${id}")?.read_json()? }?
@@ -139,7 +139,7 @@ The type of the cache names what can go wrong. A failure is not kept, so the nex
 A web server is an array of **routes**. Each says which requests a function answers. `HttpServer.serve` runs that function in a task of its own, so a slow request does not hold up the others:
 
 ```ml
-import std/net/http with Refusal, Request, Response, Route
+import std/net/http (Refusal, Request, Response, Route)
 
 type Order = { id: u32, item: String } deriving (Eq, Debug, Codec)
 type NewOrder = { item: String, count: i32 } deriving (Codec)
@@ -196,8 +196,8 @@ test "an order is found, or there is none" {
 A service can write HTML itself, such as a page for signing in. `html"..."` makes it out of text and values, as `sql"..."` makes a query:
 
 ```ml
-import std/net/http with Request, Response
-import std/text/html with Html
+import std/net/http (Request, Response)
+import std/text/html (Html)
 
 fn frame(title: String, content: Html) -> Html {
   html"""
@@ -228,7 +228,7 @@ A value is always text, whatever is in it, and an `Html` stays as it is, so a pa
 `Route.around` puts a function around routes. `next()` is the answer of the route inside. The function can also handle an effect of the routes, which is how they learn who asks:
 
 ```ml
-import std/net/http with Route
+import std/net/http (Route)
 import std/net/http/around
 
 effect Caller { fn name() -> String }
@@ -238,11 +238,11 @@ fn mine() -> Array[Route[Caller]] {
 }
 
 fn service() -> Array[Route[()]] {
-  let signed_in = mine() |> Route.around(fn(request, next) {
+  let signed_in = mine() |> Route.around(_, fn(request, next) {
     let name = request.cookie("session").ok_or(http.refusal(401, "sign in first"))?
     handle next()? { Caller.name() => resume(name) }
   })
-  signed_in |> Route.around_all(fn(request, next) {
+  signed_in |> Route.around_all(_, fn(request, next) {
     with around.secure_headers
     with around.cors(request, ["https://shop.example.com"])
     next()?
@@ -256,7 +256,7 @@ fn service() -> Array[Route[()]] {
 What a server remembers between requests comes from an effect whose handler is around `serve`, so all requests share it. The answers here are `visit 1`, `visit 2`, and so on:
 
 ```ml
-import std/net/http with HttpServer, Route
+import std/net/http (HttpServer, Route)
 
 effect Visits { fn next() -> i32 }
 
@@ -279,8 +279,8 @@ fn main() {
 A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `HttpServer.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 503, or 500 if saving again would not help:
 
 ```ml
-import std/net/http with HttpServer, Request, Response, Route
-import std/system/files with FileError, Files
+import std/net/http (HttpServer, Request, Response, Route)
+import std/system/files (FileError, Files)
 
 effect Notes {
   fn add(note: String) -> Unit does Fail[FileError]
@@ -449,7 +449,7 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 `std/database` asks a database in SQL. Code has the effect `Database`, and `main` decides which one it is. `sqlite.connect` takes a file, so there is no server to run. A small service needs nothing else:
 
 ```ml
-import std/database with Database, DatabaseError, Migration, sql
+import std/database (Database, DatabaseError, Migration, sql)
 import std/database/sqlite
 
 type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
@@ -493,7 +493,7 @@ test "an order moves to somebody else" {
 - `type Status = Open | InProgress deriving (ToSql(names: "snake_case"), FromColumn(names: "snake_case"))` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL. A page can use such a type too, so write it once, in a package for both targets.
 
 ```ml
-import std/database with Database, DatabaseError, sql
+import std/database (Database, DatabaseError, sql)
 
 type Sale = { item: String, cents: i64 } deriving (FromRow)
 
@@ -526,10 +526,10 @@ A test asks a real server with `with postgres.in_test(tables())`, which gives it
 `std/database/redis` keeps values in Redis or Valkey, which all machines of a service can ask: who is signed in, what was looked up a moment ago, what is waiting to be done.
 
 ```ml
-import std/database/redis with Redis, RedisError, cmd
+import std/database/redis (Redis, RedisError, cmd)
 import std/database/redis/sorted_sets
-import std/system/env with Env
-import std/time with Duration
+import std/system/env (Env)
+import std/time (Duration)
 
 type Visitor = { name: String, visits: i64 } deriving (Eq, Codec)
 
@@ -562,9 +562,9 @@ fn main() {
 **Work for several programs** is in a stream, and not in a list, from which it is gone when a program takes it and stops. Everybody with the same group shares the entries, and one is done when the code for it has ended:
 
 ```ml
-import std/async with Async
-import std/time with Clock
-import std/database/redis with Redis, RedisError
+import std/async (Async)
+import std/time (Clock)
+import std/database/redis (Redis, RedisError)
 import std/database/redis/streams
 
 type Letter = { to: String, text: String } deriving (Codec)
@@ -589,10 +589,10 @@ The package [`dynamodb`](../packages/dynamodb) asks DynamoDB, the database of AW
 A service on several machines keeps the files of its users in an object storage, where each file has a key. `std/cloud/storage` works with every server that speaks the protocol of S3:
 
 ```ml
-import std/cloud/aws with Credentials
-import std/cloud/storage with About, Storage, StorageError
-import std/system/env with Env
-import std/time with Duration
+import std/cloud/aws (Credentials)
+import std/cloud/storage (About, Storage, StorageError)
+import std/system/env (Env)
+import std/time (Duration)
 
 fn keep_letter(name: String, letter: String) -> Unit does Storage, Fail[StorageError] {
   Storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
@@ -615,9 +615,9 @@ During development, `with storage.in_folder("photos")` keeps the objects as file
 `std/crypto/passwords` keeps passwords as hashes, which nobody can turn back:
 
 ```ml
-import std/async with Async
+import std/async (Async)
 import std/crypto/passwords
-import std/system/random with Random
+import std/system/random (Random)
 
 effect Accounts {
   fn hash_of(name: String) -> Option[String]
@@ -638,8 +638,8 @@ fn is_right(name: String, password: String) -> Bool does Accounts, Async {
 A `Key` of `std/crypto` seals bytes, so that only who has the key can read or change them:
 
 ```ml
-import std/crypto with Key
-import std/system/random with Random
+import std/crypto (Key)
+import std/system/random (Random)
 
 fn main() -> Unit does Random, Console {
   let key = Key.new()
@@ -663,8 +663,8 @@ Put it into the environment, and never into the code. The program reads it at it
 fn _read() -> Key does Env, Fail[String] { key()? }
 -->
 ```ml
-import std/crypto with Key
-import std/system/env with Env
+import std/crypto (Key)
+import std/system/env (Env)
 
 fn key() -> Key does Env, Fail[String] {
   let text = Env.variable("SHOP_KEY").ok_or("set SHOP_KEY")?
@@ -679,9 +679,9 @@ A text that is not a key says why, as in `SHOP_KEY: this is 24 bytes, and a key 
 **A large file** is sealed as it passes, with one part of it in memory:
 
 ```ml
-import std/crypto with Key, KeyError
-import std/system/files with FileError, Files
-import std/system/random with Random
+import std/crypto (Key, KeyError)
+import std/system/files (FileError, Files)
+import std/system/random (Random)
 
 fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
   with file = files.write("orders.sealed")?
@@ -702,11 +702,11 @@ If somebody changed the file or cut its end off, `restore` fails, and the old `o
 `std/web/sessions` says who is signed in. A function around the routes gives them the effect `Session[T]`, where `T` is what the program keeps with a session, or `Unit` for nothing more than the person:
 
 ```ml
-import std/time with Clock
-import std/crypto with Key
-import std/net/http with Request, Response, Route
-import std/system/random with Random
-import std/web/sessions with Session, SessionSettings
+import std/time (Clock)
+import std/crypto (Key)
+import std/net/http (Request, Response, Route)
+import std/system/random (Random)
+import std/web/sessions (Session, SessionSettings)
 
 fn me(_request: Request) -> Response does Session[Unit] {
   match Session.current() {
@@ -723,7 +723,7 @@ fn leave(_request: Request) -> Response does Session[Unit] {
 fn service(key: Key) -> Array[Route[(Clock, Random)]] {
   let settings = SessionSettings.new(key)
   [Route.get("/me", me), Route.post("/leave", leave)]
-  |> Route.around(fn(request, next) {
+  |> Route.around(_, fn(request, next) {
     with sessions.in_cookie(settings, request)
     next()?
   })
@@ -747,14 +747,14 @@ The route of a form begins with `sessions.check_form(request)?`, and the page ha
 `std/web/oauth` signs people in with an account at Google, Microsoft, GitHub, Apple, a Keycloak of your own, or another provider of OpenID Connect:
 
 ```ml
-import std/core/secret with Secret
-import std/time with Clock
-import std/crypto with Key
-import std/net/http with Route
-import std/system/random with Random
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/sign_in with SignIn
-import std/web/sessions with Session
+import std/core/secret (Secret)
+import std/time (Clock)
+import std/crypto (Key)
+import std/net/http (Route)
+import std/system/random (Random)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/sign_in (SignIn)
+import std/web/sessions (Session)
 
 fn routes(
   id: String,
@@ -780,10 +780,10 @@ A link to `/in?to=/orders` leads to the provider and back to `/orders`. The prov
 An API for other programs puts `bearer.required` around its routes. A route says what it needs, and who asks is in `Bearer.access()`:
 
 ```ml
-import std/net/http with Refusal, Request, Response, Route
-import std/time with Clock
-import std/web/oauth with OAuth, Provider
-import std/web/oauth/bearer with Bearer, Guard
+import std/net/http (Refusal, Request, Response, Route)
+import std/time (Clock)
+import std/web/oauth (OAuth, Provider)
+import std/web/oauth/bearer (Bearer, Guard)
 
 fn place(_request: Request) -> Response does Bearer, Fail[Refusal] {
   bearer.needs("orders:write")?
@@ -794,7 +794,7 @@ fn orders() -> Array[Route[(OAuth, Clock)]] {
   let provider = Provider.openid("https://id.example.com")
   let guard = Guard.new(provider, "https://orders.example.com")
   [Route.post("/orders", place)]
-  |> Route.around(fn(request, next) {
+  |> Route.around(_, fn(request, next) {
     with bearer.required(guard, request)?
     next()?
   })
@@ -808,9 +808,9 @@ What a provider gave for a person is `found.tokens`. `tokens.renewed(app)?` give
 `std/crypto/jwt` makes and checks signed tokens (JWT) without a provider:
 
 ```ml
-import std/time with Clock, Duration
-import std/crypto/jwt with Claims, TokenError, TokenKey
-import std/system/random with Random
+import std/time (Clock, Duration)
+import std/crypto/jwt (Claims, TokenError, TokenKey)
+import std/system/random (Random)
 
 fn made(name: String, key: TokenKey) -> String does Clock, Random {
   jwt.sign(Claims.new(name, "board", Duration.minutes(10)), key)
@@ -827,7 +827,7 @@ fn who(text: String, key: TokenKey) -> Option[String] does Clock, Fail[TokenErro
 Code that logs has the effect `Log`, and `main` decides where the entries go:
 
 ```ml
-import std/observe/log with Field, Log
+import std/observe/log (Field, Log)
 
 fn place(item: String, count: i32) -> Unit does Log {
   log.info("order placed", fields: [Field.new("item", item), Field.new("count", count)])
@@ -850,8 +850,8 @@ A warning or an error that comes more than a hundred times in a second is left o
 fn _answered(request: Request) -> Response does Metrics { answer(request) }
 -->
 ```ml
-import std/net/http with Request, Response
-import std/observe/metrics with Counter, Metrics
+import std/net/http (Request, Response)
+import std/observe/metrics (Counter, Metrics)
 
 let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 
@@ -885,9 +885,9 @@ All entries of its code have the trace and the number of the request, which is i
 `std/observe/inspect` shows what a running program does: a profile of the processor and of the memory, for `go tool pprof` and speedscope, and the list of tasks. These show the insides of the service, so only you may ask for them, as at an address that only this machine can reach:
 
 ```ml
-import std/time with Duration
-import std/net/http with Request, Response
-import std/observe/inspect with Inspect, InspectError
+import std/time (Duration)
+import std/net/http (Request, Response)
+import std/observe/inspect (Inspect, InspectError)
 
 fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
   match request.path() {
@@ -906,7 +906,7 @@ fn file(bytes: Array[u8]) -> Response {
 Kafka keeps messages in topics, and other programs read them later. `std/net/kafka` sends them:
 
 ```ml
-import std/net/kafka with Kafka, KafkaError
+import std/net/kafka (Kafka, KafkaError)
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Codec)
 
@@ -920,10 +920,10 @@ fn place(order: Order) -> Unit does Kafka, Fail[KafkaError] {
 This program reads them, and writes a bill for each into a database:
 
 ```ml
-import std/database with Database, sql
+import std/database (Database, sql)
 import std/database/postgres
 import std/net/kafka
-import std/system/env with Env
+import std/system/env (Env)
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Codec)
 
@@ -953,9 +953,9 @@ When it is repaired, send what was set aside to a topic that only this program r
 A test needs no server. Every topic has three partitions there, and `twice` gives each message a second time, as after a crash:
 
 ```ml
-import std/async with Async
-import std/encoding with DecodeError
-import std/net/kafka with Kafka, KafkaError
+import std/async (Async)
+import std/encoding (DecodeError)
+import std/net/kafka (Kafka, KafkaError)
 
 type Order = { id: i64 } deriving (Codec)
 
@@ -1006,9 +1006,9 @@ The module has a record for each message and an effect for the service. The call
 ```ml
 /// Sends a parcel, and writes each step on its way.
 pub fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Status] {
-  let receipt = Parcels.send({ Parcel.empty() with to: to, weight: weight })?
+  let receipt = Parcels.send({ ..Parcel.empty(), to: to, weight: weight })?
   print_line("parcel ${receipt.id} costs ${receipt.price} cents")
-  for step in Parcels.track({ TrackRequest.empty() with id: receipt.id })? {
+  for step in Parcels.track({ ..TrackRequest.empty(), id: receipt.id })? {
     let time = step.at.and_then(fn(at) at.to_time()).map(fn(time) "${time}")
     print_line("${time.unwrap_or("some time")} ${step.kind.debug()}")
   }
@@ -1022,7 +1022,8 @@ The service handles the same effect, and `grpc.serve` runs its handler around ea
 /// What a parcel does next, a moment after the step before.
 fn step(kind: StepKind) -> Step does Clock, Async {
   Async.sleep(Duration.millis(300))
-  { Step.empty() with
+  {
+    ..Step.empty(),
     kind: kind,
     at: Some(Timestamp.from_time(Clock.now())),
   }
@@ -1035,7 +1036,7 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
     Parcels.send(parcel) => resume(
       attempt {
         let price = price(parcel)?
-        { Receipt.empty() with id: Book.add(parcel), price: price }
+        { ..Receipt.empty(), id: Book.add(parcel), price: price }
       },
     )
 
@@ -1049,10 +1050,10 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
 }
 ```
 
-- `Parcel.empty()` is a message without anything in it. It is a function of the trait `ProtoMessage`, so a file that uses it has `import std/encoding/proto`. Filling it with `with` keeps working when the file gets another field. A message in a field is an `Option`, a `oneof` an `Option` of a sum type, and an `enum` has the variant `Other(number)`.
+- `Parcel.empty()` is a message without anything in it. It is a function of the trait `ProtoMessage`, so a file that uses it has `import std/encoding/proto`. Filling it as in `{ ..Parcel.empty(), to: to }` keeps working when the file gets another field. A message in a field is an `Option`, a `oneof` an `Option` of a sum type, and an `enum` has the variant `Other(number)`.
 - A failure is a `Status` with a code such as `NotFound`. If the handler of the service fails in a way of its own, as when a database is away, that ends only the call: with `Unavailable` if the failure goes away again, and otherwise with `Internal`. Whoever called does not see why, and the log has it. In a stream, `.map_err(Status.from_failure)` does the same. A call fails with `DeadlineExceeded` after 30 seconds, or after the time `within` of its `Target.new(url, within: ..)`.
 - An operation that gives a stream has no failure of its own: the `?` of the `for` passes on what goes wrong. `grpc.messages` is for a stream that needs more than a call has, here the `Clock`.
-- `services |> Service.around(fn(next) { .. })` puts code around the answer to each call, and `std/net/grpc/observed` has what belongs there: `with observed.traced`, `with observed.logged`, and `with observed.measured` before `next()`, as for the requests of a web server. For the calls that a program makes, `with observed.calls_logged` in `main` writes a warning for each that failed or was slow, with the address of the service.
+- `services |> Service.around(_, fn(next) { .. })` puts code around the answer to each call, and `std/net/grpc/observed` has what belongs there: `with observed.traced`, `with observed.logged`, and `with observed.measured` before `next()`, as for the requests of a web server. For the calls that a program makes, `with observed.calls_logged` in `main` writes a warning for each that failed or was slow, with the address of the service.
 - `health.with_health(services)` adds the service with which Kubernetes and others ask whether the server works. [`packages/grpc_extras`](../packages/grpc_extras) has the details of failures that all languages know, and tells tools such as `grpcurl` what a server has.
 - When the system asks the server to stop, the calls that run have 10 seconds to end. A panic ends only its call.
 - A test runs the code of the caller under the handler of the service, without a server.
@@ -1063,10 +1064,10 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
 A body can go in parts, so that a large file is never in memory at once. That is the effect `HttpStream`. A form with files, for example, needs one line, and a route that is `streamed`:
 
 ```ml
-import std/system/files with FileError, Files
-import std/system/random with Random
-import std/net/http with HttpStream, Refusal, Request, Response, Route
-import std/net/http/upload with SavedForm
+import std/system/files (FileError, Files)
+import std/system/random (Random)
+import std/net/http (HttpStream, Refusal, Request, Response, Route)
+import std/net/http/upload (SavedForm)
 
 type About = { album: String } deriving (Decode)
 
@@ -1083,7 +1084,7 @@ Each file is in the folder then, under a new name that nobody can guess. Its `na
 `http.stream_answer` sends an answer in parts, and `request.body_stream()` reads any body in parts:
 
 ```ml
-import std/net/http with HttpStream, Refusal, Request, Response
+import std/net/http (HttpStream, Refusal, Request, Response)
 
 fn size(request: Request) -> Response does HttpStream, Fail[Refusal] {
   let mut size: usize = 0
@@ -1100,11 +1101,11 @@ fn numbers(_request: Request) -> Response does HttpStream {
 An answer can be packed while it goes out, such as a zip file with the rows of a table in it. `zip.create` and `compress.writer` do no more than the writer that they get, so give them one that leaves room for the table:
 
 ```ml
-import std/core/stream with Writer
-import std/database with Database, DatabaseError, sql
+import std/core/stream (Writer)
+import std/database (Database, DatabaseError, sql)
 import std/encoding/csv
-import std/net/http with HttpStream, Request, Response
-import std/system/zip with ZipError
+import std/net/http (HttpStream, Request, Response)
+import std/system/zip (ZipError)
 
 type Sale = { item: String, cents: i64 } deriving (Encode, FromRow)
 
@@ -1121,11 +1122,11 @@ fn export(_request: Request) -> Response
 `std/net/http/events` sends **events**, which a page reads with `EventSource`, and another service with `events.listen`. This sends one each second until the client goes away, which stops the function:
 
 ```ml
-import std/async with Async
-import std/core/stream with Stream
-import std/net/http with HttpStream, Request, Response
-import std/net/http/events with Event
-import std/time with Duration
+import std/async (Async)
+import std/core/stream (Stream)
+import std/net/http (HttpStream, Request, Response)
+import std/net/http/events (Event)
+import std/time (Duration)
 
 fn ticks(_request: Request) -> Response does Async, HttpStream {
   events.answer(Stream.unfold(0, fn(second) {
@@ -1138,11 +1139,11 @@ fn ticks(_request: Request) -> Response does Async, HttpStream {
 **Nobody misses anything** if each event has a place, and whoever listens says which one they have last. A connection breaks now and then, a copy of the service is replaced, and a browser then comes again by itself, with the `id` of its last event in the header `last-event-id`. A stream of Redis gives each entry such a place, and `streams.follow` gives what is there after it, and then what comes:
 
 ```ml
-import std/async with Async
-import std/database/redis with Redis, RedisError
+import std/async (Async)
+import std/database/redis (Redis, RedisError)
 import std/database/redis/streams
-import std/net/http with HttpStream, Refusal, Request, Response
-import std/net/http/events with Event
+import std/net/http (HttpStream, Refusal, Request, Response)
+import std/net/http/events (Event)
 
 fn room(request: Request) -> Response
   does (Redis, HttpStream, Async, Fail[Refusal], Fail[RedisError])
@@ -1151,7 +1152,7 @@ fn room(request: Request) -> Response
   let messages = streams.follow("room:${name}", after: request.header("last-event-id"))
   let heard = messages.map(fn(entry) {
     let text: String = streams.decode(entry)?
-    { Event.text(text) with id: Some(entry.id) }
+    { ..Event.text(text), id: Some(entry.id) }
   })
   events.answer(heard)?
 }
@@ -1171,10 +1172,10 @@ A page that uses `live` of `std/web/page` does its part by itself. It loads agai
 On a **web socket**, both sides send messages whenever they want. `socket.accept` answers a route with one, and `socket.connect` is the client. Pages of other sites are refused:
 
 ```ml
-import std/async with Async
-import std/net/http with Http, HttpStream, Refusal, Request, Response
-import std/net/http/socket with SocketError, SocketMessage
-import std/system/random with Random
+import std/async (Async)
+import std/net/http (Http, HttpStream, Refusal, Request, Response)
+import std/net/http/socket (SocketError, SocketMessage)
+import std/system/random (Random)
 
 fn repeat(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
   with chat = socket.accept(request)?
@@ -1196,7 +1197,7 @@ The socket is closed at the end of the block. The loop ends when the other side 
 Most services stand behind a proxy that speaks `https` with the browsers. A server can also do it itself, with the PEM files of its certificate and its key. It looks at the files again while it runs, so a new certificate needs no restart:
 
 ```ml
-import std/net/http with HttpServer, Route, Tls
+import std/net/http (HttpServer, Route, Tls)
 
 fn main() {
   let keys = Tls { certificate: "server.pem", key: "server-key.pem" }
@@ -1213,7 +1214,7 @@ Whoever records an encrypted connection today may have a quantum computer later.
 `std/net/tcp` carries bytes from one program to another:
 
 ```ml
-import std/net/tcp with Connection, Tcp, TcpError
+import std/net/tcp (Connection, Tcp, TcpError)
 
 fn repeat(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
   while let Some(line) = connection.read_line()? { connection.write_text("${line}\n")? }

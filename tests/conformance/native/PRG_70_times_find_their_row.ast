@@ -1,8 +1,8 @@
 //! A time that came from SQLite finds its row again, also one that SQLite wrote, and to the microsecond.
 
-import std/database with Database, DatabaseError, FromRow, sql
+import std/database (Database, DatabaseError, FromRow, sql)
 import std/database/sqlite
-import std/time with LocalDateTime, Time, TimeOfDay, duration
+import std/time (LocalDateTime, Time, TimeOfDay, duration)
 
 type Note = { id: i64, changed: Time } deriving (Debug, FromRow)
 

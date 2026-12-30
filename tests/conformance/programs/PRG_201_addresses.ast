@@ -1,8 +1,23 @@
 /// The pages of an app: which address has which page, what a link does, and going back.
 
 import std/testing
-import std/web/page with
-  PageRoute, View, a, button, go, h1, img, link, not_found, p, param, route, state, text, title
+import std/web/page (
+  PageRoute,
+  View,
+  a,
+  button,
+  go,
+  h1,
+  img,
+  link,
+  not_found,
+  p,
+  param,
+  route,
+  state,
+  text,
+  title,
+)
 import std/web/page/visit
 
 fn home() -> Unit does View {

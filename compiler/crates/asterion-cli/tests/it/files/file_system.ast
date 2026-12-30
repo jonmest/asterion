@@ -1,4 +1,4 @@
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 
 fn problem[T](result: Result[T, FileError]) -> String {
   match result {

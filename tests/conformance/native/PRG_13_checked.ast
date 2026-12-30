@@ -1,8 +1,8 @@
 // A function of the program that is asked before each use of a file.
 
-import std/async with Async
-import std/system/files with FileError, Files
-import std/time with Clock, Duration
+import std/async (Async)
+import std/system/files (FileError, Files)
+import std/time (Clock, Duration)
 
 fn shown[T](result: Result[T, FileError]) -> String {
   match result {

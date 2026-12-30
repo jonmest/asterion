@@ -1,13 +1,13 @@
 /// The effect `OAuth` of `std/web/oauth`: what reaches a provider.
 
-import std/core/secret with Secret
-import std/crypto/jwt with TokenKey
-import std/encoding with Value
-import std/net/urls with Url
-import std/time with Duration, Time
-import std/web/oauth/app with App
-import std/web/oauth/error with OAuthError, shown
-import std/web/oauth/provider with Addresses, Provider
+import std/core/secret (Secret)
+import std/crypto/jwt (TokenKey)
+import std/encoding (Value)
+import std/net/urls (Url)
+import std/time (Duration, Time)
+import std/web/oauth/app (App)
+import std/web/oauth/error (OAuthError, shown)
+import std/web/oauth/provider (Addresses, Provider)
 
 /// Asking providers. `oauth.connect` is its handler, and `pretend.in_memory` of `std/web/oauth/pretend` in a test. Programs
 /// use `sign_in`, `bearer`, and `tokens`, which ask. Its operations are for a handler, and can change.

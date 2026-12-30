@@ -23,7 +23,7 @@ fn hidden(point: Point) -> f64 { point.x }
 /// `main.ast` with `line` as the first line of `main`.
 fn main_with(line: &str) -> String {
     format!(
-        "import geometry with Point, Shape, length
+        "import geometry (Point, Shape, length)
 
 fn area(shape: Shape) -> f64 {{
   match shape {{
@@ -157,11 +157,7 @@ fn a_change_that_is_not_analyzed_yet_does_not_wait() {
 #[test]
 fn a_dot_after_a_module_an_effect_or_a_type_offers_what_it_has() {
     let main = main_with("  let p = geometry.\n  Console.\n  Point.");
-    let main = main.replacen(
-        "import geometry with",
-        "import geometry\nimport geometry with",
-        1,
-    );
+    let main = main.replacen("import geometry (", "import geometry\nimport geometry (", 1);
     let line = LINE + 1;
     let messages = [
         memory::initialize(&[]),
@@ -203,8 +199,8 @@ fn a_dot_after_a_module_an_effect_or_a_type_offers_what_it_has() {
 #[test]
 fn a_dot_after_an_effect_also_offers_the_functions_that_have_it() {
     let main = main_with("  Files.");
-    let import = "import std/system/files with Files\nimport geometry with";
-    let main = main.replacen("import geometry with", import, 1);
+    let import = "import std/system/files (Files)\nimport geometry (";
+    let main = main.replacen("import geometry (", import, 1);
     let messages = [
         memory::initialize(&[]),
         memory::open("src/main.ast", &main),
@@ -309,8 +305,24 @@ fn signature_help_shows_the_parameters_and_marks_the_current_one() {
     assert_eq!(method["activeParameter"], 1);
     let second = signature_at_end("  let a = point.x.clamp(0.0, ");
     assert_eq!(second["activeParameter"], 2);
+    // After `_`, which waits for the first argument, comes the second.
+    let gap = signature_at_end("  let a = point.x.clamp(_, ");
+    assert_eq!(gap["activeParameter"], 2);
+    let piped = signature_at_end("  let a = 1.0 |> point.x.clamp(_, ");
+    assert_eq!(piped["activeParameter"], 2);
     // Outside of a call there is none.
     assert_eq!(signature_at_end("  let a = (1, 2)"), Value::Null);
+}
+
+// [PKG-24], [EXP-10]
+#[test]
+fn functions_are_offered_after_the_sign_of_a_pipeline() {
+    for line in ["  let a = point |> le", "  let a = point |> "] {
+        let answer = complete_at_end(line);
+        assert!(labels(&answer).contains(&"length".to_owned()), "{line}");
+    }
+    let answer = complete_at_end("  let a = point |> geometry.");
+    assert!(labels(&answer).contains(&"length".to_owned()));
 }
 
 // [PKG-24], [EXP-19]

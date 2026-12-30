@@ -6,8 +6,8 @@
 ///
 /// ```ml
 /// import std/encoding/compress
-/// import std/system/files with FileError, Files
-/// import std/system/tar with TarError
+/// import std/system/files (FileError, Files)
+/// import std/system/tar (TarError)
 ///
 /// fn back_up(folder: String, to: String) -> Unit does Files, Fail[FileError], Fail[TarError] {
 ///   with file = files.write(to)?
@@ -25,6 +25,6 @@
 /// }
 /// ```
 
-pub import std/system/tar/entry with TarEntry, TarError, TarKind
-pub import std/system/tar/reading with extract, read
-pub import std/system/tar/writing with TarWriter, create, pack
+pub import std/system/tar/entry (TarEntry, TarError, TarKind)
+pub import std/system/tar/reading (extract, read)
+pub import std/system/tar/writing (TarWriter, create, pack)

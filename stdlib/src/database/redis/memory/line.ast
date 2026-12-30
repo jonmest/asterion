@@ -44,7 +44,7 @@ pub(pkg) fn without_first[T](line: Items[T]) -> Option[(T, Items[T])] {
 /// The last item, and the list without it.
 pub(pkg) fn without_last[T](line: Items[T]) -> Option[(T, Items[T])] {
   let Some((place, item)) = line.items.last() else { return None }
-  Some((item, { line with items: line.items.remove(place) }))
+  Some((item, { ..line, items: line.items.remove(place) }))
 }
 
 /// The items from one position to before another one.

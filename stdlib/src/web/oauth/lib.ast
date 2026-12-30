@@ -12,11 +12,11 @@
 /// | `std/web/oauth/pretend` | Tests, with a provider in memory |
 ///
 /// ```ml
-/// import std/core/secret with Secret
-/// import std/crypto with Key
-/// import std/net/http with HttpServer
-/// import std/web/oauth with App, Provider
-/// import std/web/oauth/sign_in with SignIn
+/// import std/core/secret (Secret)
+/// import std/crypto (Key)
+/// import std/net/http (HttpServer)
+/// import std/web/oauth (App, Provider)
+/// import std/web/oauth/sign_in (SignIn)
 ///
 /// fn main() {
 ///   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("from Google")))
@@ -29,12 +29,12 @@
 /// }
 /// ```
 
-pub import std/web/oauth/connect with connect
+pub import std/web/oauth/connect (connect)
 
-pub import std/web/oauth/provider with Provider
+pub import std/web/oauth/provider (Provider)
 
-pub import std/web/oauth/app with App
+pub import std/web/oauth/app (App)
 
-pub import std/web/oauth/error with OAuthError
+pub import std/web/oauth/error (OAuthError)
 
-pub import std/web/oauth/asking with OAuth, ProviderAnswer, ProviderQuestion
+pub import std/web/oauth/asking (OAuth, ProviderAnswer, ProviderQuestion)

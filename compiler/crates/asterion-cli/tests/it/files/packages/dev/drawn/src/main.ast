@@ -1,8 +1,8 @@
 /// A page whose elements depend on one number, `?seed=3`, and look like chance. `drawn.mjs` goes from
 /// one to the next, and compares each page with one that begins with its number.
 
-import std/web/page with
-  State, View, attribute, div, each, element, keyed, li, on_input, p, query, route, span, text, ul
+import std/web/page (
+  State, View, attribute, div, each, element, keyed, li, on_input, p, query, route, span, text, ul)
 import std/web/page/browser
 
 /// A number below `many` that looks like chance and is the same for the same `seed` and `place`.

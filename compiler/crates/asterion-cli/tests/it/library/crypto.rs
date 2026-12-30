@@ -5,10 +5,10 @@ use std::process::Command;
 
 use crate::files::folder;
 
-const WAITING_PASSWORD: &str = r#"import std/async with Async
-import std/system/random with Random
+const WAITING_PASSWORD: &str = r#"import std/async (Async)
+import std/system/random (Random)
 import std/crypto/passwords
-import std/time with Duration
+import std/time (Duration)
 
 effect Ready {
   fn done() -> Unit
@@ -43,10 +43,10 @@ fn hashing_a_password_lets_other_tasks_run() {
     assert_eq!(printed_natively(&folder), "true\n");
 }
 
-const SLOW_MATCH: &str = r#"import std/async with Async
-import std/system/random with Random
+const SLOW_MATCH: &str = r#"import std/async (Async)
+import std/system/random (Random)
 import std/crypto/passwords
-import std/time with Clock
+import std/time (Clock)
 fn main() -> Unit does Async, Clock, Console, Random {
   let hash = passwords.hash("correct horse")
   let a = Clock.now().to_unix_millis()
@@ -66,10 +66,10 @@ fn an_unknown_name_takes_as_long_as_a_real_one() {
     assert_eq!(printed_natively(&folder), "true\n");
 }
 
-const CANCELLED: &str = r#"import std/async with Async
-import std/time with Clock, Duration
+const CANCELLED: &str = r#"import std/async (Async)
+import std/time (Clock, Duration)
 import std/crypto/passwords
-import std/system/random with Random
+import std/system/random (Random)
 fn main() -> Unit does Async, Clock, Console, Random {
   let timed = fn() {
     let start = Clock.now()
@@ -109,8 +109,8 @@ fn printed_natively(folder: &Path) -> String {
 }
 
 const HIDING: &str = r#"import std/encoding/hex
-import std/crypto with Key
-import std/system/random with Random
+import std/crypto (Key)
+import std/system/random (Random)
 fn main() -> Unit does Random, Console {
   print_line(hex.encode(Key.new().seal([])))
 }

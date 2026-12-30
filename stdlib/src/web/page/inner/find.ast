@@ -2,8 +2,8 @@
 /// text. Tests use this, and the runtime for JavaScript finds a field in the same way.
 
 import std/net/http
-import std/web/page/inner/effects with ChosenFile, Event
-import std/web/page/inner/tree with Html, attributes, children, value_of
+import std/web/page/inner/effects (ChosenFile, Event)
+import std/web/page/inner/tree (Html, attributes, children, value_of)
 
 /// An element of a page, and where it is.
 pub(pkg) type Spot = {

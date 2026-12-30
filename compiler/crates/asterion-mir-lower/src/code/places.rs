@@ -2,7 +2,7 @@
 //! (decision 0022).
 //!
 //! The runtime library changes an array in place if its reference count is one. In a step such as
-//! `state = { state with items: state.items.push(x) }`, the old record has a reference until the
+//! `state = { ..state, items: state.items.push(x) }`, the old record has a reference until the
 //! step ends, and so has the cell of a variable that closures or clauses share. So right before the
 //! change, `ast_empty_place` takes the array out of its place, if nothing else can reach that
 //! place, and leaves an empty array there. Then only a function of the runtime library runs that

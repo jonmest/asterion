@@ -2,7 +2,7 @@
 // so cancels it, many times: a task that starts at the moment of the cancel is cancelled as well
 // (EFF-36), so the scope ends, and no value is let go of twice or kept.
 
-import std/async with Async, Channel
+import std/async (Async, Channel)
 
 fn work(seed: i32) -> i32 {
   let mut total = seed

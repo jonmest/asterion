@@ -1,8 +1,8 @@
 /// Web sockets (RFC 6455): a connection on which both sides send messages whenever they want.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/net/http with HttpStream, Route
+/// import std/async (Async)
+/// import std/net/http (HttpStream, Route)
 /// import std/net/http/socket
 ///
 /// fn echo() -> Route[(HttpStream, Async)] {
@@ -13,21 +13,27 @@
 /// }
 /// ```
 
-import std/async with Async, CanRetry, Channel
-import std/core/cell with Cell
-import std/core/stream with Stream
+import std/async (Async, CanRetry, Channel)
+import std/core/cell (Cell)
+import std/core/stream (Stream)
 import std/encoding/base64
-import std/net/http with
-  Header, Http, HttpError, HttpProblem, HttpStream, Refusal, Request, Response
-import std/net/http/headers with words
-import std/net/http/inner/frames with
-  Kind, Mistake, closing, closing_content, frame, mask_of, read_frame
-import std/net/http/inner/origins with is_from_another_site
-import std/net/http/inner/upgrade with accepted, asking, not_asked_for, over_http
-import std/net/http/sending with failed, prepared_call, usual_ways
-import std/net/http/streaming with go_on
-import std/system/random with Random
-import std/time with Duration, duration
+import std/net/http (Header, Http, HttpError, HttpProblem, HttpStream, Refusal, Request, Response)
+import std/net/http/headers (words)
+import std/net/http/inner/frames (
+  Kind,
+  Mistake,
+  closing,
+  closing_content,
+  frame,
+  mask_of,
+  read_frame,
+)
+import std/net/http/inner/origins (is_from_another_site)
+import std/net/http/inner/upgrade (accepted, asking, not_asked_for, over_http)
+import std/net/http/sending (failed, prepared_call, usual_ways)
+import std/net/http/streaming (go_on)
+import std/system/random (Random)
+import std/time (Duration, duration)
 
 /// What one side sends to the other.
 pub type SocketMessage =
@@ -176,10 +182,10 @@ pub fn accept[E](
 /// the socket when `body` returns. `headers` are more of them for the request, such as `authorization`.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/net/http with Http
-/// import std/net/http/socket with SocketError, SocketMessage
-/// import std/system/random with Random
+/// import std/async (Async)
+/// import std/net/http (Http)
+/// import std/net/http/socket (SocketError, SocketMessage)
+/// import std/system/random (Random)
 ///
 /// fn first() -> Option[SocketMessage] does Http, Async, Random, Fail[SocketError] {
 ///   with chat = socket.connect("wss://chat.example.com/")?
@@ -196,11 +202,11 @@ pub fn connect[T, E](
 ) -> T does Http, Async, Random, Fail[SocketError], E {
   let key = base64.encode(Random.bytes(16))
   let url = over_http(address).unwrap_or(address)
-  let request: Request = { Request.new(Get, url) with headers: asking(key).concat(headers) }
+  let request: Request = { ..Request.new(Get, url), headers: asking(key).concat(headers) }
   let no_answer = fn(problem: HttpProblem) SocketError.NoAnswer(failed(request, problem))
   if url == address { Fail.raise(no_answer(BadUrl)) }
 
-  let call = prepared_call(request, { usual_ways() with within: quiet }, false)
+  let call = prepared_call(request, { ..usual_ways(), within: quiet }, false)
   let upload = Http.begin_call(call).map_err(NoAnswer)?
   defer Http.drop_call(upload)
 

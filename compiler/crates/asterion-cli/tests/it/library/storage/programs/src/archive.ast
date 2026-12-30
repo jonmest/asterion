@@ -1,9 +1,9 @@
 //! Events of a day as lines of JSON, packed while they are written, and read one after the other.
 
-import std/async with Async
-import std/cloud/storage with About, Storage, StorageError
-import std/encoding with DecodeError
-import std/encoding/compress with CompressError
+import std/async (Async)
+import std/cloud/storage (About, Storage, StorageError)
+import std/encoding (DecodeError)
+import std/encoding/compress (CompressError)
 import std/encoding/json
 
 type Event = { number: i32, name: String } deriving (Codec)

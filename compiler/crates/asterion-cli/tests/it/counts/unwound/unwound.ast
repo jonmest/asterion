@@ -1,4 +1,4 @@
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 // Each level holds text of its own while the panic at the bottom leaves it.
 fn deep(depth: i32) -> usize {

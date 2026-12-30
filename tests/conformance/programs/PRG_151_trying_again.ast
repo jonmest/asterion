@@ -1,8 +1,8 @@
 // `async.retry` asks the failure whether it helps, and waits longer each time.
 
-import std/async with Async, CanRetry
-import std/testing with assert_panics
-import std/time with Clock, Duration
+import std/async (Async, CanRetry)
+import std/testing (assert_panics)
+import std/time (Clock, Duration)
 
 type ShopError =
   /// The shop did not take it.

@@ -20,7 +20,7 @@ pub fn area(shape: Shape) -> f64 {
 }
 ";
 
-const MAIN: &str = "import shapes with Shape, area
+const MAIN: &str = "import shapes (Shape, area)
 
 fn main() -> Unit {
   let shape = Circle(2.0)
@@ -86,7 +86,7 @@ fn references_find_every_use_across_files() {
     assert_eq!(
         starts(memory::answer(&answers, 1)),
         [
-            (main.clone(), at(0, 26)),
+            (main.clone(), at(0, 22)),
             (main.clone(), at(4, 13)),
             (main.clone(), at(5, 15)),
             (shapes.clone(), at(6, 7)),
@@ -95,7 +95,7 @@ fn references_find_every_use_across_files() {
     assert_eq!(
         starts(memory::answer(&answers, 2)),
         [
-            (main.clone(), at(0, 26)),
+            (main.clone(), at(0, 22)),
             (main.clone(), at(4, 13)),
             (main, at(5, 15)),
         ]
@@ -271,6 +271,32 @@ fn inlay_hints_show_inferred_types_and_effects() {
             (position(9, 11), json!(": i32"), json!(1)),
             (position(11, 10), json!(": String"), json!(1)),
         ]
+    );
+}
+
+// [PKG-24], [EXP-10], [EXP-11]
+#[test]
+fn a_gap_has_a_type_and_no_hint() {
+    let text = "fn add(a: i32, b: i32) -> i32 { a + b }\n\nfn main() -> Unit {\n  \
+                let next = add(_, 1 + 1)\n  let three = 1 |> next |> add(_, 1 + 0)\n  \
+                let _ = three\n}\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", text),
+        inlay_request(1, "src/main.ast", 7),
+        memory::at(2, "textDocument/hover", "src/main.ast", 3, 17),
+        memory::at(3, "textDocument/definition", "src/main.ast", 4, 20),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", text)]), &messages);
+    let hints = memory::answer(&answers, 1)["result"].as_array().unwrap();
+    let labels: Vec<_> = hints.iter().map(|hint| hint["label"].clone()).collect();
+    assert_eq!(labels, [": fn(i32) -> i32", ": i32"]);
+    let hover = &memory::answer(&answers, 2)["result"]["contents"]["value"];
+    assert_eq!(hover, "```asterion\n_: i32\n```");
+    let definition = &memory::answer(&answers, 3)["result"];
+    assert!(
+        definition.to_string().contains("\"line\":3"),
+        "{definition}"
     );
 }
 

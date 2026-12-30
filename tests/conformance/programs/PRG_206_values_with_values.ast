@@ -1,11 +1,24 @@
 /// Fields of a draft whose values have values inside, what a query and a form cannot hold, and a box that is
 /// refused.
 
-import std/net/http with Refusal, Request
+import std/net/http (Refusal, Request)
 import std/net/urls
-import std/testing with assert_panics
-import std/web/page with
-  Draft, View, checkbox, choice, draft, field, form, p, query, route, state, submit, text
+import std/testing (assert_panics)
+import std/web/page (
+  Draft,
+  View,
+  checkbox,
+  choice,
+  draft,
+  field,
+  form,
+  p,
+  query,
+  route,
+  state,
+  submit,
+  text,
+)
 import std/web/page/visit
 
 type Size = Small | Large { by: i32 } deriving (Eq, Debug, Codec(tag: "type"))

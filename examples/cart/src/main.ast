@@ -1,12 +1,28 @@
-import std/encoding with Mistake
-import std/net/remote with Problem
-import std/web/page with
-  PageRoute, View, ask, button, div, each, h1, h2, li, notice, p, problem, route, state, text, ul
+import std/encoding (Mistake)
+import std/net/remote (Problem)
+import std/web/page (
+  PageRoute,
+  View,
+  ask,
+  button,
+  div,
+  each,
+  h1,
+  h2,
+  li,
+  notice,
+  p,
+  problem,
+  route,
+  state,
+  text,
+  ul,
+)
 import std/web/page/browser
 import std/web/page/visit
 
-import shop with Product
-import shop_api with Item, NewOrder, OrderApi, OrderError, OrderId, quantity
+import shop (Product)
+import shop_api (Item, NewOrder, OrderApi, OrderError, OrderId, quantity)
 
 /// What is in the cart, and how far its order is.
 type Cart = {
@@ -50,10 +66,10 @@ fn changed(cart: Cart, change: Change) -> Cart {
   match change {
     Add { product } => with_lines(cart, add(cart.lines, product))
     Remove { product } => with_lines(cart, remove(cart.lines, product))
-    Sent => { cart with order: Sending, problems: [] }
-    Taken { id } => { cart with order: Done { id }, lines: [] }
-    Refused { problems } => { cart with order: Editing, problems }
-    Stopped { reason } => { cart with order: Failed { reason } }
+    Sent => { ..cart, order: Sending, problems: [] }
+    Taken { id } => { ..cart, order: Done { id }, lines: [] }
+    Refused { problems } => { ..cart, order: Editing, problems }
+    Stopped { reason } => { ..cart, order: Failed { reason } }
   }
 }
 
@@ -66,7 +82,7 @@ fn add(lines: Array[Line], product: Product) -> Array[Line] {
   if lines.any(fn(line) line.product == product) {
     lines.map(fn(line) {
       if line.product == product {
-        { line with count: line.count + 1 }
+        { ..line, count: line.count + 1 }
       } else {
         line
       }
@@ -80,7 +96,7 @@ fn add(lines: Array[Line], product: Product) -> Array[Line] {
 fn remove(lines: Array[Line], product: Product) -> Array[Line] {
   let fewer = lines.map(fn(line) {
     if line.product == product {
-      { line with count: line.count - 1 }
+      { ..line, count: line.count - 1 }
     } else {
       line
     }
@@ -275,7 +291,7 @@ test "counts that the shop does not take are not sent, and each line says why" {
   ]
   assert(order(lines) == Err(problems))
 
-  let checked = changed({ empty with lines }, Refused { problems })
+  let checked = changed({ ..empty, lines }, Refused { problems })
   assert(checked == Cart { lines, order: Editing, problems })
 
   // One less tea fixes its line, and the other one still says why.
@@ -312,7 +328,7 @@ fn invalid(at: Array[String], reason: String) -> Result[OrderId, Problem[OrderEr
 
 test "a value that the shop refuses goes beside its line" {
   let lines = [Line { product: tea, count: 1 }, Line { product: cup, count: 2 }]
-  let sending = changed({ empty with lines }, Sent)
+  let sending = changed({ ..empty, lines }, Sent)
   let refused = invalid(["order", "items", "1", "quantity"], "at most 1 cup")
   let failed = changed(sending, outcome(lines, refused))
   assert(failed.problems == [LineProblem { product: "Cup", reason: "at most 1 cup" }])

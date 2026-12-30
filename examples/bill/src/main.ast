@@ -1,6 +1,6 @@
 /// Shares a bill: asks for the total and the number of people, and says what each one pays.
 
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 
 /// Somebody who answers questions.
 effect Ask {

@@ -11,8 +11,8 @@ use crate::program;
 
 /// A program whose tasks wait for one thing each. It says when all of them do, and ends when its
 /// input does.
-const WAITING: &str = r#"import std/async with Async, Channel, Lock
-import std/time with Duration
+const WAITING: &str = r#"import std/async (Async, Channel, Lock)
+import std/time (Duration)
 
 fn hold(lock: Lock) -> Unit does Async {
   lock.run { Async.sleep(Duration.seconds(1000)) }
@@ -142,9 +142,9 @@ task 8 waits for task 1
 }
 
 /// A program that asks itself while one of its tasks is busy, and prints the text.
-const ITSELF: &str = r"import std/async with Async
-import std/time with Clock, Duration
-import std/observe/inspect with Inspect
+const ITSELF: &str = r"import std/async (Async)
+import std/time (Clock, Duration)
+import std/observe/inspect (Inspect)
 
 fn main() -> Unit does Async, Clock, Console, Inspect {
   let before = Inspect.tasks()
@@ -194,11 +194,11 @@ task 1 runs
 /// A program with a task that spends its time in the runtime library, mostly in code of the libraries
 /// of Rust and C, in clauses of `sort_by`, and in code that calls nothing. It asks itself many times
 /// what the task does.
-const EVERYWHERE: &str = r#"import std/async with Async
-import std/time with Clock, Duration
-import std/crypto with Key
-import std/observe/inspect with Inspect
-import std/system/random with Random
+const EVERYWHERE: &str = r#"import std/async (Async)
+import std/time (Clock, Duration)
+import std/crypto (Key)
+import std/observe/inspect (Inspect)
+import std/system/random (Random)
 
 type Point = { x: f64, y: f64 }
 
@@ -266,11 +266,11 @@ fn a_task_in_the_runtime_library_is_in_the_line_that_called_it() {
 }
 
 /// A program that keeps objects, and writes both profiles to files that it names.
-const PROFILED: &str = r#"import std/async with Async
-import std/system/env with Env
-import std/system/files with FileError, Files
-import std/observe/inspect with Inspect, InspectError
-import std/time with Clock, Duration
+const PROFILED: &str = r#"import std/async (Async)
+import std/system/env (Env)
+import std/system/files (FileError, Files)
+import std/observe/inspect (Inspect, InspectError)
+import std/time (Clock, Duration)
 
 type Order = { id: i32, name: String }
 
@@ -354,7 +354,7 @@ fn a_program_makes_profiles_of_its_processor_time_and_its_memory() {
 // [PRG-57]
 #[test]
 fn a_program_without_a_profile_has_no_names_for_one() {
-    let asks = "import std/observe/inspect with Inspect\n\n\
+    let asks = "import std/observe/inspect (Inspect)\n\n\
                 type Unusual = { name: String }\n\n\
                 fn make(name: String) -> Unusual { Unusual { name } }\n\n\
                 fn main() -> Unit does Console, Inspect {\n  \
@@ -377,9 +377,9 @@ fn a_program_without_a_profile_has_no_names_for_one() {
 }
 
 /// A program that makes text all the time while it makes one profile after the other.
-const MANY_PROFILES: &str = r#"import std/async with Async
-import std/time with Duration
-import std/observe/inspect with Inspect, InspectError
+const MANY_PROFILES: &str = r#"import std/async (Async)
+import std/time (Duration)
+import std/observe/inspect (Inspect, InspectError)
 
 fn work(count: i32) -> usize {
   let mut total = 0usize

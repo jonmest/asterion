@@ -1,15 +1,15 @@
 // Events over time: an answer whose parts are events, and a client that reads them one by one.
 
-import std/async with Async
-import std/core/stream with Stream
-import std/net/http with Client, HttpStream, Request, Response, Route
-import std/net/http/events with Event, EventError
-import std/time with Duration
+import std/async (Async)
+import std/core/stream (Stream)
+import std/net/http (Client, HttpStream, Request, Response, Route)
+import std/net/http/events (Event, EventError)
+import std/time (Duration)
 
 fn news() -> Response does HttpStream, Async {
   events.answer(Stream.from_items([
     events.text("one\ntwo"),
-    { events.json([1, 2]) with name: Some("numbers"), id: Some("7") },
+    { ..events.json([1, 2]), name: Some("numbers"), id: Some("7") },
   ]))
 }
 
@@ -52,17 +52,18 @@ test "a client reads what the server sent" {
 
 test "comments, unknown fields, and an event without its end" {
   let seen = heard(":hello\n\nretry: 5\ndata:a\r\n\r\nid\ndata\ndata: b\n\n:\n\ndata: last\n")
-  let second = { events.text("\nb") with id: Some("") }
+  let second = { ..events.text("\nb"), id: Some("") }
   assert(seen == Ok([events.text("a"), second, events.text("last")]))
 }
 
 test "an empty name is none, and a number that no header can have is left out" {
   let seen = heard("event: a\nevent:\ndata: one\n\nid: 1\nid: 2\u{0}3\ndata: two\n\n")
-  assert(seen == Ok([events.text("one"), { events.text("two") with id: Some("1") }]))
+  assert(seen == Ok([events.text("one"), { ..events.text("two"), id: Some("1") }]))
 }
 
 test "a name and a number cannot bring lines of their own" {
-  let bad = { events.text("a\rb") with
+  let bad = {
+    ..events.text("a\rb"),
     name: Some("x\ndata: evil"),
     id: Some("1\r\n\r\n"),
   }

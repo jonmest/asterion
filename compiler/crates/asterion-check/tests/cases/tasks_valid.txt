@@ -1,4 +1,4 @@
-import std/async with Async
+import std/async (Async)
 effect Counter { fn inc() -> Unit }
 fn after_the_handle() -> i32 does Async {
   let mut count = 0
@@ -8,7 +8,7 @@ fn after_the_handle() -> i32 does Async {
   count
 }
 ----
-import std/async with Async
+import std/async (Async)
 effect Counter { fn inc() -> Unit }
 fn in_the_return_clause() -> i32 does Async {
   let mut count = 0
@@ -18,7 +18,7 @@ fn in_the_return_clause() -> i32 does Async {
   }
 }
 ----
-import std/async with Async
+import std/async (Async)
 effect Counter { fn inc() -> Unit }
 fn a_copy_from_before() -> i32 does Async {
   let mut count = 0
@@ -36,7 +36,7 @@ fn no_tasks(work: fn() -> Unit does Counter) -> i32 {
   }
 }
 ----
-import std/async with Async
+import std/async (Async)
 effect Counter { fn inc() -> Unit }
 fn under_simulate(work: fn() -> Unit does (Async, Counter)) -> i32 {
   let mut count = 0

@@ -1,0 +1,44 @@
+fn add(left: i32, right: i32) -> i32 { left + right }
+fn run(change: fn(i32) -> i32) -> i32 { change(1) }
+fn a() -> i32 { run(add(_, 1)) + run(add(right: 1, left: _)) + run(add(run(add(_, 2)), _)) }
+fn b() -> fn(i32) -> i32 { add(_, run(fn(n) n)) }
+----
+type Color = | Red | Green
+type Hue = | Red | Blue(i32)
+fn named(number: i32, color: Color) -> i32 { number }
+fn tinted(number: i32, hue: Hue) -> i32 { number }
+fn first[T](number: i32, value: T, others: Array[T]) -> i32 { number }
+fn a() -> i32 {
+  let f = named(_, Red)
+  let g = tinted(_, Red)
+  let h = tinted(_, Blue(1))
+  let i: fn(i32) -> i32 = first(_, Blue(1), [Hue.Red])
+  f(1) + g(2) + h(3) + i(4)
+}
+----
+fn wide(first: u64, second: i8) -> u64 { first }
+fn a() -> u64 { let f = wide(_, -5 + 2); let g = wide(5 + 2, _); f(1) + g(2) }
+----
+effect Log { fn write(text: String) -> i32 }
+fn logged(value: i32, more: i32) -> i32 does Log { Log.write("${value + more}") }
+fn run[E](change: fn(i32) -> i32 does E) -> i32 does E { change(1) }
+fn a() -> i32 does Log { run(logged(_, Log.write("a"))) }
+fn b() -> fn(String) -> i32 does Log { Log.write(_) }
+----
+fn read(path: i32, limit: i32) -> i32 does Fail[String] { Fail.raise("${path + limit}") }
+fn run(change: fn(i32) -> Result[i32, String]) -> Result[i32, String] { change(1) }
+fn a() -> i32 does Fail[String] { run(read(_, read(1, 2)?))? }
+fn b(stop: Bool) -> i32 { let f = add(_, if stop { return 1 } else { 2 }); f(1) }
+fn add(left: i32, right: i32) -> i32 { left + right }
+----
+type Tx = { id: i32, parts: Array[i32] }
+fn load(tx: local Tx, id: i32) -> i32 { tx.id + id }
+fn use_it(change: fn(i32) -> i32) -> i32 { change(1) }
+fn with_tx(body: fn(local Tx) -> i32) -> i32 { body(Tx { id: 1, parts: [] }) }
+fn a(tx: local Tx) -> i32 { use_it(load(tx, _)) + with_tx(load(_, 2)) }
+fn b(tx: local Tx) -> i32 { (tx |> load(_, 1)) + (1 |> load(tx, _)) }
+----
+fn a() -> i32 { 3 |> (fn(n) n * n) }
+fn b() -> i32 { [1, 2] |> (fn(items) items.len()) |> (fn(count) if count > 1 { 1 } else { 2 }) }
+fn adder(more: i32) -> fn(i32) -> i32 { fn(n) n + more }
+fn c() -> i32 { 1 |> adder(2) |> (adder(3)) }

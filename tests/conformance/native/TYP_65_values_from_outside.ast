@@ -3,8 +3,8 @@
 // function that gives `None`. This file has only such code, and shows that a request with a bad
 // value gets an answer instead of stopping the program.
 
-import std/async with Async
-import std/net/http with HttpError, HttpServer, Request, Response, Route
+import std/async (Async)
+import std/net/http (HttpError, HttpServer, Request, Response, Route)
 
 fn number(request: Request, name: String) -> i32 {
   i32.parse(request.query(name).unwrap_or("x")).unwrap_or(0)

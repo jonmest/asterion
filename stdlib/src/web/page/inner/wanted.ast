@@ -1,6 +1,6 @@
 /// The one element that a step of a test means, or a panic that says which there are.
 
-import std/web/page/inner/find with Spot, Use
+import std/web/page/inner/find (Spot, Use)
 import std/web/page/inner/tree
 
 /// The elements that can be used in one of the ways `uses`, in the row `row` if it has a name.

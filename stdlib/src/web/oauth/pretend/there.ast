@@ -1,14 +1,14 @@
 /// The type `Pretend` of `std/web/oauth/pretend`, and its people and its key.
 
-import std/crypto with digest
-import std/crypto/jwt with Claims, TokenKey
-import std/crypto/keys with PrivateKey
-import std/encoding with Value
-import std/system/random with Random
-import std/time with Clock, Duration, duration
-import std/web/oauth with App
-import std/web/oauth/provider with Addresses, Source
-import std/web/oauth/sign_in with Person
+import std/crypto (digest)
+import std/crypto/jwt (Claims, TokenKey)
+import std/crypto/keys (PrivateKey)
+import std/encoding (Value)
+import std/system/random (Random)
+import std/time (Clock, Duration, duration)
+import std/web/oauth (App)
+import std/web/oauth/provider (Addresses, Source)
+import std/web/oauth/sign_in (Person)
 
 /// A provider that knows one app and some people.
 pub(pkg) opaque type Pretend = Known deriving (Debug)
@@ -71,7 +71,8 @@ pub(pkg) fn access_token(
   audience: String,
   scopes: Array[String],
 ) -> String does Clock, Random {
-  let claims = { Claims.new(subject, audience, there.lives) with
+  let claims = {
+    ..Claims.new(subject, audience, there.lives),
     more: [
       ("client_id", Value.Text(there.app.content().id)),
       ("scope", Value.Text(scopes.join(" "))),

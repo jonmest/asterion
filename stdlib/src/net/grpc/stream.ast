@@ -1,8 +1,8 @@
 /// Streams of messages of `std/net/grpc`.
 
-import std/async with Async, Channel, Closed, Scope
-import std/core/stream with Stream
-import std/net/grpc/status with Status
+import std/async (Async, Channel, Closed, Scope)
+import std/core/stream (Stream)
+import std/net/grpc/status (Status)
 
 /// Messages that come one after the other, or are sent so: a `Stream` of the library that waits, and
 /// that fails as the call does.
@@ -17,11 +17,11 @@ pub(pkg) fn failed[T](status: Status) -> MessageStream[T] {
 /// task of `scope` reads it, one message ahead.
 ///
 /// ```ml
-/// import std/async with Async, Scope
-/// import std/time with Clock
-/// import std/core/stream with Stream
-/// import std/encoding/proto/well_known with Timestamp
-/// import std/net/grpc with MessageStream
+/// import std/async (Async, Scope)
+/// import std/time (Clock)
+/// import std/core/stream (Stream)
+/// import std/encoding/proto/well_known (Timestamp)
+/// import std/net/grpc (MessageStream)
 ///
 /// fn times[E](scope: local Scope[(Clock, E)]) -> MessageStream[Timestamp] does Async {
 ///   grpc.messages(scope, Stream.from_items(0..3).map(fn(_) Timestamp.from_time(Clock.now())))

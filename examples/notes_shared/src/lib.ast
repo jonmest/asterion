@@ -9,7 +9,7 @@
 /// that they were made at, so that a page puts them together in the right order.
 
 import std/encoding/json
-import std/net/remote with Api, Feed, Versioned
+import std/net/remote (Api, Feed, Versioned)
 
 /// A note as the API shows it. `created_ms` is milliseconds since the start of 1970 in UTC.
 pub type NoteView = {
@@ -21,7 +21,7 @@ pub type NoteView = {
 
 /// The title of a note: not empty, and at most 80 characters. `title` checks it, on the page before
 /// a note is sent, and in the service when it reads the call.
-pub opaque type Title = String deriving (Eq, Debug, Display, Encode, Decode(title))
+pub opaque type Title = String deriving (Eq, Debug, Display, Codec(title))
 
 /// The title that `text` is, or why it cannot be one.
 pub fn title(text: String) -> Title does Fail[String] {
@@ -36,7 +36,7 @@ pub fn title(text: String) -> Title does Fail[String] {
 pub fn longest_title() -> usize { 80 }
 
 /// The text of a note: at most 2,000 characters, and it may be empty.
-pub opaque type NoteText = String deriving (Eq, Debug, Display, Encode, Decode(note_text))
+pub opaque type NoteText = String deriving (Eq, Debug, Display, Codec(note_text))
 
 /// The text of a note that `text` is, or why it cannot be one.
 pub fn note_text(text: String) -> NoteText does Fail[String] {

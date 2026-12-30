@@ -2,24 +2,24 @@
 // somebody could see: what it answers, the failures as text and in detail, its spans, and its numbers. Its log
 // goes to the standard error.
 
-import std/async with Async
-import std/cloud/aws with AwsError, Credentials
-import std/cloud/storage with ObjectInfo, Storage, StorageError
+import std/async (Async)
+import std/cloud/aws (AwsError, Credentials)
+import std/cloud/storage (ObjectInfo, Storage, StorageError)
 import std/cloud/storage/observed as files
-import std/database with Database, DatabaseError, sql
+import std/database (Database, DatabaseError, sql)
 import std/database/observed as statements
 import std/database/postgres
-import std/database/redis with Redis, RedisError
-import std/net/http with Client, Http, HttpError, HttpServer, Refusal, Request, Response, Route
+import std/database/redis (Redis, RedisError)
+import std/net/http (Client, Http, HttpError, HttpServer, Refusal, Request, Response, Route)
 import std/net/http/observed
-import std/net/remote with Api
+import std/net/remote (Api)
 import std/net/remote/calling
-import std/net/tcp with TcpError
-import std/observe/log with Field, Log
-import std/observe/metrics with Metrics
-import std/observe/trace with Trace
-import std/system/random with Random
-import std/time with Clock, duration
+import std/net/tcp (TcpError)
+import std/observe/log (Field, Log)
+import std/observe/metrics (Metrics)
+import std/observe/trace (Trace)
+import std/system/random (Random)
+import std/time (Clock, duration)
 
 /// The addresses of a kind with a password, also with one that is not written as it has to be.
 fn addresses(scheme: String) -> Array[String] {

@@ -1,15 +1,15 @@
 /// The side that answers: the call in a request, and the response to it.
 
-import std/encoding with Decode, DecodeError, Mistake, Value
+import std/encoding (Decode, DecodeError, Mistake, Value)
 import std/encoding/json
-import std/net/http with Request, Response
-import std/net/http/headers as header_values with kind_of
-import std/net/http/inner/origins with is_from_another_site
-import std/net/remote/answer as answers with Answer
-import std/net/remote/api with Api, CallProblem, start_of
-import std/net/remote/caller with Call, Caller
-import std/net/remote/feed with Feed
-import std/net/remote/inner/names with pascal, snake, tag_of
+import std/net/http (Request, Response)
+import std/net/http/headers (kind_of) as header_values
+import std/net/http/inner/origins (is_from_another_site)
+import std/net/remote/answer (Answer) as answers
+import std/net/remote/api (Api, CallProblem, start_of)
+import std/net/remote/caller (Call, Caller)
+import std/net/remote/feed (Feed)
+import std/net/remote/inner/names (pascal, snake, tag_of)
 import std/net/urls
 
 /// How many bytes the body of a call may have: 1 MiB.

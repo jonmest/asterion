@@ -1,11 +1,11 @@
 /// Reading the arguments of a program: functions of `std/system/args`.
 
-import std/system/args/inner/completion with candidates
-import std/system/args/inner/found with found_in, with_sources, wrong
-import std/system/args/inner/level with Level, checked_top
-import std/system/args/program with Program, Stop, content
-import std/system/args/reader with Arguments, Given, Reader, shape_of
-import std/system/env with Env
+import std/system/args/inner/completion (candidates)
+import std/system/args/inner/found (found_in, with_sources, wrong)
+import std/system/args/inner/level (Level, checked_top)
+import std/system/args/program (Program, Stop, content)
+import std/system/args/reader (Arguments, Given, Reader, shape_of)
+import std/system/env (Env)
 
 /// What a program can end with: `Unit`, which is the exit code 0, or an `ExitCode`.
 pub(pkg) trait ToExitCode {

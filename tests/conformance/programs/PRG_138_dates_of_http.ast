@@ -1,6 +1,6 @@
 //! The dates in the headers of HTTP.
 
-import std/time with Time, duration
+import std/time (Time, duration)
 
 fn read(text: String) -> Option[String] {
   Time.parse_http_date(text).ok().map(fn(time) time.to_http_date())

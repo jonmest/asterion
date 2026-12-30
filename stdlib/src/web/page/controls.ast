@@ -3,10 +3,10 @@
 /// These draw the classes `field`, `check`, `main`, `danger`, `problem`, `notice`, and `waiting`,
 /// which a style sheet can use.
 
-import std/web/page/action with PageFile, page_file
-import std/web/page/elements with add, attribute, div, element, h2, heard, input, p, span, text
-import std/web/page/inner/effects with Acting, Action, Drawing, Event, Handler, View, wish
-import std/web/page/state with State, inside
+import std/web/page/action (PageFile, page_file)
+import std/web/page/elements (add, attribute, div, element, h2, heard, input, p, span, text)
+import std/web/page/inner/effects (Acting, Action, Drawing, Event, Handler, View, wish)
+import std/web/page/state (State, inside)
 
 /// How much a button matters.
 pub(pkg) type ButtonKind =
@@ -324,7 +324,7 @@ pub(pkg) fn checkbox(label: String, state: State[Bool], disabled: Bool = false) 
 /// text. A value that is not in `all` is shown as well, until a person chooses another one.
 ///
 /// ```ml
-/// import std/web/page with View, choice, state
+/// import std/web/page (View, choice, state)
 ///
 /// type Stage = | Planned | Active deriving (Eq, Codec)
 ///
@@ -380,7 +380,7 @@ pub(pkg) fn choice[T: Eq + Display](
 /// `image/*,.pdf`; a person can choose others anyway.
 ///
 /// ```ml
-/// import std/web/page with View, file_field, p, state, text
+/// import std/web/page (View, file_field, p, state, text)
 ///
 /// fn picture() -> Unit does View {
 ///   let chosen = state("")
@@ -414,7 +414,7 @@ pub(pkg) fn file_field(
 /// behind it can be used meanwhile, and the focus goes back to where it was. Escape closes it.
 ///
 /// ```ml
-/// import std/web/page with View, button, dialog, p, state, text
+/// import std/web/page (View, button, dialog, p, state, text)
 ///
 /// fn delete_part() -> Unit does View {
 ///   let is_asking = state(false)

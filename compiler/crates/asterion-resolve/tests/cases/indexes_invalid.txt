@@ -6,26 +6,26 @@ pub import yaml/parser
 //! file: yaml/parser
 fn parse() -> i32 { 1 }
 //! file: yaml
-pub import yaml/parser with parse, prase
+pub import yaml/parser (parse, prase)
 ----
 //! file: yaml/parser
 pub fn parse() -> i32 { 1 }
 //! file: yaml
-pub import yaml/parser with parse
+pub import yaml/parser (parse)
 ----
 //! file: yaml/parser
 pub(pkg) fn parse() -> i32 { 1 }
 //! file: all
-pub import yaml/parser with parse
+pub import yaml/parser (parse)
 //! file: yaml
-pub import yaml/parser with parse
+pub import yaml/parser (parse)
 //! file: zoo
-pub import all with parse
+pub import all (parse)
 ----
 //! file: yaml/parser
 pub(pkg) fn parse() -> i32 { 1 }
 //! file: yaml
-pub import yaml/parser with parse, parse
+pub import yaml/parser (parse, parse)
 ----
 //! file: yaml/parser
 import yaml/errors
@@ -35,27 +35,27 @@ pub(pkg) fn quiet() -> Json { Null }
 //! file: yaml/errors
 pub(pkg) effect Fails { fn fail() -> Unit }
 //! file: yaml
-pub import yaml/parser with parse
-pub(pkg) import yaml/parser with quiet
+pub import yaml/parser (parse)
+pub(pkg) import yaml/parser (quiet)
 ----
 //! file: yaml/parser
-import yaml with Error, to_text
+import yaml (Error, to_text)
 pub(pkg) fn parse(error: Error) -> String { to_text(error) }
 //! file: yaml/errors
 pub(pkg) type Error = | Wrong
 //! file: yaml/writer
-import yaml/errors with Error
+import yaml/errors (Error)
 pub(pkg) fn to_text(error: Error) -> String { "" }
 //! file: yaml
-pub import yaml/errors with Error
-pub import yaml/parser with parse
-pub import yaml/writer with to_text
+pub import yaml/errors (Error)
+pub import yaml/parser (parse)
+pub import yaml/writer (to_text)
 ----
 //! file: yaml/parser
 import yaml
 pub(pkg) fn parse() -> i32 { yaml.own() }
 //! file: yaml
-pub import yaml/parser with parse
+pub import yaml/parser (parse)
 pub fn own() -> i32 { 1 }
 ----
 //! file: yaml/parser
@@ -65,7 +65,7 @@ pub(pkg) type Json = | Null
 //! file: yaml/writer
 pub(pkg) fn write() -> Json { parse() }
 //! file: yaml
-pub import yaml/parser with Json, parse
+pub import yaml/parser (Json, parse)
 //! file: main
 import yaml
 fn a() -> i32 { yaml.load() }
@@ -75,7 +75,7 @@ fn e() -> i32 { yaml.parze() }
 ----
 //! file: a
 pub fn f() -> i32 { 1 }
-pub import b with g
+pub import b (g)
 //! file: b
 pub(pkg) fn g() -> i32 { 1 }
 ----
@@ -83,12 +83,12 @@ pub(pkg) fn g() -> i32 { 1 }
 pub(pkg) fn b() -> i32 { 1 }
 pub(pkg) fn c() -> i32 { 1 }
 //! file: a
-pub import a/b as d with b, c
+pub import a/b (b, c) as d
 ----
 //! file: a/b
 pub(pkg) fn b() -> i32 { 1 }
 //! file: a
-pub import a/b with b
+pub import a/b (b)
 fn c() -> i32 { a.b() + b() }
 ----
 pub import
@@ -98,9 +98,9 @@ pub(pkg) fn only_there() -> i32 { 1 }
 //! file: a/c
 pub(pkg) fn c() -> i32 { 1 }
 //! file: a
-pub import a/c with only_there, c
+pub import a/c (only_there, c)
 ----
 //! file: a/b
 pub(pkg) fn only_there() -> i32 { 1 }
 //! file: a
-pub(pkg) import a/d with only_there
+pub(pkg) import a/d (only_there)

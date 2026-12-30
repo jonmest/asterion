@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 fn odd_numbers(until: i32) -> List[i32] {
   let mut found: List[i32] = []

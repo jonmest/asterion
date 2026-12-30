@@ -1,7 +1,7 @@
 /// How reading and writing a message fails.
 
-import std/encoding/error as errors with DecodeError
-import std/encoding/proto/error with ProtoJsonError
+import std/encoding/error (DecodeError) as errors
+import std/encoding/proto/error (ProtoJsonError)
 
 /// Fails because bytes are not a message, or JSON does not have the form of one.
 pub(pkg) fn broken(problem: String) -> Never does Fail[DecodeError] {
@@ -18,7 +18,7 @@ pub(pkg) fn within[T](
   step: String,
   body: fn() -> T does Fail[ProtoJsonError],
 ) -> T does Fail[ProtoJsonError] {
-  body().map_err(fn(error) { error with path: [step].concat(error.path) })?
+  body().map_err(fn(error) { ..error, path: [step].concat(error.path) })?
 }
 
 /// Runs `body`, as `within` does, for the element at a position of a list.
@@ -26,5 +26,5 @@ pub(pkg) fn within_position[T](
   position: usize,
   body: fn() -> T does Fail[ProtoJsonError],
 ) -> T does Fail[ProtoJsonError] {
-  body().map_err(fn(error) { error with path: ["${position}"].concat(error.path) })?
+  body().map_err(fn(error) { ..error, path: ["${position}"].concat(error.path) })?
 }

@@ -1,7 +1,7 @@
 // A pattern with groups fits what one of the patterns fits that it stands for, and is as fast as one.
 
 import std/system/paths
-import std/testing with forall
+import std/testing (forall)
 
 let texts: Array[String] = [
   "a",

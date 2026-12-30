@@ -1,17 +1,17 @@
 /// Where the logs are kept, as the rest of the program sees it. What keeps them is chosen in `main`.
 
-import std/async with CanRetry
+import std/async (CanRetry)
 
-import core/names with AppId, OrgId
-import core/registry with Access, Event, Log
+import core/names (AppId, OrgId)
+import core/registry (Access, Event, Log)
 
 pub effect Logs {
   /// Adds each event to its log. If this fails, nothing is added, and the same events can be added
   /// again: a log has each of them once.
   fn add(events: Array[Event]) -> Unit does Fail[LogsError]
 
-  /// All events of a log, in no order.
-  fn read(log: Log) -> Array[Event] does Fail[LogsError]
+  /// All events of these logs, in no order.
+  fn read(logs: Array[Log]) -> Array[Event] does Fail[LogsError]
 }
 
 /// Why the logs did not do what was asked. Nothing was added.
@@ -46,8 +46,17 @@ impl CanRetry for LogsError {
 
 /// Whether an organization can use an app. Two logs are enough to know that.
 pub fn access(org: OrgId, app: AppId) -> Access does Logs, Fail[LogsError] {
-  let events = Logs.read(OfOrg(org))?.concat(Logs.read(OfApp(app))?)
+  let events = Logs.read([OfOrg(org), OfApp(app)])?
   registry.after(events).access(org, app)
+}
+
+/// The apps that an organization can use, with their names. Its own log says which ones it can be
+/// about, and only the logs of these are read.
+pub fn active_apps(org: OrgId) -> Array[(AppId, String)] does Logs, Fail[LogsError] {
+  let switches = Logs.read([OfOrg(org)])?
+  let apps = registry.after(switches).apps_of(org)
+  let changes = Logs.read(apps.map(fn(app) Log.OfApp(app)))?
+  registry.after(switches.concat(changes)).active_apps(org)
 }
 
 /// Runs `body` with logs that are gone afterwards.
@@ -66,6 +75,6 @@ pub fn in_memory[T, E](body: fn() -> T does (Logs, E)) -> T does E {
       resume(Ok(()))
     }
 
-    Logs.read(log) => resume(Ok(logs.get(log).unwrap_or([])))
+    Logs.read(wanted) => resume(Ok(wanted.flat_map(fn(log) logs.get(log).unwrap_or([]))))
   }
 }

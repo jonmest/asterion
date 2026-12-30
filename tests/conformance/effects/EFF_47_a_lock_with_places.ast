@@ -1,8 +1,8 @@
 // A lock with several places, and `run_now`, which does not wait for one.
 
-import std/async with Async, Lock
-import std/testing with assert_panics
-import std/time with Clock, Duration
+import std/async (Async, Lock)
+import std/testing (assert_panics)
+import std/time (Clock, Duration)
 
 effect Log { fn write(text: String) -> Unit }
 

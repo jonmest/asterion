@@ -4,9 +4,9 @@ Declarations and imports
 
 /// Module doc comment.
 
-import std/list with List
+import std/list (List)
 import std/text as text
-pub(pkg) import std/yaml/parser with parse, Json
+pub(pkg) import std/yaml/parser (parse, Json)
 
 pub type Option[T] =
   | Some(T)
@@ -563,6 +563,124 @@ fn main() does Console = run()
     (call_expression
       (identifier)
       (arguments))))
+
+==================
+The names of an import with an alias, and changed records
+==================
+
+import std/text/html (
+  Html,
+  escape,
+) as safe
+
+fn later(order: Order, total: i32) -> Order {
+  let next = { ..order, total, tax: 2 }
+  { ..Order.empty(), id: next.id }
+}
+
+---
+
+(source_file
+  (import_declaration
+    (module_path
+      (identifier)
+      (identifier)
+      (identifier))
+    (type_identifier)
+    (identifier)
+    (identifier))
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type_name
+            (type_identifier)))
+        (parameter
+          (identifier)
+          (type_name
+            (primitive_type))))
+      (type_name
+        (type_identifier)))
+    (block
+      (let_statement
+        (identifier)
+        (record_update_expression
+          (identifier)
+          (identifier)
+          (identifier)
+          (integer_literal)))
+      (record_update_expression
+        (call_expression
+          (field_expression
+            (type_identifier)
+            (identifier))
+          (arguments))
+        (identifier)
+        (field_expression
+          (identifier)
+          (identifier))))))
+
+==================
+Gaps, and functions after a pipeline
+==================
+
+fn f(items: Items) -> Items =
+  items
+  |> sorted
+  |> most(_, 3)
+  |> Items.map(_, clamp(1, max: _))?
+  |> (fn(n) n)
+
+---
+
+(source_file
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type_name
+            (type_identifier))))
+      (type_name
+        (type_identifier)))
+    (pipeline_expression
+      (pipeline_expression
+        (pipeline_expression
+          (pipeline_expression
+            (identifier)
+            (identifier))
+          (call_expression
+            (identifier)
+            (arguments
+              (argument
+                (wildcard))
+              (argument
+                (integer_literal)))))
+        (try_expression
+          (call_expression
+            (field_expression
+              (type_identifier)
+              (identifier))
+            (arguments
+              (argument
+                (wildcard))
+              (argument
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (argument
+                      (integer_literal))
+                    (argument
+                      (identifier)
+                      (wildcard)))))))))
+      (parenthesized_expression
+        (closure_expression
+          (closure_parameter
+            (identifier))
+          (identifier))))))
 
 ==================
 Names for the outside

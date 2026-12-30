@@ -7,10 +7,33 @@
 /// order changes nothing.
 
 import book
-import exchange_api with
-  BookView, CancelProblem, ClientId, OrderInput, OrderKind, OrderProblem, OrderStatus, OrderView,
-  Price, Quantity, Side, Symbol, TradeView, Trader, client_id, client_id_text, known_symbols,
-  known_traders, parse_price, quantity, quantity_count, symbol, symbol_text, trader, trader_text
+import exchange_api (
+  BookView,
+  CancelProblem,
+  ClientId,
+  OrderInput,
+  OrderKind,
+  OrderProblem,
+  OrderStatus,
+  OrderView,
+  Price,
+  Quantity,
+  Side,
+  Symbol,
+  TradeView,
+  Trader,
+  client_id,
+  client_id_text,
+  known_symbols,
+  known_traders,
+  parse_price,
+  quantity,
+  quantity_count,
+  symbol,
+  symbol_text,
+  trader,
+  trader_text,
+)
 
 /// What submitting one order does to the engine state.
 pub type OrderPlan = {
@@ -93,7 +116,7 @@ pub fn plan_order(
             } else {
               OrderStatus.Open
             }
-            let updated = { maker with filled, status }
+            let updated = { ..maker, filled, status }
             changed_orders = changed_orders.insert(maker.id, updated)
             makers = makers.push(updated)
           }
@@ -171,7 +194,7 @@ pub fn plan_cancel(
     Some(order) => {
       let current_book = book_of(books, order.symbol)
       let (without, _) = book.remove_resting(current_book, id)
-      let cancelled = { order with status: OrderStatus.Cancelled }
+      let cancelled = { ..order, status: OrderStatus.Cancelled }
       Ok(CancelPlan {
         books: books.insert(order.symbol, without),
         order: cancelled,

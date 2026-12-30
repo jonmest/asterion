@@ -7,7 +7,9 @@ use asterion_syntax::SyntaxToken;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::pattern_tree::Pattern;
-use crate::code::tree::{Body, Expr, ExprId, Local, LocalId, Located, Mutability, PatternId};
+use crate::code::tree::{
+    Body, Expr, ExprId, Local, LocalId, Located, Mutability, PatternId, Piped,
+};
 use crate::derive;
 use crate::lowering::Lowering;
 use crate::modules::names::Names;
@@ -34,6 +36,7 @@ pub fn body(
         visible: Vec::new(),
         used: UnorderedSet::default(),
         written: UnorderedSet::default(),
+        piped: Vec::new(),
         surroundings: Vec::new(),
     };
     let mut parameters = Vec::new();
@@ -62,6 +65,7 @@ pub fn body(
         locals: lowering.locals,
         parameters,
         value,
+        piped: lowering.piped,
         is_whole,
         author: Author::Person,
     };
@@ -109,6 +113,8 @@ pub(crate) struct BodyLowering<'program> {
     pub(crate) used: UnorderedSet<LocalId>,
     /// The variables that get values with `=`.
     pub(crate) written: UnorderedSet<LocalId>,
+    /// The calls without a gap after `|>`.
+    pub(crate) piped: Vec<Piped>,
     /// What the current code is inside of, from the outside to the inside.
     pub(crate) surroundings: Vec<Surrounding>,
 }

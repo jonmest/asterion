@@ -1,6 +1,6 @@
 /// Why a storage did not do something.
 
-import std/async with CanRetry
+import std/async (CanRetry)
 
 /// Why something could not be done with an object. After the variants up to `TimedOut`, doing the same again
 /// is safe, and can help.

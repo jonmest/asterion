@@ -343,7 +343,7 @@ fn native_types_8_of_8_do_what_javascript_does() {
 /// Changes arrays 200,000 times each in variables that a closure or a clause of a handler shares,
 /// and prints whether that took less than 10 seconds. Copying the array for each change takes
 /// minutes.
-const SHARED: &str = "import std/time with Clock, Duration
+const SHARED: &str = "import std/time (Clock, Duration)
 
 effect Emit {
   fn item(n: usize) -> Unit
@@ -380,12 +380,12 @@ fn an_array_in_a_shared_variable_is_changed_in_place_on_the_native_target() {
 
 /// Reads long inputs with the library, and prints which of them took longer than five seconds. Each one copied
 /// all that was read so far at each step once, and took between 9 seconds and minutes for these.
-const LONG: &str = "import std/core/stream with Stream
-import std/encoding with Value
+const LONG: &str = "import std/core/stream (Stream)
+import std/encoding (Value)
 import std/encoding/json
 import std/encoding/yaml
-import std/time with Clock, Duration
-import std/web/page as ui with View, p, route, text
+import std/time (Clock, Duration)
+import std/web/page (View, p, route, text) as ui
 import std/web/page/visit
 
 fn is_soon(name: String, wanted: usize, work: fn() -> usize) -> Unit does Clock, Console {
@@ -438,9 +438,9 @@ fn long_inputs_are_read_without_copying_what_was_read_before() {
 }
 
 /// The same for what only native programs have.
-const LONG_NATIVE: &str = "import std/database with Query, sql
-import std/system/args with Arguments, Program, Stop
-import std/time with Clock, Duration
+const LONG_NATIVE: &str = "import std/database (Query, sql)
+import std/system/args (Arguments, Program, Stop)
+import std/time (Clock, Duration)
 
 type Input = { tag: Array[String], files: Array[String] } deriving (Arguments)
 

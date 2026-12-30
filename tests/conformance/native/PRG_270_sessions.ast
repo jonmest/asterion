@@ -1,11 +1,11 @@
 // Sessions in a sealed cookie and in a store: starting, renewing, ending, and forms.
 
-import std/crypto with Key
-import std/net/http with HttpStream, Request, Response, Route
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone
-import std/web/oauth/pretend with with_cookies_of
-import std/web/sessions with Session, SessionSettings, SessionStore, StoredSession
+import std/crypto (Key)
+import std/net/http (HttpStream, Request, Response, Route)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone)
+import std/web/oauth/pretend (with_cookies_of)
+import std/web/sessions (Session, SessionSettings, SessionStore, StoredSession)
 
 /// The time, which a test moves on, and when somebody was signed out everywhere.
 effect World {
@@ -169,7 +169,7 @@ fn check_both[E](
     "${start.cookies}A",
     "__Host-session=",
   ] {
-    assert(text({ other with cookies: made }.go(get("/me"), serve)) == "nobody")
+    assert(text({ ..other, cookies: made }.go(get("/me"), serve)) == "nobody")
   }
 
   // A new sign-in has a new name, and the old one is over.
@@ -284,7 +284,7 @@ test "the store has no text that signs anybody in, and has room for only so many
     let id = seen[0].0
     assert(id.byte_len() == 64 && !one.cookies.contains(id))
 
-    let forged = { one with cookies: "__Host-session=${id}" }
+    let forged = { ..one, cookies: "__Host-session=${id}" }
     assert(text(forged.go(get("/me"), watched)) == "nobody")
     World.pass(Duration.seconds(1))
 

@@ -1,10 +1,10 @@
-import std/async with Async
-import std/database/redis with Answers, Redis, RedisCommand, RedisError, Reply, cmd
-import std/observe/log with LogEntry
-import std/observe/metrics with Metrics
+import std/async (Async)
+import std/database/redis (Answers, Redis, RedisCommand, RedisError, Reply, cmd)
+import std/observe/log (LogEntry)
+import std/observe/metrics (Metrics)
 import std/observe/trace
-import std/time with Duration, Time
-import std/web/sessions with SessionError, SessionStore, StoredSession
+import std/time (Duration, Time)
+import std/web/sessions (SessionError, SessionStore, StoredSession)
 
 /// Runs `body` with a server that takes the milliseconds that its commands name, as in `get 200`, after
 /// a wait of 30 for a connection, and that refuses `incr` and loses the connection at `set`.

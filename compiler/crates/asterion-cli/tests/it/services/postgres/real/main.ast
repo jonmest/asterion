@@ -1,14 +1,14 @@
 //! What a real server of Postgres and `std/database/postgres` make of each other. The address says that
 //! names are looked up in the schema `asterion_test`.
 
-import std/async with Async
-import std/core/decimal with Decimal
-import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
-import std/database/postgres with Postgres
-import std/encoding with Value
-import std/system/env with Env, EnvError
-import std/system/uuid with Uuid
-import std/time with Clock, Duration, Time
+import std/async (Async)
+import std/core/decimal (Decimal)
+import std/database (Database, DatabaseError, FromRow, Migration, Query, sql)
+import std/database/postgres (Postgres)
+import std/encoding (Value)
+import std/system/env (Env, EnvError)
+import std/system/uuid (Uuid)
+import std/time (Clock, Duration, Time)
 
 type Everything = {
   small: i16,

@@ -1,11 +1,11 @@
 /// `Encode` and `Decode` for the types of the language that hold one value (TYP-26).
 
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 import std/encoding/base64
-import std/encoding/error with DecodeError, problem
-import std/encoding/number with Number, from_whole, whole
-import std/encoding/shape with Shape
-import std/encoding/value with Decode, Encode, Shaped, Value, expected
+import std/encoding/error (DecodeError, problem)
+import std/encoding/number (Number, from_whole, whole)
+import std/encoding/shape (Shape)
+import std/encoding/value (Decode, Encode, Shaped, Value, expected)
 
 /// Reads a whole number that every `f64` has exactly, and converts it.
 fn fitting[T](

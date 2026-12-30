@@ -1,15 +1,15 @@
 // A function of the library that gives a record with a changed array, as `add_header` does, changes the array
 // in place where only one variable has it. Nobody else sees that.
 
-import std/net/http with Cookie, Response
-import std/testing with assert_panics
+import std/net/http (Cookie, Response)
+import std/testing (assert_panics)
 
 fn values(response: Response) -> Array[String] {
   response.headers.map(fn(header) "${header.name}=${header.value}")
 }
 
 /// A response without headers.
-fn plain() -> Response { { http.text("a") with headers: [] } }
+fn plain() -> Response { { ..http.text("a"), headers: [] } }
 
 test "what was kept of a response stays" {
   let mut response = plain()
@@ -70,7 +70,8 @@ test "a response in a record, and in a variable that a closure changes" {
 
   for number in 0..4 {
     state.response = state.response.add_header("h", "${number}")
-    state = { state with
+    state = {
+      ..state,
       response: state.response.add_header("i", "${number}"),
       count: number,
     }

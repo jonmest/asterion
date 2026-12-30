@@ -1,12 +1,12 @@
 /// What is said about an object, as headers of requests and answers.
 
-import std/cloud/storage/about with About, CheckedAbout, mark
-import std/cloud/storage/kinds with ObjectInfo, PutCondition, Sum
-import std/cloud/storage/words with decoded, encoded
+import std/cloud/storage/about (About, CheckedAbout, mark)
+import std/cloud/storage/kinds (ObjectInfo, PutCondition, Sum)
+import std/cloud/storage/words (decoded, encoded)
 import std/encoding/base64
 import std/encoding/hex
-import std/net/http with Header, Response
-import std/time with Time
+import std/net/http (Header, Response)
+import std/time (Time)
 
 /// The headers of a request that writes an object about which this is said.
 pub(pkg) fn headers_of(checked: CheckedAbout) -> Array[(String, String)] {

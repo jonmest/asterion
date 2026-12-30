@@ -1,6 +1,6 @@
 //! Labels whose values come from outside cannot fill the memory.
 
-import std/observe/metrics with Counter, Histogram, Metrics
+import std/observe/metrics (Counter, Histogram, Metrics)
 
 let hits: Counter = Counter.new("hits_total", "Requests.", labels: ["path"])
 

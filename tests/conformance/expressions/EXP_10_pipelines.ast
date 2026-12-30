@@ -1,0 +1,100 @@
+// `x |> f` is `f(x)`: a function stands on the right, and gets the value on the left.
+
+type Order = { total: i32, notes: Array[String] } deriving (Eq, Debug)
+
+effect Steps {
+  fn note(step: String) -> i32
+}
+
+fn noted[T](body: fn() -> T does Steps) -> (T, Array[String]) {
+  let mut steps = []
+  let value = handle body() {
+    Steps.note(step) => {
+      steps = steps.push(step)
+      resume(steps.len().to_i32())
+    }
+  }
+  (value, steps)
+}
+
+fn add(left: i32, right: i32) -> i32 { left + right }
+
+fn less(number: i32, by: i32 = 1) -> i32 { number - by }
+
+fn adder(more: i32) -> fn(i32) -> i32 { fn(number) number + more }
+
+fn total(order: Order) -> i32 { order.total }
+
+fn with_note(order: Order, note: String) -> Order {
+  { ..order, notes: order.notes.push(note) }
+}
+
+fn even(number: i32, name: String = "it") -> i32 does Fail[String] {
+  if number % 2 == 1 { Fail.raise("${name} is odd") }
+  number
+}
+
+test "a name, alone and after a dot" {
+  assert((3 |> less) == 2)
+  assert(("tea" |> String.byte_len) == 3)
+  assert((5 |> Some) == Some(5))
+  assert(("7" |> i32.parse) == Ok(7))
+
+  let double = fn(number: i32) number * 2
+  assert((4 |> double |> double) == 16)
+
+  let order = Order { total: 5, notes: [] }
+  assert((order |> total) == 5)
+
+  // The function on a value, with the value on the left as its other argument.
+  let text = "tea"
+  assert("te" |> text.starts_with)
+}
+
+test "a call with a gap" {
+  assert((3 |> add(_, 4) |> i32.max(_, 5)) == 7)
+  assert((100 |> i32.clamp(250, 0, _)) == 100)
+  assert((9 |> less(1, by: _)) == -8)
+  let order = Order { total: 5, notes: [] }
+  let noted = order |> with_note(_, "a") |> with_note(_, "b")
+  assert(noted.notes == ["a", "b"])
+  let text = "ab"
+  assert((2 |> text.repeat(_)) == "abab")
+}
+
+test "a closure and other code in parentheses" {
+  assert((3 |> (fn(number) number * number)) == 9)
+  assert(([3, 1, 2] |> (fn(items) items.sort().first())) == Some(1))
+  assert((3 |> (adder(4))) == 7)
+  assert((3 |> adder(4)) == 7)
+  assert((3 |> (if true { adder(-1) } else { adder(1) })) == 2)
+}
+
+test "a question mark is for what the function gives" {
+  let good = attempt { 4 |> even? |> even(_, name: "four")? |> less }
+  assert(good == Ok(3))
+  assert(attempt(fn() 3 |> even?) == Err("it is odd"))
+  assert(attempt(fn() 3 |> even(_, name: "three")?) == Err("three is odd"))
+}
+
+test "the steps happen in the order in which they are read" {
+  let (sum, steps) =
+    noted(fn() Steps.note("a") |> add(_, Steps.note("b")) |> add(Steps.note("c"), _))
+  assert(sum == 6)
+  assert(steps == ["a", "b", "c"])
+  let (sum, steps) = noted(fn() Steps.note("a") |> adder(Steps.note("b")))
+  assert(sum == 3)
+  assert(steps == ["a", "b"])
+  let (found, steps) = noted(fn() "${Steps.note("a")}" |> ("${Steps.note("b")}1".contains(_)))
+  assert(found)
+  assert(steps == ["a", "b"])
+}
+
+test "over several lines" {
+  let order =
+    Order { total: 5, notes: [] }
+    |> with_note(_, "a")
+    |> (fn(order) { ..order, total: 6 })
+    |> with_note(_, "b")
+  assert(order == Order { total: 6, notes: ["a", "b"] })
+}

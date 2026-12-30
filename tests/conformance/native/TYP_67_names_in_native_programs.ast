@@ -1,10 +1,10 @@
 // Names for the outside in what only a native program has: options, settings, and rows of a database.
 
-import std/database with Database, DatabaseError, sql
-import std/database/driver with rows
-import std/system/args with Program
+import std/database (Database, DatabaseError, sql)
+import std/database/driver (rows)
+import std/system/args (Program)
 import std/system/env
-import std/system/settings with Settings, SettingsError
+import std/system/settings (Settings, SettingsError)
 
 type Status =
   | Open
@@ -75,14 +75,15 @@ test "a setting has its name in a file, and the words of it as a variable and an
 
   assert(
     config([("SHOP_DATABASE_URL", "other"), ("SHOP_FIRST_STATUS", "done")], ["--max-open", "9"])
-      == Ok({ first with
+      == Ok({
+        ..first,
         database_url: "other",
         max_open: 9,
         first_status: Closed,
       }),
   )
 
-  assert(config([("SHOP_LOG", "a.log")], []) == Ok({ first with log_file: Some("a.log") }))
+  assert(config([("SHOP_LOG", "a.log")], []) == Ok({ ..first, log_file: Some("a.log") }))
 }
 
 type Ticket = { id as "ticketId": i64, status as "end": Status } deriving (Eq, Debug, FromRow)

@@ -1,13 +1,13 @@
 /// Tests of the live list: what each change does to the list and the stats, and what the page says
 /// while it does not hear the changes. The pretend service answers the loads.
 
-import std/net/remote with CallProblem
-import std/time with Duration
-import std/web/page/visit with Visit
+import std/net/remote (CallProblem)
+import std/time (Duration)
+import std/web/page/visit (Visit)
 
 import app
-import notes_shared with Change, NoteView, Stats
-import pretend_test with pretend_api, titles
+import notes_shared (Change, NoteView, Stats)
+import pretend_test (pretend_api, titles)
 
 fn note(id: i32, title: String) -> NoteView {
   NoteView { id, title, text: "", created_ms: 1000.0 }
@@ -35,9 +35,9 @@ test "without a search, a new note goes to the top and a changed one stays in it
 
 test "a note that is gone leaves the list, also during a search" {
   let stats = Stats { notes: 1, requests: 9 }
-  let all = opened([note(2, "B"), note(1, "A")], "") |> hearing([], Gone { id: 2, stats })
+  let all = opened([note(2, "B"), note(1, "A")], "") |> hearing(_, [], Gone { id: 2, stats })
   assert(titles(all) == ["A"] && all.shows("1 note, 9 requests"))
-  let found = opened([note(2, "B")], "B") |> hearing([], Gone { id: 2, stats })
+  let found = opened([note(2, "B")], "B") |> hearing(_, [], Gone { id: 2, stats })
   assert(found.shows("No note contains \"B\"."))
 }
 

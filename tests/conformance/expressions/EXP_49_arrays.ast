@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 fn describe(items: Array[i32]) -> String {
   match items {

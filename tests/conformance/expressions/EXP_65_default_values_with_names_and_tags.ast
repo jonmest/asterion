@@ -1,4 +1,4 @@
-import std/time with Date, Duration, date, duration
+import std/time (Date, Duration, date, duration)
 
 // A default value is one word or one text: also the name of a top-level `let`, and a text with a tag.
 
@@ -31,7 +31,7 @@ fn waited(counter: Counter, wait: Duration = duration"5s") -> i64 {
 
 test "a call that leaves them out gets the same value each time" {
   assert(load("a") == "a 1m 30s 10")
-  assert(load("a", wait: duration"5s", limits: { usual with most: 1 }) == "a 5s 1")
+  assert(load("a", wait: duration"5s", limits: { ..usual, most: 1 }) == "a 5s 1")
   assert(since() == "2027-01-31 apple pear")
   assert(since() == since())
   assert(pattern() == "\\w+\\.txt")
@@ -41,7 +41,7 @@ test "a call that leaves them out gets the same value each time" {
 /// A default value that needs another one.
 fn twice(limits: Limits = doubled) -> usize { limits.most }
 
-let doubled: Limits = { usual with most: most_of() * 2 }
+let doubled: Limits = { ..usual, most: most_of() * 2 }
 
 fn most_of(limits: Limits = usual) -> usize { limits.most }
 

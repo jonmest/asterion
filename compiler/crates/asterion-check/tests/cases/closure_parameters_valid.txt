@@ -3,7 +3,7 @@ fn a(items: Array[i32]) -> Array[i32] { items.map(fn(x) x.max(5)) }
 fn b(items: Array[Item]) -> Array[Item] { items.filter(fn(x) x.price > 1) }
 fn c(items: Array[i32]) -> i32 { items.fold(0, fn(total, x) total.max(x)) }
 fn d(items: Array[i32]) -> Array[i32] { items.sort_with(fn(x, y) x.compare(y)) }
-fn e(items: Array[Item]) -> Array[i32] { items |> Array.map(fn(x) x.price) }
+fn e(items: Array[Item]) -> Array[i32] { items |> Array.map(_, fn(x) x.price) }
 ----
 fn use_it(f: fn(Array[i32]) -> i32) -> i32 { f([1]) }
 fn a() -> i32 { use_it(fn(x) x[0]) }
@@ -12,7 +12,7 @@ fn apply[A, B](f: fn(A) -> B, a: A) -> B { f(a) }
 fn apply_to[A, B](a: A, f: fn(A) -> B) -> B { f(a) }
 fn a() -> i32 { apply(fn(x) x.max(1), 5) }
 fn b() -> i32 { apply_to(5, fn(x) x.max(1)) }
-fn c() -> i32 { 5 |> apply_to(fn(x) x.max(1)) }
+fn c() -> i32 { 5 |> apply_to(_, fn(x) x.max(1)) }
 ----
 type Item = { price: i32 }
 fn use_it(f: fn(Item) -> i32) -> i32 { f(Item { price: 1 }) }
@@ -51,5 +51,5 @@ fn c() -> i32 { let f = fn(x) x.max(1); match f(2) { 2 => 1, _ => 0 } }
 //! file: problems
 pub type Problem = Missing | Taken deriving (Eq)
 //! file: main
-import problems with Problem
+import problems (Problem)
 fn a() -> Bool { let is_missing = fn(problem) problem == Missing; is_missing(Problem.Taken) }

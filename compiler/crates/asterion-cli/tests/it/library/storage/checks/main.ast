@@ -2,12 +2,12 @@
 //! a wrong key, a wrong bucket, and a link whose time is over. The arguments are the address, the bucket, the region, the
 //! name of the key, and the secret.
 
-import std/async with Async
-import std/cloud/aws with Credentials
-import std/cloud/storage with About, Storage, StorageError
-import std/system/env with Env
-import std/net/http with Client, Http, Request
-import std/time with Clock, duration
+import std/async (Async)
+import std/cloud/aws (Credentials)
+import std/cloud/storage (About, Storage, StorageError)
+import std/system/env (Env)
+import std/net/http (Client, Http, Request)
+import std/time (Clock, duration)
 
 /// Runs `body` with a clock that is two hours behind.
 fn too_late[T, E](body: fn() -> T does (Clock, E)) -> T does Clock, E {

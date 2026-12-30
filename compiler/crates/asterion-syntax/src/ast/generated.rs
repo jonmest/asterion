@@ -20,15 +20,15 @@ impl AstNode for Arg {
 }
 
 impl Arg {
+    /// The gap, if present.
+    #[must_use]
+    pub fn gap(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::Underscore)
+    }
     /// The name, if present.
     #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
-    }
-    /// The placeholder, if present.
-    #[must_use]
-    pub fn placeholder(&self) -> Option<SyntaxToken> {
-        support::token(&self.syntax, SyntaxKind::Underscore)
     }
     /// The value, if present.
     #[must_use]
@@ -1984,10 +1984,10 @@ impl AstNode for PipeExpr {
 }
 
 impl PipeExpr {
-    /// The stage, if present.
+    /// The function, if present.
     #[must_use]
-    pub fn stage(&self) -> Option<Stage> {
-        support::child(&self.syntax, 0)
+    pub fn function(&self) -> Option<Expr> {
+        support::child(&self.syntax, 1)
     }
     /// The value, if present.
     #[must_use]
@@ -2342,30 +2342,6 @@ impl SourceFile {
     #[must_use]
     pub fn items(&self) -> Children<Item> {
         support::children(&self.syntax)
-    }
-}
-
-/// A `Stage` node.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Stage {
-    syntax: SyntaxNode,
-}
-
-impl AstNode for Stage {
-    fn cast(syntax: SyntaxNode) -> Option<Self> {
-        (syntax.kind() == SyntaxKind::Stage).then_some(Self { syntax })
-    }
-
-    fn syntax(&self) -> &SyntaxNode {
-        &self.syntax
-    }
-}
-
-impl Stage {
-    /// The arguments, if present.
-    #[must_use]
-    pub fn arguments(&self) -> Option<ArgList> {
-        support::child(&self.syntax, 0)
     }
 }
 
@@ -2750,7 +2726,7 @@ impl AstNode for UpdateExpr {
 impl UpdateExpr {
     /// The base, if present.
     #[must_use]
-    pub fn base(&self) -> Option<Expr> {
+    pub fn base(&self) -> Option<RestExpr> {
         support::child(&self.syntax, 0)
     }
     /// The fields, if present.

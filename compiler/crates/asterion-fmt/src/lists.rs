@@ -45,7 +45,7 @@ enum Written {
 }
 
 /// `(a, b)`
-pub(crate) const COMMAS: Style = Style {
+const COMMAS: Style = Style {
     edge: Edge::Tight,
     flat: ",",
     broken: ",",
@@ -99,11 +99,6 @@ impl Style {
     fn is_lines(self) -> bool {
         self.last.is_empty()
     }
-
-    /// The same without a comma after the last element.
-    pub(crate) fn without_last(self) -> Self {
-        Self { last: "", ..self }
-    }
 }
 
 /// The style of the list in a node, or `None` if it has no list.
@@ -129,7 +124,11 @@ pub(crate) fn style(kind: SyntaxKind) -> Option<Style> {
         (ITEM_PATTERNS, &[SyntaxKind::ListPat]),
         (
             FIELDS,
-            &[SyntaxKind::FieldList, SyntaxKind::RecordExprFields],
+            &[
+                SyntaxKind::FieldList,
+                SyntaxKind::RecordExprFields,
+                SyntaxKind::UpdateExpr,
+            ],
         ),
         (FIELD_PATTERNS, &[SyntaxKind::RecordPat]),
         (STATEMENTS, &[SyntaxKind::Block, SyntaxKind::MemberList]),
@@ -188,8 +187,10 @@ pub(crate) fn most(node: &SyntaxNode, style: Style) -> usize {
     }
 }
 
+/// Whether a list has several elements. The record in `{ ..order, total: 5 }` is not one of them.
 fn has_several(node: &SyntaxNode) -> bool {
-    node.children().nth(1).is_some()
+    let first = usize::from(node.kind() == SyntaxKind::UpdateExpr);
+    node.children().nth(first + 1).is_some()
 }
 
 /// Like [`list`], but breaks together with the surrounding group.
@@ -201,9 +202,7 @@ pub(crate) fn ungrouped(node: &SyntaxNode, style: Style) -> Doc {
         close,
     }) = split(node)
     else {
-        let format = if node.kind() == SyntaxKind::ImportList {
-            rules::imported_names
-        } else if node.kind() == SyntaxKind::Row {
+        let format = if node.kind() == SyntaxKind::Row {
             rules::effects
         } else {
             rules::spaced
@@ -222,7 +221,10 @@ pub(crate) fn ungrouped(node: &SyntaxNode, style: Style) -> Doc {
     if let Some(variable) = rules::row_variable(node.kind(), &inside) {
         return rules::row(&open, &inside, &variable);
     }
-    let entries = comments::entries(inside.into_iter());
+    let mut entries = comments::entries(inside.into_iter());
+    if node.kind() == SyntaxKind::ImportList {
+        rules::sort_names(node, &mut entries);
+    }
     if node.kind() == SyntaxKind::ClosureParamList
         && let Some(line) = parameters_on_line(&entries)
     {
@@ -264,9 +266,9 @@ fn parameters_on_line(parameters: &[Entry]) -> Option<Doc> {
     (!line.forces_break() && line.length() <= SHORT).then_some(line)
 }
 
-/// The element between brackets that have only one and stay with it: a type, as in `Array[String]`, or
-/// a pattern, as in `Some(order)`, which a line of its own would hide, or an element of an array
-/// with brackets of its own.
+/// The element between brackets that have only one and stay with it: a type, as in `Array[String]`,
+/// a pattern, as in `Some(order)`, or a name to import, which a line of its own would hide, or an
+/// element of an array with brackets of its own.
 fn only_element(kind: SyntaxKind, entries: &[Entry]) -> Option<&SyntaxNode> {
     const ALWAYS: &[SyntaxKind] = &[
         SyntaxKind::TypeArgs,
@@ -275,6 +277,7 @@ fn only_element(kind: SyntaxKind, entries: &[Entry]) -> Option<&SyntaxNode> {
         SyntaxKind::GenericParams,
         SyntaxKind::DerivingClause,
         SyntaxKind::PatternList,
+        SyntaxKind::ImportList,
     ];
     let [entry] = entries else {
         return None;

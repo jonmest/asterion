@@ -1,11 +1,11 @@
 // What a caller hears of a service that refuses with 409, and whether a call that was late can be made again: [PRG-21],
 // [PRG-22].
 
-import std/async with Async
+import std/async (Async)
 import std/net/http
-import std/net/remote with Api, CallProblem, Caller
+import std/net/remote (Api, CallProblem, Caller)
 import std/net/remote/calling
-import std/time with duration
+import std/time (duration)
 
 effect Seats {
   fn find(text: String) -> i32

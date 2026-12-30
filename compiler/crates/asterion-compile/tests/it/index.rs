@@ -64,7 +64,7 @@ fn at(compilation: &Compilation, path: &str, needle: &str, offset: usize) -> Str
 }
 
 const PROGRAM: &str = r#"//! file: main
-import shapes with Shape, area
+import shapes (Shape, area)
 
 fn main() -> Unit {
   let shapes: Array[Shape] = [Circle(2.0), Square { side: 1.0 }]
@@ -189,7 +189,7 @@ pub effect Notes {
   fn add(note: Note) -> i32
 } deriving (Remote)
 //! file: main
-import shared with Note, Notes, NotesCall
+import shared (Note, Notes, NotesCall)
 
 pub fn sent() -> i32 does Notes {
   Notes.through(fn(call) Notes.serve(call), fn() Notes.add(Note { title: "a" })).unwrap_or(0)

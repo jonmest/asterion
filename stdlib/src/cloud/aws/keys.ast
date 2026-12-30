@@ -1,9 +1,9 @@
 /// The effect `AwsKeys`, which gives the keys of the moment, and handling it with keys that a program has.
 
-import std/cloud/aws/credentials with Credentials
-import std/cloud/aws/error with AwsError
-import std/core/cell with Cell
-import std/time with Duration, Time
+import std/cloud/aws/credentials (Credentials)
+import std/cloud/aws/error (AwsError)
+import std/core/cell (Cell)
+import std/time (Duration, Time)
 
 /// The keys with which requests to AWS are signed. `aws.connect` finds them where the tools of AWS do, and
 /// `aws.keys` has one that is given. `aws.send` asks for them.
@@ -53,7 +53,7 @@ pub(pkg) fn there(clock: ClockThere, here: Time) -> Time {
 /// Runs `body` with one key, for a server of your own that speaks S3, or for a test:
 ///
 /// ```ml
-/// import std/cloud/aws with AwsKeys, Credentials
+/// import std/cloud/aws (AwsKeys, Credentials)
 ///
 /// fn main() {
 ///   with aws.keys(Credentials.new("AKIDEXAMPLE", "a secret"))

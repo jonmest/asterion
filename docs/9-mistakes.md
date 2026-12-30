@@ -16,12 +16,12 @@ fn count(names: Array[String]) -> usize { names.size() }
 fn count(names: Array[String]) -> usize { names.len() }
 ```
 
-A function of your own can follow a dot only for a type of the same file. For other types, write `shout(name)` or `name |> shout()`:
+A function of your own can follow a dot only for a type of the same file. For other types, write `shout(name)` or `name |> shout`:
 
 ```ml
 fn shout(name: String) -> String { "${name.to_upper()}!" }
 
-"tea" |> shout()   // "TEA!"
+"tea" |> shout   // "TEA!"
 ```
 
 A function in a field needs parentheses: `(shape.area)()`.
@@ -53,7 +53,7 @@ To look at a value while you search for a mistake, use `echo(value)`, which need
 Wrong:
 
 <!-- with
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 -->
 <!-- wrong: EFF-19 -->
 ```ml
@@ -65,7 +65,7 @@ fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
 A call that can fail gives a `Result`: `Ok` with the value, or `Err` with the problem. `?` after it takes the value out, and passes the failure on to whoever called. The type of the function has to say that, with `Fail` after `does`:
 
 <!-- with
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 -->
 ```ml
 fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
@@ -76,7 +76,7 @@ fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
 Or look at the `Result`, and nothing has to be said:
 
 <!-- with
-import std/system/files with Files
+import std/system/files (Files)
 -->
 ```ml
 fn lines_or_none(path: String) -> Array[String] does Files {
@@ -94,7 +94,7 @@ A `?` can also be missing in a block. `within(limit) { send(mail) }` gives a `Re
 Wrong:
 
 <!-- with
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 fn first_name() -> String does Files, Fail[FileError] {
   Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
@@ -109,7 +109,7 @@ test "the first name is found" {
 A test reaches nothing outside of the program, so that it gives the same result everywhere. Put a handler around the code. The library has one for each of its effects:
 
 <!-- with
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 fn first_name() -> String does Files, Fail[FileError] {
   Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
@@ -225,7 +225,7 @@ fn is_late(end: Time) -> Bool does Clock {
 A name is misspelled, or it comes from a module that the file does not import. The message says which line to add. Only the most common names need no import, such as `Option`, `Console`, and `print_line`:
 
 ```ml
-import std/time with Clock, Time
+import std/time (Clock, Time)
 
 fn is_late(end: Time) -> Bool does Clock {
   Clock.now() > end
@@ -240,7 +240,7 @@ Wrong:
 <!-- wrong: MOD-08 -->
 ```ml
 import std/time
-import std/time with Clock
+import std/time (Clock)
 
 fn later() -> time.Time does Clock { Clock.now().plus(time.Duration.hours(1)) }
 ```
@@ -248,7 +248,7 @@ fn later() -> time.Time does Clock { Clock.now().plus(time.Duration.hours(1)) }
 A module is imported once. The line with names brings the module as well, so it is enough:
 
 ```ml
-import std/time with Clock
+import std/time (Clock)
 
 fn later() -> time.Time does Clock { Clock.now().plus(time.Duration.hours(1)) }
 ```

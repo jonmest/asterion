@@ -9,6 +9,7 @@ use crate::project::Project;
 
 const FUNCTIONS: &str = "
 fn add(left: i32, right: i32) -> i32 { left + right }
+fn inc(value: i32) -> i32 { value + 1 }
 ";
 
 /// Writes code so that every variable shows its number.
@@ -45,6 +46,12 @@ impl Writer<'_> {
                 .map(|arm| format!("{} => {}", self.pattern(arm.pattern), self.expr(arm.value)));
             let arms: Vec<_> = arms.collect();
             return format!("match {} {{{}}}", self.expr(*value), arms.join(", "));
+        }
+        if let Expr::Closure(closure) = expr {
+            let parameters = closure.parameters.iter();
+            let parameters = parameters.map(|parameter| self.pattern(parameter.pattern));
+            let parameters: Vec<_> = parameters.collect();
+            return format!("fn({}) {}", parameters.join(", "), self.expr(closure.value));
         }
         self.call_or_block(expr)
     }
@@ -121,15 +128,61 @@ fn meaning(code: &str) -> String {
 // [EXP-10], [EXP-11]
 #[test]
 fn pipelines_are_calls() {
-    assert_eq!(meaning("a |> add(b)"), "add(#0, #1)");
-    assert_eq!(meaning("a |> add(b) |> add(1)"), "add(add(#0, #1), 1)");
+    assert_eq!(meaning("a |> inc"), "inc(#0)");
+    assert_eq!(meaning("a |> add(_, b)"), "add(#0, #1)");
+    assert_eq!(
+        meaning("a |> add(_, b) |> add(_, 1)"),
+        "add(add(#0, #1), 1)"
+    );
     assert_eq!(meaning("a |> b.pow"), "#1->pow(#0)");
     // The value is computed before the arguments.
-    assert_eq!(meaning("a |> add(b, _)"), "{#2 = #0; add(#1, #2)}");
+    assert_eq!(meaning("a |> add(b, _)"), "add(#1, #0)");
     assert_eq!(
-        meaning("a |> add(right: _, left: b)"),
-        "{#2 = #0; add(right: #2, left: #1)}"
+        meaning("a |> add(inc(b), _)"),
+        "{#2 = #0; add(inc(#1), #2)}"
     );
+    assert_eq!(meaning("a |> add(_, inc(b))"), "add(#0, inc(#1))");
+    assert_eq!(
+        meaning("a |> add(right: _, left: inc(b))"),
+        "add(right: #0, left: inc(#1))"
+    );
+}
+
+// [EXP-10], [EXP-03]
+#[test]
+fn a_function_after_a_pipeline_is_worked_out_after_the_value() {
+    assert_eq!(meaning("a |> (inc)"), "inc(#0)");
+    assert_eq!(
+        meaning("a |> (fn(n) add(n, b))"),
+        "{#3 = #0; fn(#2) add(#2, #1)(#3)}"
+    );
+    assert_eq!(meaning("a |> inc(b)"), "{#2 = #0; inc(#1)(#2)}");
+}
+
+// [EXP-11]
+#[test]
+fn a_call_with_a_gap_is_a_closure() {
+    assert_eq!(meaning("add(_, b)"), "fn(#2) add(#2, #1)");
+    assert_eq!(meaning("add(1, _)"), "fn(#2) add(1, #2)");
+    assert_eq!(
+        meaning("add(left: b, right: _)"),
+        "fn(#2) add(left: #1, right: #2)"
+    );
+    assert_eq!(meaning("a.pow(_)"), "fn(#2) #0->pow(#2)");
+    // It belongs to the innermost call.
+    assert_eq!(meaning("add(inc(_), b)"), "add(fn(#2) inc(#2), #1)");
+    // What is worked out is worked out once, before the function is made, from left to right.
+    assert_eq!(
+        meaning("inc(a).pow(inc(b), _, inc(1))"),
+        "{#3 = inc(#0); #4 = inc(#1); #5 = inc(1); fn(#2) #3->pow(#4, #2, #5)}"
+    );
+    assert_eq!(
+        meaning("let mut c = a; add(_, c)"),
+        "#2 = #0; {#4 = #2; fn(#3) add(#3, #4)}"
+    );
+    // A closure is only made, so it can stand in the function.
+    assert_eq!(meaning("add(_, fn(n) n)"), "fn(#2) add(#2, fn(#3) #3)");
+    assert_eq!(meaning("add(_) { b }"), "fn(#2) add(#2, fn() {#1})");
 }
 
 // [EXP-09], [GRM-18]

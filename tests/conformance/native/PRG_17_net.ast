@@ -1,9 +1,9 @@
 //! What a failure of a connection says. What needs a network is tested by programs.
 
-import std/async with Async
-import std/net/tcp with Connection, Tcp, TcpError, TcpProblem
-import std/testing with assert_panics
-import std/time with Clock, duration
+import std/async (Async)
+import std/net/tcp (Connection, Tcp, TcpError, TcpProblem)
+import std/testing (assert_panics)
+import std/time (Clock, duration)
 
 test "TcpError shows its address and problem" {
   let shown = fn(problem) TcpError { address: "127.0.0.1:80", problem }.display()

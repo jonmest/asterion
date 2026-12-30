@@ -39,10 +39,10 @@ pub type Found = { values: Array[i32], leaves: i32 }
 
 pub fn in_a_record(tree: Tree, found: Found) -> Found {
   match tree {
-    Leaf => { found with leaves: found.leaves + 1 }
+    Leaf => { ..found, leaves: found.leaves + 1 }
     Node(left, value, right) => {
       let one = in_a_record(left, found)
-      in_a_record(right, { one with values: one.values.push(value) })
+      in_a_record(right, { ..one, values: one.values.push(value) })
     }
   }
 }

@@ -41,7 +41,7 @@ class Writer:
         return "%s { %s }" % (ty, self.fields(ty, fields))
 
     def with_(self, ty, whole, fields):
-        return "{ %s with %s }" % (self.of(whole), self.fields(ty, fields))
+        return "{ ..%s, %s }" % (self.of(whole), self.fields(ty, fields))
 
     def holds(self, condition):
         node, by, wanted = condition

@@ -1,9 +1,9 @@
 /// What the topics really send, from the messages to the answer. All of it happens in December.
 
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 
-import core/names with Source
-import core/registry with Access, Event
+import core/names (Source)
+import core/registry (Access, Event)
 import sources/billing
 import sources/catalog
 import sources/security

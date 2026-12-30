@@ -1,10 +1,10 @@
 // Tasks on all processor cores share a cache, a rate, and locks with places. The values of the cache
 // and the counts of the rate change without a lock, and no change is lost (PRG-153, PRG-154).
 
-import std/async with Async, Lock
-import std/async/cache with Cache
-import std/async/rate with Rate
-import std/time with Clock, Duration
+import std/async (Async, Lock)
+import std/async/cache (Cache)
+import std/async/rate (Rate)
+import std/time (Clock, Duration)
 
 effect Tally {
   fn made() -> Unit

@@ -1,12 +1,12 @@
 /// Folders with all that is in them: walks, patterns, copies, sizes, and watching. Functions of
 /// `std/system/files`.
 
-import std/core/stream with Stream
-import std/system/files/effect with FileWalk, Files
-import std/system/files/kinds with FileChange, FileEntry, FileError, LinkRule
-import std/system/files/places with exists
+import std/core/stream (Stream)
+import std/system/files/effect (FileWalk, Files)
+import std/system/files/kinds (FileChange, FileEntry, FileError, LinkRule)
+import std/system/files/places (exists)
 import std/system/paths
-import std/system/paths/inner/pattern with search
+import std/system/paths/inner/pattern (search)
 
 /// The names in a folder, without the path, in the order of `Ord` for `String`.
 /// also: read_dir, readdir, list_files, listdir

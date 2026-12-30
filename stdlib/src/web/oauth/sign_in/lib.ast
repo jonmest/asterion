@@ -2,14 +2,14 @@
 /// `state`, and `nonce`, as RFC 9700 asks for.
 ///
 /// ```ml
-/// import std/core/secret with Secret
-/// import std/crypto with Key
-/// import std/net/http with Route
-/// import std/system/random with Random
-/// import std/time with Clock
-/// import std/web/oauth with App, OAuth, Provider
-/// import std/web/oauth/sign_in with SignIn
-/// import std/web/sessions with Session
+/// import std/core/secret (Secret)
+/// import std/crypto (Key)
+/// import std/net/http (Route)
+/// import std/system/random (Random)
+/// import std/time (Clock)
+/// import std/web/oauth (App, OAuth, Provider)
+/// import std/web/oauth/sign_in (SignIn)
+/// import std/web/sessions (Session)
 ///
 /// fn service(key: Key, secret: Secret[String]) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
 ///   let app = App.new(Provider.google(), "id", secret: Some(secret))
@@ -27,8 +27,8 @@
 ///
 /// What has to be known between the two requests is sealed in a cookie, so that a service needs no store for it.
 
-pub import std/web/oauth/sign_in/plan with SignIn
+pub import std/web/oauth/sign_in/plan (SignIn)
 
-pub import std/web/oauth/sign_in/person with Person, check, person_of
+pub import std/web/oauth/sign_in/person (Person, check, person_of)
 
-pub import std/web/oauth/sign_in/routes with Returned, refusal, routes, sign_out
+pub import std/web/oauth/sign_in/routes (Returned, refusal, routes, sign_out)

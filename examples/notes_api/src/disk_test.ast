@@ -1,13 +1,13 @@
 /// The disk is full for a moment, in the middle of the service's work.
 
-import std/async with Publisher
-import std/net/remote with Versioned
+import std/async (Publisher)
+import std/net/remote (Versioned)
 import std/system/files
-import std/time with Time
+import std/time (Time)
 
-import notes_shared with Change, NoteInput, Notes
-import routes with Changes
-import storage with Draft, Store
+import notes_shared (Change, NoteInput, Notes)
+import routes (Changes)
+import storage (Draft, Store)
 
 /// The input of a page with fields that fit.
 fn input(title: String, text: String) -> NoteInput {

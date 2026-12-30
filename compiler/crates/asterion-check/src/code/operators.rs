@@ -300,10 +300,8 @@ impl Checker<'_, '_> {
         let Expr::Local(local) = self.body.expressions[place].content else {
             return None;
         };
-        Some(format!(
-            "{}{fields}",
-            self.text(self.body.locals[local].name)
-        ))
+        let name = self.text(self.written_name(local)?);
+        Some(format!("{name}{fields}"))
     }
 
     /// Reports an operator that does not work for a type, and returns the type of the error.

@@ -3,9 +3,9 @@
 // `request-id` that every other answer of the service has. The address of the other service is only in the
 // cause, which the log of the service gets.
 
-import std/async with CanRetry
-import std/net/http with HttpError, Request
-import std/net/remote with Api, CallProblem
+import std/async (CanRetry)
+import std/net/http (HttpError, Request)
+import std/net/remote (Api, CallProblem)
 import std/net/remote/calling
 
 fn api() -> Api { Api { path: "/api/orders", version: "2" } }

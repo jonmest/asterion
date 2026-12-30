@@ -1,21 +1,21 @@
 /// Single requests to providers, for `connect` of `std/web/oauth`, which keeps their answers.
 
-import std/async with Async
-import std/core/secret with Secret
-import std/crypto/jwt with Claims, TokenKey
-import std/encoding with Decode, Value
+import std/async (Async)
+import std/core/secret (Secret)
+import std/crypto/jwt (Claims, TokenKey)
+import std/encoding (Decode, Value)
 import std/encoding/base64
 import std/encoding/json
-import std/net/http with Header, Http, Request, Response
-import std/net/http/sending with exchange, failed, only_here
-import std/net/urls with Url
-import std/system/random with Random
+import std/net/http (Header, Http, Request, Response)
+import std/net/http/sending (exchange, failed, only_here)
+import std/net/urls (Url)
+import std/system/random (Random)
 import std/system/uuid
-import std/time with Clock, Duration, duration
-import std/web/oauth/app with App
-import std/web/oauth/asking with Answer, check_address, not_secure, shown_address
-import std/web/oauth/error with OAuthError, shown
-import std/web/oauth/provider with Addresses, Provider
+import std/time (Clock, Duration, duration)
+import std/web/oauth/app (App)
+import std/web/oauth/asking (Answer, check_address, not_secure, shown_address)
+import std/web/oauth/error (OAuthError, shown)
+import std/web/oauth/provider (Addresses, Provider)
 
 /// How long an answer may take, and how many bytes it may have.
 let longest: Duration = duration"10s"
@@ -47,7 +47,7 @@ fn json_of(request: Request, response: Response) -> Value does Fail[OAuthError] 
 
   if response.status >= 300 {
     // Without its body, which can have a token in it.
-    let response = { response with body: [] }
+    let response = { ..response, body: [] }
     Fail.raise(NoAnswer(failed(request, Status(response))))
   }
 
@@ -139,7 +139,7 @@ pub(pkg) fn send_form(
     "application/x-www-form-urlencoded",
   )
 
-  let request = { request with headers: request.headers.concat(headers) }
+  let request = { ..request, headers: request.headers.concat(headers) }
   let (at, asked_at) = (Clock.now(), Clock.elapsed())
   let response = asked(request)?
 
@@ -191,5 +191,5 @@ fn proof_of(
 /// A token that says who asks, for one minute.
 fn signed(key: TokenKey, subject: String, audience: String) -> String does Clock, Random {
   let claims = Claims.new(subject, audience, duration"1m")
-  jwt.sign({ claims with id: Some("${uuid.new()}") }, key)
+  jwt.sign({ ..claims, id: Some("${uuid.new()}") }, key)
 }

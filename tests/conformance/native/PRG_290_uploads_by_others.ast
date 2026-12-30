@@ -1,13 +1,13 @@
 //! Objects that others write in parts: a page with links, or several programs. In memory and in a folder.
 
-import std/async with Async
-import std/cloud/aws with Credentials
-import std/cloud/storage with About, PartUpload, Storage, StorageError, UploadedPart
+import std/async (Async)
+import std/cloud/aws (Credentials)
+import std/cloud/storage (About, PartUpload, Storage, StorageError, UploadedPart)
 import std/encoding/json
-import std/net/http with Header
-import std/system/files with Files
+import std/net/http (Header)
+import std/system/files (Files)
 import std/system/random
-import std/time with Time, duration
+import std/time (Time, duration)
 
 /// Runs `body` with each of the storages that need no server.
 fn with_each(
@@ -69,10 +69,10 @@ test "what no object can be made of" {
     }
 
     assert(invalid([]) && invalid([two, one]) && invalid([one, one]) && invalid([one, two]))
-    assert(invalid([{ one with version: "another" }]) && invalid([{ one with number: 7 }]))
+    assert(invalid([{ ..one, version: "another" }]) && invalid([{ ..one, number: 7 }]))
     assert(upload.put_part(0, []).is_err() && upload.put_part(10001, []).is_err())
-    assert({ upload with key: "b" }.put_part(1, []).is_err())
-    assert({ upload with id: "../about" }.put_part(1, []).is_err())
+    assert({ ..upload, key: "b" }.put_part(1, []).is_err())
+    assert({ ..upload, id: "../about" }.put_part(1, []).is_err())
 
     Storage.put("a", [], About.new("text/plain"))?
     assert(upload.finish([two], only: IfAbsent) == Err(Changed("a")))

@@ -1,4 +1,4 @@
-import types/messages with Msg
+import types/messages (Msg)
 
 fn play[Model, M](model: Model, messages: Array[M], update: fn(Model, M) -> Model) -> Model {
   messages.fold(model, update)

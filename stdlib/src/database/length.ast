@@ -1,7 +1,7 @@
 /// Reads an `interval` as Postgres writes it, such as `2 days 03:00:00.5`.
 
-import std/core/list with List
-import std/time with Duration
+import std/core/list (List)
+import std/time (Duration)
 
 /// The text is of a length that is not fixed, or of none.
 type NoLength = | NoLength

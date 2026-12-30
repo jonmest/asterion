@@ -1,0 +1,86 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/gaps.txt\"))"
+---
+fn add(left: i32, right: i32) -> i32 { left + right }
+fn less(value: i32, by: i32 = 1) -> i32 { value - by }
+fn one() -> i32 { 1 }
+fn a() -> i32 { 3 |> add(4) }
+fn b() -> i32 { 3 |> less(2) }
+fn c() -> i32 { 3 |> one() }
+fn d() -> i32 { 3 |> add() }
+fn e() -> i32 { 3 |> less(by: 2) }
+fn f() -> i32 { 3 |> add(1, 2, 3) }
+=> main:4 error[EXP-10] `add(4)`: `|>` adds no argument to this call; write `add(_, 4)` to pass it the value before `|>`
+=> main:5 error[EXP-10] `less(2)`: after `|>` stands a function, but this call gives `i32`; write `less(_, 2)` to pass it the value before `|>`
+=> main:6 error[EXP-10] `one()`: after `|>` stands a function, but this call gives `i32`; write `one` to pass it the value before `|>`
+=> main:7 error[EXP-10] `add()`: `|>` adds no argument to this call; write `add` to pass it the value before `|>`
+=> main:8 error[EXP-10] `less(by: 2)`: `|>` adds no argument to this call; write `less(_, by: 2)` to pass it the value before `|>`
+=> main:9 error[EXP-08] `3`: `add` needs 2 arguments, but gets 3
+
+fn add(left: i32, right: i32) -> i32 { left + right }
+fn a(first: i32) -> i32 { first |> 2.add }
+fn b(first: i32) -> i32 { first |> first }
+fn c() -> i32 { 3 |> (fn(a, b) a + b) }
+fn d() -> String { "a" |> (fn(text) text + 1) }
+fn e() -> i32 { "a" |> add(_, 1) }
+fn f() -> i32 { 1 |> add("a", _) }
+=> main:2 error[GRM-21] `2`: a function stands after `|>`: a name, a call with `_` for the value, or code in parentheses, as in `x |> f`, `x |> f(_, y)`, or `x |> (fn(n) n + 1)`
+=> main:3 error[EXP-08] `first`: this is `i32`, not a function
+=> main:4 error[EXP-08] `3 |> (fn(a, b) a + b)`: this function needs 2 arguments, but gets 1
+=> main:5 error[TYP-23] `text + 1`: it is not possible to calculate with values of type `String` (hint: to join text, write `"${a}${b}"`)
+=> main:6 error[TYP-15] `"a"`: `left` of `add` should be `i32`, but is `String`
+=> main:7 error[TYP-15] `"a"`: `left` of `add` should be `i32`, but is `String`
+
+fn add(left: i32, right: i32) -> i32 { left + right }
+fn run(change: fn(i32) -> i32) -> i32 { change(1) }
+fn compare(change: fn(i32, i32) -> i32) -> i32 { change(1, 2) }
+fn a() -> i32 { add(_, 1) }
+fn b() -> i32 { add(_, 1); 2 }
+fn c() -> i32 { run(add(_, "a")) }
+fn d() -> i32 { compare(add(_, 1)) }
+fn e() -> i32 { add(_, 1)("a") }
+fn f() -> i32 { run(add(_, 1, 2)) }
+fn g() -> i32 { run(add(_, more: one())) }
+fn h() -> i32 { run(add(_, left: 1)) }
+=> main:4 error[TYP-15] `add(_, 1)`: this should be `i32`, but is `fn(i32) -> i32` (`_` makes this a function that waits for its argument, and calls nothing yet) [line 4: the type of the result]
+=> main:5 error[EXP-45] `add(_, 1)`: this `fn(i32) -> i32` is not used (`_` makes this a function that waits for its argument, and calls nothing yet)
+=> main:6 error[TYP-15] `"a"`: `right` of `add` should be `i32`, but is `String`
+=> main:7 error[EXP-27] `add(_, 1)`: this should be a function with 2 parameters, but `_` makes one with 1 (write a closure, as in `fn(a, b) f(a, b)`)
+=> main:8 error[TYP-15] `"a"`: this argument should be `i32`, but is `String`
+=> main:9 error[EXP-08] `2`: `add` needs 2 arguments, but gets 3
+=> main:10 error[EXP-08] `more: one()`: `add` has no parameter called `more` (it has `left`, `right`)
+=> main:10 error[MOD-24] `one`: there is no function called `one` here (`one` is a function of the trait `One`: write `Type.one(...)`)
+=> main:11 error[EXP-08] `left: 1`: `left` is given twice
+
+fn read(path: i32, limit: i32) -> i32 does Fail[String] { Fail.raise("${path + limit}") }
+fn run(change: fn(i32) -> i32) -> i32 { change(1) }
+fn a() -> i32 { run(read(_, 1)) }
+fn b() -> i32 does Fail[String] { run(add(_, read(1, 2))) }
+fn passed(change: fn(i32) -> i32 does Fail[String]) -> i32 { 1 }
+fn c() -> i32 { passed(read(_, 1)) }
+fn add(left: i32, right: i32) -> i32 { left + right }
+=> main:3 error[EFF-19] `read(_, 1)`: `read` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write a closure with a `?`, as in `fn(value) f(value, 1)?`)
+=> main:4 error[EFF-19] `read(1, 2)`: `read` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
+=> main:6 error[EFF-19] `read(_, 1)`: `read` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write a closure with a `?`, as in `fn(value) f(value, 1)?`)
+
+effect Log { fn write(text: String) -> i32 }
+fn add(left: i32, right: i32) -> i32 { left + right }
+fn run(change: fn(i32) -> i32 does Log) -> i32 { 1 }
+fn logged(value: i32) -> i32 does Log { Log.write("${value}") }
+fn a() -> i32 { run(add(_, Log.write("a"))) }
+fn b() -> fn(i32) -> i32 { add(_, logged(1)) }
+=> main:5 error[EFF-06] `Log.write("a")`: `write` can use the effect `Log`, but the type of `a` does not say so (write `does Log` after the type of the result)
+=> main:6 error[EFF-06] `logged(1)`: `logged` can use the effect `Log`, but the type of `b` does not say so (write `does Log` after the type of the result)
+
+type Tx = { id: i32, parts: Array[i32] }
+fn load(tx: local Tx, id: i32) -> i32 { tx.id + id }
+fn count(more: local Array[i32], id: i32) -> i32 { id }
+fn a(tx: local Tx) -> fn(i32) -> i32 { load(tx, _) }
+fn b(tx: local Tx) -> fn(i32) -> i32 { count(tx.parts, _) }
+=> main:4 error[MODE-05] `load(tx, _)`: this closure uses `tx`, which is `local`, so it cannot be returned
+
+fn same[T](first: T, second: Array[T]) -> i32 { 1 }
+fn a() -> i32 { let f = same(_, []); 1 }
+=> main:2 warning[ARC-21] `f`: `f` is never used; write `_` if that is on purpose
+=> main:2 error[TYP-41] `_`: the type of `_` is not known here (hint: write a closure with the type of its parameter, as in `fn(value: i32) ...`)

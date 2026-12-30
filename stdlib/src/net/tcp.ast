@@ -1,7 +1,7 @@
 /// Connections to other programs (TCP), also with TLS: for a protocol that the library does not have.
 ///
 /// ```ml
-/// import std/net/tcp with Connection, Tcp, TcpError
+/// import std/net/tcp (Connection, Tcp, TcpError)
 ///
 /// fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 ///   while let Some(line) = connection.read_line()? { connection.write_text("${line}\n")? }
@@ -15,10 +15,10 @@
 /// }
 /// ```
 
-import std/async with Async, CanRetry, Channel, Scope, Task
-import std/core/cell with Cell
+import std/async (Async, CanRetry, Channel, Scope, Task)
+import std/core/cell (Cell)
 import std/core/stream/text_lines as lines
-import std/time with Duration, duration
+import std/time (Duration, duration)
 
 extern "intrinsic" {
   fn http_write_failure(text: local String) -> Unit does ()
@@ -198,7 +198,7 @@ fn treated[X: Display, E](
 ///
 /// ```ml
 /// import std/async
-/// import std/net/tcp with Tcp, TcpError
+/// import std/net/tcp (Tcp, TcpError)
 ///
 /// fn ask(address: String) -> Option[String] does Tcp, Fail[TcpError] {
 ///   with connection = tcp.connect(address)?
@@ -267,7 +267,7 @@ fn in_memory[T, E](
       (tasks.channel(on_the_way), tasks.channel(on_the_way))
     let number = ends.change(fn({ all, count }) {
       let mine = End { number: count, incoming: back, outgoing: there, left: [] }
-      let other = { mine with number: count + 1, incoming: there, outgoing: back }
+      let other = { ..mine, number: count + 1, incoming: there, outgoing: back }
       (Ends { all: all.push(mine).push(other), count: count + 2 }, count)
     })
     own = own.push(number)
@@ -317,7 +317,7 @@ fn in_memory[T, E](
       let number = open.number
       let _ = ends.change(fn(before) {
         (
-          { before with all: before.all.filter(fn(end) end.number != number) },
+          { ..before, all: before.all.filter(fn(end) end.number != number) },
           (),
         )
       })
@@ -341,8 +341,8 @@ fn in_memory[T, E](
 
 fn set_left(ends: Cell[Ends], number: i32, left: Array[u8]) -> Unit {
   let _ = ends.change(fn(before) {
-    let all = before.all.map(fn(end) if end.number == number { { end with left } } else { end })
-    ({ before with all }, ())
+    let all = before.all.map(fn(end) if end.number == number { { ..end, left } } else { end })
+    ({ ..before, all }, ())
   })
 }
 

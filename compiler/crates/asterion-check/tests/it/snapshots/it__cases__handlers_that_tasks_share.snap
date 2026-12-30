@@ -2,7 +2,7 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/tasks.txt\"))"
 ---
-import std/async with Async
+import std/async (Async)
 effect Counter { fn inc() -> Unit }
 fn counted() -> i32 does Async {
   let mut count = 0
@@ -15,7 +15,7 @@ fn counted() -> i32 does Async {
 }
 => main:7 error[EFF-33] `count`: the code under this `handle` uses `count`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 9: the clause uses it here] [line 5: this `handle`]
 
-import std/async with Async
+import std/async (Async)
 effect Counter { fn inc() -> Unit }
 fn through_a_closure() -> i32 does Async {
   let mut count = 0
@@ -29,7 +29,7 @@ fn through_a_closure() -> i32 does Async {
 }
 => main:8 error[EFF-33] `peek`: the code under this `handle` uses `count` through `peek`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 10: the clause uses it here] [line 6: this `handle`]
 
-import std/async with Async
+import std/async (Async)
 effect Counter { fn inc() -> Unit }
 fn changed_through_a_closure() -> Unit does Async {
   let mut count = 0
@@ -52,7 +52,7 @@ fn generic[E](work: fn() -> Unit does (Counter, E)) -> i32 does E {
 }
 => main:4 error[EFF-33] `count`: the code under this `handle` uses `count`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 5: the clause uses it here] [line 4: this `handle`]
 
-import std/async with Async
+import std/async (Async)
 effect Counter { fn inc() -> Unit }
 fn apply(f: fn(fn() -> i32 does (Async, Counter)) -> i32 does Async) -> i32 does Async {
   f(fn() 1)
@@ -67,7 +67,7 @@ fn through_a_parameter() -> i32 does Async {
 }
 => main:9 error[EFF-33] `given`: the code under this `handle` uses `count` through `given`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 10: the clause uses it here] [line 9: this `handle`]
 
-import std/async with Async
+import std/async (Async)
 effect Collect { fn item(value: i32) -> Unit }
 fn array_changed_in_place() -> usize does Async {
   let mut items: Array[i32] = []
@@ -80,7 +80,7 @@ fn array_changed_in_place() -> usize does Async {
 }
 => main:7 error[EFF-33] `items`: the code under this `handle` uses `items`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `items` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 9: the clause uses it here] [line 5: this `handle`]
 
-import std/async with Async
+import std/async (Async)
 fn a() -> Unit does Async { async.scope(fn(tasks) { tasks.spawn { 1 }; () }) }
 fn b() -> Unit does Async { async.scope(fn(tasks) { let _: Unit = tasks.spawn { () }; () }) }
 fn keep(value: Unit) -> Unit { value }
@@ -95,7 +95,7 @@ fn e() -> Unit does Async { async.scope(fn(tasks) { tasks.spawn { may() }; tasks
 => main:8 error[EXP-63] `tasks.spawn { may() }`: nobody looks at the `Result` of this task, so its failure would be lost (write `let _ =` before the task if a failure does not matter here) (hint: write `?` after `may()`, so that the scope passes the failure on)
 => main:8 error[EXP-63] `tasks.spawn { may() }`: nobody looks at the `Result` of this task, so its failure would be lost (write `let _ =` before the task if a failure does not matter here) (hint: write `?` after `may()`, so that the scope passes the failure on)
 
-import std/async with Async
+import std/async (Async)
 fn beside_an_effect() -> Unit does Async {
   let task = Async.spawn { 3 }
   async.cancel(task)

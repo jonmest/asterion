@@ -273,18 +273,18 @@ def signatures():
 
 TYPES = {"T": ["i32", "String", "(i32, String)"], "K": ["i32", "String"], "V": ["String", "i32"], "A": ["i32"], "B": ["String", "i32"], "X": ["String"], "Y": ["i32"], "F": ["f64", "f32"], "N": ["i32", "i64", "u8"], "E": ["()"], "I": None, "S": ["i32"]}
 # Functions whose parameters need a value of a type that nobody makes, or that wait.
-IMPORTS = """import std/core/decimal with Decimal
-import std/core/list with List
-import std/core/queue with Queue
-import std/encoding with Number, Value
+IMPORTS = """import std/core/decimal (Decimal)
+import std/core/list (List)
+import std/core/queue (Queue)
+import std/encoding (Number, Value)
 import std/encoding/base64
 import std/encoding/hex
-import std/net/urls with Url
+import std/net/urls (Url)
 import std/system/paths
-import std/system/uuid with Uuid
+import std/system/uuid (Uuid)
 import std/text/encodings
-import std/text/html with Html
-import std/time with AtChange, Date, DatePart, Duration, LocalDateTime, Pattern, Time, TimeOfDay, Week, Weekday, Zone, date, pattern
+import std/text/html (Html)
+import std/time (AtChange, Date, DatePart, Duration, LocalDateTime, Pattern, Time, TimeOfDay, Week, Weekday, Zone, date, pattern)
 """
 MODULES = {"std/net/urls": "urls", "std/system/paths": "paths", "std/encoding/base64": "base64", "std/encoding/hex": "hex", "std/text/encodings": "encodings", "std/time": "time"}
 DOTTED = {"at", "start_of_day", "to_local", "offset_seconds"}

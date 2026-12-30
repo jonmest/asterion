@@ -1,13 +1,13 @@
 /// The values of a database, for `std/database/driver`.
 
-import std/system/uuid with Uuid
-import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
+import std/system/uuid (Uuid)
+import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay)
 
 /// A value as it goes to a database and comes back. What stands here first is its type in Postgres,
 /// and then the one in SQLite, which has only five.
 ///
 /// ```ml
-/// import std/database/driver with ColumnValue
+/// import std/database/driver (ColumnValue)
 ///
 /// /// What a value in a list of values looks like.
 /// fn shown(value: ColumnValue) -> String {

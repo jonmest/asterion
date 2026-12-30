@@ -1,8 +1,8 @@
 /// Programs that a test plays: `processes.answered`.
 
-import std/system/processes/command with Command, destinations, programs
-import std/system/processes/problem with Exit, Finished, ProcessError, ProcessProblem
-import std/system/processes/running with Process, Processes, number_of, numbered
+import std/system/processes/command (Command, destinations, programs)
+import std/system/processes/problem (Exit, Finished, ProcessError, ProcessProblem)
+import std/system/processes/running (Process, Processes, number_of, numbered)
 
 /// A program that ended with the exit code 0 and wrote this text, as an answer for `answered`.
 pub(pkg) fn prints(text: String) -> Finished {
@@ -22,7 +22,8 @@ type Played = {
 /// one.
 fn kept_of(command: Command, finished: Finished, is_last: Bool) -> Finished {
   let (output, errors, _) = destinations(command)
-  { finished with
+  {
+    ..finished,
     output: if output == Kept && is_last { finished.output } else { [] },
     errors: if errors == Kept { finished.errors } else { [] },
   }
@@ -36,7 +37,7 @@ fn kept_of(command: Command, finished: Finished, is_last: Bool) -> Finished {
 /// end of the input.
 ///
 /// ```ml
-/// import std/system/processes with Command, Processes
+/// import std/system/processes (Command, Processes)
 ///
 /// test "the branch is read from Git" {
 ///   with processes.answered(fn(command) {
@@ -102,9 +103,9 @@ pub(pkg) fn answered[T, E](
       let left = if errors { one.errors } else { one.output }
       let after = left.skip(most)
       let one = if errors {
-        { one with errors: after }
+        { ..one, errors: after }
       } else {
-        { one with output: after }
+        { ..one, output: after }
       }
       played = played.insert(number_of(process), one)
       resume(Ok(left.take(most)))
@@ -121,7 +122,7 @@ pub(pkg) fn answered[T, E](
     }
 
     Processes.close_input(process) => {
-      played = played.insert(number_of(process), { known(process) with has_ended: true })
+      played = played.insert(number_of(process), { ..known(process), has_ended: true })
       resume(())
     }
 

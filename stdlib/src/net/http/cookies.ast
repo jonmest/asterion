@@ -1,9 +1,9 @@
 /// Cookies: what a browser keeps for a server and sends with each request.
 
-import std/net/http/headers with Header, all, is_name
-import std/net/inner/codes with is_plain
+import std/net/http/headers (Header, all, is_name)
+import std/net/inner/codes (is_plain)
 import std/net/urls
-import std/time with Duration
+import std/time (Duration)
 
 /// Whether a browser sends a cookie with requests that come from pages of other sites.
 pub(pkg) type SameSite =

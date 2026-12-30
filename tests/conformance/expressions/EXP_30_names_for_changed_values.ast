@@ -194,7 +194,7 @@ test "a record, a tuple, a text, and the state of a fold" {
   let mut text = ""
 
   for step in 0..3 {
-    let next = { state with items: state.items.push(step), count: state.count + 1 }
+    let next = { ..state, items: state.items.push(step), count: state.count + 1 }
     let both = (pair.0.push(step), pair.1 + state.count)
     let longer = "${text}${step}"
     state = next

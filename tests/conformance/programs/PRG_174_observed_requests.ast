@@ -1,13 +1,13 @@
 //! The requests of a service, and those that a program sends, in logs, numbers, and traces.
 
-import std/async with Async
-import std/net/http with Header, Http, HttpError, Refusal, Request, Response, Route
+import std/async (Async)
+import std/net/http (Header, Http, HttpError, Refusal, Request, Response, Route)
 import std/net/http/observed
-import std/observe/log with Field, Log, LogEntry
-import std/observe/metrics with Metrics
-import std/observe/trace with Trace
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone
+import std/observe/log (Field, Log, LogEntry)
+import std/observe/metrics (Metrics)
+import std/observe/trace (Trace)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone)
 
 /// Runs `body` with a clock that is a quarter of a second later at each look, and with random bytes that
 /// are always the same.
@@ -189,7 +189,7 @@ test "requests are measured by method and status, and those that run are counted
 test "a request has the name of its route, and one that no route answers has none" {
   let routes =
     Route.group("/shop", [Route.get("/orders/:id", fn(_) http.text(""))])
-    |> Route.around_all(fn(request, next) {
+    |> Route.around_all(_, fn(request, next) {
       with observed.traced(request)
       with observed.measured(request)?
       next()?
@@ -371,7 +371,8 @@ test "what a stranger writes into the headers and the path stays short" {
   let entry = "a=${"x".repeat(200)}"
   let states = ["${entry},${entry}", "${entry},b=2"]
 
-  let request = { asking("traceparent", caller) with
+  let request = {
+    ..asking("traceparent", caller),
     url: "/${"p".repeat(50000)}",
     headers: [Header { name: "traceparent", value: caller }]
       .concat(states.map(fn(value) Header { name: "tracestate", value })),

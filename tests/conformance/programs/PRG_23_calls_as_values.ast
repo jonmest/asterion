@@ -2,9 +2,9 @@
 // function that makes a message of its response, from `calling.exchange`. A test compares the call
 // without sending it, and gives the function a response that it made itself.
 
-import std/net/http with HttpError, Request, Response
-import std/net/remote with Api, CallProblem, Problem
-import std/net/remote/calling with Answer
+import std/net/http (HttpError, Request, Response)
+import std/net/remote (Api, CallProblem, Problem)
+import std/net/remote/calling (Answer)
 import std/testing
 
 type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)

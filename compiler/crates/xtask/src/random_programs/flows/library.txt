@@ -1,4 +1,4 @@
-import std/core/stream with Stream
+import std/core/stream (Stream)
 
 type Crate = { n: i32, name: String, items: Array[i32], pair: (i32, String) } deriving (Eq, Ord, Debug)
 
@@ -60,7 +60,7 @@ impl Shelf for Crate {
   type Label = String
   fn label(self) -> String { self.name }
   fn all_items(self) -> Array[i32] { self.items }
-  fn with_item(self, item: i32) -> Crate { { self with items: self.items.push(item).take(6) } }
+  fn with_item(self, item: i32) -> Crate { { ..self, items: self.items.push(item).take(6) } }
 }
 
 impl Shelf for Tree {

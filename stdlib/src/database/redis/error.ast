@@ -1,6 +1,6 @@
 /// Why Redis did not do what was asked, and what is known about it.
 
-import std/async with CanRetry
+import std/async (CanRetry)
 
 /// Why Redis did not do what was asked. Each variant says what is known: whether something was
 /// changed is only unclear after `ConnectionLost`. No text has a key or a value in it.

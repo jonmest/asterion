@@ -1,17 +1,17 @@
 /// Reading a topic without a group.
 
-import std/core/stream with Stream
-import std/net/kafka/error with KafkaError
-import std/net/kafka/names with check_topic
-import std/net/kafka/operations with Followed, Kafka, KafkaStart
-import std/net/kafka/received with Received
+import std/core/stream (Stream)
+import std/net/kafka/error (KafkaError)
+import std/net/kafka/names (check_topic)
+import std/net/kafka/operations (Followed, Kafka, KafkaStart)
+import std/net/kafka/received (Received)
 
 /// Every message of a topic that is kept when the first one is asked for. Every program that reads
 /// gets all of them, and nothing is noted.
 ///
 /// ```ml
-/// import std/net/kafka with Kafka, KafkaError
-/// import std/time with Clock, duration
+/// import std/net/kafka (Kafka, KafkaError)
+/// import std/time (Clock, duration)
 ///
 /// fn last_day() -> i64 does Kafka, Clock, Fail[KafkaError] {
 ///   let mut count = 0
@@ -42,7 +42,7 @@ pub(pkg) fn read[E](
 /// also: tail, subscribe
 ///
 /// ```ml
-/// import std/net/kafka with Kafka, KafkaError, Received
+/// import std/net/kafka (Kafka, KafkaError, Received)
 ///
 /// fn keep_prices(change: fn(Received) -> Unit, ready: fn() -> Unit) -> Unit does Kafka, Fail[KafkaError] {
 ///   for step in kafka.follow("prices")? {

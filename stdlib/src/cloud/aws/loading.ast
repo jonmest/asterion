@@ -1,20 +1,20 @@
 /// Asking for temporary keys: at the address in a container or a virtual machine, or at the service of AWS
 /// that gives keys for a role (STS).
 
-import std/async with Async
-import std/cloud/aws/credentials with Credentials
-import std/cloud/aws/error with AwsError
+import std/async (Async)
+import std/cloud/aws/credentials (Credentials)
+import std/cloud/aws/error (AwsError)
 import std/cloud/aws/keys
-import std/cloud/aws/sending as signed_sending with signed_by_keys
-import std/cloud/aws/sources with Role, Source
-import std/cloud/inner/xml with Element, find, text
-import std/encoding with Value
+import std/cloud/aws/sending (signed_by_keys) as signed_sending
+import std/cloud/aws/sources (Role, Source)
+import std/cloud/inner/xml (Element, find, text)
+import std/encoding (Value)
 import std/encoding/json
-import std/net/http with Http, HttpError, Request
-import std/net/http/sending with accepted, exchange, only_here
+import std/net/http (Http, HttpError, Request)
+import std/net/http/sending (accepted, exchange, only_here)
 import std/net/urls
-import std/system/files with Files
-import std/time with Clock, Duration, Time, duration
+import std/system/files (Files)
+import std/time (Clock, Duration, Time, duration)
 
 /// Keys, and when they end if they are temporary.
 pub(pkg) type Loaded = { credentials: Credentials, until: Option[Time] }

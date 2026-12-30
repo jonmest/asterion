@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 
 use crate::memory::{self, Memory};
 
-const MAIN: &str = "import std/encoding with Codec
-import traits with Kept
+const MAIN: &str = "import std/encoding (Codec)
+import traits (Kept)
 
 type Order = { order_id: i32 } deriving (Kept(names: \"camelCase\"))
 
@@ -20,7 +20,7 @@ fn main() -> Unit {
 }
 ";
 
-const TRAITS: &str = "import std/encoding with Codec
+const TRAITS: &str = "import std/encoding (Codec)
 
 /// What the shop keeps.
 pub trait Kept = Codec + Eq
@@ -47,7 +47,7 @@ fn a_name_for_several_traits_is_shown_and_found_where_it_is_used() {
         // After `deriving`, as a bound, in an import, and in its own file.
         ("src/main.ast", 3, 42),
         ("src/main.ast", 5, 12),
-        ("src/main.ast", 1, 20),
+        ("src/main.ast", 1, 16),
         ("src/traits.ast", 3, 11),
         ("src/traits.ast", 5, 34),
     ];

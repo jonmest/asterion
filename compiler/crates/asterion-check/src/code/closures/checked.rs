@@ -26,7 +26,7 @@ impl Checker<'_, '_> {
             Some(Ty::Function(function)) => Some(function.clone()),
             _ => None,
         };
-        if closure.form != ClosureForm::Fn
+        if self.block_form(id).is_some()
             && let Some(error) = self.misplaced_block(closure, want, wanted.as_ref(), node)
         {
             return error;
@@ -87,11 +87,18 @@ impl Checker<'_, '_> {
         node: NodeId,
     ) {
         let (expected, found) = (parameters.len(), closure.parameters.len());
-        let message = format!(
-            "this closure should have {}, but has {found}",
-            calls::count(expected, "parameter")
-        );
+        let expected = calls::count(expected, "parameter");
+        let message = if closure.form == ClosureForm::Gap {
+            format!("this should be a function with {expected}, but `_` makes one with 1")
+        } else {
+            format!("this closure should have {expected}, but has {found}")
+        };
         let report = Report::new(SpecRule::EXP_27, self.place(node), message);
+        if closure.form == ClosureForm::Gap {
+            let advice = "write a closure, as in `fn(a, b) f(a, b)`";
+            self.report(report.note(advice));
+            return;
+        }
         let advice = self.parameters_advice(closure, parameters, want);
         self.report(advice.into_iter().fold(report, Report::note));
     }
@@ -328,7 +335,7 @@ impl Checker<'_, '_> {
 /// What limits the effects of a closure, which messages call by how it is written.
 fn limit(form: ClosureForm) -> Limit {
     match form {
-        ClosureForm::Fn => Limit::Closure,
+        ClosureForm::Fn | ClosureForm::Gap => Limit::Closure,
         ClosureForm::BlockAfterCall => Limit::BlockAfterCall,
         ClosureForm::With => Limit::With,
     }

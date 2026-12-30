@@ -2,7 +2,7 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/text.txt\"))"
 ---
-import std/core/list with List
+import std/core/list (List)
 
 type Point = { x: i32 }
 fn a(x: Point) -> String { "at ${x}" }

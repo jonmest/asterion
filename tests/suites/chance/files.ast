@@ -1,8 +1,8 @@
 // Does what a list of steps by chance says, on the disk and in memory, and writes what each step gave.
 
 import std/encoding/json
-import std/system/env with Env
-import std/system/files with File, FileError, FileMode, Files, LinkRule
+import std/system/env (Env)
+import std/system/files (File, FileError, FileMode, Files, LinkRule)
 
 type Step = {
   kind: String,
@@ -155,7 +155,8 @@ fn main() {
 fn placed(step: Step, folder: String) -> Step {
   let place = fn(path: String) if path == "" { path } else { "${folder}/${path}" }
   // What a link leads to stays as it is written.
-  { step with
+  {
+    ..step,
     a: if step.kind == "link" { step.a } else { place(step.a) },
     b: if step.kind == "inside" { step.b } else { place(step.b) },
   }

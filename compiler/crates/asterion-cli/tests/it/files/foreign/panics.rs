@@ -7,7 +7,7 @@ use crate::files::foreign::page;
 use crate::files::run;
 use crate::program;
 
-const LATER: &str = r#"import std/foreign with IO
+const LATER: &str = r#"import std/foreign (IO)
 
 extern "js" from "./page.js" {
   fn later(run: kept fn(i32) -> Unit does ()) -> Unit does IO
@@ -105,7 +105,7 @@ fn javascript_cannot_catch_a_panic_in_other_ways() {
     assert_eq!(String::from_utf8(tested.stdout).unwrap(), expected);
 }
 
-const DEEP: &str = r#"import std/foreign with IO
+const DEEP: &str = r#"import std/foreign (IO)
 
 extern "js" from "./page.js" {
   fn later[T](value: T, run: kept fn(T, Unit) -> T) -> Unit does IO

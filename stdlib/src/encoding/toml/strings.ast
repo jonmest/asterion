@@ -1,8 +1,8 @@
 /// The four kinds of strings of TOML.
 
-import std/core/units with Source, end
-import std/encoding/inner/document with Wrong, fail
-import std/encoding/inner/escapes with escape
+import std/core/units (Source, end)
+import std/encoding/inner/document (Wrong, fail)
+import std/encoding/inner/escapes (escape)
 
 /// A string that was read, and the position after it.
 pub(pkg) type Characters = { text: String, end: usize }

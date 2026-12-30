@@ -1,7 +1,7 @@
 // A clause panics while it has the turn of its handler, and tasks on other cores wait for the turn.
 // They get it, and so does their deferred code (EFF-33, EFF-35).
 
-import std/async with Async
+import std/async (Async)
 
 effect Counter {
   fn add(n: i64) -> i64

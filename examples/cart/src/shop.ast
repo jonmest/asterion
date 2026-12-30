@@ -1,13 +1,13 @@
 /// A pretend shop in the page itself. It keeps nothing. Orders reach it as requests with JSON, as
 /// they would over a network.
 
-import std/async with Async
-import std/core/decimal with Decimal
-import std/net/http with Http, Request, Response
+import std/async (Async)
+import std/core/decimal (Decimal)
+import std/net/http (Http, Request, Response)
 import std/net/remote/calling
-import std/time with Duration
+import std/time (Duration)
 
-import shop_api with Money, NewOrder, OrderApi, OrderError, OrderId, money, no_money, order_id
+import shop_api (Money, NewOrder, OrderApi, OrderError, OrderId, money, no_money, order_id)
 
 pub type Product = { name: String, price: Money } deriving (Eq, Debug, Codec)
 

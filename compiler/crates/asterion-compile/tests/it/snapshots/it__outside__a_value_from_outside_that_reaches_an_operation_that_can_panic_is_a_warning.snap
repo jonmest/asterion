@@ -2,7 +2,7 @@
 source: crates/asterion-compile/tests/it/outside.rs
 expression: report
 ---
-import std/net/http with HttpServer, Request, Response, Route
+import std/net/http (HttpServer, Request, Response, Route)
 
 fn answer(request: Request) -> Response {
   let text = request.query("count").unwrap_or("1")
@@ -17,7 +17,7 @@ fn main() {
   6 `count`: `count` comes from the request and can be 0
   note: `try_div` gives `None` instead
 
-import std/system/env with Env
+import std/system/env (Env)
 
 fn main() -> Unit does Console, Env {
   let items = [10, 20, 30]
@@ -31,7 +31,7 @@ fn main() -> Unit does Console, Env {
   7 `position`: `position` comes from a command-line argument and can be outside the array
   note: `get` gives `None` instead
 
-import std/system/env with Env
+import std/system/env (Env)
 
 fn main() -> Unit does Console, Env {
   let mut items = [10, 20, 30]
@@ -43,7 +43,7 @@ fn main() -> Unit does Console, Env {
   6 `position`: `position` comes from a command-line argument and can be outside the array
   note: compare it with `len()` first
 
-import std/system/env with Env
+import std/system/env (Env)
 
 fn main() -> Unit does Console, Env {
   let width = Env.variable("WIDTH").unwrap_or("80")
@@ -54,7 +54,7 @@ fn main() -> Unit does Console, Env {
   6 `columns`: `columns` comes from an environment variable and can be 0
   note: `try_rem` gives `None` instead
 
-import std/net/http with HttpServer, Route
+import std/net/http (HttpServer, Route)
 
 fn main() {
   HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(request) {
@@ -67,7 +67,7 @@ fn main() {
   6 `separator`: `separator` comes from the request and can be empty
   note: ask `is_empty()` first
 
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   let text = files.read_text("settings.txt")?
@@ -84,8 +84,8 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   9 `times`: `times` comes from the standard input and can be so large that the text is too long
   note: compare it with a limit first
 
-import std/system/env with Env
-import std/system/random with Random
+import std/system/env (Env)
+import std/system/random (Random)
 
 fn main() -> Unit does Console, Env, Random {
   let arguments = Env.arguments()
@@ -107,7 +107,7 @@ fn main() -> Unit does Console, Env, Random {
   9 `arguments.len()`: this number comes from a command-line argument and can be 0
   note: `try_div` gives `None` instead
 
-import std/net/http with HttpServer, Request, Response, Route
+import std/net/http (HttpServer, Request, Response, Route)
 
 fn average(total: i32, count: i32) -> i32 { total / count }
 
@@ -128,7 +128,7 @@ fn main() {
   note: it comes from the request through the call of `average` in `answer`
   note: `try_div` gives `None` instead
 
-import std/net/http with HttpServer, Request, Response, Route
+import std/net/http (HttpServer, Request, Response, Route)
 
 type Page = { size: usize, number: usize }
 
@@ -149,9 +149,9 @@ fn main() {
   9 `request.body.len()`: this number comes from the request and can be 0
   note: `try_div` gives `None` instead
 
-import std/async with Async
-import std/net/http with Http, HttpError, HttpServer, HttpStream
-import std/net/remote with Api
+import std/async (Async)
+import std/net/http (Http, HttpError, HttpServer, HttpStream)
+import std/net/remote (Api)
 
 effect Shop {
   fn share(total: i32, people: i32) -> i32
@@ -172,9 +172,9 @@ fn main() -> Unit does Http, HttpServer, HttpStream, Async, Fail[HttpError] {
   13 `people`: `people` comes from the request and can be 0
   note: `try_div` gives `None` instead
 
-import std/net/http with Http, HttpError
-import std/net/tcp with Connection, Tcp, TcpError
-import std/system/random with Random
+import std/net/http (Http, HttpError)
+import std/net/tcp (Connection, Tcp, TcpError)
+import std/system/random (Random)
 
 pub fn talk(connection: Connection) -> Unit does Console, Tcp, Random, Fail[TcpError] {
   let line = connection.read_line()?.unwrap_or("-")
@@ -212,7 +212,7 @@ fn main() -> Unit {}
   18 `width`: `width` comes from the answer of another server and can be as large as the number of bits of the type
   note: `try_shift_right` gives `None` instead
 
-import std/net/http with HttpServer, Refusal, Request, Response, Route
+import std/net/http (HttpServer, Refusal, Request, Response, Route)
 
 fn answer(request: Request) -> Response does Fail[Refusal] {
   let count: i32 = request.param("count")?

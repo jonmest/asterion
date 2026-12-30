@@ -12,7 +12,7 @@ pub fn parse_meters(_text: String) -> Option[Meters] { None }
 pub fn version() -> i32 { 1 }
 pub fn draw(text: String) -> Unit does Screen { Screen.show(text) }
 //! file: main
-import units with Meters, Seconds, Screen, Printer
+import units (Meters, Seconds, Screen, Printer)
 fn fine() -> Seconds does Screen {
   Screen.draw("a")
   let _ = Meters.parse_meters("1")

@@ -4,8 +4,8 @@ pub fn step(total: i32, message: A) -> i32 { total }
 //! file: b
 pub type B = | Go | Halt
 //! file: main
-import a with A
-import b with B
+import a (A)
+import b (B)
 fn one[M](message: M, tag: fn(M) -> i32) -> i32 { tag(message) }
 fn play[S, M](start: S, messages: Array[M], update: fn(S, M) -> S) -> S { messages.fold(start, update) }
 fn f() -> i32 { one(Go, fn(_) 1) }

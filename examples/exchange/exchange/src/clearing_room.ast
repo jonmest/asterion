@@ -4,10 +4,10 @@
 /// if the clearing house were having a bad day. A test uses it to see that trades stay unsettled
 /// until the clearing house works again, and that settling twice moves nothing twice.
 
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 
-import clearing_api with Clearing, ClearingProblem
-import exchange_api with TradeView, Trader, known_traders
+import clearing_api (Clearing, ClearingProblem)
+import exchange_api (TradeView, Trader, known_traders)
 import ledger
 
 /// Runs `body` with `Clearing` answered by a ledger that starts fresh and lives in memory.

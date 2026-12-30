@@ -1,14 +1,25 @@
 /// Answers other services that ask whether an organization can use an app.
 
-import std/net/http with Refusal, Request, Response, Route
+import std/net/http (Refusal, Request, Response, Route)
 
-import core/names with Source
-import core/registry with Access
-import logs with Logs, LogsError
+import core/names (AppId, Source)
+import core/registry (Access)
+import logs (Logs, LogsError)
 
+/// `GET /orgs/acme/apps` gives `[{"id": "mail", "name": "Mail"}]`, the apps that are active.
 /// `GET /orgs/acme/apps/mail` gives `{"isActive": false, "why": "held", "heldBy": [..]}`.
 pub fn routes() -> Array[Route[Logs]] {
-  [Route.get("/orgs/:org/apps/:app", access)]
+  [
+    Route.get("/orgs/:org/apps", active_apps),
+    Route.get("/orgs/:org/apps/:app", access),
+  ]
+}
+
+type ActiveApp = { id: AppId, name: String } deriving (Encode)
+
+fn active_apps(request: Request) -> Response does Logs, Fail[Refusal], Fail[LogsError] {
+  let org = names.org(request.param("org")?)
+  http.json(logs.active_apps(org)?.map(fn((id, name)) ActiveApp { id, name }))
 }
 
 type Answer = {

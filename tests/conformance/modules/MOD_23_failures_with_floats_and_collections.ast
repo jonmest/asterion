@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 type Held = { items: Array[i32], size: f64, rest: List[i32] } deriving (Debug)
 

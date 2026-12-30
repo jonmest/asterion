@@ -1,6 +1,6 @@
 //! Scripts on sets of numbers.
 
-import arrays with number
+import arrays (number)
 
 pub fn run(steps: Array[Array[String]]) -> Array[String] {
   let mut set: Set[i64] = Set.new()

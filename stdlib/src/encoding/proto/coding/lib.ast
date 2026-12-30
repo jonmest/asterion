@@ -3,33 +3,57 @@
 ///
 /// ```ml
 /// import std/encoding/proto
-/// import std/encoding/proto/well_known with StringValue
+/// import std/encoding/proto/well_known (StringValue)
 ///
 /// fn main() {
-///   let name = { StringValue.empty() with value: "Ada" }
+///   let name = { ..StringValue.empty(), value: "Ada" }
 ///   print_line("${name.to_fields().len()} field in ${StringValue.file().path()}")
 ///   print_line(proto.encode(name).debug())   // [10, 3, 65, 100, 97]
 /// }
 /// ```
 
 /// The fields of a message
-pub import std/encoding/proto/inner/wire with Field, Wire
+pub import std/encoding/proto/inner/wire (Field, Wire)
 
-pub import std/encoding/proto/coding/fields with Fields
+pub import std/encoding/proto/coding/fields (Fields)
 
 /// The types of fields
-pub import std/encoding/proto/coding/kinds with
-  Kind, bool, bytes, double, enumeration, fixed32, fixed64, float, group, int32, int64, message,
-  sfixed32, sfixed64, sint32, sint64, string, uint32, uint64
+pub import std/encoding/proto/coding/kinds (
+  Kind,
+  bool,
+  bytes,
+  double,
+  enumeration,
+  fixed32,
+  fixed64,
+  float,
+  group,
+  int32,
+  int64,
+  message,
+  sfixed32,
+  sfixed64,
+  sint32,
+  sint64,
+  string,
+  uint32,
+  uint64,
+)
 
 /// Writing
-pub import std/encoding/proto/coding/writing with
-  always, fields, map, one, optional, packed, repeated
+pub import std/encoding/proto/coding/writing (always, fields, map, one, optional, packed, repeated)
 
 /// Reading
-pub import std/encoding/proto/coding/reading with
-  read_chosen, read_map, read_one, read_optional, read_repeated, read_required, read_unknown,
-  read_which
+pub import std/encoding/proto/coding/reading (
+  read_chosen,
+  read_map,
+  read_one,
+  read_optional,
+  read_repeated,
+  read_required,
+  read_unknown,
+  read_which,
+)
 
 /// Files
-pub import std/encoding/proto/coding/file with File, file
+pub import std/encoding/proto/coding/file (File, file)

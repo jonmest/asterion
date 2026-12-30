@@ -3,10 +3,10 @@
 
 use super::basics;
 
-const PROGRAM: &str = r#"import std/async with Async, Publisher
-import std/time with Duration
-import std/net/http with Http, HttpServer, HttpStream, Request, Response, Route
-import std/net/remote with Api, CallProblem, Feed
+const PROGRAM: &str = r#"import std/async (Async, Publisher)
+import std/time (Duration)
+import std/net/http (Http, HttpServer, HttpStream, Request, Response, Route)
+import std/net/remote (Api, CallProblem, Feed)
 import std/net/remote/calling
 
 type Change = { title: String } deriving (Eq, Debug, Codec)

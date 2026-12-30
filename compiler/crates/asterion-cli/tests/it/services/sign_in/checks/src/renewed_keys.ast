@@ -1,15 +1,15 @@
 //! A provider that begins to sign with a new key while the service runs, which Keycloak does at once.
 
-import std/async with Async
-import std/core/secret with Secret
-import std/encoding with Value
-import std/net/http with Client, HttpError, Request
-import std/time with duration
-import std/web/oauth with Provider
-import std/web/oauth/bearer with Guard
-import std/web/oauth/tokens with TokenService
+import std/async (Async)
+import std/core/secret (Secret)
+import std/encoding (Value)
+import std/net/http (Client, HttpError, Request)
+import std/time (duration)
+import std/web/oauth (Provider)
+import std/web/oauth/bearer (Guard)
+import std/web/oauth/tokens (TokenService)
 
-import apps with Work, board, orders
+import apps (Work, board, orders)
 
 type Admin = { access_token: Secret[String] } deriving (Decode)
 

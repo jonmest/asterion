@@ -1,7 +1,7 @@
 /// Values by key for what is kept in memory only up to a limit: it knows which ones nobody used for
 /// a long time.
 
-import std/time with Duration
+import std/time (Duration)
 
 /// How long it is from `earlier` to `now`, both as `Clock.elapsed` counts. Another task can have looked
 /// at the clock later than this one, and then it is no time.
@@ -36,7 +36,7 @@ pub(pkg) fn get[K: Ord, V](recent: Recent[K, V], key: K) -> Option[Kept[V]] {
 pub(pkg) fn use[K: Ord, V](recent: Recent[K, V], key: K) -> Recent[K, V] {
   match recent.values.get(key) {
     Some(kept) if !kept.is_used =>
-      { recent with values: recent.values.insert(key, { kept with is_used: true }) }
+      { ..recent, values: recent.values.insert(key, { ..kept, is_used: true }) }
     _ => recent
   }
 }
@@ -62,7 +62,8 @@ pub(pkg) fn keep[K: Ord, V](
 fn insert[K: Ord, V](recent: Recent[K, V], key: K, value: V, room: usize) -> Recent[K, V] {
   if let Some(old) = recent.values.get(key) {
     let kept = Kept { value, room, place: old.place, is_used: true }
-    return { recent with
+    return {
+      ..recent,
       values: recent.values.insert(key, kept),
       room: recent.room - old.room + room,
     }
@@ -80,7 +81,8 @@ fn insert[K: Ord, V](recent: Recent[K, V], key: K, value: V, room: usize) -> Rec
 /// Removes a key, if it is there.
 pub(pkg) fn remove[K: Ord, V](recent: Recent[K, V], key: K) -> Recent[K, V] {
   match recent.values.get(key) {
-    Some(kept) => { recent with
+    Some(kept) => {
+      ..recent,
       values: recent.values.remove(key),
       line: recent.line.remove(kept.place),
       room: recent.room - kept.room,
@@ -102,8 +104,9 @@ fn trim[K: Ord, V](recent: Recent[K, V], most: usize, is_over: fn(V) -> Bool) ->
     let Some(kept) = left.values.get(key) else { return left }
 
     left = if kept.is_used && !is_over(kept.value) {
-      { left with
-        values: left.values.insert(key, { kept with place: left.next, is_used: false }),
+      {
+        ..left,
+        values: left.values.insert(key, { ..kept, place: left.next, is_used: false }),
         line: left.line.remove(place).insert(left.next, key),
         next: left.next + 1,
       }

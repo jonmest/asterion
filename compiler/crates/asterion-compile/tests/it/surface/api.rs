@@ -24,7 +24,7 @@ fn package(types: &str, operations: &str) -> String {
     let (imports, types): (Vec<_>, Vec<_>) = types.lines().partition(is_import);
     let (imports, types) = (imports.join("\n"), types.join("\n"));
     format!(
-        "import std/net/remote with Api{stream}\n{imports}\n\
+        "import std/net/remote (Api{stream})\n{imports}\n\
          pub type Problem = | Missing deriving (Eq, Debug, Codec)\n\
          {types}\n\
          pub effect Notes {{\n{operations}\n}} deriving (Remote)\n\
@@ -73,8 +73,8 @@ const SHOW: &str = "fn show() -> Shown";
 // [PRG-25]
 #[test]
 fn the_description_has_every_part_that_reaches_the_other_program() {
-    let text = "import std/encoding with Decode, DecodeError, Encode, Shaped, Value\n\
-        import std/net/remote with Api, Feed\n\
+    let text = "import std/encoding (Decode, DecodeError, Encode, Shaped, Value)\n\
+        import std/net/remote (Api, Feed)\n\
         pub type Page[T] = { items: Array[T], next: Option[String] } deriving (Eq, Debug, Codec)\n\
         pub type Shape = | Dot | Line { x: i32, y: i32 } | Box { width: i32, height: i32 }\n  \
           deriving (Eq, Debug, Codec(tag: \"kind of \\\"shape\\\"\", unknown: Ignored))\n\
@@ -122,7 +122,7 @@ fn a_path_and_a_version_that_are_not_two_texts_are_not_read() {
         let import = if api.is_empty() {
             ""
         } else {
-            "import std/net/remote with Api\n"
+            "import std/net/remote (Api)\n"
         };
         let described = apis(&format!("{import}{effect}{api}"));
         let first = described.to_string().lines().next().map(str::to_owned);
@@ -480,14 +480,14 @@ fn a_wider_type_breaks_whoever_reads_the_narrower_one() {
     // Every number is a number (PRG-298), but for one in quotes.
     let larger = "fn count() -> i64";
     for largest in ["fn count() -> i64", "fn count() -> Decimal"] {
-        let decimal = "import std/core/decimal with Decimal\npub type Sum = { sum: Decimal }";
+        let decimal = "import std/core/decimal (Decimal)\npub type Sum = { sum: Decimal }";
         assert_eq!(
             outcomes((decimal, largest), (decimal, large)),
             [works(), gets("Unreadable")]
         );
     }
     let quoted = "fn count() -> Quoted[i64]";
-    let import = "import std/encoding with Quoted\npub type Id = { id: Quoted[i64] }";
+    let import = "import std/encoding (Quoted)\npub type Id = { id: Quoted[i64] }";
     assert_eq!(
         outcomes((import, larger), (import, quoted)),
         [gets("Unreadable"), gets("Unreadable")]

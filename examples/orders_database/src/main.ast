@@ -1,24 +1,24 @@
 /// A web service that keeps orders in Postgres, and in Redis who is signed in and the orders that
 /// were looked at. `README.md` says how to run it.
 
-import std/async with Async
-import std/crypto with Key
-import std/database with Database, DatabaseError, Query
-import std/database/driver with Rows
+import std/async (Async)
+import std/crypto (Key)
+import std/database (Database, DatabaseError, Query)
+import std/database/driver (Rows)
 import std/database/observed as statements
 import std/database/postgres
-import std/database/redis with Redis
-import std/net/http with Http, HttpServer, Refusal, Request, Response, Route
+import std/database/redis (Redis)
+import std/net/http (Http, HttpServer, Refusal, Request, Response, Route)
 import std/net/http/observed
-import std/observe/log with Field, Log, LogEntry
-import std/observe/metrics with Counter, Metrics
-import std/observe/trace with Trace
-import std/system/random with Random
-import std/time with Clock, Duration, Time
-import std/web/sessions with Session, SessionSettings, SessionStore
+import std/observe/log (Field, Log, LogEntry)
+import std/observe/metrics (Counter, Metrics)
+import std/observe/trace (Trace)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time)
+import std/web/sessions (Session, SessionSettings, SessionStore)
 
 import config
-import orders with NewOrder, Order, OrderError
+import orders (NewOrder, Order, OrderError)
 import tables
 
 let orders_placed: Counter = Counter.new("orders_placed_total", "Orders that were placed.")

@@ -1,17 +1,28 @@
 /// The type `Settings`: where values come from, and reading them into a type of the program.
 
-import std/encoding with Decode, DecodeError, Encode, Mistake, Shape, Value
-import std/encoding/error with text_of
-import std/encoding/inner/near with nearest
+import std/encoding (Decode, DecodeError, Encode, Mistake, Shape, Value)
+import std/encoding/error (text_of)
+import std/encoding/inner/near (nearest)
 import std/encoding/json
 import std/encoding/toml
 import std/encoding/yaml
-import std/system/env as environment with Env
-import std/system/files with FileError, Files
-import std/system/settings/inner/values with
-  Origins, Setting, dashes, fields_in, is_object, is_one_text, merged, origin_of, origins_of,
-  unknown, value_of, with_records
-import std/system/settings/problem with SettingsError, SettingsProblem
+import std/system/env (Env) as environment
+import std/system/files (FileError, Files)
+import std/system/settings/inner/values (
+  Origins,
+  Setting,
+  dashes,
+  fields_in,
+  is_object,
+  is_one_text,
+  merged,
+  origin_of,
+  origins_of,
+  unknown,
+  value_of,
+  with_records,
+)
+import std/system/settings/problem (SettingsError, SettingsProblem)
 
 /// The sources so far, for a record of type `T`.
 /// also: Config, Sources
@@ -113,7 +124,7 @@ pub fn text[T: Decode](settings: Settings[T], name: String, text: local String) 
 /// only come from a file. An empty variable is `None` for an `Option`, and an empty list.
 /// also: from_env, environment
 pub fn env[T](settings: Settings[T], prefix: String) -> Settings[T] does Env {
-  let mut settings = { settings with prefix: Some(prefix) }
+  let mut settings = { ..settings, prefix: Some(prefix) }
   for setting in fields_in(settings.shape, []) {
     let name = variable(prefix, setting.at)
     if let Ok(text) = Env.variable(name) {
@@ -130,7 +141,7 @@ pub fn env[T](settings: Settings[T], prefix: String) -> Settings[T] does Env {
 pub fn arguments[T](settings: Settings[T]) -> Settings[T] does Env {
   let arguments = Env.arguments()
   let known = fields_in(settings.shape, [])
-  let mut settings = { settings with has_arguments: true }
+  let mut settings = { ..settings, has_arguments: true }
   let mut problems: Array[SettingsProblem] = []
   let mut unread: Array[Array[String]] = []
   let mut position = 0
@@ -183,7 +194,8 @@ pub fn arguments[T](settings: Settings[T]) -> Settings[T] does Env {
     }
   }
 
-  { settings with
+  {
+    ..settings,
     problems: settings.problems.concat(problems),
     unread: settings.unread.concat(unread),
   }
@@ -235,7 +247,7 @@ fn without_source[T](
   problem: String,
 ) -> Settings[T] {
   let problems = settings.problems.push(SettingsProblem { source, place, problem })
-  { settings with problems: problems, is_incomplete: true }
+  { ..settings, problems: problems, is_incomplete: true }
 }
 
 /// Adds the values of a text that was read.
@@ -258,7 +270,8 @@ fn with_layer[T: Decode](
         }
       })
 
-      { settings with
+      {
+        ..settings,
         value: merged(settings.value, value),
         origins: origins_of(value, Some(settings.value), source, [], settings.origins),
         problems: settings.problems.concat(unknown),
@@ -284,7 +297,8 @@ fn given[T](settings: Settings[T], setting: Setting, text: String, source: Strin
     Ok(value) => with_value(settings, setting, value, source)
 
     Err(problem) => {
-      { settings with
+      {
+        ..settings,
         problems: settings.problems.push(SettingsProblem { source, place: "", problem }),
         unread: settings.unread.push(setting.at),
       }
@@ -299,7 +313,8 @@ fn with_value[T](
   source: String,
 ) -> Settings[T] {
   let layer = setting.at.reverse().fold(value, fn(inside, name) Object([(name, inside)]))
-  { settings with
+  {
+    ..settings,
     value: merged(settings.value, layer),
     origins: origins_of(layer, Some(settings.value), source, [], settings.origins),
   }
@@ -344,7 +359,7 @@ fn with_lines[T](settings: Settings[T], source: String, error: Option[DecodeErro
     Some(line) => lines.insert((source, mistake.path), line)
     None => lines
   })
-  { settings with lines }
+  { ..settings, lines }
 }
 
 fn line_of(mistake: Mistake) -> Option[String] {

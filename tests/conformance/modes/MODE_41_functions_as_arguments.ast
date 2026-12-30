@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 type Button = { text: String, on_click: fn() -> i32 }
 

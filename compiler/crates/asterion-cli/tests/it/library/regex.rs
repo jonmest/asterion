@@ -13,8 +13,8 @@ fn run(name: &str, target: &str, source: &str) -> Output {
 }
 
 const GOOD: &str = r#"
-import std/text/regex as re with Regex, regex
-import std/testing with assert_panics
+import std/text/regex (Regex, regex) as re
+import std/testing (assert_panics)
 
 test "find, find all, and character offsets" {
   let pattern = regex"a"
@@ -79,7 +79,7 @@ fn patterns_find_capture_replace_and_split_with_character_offsets() {
 }
 
 const VALUES: &str = r#"
-import std/text/regex with Regex
+import std/text/regex (Regex)
 
 test "a text from outside stands for itself" {
   let exactly = fn(name: String) regex"^${name}$"
@@ -156,7 +156,7 @@ fn a_text_in_a_pattern_stands_for_itself_and_a_pattern_stays_one() {
 // [PRG-51]
 #[test]
 fn a_wrong_pattern_in_a_tag_is_reported_where_it_is_written() {
-    let source = "import std/text/regex with regex\n\nlet bad = regex\"[\"\n\ntest \"a\" {}\n";
+    let source = "import std/text/regex (regex)\n\nlet bad = regex\"[\"\n\ntest \"a\" {}\n";
     for target in ["browser", "native"] {
         let output = run("regex_bad_tag", target, source);
         assert_eq!(output.status.code(), Some(1), "{target}");
@@ -171,7 +171,7 @@ fn a_wrong_pattern_in_a_tag_is_reported_where_it_is_written() {
 // [PRG-51], [EXP-29]
 #[test]
 fn a_mistake_in_a_pattern_is_marked_in_the_pattern_as_it_is_written() {
-    let source = "import std/text/regex as re with regex\n\n\
+    let source = "import std/text/regex (regex) as re\n\n\
                   let bad: re.Regex = regex\"\\w+\\.\\d(\\s[z-a]\"\n\ntest \"a\" {}\n";
     let output = run("regex_marked", "native", source);
     let errors = String::from_utf8_lossy(&output.stderr).into_owned();
@@ -185,7 +185,7 @@ fn javascript_matches_simple_patterns_and_says_when_it_cannot() {
     let file = folder::empty("regex_javascript").join("src/check.ast");
     let source = r#"
 import std/text/regex
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 test "simple pattern" {
   let pattern = regex"^(?<ms>[0-9]+)ms$"

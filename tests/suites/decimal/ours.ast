@@ -1,6 +1,6 @@
 //! What the library has for exact numbers with a point, for the harness of the suites.
 
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 
 import cases
 

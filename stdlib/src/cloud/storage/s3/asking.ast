@@ -1,16 +1,16 @@
 /// Sending requests to the server, and again if that helps.
 
-import std/async with CanRetry
-import std/cloud/aws with AwsError
-import std/cloud/aws/sending as signed_sending with signed_by_keys
+import std/async (CanRetry)
+import std/cloud/aws (AwsError)
+import std/cloud/aws/sending (signed_by_keys) as signed_sending
 import std/cloud/inner/xml
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/s3/bucket with Asking, Bucket
-import std/net/http with Http, HttpError, Request, Response
-import std/net/http/open with HttpOpen
-import std/net/http/sending with accepted, only_here, prepared_call, whole
-import std/net/urls with is_start, without_password
-import std/time with Duration, duration
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/s3/bucket (Asking, Bucket)
+import std/net/http (Http, HttpError, Request, Response)
+import std/net/http/open (HttpOpen)
+import std/net/http/sending (accepted, only_here, prepared_call, whole)
+import std/net/urls (is_start, without_password)
+import std/time (Duration, duration)
 
 /// A failure, and how long the server asks to be left alone.
 pub(pkg) type Refused = { error: StorageError, pause: Option[Duration] }
@@ -125,7 +125,7 @@ pub(pkg) fn begun(bucket: Bucket, request: Request) -> HttpOpen does Http, Fail[
   }
 
   let sized = request.with_header("content-length", "${request.body.len()}")
-  let upload = Http.begin_call(prepared_call({ sized with body: [] }, ways, false))?
+  let upload = Http.begin_call(prepared_call({ ..sized, body: [] }, ways, false))?
   defer Http.drop_call(upload)
 
   let mut sent: usize = 0
@@ -141,7 +141,7 @@ pub(pkg) fn begun(bucket: Bucket, request: Request) -> HttpOpen does Http, Fail[
 /// Why no answer came, or what it says.
 pub(pkg) fn failure(bucket: Bucket, error: HttpError) -> Refused {
   match error.problem {
-    Status(response) => { refusal(response) with pause: error.retry_after() }
+    Status(response) => { ..refusal(response), pause: error.retry_after() }
     NotConnected(reason) => refused(NotConnected(reason))
     ConnectionLost(reason) | Other(reason) => refused(ConnectionLost(reason))
     TimedOut => refused(TimedOut("nothing came for ${bucket.within}"))

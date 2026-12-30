@@ -1,7 +1,7 @@
 /// Addresses of servers, such as `rediss://user:password@redis.example.com:6379/0`.
 
-import std/database/redis/command with RedisCommand, cmd
-import std/database/redis/error with RedisError
+import std/database/redis/command (RedisCommand, cmd)
+import std/database/redis/error (RedisError)
 import std/net/urls
 
 /// What an address says.

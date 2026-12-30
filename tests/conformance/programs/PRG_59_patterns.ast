@@ -1,7 +1,7 @@
 //! Patterns, which write and read dates and times.
 
-import std/testing with assert_panics
-import std/time with AtChange, Date, LocalDateTime, Pattern, Time, TimeOfDay, Zone, date, pattern
+import std/testing (assert_panics)
+import std/time (AtChange, Date, LocalDateTime, Pattern, Time, TimeOfDay, Zone, date, pattern)
 
 fn moment(text: String) -> Time { Time.parse(text).expect("a time") }
 

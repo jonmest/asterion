@@ -3,10 +3,10 @@
 // function of the service in the same process, so the requests and the responses are the real
 // ones without a network.
 
-import std/encoding with Encode
-import std/net/http with HttpError, Request, Response
-import std/net/remote with Api, CallProblem
-import std/net/remote/calling with Answer
+import std/encoding (Encode)
+import std/net/http (HttpError, Request, Response)
+import std/net/remote (Api, CallProblem)
+import std/net/remote/calling (Answer)
 
 type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
 
@@ -110,7 +110,7 @@ test "a request without the header of the version, as from curl, is answered" {
 
 test "a request that is not a call that the service can read is refused before its code runs" {
   let call = calling.request(api(), "", Add { title: "tea" })
-  assert(status_of({ call with method: Get }).0 == 405)
+  assert(status_of({ ..call, method: Get }).0 == 405)
 
   assert(
     status_of(Request.new(Post, "/api/notes/remove"))

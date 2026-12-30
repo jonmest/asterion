@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 trait Numbers: Iter[Item = i32] {
   fn total(self) -> i32 {

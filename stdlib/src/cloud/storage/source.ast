@@ -1,13 +1,13 @@
 /// Objects that are being read, and where their bytes come from.
 
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/kinds with ObjectInfo, Sum
-import std/core/cell with Cell
-import std/core/stream with Stream
-import std/net/http with Http, HttpError
-import std/observe/trace with SpanContext
-import std/system/files with File
-import std/time with Duration, Time
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/kinds (ObjectInfo, Sum)
+import std/core/cell (Cell)
+import std/core/stream (Stream)
+import std/net/http (Http, HttpError)
+import std/observe/trace (SpanContext)
+import std/system/files (File)
+import std/time (Duration, Time)
 
 /// An object that is being read. `Storage.open_object` gives one, and `Storage.close_object` ends its use.
 pub(pkg) opaque type OpenObject = {
@@ -107,6 +107,6 @@ pub(pkg) fn place_of(from: u64, count: Option[u64], size: u64) -> Place {
 pub(pkg) fn next_place(place: Cell[Place]) -> (u64, u64) {
   place.change(fn(place) {
     let to = place.at + step.min(place.end - place.at)
-    ({ place with at: to }, (place.at, to))
+    ({ ..place, at: to }, (place.at, to))
   })
 }

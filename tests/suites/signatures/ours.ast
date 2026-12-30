@@ -1,8 +1,8 @@
 //! What the library has for the signatures of AWS, for the harness of the suites.
 
-import std/cloud/aws with Credentials
-import std/net/http with Method, Request
-import std/time with Duration, Time
+import std/cloud/aws (Credentials)
+import std/net/http (Method, Request)
+import std/time (Duration, Time)
 
 import cases
 
@@ -54,5 +54,5 @@ fn read(text: String) -> Request {
     }
   })
 
-  { request with body: body.to_bytes() }
+  { ..request, body: body.to_bytes() }
 }

@@ -1,6 +1,6 @@
 //! Calls as they are written, for messages that show what to write.
 
-use asterion_resolve::{Definition, Expr, ExprId, FunctionOwner};
+use asterion_resolve::{Definition, Expr, ExprId, FunctionOwner, LocalId, Pattern, Statement};
 use asterion_span::{ItemId, Symbol};
 
 use crate::checker::Checker;
@@ -37,7 +37,7 @@ impl Checker<'_, '_> {
             return self.call_text(id);
         }
         if let Expr::Local(local) = content {
-            return self.text(self.body.locals[*local].name);
+            return self.local_text(*local);
         }
         if let Expr::Function(item) | Expr::Const(item) = content {
             return self.item_text(*item);
@@ -52,6 +52,27 @@ impl Checker<'_, '_> {
             return self.function_of_text(*of, *name);
         }
         "...".to_owned()
+    }
+
+    /// The name of a variable, or for one that the code does not write, the value that it has.
+    pub(crate) fn local_text(&self, local: LocalId) -> String {
+        if let Some(name) = self.written_name(local) {
+            return self.text(name);
+        }
+        let blocks = self.body.expressions.iter();
+        let statements = blocks.filter_map(|(_, expression)| {
+            let Expr::Block { statements, .. } = &expression.content else {
+                return None;
+            };
+            Some(statements)
+        });
+        let value = statements.flatten().find_map(|statement| match *statement {
+            Statement::Let { pattern, value, .. } => (self.body.patterns[pattern].content
+                == Pattern::Variable(local, None))
+            .then_some(value),
+            Statement::Defer(_) | Statement::Expression(_) => None,
+        });
+        value.map_or_else(|| "_".to_owned(), |value| self.name_text(value))
     }
 
     fn function_of_text(&self, of: FunctionOwner, name: Symbol) -> String {

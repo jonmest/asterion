@@ -30,7 +30,7 @@ type Point = { x: f64, y: f32 } deriving (Eq, Ord, Debug)
 
 test "traits" {
   let point = Point { x: 1.0, y: 2.5 }
-  assert(point == point && point < { point with x: 1.5 })
+  assert(point == point && point < { ..point, x: 1.5 })
   assert(point.debug() == "Point { x: 1.0, y: 2.5 }")
 }
 

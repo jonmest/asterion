@@ -1,9 +1,9 @@
 /// Regions of AWS, and the addresses of its services there.
 
-import std/cloud/aws/error with AwsError
-import std/cloud/aws/profiles with Profile, all_profiles, variable
-import std/system/env with Env
-import std/system/files with Files
+import std/cloud/aws/error (AwsError)
+import std/cloud/aws/profiles (Profile, all_profiles, variable)
+import std/system/env (Env)
+import std/system/files (Files)
 
 /// The region that the environment names, in `AWS_REGION` or `AWS_DEFAULT_REGION`, or else the profile in the
 /// files of the AWS tools.

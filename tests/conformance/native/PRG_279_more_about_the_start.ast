@@ -1,18 +1,18 @@
 // What a sign-in asks for besides the usual, a key that is changed while somebody signs in, and what a browser brings
 // that nobody expects.
 
-import std/async with Async
-import std/core/secret with Secret
-import std/crypto with Key
-import std/encoding with Value
-import std/net/http with Http, Request, Response
-import std/net/urls with Url
-import std/system/random with Random
-import std/testing with assert_panics
-import std/time with Clock, Time
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/sign_in with SignIn
+import std/async (Async)
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/encoding (Value)
+import std/net/http (Http, Request, Response)
+import std/net/urls (Url)
+import std/system/random (Random)
+import std/testing (assert_panics)
+import std/time (Clock, Time)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/sign_in (SignIn)
 
 effect World = OAuth, Http, Clock, Random, Async
 
@@ -36,7 +36,8 @@ fn world[T](
   broken: Option[fn(Request) -> Response] = None,
   body: fn() -> T does World,
 ) -> T does Random {
-  let ada = { pretend.person("7", "Ada", "ada@board.test") with
+  let ada = {
+    ..pretend.person("7", "Ada", "ada@board.test"),
     more: [("auth_time", (1800000000 - ago).encode())],
   }
 
@@ -153,7 +154,7 @@ test "a browser that brings something else is not signed in" {
       "${returned.url}&code=other",
       "/in/back?code=a&state=${"a".repeat(5000)}",
     ] {
-      let answer = answered(plan, { returned with url })
+      let answer = answered(plan, { ..returned, url })
       assert((url.take(60), text(answer), answer.status) == (url.take(60), over, 400))
       // Nothing of it goes on to another site, and no cache keeps it.
       assert(answer.header("referrer-policy") == Some("no-referrer"))

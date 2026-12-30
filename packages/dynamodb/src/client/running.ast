@@ -1,16 +1,16 @@
 /// What each request of `Dynamo` sends.
 
-import std/encoding with Value
+import std/encoding (Value)
 import std/system/uuid
 
-import attribute with Attribute
-import client/asking with Asking, Server, call, elements
-import client/batches with each_once, get_many, write_many
-import client/creating with create
-import client/forms with item_from, item_json, search_json, write_json
-import driver with Answer, Request, nothing
-import error with DynamoError
-import write with Write
+import attribute (Attribute)
+import client/asking (Asking, Server, call, elements)
+import client/batches (each_once, get_many, write_many)
+import client/creating (create)
+import client/forms (item_from, item_json, search_json, write_json)
+import driver (Answer, Request, nothing)
+import error (DynamoError)
+import write (Write)
 
 /// Sends what a request needs, and gives its whole answer.
 pub(pkg) fn run(server: Server, request: Request) -> Answer does Asking, Fail[DynamoError] {

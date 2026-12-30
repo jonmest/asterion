@@ -1,11 +1,11 @@
 //! While nothing happens, events over time have a comment every 15 seconds, so that no proxy takes the connection for a
 //! dead one, and the server notices a client that is gone. The clock jumps from one wait to the next.
 
-import std/async with Async
-import std/core/stream with Stream
-import std/net/http with Client, Header, Response
-import std/net/http/events with Event
-import std/time with Duration
+import std/async (Async)
+import std/core/stream (Stream)
+import std/net/http (Client, Header, Response)
+import std/net/http/events (Event)
+import std/time (Duration)
 
 /// The text of an answer whose events come after these pauses, in seconds.
 fn sent(pauses: Array[i64]) -> String {

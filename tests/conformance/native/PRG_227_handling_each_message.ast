@@ -1,7 +1,7 @@
-import std/async with Async
-import std/net/kafka with Kafka, KafkaError, KafkaStart, Message, Received
-import std/testing with assert_panics
-import std/time with Clock, Duration, duration
+import std/async (Async)
+import std/net/kafka (Kafka, KafkaError, KafkaStart, Message, Received)
+import std/testing (assert_panics)
+import std/time (Clock, Duration, duration)
 
 effect Seen {
   fn add(text: String) -> Unit

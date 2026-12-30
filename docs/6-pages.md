@@ -8,7 +8,7 @@ This page is generated from `stdlib/src/web/page/` by `cargo xtask codegen`. Do 
 Pages: functions that say what is there now, and code that runs when people use it.
 
 ```ml
-import std/web/page with View, button, h1, p, state, text
+import std/web/page (View, button, h1, p, state, text)
 
 fn counter() -> Unit does View {
   let count = state(0)
@@ -338,7 +338,7 @@ fn checkbox(label: String, state: State[Bool], disabled: Bool = false) -> Unit d
 /// text. A value that is not in `all` is shown as well, until a person chooses another one.
 ///
 /// ```ml
-/// import std/web/page with View, choice, state
+/// import std/web/page (View, choice, state)
 ///
 /// type Stage = | Planned | Active deriving (Eq, Codec)
 ///
@@ -362,7 +362,7 @@ fn choice[T: Eq + Display](
 /// `image/*,.pdf`; a person can choose others anyway.
 ///
 /// ```ml
-/// import std/web/page with View, file_field, p, state, text
+/// import std/web/page (View, file_field, p, state, text)
 ///
 /// fn picture() -> Unit does View {
 ///   let chosen = state("")
@@ -403,7 +403,7 @@ fn submit(
 /// behind it can be used meanwhile, and the focus goes back to where it was. Escape closes it.
 ///
 /// ```ml
-/// import std/web/page with View, button, dialog, p, state, text
+/// import std/web/page (View, button, dialog, p, state, text)
 ///
 /// fn delete_part() -> Unit does View {
 ///   let is_asking = state(false)
@@ -437,7 +437,7 @@ fn problem(message: String) -> Unit does View
 /// A state with `first` as its value until it is changed:
 ///
 /// ```ml
-/// import std/web/page with View, button, p, state, text
+/// import std/web/page (View, button, p, state, text)
 ///
 /// fn counter() -> Unit does View {
 ///   let count = state(0)
@@ -468,7 +468,7 @@ fn stored[T: Codec](name: String, first: T) -> State[T] does View
 /// other rows come, go, or move:
 ///
 /// ```ml
-/// import std/web/page with View, each, li, text, ul
+/// import std/web/page (View, each, li, text, ul)
 ///
 /// type Note = { id: i32, title: String }
 ///
@@ -508,7 +508,7 @@ fn keyed[E](
 /// `choice`, or a `checkbox` shows:
 ///
 /// ```ml
-/// import std/web/page with Draft, View, draft, field, form, submit
+/// import std/web/page (Draft, View, draft, field, form, submit)
 ///
 /// pub opaque type Title = String deriving (Display, Encode, Decode(title))
 ///
@@ -582,8 +582,8 @@ fn load[T: Codec, R](
 /// loaded value has already is not applied twice, and one that comes before the value waits for it.
 ///
 /// ```ml
-/// import std/net/remote with Api, Feed, Versioned
-/// import std/web/page with View, changes, li, live, show, text, ul
+/// import std/net/remote (Api, Feed, Versioned)
+/// import std/web/page (View, changes, li, live, show, text, ul)
 ///
 /// type Change = | Added { name: String } deriving (Codec(tag: "type"))
 ///
@@ -683,9 +683,9 @@ fn focus(label: String) -> Unit does Action
 /// message waits to go away:
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with Duration
-/// import std/web/page with View, button, notice, start, state
+/// import std/async (Async)
+/// import std/time (Duration)
+/// import std/web/page (View, button, notice, start, state)
 ///
 /// fn save_part() -> Unit does View {
 ///   let message = state("")
@@ -704,9 +704,9 @@ fn start(run: Run) -> Unit does Action
 /// Runs `run` once when the part of the page appears, and stops it when the part goes:
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with Clock, Duration, Time
-/// import std/web/page with State, View, on_appear, p, state, text
+/// import std/async (Async)
+/// import std/time (Clock, Duration, Time)
+/// import std/web/page (State, View, on_appear, p, state, text)
 ///
 /// fn clock() -> Unit does View {
 ///   let now: State[Option[Time]] = state(None)
@@ -734,7 +734,7 @@ fn on_appear(at: String = caller, run: Run) -> Unit does View
 /// `/files/*path`. If several routes fit, the one that says most counts, whatever their order.
 ///
 /// ```ml
-/// import std/web/page with PageRoute, View, h1, param, route, text
+/// import std/web/page (PageRoute, View, h1, param, route, text)
 ///
 /// fn notes_page() -> Unit does View { h1 { text("Notes") } }
 ///
@@ -932,14 +932,14 @@ fn update[T](state: State[T], change: kept fn(T) -> T) -> Unit does Acting
 /// A part of a state as a state of its own, so that a field can change it:
 ///
 /// ```ml
-/// import std/web/page with View, checkbox, field, state
+/// import std/web/page (View, checkbox, field, state)
 ///
 /// type Wishes = { drink: String, is_warm: Bool } deriving (Codec)
 ///
 /// fn wishes() -> Unit does View {
 ///   let all = state(Wishes { drink: "Tea", is_warm: true })
-///   field("Drink", all.piece(fn(all) all.drink, fn(all, drink) { all with drink }))
-///   checkbox("Warm", all.piece(fn(all) all.is_warm, fn(all, is_warm) { all with is_warm }))
+///   field("Drink", all.piece(fn(all) all.drink, fn(all, drink) { ..all, drink }))
+///   checkbox("Warm", all.piece(fn(all) all.is_warm, fn(all, is_warm) { ..all, is_warm }))
 /// }
 /// ```
 fn piece[T, P](state: State[T], get: kept fn(T) -> P, set: kept fn(T, P) -> T) -> State[P]
@@ -961,8 +961,8 @@ fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action
 /// it: then the page says why, beside the field that the service refused or below the form.
 ///
 /// ```ml
-/// import std/web/page with Draft, Run, View, ask, draft, field, form, submit
-/// import std/net/remote with Api
+/// import std/web/page (Draft, Run, View, ask, draft, field, form, submit)
+/// import std/net/remote (Api)
 ///
 /// type Name = { name: String } deriving (Codec, Debug, Eq)
 ///
@@ -1035,7 +1035,7 @@ fn bytes(file: PageFile) -> Option[Array[u8]] does Action
 Runs the pages of an app in the browser that they are in.
 
 ```ml
-import std/web/page with PageRoute, View, h1, route, text
+import std/web/page (PageRoute, View, h1, route, text)
 import std/web/page/browser
 
 fn hello() -> Unit does View { h1 { text("Hello") } }
@@ -1095,9 +1095,9 @@ The pages of an app as routes of a service, which writes the first page of each 
 it before its script runs, and search engines and previews read it.
 
 ```ml
-import std/net/http with HttpStream, Route
-import std/system/files with Files
-import std/web/page with PageRoute, View, h1, text
+import std/net/http (HttpStream, Route)
+import std/system/files (Files)
+import std/web/page (PageRoute, View, h1, text)
 import std/web/page/server
 
 fn hello() -> Unit does View { h1 { text("Hello") } }
@@ -1142,7 +1142,7 @@ A page in a test, used as a person uses it: open an address, type into a field, 
 follow a link, and read what the page shows.
 
 ```ml
-import std/web/page with PageRoute, View, button, p, route, state, text
+import std/web/page (PageRoute, View, button, p, route, state, text)
 import std/web/page/visit
 
 fn counter() -> Unit does View {

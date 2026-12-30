@@ -1,16 +1,16 @@
 /// The programs that `std/database` was designed for, as tests with a real server: `asterion test` with
 /// the variable `TEST_POSTGRES_URL`. Those that need a system effect of their own are in `main.ast`.
 
-import std/async with Async, CanRetry
-import std/core/decimal with Decimal
-import std/core/stream with Stream
-import std/database with Database, DatabaseError, Migration, Query, sql
+import std/async (Async, CanRetry)
+import std/core/decimal (Decimal)
+import std/core/stream (Stream)
+import std/database (Database, DatabaseError, Migration, Query, sql)
 import std/database/postgres
-import std/encoding with Value
+import std/encoding (Value)
 import std/encoding/csv
-import std/system/uuid with Uuid
-import std/time with Clock, Duration, Time, duration
-import std/web/sessions with SessionError, SessionStore, StoredSession
+import std/system/uuid (Uuid)
+import std/time (Clock, Duration, Time, duration)
+import std/web/sessions (SessionError, SessionStore, StoredSession)
 
 fn tables() -> Array[Migration] {
   let files = [
@@ -438,7 +438,7 @@ test "sessions in a table are found by all machines, lose nothing, and go when t
   SessionStore.renew("a", used, used.plus(duration"1h"))?
 
   let ends = used.plus(duration"1h")
-  assert(SessionStore.find("a")? == Some({ ada with value: "20", used, ends }))
+  assert(SessionStore.find("a")? == Some({ ..ada, value: "20", used, ends }))
 
   // The one of the visitor is over, and the next one that begins takes it along.
   SessionStore.add("c", session(Some("Bo"), now.plus(duration"65m")))?

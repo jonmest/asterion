@@ -1,6 +1,6 @@
 ---
 source: crates/asterion-compile/tests/it/problems.rs
-expression: "problems_with_advice(\"import std/time with Time\\n\\\n         fn good() -> Time { time\\\"2027-01-31T09:30:00+01:00\\\" }\\n\\\n         fn missing() -> Time { time\\\"2027-02-29T00:00:00Z\\\" }\\n\\\n         fn no_zone() -> Time { time\\\"2027-01-31T09:30:00\\\" }\\n\\\n         fn made(hour: i32) -> Time { time\\\"2027-01-31T${hour}:00:00Z\\\" }\\n\\\n         fn read() -> Time { Time.parse(\\\"2027-01-31T09:30:00Z\\\")? }\\n\")"
+expression: "problems_with_advice(\"import std/time (Time)\\n\\\n         fn good() -> Time { time\\\"2027-01-31T09:30:00+01:00\\\" }\\n\\\n         fn missing() -> Time { time\\\"2027-02-29T00:00:00Z\\\" }\\n\\\n         fn no_zone() -> Time { time\\\"2027-01-31T09:30:00\\\" }\\n\\\n         fn made(hour: i32) -> Time { time\\\"2027-01-31T${hour}:00:00Z\\\" }\\n\\\n         fn read() -> Time { Time.parse(\\\"2027-01-31T09:30:00Z\\\")? }\\n\")"
 ---
 main.ast:3 error[PRG-14] `2027-02-29T00:00:00Z` is not a time such as `2027-01-31T08:30:00Z`
 main.ast:4 error[PRG-14] `2027-01-31T09:30:00` is not a time such as `2027-01-31T08:30:00Z`

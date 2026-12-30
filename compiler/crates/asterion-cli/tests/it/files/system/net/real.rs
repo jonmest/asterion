@@ -138,9 +138,9 @@ fn check_echo_server(command: &mut Command) {
     assert_eq!(slow_lines, ["slow one\n", "slow two\n"]);
 }
 
-const ECHO_SERVER: &str = r#"import std/async with Async
-import std/time with Duration
-import std/net/tcp with Tcp, TcpError
+const ECHO_SERVER: &str = r#"import std/async (Async)
+import std/time (Duration)
+import std/net/tcp (Tcp, TcpError)
 
 fn echo(connection: tcp.Connection) -> Unit does Tcp, Async, Fail[TcpError] {
   while let Some(line) = connection.read_line()? {
@@ -169,8 +169,8 @@ fn echo_server_serves_three_clients_with_one_slow() {
 fn a_client_that_ended_its_sending_still_gets_the_answer() {
     let place = write_program(
         "system_net_half",
-        r#"import std/async with Async
-import std/time with Duration
+        r#"import std/async (Async)
+import std/time (Duration)
 import std/net/tcp
 
 fn main() {
@@ -241,8 +241,8 @@ fn main() {
 // [PRG-17], [EFF-21]
 #[test]
 fn a_server_and_a_client_run_in_two_tasks_of_one_program() {
-    let source = r#"import std/async with Async
-import std/time with Duration
+    let source = r#"import std/async (Async)
+import std/time (Duration)
 import std/net/tcp
 
 fn main() {
@@ -319,7 +319,7 @@ fn main() {
 // [PRG-17]
 #[test]
 fn in_use_and_bad_addresses_fail_as_the_rule_says() {
-    let source = r#"import std/net/tcp with Tcp, TcpError
+    let source = r#"import std/net/tcp (Tcp, TcpError)
 
 fn describe[T](result: Result[T, TcpError]) -> String {
   match result {
@@ -357,7 +357,7 @@ fn main() {
 // [PRG-17]
 #[test]
 fn a_connection_that_fails_is_written_and_the_server_goes_on() {
-    let source = r#"import std/net/tcp with Connection, Tcp, TcpError
+    let source = r#"import std/net/tcp (Connection, Tcp, TcpError)
 
 fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
   let line = connection.read_line()?
@@ -451,8 +451,8 @@ fn main() {
 #[test]
 fn a_timeout_around_accept_gives_none_and_the_program_ends() {
     let source = r#"import std/async
-import std/time with Clock, Duration
-import std/net/tcp with Tcp
+import std/time (Clock, Duration)
+import std/net/tcp (Tcp)
 
 fn main() {
   let listener = Tcp.listen("127.0.0.1:0")?
@@ -478,7 +478,7 @@ fn main() {
 // [PRG-17], [PRG-05]
 #[test]
 fn a_program_ending_with_an_open_listener_stops_at_once() {
-    let source = r#"import std/net/tcp with Tcp
+    let source = r#"import std/net/tcp (Tcp)
 
 fn main() {
   let listener = Tcp.listen("127.0.0.1:0")?

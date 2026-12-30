@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use super::super::basics::{Client, Server};
 
-const PROGRAM: &str = r#"import std/async with Async
-import std/net/http with Header, HttpServer, HttpStream, Response, Route
+const PROGRAM: &str = r#"import std/async (Async)
+import std/net/http (Header, HttpServer, HttpStream, Response, Route)
 import std/net/http/around
 import std/net/tcp
-import std/time with duration
+import std/time (duration)
 
 fn routes() -> Array[Route[(Async, HttpStream)]] {
   let length = Header { name: "content-length", value: "5" }

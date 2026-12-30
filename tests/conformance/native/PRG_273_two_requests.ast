@@ -1,13 +1,13 @@
 // Two requests of one browser at the same time, in a store that takes a while and in a cookie: which change counts, and
 // what is lost.
 
-import std/async with Async
-import std/crypto with Key
-import std/net/http with Request, Response, Route
-import std/system/random with Random
-import std/time with Clock, Duration, Time
-import std/web/oauth/pretend with with_cookies_of
-import std/web/sessions with Session, SessionSettings, SessionStore
+import std/async (Async)
+import std/crypto (Key)
+import std/net/http (Request, Response, Route)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time)
+import std/web/oauth/pretend (with_cookies_of)
+import std/web/sessions (Session, SessionSettings, SessionStore)
 
 effect World = Async, Clock, Random, SessionStore
 
@@ -190,7 +190,7 @@ test "what another tab puts into the basket while somebody signs in is there aft
 }
 
 fn at(browser: Request, path: String) -> Request {
-  { browser with method: Post, url: path }
+  { ..browser, method: Post, url: path }
 }
 
 test "in a cookie, the answer that comes last counts" {

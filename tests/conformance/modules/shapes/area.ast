@@ -1,6 +1,6 @@
 /// What a shape covers.
 
-import modules/shapes/shape with Shape, circle, square
+import modules/shapes/shape (Shape, circle, square)
 
 pub(pkg) fn area(shape: Shape) -> i32 {
   match shape {

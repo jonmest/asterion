@@ -1,4 +1,4 @@
-import std/database with Constraint, Database, DatabaseError, sql
+import std/database (Constraint, Database, DatabaseError, sql)
 import std/database/sqlite
 
 fn tables() -> Unit does Database, Fail[DatabaseError] {

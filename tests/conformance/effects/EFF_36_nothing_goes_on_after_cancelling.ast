@@ -1,8 +1,8 @@
 // A task that was cancelled runs its deferred code and nothing else, also if that code waits and is in
 // a function that the task called.
 
-import std/async with Async
-import std/time with Clock, Duration
+import std/async (Async)
+import std/time (Clock, Duration)
 
 effect Log { fn write(text: String) -> Unit }
 

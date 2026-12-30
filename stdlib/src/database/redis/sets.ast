@@ -1,7 +1,7 @@
 /// Sets of Redis: different values without an order.
 ///
 /// ```ml
-/// import std/database/redis with Redis, RedisError
+/// import std/database/redis (Redis, RedisError)
 /// import std/database/redis/sets
 ///
 /// fn visitors(day: String, person: String) -> usize does Redis, Fail[RedisError] {
@@ -10,12 +10,12 @@
 /// }
 /// ```
 
-import std/database/redis/asking with ask
-import std/database/redis/command with cmd
-import std/database/redis/driver with Redis
-import std/database/redis/encoded with read_all, read_optional, stored
-import std/database/redis/error with RedisError
-import std/encoding with Decode, Encode
+import std/database/redis/asking (ask)
+import std/database/redis/command (cmd)
+import std/database/redis/driver (Redis)
+import std/database/redis/encoded (read_all, read_optional, stored)
+import std/database/redis/error (RedisError)
+import std/encoding (Decode, Encode)
 
 /// Adds a value, and says whether it was not there before.
 pub fn add[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError] {

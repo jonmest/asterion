@@ -1,4 +1,4 @@
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 test "the sign of the divisor" {
   assert((-1).modulo(7) == 6 && 1.modulo(-7) == -6 && (-7).modulo(7) == 0 && 8.modulo(7) == 1)

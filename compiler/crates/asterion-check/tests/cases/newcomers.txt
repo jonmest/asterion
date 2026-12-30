@@ -115,8 +115,8 @@ fn wide(n: i32) -> u64 = n.shift_left(2)
 type Draft = { note: String }
 type Paid = { receipt: String }
 type Order[S] = { id: i32, items: Array[String], state: S }
-fn pay(order: Order[Draft], receipt: String) -> Order[Paid] { { order with state: Paid { receipt } } }
-fn number(order: Order[Draft]) -> Order[Draft] { { order with id: "a" } }
+fn pay(order: Order[Draft], receipt: String) -> Order[Paid] { { ..order, state: Paid { receipt } } }
+fn number(order: Order[Draft]) -> Order[Draft] { { ..order, id: "a" } }
 ----
 fn pure(items: Array[i32]) -> i32 {
   print_line(items.len())
@@ -160,7 +160,7 @@ fn text(text: String) -> Unit {
   let _ = text.is_digit()
 }
 ----
-import std/core/queue with Queue
+import std/core/queue (Queue)
 fn beside(map: Map[String, i32], set: Set[i32], queue: Queue[i32], text: String) -> Unit {
   let _ = map.max_by(fn((_, value)) value)
   let _ = set.enumerate()
@@ -198,7 +198,7 @@ fn parts(items: Array[i32], text: String) -> Unit {
 }
 ----
 //! file: answers
-import std/encoding with Encode
+import std/encoding (Encode)
 pub type Page = { status: i32, body: Array[u8] }
 /// also: json, decode
 pub fn read_json(page: Page) -> Array[i32] { [page.status] }
@@ -207,7 +207,7 @@ pub fn json[T: Encode](_value: T) -> Page { Page { status: 200, body: [] } }
 pub fn text(content: String) -> Page { Page { status: 200, body: content.to_bytes() } }
 pub fn html(content: String) -> Page { text(content) }
 //! file: main
-import answers with Page
+import answers (Page)
 fn read(page: Page) -> Unit {
   let _ = page.text()
   let _ = page.json()

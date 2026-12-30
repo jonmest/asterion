@@ -1,17 +1,17 @@
 /// The disk of the exchange is full for a while, and the engine starts again from its last file,
 /// while the clearing house goes on. Its real journal writes to files in memory.
 
-import std/async with Async, Publisher
-import std/net/remote with Versioned
+import std/async (Async, Publisher)
+import std/net/remote (Versioned)
 import std/system/console
-import std/system/files with Files
-import std/time with Clock, Duration
+import std/system/files (Files)
+import std/time (Clock, Duration)
 
 import checks
-import clearing_api with Clearing
+import clearing_api (Clearing)
 import clearing_room
 import engine
-import exchange_api with Change, Exchange, OrderInput, OrderKind, Side
+import exchange_api (Change, Exchange, OrderInput, OrderKind, Side)
 import journal
 import scenarios
 import sim

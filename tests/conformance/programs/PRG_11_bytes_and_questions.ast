@@ -1,6 +1,6 @@
 // Bytes, questions, and colors: what stands in a pipe, and what a person sees.
 
-import std/system/console with Written
+import std/system/console (Written)
 
 test "a program in a pipe reads and writes bytes" {
   let (size, written) = console.collected(input: "tea\ncake\n") {

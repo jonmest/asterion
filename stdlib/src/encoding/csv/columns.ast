@@ -1,9 +1,9 @@
 /// The columns of CSV that a type wants, by the names in the header or by their position.
 
-import std/encoding/csv/rows with Header, Placed
-import std/encoding/error with DecodeError, Mistake, most_mistakes, together, wrong
-import std/encoding/inner/near with hint, nearest
-import std/encoding/shape with Shape
+import std/encoding/csv/rows (Header, Placed)
+import std/encoding/error (DecodeError, Mistake, most_mistakes, together, wrong)
+import std/encoding/inner/near (hint, nearest)
+import std/encoding/shape (Shape)
 
 /// A field that a type wants, and which one of the row it is.
 pub(pkg) type Column = { name: String, shape: Shape, position: usize }
@@ -120,7 +120,7 @@ pub(pkg) fn check_header(shape: Shape, header: Header) -> Unit does Fail[DecodeE
     if is_record && !known.contains(name) {
       if !ignores_unknown {
         let problem = "there is no field with this name${hint(name, known)}"
-        mistakes = mistakes.push({ wrong([name], problem) with in_name: true })
+        mistakes = mistakes.push({ ..wrong([name], problem), in_name: true })
       }
     } else if seen.contains(name) {
       mistakes = mistakes.push(wrong([name], "the header has this name twice"))
@@ -132,5 +132,5 @@ pub(pkg) fn check_header(shape: Shape, header: Header) -> Unit does Fail[DecodeE
   if mistakes.is_empty() { return }
 
   let { line, .. } = place
-  Fail.raise(together(mistakes.map(fn(mistake) { mistake with line: Some(line) })))
+  Fail.raise(together(mistakes.map(fn(mistake) { ..mistake, line: Some(line) })))
 }

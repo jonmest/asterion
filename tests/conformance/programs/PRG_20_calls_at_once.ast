@@ -1,10 +1,10 @@
 // Calls of several tasks at the same time each get their own answer, also where the service waits, and
 // a feed that one of them reads keeps none of the others waiting. [PRG-20], [PRG-24].
 
-import std/async with Async, Publisher
-import std/net/http with Http
-import std/net/remote with Api, CallProblem, Feed
-import std/time with Clock, Duration
+import std/async (Async, Publisher)
+import std/net/http (Http)
+import std/net/remote (Api, CallProblem, Feed)
+import std/time (Clock, Duration)
 
 effect Notes {
   fn text(number: i32) -> String

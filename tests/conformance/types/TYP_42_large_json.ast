@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 import std/encoding/json
 
 fn problem(text: String) -> String {

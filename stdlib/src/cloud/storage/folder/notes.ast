@@ -1,13 +1,13 @@
 /// What a folder knows about an object besides its file.
 
-import std/cloud/storage/about with About, CheckedAbout
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/folder/places with find, note_of
-import std/cloud/storage/key with ObjectKey, text
-import std/cloud/storage/kinds with ObjectInfo, Sum
+import std/cloud/storage/about (About, CheckedAbout)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/folder/places (find, note_of)
+import std/cloud/storage/key (ObjectKey, text)
+import std/cloud/storage/kinds (ObjectInfo, Sum)
 import std/encoding/json
-import std/system/files with FileError, Files
-import std/time with Time
+import std/system/files (FileError, Files)
+import std/time (Time)
 
 /// It counts as long as the file has this size and this date: somebody can change it with an editor.
 pub(pkg) type Note = {
@@ -51,7 +51,7 @@ pub(pkg) fn look(
   match note {
     Some(note) if note.size == file.size && note.changed == file.changed => {
       let sha256 = if note.upload.is_none() { Some(note.sha256) } else { None }
-      let info = { info with version: note.sha256.take(32), sha256 }
+      let info = { ..info, version: note.sha256.take(32), sha256 }
       Found { path, info, sum: Some(OfSha256(note.sha256)), upload: note.upload }
     }
     _ => Found { path, info, sum: None, upload: None }

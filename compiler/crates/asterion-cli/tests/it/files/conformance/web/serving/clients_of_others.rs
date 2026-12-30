@@ -11,10 +11,10 @@ use crate::files::conformance::stopping;
 use crate::files::conformance::web::limits;
 
 /// A server over TLS with a route that waits before it reads anything, and answers whose status has no body.
-const SERVER: &str = r#"import std/async with Async
-import std/net/http with HttpServer, HttpStream, Route, Tls
+const SERVER: &str = r#"import std/async (Async)
+import std/net/http (HttpServer, HttpStream, Route, Tls)
 import std/net/tcp
-import std/time with Duration
+import std/time (Duration)
 
 fn routes() -> Array[Route[(Async, HttpStream)]] {
   [
@@ -87,10 +87,10 @@ fn a_server_of_http2_reads_an_upload_beside_one_that_waits_and_sends_no_body_whe
 }
 
 /// A server whose answers take a while, or do not come in time.
-const LATE: &str = r#"import std/async with Async
-import std/net/http with HttpServer, Refusal, Request, Response, Route
+const LATE: &str = r#"import std/async (Async)
+import std/net/http (HttpServer, Refusal, Request, Response, Route)
 import std/net/tcp
-import std/time with Duration
+import std/time (Duration)
 
 fn late(request: Request) -> Response does Async, Console, Fail[Refusal] {
   defer print_line("ended ${request.url}")
@@ -130,7 +130,7 @@ fn a_client_that_ended_its_side_still_gets_a_quick_answer() {
 }
 
 /// A server that reads a body in parts, and says how many bytes it has.
-const COUNT: &str = r#"import std/net/http with HttpServer, HttpStream, Refusal, Request, Response, Route
+const COUNT: &str = r#"import std/net/http (HttpServer, HttpStream, Refusal, Request, Response, Route)
 import std/net/tcp
 
 fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
@@ -187,8 +187,8 @@ fn a_client_that_ended_its_side_gets_the_answer_to_a_body_that_was_not_read_yet(
 }
 
 /// A web socket with a large message, which one task writes while another one reads.
-const TALK: &str = r#"import std/async with Async
-import std/net/http with HttpServer, HttpStream, Refusal, Request, Response, Route
+const TALK: &str = r#"import std/async (Async)
+import std/net/http (HttpServer, HttpStream, Refusal, Request, Response, Route)
 import std/net/http/socket
 import std/net/tcp
 
@@ -265,7 +265,7 @@ fn a_body_that_is_not_here_whole_takes_no_more_memory_than_its_bytes() {
 }
 
 /// A server that gets each body whole.
-const LATE_BODIES: &str = r#"import std/net/http with HttpServer, Route
+const LATE_BODIES: &str = r#"import std/net/http (HttpServer, Route)
 import std/net/tcp
 
 fn main() {

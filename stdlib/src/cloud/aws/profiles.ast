@@ -1,8 +1,8 @@
 /// The two files in which the tools of AWS keep keys and settings, `~/.aws/credentials` and
 /// `~/.aws/config`.
 
-import std/system/env with Env
-import std/system/files with FileError, Files
+import std/system/env (Env)
+import std/system/files (FileError, Files)
 
 /// What the files say of one profile, by its name in small letters.
 pub(pkg) type Profile = Map[String, String]

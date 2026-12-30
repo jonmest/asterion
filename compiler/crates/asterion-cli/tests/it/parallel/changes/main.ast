@@ -2,7 +2,7 @@
 // clauses of one handler. The arrays change in place, although tasks share them, and copies that a
 // task got before stay as they were (EFF-33, EXP-07).
 
-import std/async with Async
+import std/async (Async)
 
 type State = { items: Array[usize], names: Array[String], count: usize }
 type Open = { name: String, children: Array[String] }
@@ -35,7 +35,7 @@ fn main() -> Unit does (Console, Async) {
     tasks.fold(0, fn(all, task) all + task.wait())
   }) {
     Emit.item(n) => {
-      state = { state with items: state.items.push(n), count: state.count + 1 }
+      state = { ..state, items: state.items.push(n), count: state.count + 1 }
       state.names = state.names.push("name ${n}")
       stack[0].children = stack[0].children.push("child ${n}")
       plain = plain.push("plain ${n}")

@@ -1,9 +1,9 @@
 // Headers of requests and answers, queries and path segments with `%` codes, and the text of
 // failures.
 
-import std/net/http with Client, Header, HttpError, Request, Response
+import std/net/http (Client, Header, HttpError, Request, Response)
 import std/net/urls
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 fn names(headers: Array[Header]) -> Array[String] {
   headers.map(fn(entry) "${entry.name}=${entry.value}")

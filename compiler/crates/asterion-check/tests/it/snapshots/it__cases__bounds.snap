@@ -2,7 +2,7 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/bounds.txt\"))"
 ---
-import std/core/list with List
+import std/core/list (List)
 
 trait Show { fn show(self) -> String }
 type Item = { x: i32 }
@@ -10,7 +10,7 @@ impl[T: Show] Show for List[T] { fn show(self) -> String { "" } }
 fn one[T: Show](x: T) -> T { x }
 fn two(x: Item) -> Unit { let _ = one(x); let list: List[Item] = [x]; let _ = one(list); let _ = one(1) }
 fn three[T](x: T) -> T { one(x) }
-fn four(x: i32) -> Unit { let _: fn(i32) -> i32 = one; let _ = x |> one() }
+fn four(x: i32) -> Unit { let _: fn(i32) -> i32 = one; let _ = x |> one }
 => main:7 error[TYP-20] `one`: `Item` does not implement `Show` (`one` needs this for its type parameter `T`)
 => main:7 error[TYP-20] `one`: `Item` does not implement `Show` (so `List[Item]` does not implement `Show` either) (`one` needs this for its type parameter `T`)
 => main:7 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
@@ -18,7 +18,7 @@ fn four(x: i32) -> Unit { let _: fn(i32) -> i32 = one; let _ = x |> one() }
 => main:9 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
 => main:9 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
 
-import std/core/list with List
+import std/core/list (List)
 
 trait Show { fn show(self) -> String }
 trait Named: Show { fn name(self) -> String }
@@ -81,7 +81,7 @@ fn g(a: Point, b: Point) -> Bool { a == b }
 //! file: email
 pub opaque type Email = String
 //! file: main
-import email with Email
+import email (Email)
 fn f(a: Email, b: Email) -> Bool { a == b }
 => main:2 error[TYP-23] `a == b`: `Email` does not implement `Eq`
 

@@ -8,9 +8,9 @@ Notation: `"x"` is a literal token, `[ a ]` is optional, `{ a }` is zero or more
 - **[GRM-01]** Statements end at a newline or `;`. A newline does **not** end a statement when any of these holds:
   - The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record or record update.
   - The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.
-  - The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `does`, or `deriving`. It also does not end when the next line starts with the `with` of an import, or with `with`, a lower-case name, and `:`, `,`, or `}`, and no `=` follows on that line outside of brackets. These go on with the fields of a record update (`[EXP-23]`); a `with` statement always has a `=` after its parameters, and a statement after it.
+  - The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `does`, or `deriving`.
   So a statement after a block on the same line, as in `for x in items { ... } finish()`, needs a `;` between them. The message SHALL offer to put it on a line of its own, where the formatter puts it as well.
-- **[GRM-02]** A line starting with `-`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. A line in a block starting with `with` begins a new statement too (`[EXP-51]`), unless `[GRM-01]` makes it go on with a record update. To split a long expression at `-`, put the operator at the end of the line.
+- **[GRM-02]** A line starting with `-`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. To split a long expression at `-`, put the operator at the end of the line.
 - **[GRM-03]** A line starting with `|` continues the previous line inside a sum type declaration or a pattern.
 - **[GRM-04]** Match arms, handler clauses, and the signatures inside `effect`, `trait`, and `extern` are separated by a newline, `,`, or `;`. Record fields and arguments are separated by `,`.
 
@@ -18,7 +18,7 @@ Notation: `"x"` is a literal token, `[ a ]` is optional, `{ a }` is zero or more
 ```ebnf
 file        = { import } { declaration } ;
 import      = [ visibility ] "import" lower { "/" lower }
-              [ "as" lower ] [ "with" name { "," name } ] ;
+              [ "(" list(name) ")" ] [ "as" lower ] ;
 
 declaration = [ visibility ] ( function | type_decl | trait | effect | constant )
             | impl | extern | test ;
@@ -98,8 +98,8 @@ closure     = "fn" "(" list(closure_param) ")"
               ( body | "->" type [ "does" row ] block ) ;
 closure_param = pattern [ ":" type ] ;
 
-pipeline    = or { "|>" stage } ;
-stage       = ( name | "Self" ) { "." name } [ arguments ] { "?" } ;
+pipeline    = or { "|>" stage { "?" } } ;
+stage       = ( name | "Self" ) { "." name } [ arguments ] | "(" expr ")" ;
 or          = and { "||" and } ;
 and         = compare { "&&" compare } ;
 compare     = range [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) range ] ;
@@ -110,14 +110,14 @@ unary       = { "-" | "!" } postfix ;
 postfix     = primary { "." name | "." digits | call | "[" expr "]" | "?" } ;
 call        = arguments [ block ] | block ;
 
-arguments   = "(" list([ lower ":" ] expr | lower ":" | "_") ")" ;
+arguments   = "(" list([ lower ":" ] ( expr | "_" ) | lower ":") ")" ;
 name        = lower | Upper ;
 
 primary     = literal | template | name | "self" | "Self" | "resume" | hole
             | "(" list(expr) ")"
             | "[" list(expr | ".." expr) "]"
             | type_name "{" list(lower [ ":" expr ]) "}"
-            | "{" expr "with" list(lower [ ":" expr ]) "}"
+            | "{" ".." expr "," list(lower [ ":" expr ]) "}"
             | block | if | match | handle | for | while ;
 hole        = "?" [ lower ] ;
 template    = lower string ;
@@ -137,9 +137,9 @@ header      = expr ;
 - **[GRM-23]** **A block after a call** (`call`, `[EXP-50]`) starts on the line where the call ends, and only one block follows a call. A block without `arguments` follows only a `lower` name, alone or after `.`. After an `Upper` name, `{` starts a record creation instead. A `stage` of a pipeline has no block.
 - **[GRM-14]** In an expression, `[ ]` after a value always means indexing. Type arguments are not written in expressions; annotate the binding instead: `let queue: Queue[i32] = Queue.new()`.
 - **[GRM-15]** `?` after an expression is the postfix operator `[EFF-18]`. Where an expression is expected, it starts a typed hole `[LEX-10]`.
-- **[GRM-16]** In a pipeline, a trailing `?` applies to the result of the stage: `x |> parse()?` means `parse(x)?`. `_` may appear only as a direct argument of a stage (`[EXP-11]`).
+- **[GRM-16]** In a pipeline, a trailing `?` applies to what the function gives: `x |> parse?` means `parse(x)?`, and `x |> read(_, limit)?` means `read(x, limit)?`. In an expression, `_` SHALL stand only for a whole argument of a call (`[EXP-11]`). In `f((_))`, `f(_ + 1)`, `f(_.name)`, `[_]`, and `"${_}"` it does not, and the message says to write a closure. In a pattern, `_` is something else (`[EXP-13]`), and no text can be both a pattern and an expression.
 - **[GRM-17]** The range check for a number literal includes a `-` directly before it, so `-2147483648` is a valid `i32`. Precedence is not affected: `-2.abs()` means `-(2.abs())`.
-- **[GRM-18]** `(e)` is grouping, `()` is the `Unit` value, and `(a, b)` is a tuple. `[a, b]` creates a `List` or an `Array` (`[EXP-49]`). `..` may appear once there, before the last item.
+- **[GRM-18]** `(e)` is grouping, `()` is the `Unit` value, and `(a, b)` is a tuple. `[a, b]` creates a `List` or an `Array` (`[EXP-49]`). `..` may appear once there, before the last item. In `{ ..e, name: e }`, it stands before the first item, and only there (`[EXP-23]`). A `{` with `..` after it always begins a record update, because no statement starts with `..`.
 
 ## 6. Patterns
 ```ebnf

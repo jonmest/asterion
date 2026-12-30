@@ -8,7 +8,7 @@ use crate::files::foreign::page;
 use crate::files::run;
 use crate::program;
 
-const SHAPES: &str = r#"import std/foreign with IO
+const SHAPES: &str = r#"import std/foreign (IO)
 
 type Shape = | Dot | Circle(f64) | Box { width: f64, height: f64 }
 

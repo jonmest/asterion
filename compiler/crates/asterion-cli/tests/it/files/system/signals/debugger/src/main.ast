@@ -1,8 +1,8 @@
 // The tests of the debugger have the numbers of these lines.
-import std/async with Async
-import std/system/env with Env
-import std/time with Duration
-import orders with Line, Order
+import std/async (Async)
+import std/system/env (Env)
+import std/time (Duration)
+import orders (Line, Order)
 
 // The test names the lines of this file. What it looks at are values of many types.
 

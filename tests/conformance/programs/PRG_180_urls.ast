@@ -1,8 +1,8 @@
 // URLs are read as browsers read them, and no text in them leads elsewhere.
 
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/json
-import std/net/urls with Url, UrlError
+import std/net/urls (Url, UrlError)
 
 fn read(text: String) -> Result[String, UrlError] {
   Url.parse(text).map(fn(url) "${url}")

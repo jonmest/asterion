@@ -14,7 +14,7 @@ import threading
 
 asterion, folder, seed, changes = sys.argv[1], os.path.realpath(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
 chance = random.Random(seed)
-PIECES = ["", "", "", " ", "\n", "(", ")", "{", "}", "[", "]", "\"", "\"\"\"", "${", ",", ".", "?", "|", "=>", "->", "= ", "fn ", "let ", "match ", "if ", "type ", "does ", "with ", "effect ", "trait ", "impl ", "test \"a\" {\n}\n", "handle ", "\U0001f600", "\u00e4", "\r\n", "\t", "0", "1.5e", "'", "// ", "/// ", "import std/time with Clock\n", "x", "Self", "\u0000", "\\", "`", "<", "&&"]
+PIECES = ["", "", "", " ", "\n", "(", ")", "{", "}", "[", "]", "\"", "\"\"\"", "${", ",", ".", "?", "|", "=>", "->", "= ", "fn ", "let ", "match ", "if ", "type ", "does ", "with ", "effect ", "trait ", "impl ", "test \"a\" {\n}\n", "handle ", "\U0001f600", "\u00e4", "\r\n", "\t", "0", "1.5e", "'", "// ", "/// ", "import std/time (Clock)\n", "x", "Self", "\u0000", "\\", "`", "<", "&&"]
 ASKED = ["hover", "completion", "definition", "references", "documentHighlight", "signatureHelp", "prepareRename", "typeDefinition", "implementation"]
 
 

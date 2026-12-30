@@ -1,10 +1,10 @@
 /// Messages that came.
 
-import std/encoding with Decode, DecodeError, Mistake, Value
+import std/encoding (Decode, DecodeError, Mistake, Value)
 import std/encoding/base64
 import std/encoding/json as format
-import std/net/kafka/message with KafkaHeader, Message
-import std/time with Time
+import std/net/kafka/message (KafkaHeader, Message)
+import std/time (Time)
 
 /// Where Kafka keeps a message: its topic, one of the partitions of the topic, and its number there.
 /// It is no name for a message in a database: a cluster that was made anew counts from 0 again.
@@ -53,9 +53,9 @@ pub fn content(received: local Received) -> Array[u8] does Fail[DecodeError] {
 /// in: all in the value, or with its attributes in headers.
 ///
 /// ```ml
-/// import std/encoding with DecodeError
+/// import std/encoding (DecodeError)
 /// import std/encoding/json
-/// import std/net/kafka with Received
+/// import std/net/kafka (Received)
 ///
 /// type AppEvent =
 ///   | Created as "app.created" { source: String, data: Map[String, String] }

@@ -2,7 +2,7 @@
 
 import std/text/html/addresses
 import std/text/html/markup as safe
-import std/web/page/inner/effects with Attribute
+import std/web/page/inner/effects (Attribute)
 import std/web/page/inner/names
 
 pub(pkg) type Html =

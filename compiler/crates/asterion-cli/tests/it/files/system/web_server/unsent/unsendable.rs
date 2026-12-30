@@ -8,19 +8,19 @@ use std::net::{SocketAddr, TcpStream};
 use super::super::basics::{Client, Server};
 use crate::files::system::deadline::DEADLINE;
 
-const SOURCE: &str = r#"import std/async with Async
-import std/net/http with HttpServer, HttpStream, Route
+const SOURCE: &str = r#"import std/async (Async)
+import std/net/http (HttpServer, HttpStream, Route)
 import std/net/tcp
-import std/time with Duration
+import std/time (Duration)
 
 fn routes() -> Array[Route[(HttpStream, Async)]] {
   [
     Route.get("/away", fn(_) http.redirect("/a\r\nset-cookie: id=1")),
     Route.get("/value", fn(_) {
-      { http.empty() with headers: [http.Header { name: "location", value: "/a\r\nset-cookie: id=SECRET" }] }
+      { ..http.empty(), headers: [http.Header { name: "location", value: "/a\r\nset-cookie: id=SECRET" }] }
     }),
     Route.get("/name", fn(_) {
-      { http.empty(status: 200) with headers: [http.Header { name: "x y", value: "1" }] }
+      { ..http.empty(status: 200), headers: [http.Header { name: "x y", value: "1" }] }
     }),
     Route.get("/status", fn(_) http.empty(status: 7)),
     Route.get("/begun", fn(_) http.stream_answer("text/plain", fn(out) {
@@ -122,10 +122,10 @@ fn an_answer_that_cannot_be_sent_is_a_500_and_every_failure_is_written() {
     assert!(!errors.contains("SECRET"));
 }
 
-const AWAY: &str = r#"import std/async with Async, CanRetry
-import std/net/http with HttpServer, HttpStream, Request, Response, Route
+const AWAY: &str = r#"import std/async (Async, CanRetry)
+import std/net/http (HttpServer, HttpStream, Request, Response, Route)
 import std/net/tcp
-import std/time with Duration, duration
+import std/time (Duration, duration)
 
 type Trouble = { pause: Option[Duration] }
 

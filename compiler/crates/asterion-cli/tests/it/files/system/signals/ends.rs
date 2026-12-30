@@ -63,7 +63,7 @@ impl Started {
 /// A program that writes `start`, and then does what the lines say, with pending code.
 fn that_does(name: &str, lines: &str) -> PathBuf {
     let source = format!(
-        "import std/async with Async\nimport std/time with Duration\n\
+        "import std/async (Async)\nimport std/time (Duration)\n\
          \n\
          fn main() -> Unit does Async, Console {{\n  \
          defer print_line(\"cleaned up\")\n  print_line(\"start\")\n{lines}\n  \
@@ -91,8 +91,8 @@ fn a_main_without_a_scope_runs_its_deferred_code_when_it_is_asked_to_stop() {
 // [PRG-05]
 #[test]
 fn deferred_code_of_main_runs_to_its_end_once() {
-    let source = r#"import std/async with Async
-import std/time with Duration
+    let source = r#"import std/async (Async)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console {
   defer print_line("last")
@@ -133,7 +133,7 @@ const COUNT: &str = "let mut n = 0\n  while true { print_line(n); n = n + 1 }";
 /// A program whose `main` has pending code that writes a file, and then does what the lines say.
 fn endless(name: &str, lines: &str) -> PathBuf {
     let source = format!(
-        "import std/async with Async\nimport std/system/files with Files\n\n\
+        "import std/async (Async)\nimport std/system/files (Files)\n\n\
          fn main() -> Unit does Async, Console, Files {{\n  \
          defer {{ let _ = Files.write_text(\"cleaned\", \"up\") }}\n  {lines}\n}}\n"
     );
@@ -229,8 +229,8 @@ fn results_of_tests_that_nobody_reads_end_the_run() {
 // [EXP-48]
 #[test]
 fn a_crash_does_not_write_the_reserved_memory() {
-    let source = r#"import std/async with Async
-import std/system/files with FileError, Files
+    let source = r#"import std/async (Async)
+import std/system/files (FileError, Files)
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   async.scope(fn(scope) {
@@ -265,8 +265,8 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
 // [EFF-32]
 #[test]
 fn tasks_that_calculate_run_at_the_same_time_while_the_body_waits() {
-    let source = r"import std/async with Async, Task
-import std/time with Clock, Time
+    let source = r"import std/async (Async, Task)
+import std/time (Clock, Time)
 
 type Span = { start: Time, end: Time }
 

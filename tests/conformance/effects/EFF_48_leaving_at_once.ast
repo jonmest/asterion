@@ -1,8 +1,8 @@
 // A subscriber leaves its publisher as soon as its channel is closed: by itself, by `publish`, or
 // when the task that listened ends. Nothing of it stays in the publisher or in its scope.
 
-import std/async with Async, Channel, Publisher
-import std/time with Duration
+import std/async (Async, Channel, Publisher)
+import std/time (Duration)
 
 test "a subscriber leaves when the scope of the task that listened ends" {
   let counts = async.simulate {

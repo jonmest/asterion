@@ -1,6 +1,6 @@
 // [PRG-123] What is written in parts.
 
-import std/core/stream with Stream, Writer
+import std/core/stream (Stream, Writer)
 
 effect Log { fn note(text: String) -> Unit }
 

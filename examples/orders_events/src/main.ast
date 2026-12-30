@@ -1,14 +1,14 @@
 /// A web service that writes an event to Kafka for each order. `README.md` says how to run it.
 
 import std/async
-import std/encoding with Encode
-import std/net/http with HttpError, HttpServer, Refusal, Request, Response, Route
-import std/net/kafka with Kafka, KafkaError, Message
-import std/system/env with Env
-import std/system/random with Random
+import std/encoding (Encode)
+import std/net/http (HttpError, HttpServer, Refusal, Request, Response, Route)
+import std/net/kafka (Kafka, KafkaError, Message)
+import std/system/env (Env)
+import std/system/random (Random)
 import std/system/uuid
 
-import events with OrderPlaced
+import events (OrderPlaced)
 
 /// What a customer asks for.
 type NewOrder = { customer: String, item: String, quantity: i32 } deriving (Eq, Debug, Codec)

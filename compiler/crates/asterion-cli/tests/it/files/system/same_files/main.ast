@@ -1,6 +1,6 @@
 // Does the same steps with files in memory and with files on a disk, and prints whether they gave the same.
 
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 import std/system/paths
 
 /// Writes, cuts, and reads a file at places around the ends of the blocks that memory keeps, and gives what

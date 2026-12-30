@@ -1,7 +1,7 @@
 // [PRG-122] The functions that change a stream or go through all of it.
 
-import std/core/stream with Stream
-import std/testing with assert_panics
+import std/core/stream (Stream)
+import std/testing (assert_panics)
 
 effect Log { fn note(text: String) -> Unit }
 

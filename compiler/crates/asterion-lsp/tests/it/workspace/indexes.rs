@@ -6,10 +6,10 @@ use crate::workspace::world::{Member, World, member};
 
 const INDEX: &str = "\
 /// Reading
-pub import yaml/parser with parse, Document
+pub import yaml/parser (parse, Document)
 
 /// Writing
-pub import yaml/writer with written_out
+pub import yaml/writer (written_out)
 ";
 
 const PARSER: &str = "\
@@ -21,7 +21,7 @@ pub(pkg) fn parse(text: String) -> Document { Document { text } }
 ";
 
 const WRITER: &str = "\
-import yaml/parser with Document
+import yaml/parser (Document)
 
 /// Writes a document.
 pub(pkg) fn written_out(document: Document) -> String { document.text }
@@ -68,30 +68,27 @@ fn chosen(world: &World, label: &str) -> World {
 fn an_import_from_the_outside_is_offered_with_the_index_only() {
     let paths = labels(&world("import data/^\n"));
     assert_eq!(paths, ["yaml"]);
-    let names = labels(&world("import data/yaml with ^\n"));
+    let names = labels(&world("import data/yaml (^)\n"));
     assert_eq!(names, ["parse", "Document", "written_out"]);
     let changed = chosen(
         &world("pub fn f(one: Docu^) -> Unit { let _ = one }\n"),
         "Document",
     );
     let main = changed.module("shop", "main");
-    assert!(
-        main.starts_with("import data/yaml with Document\n"),
-        "{main}"
-    );
+    assert!(main.starts_with("import data/yaml (Document)\n"), "{main}");
 }
 
 // [PKG-24], [MOD-34]
 #[test]
 fn a_part_of_the_folder_imports_another_part() {
     // The index imports `flow`, so `flow` cannot import the index.
-    let index = format!("{INDEX}pub import yaml/flow with flow\n");
+    let index = format!("{INDEX}pub import yaml/flow (flow)\n");
     let flow = "pub(pkg) fn flow(one: Docu^) -> Unit { let _ = one }\n";
     let world = World::new(&[data(&[("yaml/lib", &index), ("yaml/flow", flow)])]);
     let changed = chosen(&world, "Document");
     let flow = changed.module("data", "yaml/flow");
     assert!(
-        flow.starts_with("import yaml/parser with Document\n"),
+        flow.starts_with("import yaml/parser (Document)\n"),
         "{flow}"
     );
     // Another module of the package gets the index.
@@ -101,13 +98,13 @@ fn a_part_of_the_folder_imports_another_part() {
     )])]);
     let other = chosen(&world, "Document");
     let other = other.module("data", "other");
-    assert!(other.starts_with("import yaml with Document\n"), "{other}");
+    assert!(other.starts_with("import yaml (Document)\n"), "{other}");
 }
 
 // [PKG-24], [EXP-39], [EXP-40]
 #[test]
 fn a_value_and_its_type_offer_the_functions_of_every_file() {
-    let start = "import data/yaml with Document\n\npub fn f(one: Document) -> Unit { let _ = ";
+    let start = "import data/yaml (Document)\n\npub fn f(one: Document) -> Unit { let _ = ";
     let of_value = labels(&world(&format!("{start}one.^text }}\n")));
     assert!(of_value.contains(&"written_out".to_owned()), "{of_value:?}");
     let of_type = labels(&world(&format!("{start}Document.^parse(\"\") }}\n")));
@@ -120,7 +117,7 @@ fn a_value_and_its_type_offer_the_functions_of_every_file() {
 #[test]
 fn a_jump_leads_to_the_declaration_and_not_to_the_index() {
     let uses = [
-        "import data/yaml with ^written_out, parse\n\npub fn f() -> String { written_out(parse(\"\")) }\n",
+        "import data/yaml (^written_out, parse)\n\npub fn f() -> String { written_out(parse(\"\")) }\n",
         "import data/yaml\n\npub fn f() -> String { yaml.^written_out(yaml.parse(\"\")) }\n",
         "import data/yaml\n\npub fn f() -> String { yaml.parse(\"\").^written_out() }\n",
     ];
@@ -140,8 +137,7 @@ fn a_jump_leads_to_the_declaration_and_not_to_the_index() {
 #[test]
 fn renaming_a_declaration_changes_the_index() {
     let writer = WRITER.replace("fn written_out", "fn ^written_out");
-    let user =
-        "import data/yaml with parse\n\npub fn f() -> String { parse(\"\").written_out() }\n";
+    let user = "import data/yaml (parse)\n\npub fn f() -> String { parse(\"\").written_out() }\n";
     let world = World::new(&[
         data(&[("yaml/writer", &writer)]),
         member("shop", &["data"], &[("main", user)]),
@@ -150,7 +146,7 @@ fn renaming_a_declaration_changes_the_index() {
     changed.is_right();
     let index = changed.module("data", "yaml/lib");
     assert!(
-        index.ends_with("pub import yaml/writer with text_of\n"),
+        index.ends_with("pub import yaml/writer (text_of)\n"),
         "{index}"
     );
     let main = changed.module("shop", "main");
@@ -166,12 +162,12 @@ fn renaming_the_module_of_a_folder_renames_the_folder() {
     changed.is_right();
     let index = changed.module("data", "notes/lib");
     assert!(
-        index.contains("pub import notes/parser with parse, Document\n"),
+        index.contains("pub import notes/parser (parse, Document)\n"),
         "{index}"
     );
     let writer = changed.module("data", "notes/writer");
     assert!(
-        writer.starts_with("import notes/parser with Document\n"),
+        writer.starts_with("import notes/parser (Document)\n"),
         "{writer}"
     );
     let main = changed.module("shop", "main");
@@ -200,10 +196,7 @@ fn moving_a_part_changes_the_index_and_nobody_else() {
     let changed = move_to("yaml/parser", "yaml/reading/documents");
     changed.is_right();
     let index = changed.module("data", "yaml/lib");
-    assert!(
-        index.contains("yaml/reading/documents with parse"),
-        "{index}"
-    );
+    assert!(index.contains("yaml/reading/documents (parse"), "{index}");
     assert_eq!(changed.module("shop", "main"), world.module("shop", "main"));
     // The index can go to a file next to the folder, and back: the module stays the same.
     move_to("yaml/lib", "yaml").is_right();
@@ -217,10 +210,10 @@ fn a_new_import_of_an_index_comes_before_what_it_passes_on() {
     let changed = chosen(&world, "Clock");
     let index = changed.module("data", "yaml/lib");
     assert!(
-        index.starts_with("import std/time with Clock\n\n/// Reading\npub import yaml/parser with"),
+        index.starts_with("import std/time (Clock)\n\n/// Reading\npub import yaml/parser ("),
         "{index}"
     );
     // The names that an index can pass on are offered as for every import.
-    let world = World::new(&[data(&[("other", "pub import yaml/writer with ^\n")])]);
+    let world = World::new(&[data(&[("other", "pub import yaml/writer (^)\n")])]);
     assert_eq!(labels(&world), ["written_out"]);
 }

@@ -1,13 +1,13 @@
 /// Making and checking tokens, for `std/crypto/jwt`.
 
-import std/async/retry with CanRetry
-import std/crypto/jwt/claims as content with Claims
-import std/crypto/jwt/key with TokenKey
-import std/encoding with Value
+import std/async/retry (CanRetry)
+import std/crypto/jwt/claims (Claims) as content
+import std/crypto/jwt/key (TokenKey)
+import std/encoding (Value)
 import std/encoding/base64
 import std/encoding/json
-import std/system/random with Random
-import std/time with Clock, Duration, Time, duration
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, duration)
 
 /// A token that says `claims`, signed with `key`, and with its issuer if they name none. Its `kind`
 /// (`typ`) is for programs that make tokens for several uses, such as `refresh+jwt`: `check` takes only
@@ -30,7 +30,7 @@ pub(pkg) fn sign(claims: Claims, key: local TokenKey, kind: String = "JWT") -> S
   }
 
   let part = fn(part: Value) base64.encode_url(json.encode(part).to_bytes())
-  let text = "${part(Value.Object(header))}.${part(content.written({ claims with issuer }))}"
+  let text = "${part(Value.Object(header))}.${part(content.written({ ..claims, issuer }))}"
   "${text}.${base64.encode_url(key.made(text.to_bytes()))}"
 }
 

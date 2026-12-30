@@ -1,5 +1,5 @@
 import std/async
-import std/database with DatabaseError
+import std/database (DatabaseError)
 
 /// How often something that always fails with `problem` is done.
 fn tries(problem: DatabaseError, repeatable: Bool) -> i32 {

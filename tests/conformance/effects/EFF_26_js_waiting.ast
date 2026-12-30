@@ -1,6 +1,6 @@
-import std/async with Async
-import std/core/list with List
-import std/time with Duration
+import std/async (Async)
+import std/core/list (List)
+import std/time (Duration)
 
 fn collect[T](body: fn() -> T does Async) -> (T, Array[i64]) {
   let mut seen: Array[i64] = []

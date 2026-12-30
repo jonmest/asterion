@@ -1,12 +1,12 @@
 /// Objects that are written in parts, by a page with links or by several programs.
 
-import std/cloud/storage/about with About, checked_about
-import std/cloud/storage/effect with CheckedUpload, Storage
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with checked_key
-import std/cloud/storage/kinds with PartUpload, PutCondition, UploadLink, UploadedPart
-import std/cloud/storage/links with link
-import std/time with Duration
+import std/cloud/storage/about (About, checked_about)
+import std/cloud/storage/effect (CheckedUpload, Storage)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (checked_key)
+import std/cloud/storage/kinds (PartUpload, PutCondition, UploadLink, UploadedPart)
+import std/cloud/storage/links (link)
+import std/time (Duration)
 
 /// Begins an object that others send in parts: a page through links from `part_link`, or several programs with `put_part`.
 /// It is there when `finish` made it of its parts. Until then or until `cancel`, a server keeps the parts and may

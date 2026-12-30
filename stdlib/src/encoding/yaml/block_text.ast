@@ -1,11 +1,10 @@
 /// Block texts after `|` and `>` (8.1), whose lines are taken as they are, or folded.
 
-import std/core/units with Source, end
-import std/encoding/inner/document with Wrong, fail
-import std/encoding/yaml/scalars with Scalar, check_character
-import std/encoding/yaml/space with
-  blanks, is_blank, is_break, is_marker, line_end, next_line, spaces
-import std/encoding/yaml/tree with Spot
+import std/core/units (Source, end)
+import std/encoding/inner/document (Wrong, fail)
+import std/encoding/yaml/scalars (Scalar, check_character)
+import std/encoding/yaml/space (blanks, is_blank, is_break, is_marker, line_end, next_line, spaces)
+import std/encoding/yaml/tree (Spot)
 
 /// What becomes of the line ends after the text: `Clip` keeps one, `Strip` none, and `Keep` all.
 type Chomping = Clip | Strip | Keep

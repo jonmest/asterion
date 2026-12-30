@@ -1,14 +1,14 @@
 //! 3. A service that asks another one in its own name, and the other one, which looks at the token.
 
-import std/async with Async
-import std/core/secret with Secret
-import std/net/http with Client, Http, Request, Route
+import std/async (Async)
+import std/core/secret (Secret)
+import std/net/http (Client, Http, Request, Route)
 import std/system/random
-import std/time with Clock
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/bearer with Bearer, Guard
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/tokens with TokenService
+import std/time (Clock)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/bearer (Bearer, Guard)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/tokens (TokenService)
 
 import browser
 
@@ -40,7 +40,7 @@ fn parcels() -> Array[Route[(OAuth, Clock)]] {
     bearer.needs("parcels:read")?
     http.text("Oslo, for ${Bearer.access().client.unwrap_or("nobody")}")
   })]
-  own |> Route.around(fn(request, next) {
+  own |> Route.around(_, fn(request, next) {
     with bearer.required(guard, request)?
     next()?
   })

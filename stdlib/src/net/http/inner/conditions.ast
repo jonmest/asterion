@@ -1,8 +1,8 @@
 /// Requests that ask for an answer only if it is another one than theirs, or for a part of it.
 
-import std/net/http/headers with Header
-import std/net/http/request with Request
-import std/time with Time
+import std/net/http/headers (Header)
+import std/net/http/request (Request)
+import std/time (Time)
 
 /// Whether the client has the answer with this `etag` already, or one that did not change since `changed`.
 pub(pkg) fn is_known(request: Request, tag: String, changed: Option[Time]) -> Bool {

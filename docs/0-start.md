@@ -37,9 +37,9 @@ Hello, world!
 ```ml
 /// Adds up what was spent. Each line of the file is a purchase, such as `tea, 4.50`.
 
-import std/core/decimal with Decimal
-import std/system/env with Env
-import std/system/files with Files
+import std/core/decimal (Decimal)
+import std/system/env (Env)
+import std/system/files (Files)
 
 type Purchase = { what: String, price: Decimal } deriving (Eq, Debug)
 
@@ -99,7 +99,7 @@ error: `bread 3.20` has no comma
 
 What is new, from the top:
 
-- `import std/system/files with Files` makes `Files.read_text` known. If you forget a line, the message says which one to add.
+- `import std/system/files (Files)` makes `Files.read_text` known. If you forget a line, the message says which one to add.
 - A function says what it takes and what it gives. `purchase` gives a `Purchase` and can **fail** with a text: `does Fail[String]`. Nothing fails without saying so.
 - `let` gives a value a name, and `let mut` makes a variable that can change. The last line of a function is its result.
 - `let Some((what, text)) = ... else { ... }` takes a value apart. `split_once` gives `None` if there is no comma, and then the code after `else` runs. There is no `null`.
@@ -158,7 +158,7 @@ This program asks for the total of a bill and the number of people. The question
 ```ml
 /// Shares a bill: asks for the total and the number of people, and says what each one pays.
 
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 
 /// Somebody who answers questions.
 effect Ask {
@@ -273,7 +273,7 @@ This is `guests_api/src/lib.ast`. `deriving (Remote(all))` writes the code that 
 ```ml
 /// What the page can ask of the service.
 
-import std/net/remote with Api
+import std/net/remote (Api)
 
 pub effect Guests {
   /// The names in the guest book, the first one first.
@@ -314,11 +314,25 @@ guests_api = { path = "../guests_api" }
 ```ml
 /// The page: the names in the guest book, and a field for one more.
 
-import std/web/page with
-  PageRoute, View, ask, field, form, h1, li, load, route, show, state, submit, text, ul
+import std/web/page (
+  PageRoute,
+  View,
+  ask,
+  field,
+  form,
+  h1,
+  li,
+  load,
+  route,
+  show,
+  state,
+  submit,
+  text,
+  ul,
+)
 import std/web/page/browser
 
-import guests_api with Guests
+import guests_api (Guests)
 
 fn guest_book() -> Unit does View {
   let guests = load(Guests.exchange) { Guests.all() }
@@ -358,12 +372,12 @@ It also needs a file `guests_page/index.html`. Copy [the one of the example](../
 ```ml
 /// The service: keeps the names while it runs, and sends the files of the page.
 
-import std/net/http with HttpServer
+import std/net/http (HttpServer)
 import std/net/http/static
 import std/net/remote
-import std/system/env with Env
+import std/system/env (Env)
 
-import guests_api with Guests
+import guests_api (Guests)
 
 /// Runs `body` with a guest book in memory.
 fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
@@ -415,7 +429,7 @@ A test uses the page as a person does, without a browser. It is `guests_page/src
 import std/async
 import std/web/page/visit
 
-import guests_api with Guests
+import guests_api (Guests)
 import main
 
 test "a person signs, and sees the name" {

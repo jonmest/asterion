@@ -195,7 +195,7 @@ fn without_import(program: Program<'_>, to: Place<'_>, why: &str) -> Option<Stri
 fn lines_of(needed: &[Needed<'_>]) -> Vec<String> {
     let lines = needed.iter().map(|needed| {
         let names: Vec<_> = needed.names.iter().map(|(_, name)| *name).collect();
-        format!("import {} with {}", needed.module, names.join(", "))
+        format!("import {} ({})", needed.module, names.join(", "))
     });
     lines.collect()
 }

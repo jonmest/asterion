@@ -1,11 +1,25 @@
 /// Commands for lists, sets, and hashes.
 
 import std/database/redis/memory/line as items
-import std/database/redis/memory/store with
-  Call, Store, change, counted, line, ok, optional, part, refuse, several, unknown, whole,
-  wrong_count, wrong_type, yes
-import std/database/redis/memory/waiting with seconds
-import std/database/redis/reply with Reply
+import std/database/redis/memory/store (
+  Call,
+  Store,
+  change,
+  counted,
+  line,
+  ok,
+  optional,
+  part,
+  refuse,
+  several,
+  unknown,
+  whole,
+  wrong_count,
+  wrong_type,
+  yes,
+)
+import std/database/redis/memory/waiting (seconds)
+import std/database/redis/reply (Reply)
 
 /// The reply to a command, or `None` if it is another one.
 pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {

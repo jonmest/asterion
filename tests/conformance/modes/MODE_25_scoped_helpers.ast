@@ -1,6 +1,6 @@
 // A scoped helper passes a resource as `local` and releases it with `defer`.
 
-import std/core/list with List
+import std/core/list (List)
 
 opaque type Tx = i32
 

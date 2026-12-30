@@ -1,9 +1,9 @@
 // One type is a row with some names, JSON with others, and an option with the words of a third kind.
 
-import std/database with Database, FromRow, ToRow, sql
-import std/database/driver with ColumnValue, rows
+import std/database (Database, FromRow, ToRow, sql)
+import std/database/driver (ColumnValue, rows)
 import std/encoding/json
-import std/system/args with Program
+import std/system/args (Program)
 
 type User = {
   user_id: i64,
@@ -51,9 +51,7 @@ test "a row and JSON have names of their own" {
   assert(json.encode(user) == "{\"userId\":7,\"firstName\":\"Ada\",\"homepageURL\":null}")
   assert(json.decode("{\"userId\":7,\"firstName\":\"Ada\"}")? == user)
   let names = ["user_id", "first_name", "homepageURL"]
-  assert(
-    read(names, [Integer(7), Text("Ada"), Text("a.b")]) == { user with home_page: Some("a.b") },
-  )
+  assert(read(names, [Integer(7), Text("Ada"), Text("a.b")]) == { ..user, home_page: Some("a.b") })
 }
 
 test "a row can have the other names" {

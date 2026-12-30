@@ -8,14 +8,14 @@ use crate::files::folder;
 
 /// Ten requests at once to a service that takes half a second for each, where both sides look at what
 /// they do. Five of them write their bodies in parts.
-const TEN: &str = r#"import std/async with Async
-import std/net/http with Client, Http, HttpError, HttpServer, Request, Route
+const TEN: &str = r#"import std/async (Async)
+import std/net/http (Client, Http, HttpError, HttpServer, Request, Route)
 import std/net/http/observed
-import std/observe/log with Log
-import std/observe/metrics with Metrics
-import std/observe/trace with Trace
-import std/system/random with Random
-import std/time with Clock, duration
+import std/observe/log (Log)
+import std/observe/metrics (Metrics)
+import std/observe/trace (Trace)
+import std/system/random (Random)
+import std/time (Clock, duration)
 
 effect App = Async, Clock, Log, Metrics, Random, Trace
 
@@ -26,7 +26,7 @@ fn service() -> Array[Route[App]] {
   }
 
   [Route.get("/slow", slow), Route.post("/slow", slow)]
-  |> Route.around_all(fn(request, next) {
+  |> Route.around_all(_, fn(request, next) {
     with observed.traced(request)
     with observed.logged(request)
     with observed.measured(request)?

@@ -1,8 +1,8 @@
 //! Lists of objects: their order, their pages, and what they say while others write.
 
-import std/async with Async
-import std/cloud/storage with About, ObjectPage, Storage, StorageError
-import std/system/files with Files
+import std/async (Async)
+import std/cloud/storage (About, ObjectPage, Storage, StorageError)
+import std/system/files (Files)
 
 /// Runs `body` with each of the storages that need no server.
 fn with_each(

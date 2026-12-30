@@ -1,8 +1,8 @@
 // A task that is cancelled runs its deferred code, which can wait; one that is cancelled while
 // its deferred code waits finishes that code first. A cancelled receive gives its value back.
 
-import std/async with Async, Channel
-import std/time with Duration
+import std/async (Async, Channel)
+import std/time (Duration)
 
 effect Log { fn write(entry: String) -> Unit }
 

@@ -1,12 +1,12 @@
 //! Sends orders and handles them with a real server. The first argument says what to do, and the
 //! second one names the run, whose messages every reader tells from those of other runs.
 
-import std/async with Async
+import std/async (Async)
 import std/core/secret
-import std/encoding with DecodeError
-import std/net/kafka with Kafka, KafkaError, Login
-import std/system/env with Env, EnvError
-import std/time with Duration, duration
+import std/encoding (DecodeError)
+import std/net/kafka (Kafka, KafkaError, Login)
+import std/system/env (Env, EnvError)
+import std/time (Duration, duration)
 
 type Order = { run: String, customer: i32, number: i32 } deriving (Eq, Debug, Codec)
 

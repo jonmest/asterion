@@ -1,15 +1,22 @@
 /// Topics in memory, which act as the servers do towards one program: what a test does with them, and
 /// the tasks that wait for them.
 
-import std/async with Async, Channel, Lock
-import std/core/cell with Cell
-import std/net/kafka/error with KafkaError
-import std/net/kafka/message with Message
-import std/net/kafka/operations with
-  Followed, KafkaMember, KafkaMembership, KafkaNotice, KafkaReader, KafkaStart, reader_number
-import std/net/kafka/received with KafkaPlace, Received
-import std/net/kafka/state as inside with Found, State, Wanted
-import std/time with Clock, Duration, duration
+import std/async (Async, Channel, Lock)
+import std/core/cell (Cell)
+import std/net/kafka/error (KafkaError)
+import std/net/kafka/message (Message)
+import std/net/kafka/operations (
+  Followed,
+  KafkaMember,
+  KafkaMembership,
+  KafkaNotice,
+  KafkaReader,
+  KafkaStart,
+  reader_number,
+)
+import std/net/kafka/received (KafkaPlace, Received)
+import std/net/kafka/state (Found, State, Wanted) as inside
+import std/time (Clock, Duration, duration)
 
 /// How many bytes a message can have if a topic does not say otherwise.
 let largest: usize = 1048588
@@ -26,9 +33,9 @@ pub(pkg) type Memory = {
 }
 
 pub(pkg) fn new(given: Array[Message], is_twice: Bool) -> Memory does Async, Clock {
-  let state = inside.add({ inside.empty with is_twice }, given, Clock.now())
+  let state = inside.add({ ..inside.empty, is_twice }, given, Clock.now())
   Memory {
-    state: Cell { value: { state with sent: [] } },
+    state: Cell { value: { ..state, sent: [] } },
     waiting: Cell { value: [] },
     lock: Lock.new(),
   }
@@ -53,7 +60,7 @@ fn now(memory: Memory) -> State does Async {
 fn change[R](memory: Memory, step: fn(State) -> (State, R)) -> R does Async {
   let result = memory.with_state(fn(state) {
     let (state, result) = step(state)
-    ({ state with version: state.version + 1 }, result)
+    ({ ..state, version: state.version + 1 }, result)
   })
   for bell in memory.waiting.swap([]) { let _ = bell.send_now(()) }
   result
@@ -200,7 +207,7 @@ pub(pkg) fn next_read(memory: Memory, reader: KafkaReader) -> Option[Followed] d
 
 pub(pkg) fn close_reader(memory: Memory, reader: KafkaReader) -> Unit does Async {
   memory.change(fn(state) (
-    { state with readers: state.readers.remove(reader_number(reader)) },
+    { ..state, readers: state.readers.remove(reader_number(reader)) },
     (),
   ))
 }
@@ -212,18 +219,18 @@ pub(pkg) fn say(memory: Memory, notice: KafkaNotice) -> Unit does Async {
     } else {
       state.notices
     }
-    ({ state with notices }, ())
+    ({ ..state, notices }, ())
   })
 }
 
 pub(pkg) fn take_notices(memory: Memory, is_taken: Bool) -> Unit does Async {
-  memory.change(fn(state) ({ state with is_taken }, ()))
+  memory.change(fn(state) ({ ..state, is_taken }, ()))
 }
 
 pub(pkg) fn next_notice(memory: Memory) -> Option[KafkaNotice] does Async, Clock {
   let found = memory.wait_for(fn(state, _) {
     let step: (State, Found[Option[KafkaNotice]]) = match state.notices.pop() {
-      Some((notice, notices)) => ({ state with notices }, Given(Some(notice)))
+      Some((notice, notices)) => ({ ..state, notices }, Given(Some(notice)))
       None if state.is_taken => (state, Nothing { version: state.version, until: None })
       None => (state, Given(None))
     }

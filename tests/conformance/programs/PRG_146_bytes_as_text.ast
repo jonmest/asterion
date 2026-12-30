@@ -2,7 +2,7 @@
 
 import std/encoding/base64
 import std/encoding/hex
-import std/testing with forall
+import std/testing (forall)
 
 test "the vectors of RFC 4648" {
   for (text, with_end, in_hex) in [

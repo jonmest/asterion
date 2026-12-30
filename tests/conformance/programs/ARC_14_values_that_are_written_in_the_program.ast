@@ -2,8 +2,8 @@
 // or frees them. They still are values as all others: a copy with a changed field leaves them as they
 // are, also in a loop, and other values and tasks hold them.
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 type Color = Red | Mixed(i32, String) | Named { name: String, parts: (i32, f64) } deriving (Debug)
 opaque type Id = i32 deriving (Debug)

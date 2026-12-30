@@ -11,7 +11,7 @@ use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, ClauseTypes, Unfinished, UnfinishedKind};
-use crate::code::closures::Later;
+use crate::code::closures::{Held, Later};
 use crate::code::effects::bounds::Bounded;
 use crate::code::effects::operations::Within;
 use crate::code::effects::resume::Resume;
@@ -80,6 +80,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) within: Vec<Within>,
     /// Closures bound by `let` whose bodies wait for the types of their parameters (TYP-41).
     pub(crate) later: Vec<Option<Later>>,
+    /// The values before closures with a gap that were not used yet (EXP-11).
+    pub(crate) held: Vec<Held>,
     /// Types that code needs before the code after it says what they are.
     pub(crate) rounds: Rounds,
     /// The function that makes the values of the template which is being checked (EXP-29).
@@ -410,6 +412,24 @@ impl<'program> Checker<'program, '_> {
         self.unifier.give_up(error);
     }
 
+    /// Notes `?name`, whose type is what the code around it wants.
+    pub(crate) fn hole(&mut self, name: Option<Symbol>, node: NodeId, want: Option<Want>) -> TyId {
+        let ty = match want {
+            Some(want) => want.ty,
+            None => self.unifier.variable(VariableKind::Any, Origin::Hole, node),
+        };
+        let visible = self.visible.clone();
+        let allowed = self.allowed_here();
+        self.holes.push(Hole {
+            name,
+            ty,
+            node,
+            visible,
+            allowed,
+        });
+        ty
+    }
+
     fn report_holes(&mut self) {
         for hole in mem::take(&mut self.holes) {
             let writer = self.writer();
@@ -423,7 +443,10 @@ impl<'program> Checker<'program, '_> {
             let mut report = Report::new(SpecRule::TYP_18, self.place(hole.node), message);
             let mut names = Vec::new();
             for local in hole.visible.iter().rev() {
-                let name = self.text(self.body.locals[*local].name);
+                let Some(name) = self.written_name(*local) else {
+                    continue;
+                };
+                let name = self.text(name);
                 // A later variable hides an earlier one of the same name.
                 if names.contains(&name) {
                     continue;

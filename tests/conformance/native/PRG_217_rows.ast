@@ -1,5 +1,5 @@
-import std/database with Database, DatabaseError, FromRow, Row, sql
-import std/database/driver with ColumnValue
+import std/database (Database, DatabaseError, FromRow, Row, sql)
+import std/database/driver (ColumnValue)
 import std/database/sqlite
 
 type Shop = {

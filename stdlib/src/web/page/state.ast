@@ -1,10 +1,10 @@
 /// What a page remembers.
 
-import std/encoding with Codec, Decode, Value
+import std/encoding (Codec, Decode, Value)
 import std/encoding/json
 import std/net/inner/fields
-import std/web/page/inner/cell with Cell
-import std/web/page/inner/effects with Acting, Drawing, Reading, Remembered, View, wish
+import std/web/page/inner/cell (Cell)
+import std/web/page/inner/effects (Acting, Drawing, Reading, Remembered, View, wish)
 
 /// Something that a page remembers from draw to draw. Read it with `get`, in a draw and in the code
 /// of an event alike: there it is the value at that moment, also after a wait.
@@ -46,7 +46,7 @@ fn plain[T](
 /// A state with `first` as its value until it is changed:
 ///
 /// ```ml
-/// import std/web/page with View, button, p, state, text
+/// import std/web/page (View, button, p, state, text)
 ///
 /// fn counter() -> Unit does View {
 ///   let count = state(0)
@@ -166,14 +166,14 @@ fn name_of[T](state: State[T]) -> String {
 /// A part of a state as a state of its own, so that a field can change it:
 ///
 /// ```ml
-/// import std/web/page with View, checkbox, field, state
+/// import std/web/page (View, checkbox, field, state)
 ///
 /// type Wishes = { drink: String, is_warm: Bool } deriving (Codec)
 ///
 /// fn wishes() -> Unit does View {
 ///   let all = state(Wishes { drink: "Tea", is_warm: true })
-///   field("Drink", all.piece(fn(all) all.drink, fn(all, drink) { all with drink }))
-///   checkbox("Warm", all.piece(fn(all) all.is_warm, fn(all, is_warm) { all with is_warm }))
+///   field("Drink", all.piece(fn(all) all.drink, fn(all, drink) { ..all, drink }))
+///   checkbox("Warm", all.piece(fn(all) all.is_warm, fn(all, is_warm) { ..all, is_warm }))
 /// }
 /// ```
 pub fn piece[T, P](state: State[T], get: kept fn(T) -> P, set: kept fn(T, P) -> T) -> State[P] {
@@ -197,7 +197,7 @@ pub fn piece[T, P](state: State[T], get: kept fn(T) -> P, set: kept fn(T, P) -> 
 /// other rows come, go, or move:
 ///
 /// ```ml
-/// import std/web/page with View, each, li, text, ul
+/// import std/web/page (View, each, li, text, ul)
 ///
 /// type Note = { id: i32, title: String }
 ///

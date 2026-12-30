@@ -1,7 +1,7 @@
 /// Does the same at the edges of what a file can be, on the disk and in memory, and writes what differs.
 
-import std/system/console with Written
-import std/system/files with FileError, FileMode, Files
+import std/system/console (Written)
+import std/system/files (FileError, FileMode, Files)
 
 fn tell[T: Debug, E](act: fn() -> Result[T, FileError] does E) -> Unit does Console, E {
   print_line(act().debug())

@@ -1,14 +1,20 @@
 /// Files without a disk, for tests: `files.in_memory`.
 
-import std/system/files/checking with checked
-import std/system/files/effect with
-  Files, number_of_file, number_of_walk, number_of_watch, numbered_file, numbered_walk,
-  numbered_watch
-import std/system/files/inner/asked with from_root
+import std/system/files/checking (checked)
+import std/system/files/effect (
+  Files,
+  number_of_file,
+  number_of_walk,
+  number_of_watch,
+  numbered_file,
+  numbered_walk,
+  numbered_watch,
+)
+import std/system/files/inner/asked (from_root)
 import std/system/files/inner/disk
 import std/system/files/inner/memory
 import std/system/files/inner/trees
-import std/system/files/kinds with FileError, FileProblem, FileUse
+import std/system/files/kinds (FileError, FileProblem, FileUse)
 import std/system/paths
 
 /// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the

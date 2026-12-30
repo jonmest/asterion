@@ -1,16 +1,16 @@
 // Tokens that a program keeps for a person, tokens for a service with a name of its own, and a program without a browser.
 
-import std/async with Async
-import std/core/secret with Secret
-import std/crypto with Key
-import std/encoding with Value
-import std/net/http with Http, Request, Response
-import std/system/random with Random
-import std/time with Clock, Duration, Time
-import std/web/oauth with App, OAuth, OAuthError, Provider
-import std/web/oauth/bearer with Guard
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/tokens as access with TokenService, Tokens
+import std/async (Async)
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/encoding (Value)
+import std/net/http (Http, Request, Response)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time)
+import std/web/oauth (App, OAuth, OAuthError, Provider)
+import std/web/oauth/bearer (Guard)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/tokens (TokenService, Tokens) as access
 
 effect World = OAuth, Http, Clock, Random, Async
 

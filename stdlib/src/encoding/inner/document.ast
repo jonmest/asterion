@@ -1,10 +1,10 @@
 /// What reading a text has in common for all formats: how a reader fails, and the line and the column of
 /// each mistake.
 
-import std/core/units with Position, Source
-import std/encoding/error with DecodeError, at_position, problem, together
-import std/encoding/inner/places with Place, single, start_of
-import std/encoding/value with Decode, Value
+import std/core/units (Position, Source)
+import std/encoding/error (DecodeError, at_position, problem, together)
+import std/encoding/inner/places (Place, single, start_of)
+import std/encoding/value (Decode, Value)
 
 /// How a reader fails: something is wrong at a position of the text.
 pub(pkg) type Wrong = { at: usize, problem: String } deriving (Debug)
@@ -38,7 +38,7 @@ let far: usize = 4096
 /// each of them.
 pub(pkg) fn moved_to(window: Window, at: usize) -> Window {
   if at < window.from + far { return window }
-  { window with base: window.position(at), from: at }
+  { ..window, base: window.position(at), from: at }
 }
 
 /// The line and the column of a position in the window, which is not before `from`.
@@ -94,6 +94,6 @@ pub(pkg) fn fitting[T: Decode](
   Fail.raise(together(found.sort_by(fn(one) one.0).map(fn(one) {
     let (at, mistake) = one
     let { line, column } = window.position(at)
-    { mistake with line: Some(line), column: Some(column) }
+    { ..mistake, line: Some(line), column: Some(column) }
   })))
 }

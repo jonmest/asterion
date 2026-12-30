@@ -2,9 +2,9 @@
 /// it takes is here: keys and where they come from, and requests that are signed with them.
 ///
 /// ```ml
-/// import std/cloud/aws with AwsError, AwsKeys
-/// import std/net/http with Http, HttpError, Request
-/// import std/time with Clock
+/// import std/cloud/aws (AwsError, AwsKeys)
+/// import std/net/http (Http, HttpError, Request)
+/// import std/time (Clock)
 ///
 /// fn queues(region: String) -> String does (
 ///   AwsKeys,
@@ -28,20 +28,20 @@
 /// Files are in `std/cloud/storage`, and DynamoDB in the package `dynamodb`.
 
 /// Keys
-pub import std/cloud/aws/connect with connect
+pub import std/cloud/aws/connect (connect)
 
-pub import std/cloud/aws/credentials with Credentials
+pub import std/cloud/aws/credentials (Credentials)
 
-pub import std/cloud/aws/error with AwsError
+pub import std/cloud/aws/error (AwsError)
 
-pub import std/cloud/aws/keys with AwsKeys, keys
+pub import std/cloud/aws/keys (AwsKeys, keys)
 
 /// Services
-pub import std/cloud/aws/regions with address, region
+pub import std/cloud/aws/regions (address, region)
 
-pub import std/cloud/aws/sending with send
+pub import std/cloud/aws/sending (send)
 
 /// Signatures alone
-pub import std/cloud/aws/signing with sign, sign_url
+pub import std/cloud/aws/signing (sign, sign_url)
 
-pub import std/cloud/aws/streams with PartSigner, SignedStream, sign_stream
+pub import std/cloud/aws/streams (PartSigner, SignedStream, sign_stream)

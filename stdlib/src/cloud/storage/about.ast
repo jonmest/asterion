@@ -1,8 +1,8 @@
 /// What is said about an object beside its bytes.
 
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with is_control
-import std/cloud/storage/words with encoded
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (is_control)
+import std/cloud/storage/words (encoded)
 import std/net/urls
 
 /// What is said about an object when it is written, and to everybody who reads it. `About.new("image/png")` makes
@@ -104,5 +104,5 @@ pub(pkg) fn checked_about(about: About) -> CheckedAbout does Fail[StorageError] 
   }
 
   // The order is lost on the way.
-  CheckedAbout({ about with metadata: about.metadata.sort() })
+  CheckedAbout({ ..about, metadata: about.metadata.sort() })
 }

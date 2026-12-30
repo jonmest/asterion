@@ -53,7 +53,7 @@ pub(super) fn chain(node: &SyntaxNode) -> Option<Doc> {
     Some(formatted.unwrap_or_else(|| comments::verbatim(node)))
 }
 
-/// Whether this is `x |> f()`, which may have a `?` after it.
+/// Whether this is `x |> f`, which may have a `?` after it.
 pub(super) fn is_pipeline(node: &SyntaxNode) -> bool {
     node.kind() == SyntaxKind::PipeExpr
         || node.kind() == SyntaxKind::QuestionExpr
@@ -115,7 +115,7 @@ fn operator(node: &SyntaxNode, level: &[SyntaxKind]) -> Option<SyntaxToken> {
     tokens.find(|token| level.contains(&token.kind()))
 }
 
-/// Formats `x |> f() |> g()?`. On several lines, each `|>` stands under the start of `x`, but a
+/// Formats `x |> f |> g(_, a)?`. On several lines, each `|>` stands under the start of `x`, but a
 /// single step may start on the line of `x` and end on another one. Returns `None` if there are comments in unusual places.
 fn pipeline(node: &SyntaxNode) -> Option<Doc> {
     let mut stages = Vec::new();
@@ -154,7 +154,7 @@ fn pipeline(node: &SyntaxNode) -> Option<Doc> {
         .flat_map(|(trailing, stage)| [Doc::Concat(trailing), line.clone(), stage])
         .collect();
     let lines = Doc::from([start.clone(), Doc::Concat(stages)]).group();
-    // `orders() |> route.around(fn(request, next) {` can be the start of several lines.
+    // `orders() |> route.around(_, fn(request, next) {` can be the start of several lines.
     Some(match only {
         Some(last) => Doc::Hug(Box::new(Hug {
             before: [start, " ".into()].into(),

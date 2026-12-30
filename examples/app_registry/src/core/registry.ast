@@ -1,9 +1,9 @@
 /// The whole core: events go in, and the answer to one question comes out. It knows no topic, no
 /// database, and no clock.
 
-import core/apps with App, AppEvent
-import core/names with AppId, OrgId, Source
-import core/orgs with Org, Switched
+import core/apps (App, AppEvent)
+import core/names (AppId, OrgId, Source)
+import core/orgs (Org, Switched)
 
 /// All that the core understands. Every source is translated into this.
 pub type Event =
@@ -38,18 +38,36 @@ pub fn new() -> Registry {
 
 pub fn apply(registry: Registry, event: Event) -> Registry {
   match event {
-    AppChanged(id, event) => { registry with
+    AppChanged(id, event) => {
+      ..registry,
       apps: registry.apps.update(id, fn(app) app.unwrap_or(apps.unknown()).apply(event)),
     }
-    SwitchMoved(id, event) => { registry with
-      orgs: registry.orgs.update(id, fn(org) org.unwrap_or(orgs.new()).apply(event)),
-    }
+    SwitchMoved(id, event) =>
+      { ..registry, orgs: registry.orgs.update(id, fn(org) org.unwrap_or(orgs.new()).apply(event)) }
   }
 }
 
 /// What the core knows after all of these events.
 pub fn after(events: Array[Event]) -> Registry {
   events.fold(new(), apply)
+}
+
+/// What an app is called, if anybody has said so.
+pub fn name(registry: local Registry, app: local AppId) -> Option[String] {
+  registry.apps.get(app).and_then(fn(known) known.name())
+}
+
+/// The apps that a source has said something about for an organization, whether it can use them or not.
+pub fn apps_of(registry: local Registry, org: local OrgId) -> Array[AppId] {
+  registry.orgs.get(org).map(fn(org) org.apps()).unwrap_or([])
+}
+
+/// The apps that an organization can use, with their names, in the order of their ids.
+pub fn active_apps(registry: local Registry, org: local OrgId) -> Array[(AppId, String)] {
+  registry
+    .apps_of(org)
+    .filter(fn(app) registry.access(org, app) == Active)
+    .filter_map(fn(app) registry.name(app).map(fn(name) (app, name)))
 }
 
 pub fn access(registry: local Registry, org: local OrgId, app: local AppId) -> Access {

@@ -442,14 +442,14 @@ impl<'program> Missing<'program> {
     /// already.
     fn line(&self, path: &str, name: &str) -> String {
         if self.visibility != Visibility::Private {
-            return format!("{} with {name}", item_tree::head(self.visibility, path));
+            return format!("{} ({name})", item_tree::head(self.visibility, path));
         }
         let symbols = self.program.symbols;
         let tree = (self.program.trees)(self.from);
         let mut own = tree.imports.iter().filter(|import| !import.passes_on());
         let present = own.find(|import| import.path == path);
         let Some(mut import) = present.cloned() else {
-            return format!("import {path} with {name}");
+            return format!("import {path} ({name})");
         };
         // The name that this module does not have goes away.
         let is_wrong = |other: Symbol| self.imported.is_some() && other == self.name;

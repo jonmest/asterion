@@ -1,7 +1,7 @@
 //! What the library has for URLs, queries, and forms, for the harness of the suites.
 
-import std/encoding with Value
-import std/net/urls with Url, UrlError
+import std/encoding (Value)
+import std/net/urls (Url, UrlError)
 
 import cases
 import values

@@ -1,9 +1,9 @@
 /// Forms with files (`multipart/form-data`, RFC 7578), read in parts, so that a file is never all in memory,
 /// and written.
 
-import std/core/cell with Cell
-import std/core/list with List
-import std/net/http/refusals with Refusal, refusal
+import std/core/cell (Cell)
+import std/core/list (List)
+import std/net/http/refusals (Refusal, refusal)
 
 /// What the headers of a part say.
 pub(pkg) type Head = {
@@ -154,7 +154,7 @@ fn any_part[E](form: Form[E]) -> Option[Head] does Fail[Refusal], E {
 
   // Two `-` after a boundary are the end.
   if state.bytes[state.at] == 45 && state.bytes[state.at + 1] == 45 {
-    let _ = form.state.swap({ state with place: AtTheEnd })
+    let _ = form.state.swap({ ..state, place: AtTheEnd })
     return None
   }
 
@@ -181,7 +181,8 @@ fn any_part[E](form: Form[E]) -> Option[Head] does Fail[Refusal], E {
   let head = head_of(state.bytes.slice(state.at, end))?
   let most = if head.file == None { form.limits.text } else { form.limits.file }
 
-  let _ = form.state.swap({ state with
+  let _ = form.state.swap({
+    ..state,
     at: end + blank.len(),
     count: state.count + 1,
     place: Inside { name: head.name, most, left: most },
@@ -195,7 +196,7 @@ fn after_the_first_line[E](form: Form[E], state: State) -> State does Fail[Refus
   let mut state = state
   while true {
     if let Some(start) = found_at(state.bytes, form.line, 0) {
-      return { state with at: start + form.line.len(), place: AfterALine }
+      return { ..state, at: start + form.line.len(), place: AfterALine }
     }
     if state.bytes.len() > most_of_head {
       Fail.raise(broken("it does not start with its boundary"))
@@ -219,7 +220,7 @@ pub(pkg) fn next_content[E](form: Form[E]) -> Array[u8] does Fail[Refusal], E {
     match found_at(state.bytes, form.line, state.at) {
       Some(end) => {
         given = state.bytes.slice(state.at, end)
-        state = { state with at: end + size }
+        state = { ..state, at: end + size }
         is_over = true
       }
 
@@ -227,7 +228,7 @@ pub(pkg) fn next_content[E](form: Form[E]) -> Array[u8] does Fail[Refusal], E {
       None if state.bytes.len() > state.at + size => {
         let ready = state.bytes.len() - size
         given = state.bytes.slice(state.at, ready)
-        state = { state with at: ready }
+        state = { ..state, at: ready }
       }
 
       None => state = with_more(form, state)?
@@ -244,7 +245,7 @@ pub(pkg) fn next_content[E](form: Form[E]) -> Array[u8] does Fail[Refusal], E {
     Place.Inside { name, most, left: left - given.len() }
   }
 
-  let _ = form.state.swap({ state with place })
+  let _ = form.state.swap({ ..state, place })
   given
 }
 
@@ -257,7 +258,8 @@ fn with_more[E](form: Form[E], state: State) -> State does Fail[Refusal], E {
     Fail.raise(too_large("it has more than ${form.limits.whole} bytes"))
   }
 
-  { state with
+  {
+    ..state,
     bytes: state.bytes.skip(state.at).concat(came),
     at: 0,
     left: state.left - came.len(),

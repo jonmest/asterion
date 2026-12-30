@@ -1,6 +1,6 @@
 //! Scripts on texts and characters.
 
-import arrays with number
+import arrays (number)
 
 /// A key for maps: a text whose order is not that of the number.
 pub fn named(number: i64) -> String { "${number % 7}é${number}" }

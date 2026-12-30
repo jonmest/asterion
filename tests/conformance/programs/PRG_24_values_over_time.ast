@@ -1,13 +1,13 @@
 // An operation that gives values over time: the service gives the values of a channel, and the
 // caller reads them one after another, in one process and as the events of one long response.
 
-import std/async with Async, Channel, Publisher
-import std/core/stream with Stream
-import std/encoding with Encode
-import std/net/http with Http, HttpError
-import std/net/remote with Api, CallProblem, Feed
-import std/net/remote/calling with Answer
-import std/time with Duration
+import std/async (Async, Channel, Publisher)
+import std/core/stream (Stream)
+import std/encoding (Encode)
+import std/net/http (Http, HttpError)
+import std/net/remote (Api, CallProblem, Feed)
+import std/net/remote/calling (Answer)
+import std/time (Duration)
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
@@ -150,7 +150,7 @@ test "a call that the service does not take is answered whole, before any value"
       let news: Publisher[Change] = s.publisher()
       let serve = fn(call) serving(news) { Notes.serve(call) }
       remote.answered(api(), serve) {
-        let older = { api() with version: "0" }
+        let older = { ..api(), version: "0" }
         Notes.through(fn(call) calling.send(older, "", call)?) { Notes.changes() }
       }
     })

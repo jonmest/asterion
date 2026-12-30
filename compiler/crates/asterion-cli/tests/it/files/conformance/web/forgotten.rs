@@ -8,11 +8,11 @@ use crate::files::conformance::same;
 
 /// Forgets more files, connections, and streams than the program may have open, some of them after
 /// closing them. The server sees that a forgotten connection ended.
-const FORGETS: &str = r#"import std/async with Async, Channel
-import std/system/files with File, FileError, Files
-import std/net/http with Client, Http, HttpError, HttpServer, Request, Route
-import std/net/tcp with Tcp, TcpError
-import std/time with Duration
+const FORGETS: &str = r#"import std/async (Async, Channel)
+import std/system/files (File, FileError, Files)
+import std/net/http (Client, Http, HttpError, HttpServer, Request, Route)
+import std/net/tcp (Tcp, TcpError)
+import std/time (Duration)
 
 fn forgotten_files() -> usize does Files, Fail[FileError] {
   Files.write_text("a.txt", "one\ntwo\n")?

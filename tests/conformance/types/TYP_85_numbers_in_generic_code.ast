@@ -1,4 +1,4 @@
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 fn next[N: Integer](number: N) -> N {
   if number % 2 == 0 { number / 2 } else { number * 3 + 1 }

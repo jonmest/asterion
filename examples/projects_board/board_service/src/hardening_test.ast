@@ -1,19 +1,19 @@
 /// Tests of the rules that keep the board safe: only owners change projects, sessions are kept as
 /// hashes, and a name may try a password only a few times a minute.
 
-import std/async with Async
-import std/crypto with Key
+import std/async (Async)
+import std/crypto (Key)
 import std/encoding/hex
-import std/net/http with Http, HttpError, HttpStream, Request, Response
-import std/net/remote with Problem
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone
-import std/web/sessions with SessionSettings, SessionStore
+import std/net/http (Http, HttpError, HttpStream, Request, Response)
+import std/net/remote (Problem)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone)
+import std/web/sessions (SessionSettings, SessionStore)
 
-import board_api with Board, Name, Password
+import board_api (Board, Name, Password)
 import elsewhere
 import routes
-import store with Store
+import store (Store)
 
 fn whole[T, E](body: fn() -> T does (Http, HttpStream, E)) -> T does E {
   with http.answered(fn(_) panic("the service asks nobody"))

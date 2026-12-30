@@ -47,12 +47,12 @@ fn run_twice(name: &str, main: &str, page: &str) -> [Ran; 2] {
     [ran, node]
 }
 
-const HEAD: &str = r"import std/async with Async
-import std/foreign with IO
+const HEAD: &str = r"import std/async (Async)
+import std/foreign (IO)
 ";
 
 /// The import of `Duration`, for programs that use it.
-const CLOCK: &str = "import std/time with Duration\n";
+const CLOCK: &str = "import std/time (Duration)\n";
 
 /// A promise that `release` resolves, and one that never settles.
 const PAGE: &str = "let release = () => {};
@@ -197,7 +197,7 @@ fn a_promise_that_is_rejected_after_its_task_was_cancelled_is_dropped() {
 #[test]
 fn a_test_cannot_wait_for_a_promise_in_a_simulation() {
     let folder = folder::empty("foreign_promise_simulated");
-    let main = r#"import std/async with Async
+    let main = r#"import std/async (Async)
 
 extern "js" from "./page.js" {
   fn soon() -> i32 does Async
@@ -227,8 +227,8 @@ test "the next test runs" {
 // [FFI-12], [FFI-27]
 #[test]
 fn a_handler_of_the_program_does_not_answer_while_a_promise_is_pending() {
-    let main = r#"import std/async with Async
-import std/foreign with IO
+    let main = r#"import std/async (Async)
+import std/foreign (IO)
 
 effect Counter { fn next() -> i32 }
 

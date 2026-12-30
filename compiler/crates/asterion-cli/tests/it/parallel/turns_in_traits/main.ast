@@ -1,4 +1,4 @@
-import std/async with Async
+import std/async (Async)
 
 /// A value that a clause calls, whose type the handler does not know. It can be a function that shares a variable.
 trait Note { fn note(local self, n: i32) -> Unit }

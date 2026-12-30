@@ -29,7 +29,7 @@ pub(crate) fn generate(seed: u64) -> String {
     }
     let mut text = String::new();
     if writer.tasks == Tasks::Here {
-        text.push_str("import std/async with Async\nimport std/time with Duration\n");
+        text.push_str("import std/async (Async)\nimport std/time (Duration)\n");
     }
     text.push_str(LIBRARY);
     let count = 2 + writer.below(3);

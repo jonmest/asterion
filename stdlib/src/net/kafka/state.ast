@@ -1,14 +1,24 @@
 /// What topics in memory hold, and how far groups and readers are with them. Nothing here waits.
 
-import std/core/list with List
-import std/core/queue with Queue
-import std/net/kafka/message with Message
-import std/net/kafka/operations with
-  Followed, KafkaMember, KafkaMembership, KafkaNotice, KafkaReader, KafkaStart, member_group,
-  member_number, new_member, new_reader, reader_number
+import std/core/list (List)
+import std/core/queue (Queue)
+import std/net/kafka/message (Message)
+import std/net/kafka/operations (
+  Followed,
+  KafkaMember,
+  KafkaMembership,
+  KafkaNotice,
+  KafkaReader,
+  KafkaStart,
+  member_group,
+  member_number,
+  new_member,
+  new_reader,
+  reader_number,
+)
 import std/net/kafka/partitions
-import std/net/kafka/received with KafkaPlace, Received
-import std/time with Duration, Time, duration
+import std/net/kafka/received (KafkaPlace, Received)
+import std/time (Duration, Time, duration)
 
 /// How many bytes a batch has.
 let most_bytes: usize = 16777216
@@ -121,7 +131,7 @@ pub(pkg) fn add(state: State, messages: Array[Message], time: Time) -> State {
   }
 
   let sent = messages.fold(state.sent, fn(sent, message) [message, ..sent])
-  { state with kept, without_key, sent }
+  { ..state, kept, without_key, sent }
 }
 
 /// Where to begin in each partition.
@@ -163,10 +173,7 @@ pub(pkg) fn join(state: State, membership: KafkaMembership) -> (State, KafkaMemb
   let number = state.last + 1
   let members = state.members.insert(number, membership)
 
-  (
-    { state with lines, members, last: number },
-    new_member(number, group),
-  )
+  ({ ..state, lines, members, last: number }, new_member(number, group))
 }
 
 /// Takes a member away. What it did not finish comes to the next one, for which it is new, as on real servers.
@@ -175,11 +182,11 @@ pub(pkg) fn leave(state: State, member: KafkaMember) -> State {
   let mut lines = state.lines
   for (partition, line) in state.lines {
     if line.by == number {
-      let after = { line with work: None, tries: 0, first: None, from: 0, by: 0 }
+      let after = { ..line, work: None, tries: 0, first: None, from: 0, by: 0 }
       lines = lines.insert(partition, after)
     }
   }
-  { state with lines, members: state.members.remove(number) }
+  { ..state, lines, members: state.members.remove(number) }
 }
 
 /// The partitions that a member reads.
@@ -251,7 +258,7 @@ pub(pkg) fn take(
     if to > line.next {
       tries = tries.max(line.tries)
       let work = Some(Work { from: line.next, to, since: now })
-      lines = lines.insert(partition, { line with work, by: member_number(member) })
+      lines = lines.insert(partition, { ..line, work, by: member_number(member) })
     }
   }
 
@@ -261,7 +268,7 @@ pub(pkg) fn take(
     Some(due) if messages.len() < wanted.most && tries == 0 && now < due && !is_alone => {
       (state, Nothing { version: state.version, until: Some(due) })
     }
-    _ => ({ state with lines }, Given((messages, tries)))
+    _ => ({ ..state, lines }, Given((messages, tries)))
   }
 }
 
@@ -299,16 +306,17 @@ pub(pkg) fn done(state: State, member: KafkaMember, place: KafkaPlace) -> (State
   let end = place.offset.try_to_usize().unwrap_or(0) + 1
   let is_first = state.is_twice && end > line.once
 
-  let line = { line with
+  let line = {
+    ..line,
     next: if is_first { line.next } else { end },
     once: line.once.max(end),
-    work: if end < work.to { Some({ work with from: end }) } else { None },
+    work: if end < work.to { Some({ ..work, from: end }) } else { None },
     tries: 0,
     first: None,
   }
 
   (
-    { state with lines: state.lines.insert(partition, line) },
+    { ..state, lines: state.lines.insert(partition, line) },
     Some(work.since),
   )
 }
@@ -324,7 +332,8 @@ pub(pkg) fn again(
   for { place, .. } in messages {
     let Some((partition, line)) = line_of(state, member, place) else { continue }
     let Some(work) = line.work else { continue }
-    lines = lines.insert(partition, { line with
+    lines = lines.insert(partition, {
+      ..line,
       work: None,
       tries: line.tries + 1,
       first: line.first.or(Some(work.since)),
@@ -332,7 +341,7 @@ pub(pkg) fn again(
     })
   }
 
-  { state with lines }
+  { ..state, lines }
 }
 
 /// When the first try began of a message that is in work.
@@ -358,7 +367,7 @@ pub(pkg) fn open_reader(
   }
   let number = state.last + 1
   let readers = state.readers.insert(number, reading)
-  ({ state with readers, last: number }, new_reader(number))
+  ({ ..state, readers, last: number }, new_reader(number))
 }
 
 /// The place in `at` of the partition from which someone reads next: all of one, then all of the
@@ -384,14 +393,14 @@ pub(pkg) fn next_read(state: State, reader: KafkaReader) -> (State, Found[Option
       let at = reading.at[line]
       let messages = messages_of(state, reading.topic, partitions.numbers[line])
       (
-        { reading with at: reading.at.set(line, at + 1) },
+        { ..reading, at: reading.at.set(line, at + 1) },
         Followed.Came(messages.get(at).expect("a message before the end")),
       )
     }
 
     None => {
       if !reading.has_reached {
-        ({ reading with has_reached: true }, Followed.CaughtUp)
+        ({ ..reading, has_reached: true }, Followed.CaughtUp)
       } else {
         if !reading.is_endless { return (state, Given(None)) }
         if is_quiet(state) { return (state, Quiet(state.version)) }
@@ -401,7 +410,7 @@ pub(pkg) fn next_read(state: State, reader: KafkaReader) -> (State, Found[Option
   }
 
   (
-    { state with readers: state.readers.insert(number, reading) },
+    { ..state, readers: state.readers.insert(number, reading) },
     Given(Some(step)),
   )
 }

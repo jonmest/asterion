@@ -1,8 +1,8 @@
 // Library code uses only the effects named in its signature and follows whichever handler is
 // installed around its call.
 
-import std/core/list with List
-import std/time with Clock, Time
+import std/core/list (List)
+import std/time (Clock, Time)
 
 effect Store { fn load(key: String) -> String }
 

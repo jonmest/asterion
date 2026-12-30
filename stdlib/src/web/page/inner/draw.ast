@@ -1,9 +1,16 @@
 /// One draw of a page: the elements that its functions say, and what else they ask for.
 
-import std/core/list with List
-import std/web/page/inner/effects with
-  Action, Attribute, Drawing, LinkTarget, Question, attribute_of, wanted_of
-import std/web/page/inner/tree with Html
+import std/core/list (List)
+import std/web/page/inner/effects (
+  Action,
+  Attribute,
+  Drawing,
+  LinkTarget,
+  Question,
+  attribute_of,
+  wanted_of,
+)
+import std/web/page/inner/tree (Html)
 
 /// What a draw gave.
 pub(pkg) type Drawn = {
@@ -154,12 +161,9 @@ fn again(part: Part, at: String) -> (i32, Part) {
   match part.drawn.position(fn(one) one.0 == at) {
     Some(position) => {
       let count = part.drawn[position].1
-      (
-        count,
-        { part with drawn: part.drawn.set(position, (at, count + 1)) },
-      )
+      (count, { ..part, drawn: part.drawn.set(position, (at, count + 1)) })
     }
-    None => (0, { part with drawn: part.drawn.push((at, 1)) })
+    None => (0, { ..part, drawn: part.drawn.push((at, 1)) })
   }
 }
 
@@ -194,8 +198,8 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
         } else {
           "${part.place}#${part.count}"
         }
-        open = { open with key: Some(key), row: part.key }
-        part = { part with count: part.count + 1 }
+        open = { ..open, key: Some(key), row: part.key }
+        part = { ..part, count: part.count + 1 }
       }
 
       resume(())
@@ -209,7 +213,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
       let last = stack.len() - 1
       open = stack[last]
       stack = stack.take(last)
-      open = { open with children: [done, ..open.children] }
+      open = { ..open, children: [done, ..open.children] }
       resume(())
     }
 
@@ -220,7 +224,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
           [Text(before), ..others] => [Html.Text("${before}${content}"), ..others]
           others => [Html.Text(content), ..others]
         }
-        open = { open with children }
+        open = { ..open, children }
       }
 
       resume(())
@@ -231,7 +235,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
         panic("${named(attribute_of(detail))} is not inside of an element")
       }
       let attribute = attribute_of(detail)
-      open = { open with attributes: with_attribute(open.name, open.attributes, attribute) }
+      open = { ..open, attributes: with_attribute(open.name, open.attributes, attribute) }
       resume(())
     }
 
@@ -325,7 +329,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
 
         DraftProblem(place) => {
           drafts = drafts.map(fn(draft) if draft.place == place {
-            { draft with is_told: true }
+            { ..draft, is_told: true }
           } else {
             draft
           })

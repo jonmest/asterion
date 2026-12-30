@@ -1,6 +1,6 @@
 // A call that starts the function again behaves as any other call.
 
-import std/core/list with List
+import std/core/list (List)
 
 effect Log { fn write(text: String) -> Unit }
 

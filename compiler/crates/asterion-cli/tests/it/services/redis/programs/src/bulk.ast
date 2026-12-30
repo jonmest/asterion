@@ -1,7 +1,7 @@
 //! 10. Ten thousand values in one go, and removing them again without stopping the server for others.
 
-import std/async with Async
-import std/database/redis with Redis, RedisError, cmd
+import std/async (Async)
+import std/database/redis (Redis, RedisError, cmd)
 
 pub fn run() -> Unit does Redis, Async, Console, Fail[RedisError] {
   for part in (0..10000).to_array().chunks(1000) {

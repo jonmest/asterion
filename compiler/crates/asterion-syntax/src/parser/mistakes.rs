@@ -90,25 +90,6 @@ impl Parser<'_> {
         is_word && self.nth(1) != SyntaxKind::Eq
     }
 
-    /// Reports the `..` or `...` before a record whose fields another one takes over, and skips it.
-    pub(crate) fn skip_spread(&mut self) {
-        let is_long = self.nth(1) == SyntaxKind::Dot;
-        let base = self.input.text(self.position + 1 + usize::from(is_long));
-        let base = if base.starts_with(char::is_alphabetic) {
-            base
-        } else {
-            "point"
-        };
-        let message = format!(
-            "a record with some fields of another one is written as in `{{ {base} with x: 1 }}`"
-        );
-        self.error(SpecRule::GRM_21, message);
-        self.bump();
-        if is_long {
-            self.bump();
-        }
-    }
-
     /// Right after a `..`: reports a third dot, which a person used to other languages writes
     /// (`...tail`), and skips it, so that the rest is read as if there were two (GRM-19).
     pub(crate) fn skip_third_dot(&mut self) {
@@ -157,8 +138,8 @@ impl Parser<'_> {
         }
         let tag = self.input.text(self.position.saturating_sub(1));
         let message = format!(
-            "a tag stands alone before its text: import it by its name, with `with {tag}`, and \
-             write `{tag}\"...\"`"
+            "a tag stands alone before its text: import it by its name, with `({tag})` after the \
+             module, and write `{tag}\"...\"`"
         );
         self.error(SpecRule::GRM_21, message);
         true
@@ -263,7 +244,7 @@ impl Parser<'_> {
         const WORDS: &[(&str, &str)] = &[
             (
                 "from",
-                "names of other modules are imported with `import std/time with Time`",
+                "names of other modules are imported with `import std/time (Time)`",
             ),
             (
                 "struct",

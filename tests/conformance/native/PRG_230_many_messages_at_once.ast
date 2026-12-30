@@ -1,6 +1,6 @@
-import std/async with Async, CanRetry
-import std/net/kafka with Kafka, KafkaError, Message, Received
-import std/time with Clock, duration
+import std/async (Async, CanRetry)
+import std/net/kafka (Kafka, KafkaError, Message, Received)
+import std/time (Clock, duration)
 
 type BatchError = Away | Wrong deriving (Eq, Debug)
 

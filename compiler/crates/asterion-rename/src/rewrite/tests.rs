@@ -20,7 +20,7 @@ const OLD: &[(&str, &str)] = &[
          pub type Kind = | Small | Large(i32)\n\
          pub effect Sky {\n  fn look() -> Star\n  fn wait_long() -> Unit\n}\n\
          pub fn star(name: String) -> Star { Star { name, size: 1 } }\n\
-         pub fn grown(star: Star, by: i32 = 1) -> Star { { star with size: star.size + by } }\n\
+         pub fn grown(star: Star, by: i32 = 1) -> Star { { ..star, size: star.size + by } }\n\
          pub fn sum(numbers: Array[i32]) -> i32 { numbers.fold(0, fn(a, b) a + b) }\n\
          pub fn dark() -> Bool { true }\n",
     ),
@@ -37,7 +37,7 @@ const OLD: &[(&str, &str)] = &[
 const NEW: &[(&str, &str)] = &[
     (
         "std/net/space/lib",
-        "pub import std/net/space/inner/star with Star, Kind\npub import std/net/space/inner/look with Night, total\n",
+        "pub import std/net/space/inner/star (Star, Kind)\npub import std/net/space/inner/look (Night, total)\n",
     ),
     (
         "std/net/space/inner/star",
@@ -116,7 +116,7 @@ fn renamed(text: &str) -> (String, Vec<String>) {
 #[test]
 fn types_fields_variants_functions_and_labels_change() {
     let (text, notes) = renamed(
-        "import std/sky with Kind, Star, star\n\n\
+        "import std/sky (Kind, Star, star)\n\n\
          fn size(kind: Kind) -> i32 {\n  match kind {\n    Small => 1\n    Kind.Large(size) => size\n  }\n}\n\n\
          fn main() -> Unit {\n  let first = star(\"Vega\")\n\
          \x20 let Star { name, size: _ } = first.grown(by: 2)\n  let other = sky.star(\"Rigel\")\n\
@@ -125,7 +125,7 @@ fn types_fields_variants_functions_and_labels_change() {
     );
     assert_eq!(
         text,
-        "import std/net/space with Kind, Star\n\n\
+        "import std/net/space (Kind, Star)\n\n\
          fn size(kind: Kind) -> i32 {\n  match kind {\n    Tiny => 1\n    Kind.Large(size) => size\n  }\n}\n\n\
          fn main() -> Unit {\n  let first = Star.named(\"Vega\")\n\
          \x20 let Star { title: name, size: _ } = first.grown(more: 2)\n  let other = Star.named(\"Rigel\")\n\
@@ -139,7 +139,7 @@ fn types_fields_variants_functions_and_labels_change() {
 #[test]
 fn effects_and_their_handlers_change_and_a_person_gets_the_rest() {
     let (text, notes) = renamed(
-        "import std/sky with Sky\n\n\
+        "import std/sky (Sky)\n\n\
          fn first() -> i32 does Sky { Sky.look().size }\n\n\
          fn main() -> Unit {\n  let size = handle first() {\n\
          \x20   Sky.look() => resume(sky.star(\"Vega\"))\n    Sky.wait_long() => resume(())\n  }\n\
@@ -147,7 +147,7 @@ fn effects_and_their_handlers_change_and_a_person_gets_the_rest() {
     );
     assert_eq!(
         text,
-        "import std/async with Async\nimport std/net/space with Night, Star\nimport std/sky\n\n\
+        "import std/async (Async)\nimport std/net/space (Night, Star)\nimport std/sky\n\n\
          fn first() -> i32 does Night { Night.look().size }\n\n\
          fn main() -> Unit {\n  let size = handle first() {\n\
          \x20   Night.look() => resume(Star.named(\"Vega\"))\n    Async.sleep() => resume(())\n  }\n\
@@ -185,12 +185,12 @@ fn a_variable_with_the_name_of_a_module_is_not_a_module() {
 #[test]
 fn a_field_that_keeps_its_name_stays_short() {
     let (text, notes) = renamed(
-        "import std/sky with Star\n\n\
+        "import std/sky (Star)\n\n\
          pub fn made(name: String, size: i32) -> Star { Star { name, size } }\n",
     );
     assert_eq!(
         text,
-        "import std/net/space with Star\n\n\
+        "import std/net/space (Star)\n\n\
          pub fn made(name: String, size: i32) -> Star { Star { title: name, size } }\n"
     );
     assert_eq!(notes, [""; 0]);
@@ -200,26 +200,26 @@ fn a_field_that_keeps_its_name_stays_short() {
 #[test]
 fn a_module_keeps_the_name_that_its_import_gives_it() {
     let (text, notes) = renamed(
-        "import std/moon as m\nimport std/sky as above with Star\n\n\
+        "import std/moon as m\nimport std/sky (Star) as above\n\n\
          fn size(star: Star) -> i32 { star.size + m.phase(3) }\n\n\
          fn main() -> Unit {\n  print_line(size(above.star(\"Vega\")) + above.sum([1]))\n}\n",
     );
     // `named` is written with its type, because the index does not pass it on.
     assert_eq!(
         text,
-        "import std/net/space as above with Star\nimport std/time/moon as m\n\n\
+        "import std/net/space (Star) as above\nimport std/time/moon as m\n\n\
          fn size(star: Star) -> i32 { star.size + m.phase(3) }\n\n\
          fn main() -> Unit {\n  print_line(size(Star.named(\"Vega\")) + above.total([1]))\n}\n"
     );
     assert_eq!(notes, Vec::<String>::new());
     let (text, notes) = renamed(
-        "import std/sky as above with Star\n\n\
+        "import std/sky (Star) as above\n\n\
          fn is_day(_star: Star) -> Bool { !above.dark() }\n\n\
          fn main() -> Unit { let _ = is_day }\n",
     );
     assert_eq!(
         text,
-        "import std/net/space with Star\nimport std/sky as above\n\n\
+        "import std/net/space (Star)\nimport std/sky as above\n\n\
          fn is_day(_star: Star) -> Bool { !above.dark() }\n\n\
          fn main() -> Unit { let _ = is_day }\n"
     );
@@ -230,12 +230,12 @@ fn a_module_keeps_the_name_that_its_import_gives_it() {
 #[test]
 fn a_declaration_with_the_name_of_a_new_module_is_for_a_person() {
     let (text, notes) = renamed(
-        "import std/sky with Star\n\nfn space(star: Star) -> i32 { star.size }\n\n\
+        "import std/sky (Star)\n\nfn space(star: Star) -> i32 { star.size }\n\n\
          fn main() -> Unit { print_line(space(sky.star(\"Vega\"))) }\n",
     );
     assert_eq!(
         text,
-        "import std/net/space with Star\n\nfn space(star: Star) -> i32 { star.size }\n\n\
+        "import std/net/space (Star)\n\nfn space(star: Star) -> i32 { star.size }\n\n\
          fn main() -> Unit { print_line(space(Star.named(\"Vega\"))) }\n"
     );
     assert_eq!(notes, ["an import has the name `space` as well"]);

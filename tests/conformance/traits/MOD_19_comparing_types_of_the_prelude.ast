@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 fn numbers(count: i32, end: i32) -> List[i32] {
   fill(count, [end])

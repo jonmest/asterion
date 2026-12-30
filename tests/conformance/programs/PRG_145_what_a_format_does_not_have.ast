@@ -1,11 +1,11 @@
 //! `None`, bytes, and times in formats that have no form for them.
 
-import std/encoding with Value
+import std/encoding (Value)
 import std/encoding/csv
 import std/encoding/json
 import std/encoding/toml
 import std/encoding/yaml
-import std/time with Date, Time
+import std/time (Date, Time)
 
 type Photo = {
   title: Option[String],

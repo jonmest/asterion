@@ -1,7 +1,7 @@
 // A task that runs out of stack ends the program with a panic, on whichever thread it runs, as
 // `main` does (EXP-48). Other tasks keep cores busy meanwhile.
 
-import std/async with Async
+import std/async (Async)
 
 fn deeper(n: i64) -> i64 {
   if n == 0 { 0 } else { 1 + deeper(n + 1) }

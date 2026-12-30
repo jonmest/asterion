@@ -20,7 +20,7 @@ fn package(name: &str) -> (PathBuf, PathBuf) {
     folder::write(&folder.join("home/file"), MINE);
     let toml = "[package]\nname = \"shop\"\ntargets = [\"browser\"]\n";
     folder::write(&shop.join("asterion.toml"), toml);
-    let main = "import std/foreign with IO\n\n\
+    let main = "import std/foreign (IO)\n\n\
                 extern \"js\" from \"./page.js\" {\n  fn show() -> Unit does IO\n}\n\n\
                 fn main() -> Unit does IO { show() }\n";
     folder::write(&shop.join("src/main.ast"), main);
@@ -173,7 +173,7 @@ fn accepting_an_api_replaces_a_link_and_not_what_it_leads_to() {
     let folder = folder::empty("strangers_api");
     let home = folder.join("home");
     fs::create_dir_all(&home).unwrap();
-    let main = "import std/net/remote with Api\n\n\
+    let main = "import std/net/remote (Api)\n\n\
                 pub effect Shop { fn count() -> i32 } deriving (Remote)\n\n\
                 pub fn api() -> Api { Api { path: \"/api/shop\", version: \"1\" } }\n";
     folder::write(&folder.join("src/lib.ast"), main);
@@ -225,7 +225,7 @@ fn messages_and_logs_have_the_same_list_of_what_changes_the_terminal() {
     );
     folder::write(
         &folder.join("src/main.ast"),
-        &format!("import std/observe/log with Field\n\n{main}"),
+        &format!("import std/observe/log (Field)\n\n{main}"),
     );
     let output = program::asterion(&["run", folder.to_str().unwrap()]);
     let said = String::from_utf8(output.stderr).unwrap();

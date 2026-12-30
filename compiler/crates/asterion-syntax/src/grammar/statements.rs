@@ -129,7 +129,7 @@ pub(super) fn statement(p: &mut Parser<'_>) {
 fn with_statement(p: &mut Parser<'_>) {
     let statement = p.start();
     p.bump();
-    if has_parameters(p, 0) {
+    if has_parameters(p) {
         loop {
             let param = p.start();
             patterns::pattern(p);
@@ -147,14 +147,14 @@ fn with_statement(p: &mut Parser<'_>) {
     statement.complete(p, SyntaxKind::WithStmt);
 }
 
-/// Whether a `with` before the token `start` ahead names parameters, because a `=` follows on its
-/// line outside of brackets.
-fn has_parameters(p: &Parser<'_>, start: usize) -> bool {
+/// Whether the names of several values start here, because a `=` follows on the line outside of
+/// brackets.
+fn has_parameters(p: &Parser<'_>) -> bool {
     let mut depth = 0_usize;
-    let mut ahead = start;
+    let mut ahead = 0_usize;
     loop {
         let kind = p.nth(ahead);
-        let is_new_line = ahead > start && p.spacing(ahead) == Spacing::NewLine;
+        let is_new_line = ahead > 0 && p.spacing(ahead) == Spacing::NewLine;
         if kind == SyntaxKind::EndOfFile || depth == 0 && is_new_line {
             return false;
         }
@@ -180,19 +180,6 @@ fn has_parameters(p: &Parser<'_>, start: usize) -> bool {
         }
         ahead += 1;
     }
-}
-
-/// Whether the `with` at the start of a line goes on with a record update, because a field
-/// follows it, as in `with total: 5`, `with total,` or `with total }` (GRM-01). A `with` statement
-/// is never followed by that: its parameters end with `=`, and it needs a statement after it.
-pub(super) fn continues_update(p: &Parser<'_>) -> bool {
-    p.at(SyntaxKind::WithKw)
-        && p.nth(1) == SyntaxKind::LowerIdent
-        && matches!(
-            p.nth(2),
-            SyntaxKind::Colon | SyntaxKind::Comma | SyntaxKind::RBrace
-        )
-        && !has_parameters(p, 1)
 }
 
 fn let_statement(p: &mut Parser<'_>) {
@@ -247,7 +234,7 @@ fn let_statement(p: &mut Parser<'_>) {
 fn let_pattern(p: &mut Parser<'_>) -> Part {
     let start = p.position();
     let is_open = p.at(SyntaxKind::LowerIdent) && p.nth(1) == SyntaxKind::Comma;
-    if is_open && has_parameters(p, 0) {
+    if is_open && has_parameters(p) {
         let tuple = p.start();
         patterns::alternatives(p);
         p.report_open_tuple();

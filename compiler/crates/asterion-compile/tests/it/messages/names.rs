@@ -90,7 +90,7 @@ fn a_function_with_another_name_in_other_languages_is_named() {
 fn a_name_that_a_module_does_not_have_is_named() {
     compare(&[
         (
-            "import std/database with Database\n\nfn f() -> Unit does Database { Database.run(1) }",
+            "import std/database (Database)\n\nfn f() -> Unit does Database { Database.run(1) }",
             "the effect `Database` has no operation called `run`: `run` is called `execute` here",
         ),
         (
@@ -102,12 +102,12 @@ fn a_name_that_a_module_does_not_have_is_named() {
             "`files` does not declare `read`: `read` is called `read_text` or `read_bytes` here",
         ),
         (
-            "import std/system/files with Files\n\nfn f() -> Unit does Files { Files.mkdir(\"x\") }",
+            "import std/system/files (Files)\n\nfn f() -> Unit does Files { Files.mkdir(\"x\") }",
             "the effect `Files` has no operation called `mkdir`: `mkdir` is called \
              `Files.create_folder` here",
         ),
         (
-            "import std/system/paths with basename\n",
+            "import std/system/paths (basename)\n",
             "`std/system/paths` does not declare `basename`: `basename` is called `name` here",
         ),
         (
@@ -116,7 +116,7 @@ fn a_name_that_a_module_does_not_have_is_named() {
         ),
         // Only the standard library can use its function `object`.
         (
-            "import std/encoding with Value\n\nfn f() -> Value { encoding.object([]) }",
+            "import std/encoding (Value)\n\nfn f() -> Value { encoding.object([]) }",
             "`encoding` does not declare `object`: `object` is called `Value.Object` here",
         ),
     ]);
@@ -141,7 +141,7 @@ fn a_name_that_is_not_declared_is_named() {
         (
             "fn f() -> Option[Regex] { None }",
             "`Regex` is not imported here: `Regex` is in `std/text/regex`: write \
-             `import std/text/regex with Regex` at the top of the file",
+             `import std/text/regex (Regex)` at the top of the file",
         ),
         (
             "fn f() -> i32 does Fail[String] { throw(\"a\") }",
@@ -155,11 +155,11 @@ fn a_name_that_is_not_declared_is_named() {
 fn an_earlier_name_and_a_type_called_like_a_trait_lead_to_the_right_one() {
     compare(&[
         (
-            "import std/system/env with Env\nfn f() -> usize does Env { Env.args().len() }",
+            "import std/system/env (Env)\nfn f() -> usize does Env { Env.args().len() }",
             "the effect `Env` has no operation called `args`: `args` is called `Env.arguments` here",
         ),
         (
-            "import std/net/tcp with Tcp\nfn f() -> i32 does Tcp { tcp.connected(\"a:1\", fn(_) 1).unwrap_or(0) }",
+            "import std/net/tcp (Tcp)\nfn f() -> i32 does Tcp { tcp.connected(\"a:1\", fn(_) 1).unwrap_or(0) }",
             "`tcp` does not declare `connected`: `connected` is called `connect` here",
         ),
         (
@@ -167,9 +167,9 @@ fn an_earlier_name_and_a_type_called_like_a_trait_lead_to_the_right_one() {
             "`in_memory` has no parameter called `vars`: it has `variables`, `arguments`, `body`",
         ),
         (
-            "import std/database with Row\nfn g(row: Row) -> Row { row }\ntype Post = { id: i64 } deriving (Row)",
+            "import std/database (Row)\nfn g(row: Row) -> Row { row }\ntype Post = { id: i64 } deriving (Row)",
             "this is not a trait: `Row` is called `FromRow` in `std/database`: write \
-             `import std/database with Row, FromRow`",
+             `import std/database (Row, FromRow)`",
         ),
     ]);
 }
@@ -180,11 +180,11 @@ fn a_function_with_the_other_name_of_a_missing_type_is_not_what_is_missing() {
     // `random.text` is also known as `token`.
     compare(&[
         (
-            "import std/system/random with Random\ntype Tokens = { id: i32 }\nfn f(_token: Token) -> Unit {}",
+            "import std/system/random (Random)\ntype Tokens = { id: i32 }\nfn f(_token: Token) -> Unit {}",
             "there is no type called `Token` here: did you mean `Tokens`?",
         ),
         (
-            "import std/system/random with Random\nfn f(_token: Token) -> Unit {}",
+            "import std/system/random (Random)\nfn f(_token: Token) -> Unit {}",
             "there is no type called `Token` here: ",
         ),
     ]);
@@ -194,7 +194,7 @@ fn a_function_with_the_other_name_of_a_missing_type_is_not_what_is_missing() {
 #[test]
 fn a_module_that_is_not_there_is_not_all_that_is_said_about_a_known_name() {
     compare(&[(
-        "import std/core/heap with Heap\nfn f() -> Unit {}",
+        "import std/core/heap (Heap)\nfn f() -> Unit {}",
         "there is no module `std/core/heap`: `Heap` is called `Set` here",
     )]);
 }
@@ -231,7 +231,7 @@ fn a_package_can_have_other_names_too() {
     let shapes = "//! file: shapes\npub type Shape =\n  /// also: Disc\n  | Circle(i32)\n  | Point\n\n\
                   /// The surface.\n/// also: surface\npub fn area(shape: Shape) -> i32 { 1 }\n\n\
                   /// also: hidden\nfn inside(shape: Shape) -> i32 { 1 }\n";
-    let main = "//! file: main\nimport shapes with Shape\n\n";
+    let main = "//! file: main\nimport shapes (Shape)\n\n";
     let cases = [
         (
             "fn f(shape: Shape) -> i32 { shape.surface() }",
@@ -259,7 +259,7 @@ fn a_package_can_have_other_names_too() {
 fn a_function_that_is_not_called_with_a_dot_is_shown_without_one() {
     compare(&[
         (
-            "import std/time with Date\n\nfn is_shown(day: Date) -> Bool { day == day }\n\n\
+            "import std/time (Date)\n\nfn is_shown(day: Date) -> Bool { day == day }\n\n\
              fn f(day: Date) -> Bool { day.is_shown() }",
             "there is no function `is_shown` for the type `Date`: only functions of the module of \
              `Date` are called with a dot: write `is_shown(day)`",
@@ -286,7 +286,7 @@ fn a_variable_that_hides_a_module_is_named() {
             ),
         ),
         (
-            "import std/encoding with Value\nimport std/encoding/json\n\n\
+            "import std/encoding (Value)\nimport std/encoding/json\n\n\
              fn f(json: Value) -> String { json.encode(json) }",
             &format!(
                 "`json` is a parameter here, and not the module `std/encoding/json`: {note} \
@@ -303,7 +303,8 @@ fn a_record_that_takes_over_fields_and_an_impl_without_a_trait_have_one_message(
         (
             "type User = { name: String, age: i32 }\n\n\
              fn older(user: User) -> User { User { ...user, age: 4 } }",
-            "a record with some fields of another one is written as in `{ user with x: 1 }`: ",
+            "the type is that of the record after `..`, so its name is left out: write \
+             `{ ..user, age: 4 }`: ",
         ),
         (
             "type Point = { x: i32 }\n\nimpl Point { fn sum(self) -> i32 { self.x } }",
@@ -362,8 +363,8 @@ fn a_part_of_an_array_and_the_text_of_a_value_are_explained() {
 fn a_tag_with_its_module_says_how_a_tag_is_written() {
     compare(&[(
         "import std/text/regex\n\nfn f() -> Bool { regex.regex\"a+\".is_match(\"a\") }",
-        "a tag stands alone before its text: import it by its name, with `with regex`, and write \
-         `regex\"...\"`: ",
+        "a tag stands alone before its text: import it by its name, with `(regex)` after the \
+         module, and write `regex\"...\"`: ",
     )]);
 }
 
@@ -371,7 +372,7 @@ fn a_tag_with_its_module_says_how_a_tag_is_written() {
 #[test]
 fn a_stream_that_fails_in_two_ways_says_how_one_is_named() {
     compare(&[(
-        "import std/core/stream with Stream\n\nfn f(s: Stream[i32, (Fail[i64], Fail[String])]) -> Unit {\n  \
+        "import std/core/stream (Stream)\n\nfn f(s: Stream[i32, (Fail[i64], Fail[String])]) -> Unit {\n  \
          let _ = s.map_err(fn(error) \"${error}\")\n}",
         "`stream` of `map_err` is `Stream[i32, (Fail[i64], Fail[String])]`, and it is not clear which \
          of its effects is which one in `Stream[_, Fail[_]]`: write the type of the one that is \
@@ -382,7 +383,7 @@ fn a_stream_that_fails_in_two_ways_says_how_one_is_named() {
 // [EFF-07], [PRG-120]
 #[test]
 fn a_stream_with_fewer_effects_says_how_a_function_leaves_room_for_more() {
-    let source = "import std/core/stream with Stream\nimport std/time with Clock\n\n\
+    let source = "import std/core/stream (Stream)\nimport std/time (Clock)\n\n\
                   effect Shop { fn next() -> i32 }\n\n\
                   fn sales() -> Stream[i32, Shop] { Stream.unfold(1, fn(at) Some((Shop.next(), at)), fn(_) ()) }\n\n\
                   fn all(sales: Stream[i32, (Clock, Shop)]) -> Unit { let _ = sales }\n\n\
@@ -413,7 +414,7 @@ fn a_range_and_a_text_say_how_they_become_an_array() {
 #[test]
 fn bytes_where_code_that_writes_is_needed_name_the_function_beside_it() {
     compare(&[(
-        "import std/system/files with FileError, Files\n\n\
+        "import std/system/files (FileError, Files)\n\n\
          fn save() -> Unit does Files, Fail[FileError] { Files.write(\"a\", \"tea\")? }",
         "`body` of `write` should be `fn(File) -> Unit does Files`, but is `String`: `write_text` takes the \
          text as they are",

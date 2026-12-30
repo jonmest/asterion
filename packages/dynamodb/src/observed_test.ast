@@ -1,18 +1,18 @@
 //! What a program does with DynamoDB in the log, in numbers, and in traces.
 
-import std/async with Async
+import std/async (Async)
 import std/observe/log
-import std/observe/metrics with Metrics
+import std/observe/metrics (Metrics)
 import std/observe/trace
-import std/time with duration
+import std/time (duration)
 
-import attribute with key
-import driver with Answer, Dynamo, Request, answered, nothing
-import error with DynamoError
-import expression with expr
-import observed with logged, measured, traced
-import write as writes with only_if, update
-import writing with transact_write, write
+import attribute (key)
+import driver (Answer, Dynamo, Request, answered, nothing)
+import error (DynamoError)
+import expression (expr)
+import observed (logged, measured, traced)
+import write (only_if, update) as writes
+import writing (transact_write, write)
 
 /// A DynamoDB that needs a second for each request, refuses conditions, and does not know one table.
 fn slow(request: Request) -> Answer does Async, Fail[DynamoError] {

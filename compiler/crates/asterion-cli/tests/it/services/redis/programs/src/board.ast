@@ -1,6 +1,6 @@
 //! 4. A list of the best players, and the place of one of them.
 
-import std/database/redis with Redis, RedisError
+import std/database/redis (Redis, RedisError)
 import std/database/redis/sorted_sets
 
 pub fn run() -> Unit does Redis, Console, Fail[RedisError] {

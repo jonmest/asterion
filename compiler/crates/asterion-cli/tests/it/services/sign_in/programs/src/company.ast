@@ -1,17 +1,17 @@
 //! 9. A service for one company, whose people sign in at Microsoft. Who changes the salaries has to have signed in there
 //! a moment ago.
 
-import std/async with Async
-import std/core/secret with Secret
-import std/crypto with Key
-import std/encoding with Value
-import std/net/http with Refusal, Request, Response, Route
-import std/system/random with Random
-import std/time with Clock, duration
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/sign_in with Person, SignIn
-import std/web/sessions with Session, SessionSettings
+import std/async (Async)
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/encoding (Value)
+import std/net/http (Refusal, Request, Response, Route)
+import std/system/random (Random)
+import std/time (Clock, duration)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/sign_in (Person, SignIn)
+import std/web/sessions (Session, SessionSettings)
 
 import browser
 
@@ -62,7 +62,7 @@ fn service(app: App, key: Key) -> Array[Route[(OAuth, Clock, Random)]] {
   door(app, "/in", [], key)
     .concat(door(app, "/again", [("max_age", "300")], key))
     .push(Route.get("/salaries", salaries))
-  |> Route.around(fn(request, next) {
+  |> Route.around(_, fn(request, next) {
     with sessions.in_cookie(settings, request)
     next()?
   })
@@ -72,7 +72,7 @@ test "the boss signs in again before the salaries" {
   with random.seeded(7)
   let app = App.new(Provider.microsoft(tenant), "desk", secret: Some(Secret.new("s")))
 
-  let boss = { pretend.person("7", "Ada", "ada@desk.test") with
+  let boss = { ..pretend.person("7", "Ada", "ada@desk.test"),
     more: [("roles", Value.List([Value.Text("boss")]))],
   }
 

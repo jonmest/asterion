@@ -1,6 +1,6 @@
-import std/encoding with Decode, DecodeError
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
-import std/net/http with Request
+import std/net/http (Request)
 import std/net/urls
 
 type Status = Open | InProgress | Closed deriving (Eq, Ord, Debug, Codec)

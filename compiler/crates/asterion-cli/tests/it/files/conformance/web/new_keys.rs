@@ -9,7 +9,7 @@ use crate::files::conformance::tls;
 use super::serving::programs::{by_node, serving};
 
 /// A server over TLS with the keys in the folder `KEYS`.
-const SERVER: &str = r#"import std/net/http with HttpServer, Route, Tls
+const SERVER: &str = r#"import std/net/http (HttpServer, Route, Tls)
 import std/net/tcp
 
 fn main() {
@@ -116,7 +116,7 @@ fn a_server_takes_new_keys_without_a_restart() {
 }
 
 /// A server over TLS with the keys in the folder `KEYS`, which asks its clients for certificates.
-const ASKING: &str = r#"import std/net/http with HttpServer, Route, Tls
+const ASKING: &str = r#"import std/net/http (HttpServer, Route, Tls)
 import std/net/tcp
 
 fn main() {

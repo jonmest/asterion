@@ -1,21 +1,21 @@
 /// Writing, copying, and removing objects on the server.
 
 import std/async
-import std/cloud/storage/about with CheckedAbout, kept
-import std/cloud/storage/effect with CheckedUpload
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with ObjectKey, checked_key, text
-import std/cloud/storage/kinds with ObjectInfo, PutCondition, UploadedPart
-import std/cloud/storage/s3/asking with call, call_for_work, refusal, said_by
-import std/cloud/storage/s3/bucket with Asking, Bucket, path_of, request_for
-import std/cloud/storage/s3/headers with condition_of, headers_of, marked
-import std/cloud/storage/s3/looking with check, check_written, info, missing
-import std/cloud/storage/s3/uploads with begin, cancel, finish, part_query, part_written
-import std/crypto with digest
+import std/cloud/storage/about (CheckedAbout, kept)
+import std/cloud/storage/effect (CheckedUpload)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (ObjectKey, checked_key, text)
+import std/cloud/storage/kinds (ObjectInfo, PutCondition, UploadedPart)
+import std/cloud/storage/s3/asking (call, call_for_work, refusal, said_by)
+import std/cloud/storage/s3/bucket (Asking, Bucket, path_of, request_for)
+import std/cloud/storage/s3/headers (condition_of, headers_of, marked)
+import std/cloud/storage/s3/looking (check, check_written, info, missing)
+import std/cloud/storage/s3/uploads (begin, cancel, finish, part_query, part_written)
+import std/crypto (digest)
 import std/encoding/base64
-import std/net/http with Request, Response
+import std/net/http (Request, Response)
 import std/system/uuid
-import std/time with duration
+import std/time (duration)
 
 pub(pkg) fn put(
   bucket: Bucket,
@@ -35,7 +35,7 @@ pub(pkg) fn put(
 
   let sum = ("x-amz-checksum-sha256", base64.encode(digest(Sha256, bytes)))
   let headers = headers_of(about).push(sum).concat(more)
-  let request = { request_for(bucket, Put, key, headers:) with body: bytes }
+  let request = { ..request_for(bucket, Put, key, headers:), body: bytes }
   let response = call(bucket, request, expected: [404, 409, 412])?
 
   match response.status {

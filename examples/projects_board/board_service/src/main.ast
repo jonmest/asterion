@@ -12,25 +12,25 @@
 ///   people open, such as `https://board.example.com`. The provider has to have that address with
 ///   `/sign-in/back` in its list.
 
-import std/async with Async, Publisher
-import std/crypto with Key
+import std/async (Async, Publisher)
+import std/crypto (Key)
 import std/encoding/json
-import std/net/http with Http, HttpServer, HttpStream, Request, Response, Route, Tls
+import std/net/http (Http, HttpServer, HttpStream, Request, Response, Route, Tls)
 import std/net/http/observed
 import std/net/http/static
-import std/net/remote with Versioned
-import std/observe/log with Log
-import std/system/env with Env
-import std/system/files with Files
-import std/system/random with Random
-import std/time with Clock
-import std/web/oauth with OAuth
-import std/web/sessions with Session, SessionSettings, SessionStore
+import std/net/remote (Versioned)
+import std/observe/log (Log)
+import std/system/env (Env)
+import std/system/files (Files)
+import std/system/random (Random)
+import std/time (Clock)
+import std/web/oauth (OAuth)
+import std/web/sessions (Session, SessionSettings, SessionStore)
 
-import board_api with Change, api
-import elsewhere with Elsewhere
+import board_api (Change, api)
+import elsewhere (Elsewhere)
 import routes
-import store with Store, Stored
+import store (Store, Stored)
 
 /// The keys for TLS, if the environment names their files. Only one of the two is a mistake: the passwords of everybody
 /// would be sent as they are.

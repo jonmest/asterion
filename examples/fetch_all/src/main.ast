@@ -3,8 +3,8 @@
 /// The pages come from an application effect, `Pages`. In a real program the handler would use
 /// the network.
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 /// Where pages come from.
 pub effect Pages {

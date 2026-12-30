@@ -11,17 +11,17 @@ pub(pkg) fn twice(shape: Shape) -> i32 { shape.side * 2 }
 pub(pkg) fn corner(shape: Shape) -> i32 { shape.side }
 pub(pkg) fn hide() -> Hidden { Hidden(1) }
 //! file: std/shapes/area
-import std/shapes/shape with Shape
+import std/shapes/shape (Shape)
 pub(pkg) trait Round { fn round(self) -> i32 }
 impl Round for Shape { fn round(self) -> i32 { self.side } }
 pub(pkg) effect Draw { fn line(length: i32) -> Unit }
 pub(pkg) fn area(shape: Shape) -> i32 { shape.side * shape.side }
 //! file: std/shapes
-pub import std/shapes/shape with Shape, Hidden, square, twice, hide
-pub import std/shapes/area with area, Round, Draw
+pub import std/shapes/shape (Shape, Hidden, square, twice, hide)
+pub import std/shapes/area (area, Round, Draw)
 pub fn side(n: i32) -> i32 { n }
 //! file: main
-import std/shapes with square
+import std/shapes (square)
 fn a() -> i32 { square(2).twise() }
 fn b() -> i32 { square(2).triple() }
 fn c() -> i32 { square(2).corner() }

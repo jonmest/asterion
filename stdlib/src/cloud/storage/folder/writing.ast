@@ -1,23 +1,22 @@
 /// Writing into a folder: a file is made beside the others, and takes its place when all of it is there.
 
-import std/async with Async, Lock
-import std/cloud/storage/about with CheckedAbout, kept
-import std/cloud/storage/effect with CheckedUpload
-import std/cloud/storage/error with StorageError
+import std/async (Async, Lock)
+import std/cloud/storage/about (CheckedAbout, kept)
+import std/cloud/storage/effect (CheckedUpload)
+import std/cloud/storage/error (StorageError)
 import std/cloud/storage/folder/notes
-import std/cloud/storage/folder/places with
-  make_room, note_of, parts_of, remove_older, tidy, waiting
-import std/cloud/storage/key with ObjectKey, text
-import std/cloud/storage/kinds with PartUpload, PutCondition, UploadedPart, holds
-import std/cloud/storage/parts with checked_parts, unknown_upload, version_of
-import std/core/cell with Cell
-import std/crypto with digest
+import std/cloud/storage/folder/places (make_room, note_of, parts_of, remove_older, tidy, waiting)
+import std/cloud/storage/key (ObjectKey, text)
+import std/cloud/storage/kinds (PartUpload, PutCondition, UploadedPart, holds)
+import std/cloud/storage/parts (checked_parts, unknown_upload, version_of)
+import std/core/cell (Cell)
+import std/crypto (digest)
 import std/crypto/digest as digests
-import std/encoding/compress with crc32
+import std/encoding/compress (crc32)
 import std/encoding/hex
 import std/encoding/json
-import std/system/files with File, FileError, Files
-import std/time with Clock, Duration
+import std/system/files (File, FileError, Files)
+import std/time (Clock, Duration)
 
 /// A folder with objects.
 pub(pkg) type StorageFolder = {
@@ -46,8 +45,7 @@ pub(pkg) type Listed = {
 pub(pkg) effect Disk = Files, Async, Clock, Fail[FileError], Fail[StorageError]
 
 fn next_name(folder: StorageFolder) -> String does Clock {
-  let number =
-    folder.count.change(fn(count) ({ count with number: count.number + 1 }, count.number))
+  let number = folder.count.change(fn(count) ({ ..count, number: count.number + 1 }, count.number))
   "${Clock.now().to_unix_micros()}-${number}"
 }
 

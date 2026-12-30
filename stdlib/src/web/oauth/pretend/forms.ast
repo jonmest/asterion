@@ -1,7 +1,7 @@
 /// What the requests to a provider for tests bring.
 
 import std/encoding/base64
-import std/net/http with Request
+import std/net/http (Request)
 import std/net/urls
 
 /// Names and values, as in a query or a form.

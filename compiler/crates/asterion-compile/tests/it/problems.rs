@@ -85,7 +85,7 @@ fn a_row_is_a_record_of_columns_or_a_type_that_one_column_holds() {
 // [PRG-215]
 #[test]
 fn text_is_no_query_and_the_message_shows_one() {
-    let code = "import std/database with Query\n\n\
+    let code = "import std/database (Query)\n\n\
                 fn f(name: String) -> Query { \"select '${name}'\" }\n";
     let problems = problems_with_advice(code);
     assert!(
@@ -97,7 +97,7 @@ fn text_is_no_query_and_the_message_shows_one() {
 // [PRG-215]
 #[test]
 fn an_array_in_a_query_says_what_to_write_for_it() {
-    let code = "import std/database with Query, sql\n\n\
+    let code = "import std/database (Query, sql)\n\n\
                 fn f(ids: Array[i64]) -> Query { sql\"select 1 where 1 in (${ids})\" }\n";
     let problems = problems_with_advice(code);
     for part in [
@@ -185,7 +185,7 @@ fn a_type_whose_values_are_made_up_is_open_and_has_only_parts_that_can_be() {
 // [PRG-33]
 #[test]
 fn a_secret_in_a_text_or_json_does_not_compile() {
-    let imports = "import std/core/secret with Secret\n";
+    let imports = "import std/core/secret (Secret)\n";
     for (code, message) in [
         (
             "fn f(key: Secret[String]) -> String { \"${key}\" }",
@@ -205,7 +205,7 @@ fn a_secret_in_a_text_or_json_does_not_compile() {
 // [PRG-33]
 #[test]
 fn a_type_without_debug_in_a_log_gets_told_what_to_write() {
-    let imports = "import std/observe/log with Field, Log\n";
+    let imports = "import std/observe/log (Field, Log)\n";
     let log = "fn f(a: A) -> Unit does Log { log.info(\"a\", [Field.new(\"a\", a)]) }";
     let compilation = program::compile(&format!("{imports}type A = {{ b: i32 }}\n{log}"));
     let problems = program::problems(&compilation).join("\n");
@@ -366,9 +366,9 @@ fn warnings_do_not_stop_the_program_but_errors_do() {
 fn a_module_that_gives_only_implementations_is_used_by_its_import() {
     let shapes = "//! file: shapes\npub trait Area { fn area(self) -> i32 }\n\
                   pub type Square = { side: i32 }\n\
-                  //! file: areas\nimport shapes with Area, Square\n";
+                  //! file: areas\nimport shapes (Area, Square)\n";
     let given = "impl Area for Square { fn area(self) -> i32 { self.side * self.side } }\n";
-    let main = "//! file: main\nimport areas\nimport shapes with Area, Square\n\
+    let main = "//! file: main\nimport areas\nimport shapes (Area, Square)\n\
                 fn f(square: Square) -> i32 { square.area() }\n";
     let found =
         |areas: &str| program::problems(&program::compile(&format!("{shapes}{areas}{main}")));
@@ -406,7 +406,7 @@ fn an_import_is_not_called_unused_in_a_file_that_is_not_right_yet() {
 #[test]
 fn unused_parameters_and_variables_that_only_get_values() {
     let compilation = program::compile(
-        "import std/foreign with IO\n\
+        "import std/foreign (IO)\n\
          fn f(used: i32, unused: i32, _quiet: i32) -> i32 { used }\n\
          fn g() -> i32 {\n  let mut count = 0\n  count = 1\n  let mut read = 0\n  read = read + 1\n  \
          read\n}\n\
@@ -476,7 +476,7 @@ fn system_effects_are_not_in_the_prelude() {
 fn tasks_cannot_use_outer_mut_or_local_values() {
     let cases = [
         (
-            "import std/async with Async\n\
+            "import std/async (Async)\n\
              fn run() -> Unit does Async {\n  \
                let mut total = 0\n  \
                async.scope(fn(s) { s.spawn(fn() { total = total + 1 }) })\n\
@@ -485,7 +485,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
             "total",
         ),
         (
-            "import std/async with Async\n\
+            "import std/async (Async)\n\
              fn run() -> i32 does Async {\n  \
                let mut total = 0\n  \
                async.scope(fn(s) { let t = s.spawn(fn() total); t.wait() })\n\
@@ -494,7 +494,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
             "total",
         ),
         (
-            "import std/async with Async\n\
+            "import std/async (Async)\n\
              fn run() -> i32 does Async {\n  \
                let mut total = 0\n  \
                async.scope(fn(s) { s.spawn(fn() total).wait() })\n\
@@ -503,7 +503,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
             "total",
         ),
         (
-            "import std/async with Async\n\
+            "import std/async (Async)\n\
              type Tx = { id: i32 }\n\
              fn run(tx: local Tx) -> Unit does Async {\n  \
                async.scope(fn(s) { s.spawn(fn() { let _ = tx.id }) })\n\
@@ -512,7 +512,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
             "tx",
         ),
         (
-            "import std/async with Async\n\
+            "import std/async (Async)\n\
              fn run(work: fn() -> Unit does Async) -> Unit does Async {\n  \
                async.scope(fn(s) { s.spawn(work) })\n\
              }\n",
@@ -520,7 +520,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
             "work",
         ),
         (
-            "import std/async with Async\n\
+            "import std/async (Async)\n\
              fn run() -> Unit does Async {\n  \
                async.scope(fn(s) { s.spawn(fn() { s.spawn(fn() ()) }) })\n\
              }\n",
@@ -541,7 +541,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
 fn channels_cannot_carry_local_values() {
     let cases = [
         (
-            "import std/async with Async, Channel\n\
+            "import std/async (Async, Channel)\n\
              fn run() -> Unit does Async {\n  \
                let mut count = 0\n  \
                async.scope(fn(s) {\n    \
@@ -553,7 +553,7 @@ fn channels_cannot_carry_local_values() {
             "count",
         ),
         (
-            "import std/async with Async, Channel\n\
+            "import std/async (Async, Channel)\n\
              type Tx = { id: i32 }\n\
              fn run(tx: local Tx) -> Unit does Async {\n  \
                async.scope(fn(s) {\n    \
@@ -576,13 +576,13 @@ fn channels_cannot_carry_local_values() {
 #[test]
 fn scopes_cannot_escape_or_use_inner_only_effects() {
     let escaped = problems(
-        "import std/async with Async, Scope\n\
+        "import std/async (Async, Scope)\n\
          fn run() -> Scope[()] does Async { async.scope(fn(s) s) }\n",
     );
     assert!(escaped.contains("error[MODE-05]"), "{escaped}");
 
     let inner_only = problems(
-        "import std/async with Async\n\
+        "import std/async (Async)\n\
          effect Inner { fn ping() -> Unit }\n\
          fn run() -> Unit does Async {\n  \
            async.scope(fn(s) {\n    \
@@ -601,15 +601,15 @@ fn scopes_cannot_escape_or_use_inner_only_effects() {
 #[test]
 fn scope_and_type_row_arguments_are_checked() {
     for code in [
-        "import std/async with Async, Scope\nfn f(_s: local Scope[i32]) -> Unit does Async {}\n",
+        "import std/async (Async, Scope)\nfn f(_s: local Scope[i32]) -> Unit does Async {}\n",
         "fn f(_x: Option[Fail[i32]]) -> Unit {}\n",
-        "import std/async with Async, Scope\nfn f[T](_x: T, _s: local Scope[T]) -> Unit does Async {}\n",
+        "import std/async (Async, Scope)\nfn f[T](_x: T, _s: local Scope[T]) -> Unit does Async {}\n",
     ] {
         let found = problems(code);
         assert!(found.contains("error[EFF-38]"), "{code}\n{found}");
     }
     let valid = program::compile(
-        "import std/async with Async, Scope\n\
+        "import std/async (Async, Scope)\n\
          effect Log { fn write(msg: String) -> Unit }\n\
          fn helper[E](s: local Scope[(Log, E)]) -> Unit does Async {\n  \
            s.spawn(fn() Log.write(\"ok\"))\n\
@@ -733,7 +733,7 @@ fn a_keyword_used_as_a_name_without_a_declaration_gives_one_message() {
             "main.ast:3 error[LEX-11] `else` is a word of the language and cannot be a name: choose another name, such as `else_value`",
         ),
         (
-            "fn main() -> Unit {\n  let _ = 1 |> for()\n}",
+            "fn main() -> Unit {\n  let _ = 1 |> for\n}",
             "main.ast:2 error[LEX-11] `for` is a word of the language and cannot be a name: choose another name, such as `for_value`",
         ),
         (
@@ -779,7 +779,7 @@ fn a_field_with_the_name_of_the_tag_is_an_error() {
     assert_eq!(problems(&code("Eq, Debug")), Vec::<String>::new());
     let record = "type Event = { type: i32 } deriving (Codec)";
     assert_eq!(problems(record), Vec::<String>::new());
-    let effect = "import std/net/remote with Api\n\
+    let effect = "import std/net/remote (Api)\n\
                   effect Log { fn add(type: String) -> i32 } deriving (Remote)\n\
                   fn api() -> Api { Api { path: \"/api/log\", version: \"1\" } }";
     let found = problems(effect);
@@ -921,19 +921,19 @@ fn one_value_of_a_database_is_a_type_whose_variants_all_hold_nothing() {
 fn a_name_that_another_module_has_names_the_import_to_write() {
     assert_snapshot!(problems_with_advice(
         "//! file: main\n\
-         import std/sky with Route\n\
-         import std/net/http/server with serve\n\
-         import std/time with Request, sleep, Shape, print_line, Some, Nowhere\n\
-         import std/encoding with Null, encode\n\
-         import std/encodng as j with Decode\n\
+         import std/sky (Route)\n\
+         import std/net/http/server (serve)\n\
+         import std/time (Request, sleep, Shape, print_line, Some, Nowhere)\n\
+         import std/encoding (Null, encode)\n\
+         import std/encodng (Decode) as j\n\
          import json\n\
-         import std/encoding/compress with Gzip\n\
+         import std/encoding/compress (Gzip)\n\
          fn f() -> Unit {}\n\
          //! file: uses\n\
-         import std/net/http with Request\n\
+         import std/net/http (Request)\n\
          fn a(request: Request) -> Route { request }\n\
          fn b() -> Unit { sleep(1) }\n\
-         fn c() -> Unit { let _ = [1, 2] |> sum(); let _ = sum([1]); let _ = filled(1, 2) }\n\
+         fn c() -> Unit { let _ = [1, 2] |> sum; let _ = sum([1]); let _ = filled(1, 2) }\n\
          fn d() -> Unit { let _ = http.Shape; let _ = http.sleep(1) }\n\
          fn e() -> Unit { let _ = Gzip }\n\
          fn g() -> Unit { count = 1 }\n"
@@ -945,7 +945,7 @@ fn a_name_that_another_module_has_names_the_import_to_write() {
 fn a_function_of_the_type_itself_is_named_before_one_of_its_module() {
     let advice = |body: &str| {
         problems_with_advice(&format!(
-            "import std/net/http with Request, Response\n\
+            "import std/net/http (Request, Response)\n\
              fn read(page: Response, request: Request) -> Unit {{ let _ = {body} }}\n"
         ))
     };
@@ -1020,7 +1020,7 @@ fn a_failure_in_a_clause_is_given_to_the_code_that_called_the_operation() {
 fn a_type_of_the_library_is_not_told_to_implement_a_trait_of_the_library() {
     let advice = |body: &str| {
         problems_with_advice(&format!(
-            "import std/time with Zone\nimport std/net/http with Response\n\
+            "import std/time (Zone)\nimport std/net/http (Response)\n\
              type Own = {{ id: i32 }}\n\
              fn f(zone: Zone, page: Response, own: Own) -> Unit {{ let _ = {body} }}\n"
         ))
@@ -1067,16 +1067,16 @@ fn a_function_that_is_missing_is_named_as_it_is_called() {
         "//! file: main\nfn f() -> i32 { max(1, 2) }\n\
          //! file: sizes\npub fn max(a: i32, b: i32) -> i32 { a + b }\n",
     );
-    assert!(own.contains("write `import sizes with max`"), "{own}");
+    assert!(own.contains("write `import sizes (max)`"), "{own}");
 }
 
 // [MOD-31]
 #[test]
 fn what_follows_from_a_failed_import_is_not_reported() {
-    let import = "import std/jsn with Encode, Json, parse";
+    let import = "import std/jsn (Encode, Json, parse)";
     let code = format!(
         "{import}\n\
-         import std/zip with Gzip\n\
+         import std/zip (Gzip)\n\
          import std/clok\n\
          type A = {{ x: Json }} deriving (Eq)\n\
          type B = {{ x: i32 }}\n\
@@ -1100,15 +1100,15 @@ fn what_follows_from_a_failed_import_is_not_reported() {
 #[test]
 fn a_function_in_front_of_a_text_names_its_import() {
     let problems = problems_with_advice("fn f() -> i32 { sql\"select 1\" }\n");
-    let expected = "`sql` is in `std/database`: write `import std/database with sql`";
+    let expected = "`sql` is in `std/database`: write `import std/database (sql)`";
     assert!(problems.contains(expected), "{problems}");
 }
 
 // [MOD-31]
 #[test]
 fn a_type_or_an_effect_that_failed_is_not_reported_where_it_is_missed() {
-    let code = "import std/missing with Clock, Decode, Problem, Route, open\n\
-                import std/database with Database\nimport std/encoding/json\n\
+    let code = "import std/missing (Clock, Decode, Problem, Route, open)\n\
+                import std/database (Database)\nimport std/encoding/json\n\
                 type Search = { search: Option[String] } deriving (Decode)\n\
                 type Mine = | NoItems | Other\ntype Yours = | NoItems | More\n\
                 effect Keep { fn all() -> Array[Problem] }\n\
@@ -1170,7 +1170,7 @@ fn a_record_that_is_not_imported_names_the_module_that_has_it() {
          pub type Room = { id: i32 }\n\
          pub type Rooms = { all: Array[Room] }\n\
          //! file: main\n\
-         import rooms with Rooms\n\
+         import rooms (Rooms)\n\
          fn all() -> Rooms { Rooms { all: [Room { id: 1 }] } }\n\
          fn main() -> Unit { console.log(\"a\") }\n",
     );
@@ -1185,7 +1185,7 @@ fn a_record_that_is_not_imported_names_the_module_that_has_it() {
     assert_eq!(
         hints,
         [
-            "`Room` is in `rooms`: write `import rooms with Rooms, Room`",
+            "`Room` is in `rooms`: write `import rooms (Rooms, Room)`",
             "write `import std/system/console` at the top of the file",
         ]
     );
@@ -1348,7 +1348,7 @@ fn a_function_of_another_package_has_no_warning() {
 #[test]
 fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
     assert_snapshot!(problems_with_advice(
-        "import std/time with Date, date\n\
+        "import std/time (Date, date)\n\
          fn good() -> Date { date\"2028-02-29\" }\n\
          fn missing() -> Date { date\"2027-02-29\" }\n\
          fn other() -> Date { date\"31.12.2027\" }\n\
@@ -1362,7 +1362,7 @@ fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
 #[test]
 fn a_time_in_the_program_is_checked_and_reading_one_names_the_tag() {
     assert_snapshot!(problems_with_advice(
-        "import std/time with Time\n\
+        "import std/time (Time)\n\
          fn good() -> Time { time\"2027-01-31T09:30:00+01:00\" }\n\
          fn missing() -> Time { time\"2027-02-29T00:00:00Z\" }\n\
          fn no_zone() -> Time { time\"2027-01-31T09:30:00\" }\n\
@@ -1375,7 +1375,7 @@ fn a_time_in_the_program_is_checked_and_reading_one_names_the_tag() {
 #[test]
 fn an_operator_that_a_type_of_the_library_has_not_names_the_function() {
     assert_snapshot!(problems_with_advice(
-        "import std/time with Date, Duration, Time\n\
+        "import std/time (Date, Duration, Time)\n\
          fn end(start: Time, length: Duration) -> Time { start + length }\n\
          fn took(start: Time, end: Time) -> Duration { end - start }\n\
          fn half(length: Duration) -> Duration { length / 2 }\n\
@@ -1400,7 +1400,7 @@ fn an_import_near_the_top_of_the_library_is_named_first() {
 #[test]
 fn a_tag_with_the_name_of_its_module_is_not_imported_on_its_own() {
     assert_snapshot!(problems_with_advice(
-        "import std/text/regex with regex\n\
+        "import std/text/regex (regex)\n\
          fn good() -> Bool { regex\"a\".is_match(\"b\") }\n"
     ));
 }
@@ -1423,7 +1423,7 @@ fn the_advice_for_a_missing_tag_is_an_import_that_works() {
 #[test]
 fn an_exact_number_in_the_program_is_checked_and_reading_one_names_the_tag() {
     assert_snapshot!(problems_with_advice(
-        "import std/core/decimal with Decimal\n\
+        "import std/core/decimal (Decimal)\n\
          fn good() -> Decimal { decimal\"-2.35\" }\n\
          fn wrong() -> Decimal { decimal\"2,35\" }\n\
          fn made(amount: i32) -> Decimal { decimal\"${amount}.50\" }\n\
@@ -1536,7 +1536,7 @@ fn handled(cases: &[(&str, &str, &str)]) {
 // [MOD-24], [EXP-40]
 #[test]
 fn an_operation_that_is_called_like_a_function_of_its_module_names_the_effect() {
-    let source = "import std/system/files with FileError, Files
+    let source = "import std/system/files (FileError, Files)
 
 fn main() -> Unit does Files, Fail[FileError] { files.create_folder(\"new\") }
 ";
@@ -1624,7 +1624,7 @@ fn a_form_of_another_language_is_checked_as_what_was_meant() {
         "if let Some(n) = Some(3) && n > 2 { n == 3 } else { false }",
         "if true && let Some(n) = Some(3) { n == 3 } else { false }",
         "if let Some(n) = Some(3) && let Some(m) = Some(n) { n == m } else { false }",
-        "[1] |> double() == [2] && pair().0 == 1",
+        "[1] |> double == [2] && pair().0 == 1",
     ] {
         let source = format!("{pair}{double}pub fn f() -> Bool {{\n  {code}\n}}\n");
         let found = problems(&source);
@@ -1635,7 +1635,7 @@ fn a_form_of_another_language_is_checked_as_what_was_meant() {
 // [EXP-60], [EFF-18]
 #[test]
 fn a_stream_with_an_unknown_effect_has_no_message_about_its_question_mark() {
-    let source = "import std/core/stream with Stream
+    let source = "import std/core/stream (Stream)
 
 fn read(rows: Stream[i32, Fail[Missing]]) -> Unit does Fail[Missing] {
   for _ in rows? {}
@@ -1658,7 +1658,7 @@ fn made() -> i32 does Fail[Missing] { 1 }
 // [PRG-04], [PRG-120]
 #[test]
 fn a_stream_is_no_value_outside_of_functions() {
-    let source = "import std/core/stream with Stream
+    let source = "import std/core/stream (Stream)
 
 let numbers: Stream[i32, ()] = Stream.from_items([1])
 
@@ -1672,8 +1672,8 @@ let counts: Array[i32] = Stream.from_items([1]).to_array().unwrap_or([])
 // [EXP-19], [TYP-41]
 #[test]
 fn an_unknown_type_of_the_values_of_a_stream_is_written_in_the_loop() {
-    let source = "import std/core/stream with Stream
-import std/encoding with DecodeError
+    let source = "import std/core/stream (Stream)
+import std/encoding (DecodeError)
 import std/encoding/json
 
 type Sale = { item: String, cents: i64 } deriving (Decode)
@@ -1748,8 +1748,8 @@ fn the_question_mark_of_a_stream_stands_at_its_loop() {
     ];
     let shown = cases.map(|(effects, code)| {
         let source = format!(
-            "import std/core/stream with Stream
-import std/system/files with FileError, Files
+            "import std/core/stream (Stream)
+import std/system/files (FileError, Files)
 
 type Problem = | Disk(FileError)
 
@@ -1775,19 +1775,19 @@ fn read() -> Unit {effects} {{
 // [EFF-07], [TYP-20], [TYP-06]
 #[test]
 fn what_is_missing_is_said_as_it_is_written() {
-    let effects = "import std/net/http with Http, Route\n\
+    let effects = "import std/net/http (Http, Route)\n\
         effect Desk { fn left() -> i32 }\n\
         fn small() -> Route[Desk] { Route.get(\"/\", fn(_) http.text(\"${Desk.left()}\")) }\n\
         fn large() -> Route[(Desk, Http)] { Route.get(\"/a\", fn(_) http.text(\"${Desk.left()}\")) }\n\
         fn all() -> Array[Route[(Desk, Http)]] { [large(), small()] }\n";
-    let unknown = "import std/crypto with Key\n\
-        import std/net/http with Route\n\
-        import std/web/sessions with Session, SessionSettings\n\
+    let unknown = "import std/crypto (Key)\n\
+        import std/net/http (Route)\n\
+        import std/web/sessions (Session, SessionSettings)\n\
         fn main() {\n  let settings = SessionSettings.new(Key.new())\n  \
         let routes = [Route.get(\"/\", fn(_) http.text(\"${Session.current().is_some()}\"))]\n  \
-        let _ = routes |> Route.around(fn(request, next) {\n    \
+        let _ = routes |> Route.around(_, fn(request, next) {\n    \
         with sessions.in_store(settings, request)\n    next()?\n  })\n}\n";
-    let message = "import std/encoding/proto/well_known with StringValue\n\
+    let message = "import std/encoding/proto/well_known (StringValue)\n\
         fn tea() -> StringValue { StringValue { value: \"tea\" } }\n";
     let all = [effects, unknown, message].map(problems_with_advice);
     assert_eq!(
@@ -1803,7 +1803,7 @@ fn what_is_missing_is_said_as_it_is_written() {
          nothing says what `T` is in `Session[T]` of `in_store`: write it in the type of the code \
          that uses `Session`, as in `does Session[Unit]` or `Route[Session[Unit]]`\n\
          main.ast:2 error[TYP-06] `unknown: Unknown` is missing in this `StringValue`\n  \
-         write `{ StringValue.empty() with ... }`, which has a value for each field that is not \
+         write `{ ..StringValue.empty(), ... }`, which has a value for each field that is not \
          written"
     );
 }

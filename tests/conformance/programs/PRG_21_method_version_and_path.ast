@@ -2,8 +2,8 @@
 // of the service runs: [PRG-21].
 
 import std/async
-import std/net/http with Request, Response
-import std/net/remote with Api, CallProblem
+import std/net/http (Request, Response)
+import std/net/remote (Api, CallProblem)
 import std/net/remote/calling
 
 effect Shop {

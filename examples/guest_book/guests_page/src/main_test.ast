@@ -3,7 +3,7 @@
 import std/async
 import std/web/page/visit
 
-import guests_api with Guests
+import guests_api (Guests)
 import main
 
 test "a person signs, and sees the name" {

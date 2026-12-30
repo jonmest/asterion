@@ -1,12 +1,12 @@
 //! Tar files that this module writes and reads. The suite `tar` has those of other programs.
 
-import std/async with Async
-import std/core/stream with Stream, Writer
-import std/encoding/compress with CompressError
-import std/system/files with FileError, Files
-import std/system/tar with TarEntry, TarError
-import std/testing with assert_panics
-import std/time with Time, duration
+import std/async (Async)
+import std/core/stream (Stream, Writer)
+import std/encoding/compress (CompressError)
+import std/system/files (FileError, Files)
+import std/system/tar (TarEntry, TarError)
+import std/testing (assert_panics)
+import std/time (Time, duration)
 
 /// A stream of bytes in parts that fit no block.
 fn in_parts(bytes: Array[u8]) -> Stream[Array[u8], ()] {

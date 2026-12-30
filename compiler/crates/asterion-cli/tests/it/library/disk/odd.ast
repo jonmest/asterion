@@ -1,11 +1,11 @@
 /// What only a real disk and a real system can show: folders that are closed, a folder that another one takes the place
 /// of, and names of variables that are not UTF-8.
 
-import std/async with Async
-import std/system/env with Env
-import std/system/files with FileError, Files
-import std/system/processes with Command, Processes
-import std/time with Time, duration
+import std/async (Async)
+import std/system/env (Env)
+import std/system/files (FileError, Files)
+import std/system/processes (Command, Processes)
+import std/time (Time, duration)
 
 /// A folder for a while in which a program closed a folder, as one that keeps what it downloaded.
 fn closed_folders() -> Unit does Console, Files, Fail[FileError] {

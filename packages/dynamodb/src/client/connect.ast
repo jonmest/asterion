@@ -1,14 +1,14 @@
 /// Handling `Dynamo` with DynamoDB itself.
 
-import std/async with Async
-import std/cloud/aws with AwsKeys
-import std/net/http with Http
-import std/system/random with Random
-import std/time with Clock, Duration, duration
+import std/async (Async)
+import std/cloud/aws (AwsKeys)
+import std/net/http (Http)
+import std/system/random (Random)
+import std/time (Clock, Duration, duration)
 
-import client/asking with Server
-import client/running with run
-import driver with Dynamo
+import client/asking (Server)
+import client/running (run)
+import driver (Dynamo)
 
 /// Runs `body` with the DynamoDB of a region, such as `eu-north-1`, and with the keys of `aws.connect` or `aws.keys` around
 /// it. Nothing is sent before the first operation.

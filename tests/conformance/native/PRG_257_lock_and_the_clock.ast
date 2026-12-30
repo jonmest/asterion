@@ -1,9 +1,9 @@
 //! A lock in Redis is given up in time, also if somebody sets the clock of the system back.
 
-import std/async with Async
-import std/database/redis with Answers, Redis, RedisError, Reply
-import std/database/redis/locks with LockError
-import std/time with Clock, Duration, Time
+import std/async (Async)
+import std/database/redis (Answers, Redis, RedisError, Reply)
+import std/database/redis/locks (LockError)
+import std/time (Clock, Duration, Time)
 
 /// Runs `body` with a server that gives the first lock and is gone after that, and with a system
 /// whose clock goes back by an hour with each look. Gives how long it took as well.

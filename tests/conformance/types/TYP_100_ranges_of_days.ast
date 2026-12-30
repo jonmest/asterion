@@ -1,6 +1,6 @@
 //! Ranges of days, which work as those of numbers.
 
-import std/time with Date, date
+import std/time (Date, date)
 
 test "a loop goes through the days, also over the end of a month" {
   let mut seen: Array[String] = []

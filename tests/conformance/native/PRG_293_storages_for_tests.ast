@@ -1,8 +1,8 @@
 //! Testing a program that uses a storage: with one in memory, and with one that fails.
 
 import std/async
-import std/cloud/storage with About, Storage, StorageError
-import std/time with Time, duration
+import std/cloud/storage (About, Storage, StorageError)
+import std/time (Time, duration)
 
 /// Functions of a program that are tested without a server.
 fn rename(from: String, to: String) -> Unit does Storage, Fail[StorageError] {

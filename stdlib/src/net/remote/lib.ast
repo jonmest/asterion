@@ -2,9 +2,9 @@
 /// Both have the package that declares the effect with `deriving (Remote)`.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/net/http with Http
-/// import std/net/remote with Api, CallProblem, Caller
+/// import std/async (Async)
+/// import std/net/http (Http)
+/// import std/net/remote (Api, CallProblem, Caller)
 ///
 /// pub effect Notes {
 ///   fn add(text: String) -> u32
@@ -27,12 +27,12 @@
 /// ```
 
 /// The API
-pub import std/net/remote/api with Api, CallProblem, Problem, Versioned
+pub import std/net/remote/api (Api, CallProblem, Problem, Versioned)
 
 /// Values over time
-pub import std/net/remote/feed with Feed
+pub import std/net/remote/feed (Feed)
 
 /// The service
-pub import std/net/remote/caller with Caller
+pub import std/net/remote/caller (Caller)
 
-pub import std/net/remote/serving with answered, route
+pub import std/net/remote/serving (answered, route)

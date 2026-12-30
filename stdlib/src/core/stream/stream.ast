@@ -1,9 +1,9 @@
 /// The type `Stream` of `std/core/stream`. Its functions are called with the type or a value before the
 /// dot, as `Stream.new(..)` and `stream.map(..)`, without another import.
 
-import std/core/cell with Cell
-import std/core/stream/state with Held, Unused, close_state, put_state, take_state, take_unused
-import std/core/stream/text_lines with Rest, next_line
+import std/core/cell (Cell)
+import std/core/stream/state (Held, Unused, close_state, put_state, take_state, take_unused)
+import std/core/stream/text_lines (Rest, next_line)
 
 /// Values that come one after the other. A `for` loop goes through them and closes the stream,
 /// however it ends. Only one of them is in memory at a time, and each comes once.
@@ -25,8 +25,8 @@ impl[T, E] Debug for Stream[T, E] {
 /// or when nobody wants more, but not if `open` never ran: what is open already goes to `unfold`.
 ///
 /// ```ml
-/// import std/core/stream with Stream
-/// import std/system/files with FileError, Files
+/// import std/core/stream (Stream)
+/// import std/system/files (FileError, Files)
 ///
 /// fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
 ///   Stream.new(
@@ -71,7 +71,7 @@ pub fn new[S, T, E](
 /// when nobody wants more, for what `next` reads from.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// let powers = Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
 /// assert(powers.take(5).to_array() == Some([1, 2, 4, 8, 16]))
@@ -212,7 +212,7 @@ pub fn next[T, E](stream: Stream[T, E]) -> Option[T] does E {
 /// that calls `next` itself needs it. Closing a stream that has ended does nothing.
 pub fn close[T, E](stream: Stream[T, E]) -> Unit does E {
   // A loop closes its stream to the end, also if the task is cancelled meanwhile.
-  let ended = { stream with ask: fn() None }
+  let ended = { ..stream, ask: fn() None }
   for _ in ended {}
 }
 
@@ -256,7 +256,7 @@ type Left = { count: usize }
 /// The values after the first `count`, which are read and dropped when the first value is asked for.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// assert(Stream.from_items(1..=5).skip(3).to_array() == Some([4, 5]))
 /// ```
@@ -281,7 +281,7 @@ pub fn skip[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E] {
 /// stream is closed after it.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// let powers = Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
 /// assert(powers.take_while(fn(number) number < 10).to_array() == Some([1, 2, 4, 8]))
@@ -299,7 +299,7 @@ pub fn take_while[T, E](
 /// Pairs of each position and its value. The first position is 0.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// assert(Stream.from_items(["a", "b"]).enumerate().to_array() == Some([(0, "a"), (1, "b")]))
 /// ```
@@ -316,7 +316,7 @@ pub fn enumerate[T, E](stream: Stream[T, E]) -> Stream[(usize, T), E] {
 /// Changes each value into an array, and gives the elements of all of them, one after the other.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// let words = Stream.from_items(["a b", "", "c"]).flat_map(fn(line) line.words())
 /// assert(words.to_array() == Some(["a", "b", "c"]))
@@ -347,7 +347,7 @@ pub fn flat_map[A, B, E](
 /// Both streams are closed then.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// let pairs = Stream.from_items(["a", "b"]).zip(Stream.from_items([1, 2, 3]))
 /// assert(pairs.to_array() == Some([("a", 1), ("b", 2)]))
@@ -378,7 +378,7 @@ pub fn zip[A, B, E](stream: Stream[A, E], others: Stream[B, E]) -> Stream[(A, B)
 /// each change.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// let all = Stream.from_items([1, 2]).concat(Stream.from_items([3]))
 /// assert(all.to_array() == Some([1, 2, 3]))

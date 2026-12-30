@@ -1,11 +1,19 @@
 /// Plain scalars and scalars in quotes (7.3), which can go over several lines.
 
-import std/core/units with Source, end
-import std/encoding/inner/document with Wrong, fail
-import std/encoding/inner/escapes with escape
-import std/encoding/yaml/space with
-  blanks, fold, folded, is_blank, is_break, is_flow_mark, is_marker, is_space
-import std/encoding/yaml/tree with Spot, at
+import std/core/units (Source, end)
+import std/encoding/inner/document (Wrong, fail)
+import std/encoding/inner/escapes (escape)
+import std/encoding/yaml/space (
+  blanks,
+  fold,
+  folded,
+  is_blank,
+  is_break,
+  is_flow_mark,
+  is_marker,
+  is_space,
+)
+import std/encoding/yaml/tree (Spot, at)
 
 /// A scalar that was read, and what comes after it.
 pub(pkg) type Scalar = { text: String, after: Spot }
@@ -181,7 +189,7 @@ fn continued(
   at: usize,
 ) -> space.Fold does Fail[Wrong] {
   let next = fold(text, at)
-  if text.unit(next.spot.at) == end || is_marker(text, { next.spot with at: next.spot.line }) {
+  if text.unit(next.spot.at) == end || is_marker(text, { ..next.spot, at: next.spot.line }) {
     fail(from.at, "the quote is not closed")
   }
 

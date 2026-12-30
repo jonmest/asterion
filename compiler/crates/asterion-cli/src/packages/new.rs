@@ -100,8 +100,23 @@ const PAGE: &str = r#"/// The page `PACKAGE_NAME`: a list of things to do, which
 /// `asterion build` writes the page into the folder `dist`. With a file `index.html` next to
 /// `asterion.toml`, it has a title and styles of its own.
 
-import std/web/page with
-  PageRoute, State, View, checkbox, each, field, form, h1, li, route, state, stored, submit, text, ul
+import std/web/page (
+  PageRoute,
+  State,
+  View,
+  checkbox,
+  each,
+  field,
+  form,
+  h1,
+  li,
+  route,
+  state,
+  stored,
+  submit,
+  text,
+  ul,
+)
 import std/web/page/browser
 import std/web/page/visit
 
@@ -126,7 +141,7 @@ fn tasks_page() -> Unit does View {
     each(0..tasks.get().len(), fn(at) at, fn(at) {
       let is_done = tasks.piece(
         fn(tasks) tasks[at].is_done,
-        fn(tasks, is_done) tasks.set(at, { tasks[at] with is_done }),
+        fn(tasks, is_done) tasks.set(at, { ..tasks[at], is_done }),
       )
       li { checkbox(tasks.get()[at].title, is_done) }
     })

@@ -349,8 +349,6 @@ pub enum SyntaxKind {
     /// A node.
     SourceFile,
     /// A node.
-    Stage,
-    /// A node.
     StringLit,
     /// A node.
     TemplateExpr,
@@ -566,7 +564,6 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::Row, "code"),
     (SyntaxKind::SelfParam, "code"),
     (SyntaxKind::SourceFile, "code"),
-    (SyntaxKind::Stage, "code"),
     (SyntaxKind::StringLit, "code"),
     (SyntaxKind::TemplateExpr, "code"),
     (SyntaxKind::Test, "code"),

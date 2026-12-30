@@ -68,7 +68,7 @@ fn one[E](f: fn() -> i32 does E) -> i32 does E { let _ = E.default(); let _ = E.
 => main:8 error[EFF-38] `E.default`: this type parameter stands for effects, so it cannot be a type
 => main:8 error[EFF-38] `E.missing`: this type parameter stands for effects, so it cannot be a type
 
-import std/core/list with List
+import std/core/list (List)
 
 trait Show { fn show(self) -> String }
 impl[T, U: Show] Show for Option[T] { fn show(self) -> String { "" } }
@@ -80,7 +80,7 @@ fn one(x: Option[i32], y: List[i32]) -> (String, String) { (x.show(), y.show()) 
 opaque type Wrapper[T] = T
 trait Wrap { fn wrap(self) -> i32 }
 impl Wrap for Wrapper[i32] {
-  fn wrap(self) -> i32 { let _ = "hello" |> Self(); let _ = Self(true); let Self(x) = self; x }
+  fn wrap(self) -> i32 { let _ = "hello" |> Self; let _ = Self(true); let Self(x) = self; x }
 }
 type Pair[T] = { one: T }
 impl Wrap for Pair[i32] { fn wrap(self) -> i32 { let _ = Self { one: "" }; 1 } }
@@ -122,7 +122,7 @@ impl Wrap for Maybe { fn wrap(self) -> i32 { let _ = Self(1); 1 } }
 => main:4 error[MOD-24] `Self`: `Self` stands for `i32`, whose values are not created by name
 => main:5 error[MOD-24] `Self`: `Self` stands for `Option[i32]`, whose values are not created by name
 
-import std/core/list with List
+import std/core/list (List)
 
 trait A { fn go(self) -> i32 }
 trait B { fn go(self) -> i32 }
@@ -138,8 +138,8 @@ fn one(x: List[Missing]) -> i32 { Some(missing).go() + x.go() }
 pub type Square = { side: i32 }
 fn hidden() -> i32 { 1 }
 //! file: main
-import std/core/list with List
-import shapes with Square
+import std/core/list (List)
+import shapes (Square)
 trait Shape { fn unit() -> Self; fn area(self) -> i32 }
 type Circle = { radius: i32 }
 impl Shape for i32 { fn unit() -> Self { 1 }; fn area(self) -> i32 { self } }
@@ -196,4 +196,4 @@ pub trait Area { fn area(self) -> i32 }
 impl Area for i32 { fn area(self) -> i32 { self } }
 //! file: main
 fn one(x: i32) -> i32 { x.area() }
-=> main:1 error[EXP-39] `x.area()`: there is no function `area` for the type `i32` (hint: the trait `Area` of `shapes` has this function, and this module does not import it: write `import shapes with Area`) [line 1: `Area` has this function]
+=> main:1 error[EXP-39] `x.area()`: there is no function `area` for the type `i32` (hint: the trait `Area` of `shapes` has this function, and this module does not import it: write `import shapes (Area)`) [line 1: `Area` has this function]

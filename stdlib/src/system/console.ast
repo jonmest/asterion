@@ -14,8 +14,8 @@
 /// }
 /// ```
 
-import std/core/output with Terminal
-import std/core/stream/text_lines with text, until_end
+import std/core/output (Terminal)
+import std/core/stream/text_lines (text, until_end)
 
 /// What a function wrote to the standard output and to the standard error. Bytes that are no UTF-8
 /// are `U+FFFD` here.

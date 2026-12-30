@@ -1,14 +1,14 @@
 //! 7. A program for the command line: somebody agrees in a browser on any machine, and the next time the program knows
 //! them.
 
-import std/async with Async
-import std/crypto with Key
-import std/system/random with Random
-import std/time with Clock, duration
-import std/web/oauth with App, OAuth, OAuthError, Provider
-import std/web/oauth/pretend with Pretend
+import std/async (Async)
+import std/crypto (Key)
+import std/system/random (Random)
+import std/time (Clock, duration)
+import std/web/oauth (App, OAuth, OAuthError, Provider)
+import std/web/oauth/pretend (Pretend)
 import std/web/oauth/sign_in
-import std/web/oauth/tokens with DeviceCode, Tokens
+import std/web/oauth/tokens (DeviceCode, Tokens)
 
 import browser
 

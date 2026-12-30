@@ -1,10 +1,10 @@
 /// Looking at everything that a program does with a storage, for `std/cloud/storage/observed`.
 
-import std/cloud/storage/effect with Storage
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with text
-import std/cloud/storage/source with Began, OpenObject, Reading, opened
-import std/core/cell with Cell
+import std/cloud/storage/effect (Storage)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (text)
+import std/cloud/storage/source (Began, OpenObject, Reading, opened)
+import std/core/cell (Cell)
 
 /// What becomes of the operations of a storage. It is an effect, and not two functions that `watched` gets: a clause that
 /// calls a closure takes turns with itself (`[EFF-33]`), and then one task at a time would use the storage.
@@ -53,8 +53,8 @@ pub(pkg) fn watched[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, 
       let answer = Storage.next_bytes(open)
       reading.change(fn(reading) (
         match answer {
-          Ok(bytes) => { reading with bytes: reading.bytes + bytes.len().to_u64() }
-          Err(error) => { reading with failure: Some(error) }
+          Ok(bytes) => { ..reading, bytes: reading.bytes + bytes.len().to_u64() }
+          Err(error) => { ..reading, failure: Some(error) }
         },
         (),
       ))

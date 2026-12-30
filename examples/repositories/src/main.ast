@@ -2,8 +2,8 @@
 ///
 /// Run it with `asterion run examples/repositories -- . ../another`.
 
-import std/system/env with Env
-import std/system/processes with Command, Finished, ProcessError, ProcessProblem, Processes
+import std/system/env (Env)
+import std/system/processes (Command, Finished, ProcessError, ProcessProblem, Processes)
 
 /// What the program shows of a repository.
 type Repository = { branch: String, changed: usize, last: String } deriving (Eq, Debug)

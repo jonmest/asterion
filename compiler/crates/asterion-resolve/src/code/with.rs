@@ -7,6 +7,7 @@ use asterion_syntax::ast;
 
 use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::expressions;
+use crate::code::gaps;
 use crate::code::paths::Callee;
 use crate::code::tree::{Argument, Closure, ClosureForm, Expr, ExprId};
 
@@ -148,12 +149,14 @@ impl BodyLowering<'_> {
             let message = "leave out the empty `()`, because `with f` says the same as `with f()`";
             self.base.error(SpecRule::EXP_51, node, message);
         }
-        let callee = match call.function() {
-            Some(function) => self.callee(&function),
-            None => Callee::Value(self.optional_expr(None, node)),
-        };
+        if let Some(gap) = gaps::gaps(call).next() {
+            let message =
+                "`with` makes this call at once, so no argument can be left open with `_`";
+            let gap = self.node(&gap);
+            return Err(self.base.error(SpecRule::EXP_51, gap, message));
+        }
         Ok(Call {
-            callee,
+            callee: self.callee_of(call, node),
             arguments: self.arguments(arguments.into_iter(), None),
             node,
             question: None,

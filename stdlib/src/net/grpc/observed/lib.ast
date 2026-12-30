@@ -1,7 +1,7 @@
 /// What gRPC does, seen in the log, in numbers, and in traces.
 ///
 /// ```ml
-/// import std/net/grpc with Service
+/// import std/net/grpc (Service)
 /// import std/net/grpc/health
 /// import std/net/grpc/observed
 /// import std/observe/log
@@ -13,7 +13,7 @@
 ///   with metrics.in_memory
 ///   with trace.ignored
 ///   // The list has the services of the program, such as `orders.orders_service(taking_orders)`.
-///   let services = health.with_health([]) |> Service.around(fn(next) {
+///   let services = health.with_health([]) |> Service.around(_, fn(next) {
 ///     with observed.traced
 ///     with observed.logged
 ///     with observed.measured
@@ -30,7 +30,7 @@
 /// `servers_logged`, which says that a server listens. The names of numbers and spans are those of OpenTelemetry, so tools know them.
 
 /// The calls that a service answers
-pub import std/net/grpc/observed/service with logged, measured, servers_logged, traced
+pub import std/net/grpc/observed/service (logged, measured, servers_logged, traced)
 
 /// The calls that the program makes
-pub import std/net/grpc/observed/calls with calls_logged, calls_measured, calls_traced
+pub import std/net/grpc/observed/calls (calls_logged, calls_measured, calls_traced)

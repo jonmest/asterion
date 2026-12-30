@@ -1,6 +1,6 @@
 //! Arrays in fields of records that are elements of the array in a `mut` variable (EXP-07).
 //!
-//! `stack[i] = { stack[i] with f: stack[i].f.push(x) }` and `stack[i].f = stack[i].f.push(x)` put
+//! `stack[i] = { ..stack[i], f: stack[i].f.push(x) }` and `stack[i].f = stack[i].f.push(x)` put
 //! a record made from the element back at the same position. If the change of `stack` is in place,
 //! the old record leaves the only array that had it, so its array `f` may be changed in place and go
 //! to the new record. The runtime notes the outer array for such an inner array, and changes it in
@@ -47,7 +47,7 @@ struct Rebuilt {
     /// The copy of the array, as `old` in `let old = stack`, which the change of the array gets.
     old: VariableId,
     /// The variable with the whole element, if it reads that before the new record, as in
-    /// `{ stack[i] with .. }`.
+    /// `{ ..stack[i], a: b }`.
     base: Option<VariableId>,
     /// Fields of that element that it reads, other than for the same field of the new record.
     other_fields: Vec<String>,
@@ -104,7 +104,7 @@ pub(super) fn plan(code: &Code<'_>, region: &Region<'_>, outer: &[Change]) -> Pl
     }
 }
 
-/// `stack[i] = { stack[i] with f: stack[i].f.push(x) }`, `stack[i].f = stack[i].f.push(x)`, or
+/// `stack[i] = { ..stack[i], f: stack[i].f.push(x) }`, `stack[i].f = stack[i].f.push(x)`, or
 /// one like them, where every read of an element is at the same position.
 fn rebuilt(code: &Code<'_>, variable: VariableId, change: &Change) -> Option<Rebuilt> {
     let body = code.body;

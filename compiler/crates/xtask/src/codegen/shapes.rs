@@ -203,12 +203,12 @@ mod tests {
     #[test]
     fn each_type_that_an_effect_leads_to_has_a_line_and_no_other() {
         let modules = [
-            ("prelude", "pub import std/option with Option\n"),
+            ("prelude", "pub import std/option (Option)\n"),
             ("option", "pub type Option[T] = Some(T) | None\n"),
             (
                 "net",
-                "pub import std/net/inner with Settings\n\
-                 import std/core with Other\n\
+                "pub import std/net/inner (Settings)\n\
+                 import std/core (Other)\n\
                  pub effect Net {\n  /// Opens it.\n  fn open(with: Settings) -> Option[i32]\n}\n\
                  pub effect Far { fn go(to: Other) -> Unit }\n",
             ),

@@ -1,33 +1,33 @@
 // What the failures of the library say about trying again. Those of a request are in `programs`.
 
-import std/async with CanRetry
-import std/async/rate with TooMany
-import std/cloud/aws with AwsError
-import std/cloud/storage with StorageError
-import std/database with DatabaseError
-import std/database/redis with RedisError
-import std/database/redis/locks with LockError
-import std/encoding with DecodeError
+import std/async (CanRetry)
+import std/async/rate (TooMany)
+import std/cloud/aws (AwsError)
+import std/cloud/storage (StorageError)
+import std/database (DatabaseError)
+import std/database/redis (RedisError)
+import std/database/redis/locks (LockError)
+import std/encoding (DecodeError)
 import std/encoding/json
 import std/encoding/proto
-import std/encoding/proto/well_known with Any
-import std/net/grpc with Code, Status
-import std/net/http with Header, HttpError, HttpProblem, Response
-import std/net/http/events with EventError
-import std/net/http/socket with SocketError
-import std/net/kafka with KafkaError
-import std/net/remote with CallProblem
-import std/net/tcp with TcpError, TcpProblem
-import std/net/urls with Url
-import std/observe/inspect with InspectError
-import std/system/env with EnvError
-import std/system/files with FileError, FileProblem
-import std/system/processes with ProcessError, ProcessProblem
-import std/system/uuid with Uuid
-import std/text/regex with Regex
-import std/time with Duration, Time
-import std/web/oauth with OAuthError
-import std/web/sessions with SessionError
+import std/encoding/proto/well_known (Any)
+import std/net/grpc (Code, Status)
+import std/net/http (Header, HttpError, HttpProblem, Response)
+import std/net/http/events (EventError)
+import std/net/http/socket (SocketError)
+import std/net/kafka (KafkaError)
+import std/net/remote (CallProblem)
+import std/net/tcp (TcpError, TcpProblem)
+import std/net/urls (Url)
+import std/observe/inspect (InspectError)
+import std/system/env (EnvError)
+import std/system/files (FileError, FileProblem)
+import std/system/processes (ProcessError, ProcessProblem)
+import std/system/uuid (Uuid)
+import std/text/regex (Regex)
+import std/time (Duration, Time)
+import std/web/oauth (OAuthError)
+import std/web/sessions (SessionError)
 
 /// What each failure says: `"again"` if it can be tried again, `"later"` if it is temporary only, and
 /// `"no"`.
@@ -135,7 +135,7 @@ test "gRPC, and how long its server wants to be left alone" {
   ])
 
   // No server began the call, which only helps if the failure can pass.
-  let unsent = failures.map(fn(status) { status with repeatable: true })
+  let unsent = failures.map(fn(status) { ..status, repeatable: true })
   assert(says(unsent).take(4) == ["again", "again", "again", "later"])
 
   let busy = Status.new(Unavailable, "no")
@@ -143,12 +143,13 @@ test "gRPC, and how long its server wants to be left alone" {
 
   // The message `google.rpc.RetryInfo`, whose only field is the time.
   let delay = proto.encode(well_known.from_duration(Duration.millis(1500)))
-  let info = { Any.empty() with
+  let info = {
+    ..Any.empty(),
     type_url: "type.googleapis.com/google.rpc.RetryInfo",
     value: [10, delay.len().to_u8()].concat(delay),
   }
 
-  let asking = { busy with details: [info] }
+  let asking = { ..busy, details: [info] }
   assert(asking.retry_after() == Some(Duration.millis(1500)))
   assert(says([asking]) == ["again"])
 }
@@ -261,7 +262,7 @@ test "what is wrong stays wrong" {
   assert(says([Time.parse("x").err().expect("a failure")]) == ["no"])
   assert(says([Uuid.parse("x").err().expect("a failure")]) == ["no"])
 
-  let nobody = { Any.empty() with type_url: "a/Nobody" }
+  let nobody = { ..Any.empty(), type_url: "a/Nobody" }
   assert(says([proto.encode_json(nobody).err().expect("a failure")]) == ["no"])
   assert(says([Regex.parse("(").err().expect("a failure")]) == ["no"])
   assert(says([Url.parse("shop").err().expect("a failure")]) == ["no"])

@@ -1,6 +1,6 @@
 /// DER, in which the files of keys are written: pieces that have a tag, a length, and a content.
 
-import std/crypto/keys/kind with KeyKind
+import std/crypto/keys/kind (KeyKind)
 import std/crypto/sealing
 
 /// The tags of the pieces that keys consist of.

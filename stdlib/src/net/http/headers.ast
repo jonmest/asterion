@@ -1,6 +1,6 @@
 /// Methods and headers, and what `Request`, `Response`, and `Refusal` have in common.
 
-import std/debug with DebugParts
+import std/debug (DebugParts)
 
 /// What a request wants to do with what is at its address.
 /// also: Verb
@@ -169,7 +169,7 @@ pub(pkg) fn with_missing(headers: Array[Header], more: Array[Header]) -> Array[H
 fn for_one_browser(header: Header) -> Header {
   let is_shared = header.name.to_lower() == "cache-control"
     && ["public", "s-maxage"].any(fn(word) header.value.to_lower().contains(word))
-  if is_shared { { header with value: "private" } } else { header }
+  if is_shared { { ..header, value: "private" } } else { header }
 }
 
 /// The value of the header `request-id`, which a page sends with each call so that a problem that a person reports can

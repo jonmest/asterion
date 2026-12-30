@@ -1,7 +1,7 @@
 /// How a value is read from the words of a command line: the trait `Arguments` of
 /// `std/system/args`, and what `deriving (Arguments)` builds on.
 
-import std/system/args/inner/words with dashed, listed
+import std/system/args/inner/words (dashed, listed)
 
 /// Types that arguments can be read as. `deriving (Arguments)` writes it for a record, whose fields
 /// are the options, and for a sum type, whose variants are commands or the choices of an option. A
@@ -123,7 +123,7 @@ pub(pkg) fn take[T](part: Part[T], given: Given) -> T does Fail[String] {
     Single(_) => Words(given.values.get_or(part.described.name, []))
     Group(_, _) | Commands(_, _, _) | Impossible(_) => Below
   }
-  (part.reader.read)({ given with here })?
+  (part.reader.read)({ ..given, here })?
 }
 
 /// The reader of a record that `make` makes, for `deriving (Arguments)`.
@@ -156,7 +156,7 @@ pub(pkg) fn choice[T](
     read: fn(given) match given.here {
       Below => {
         let name = given.commands.first().unwrap_or("")
-        make(name, { given with commands: given.commands.skip(1) })?
+        make(name, { ..given, commands: given.commands.skip(1) })?
       }
 
       Words(_) => {

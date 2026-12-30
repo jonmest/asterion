@@ -1,6 +1,6 @@
 /// What the code of a service knows of the call that it answers.
 
-import std/net/http with Header
+import std/net/http (Header)
 
 /// Who calls, and what is said besides the messages. The code of a service performs it.
 /// also: metadata, context, ServerContext
@@ -38,7 +38,7 @@ pub(pkg) fn called_with[T, E](
   headers: Array[Header],
   body: fn() -> T does (GrpcCaller, E),
 ) -> T does E {
-  let arrived = headers.map(fn(header) ({ header with name: header.name.to_lower() }))
+  let arrived = headers.map(fn(header) ({ ..header, name: header.name.to_lower() }))
   handle body() {
     GrpcCaller.method() => resume("/test/Test")
     GrpcCaller.headers() => resume(arrived)

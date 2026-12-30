@@ -3,7 +3,7 @@
 /// span around it.
 ///
 /// ```ml
-/// import std/cloud/storage with Storage
+/// import std/cloud/storage (Storage)
 /// import std/cloud/storage/observed
 /// import std/observe/log
 ///
@@ -16,17 +16,17 @@
 /// ```
 ///
 /// ```ml
-/// import std/cloud/storage with Storage
+/// import std/cloud/storage (Storage)
 /// import std/cloud/storage/observed as files
-/// import std/net/http with Route
+/// import std/net/http (Route)
 /// import std/net/http/observed
-/// import std/observe/log with Log
-/// import std/observe/trace with Trace
+/// import std/observe/log (Log)
+/// import std/observe/trace (Trace)
 ///
 /// effect App = Storage, Log, Trace
 ///
 /// fn service(photos: Array[Route[App]]) -> Array[Route[App]] {
-///   photos |> Route.around_all(fn(request, next) {
+///   photos |> Route.around_all(_, fn(request, next) {
 ///     with observed.traced(request)
 ///     with files.traced
 ///     next()?
@@ -37,14 +37,14 @@
 /// Keys are shown, because they say what was slow or failed, so a key has nothing in it that nobody may see. The bytes, what
 /// is said about an object, and links are never shown.
 
-import std/cloud/storage/effect with Storage
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/source with Began, BegunSpan
-import std/cloud/storage/watching with Watching, watched
-import std/observe/log with Field, Log
-import std/observe/metrics with Counter, Histogram, Metrics
-import std/observe/trace with Span, Trace
-import std/time with Clock, Duration, duration
+import std/cloud/storage/effect (Storage)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/source (Began, BegunSpan)
+import std/cloud/storage/watching (Watching, watched)
+import std/observe/log (Field, Log)
+import std/observe/metrics (Counter, Histogram, Metrics)
+import std/observe/trace (Span, Trace)
+import std/time (Clock, Duration, duration)
 
 /// Whether a failure is an answer that a program can expect: there is no such object, or somebody else wrote it.
 fn is_expected(error: StorageError) -> Bool {

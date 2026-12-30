@@ -1,6 +1,6 @@
 // Files in memory, for tests of programs that use files.
 
-import std/system/files with FileEntry, FileError, FileProblem, FileUse, Files
+import std/system/files (FileEntry, FileError, FileProblem, FileUse, Files)
 import std/system/paths
 
 fn shown[T](result: Result[T, FileError]) -> String {

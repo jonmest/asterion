@@ -36,7 +36,7 @@ fn the_form_that_the_language_had_before_is_shown_as_it_is_now() {
             "Encode(names: \"snake_case\"), Decode(a, names: \"snake_case\")",
         ),
         (
-            "import std/encoding with Codec\ntrait Kept = Codec + Eq\ntype A as \"UPPER_CASE\" = B | C deriving (Debug, Kept)",
+            "import std/encoding (Codec)\ntrait Kept = Codec + Eq\ntype A as \"UPPER_CASE\" = B | C deriving (Debug, Kept)",
             "Debug, Kept(names: \"UPPER_CASE\")",
         ),
         // Nothing uses the names yet, and the text is no way to write them.
@@ -212,7 +212,7 @@ fn a_name_for_several_traits_stands_for_others() {
     compare(
         "TYP-33",
         &[(
-            "import std/encoding with Codec\nfn f(_a: Codec) -> u8 { 1 }",
+            "import std/encoding (Codec)\nfn f(_a: Codec) -> u8 { 1 }",
             &["this is a trait; use it as a bound, as in `[T: Show]`"],
         )],
     );
@@ -221,7 +221,7 @@ fn a_name_for_several_traits_stands_for_others() {
 // [TYP-101]
 #[test]
 fn a_name_for_several_traits_has_nothing_of_its_own() {
-    let codec = "import std/encoding with Codec, Value\n";
+    let codec = "import std/encoding (Codec, Value)\n";
     let with = |rest: &str| format!("{codec}{rest}");
     compare(
         "TYP-101",
@@ -254,11 +254,11 @@ fn a_name_for_several_traits_has_nothing_of_its_own() {
         ],
     );
     // A function of one of its traits needs no other import.
-    let method = "import std/encoding with Codec\n\
+    let method = "import std/encoding (Codec)\n\
                   fn f[T: Codec](a: T) -> String { a.encode().debug() }\n\
                   fn g() -> String { f(1) }";
     compare("TYP-101", &[(method, &[])]);
-    let only_method = "import std/encoding with Codec\nfn f() -> String { 1.encode().debug() }";
+    let only_method = "import std/encoding (Codec)\nfn f() -> String { 1.encode().debug() }";
     compare("TYP-101", &[(only_method, &[])]);
 }
 
@@ -268,7 +268,7 @@ fn what_is_after_a_name_for_several_traits_goes_to_those_that_can_use_it() {
     compare(
         "TYP-101",
         &[(
-            "import std/encoding with Encode\ntrait Kept = Eq + Encode\n\
+            "import std/encoding (Encode)\ntrait Kept = Eq + Encode\n\
              type A = { b: u8 } deriving (Kept(check))\nfn check(a: A) -> A { a }",
             &[
                 "no trait that `Kept` stands for has a function in parentheses; only `Decode` and \

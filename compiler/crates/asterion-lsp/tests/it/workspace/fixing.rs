@@ -52,11 +52,11 @@ fn an_effect_is_added_to_the_type_of_the_function() {
     let empty = "pub fn hello() -> Unit does () { ^print_line(\"a\") }\n";
     assert!(fixed(empty, title).starts_with("pub fn hello() -> Unit does Console {"));
     // The effect needs an import, and joins the others.
-    let clock = "import std/async with Async\nimport std/time\n\n\
+    let clock = "import std/async (Async)\nimport std/time\n\n\
                  fn later() -> time.Time does time.Clock { time.Clock.now() }\n\n\
                  pub fn hello() -> time.Time does Async {\n  Async.sleep(time.Duration.seconds(1))\n  ^later()\n}\n";
     let main = fixed(clock, "Add `Clock` to the effects of `hello`");
-    assert!(main.contains("import std/time with Clock\n"), "{main}");
+    assert!(main.contains("import std/time (Clock)\n"), "{main}");
     assert!(main.contains("-> time.Time does Async, Clock {"), "{main}");
 }
 
@@ -199,6 +199,24 @@ fn fields_that_are_missing_are_added() {
     );
 }
 
+// [PKG-24], [MOD-08], [EXP-23]
+#[test]
+fn an_import_and_a_changed_record_with_the_word_with_are_rewritten() {
+    let import = fixed(
+        "import std/time ^with Clock,\n  Time\n\npub fn f() -> Time does Clock { Clock.now() }\n",
+        "Write the names in parentheses",
+    );
+    assert!(
+        import.starts_with("import std/time (Clock, Time)\n\npub fn f"),
+        "{import}"
+    );
+    let update = fixed(
+        "pub type A = { b: i32 }\n\npub fn f(a: A) -> A { { a ^with b: 1 } }\n",
+        "Write the record with `..` before it",
+    );
+    assert!(update.ends_with("-> A { { ..a, b: 1 } }\n"), "{update}");
+}
+
 // [PKG-24], [TYP-06]
 #[test]
 fn a_misspelled_field_is_corrected() {
@@ -224,7 +242,7 @@ fn a_call_of_an_operation_gets_its_effect_and_the_import() {
     let world = World::file("pub fn f() -> Unit { let _ = ^zone() }\n");
     let changed = chosen(&world, "Import `Clock` from `std/time`");
     let main = changed.module("shop", "main");
-    assert!(main.contains("import std/time with Clock\n"), "{main}");
+    assert!(main.contains("import std/time (Clock)\n"), "{main}");
     assert!(main.contains("let _ = Clock.zone()"), "{main}");
 }
 
@@ -334,16 +352,16 @@ fn a_private_name_becomes_one_of_the_package() {
 // [PKG-24], [ARC-21]
 #[test]
 fn what_is_not_used_is_removed_or_says_so() {
-    let imports = "import std/core/list\nimport std/encoding\nimport std/time with ^Clock, Time\n\n\
+    let imports = "import std/core/list\nimport std/encoding\nimport std/time (^Clock, Time)\n\n\
                    pub fn at(time: Time) -> Time { time }\n\npub fn none() -> usize { list.len([1]) }\n";
     let one = chosen(&World::file(imports), "Remove `Clock` from the imports");
     assert!(
         one.module("shop", "main")
-            .starts_with("import std/core/list\nimport std/encoding\nimport std/time with Time\n")
+            .starts_with("import std/core/list\nimport std/encoding\nimport std/time (Time)\n")
     );
     let all = fixed(imports, "Remove all unused imports");
     assert!(
-        all.starts_with("import std/core/list\nimport std/time with Time\n\n"),
+        all.starts_with("import std/core/list\nimport std/time (Time)\n\n"),
         "{all}"
     );
     let title = "Say with `_` that it is not used";
@@ -417,7 +435,7 @@ fn traits_that_are_missing_are_asked_for_or_derived() {
         "pub fn show[T: Eq](a: T, b: T) -> String {\n  if a == b { \"\" } else { \"${^a}\" }\n}\n";
     assert!(fixed(second, "Ask for `T: Display`").contains("[T: Eq + Display]"));
     // The type is in another module of the package.
-    let main = "import user with User\n\npub fn is_same(a: User, b: User) -> Bool { ^a == b }\n";
+    let main = "import user (User)\n\npub fn is_same(a: User, b: User) -> Bool { ^a == b }\n";
     for (declared, wanted) in [
         (
             "pub type User = { name: String }\n",

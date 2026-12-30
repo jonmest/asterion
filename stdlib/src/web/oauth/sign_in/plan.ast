@@ -1,9 +1,9 @@
 /// The type `SignIn` of `std/web/oauth/sign_in`.
 
-import std/crypto with Key
-import std/time with Duration, duration
-import std/web/oauth with App
-import std/web/oauth/sign_in/attempts with Jar
+import std/crypto (Key)
+import std/time (Duration, duration)
+import std/web/oauth (App)
+import std/web/oauth/sign_in/attempts (Jar)
 
 /// How people sign in at one provider.
 pub(pkg) opaque type SignIn = Plan deriving (Debug)

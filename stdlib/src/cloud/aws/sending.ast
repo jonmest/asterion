@@ -1,11 +1,11 @@
 /// Sending signed requests.
 
-import std/cloud/aws/error with AwsError
-import std/cloud/aws/keys with AwsKeys
-import std/cloud/aws/signing with sign
-import std/net/http with Http, HttpError, Request, Response
-import std/net/http/sending with accepted, exchange, only_here
-import std/time with Clock, Duration, Time, duration
+import std/cloud/aws/error (AwsError)
+import std/cloud/aws/keys (AwsKeys)
+import std/cloud/aws/signing (sign)
+import std/net/http (Http, HttpError, Request, Response)
+import std/net/http/sending (accepted, exchange, only_here)
+import std/time (Clock, Duration, Time, duration)
 
 /// Signs a request to a service such as `dynamodb` with the keys of the moment, sends it, and gives its answer. A
 /// status from 400 on is a failure, as everywhere in `std/net/http`. An answer that points to another

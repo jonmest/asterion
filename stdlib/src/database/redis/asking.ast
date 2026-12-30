@@ -1,10 +1,10 @@
 /// Sending commands: one, several at once, several with nothing in between, and scripts.
 
-import std/database/redis/command with RedisCommand, check, cmd, reason
-import std/database/redis/driver with Redis
-import std/database/redis/error with RedisError
-import std/database/redis/reply with FromReply, Reply
-import std/time with Duration, duration
+import std/database/redis/command (RedisCommand, check, cmd, reason)
+import std/database/redis/driver (Redis)
+import std/database/redis/error (RedisError)
+import std/database/redis/reply (FromReply, Reply)
+import std/time (Duration, duration)
 
 /// Sends a command and reads its reply, as in `let count: i64 = Redis.ask(cmd"strlen ${key}")?`. For a
 /// command that lets the server wait, such as `blpop`, `wait` says for how long, and it gets a
@@ -88,7 +88,7 @@ fn all_done(
 /// `KEYS` and `values` in `ARGV`. What it changed before a failure stays.
 ///
 /// ```ml
-/// import std/database/redis with Redis, RedisError
+/// import std/database/redis (Redis, RedisError)
 ///
 /// /// Takes one from the stock if there is one.
 /// fn take_one(item: String) -> Bool does Redis, Fail[RedisError] {

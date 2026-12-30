@@ -1,10 +1,10 @@
 // A page whose `update` is pure listens to a stream as a value: the request, and a function that
 // makes a message of what the page hears. `follow` reads the stream and gives what it hears.
 
-import std/async with Channel
-import std/net/http with Header, HttpError, Request, Response
-import std/net/remote with Api, Feed
-import std/net/remote/calling with Event, Heard
+import std/async (Channel)
+import std/net/http (Header, HttpError, Request, Response)
+import std/net/remote (Api, Feed)
+import std/net/remote/calling (Event, Heard)
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
@@ -105,8 +105,7 @@ test "follow gives a refusal whole, and a request that fails as broken" {
       let changes: Channel[Change] = outer.channel(4)
       remote.answered(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
         let mut events: Array[String] = []
-        let older =
-          calling.request({ api() with version: "0" }, "", NotesCall.Changes { query: "" })
+        let older = calling.request({ ..api(), version: "0" }, "", NotesCall.Changes { query: "" })
         calling.follow(older, fn(event) { events = events.push(shown(event)) })
         events
       }

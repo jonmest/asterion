@@ -1,9 +1,9 @@
 /// Tests of the orders against real SQL, so that a wrong statement is noticed.
 
-import std/database with Database, DatabaseError, sql
+import std/database (Database, DatabaseError, sql)
 import std/database/sqlite
 
-import orders with Line, NewOrder, OrderError, find, place
+import orders (Line, NewOrder, OrderError, find, place)
 
 /// Runs `body` with 10 pieces of tea and 2 cups in a SQLite in memory, whose tables are those of
 /// `tables` in the words of SQLite.

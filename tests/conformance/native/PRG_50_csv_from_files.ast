@@ -1,9 +1,9 @@
 // CSV from a file, which is read in parts.
 
-import std/core/stream with Stream
-import std/encoding with DecodeError
-import std/encoding/csv with CsvRow
-import std/system/files with FileError, Files
+import std/core/stream (Stream)
+import std/encoding (DecodeError)
+import std/encoding/csv (CsvRow)
+import std/system/files (FileError, Files)
 
 fn rows_of(path: String) -> Array[CsvRow] does Files, Fail[FileError], Fail[DecodeError] {
   let mut rows: Array[CsvRow] = []

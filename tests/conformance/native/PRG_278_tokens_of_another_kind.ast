@@ -1,17 +1,17 @@
 // A token that a provider signed for one use is not taken for another one: [PRG-277], [PRG-278], [PRG-280].
 
-import std/async with Async
-import std/core/secret with Secret
-import std/crypto with Key
-import std/crypto/jwt with Claims
-import std/encoding with Value
-import std/net/http with Http, Request, Response
-import std/system/random with Random
-import std/time with Clock, duration
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/bearer with Guard
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/sign_in with SignIn
+import std/async (Async)
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/crypto/jwt (Claims)
+import std/encoding (Value)
+import std/net/http (Http, Request, Response)
+import std/system/random (Random)
+import std/time (Clock, duration)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/bearer (Guard)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/sign_in (SignIn)
 
 fn app_at(provider: Provider) -> App {
   App.new(provider, "shop", secret: Some(Secret.new("secret")))
@@ -33,7 +33,7 @@ fn world[T](
 
 /// A token of the provider for the app itself, with these claims.
 fn signed(more: Array[(String, Value)], kind: String = "JWT") -> String does Clock, Random {
-  let claims = { Claims.new("7", "shop", duration"5m") with more }
+  let claims = { ..Claims.new("7", "shop", duration"5m"), more }
   jwt.sign(claims, there().signing_key(), kind:)
 }
 

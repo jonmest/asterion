@@ -2,8 +2,8 @@
 // task that is cancelled just as it starts to wait on a channel stops all the same (EFF-36), and
 // no value is let go of twice or kept.
 
-import std/async with Async, Channel
-import std/time with Duration
+import std/async (Async, Channel)
+import std/time (Duration)
 
 fn round() -> Unit does Async {
   let _ = async.timeout(Duration.millis(1), fn() {

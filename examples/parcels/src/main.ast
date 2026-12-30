@@ -1,21 +1,21 @@
 /// `parcels serve` carries parcels, and `parcels send Lund 500` sends one of 500 grams and follows
 /// it.
 
-import std/async with Async
+import std/async (Async)
 import std/encoding/proto
-import std/net/grpc with Status, Target
+import std/net/grpc (Status, Target)
 import std/net/grpc/health
-import std/system/env with Env
+import std/system/env (Env)
 
 import carrier
 import grpc_extras
-import parcels with Parcel, Parcels, TrackRequest
+import parcels (Parcel, Parcels, TrackRequest)
 
 /// Sends a parcel, and writes each step on its way.
 pub fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Status] {
-  let receipt = Parcels.send({ Parcel.empty() with to: to, weight: weight })?
+  let receipt = Parcels.send({ ..Parcel.empty(), to: to, weight: weight })?
   print_line("parcel ${receipt.id} costs ${receipt.price} cents")
-  for step in Parcels.track({ TrackRequest.empty() with id: receipt.id })? {
+  for step in Parcels.track({ ..TrackRequest.empty(), id: receipt.id })? {
     let time = step.at.and_then(fn(at) at.to_time()).map(fn(time) "${time}")
     print_line("${time.unwrap_or("some time")} ${step.kind.debug()}")
   }

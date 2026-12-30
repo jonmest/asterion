@@ -2,8 +2,8 @@
 // arrays stay as they were.
 
 import std/core/decimal
-import std/core/list with List
-import std/testing with assert_panics
+import std/core/list (List)
+import std/testing (assert_panics)
 
 type Entry = { key: i32, name: String }
 

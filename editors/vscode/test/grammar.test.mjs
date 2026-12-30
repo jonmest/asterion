@@ -121,11 +121,38 @@ assertScope(sampleTokens, "helper", "entity.name.function.call.asterion");
 
 // An import that passes on names (MOD-33).
 for (const start of ["pub import", "pub(pkg) import"]) {
-  const passedOn = tokenize(`${start} std/yaml/parser with parse`);
+  const passedOn = tokenize(`${start} std/yaml/parser (parse)`);
   assertScope(passedOn, "pub", "storage.modifier.visibility.asterion");
   assertScope(passedOn, "import", "keyword.control.import.asterion");
   assertScope(passedOn, "std/yaml/parser", "entity.name.namespace.asterion");
 }
+
+// The names of an import, and its alias after them (MOD-08).
+for (const source of [
+  "import std/text/html (Html, escape) as safe",
+  "import std/text/html (\n  Html,\n  escape,\n) as safe",
+]) {
+  const named = tokenize(source);
+  assertScope(named, "std/text/html", "entity.name.namespace.asterion");
+  assertScope(named, "Html", "entity.name.type.asterion");
+  assertScope(named, "escape", "variable.other.asterion");
+  assertScope(named, "as", "keyword.control.import.as.asterion");
+  assertScope(named, "safe", "entity.name.namespace.asterion");
+}
+
+// Functions after a pipeline, and a gap (EXP-10, EXP-11).
+const piped = tokenize("text |> json.parse? |> Order.new |> clamp(_, max: 9) |> (fn(n) n)");
+for (const name of ["parse", "new", "clamp"]) {
+  assertScope(piped, name, "entity.name.function.call.asterion");
+}
+assertScope(piped, "json", "variable.other.asterion");
+assertScope(piped, "Order", "entity.name.type.asterion");
+assertScope(piped, "_", "variable.language.wildcard.asterion");
+
+// A changed record (EXP-23).
+const changed = tokenize("{ ..order, total: 5 }");
+assertScope(changed, "..", "keyword.operator.range.asterion");
+assertScope(changed, "order", "variable.other.asterion");
 
 // In a tagged template, a backslash that begins no escape is text; elsewhere it is a mistake.
 const escapes = tokenize('let p = regex"\\w+\\.\\n"\nlet s = "\\w"');

@@ -27,6 +27,8 @@ pub(super) struct Needs {
 pub(super) struct Old {
     start: usize,
     end: usize,
+    /// Where the last name ends, or the path if there is none.
+    last_name: usize,
     pub(super) path: String,
     /// The word that code writes for the module.
     pub(super) word: String,
@@ -66,12 +68,15 @@ impl Line {
     fn written(&self, module: &str) -> String {
         let alias = self.alias.iter().map(|alias| format!(" as {alias}"));
         let names: Vec<_> = self.names.iter().map(String::as_str).collect();
-        let with = if names.is_empty() { "" } else { " with " };
+        let names = if names.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", names.join(", "))
+        };
         format!(
-            "{}import {module}{}{with}{}",
+            "{}import {module}{names}{}",
             self.visibility,
             alias.collect::<String>(),
-            names.join(", ")
         )
     }
 }
@@ -220,16 +225,13 @@ impl File<'_> {
                 lines.remove(&import.path);
             } else {
                 let more: Vec<_> = line.names.iter().cloned().collect();
-                let before = if import.names.is_empty() {
-                    " with "
+                let more = more.join(", ");
+                let more = if import.names.is_empty() {
+                    format!(" ({more})")
                 } else {
-                    ", "
+                    format!(", {more}")
                 };
-                changes.edit(
-                    import.end,
-                    import.end,
-                    format!("{before}{}", more.join(", ")),
-                );
+                changes.edit(import.last_name, import.last_name, more);
                 lines.remove(&import.path);
             }
         }
@@ -322,6 +324,7 @@ fn written(import: &Import) -> Option<Old> {
         .last()?;
     // The path goes on after each `/`. What comes after `as` is another name.
     let mut path = Vec::new();
+    let mut last_name = last.text_range().end();
     let mut alias = None;
     let mut is_path = true;
     for word in import.path() {
@@ -329,6 +332,7 @@ fn written(import: &Import) -> Option<Old> {
         let is_after = |kind| before.as_ref().is_some_and(|before| before.kind() == kind);
         if is_path && (is_after(SyntaxKind::ImportKw) || is_after(SyntaxKind::Slash)) {
             path.push(word.text().to_owned());
+            last_name = word.text_range().end();
         } else {
             // The word `as` itself is a name as well.
             is_path = false;
@@ -337,16 +341,22 @@ fn written(import: &Import) -> Option<Old> {
     }
     let names = import.names();
     let names = names.iter().flat_map(ImportList::names);
-    let names = names.filter_map(|name| name.lower().or_else(|| name.upper()));
+    let names: Vec<_> = names
+        .filter_map(|name| name.lower().or_else(|| name.upper()))
+        .collect();
+    if let Some(last) = names.last() {
+        last_name = last.text_range().end();
+    }
     Some(Old {
         start: start.into(),
         end: last.text_range().end().into(),
+        last_name: last_name.into(),
         word: alias.clone().or_else(|| path.last().cloned())?,
         has_alias: alias.is_some(),
         path: path.join("/"),
         visibility: visibility
             .map(|visibility| format!("{} ", visibility.syntax().text()))
             .unwrap_or_default(),
-        names: names.collect(),
+        names,
     })
 }

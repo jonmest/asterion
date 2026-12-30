@@ -2,7 +2,7 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/deriving.txt\"))"
 ---
-import std/core/list with List
+import std/core/list (List)
 
 type Plain = { x: i32 }
 type A = { one: i32, two: Plain, three: fn() -> i32 } deriving (Eq)
@@ -71,7 +71,7 @@ type D = { x: i32 } deriving (Eq.Ord)
 => main:3 error[TYP-25] `run`: it is not possible to compare values of type `fn() -> Unit does E`
 => main:4 error[TYP-10] `Ord`: a variant is not a type; write the type it belongs to
 
-import std/core/list with List
+import std/core/list (List)
 
 trait Show { fn show(self) -> String }
 trait Make { fn make() -> Option[Self] }

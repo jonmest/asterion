@@ -12,9 +12,9 @@ use super::postgres::server::Server;
 use crate::files::conformance::same;
 
 /// Waits for a statement without a scope around it.
-const STATEMENT: &str = r#"import std/database with Database, sql
+const STATEMENT: &str = r#"import std/database (Database, sql)
 import std/database/postgres
-import std/system/env with Env
+import std/system/env (Env)
 
 fn main() {
   with postgres.connect(Env.variable("DATABASE_URL")?)?
@@ -24,7 +24,7 @@ fn main() {
 
 /// Writes to a file again and again.
 const WRITES: &str = r#"import std/async
-import std/database with Database, sql
+import std/database (Database, sql)
 import std/database/sqlite
 
 fn main() {

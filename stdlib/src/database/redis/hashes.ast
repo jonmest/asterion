@@ -2,7 +2,7 @@
 /// one. The key ends as a whole, with `Redis.expire`.
 ///
 /// ```ml
-/// import std/database/redis with Redis, RedisError
+/// import std/database/redis (Redis, RedisError)
 /// import std/database/redis/hashes
 ///
 /// fn add_to_cart(cart: String, item: String) -> i64 does Redis, Fail[RedisError] {
@@ -10,13 +10,13 @@
 /// }
 /// ```
 
-import std/database/redis/asking with ask
-import std/database/redis/command with cmd
-import std/database/redis/driver with Redis
-import std/database/redis/encoded with read, read_optional, stored
-import std/database/redis/error with RedisError
-import std/database/redis/reply with pairs
-import std/encoding with Decode, Encode
+import std/database/redis/asking (ask)
+import std/database/redis/command (cmd)
+import std/database/redis/driver (Redis)
+import std/database/redis/encoded (read, read_optional, stored)
+import std/database/redis/error (RedisError)
+import std/database/redis/reply (pairs)
+import std/encoding (Decode, Encode)
 
 /// Gives a field a value.
 pub fn set[T: Encode](key: String, field: String, value: T) -> Unit does Redis, Fail[RedisError] {

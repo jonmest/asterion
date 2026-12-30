@@ -93,7 +93,8 @@ test "tuples in tuples, and records in them" {
     let ((all, text), record, _) = state
     state = (
       (all.push(item), "${text}${item}"),
-      { record with
+      {
+        ..record,
         items: record.items.push(item * 2),
         count: record.count + 1,
       },

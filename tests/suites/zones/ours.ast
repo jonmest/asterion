@@ -1,6 +1,6 @@
 //! What the library has for time zones, for the harness of the suites.
 
-import std/time with Time, TimeError, Zone
+import std/time (Time, TimeError, Zone)
 
 import cases
 

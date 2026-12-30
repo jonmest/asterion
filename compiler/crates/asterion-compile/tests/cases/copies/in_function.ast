@@ -2,12 +2,12 @@
 pub type State = { items: Array[i32], count: i32 }
 
 fn with_item(state: State, item: i32) -> State {
-  { state with items: state.items.push(item) }
+  { ..state, items: state.items.push(item) }
 }
 
 // A function that only calls another one that changes the array.
 fn counted(item: i32, state: State) -> State {
-  { with_item(state, item) with count: item }
+  { ..with_item(state, item), count: item }
 }
 
 pub fn grow(n: i32) -> State {
@@ -33,7 +33,7 @@ pub fn collect(body: fn() -> Unit does Emit) -> State {
 
 // No warning: once, and with a stack that also gets shorter.
 fn without_last(state: State) -> State {
-  { state with items: state.items.take(state.items.len() - 1) }
+  { ..state, items: state.items.take(state.items.len() - 1) }
 }
 
 pub fn once_and_as_a_stack(n: i32) -> State {

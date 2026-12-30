@@ -3,8 +3,8 @@
 // by its time limit, before the other tasks of its scope, and cancelled by a task that failed
 // (EFF-21, EFF-35, EFF-46). Each prints what it does on JavaScript.
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 fn ways(me: i32) -> Unit does (Console, Async) {
   let at_once = async.timeout(Duration.millis(1000), fn() me * 2)

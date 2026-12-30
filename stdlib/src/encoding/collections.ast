@@ -1,13 +1,12 @@
 /// `Encode` and `Decode` for the types that hold other values (TYP-26).
 
-import std/core/list with List
-import std/core/secret with Secret
-import std/encoding/error with
-  DecodeError, Mistake, inside_of, most_mistakes, problem, together, wrong
-import std/encoding/inner/derived with elements, mistakes_with, no_mistakes, try_element, without
-import std/encoding/inner/one_text with from_text
-import std/encoding/shape with Shape
-import std/encoding/value with Decode, Encode, Shaped, Value, each, expected
+import std/core/list (List)
+import std/core/secret (Secret)
+import std/encoding/error (DecodeError, Mistake, inside_of, most_mistakes, problem, together, wrong)
+import std/encoding/inner/derived (elements, mistakes_with, no_mistakes, try_element, without)
+import std/encoding/inner/one_text (from_text)
+import std/encoding/shape (Shape)
+import std/encoding/value (Decode, Encode, Shaped, Value, each, expected)
 
 impl[T: Shaped] Shaped for Option[T] { fn shape() -> Shape { Nullable(fn() T.shape()) } }
 
@@ -146,7 +145,7 @@ fn entries[K: Decode + Ord, V: Decode](
 
 fn same_key(name: String, first: String) -> DecodeError {
   let same = wrong([name], "this is the same key as `${first}`")
-  DecodeError { mistakes: [{ same with in_name: true }] }
+  DecodeError { mistakes: [{ ..same, in_name: true }] }
 }
 
 /// The name of a field as the value of a key. One that does not fit stays a text, and reading it says
@@ -167,7 +166,7 @@ impl[T: Decode] Decode for Secret[T] {
       Err(error) => {
         let is_checked = error.mistakes.all(fn(mistake) mistake.by_check)
         let hidden = wrong([], "the secret does not have the right form")
-        Fail.raise(DecodeError { mistakes: [{ hidden with by_check: is_checked }] })
+        Fail.raise(DecodeError { mistakes: [{ ..hidden, by_check: is_checked }] })
       }
     }
   }

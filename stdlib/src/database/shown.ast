@@ -1,6 +1,6 @@
 /// What `observed.logged`, `observed.measured`, and `observed.traced` show of a statement.
 
-import std/time with Duration
+import std/time (Duration)
 
 /// The milliseconds of a time, with what is smaller after the point.
 pub(pkg) fn millis(duration: Duration) -> f64 {

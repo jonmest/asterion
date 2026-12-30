@@ -1,10 +1,10 @@
 /// Does one thing `n` times, or with `n` of something: `growing <name> <n>`. The test compares how many bytes
 /// that took for objects with a small and with a large `n`. Without a name, it prints all names.
 
-import std/async with Async
-import std/core/stream with Stream
-import std/database with Query, sql
-import std/database/redis with Redis, RedisError
+import std/async (Async)
+import std/core/stream (Stream)
+import std/database (Query, sql)
+import std/database/redis (Redis, RedisError)
 import std/database/redis/lists
 import std/database/redis/sorted_sets
 import std/database/redis/streams
@@ -14,16 +14,16 @@ import std/encoding/toml
 import std/encoding/yaml
 import std/net/http
 import std/net/kafka
-import std/observe/log with Field
+import std/observe/log (Field)
 import std/observe/trace
-import std/system/args with Arguments, Program, Stop
+import std/system/args (Arguments, Program, Stop)
 import std/system/console
-import std/system/env with Env
+import std/system/env (Env)
 import std/system/files
-import std/system/settings with Settings, SettingsError
+import std/system/settings (Settings, SettingsError)
 import std/text/html
-import std/time with Clock
-import std/web/page as ui with View, each, p, route
+import std/time (Clock)
+import std/web/page (View, each, p, route) as ui
 import std/web/page/visit
 
 type Input = { tag: Array[String], files: Array[String] } deriving (Arguments)
@@ -268,7 +268,7 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
       "fold_record",
       fn(n) {
         let start = Input { tag: [], files: [] }
-        numbers(n).fold(start, fn(all, name) { all with tag: all.tag.push(name) }).tag.len()
+        numbers(n).fold(start, fn(all, name) { ..all, tag: all.tag.push(name) }).tag.len()
       },
     ),
     (
@@ -328,7 +328,7 @@ fn numbers_down(left: usize, all: Array[usize]) -> Array[usize] {
 fn tags(names: Array[String], at: usize, all: Input) -> Input {
   match names.get(at) {
     None => all
-    Some(name) => tags(names, at + 1, { all with tag: all.tag.push(name) })
+    Some(name) => tags(names, at + 1, { ..all, tag: all.tag.push(name) })
   }
 }
 

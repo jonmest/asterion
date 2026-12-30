@@ -1,14 +1,14 @@
 /// Writes TOML as people do: the values of a table first, then the tables inside of it, each with a
 /// header.
 
-import std/async with CanRetry
-import std/core/units with Source
+import std/async (CanRetry)
+import std/core/units (Source)
 import std/encoding/base64
-import std/encoding/error with text_of
-import std/encoding/number with Number
-import std/encoding/toml/lines with is_bare
-import std/encoding/toml/moments with moment_end
-import std/encoding/value as shared with Encode, Value, kind
+import std/encoding/error (text_of)
+import std/encoding/number (Number)
+import std/encoding/toml/lines (is_bare)
+import std/encoding/toml/moments (moment_end)
+import std/encoding/value (Encode, Value, kind) as shared
 
 /// Why a value cannot be written as TOML.
 pub(pkg) type EncodeError = {

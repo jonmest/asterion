@@ -1,15 +1,15 @@
 /// A storage in a folder on the disk, for development.
 
-import std/async with Async, Lock
-import std/cloud/storage/effect with Storage
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/folder/links with FolderLinks, make
-import std/cloud/storage/folder/places with waiting
+import std/async (Async, Lock)
+import std/cloud/storage/effect (Storage)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/folder/links (FolderLinks, make)
+import std/cloud/storage/folder/places (waiting)
 import std/cloud/storage/folder/reading as reading_files
-import std/cloud/storage/folder/writing as writing_files with Count, StorageFolder
-import std/core/cell with Cell
-import std/system/files with FileError, Files
-import std/time with Clock
+import std/cloud/storage/folder/writing (Count, StorageFolder) as writing_files
+import std/core/cell (Cell)
+import std/system/files (FileError, Files)
+import std/time (Clock)
 
 /// Runs `body` with the objects in the folder at `path`, which is made with the first one. Each is a file at its key,
 /// so an editor can open it, and a file that somebody puts there is an object. What is said about them is in the
@@ -18,10 +18,10 @@ import std/time with Clock
 /// The program answers links itself, with `links.routes()`, and without `links` there are none.
 ///
 /// ```ml
-/// import std/cloud/storage with About, FolderLinks, Storage
-/// import std/crypto with Key
-/// import std/net/http with HttpServer
-/// import std/time with duration
+/// import std/cloud/storage (About, FolderLinks, Storage)
+/// import std/crypto (Key)
+/// import std/net/http (HttpServer)
+/// import std/time (duration)
 ///
 /// fn main() {
 ///   let links = FolderLinks.new("http://localhost:8080/files", Key.new())

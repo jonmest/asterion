@@ -1,8 +1,8 @@
 /// Dialogs, and what is read aloud.
 
 import std/testing
-import std/web/page with View, button, dialog, notice, p, problem, route, state, text
-import std/web/page/visit with Visit
+import std/web/page (View, button, dialog, notice, p, problem, route, state, text)
+import std/web/page/visit (Visit)
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {
   visit.without_calls { visit.open([route("/", view)]) }

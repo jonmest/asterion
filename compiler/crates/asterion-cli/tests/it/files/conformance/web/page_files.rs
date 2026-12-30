@@ -8,7 +8,7 @@ use std::process::Command;
 
 use crate::files::conformance::same;
 
-const PAGE: &str = r#"import std/net/http with Client, HttpError, HttpServer, Request, Response
+const PAGE: &str = r#"import std/net/http (Client, HttpError, HttpServer, Request, Response)
 import std/net/http/static
 
 fn show(result: Result[Response, HttpError]) -> String {
@@ -100,7 +100,7 @@ fn the_files_of_a_page_have_their_types_and_hidden_ones_are_not_sent() {
 }
 
 /// Asks for two files of the same size and time, each also with the tag of the other one.
-const VERSIONS: &str = r#"import std/net/http with Client, HttpError, HttpServer, Request, Response
+const VERSIONS: &str = r#"import std/net/http (Client, HttpError, HttpServer, Request, Response)
 import std/net/http/static
 
 /// The answer, also if it has no success, as 304 has none.

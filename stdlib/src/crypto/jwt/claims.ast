@@ -1,7 +1,7 @@
 /// The type `Claims` of `std/crypto/jwt`, and its JSON.
 
-import std/encoding with Number, Value
-import std/time with Clock, Duration, Time
+import std/encoding (Number, Value)
+import std/time (Clock, Duration, Time)
 
 /// What a token says.
 pub(pkg) type Claims = {
@@ -32,8 +32,8 @@ pub(pkg) type Claims = {
   more: Array[(String, Value)],
 } deriving (Eq, Debug)
 
-/// Claims about `subject` for the service `audience`, from now until `lives` is over, to change with
-/// `with`. Whoever has the token can use it until then, and can read all of it, so it ends soon and
+/// Claims about `subject` for the service `audience`, from now until `lives` is over, to change as
+/// in `{ ..claims, issuer: Some(name) }`. Whoever has the token can use it until then, and can read all of it, so it ends soon and
 /// holds no secret.
 pub fn new(subject: String, audience: String, lives: Duration) -> Claims does Clock {
   let now = Clock.now()

@@ -1,16 +1,16 @@
 /// The requests of a service in logs, numbers, and traces.
 
-import std/async with CanRetry
+import std/async (CanRetry)
 import std/encoding/hex
-import std/net/http with HttpError, HttpOpen, HttpServer, Refusal, Request, Response
-import std/net/http/headers with request_id
-import std/net/http/observed/names with ends
-import std/net/http/refusals with answer_to, or_refused
-import std/observe/log with Field, Log
-import std/observe/metrics with Gauge, Histogram, Metrics
-import std/observe/trace with Ended, SpanContext, Trace
-import std/system/random with Random
-import std/time with Clock, Duration
+import std/net/http (HttpError, HttpOpen, HttpServer, Refusal, Request, Response)
+import std/net/http/headers (request_id)
+import std/net/http/observed/names (ends)
+import std/net/http/refusals (answer_to, or_refused)
+import std/observe/log (Field, Log)
+import std/observe/metrics (Gauge, Histogram, Metrics)
+import std/observe/trace (Ended, SpanContext, Trace)
+import std/system/random (Random)
+import std/time (Clock, Duration)
 
 /// Answers a request with `body`, and writes one entry `request` about it with the fields `method`,
 /// `path` without the query, `status`, and `millis`, the time that `body` took. Its level is `Error`
@@ -168,7 +168,7 @@ pub(pkg) fn traced[E](
 /// never.
 ///
 /// ```ml
-/// import std/net/http with HttpServer, Route
+/// import std/net/http (HttpServer, Route)
 /// import std/net/http/observed
 /// import std/observe/log
 ///

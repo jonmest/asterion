@@ -2,8 +2,8 @@
 // let go of, also when it is text that the program made: when the scope itself is cancelled, and
 // when a task is cancelled while its deferred code runs on the way out of a failure (EFF-36).
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 test "a scope that is cancelled while a failure waits for the other tasks gives None" {
   let outcome = async.simulate {

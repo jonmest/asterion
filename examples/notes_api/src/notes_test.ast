@@ -2,22 +2,22 @@
 /// the service in one process: through calls that are encoded and decoded, and through the
 /// page itself with `Http` answered by `routes.route`. No network is used.
 
-import std/async with Async, Publisher
-import std/encoding with DecodeError
+import std/async (Async, Publisher)
+import std/encoding (DecodeError)
 import std/encoding/json
-import std/net/http with Http, HttpError, HttpStream, Request, Response
-import std/net/remote with CallProblem, Versioned
-import std/net/remote/calling with Answer
-import std/system/files with Files
-import std/time with Duration, Time
+import std/net/http (Http, HttpError, HttpStream, Request, Response)
+import std/net/remote (CallProblem, Versioned)
+import std/net/remote/calling (Answer)
+import std/system/files (Files)
+import std/time (Duration, Time)
 import std/web/page/visit
 
 import forms
 import main
 import notes_components/app
-import notes_shared with Change, NoteInput, NoteView, Notes, NotesCall, Stats, api
-import routes with Changes, Requests
-import storage with Store
+import notes_shared (Change, NoteInput, NoteView, Notes, NotesCall, Stats, api)
+import routes (Changes, Requests)
+import storage (Store)
 
 type FakeRoute = { url: String, status: u16, body: String, delay_ms: i64 } deriving (Eq, Debug)
 
@@ -187,7 +187,7 @@ test "a request that is not a call is refused before the code of the service run
   service_alone {
     let add = calling.request(api(), "", NotesCall.Add { input: input("A", "") })
     assert(status_of(add) == 200)
-    assert(status_of({ add with method: Get }) == 405)
+    assert(status_of({ ..add, method: Get }) == 405)
     assert(status_of(add.with_body("{\"title\":1}".to_bytes(), "text/plain; charset=utf-8")) == 400)
     assert(status_of(add.with_header("api-version", "0")) == 409)
     assert(status_of(Request.new(Post, "/api/notes/import")) == 404)

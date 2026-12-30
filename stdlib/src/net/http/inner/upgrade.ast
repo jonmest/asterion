@@ -1,9 +1,9 @@
 /// How a request becomes a web socket (RFC 6455, 4).
 
-import std/crypto with digest
+import std/crypto (digest)
 import std/encoding/base64
-import std/net/http/headers with Header, words
-import std/net/http/response with Response
+import std/net/http/headers (Header, words)
+import std/net/http/response (Response)
 
 /// What the server answers to a client that sent `key`.
 pub(pkg) fn accepted(key: String) -> String {

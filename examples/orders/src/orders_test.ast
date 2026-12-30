@@ -1,20 +1,20 @@
 /// Tests of the order service against the real code of the stock service: once in one process
 /// with no calls at all, and once with both services answering requests as they do over HTTP.
 
-import std/async with Async
-import std/net/http with HttpError, Request, Response
-import std/net/remote with CallProblem
+import std/async (Async)
+import std/net/http (HttpError, Request, Response)
+import std/net/remote (CallProblem)
 import std/net/remote/calling
-import std/observe/log with Field
+import std/observe/log (Field)
 import std/system/env
 import std/system/random
-import std/time with Duration
+import std/time (Duration)
 
 import main
-import orders_api with Order, OrderProblem, Orders, OrdersCall
+import orders_api (Order, OrderProblem, Orders, OrdersCall)
 import stock/main as stock_main
-import stock/shelf with Row
-import stock_api with Stock
+import stock/shelf (Row)
+import stock_api (Stock)
 import taking
 
 fn rows() -> Array[Row] { [Row { item: "tea", count: 3 }] }

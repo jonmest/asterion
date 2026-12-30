@@ -1,6 +1,6 @@
 //! Scripts on arrays and queues.
 
-import std/core/queue with Queue
+import std/core/queue (Queue)
 
 /// The result of each step. `items` is what most steps change, `others` a second array, and `kept` an
 /// older state of the first one, which nothing may change.

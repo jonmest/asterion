@@ -13,7 +13,7 @@ const PARSER: &str = "/// What a text holds.\n\
       Note { text }\n\
     }\n";
 
-const INDEX: &str = "/// Notes as text.\n\n/// Reading\npub import text/parser with Note, parse\n";
+const INDEX: &str = "/// Notes as text.\n\n/// Reading\npub import text/parser (Note, parse)\n";
 
 const SHOP: &str = "import notes/text\n\n\
     fn main() -> Unit does Console {\n  \
@@ -122,9 +122,9 @@ fn the_documentation_has_the_index_and_not_its_parts() {
 // [FFI-01], [MOD-01]
 #[test]
 fn foreign_code_of_an_index_is_in_its_folder() {
-    let screen = "import std/foreign with IO\n\nextern \"js\" from \"./screen.js\" {\n  \
+    let screen = "import std/foreign (IO)\n\nextern \"js\" from \"./screen.js\" {\n  \
                   pub(pkg) fn width() -> i32 does IO\n}\n";
-    let main = "import std/foreign with IO\nimport screen\n\n\
+    let main = "import std/foreign (IO)\nimport screen\n\n\
                 fn main() -> Unit does Console, IO { print_line(\"${screen.width()}\") }\n";
     let folder = helpers::folder_with(
         "packages_index_foreign",

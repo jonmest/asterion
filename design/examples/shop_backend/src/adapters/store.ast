@@ -1,12 +1,12 @@
 /// Stores orders in Postgres.
 
 import std/encoding/json
-import std/system/random with Random
+import std/system/random (Random)
 
-import app/orders with OrderStore, StoreError
-import domain/order with Event
-import postgres with Db, DbError, sql
-import shop_api with OrderId
+import app/orders (OrderStore, StoreError)
+import domain/order (Event)
+import postgres (Db, DbError, sql)
+import shop_api (OrderId)
 
 pub fn postgres_orders[T, E](body: fn() -> T does (OrderStore, E)) -> T does Db, Random, E {
   handle body() {
@@ -18,7 +18,7 @@ pub fn postgres_orders[T, E](body: fn() -> T does (OrderStore, E)) -> T does Db,
 
 fn load(id: OrderId) -> Array[Event] does Db, Fail[DbError] {
   Db.query(sql"select event from order_events where order_id = ${id.display()} order by position")?
-  |> postgres.decode_rows()?
+  |> postgres.decode_rows?
 }
 
 /// The table's primary key is (order_id, position), so two writers cannot both succeed.

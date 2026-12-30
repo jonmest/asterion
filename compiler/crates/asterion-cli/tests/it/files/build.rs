@@ -10,13 +10,13 @@ use crate::program;
 /// How `build.json` starts.
 const COMPILER: &str = concat!("{\n  \"compiler\": \"", env!("CARGO_PKG_VERSION"), "\",\n");
 
-const MAIN: &str = "import std/foreign with IO
+const MAIN: &str = "import std/foreign (IO)
 import ui/page
 
 fn main() -> Unit does IO { page.show(20, fn(number, more) number + more) }
 ";
 
-const PAGE: &str = "import std/foreign with IO
+const PAGE: &str = "import std/foreign (IO)
 
 extern \"js\" from \"./parts/draw.js\" {
   fn draw[T](first: T, change: fn(T, T) -> T) -> Unit does IO
@@ -118,7 +118,7 @@ fn a_built_program_needs_only_its_folder() {
 #[test]
 fn foreign_code_can_have_the_name_of_the_program() {
     let folder = folder::empty("build_same_name");
-    let main = "import std/foreign with IO
+    let main = "import std/foreign (IO)
 
 extern \"js\" from \"./main.js\" { fn show() -> Unit does IO }
 
@@ -141,7 +141,7 @@ fn a_package_of_node_around_the_program_changes_nothing() {
     fs::write(around.join("package.json"), "{}\n").unwrap();
     let folder = around.join("program");
     fs::create_dir_all(folder.join("src")).unwrap();
-    let main = "import std/foreign with IO
+    let main = "import std/foreign (IO)
 
 extern \"js\" from \"./page.js\" { fn show() -> Unit does IO }
 
@@ -391,8 +391,8 @@ const PROGRAMS: [Program; 5] = [
     },
     Program {
         name: "tasks",
-        source: "import std/async with Async
-import std/time with Duration
+        source: "import std/async (Async)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console {
   let total = async.scope(fn(s) {
@@ -411,7 +411,7 @@ fn main() -> Unit does Async, Console {
     },
     Program {
         name: "channels",
-        source: "import std/async with Async, Channel
+        source: "import std/async (Async, Channel)
 
 fn main() -> Unit does Async, Console {
   let total = async.scope(fn(s) {
@@ -441,7 +441,7 @@ fn main() -> Unit does Async, Console {
     },
     Program {
         name: "http",
-        source: "import std/net/http with Http
+        source: "import std/net/http (Http)
 
 fn main() -> Unit does Console, Http {
   match Http.get(\"not a url\") {

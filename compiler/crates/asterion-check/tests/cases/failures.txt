@@ -27,7 +27,7 @@ type Pair = { left: i32, right: i32 }
 fn pair() -> Pair does Fail[String] { Fail.raise("no") }
 fn a() -> i32 does Fail[String] { pair().left }
 fn b() -> i32 does Fail[String] { let Pair { left, .. } = pair(); left }
-fn c() -> Pair does Fail[String] { { pair() with left: 1 } }
+fn c() -> Pair does Fail[String] { { ..pair(), left: 1 } }
 fn d(items: fn() -> Array[i32] does Fail[String]) -> i32 does Fail[String] { items()[0] }
 ----
 fn save(text: String) -> Unit does Fail[String] { Fail.raise(text) }

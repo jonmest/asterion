@@ -6,7 +6,7 @@ fn split(cases: &'static str) -> impl Iterator<Item = &'static str> {
     cases.trim_end_matches('\n').split("\n----\n")
 }
 
-fn assert_valid(entry: Entry, code: &str) -> Parse {
+pub(crate) fn assert_valid(entry: Entry, code: &str) -> Parse {
     let parsed = asterion_syntax::parse_as(entry, code);
     assert!(parsed.errors().is_empty(), "{code}\n{:#?}", parsed.errors());
     parsed
@@ -18,7 +18,7 @@ fn assert_invalid(entry: Entry, code: &str) {
 }
 
 /// The structure of the code without comments, whitespace, and grouping parentheses.
-fn meaning(node: &SyntaxNode) -> String {
+pub(crate) fn meaning(node: &SyntaxNode) -> String {
     let mut parts = Vec::new();
     for child in node.children_with_tokens() {
         match child {
@@ -179,8 +179,7 @@ fn with_starts_a_statement_that_may_name_parameters() {
          BindPat(z) )) : PathType(TypeName(T))) = CallExpr(NameExpr(f) ArgList(( \
          Arg(BinaryExpr(NameExpr(a) == NameExpr(b))) )))))"
     );
-    // A `with` at the start of a line starts a statement, also after the first one of a block,
-    // unless a field of a record update follows it. In the middle of a line it updates a record.
+    // A `with` at the start of a line starts a statement, also after the first one of a block.
     assert_eq!(
         tree("{ a\nwith f(b)\nc }"),
         "SourceFile(ExprStmt(Block({ ExprStmt(NameExpr(a)) WithStmt(with CallExpr(NameExpr(f) \
@@ -193,15 +192,11 @@ fn with_starts_a_statement_that_may_name_parameters() {
     );
     assert_eq!(
         tree("{ a\nwith b }"),
-        "SourceFile(ExprStmt(UpdateExpr({ NameExpr(a) with RecordExprField(b) })))"
+        "SourceFile(ExprStmt(Block({ ExprStmt(NameExpr(a)) WithStmt(with NameExpr(b)) })))"
     );
     assert_eq!(
         tree("{ with b\na }"),
         "SourceFile(ExprStmt(Block({ WithStmt(with NameExpr(b)) ExprStmt(NameExpr(a)) })))"
-    );
-    assert_eq!(
-        tree("{ a with b }"),
-        "SourceFile(ExprStmt(UpdateExpr({ NameExpr(a) with RecordExprField(b) })))"
     );
 }
 
@@ -301,8 +296,8 @@ fn a_body_after_equals_is_a_block_with_one_expression() {
             "fn f(x: i32) -> i32 { match x { 0 => 1, _ => 2 } }\nfn g() -> i32 { 3 }",
         ),
         (
-            "fn f(x: i32) -> i32 =\n  x\n    |> g()\n    |> h()\nfn g(x: i32) -> i32 = x",
-            "fn f(x: i32) -> i32 { x |> g() |> h() }\nfn g(x: i32) -> i32 { x }",
+            "fn f(x: i32) -> i32 =\n  x\n    |> g\n    |> h\nfn g(x: i32) -> i32 = x",
+            "fn f(x: i32) -> i32 { x |> g |> h }\nfn g(x: i32) -> i32 { x }",
         ),
         (
             "pub fn f[T: Ord](a: T) -> T does Log = a",

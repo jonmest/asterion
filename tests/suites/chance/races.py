@@ -48,7 +48,7 @@ fn hooks_{low}[T](body: fn() -> T does (Hook{name}, {"B" if name == "A" else "A"
 """
 
 
-HEAD = f"""import std/async with Async
+HEAD = f"""import std/async (Async)
 
 effect Others = A, B
 type One = {{ n: i32 }}
@@ -80,7 +80,7 @@ def handled(way, name, note, code, is_last):
     if way == "chosen":
         return "with_%s(if is_chosen { %s } else { fn(_) () }) {\n%s\n}" % (low, note, code)
     if way == "pipe":
-        return "(%s) |> with_%s(fn() {\n%s\n})" % (note, low, code)
+        return "(%s) |> with_%s(_, fn() {\n%s\n})" % (note, low, code)
     if way == "with":
         return "{\nwith with_%s(%s)\n%s\n}" % (low, note, code)
     if way == "trait":

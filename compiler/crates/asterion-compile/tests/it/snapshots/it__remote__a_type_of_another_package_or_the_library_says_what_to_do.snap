@@ -9,7 +9,7 @@ effect Notes { fn get(id: i32) -> Result[i32, String] } deriving (Remote)
    note: an operation that can fail is written `-> T does Fail[X]`, where `T` is the result and `X` is the failure; both need `Encode` and `Decode`
 
 
-import model with Note
+import model (Note)
 
 effect Notes { fn add(note: Note) -> i32 } deriving (Remote)
 ----

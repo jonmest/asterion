@@ -1,5 +1,5 @@
-import std/async with Async, Channel
-import std/time with Duration
+import std/async (Async, Channel)
+import std/time (Duration)
 
 // panics: `async.simulate` cannot go on: every task waits, and nothing can wake one
 // |   the body of `async.simulate` waits to receive from channel 1

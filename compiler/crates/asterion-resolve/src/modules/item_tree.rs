@@ -46,7 +46,7 @@ impl Positions {
     }
 }
 
-/// `import domain/order with Order`
+/// `import domain/order (Order)`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Import {
     /// Who can import its names from this module (MOD-33). Nobody can, without `pub`.
@@ -77,7 +77,7 @@ impl Import {
     }
 }
 
-/// A name in the braces of an import.
+/// A name in the parentheses of an import.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImportedName {
     /// The name.
@@ -183,18 +183,14 @@ impl Import {
     pub(crate) fn written(&self, path: &str, symbols: &SymbolTable) -> String {
         let text = |path: &str| path.rsplit('/').next().map(|last| symbols.intern(last));
         let mut line = self.head(path);
-        if let Some(binding) = self.binding.filter(|_| self.binding != text(&self.path)) {
-            line.push_str(" as ");
-            line.push_str(&symbols.text(binding));
-        }
         let names = self
             .names
             .iter()
             .map(|imported| symbols.text(imported.name));
-        let names: Vec<_> = names.collect();
-        if !names.is_empty() {
-            line.push_str(" with ");
-            line.push_str(&names.join(", "));
+        line.push_str(&in_parentheses(&names.collect::<Vec<_>>()));
+        if let Some(binding) = self.binding.filter(|_| self.binding != text(&self.path)) {
+            line.push_str(" as ");
+            line.push_str(&symbols.text(binding));
         }
         line
     }
@@ -213,6 +209,15 @@ pub(super) fn head(visibility: Visibility, path: &str) -> String {
         Visibility::Public => "pub ",
     };
     format!("{word}import {path}")
+}
+
+/// The names of an import after its path: ` (Order, confirm)`, or nothing without a name.
+pub(super) fn in_parentheses(names: &[String]) -> String {
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", names.join(", "))
+    }
 }
 
 impl Item {

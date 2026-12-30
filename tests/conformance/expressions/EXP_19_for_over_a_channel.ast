@@ -1,6 +1,6 @@
 /// `for` receives the values of a channel until it is closed.
 
-import std/async with Async, Channel
+import std/async (Async, Channel)
 
 /// The numbers from 1 to `count` through a channel that has room for two.
 fn numbers(count: i32, body: fn(Channel[(i32, String)]) -> i32 does Async) -> i32 {

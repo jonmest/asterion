@@ -1,6 +1,6 @@
 /// About the module.
 
-import   domain/order   with Order,confirm
+import   domain/order (Order,confirm)
 import util/json   as j
 // about f
 
@@ -49,7 +49,7 @@ fn g() -> Unit {
     Open => 1 // one
     // two
     Paid(Some( _ ),_) => very_long_function_name(with_some_arguments, and_more_arguments, and_even_more_args)
-    _ => { order with total : 5,paid:true }
+    _ => { ..order, total : 5,paid:true }
   }
   Async.scope(fn(s) { s.spawn(fn() work(1)); s.spawn(fn() work(2)); s.spawn(fn() work(3)); s.join_everything() })
   handle run() { Http.get(url)=>resume(url), return x=>x }

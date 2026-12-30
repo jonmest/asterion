@@ -1,7 +1,7 @@
 /// Lists, whose first element is taken off and put on without a copy.
 ///
 /// ```ml
-/// import std/core/list with List
+/// import std/core/list (List)
 ///
 /// fn depth(open: List[Char], text: List[Char]) -> usize {
 ///   match text {

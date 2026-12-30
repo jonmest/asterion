@@ -1,10 +1,24 @@
 /// The page: the names in the guest book, and a field for one more.
 
-import std/web/page with
-  PageRoute, View, ask, field, form, h1, li, load, route, show, state, submit, text, ul
+import std/web/page (
+  PageRoute,
+  View,
+  ask,
+  field,
+  form,
+  h1,
+  li,
+  load,
+  route,
+  show,
+  state,
+  submit,
+  text,
+  ul,
+)
 import std/web/page/browser
 
-import guests_api with Guests
+import guests_api (Guests)
 
 fn guest_book() -> Unit does View {
   let guests = load(Guests.exchange) { Guests.all() }

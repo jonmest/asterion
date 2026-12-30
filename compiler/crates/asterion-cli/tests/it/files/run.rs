@@ -152,7 +152,7 @@ fn echo_shows_a_value_in_a_pure_function_and_gives_it_back() {
 fn total(cart: Cart) -> i32 {
   let sum = echo(cart.items.fold(0, fn(a, b) a + b)) * 2
   echo(cart)
-  cart.name |> echo()
+  cart.name |> echo
   sum
 }
 
@@ -432,7 +432,7 @@ fn a_single_file_runs_whatever_its_name_is() {
 #[test]
 fn what_comes_after_two_dashes_is_for_the_program_in_this_folder() {
     let folder = folder::empty("run_passed");
-    let main = "import std/system/env with Env\n\n\
+    let main = "import std/system/env (Env)\n\n\
                 fn main() -> Unit does Console, Env { print_line(Env.arguments().join(\" and \")) }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let run = |arguments: &[&str]| {
@@ -468,7 +468,7 @@ fn main() -> Unit does Fail[Problem] { Fail.raise(Problem(\"disk full\")) }
 #[test]
 fn an_opaque_type_names_the_function_that_checks_what_is_read() {
     let program = "
-import std/encoding with Decode
+import std/encoding (Decode)
 
 pub opaque type A = String deriving (Decode)
 pub opaque type B = { low: i32 } deriving (Decode)
@@ -500,8 +500,8 @@ fn main() -> Unit {}
 
 /// Changes the array `items` 200,000 times in a loop with `CHANGE`, and prints how many
 /// milliseconds that took. Copying the array for each change would take minutes.
-const ARRAY_LOOP: &str = "import std/time with Clock
-import std/core/list with List
+const ARRAY_LOOP: &str = "import std/time (Clock)
+import std/core/list (List)
 
 fn main() -> Unit does Clock, Console {
   let count: usize = 200000
@@ -565,8 +565,8 @@ fn pushing_from_a_closure_in_a_loop_takes_time_in_proportion_to_the_length() {
 
 /// Collects 200,000 numbers into an array in a field of a record in a handler, and prints how many
 /// milliseconds that took. Copying the array for each one would take minutes.
-const RECORD_LOOP: &str = "import std/time with Clock
-import std/core/list with List
+const RECORD_LOOP: &str = "import std/time (Clock)
+import std/core/list (List)
 
 type State = { items: Array[usize], count: usize }
 
@@ -582,7 +582,7 @@ fn main() -> Unit does Clock, Console {
   let start = Clock.now().to_unix_millis()
   handle { for i in 0..count { Emit.item(i) } } {
     Emit.item(i) => {
-      state = { state with items: state.items.push(i), count: state.count + 1 }
+      state = { ..state, items: state.items.push(i), count: state.count + 1 }
       resume(())
     }
   }
@@ -604,7 +604,7 @@ fn pushing_into_a_record_in_a_handler_takes_time_in_proportion_to_the_length() {
 /// Builds a tree of 300,000 elements in a stack of open elements in a handler, with an array of
 /// children in each, and prints how many milliseconds that took. Copying the array of the outer
 /// element for each child would take minutes.
-const STACK_LOOP: &str = "import std/time with Clock
+const STACK_LOOP: &str = "import std/time (Clock)
 
 type Open = { name: String, children: Array[usize] }
 
@@ -638,14 +638,14 @@ fn main() -> Unit does Clock, Console {
     }
     Page.text(n) => {
       let last = stack.len() - 1
-      stack[last] = { stack[last] with children: stack[last].children.push(n) }
+      stack[last] = { ..stack[last], children: stack[last].children.push(n) }
       resume(())
     }
     Page.close() => {
       let done = stack[stack.len() - 1]
       stack = stack.take(stack.len() - 1)
       let last = stack.len() - 1
-      stack[last] = { stack[last] with children: stack[last].children.push(done.children.len()) }
+      stack[last] = { ..stack[last], children: stack[last].children.push(done.children.len()) }
       resume(())
     }
   }
@@ -666,7 +666,7 @@ fn pushing_into_records_in_a_stack_in_a_handler_takes_time_in_proportion_to_the_
 
 /// Gives two million arrays away that a variable had alone, after 300,000 others that it kept, and prints
 /// how many milliseconds the two million took.
-const GIVEN_LOOP: &str = "import std/time with Clock
+const GIVEN_LOOP: &str = "import std/time (Clock)
 
 fn main() -> Unit does Clock, Console {
   let mut sum: usize = 0
@@ -698,8 +698,8 @@ fn giving_arrays_away_does_not_get_slower_after_many_others() {
 }
 
 /// Writes 200,000 small parts into a writer in memory, and prints how many milliseconds that took.
-const WRITER_LOOP: &str = "import std/core/stream with Writer
-import std/time with Clock
+const WRITER_LOOP: &str = "import std/core/stream (Writer)
+import std/time (Clock)
 
 fn main() -> Unit does Clock, Console {
   let start = Clock.now().to_unix_millis()
@@ -872,7 +872,7 @@ fn a_panic_of_the_runtime_says_where_it_is() {
 #[test]
 fn arguments_that_start_with_a_minus_reach_the_program() {
     let folder = folder::empty("run_arguments");
-    let program = "import std/system/env with Env
+    let program = "import std/system/env (Env)
 
 fn main() -> Unit does Console, Env {
   for argument in Env.arguments() { Console.print_line(argument) }
@@ -899,8 +899,8 @@ fn a_panic_lists_the_same_calls_on_both_targets() {
 pub fn endless(n: i64) -> i64 { 1 + endless(n + 1) }
 ";
     let main = "import orders
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 fn main() -> Unit does Async {
   async.scope(fn(scope) {
@@ -957,8 +957,8 @@ fn main_chooses_the_exit_code_and_deferred_code_still_runs() {
 #[test]
 fn a_main_that_waits_can_choose_the_exit_code_too() {
     let folder = folder::empty("run_exit_code_waiting");
-    let program = "import std/async with Async
-import std/time with Duration
+    let program = "import std/async (Async)
+import std/time (Duration)
 
 fn main() -> ExitCode does Async, Console {
   defer Console.print_line(\"closed\")

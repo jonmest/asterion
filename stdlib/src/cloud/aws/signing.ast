@@ -1,13 +1,13 @@
 /// Signatures of AWS (Signature Version 4), by which a service knows who sent a request and that nobody
 /// changed it.
 
-import std/cloud/aws/canonical with names_of, signed_headers, text_of
-import std/cloud/aws/credentials with Credentials
-import std/crypto with digest, hmac
+import std/cloud/aws/canonical (names_of, signed_headers, text_of)
+import std/cloud/aws/credentials (Credentials)
+import std/crypto (digest, hmac)
 import std/encoding/hex
-import std/net/http with Request
+import std/net/http (Request)
 import std/net/urls
-import std/time with Duration, Time
+import std/time (Duration, Time)
 
 /// What a signature is good for: who made it, when, and for which service in which region.
 pub(pkg) type Scope = {
@@ -104,7 +104,7 @@ pub(pkg) fn sign_url(
     sha256(request.body)
   }
 
-  "${url}&X-Amz-Signature=${signature_of({ request with url }, scope, body)}"
+  "${url}&X-Amz-Signature=${signature_of({ ..request, url }, scope, body)}"
 }
 
 let algorithm: String = "AWS4-HMAC-SHA256"

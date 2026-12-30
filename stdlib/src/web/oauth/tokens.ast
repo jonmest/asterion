@@ -2,11 +2,11 @@
 /// program that has no browser.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/net/http with Client, Http, HttpError
-/// import std/time with Clock
-/// import std/web/oauth with App, OAuth
-/// import std/web/oauth/tokens with TokenService
+/// import std/async (Async)
+/// import std/net/http (Client, Http, HttpError)
+/// import std/time (Clock)
+/// import std/web/oauth (App, OAuth)
+/// import std/web/oauth/tokens (TokenService)
 ///
 /// fn waiting(app: App) -> Array[String] does Http, OAuth, Clock, Async, Fail[HttpError] {
 ///   let address = "https://parcels.example.com"
@@ -18,21 +18,21 @@
 /// A provider says which service a token is for if it is asked in its own way: `more: [("resource", address)]` by
 /// RFC 8707, and `more: [("audience", name)]` for Auth0 and Keycloak.
 
-import std/async with Async
-import std/core/secret with Secret
-import std/crypto with Key
-import std/encoding with Value
+import std/async (Async)
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/encoding (Value)
 import std/encoding/base64
 import std/encoding/json
-import std/net/http with Http, HttpCall, HttpError, HttpOpen
-import std/net/http/sending with failed, request_of, url_of, with_call_header, without_redirects
-import std/net/urls with Url
-import std/system/random with Random
-import std/time with Clock, Duration, Time, duration
-import std/web/oauth with App, OAuth, OAuthError
-import std/web/oauth/asking with Answer, Keep, is_secure, not_secure, offered, seconds_in
-import std/web/oauth/error with shown
-import std/web/oauth/provider with Addresses
+import std/net/http (Http, HttpCall, HttpError, HttpOpen)
+import std/net/http/sending (failed, request_of, url_of, with_call_header, without_redirects)
+import std/net/urls (Url)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, duration)
+import std/web/oauth (App, OAuth, OAuthError)
+import std/web/oauth/asking (Answer, Keep, is_secure, not_secure, offered, seconds_in)
+import std/web/oauth/error (shown)
+import std/web/oauth/provider (Addresses)
 
 /// What a provider gives for an account. The tokens are secrets: `tokens.access.reveal()` is for the one header that
 /// needs it, and `seal` makes a text to keep.
@@ -207,7 +207,7 @@ fn needs_token(service: TokenService, call: HttpCall) -> Bool {
 /// The service did nothing for the request, so it can be sent again, also one that would otherwise not be.
 fn no_token(call: HttpCall, error: OAuthError) -> HttpError {
   let failure = failed(request_of(call), Other("there is no token for it: ${error}"))
-  { failure with repeatable: true }
+  { ..failure, repeatable: true }
 }
 
 fn first_token(service: TokenService, call: HttpCall) -> Answer does OAuth, Fail[HttpError] {
@@ -282,7 +282,8 @@ pub fn renewed(tokens: Tokens, app: App) -> Tokens does OAuth, Clock, Fail[OAuth
 
 /// The new tokens, with what a provider leaves out if it stays the same.
 fn after(tokens: Tokens, new: Tokens) -> Tokens {
-  { new with
+  {
+    ..new,
     refresh: new.refresh.or(tokens.refresh),
     id: new.id.or(tokens.id),
   }

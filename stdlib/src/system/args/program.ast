@@ -1,7 +1,7 @@
 /// What a program says about its options that their types do not: the type `Program` of
 /// `std/system/args`.
 
-import std/system/args/inner/words with dashed
+import std/system/args/inner/words (dashed)
 
 /// A program: its name, and what the types of its options do not say.
 /// also: ArgumentParser, Command, App
@@ -28,14 +28,14 @@ pub fn new(name: String) -> Program {
 
 /// Adds the options `--version` and `-V`, which show the name and this version.
 pub fn version(program: Program, version: String) -> Program {
-  { program with version: Some(version) }
+  { ..program, version: Some(version) }
 }
 
 /// Adds the option `--completions`, which prints what bash, zsh, or fish needs to complete the
 /// commands, options, and values of the program with the Tab key.
 /// also: autocomplete, tab_completion
 pub fn completions(program: Program) -> Program {
-  { program with completes: true }
+  { ..program, completes: true }
 }
 
 /// Lets a letter stand for a field: `short("loud", 'l')` for `-l`.
@@ -61,7 +61,7 @@ pub fn positional(program: Program, field: String) -> Program {
 }
 
 fn add_setting(program: Program, field: String, what: What) -> Program {
-  { program with settings: program.settings.push(Setting { name: dashed(field), what }) }
+  { ..program, settings: program.settings.push(Setting { name: dashed(field), what }) }
 }
 
 /// Why the arguments give no options.

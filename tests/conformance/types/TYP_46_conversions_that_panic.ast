@@ -1,4 +1,4 @@
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 test "the same number in every other type" {
   assert(100i64.to_i8() == 100 && 100u64.to_i16() == 100 && 100.to_u8() == 100)

@@ -2,10 +2,10 @@
 ///
 /// Run it with `asterion run examples/backup -- --help`.
 
-import std/system/args with Program, Stop
+import std/system/args (Program, Stop)
 import std/system/console
-import std/system/env with Env
-import std/system/files with FileEntry, FileError, Files
+import std/system/env (Env)
+import std/system/files (FileEntry, FileError, Files)
 import std/system/paths
 
 /// Copies a folder to another one, and the next time only what changed.
@@ -180,7 +180,7 @@ fn lines(options: Options) -> Array[String] does Files, Fail[FileError] {
 test "the options are read" {
   let read: Result[Options, Stop] =
     args.parse(program(), ["-n", "--leave-out=*.tmp", "docs", "copy"])
-  assert(read == Ok({ usual() with mirror: false, dry_run: true }))
+  assert(read == Ok({ ..usual(), mirror: false, dry_run: true }))
 }
 
 test "the first time copies everything, and the next time only what changed" {
@@ -192,7 +192,7 @@ test "the first time copies everything, and the next time only what changed" {
 
   Files.write_text("docs/a", "3")?
   Files.remove("docs/in/b")?
-  assert(lines({ usual() with dry_run: true })? == ["+ a", "- in/b"])
+  assert(lines({ ..usual(), dry_run: true })? == ["+ a", "- in/b"])
   assert(lines(usual())? == ["+ a", "- in/b"])
   assert(Files.read_text("copy/a")? == "3" && !Files.exists("copy/in/b")?)
 }

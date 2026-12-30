@@ -1,6 +1,6 @@
 /// PEM, the text in which keys are kept in files: DER in base64 between two lines that say what it is.
 
-import std/crypto/key with KeyError
+import std/crypto/key (KeyError)
 import std/crypto/sealing
 import std/encoding/base64
 

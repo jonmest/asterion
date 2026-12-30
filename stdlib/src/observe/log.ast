@@ -2,7 +2,7 @@
 /// them as text, and a program as JSON.
 ///
 /// ```ml
-/// import std/observe/log with Field, Log
+/// import std/observe/log (Field, Log)
 ///
 /// fn place(item: String, count: i32) -> Unit does Log {
 ///   log.info("order placed", fields: [Field.new("item", item), Field.new("count", count)])
@@ -17,12 +17,12 @@
 /// An entry goes to the standard error and nowhere else: whoever runs the program sends it on, into a
 /// file, to `journald`, or to a collector.
 
-import std/debug as parts with DebugParts
-import std/encoding with Decode, DecodeError, Encode, Number, Shape, Shaped, Value
-import std/encoding/inner/derived with checked
+import std/debug (DebugParts) as parts
+import std/encoding (Decode, DecodeError, Encode, Number, Shape, Shaped, Value)
+import std/encoding/inner/derived (checked)
 import std/encoding/json/write as json
 import std/encoding/number
-import std/time with Clock, Duration, Time
+import std/time (Clock, Duration, Time)
 
 /// How much an entry matters. A later one matters more.
 pub type LogLevel =
@@ -158,7 +158,7 @@ pub fn error(message: String, fields: Array[Field] = []) -> Unit does Log {
 pub fn fields[T, E](fields: Array[Field], body: fn() -> T does (Log, E)) -> T does Log, E {
   handle body() {
     Log.write(entry) => {
-      Log.write({ entry with fields: fields.concat(entry.fields) })
+      Log.write({ ..entry, fields: fields.concat(entry.fields) })
       resume(())
     }
   }

@@ -1,11 +1,11 @@
 //! Sealing a stream: nobody can change, move, add, or leave out a part of it.
 
-import std/async with Async
-import std/core/stream with Stream
-import std/crypto with Key, KeyError
+import std/async (Async)
+import std/core/stream (Stream)
+import std/crypto (Key, KeyError)
 import std/encoding/hex
-import std/system/random with Random
-import std/time with Clock, Duration
+import std/system/random (Random)
+import std/time (Clock, Duration)
 
 /// Hears that the source of a stream is closed.
 effect Source { fn closed() -> Unit }

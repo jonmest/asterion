@@ -568,6 +568,16 @@ fn blocks_after_calls() {
     assert_snapshot!(report(include_str!("../cases/blocks_after_calls.txt")));
 }
 
+// [EXP-10], [EXP-11]
+#[test]
+fn calls_with_a_gap_and_pipelines() {
+    for case in split(include_str!("../cases/gaps_valid.txt")) {
+        let problems = Project::new(case).problems();
+        assert!(problems.is_empty(), "{case}\n{}", problems.join("\n"));
+    }
+    assert_snapshot!(report(include_str!("../cases/gaps.txt")));
+}
+
 // [EXP-51]
 #[test]
 fn with_statements() {
@@ -594,8 +604,8 @@ fn valid_let_with_else() {
 fn an_arm_that_did_not_parse_takes_no_part_in_the_coverage() {
     let programs = [
         "fn a(x: Option[i32]) -> i32 { match x { Some(n m) => 1, Some(_) => 2, None => 3 } }",
-        "import std/core/list with List\n\nfn a(x: List[i32]) -> i32 { match x { [first, @] => first, [] => 0 } }",
-        "import std/core/list with List\n\nfn a(x: List[i32]) -> i32 { match x { [] => 0, [first, @] => first, [_, ..] => 1 } }",
+        "import std/core/list (List)\n\nfn a(x: List[i32]) -> i32 { match x { [first, @] => first, [] => 0 } }",
+        "import std/core/list (List)\n\nfn a(x: List[i32]) -> i32 { match x { [] => 0, [first, @] => first, [_, ..] => 1 } }",
     ];
     for program in programs {
         let problems = Project::new(program).problems();
@@ -712,7 +722,7 @@ fn numbers_that_do_not_fit_name_the_conversion() {
 #[test]
 fn three_dots_in_a_pattern_are_one_message_and_the_rest_is_bound() {
     let program = "
-import std/core/list with List\n\nfn a(x: List[i32]) -> i32 { match x { [] => 0, [first, ...tail] => first + tail.len().try_to_i32().unwrap_or(0) } }
+import std/core/list (List)\n\nfn a(x: List[i32]) -> i32 { match x { [] => 0, [first, ...tail] => first + tail.len().try_to_i32().unwrap_or(0) } }
 fn b(x: List[i32]) -> List[i32] { [0, ...x] }
 fn c(x: List[i32]) -> i32 { match x { [one] => one, [a, b, ...tail] => a, [a, b] => a } }
 ";
@@ -884,7 +894,7 @@ fn is_answered(statements: &[(&str, &str)]) {
 // [MOD-14], [EXP-49]
 #[test]
 fn a_list_of_its_parts_says_how_a_list_is_written() {
-    let program = "import std/core/list with List\n\nfn f() -> List[i32] { Cons(1, Nil) }\n";
+    let program = "import std/core/list (List)\n\nfn f() -> List[i32] { Cons(1, Nil) }\n";
     let problems = Project::new(program).problems();
     assert!(
         problems[0].contains("a list is written `[first, ..rest]`"),

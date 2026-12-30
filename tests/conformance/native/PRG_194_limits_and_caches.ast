@@ -1,10 +1,10 @@
 // What goes around routes: keeping answers, a password, too many requests, and careful headers.
 
 import std/async
-import std/async/rate with Rate
-import std/net/http with Request, Response, Route
+import std/async/rate (Rate)
+import std/net/http (Request, Response, Route)
 import std/net/http/around
-import std/time with Duration
+import std/time (Duration)
 
 fn get(headers: Array[(String, String)]) -> Request {
   headers.fold(Request.new(Get, "/"), fn(request, header) request.with_header(header.0, header.1))

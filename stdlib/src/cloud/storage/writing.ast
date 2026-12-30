@@ -1,15 +1,15 @@
 /// Writing objects, whole or in parts, copying and removing them.
 
-import std/async with Async, Channel
-import std/cloud/storage/about with About, checked_about
-import std/cloud/storage/effect with CheckedUpload, Storage
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with checked_key
-import std/cloud/storage/kinds with PutCondition
-import std/cloud/storage/sending with SentPart, send_each
-import std/core/stream with Writer
-import std/system/files with FileError, Files
-import std/time with duration
+import std/async (Async, Channel)
+import std/cloud/storage/about (About, checked_about)
+import std/cloud/storage/effect (CheckedUpload, Storage)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (checked_key)
+import std/cloud/storage/kinds (PutCondition)
+import std/cloud/storage/sending (SentPart, send_each)
+import std/core/stream (Writer)
+import std/system/files (FileError, Files)
+import std/time (duration)
 
 /// Writes an object, in place of the one that is there. It is there as a whole or not at all. With `only`, it
 /// fails with `Changed` if the condition does not hold: `IfAbsent` for a name that nobody has yet, and
@@ -43,8 +43,8 @@ fn unclear(key: String, only: PutCondition, error: StorageError) -> StorageError
 /// upload without parts, and what was there before stays. Several tasks can write, in any order.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/cloud/storage with About, Storage, StorageError
+/// import std/async (Async)
+/// import std/cloud/storage (About, Storage, StorageError)
 ///
 /// fn report() -> Unit does Storage, Async, Fail[StorageError] {
 ///   with out = storage.write("reports/2026.csv", About.new("text/csv"))?

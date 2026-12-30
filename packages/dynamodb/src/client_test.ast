@@ -1,21 +1,21 @@
 //! What the client of DynamoDB sends, and when it sends it again. The tests play the server.
 
-import std/async with Async
-import std/cloud/aws with Credentials
-import std/net/http with HttpError, HttpProblem, Request
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone
+import std/async (Async)
+import std/cloud/aws (Credentials)
+import std/net/http (HttpError, HttpProblem, Request)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone)
 
-import attribute with Attribute, key
-import client/connect as connecting with connect
-import driver with Dynamo
-import error with DynamoError
-import expression with expr, name
-import items with get, get_all
-import search with query
-import searching with count, stream
-import write as writes with check, delete, only_if, put, update
-import writing with delete_all, put_all, transact_write, write, write_and_get
+import attribute (Attribute, key)
+import client/connect (connect) as connecting
+import driver (Dynamo)
+import error (DynamoError)
+import expression (expr, name)
+import items (get, get_all)
+import search (query)
+import searching (count, stream)
+import write (check, delete, only_if, put, update) as writes
+import writing (delete_all, put_all, transact_write, write, write_and_get)
 
 /// What the server does with a request.
 type Reply =
@@ -309,7 +309,8 @@ test "what DynamoDB takes slowly goes on until all of it is there" {
 
 test "a search goes on where a page ended" {
   let first = "{\"Items\":[${written()}],\"LastEvaluatedKey\":{\"code\":{\"S\":\"a\"}}}"
-  let search = { query("links", expr"owner = ${"ada"}") with
+  let search = {
+    ..query("links", expr"owner = ${"ada"}"),
     index: Some("by_owner"),
     filter: Some(expr"visits > ${1}"),
     backwards: true,

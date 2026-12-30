@@ -52,10 +52,10 @@ fn a_package_cannot_have_tests_both_beside_and_inside_src() {
 // [PKG-11], [PKG-12]
 #[test]
 fn audit_lists_an_untrusted_foreign_dependency_and_then_fails() {
-    let ui = "import std/foreign with IO\n\n\
+    let ui = "import std/foreign (IO)\n\n\
               extern \"js\" from \"./page.js\" { fn draw(text: String) -> Unit does IO }\n\n\
               pub fn show(text: String) -> Unit does IO { draw(text) }\n";
-    let main = "import std/foreign with IO\nimport ui\n\n\
+    let main = "import std/foreign (IO)\nimport ui\n\n\
                 fn main() -> Unit does IO { ui.show(\"hi\") }\n";
     let folder = packages::helpers::folder_with(
         "test_files_audit_untrusted",

@@ -8,7 +8,7 @@ use crate::kind::TokenSet;
 use crate::{Said, SyntaxError, SyntaxFix, SyntaxKind};
 
 /// How long code can be that a message repeats.
-const MAX_SHOWN: usize = 80;
+pub(super) const MAX_SHOWN: usize = 80;
 
 /// What an expression without operators and keywords consists of, outside of its brackets.
 const SIMPLE: TokenSet = TokenSet::new(&[
@@ -47,6 +47,16 @@ pub(crate) enum Changing {
 pub(crate) struct Part {
     pub(crate) start: usize,
     pub(crate) end: usize,
+}
+
+impl Part {
+    /// The token at `position` alone.
+    pub(crate) fn token(position: usize) -> Self {
+        Self {
+            start: position,
+            end: position + 1,
+        }
+    }
 }
 
 impl Parser<'_> {
@@ -122,7 +132,13 @@ impl Parser<'_> {
     }
 
     /// Reports a mistake that was found after its code had been read.
-    fn error_about(&mut self, rule: SpecRule, part: Part, message: String, fix: Option<SyntaxFix>) {
+    pub(super) fn error_about(
+        &mut self,
+        rule: SpecRule,
+        part: Part,
+        message: String,
+        fix: Option<SyntaxFix>,
+    ) {
         let mut error = SyntaxError::new(rule, self.range_of(part), message);
         error.fix = fix;
         self.errors.push(error);
@@ -144,7 +160,7 @@ impl Parser<'_> {
                 let fix = SyntaxFix::to(&with_parentheses, self.range_of(pipeline));
                 (format!("{with_parentheses} {rest}"), Some(fix))
             }
-            None => (format!("(items |> sorted()) {operator} other"), None),
+            None => (format!("(items |> sorted) {operator} other"), None),
         };
         let message = format!("a pipeline before `{operator}` needs parentheses: write `{shown}`");
         self.error_about(SpecRule::GRM_11, pipeline, message, fix);

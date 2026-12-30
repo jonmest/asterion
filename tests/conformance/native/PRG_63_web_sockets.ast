@@ -1,8 +1,8 @@
 // The function of a web socket runs without a server, and a request that asks for none is refused.
 
-import std/async with Async
-import std/net/http with HttpStream, Refusal, Request, Response, Route
-import std/net/http/socket with Socket, SocketError, SocketMessage
+import std/async (Async)
+import std/net/http (HttpStream, Refusal, Request, Response, Route)
+import std/net/http/socket (Socket, SocketError, SocketMessage)
 
 fn echo(chat: Socket) -> Unit does Async, Fail[SocketError] {
   for message in chat.messages()? {

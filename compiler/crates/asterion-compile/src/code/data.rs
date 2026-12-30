@@ -67,7 +67,7 @@ impl Lowering<'_, '_> {
         Ok(fields)
     }
 
-    /// `{ order with total: 5 }` becomes a new record, which copies the other fields.
+    /// `{ ..order, total: 5 }` becomes a new record, which copies the other fields.
     pub(crate) fn update(
         &mut self,
         id: ExprId,
@@ -131,7 +131,7 @@ impl Lowering<'_, '_> {
         Ok(fields.into())
     }
 
-    /// `order.total = 5` becomes `order = { order with total: 5 }`.
+    /// `order.total = 5` becomes `order = { ..order, total: 5 }`.
     // [EXP-07]
     pub(crate) fn assign(&mut self, place: ExprId, value: ExprId) -> Result<Expr, ErrorReported> {
         let (variable, path) = self.path(place)?;

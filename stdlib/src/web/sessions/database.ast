@@ -1,8 +1,8 @@
 /// Sessions in a table of the database of the program.
 
-import std/database with Database, DatabaseError, Migration, sql
-import std/time with Time
-import std/web/sessions/store with SessionError, SessionStore, StoredSession
+import std/database (Database, DatabaseError, Migration, sql)
+import std/time (Time)
+import std/web/sessions/store (SessionError, SessionStore, StoredSession)
 
 /// The migration that makes the table of `in_database`, for Postgres and for SQLite. It goes into the list of the
 /// program, as in `Database.migrate([sessions.migration(), ..own])?`, and stays at its place there. Its times are
@@ -51,8 +51,8 @@ let most_swept: i32 = 100
 /// Each new session removes some that are over. What it asks is never a part of a transaction of the program.
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError
-/// import std/web/sessions with SessionStore
+/// import std/database (Database, DatabaseError)
+/// import std/web/sessions (SessionStore)
 ///
 /// fn ready(service: fn() -> Unit does (SessionStore, Database)) -> Unit
 ///   does (Database, Fail[DatabaseError])

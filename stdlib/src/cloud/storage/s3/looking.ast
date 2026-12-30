@@ -1,12 +1,12 @@
 /// Finding out what is there.
 
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with ObjectKey, text
-import std/cloud/storage/kinds with ObjectInfo, PutCondition, holds
-import std/cloud/storage/s3/asking with call, refusal, said_by
-import std/cloud/storage/s3/bucket with Asking, Bucket, Seen, request_for
-import std/cloud/storage/s3/headers with info_of, mark_of, version_of
-import std/net/http with Response
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (ObjectKey, text)
+import std/cloud/storage/kinds (ObjectInfo, PutCondition, holds)
+import std/cloud/storage/s3/asking (call, refusal, said_by)
+import std/cloud/storage/s3/bucket (Asking, Bucket, Seen, request_for)
+import std/cloud/storage/s3/headers (info_of, mark_of, version_of)
+import std/net/http (Response)
 
 /// Why an object is missing: it is not there, or the whole bucket is not.
 pub(pkg) fn missing(bucket: Bucket, key: ObjectKey, response: Response) -> StorageError {

@@ -1,7 +1,7 @@
 /// What has the focus on the page of a test, as a browser would move it.
 
-import std/web/page/inner/find with Spot
-import std/web/page/inner/tree with Html
+import std/web/page/inner/find (Spot)
+import std/web/page/inner/tree (Html)
 
 /// An element by its label and the row that it is in, which it keeps when the page is drawn again, and where it
 /// was, for when it is gone.
@@ -23,7 +23,7 @@ pub(pkg) fn nowhere() -> Attention {
 
 /// The attention on `to`, one of the elements `all`.
 pub(pkg) fn on(attention: Attention, all: Array[Spot], to: Option[Spot]) -> Attention {
-  { attention with now: to.map(fn(spot) focused(all, spot)) }
+  { ..attention, now: to.map(fn(spot) focused(all, spot)) }
 }
 
 fn focused(all: Array[Spot], spot: Spot) -> Focused {
@@ -63,9 +63,10 @@ pub(pkg) fn after_draw(attention: Attention, nodes: Array[Html]) -> Attention {
     let all = find.all(nodes)
     let first = all.find(fn(spot) find.is_focusable(spot.node))
     let behind = attention.behind.concat(Array.repeat(attention.now, open - known))
-    { attention with behind, now: first.map(fn(spot) focused(all, spot)) }
+    { ..attention, behind, now: first.map(fn(spot) focused(all, spot)) }
   } else if open < known {
-    { attention with
+    {
+      ..attention,
       behind: attention.behind.take(open),
       now: attention.behind[open],
     }

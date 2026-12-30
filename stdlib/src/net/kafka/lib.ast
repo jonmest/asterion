@@ -2,9 +2,9 @@
 /// own pace.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/encoding with DecodeError
-/// import std/net/kafka with Kafka, KafkaError
+/// import std/async (Async)
+/// import std/encoding (DecodeError)
+/// import std/net/kafka (Kafka, KafkaError)
 ///
 /// type Order = { id: i64, sum: i64 } deriving (Codec)
 ///
@@ -26,31 +26,38 @@
 /// ```
 
 /// Connecting
-pub import std/net/kafka/connect with connect, KafkaClient, KafkaConnection, Login
+pub import std/net/kafka/connect (connect, KafkaClient, KafkaConnection, Login)
 
 /// Sending
-pub import std/net/kafka/send with send, send_all
+pub import std/net/kafka/send (send, send_all)
 
-pub import std/net/kafka/message with Message, text, json, bytes, removal, KafkaHeader
+pub import std/net/kafka/message (Message, text, json, bytes, removal, KafkaHeader)
 
 /// Reading as a group, whose members share the work
-pub import std/net/kafka/consume with consume
+pub import std/net/kafka/consume (consume)
 
-pub import std/net/kafka/batches with consume_batches
+pub import std/net/kafka/batches (consume_batches)
 
-pub import std/net/kafka/received with KafkaPlace, Received
+pub import std/net/kafka/received (KafkaPlace, Received)
 
 /// Reading everything that a topic keeps
-pub import std/net/kafka/read with read, follow
+pub import std/net/kafka/read (read, follow)
 
 /// Seeing what happens, and what goes wrong
-pub import std/net/kafka/observed with logged, measured, problems
+pub import std/net/kafka/observed (logged, measured, problems)
 
-pub import std/net/kafka/error with KafkaError
+pub import std/net/kafka/error (KafkaError)
 
 /// Tests
-pub import std/net/kafka/testing with collected
+pub import std/net/kafka/testing (collected)
 
 /// The effect, and what the functions take
-pub import std/net/kafka/operations with
-  Followed, Kafka, KafkaMember, KafkaMembership, KafkaNotice, KafkaReader, KafkaStart
+pub import std/net/kafka/operations (
+  Followed,
+  Kafka,
+  KafkaMember,
+  KafkaMembership,
+  KafkaNotice,
+  KafkaReader,
+  KafkaStart,
+)

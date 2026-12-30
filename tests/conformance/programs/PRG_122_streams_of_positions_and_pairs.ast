@@ -1,7 +1,7 @@
 // [PRG-122] `skip`, `take_while`, `enumerate`, `flat_map`, and `zip` do what those of `Array` do, and
 // close what they read from.
 
-import std/core/stream with Stream
+import std/core/stream (Stream)
 
 effect Log { fn note(text: String) -> Unit }
 

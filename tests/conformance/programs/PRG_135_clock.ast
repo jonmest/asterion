@@ -1,7 +1,7 @@
 //! The clocks of the machine, and a test that sets them.
 
 import std/async
-import std/time with Clock, Duration, Time, Zone, date, duration
+import std/time (Clock, Duration, Time, Zone, date, duration)
 
 fn moment(text: String) -> Time { Time.parse(text).expect("a time") }
 

@@ -1,4 +1,4 @@
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 test "f64 max, min, and clamp with ordinary values" {
   assert(2.0.max(3.0) == 3.0 && 3.0.max(2.0) == 3.0 && 2.0.max(2.0) == 2.0)

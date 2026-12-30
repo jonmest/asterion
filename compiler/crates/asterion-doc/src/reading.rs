@@ -306,10 +306,10 @@ mod tests {
     const PARSER: &str = "/// The parser.\n\n/// What a text holds.\npub(pkg) type Json = | Null\n\n\
         /// Reads one.\n/// also: load\npub(pkg) fn parse(text: String) -> Json { Null }\n\n\
         pub(pkg) fn inside() -> Unit {}\n";
-    const WRITER: &str = "import yaml/parser with Json\n\n/// Writes one.\n\
+    const WRITER: &str = "import yaml/parser (Json)\n\n/// Writes one.\n\
         pub(pkg) fn to_text(json: Json) -> String { \"\" }\n";
-    const INDEX: &str = "/// YAML.\n\n/// Writing\npub import yaml/writer with to_text\n\n\
-        /// Reading\n///\n/// From text.\npub import yaml/parser with parse, Json\n\n\
+    const INDEX: &str = "/// YAML.\n\n/// Writing\npub import yaml/writer (to_text)\n\n\
+        /// Reading\n///\n/// From text.\npub import yaml/parser (parse, Json)\n\n\
         pub fn own() -> Unit {}\n";
 
     fn yaml() -> Vec<Module> {
@@ -381,7 +381,7 @@ mod tests {
         let texts = [
             (
                 "prelude",
-                "/// Everything.\n\npub import std/core/map with Map\n",
+                "/// Everything.\n\npub import std/core/map (Map)\n",
             ),
             (
                 "std/core/map",
@@ -444,7 +444,7 @@ mod tests {
     #[test]
     fn a_page_says_what_traits_give_a_type_that_every_module_knows() {
         let texts = [
-            ("prelude", "pub import std/core/iter with Iter, Range\n"),
+            ("prelude", "pub import std/core/iter (Iter, Range)\n"),
             (
                 "std/core/iter",
                 "pub(pkg) trait Iter {\n  fn next(self) -> Self\n\n  /// Changes each.\n  \
@@ -492,7 +492,7 @@ mod tests {
         let texts = [
             (
                 "shop/calendar",
-                "/// Days.\n\n/// Days\npub import calendar/day with Day, Order, today\n",
+                "/// Days.\n\n/// Days\npub import calendar/day (Day, Order, today)\n",
             ),
             (
                 "shop/calendar/day",

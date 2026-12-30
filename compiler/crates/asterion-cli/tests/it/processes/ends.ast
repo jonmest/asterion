@@ -1,7 +1,7 @@
-import std/async with Async
-import std/system/env with Env
-import std/system/processes with Command, Process, ProcessError, Processes
-import std/time with Duration
+import std/async (Async)
+import std/system/env (Env)
+import std/system/processes (Command, Process, ProcessError, Processes)
+import std/time (Duration)
 
 type Problem = { text: String }
 

@@ -1,11 +1,11 @@
 /// `observed.measured`: how long statements take, and how many fail, as numbers.
 
-import std/database/ask with Database
-import std/database/begun with Begun, remembered
-import std/database/error with DatabaseError
-import std/database/shown with kind_of
-import std/observe/metrics with Counter, Histogram, Metrics
-import std/time with Clock, Duration
+import std/database/ask (Database)
+import std/database/begun (Begun, remembered)
+import std/database/error (DatabaseError)
+import std/database/shown (kind_of)
+import std/observe/metrics (Counter, Histogram, Metrics)
+import std/time (Clock, Duration)
 
 fn ends() -> Array[f64] {
   [

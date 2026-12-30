@@ -1,12 +1,27 @@
 /// Tests that use a page as a person does.
 
-import std/async with Async
-import std/net/http with Http
+import std/async (Async)
+import std/net/http (Http)
 import std/testing
-import std/time with Clock, Duration
-import std/web/page with
-  View, button, each, field, li, p, route, start, state, strong, table, td, text, tr, ul
-import std/web/page/visit with Visit
+import std/time (Clock, Duration)
+import std/web/page (
+  View,
+  button,
+  each,
+  field,
+  li,
+  p,
+  route,
+  start,
+  state,
+  strong,
+  table,
+  td,
+  text,
+  tr,
+  ul,
+)
+import std/web/page/visit (Visit)
 
 fn rows() -> Unit does View {
   let last = state("none")

@@ -1,7 +1,7 @@
 /// Which site a request comes from, as a browser says it.
 
-import std/net/http/request with Request
-import std/net/urls with Url
+import std/net/http/request (Request)
+import std/net/urls (Url)
 
 /// Whether a page of another site sent `request`, as a browser says with the headers `origin` and `sec-fetch-site`.
 /// `origins` are sites that count as this one, such as `https://shop.example.com`. A program that is no browser says

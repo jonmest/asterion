@@ -26,9 +26,9 @@ fn run_in(folder: &Path) -> Output {
         .unwrap()
 }
 
-const LARGE_READ: &str = r#"import std/async with Async
-import std/system/files with FileError, Files
-import std/time with Clock, Duration
+const LARGE_READ: &str = r#"import std/async (Async)
+import std/system/files (FileError, Files)
+import std/time (Clock, Duration)
 
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
   async.scope(fn(scope) {
@@ -75,8 +75,8 @@ fn a_task_keeps_printing_while_another_reads_a_large_file() {
     }
 }
 
-const WAITING_INPUT: &str = r#"import std/async with Async
-import std/time with Clock, Duration
+const WAITING_INPUT: &str = r#"import std/async (Async)
+import std/time (Clock, Duration)
 
 fn main() -> Unit does Async, Clock, Console {
   Console.print_line("ready")
@@ -159,8 +159,8 @@ fn a_task_keeps_printing_while_another_waits_for_a_line() {
     }
 }
 
-const END_WITH_INPUT: &str = r#"import std/async with Async
-import std/time with Clock, Duration
+const END_WITH_INPUT: &str = r#"import std/async (Async)
+import std/time (Clock, Duration)
 
 fn main() -> Unit does Async, Clock, Console {
   let result = async.timeout(Duration.millis(30), fn() Console.read_line())
@@ -213,8 +213,8 @@ fn the_program_ends_when_main_ends_while_input_is_still_awaited() {
     }
 }
 
-const TWO_WRITES: &str = r#"import std/async with Async
-import std/system/files with FileError, Files
+const TWO_WRITES: &str = r#"import std/async (Async)
+import std/system/files (FileError, Files)
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   let first = "A".repeat(200000)
@@ -247,7 +247,7 @@ fn two_tasks_write_two_files_and_both_are_whole() {
 const FILE_SYSTEM: &str = include_str!("../file_system.ast");
 
 fn wait_file_system(folder: &Path) -> Output {
-    let source = format!("import std/async with Async\n{FILE_SYSTEM}").replace(
+    let source = format!("import std/async (Async)\n{FILE_SYSTEM}").replace(
         "fn main() -> Unit does Console, Files, Fail[FileError] {",
         "fn main() -> Unit does Async, Console, Files, Fail[FileError] {",
     );
@@ -298,7 +298,7 @@ const ASKED: &str = r#"fn main() -> Unit does Console {
 "#;
 
 fn waiting_asked() -> String {
-    format!("import std/async with Async\n\n{ASKED}").replace(
+    format!("import std/async (Async)\n\n{ASKED}").replace(
         "fn main() -> Unit does Console {",
         "fn main() -> Unit does Async, Console {",
     )
@@ -341,8 +341,8 @@ fn a_line_keeps_the_sign_that_some_files_begin_with() {
     }
 }
 
-const BROWSER: &str = r#"import std/async with Async
-import std/time with Duration
+const BROWSER: &str = r#"import std/async (Async)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console {
   let line = Console.read_line()
@@ -376,9 +376,9 @@ fn there_is_no_console_input_in_a_browser() {
     assert_eq!(String::from_utf8(ran.stdout).unwrap(), "true true::");
 }
 
-const CANCEL_FILE: &str = r#"import std/async with Async
-import std/system/files with FileError, Files
-import std/time with Clock, Duration
+const CANCEL_FILE: &str = r#"import std/async (Async)
+import std/system/files (FileError, Files)
+import std/time (Clock, Duration)
 
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
   Console.print_line("start")
@@ -411,8 +411,8 @@ fn a_task_that_waits_for_a_file_is_cancelled_at_once() {
     assert_eq!(ran.status.code(), Some(0));
 }
 
-const CANCELLED_INPUT: &str = r#"import std/async with Async
-import std/time with Duration
+const CANCELLED_INPUT: &str = r#"import std/async (Async)
+import std/time (Duration)
 
 fn main() -> Unit does Async, Console {
   print_line("${async.timeout(Duration.millis(30), fn() Console.read_line()) == None}")
@@ -447,9 +447,9 @@ fn a_line_that_comes_after_a_cancelled_wait_is_for_the_next_one() {
     }
 }
 
-const CHECKED: &str = r#"import std/async with Async
-import std/system/files with FileError, Files
-import std/time with Clock, Duration
+const CHECKED: &str = r#"import std/async (Async)
+import std/system/files (FileError, Files)
+import std/time (Clock, Duration)
 
 fn take_turns() -> Unit does Async, Files, Console, Fail[FileError] {
   let first = Files.open("lock", ReadWrite)?
@@ -504,9 +504,9 @@ fn a_task_that_waits_with_a_checked_file_keeps_no_other_waiting() {
 
 /// Writes a long text and gives up after a while, and then a short one to the same file, as a service does whose
 /// client goes away while it saves. Then the same with a copy, which stops between two of its files.
-const GIVEN_UP: &str = r#"import std/async with Async
-import std/system/files with Files
-import std/time with Duration, duration
+const GIVEN_UP: &str = r#"import std/async (Async)
+import std/system/files (Files)
+import std/time (Duration, duration)
 
 fn main() {
   let long = "old ".repeat(5000000)

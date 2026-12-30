@@ -1,13 +1,29 @@
 /// The first page of an app, written by a service: its elements, its title, its data, and its status.
 
 import std/encoding/json
-import std/net/http with HttpError, Request, Response
-import std/net/remote with Api
+import std/net/http (HttpError, Request, Response)
+import std/net/remote (Api)
 import std/net/remote/calling
 import std/system/files
-import std/web/page with
-  Data, PageRoute, View, each, field, h1, li, load, load_from, not_found, p, param, query, show,
-  text, title, ul
+import std/web/page (
+  Data,
+  PageRoute,
+  View,
+  each,
+  field,
+  h1,
+  li,
+  load,
+  load_from,
+  not_found,
+  p,
+  param,
+  query,
+  show,
+  text,
+  title,
+  ul,
+)
 import std/web/page/server
 
 effect Notes {

@@ -1,11 +1,10 @@
 /// What the code that `deriving` writes calls (TYP-39). It reads every field before it fails, so
 /// that the failure has all mistakes, and makes nothing on the way that a right value does not need.
 
-import std/encoding/error with
-  DecodeError, Mistake, inside_of, most_mistakes, problem, together, wrong
-import std/encoding/inner/near with hint
-import std/encoding/shape with Shape
-import std/encoding/value with Decode, Shaped, Value, expected
+import std/encoding/error (DecodeError, Mistake, inside_of, most_mistakes, problem, together, wrong)
+import std/encoding/inner/near (hint)
+import std/encoding/shape (Shape)
+import std/encoding/value (Decode, Shaped, Value, expected)
 
 /// The shape of the type that the function takes.
 pub(pkg) fn shape_of[T: Shaped](_type: fn(T) -> Unit) -> Shape {
@@ -100,7 +99,7 @@ pub(pkg) fn unknown_fields(value: local Value, known: local Array[String]) -> Op
   for (name, _) in fields.skip(at) {
     if !known.contains(name) && mistakes.len() < most_mistakes {
       let problem = "there is no field with this name${hint(name, known.map(fn(one) "${one}"))}"
-      mistakes = mistakes.push({ wrong([name], problem) with in_name: true })
+      mistakes = mistakes.push({ ..wrong([name], problem), in_name: true })
     }
   }
 
@@ -176,7 +175,7 @@ pub(pkg) fn checked[A, T, X: Display](
     Ok(checked) => checked
     Err(error) => {
       let refused = problem("${error}")
-      let mistakes = refused.mistakes.map(fn(mistake) { mistake with by_check: true })
+      let mistakes = refused.mistakes.map(fn(mistake) { ..mistake, by_check: true })
       Fail.raise(DecodeError { mistakes })
     }
   }

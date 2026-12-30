@@ -1,4 +1,4 @@
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 /// Compared only by its number, so that two different ones can be equal.
 type Card = { number: i32, name: String } deriving (Debug)

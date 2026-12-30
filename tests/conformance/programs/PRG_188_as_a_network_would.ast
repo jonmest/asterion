@@ -1,7 +1,7 @@
 // Requests and answers in a test get no further than those on a network: what a client or a server
 // refuses, leaves out, or writes in another way is refused, left out, and written so here too.
 
-import std/net/http with Client, Header, Http, HttpError, Method, Request, Response
+import std/net/http (Client, Header, Http, HttpError, Method, Request, Response)
 
 fn seen(request: Request) -> Response {
   http.text("${request.url} ${request.header("x-a").debug()} ${request.body.len()}")
@@ -38,7 +38,7 @@ test "the address is the one that a server gets" {
 test "a header that cannot be sent is a failure, and spaces around a value are no part of it" {
   let with_value = fn(value: String) {
     let request = Request.new(Get, "https://a.example/")
-    ask({ request with headers: [Header { name: "x-a", value }] })
+    ask({ ..request, headers: [Header { name: "x-a", value }] })
   }
   assert(with_value(" 1 ") == Ok("https://a.example/ Some(\"1\") 0"))
   assert(with_value("1\r\nx-b: 2").is_err())
@@ -64,7 +64,7 @@ test "an answer is what a server would send" {
   let tea = http.text("tea")
   assert(status_of(tea) == (200, "tea"))
   assert(status_of(tea, method: Head) == (200, ""))
-  assert(status_of({ tea with status: 204 }) == (204, ""))
-  assert(status_of({ tea with status: 304 }) == (304, ""))
-  assert(status_of({ tea with headers: [Header { name: "x-a", value: "1\r\nx-b: 2" }] }).0 == 500)
+  assert(status_of({ ..tea, status: 204 }) == (204, ""))
+  assert(status_of({ ..tea, status: 304 }) == (304, ""))
+  assert(status_of({ ..tea, headers: [Header { name: "x-a", value: "1\r\nx-b: 2" }] }).0 == 500)
 }

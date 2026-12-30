@@ -1,15 +1,15 @@
 //! `serve <address>` is a service, and `ask <url>` asks it through a proxy and prints what comes. What it prints is the
 //! same for every proxy, and without one.
 
-import std/async with Async
-import std/core/stream with Stream
-import std/net/http with
-  Client, Http, HttpError, HttpServer, HttpStream, Refusal, Request, Response, Route
-import std/net/http/events with Event
+import std/async (Async)
+import std/core/stream (Stream)
+import std/net/http (
+  Client, Http, HttpError, HttpServer, HttpStream, Refusal, Request, Response, Route)
+import std/net/http/events (Event)
 import std/net/http/socket
-import std/system/env with Env
-import std/system/random with Random
-import std/time with Clock, Duration, duration
+import std/system/env (Env)
+import std/system/random (Random)
+import std/time (Clock, Duration, duration)
 
 fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
   let mut size: usize = 0
@@ -69,7 +69,7 @@ fn ask(address: String) -> Unit does Http, Async, Clock, Console, Random {
   }])
 
   let large = Request.new(Post, "").with_body(Array.repeat(1, 20000000), "application/octet-stream")
-  let to = fn(path: String) shown(client.send({ large with url: path }))
+  let to = fn(path: String) shown(client.send({ ..large, url: path }))
 
   print_line("address: ${shown(client.get("/address"))}")
   print_line("20 MB: ${to("/count")}")

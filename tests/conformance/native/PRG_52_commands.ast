@@ -1,7 +1,7 @@
 // A sum type is a list of commands.
 
-import std/system/args with Arguments, Program, Stop
-import std/testing with assert_panics
+import std/system/args (Arguments, Program, Stop)
+import std/testing (assert_panics)
 
 /// Keeps notes.
 type Options = {

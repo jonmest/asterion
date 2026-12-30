@@ -48,7 +48,7 @@ fn expression() -> impl Strategy<Value = String> {
                 two().prop_map(|(a, x, b, c, y, d)| {
                     format!("match a {{{a}A(_) =>{b}{x},{c}_ => {y}{d}}}")
                 }),
-                two().prop_map(|(a, x, b, c, y, d)| format!("({x}{a}|>{b}g({y}{c}){d}|> h()?)")),
+                two().prop_map(|(a, x, b, c, y, d)| format!("({x}{a}|>{b}g(_,{y}{c}){d}|> h?)")),
                 two().prop_map(|(a, x, b, c, y, d)| format!("a{a}.b({x}{b})?{c}.c.d({y}){d}.e()")),
                 one().prop_map(|(a, x, b)| format!("f(a, fn(x) {{{a}{x}{b}}})")),
                 one().prop_map(|(a, x, b)| format!("f(a) {{{a}{x}{b}}}")),
@@ -66,7 +66,8 @@ fn expression() -> impl Strategy<Value = String> {
                     format!("handle {x} {{{a}A.b(_) =>{b}{x},{c}A.c() => {y}{d}}}")
                 }),
                 one().prop_map(|(a, x, b)| format!("R {{{a}x:{b}{x}}}")),
-                one().prop_map(|(a, x, b)| format!("{{ a with {a}x: {x}{b}}}")),
+                one().prop_map(|(a, x, b)| format!("{{ ..a, {a}x: {x}{b}}}")),
+                two().prop_map(|(a, x, b, c, y, d)| { format!("{{{a}..{x}{b}, x,{c}y: {y}{d}}}") }),
             ]
         })
 }
@@ -82,18 +83,14 @@ fn block() -> impl Strategy<Value = String> {
 }
 
 fn import() -> impl Strategy<Value = String> {
-    let paths = prop::sample::select(&[
-        "std/encoding/json",
-        "std/http",
-        "ui/page",
-        "module",
-        "orders as o",
-    ]);
+    let paths = prop::sample::select(&["std/encoding/json", "std/http", "ui/page", "module"]);
     let names = prop::sample::select(&[
         "",
-        " with B, a, A",
-        " with\n  B, // c\n  A",
-        " with A_long_name, Another_long_name, a_long_name_too, one_more_long_name, and_a_last_one",
+        "(B, a, A)",
+        " (\n  B, // c\n  A)",
+        " (\n\n  // c\n\n  B\n  , A,\n) as o",
+        " as o",
+        " (A_long_name, Another_long_name, a_long_name_too, one_more_long_name, and_a_last_one)",
     ]);
     let end = prop::sample::select(&["\n", "\n\n", " // c\n", "\n// c\n", "\n\n// c\n\n"]);
     (paths, names, end).prop_map(|(path, names, end)| format!("import {path}{names}{end}"))
@@ -141,7 +138,7 @@ fn long_and_deep_code_does_not_crash() {
     let cases = [
         format!("{}a", "a + ".repeat(900)),
         format!("a{}", ".b()".repeat(300)),
-        format!("a{}", " |> b()".repeat(300)),
+        format!("a{}", " |> b".repeat(300)),
         format!("{}a{}", "f(".repeat(150), ")".repeat(150)),
         format!("{}a{}", "f(a, fn() ".repeat(40), ")".repeat(40)),
         format!("{}a{}", "f(a, fn() { b\n".repeat(40), "})".repeat(40)),

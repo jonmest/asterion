@@ -1,4 +1,4 @@
-import std/database with Database, DatabaseError, Migration, sql
+import std/database (Database, DatabaseError, Migration, sql)
 import std/database/sqlite
 
 fn migration(name: String, sql: String) -> Migration {
@@ -85,7 +85,7 @@ test "each migration is applied once, and new ones after it" {
   assert(Database.query_one(sql"select count(*) from shops") == Ok(2_i64))
 
   // An older version starts again, and how lines end does not count.
-  let older = { shops() with sql: shops().sql.replace("\n", " \r\n") }
+  let older = { ..shops(), sql: shops().sql.replace("\n", " \r\n") }
   assert(Database.migrate([older]) == Ok(()))
 }
 
@@ -105,7 +105,7 @@ test "one that was changed, moved, or ends its transaction is refused" {
   with sqlite.in_memory
   Database.migrate([shops()])?
 
-  let changed = { shops() with sql: "create table shops (id integer)" }
+  let changed = { ..shops(), sql: "create table shops (id integer)" }
   assert(problem(Database.migrate([changed]), "1-shops") == "was changed after it was applied")
 
   let other = migration("1-other", "select 1")

@@ -1,12 +1,12 @@
 //! What the library has for Protocol Buffers, for the harness of the suites. The modules of the
 //! messages are made by `asterion proto`.
 
-import std/encoding with DecodeError
-import std/encoding/proto with ProtoMessage
+import std/encoding (DecodeError)
+import std/encoding/proto (ProtoMessage)
 
 import cases
-import google/protobuf/test_messages_proto2 with TestAllTypesProto2
-import google/protobuf/test_messages_proto3 with TestAllTypesProto3
+import google/protobuf/test_messages_proto2 (TestAllTypesProto2)
+import google/protobuf/test_messages_proto3 (TestAllTypesProto3)
 
 fn main() {
   cases.answer_all(fn(fields) {

@@ -1,9 +1,9 @@
 /// What the page can ask of the service of the projects board, and the checks that both do.
 
-import std/net/remote with Api, Feed, Versioned
+import std/net/remote (Api, Feed, Versioned)
 
 /// The name of an account: 1 to 40 characters, without spaces around it.
-pub opaque type Name = String deriving (Eq, Debug, Display, Encode, Decode(name))
+pub opaque type Name = String deriving (Eq, Debug, Display, Codec(name))
 
 /// The name that `text` is, or why it cannot be one.
 pub fn name(text: String) -> Name does Fail[String] {
@@ -17,7 +17,7 @@ pub fn name(text: String) -> Name does Fail[String] {
 
 /// A password: 10 to 200 characters. It has no `Display`, and its `Debug` text hides it, so that it
 /// is not printed by mistake.
-pub opaque type Password = String deriving (Eq, Encode, Decode(password))
+pub opaque type Password = String deriving (Eq, Codec(password))
 
 impl Debug for Password {
   fn debug(self) -> String { "Password(...)" }
@@ -38,7 +38,7 @@ pub fn secret(password: Password) -> String {
 }
 
 /// The title of a project: 1 to 80 characters.
-pub opaque type Title = String deriving (Eq, Debug, Display, Encode, Decode(title))
+pub opaque type Title = String deriving (Eq, Debug, Display, Codec(title))
 
 /// The title that `text` is, or why it cannot be one.
 pub fn title(text: String) -> Title does Fail[String] {

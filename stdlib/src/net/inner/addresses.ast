@@ -1,6 +1,6 @@
 /// The addresses of machines: IPv4 and IPv6, and ranges of them.
 
-import std/net/inner/codes with digit
+import std/net/inner/codes (digit)
 
 /// The eight groups of an IPv6 address. An IPv4 address has the groups of `::ffff:a.b.c.d`, which is
 /// the same machine.

@@ -1,6 +1,6 @@
 /// The functions of `std/system/paths`.
 
-import std/system/paths/inner/pattern with fits_groups, fits_names, has_groups
+import std/system/paths/inner/pattern (fits_groups, fits_names, has_groups)
 
 /// `path` below `folder`, also if `path` starts at the root: `/srv/etc` for `/srv` and `/etc`. A
 /// `..` stays, so a path from outside needs `inside`.

@@ -1,10 +1,10 @@
 /// What to look for in a table.
 
-import attribute with Attribute
-import expression with Expression
+import attribute (Attribute)
+import expression (Expression)
 
-/// A search in a table or an index. `query` and `scan` make one, `with` changes it, and `stream`, `page`, and `count`
-/// carry it out.
+/// A search in a table or an index. `query` and `scan` make one, `{ ..search, backwards: true }` changes it, and
+/// `stream`, `page`, and `count` carry it out.
 pub(pkg) type Search = {
   table: String,
 
@@ -33,7 +33,7 @@ pub(pkg) type Search = {
 /// The items whose key fits, in the order of the sort key, as in
 /// `query("orders", expr"customer = ${customer} and placed > ${day}")`.
 pub(pkg) fn query(table: String, key: Expression) -> Search {
-  { scan(table) with key: Some(key) }
+  { ..scan(table), key: Some(key) }
 }
 
 /// All items of a table, in no order.

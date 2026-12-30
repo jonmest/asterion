@@ -1,8 +1,8 @@
 /// What `async.retry` does after a failure of a database. No module imports this one. A program gets it
 /// if it has both `std/async` and `std/database`.
 
-import std/async with CanRetry
-import std/database with DatabaseError
+import std/async (CanRetry)
+import std/database (DatabaseError)
 
 /// Another try helps only where nothing was kept: without a connection, and after a `Conflict`. After
 /// `ConnectionLost`, nobody knows whether the change was kept. After `TimedOut` nothing was kept, but

@@ -11,14 +11,14 @@ use crate::program;
 
 /// A program and a dependency `ui`, which both call JavaScript in a file called `page.js`.
 pub(crate) fn with_foreign_code(name: &str) -> PathBuf {
-    let main = "import std/foreign with IO
+    let main = "import std/foreign (IO)
 import ui
 
 extern \"js\" from \"./page.js\" { fn own() -> String does IO }
 
 fn main() -> Unit does IO { ui.show(own()) }
 ";
-    let ui = "import std/foreign with IO
+    let ui = "import std/foreign (IO)
 
 extern \"js\" from \"./parts/page.js\" { fn draw(text: String) -> Unit does IO }
 
@@ -120,12 +120,12 @@ fn a_dependency_with_foreign_code_has_to_be_trusted() {
 // [PKG-11]
 #[test]
 fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_trusted_too() {
-    let ui = "import std/foreign with IO\n\nextern \"js\" from \"./page.js\" { fn draw() -> Unit does IO }\n\n\
+    let ui = "import std/foreign (IO)\n\nextern \"js\" from \"./page.js\" { fn draw() -> Unit does IO }\n\n\
               pub fn show() -> Unit does IO { draw() }\n";
     let files = [
         (
             "shop/src/main.ast",
-            "import pages\nimport std/foreign with IO\n\nfn main() -> Unit does IO { pages.first() }\n",
+            "import pages\nimport std/foreign (IO)\n\nfn main() -> Unit does IO { pages.first() }\n",
         ),
         (
             "pages/asterion.toml",
@@ -133,7 +133,7 @@ fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_trusted_too() {
         ),
         (
             "pages/src/lib.ast",
-            "import std/foreign with IO\nimport ui\n\npub fn first() -> Unit does IO { ui.show() }\n",
+            "import std/foreign (IO)\nimport ui\n\npub fn first() -> Unit does IO { ui.show() }\n",
         ),
         ("ui/asterion.toml", &*helpers::page_manifest("ui", &[])),
         ("ui/src/lib.ast", ui),
@@ -167,13 +167,13 @@ fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_trusted_too() {
 // [PKG-12]
 #[test]
 fn audit_lists_what_each_dependency_can_do() {
-    let numbers = "import std/time with Clock\n\n\
+    let numbers = "import std/time (Clock)\n\n\
                    pub fn one() -> i32 { 1 }\n\
                    pub fn show() -> Unit does Console, Clock { let _ = Clock.now()\n Console.print_line(\"1\") }\n\
                    fn hidden() -> Unit does Console { Console.print(\"\") }\n";
-    let main = "import numbers\nimport plain\nimport ui\nimport std/foreign with IO\n\n\
+    let main = "import numbers\nimport plain\nimport ui\nimport std/foreign (IO)\n\n\
                 fn main() -> Unit does IO { ui.show(\"${numbers.one() + plain.two()}\") }\n";
-    let ui = "import std/foreign with IO\n\nextern \"js\" from \"./page.js\" { fn draw(text: String) -> Unit does IO }\n\n\
+    let ui = "import std/foreign (IO)\n\nextern \"js\" from \"./page.js\" { fn draw(text: String) -> Unit does IO }\n\n\
               pub fn show(text: String) -> Unit does IO { draw(text) }\n";
     let trusting = format!(
         "{}\n[trust]\nforeign = [\"ui\"]\n",
@@ -211,7 +211,7 @@ fn audit_lists_what_each_dependency_can_do() {
 // [FFI-01], [PKG-11], [PKG-06]
 #[test]
 fn a_foreign_function_can_be_public_and_the_package_still_needs_trust() {
-    let ui = "import std/foreign with IO
+    let ui = "import std/foreign (IO)
 
 extern \"js\" from \"./page.js\" {
   pub fn embedded() -> String does IO
@@ -221,8 +221,8 @@ extern \"js\" from \"./page.js\" {
 
 pub fn total() -> i32 { count() + hidden() }
 ";
-    let main = "import std/foreign with IO
-import ui with embedded, total
+    let main = "import std/foreign (IO)
+import ui (embedded, total)
 
 fn main() -> Unit does IO, Console { Console.print_line(\"${embedded()} ${total()}\") }
 ";

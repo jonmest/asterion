@@ -1,12 +1,12 @@
 /// Bodies whose parts are signed one after the other, for S3.
 
-import std/cloud/aws/credentials with Credentials
-import std/cloud/aws/signing with Scope, dated, moment, place_of, sha256, signed
-import std/core/cell with Cell
-import std/core/list with List
-import std/core/stream with Writer
-import std/net/http with Request
-import std/time with Time
+import std/cloud/aws/credentials (Credentials)
+import std/cloud/aws/signing (Scope, dated, moment, place_of, sha256, signed)
+import std/core/cell (Cell)
+import std/core/list (List)
+import std/core/stream (Writer)
+import std/net/http (Request)
+import std/time (Time)
 
 /// A request whose body is still to be written, and what signs the parts of that.
 pub(pkg) type SignedStream = { request: Request, parts: PartSigner }
@@ -26,9 +26,9 @@ let around_part: u64 = 85
 /// out, or moved one.
 ///
 /// ```ml
-/// import std/cloud/aws with Credentials
-/// import std/net/http with Client, Http, HttpError, Request
-/// import std/time with Time
+/// import std/cloud/aws (Credentials)
+/// import std/net/http (Client, Http, HttpError, Request)
+/// import std/time (Time)
 ///
 /// fn upload(shop: Client, key: Credentials, time: Time) -> Unit does Http, Fail[HttpError] {
 ///   let request = Request.new(Put, "https://storage.example.com/photos/tea.txt")
@@ -95,7 +95,7 @@ pub fn write[T, E](
 
   let send = fn(part: Array[u8]) {
     let signature = signed(scope, text_of_part(scope, begun.now().before, part))
-    begun.change(fn(begun) ({ begun with before: signature }, ()))
+    begun.change(fn(begun) ({ ..begun, before: signature }, ()))
     let head = "${part.len().to_base(16)};chunk-signature=${signature}\r\n"
     out.write(head.to_bytes().concat(part).concat([13, 10]))
   }
@@ -103,7 +103,7 @@ pub fn write[T, E](
   let result = body(Writer.new(fn(bytes) {
     let size = begun.change(fn(begun) {
       let size = begun.size + bytes.len()
-      ({ begun with waiting: [bytes, ..begun.waiting], size }, size)
+      ({ ..begun, waiting: [bytes, ..begun.waiting], size }, size)
     })
 
     if size >= part_bytes {
@@ -114,7 +114,7 @@ pub fn write[T, E](
         sent += part_bytes
       }
       let rest = waiting.skip(sent)
-      begun.change(fn(begun) ({ begun with waiting: [rest], size: rest.len() }, ()))
+      begun.change(fn(begun) ({ ..begun, waiting: [rest], size: rest.len() }, ()))
     }
   }))
 

@@ -1,11 +1,11 @@
 /// The routes of a server: which function answers which requests.
 
-import std/async with CanRetry
-import std/net/http/headers with Header, Method
-import std/net/http/inner/matching with Steps, reader_of, steps_of, text_of
-import std/net/http/refusals with Refusal, answer_of
-import std/net/http/request with Request
-import std/net/http/response with HttpError, HttpProblem, Response
+import std/async (CanRetry)
+import std/net/http/headers (Header, Method)
+import std/net/http/inner/matching (Steps, reader_of, steps_of, text_of)
+import std/net/http/refusals (Refusal, answer_of)
+import std/net/http/request (Request)
+import std/net/http/response (HttpError, HttpProblem, Response)
 
 /// One kind of request that a server answers, and the function that answers it. An array of them is all
 /// that a server is.
@@ -117,14 +117,14 @@ fn made[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
 
 /// The route with `most_bytes` as the largest body of a request. A larger one gets 413.
 pub fn at_most[E](route: Route[E], most_bytes: usize) -> Route[E] {
-  { route with most_bytes: Some(most_bytes) }
+  { ..route, most_bytes: Some(most_bytes) }
 }
 
 /// The route whose function reads the body itself, with `request.body_stream()` or
 /// `upload.save` of `std/net/http/upload`, so that a body can be larger than the memory. Only the function
 /// limits it, or `at_most` after this.
 pub fn streamed[E](route: Route[E]) -> Route[E] {
-  { route with is_streamed: true, most_bytes: None }
+  { ..route, is_streamed: true, most_bytes: None }
 }
 
 /// The routes with `path` in front of the path of each, such as `/api`. The route `/` is `path` itself then, and a `/`
@@ -134,14 +134,14 @@ pub fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]] {
   let before = steps_of(path)
   routes.map(fn(route) {
     let steps = route.steps.map(fn(after) before.then(after))
-    { route with steps, path: steps.map(fn(steps) steps.text_of(true)) }
+    { ..route, steps, path: steps.map(fn(steps) steps.text_of(true)) }
   })
 }
 
 /// Puts `wrap` around the function of each route. It gets the request, and `next`, which answers it, so it can
 /// do something before and after, answer itself, or take an effect of the routes away:
 ///
-/// `orders() |> Route.around(fn(request, next) { with signed_in(request)  next()? })`
+/// `orders() |> Route.around(_, fn(request, next) { with signed_in(request)  next()? })`
 ///
 /// The body of a request was read before, unless the route reads it itself.
 /// also: middleware, layer, use
@@ -276,12 +276,12 @@ pub(pkg) fn chosen[E](routes: Array[Route[E]], request: Request) -> Chosen[E] {
   }
 
   if let Some((route, _, params)) = best {
-    return Chosen { route, request: { request with params, route: route.path } }
+    return Chosen { route, request: { ..request, params, route: route.path } }
   }
 
   let params = if allowed.is_empty() { [] } else { [("allow", allow_text(allowed))] }
   let rest = routes.find(fn(route) route.steps.is_none()).unwrap_or_else(for_the_rest)
-  Chosen { route: rest, request: { request with params } }
+  Chosen { route: rest, request: { ..request, params } }
 }
 
 /// The methods of a path in the order of `Method`, with those that a server answers on its own.

@@ -6,7 +6,7 @@ use asterion_syntax::{Identity, SyntaxKind, Walk};
 const CODE: &str = "\
 /// About the module.
 
-import domain/order with Order
+import domain/order (Order)
 
 // Not about the function.
 
@@ -79,7 +79,7 @@ fn doc_comments_belong_to_what_follows() {
 #[test]
 fn files_are_independent() {
     let alone =
-        asterion_syntax::parse("import nowhere/at_all with Missing\nfn f() -> Missing { g() }");
+        asterion_syntax::parse("import nowhere/at_all (Missing)\nfn f() -> Missing { g() }");
     assert!(alone.errors().is_empty(), "other files are not needed");
 }
 

@@ -1,11 +1,27 @@
 /// Commands for keys of every kind, and for texts and numbers.
 
-import std/database/redis/memory/pattern with fits
-import std/database/redis/memory/store with
-  Call, Kept, Store, as_text, change, counted, ok, optional, refuse, several, shown, syntax_error,
-  unknown, whole, wrong_count, wrong_type, yes
-import std/database/redis/reply with Reply
-import std/time with Time
+import std/database/redis/memory/pattern (fits)
+import std/database/redis/memory/store (
+  Call,
+  Kept,
+  Store,
+  as_text,
+  change,
+  counted,
+  ok,
+  optional,
+  refuse,
+  several,
+  shown,
+  syntax_error,
+  unknown,
+  whole,
+  wrong_count,
+  wrong_type,
+  yes,
+)
+import std/database/redis/reply (Reply)
+import std/time (Time)
 
 /// The reply to a command, or `None` if it is another one.
 pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
@@ -190,7 +206,7 @@ pub(pkg) fn set_end(key: Array[u8], at: i64) -> Unit does Store {
     if at <= Store.now().to_unix_millis() {
       let _ = Store.remove(key)
     } else {
-      Store.put(key, { found with ends: Some(time_of(at)) })
+      Store.put(key, { ..found, ends: Some(time_of(at)) })
     }
   }
 }
@@ -251,16 +267,16 @@ fn read_options(options: Array[Array[u8]]) -> Options does Fail[Reply] {
   while place < options.len() {
     let option = as_text(options[place]).to_lower()
     match option {
-      "nx" if wanted.must_be != Some(true) => wanted = { wanted with must_be: Some(false) }
-      "xx" if wanted.must_be != Some(false) => wanted = { wanted with must_be: Some(true) }
-      "get" => wanted = { wanted with gives_old: true }
-      "keepttl" if wanted.lives.is_none() => wanted = { wanted with keeps_end: true }
+      "nx" if wanted.must_be != Some(true) => wanted = { ..wanted, must_be: Some(false) }
+      "xx" if wanted.must_be != Some(false) => wanted = { ..wanted, must_be: Some(true) }
+      "get" => wanted = { ..wanted, gives_old: true }
+      "keepttl" if wanted.lives.is_none() => wanted = { ..wanted, keeps_end: true }
 
       "ex" | "px" | "exat" | "pxat" if wanted.lives.is_none()
         && !wanted.keeps_end
         && place + 1 < options.len() => {
         place += 1
-        wanted = { wanted with lives: Some((option, options[place])) }
+        wanted = { ..wanted, lives: Some((option, options[place])) }
       }
 
       _ => syntax_error()

@@ -6,7 +6,7 @@ expression: "report(include_str!(\"../cases/variants_from_effects.txt\"))"
 pub type A = | Go | Stop
 pub type B = | Go | Halt
 //! file: main
-import a with A, B
+import a (A, B)
 effect Page[M] { fn click(message: M) -> Unit }
 fn on_click[M](message: M) -> Unit does Page[M] { Page.click(message) }
 fn run[E](body: fn() -> Unit does E) -> Unit does E { body() }
@@ -28,7 +28,7 @@ fn l() -> Unit does Page[A], Page[B] { run { on_click(Stop) } }
 //! file: a
 pub type Msg = | Add | Fail | Option | Go
 //! file: main
-import a with Msg
+import a (Msg)
 fn f() -> Unit { let _ = Add }
 fn g() -> Unit { let _ = Fail }
 fn h() -> Unit { let _ = Option }

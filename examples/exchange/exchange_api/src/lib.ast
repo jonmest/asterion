@@ -10,9 +10,9 @@
 /// `Trader`, `ClientId`). The page checks them before sending, and the service checks them again
 /// when it reads the call, with the same functions.
 
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 import std/encoding/json
-import std/net/remote with Api, Feed, Versioned
+import std/net/remote (Api, Feed, Versioned)
 
 /// Which way an order goes.
 pub type Side =
@@ -67,7 +67,7 @@ impl Display for OrderStatus {
 }
 
 /// A symbol on the exchange: one to eight capital letters or digits, such as `TEA`.
-pub opaque type Symbol = String deriving (Eq, Ord, Debug, Display, Encode, Decode(symbol))
+pub opaque type Symbol = String deriving (Eq, Ord, Debug, Display, Codec(symbol))
 
 pub fn symbol(text: String) -> Symbol does Fail[String] {
   let valid = text.byte_len() >= 1
@@ -104,7 +104,7 @@ pub fn symbol_text(symbol: local Symbol) -> String {
 }
 
 /// A price: more than zero, with at most two decimal places. Prices are exact decimals.
-pub opaque type Price = Decimal deriving (Eq, Ord, Debug, Display, Encode, Decode(price))
+pub opaque type Price = Decimal deriving (Eq, Ord, Debug, Display, Codec(price))
 
 pub fn price(amount: Decimal) -> Price does Fail[String] {
   if amount <= Decimal.zero() {
@@ -131,7 +131,7 @@ pub fn parse_price(text: String) -> Result[Price, String] {
 }
 
 /// A quantity of shares: at least one, at most one million.
-pub opaque type Quantity = i32 deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
+pub opaque type Quantity = i32 deriving (Eq, Ord, Debug, Display, Codec(quantity))
 
 pub fn quantity(count: i32) -> Quantity does Fail[String] {
   if count < 1 {
@@ -158,7 +158,7 @@ pub fn parse_quantity(text: String) -> Result[Quantity, String] {
 }
 
 /// A trader's name: two to 32 small letters, digits, or `_`.
-pub opaque type Trader = String deriving (Eq, Ord, Debug, Display, Encode, Decode(trader))
+pub opaque type Trader = String deriving (Eq, Ord, Debug, Display, Codec(trader))
 
 pub fn trader(text: String) -> Trader does Fail[String] {
   let valid = text.byte_len() >= 2
@@ -195,7 +195,7 @@ pub fn trader_text(trader: local Trader) -> String {
 
 /// The id that the caller gives an order. Sending the same id again gives the same result, so a
 /// retry after a lost answer does not place a second order.
-pub opaque type ClientId = String deriving (Eq, Ord, Debug, Display, Encode, Decode(client_id))
+pub opaque type ClientId = String deriving (Eq, Ord, Debug, Display, Codec(client_id))
 
 pub fn client_id(text: String) -> ClientId does Fail[String] {
   let valid = text.byte_len() >= 1

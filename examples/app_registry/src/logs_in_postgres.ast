@@ -1,13 +1,13 @@
 /// Logs in Postgres, one row for each event.
 
-import std/async with CanRetry
-import std/database with Database, DatabaseError, Migration, Query, sql
-import std/time with Time
+import std/async (CanRetry)
+import std/database (Database, DatabaseError, Migration, Query, sql)
+import std/time (Time)
 
-import core/names with AppId, OrgId, Source
-import core/orgs with Position, Switched
-import core/registry with Event, Log
-import logs with Logs, LogsError
+import core/names (AppId, OrgId, Source)
+import core/orgs (Position, Switched)
+import core/registry (Event, Log)
+import logs (Logs, LogsError)
 
 /// Every column belongs to the key: an event that comes again is there already.
 pub fn migrations() -> Array[Migration] {
@@ -52,7 +52,7 @@ type SwitchRow = {
 pub fn keep[T, E](body: fn() -> T does (Logs, E)) -> T does Database, E {
   handle body() {
     Logs.add(events) => resume(add(events).map_err(for_logs))
-    Logs.read(log) => resume(read(log).map_err(for_logs))
+    Logs.read(logs) => resume(read(logs).map_err(for_logs))
   }
 }
 
@@ -83,25 +83,27 @@ fn insert(event: Event) -> Query {
   }
 }
 
-fn read(log: Log) -> Array[Event] does Database, Fail[DatabaseError] {
-  match log {
-    OfApp(app) => names_of(app)?.concat(retirements_of(app)?)
-    OfOrg(org) => switches_of(org)?
-  }
+fn read(logs: Array[Log]) -> Array[Event] does Database, Fail[DatabaseError] {
+  let apps = logs.filter_map(fn(log) if let OfApp(app) = log { Some(app) } else { None })
+  let orgs = logs.filter_map(fn(log) if let OfOrg(org) = log { Some(org) } else { None })
+  names_of(apps)?.concat(retirements_of(apps)?).concat(switches_of(orgs)?)
 }
 
-fn names_of(app: AppId) -> Array[Event] does Database, Fail[DatabaseError] {
-  let rows: Array[NameRow] = Database.query(sql"select * from names where app = ${app}")?
+fn names_of(apps: Array[AppId]) -> Array[Event] does Database, Fail[DatabaseError] {
+  let rows: Array[NameRow] =
+    Database.query(sql"select * from names where app = any(${Query.array(apps)})")?
   rows.map(fn({ app, name, at }) Event.AppChanged(app, Named { name, at }))
 }
 
-fn retirements_of(app: AppId) -> Array[Event] does Database, Fail[DatabaseError] {
-  let rows: Array[RetiredRow] = Database.query(sql"select * from retired where app = ${app}")?
+fn retirements_of(apps: Array[AppId]) -> Array[Event] does Database, Fail[DatabaseError] {
+  let rows: Array[RetiredRow] =
+    Database.query(sql"select * from retired where app = any(${Query.array(apps)})")?
   rows.map(fn({ app }) Event.AppChanged(app, Retired))
 }
 
-fn switches_of(org: OrgId) -> Array[Event] does Database, Fail[DatabaseError] {
-  let rows: Array[SwitchRow] = Database.query(sql"select * from switches where org = ${org}")?
+fn switches_of(orgs: Array[OrgId]) -> Array[Event] does Database, Fail[DatabaseError] {
+  let rows: Array[SwitchRow] =
+    Database.query(sql"select * from switches where org = any(${Query.array(orgs)})")?
 
   rows.map(fn({ org, app, kind, id, at, position }) {
     Event.SwitchMoved(org, Switched { app, by: Source { kind, id }, at, to: position })

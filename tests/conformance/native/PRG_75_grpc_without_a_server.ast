@@ -1,19 +1,19 @@
 // The parts of `std/net/grpc` that work without a network: failures with details, the caller of a
 // service, and what a caller gives to the system.
 
-import std/async with CanRetry
+import std/async (CanRetry)
 import std/encoding/proto
-import std/encoding/proto/well_known with Any, Empty, StringValue, Timestamp
-import std/net/grpc with Code, GrpcCaller, Status, Target
-import std/net/http with Header
-import std/time with Duration
+import std/encoding/proto/well_known (Any, Empty, StringValue, Timestamp)
+import std/net/grpc (Code, GrpcCaller, Status, Target)
+import std/net/http (Header)
+import std/time (Duration)
 
 fn header(name: String, value: String) -> Header {
   Header { name, value }
 }
 
 test "a detail is found by its type" {
-  let detail = { StringValue.empty() with value: "come back on Monday" }
+  let detail = { ..StringValue.empty(), value: "come back on Monday" }
   let status = Status.new(Unavailable, "closed").with_detail(Empty.empty()).with_detail(detail)
   assert(status.detail() == Some(detail) && status.detail() == Some(Empty.empty()))
   let other: Option[Timestamp] = status.detail()
@@ -60,15 +60,15 @@ fn asked_to_wait(code: Code) -> Status {
     value: [10, delay.len().to_u8()].concat(delay),
     unknown: proto.no_unknown(),
   }
-  { Status.new(code, "later") with details: [info] }
+  { ..Status.new(code, "later"), details: [info] }
 }
 
 test "a failure says whether another try helps" {
   // PRG-239: `Unavailable` alone does not say whether the server did what it was asked.
   assert(!Status.new(Unavailable, "").can_retry() && Status.new(Unavailable, "").is_temporary())
   assert(Status.new(Aborted, "").can_retry())
-  assert({ Status.new(Unavailable, "") with repeatable: true }.can_retry())
-  assert(!{ Status.new(Internal, "") with repeatable: true }.can_retry())
+  assert({ ..Status.new(Unavailable, ""), repeatable: true }.can_retry())
+  assert(!{ ..Status.new(Internal, ""), repeatable: true }.can_retry())
 
   assert(asked_to_wait(ResourceExhausted).can_retry())
   assert(asked_to_wait(Unavailable).retry_after() == Some(Duration.millis(3500)))

@@ -1,11 +1,11 @@
 /// What programs do with Kafka, as an effect. Programs call the functions of `std/net/kafka`, which
 /// perform it, and `connect` and `collected` handle it.
 
-import std/net/kafka/error with KafkaError
-import std/net/kafka/message with Message
-import std/net/kafka/received with KafkaPlace, Received
-import std/observe/log with LogLevel
-import std/time with Duration, Time
+import std/net/kafka/error (KafkaError)
+import std/net/kafka/message (Message)
+import std/net/kafka/received (KafkaPlace, Received)
+import std/observe/log (LogLevel)
+import std/time (Duration, Time)
 
 /// Where a group begins that the servers do not know, and where `read` and `follow` begin.
 pub(pkg) type KafkaStart =

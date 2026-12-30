@@ -1,10 +1,10 @@
 /// The tables of a TOML document while it is read. They know each other by their numbers, so that a
 /// line changes only one of them, however many are around it.
 
-import std/core/list as lists with List
-import std/encoding/inner/document with Wrong, deepest, fail
-import std/encoding/inner/places with Inside, Place, list
-import std/encoding/value as shared with Value
+import std/core/list (List) as lists
+import std/encoding/inner/document (Wrong, deepest, fail)
+import std/encoding/inner/places (Inside, Place, list)
+import std/encoding/value (Value) as shared
 
 /// How a table came to be, which says who may add to it.
 type MadeBy =
@@ -78,7 +78,8 @@ fn with_field(
 ) -> Tables {
   let table = table_of(all, of)
   let field = Field { name_at, held, at, before: table.last }
-  put(all, of, { table with
+  put(all, of, {
+    ..table,
     fields: table.fields.insert(name, field),
     last: Some(name),
   })
@@ -141,14 +142,14 @@ pub(pkg) fn with_header(
   match found(all, table, part) {
     None if is_array => {
       let added = with_table(all, table, part, at, Header)?
-      { added with all: holding(added.all, table, part, Several(added.table)) }
+      { ..added, all: holding(added.all, table, part, Several(added.table)) }
     }
 
     None => with_table(all, table, part, at, Header)?
     Some({ held: Several(before), .. }) if is_array => next_of_array(all, table, part, at, before)
 
     Some({ held: Inner(inner), .. }) if !is_array && table_of(all, inner).made_by == Way => {
-      let named = { table_of(all, inner) with made_by: Header, at: at }
+      let named = { ..table_of(all, inner), made_by: Header, at: at }
       Added { all: put(all, inner, named), table: inner }
     }
 
@@ -158,7 +159,7 @@ pub(pkg) fn with_header(
 
 fn next_of_array(all: Tables, of: usize, name: String, at: usize, before: usize) -> Added {
   let new = next_number(all)
-  let next = { table(Header, at, depth(all, of) + 1) with before: Some(before) }
+  let next = { ..table(Header, at, depth(all, of) + 1), before: Some(before) }
   Added {
     all: holding(put(all, new, next), of, name, Several(new)),
     table: new,
@@ -169,7 +170,7 @@ fn next_of_array(all: Tables, of: usize, name: String, at: usize, before: usize)
 fn holding(all: Tables, of: usize, name: String, held: Held) -> Tables {
   let table = table_of(all, of)
   let Some(field) = table.fields.get(name) else { return all }
-  put(all, of, { table with fields: table.fields.insert(name, { field with held }) })
+  put(all, of, { ..table, fields: table.fields.insert(name, { ..field, held }) })
 }
 
 /// The document with the value of `a.b.c = value` in the table `of`.

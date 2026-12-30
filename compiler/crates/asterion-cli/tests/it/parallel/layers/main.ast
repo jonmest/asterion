@@ -2,7 +2,7 @@
 // it. A task gets only the inner handler, and reaches the outer one and what it keeps through it,
 // so both are marked as shared (EFF-32).
 
-import std/async with Async
+import std/async (Async)
 
 effect Links {
   fn next() -> Option[String]

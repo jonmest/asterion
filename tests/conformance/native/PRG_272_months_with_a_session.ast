@@ -1,13 +1,13 @@
 // [PRG-272], [PRG-270] Months of visits by chance: a browser is signed in as long as the settings say, and what it
 // keeps is what it kept last, in a cookie and in a store.
 
-import std/async with Async
-import std/crypto with Key
-import std/net/http with Header, Request, Response
-import std/system/random with Random
-import std/testing with forall
-import std/time with Clock, Duration, Time
-import std/web/sessions with Session, SessionSettings, SessionStore
+import std/async (Async)
+import std/crypto (Key)
+import std/net/http (Header, Request, Response)
+import std/system/random (Random)
+import std/testing (forall)
+import std/time (Clock, Duration, Time)
+import std/web/sessions (Session, SessionSettings, SessionStore)
 
 type Visit = Leaves | SignsIn | Keeps(i32) | Looks | LooksAgain deriving (Eq, Debug, Arbitrary)
 
@@ -23,7 +23,7 @@ fn asked(
   let mut started: Option[Time] = None
   let mut kept: Option[i32] = None
   let headers = cookie.map(fn(value) [Header { name: "cookie", value }]).unwrap_or([])
-  let request: Request = { Request.new(Get, "/") with headers }
+  let request: Request = { ..Request.new(Get, "/"), headers }
 
   let page = fn() -> Response does Session[i32] {
     started = Session.current().map(fn(found) found.started)

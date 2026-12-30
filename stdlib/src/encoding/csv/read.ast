@@ -1,16 +1,23 @@
 /// Reads rows of CSV as types of the program: each field is read as the shape of the type says.
 
-import std/core/stream with Stream
-import std/encoding/csv/columns with Column, check_header, check_type, columns_of
-import std/encoding/csv/rows with Header, Placed, before, fields, header_alone, next_row
-import std/encoding/csv/scan with Marks, Open, field_start, goes_on, marks
-import std/encoding/error with
-  DecodeError, Mistake, at_position, inside_of, most_mistakes, together, wrong
-import std/encoding/inner/document with Window, all_of
-import std/encoding/inner/one_text with from_text
-import std/encoding/inner/parts with Step, pieces
-import std/encoding/shape with Shape
-import std/encoding/value with Decode, Value
+import std/core/stream (Stream)
+import std/encoding/csv/columns (Column, check_header, check_type, columns_of)
+import std/encoding/csv/rows (Header, Placed, before, fields, header_alone, next_row)
+import std/encoding/csv/scan (Marks, Open, field_start, goes_on, marks)
+import std/encoding/error (
+  DecodeError,
+  Mistake,
+  at_position,
+  inside_of,
+  most_mistakes,
+  together,
+  wrong,
+)
+import std/encoding/inner/document (Window, all_of)
+import std/encoding/inner/one_text (from_text)
+import std/encoding/inner/parts (Step, pieces)
+import std/encoding/shape (Shape)
+import std/encoding/value (Decode, Value)
 
 /// Reads the rows of a text. All mistakes in all rows are told at once, each with its line. A column that
 /// the type does not have is one, unless the type has `Decode(unknown: Ignored)`. A type with a list or a
@@ -54,7 +61,7 @@ pub(pkg) fn decode[T: Decode](
 ///
 /// ```ml
 /// import std/encoding/csv
-/// import std/system/files with Files
+/// import std/system/files (Files)
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///
@@ -95,8 +102,8 @@ pub(pkg) fn decode_stream[T: Decode, E](
 /// failures.
 ///
 /// ```ml
-/// import std/core/stream with Stream
-/// import std/encoding with DecodeError
+/// import std/core/stream (Stream)
+/// import std/encoding (DecodeError)
 /// import std/encoding/csv
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
@@ -159,7 +166,7 @@ fn next_record[T: Decode](
   let { shape, marks, skips } = how
   match next_row(window, at, state.header, is_last, marks, skips)? {
     More { at, state: header, open } => {
-      More { at, state: { state with header: header }, open }
+      More { at, state: { ..state, header: header }, open }
     }
 
     Over => {
@@ -176,7 +183,7 @@ fn next_record[T: Decode](
         value: Err(error),
         begin,
         end,
-        state: { state with header: header },
+        state: { ..state, header: header },
       }
     }
 
@@ -253,6 +260,6 @@ fn record[T: Decode](
     let (number, mistake) = one
     let at = field_start(window.text, row.at, marks, number).unwrap_or(row.at)
     let { line, column } = window.position(at)
-    { mistake with line: Some(line), column: Some(column) }
+    { ..mistake, line: Some(line), column: Some(column) }
   })))
 }

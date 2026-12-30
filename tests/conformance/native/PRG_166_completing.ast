@@ -1,6 +1,6 @@
 // What a program answers a shell that asks what can come next.
 
-import std/system/args with Arguments, Program
+import std/system/args (Arguments, Program)
 import std/system/console
 import std/system/env
 

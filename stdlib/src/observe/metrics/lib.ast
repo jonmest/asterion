@@ -2,7 +2,7 @@
 /// and the text in which it reads them.
 ///
 /// ```ml
-/// import std/observe/metrics with Counter, Metrics
+/// import std/observe/metrics (Counter, Metrics)
 ///
 /// let orders = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 ///
@@ -18,12 +18,12 @@
 ///
 /// Numbers are not sent anywhere: Prometheus asks for them, and so can a collector of OpenTelemetry.
 
-pub import std/observe/metrics/counter with Counter
+pub import std/observe/metrics/counter (Counter)
 
-pub import std/observe/metrics/gauge with Gauge
+pub import std/observe/metrics/gauge (Gauge)
 
-pub import std/observe/metrics/histogram with Histogram
+pub import std/observe/metrics/histogram (Histogram)
 
-pub import std/observe/metrics/memory with in_memory
+pub import std/observe/metrics/memory (in_memory)
 
-pub import std/observe/metrics/metric with Metric, MetricChange, Metrics
+pub import std/observe/metrics/metric (Metric, MetricChange, Metrics)

@@ -1,6 +1,6 @@
 //! What `yaml.encode` writes, which readers of YAML 1.1 take for the same, and tags.
 
-import std/encoding with Decode, DecodeError, Value
+import std/encoding (Decode, DecodeError, Value)
 import std/encoding/yaml
 
 test "a text has quotes only where it would be something else" {

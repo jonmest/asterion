@@ -1,6 +1,6 @@
 /// The names of operations on the way, and the arguments of a call in JSON.
 
-import std/encoding with Encode, Shape, Value
+import std/encoding (Encode, Shape, Value)
 
 /// `AddMany` as `add_many`.
 pub(pkg) fn snake(name: String) -> String {

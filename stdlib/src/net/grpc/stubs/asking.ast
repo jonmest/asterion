@@ -1,13 +1,13 @@
 /// The calls of a client. `asterion proto` writes the uses of these functions.
 
-import std/async with Async, Channel, Closed, Scope
-import std/core/stream with Stream
-import std/encoding/proto with ProtoMessage
-import std/net/grpc/inner/link as open with Link, Replied
-import std/net/grpc/network with Grpc
-import std/net/grpc/status with Status
-import std/net/grpc/stream as streams with MessageStream
-import std/net/grpc/target with Target
+import std/async (Async, Channel, Closed, Scope)
+import std/core/stream (Stream)
+import std/encoding/proto (ProtoMessage)
+import std/net/grpc/inner/link (Link, Replied) as open
+import std/net/grpc/network (Grpc)
+import std/net/grpc/status (Status)
+import std/net/grpc/stream (MessageStream) as streams
+import std/net/grpc/target (Target)
 
 /// Calls a method with one message for one message.
 pub(pkg) fn ask[Q: ProtoMessage, A: ProtoMessage](

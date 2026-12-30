@@ -113,7 +113,7 @@ pub(crate) fn identifiers(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken
     asterion_syntax::descendant_tokens(node).filter(is_identifier)
 }
 
-/// The path of an import, and the names after its `with`.
+/// The path of an import, and the names that it brings.
 pub(crate) fn path_and_names(import: &ast::Import) -> (String, Vec<String>) {
     let text = |token: SyntaxToken| token.text().to_owned();
     let path: Vec<_> = path_of(import).into_iter().map(text).collect();

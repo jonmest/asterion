@@ -1,6 +1,6 @@
 /// A place whose value changes, for a reader or writer that several functions go on with.
 
-import std/core/cell with Cell
+import std/core/cell (Cell)
 
 /// The value, or `None` while somebody has it.
 pub(pkg) opaque type State[S] = Cell[Option[S]]

@@ -1,16 +1,16 @@
 /// Sessions that are in the cookie itself.
 
-import std/crypto with digest
-import std/encoding with Codec
+import std/crypto (digest)
+import std/encoding (Codec)
 import std/encoding/base64
 import std/encoding/hex
 import std/encoding/json
-import std/net/http with Request, Response
-import std/system/random with Random
-import std/time with Clock, Time
-import std/web/sessions/running with Changed, Current, Place, run, too_large
-import std/web/sessions/session with Session
-import std/web/sessions/settings with SessionSettings, cookie_name, key_for
+import std/net/http (Request, Response)
+import std/system/random (Random)
+import std/time (Clock, Time)
+import std/web/sessions/running (Changed, Current, Place, run, too_large)
+import std/web/sessions/session (Session)
+import std/web/sessions/settings (SessionSettings, cookie_name, key_for)
 
 /// A browser throws a cookie away without a word if its name and its value have more than 4096 bytes.
 let most_bytes: usize = 3900
@@ -62,7 +62,7 @@ pub(pkg) fn in_cookie[T: Codec, E](
 
     Place.change(session, next) => {
       let before = session.content
-      let after = { session with content: next(before) }
+      let after = { ..session, content: next(before) }
       if after.content == before {
         resume(Changed { before, after, cookie: None })
       } else {

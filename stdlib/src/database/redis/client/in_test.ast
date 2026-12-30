@@ -1,15 +1,15 @@
 /// `in_test` of `std/database/redis`: a database of a real server for each test.
 
-import std/async with Async
-import std/database/redis/asking with ask
+import std/async (Async)
+import std/database/redis/asking (ask)
 import std/database/redis/client/connect as reaching
-import std/database/redis/client/test_server with address
-import std/database/redis/command with cmd
-import std/database/redis/driver with Redis
-import std/database/redis/error with RedisError
-import std/database/redis/reply with Reply
-import std/net/tcp with Tcp
-import std/time with Clock, Duration, duration
+import std/database/redis/client/test_server (address)
+import std/database/redis/command (cmd)
+import std/database/redis/driver (Redis)
+import std/database/redis/error (RedisError)
+import std/database/redis/reply (Reply)
+import std/net/tcp (Tcp)
+import std/time (Clock, Duration, duration)
 
 extern "intrinsic" {
   /// Runs `body` with these effects of the system, besides those of the call.
@@ -29,7 +29,7 @@ let lease: Duration = duration"30s"
 /// that listens needs a name for them that no other one uses.
 ///
 /// ```ml
-/// import std/database/redis with Redis
+/// import std/database/redis (Redis)
 ///
 /// test "a name is taken once" {
 ///   with redis.in_test

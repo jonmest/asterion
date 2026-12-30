@@ -1,18 +1,18 @@
 /// The calls of a page that keeps its requests as values, and what it hears on a stream.
 
-import std/core/stream with Stream
-import std/encoding with Encode, Value
+import std/core/stream (Stream)
+import std/encoding (Encode, Value)
 import std/encoding/json
-import std/net/http with Http, HttpError, Request, Response
+import std/net/http (Http, HttpError, Request, Response)
 import std/net/http/events
-import std/net/http/headers with kind_of
-import std/net/http/inner/event_reading with reader
-import std/net/http/sending with body_of, prepared_call, usual_ways, whole, without_end
-import std/net/remote/answer with Answer
-import std/net/remote/api with Api, CallProblem, Problem
-import std/net/remote/asking with lost, lost_for, opens_stream, read, request
-import std/net/remote/caller with Call, Sent
-import std/net/remote/feed as feeds with Feed
+import std/net/http/headers (kind_of)
+import std/net/http/inner/event_reading (reader)
+import std/net/http/sending (body_of, prepared_call, usual_ways, whole, without_end)
+import std/net/remote/answer (Answer)
+import std/net/remote/api (Api, CallProblem, Problem)
+import std/net/remote/asking (lost, lost_for, opens_stream, read, request)
+import std/net/remote/caller (Call, Sent)
+import std/net/remote/feed (Feed) as feeds
 
 /// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
 /// message.

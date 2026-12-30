@@ -1,6 +1,6 @@
-import std/async with Async
-import std/core/stream with Stream
-import std/time with Clock, Duration
+import std/async (Async)
+import std/core/stream (Stream)
+import std/time (Clock, Duration)
 
 type State = { items: Array[i32], names: Map[String, i32], count: i32 } deriving (Eq)
 type Refused = | Refused(i32) deriving (Eq)
@@ -26,7 +26,8 @@ test "the start stays as it was, whoever has it" {
 
   let state = State { items: start, names: Map.new(), count: 0 }
   let next = (2..4).fold(state, fn(state, item) {
-    { state with
+    {
+      ..state,
       items: state.items.push(item),
       names: state.names.insert("n${item}", item),
       count: state.count + item,

@@ -1,9 +1,9 @@
 // Scopes can be nested as deeply as a program likes, because each task has room of its own. A time
 // limit, a failure, and a deadlock then reach all of them.
 
-import std/async with Async, Channel
-import std/testing with assert_panics
-import std/time with duration
+import std/async (Async, Channel)
+import std/testing (assert_panics)
+import std/time (duration)
 
 /// Starts a task in a scope, which starts one in a scope, and so on, `depth` times.
 fn nested[E](depth: usize, inside: kept fn() -> Unit does (Async, E)) -> Unit does Async, E {

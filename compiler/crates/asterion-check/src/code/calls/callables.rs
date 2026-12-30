@@ -6,6 +6,7 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Use;
 use crate::checker::Checker;
+use crate::code::calls::compared::WrongNumber;
 use crate::types::mismatch::{Because, Want};
 use crate::types::modes;
 use crate::types::ty::{Function, Ty, TyId};
@@ -127,11 +128,12 @@ impl Checker<'_, '_> {
             let want = want.map(|want| want.ty);
             return self.creating(function, constructor, want, node);
         }
-        let ty = self.expr(function, None);
+        let wanted = self.wanted_by_arguments(function, arguments);
+        let ty = self.expr(function, wanted);
         let ty = self.plain(function, ty);
         self.find_out(ty, node);
         let name = if let Expr::Local(local) = *content {
-            Some(self.body.locals[local].name)
+            self.written_name(local)
         } else if let Expr::Const(ItemId { name, .. }) | Expr::Field { name, .. } = *content {
             Some(name)
         } else {
@@ -160,7 +162,9 @@ impl Checker<'_, '_> {
             | Ty::Associated(_)
             | Ty::Tuple(_)
             | Ty::Row(_)
-            | Ty::Effect(..) => Err(self.not_a_function(node, ty, arguments)),
+            | Ty::Effect(..) => Err(self
+                .report_piped(function, Some(ty))
+                .unwrap_or_else(|| self.not_a_function(node, ty, arguments))),
         }
     }
 
@@ -263,9 +267,20 @@ impl Checker<'_, '_> {
         let matched = match self.positions(callable, call.arguments, call.taken) {
             Ok(matched) => matched,
             Err(wrong) => {
+                if wrong.as_ref().is_some_and(WrongNumber::is_missing)
+                    && let Some(error) = self.report_piped(call.id, None)
+                {
+                    self.check_alone(call.arguments);
+                    return error;
+                }
                 self.check_alone(call.arguments);
                 if let Some(wrong) = wrong {
                     self.report_wrong_number(&call, callable, wrong);
+                    // That it gives no function is no mistake of its own then.
+                    let is_piped = self.body.piped.iter().any(|piped| piped.call == call.id);
+                    if is_piped && let Some(error) = self.error {
+                        return self.poison(error);
+                    }
                 }
                 // What is after the call is checked as if the arguments were right.
                 let expected = self.expected(&call, callable);

@@ -1,7 +1,7 @@
 /// What the numbers, the spans, and the log say in the same way about requests.
 
-import std/net/http with HttpError
-import std/net/urls with without_password
+import std/net/http (HttpError)
+import std/net/urls (without_password)
 
 /// The ends of the ranges for the time of a request, in seconds, as OpenTelemetry says.
 pub(pkg) let ends: Array[f64] = [
@@ -34,5 +34,5 @@ pub(pkg) fn address_of(url: String) -> String {
 /// The text of a failure, with its address like this.
 pub(pkg) fn text_of(error: HttpError) -> String {
   let url = address_of(error.url)
-  "${{ error with url }}"
+  "${{ ..error, url }}"
 }

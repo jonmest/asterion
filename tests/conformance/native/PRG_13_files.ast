@@ -1,6 +1,6 @@
 // Opening, reading, and writing files, with files in memory instead of a disk.
 
-import std/system/files with FileError, FileProblem, Files
+import std/system/files (FileError, FileProblem, Files)
 
 fn missing(path: String) -> FileError {
   FileError { path, tried: "open", problem: NotFound }

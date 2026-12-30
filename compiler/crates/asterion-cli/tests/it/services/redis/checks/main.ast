@@ -1,20 +1,20 @@
 //! What `std/database/redis` does with a server, or with the one in memory if the argument is `memory`. Both
 //! print the same.
 
-import std/async with Async
-import std/async/rate with TooMany
-import std/database/redis with Redis, RedisError, Reply, cmd
+import std/async (Async)
+import std/async/rate (TooMany)
+import std/database/redis (Redis, RedisError, Reply, cmd)
 import std/database/redis/hashes
 import std/database/redis/lists
-import std/database/redis/locks with LockError
+import std/database/redis/locks (LockError)
 import std/database/redis/rates
 import std/database/redis/sets
 import std/database/redis/sorted_sets
 import std/database/redis/streams
-import std/encoding with Value
-import std/system/env with Env
-import std/time with Clock, Duration, Time
-import std/web/sessions with SessionError, SessionStore, StoredSession
+import std/encoding (Value)
+import std/system/env (Env)
+import std/time (Clock, Duration, Time)
+import std/web/sessions (SessionError, SessionStore, StoredSession)
 
 type User = { name: String, visits: i64 } deriving (Eq, Debug, Codec)
 

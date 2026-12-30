@@ -1,6 +1,6 @@
 /// What a handler of `Database` gives for a transaction and for a statement whose rows come in parts.
 
-import std/time with Duration
+import std/time (Duration)
 
 /// What keeps something of a database in use. The native target puts a value of its own here, and lets
 /// go of the thing when the last reference to it goes.

@@ -1,21 +1,21 @@
 // What a sign-in does when somebody tries to get in with the account of another person, or to put
 // their own account into the browser of another one (RFC 9700): each attack is a test.
 
-import std/async with Async, CanRetry
-import std/core/list with List
-import std/core/secret with Secret
-import std/crypto with Key
-import std/crypto/jwt with Claims, TokenKey
-import std/crypto/keys with PrivateKey
-import std/encoding with Value
+import std/async (Async, CanRetry)
+import std/core/list (List)
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/crypto/jwt (Claims, TokenKey)
+import std/crypto/keys (PrivateKey)
+import std/encoding (Value)
 import std/encoding/base64
-import std/net/http with Http, Request, Response
+import std/net/http (Http, Request, Response)
 import std/net/urls
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone
-import std/web/oauth with App, OAuth, OAuthError, Provider
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/sign_in with Returned, SignIn
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone)
+import std/web/oauth (App, OAuth, OAuthError, Provider)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/sign_in (Returned, SignIn)
 
 /// What the test sees and changes.
 effect World {
@@ -192,7 +192,7 @@ test "a code of one attempt is worth nothing in another one" {
     let code = fn(request: Request) request.query("code").expect("a code")
     let ours = pretend.agree(started(plan()), "7")
     let theirs = pretend.agree(started(plan()), "8")
-    let mixed = { ours with url: ours.url.replace(code(ours), code(theirs)) }
+    let mixed = { ..ours, url: ours.url.replace(code(ours), code(theirs)) }
     // The verifier of PKCE is another one.
     assert(who(came(plan(), mixed)) == Err(Refused("invalid_grant", "")))
   }
@@ -207,7 +207,7 @@ test "the cookie is only for this host, this sign-in, and ten minutes" {
 
     let back = pretend.agree(start, "7")
     let elsewhere = SignIn.new(id_app(), "https://board.test/other/back", key())
-    let other = { back with url: back.url.replace("/in/back", "/other/back") }
+    let other = { ..back, url: back.url.replace("/in/back", "/other/back") }
     assert(who(came(elsewhere, other)) == Err(NotStarted))
 
     let own_key = SignIn.new(id_app(), "https://board.test/in/back", Key.new())
@@ -250,7 +250,7 @@ test "the answer of another provider is not taken" {
   world {
     let back = pretend.agree(started(plan()), "7")
     let from = fn(issuer: String) {
-      { back with url: back.url.replace("iss=https%3A%2F%2Fid.test", issuer) }
+      { ..back, url: back.url.replace("iss=https%3A%2F%2Fid.test", issuer) }
     }
     let evil = from("iss=https%3A%2F%2Fevil.test")
     assert(who(came(plan(), evil)) == Err(WrongIssuer("https://id.test", "https://evil.test")))
@@ -323,7 +323,8 @@ fn good(start: Response) -> Claims does Clock {
   let link = start.header("location").unwrap_or("")
   let nonce = Request.new(Get, link).query("nonce").expect("a nonce")
   let claims = Claims.new("8", "board", Duration.minutes(5))
-  { claims with
+  {
+    ..claims,
     issuer: Some("https://id.test"),
     more: [("nonce", Value.Text(nonce))],
   }
@@ -381,30 +382,27 @@ test "an ID token has to be right in everything" {
       // One of an earlier sign-in, or of somebody else.
       (
         "nonce",
-        fn(claims: Claims) { claims with more: [("nonce", Value.Text("another"))] },
+        fn(claims: Claims) { ..claims, more: [("nonce", Value.Text("another"))] },
       ),
-      ("no nonce", fn(claims: Claims) { claims with more: [] }),
+      ("no nonce", fn(claims: Claims) { ..claims, more: [] }),
       // One for another app, which its owner could send here.
-      ("audience", fn(claims: Claims) { claims with audience: ["evil"] }),
-      (
-        "two",
-        fn(claims: Claims) { claims with audience: ["board", "evil"] },
-      ),
+      ("audience", fn(claims: Claims) { ..claims, audience: ["evil"] }),
+      ("two", fn(claims: Claims) { ..claims, audience: ["board", "evil"] }),
       (
         "party",
-        fn(claims: Claims) { claims with more: claims.more.push(("azp", Value.Text("evil"))) },
+        fn(claims: Claims) { ..claims, more: claims.more.push(("azp", Value.Text("evil"))) },
       ),
       (
         "issuer",
-        fn(claims: Claims) { claims with issuer: Some("https://evil.test") },
+        fn(claims: Claims) { ..claims, issuer: Some("https://evil.test") },
       ),
-      ("no issuer", fn(claims: Claims) { claims with issuer: None }),
-      ("no end", fn(claims: Claims) { claims with expires: None }),
+      ("no issuer", fn(claims: Claims) { ..claims, issuer: None }),
+      ("no end", fn(claims: Claims) { ..claims, expires: None }),
       (
         "old",
-        fn(claims: Claims) { claims with expires: Some(Time.from_unix_millis(1000)) },
+        fn(claims: Claims) { ..claims, expires: Some(Time.from_unix_millis(1000)) },
       ),
-      ("nobody", fn(claims: Claims) { claims with subject: None }),
+      ("nobody", fn(claims: Claims) { ..claims, subject: None }),
     ]
 
     for (name, change) in refused {
@@ -413,7 +411,7 @@ test "an ID token has to be right in everything" {
       }
     }
 
-    assert(with_token(fn(claims) signed({ claims with more: [] })) == Err(WrongPerson))
+    assert(with_token(fn(claims) signed({ ..claims, more: [] })) == Err(WrongPerson))
   }
 }
 

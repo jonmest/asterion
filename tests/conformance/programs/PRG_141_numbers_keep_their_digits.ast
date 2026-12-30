@@ -1,7 +1,7 @@
 //! A number of a value has the digits that somebody wrote.
 
-import std/core/decimal with Decimal
-import std/encoding with Decode, DecodeError, Number
+import std/core/decimal (Decimal)
+import std/encoding (Decode, DecodeError, Number)
 import std/encoding/json
 import std/encoding/toml
 import std/encoding/yaml

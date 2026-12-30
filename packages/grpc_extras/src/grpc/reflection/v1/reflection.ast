@@ -1,6 +1,6 @@
 /// Made by `asterion proto` from `grpc/reflection/v1/reflection.proto`. Change that file, and not this one.
 
-import std/async with Async, CanRetry
+import std/async (Async, CanRetry)
 import std/encoding
 import std/encoding/proto
 import std/encoding/proto/coding

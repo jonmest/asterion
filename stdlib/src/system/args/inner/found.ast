@@ -1,12 +1,12 @@
 /// Taking the words of a command line apart.
 
-import std/core/list with List
-import std/system/args/inner/completion with script, shells
-import std/system/args/inner/help_text with help
-import std/system/args/inner/level with Argument, Level, below, quoted
-import std/system/args/inner/words with listed, nearest
-import std/system/args/program with Program, Stop, content
-import std/system/args/reader with Word
+import std/core/list (List)
+import std/system/args/inner/completion (script, shells)
+import std/system/args/inner/help_text (help)
+import std/system/args/inner/level (Argument, Level, below, quoted)
+import std/system/args/inner/words (listed, nearest)
+import std/system/args/program (Program, Stop, content)
+import std/system/args/reader (Word)
 
 /// What the arguments have: those that are not read yet, the words, the commands, and the last command.
 pub(pkg) type Found = {
@@ -34,7 +34,7 @@ pub(pkg) fn found_in(
   let mut has_options = true
 
   while let [argument, ..left] = found.left {
-    found = { found with left }
+    found = { ..found, left }
     if has_options && argument == "--" {
       has_options = false
     } else if has_options && argument.starts_with("--") {
@@ -122,8 +122,7 @@ fn with_option(found: Found, option: Argument, written: Option[String]) -> Found
     (true, None, _) => with_value(found, option, "true")
     (true, Some(_), _) => wrong(found.level, "`--${option.name}` takes no value")
     (false, Some(text), _) => with_value(found, option, text)
-    (false, None, [next, ..left]) if !is_option(next) =>
-      with_value({ found with left }, option, next)
+    (false, None, [next, ..left]) if !is_option(next) => with_value({ ..found, left }, option, next)
 
     (false, None, [_, ..]) if option.kind.is_secret => wrong(
       found.level,
@@ -145,7 +144,7 @@ fn with_command(program: Program, found: Found, word: String) -> Found does Fail
     Some(command) => {
       // `checked_top` has looked at every command, so this one has no mistake.
       let level = below(program, found.level, command).expect("a command without mistakes")
-      { found with commands: found.commands.push(command.name), level }
+      { ..found, commands: found.commands.push(command.name), level }
     }
 
     // `greet help add` is `greet add --help`.
@@ -166,7 +165,7 @@ fn with_command_for_help(program: Program, found: Found) -> Never does Fail[Stop
   let mut found = found
   while let [word, ..left] = found.left {
     if found.level.commands.is_empty() { break }
-    found = with_command(program, { found with left }, word)?
+    found = with_command(program, { ..found, left }, word)?
   }
   Fail.raise(Help(help(program, found.level, true)))
 }
@@ -198,7 +197,7 @@ fn show_completions(
 
 fn with_value(found: Found, argument: Argument, text: String) -> Found {
   let word = Word { text, from: quoted(argument) }
-  { found with words: [(argument.name, word), ..found.words] }
+  { ..found, words: [(argument.name, word), ..found.words] }
 }
 
 /// Gives the arguments without a name to the fields for them, in the order of the fields. Each

@@ -9,7 +9,7 @@
 ## Rules
 - **[MODE-08]** A `unique` value guarantees that the current binding holds the sole live reference to that value at runtime.
 - **[MODE-09]** Using a `unique` binding by value consumes it, unless it is only borrowed per `[MODE-33]`; any subsequent use of the same binding in the same control-flow path is a compile-time error. Assigning a new value to a consumed `mut` binding makes it usable again.
-- **[MODE-10]** A `mut` variable holding a `unique` value is changed in place by assignment (`[EXP-07]`), and `{ value with ... }` reuses its memory on native targets.
+- **[MODE-10]** A `mut` variable holding a `unique` value is changed in place by assignment (`[EXP-07]`), and `{ ..value, name: x }` reuses its memory on native targets.
 - **[MODE-11]** A `unique` value MAY be silently dropped (affine semantics) if not consumed before scope exit or early return.
 - **[MODE-33]** **Borrowing:** Some uses of a `unique` binding only read it. They do not consume it, and it stays `unique` afterwards:
   - Passing it to a parameter marked `local`. For the length of the call, neither the called function nor any other argument may change or consume it.

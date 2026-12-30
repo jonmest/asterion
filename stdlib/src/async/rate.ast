@@ -2,8 +2,8 @@
 ///
 /// ```ml
 /// import std/async
-/// import std/async/rate with Rate
-/// import std/time with duration
+/// import std/async/rate (Rate)
+/// import std/time (duration)
 ///
 /// let tries = async.simulate {
 ///   let logins = Rate.new(most: 2, each: duration"15m")
@@ -12,12 +12,12 @@
 /// assert(tries == [true, true, true, false])
 /// ```
 
-import std/async/lock with Lock
-import std/async/recent with Recent, since
-import std/async/retry with CanRetry
-import std/async/waiting with Async
-import std/core/cell with Cell
-import std/time with Clock, Duration
+import std/async/lock (Lock)
+import std/async/recent (Recent, since)
+import std/async/retry (CanRetry)
+import std/async/waiting (Async)
+import std/core/cell (Cell)
+import std/time (Clock, Duration)
 
 /// A limit that all who have this value share. It keeps its keys in memory, so each program has its
 /// own.
@@ -107,18 +107,18 @@ fn counted(rate: Rate, state: State, key: String, now: Duration) -> (State, Opti
   let times = before.unwrap_or(Times { rows: [], count: 0, oldest: 0 })
 
   let after = if times.count < rate.most {
-    { times.put(times.count, now) with count: times.count + 1 }
+    { ..times.put(times.count, now), count: times.count + 1 }
   } else {
     let age = since(times.at(times.oldest), now)
     if age < rate.each { return (state, rate.each.try_sub(age)) }
-    { times.put(times.oldest, now) with oldest: (times.oldest + 1) % rate.most }
+    { ..times.put(times.oldest, now), oldest: (times.oldest + 1) % rate.most }
   }
 
   // A key whose newest time is over says nothing any more.
   let is_over = fn(times: Times) since(times.newest(), now) >= rate.each
   let room = (1 + key.byte_len() / 1024).min(rate.keys)
   let taken = state.taken.keep(key, after, room, rate.keys, is_over)
-  ({ state with taken }, None)
+  ({ ..state, taken }, None)
 }
 
 fn at(times: Times, place: usize) -> Duration {
@@ -144,21 +144,21 @@ fn put(times: Times, place: usize, time: Duration) -> Times {
     times.rows.push(after)
   }
 
-  { times with rows }
+  { ..times, rows }
 }
 
 /// Puts a task into the line for `key`, which begins with `lock`.
 fn joined(state: State, key: String, lock: Lock) -> (State, Lock) {
   let line = state.lines.get(key).unwrap_or(Line { lock, tasks: 0 })
-  let line = { line with tasks: line.tasks + 1 }
-  ({ state with lines: state.lines.insert(key, line) }, line.lock)
+  let line = { ..line, tasks: line.tasks + 1 }
+  ({ ..state, lines: state.lines.insert(key, line) }, line.lock)
 }
 
 /// Takes a task out of the line for `key`. The last one takes the line away.
 fn left(state: State, key: String) -> State {
   let lines = match state.lines.get(key) {
-    Some(line) if line.tasks > 1 => state.lines.insert(key, { line with tasks: line.tasks - 1 })
+    Some(line) if line.tasks > 1 => state.lines.insert(key, { ..line, tasks: line.tasks - 1 })
     _ => state.lines.remove(key)
   }
-  { state with lines }
+  { ..state, lines }
 }

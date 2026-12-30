@@ -38,8 +38,8 @@ let mut (a, b) = t
 let f = a || return b
 >>> 1:14 GRM-12 put parentheses around code that starts with `return`
 
-x = f(_)
->>> 1:7 GRM-16 `_` can only stand for an argument in a pipeline
+x = f(_ + 1)
+>>> 1:7 GRM-16 `_` stands only for a whole argument of a call, as in `f(_, 1)`; elsewhere, write a closure, as in `fn(value) value + 1`
 
 (a = b)
 >>> 1:4 GRM-10 an assignment is a statement; use `==` to compare

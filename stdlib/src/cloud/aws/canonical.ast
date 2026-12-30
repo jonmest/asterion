@@ -1,7 +1,7 @@
 /// The form of a request that AWS signs (Signature Version 4): the same bytes for both sides, whatever
 /// became of the order and the writing of its parts on the way.
 
-import std/net/http with Request
+import std/net/http (Request)
 import std/net/urls
 
 /// The parts of a URL as they are written.

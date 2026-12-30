@@ -5,18 +5,36 @@
 /// moves, and the clearing house can be told to fail the first few settlements. Scenarios and
 /// their invariant checks live here and in `checks.ast`.
 
-import std/async with Async, Publisher
-import std/net/remote with Versioned
-import std/time with Clock, Time
+import std/async (Async, Publisher)
+import std/net/remote (Versioned)
+import std/time (Clock, Time)
 
-import clearing_api with Clearing, ClearingProblem
+import clearing_api (Clearing, ClearingProblem)
 import clearing_room
 import engine
-import exchange_api with
-  AccountView, CancelProblem, Change, ClientId, Exchange, OrderInput, OrderKind, OrderProblem,
-  OrderStatus, OrderView, Price, Quantity, Side, Symbol, Trader, client_id, parse_price, quantity,
-  symbol, trader
-import journal with EngineFile
+import exchange_api (
+  AccountView,
+  CancelProblem,
+  Change,
+  ClientId,
+  Exchange,
+  OrderInput,
+  OrderKind,
+  OrderProblem,
+  OrderStatus,
+  OrderView,
+  Price,
+  Quantity,
+  Side,
+  Symbol,
+  Trader,
+  client_id,
+  parse_price,
+  quantity,
+  symbol,
+  trader,
+)
+import journal (EngineFile)
 
 /// Runs `body` as one exchange: the engine's actor task and the in-memory clearing house, with a
 /// fixed clock and no real waiting. The first `fail_settles` settlement calls fail, as if the

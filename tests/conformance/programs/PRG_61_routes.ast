@@ -1,8 +1,8 @@
 // Routes are values: an array says which function answers which requests, and `http.answer` asks it
 // without a server. What no route answers gets 404 or 405, and `Head` and `Options` need no route.
 
-import std/net/http with HttpError, Method, Refusal, Request, Response, Route
-import std/testing with assert_panics
+import std/net/http (HttpError, Method, Refusal, Request, Response, Route)
+import std/testing (assert_panics)
 
 effect Orders { fn find(id: i64) -> Option[String] }
 

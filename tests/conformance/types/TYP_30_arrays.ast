@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 fn first_or[T](items: Array[T], other: T) -> T {
   if items.len() == 0 { other } else { items[0] }

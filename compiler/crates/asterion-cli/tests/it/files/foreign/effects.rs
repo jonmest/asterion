@@ -9,7 +9,7 @@ use crate::files::foreign::page;
 use crate::files::run;
 use crate::program;
 
-const ROWS: &str = r#"import std/foreign with IO
+const ROWS: &str = r#"import std/foreign (IO)
 
 effect Counter { fn next() -> i32 }
 
@@ -57,8 +57,8 @@ fn the_row_of_a_foreign_function_names_the_effects_of_its_callbacks() {
     );
 }
 
-const SYSTEM: &str = r#"import std/time with Clock, Time
-import std/foreign with IO
+const SYSTEM: &str = r#"import std/time (Clock, Time)
+import std/foreign (IO)
 
 extern "js" from "./page.js" {
   fn now(run: kept fn(String) -> Unit does (Console, Clock)) -> Unit does IO, Console, Clock
@@ -105,7 +105,7 @@ fn callbacks_use_the_real_handlers_also_after_main_ended() {
     assert_eq!(node.status.code(), Some(0));
 }
 
-const FAILING: &str = r#"import std/foreign with IO
+const FAILING: &str = r#"import std/foreign (IO)
 
 extern "js" from "./page.js" {
   fn now(run: kept fn(String) -> Unit does (Console, Fail[String])) -> Unit does IO, Console, Fail[String]
@@ -166,7 +166,7 @@ fn a_failure_in_a_later_call_ends_the_program_as_at_the_end_of_main() {
     assert_eq!(node.status.code(), Some(1));
 }
 
-const ENDED: &str = r#"import std/foreign with IO
+const ENDED: &str = r#"import std/foreign (IO)
 
 effect Counter { fn next() -> i32 }
 
@@ -212,9 +212,9 @@ fn a_handler_of_the_program_does_not_answer_a_later_call() {
     assert_eq!(outcome.code, Some(101));
 }
 
-const WAITING: &str = r#"import std/async with Async
-import std/time with Duration
-import std/foreign with IO
+const WAITING: &str = r#"import std/async (Async)
+import std/time (Duration)
+import std/foreign (IO)
 
 extern "js" from "./page.js" {
   fn later(run: kept fn(String) -> Unit does Console) -> Unit does IO, Console

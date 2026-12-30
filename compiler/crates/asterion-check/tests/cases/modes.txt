@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 type Tx = { id: i32 } deriving (Eq)
 type Holder = { tx: Tx }
@@ -50,7 +50,7 @@ fn alias_kept(make: kept Handler) -> Handler { make }
 fn of_parameter[T](make: T) -> T { make }
 fn uses_parameter(make: fn() -> i32) -> i32 { (of_parameter(make))() }
 ----
-import std/core/list with List
+import std/core/list (List)
 
 type Button = { on_click: fn() -> i32 }
 fn button(on_click: kept fn() -> i32) -> Button { Button { on_click } }
@@ -86,7 +86,7 @@ fn value_through_return(tx: local Tx) -> Tx {
   handle { let _ = Take.take(); tx } { Take.take() => resume(Tx { id: 1 }), return value => value }
 }
 ----
-import std/core/list with List
+import std/core/list (List)
 
 type Tx = { id: i32 }
 trait Runner { fn run(self, body: fn() -> i32) -> i32 }
@@ -108,7 +108,7 @@ fn annotated() -> i32 { ordinary(fn(tx: local Tx) load(tx)) + transaction(fn(tx:
 fn shown(keeps: fn(kept fn() -> i32) -> i32) -> i32 { keeps }
 fn in_list(all: List[fn(local Tx) -> i32]) -> List[fn(Tx) -> i32] { all }
 ----
-import std/core/list with List
+import std/core/list (List)
 
 type Tx = { id: i32 }
 fn result(tx: Tx) -> local Tx { tx }
@@ -172,7 +172,7 @@ fn wrong(items: local Array[String]) -> Array[String] {
   stored
 }
 ----
-import std/core/list with List
+import std/core/list (List)
 
 fn outer(items: local Array[String]) -> String {
   let mut saved = ""
@@ -221,7 +221,7 @@ fn insert_item(names: local Set[String], item: local String) -> Set[String] {
   names.insert(item)
 }
 ----
-import std/core/list with List
+import std/core/list (List)
 
 type Tx = { id: i32 }
 fn from_if(tx: local Option[Tx]) -> Option[Tx] {
@@ -234,7 +234,7 @@ fn from_while(tx: local List[Tx]) -> List[Tx] {
 ----
 type Tx = { id: i32 }
 fn keep(tx: Tx, offset: i32) -> i32 { tx.id + offset }
-fn plain(tx: local Tx) -> i32 { tx |> keep(0) }
+fn plain(tx: local Tx) -> i32 { tx |> keep(_, 0) }
 fn placed(tx: local Tx) -> i32 { tx |> keep(_, 1) }
 ----
 type Tx = { id: i32 }
@@ -246,10 +246,10 @@ fn wrong(tx: local Tx) -> Option[Tx] {
 type Tx = { id: i32 }
 type Holder = { tx: Tx, count: i32 }
 fn wrong(tx: local Tx, old: Holder) -> Holder {
-  { old with tx: tx }
+  { ..old, tx: tx }
 }
 fn wrong_base(old: local Holder, tx: local Tx) -> Holder {
-  { old with tx: tx }
+  { ..old, tx: tx }
 }
 ----
 type Tx = { id: i32 }
@@ -309,7 +309,7 @@ fn shared_before() -> i32 {
     }
   }
 }
-fn copied_after() -> i32 { handle runs() { Run.run(tx) => { let copy = { tx with id: resume(0) }; copy.id } } }
+fn copied_after() -> i32 { handle runs() { Run.run(tx) => { let copy = { ..tx, id: resume(0) }; copy.id } } }
 fn changed_after() -> i32 { handle runs() { Run.run(tx) => { let mut copy = tx; copy.id = resume(0); 0 } } }
 effect Outer { fn outer(body: fn(i32) -> i32) -> i32 }
 effect Inner { fn a() -> Unit, fn b() -> Unit }
@@ -337,7 +337,7 @@ fn outer_parameter_is_fine() -> i32 {
     }
   }
 }
-fn reported_once() -> i32 { handle runs() { Run.run(tx) => { let copy = { { let _ = resume(0); tx } with id: 1 }; copy.id } } }
+fn reported_once() -> i32 { handle runs() { Run.run(tx) => { let copy = { ..{ let _ = resume(0); tx }, id: 1 }; copy.id } } }
 effect Pick { fn pick(items: local Array[i32]) -> i32 }
 fn picks() -> i32 does Pick { Pick.pick([1, 2]) }
 fn index_after() -> i32 { handle picks() { Pick.pick(items) => items[first(resume(0))] } }
@@ -392,7 +392,7 @@ fn plain(text: Array[String], values: local Array[Tx]) -> usize { 0 }
 fn stored_as_it_is(tx: local Tx) -> usize { plain"x = ${tx}" }
 fn fine(tx: Tx) -> usize { plain"x = ${tx}" }
 ----
-import std/time with Duration
+import std/time (Duration)
 type Point = { x: i32, y: i32 }
 type Name = String
 fn text(value: local String) -> String { value }

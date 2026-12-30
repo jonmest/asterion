@@ -2,17 +2,17 @@
 // its own address, and those of three listeners of the test: two pass everything on to that address, and the third closes
 // each connection.
 
-import std/async with Async
-import std/core/stream with Stream
-import std/encoding/proto with ProtoMessage
-import std/net/grpc with Grpc, MessageStream, Status, Target
+import std/async (Async)
+import std/core/stream (Stream)
+import std/encoding/proto (ProtoMessage)
+import std/net/grpc (Grpc, MessageStream, Status, Target)
 import std/net/grpc/health
-import std/system/env with Env
-import std/time with Clock, Duration, duration
+import std/system/env (Env)
+import std/time (Clock, Duration, duration)
 
-import share with Part, Share
+import share (Part, Share)
 
-fn part(text: String, count: i64) -> Part { { Part.empty() with text, count } }
+fn part(text: String, count: i64) -> Part { { ..Part.empty(), text, count } }
 
 fn serving[T, E](body: fn() -> T does (Share, E)) -> T does Async, E {
   handle body() {

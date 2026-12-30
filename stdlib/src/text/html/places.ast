@@ -73,9 +73,10 @@ pub(pkg) fn after(at: At, text: String) -> At {
           // `<!-->` and `<!--->` end here already.
           let is_over = follows(bytes, index, "!-->") || follows(bytes, index, "!--->")
           index += if is_over { 1 } else { 3 }
-          at = { at with place: Comment }
+          at = { ..at, place: Comment }
         } else if index <= bytes.len() {
-          at = { at with
+          at = {
+            ..at,
             place: begun(bytes.get(index), bytes.get(index + 1)),
             tag: "",
           }
@@ -84,26 +85,26 @@ pub(pkg) fn after(at: At, text: String) -> At {
 
       Comment if byte == 45 && follows(bytes, index, "->") => {
         index += 2
-        at = { at with place: Content }
+        at = { ..at, place: Content }
       }
 
       Comment if byte == 45 && follows(bytes, index, "-!>") => {
         index += 3
-        at = { at with place: Content }
+        at = { ..at, place: Content }
       }
 
       Code if byte == 60 && ends_element(bytes, index, at.tag) => {
         index += at.tag.byte_len() + 1
-        at = { at with place: Tag, tag: "/${at.tag}", attribute: "" }
+        at = { ..at, place: Tag, tag: "/${at.tag}", attribute: "" }
       }
 
       Comment | Code => ()
-      Quoted(quote) if byte == quote => at = { at with place: Tag, attribute: "" }
+      Quoted(quote) if byte == quote => at = { ..at, place: Tag, attribute: "" }
 
       Quoted(quote) => {
         index = until(bytes, index, fn(byte) byte == quote)
         let more = part(bytes, from, index)
-        at = { at with so_far: "${at.so_far}${more}", own: "${at.own}${more}" }
+        at = { ..at, so_far: "${at.so_far}${more}", own: "${at.own}${more}" }
       }
 
       _ if byte == 62 => at = opened(at)
@@ -111,32 +112,32 @@ pub(pkg) fn after(at: At, text: String) -> At {
 
       // In `</p>`, the name is `/p`.
       Name if is_space(byte) || byte == 47 && at.tag != "" => {
-        at = { at with place: Tag, attribute: "" }
+        at = { ..at, place: Tag, attribute: "" }
       }
 
       Name => {
         index = until(bytes, index, ends_name)
-        at = { at with tag: "${at.tag}${part(bytes, from, index)}" }
+        at = { ..at, tag: "${at.tag}${part(bytes, from, index)}" }
       }
 
       // Without a name before it, a `=` is the first character of one.
-      Tag if byte == 61 && at.attribute != "" => at = { at with place: Before }
-      Tag if byte == 47 => at = { at with attribute: "" }
+      Tag if byte == 61 && at.attribute != "" => at = { ..at, place: Before }
+      Tag if byte == 47 => at = { ..at, attribute: "" }
 
       // A space can come before the `=`, so the name stays until another one begins.
       Tag if is_space(byte) => ()
 
       Tag => {
         index = until(bytes, index, ends_name)
-        at = { at with attribute: part(bytes, from, index) }
+        at = { ..at, attribute: part(bytes, from, index) }
       }
 
       Before if byte == 34 || byte == 39 => {
-        at = { at with place: Quoted(byte), so_far: "", own: "" }
+        at = { ..at, place: Quoted(byte), so_far: "", own: "" }
       }
 
-      Before => if !is_space(byte) { at = { at with place: Bare } }
-      Bare => if is_space(byte) { at = { at with place: Tag, attribute: "" } }
+      Before => if !is_space(byte) { at = { ..at, place: Bare } }
+      Bare => if is_space(byte) { at = { ..at, place: Tag, attribute: "" } }
     }
   }
 
@@ -173,7 +174,7 @@ fn part(bytes: Array[u8], from: usize, to: usize) -> String {
 /// Where a text is after the `>` of a tag.
 fn opened(at: At) -> At {
   let has_code = at.tag == "script" || at.tag == "style"
-  { at with place: if has_code { Code } else { Content } }
+  { ..at, place: if has_code { Code } else { Content } }
 }
 
 /// Whether the tag that ends an element begins at `index`, after its `<`. `</scripts>` does not end a

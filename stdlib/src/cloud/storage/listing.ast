@@ -1,10 +1,10 @@
 /// Which objects there are.
 
-import std/cloud/storage/effect with ObjectSearch, Storage
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with can_begin
-import std/cloud/storage/kinds with ObjectItem, ObjectPage
-import std/core/stream with Stream
+import std/cloud/storage/effect (ObjectSearch, Storage)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (can_begin)
+import std/cloud/storage/kinds (ObjectItem, ObjectPage)
+import std/core/stream (Stream)
 
 /// The objects whose keys begin with `prefix`, in the order of the bytes of their keys, such as all with `photos/`.
 /// 1000 of them are in memory. If others write meanwhile, each key comes at most once, those that are
@@ -19,7 +19,7 @@ pub(pkg) fn list[E](prefix: String) -> Stream[ObjectItem, (Storage, Fail[Storage
       let page = page(prefix, after:)?
       listing = Listing { items: page.items, at: 0, next: page.next.map(Some) }
     }
-    Some((listing.items[listing.at], { listing with at: listing.at + 1 }))
+    Some((listing.items[listing.at], { ..listing, at: listing.at + 1 }))
   }
 
   Stream.unfold(more, next, fn(_) ())

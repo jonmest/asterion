@@ -1,8 +1,8 @@
 // Requests that do not fit the API are answered 400 with `{"problem": ...}`, and never reach the
 // code of the service: [PRG-21], [TYP-39], [TYP-42], [MOD-21]. The handler panics if reached.
 
-import std/net/http with Request, Response
-import std/net/remote with Api
+import std/net/http (Request, Response)
+import std/net/remote (Api)
 import std/net/remote/calling
 
 type Item = { name: String, count: u8 } deriving (Eq, Debug, Codec)

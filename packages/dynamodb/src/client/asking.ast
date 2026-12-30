@@ -1,14 +1,14 @@
 /// Sending requests, and again if that is safe and can help.
 
-import std/async with Async, CanRetry
-import std/cloud/aws with AwsError, AwsKeys
-import std/encoding with Value
+import std/async (Async, CanRetry)
+import std/cloud/aws (AwsError, AwsKeys)
+import std/encoding (Value)
 import std/encoding/json
-import std/net/http with Http, HttpError, Request, Response
-import std/system/random with Random
-import std/time with Clock, Duration, duration
+import std/net/http (Http, HttpError, Request, Response)
+import std/system/random (Random)
+import std/time (Clock, Duration, duration)
 
-import error with DynamoError, is_of_server
+import error (DynamoError, is_of_server)
 
 /// Where DynamoDB is.
 pub(pkg) type Server = { region: String, endpoint: Option[String], within: Duration }

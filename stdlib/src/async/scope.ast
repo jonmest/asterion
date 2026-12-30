@@ -1,7 +1,7 @@
 /// Tasks that run at the same time.
 
-import std/async/waiting with Async
-import std/time with Duration
+import std/async/waiting (Async)
+import std/time (Duration)
 
 /// A scope that runs tasks with the handlers for `E` and ends only after all of them do.
 pub(pkg) opaque type Scope[E] = fn() -> Unit does E
@@ -64,8 +64,8 @@ pub fn cancel[T](task: Task[T]) -> Unit does Async {
 /// also: with_timeout, deadline, within
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with duration
+/// import std/async (Async)
+/// import std/time (duration)
 ///
 /// let answer = async.simulate {
 ///   async.timeout(duration"5s") {

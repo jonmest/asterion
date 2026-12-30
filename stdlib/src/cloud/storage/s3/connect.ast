@@ -1,20 +1,20 @@
 /// A storage on a server that speaks the protocol of S3, as most of them do, their own or rented ones.
 
-import std/async with Async
-import std/cloud/aws/keys with AwsKeys
-import std/cloud/storage/effect with Storage
-import std/cloud/storage/key with checked_key
-import std/cloud/storage/s3/bucket with Bucket, Seen
-import std/cloud/storage/s3/linking with link
-import std/cloud/storage/s3/listing with list
+import std/async (Async)
+import std/cloud/aws/keys (AwsKeys)
+import std/cloud/storage/effect (Storage)
+import std/cloud/storage/key (checked_key)
+import std/cloud/storage/s3/bucket (Bucket, Seen)
+import std/cloud/storage/s3/linking (link)
+import std/cloud/storage/s3/listing (list)
 import std/cloud/storage/s3/looking
 import std/cloud/storage/s3/reading
 import std/cloud/storage/s3/uploads
 import std/cloud/storage/s3/writing
-import std/core/cell with Cell
-import std/net/http with Http
-import std/system/random with Random
-import std/time with Clock, Duration, duration
+import std/core/cell (Cell)
+import std/net/http (Http)
+import std/system/random (Random)
+import std/time (Clock, Duration, duration)
 
 /// Runs `body` with the objects of a bucket on the server at `address`, such as `https://storage.example.com`, with the
 /// keys of `aws.keys` or `aws.connect` around it. Nothing is sent before the first operation.
@@ -31,7 +31,7 @@ import std/time with Clock, Duration, duration
 ///
 /// ```ml
 /// import std/cloud/aws
-/// import std/cloud/storage with Storage
+/// import std/cloud/storage (Storage)
 ///
 /// fn main() {
 ///   with aws.connect?

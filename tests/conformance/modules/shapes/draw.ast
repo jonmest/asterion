@@ -1,6 +1,6 @@
 /// Drawing as an effect.
 
-import modules/shapes/shape with Shape
+import modules/shapes/shape (Shape)
 
 pub(pkg) effect Draw {
   fn line(length: i32) -> Unit

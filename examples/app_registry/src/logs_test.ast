@@ -1,10 +1,10 @@
-import std/database with Database, sql
+import std/database (Database, sql)
 import std/database/postgres
-import std/testing with forall
+import std/testing (forall)
 
-import core/made_up with all_apps, all_orgs
-import core/registry with Event
-import logs with Logs, LogsError
+import core/made_up (all_apps, all_orgs)
+import core/registry (Event)
+import logs (Logs, LogsError)
 import logs_in_postgres
 
 /// Every adapter has to answer as the core does when it sees all events at once.
@@ -12,6 +12,8 @@ fn answers_like_the_core(events: Array[Event]) -> Unit does Logs, Fail[LogsError
   let model = registry.after(events)
 
   for org in all_orgs() {
+    assert(logs.active_apps(org)? == model.active_apps(org))
+
     for app in all_apps() {
       assert(logs.access(org, app)? == model.access(org, app))
     }

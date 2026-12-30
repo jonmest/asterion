@@ -1,9 +1,9 @@
 /// `Encode` and `Decode` for `Uuid`: its text. No module imports this one. A program gets it if it has
 /// both `std/encoding` and `std/system/uuid`.
 
-import std/encoding with Decode, DecodeError, Encode, Shape, Shaped, Value
-import std/encoding/inner/reading with formed
-import std/system/uuid with Uuid
+import std/encoding (Decode, DecodeError, Encode, Shape, Shaped, Value)
+import std/encoding/inner/reading (formed)
+import std/system/uuid (Uuid)
 
 impl Shaped for Uuid { fn shape() -> Shape { FormedText } }
 

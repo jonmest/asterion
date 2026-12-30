@@ -1,7 +1,7 @@
 //! What the library has for CSV, for the harness of the suites.
 
-import std/encoding with DecodeError, Value
-import std/encoding/csv with CsvRow
+import std/encoding (DecodeError, Value)
+import std/encoding/csv (CsvRow)
 
 import cases
 import values

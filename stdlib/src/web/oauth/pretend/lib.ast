@@ -3,13 +3,13 @@
 ///
 /// ```ml
 /// import std/async
-/// import std/core/secret with Secret
-/// import std/crypto with Key
-/// import std/net/http with Request
+/// import std/core/secret (Secret)
+/// import std/crypto (Key)
+/// import std/net/http (Request)
 /// import std/system/random
-/// import std/web/oauth with App, Provider
-/// import std/web/oauth/pretend with Pretend
-/// import std/web/oauth/sign_in with SignIn
+/// import std/web/oauth (App, Provider)
+/// import std/web/oauth/pretend (Pretend)
+/// import std/web/oauth/sign_in (SignIn)
 ///
 /// test "somebody signs in" {
 ///   with random.seeded(7)
@@ -31,8 +31,8 @@
 /// }
 /// ```
 
-pub import std/web/oauth/pretend/there with Pretend, person, token_for
+pub import std/web/oauth/pretend/there (Pretend, person, token_for)
 
-pub import std/web/oauth/pretend/in_memory with in_memory
+pub import std/web/oauth/pretend/in_memory (in_memory)
 
-pub import std/web/oauth/pretend/browser with agree, decline, with_cookies_of
+pub import std/web/oauth/pretend/browser (agree, decline, with_cookies_of)

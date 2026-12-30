@@ -1,19 +1,19 @@
 /// Tests of signing in at a provider, which runs in the test.
 
 import std/async
-import std/core/secret with Secret
-import std/crypto with Key
-import std/net/http with Http, Request, Response, Route
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/net/http (Http, Request, Response, Route)
 import std/observe/log
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/sign_in with SignIn
-import std/web/sessions with Session, SessionSettings
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/sign_in (SignIn)
+import std/web/sessions (Session, SessionSettings)
 
 import elsewhere
-import store with Store
+import store (Store)
 
 fn app() -> App {
   App.new(
@@ -51,7 +51,7 @@ fn visit(
   choose: fn(Response) -> Request does Http,
 ) -> (Option[String], String) does Http, OAuth, Store, Clock, Random {
   let back = answer(choose(answer(Request.new(Get, "/sign-in"))))
-  let me = Request.new(Get, "/me") |> pretend.with_cookies_of(back)
+  let me = Request.new(Get, "/me") |> pretend.with_cookies_of(_, back)
   (
     back.header("location"),
     String.from_bytes(answer(me).body).unwrap_or(""),

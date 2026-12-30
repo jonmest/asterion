@@ -1,17 +1,28 @@
 /// Data that a part of a page asks a service for, and that stays current.
 
-import std/encoding with Codec, Decode, DecodeError, Encode, Value
+import std/encoding (Codec, Decode, DecodeError, Encode, Value)
 import std/encoding/json
-import std/net/http with HttpError, Request, Response
-import std/net/remote with CallProblem, Versioned
-import std/net/remote/asking with lost
-import std/net/remote/calling with Heard
-import std/web/page/action with Calls
+import std/net/http (HttpError, Request, Response)
+import std/net/remote (CallProblem, Versioned)
+import std/net/remote/asking (lost)
+import std/net/remote/calling (Heard)
+import std/web/page/action (Calls)
 import std/web/page/controls
-import std/web/page/elements with attribute, p, text
-import std/web/page/inner/effects with
-  Acting, Drawing, Follow, Got, Listened, Question, Reading, Updates, View, load_of, wish
-import std/web/page/state with decoded
+import std/web/page/elements (attribute, p, text)
+import std/web/page/inner/effects (
+  Acting,
+  Drawing,
+  Follow,
+  Got,
+  Listened,
+  Question,
+  Reading,
+  Updates,
+  View,
+  load_of,
+  wish,
+)
+import std/web/page/state (decoded)
 
 /// Data that a part loads. `load` and `live` make it.
 pub(pkg) opaque type Data[T] = {
@@ -116,8 +127,8 @@ fn wanted[T](
 /// loaded value has already is not applied twice, and one that comes before the value waits for it.
 ///
 /// ```ml
-/// import std/net/remote with Api, Feed, Versioned
-/// import std/web/page with View, changes, li, live, show, text, ul
+/// import std/net/remote (Api, Feed, Versioned)
+/// import std/web/page (View, changes, li, live, show, text, ul)
 ///
 /// type Change = | Added { name: String } deriving (Codec(tag: "type"))
 ///

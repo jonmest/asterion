@@ -1,9 +1,9 @@
 // The same program as `PRG_21_calls_over_http.ast`, with what carries the calls written by
 // `deriving (Remote)`. The requests and the answers have to be the same.
 
-import std/encoding with Encode
-import std/net/http with HttpError, Request, Response
-import std/net/remote with Api
+import std/encoding (Encode)
+import std/net/http (HttpError, Request, Response)
+import std/net/remote (Api)
 import std/net/remote/calling
 
 type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
@@ -84,7 +84,7 @@ test "a request without the header of the version, as from curl, is answered" {
 
 test "a request that is not a call that the service can read is refused before its code runs" {
   let call = calling.request(api(), "", Add { title: "tea" })
-  assert(status_of({ call with method: Get }).0 == 405)
+  assert(status_of({ ..call, method: Get }).0 == 405)
 
   assert(
     status_of(Request.new(Post, "/api/notes/remove"))

@@ -1,16 +1,16 @@
 /// Sending spans to a collector, as OTLP over HTTP with JSON.
 
-import std/async with Async, Channel
-import std/core/list with List
-import std/encoding with Number, Value
+import std/async (Async, Channel)
+import std/core/list (List)
+import std/encoding (Number, Value)
 import std/encoding/hex
 import std/encoding/json
-import std/net/http with Client, Header, Http
-import std/net/http/observed/names with text_of
-import std/observe/log with Field, Log
-import std/observe/trace with Span, SpanContext, Trace
-import std/system/random with Random
-import std/time with Clock, Duration, Time, duration
+import std/net/http (Client, Header, Http)
+import std/net/http/observed/names (text_of)
+import std/observe/log (Field, Log)
+import std/observe/trace (Span, SpanContext, Trace)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, duration)
 
 /// How often spans are sent, and the longest time between two tries while the collector is away.
 let pause: Duration = duration"1s"
@@ -63,7 +63,7 @@ pub(pkg) fn traces_sent[T, E](
         Some(parent) if !parent.is_kept => None
         Some(parent) => {
           let span = hex.encode(Random.bytes(8))
-          Some(({ parent with span }, Clock.now(), Clock.elapsed()))
+          Some(({ ..parent, span }, Clock.now(), Clock.elapsed()))
         }
         None => Some((new_trace(part), Clock.now(), Clock.elapsed()))
       })

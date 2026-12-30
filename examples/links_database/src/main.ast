@@ -1,14 +1,14 @@
 /// A web service that keeps short links in DynamoDB. `README.md` says how to run it.
 
 import std/cloud/aws
-import std/net/http with HttpError, HttpServer, Refusal, Request, Response, Route
+import std/net/http (HttpError, HttpServer, Refusal, Request, Response, Route)
 import std/net/urls
-import std/system/env with Env
-import std/time with Clock, Time
+import std/system/env (Env)
+import std/time (Clock, Time)
 
-import dynamodb with Answer, Dynamo, DynamoError, key
+import dynamodb (Answer, Dynamo, DynamoError, key)
 
-import links with Link, NewLink
+import links (Link, NewLink)
 
 fn routes() -> Array[Route[(Dynamo, Clock)]] {
   [
@@ -77,7 +77,7 @@ fn small_table(request: dynamodb.Request) -> Answer does Fail[DynamoError] {
         _ => Fail.raise(ConditionFailed { write: 0 })
       }
     }
-    Find(_) => { dynamodb.found([tea]) with next: Some(key("code", "tea").and("owner", "ada")) }
+    Find(_) => { ..dynamodb.found([tea]), next: Some(key("code", "tea").and("owner", "ada")) }
     _ => dynamodb.nothing()
   }
 }

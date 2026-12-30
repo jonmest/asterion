@@ -3,7 +3,7 @@
 /// It can be renamed as often as one likes, and only be retired once: what comes after that, or
 /// arrives late, does not bring it back.
 
-import std/time with Time
+import std/time (Time)
 
 /// What happens to an app.
 pub type AppEvent =
@@ -24,8 +24,8 @@ pub fn unknown() -> App { App { name: None, is_retired: false } }
 
 pub fn apply(app: App, event: AppEvent) -> App {
   match event {
-    Named { name, at } => { app with name: app.name.max(Some(Name { given: at, name })) }
-    Retired => { app with is_retired: true }
+    Named { name, at } => { ..app, name: app.name.max(Some(Name { given: at, name })) }
+    Retired => { ..app, is_retired: true }
   }
 }
 

@@ -9,7 +9,7 @@ pub fn input[M](messages: Array[M]) -> Html[M] { Html { messages } }
 pub fn on_input[M](make: fn(String) -> M) -> M { make("x") }
 pub fn div[M](children: Array[Html[M]]) -> Html[M] { Html { messages: [] } }
 //! file: main
-import a with Msg
+import a (Msg)
 fn page() -> a.Html[Msg] {
   let input = a.input([a.on_input(fn(t) Title(t))])
   let clear = a.input([Clear])
@@ -26,7 +26,7 @@ fn page() -> a.Html[Msg] {
 pub type Msg = | Title(String) | Clear
 pub fn count[M](messages: Array[M]) -> i32 { 0 }
 //! file: main
-import a with Msg
+import a (Msg)
 fn f() -> i32 {
   let n: i32 = a.count([Clear])
   n

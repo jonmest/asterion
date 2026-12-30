@@ -1,13 +1,13 @@
 //! An album: a browser sends a photo straight to the storage with a link, and shows it with another one.
 
-import std/async with Async
-import std/cloud/storage with About, Storage, StorageError
-import std/net/http with Client, Http, HttpError, Request
-import std/time with duration
+import std/async (Async)
+import std/cloud/storage (About, Storage, StorageError)
+import std/net/http (Client, Http, HttpError, Request)
+import std/time (duration)
 
 /// What the page does with a link.
 fn send(link: storage.UploadLink, photo: Array[u8]) -> u16 does Http, Fail[HttpError] {
-  let request = { Request.new(link.method, link.url) with headers: link.headers, body: photo }
+  let request = { ..Request.new(link.method, link.url), headers: link.headers, body: photo }
   let client = Client.new(link.url.split("?")[0])
   match client.send(request) {
     Ok(answer) => answer.status

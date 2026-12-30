@@ -170,7 +170,7 @@ impl Main<'_> {
             return;
         };
         let new_value = self.expr(field.ty, 1);
-        let updated = format!("{{ {made_var} with {}: {new_value} }}", field.name);
+        let updated = format!("{{ ..{made_var}, {}: {new_value} }}", field.name);
         let updated_var = self.add_value(Type::Record(index), &updated);
         let read_at =
             usize::try_from(self.rng.below(u64::try_from(fields.len()).unwrap_or(1))).unwrap_or(0);

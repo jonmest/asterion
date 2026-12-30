@@ -1,9 +1,9 @@
 /// Connects the shared API to the application.
 
-import std/net/http with Request, Response, Route
+import std/net/http (Request, Response, Route)
 
-import app/orders with Store
-import shop_api with OrderApi
+import app/orders (Store)
+import shop_api (OrderApi)
 
 type Caller = Anyone | Customer(String)
 

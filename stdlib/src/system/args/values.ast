@@ -1,9 +1,20 @@
 /// The types whose values a command line can have, for `std/system/args`.
 
-import std/core/decimal with Decimal
-import std/system/args/reader with
-  Arguments, Kind, Reader, Shape, as_field, read_from, reader_of, refuse, shape_of, single, value,
-  word_of
+import std/core/decimal (Decimal)
+import std/system/args/reader (
+  Arguments,
+  Kind,
+  Reader,
+  Shape,
+  as_field,
+  read_from,
+  reader_of,
+  refuse,
+  shape_of,
+  single,
+  value,
+  word_of,
+)
 
 /// `true` if the option is there.
 impl Arguments for Bool {
@@ -55,7 +66,7 @@ impl[T: Arguments] Arguments for Option[T] {
   fn reader() -> Reader[Self] {
     let inside: Reader[T] = T.reader()
     let shape = match shape_of(inside) {
-      Single(kind) if kind.count == Once => Shape.Single({ kind with count: AtMostOnce })
+      Single(kind) if kind.count == Once => Shape.Single({ ..kind, count: AtMostOnce })
       Commands(about, variants, true) => Commands(about, variants, false)
       Impossible(why) => Impossible(why)
       _ => Impossible("an `Option` holds what is given once")
@@ -74,13 +85,13 @@ impl[T: Arguments] Arguments for Array[T] {
   fn reader() -> Reader[Self] {
     let inside: Reader[T] = T.reader()
     let shape = match as_field(shape_of(inside)) {
-      Single(kind) if kind.count == Once => Shape.Single({ kind with count: AnyNumber })
+      Single(kind) if kind.count == Once => Shape.Single({ ..kind, count: AnyNumber })
       Impossible(why) => Impossible(why)
       _ => Impossible("an `Array` holds what is read from one text")
     }
 
     reader_of(shape, fn(given) match given.here {
-      Words(words) => words.map(fn(word) inside.read_from({ given with here: Words([word]) })?)?
+      Words(words) => words.map(fn(word) inside.read_from({ ..given, here: Words([word]) })?)?
       Below => []
     })
   }

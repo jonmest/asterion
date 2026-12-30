@@ -1,8 +1,8 @@
 /// Whether it helps to try again after a failure of `std/system/processes`. No module imports this one. A program
 /// gets it if it has both `std/system/processes` and `std/async`, so neither of the two brings the other along.
 
-import std/async with CanRetry
-import std/system/processes with ProcessError
+import std/async (CanRetry)
+import std/system/processes (ProcessError)
 
 /// Only who wrote the program that ran knows whether it can run twice. What this program finds on its
 /// machine, and how long something takes, is temporary.

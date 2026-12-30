@@ -1,7 +1,7 @@
 /// What a page shows is text, and never code of somebody else.
 
 import std/testing
-import std/web/page with View, attribute, element, link, p, route, text
+import std/web/page (View, attribute, element, link, p, route, text)
 import std/web/page/visit
 
 fn html(view: kept fn() -> Unit does View) -> String {

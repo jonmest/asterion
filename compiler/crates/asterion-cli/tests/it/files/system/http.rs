@@ -345,7 +345,7 @@ fn get_and_post_send_headers_and_a_body_both_ways() {
             response(200, format!("{} {client} {sent}", request.method))
         }
     });
-    let source = r#"import std/net/http with Http, Request
+    let source = r#"import std/net/http (Http, Request)
 
 fn main() {
   let base = "__BASE__"
@@ -392,7 +392,7 @@ fn a_large_body_is_read_in_parts_of_64_kb() {
     let expected_sum: usize = body.iter().map(|byte| usize::from(*byte)).sum();
     let server_body = body.clone();
     let server = Server::start(move |_| response(200, server_body.clone()));
-    let source = r#"import std/net/http with Client, Request
+    let source = r#"import std/net/http (Client, Request)
 
 fn main() {
   let mut bytes: usize = 0
@@ -432,7 +432,7 @@ fn redirects_are_followed() {
             response(200, "final")
         }
     });
-    let source = r#"import std/net/http with Http
+    let source = r#"import std/net/http (Http)
 
 fn main() {
   let response = Http.get("__BASE__/redirect")?
@@ -472,7 +472,7 @@ fn two_tasks_with_two_requests_run_concurrently() {
         response(200, name)
     });
     let source = r#"import std/async
-import std/net/http with Http
+import std/net/http (Http)
 
 fn main() {
   let total = async.scope(fn(scope) {
@@ -508,8 +508,8 @@ fn timeout_cancels_a_request_and_closes_its_connection() {
             }
         });
         let source = r#"import std/async
-import std/time with Clock, Duration
-import std/net/http with Http
+import std/time (Clock, Duration)
+import std/net/http (Http)
 
 fn main() {
   let start = Clock.now().to_unix_millis()
@@ -551,8 +551,8 @@ fn timeout_cancels_a_slow_read_and_runs_the_deferred_close() {
             }
         });
         let source = r#"import std/async
-import std/time with Duration
-import std/net/http with Client, Request
+import std/time (Duration)
+import std/net/http (Client, Request)
 
 fn main() {
   let result = async.timeout(Duration.seconds(3), fn() {
@@ -583,7 +583,7 @@ fn main() {
 #[test]
 fn refused_connections_bad_urls_and_missing_fetch_fail_as_the_rule_says() {
     let address = unused_address();
-    let source = r#"import std/net/http with Http, HttpProblem
+    let source = r#"import std/net/http (Http, HttpProblem)
 
 fn describe(url: String) -> String does Http {
   match Http.get(url) {
@@ -610,7 +610,7 @@ fn main() {
         "NotConnected true true\nBadUrl true\nBadUrl true\n"
     );
 
-    let no_fetch = r#"import std/net/http with Http, HttpProblem
+    let no_fetch = r#"import std/net/http (Http, HttpProblem)
 
 fn main() {
   match Http.get("http://127.0.0.1:1/") {
@@ -652,7 +652,7 @@ fn close_stops_the_transfer_and_an_open_stream_does_not_hold_the_program() {
         first: b"abcd".to_vec(),
         closed: Arc::clone(&server_closed),
     });
-    let closed_source = r#"import std/net/http with Client, Request
+    let closed_source = r#"import std/net/http (Client, Request)
 
 fn main() {
   let answer = Client.new("__BASE__").open(Request.new(Get, "/open"))?
@@ -680,7 +680,7 @@ fn main() {
         first: b"abcd".to_vec(),
         closed: Arc::clone(&server_open_closed),
     });
-    let open_source = r#"import std/net/http with Client, Request
+    let open_source = r#"import std/net/http (Client, Request)
 
 fn main() {
   let answer = Client.new("__BASE__").open(Request.new(Get, "/open"))?
@@ -700,7 +700,7 @@ fn main() {
 // [PRG-16], [EFF-26]
 #[test]
 fn http_stays_ordinary_under_its_own_plain_handler() {
-    let plain = r#"import std/net/http with Http, HttpError
+    let plain = r#"import std/net/http (Http, HttpError)
 
 fn answer[T, E](body: fn() -> T does (Http, E)) -> T does E {
   with http.answered(fn(_) http.text("hello"))
@@ -746,7 +746,7 @@ fn main() {
 // [PRG-16], [EFF-26]
 #[test]
 fn http_waits_under_the_handler_that_main_gets() {
-    let waiting = r#"import std/net/http with Http, HttpError
+    let waiting = r#"import std/net/http (Http, HttpError)
 
 fn fetch_title(url: String) -> String does Http, Fail[HttpError] {
   response_text(Http.get(url)?)?
@@ -832,8 +832,8 @@ fn a_late_panic_aborts_a_waiting_request() {
         }
     });
     let source = r#"import std/async
-import std/foreign with IO
-import std/net/http with Http
+import std/foreign (IO)
+import std/net/http (Http)
 
 extern "js" from "./native.js" {
   fn later(ms: i32, f: kept fn() -> Unit) -> Unit does IO
@@ -873,7 +873,7 @@ fn main() {
 #[test]
 fn http_works_without_process_in_a_browser() {
     let server = Server::start(|_| response(200, "hello"));
-    let source = r#"import std/net/http with Http
+    let source = r#"import std/net/http (Http)
 
 fn main() {
   let response = Http.get("__BASE__/")?

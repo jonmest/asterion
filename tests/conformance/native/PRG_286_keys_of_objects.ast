@@ -1,12 +1,12 @@
 //! Which keys an object can have, and what can be said about it. All storages refuse the same, before anybody is asked: the
 //! address of the key without a text is that of the whole bucket.
 
-import std/async with Async
-import std/cloud/aws with Credentials
-import std/cloud/storage with About, PartUpload, Storage, StorageError, UploadedPart, attachment
-import std/net/http with Request
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone
+import std/async (Async)
+import std/cloud/aws (Credentials)
+import std/cloud/storage (About, PartUpload, Storage, StorageError, UploadedPart, attachment)
+import std/net/http (Request)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone)
 
 /// The methods and URLs that `body` sends to a server that says yes to everything.
 fn sent(bucket: String = "photos", body: fn() -> Unit does (Storage, Async)) -> Array[String] {

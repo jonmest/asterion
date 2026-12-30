@@ -1,13 +1,13 @@
 /// Reads YAML.
 
-import std/core/units with Source
-import std/encoding/error with DecodeError
-import std/encoding/inner/document with Wrong, all_of, fail, fitting, reading
-import std/encoding/inner/places with Inside, Place, list, single
-import std/encoding/value with Decode, Value
-import std/encoding/yaml/compose with value_of_node
-import std/encoding/yaml/documents with read_documents
-import std/encoding/yaml/tree with Node
+import std/core/units (Source)
+import std/encoding/error (DecodeError)
+import std/encoding/inner/document (Wrong, all_of, fail, fitting, reading)
+import std/encoding/inner/places (Inside, Place, list, single)
+import std/encoding/value (Decode, Value)
+import std/encoding/yaml/compose (value_of_node)
+import std/encoding/yaml/documents (read_documents)
+import std/encoding/yaml/tree (Node)
 
 /// The value of a text with one document. A text without any is `Null`.
 /// also: load, safe_load

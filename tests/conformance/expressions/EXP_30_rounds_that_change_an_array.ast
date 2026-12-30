@@ -1,7 +1,7 @@
-import std/async with Async
-import std/core/list with List
-import std/core/stream with Stream
-import std/time with Clock, Duration
+import std/async (Async)
+import std/core/list (List)
+import std/core/stream (Stream)
+import std/time (Clock, Duration)
 
 type State = { items: Array[i32], count: i32 } deriving (Eq)
 type Refused = | Refused(i32) deriving (Eq)
@@ -38,7 +38,8 @@ fn from_list(items: List[i32], state: State) -> State {
   match items {
     [] => state
     [item, ..rest] if item < 0 => from_list(rest, state)
-    [item, ..rest] => from_list(rest, { state with
+    [item, ..rest] => from_list(rest, {
+      ..state,
       items: state.items.push(item),
       count: state.count + 1,
     })

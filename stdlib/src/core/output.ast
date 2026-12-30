@@ -13,7 +13,7 @@
 /// }
 /// ```
 
-import std/core/stream with Stream, Writer
+import std/core/stream (Stream, Writer)
 import std/core/stream/text_lines
 
 /// The standard output, the standard error, and the standard input. In a test, `console.collected`

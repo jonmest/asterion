@@ -1,15 +1,15 @@
-import std/async with Async
-import std/foreign with IO
-import std/net/http with HttpServer, Route
+import std/async (Async)
+import std/foreign (IO)
+import std/net/http (HttpServer, Route)
 import std/observe/log
-import std/system/env with Env, EnvError
-import std/system/random with Random
+import std/system/env (Env, EnvError)
+import std/system/random (Random)
 
 import adapters/api
 import adapters/payments
 import adapters/store
-import kafka with KafkaError
-import postgres with DbError
+import kafka (KafkaError)
+import postgres (DbError)
 
 type Config = { port: u16, database: Secret[String], brokers: String }
 

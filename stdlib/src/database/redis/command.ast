@@ -1,7 +1,7 @@
 /// Commands of Redis, written with the tag `cmd`.
 
-import std/database/redis/error with RedisError
-import std/time with Duration, Time
+import std/database/redis/error (RedisError)
+import std/time (Duration, Time)
 
 /// A command as a list of parts, which go to the server apart from each other. `cmd` makes one. Its
 /// `Debug` text has `$1` where a value is.

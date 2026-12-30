@@ -1,10 +1,10 @@
 /// The type `Feed` of `std/net/remote`: values of an operation that goes on.
 
-import std/async with Async
-import std/core/stream with Stream
-import std/encoding with Decode, Encode, Value
-import std/net/http with Http
-import std/net/remote/api with CallProblem
+import std/async (Async)
+import std/core/stream (Stream)
+import std/encoding (Decode, Encode, Value)
+import std/net/http (Http)
+import std/net/remote/api (CallProblem)
 
 /// What an operation gives that has many values over time, as `fn changes() -> Feed[Change]`.
 /// The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values

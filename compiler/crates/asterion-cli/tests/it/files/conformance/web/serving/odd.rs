@@ -9,8 +9,8 @@ use crate::files::conformance::same;
 use crate::files::conformance::tls::Servers;
 
 /// Asks for each case, and then for something small, so that what is left on a connection shows.
-const CLIENT: &str = r#"import std/net/http with Client, HttpError, Response
-import std/time with Duration
+const CLIENT: &str = r#"import std/net/http (Client, HttpError, Response)
+import std/time (Duration)
 
 fn told(answered: Result[Response, HttpError]) -> String {
   match answered {
@@ -34,10 +34,10 @@ fn main() {
 "#;
 
 /// A server for all of the requests.
-const SERVER: &str = r#"import std/async with Async
-import std/net/http with HttpServer, HttpStream, Refusal, Request, Response, Route
+const SERVER: &str = r#"import std/async (Async)
+import std/net/http (HttpServer, HttpStream, Refusal, Request, Response, Route)
 import std/net/tcp
-import std/time with Duration
+import std/time (Duration)
 
 fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
   let mut size: usize = 0

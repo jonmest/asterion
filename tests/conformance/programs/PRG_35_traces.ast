@@ -1,9 +1,9 @@
 //! Spans of a program: how they belong together, and how a place in a trace is written.
 
-import std/async with Async
-import std/observe/log with Field
-import std/observe/trace with Span, SpanContext, Trace
-import std/time with Duration, Time
+import std/async (Async)
+import std/observe/log (Field)
+import std/observe/trace (Span, SpanContext, Trace)
+import std/time (Duration, Time)
 
 fn work() -> i32 does Trace {
   with trace.span("work", fields: [Field.new("item", "tea")])

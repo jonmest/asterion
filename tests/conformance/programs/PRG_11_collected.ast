@@ -1,6 +1,6 @@
 // What a program writes, collected for a test.
 
-import std/system/console with Written
+import std/system/console (Written)
 
 fn greet() -> usize does Console {
   let mut count: usize = 0

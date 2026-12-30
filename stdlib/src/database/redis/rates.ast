@@ -1,11 +1,11 @@
 /// So many in a time for all machines of a service together. `std/async/rate` counts those of one program.
 ///
 /// ```ml
-/// import std/async/rate with TooMany
-/// import std/database/redis with Redis, RedisError
+/// import std/async/rate (TooMany)
+/// import std/database/redis (Redis, RedisError)
 /// import std/database/redis/rates
-/// import std/net/http with Refusal
-/// import std/time with duration
+/// import std/net/http (Refusal)
+/// import std/time (duration)
 ///
 /// fn sign_in(name: String) -> Unit does Redis, Fail[RedisError], Fail[Refusal] {
 ///   let counted: Result[Unit, TooMany] = rates.take("sign-in:${name}", most: 5, each: duration"15m")?
@@ -13,12 +13,12 @@
 /// }
 /// ```
 
-import std/async/rate with TooMany
-import std/database/redis/asking with script
-import std/database/redis/driver with Redis
-import std/database/redis/error with RedisError
+import std/async/rate (TooMany)
+import std/database/redis/asking (script)
+import std/database/redis/driver (Redis)
+import std/database/redis/error (RedisError)
 import std/database/redis/scripts
-import std/time with Duration
+import std/time (Duration)
 
 /// Counts one for `key`, or fails without counting if there were `most` in any time as long as `each` already, as
 /// `Rate.take` does. The clock is that of the server. Panics if `most` or `each` is zero.

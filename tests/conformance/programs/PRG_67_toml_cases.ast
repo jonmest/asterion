@@ -1,7 +1,7 @@
 //! Cases from toml-test (https://github.com/toml-lang/toml-test, MIT licence), the official
 //! tests for TOML 1.0, chosen for unusual parts and for cases that failed before.
 
-import std/encoding with Number, Value
+import std/encoding (Number, Value)
 import std/encoding/toml
 
 fn check(condition: Bool, message: String) -> Unit {

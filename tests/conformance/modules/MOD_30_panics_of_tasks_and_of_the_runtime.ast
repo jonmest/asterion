@@ -1,9 +1,9 @@
 // Panics that a test catches with `assert_panics` from tasks, from deferred code, from a timeout,
 // and from functions of the runtime library. Each one is caught, and the code goes on.
 
-import std/async with Async, Channel, Lock, Publisher
-import std/testing with assert_panics
-import std/time with Duration
+import std/async (Async, Channel, Lock, Publisher)
+import std/testing (assert_panics)
+import std/time (Duration)
 
 fn cleans_up_badly() -> Unit does Async {
   defer {

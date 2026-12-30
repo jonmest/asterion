@@ -1,7 +1,7 @@
 //! Real files that people keep in repositories: a GitHub workflow, a Docker Compose file with a
 //! merge key, and a Kubernetes manifest with two documents.
 
-import std/encoding with Value
+import std/encoding (Value)
 import std/encoding/yaml
 
 fn check(condition: Bool, message: String) -> Unit {

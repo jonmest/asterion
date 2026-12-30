@@ -1,8 +1,8 @@
 /// Space, comments, line ends, and names of TOML.
 
-import std/core/units with Source, end
-import std/encoding/inner/document with Wrong, fail
-import std/encoding/toml/strings with one_line
+import std/core/units (Source, end)
+import std/encoding/inner/document (Wrong, fail)
+import std/encoding/toml/strings (one_line)
 
 /// The first position from `at` on that is no space and no tab.
 pub(pkg) fn blanks(text: local Source, at: usize) -> usize {

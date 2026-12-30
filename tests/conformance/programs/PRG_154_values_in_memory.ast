@@ -1,9 +1,9 @@
 // `Cache` keeps values by key, and makes each of them once for all who ask at the same time.
 
-import std/async with Async
-import std/async/cache with Cache
-import std/testing with assert_panics, forall
-import std/time with Clock, Duration
+import std/async (Async)
+import std/async/cache (Cache)
+import std/testing (assert_panics, forall)
+import std/time (Clock, Duration)
 
 effect Shop {
   fn price(name: String) -> i32 does Fail[String]

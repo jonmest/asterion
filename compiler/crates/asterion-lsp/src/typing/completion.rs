@@ -43,7 +43,7 @@ enum Asked {
     Derived(usize),
     /// A module path after `import` with the prefix already written.
     ImportPaths(String),
-    /// The names after `import path with`.
+    /// The names in the parentheses of an import of this path.
     ImportNames(String),
     /// The fields of the record whose constructor or base ends at this offset.
     Fields(usize),
@@ -286,23 +286,26 @@ fn asked(source: &str, offset: usize) -> Asked {
     Asked::Name(start, keywords)
 }
 
-/// What an import asks, if the line before `before` is an import.
+/// What an import asks, if `before` ends in one. Its names can be on lines of their own.
 fn import_asked(before: &str) -> Option<Asked> {
-    let line = before.rsplit('\n').next().unwrap_or_default();
-    let line = line.trim_start();
+    let open = before.rsplit_once('(');
+    let open = open.filter(|(_, names)| !names.contains(')'));
+    let first = open.map_or(before, |(first, _)| first);
+    let start = first.rfind('\n').map_or(0, |end| end + 1);
+    let line = before.get(start..).unwrap_or_default().trim_start();
     // An import that passes on names asks for the same (MOD-33).
     let line = ["pub(pkg) ", "pub "]
         .into_iter()
         .find_map(|word| line.strip_prefix(word))
         .unwrap_or(line);
     let rest = line.strip_prefix("import ")?;
-    if let Some((path, after)) = rest.split_once(" with ") {
-        let _ = after;
+    if let Some((path, names)) = rest.split_once('(') {
         let path = path.trim();
-        if path.is_empty() {
-            return None;
-        }
-        return Some(Asked::ImportNames(path.to_owned()));
+        return Some(if path.is_empty() || names.contains(')') {
+            Asked::Nothing
+        } else {
+            Asked::ImportNames(path.to_owned())
+        });
     }
     let path = rest.trim_start();
     path.contains('/')
@@ -330,10 +333,10 @@ fn record_end(source: &str, offset: usize) -> Option<usize> {
             .name()
             .map(|name| usize::from(name.syntax().text_range().end()));
     }
+    // While the record after `..` is typed, no field is asked about.
     let update = ast::UpdateExpr::cast(node)?;
-    update
-        .base()
-        .map(|base| usize::from(base.syntax().text_range().end()))
+    let base = update.base()?.value()?.syntax().text_range().end();
+    (base < at).then(|| usize::from(base))
 }
 
 pub(crate) fn is_name(character: char) -> bool {

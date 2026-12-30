@@ -2,10 +2,10 @@
 // `calling.feed` and `calling.reply_feed`. Here both exist for one effect: the requests are the
 // same, and so are the values that the caller reads through each of them.
 
-import std/async with Async, Channel
-import std/net/http with Http
-import std/net/remote with Api, CallProblem, Feed
-import std/net/remote/calling with Answer
+import std/async (Async, Channel)
+import std/net/http (Http)
+import std/net/remote (Api, CallProblem, Feed)
+import std/net/remote/calling (Answer)
 
 effect Notes {
   fn add(title: String) -> Unit

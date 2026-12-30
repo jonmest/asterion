@@ -13,7 +13,7 @@ use super::same;
 use super::tls::{certificates, run_natively};
 
 /// Keys that cannot be used, then a server in parts that answers the client of the same program.
-const OWN: &str = r#"import std/net/http with Client, HttpError, HttpServer, HttpStream, Request, Response, Route, Tls
+const OWN: &str = r#"import std/net/http (Client, HttpError, HttpServer, HttpStream, Request, Response, Route, Tls)
 
 fn routes() -> Array[Route[HttpStream]] {
   [
@@ -40,10 +40,10 @@ fn shown(result: Result[Response, HttpError]) -> String {
 fn main() {
   let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   for wrong in [
-    { keys with key: "CERTS/none.pem" },
-    { keys with certificate: "CERTS/none.pem" },
-    { keys with key: "CERTS/root.pem" },
-    { keys with certificate: "CERTS/root.pem" },
+    { ..keys, key: "CERTS/none.pem" },
+    { ..keys, certificate: "CERTS/none.pem" },
+    { ..keys, key: "CERTS/root.pem" },
+    { ..keys, certificate: "CERTS/root.pem" },
   ] {
     let ended = HttpServer.serve("127.0.0.1:0", routes(), tls: Some(wrong))
     print_line(ended.map_err(fn(error) "${error}").err().unwrap_or("it listens").replace("CERTS", "."))
@@ -75,7 +75,7 @@ fn a_server_over_tls_reads_its_keys_and_answers_its_own_client() {
 }
 
 /// Values with spaces around them, which HTTP/2 forbids and HTTP/1.1 leaves out.
-const SPACES: &str = r#"import std/net/http with Client, HttpServer, Request, Route, Tls
+const SPACES: &str = r#"import std/net/http (Client, HttpServer, Request, Route, Tls)
 
 fn main() {
   let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
@@ -98,7 +98,7 @@ fn a_value_of_a_header_goes_out_without_spaces_around_it_over_http_2() {
 }
 
 /// A server over TLS that says where it listens, with a `defer` around `serve`.
-const SERVER: &str = r#"import std/net/http with HttpServer, HttpStream, Route, Tls
+const SERVER: &str = r#"import std/net/http (HttpServer, HttpStream, Route, Tls)
 import std/net/tcp
 
 fn routes() -> Array[Route[HttpStream]] {

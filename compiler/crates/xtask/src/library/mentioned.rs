@@ -101,7 +101,7 @@ mod tests {
         add(&mut known, "std/core/stream/lib");
         let text = "// `std/net/http/route.get` and `std/core/stream`, std/net/http, and std/core/\n\
                     // see stdlib/std/none, @std/none, and there is no module `std/none`\n\
-                    \"write `import std/clock with Time`\"\n\
+                    \"write `import std/clock (Time)`\"\n\
                     #[cfg(test)]\n\"std/moon\"\n";
         let file = TextFile {
             path: "a.rs".to_owned(),

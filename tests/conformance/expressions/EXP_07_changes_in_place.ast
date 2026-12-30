@@ -2,8 +2,8 @@
 // change (EXP-07). Each test changes an array a few times, so that the later changes could happen
 // in place, and then looks at every other name that had it.
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 type Box = { items: Array[i32] }
 

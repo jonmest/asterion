@@ -1,7 +1,7 @@
 /// Reads an array of Postgres whose elements Asterion has no type for, such as `inet`: it comes as text such as
 /// `{10.0.0.1,NULL,"a b"}`.
 
-import std/database/value with ColumnValue
+import std/database/value (ColumnValue)
 
 /// The elements as texts, or `None` if there is more than one dimension, or something else than a comma between them,
 /// as in an array of `box`.

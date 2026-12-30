@@ -1,7 +1,7 @@
 // A service reads the cookies of a browser, from a request or through `Caller`.
 
-import std/net/http with Request, Response
-import std/net/remote with Api, Caller
+import std/net/http (Request, Response)
+import std/net/remote (Api, Caller)
 import std/net/remote/calling
 
 fn with_cookies(value: String) -> Request {

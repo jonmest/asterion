@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 test "inclusive ranges end at the largest value of their type" {
   let mut count = 0

@@ -1,6 +1,6 @@
 /// Patterns for paths, such as `src/**/*.{md,txt}`. `paths.matches` uses them.
 
-import std/core/list with List
+import std/core/list (List)
 
 /// Whether a name fits a pattern for one name. `*` stands for any characters, `?` for one, and
 /// `[a-z]` and `[!a-z]` for one that is or is not in a set. A name that starts with a dot needs a
@@ -236,7 +236,8 @@ fn steps_of(pattern: Array[Char]) -> Array[Step] {
       (Some(Parts), [group, ..others]) => {
         let { texts, ends, .. } = group
         around = [
-          { group with
+          {
+            ..group,
             texts: texts.push(steps.len() + 1),
             ends: ends.push(steps.len()),
           },
@@ -322,24 +323,24 @@ fn is_end(at: At, names: Array[Array[Char]]) -> Bool {
 
 /// Where the search goes on after a step.
 fn after(at: At, step: Step, names: Array[Array[Char]]) -> Array[At] {
-  let next = { at with step: at.step + 1 }
+  let next = { ..at, step: at.step + 1 }
   let name = names.get(at.name)
-  let new = { next with name: at.name + 1, place: 0, before: Start }
+  let new = { ..next, name: at.name + 1, place: 0, before: Start }
 
   match (step, at.before) {
-    (Either(texts), _) => texts.reverse().map(fn(step) { at with step })
-    (GoTo(step), _) => [{ at with step }]
+    (Either(texts), _) => texts.reverse().map(fn(step) { ..at, step })
+    (GoTo(step), _) => [{ ..at, step }]
 
     // The path from the root begins with a name `/`, and so does its pattern.
     (Slash, First) => if name == Some(['/']) { [new] } else { [] }
     (Slash, Start) | (Slash, NoFolder) => [next]
-    (Slash, Dot) => [{ next with before: Start }]
+    (Slash, Dot) => [{ ..next, before: Start }]
     (Slash, OneStar) => if name.map(is_shown) == Some(true) { [new] } else { [] }
 
     (Slash, TwoStars) => {
       let folders = names.skip(at.name).take_while(is_shown).len()
-      let some = (1..=folders).to_array().map(fn(count) { new with name: at.name + count })
-      some.reverse().push({ next with before: NoFolder })
+      let some = (1..=folders).to_array().map(fn(count) { ..new, name: at.name + count })
+      some.reverse().push({ ..next, before: NoFolder })
     }
 
     (Slash, Part) => if name.map(fn(name) name.len()) == Some(at.place) {
@@ -350,14 +351,14 @@ fn after(at: At, step: Step, names: Array[Array[Char]]) -> Array[At] {
 
     (Slash, Open) => [new]
 
-    (Star, First) | (Star, Start) | (Star, NoFolder) => [{ next with before: OneStar }]
-    (Star, OneStar) => [{ next with before: TwoStars }]
-    (Star, Part) | (Star, Open) => [{ next with before: Open }]
+    (Star, First) | (Star, Start) | (Star, NoFolder) => [{ ..next, before: OneStar }]
+    (Star, OneStar) => [{ ..next, before: TwoStars }]
+    (Star, Part) | (Star, Open) => [{ ..next, before: Open }]
 
     // The name in the pattern is more than its `*`, or more than its dot.
     (_, OneStar) | (_, TwoStars) => {
       if name.map(is_shown) == Some(true) {
-        [{ at with before: Open }]
+        [{ ..at, before: Open }]
       } else {
         []
       }
@@ -365,7 +366,7 @@ fn after(at: At, step: Step, names: Array[Array[Char]]) -> Array[At] {
 
     (_, Dot) => {
       if name.map(is_shown) == Some(false) {
-        [{ at with place: 1, before: Part }]
+        [{ ..at, place: 1, before: Part }]
       } else {
         []
       }
@@ -374,7 +375,7 @@ fn after(at: At, step: Step, names: Array[Array[Char]]) -> Array[At] {
     (_, before) => {
       let is_first = [First, Start, NoFolder].contains(before)
       if is_first && step == Exactly('.') {
-        return [{ next with before: Dot }]
+        return [{ ..next, before: Dot }]
       }
 
       let Some(name) = name else { return [] }
@@ -389,13 +390,13 @@ fn after(at: At, step: Step, names: Array[Array[Char]]) -> Array[At] {
       }
 
       let here = if is_right {
-        [{ next with place: at.place + 1, before: Part }]
+        [{ ..next, place: at.place + 1, before: Part }]
       } else {
         []
       }
 
       if before == Open {
-        [{ at with place: at.place + 1 }].concat(here)
+        [{ ..at, place: at.place + 1 }].concat(here)
       } else {
         here
       }

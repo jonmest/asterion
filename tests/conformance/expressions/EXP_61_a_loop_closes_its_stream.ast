@@ -1,9 +1,9 @@
 // [EXP-61] However a loop ends, its stream is closed once. If closing fails, that goes on, unless
 // something else ended the loop.
 
-import std/async with Async
-import std/core/stream with Stream
-import std/time with Duration
+import std/async (Async)
+import std/core/stream (Stream)
+import std/time (Duration)
 
 effect Log { fn note(text: String) -> Unit }
 

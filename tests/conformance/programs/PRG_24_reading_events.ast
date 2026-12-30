@@ -1,8 +1,8 @@
 // The caller reads the events of a stream, and refuses an event that is longer than 1 MiB.
 
-import std/async with Async
-import std/net/http with Http
-import std/net/remote with Api, Feed
+import std/async (Async)
+import std/net/http (Http)
+import std/net/remote (Api, Feed)
 import std/net/remote/calling
 
 type Change = { title: String } deriving (Eq, Debug, Codec)

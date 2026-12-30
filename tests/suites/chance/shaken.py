@@ -67,7 +67,7 @@ def words(text):
     flat = []
     for part in rest:
         flat.append(re.sub(r"\s+", "", part) if part.startswith('"') else part)
-    # Imports and what stands after their `with` are put in order, and an alternative gets a `|` before the first.
+    # Imports and the names in their parentheses are put in order, and an alternative gets a `|` before the first.
     if "import" in flat:
         flat.sort()
     return notes, [part for part in flat if part != "|"]

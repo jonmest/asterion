@@ -3,10 +3,10 @@
 ///
 /// ```ml
 /// import std/encoding/proto
-/// import std/encoding/proto/well_known with FieldMask
+/// import std/encoding/proto/well_known (FieldMask)
 ///
 /// fn main() {
-///   let mask = { FieldMask.empty() with paths: ["customer.name", "unit_price"] }
+///   let mask = { ..FieldMask.empty(), paths: ["customer.name", "unit_price"] }
 ///   let bytes = proto.encode(mask)
 ///   let same: FieldMask = proto.decode(bytes)?
 ///   print_line("${bytes.len()} bytes, ${proto.encode_json(same)?}")   // 27 bytes, "customer.name,unitPrice"
@@ -14,10 +14,16 @@
 /// ```
 
 /// Messages
-pub import std/encoding/proto/message with
-  encode, decode, no_unknown, ProtoMessage, Enumeration, Unknown
+pub import std/encoding/proto/message (
+  encode,
+  decode,
+  no_unknown,
+  ProtoMessage,
+  Enumeration,
+  Unknown,
+)
 
 /// JSON
-pub import std/encoding/proto/json with encode_json, decode_json, to_value, from_value
+pub import std/encoding/proto/json (encode_json, decode_json, to_value, from_value)
 
-pub import std/encoding/proto/error with ProtoJsonError
+pub import std/encoding/proto/error (ProtoJsonError)

@@ -2,9 +2,9 @@
 /// it before its script runs, and search engines and previews read it.
 ///
 /// ```ml
-/// import std/net/http with HttpStream, Route
-/// import std/system/files with Files
-/// import std/web/page with PageRoute, View, h1, text
+/// import std/net/http (HttpStream, Route)
+/// import std/system/files (Files)
+/// import std/web/page (PageRoute, View, h1, text)
 /// import std/web/page/server
 ///
 /// fn hello() -> Unit does View { h1 { text("Hello") } }
@@ -16,16 +16,16 @@
 /// }
 /// ```
 
-import std/async with CanRetry
-import std/net/http with HttpError, HttpStream, Refusal, Request, Response, Route
-import std/net/http/route with failed
-import std/net/http/static with Unsent
-import std/system/files with Files
-import std/web/page/inner/answers with Answered
+import std/async (CanRetry)
+import std/net/http (HttpError, HttpStream, Refusal, Request, Response, Route)
+import std/net/http/route (failed)
+import std/net/http/static (Unsent)
+import std/system/files (Files)
+import std/web/page/inner/answers (Answered)
 import std/web/page/inner/first
 import std/web/page/inner/index
 import std/web/page/inner/session
-import std/web/page/routes with PageRoute
+import std/web/page/routes (PageRoute)
 
 /// A route for each page of `app`, and one for the files in `folder`, such as the script and the
 /// styles. A page is the file `index.html` of the folder with the first page in its element with the

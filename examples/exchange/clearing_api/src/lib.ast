@@ -5,11 +5,11 @@
 /// the number of the order or the trade, so the engine can call `hold` or `settle` again after a
 /// lost answer or a restart without moving anything twice.
 
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 import std/encoding/json
-import std/net/remote with Api
+import std/net/remote (Api)
 
-import exchange_api with AccountView, Price, Quantity, Side, Symbol, TradeView, Trader
+import exchange_api (AccountView, Price, Quantity, Side, Symbol, TradeView, Trader)
 
 /// Why the clearing house refused an operation.
 pub type ClearingProblem =

@@ -1,18 +1,18 @@
 /// The type `Quoted` of `std/encoding`.
 
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 import std/encoding/basic
-import std/encoding/error with DecodeError, problem
-import std/encoding/number with written
-import std/encoding/shape with Shape
-import std/encoding/value with Decode, Encode, Shaped, Value, expected
+import std/encoding/error (DecodeError, problem)
+import std/encoding/number (written)
+import std/encoding/shape (Shape)
+import std/encoding/value (Decode, Encode, Shaped, Value, expected)
 
 /// A number that stands in quotes outside of the program: `"9007199254740993"`. Programs in JavaScript
 /// round numbers above 2^53, and some send amounts of money as `"19.99"`, so they and a type of this
 /// program agree on quotes. It is read from quotes only, and a plain number is a mistake.
 ///
 /// ```ml
-/// import std/encoding with Quoted
+/// import std/encoding (Quoted)
 /// import std/encoding/json
 ///
 /// type Post = { id: Quoted[i64], likes: i64 } deriving (Codec)

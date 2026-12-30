@@ -2,10 +2,28 @@
 /// what is kept in the address and in the browser.
 
 import std/testing
-import std/web/page with
-  PageRoute, State, View, button, checkbox, choice, each, field, go, keyed, li, link, p, query,
-  route, state, stored, text, ul
-import std/web/page/visit with Visit
+import std/web/page (
+  PageRoute,
+  State,
+  View,
+  button,
+  checkbox,
+  choice,
+  each,
+  field,
+  go,
+  keyed,
+  li,
+  link,
+  p,
+  query,
+  route,
+  state,
+  stored,
+  text,
+  ul,
+)
+import std/web/page/visit (Visit)
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {
   visit.without_calls { visit.open([route("/", view)]) }
@@ -31,11 +49,11 @@ test "each item of a list has states of its own, which it keeps when others move
     button("Fill") { names.set(["a", "b", "c"]) }
   })
 
-  let counted = page |> pressed("More b") |> pressed("More b") |> pressed("Turn")
+  let counted = page |> pressed(_, "More b") |> pressed(_, "More b") |> pressed(_, "Turn")
   assert(counted.text().starts_with("c 0;\nMore c\nb 2;\nMore b\na 0;"))
 
   // The state of an item that goes is gone.
-  assert((counted |> pressed("Drop") |> pressed("Fill")).shows("b 0;"))
+  assert((counted |> pressed(_, "Drop") |> pressed(_, "Fill")).shows("b 0;"))
 }
 
 test "two lists can show items with the same keys" {
@@ -54,7 +72,8 @@ test "a key can have any text, and is never taken for another one" {
       each(["b", "1:b"], fn(inner) inner, fn(inner) counter("[${key}|${inner}]"))
     })
   })
-  let counted = page |> pressed("More []") |> pressed("More [a|1:b]") |> pressed("More [a/1:b]")
+  let counted =
+    page |> pressed(_, "More []") |> pressed(_, "More [a|1:b]") |> pressed(_, "More [a/1:b]")
   assert(counted.text().split(" 1;").len() == 4 && page.text().split(" 0;").len() == 16)
   assert(counted.shows("[a|1:b] 1;") && counted.shows("[a|b] 0;") && counted.shows("[a/1:b] 1;"))
 }
@@ -66,9 +85,9 @@ test "a state inside of an `if` is its own, and comes back fresh" {
     if is_open.get() { keyed("inner") { counter("inner") } }
     counter("after")
   })
-  let counted = page |> pressed("More after") |> pressed("Open") |> pressed("More inner")
+  let counted = page |> pressed(_, "More after") |> pressed(_, "Open") |> pressed(_, "More inner")
   assert(counted.shows("inner 1;") && counted.shows("after 1;"))
-  let again = counted |> pressed("Open") |> pressed("Open")
+  let again = counted |> pressed(_, "Open") |> pressed(_, "Open")
   assert(again.shows("inner 0;") && again.shows("after 1;"))
 }
 
@@ -78,7 +97,7 @@ test "`keyed` starts what is in it fresh for another key" {
     button("Next") { note.update(fn(old) old + 1) }
     keyed("${note.get()}") { counter("note") }
   })
-  assert((page |> pressed("More note") |> pressed("Next")).shows("note 0;"))
+  assert((page |> pressed(_, "More note") |> pressed(_, "Next")).shows("note 0;"))
 }
 
 test "states that cannot be told apart are a panic that says what to do" {
@@ -95,10 +114,10 @@ type Order = { drink: String, cups: i32 } deriving (Eq, Codec)
 test "a piece of a state is a state" {
   let page = opened(fn() {
     let order = state(Order { drink: "Tea", cups: 1 })
-    let cups = order.piece(fn(order) order.cups, fn(order, cups) { order with cups })
+    let cups = order.piece(fn(order) order.cups, fn(order, cups) { ..order, cups })
     field(
       "Drink",
-      order.piece(fn(order) order.drink, fn(order, drink) { order with drink }),
+      order.piece(fn(order) order.drink, fn(order, drink) { ..order, drink }),
     )
     button("One more") { cups.update(fn(old) old + 1) }
     p { text("${order.get().cups} ${order.get().drink}") }

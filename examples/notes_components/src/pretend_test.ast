@@ -2,12 +2,12 @@
 /// ways to read the page and the calls that it makes.
 
 import std/encoding/json
-import std/net/http with Http, HttpError, Request, Response
-import std/net/remote with Versioned
+import std/net/http (Http, HttpError, Request, Response)
+import std/net/remote (Versioned)
 import std/net/remote/calling
-import std/web/page/visit with Visit
+import std/web/page/visit (Visit)
 
-import notes_shared with NoteProblem, NoteView, Notes, NotesCall, Stats
+import notes_shared (NoteProblem, NoteView, Notes, NotesCall, Stats)
 
 /// A pretend service: the notes in memory, and a count of the requests.
 pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, E)) -> T does E {
@@ -38,7 +38,7 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
 
     Notes.change(id, input) => match stored.position(fn(note) note.id == id) {
       Some(at) => {
-        let changed = { stored[at] with title: "${input.title}", text: "${input.text}" }
+        let changed = { ..stored[at], title: "${input.title}", text: "${input.text}" }
         stored = stored.set(at, changed)
         resume(Ok(changed))
       }

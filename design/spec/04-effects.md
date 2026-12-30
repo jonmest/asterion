@@ -159,8 +159,8 @@
 - **[EFF-20]** Code that waits says so with the standard effect `Async` from `std/async`. There are no `async` and `await` keywords: a function that waits is called like any other, and its row names `Async`.
 - **[EFF-41]** **Timers:** `Async.sleep(duration)` waits for at least that long, and gives `Unit`. While a program waits, it uses no processor time. A `Duration` is a length of time, from `std/time`, such as `duration"250ms"` or `Duration.seconds(n)` (`[PRG-136]`).
   ```ml
-  import std/async with Async
-  import std/time with Duration
+  import std/async (Async)
+  import std/time (Duration)
 
   fn retry[T, X](attempts: i32, action: fn() -> T does (Async, Fail[X])) -> T does (Async, Fail[X]) {
     match action() {

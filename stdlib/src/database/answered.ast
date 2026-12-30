@@ -1,10 +1,10 @@
 /// A database that is only a function, for `std/database/driver`.
 
-import std/database/answer with Rows
-import std/database/ask with Database
-import std/database/error with DatabaseError
-import std/database/handles with open_rows_of, transaction_of
-import std/database/query as queries with Query
+import std/database/answer (Rows)
+import std/database/ask (Database)
+import std/database/error (DatabaseError)
+import std/database/handles (open_rows_of, transaction_of)
+import std/database/query (Query) as queries
 
 /// Runs `body` with a database that is only a function from a statement to its answer, for a test that
 /// needs no real one. Transactions and migrations do nothing, and `Database.insert_all` comes as an

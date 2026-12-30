@@ -1,11 +1,11 @@
 /// Handling each message once, as one of several programs.
 
-import std/async with Async, CanRetry
-import std/net/kafka/error with KafkaError
-import std/net/kafka/handling with Ended, Verdict, Work
-import std/net/kafka/operations with Kafka, KafkaStart
-import std/net/kafka/received with Received
-import std/time with Duration, duration
+import std/async (Async, CanRetry)
+import std/net/kafka/error (KafkaError)
+import std/net/kafka/handling (Ended, Verdict, Work)
+import std/net/kafka/operations (Kafka, KafkaStart)
+import std/net/kafka/received (Received)
+import std/time (Duration, duration)
 
 /// Runs `each` with every message that the group gives this member, until it is cancelled or fails.
 /// The messages of one partition come in order, and those of `at_once` partitions at the same time.
@@ -20,10 +20,10 @@ import std/time with Duration, duration
 /// also: subscribe, consumer, worker
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/database with Database, DatabaseError, sql
-/// import std/encoding with DecodeError
-/// import std/net/kafka with Kafka, KafkaError
+/// import std/async (Async)
+/// import std/database (Database, DatabaseError, sql)
+/// import std/encoding (DecodeError)
+/// import std/net/kafka (Kafka, KafkaError)
 ///
 /// type Order = { id: i64, sum: i64 } deriving (Decode)
 ///

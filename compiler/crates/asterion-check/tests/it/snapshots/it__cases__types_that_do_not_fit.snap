@@ -153,7 +153,7 @@ fn h(x: (i32, i32)) -> i32 { x.2 }
 => main:2 error[TYP-06] `x`: this is `i32`, which is not a record
 => main:3 error[EXP-25] `x.2`: this tuple has 2 elements, so the last one is `.1`
 
-import std/core/list with List
+import std/core/list (List)
 fn a(x: List[i32]) -> List[i32] { List.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { x.prepend_reversed([]) }
 fn c(x: List[i32]) -> List[i32] { x.filtr(fn(n) n > 1) }
@@ -163,7 +163,7 @@ fn d(x: List[i32]) -> List[String] { x.map(fn(n) n + 1) }
 => main:4 error[EXP-39] `x.filtr(fn(n) n > 1)`: there is no function `filtr` for the type `List` (did you mean `filter`?)
 => main:5 error[TYP-15] `x.map(fn(n) n + 1)`: this should be `List[String]`, but is `Array[i32]` [line 5: the type of the result]
 
-import std/core/list with List
+import std/core/list (List)
 
 fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { map(x, fn(n) n + 1) }

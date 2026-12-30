@@ -2,8 +2,8 @@
 // effect, or creates a value of the type, needs the bounds again: a function that takes a
 // `Sorted[T]` says `T: Ord` itself.
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 type Sorted[T: Ord] = { items: Array[T] } deriving (Debug, Eq, Ord)
 

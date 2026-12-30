@@ -1,7 +1,7 @@
 //! `trait Name = A + B` stands for all of its traits as a bound, as a required trait, and after
 //! `deriving`.
 
-import std/encoding with Codec, DecodeError, Encode
+import std/encoding (Codec, DecodeError, Encode)
 import std/encoding/json
 
 /// What a program keeps, with a name for several traits inside.

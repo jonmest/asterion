@@ -1,13 +1,13 @@
 //! 5. A basket that a visitor fills before they sign in, in several tabs, and that is ordered with a form.
 
 import std/async
-import std/net/http with Request, Response, Route
-import std/system/random with Random
+import std/net/http (Request, Response, Route)
+import std/system/random (Random)
 import std/text/html
-import std/time with Clock
-import std/web/sessions with Session, SessionSettings, SessionStore
+import std/time (Clock)
+import std/web/sessions (Session, SessionSettings, SessionStore)
 
-import browser with Browser
+import browser (Browser)
 
 type Basket = { items: Map[String, u32] } deriving (Codec)
 
@@ -54,7 +54,7 @@ fn routes() -> Array[Route[Session[Basket]]] {
 }
 
 fn service(settings: SessionSettings) -> Array[Route[(SessionStore, Clock, Random)]] {
-  routes() |> Route.around(fn(request, next) {
+  routes() |> Route.around(_, fn(request, next) {
     with sessions.in_store(settings, request)
     next()?
   })

@@ -1,14 +1,14 @@
 /// Sending an object in parts, several of them at the same time.
 
-import std/async with Async, Channel, Lock, Task
-import std/cloud/storage/about with CheckedAbout
-import std/cloud/storage/effect with CheckedUpload, Storage
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with ObjectKey
-import std/cloud/storage/kinds with PutCondition, UploadedPart
-import std/core/cell with Cell
-import std/core/list with List
-import std/encoding/compress with crc32
+import std/async (Async, Channel, Lock, Task)
+import std/cloud/storage/about (CheckedAbout)
+import std/cloud/storage/effect (CheckedUpload, Storage)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (ObjectKey)
+import std/cloud/storage/kinds (PutCondition, UploadedPart)
+import std/core/cell (Cell)
+import std/core/list (List)
+import std/encoding/compress (crc32)
 
 /// The least that a part has, except the last one: what most servers take is 5 MiB.
 let least_part: usize = 8388608
@@ -70,7 +70,8 @@ pub(pkg) fn add(
   bytes: Array[u8],
 ) -> Unit does Storage, Async, Fail[StorageError] {
   sending.parts.change(fn(parts) {
-    let after = { parts with
+    let after = {
+      ..parts,
       waiting: [bytes, ..parts.waiting],
       size: parts.size + bytes.len(),
     }
@@ -108,7 +109,7 @@ fn take_part(
     None => {
       let { id, .. } = Storage.begin_upload(sending.key, sending.about, true)?
       let upload = CheckedUpload { key: sending.key, id }
-      sending.parts.change(fn(parts) ({ parts with upload: Some(upload) }, ()))
+      sending.parts.change(fn(parts) ({ ..parts, upload: Some(upload) }, ()))
       upload
     }
   }
@@ -118,14 +119,14 @@ fn take_part(
     let number = parts.count + 1
     let crc32 = crc32(bytes, before: parts.crc32)
     (
-      { parts with waiting: [], size: 0, count: number, crc32 },
+      { ..parts, waiting: [], size: 0, count: number, crc32 },
       (number, bytes),
     )
   })
 
   if bytes.len() >= alone {
     let part = Storage.write_part(upload, number, bytes)?
-    sending.parts.change(fn(parts) ({ parts with sent: [part, ..parts.sent] }, ()))
+    sending.parts.change(fn(parts) ({ ..parts, sent: [part, ..parts.sent] }, ()))
   } else {
     let _ = line.send(SentPart { upload, number, bytes })
   }

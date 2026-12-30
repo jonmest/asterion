@@ -33,11 +33,11 @@ fn problems(package: Package) -> Vec<String> {
     program::problems(&compilation)
 }
 
-const FILES: &str = "import std/system/files with Files\n\n\
+const FILES: &str = "import std/system/files (Files)\n\n\
                      pub fn there(path: String) -> Bool does Files {\n  \
                      Files.info(path).is_ok()\n}\n";
 
-const PAGE: &str = "import std/foreign with IO\n\n\
+const PAGE: &str = "import std/foreign (IO)\n\n\
                     extern \"js\" from \"./page.js\" { pub fn show(text: String) -> Unit does IO }\n";
 
 // [PKG-03]
@@ -64,9 +64,9 @@ fn a_module_that_a_target_does_not_have_is_an_error_at_its_import() {
 // [PKG-03]
 #[test]
 fn an_effect_that_a_target_does_not_have_is_an_error_wherever_it_is_named() {
-    let imported = "import std/async with Async\nimport std/net/http with HttpServer\n\n\
+    let imported = "import std/async (Async)\nimport std/net/http (HttpServer)\n\n\
                     pub fn start() -> Unit does HttpServer, Async { let _ = HttpServer.serve(\"a:1\", []) }\n";
-    let qualified = "import std/async with Async\nimport std/net/http\n\n\
+    let qualified = "import std/async (Async)\nimport std/net/http\n\n\
                      pub fn start() -> Unit does http.HttpServer, Async {\n  \
                      let _ = http.HttpServer.serve(\"a:1\", [])\n}\n";
     for code in [imported, qualified] {
@@ -196,7 +196,7 @@ fn a_dependency_has_every_target_of_the_module_that_imports_it() {
 // [PKG-03], [PRG-20]
 #[test]
 fn an_api_with_derived_calls_works_everywhere() {
-    let api = "import std/net/remote with Api\n\n\
+    let api = "import std/net/remote (Api)\n\n\
                pub effect Notes {\n  fn count() -> i32\n} deriving (Remote)\n\n\
                pub fn api() -> Api { Api { path: \"/api/notes\", version: \"1\" } }\n";
     let found = problems(package(&[Native, Browser], &[], &[("lib", api)]));
@@ -208,13 +208,13 @@ fn an_api_with_derived_calls_works_everywhere() {
 fn a_type_of_a_page_can_be_a_column() {
     let both = |module: &str| problems(package(&[Native, Browser], &[], &[("lib", module)]));
     let found = both(
-        "import std/database with FromColumn, ToSql\n\n\
+        "import std/database (FromColumn, ToSql)\n\n\
          pub type Status = | Waiting | Paid deriving (Codec, ToSql, FromColumn)\n",
     );
     assert_eq!(found, [""; 0]);
     // A page has no database.
     let found = both(
-        "import std/database with Database, DatabaseError, sql\n\n\
+        "import std/database (Database, DatabaseError, sql)\n\n\
          pub fn clear() -> Unit does Database, Fail[DatabaseError] {\n  \
          let _ = Database.execute(sql\"delete from notes\")?\n}\n",
     );

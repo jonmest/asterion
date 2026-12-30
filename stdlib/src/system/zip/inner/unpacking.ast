@@ -1,10 +1,10 @@
 /// Putting what is in an archive into a folder, which `std/system/zip` and `std/system/tar` do in
 /// the same way. An archive can come from somebody who wants to write elsewhere.
 
-import std/core/stream with Stream
-import std/system/files with FileError, Files
+import std/core/stream (Stream)
+import std/system/files (FileError, Files)
 import std/system/paths
-import std/time with Time
+import std/time (Time)
 
 /// Whether something with this name lies inside the folder that it is unpacked into, on every
 /// system.

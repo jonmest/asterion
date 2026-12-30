@@ -1,8 +1,8 @@
 // `Fail[Never]` is no failure: a call with it gives its value.
 
-import std/async with Async
-import std/async/cache with Cache
-import std/time with Clock, Duration
+import std/async (Async)
+import std/async/cache (Cache)
+import std/time (Clock, Duration)
 
 type Kept[X] = { problem: Option[X] }
 

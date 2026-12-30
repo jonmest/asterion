@@ -1,11 +1,11 @@
 //! `serve <address> [<folder of certificates>]` is a service that clients of others ask for everything in `asks.txt`, and
 //! `ask <url> [<root certificate>]` asks a service of its own for numbered requests through `cuts.mjs`.
 
-import std/async with Async
-import std/net/http with
-  Client, Header, Http, HttpError, HttpServer, HttpStream, Refusal, Request, Response, Route, Tls
-import std/system/env with Env
-import std/time with Duration, duration
+import std/async (Async)
+import std/net/http (
+  Client, Header, Http, HttpError, HttpServer, HttpStream, Refusal, Request, Response, Route, Tls)
+import std/system/env (Env)
+import std/time (Duration, duration)
 
 fn status(request: Request) -> Response does Fail[Refusal] {
   let status: u16 = request.param("status")?
@@ -46,7 +46,7 @@ fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
 fn headers(request: Request) -> Response does Fail[Refusal] {
   let count = size_of(request)?.min(1000)
   let headers = (0..count).map(fn(i) Header { name: "x-${i}", value: "${i}" }).to_array()
-  { http.text("many") with headers }
+  { ..http.text("many"), headers }
 }
 
 fn late(_request: Request) -> Response does Async {

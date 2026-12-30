@@ -8,7 +8,7 @@
 /// assert((1..=100).sum() == 5050 && (0u8..200).contains(199) && (3..10).len() == 7)
 /// ```
 
-import std/core/integer with unsigned_abs
+import std/core/integer (unsigned_abs)
 
 /// Types whose values come one after the other, as whole numbers do, so that a range can go through
 /// them. `Integer` requires it.
@@ -83,7 +83,7 @@ pub fn last[T](range: local Range[T]) -> Option[T] {
 /// assert((0..3).reverse().to_array() == [2, 1, 0])
 /// ```
 pub fn reverse[T](range: Range[T]) -> Range[T] {
-  { range with first: range.last, last: range.first }
+  { ..range, first: range.last, last: range.first }
 }
 
 /// The first number, and every `count`th one after it. Panics if `count` is 0.
@@ -103,11 +103,11 @@ fn step_by_at[T: Step](place: local String, range: Range[T], count: usize) -> Ra
 
   let count = count.to_u64()
   let rounds = range.distance() / range.step / count
-  if rounds == 0 { return { range with last: range.first } }
+  if rounds == 0 { return { ..range, last: range.first } }
 
   // It is not larger than the distance.
   let step = range.step * count
-  { range with last: range.moved(range.first, rounds * step), step }
+  { ..range, last: range.moved(range.first, rounds * step), step }
 }
 
 /// Whether `number` is one of the numbers.

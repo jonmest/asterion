@@ -4,7 +4,7 @@
 /// import std/async
 /// import std/observe/jobs
 /// import std/observe/log
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// fn main() {
 ///   with log.to_standard_error
@@ -16,9 +16,9 @@
 /// }
 /// ```
 
-import std/async with Async
-import std/observe/log with Field, Log
-import std/time with Duration, duration
+import std/async (Async)
+import std/observe/log (Field, Log)
+import std/time (Duration, duration)
 
 /// What the pause grows from after failures, if there is none between the runs.
 let shortest: Duration = duration"1ms"

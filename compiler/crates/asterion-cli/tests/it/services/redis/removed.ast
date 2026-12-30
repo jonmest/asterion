@@ -1,12 +1,12 @@
 //! An entry that goes from a stream while a program works on it, as `streams.add(most: ..)` takes the oldest ones away.
 //! From Redis 7 on, the server forgets who had it when somebody claims it. The work goes on to its end all the same.
 
-import std/async with Async, Task
-import std/database/redis with Redis, RedisError, Reply, cmd
+import std/async (Async, Task)
+import std/database/redis (Redis, RedisError, Reply, cmd)
 import std/database/redis/lists
 import std/database/redis/streams
-import std/system/env with Env
-import std/time with duration
+import std/system/env (Env)
+import std/time (duration)
 
 /// Takes an entry away, and claims it for whoever has it, as the program itself does after ten seconds.
 fn take_away(id: String) -> Unit does Redis, Fail[RedisError] {

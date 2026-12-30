@@ -98,7 +98,7 @@ fn deep_nesting_is_an_error_and_not_a_crash() {
         format!("let {}", "a @ ".repeat(many)),
         "a & ".repeat(many),
         "~".repeat(many),
-        "a |> b()".replace("|>", &"|> b() ".repeat(many)),
+        "a |> b".replace("|>", &"|> b ".repeat(many)),
         closures,
         types,
     ];

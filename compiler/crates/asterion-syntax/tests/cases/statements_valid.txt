@@ -44,6 +44,25 @@ let f = fn(x: i32, _) -> i32 does Fail[E], R { x }
 ----
 x |> clamp(_, min: 0, max: 10)
 ----
+x |> (fn(y) y)
+----
+x |> (f(y)(z))
+----
+x |> f? |> a.g(_, y)??
+----
+f(_)
+----
+let g = a.f(b, key: _, c:)
+----
+f(
+  _,
+  a,
+)
+----
+f(g(_), h(_, 1)).i(_)
+----
+f(_) { a }
+----
 let x = ?hole
 ----
 foo(?)
@@ -69,14 +88,14 @@ let x = {
 ----
 match x { Some(v) => return v, None => break }
 ----
-x |> tx.save()
+x |> tx.save
 ----
 f(a)(b)
 ----
 // c
 let a = 1 // d
 ----
-let f = xs |> map(fn(x) x |> g())
+let f = xs |> map(_, fn(x) x |> g)
 ----
 (button.on_click)(event)
 ----
@@ -107,11 +126,11 @@ let Self { side } = self
 ----
 match self { Self.Open => 0, Self(inner) => inner }
 ----
-let a = text |> Self.parse()? |> Self.add(1, _) |> Self.Open() |> Self()
+let a = text |> Self.parse? |> Self.add(1, _) |> Self.Open |> Self
 ----
-{ r with a }
+{ ..r, a }
 ----
-{ r with a, b: 1, c }
+{ ..r, a, b: 1, c }
 ----
 match status { order.Status.Open => 0, order.Status.Paid(n) => n }
 ----

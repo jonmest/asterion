@@ -1,15 +1,15 @@
 /// Messages that are published for everybody who listens now.
 
-import std/async with Async, CanRetry
-import std/core/cell with Cell
-import std/core/stream with Stream
-import std/database/redis/asking with ask
-import std/database/redis/command with cmd
-import std/database/redis/driver with Redis, Subscription, Topic, TopicEvent
-import std/database/redis/encoded with stored
-import std/database/redis/error with RedisError
-import std/encoding with Encode
-import std/time with duration
+import std/async (Async, CanRetry)
+import std/core/cell (Cell)
+import std/core/stream (Stream)
+import std/database/redis/asking (ask)
+import std/database/redis/command (cmd)
+import std/database/redis/driver (Redis, Subscription, Topic, TopicEvent)
+import std/database/redis/encoded (stored)
+import std/database/redis/error (RedisError)
+import std/encoding (Encode)
+import std/time (duration)
 
 /// Sends a message to everybody who listens to a topic now, and gives how many heard it. Nobody
 /// keeps it: `streams.add` of `std/database/redis/streams` is for what must not be lost.
@@ -35,8 +35,8 @@ type Line =
 /// also: subscribe, psubscribe, pubsub
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/database/redis with Redis, RedisError
+/// import std/async (Async)
+/// import std/database/redis (Redis, RedisError)
 ///
 /// fn news() -> Unit does Redis, Async, Console, Fail[RedisError] {
 ///   for heard in Redis.listen([Named("news")])? {

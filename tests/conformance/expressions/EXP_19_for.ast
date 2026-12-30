@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 type Countdown = { from: i32 }
 

@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 type Sql = | Number(i32) deriving (Eq)
 trait ToSql { fn to_sql(self) -> Sql }

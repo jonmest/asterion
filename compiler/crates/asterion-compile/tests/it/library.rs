@@ -160,7 +160,7 @@ fn a_trait_of_the_program_does_not_change_the_standard_library() {
 /// methods of a type. The last one has a warning.
 const REACHING: [&str; 4] = [
     r#"
-import std/encoding with Value
+import std/encoding (Value)
 
 fn main() -> Unit does Console { print_line(Value.List([Text("a")]).debug()) }
 "#,
@@ -257,9 +257,9 @@ fn a_program_that_reaches_modules_without_an_import_becomes_the_same() {
 // [STD-14]
 #[test]
 fn several_programs_share_what_any_of_them_can_reach() {
-    let first = "import std/time with Duration\nfn a() -> Duration { Duration.seconds(1) }\n";
+    let first = "import std/time (Duration)\nfn a() -> Duration { Duration.seconds(1) }\n";
     let second =
-        "import std/system/random with Random\nfn b() -> i32 does Random { Random.int(0..6) }\n";
+        "import std/system/random (Random)\nfn b() -> i32 does Random { Random.int(0..6) }\n";
     let whole = Library::new();
     let shared = Library::for_texts([first, second].into_iter());
     for text in [first, second] {
@@ -280,10 +280,10 @@ const NAMING: [(&str, &str); 5] = [
         "fn text() -> String { paths.name(\"a/b\") }",
         "write `import std/system/paths`",
     ),
-    ("import std/filez with Files\n", "std/system/files"),
+    ("import std/filez (Files)\n", "std/system/files"),
     (
         "fn text() -> Json { 1.encode() }",
-        "import std/encoding with Encode",
+        "import std/encoding (Encode)",
     ),
     (
         "import std / system / paths\n\nfn text() -> String { paths.nme(\"a/b\") }",

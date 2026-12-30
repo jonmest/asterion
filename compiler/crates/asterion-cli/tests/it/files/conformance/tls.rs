@@ -51,7 +51,7 @@ Promise.all(servers.map(listen)).then((ports) => console.log(ports.join(" ")));
 
 /// The client: one request to each server, and one to the first under a name that its certificate
 /// does not have.
-const CLIENT: &str = r#"import std/net/http with Http, HttpError, HttpProblem, Response
+const CLIENT: &str = r#"import std/net/http (Http, HttpError, HttpProblem, Response)
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -84,7 +84,7 @@ fn main() {
 
 /// The client against a server that offers HTTP/2: whole bodies, headers that come twice, and a stream of events whose
 /// first event comes before the server sends the rest.
-const BOTH: &str = r#"import std/net/http with Client, Http, HttpError, Request, Response
+const BOTH: &str = r#"import std/net/http (Client, Http, HttpError, Request, Response)
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
@@ -113,7 +113,7 @@ fn main() {
 "#;
 
 /// The same with a body in parts, which only the native target sends.
-const PARTS: &str = r#"import std/net/http with Client, Request
+const PARTS: &str = r#"import std/net/http (Client, Request)
 
 fn main() {
   let client = Client.new("https://localhost:BOTH")
@@ -143,7 +143,7 @@ Promise.all(["X25519MLKEM768", "X25519", "P-384"].map(listen)).then((ports) => c
 "#;
 
 /// A client that asks each of them.
-const ASKING: &str = r#"import std/net/http with Http
+const ASKING: &str = r#"import std/net/http (Http)
 
 fn main() {
   for port in [PORTS] {
@@ -301,7 +301,7 @@ fn the_client_agrees_on_keys_that_a_quantum_computer_cannot_find_if_the_server_c
 
 /// A client that is written with `Tcp`: a request over an encrypted connection, and certificates
 /// that are not accepted.
-const NET: &str = r#"import std/net/tcp with Tcp, TcpError
+const NET: &str = r#"import std/net/tcp (Tcp, TcpError)
 
 fn answer(address: String) -> String does Tcp, Fail[TcpError] {
   let connection = tcp.open(address, tls: true)?
@@ -367,7 +367,7 @@ server.listen(0, "127.0.0.1", () => console.log(server.address().port));
 
 /// Eight tasks that each send ten requests, also some that must not be sent twice.
 const MANY: &str = r#"import std/async
-import std/net/http with Http, Request
+import std/net/http (Http, Request)
 
 fn main() {
   let ended = async.map((0..8).to_array(), at_once: 8, change: fn(_) {

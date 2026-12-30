@@ -10,13 +10,13 @@ use super::programs::{Serving, serving};
 use crate::files::conformance::tls;
 
 /// A server whose requests wait for as many milliseconds as the last part of their path says.
-const SERVER: &str = r#"import std/async with Async
-import std/core/stream with Stream
-import std/net/http with HttpServer, Route
+const SERVER: &str = r#"import std/async (Async)
+import std/core/stream (Stream)
+import std/net/http (HttpServer, Route)
 import std/net/http/events
 import std/net/http/socket
 import std/net/tcp
-import std/time with Duration
+import std/time (Duration)
 
 fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?

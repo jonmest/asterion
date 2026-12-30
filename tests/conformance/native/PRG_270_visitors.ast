@@ -1,12 +1,12 @@
 // What a session holds for a visitor, for somebody who signs in, and for the next page, in a cookie and in a store.
 
-import std/async with Async
-import std/crypto with Key
-import std/net/http with Request, Response, Route
-import std/system/random with Random
-import std/time with Clock, Duration, Time
-import std/web/oauth/pretend with with_cookies_of
-import std/web/sessions with Session, SessionSettings, SessionStore
+import std/async (Async)
+import std/crypto (Key)
+import std/net/http (Request, Response, Route)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time)
+import std/web/oauth/pretend (with_cookies_of)
+import std/web/sessions (Session, SessionSettings, SessionStore)
 
 type Basket = { items: Array[String] } deriving (Eq, Debug, Codec)
 

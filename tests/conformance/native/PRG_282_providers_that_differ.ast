@@ -1,14 +1,14 @@
 // The tokens of a person at providers that differ from the usual one: [PRG-282], [PRG-283].
 
-import std/async with Async
-import std/core/secret with Secret
-import std/encoding with Value
-import std/net/http with Request, Response
-import std/system/random with Random
-import std/time with Clock, duration
-import std/web/oauth with App, OAuth, OAuthError, Provider
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/tokens with DeviceCode, Tokens
+import std/async (Async)
+import std/core/secret (Secret)
+import std/encoding (Value)
+import std/net/http (Request, Response)
+import std/system/random (Random)
+import std/time (Clock, duration)
+import std/web/oauth (App, OAuth, OAuthError, Provider)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/tokens (DeviceCode, Tokens)
 
 fn app() -> App {
   App.new(

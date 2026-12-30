@@ -189,10 +189,10 @@ fn declarations_are_apart_unless_they_are_a_group_of_short_ones() {
 // [ARC-24]
 #[test]
 fn imports_are_sorted_with_the_standard_library_first() {
-    let code = "/// About the module.\n\nimport store with Store, Account\nimport std/encoding\n\
-                import board_api\nimport std/http/route\nimport std/http with Request\nfn f() { a() }\n";
-    let sorted = "/// About the module.\n\nimport std/encoding\nimport std/http with Request\n\
-                  import std/http/route\n\nimport board_api\nimport store with Account, Store\n\n\
+    let code = "/// About the module.\n\nimport store (Store, Account)\nimport std/encoding\n\
+                import board_api\nimport std/http/route\nimport std/http (Request)\nfn f() { a() }\n";
+    let sorted = "/// About the module.\n\nimport std/encoding\nimport std/http (Request)\n\
+                  import std/http/route\n\nimport board_api\nimport store (Account, Store)\n\n\
                   fn f() { a() }\n";
     assert_eq!(tidy(code), sorted);
     // Groups among the others are kept, each in its order.
@@ -207,15 +207,15 @@ fn imports_are_sorted_with_the_standard_library_first() {
 // [ARC-24], [MOD-33]
 #[test]
 fn imports_that_pass_on_names_keep_their_order() {
-    let code = "/// YAML.\n\n/// Writing\npub import yaml/writer with to_text, encode_text\n\
-                import yaml/parser\npub   import yaml/other with b,a\nimport std/encoding\n/// Reading\n\
-                pub(pkg) import yaml/parser with parse_all, parse\nfn f() { a() }\n";
+    let code = "/// YAML.\n\n/// Writing\npub import yaml/writer (to_text, encode_text)\n\
+                import yaml/parser\npub   import yaml/other (b,a)\nimport std/encoding\n/// Reading\n\
+                pub(pkg) import yaml/parser (parse_all, parse)\nfn f() { a() }\n";
     let tidied = "/// YAML.\n\nimport std/encoding\n\nimport yaml/parser\n\n\
-                  /// Writing\npub import yaml/writer with to_text, encode_text\n\
-                  pub import yaml/other with b, a\n\n\
-                  /// Reading\npub(pkg) import yaml/parser with parse_all, parse\n\nfn f() { a() }\n";
+                  /// Writing\npub import yaml/writer (to_text, encode_text)\n\
+                  pub import yaml/other (b, a)\n\n\
+                  /// Reading\npub(pkg) import yaml/parser (parse_all, parse)\n\nfn f() { a() }\n";
     assert_eq!(tidy(code), tidied);
-    let long = "pub import std/http/fields with\n  first_name_of_many, another_name, \
-                and_a_third_name, z, b_name_that_is_long, a_name\n";
+    let long = "pub import std/http/fields (\n  first_name_of_many,\n  another_name,\n  \
+                and_a_third_name,\n  z,\n  b_name_that_is_long,\n  a_name,\n)\n";
     assert_eq!(tidy(long), long);
 }

@@ -3,8 +3,8 @@
 // deferred code panics itself, and one that needs the lock that the task that panicked holds. Many
 // tasks panic at once, and only the first panic is written.
 
-import std/async with Async, Lock
-import std/time with Duration
+import std/async (Async, Lock)
+import std/time (Duration)
 
 fn busy(rounds: i64) -> i64 {
   let mut total = 0

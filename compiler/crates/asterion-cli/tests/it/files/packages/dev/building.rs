@@ -80,7 +80,7 @@ fn a_change_to_a_dependency_or_to_its_foreign_code_is_built() {
         "[package]\nname = \"parts\"\ntargets = [\"browser\"]\n",
     )
     .unwrap();
-    let parts_code = "import std/foreign with IO\n\n\
+    let parts_code = "import std/foreign (IO)\n\n\
                       extern \"js\" from \"./parts.js\" {\n  fn word() -> String does IO\n}\n\n\
                       pub fn said() -> String does IO { word() }\n";
     fs::write(parts.join("src/lib.ast"), parts_code).unwrap();
@@ -93,7 +93,7 @@ fn a_change_to_a_dependency_or_to_its_foreign_code_is_built() {
                     [dependencies]\nparts = { path = \"../parts\" }\n\n\
                     [trust]\nforeign = [\"parts\"]\n";
     fs::write(folder.join("asterion.toml"), manifest).unwrap();
-    let main = "import std/foreign with IO\nimport parts\n\n\
+    let main = "import std/foreign (IO)\nimport parts\n\n\
                 fn main() -> Unit does Console, IO { Console.print_line(parts.said()) }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let dev = helpers::start(&folder, &[]);

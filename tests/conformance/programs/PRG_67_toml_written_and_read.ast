@@ -1,6 +1,6 @@
 //! What a program writes as TOML can always be read again.
 
-import std/encoding with DecodeError, Number, Value
+import std/encoding (DecodeError, Number, Value)
 import std/encoding/toml
 
 type Inner = { note: Option[String], size: i32 } deriving (Eq, Debug, Encode, Decode)
@@ -18,7 +18,7 @@ test "a record with a field that is None" {
     name: "shop",
     port: None,
     inner,
-    all: [inner, { inner with note: Some("x") }],
+    all: [inner, { ..inner, note: Some("x") }],
   }
   let text = toml.encode(config)?
   assert(!text.contains("port") && !text.contains("null"))

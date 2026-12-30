@@ -1,15 +1,15 @@
 /// Trying again what failed, if the failure says that it helps.
 
-import std/async/channel with Closed
-import std/async/waiting with Async
-import std/time with Duration, TimeError, duration
+import std/async/channel (Closed)
+import std/async/waiting (Async)
+import std/time (Duration, TimeError, duration)
 
 /// What a failure knows about trying again. `async.retry` asks it, and so does everything that goes
 /// through work by itself, such as a consumer of messages. An empty `impl CanRetry for OrderError {}`
 /// says that trying again does not help.
 ///
 /// ```ml
-/// import std/async with CanRetry
+/// import std/async (CanRetry)
 ///
 /// type PrinterError = | Busy | NoPaper | Unclear deriving (Eq)
 ///
@@ -84,8 +84,8 @@ type Ended[T, X, Y, Z] =
 /// also: backoff, again, attempts
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/net/http with Client, Http, HttpError
+/// import std/async (Async)
+/// import std/net/http (Client, Http, HttpError)
 ///
 /// fn title(id: u32) -> String does Http, Async, Fail[HttpError] {
 ///   let shop = Client.new("https://shop.example.com")

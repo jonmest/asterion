@@ -1,8 +1,8 @@
 /// What the text of a path asks for, before anybody looks for it.
 
-import std/system/files/kinds with FileError, FileProblem
+import std/system/files/kinds (FileError, FileProblem)
 import std/system/paths
-import std/system/paths/inner/bytes with is_path
+import std/system/paths/inner/bytes (is_path)
 
 /// The folder that the program was started in.
 pub(pkg) let current: String = "/work"

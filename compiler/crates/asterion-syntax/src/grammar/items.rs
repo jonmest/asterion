@@ -1,6 +1,7 @@
 //! Files and declarations (section 2).
 
 mod declarations;
+mod imports;
 mod traits;
 mod type_declaration;
 

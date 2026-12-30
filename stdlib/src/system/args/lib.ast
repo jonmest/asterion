@@ -2,8 +2,8 @@
 /// `std/system/settings` is for a service, which has a file as well.
 ///
 /// ```ml
-/// import std/system/args with Arguments, Program
-/// import std/system/env with Env
+/// import std/system/args (Arguments, Program)
+/// import std/system/env (Env)
 ///
 /// /// Greets people.
 /// type Options = {
@@ -27,6 +27,6 @@
 
 import std/system/args/values
 
-pub import std/system/args/program with Program, Stop
-pub import std/system/args/reader with Arguments, Reader, value
-pub import std/system/args/running with ToExitCode, parse, run
+pub import std/system/args/program (Program, Stop)
+pub import std/system/args/reader (Arguments, Reader, value)
+pub import std/system/args/running (ToExitCode, parse, run)

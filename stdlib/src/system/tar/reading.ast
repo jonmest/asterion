@@ -1,15 +1,22 @@
 /// Reading tar files: functions of `std/system/tar`.
 
-import std/core/stream with Stream
-import std/system/files with FileError, Files
+import std/core/stream (Stream)
+import std/system/files (FileError, Files)
 import std/system/paths
-import std/system/paths/inner/bytes with name_of
-import std/system/tar/entry with TarEntry, TarError, TarKind
-import std/system/tar/inner/blocks with Blocks
-import std/system/tar/inner/head with Head, block, read_head, read_records
-import std/system/zip/inner/unpacking with
-  folder_for, is_inside, make_links, make_room, place_for, stays_inside, write_file
-import std/time with Time
+import std/system/paths/inner/bytes (name_of)
+import std/system/tar/entry (TarEntry, TarError, TarKind)
+import std/system/tar/inner/blocks (Blocks)
+import std/system/tar/inner/head (Head, block, read_head, read_records)
+import std/system/zip/inner/unpacking (
+  folder_for,
+  is_inside,
+  make_links,
+  make_room,
+  place_for,
+  stays_inside,
+  write_file,
+)
+import std/time (Time)
 
 /// How many bytes a head with a longer name may have.
 let most_of_records: u64 = 1048576
@@ -22,7 +29,7 @@ type Said = Map[String, Array[u8]]
 /// them is in memory at a time.
 ///
 /// ```ml
-/// import std/system/files with Files
+/// import std/system/files (Files)
 /// import std/system/tar
 ///
 /// fn main() {

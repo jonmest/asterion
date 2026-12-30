@@ -1,13 +1,13 @@
 /// Values under a key, each with an end if it needs one.
 
-import std/core/stream with Stream
-import std/database/redis/asking with ask
-import std/database/redis/command with cmd
-import std/database/redis/driver with Redis
-import std/database/redis/encoded with read_optional, stored
-import std/database/redis/error with RedisError
-import std/encoding with Codec, Decode, Encode
-import std/time with Duration, Time
+import std/core/stream (Stream)
+import std/database/redis/asking (ask)
+import std/database/redis/command (cmd)
+import std/database/redis/driver (Redis)
+import std/database/redis/encoded (read_optional, stored)
+import std/database/redis/error (RedisError)
+import std/encoding (Codec, Decode, Encode)
+import std/time (Duration, Time)
 
 /// When a value is gone by itself.
 pub(pkg) type Expiry =
@@ -155,8 +155,8 @@ type Scan = { place: Option[String], found: Array[String], at: usize }
 /// also: remember, fetch, memoize
 ///
 /// ```ml
-/// import std/time with Duration
-/// import std/database/redis with Redis
+/// import std/time (Duration)
+/// import std/database/redis (Redis)
 ///
 /// fn greeting(name: String) -> String does Redis {
 ///   Redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }

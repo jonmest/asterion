@@ -1,8 +1,8 @@
 // CSV: quotes, line ends in quotes, a byte order mark, another separator, records, errors, and writing.
 
-import std/core/stream with Stream
-import std/encoding with Decode, DecodeError
-import std/encoding/csv with CsvRow
+import std/core/stream (Stream)
+import std/encoding (Decode, DecodeError)
+import std/encoding/csv (CsvRow)
 
 type Person = { name: String, age: i32, note: Option[String] } deriving (Eq, Debug, Decode)
 

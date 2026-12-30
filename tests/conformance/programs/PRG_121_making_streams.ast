@@ -1,9 +1,9 @@
 // [PRG-121] What a stream opens and closes, and when. [PRG-120] One task at a time uses it.
 
-import std/async with Async
-import std/core/stream with Stream
-import std/testing with assert_panics
-import std/time with Duration
+import std/async (Async)
+import std/core/stream (Stream)
+import std/testing (assert_panics)
+import std/time (Duration)
 
 effect Log { fn note(text: String) -> Unit }
 

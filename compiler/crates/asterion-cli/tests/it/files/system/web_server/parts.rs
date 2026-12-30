@@ -15,12 +15,12 @@ use crate::files::system::deadline::DEADLINE;
 
 /// A server in parts whose routes the tests below use. It waits for files in `FOLDER`, which the
 /// test makes.
-const SERVER: &str = r#"import std/async with Async
-import std/system/files with Files
-import std/core/stream with Writer
-import std/net/http with HttpServer, HttpStream, Refusal, Request, Response, Route
+const SERVER: &str = r#"import std/async (Async)
+import std/system/files (Files)
+import std/core/stream (Writer)
+import std/net/http (HttpServer, HttpStream, Refusal, Request, Response, Route)
 import std/net/tcp
-import std/time with Duration
+import std/time (Duration)
 
 /// Waits until the file `name` is there, for at most 15 seconds.
 fn wait_for_file(name: String) -> Unit does Async, Files {

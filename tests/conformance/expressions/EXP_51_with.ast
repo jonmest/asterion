@@ -1,6 +1,6 @@
 // `with` passes the rest of its block to a call, as the block after the call would be.
 
-import std/async with Lock
+import std/async (Lock)
 
 effect Log { fn write(step: i32) -> Unit }
 

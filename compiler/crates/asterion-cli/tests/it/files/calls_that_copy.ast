@@ -1,6 +1,6 @@
 // Functions that call themselves with an array that they changed, where the call is not the end of the function. Nobody
 // else has the array, so a step that changes arrays in place could go wrong here.
-import std/core/stream with Stream
+import std/core/stream (Stream)
 
 effect Log { fn write(step: i32) -> i32 }
 

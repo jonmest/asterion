@@ -1,10 +1,36 @@
 /// The page: a form to sign in, and the projects, which stay current while others change them.
 
-import std/web/page with
-  Changes, Draft, PageRoute, Run, View, ask, button, changes, div, draft, each, field, form, h1, h2,
-  li, link, live, load, p, problem, route, section, show, submit, text, ul
+import std/web/page (
+  Changes,
+  Draft,
+  PageRoute,
+  Run,
+  View,
+  ask,
+  button,
+  changes,
+  div,
+  draft,
+  each,
+  field,
+  form,
+  h1,
+  h2,
+  li,
+  link,
+  live,
+  load,
+  p,
+  problem,
+  route,
+  section,
+  show,
+  submit,
+  text,
+  ul,
+)
 
-import board_api with Board, Change, Name, Password, Project, Stage, Title
+import board_api (Board, Change, Name, Password, Project, Stage, Title)
 
 pub fn app() -> Array[PageRoute] { [route("/", board_page)] }
 

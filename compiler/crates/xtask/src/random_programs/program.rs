@@ -26,10 +26,10 @@ pub(crate) fn generate(seed: u64) -> String {
     writeln!(text, "fn main() -> Unit does Console {{\n{main_body}}}").ok();
     let mut head = String::new();
     if text.contains("List[") {
-        head.push_str("import std/core/list with List\n");
+        head.push_str("import std/core/list (List)\n");
     }
     if text.contains("Stream.") {
-        head.push_str("import std/core/stream with Stream\n");
+        head.push_str("import std/core/stream (Stream)\n");
     }
     if text.contains("Folded") {
         text.insert_str(0, folds::TYPES);

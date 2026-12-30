@@ -17,6 +17,7 @@ mod written;
 
 pub(crate) use context::{Braces, Context};
 pub(crate) use events::{Completed, Marker};
+pub(crate) use foreign::{Base, RecordItem, WrittenImport, WrongUpdate};
 pub(crate) use input::Spacing;
 pub(crate) use mistakes::Commas;
 pub(crate) use recover::NO_VALUE;

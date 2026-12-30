@@ -1,11 +1,11 @@
 /// The answers of a service.
 
-import std/encoding with Encode
+import std/encoding (Encode)
 import std/encoding/json as values
-import std/net/http/headers with Header, checked
-import std/net/http/response with Response
-import std/net/inner/codes with encoded
-import std/text/html as markup with Html
+import std/net/http/headers (Header, checked)
+import std/net/http/response (Response)
+import std/net/inner/codes (encoded)
+import std/text/html (Html) as markup
 
 /// An answer with `value` in JSON: `http.json(order, status: 201)`.
 pub(pkg) fn json[T: Encode](value: T, status: u16 = 200) -> Response {
@@ -22,7 +22,7 @@ pub(pkg) fn text(text: String, status: u16 = 200) -> Response {
 ///
 /// ```ml
 /// import std/text/html
-/// import std/net/http with Response
+/// import std/net/http (Response)
 ///
 /// fn hello(who: String) -> Response { http.html(html"<p>Hello ${who}</p>") }
 /// ```

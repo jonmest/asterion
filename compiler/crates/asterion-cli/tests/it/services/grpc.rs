@@ -393,11 +393,11 @@ fn the_package_grpc_extras_passes_its_tests() {
 
 /// A server with one place, and a caller with two connections: the names of the server are two. The first
 /// connection stays open without a call for five minutes.
-const FULL: &str = r#"import std/async with Async
-import std/net/grpc with Target
+const FULL: &str = r#"import std/async (Async)
+import std/net/grpc (Target)
 import std/net/grpc/health
-import std/net/tcp with Tcp, TcpError
-import std/time with Duration
+import std/net/tcp (Tcp, TcpError)
+import std/time (Duration)
 
 /// Waits until a server listens at `address`.
 fn until_it_listens(address: String) -> Unit does Tcp, Async {
@@ -446,7 +446,7 @@ fn a_connection_without_a_call_ends_for_one_that_waits() {
 
 /// Failures of the system itself, with every field of their `Status`.
 const REFUSED: &str = r#"
-import std/net/grpc with Status, Target
+import std/net/grpc (Status, Target)
 import std/net/grpc/health
 
 fn main() {

@@ -1,17 +1,17 @@
 /// What the tests in `tests.ast` cannot do, because it needs effects of the system: a service that
 /// listens, a stream of many rows in little memory, and what the log and the measurements say.
 
-import std/async with Async
-import std/database with Database, DatabaseError, sql
+import std/async (Async)
+import std/database (Database, DatabaseError, sql)
 import std/database/observed
-import std/database/postgres with Postgres
-import std/net/http with Refusal, Request, Response, Route
-import std/observe/inspect with Inspect
+import std/database/postgres (Postgres)
+import std/net/http (Refusal, Request, Response, Route)
+import std/observe/inspect (Inspect)
 import std/observe/log
-import std/observe/metrics with Metrics
+import std/observe/metrics (Metrics)
 import std/observe/trace
-import std/system/env with Env
-import std/time with Clock, duration
+import std/system/env (Env)
+import std/time (Clock, duration)
 
 type Note = { id: i64, text: String } deriving (FromRow, Encode)
 

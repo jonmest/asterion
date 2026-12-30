@@ -1,12 +1,12 @@
 /// Runs the code of a page in a test, where waiting takes no time.
 
 import std/async
-import std/net/http with Http, HttpError, Request, Response
-import std/net/http/sending with exchange, usual_ways
+import std/net/http (Http, HttpError, Request, Response)
+import std/net/http/sending (exchange, usual_ways)
 import std/system/random
-import std/time with Clock, Duration, Time
-import std/web/page/inner/flow with Flow, Now, Story
-import std/web/page/inner/session with Session
+import std/time (Clock, Duration, Time)
+import std/web/page/inner/flow (Flow, Now, Story)
+import std/web/page/inner/session (Session)
 
 /// Code that runs beside an event, such as that of `start`. A test runs it as far as its time goes,
 /// and later from the start again up to there with everything as it was, and then further.
@@ -57,7 +57,7 @@ pub(pkg) type Pretended = {
 /// The page after `story` ran to its end.
 pub(pkg) fn ran(page: Pretended, story: kept Story) -> Pretended does Http {
   let beside = begun(story, None, page.time, page.seed)
-  let next = { page with seed: page.seed + 1 }
+  let next = { ..page, seed: page.seed + 1 }
   went_on(next, beside, None, story, fn(request) Some(exchange(request, usual_ways()))).0
 }
 
@@ -94,25 +94,25 @@ pub(pkg) fn ran_until_call(
   }
 
   let beside = begun(story, None, page.time, page.seed)
-  let (after, _) = went_on({ page with seed: page.seed + 1 }, beside, None, code, answer)
+  let (after, _) = went_on({ ..page, seed: page.seed + 1 }, beside, None, code, answer)
   (after, waiting)
 }
 
 /// The page when `limit` is over, with all that runs beside having run until then.
 pub(pkg) fn waited(page: Pretended, limit: Duration) -> Pretended does Http {
   let end = page.time.plus(limit)
-  let mut after = { page with beside: [] }
+  let mut after = { ..page, beside: [] }
   let mut running: Array[Beside] = []
 
   for beside in page.beside {
     let answer = fn(request: Request) Some(exchange(request, usual_ways()))
     let (next, left) = went_on(after, beside, Some(end), beside.story, answer)
     running = running.concat(next.beside)
-    after = { next with beside: [] }
+    after = { ..next, beside: [] }
     if let Some(left) = left { running = running.push(left) }
   }
 
-  { after with time: end, beside: running }
+  { ..after, time: end, beside: running }
 }
 
 /// The page after `beside`, which runs `code`, went on from where it was until `end`, or to its end
@@ -137,7 +137,7 @@ fn went_on[E](
   // The page is drawn whenever the code waits.
   let looked = fn(at: Time) {
     if at != time && after.now.is_changed {
-      after = { after with now: session.drawn(after.now) }
+      after = { ..after, now: session.drawn(after.now) }
     }
     time = at
   }
@@ -169,7 +169,7 @@ fn went_on[E](
       Flow.keep(next) => {
         if !is_stopped(Clock.now()) {
           keep_count += 1
-          if keep_count > beside.kept { after = { after with now: next } }
+          if keep_count > beside.kept { after = { ..after, now: next } }
         }
         resume(())
       }
@@ -183,7 +183,7 @@ fn went_on[E](
             Some(answer) => {
               // While the page waits for an answer, it shows what the code did so far.
               if after.now.is_changed {
-                after = { after with now: session.drawn(after.now) }
+                after = { ..after, now: session.drawn(after.now) }
               }
               calls = calls.push(answer)
               resume(answer)
@@ -208,7 +208,7 @@ fn went_on[E](
         begin_count += 1
         if begin_count > beside.begun {
           let other = begun(flow.of_code(run), beside.part, Clock.now(), after.seed)
-          after = { after with beside: after.beside.push(other), seed: after.seed + 1 }
+          after = { ..after, beside: after.beside.push(other), seed: after.seed + 1 }
         }
         resume(())
       }
@@ -230,12 +230,13 @@ fn went_on[E](
     (is_over, Clock.now())
   }
 
-  if end.is_none() { after = { after with time: at } }
+  if end.is_none() { after = { ..after, time: at } }
 
   let left = if is_over {
     None
   } else {
-    Some({ beside with
+    Some({
+      ..beside,
       sessions,
       answers: calls,
       kept: keep_count,

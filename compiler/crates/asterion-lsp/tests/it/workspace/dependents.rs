@@ -6,7 +6,7 @@ use crate::memory;
 use crate::workspace::world::{World, member};
 
 const API: &str = "pub fn total(a: i32, b: i32) -> i32 { a + b }\n";
-const SHOP: &str = "import prices with total\n\npub fn sum() -> i32 { total(1, 2) }\n";
+const SHOP: &str = "import prices (total)\n\npub fn sum() -> i32 { total(1, 2) }\n";
 
 const API_FILE: &str = "/work/prices/src/lib.ast";
 const SHOP_FILE: &str = "/work/shop/src/lib.ast";

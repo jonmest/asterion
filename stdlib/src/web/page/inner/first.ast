@@ -3,8 +3,8 @@
 /// Both draw the page and answer its loads until none is left: the service by its own code, and the
 /// page from the answers that the service wrote into it. So both end with the same page.
 
-import std/net/http with Request, Response
-import std/web/page/inner/session with Session
+import std/net/http (Request, Response)
+import std/web/page/inner/session (Session)
 
 /// How many loads are answered at most, so that a page whose loads never end does not keep its first
 /// page from being written. The page does the others.

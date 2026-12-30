@@ -1,7 +1,7 @@
 /// The effect `SessionStore` of `std/web/sessions`, and what goes wrong with sessions.
 
-import std/async with CanRetry
-import std/time with Time
+import std/async (CanRetry)
+import std/time (Time)
 
 /// Why a session was not kept or not found.
 pub(pkg) type SessionError =

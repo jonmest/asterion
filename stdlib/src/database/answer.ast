@@ -1,8 +1,8 @@
 /// The answers of a database, as a handler of `Database` gives them.
 
-import std/database/cell with Column
-import std/database/value with ColumnValue
-import std/time with Duration
+import std/database/cell (Column)
+import std/database/value (ColumnValue)
+import std/time (Duration)
 
 /// The answer of a database to a statement.
 pub(pkg) opaque type Rows = {

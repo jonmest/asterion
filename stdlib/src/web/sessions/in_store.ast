@@ -1,17 +1,17 @@
 /// Sessions that are in a store, by a random name in the cookie.
 
-import std/crypto with digest
-import std/encoding with Codec
+import std/crypto (digest)
+import std/encoding (Codec)
 import std/encoding/hex
 import std/encoding/json
-import std/net/http with Request, Response
-import std/net/http/refusals with answer_of
-import std/system/random with Random
-import std/time with Clock
-import std/web/sessions/running with Changed, Content, Current, Place, nothing, run, too_large
-import std/web/sessions/session with Session
-import std/web/sessions/settings with SessionSettings
-import std/web/sessions/store with SessionError, SessionStore, StoredSession
+import std/net/http (Request, Response)
+import std/net/http/refusals (answer_of)
+import std/system/random (Random)
+import std/time (Clock)
+import std/web/sessions/running (Changed, Content, Current, Place, nothing, run, too_large)
+import std/web/sessions/session (Session)
+import std/web/sessions/settings (SessionSettings)
+import std/web/sessions/store (SessionError, SessionStore, StoredSession)
 
 /// The most bytes of a session, which is read for each request.
 let most_bytes: usize = 65536
@@ -130,7 +130,7 @@ fn changed(
   for _ in 0..most_tries {
     let Some(found) = SessionStore.find(name).map_err(Away)? else {
       // It is over, and nobody may bring it back. This request goes on as if it was there.
-      let after = { session with content: next(session.content) }
+      let after = { ..session, content: next(session.content) }
       return Changed { before: session.content, after, cookie: None }
     }
 
@@ -140,7 +140,7 @@ fn changed(
       after == before || SessionStore.change(name, found.value, value_of(after)?).map_err(Away)?
 
     if is_kept {
-      return Changed { before, after: { session with content: after }, cookie: None }
+      return Changed { before, after: { ..session, content: after }, cookie: None }
     }
   }
 

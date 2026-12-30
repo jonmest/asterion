@@ -2,7 +2,7 @@
 
 use asterion_spec::SpecRule;
 
-use super::calls::{self, Tail};
+use super::calls::{self, End, Tail};
 use super::{atoms, patterns, records, statements, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
@@ -178,27 +178,31 @@ fn pipeline(p: &mut Parser<'_>) -> Option<Value> {
     if !p.continues_with(SyntaxKind::PipeGt) {
         return Some(value);
     }
-    let value = calls::stages(p, value);
-    Some(after_stages(p, value, start))
+    let (value, end) = calls::stages(p, value, start);
+    let pipeline = p.part_from(start);
+    let value = after_stages(p, value);
+    if end == End::Stage {
+        p.report_operator_after_stages(pipeline);
+    }
+    Some(value)
 }
 
-/// Reads `x |> f() == y` as `(x |> f()) == y`, and says so: a pipeline comes after all operators
-/// (GRM-11), so that this one could not belong to anything else.
-fn after_stages(p: &mut Parser<'_>, mut value: Value, start: usize) -> Value {
-    let pipeline = p.part_from(start);
+/// Reads `x |> f == y` as `(x |> f) == y`: a pipeline comes after all operators (GRM-11), so that
+/// this one could not belong to anything else.
+fn after_stages(p: &mut Parser<'_>, mut value: Value) -> Value {
     while !p.at_next_condition()
         && let Some(level) = LEVELS.iter().position(|(level, _)| p.at_operator(*level))
     {
         let tighter = LEVELS.get(level + 1..).unwrap_or_default();
         let binary_expr = value.node.precede(p);
         p.bump_operator();
+        let start = p.position();
         let right = operand(p, tighter);
         if let Some(right) = right.filter(|_| p.continues_with(SyntaxKind::PipeGt)) {
-            calls::stages(p, right);
+            calls::stages(p, right, start);
         }
         value = other(binary_expr.complete(p, SyntaxKind::BinaryExpr));
     }
-    p.report_operator_after_stages(pipeline);
     value
 }
 
@@ -326,7 +330,12 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
     }
     p.skip_prefix_word();
     let start = p.position();
-    let mut value = atoms::atom(p)?;
+    let value = atoms::atom(p)?;
+    Some(rest_of_postfix(p, value, start))
+}
+
+/// Reads fields, calls, and all else that follows `value`, which begins at the token `start`.
+pub(super) fn rest_of_postfix(p: &mut Parser<'_>, mut value: Value, start: usize) -> Value {
     let mut tail = if value.shape == Shape::Name {
         Tail::Name
     } else {
@@ -352,7 +361,7 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
             atoms::string(p);
             other(error.complete(p, SyntaxKind::Error))
         } else if p.at_choice() {
-            return Some(choice(p, value));
+            return choice(p, value);
         } else if p.eat_on_line(SyntaxKind::Question) {
             other(value.node.precede(p).complete(p, SyntaxKind::QuestionExpr))
         } else if p.continues_with(SyntaxKind::LBrace) && creates_record(p, value.shape) {
@@ -366,9 +375,9 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
             if calls::at_block(p) {
                 calls::misplaced_block(p, last);
             } else if value.shape == Shape::Name && p.at_bare_arguments(start) {
-                return Some(calls::call_without_parentheses(p, value, start));
+                return calls::call_without_parentheses(p, value, start);
             }
-            return Some(value);
+            return value;
         };
     }
 }

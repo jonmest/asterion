@@ -1,6 +1,6 @@
 //! Arrays in fields of the record in a `mut` variable (EXP-07).
 //!
-//! `state.items = state.items.push(x)` and `state = { state with items: state.items.push(x) }`
+//! `state.items = state.items.push(x)` and `state = { ..state, items: state.items.push(x) }`
 //! give the variable a new record, made from the old one, with a changed array. If the array has
 //! the mark, only the old record can reach it, and nothing else has the old record after the step,
 //! so the array may be changed in place and go to the new record. That holds if every other read
@@ -157,7 +157,7 @@ fn place_of(code: &Code<'_>, read: ExprId, variable: VariableId, base: &[String]
     place
 }
 
-/// A step `x = { x with f: x.f.push(v) }`, `x.f = x.f.push(v)`, or one like it.
+/// A step `x = { ..x, f: x.f.push(v) }`, `x.f = x.f.push(v)`, or one like it.
 fn rebuilt(code: &Code<'_>, region: &Region<'_>, assign: ExprId) -> Option<Rebuilt> {
     let body = code.body;
     let Expr::Assign { value, .. } = &body.expressions[assign] else {

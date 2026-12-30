@@ -1,8 +1,8 @@
 /// Making tables.
 
-import driver with Dynamo
-import error with DynamoError
-import table with Table
+import driver (Dynamo)
+import error (DynamoError)
+import table (Table)
 
 /// Makes a table that is paid for by request, waits until it can be used, and gives `true`. Gives
 /// `false` if there is one with its name, which stays as it is. It is for tests and for small

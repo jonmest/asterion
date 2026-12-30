@@ -6,11 +6,11 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::body::{BodyLowering, Surrounding};
+use crate::code::gaps;
+use crate::code::operators::{BinaryOperator, UnaryOperator};
 use crate::code::paths::{Callee, Segment};
-use crate::code::pattern_tree::Pattern;
 use crate::code::tree::{
-    Argument, BinaryOperator, Closure, ClosureForm, ClosureParameter, Expr, ExprId, FieldValue,
-    Local, Mutability, Statement, UnaryOperator,
+    Argument, Closure, ClosureForm, ClosureParameter, Expr, ExprId, FieldValue,
 };
 
 const BINARY: &[(SyntaxKind, BinaryOperator)] = &[
@@ -71,7 +71,10 @@ impl BodyLowering<'_> {
             },
             ast::Expr::RecordExpr(record) => self.record(record, node),
             ast::Expr::UpdateExpr(update) => Expr::Update {
-                base: self.optional_expr(update.base().as_ref(), node),
+                base: {
+                    let base = update.base().and_then(|base| base.value());
+                    self.optional_expr(base.as_ref(), node)
+                },
                 fields: self.fields(update.fields()),
             },
             ast::Expr::CallExpr(call) => return self.call(call, node),
@@ -83,6 +86,11 @@ impl BodyLowering<'_> {
                 position: self.optional_expr(index.index().as_ref(), node),
             },
             ast::Expr::QuestionExpr(question) => {
+                if let Some(ast::Expr::CallExpr(call)) = question.value()
+                    && gaps::gaps(&call).next().is_some()
+                {
+                    return self.question_after_gap(&call, node);
+                }
                 Expr::Question(self.optional_expr(question.value().as_ref(), node))
             }
             ast::Expr::IfExpr(_)
@@ -104,7 +112,9 @@ impl BodyLowering<'_> {
     fn record(&mut self, record: &ast::RecordExpr, node: NodeId) -> Expr {
         let list = record.fields();
         let mut children = list.iter().flat_map(|list| list.syntax().children());
-        let is_broken = children.any(|child| child.kind() == SyntaxKind::Error);
+        // `..order` in it was reported.
+        let is_broken =
+            children.any(|child| matches!(child.kind(), SyntaxKind::Error | SyntaxKind::RestExpr));
         let fields = list.into_iter().flat_map(|list| list.fields());
         let fields = self.fields(fields);
         if is_broken {
@@ -154,48 +164,26 @@ impl BodyLowering<'_> {
     }
 
     fn call(&mut self, call: &ast::CallExpr, node: NodeId) -> ExprId {
-        let callee = match call.function() {
-            Some(function) => self.callee(&function),
-            None => Callee::Value(self.optional_expr(None, node)),
-        };
-        let arguments = call.arguments();
-        let arguments = arguments.into_iter().flat_map(|list| list.arguments());
-        let mut arguments = self.arguments(arguments, None);
-        if let Some(block) = call.block() {
-            arguments.push(self.block_after_call(&block));
+        if gaps::gaps(call).next().is_some() {
+            return self.call_with_gap(call, node);
         }
+        let callee = self.callee_of(call, node);
+        let arguments = self.arguments_of(call, None);
         self.add(apply(callee, arguments), node)
     }
 
-    /// Turns the block in `f(a) { b }` into the last argument, `fn() { b }` (EXP-50).
-    fn block_after_call(&mut self, block: &ast::BlockArg) -> Argument {
-        let node = self.node(block);
-        let closure = self.inside(Surrounding::BlockAfterCall, |this| Closure {
-            parameters: Vec::new(),
-            result: None,
-            effects: None,
-            value: this.optional_block(block.body().as_ref(), node),
-            form: ClosureForm::BlockAfterCall,
-        });
-        Argument {
-            label: None,
-            value: self.add(Expr::Closure(Box::new(closure)), node),
-            node,
-        }
-    }
-
-    /// Resolves arguments. `placeholder` is the value that `_` stands for.
+    /// Resolves arguments. `gap` is the value that `_` stands for.
     pub(crate) fn arguments(
         &mut self,
         arguments: impl Iterator<Item = ast::Arg>,
-        placeholder: Option<ExprId>,
+        gap: Option<ExprId>,
     ) -> Vec<Argument> {
         let mut lowered: Vec<Argument> = Vec::new();
         for argument in arguments {
             let node = self.node(&argument);
             let label = argument.name();
-            let value = if argument.placeholder().is_some() {
-                placeholder.unwrap_or_else(|| self.optional_expr(None, node))
+            let value = if argument.gap().is_some() {
+                gap.unwrap_or_else(|| self.optional_expr(None, node))
             } else if let (None, Some(name)) = (argument.value(), &label) {
                 self.punned(name)
             } else {
@@ -229,80 +217,6 @@ impl BodyLowering<'_> {
             }
             seen.push(label);
         }
-    }
-
-    /// Turns `a |> f(b)` into `f(a, b)` (EXP-10). With `_`, the value is kept in a variable first,
-    /// so that it is still computed before the other arguments (EXP-03).
-    fn pipe(&mut self, pipe: &ast::PipeExpr, node: NodeId) -> ExprId {
-        let value = self.optional_expr(pipe.value().as_ref(), node);
-        let Some(stage) = pipe.stage() else {
-            return self.optional_expr(None, node);
-        };
-        let stage_node = self.node(&stage);
-        let names = asterion_syntax::child_tokens(stage.syntax()).filter(|token| {
-            matches!(
-                token.kind(),
-                SyntaxKind::LowerIdent | SyntaxKind::UpperIdent | SyntaxKind::SelfTypeKw
-            )
-        });
-        let mut segments = Vec::new();
-        for token in names {
-            let node = self.base.node(token.clone());
-            segments.push(Segment { token, node });
-        }
-        let callee = self.path_callee(&segments);
-        let arguments = || {
-            let list = stage.arguments().into_iter();
-            list.flat_map(|list| list.arguments())
-        };
-        let count = arguments()
-            .filter(|argument| argument.placeholder().is_some())
-            .count();
-        if count == 0 {
-            let first = Argument {
-                label: None,
-                value,
-                node: self.expressions[value].node,
-            };
-            let mut all = vec![first];
-            all.extend(self.arguments(arguments(), None));
-            return self.add(apply(callee, all), node);
-        }
-        if count > 1 {
-            let message = "`_` can be used only once in a call";
-            self.base.error(SpecRule::EXP_11, stage_node, message);
-        }
-        self.pipe_to_placeholder(callee, value, node, arguments())
-    }
-
-    fn pipe_to_placeholder(
-        &mut self,
-        callee: Callee,
-        value: ExprId,
-        node: NodeId,
-        arguments: impl Iterator<Item = ast::Arg>,
-    ) -> ExprId {
-        let value_node = self.expressions[value].node;
-        let local = self.locals.alloc(Local {
-            name: self.base.names.program.symbols.intern("_"),
-            mutability: Mutability::Fixed,
-            node: value_node,
-        });
-        let pattern = self.add_pattern(Pattern::Variable(local, None), value_node);
-        let placeholder = self.add(Expr::Local(local), value_node);
-        let arguments = self.arguments(arguments, Some(placeholder));
-        let call = self.add(apply(callee, arguments), node);
-        let statement = Statement::Let {
-            pattern,
-            annotation: None,
-            value,
-            otherwise: None,
-        };
-        let block = Expr::Block {
-            statements: Box::new([statement]),
-            value: Some(call),
-        };
-        self.add(block, node)
     }
 
     fn closure(&mut self, closure: &ast::ClosureExpr, node: NodeId) -> Expr {

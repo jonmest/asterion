@@ -42,7 +42,8 @@ test "the copy is made before the new value is calculated" {
   assert(pair == (9, 2))
 
   let mut price = Price { amount: 1, currency: "SEK" }
-  let other = { price with
+  let other = {
+    ..price,
     amount: {
       price.currency = "EUR"
       2

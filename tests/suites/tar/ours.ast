@@ -1,9 +1,9 @@
 //! What the library has for tar files, for the harness of the suites.
 
-import std/core/stream with Stream
-import std/encoding with Value
-import std/system/files with FileError, Files
-import std/system/tar with TarEntry, TarError
+import std/core/stream (Stream)
+import std/encoding (Value)
+import std/system/files (FileError, Files)
+import std/system/tar (TarEntry, TarError)
 
 import cases
 import values

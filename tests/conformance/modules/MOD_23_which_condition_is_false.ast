@@ -1,7 +1,7 @@
 // The panic of an assertion with `&&` says which condition is false, and one about a value shows the
 // value.
 
-import std/web/page with p, route, text
+import std/web/page (p, route, text)
 import std/web/page/visit
 
 fn is_even(number: i32) -> Bool { number % 2 == 0 }

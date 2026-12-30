@@ -1,11 +1,11 @@
 /// The JSON of the plain types of `.proto` files.
 
-import std/encoding with DecodeError, Number, Value
+import std/encoding (DecodeError, Number, Value)
 import std/encoding/base64
 import std/encoding/number as numbers
-import std/encoding/proto/coding/kinds as kinds with Kind
-import std/encoding/proto/inner/problems with broken
-import std/encoding/proto/inner/wire with Wire
+import std/encoding/proto/coding/kinds (Kind) as kinds
+import std/encoding/proto/inner/problems (broken)
+import std/encoding/proto/inner/wire (Wire)
 
 /// The JSON of a value of a plain type. Numbers of 64 bits are texts, because many programs read a
 /// number of JSON as an `f64`.

@@ -53,7 +53,7 @@ server.listen(0, "127.0.0.1", () => console.log(server.address().port));
 "#;
 
 /// Asks for each path of `PATHS`, and prints what came.
-const CLIENT: &str = r#"import std/net/http with Http
+const CLIENT: &str = r#"import std/net/http (Http)
 
 fn shown(path: String) -> String does Http {
   match Http.get("http://127.0.0.1:PORT${path}") {
@@ -122,7 +122,7 @@ fn what_comes_after_the_end_of_an_encoded_body_is_read_as_fetch_does() {
 }
 
 /// Sends a body of 20 MB ten times, and prints how each one ended.
-const LARGE: &str = r#"import std/net/http with Http, Request
+const LARGE: &str = r#"import std/net/http (Http, Request)
 
 fn main() {
   let body = Array.repeat(65, 20000000)
