@@ -24,7 +24,8 @@ pub(super) fn all<'library>(
     let mut found = PassedOn::new();
     for module in modules {
         let imports = module.tree.imports.iter();
-        for import in imports.filter(|import| import.passes_on()) {
+        let passing = imports.filter(|import| import.passes_on());
+        for import in passing {
             for imported in &import.names {
                 let name = NameOf {
                     module: import.path.clone(),

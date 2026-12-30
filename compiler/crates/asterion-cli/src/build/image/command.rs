@@ -378,6 +378,7 @@ fn executables(
         let Some(executable) = prepared.executable(*machine, err)? else {
             return Ok(None);
         };
+        starts.push(executable.start().to_vec());
         let item = Item {
             path: format!("bin/{}", prepared.name),
             kind: Kind::Executable(executable.bytes),
@@ -386,7 +387,6 @@ fn executables(
             machine: *machine,
             tar: tar::written(vec![item]),
         });
-        starts.push(executable.start);
     }
     let starts: Vec<_> = starts.iter().map(Vec::as_slice).collect();
     let names: Vec<_> = machines.iter().map(|machine| machine.name()).collect();

@@ -220,8 +220,15 @@ pub(crate) struct Prepared {
 /// An executable.
 pub(crate) struct Executable {
     pub(crate) bytes: Vec<u8>,
+    /// How many of the bytes at the beginning are the start program.
+    start: usize,
+}
+
+impl Executable {
     /// The start program that it begins with.
-    pub(crate) start: Vec<u8>,
+    pub(crate) fn start(&self) -> &[u8] {
+        self.bytes.get(..self.start).unwrap_or_default()
+    }
 }
 
 /// Compiles the program at `path` up to where the machine matters, or `None` after the problems
@@ -360,12 +367,19 @@ impl Prepared {
         let Some((start, also)) = start_file::shown(start, err)? else {
             return Ok(None);
         };
+        let length = start.len();
         let bytes = if is_for_debugger() {
             self.for_debugger(machine, err)?.unwrap_or_default()
         } else {
-            asterion_codegen_native::executable(&start, &image, machine)
+            asterion_codegen_native::executable(start, &image, machine)
         };
-        Ok(Some((Executable { bytes, start }, also)))
+        Ok(Some((
+            Executable {
+                bytes,
+                start: length,
+            },
+            also,
+        )))
     }
 
     /// The executable for a debugger (PRG-76), or `None` after the problems were shown.
