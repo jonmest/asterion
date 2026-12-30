@@ -1,0 +1,219 @@
+//! Values in cells, the variables that closures and clauses share: any code that runs can change them, also while a
+//! function still reads the value that it got (MODE-20).
+
+use asterion_mir::{Function, FunctionId, Program, Statement, Value};
+use asterion_mir_verify::Stage;
+
+use crate::mir;
+
+fn found(program: &Program) -> String {
+    mir::lines(&asterion_mir_verify::verify(program, Stage::Counted))
+}
+
+fn object(fields: &[u32]) -> Value {
+    Value::New {
+        tag: 0,
+        fields: fields.iter().copied().map(mir::l).collect(),
+    }
+}
+
+fn set_field(cell: u32, value: u32) -> Statement {
+    Statement::SetField {
+        object: mir::l(cell),
+        field: 0,
+        value: mir::l(value),
+    }
+}
+
+/// `reading(items, change)`: calls `change`, and still reads `items` after that.
+fn reading() -> Function {
+    let change = Value::CallClosure(mir::l(1), vec![]);
+    mir::function(
+        "reading",
+        2,
+        "items* change* called length",
+        vec![
+            mir::define(2, change),
+            mir::define(3, Value::Length(mir::l(0))),
+            mir::ret(3),
+        ],
+    )
+}
+
+/// The code of a closure that puts a new array into the cell that it has.
+fn change() -> Function {
+    mir::function(
+        "change",
+        1,
+        "closure* cell^ items* done",
+        vec![
+            mir::define(1, Value::Field(mir::l(0), 1)),
+            mir::define(2, Value::Array(vec![])),
+            set_field(1, 2),
+            mir::define(3, Value::Number(0)),
+            mir::ret(3),
+        ],
+    )
+}
+
+/// `main`: gives what is in a cell to `reading`, with a closure that changes the cell, and reads the cell again.
+fn lending() -> Function {
+    mir::function(
+        "main",
+        0,
+        "items* cell^ shared* change* called last* length",
+        vec![
+            mir::define(0, Value::Array(vec![])),
+            mir::define(1, object(&[0])),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(3, Value::Closure(FunctionId(2), vec![mir::l(1)])),
+            mir::define(4, mir::call(1, &[2, 3])),
+            mir::define(5, Value::Field(mir::l(1), 0)),
+            mir::define(6, Value::Length(mir::l(5))),
+            mir::ret(6),
+        ],
+    )
+}
+
+// [ARC-14], [MODE-20]
+#[test]
+fn a_value_from_a_cell_keeps_a_reference_while_code_runs_that_can_change_the_cell() {
+    let program = mir::program(vec![lending(), reading(), change()]);
+    let main = mir::counted(program, 0);
+    let places = ["l2 = field l1.0", "dup l2", "l4 = call f1", "drop l2"];
+    let places = places.map(|text| main.find(text).unwrap_or_else(|| panic!("{text}: {main}")));
+    assert!(places.is_sorted(), "{main}");
+}
+
+// [ARC-19], [MODE-20]
+#[test]
+fn a_value_from_a_cell_without_a_reference_is_refused_where_code_runs() {
+    let mut program =
+        asterion_mir_counts::add_counts(mir::program(vec![lending(), reading(), change()]));
+    assert_eq!(found(&program), "");
+    let main = program.functions.first_mut().unwrap();
+    let l2 = mir::l(2);
+    main.body.0.retain(
+        |statement| !matches!(statement, Statement::Dup(local) | Statement::Drop(local) if *local == l2),
+    );
+    let found = found(&program);
+    assert!(
+        found.contains("local l2 `shared`")
+            && found.contains("can change the cell l1 that it was read from"),
+        "{found}"
+    );
+}
+
+// [ARC-14], [MODE-20]
+#[test]
+fn an_element_needs_no_reference_if_the_array_from_the_cell_has_one() {
+    let main = mir::function(
+        "main",
+        0,
+        "items* cell^ shared* change* place element* length",
+        vec![
+            mir::define(0, Value::Array(vec![])),
+            mir::define(1, object(&[0])),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(3, Value::Closure(FunctionId(2), vec![mir::l(1)])),
+            mir::define(4, Value::Number(0)),
+            mir::define(5, Value::Element(mir::l(2), mir::l(4))),
+            mir::define(6, mir::call(1, &[5, 3])),
+            mir::ret(6),
+        ],
+    );
+    let main = mir::counted(mir::program(vec![main, reading(), change()]), 0);
+    assert!(
+        main.contains("dup l2") && !main.contains("dup l5"),
+        "{main}"
+    );
+}
+
+// [ARC-19], [MODE-20]
+#[test]
+fn a_change_through_one_local_reaches_what_was_read_through_another_one_with_the_same_cell() {
+    let main = mir::function(
+        "main",
+        0,
+        "items* cell^ same^ shared* new* length",
+        vec![
+            mir::define(0, Value::Array(vec![])),
+            mir::define(1, object(&[0])),
+            mir::define(2, Value::Copy(mir::l(1))),
+            mir::define(3, Value::Field(mir::l(1), 0)),
+            mir::define(4, Value::Array(vec![])),
+            set_field(2, 4),
+            mir::define(5, Value::Length(mir::l(3))),
+            mir::release(1),
+            mir::ret(5),
+        ],
+    );
+    let program = mir::program(vec![main.clone()]);
+    assert_eq!(
+        found(&program),
+        "in f0 `main`, local l3 `shared`, statement 6: it is used after the base l1 it was read from changed at statement 5, which may have freed it"
+    );
+    // The pass gives the value a reference.
+    let mut uncounted = main;
+    let drop = |statement: &Statement| matches!(statement, Statement::Drop(_));
+    uncounted.body.0.retain(|statement| !drop(statement));
+    let counted = mir::counted(mir::program(vec![uncounted]), 0);
+    assert!(counted.contains("dup l3"), "{counted}");
+}
+
+// [ARC-19], [MODE-20]
+#[test]
+fn a_cell_goes_only_to_locals_that_are_marked() {
+    let unmarked = |names: &str, body: Vec<Statement>, others: Vec<Function>| {
+        let mut functions = vec![mir::function("main", 0, names, body)];
+        functions.extend(others);
+        let program = asterion_mir_counts::add_counts(mir::program(functions));
+        found(&program).contains("a cell and a place that is not marked as one meet here")
+    };
+    let made = || {
+        vec![
+            mir::define(0, Value::Array(vec![])),
+            mir::define(1, object(&[0])),
+        ]
+    };
+    let mut copied = made();
+    copied.extend([mir::define(2, Value::Copy(mir::l(1))), mir::ret(2)]);
+    assert!(unmarked("items* cell^ copy*", copied, vec![]));
+    let mut lent = made();
+    lent.extend([mir::define(2, mir::call(1, &[1, 1])), mir::ret(2)]);
+    assert!(unmarked("items* cell^ length", lent, vec![reading()]));
+    // The closure is made with something else than the cell that its code expects.
+    let mut captured = made();
+    captured.extend([
+        mir::define(2, Value::Closure(FunctionId(1), vec![mir::l(0)])),
+        mir::ret(2),
+    ]);
+    assert!(unmarked("items* cell^ closure*", captured, vec![change()]));
+}
+
+// [ARC-19]
+#[test]
+fn a_local_without_counts_that_stands_for_an_object_needs_what_it_was_read_from() {
+    let using = |value: Value| {
+        let main = mir::function(
+            "main",
+            0,
+            "handlers* closure* lent used",
+            vec![
+                mir::define(0, object(&[])),
+                mir::define(1, object(&[0])),
+                mir::define(2, value),
+                mir::release(1),
+                mir::define(3, mir::call(1, &[2])),
+                mir::ret(3),
+            ],
+        );
+        let called = mir::function("called", 1, "handlers", vec![mir::ret(0)]);
+        found(&mir::program(vec![main, called]))
+    };
+    let wrong = "in f0 `main`, local l2 `lent`, statement 4: it is used after the base l1 it was read from changed at statement 3, which may have freed it";
+    assert_eq!(using(Value::Field(mir::l(1), 0)), wrong);
+    assert_eq!(using(Value::Copy(mir::l(1))), wrong);
+    // A number is a copy, whatever happens to the object after that.
+    assert_eq!(using(Value::Length(mir::l(1))), "");
+}

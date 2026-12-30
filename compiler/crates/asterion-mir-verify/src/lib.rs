@@ -3,6 +3,8 @@
 mod cells;
 mod changes;
 mod check;
+mod made;
+mod marks;
 mod mistake;
 mod owners;
 mod state;

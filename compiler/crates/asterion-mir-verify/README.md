@@ -26,6 +26,10 @@ and the numbered statement that it is about; it prints nothing. The parts:
   cell.
 - `src/cells.rs`: finds the class of the value in each cell, an object whose one field may change at
   any time (`Holds::Cell`).
+- `src/marks.rs`: checks that a cell goes only to locals that are marked as cells, because only the
+  mark says that other code can change what is read there.
+- `src/made.rs`: which fields of the objects that a function makes hold objects. A local without
+  counts that is read from one needs that object too.
 - `src/state.rs`: what a local can hold, and how two ways that meet are compared.
 - `src/mistake.rs`: `Mistake` and what it is about. A mistake is data, not text: `Display` writes
   the message, and the names are those of the printed form of MIR.
@@ -38,7 +42,8 @@ and the numbered statement that it is about; it prints nothing. The parts:
   of exactly once on every way through a function, including around branches, loops, returns, and
   stopped calls. A local that holds a borrowed value depends on the local it was read from, and
   using it after a `Drop`, `Set`, or `SetField` of that base is a mistake, and so is using it
-  after the base is handed over, an array function changes it, or a call can change its cell. A
+  after the base is handed over, an array function changes it, or a call can change its cell. A value
+  that is borrowed from a cell is not lent to code that runs, which can change the cell meanwhile. A
   loop whose ways do not settle is a mistake, and so is a `SetField` of an object that is not a
   cell. A cell field gets a value of the same class. A call gives away exactly the arguments that the
   function takes over (`Function::taken`).
@@ -50,7 +55,7 @@ and the numbered statement that it is about; it prints nothing. The parts:
 
 ## Tests
 
-The tests of the check are in `asterion-mir-counts` (`tests/it/verify.rs`), because most of them
+The tests of the check are in `asterion-mir-counts` (`tests/it/verify.rs` and `cells.rs`), because most of them
 test the counts and use the check to judge them. That crate uses this one for tests only
 (`test-only` in `compiler/layers.toml`). From `compiler/`:
 

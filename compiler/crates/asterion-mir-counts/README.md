@@ -26,13 +26,14 @@ Then each function is walked once from its end to its start (`Counter`). At ever
 are still needed (`src/live.rs`): what reads a value last also lets go of it, or gives its reference to the new
 owner. A local that is read from another one borrows, as long as that one keeps the value (`src/about.rs`). The module
 comment of `counts.rs` states the whole rule. A local that borrowed something that goes or changes too early gets a
-reference of its own, and the function is walked again.
+reference of its own (`src/conflicts.rs`), and the function is walked again.
 
 The question which values take over, borrow, or give a stop signal is answered by
 `asterion_mir::ownership`, which the check of MIR follows too, so that the two cannot drift apart.
 
 **`make_slip`** (`src/slip.rs`) deliberately breaks the counts of a program. It exists only so that
 tests can show that the check and the object checks of the runtime library find the mistake.
+**`add_counts_but`** leaves out one reference that a borrowed value needs, for the same purpose.
 
 ## What callers rely on
 
@@ -49,6 +50,7 @@ the check to judge them:
 
 - `tests/it/counts.rs`: expected `Dup` and `Drop` on hand-written functions.
 - `tests/it/takes.rs`: which parameters a function takes over.
+- `tests/it/cells.rs`: variables that other code can change while a function reads their value.
 - `tests/it/stops.rs`: counts and checks around calls that can be stopped, cells, and parameters.
 - `tests/it/panics.rs`: the ways out of a panic.
 - `tests/it/release.rs`: the release of values after their last use.

@@ -1,6 +1,9 @@
 //! Changes to fields, calls, and array functions that can free or change a borrowed value.
 
-use crate::mistake::Place;
+use std::collections::BTreeSet;
+
+use crate::mistake::{Place, What};
+use crate::state::Held;
 use crate::walk::Walker;
 use asterion_mir::LocalId;
 use asterion_mir::Value;
@@ -55,7 +58,7 @@ impl Walker<'_, '_> {
                 {
                     self.invalidate(first, place);
                 }
-                if ownership::runs_code(value) {
+                if ownership::changes_cells(value) {
                     self.invalidate_cells(place);
                 }
             }
@@ -81,6 +84,27 @@ impl Walker<'_, '_> {
             | Value::Element(..)
             | Value::Types(_)
             | Value::Token(_) => {}
+        }
+    }
+
+    /// Code that runs has a value while it runs. Without a reference of its own, the value stays only if what it was
+    /// read from stays as it is, and a cell does not: that code can change it.
+    pub(crate) fn lend(&mut self, local: LocalId, place: Place) {
+        let mut next = Some(local);
+        let mut seen = BTreeSet::new();
+        while let Some(current) = next.filter(|current| seen.insert(*current)) {
+            let Some(slot) = self.known(current) else {
+                return;
+            };
+            if slot.held != Held::Borrowed {
+                return;
+            }
+            next = slot.base;
+            if let Some(cell) = next.filter(|base| self.cells.contains_key(base)) {
+                self.reporter
+                    .about(Some(local), Some(place), What::LentFromCell { cell });
+                return;
+            }
         }
     }
 
@@ -119,8 +143,16 @@ pub(crate) fn remember_base(walker: &mut Walker<'_, '_>, local: LocalId, value: 
         | Value::Types(_)
         | Value::Token(_) => None,
     };
+    // Without counts, it can still stand for an object, and needs what it was read from just as well.
+    let is_object = if let Value::Copy(from) = value {
+        walker.is_counted(*from)
+    } else if let Value::Field(object, field) = value {
+        walker.made.holds_object(*object, *field)
+    } else {
+        false
+    };
     if let Some(base) = base
-        && walker.is_counted(local)
+        && (walker.is_counted(local) || is_object)
     {
         walker.set_base(local, base);
     }

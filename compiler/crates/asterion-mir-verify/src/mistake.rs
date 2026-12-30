@@ -94,6 +94,14 @@ pub enum What {
         /// Where the base changed.
         since: Since,
     },
+    /// A value is lent to code that runs, and was read from a cell that this code can change.
+    LentFromCell {
+        /// The local with the cell.
+        cell: LocalId,
+    },
+    /// A cell goes to a place that is not marked as one, or the other way round. Then nobody would know that other
+    /// code can change what is read there.
+    CellUnmarked,
     /// A field is changed of an object that is no cell.
     SetFieldOfNoCell,
     /// The class of a value does not match the field of the cell it is written to.
@@ -191,9 +199,6 @@ impl Display for What {
             What::UncheckedSignal => {
                 formatter.write_str("no `Stopped` checks the stop signal that this value can give")
             }
-            What::LentAsObject => formatter.write_str(
-                "it stands for an object without a reference of its own, and gives it to a local that needs one",
-            ),
             What::NumberAsObject => formatter.write_str(
                 "it gets a number but holds objects, so letting go of it would crash the program",
             ),
@@ -206,7 +211,10 @@ impl Display for What {
                 formatter,
                 "it is used after it let go of its reference {since}"
             ),
-            What::UsedAfterBaseChanged { .. }
+            What::LentAsObject
+            | What::UsedAfterBaseChanged { .. }
+            | What::LentFromCell { .. }
+            | What::CellUnmarked
             | What::CellFieldMismatch
             | What::LoopNotSettled
             | What::SetFieldOfNoCell => reuse(self, formatter),
@@ -222,9 +230,12 @@ impl Display for What {
     }
 }
 
-/// The text of a mistake in the counts.
+/// The text of a mistake about what a value borrows from, or about a cell.
 fn reuse(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
     match what {
+        What::LentAsObject => formatter.write_str(
+            "it stands for an object without a reference of its own, and gives it to a local that needs one",
+        ),
         What::CellFieldMismatch => {
             formatter.write_str("its class does not match the field of the cell")
         }
@@ -233,6 +244,15 @@ fn reuse(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
             formatter,
             "it is used after the base {} it was read from changed {since}, which may have freed it",
             print::local(*base)
+        ),
+        What::LentFromCell { cell } => write!(
+            formatter,
+            "code runs here that has it without a reference of its own, and can change the cell {} that it was \
+             read from, which would free it",
+            print::local(*cell)
+        ),
+        What::CellUnmarked => formatter.write_str(
+            "a cell and a place that is not marked as one meet here, so a change of the cell would go unnoticed",
         ),
         What::SetFieldOfNoCell => {
             formatter.write_str("it changes a field of an object that is no cell")
@@ -260,7 +280,6 @@ fn reuse(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
         | What::StoppedAfterNoCall
         | What::UncheckedSignal
         | What::NumberAsObject
-        | What::LentAsObject
         | What::NoValue
         | What::MaybeNoValue(_)
         | What::UsedAfterRelease(_) => Ok(()),

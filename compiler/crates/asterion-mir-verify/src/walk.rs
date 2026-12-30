@@ -13,6 +13,7 @@ use std::mem;
 
 use crate::cells;
 use crate::check::{Reporter, Stage};
+use crate::made::Made;
 use crate::mistake::{Place, Since, What};
 use crate::owners;
 
@@ -60,6 +61,7 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
         next: 0,
         last_call: None,
         ending: false,
+        made: Made::of(code),
         cells: cells::of(code),
         read_from: BTreeMap::new(),
         without_owned: Shared::default(),
@@ -88,6 +90,8 @@ pub(crate) struct Walker<'reporter, 'program> {
     last_call: Option<LocalId>,
     /// Whether the statement before was a call that never comes back: only a `Stopped` goes on.
     ending: bool,
+    /// The objects that the function makes.
+    pub(crate) made: Made,
     /// The locals that hold cells, and the class of the value in the field if known.
     pub(crate) cells: BTreeMap<LocalId, Option<Class>>,
     /// The locals that were read from a field or an element of each local, or copied from it.
@@ -210,6 +214,8 @@ impl Walker<'_, '_> {
         self.hand_over(value, place);
         if self.stage == Stage::Counted {
             self.invalidate(object, place);
+            // Two locals can have the same cell.
+            self.invalidate_cells(place);
         }
     }
 
@@ -243,6 +249,9 @@ impl Walker<'_, '_> {
         }
         for operand in read {
             self.use_local(operand, place);
+            if ownership::runs_code(value) {
+                self.lend(operand, place);
+            }
         }
         self.note_escapes(value, place);
         self.invalidate_changed(value, place);

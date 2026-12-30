@@ -29,7 +29,7 @@ pub(super) fn of(
     if !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);
     }
-    let mut mir = asterion_mir_counts::add_counts(mir);
+    let mut mir = asterion_mir_counts::add_counts_but(mir, borrowed());
     if let Some(slip) = slip() {
         asterion_mir_counts::make_slip(&mut mir, slip);
     }
@@ -111,6 +111,16 @@ fn verified(mir: &Mir, stage: Stage, err: &mut impl Write) -> io::Result<bool> {
         )?;
     }
     Ok(false)
+}
+
+/// The number of the local that only borrows on purpose, from `ASTERION_COUNT_SLIP=borrow-<number>`. Only a debug
+/// build of `asterion` reads it.
+fn borrowed() -> Option<usize> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let value = disk::variable("ASTERION_COUNT_SLIP")?;
+    value.to_str()?.strip_prefix("borrow-")?.parse().ok()
 }
 
 /// A mistake in the counts that a test makes on purpose with `ASTERION_COUNT_SLIP`, to show that

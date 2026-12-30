@@ -208,6 +208,18 @@ pub fn changes_argument(value: &Value) -> Option<LocalId> {
     }
 }
 
+/// Whether a cell can have another value after a value is computed: other code ran, or the array in it was taken out.
+#[must_use]
+pub fn changes_cells(value: &Value) -> bool {
+    runs_code(value) || empties_place(value)
+}
+
+/// Whether a value takes an array out of its place, right before the array changes.
+#[must_use]
+pub fn empties_place(value: &Value) -> bool {
+    matches!(value, Value::Runtime(RuntimeFunction::EmptyPlace, _))
+}
+
 /// Whether other code of the program can run while a value is computed, and give a variable in a cell another
 /// value: that of a function or a closure, or that of another task or fiber while the runtime library waits or
 /// gives a turn back. Only of what the runtime library does with one array, map, or text at once is this known
