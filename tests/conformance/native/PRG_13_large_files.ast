@@ -3,14 +3,14 @@
 import std/system/files (FileError, Files)
 
 test "a loop goes through the lines of a file" {
-  with files.in_memory([("log", "one\r\ntwo\n\nlast")])
+  with files.in_memory(contents: [("log", "one\r\ntwo\n\nlast")])
   let mut found: Array[String] = []
   for line in Files.lines("log")? { found = found.push(line) }
   assert(found == ["one", "two", "", "last"])
 }
 
 test "a loop can end before the file does" {
-  with files.in_memory([("log", "one\ntwo\nthree\n")])
+  with files.in_memory(contents: [("log", "one\ntwo\nthree\n")])
   let mut count = 0
   for line in Files.lines("log")? {
     if line == "one" { continue }
@@ -21,7 +21,7 @@ test "a loop can end before the file does" {
 }
 
 test "a line that is no text fails where it is reached" {
-  with files.in_memory([])
+  with files.in_memory(contents: [])
   Files.write_bytes("log", [97, 10, 255, 10])?
   let mut found: Array[String] = []
   let read: Result[Unit, FileError] = attempt {
@@ -32,7 +32,7 @@ test "a line that is no text fails where it is reached" {
 }
 
 test "the parts of a file" {
-  with files.in_memory([("data", "0123456789")])
+  with files.in_memory(contents: [("data", "0123456789")])
   assert(Files.parts("data", size: 4).map(fn(part) part.len()).to_array()? == Some([4, 4, 2]))
   let parts = Files.parts("data", size: 6)
   assert(parts.next()?.map(fn(part) part.len()) == Some(6))
@@ -41,7 +41,7 @@ test "the parts of a file" {
 }
 
 test "text is read in parts, even in the middle of a character" {
-  with files.in_memory([])
+  with files.in_memory(contents: [])
   for before in 65533..=65536 {
     let text = "${"x".repeat(before)}😀é"
     Files.write_text("a", text)?

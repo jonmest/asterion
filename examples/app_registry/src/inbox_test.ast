@@ -35,7 +35,7 @@ fn after(
   messages: Array[Message],
 ) -> (Access, Array[Message]) does Fail[KafkaError], Fail[DecodeError], Fail[LogsError] {
   async.simulate {
-    with kafka.collected(messages, twice: true)
+    with kafka.collected(given: messages, twice: true)
     with logs.in_memory
     with away_at_first
     inbox.run()?

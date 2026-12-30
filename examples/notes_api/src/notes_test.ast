@@ -153,7 +153,7 @@ test "the first page of each address has the notes in it, whatever is written in
   let index = "<title>Notes</title><main id=\"app\"></main>"
   let (all, one, none, script) = service_alone {
     let _ = Store.create("</script><script>alert(1)</script>", "<!-- a comment")
-    with files.in_memory([("web/index.html", index), ("web/dist/main.js", "run()")])
+    with files.in_memory(contents: [("web/index.html", index), ("web/dist/main.js", "run()")])
 
     let ask = fn(path: String) {
       let answer = attempt {

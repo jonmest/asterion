@@ -118,7 +118,7 @@ test "whoever is signed out everywhere is not signed in under a session that beg
   let ends = now.plus(Duration.hours(1))
   let record = StoredSession { person: Some("Ada"), value: "", started: now, used: now, ends }
 
-  with async.simulate(now)
+  with async.simulate(start: now)
   with redis.in_memory
 
   // The last command of `remove_all` finds a session that was not there when it began.

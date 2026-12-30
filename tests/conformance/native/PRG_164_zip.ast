@@ -258,7 +258,7 @@ test "limits" {
 }
 
 test "a folder on the disk and back" {
-  with files.in_memory([
+  with files.in_memory(contents: [
     ("album/a.txt", "one"),
     ("album/deep/run.sh", "echo"),
     ("album/x.tmp", ""),
@@ -286,7 +286,7 @@ test "a folder on the disk and back" {
 }
 
 test "a link leads nowhere" {
-  with files.in_memory([("album/a.txt", "one"), ("secret/key", "x7f")])
+  with files.in_memory(contents: [("album/a.txt", "one"), ("secret/key", "x7f")])
   Files.create_link("album/link", to: "../secret/key")?
 
   let added: Result[Array[u8], ZipError] = Writer.in_memory(fn(out) {
@@ -423,7 +423,7 @@ fn leading_out() -> Array[u8] {
 }
 
 test "links are made if they stay inside" {
-  with files.in_memory([])
+  with files.in_memory(contents: [])
   zip.open(linked())?.extract("linked")?
   assert(files.read_text("linked/top")? == "tea")
   assert(Files.read_link("linked/sub/link")? == "a.txt")
@@ -468,7 +468,12 @@ test "a file takes the place of a link that is there already" {
 }
 
 test "a file that only its user may read stays so" {
-  with files.in_memory([("keys/id", "x7f"), ("keys/run.sh", "echo"), ("keys/deep/a", "tea")])
+  with files.in_memory(contents: [
+    ("keys/id", "x7f"),
+    ("keys/run.sh", "echo"),
+    ("keys/deep/a", "tea"),
+  ])
+
   Files.set_permissions("keys/id", 0o600)?
   Files.set_permissions("keys/run.sh", 0o775)?
   Files.set_permissions("keys/deep", 0o700)?

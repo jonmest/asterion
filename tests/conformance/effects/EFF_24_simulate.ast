@@ -225,12 +225,12 @@ test "the clock of a simulation goes on with what sleeps" {
     "2026-12-24T09:30:01.750000Z",
     "2026-12-24T09:31:30.250000Z",
   ]
-  assert(async.simulate(start, times) == seen)
-  assert(async.simulate(start, times) == seen)
+  assert(async.simulate(times, start:) == seen)
+  assert(async.simulate(times, start:) == seen)
 }
 
 test "a simulation measures what sleeps" {
-  let took = async.simulate(Time.from_unix_millis(0)) {
+  let took = async.simulate(start: Time.from_unix_millis(0)) {
     let start = Clock.elapsed()
     Async.sleep(Duration.millis(1500))
     Clock.elapsed() - start
@@ -245,7 +245,7 @@ fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
 
 test "the clock of a simulation stops at the longest length of time" {
   let longest = Duration.micros(i64.largest())
-  let seen = async.simulate(Time.from_unix_seconds(0)) {
+  let seen = async.simulate(start: Time.from_unix_seconds(0)) {
     Async.sleep(longest)
     Async.sleep(longest)
     Clock.elapsed()

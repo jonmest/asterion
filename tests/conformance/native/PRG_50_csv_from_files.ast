@@ -14,7 +14,7 @@ fn rows_of(path: String) -> Array[CsvRow] does Files, Fail[FileError], Fail[Deco
 }
 
 test "a file is read in parts, even in the middle of a character" {
-  with files.in_memory([])
+  with files.in_memory(contents: [])
   // The parts have 65536 bytes.
   for before in 65520..65526 {
     let filler = "x".repeat(before)
@@ -27,7 +27,7 @@ test "a file is read in parts, even in the middle of a character" {
 }
 
 test "bytes that are not UTF-8 are a failure" {
-  with files.in_memory([])
+  with files.in_memory(contents: [])
   Files.write_bytes("people.csv", "name\né".to_bytes().concat([255]))?
   let read: Result[Array[CsvRow], DecodeError] = attempt { rows_of("people.csv")? }?
   let problem = read.map_err(fn(error) "${error}").err()

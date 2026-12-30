@@ -92,6 +92,6 @@ fn all() -> Unit does Console, Files, Fail[FileError] {
 fn main() -> Unit does Console, Files, Fail[FileError] {
   all()?
   print_line("in memory")
-  with files.in_memory([])
+  with files.in_memory(contents: [])
   all()?
 }

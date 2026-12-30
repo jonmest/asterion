@@ -183,7 +183,7 @@ fn check_both[E](
 test "somebody signs in, changes something, and signs out" {
   world { check_both(by_cookie) }
   world {
-    with sessions.in_memory(10)
+    with sessions.in_memory(most: 10)
     check_both(by_store)
   }
 }
@@ -222,7 +222,7 @@ fn check_times[E](
 test "a session goes on while it is used, and not longer than its longest time" {
   world { check_times(by_cookie) }
   world {
-    with sessions.in_memory(10)
+    with sessions.in_memory(most: 10)
     check_times(by_store)
   }
 }
@@ -251,7 +251,7 @@ test "a person is signed out everywhere" {
   }
 
   world {
-    with sessions.in_memory(10)
+    with sessions.in_memory(most: 10)
     let one = new_browser().go(post("/in/ada"), by_store)
     let two = new_browser().go(post("/in/bo"), by_store)
     assert(SessionStore.remove_all("ada") == Ok(()))
@@ -266,7 +266,7 @@ test "a person is signed out everywhere" {
 test "the store has no text that signs anybody in, and has room for only so many" {
   world {
     let mut seen: Array[(String, StoredSession)] = []
-    with sessions.in_memory(2)
+    with sessions.in_memory(most: 2)
 
     let watched = fn(request: Request) handle by_store(request) {
       SessionStore.add(id, record) => {

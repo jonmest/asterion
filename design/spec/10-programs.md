@@ -321,7 +321,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `checked(check)` asks `check` before each use of a file or folder, a `FileUse` `{ path, writes }`: with `Err(problem)`, the operation fails with this problem, and otherwise it goes on to the files outside, in memory or on the disk. A task that waits in both, as for a lock or for the next change of a watch, SHALL NOT keep another one from its files; only `check` itself runs for one use after the other. `only_reading` refuses every change with `NotAllowed`, which is how a program shows, and makes sure, that it only reads:
     ```ml
     test "the old notes stay when the disk is full" {
-      with files.in_memory([("notes/a.txt", "old")], failing: [("notes/b.txt", NoSpace)])
+      with files.in_memory(contents: [("notes/a.txt", "old")], failing: [("notes/b.txt", NoSpace)])
       assert(add_note("notes/b.txt", "new").is_err())
       assert(Files.read_text("notes/a.txt") == Ok("old"))
     }
@@ -551,7 +551,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`zone`** returns the time zone of the machine, so that a program shows times as the clock of its user does. It is the one that the variable `TZ` names, as in `Europe/Stockholm` or `:Europe/Stockholm`. If the variable is empty, it is UTC, as for the other programs of the system. Without the variable, it is the one that `/etc/localtime` leads to, or that `/etc/timezone` names if `/etc/localtime` is no link, and UTC if there is neither. It fails with the name if that is not a zone of the database, such as `CET-1CEST`, or with the path `/etc/localtime` if nothing says which zone this file has. In a page, it is the zone of the browser, and it fails if the browser does not know it.
   - **In a page,** `now` and `elapsed` are as exact as the browser allows, which is between 5 microseconds and 1 millisecond.
   - `Clock.today(zone)` is the date of today there. Nothing else in `std/time` asks for the present time: a program gets it from `Clock` and passes it on.
-  - **Tests:** `with time.clock_at(moment)` lets the clock stand still at a moment, with UTC as the zone of the machine, or the one of `zone:`. `with async.simulate(moment)` is for code that waits: there, the clock goes on with everything that sleeps (`[EFF-24]`).
+  - **Tests:** `with time.clock_at(moment)` lets the clock stand still at a moment, with UTC as the zone of the machine, or the one of `zone:`. `with async.simulate(start: moment)` is for code that waits: there, the clock goes on with everything that sleeps (`[EFF-24]`).
 - **[PRG-136]** **Lengths of time:** A `Duration` is made with a unit, or read:
 
   | Function | Type |

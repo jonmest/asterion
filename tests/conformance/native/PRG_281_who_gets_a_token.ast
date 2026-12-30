@@ -11,7 +11,7 @@ import std/web/oauth/tokens (TokenService)
 
 /// Whether a request to each address of `urls` has a token for the service at `address`.
 fn token_at(address: String, urls: Array[String]) -> Array[Bool] does Random {
-  with async.simulate(Time.from_unix_seconds(1800000000))
+  with async.simulate(start: Time.from_unix_seconds(1800000000))
 
   let provider = Provider.openid("https://id.test")
   let app = App.new(provider, "shop", secret: Some(Secret.new("a secret of the app")))
@@ -71,7 +71,7 @@ test "nobody else gets a token, however the address is written" {
 
 test "a request without a token is not sent, so that it can be tried again" {
   with random.seeded(7)
-  with async.simulate(Time.from_unix_seconds(1800000000))
+  with async.simulate(start: Time.from_unix_seconds(1800000000))
 
   let answer = fn(request: Request) {
     assert(request.url.starts_with("https://id.test"))

@@ -11,7 +11,7 @@ fn run(
 ) -> (String, Array[Message]) {
   let mut ended = "ended"
   let (_, sent) = async.simulate {
-    kafka.collected(given) {
+    kafka.collected(given: given) {
       handle body()? {
         Fail[KafkaError].raise(problem) => ended = "${problem}"
         Fail[DecodeError].raise(problem) => ended = "${problem}"

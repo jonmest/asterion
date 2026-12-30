@@ -163,14 +163,14 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
     (
       "read_line",
       fn(n) {
-        with files.in_memory([("a.txt", "a line\n".repeat(n))])
+        with files.in_memory(contents: [("a.txt", "a line\n".repeat(n))])
         files.lines("a.txt").fold(0, fn(sum, line) sum + line.byte_len()).unwrap_or(0)
       },
     ),
     (
       "files",
       fn(n) {
-        with files.in_memory(numbers(n).map(fn(name) ("folder/${name}", "x")))
+        with files.in_memory(contents: numbers(n).map(fn(name) ("folder/${name}", "x")))
         for name in numbers(n) {
           let _ = files.write_text("other/${name}", "x")
         }

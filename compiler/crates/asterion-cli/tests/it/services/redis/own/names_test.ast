@@ -42,7 +42,7 @@ test "a failure of the code is one of the test" {
 }
 
 test "the variables of the test stay its own" {
-  with env.in_memory([("NAME", "tea")])
+  with env.in_memory(variables: [("NAME", "tea")])
   with redis.in_test
   assert(Env.variable("NAME") == Ok("tea"))
 }

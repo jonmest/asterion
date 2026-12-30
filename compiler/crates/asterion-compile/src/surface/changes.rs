@@ -116,8 +116,8 @@ impl Surface {
     }
 
     /// Whether the function `name` only has new parameters with a default value, which a call
-    /// can leave out, and none of them last, where a block after a call goes, or first, where an
-    /// argument without a name can go (EXP-08, EXP-50, EXP-66). A function with a default value already
+    /// can leave out, and none of them last, where a block after a call goes, or first, where the
+    /// value before a dot goes (EXP-08, EXP-50, EXP-39). A function with a default value already
     /// cannot be used as a value, so its type does not matter.
     fn only_adds_defaults(&self, old: &Self, name: &str) -> bool {
         let (Some(before), Some(now)) = (old.with_defaults.get(name), self.with_defaults.get(name))

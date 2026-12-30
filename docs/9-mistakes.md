@@ -116,7 +116,7 @@ fn first_name() -> String does Files, Fail[FileError] {
 -->
 ```ml
 test "the first name is found" {
-  with files.in_memory([("names.txt", "Ada\nBen\n")])
+  with files.in_memory(contents: [("names.txt", "Ada\nBen\n")])
   assert(first_name()? == "Ada")
 }
 ```

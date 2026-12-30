@@ -14,7 +14,7 @@ fn shown[T](result: Result[T, FileError]) -> String {
 /// Runs code, and gives what it did with which path.
 fn uses(code: fn() -> Unit does (Files, Fail[FileError])) -> Array[String] {
   let mut all: Array[String] = []
-  with files.in_memory([("a", "1"), ("in/b", "2")])
+  with files.in_memory(contents: [("a", "1"), ("in/b", "2")])
 
   let result = files.checked(
     fn(use) {
@@ -39,7 +39,7 @@ test "reading only reads" {
 }
 
 test "code that only reads can change nothing" {
-  with files.in_memory([("a", "1")])
+  with files.in_memory(contents: [("a", "1")])
   with files.only_reading
 
   assert(Files.read_text("a")? == "1" && Files.list(".")? == ["a"])
@@ -60,7 +60,7 @@ test "code that only reads can change nothing" {
 }
 
 test "a disk that is full while a file is written" {
-  with files.in_memory([("a", "old")])
+  with files.in_memory(contents: [("a", "old")])
   let mut left = 2
   let saved = files.checked(
     fn(use) {
@@ -75,7 +75,7 @@ test "a disk that is full while a file is written" {
 // [EFF-33]
 test "a check that waits lets other tasks use files meanwhile" {
   let took = async.simulate {
-    with files.in_memory([("a.txt", "tea")])
+    with files.in_memory(contents: [("a.txt", "tea")])
     with files.checked(fn(_) {
       Async.sleep(Duration.seconds(1))
       Ok(())

@@ -16,7 +16,7 @@ fn home() -> Unit does View { text("home") }
 
 /// A machine with a file of its own beside those of the server.
 fn machine[T, E](body: fn() -> T does (Files, HttpStream, E)) -> T does E {
-  with files.in_memory([
+  with files.in_memory(contents: [
     ("/etc/secret", "key"),
     ("web/index.html", "<main id=\"app\"></main>"),
   ])

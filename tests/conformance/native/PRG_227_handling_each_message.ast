@@ -61,7 +61,7 @@ test "messages of other keys are handled at the same time, up to `at_once`" {
       ["a", "b", "c", "d", "e", "f"].map(fn(key) kafka.text("orders", key).with_key(key))
 
     let _ = async.simulate {
-      kafka.collected(messages) {
+      kafka.collected(given: messages) {
         kafka.consume(
           "billing",
           ["orders"],
@@ -150,7 +150,7 @@ test "a new group begins where it wants to, and an old one where it was" {
 
 test "what makes no sense is a panic" {
   let run = fn(body: fn() -> Unit does (Kafka, Async, Clock, Fail[KafkaError])) {
-    assert_panics { let _ = async.simulate { kafka.collected([]) { body()? } } }
+    assert_panics { let _ = async.simulate { kafka.collected(given: []) { body()? } } }
   }
 
   let each = fn(_: Received) ()

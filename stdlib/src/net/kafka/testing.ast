@@ -22,7 +22,7 @@ import std/time (Clock)
 ///   kafka.send(kafka.text("loud", text.to_upper()))?
 /// }
 /// let (_, sent) = async.simulate {
-///   with kafka.collected([kafka.text("quiet", "hello")])
+///   with kafka.collected(given: [kafka.text("quiet", "hello")])
 ///   kafka.consume("shouting", ["quiet"], each: shout)?
 /// }?
 /// assert(sent == [kafka.text("loud", "HELLO")])

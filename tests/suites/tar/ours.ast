@@ -70,7 +70,7 @@ fn unpack(bytes: Array[u8]) -> Unit does Files, Fail[String], Fail[FileError] {
 
 /// What is in a folder after a tar file was unpacked into it.
 fn unpacked(bytes: Array[u8]) -> Value does Fail[String] {
-  with files.in_memory([("secret", "x7f")])
+  with files.in_memory(contents: [("secret", "x7f")])
   let done: Result[Unit, FileError] = unpack(bytes)?
   done.map_err(fn(error) "${error}")?
 

@@ -3,7 +3,7 @@
 import std/system/files (Files)
 
 test "one writes alone, and several read" {
-  with files.in_memory([("data", "")])
+  with files.in_memory(contents: [("data", "")])
   let one = Files.open("data", ReadWrite)?
   let other = Files.open("data", Read)?
   assert(one.lock_now(Shared)? && other.lock_now(Shared)?)
@@ -13,7 +13,7 @@ test "one writes alone, and several read" {
 }
 
 test "a block has the lock until it ends" {
-  with files.in_memory([])
+  with files.in_memory(contents: [])
   let inner = Files.locked("lock") { Files.locked_now("lock", fn() 1)? }?
   assert(inner == None && Files.locked_now("lock", fn() 1)? == Some(1))
   let failed: Result[Unit, String] = attempt { Files.locked("lock") { Fail.raise("no") }? }?

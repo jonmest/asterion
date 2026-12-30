@@ -4,7 +4,7 @@ import std/system/files (FileError, Files)
 import std/time (Time)
 
 test "a link and what it leads to" {
-  with files.in_memory([("releases/7/run", "7"), ("releases/8/run", "8")])
+  with files.in_memory(contents: [("releases/7/run", "7"), ("releases/8/run", "8")])
   Files.create_link("current", to: "releases/7")?
   assert(Files.read_text("current/run")? == "7" && Files.read_link("current")? == "releases/7")
   assert(Files.info("current")?.kind == Folder && Files.link_info("current")?.kind == Link)
@@ -24,7 +24,7 @@ test "a link to nothing is refused, and says that this is the reason" {
 }
 
 test "two paths of one file" {
-  with files.in_memory([("a", "1"), ("c", "1")])
+  with files.in_memory(contents: [("a", "1"), ("c", "1")])
   Files.create_hard_link("b", to: "a")?
   assert(Files.is_same("a", "b")? && !Files.is_same("a", "c")?)
   assert(Files.info("a")?.links == 2 && Files.info("a")?.id == Files.info("b")?.id)
@@ -33,7 +33,7 @@ test "two paths of one file" {
 }
 
 test "dates change one at a time" {
-  with files.in_memory([("a", "1")])
+  with files.in_memory(contents: [("a", "1")])
   let (old, new) = (Files.info("a")?, Time.from_unix_millis(1700000000123))
   Files.set_dates("a", changed: Some(new))?
   assert(Files.info("a")?.changed == new && Files.info("a")?.read == old.read)

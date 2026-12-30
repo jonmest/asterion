@@ -256,7 +256,7 @@ test "the formatted report lists the lines in order" {
 }
 
 test "the logs of a folder are read, and the report is saved" {
-  with files.in_memory([
+  with files.in_memory(contents: [
     ("logs/a.log", "GET /a 200 10ms\n"),
     ("logs/old/b.log", "GET /a 200 30ms\n"),
     ("logs/notes.txt", "GET /c 500 1ms\n"),

@@ -89,7 +89,7 @@ test "bytes that nobody reads are passed over, and those of an earlier file are 
 }
 
 test "a folder on the disk and back, packed" {
-  with files.in_memory([
+  with files.in_memory(contents: [
     ("site/index.html", "<p>Hello</p>"),
     ("site/bin/run.sh", "echo"),
     ("site/r\u{0}e9.txt", "a name that is no UTF-8"),
@@ -260,7 +260,7 @@ test "every byte of a head can be wrong" {
 }
 
 test "a link below another link stays in the folder as well" {
-  with files.in_memory([("one/top/a.txt", ""), ("two/x/y/way/b.txt", "")])
+  with files.in_memory(contents: [("one/top/a.txt", ""), ("two/x/y/way/b.txt", "")])
   Files.create_folder("one/x/y")?
   Files.create_link("one/x/y/way", to: "../../top")?
 
@@ -285,7 +285,7 @@ test "a link below another link stays in the folder as well" {
 }
 
 test "of a link and a file with one name, the last one counts" {
-  with files.in_memory([("folder/b", "")])
+  with files.in_memory(contents: [("folder/b", "")])
   Files.create_link("folder/a", to: "b")?
 
   let packed: Array[u8] = {
@@ -352,7 +352,7 @@ fn unpack(packed: Array[u8], to: String) -> Unit does Files, Fail[TarError], Fai
 
 // The link stayed, and the file that it leads to got the bytes of `now`. A link to nothing was a name that no file can have.
 test "a file or a link takes the place of a link that is there already" {
-  with files.in_memory([
+  with files.in_memory(contents: [
     ("one/first.txt", "first"),
     ("two/first.txt", "first"),
     ("two/now", "second"),
@@ -386,7 +386,7 @@ test "a file or a link takes the place of a link that is there already" {
 }
 
 test "a file takes the place of a link that leads out, and a folder does not" {
-  with files.in_memory([("secret/key", "x7f")])
+  with files.in_memory(contents: [("secret/key", "x7f")])
   Files.create_folder("out")?
   Files.create_link("out/a", to: "../secret/key")?
   Files.create_link("out/b", to: "../secret")?

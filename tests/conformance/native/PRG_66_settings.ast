@@ -317,11 +317,11 @@ fn type_of_secret(text: String, expected: String) -> Unit {
 }
 
 test "a file is read by the end of its name, and a missing one can be allowed" {
-  let text = files.in_memory([("config.toml", "host = \"from-file\"\n")]) {
+  let text = files.in_memory(contents: [("config.toml", "host = \"from-file\"\n")]) {
     said(base().file("config.toml", optional: true).file("own.toml", optional: true))
   }
   assert(text.contains("from-file"))
-  let missing = files.in_memory([]) { said(base().file("config.toml")) }
+  let missing = files.in_memory(contents: []) { said(base().file("config.toml")) }
   assert(
     missing
       == "config.toml: ${FileError { path: "config.toml", tried: "open", problem: NotFound }}",

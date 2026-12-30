@@ -38,7 +38,7 @@ fn world[T](
     Some(http.json(Value.Object([token].concat(end))))
   }
 
-  handle (async.simulate(Time.from_unix_seconds(1800000000)) {
+  handle (async.simulate(start: Time.from_unix_seconds(1800000000)) {
     attempt {
       with pretend.in_memory([Pretend.new(app(), [], [])], instead: Some(answer))
       body()?
@@ -105,7 +105,7 @@ test "a token that no header can have is none" {
     Some(http.json(Value.Object([("access_token", Value.Text("a\r\nx-role: admin"))])))
   }
 
-  with async.simulate(Time.from_unix_seconds(1800000000))
+  with async.simulate(start: Time.from_unix_seconds(1800000000))
   let provider = Provider.new(
     "id",
     start: "https://id.test/start",

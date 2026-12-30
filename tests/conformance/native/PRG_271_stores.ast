@@ -59,7 +59,7 @@ fn check_store() -> Unit does SessionStore, Fail[SessionError] {
 }
 
 test "a store in memory, in a table, and in Redis do the same" {
-  with async.simulate(start())
+  with async.simulate(start: start())
   sessions.in_memory { check_store()? }?
 
   sqlite.in_memory {
@@ -146,7 +146,7 @@ fn without[T, E](
 }
 
 test "a store that is away ends one request with 503, whatever it does" {
-  with async.simulate(start())
+  with async.simulate(start: start())
   with random.seeded(7)
   with sessions.in_memory
 
@@ -180,7 +180,7 @@ test "a store that is away ends one request with 503, whatever it does" {
 }
 
 test "a session in a store has room for 64 KiB" {
-  with async.simulate(start())
+  with async.simulate(start: start())
   with random.seeded(7)
   with sessions.in_memory
   assert(served(Request.new(Post, "/keep/65000")).status == 204)
@@ -204,7 +204,7 @@ fn slow_to_set[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Async, E 
 }
 
 test "somebody who signs in while they are signed out everywhere is found the next time" {
-  with async.simulate(start())
+  with async.simulate(start: start())
   redis.in_memory {
     with slow_to_set
     with sessions.in_redis

@@ -1437,9 +1437,9 @@ fn an_exact_number_in_the_program_is_checked_and_reading_one_names_the_tag() {
 fn an_effect_in_a_test_names_what_the_library_has_for_it() {
     handled(&[
         (
-            "std/system/files with Files",
+            "std/system/files (Files)",
             "Files.remove(\"a\")",
-            "`with files.in_memory([])`",
+            "`with files.in_memory(contents: [])`",
         ),
         (
             "std/system/paths",
@@ -1452,18 +1452,18 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
             "`with random.seeded(7)`",
         ),
         (
-            "std/async with Async",
+            "std/async (Async)",
             "Async.check()",
             "`with async.simulate`",
         ),
         (
-            "std/time with Clock",
+            "std/time (Clock)",
             "let _ = Clock.now()",
             "`with time.clock_at(time)`",
         ),
         ("std/net/tcp", "let _ = tcp.open(\"a:1\")", "`tcp.answered`"),
         (
-            "std/system/env with Env",
+            "std/system/env (Env)",
             "let _ = Env.arguments()",
             "`with env.in_memory(",
         ),
@@ -1480,17 +1480,17 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
 fn an_effect_of_a_service_in_a_test_names_what_the_library_has_for_it() {
     handled(&[
         (
-            "std/database/redis with Redis",
+            "std/database/redis (Redis)",
             "let _ = Redis.increment(\"a\")",
             "`with redis.in_memory`",
         ),
         (
-            "std/cloud/storage with Storage",
+            "std/cloud/storage (Storage)",
             "let _ = Storage.remove(\"a\")",
             "`with storage.in_memory`",
         ),
         (
-            "std/web/sessions with SessionStore",
+            "std/web/sessions (SessionStore)",
             "let _ = SessionStore.remove_all(\"a\")",
             "`with sessions.in_memory`",
         ),
@@ -1505,7 +1505,7 @@ fn an_effect_of_a_service_in_a_test_names_what_the_library_has_for_it() {
             "`with http.without_server`",
         ),
         (
-            "std/net/http with HttpServer",
+            "std/net/http (HttpServer)",
             "let _ = HttpServer.serve(\"127.0.0.1:0\", [])",
             "`http.answer`",
         ),
@@ -1516,7 +1516,7 @@ fn an_effect_of_a_service_in_a_test_names_what_the_library_has_for_it() {
             "`with trace.ignored`",
         ),
         (
-            "std/observe/metrics with Metrics",
+            "std/observe/metrics (Metrics)",
             "let _ = Metrics.text()",
             "`with metrics.in_memory`",
         ),

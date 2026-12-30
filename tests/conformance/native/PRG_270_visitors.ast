@@ -89,7 +89,7 @@ fn seen[E](
 }
 
 fn world[T](body: fn() -> T does (Clock, Random, Async)) -> T does Random {
-  with async.simulate(Time.from_unix_seconds(1800000000))
+  with async.simulate(start: Time.from_unix_seconds(1800000000))
   body()
 }
 
@@ -184,7 +184,7 @@ test "a value that does not fit any more is none, and the person stays signed in
 test "a full store of this process lets visitors go before people" {
   with random.seeded(7)
   world {
-    with sessions.in_memory(3)
+    with sessions.in_memory(most: 3)
     let ada = in_store(post("/in/ada"))
     Async.sleep(Duration.seconds(1))
 

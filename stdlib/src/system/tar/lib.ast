@@ -17,7 +17,7 @@
 /// }
 ///
 /// test "a folder is there again" {
-///   with files.in_memory([("notes/a.txt", "Buy milk"), ("notes/b.tmp", "")])
+///   with files.in_memory(contents: [("notes/a.txt", "Buy milk"), ("notes/b.tmp", "")])
 ///   back_up("notes", "notes.tar.gz")?
 ///   tar.extract(compress.unpack_stream(Gzip, Files.parts("notes.tar.gz")), "again")?
 ///   assert(Files.read_text("again/backup/a.txt") == Ok("Buy milk"))

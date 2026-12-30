@@ -44,7 +44,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
       button("Delete", kind: Danger, disabled: busy) { delete() }
     }
     ```
-  - A parameter with a default value is given only by its name, except for the first one (`[EXP-66]`). Arguments without a name go to the parameters without a default value, in their order, so a reader counts only those, and the meaning of a call does not depend on which parameters with a default it leaves out. A block after a call goes to the last parameter (`[EXP-50]`).
+  - A parameter with a default value is given only by its name, also if it is the first one: `files.in_memory(contents: [("a.txt", "old")]) { main() }`. Only the value before a dot goes to the first parameter without it (`[EXP-39]`). Arguments without a name go to the parameters without a default value, in their order, so a reader counts only those, and the meaning of a call does not depend on which parameters with a default it leaves out. A block after a call goes to the last parameter (`[EXP-50]`).
   - A default value SHALL be a value of the type of the parameter. `[EXP-65]` says what can be one.
   - `caller` is the place of the call as a `String`: the path of the file in its package, its line, and its column, as `src/app.ast:42:15`. The parameter has the type `String`. A library uses it to tell calls apart by where they are written, as `state` of `std/web/page` does (`fn state[T](first: T, at: String = caller)`). A function that passes its own place on writes it as an argument: `state(first, at: at)`.
   - The default values are filled in after the arguments that the call writes, which are evaluated first, in the order of the code (`[EXP-03]`). Only a call by the name of the function, or as a method (`[EXP-39]`), fills them in. A function that has a parameter with a default value SHALL NOT be used as a value, as in `items.map(format)`, because the type of the value would have to say which parameters it can leave out: the error says to write a closure, `items.map(fn(item) format(item))`.
@@ -63,20 +63,6 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 
   - Any other value gets a name first: `let usual: Limits = Limits { most: 100, wait: 5 }`. That `let`, or the function of a tag, SHALL be visible to everyone who can see the function (`[MOD-12]`), so that they can look it up. Another parameter is no default value.
   - The function of a tag SHALL have no effects and no type parameters, and take two arrays, the first of `String`. If the compiler checks the texts of a tag, as for `date"..."` (`[PRG-58]`), it checks this one too. So a default value has no effects, and is the same value at every call.
-- **[EXP-66]** **A first argument without a name:** If a call has one argument without a name more than there are parameters without a default value for them, the first one goes to the first parameter. This is for functions whose first parameter is what they are about, but which can also do without:
-  ```ml
-  fn in_memory[T, E](files: Array[(String, String)] = [], failing: Array[String] = [], body: fn() -> T does (Files, E)) -> T does E
-  ```
-  ```ml
-  in_memory { main() }
-  in_memory([("a.txt", "old")]) { main() }
-  in_memory([("a.txt", "old")], failing: ["b.txt"]) { main() }
-  in_memory([("a.txt", "old")], main)
-  in_memory([("a.txt", "old")], body: main)
-  ```
-  - A parameter that gets its argument by name does not wait for one without a name, as `body` in the last of these calls.
-  - No other parameter with a default value can be given without its name, so a reader never counts them. In `value.name(arguments)` (`[EXP-39]`), the value is the first argument, so none of the others is.
-  - If a parameter without a default value misses its argument because of this, as in `in_memory([("a.txt", "old")])` alone, the message SHALL say which one.
 - **[EXP-09]** Shorthand punning is permitted when the variable name matches the parameter label (`transfer(from:, to:, amount:)`).
 - **[EXP-10]** **Pipelines:** `x |> f` means `f(x)`, and nothing more. On the right of `|>` stands a function, and the value on its left is the one argument that it gets. No other argument is ever added.
   ```ml

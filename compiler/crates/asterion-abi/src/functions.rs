@@ -92,7 +92,7 @@ macro_rules! with_runtime_functions {
             fn ast_with_system(body, handlers, added) -> Pair = WithSystem;
             /// A number by chance from 0 to a million, for `Async.sleep_about`.
             fn ast_async_chance(handlers, key) -> Word = AsyncChance;
-            /// `Lock.new(at_once)` (EFF-47).
+            /// `Lock.new(at_once:)` (EFF-47).
             fn ast_async_lock(places) -> Word = AsyncLock;
             /// `lock.run(body)` with the handlers of the call and the key of `Async`.
             fn ast_async_locked(lock, body, handlers, key) -> Pair = AsyncLocked;

@@ -9,12 +9,12 @@ fn with_each(
   body: fn() -> Unit does (Storage, Files, Async, Fail[StorageError]),
 ) -> Unit does Fail[StorageError] {
   async.simulate {
-    with files.in_memory([])
+    with files.in_memory(contents: [])
     with storage.in_memory
     body()?
   }?
   async.simulate {
-    with files.in_memory([])
+    with files.in_memory(contents: [])
     with storage.in_folder("photos")
     body()?
   }?

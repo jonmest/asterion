@@ -14,13 +14,13 @@ fn copy_twice() -> Unit does Files, Fail[FileError] {
 }
 
 test "text is read and written through a handler of the test" {
-  with files.in_memory([("notes.txt", "né")])
+  with files.in_memory(contents: [("notes.txt", "né")])
   copy_twice()?
   assert(Files.read_bytes("notes.txt")? == "néné".to_bytes())
 }
 
 test "a file is closed however the code ends" {
-  with files.in_memory([("notes.txt", "")])
+  with files.in_memory(contents: [("notes.txt", "")])
   let failed: Result[Unit, FileError] = attempt {
     let file = Files.open("notes.txt", Append)?
     defer file.close()
@@ -37,7 +37,7 @@ test "a file is closed however the code ends" {
 }
 
 test "bytes that are not UTF-8 are not text" {
-  with files.in_memory([])
+  with files.in_memory(contents: [])
   Files.write_bytes("notes.txt", [255])?
   let read = Files.read_text("notes.txt")
   assert(read == Err(FileError { path: "notes.txt", tried: "read", problem: NotText }))
@@ -59,7 +59,7 @@ test "a failure says what was tried, with which path, and why it failed" {
 }
 
 test "one file is read and written at once" {
-  with files.in_memory([("data", "0123456789")])
+  with files.in_memory(contents: [("data", "0123456789")])
   let file = Files.open("data", ReadWrite)?
 
   assert(file.read(2)? == "01".to_bytes())
@@ -78,13 +78,13 @@ test "one file is read and written at once" {
 }
 
 test "a new file for reading and writing is created, and one that is there stays" {
-  with files.in_memory([])
+  with files.in_memory(contents: [])
   Files.open("new", ReadWrite)?.write_text("a")?
   assert(Files.open("new", ReadWrite)?.read(9)? == "a".to_bytes())
 }
 
 test "what a file was not opened for fails" {
-  with files.in_memory([("a", "1")])
+  with files.in_memory(contents: [("a", "1")])
   let tried = fn(result: Result[Unit, FileError]) result.err().map(fn(error) error.display())
 
   let changed = tried(Files.open("a", Read)?.set_size(0))

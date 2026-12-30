@@ -969,7 +969,7 @@ fn bill_all() -> Unit does Kafka, Async, Bills, Fail[KafkaError], Fail[DecodeErr
 test "an order that comes twice is one bill" {
   let mut bills: Map[i64, Order] = Map.new()
   let (_, sent) = async.simulate {
-    with kafka.collected([kafka.json("orders", Order { id: 7 })], twice: true)
+    with kafka.collected(given: [kafka.json("orders", Order { id: 7 })], twice: true)
     handle bill_all()? {
       Bills.add(order) => {
         bills = bills.insert(order.id, order)

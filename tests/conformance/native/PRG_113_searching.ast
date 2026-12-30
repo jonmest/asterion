@@ -4,7 +4,7 @@ import std/system/files (FileUse, Files)
 
 /// The folder in which a search starts, and what it finds.
 fn searched(pattern: String) -> (String, Array[String]) {
-  with files.in_memory([
+  with files.in_memory(contents: [
     ("a/b.txt", ""),
     ("a/.git/config", ""),
     ("a/c/.git/config", ""),

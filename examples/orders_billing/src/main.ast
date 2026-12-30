@@ -39,7 +39,7 @@ fn billed(
 ) -> (Array[OrderPlaced], Array[Message]) does Fail[KafkaError], Fail[DecodeError] {
   let mut billed: Map[String, OrderPlaced] = Map.new()
   let (_, sent) = async.simulate {
-    with kafka.collected(messages, twice: true)
+    with kafka.collected(given: messages, twice: true)
     handle bill_all()? {
       Bills.add(event) => {
         // Under the number of the order, so that the second time changes nothing.

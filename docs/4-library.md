@@ -10574,7 +10574,7 @@ fn problems() -> Array[String] does Kafka
 ///   kafka.send(kafka.text("loud", text.to_upper()))?
 /// }
 /// let (_, sent) = async.simulate {
-///   with kafka.collected([kafka.text("quiet", "hello")])
+///   with kafka.collected(given: [kafka.text("quiet", "hello")])
 ///   kafka.consume("shouting", ["quiet"], each: shout)?
 /// }?
 /// assert(sent == [kafka.text("loud", "HELLO")])
@@ -12311,7 +12311,7 @@ fn count_words(folder: String) -> usize does Files, Fail[FileError] {
 }
 
 test "the words of all texts are counted" {
-  with files.in_memory([("notes/a.txt", "one two"), ("notes/old/b.txt", "three")])
+  with files.in_memory(contents: [("notes/a.txt", "one two"), ("notes/old/b.txt", "three")])
   assert(count_words("notes") == Ok(3))
   Files.write_text("notes/c.txt", "four five")?
   assert(count_words("notes") == Ok(5))
@@ -13559,7 +13559,7 @@ type Config = { host: String, port: u16, token: Secret[String], log_file: Option
 
 test "variables come after a file" {
   with env.in_memory(variables: [("SHOP_TOKEN", "x7f"), ("SHOP_LOG_FILE", "shop.log")])
-  with files.in_memory([("shop.toml", "port = 80")])
+  with files.in_memory(contents: [("shop.toml", "port = 80")])
   let config: Config = Settings.new()
     .default("host", "localhost")
     .file("shop.toml", optional: true)
@@ -13663,7 +13663,7 @@ fn back_up(folder: String, to: String) -> Unit does Files, Fail[FileError], Fail
 }
 
 test "a folder is there again" {
-  with files.in_memory([("notes/a.txt", "Buy milk"), ("notes/b.tmp", "")])
+  with files.in_memory(contents: [("notes/a.txt", "Buy milk"), ("notes/b.tmp", "")])
   back_up("notes", "notes.tar.gz")?
   tar.extract(compress.unpack_stream(Gzip, Files.parts("notes.tar.gz")), "again")?
   assert(Files.read_text("again/backup/a.txt") == Ok("Buy milk"))

@@ -41,7 +41,7 @@ pub(crate) const FOR_TESTS: &[ForTests] = &[
         names::FILES_IN_MEMORY,
         [
             "write `with ",
-            "([])` before it, which has files without a disk",
+            "(contents: [])` before it, which has files without a disk",
         ],
     ),
     ForTests::new(names::CONSOLE, names::CONSOLE_COLLECTED, COLLECTED),

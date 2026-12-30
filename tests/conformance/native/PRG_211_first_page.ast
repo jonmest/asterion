@@ -79,7 +79,7 @@ fn answer(app: Array[PageRoute], request: Request) -> Response {
     }
   }
 
-  with files.in_memory([("web/index.html", index()), ("web/main.js", "run()")])
+  with files.in_memory(contents: [("web/index.html", index()), ("web/main.js", "run()")])
   with http.without_server
 
   http.answer(server.pages(app, "web", serve), request).expect("an answer")
@@ -150,7 +150,7 @@ test "a cookie that an answer sets is not in the page, where every script could 
     Some(http.json("Ada").with_header("x-mine", "1").with_header("set-cookie", "session=secret"))
   }
 
-  with files.in_memory([("web/index.html", index())])
+  with files.in_memory(contents: [("web/index.html", index())])
   with http.without_server
 
   let routes = server.pages([page.route("/", view)], "web", serve)
@@ -167,7 +167,7 @@ test "a call that changes something is left for the script" {
 }
 
 test "a page whose service is away is a failure of the page, and the server goes on" {
-  with files.in_memory([("web/index.html", index())])
+  with files.in_memory(contents: [("web/index.html", index())])
   with http.without_server
 
   let away = fn(_: Request) -> Option[Response] does Fail[HttpError] {

@@ -11,14 +11,14 @@ fn shown[T](result: Result[T, FileError]) -> String {
 }
 
 test "a note is saved" {
-  with files.in_memory([("a.txt", "old")])
+  with files.in_memory(contents: [("a.txt", "old")])
   Files.write_text("a.txt", "new")?
   assert(Files.read_text("a.txt")? == "new")
   assert(Files.list(".")? == ["a.txt"])
 }
 
 test "the old notes stay when the disk is full" {
-  with files.in_memory([("notes/a.txt", "old")])
+  with files.in_memory(contents: [("notes/a.txt", "old")])
   let is_full = fn(use: FileUse) if use.writes { Err(FileProblem.NoSpace) } else { Ok(()) }
   let saved = files.checked(is_full) { Files.write_text("notes/a.txt", "new")? }
   assert(shown(saved) == "cannot open `notes/a.txt`: the disk is full")
@@ -26,7 +26,7 @@ test "the old notes stay when the disk is full" {
 }
 
 test "a path and all that is below it fail" {
-  with files.in_memory([("a", "1"), ("in/b", "2")], failing: [
+  with files.in_memory(contents: [("a", "1"), ("in/b", "2")], failing: [
     ("in", NotAllowed),
     ("full", NoSpace),
   ])
@@ -38,7 +38,7 @@ test "a path and all that is below it fail" {
 
 test "a path fails from the root and from the folder of the program" {
   for path in ["out", "/work/out", "./x/../out"] {
-    with files.in_memory([("out/a", "1"), ("outer", "2")], failing: [(path, NoSpace)])
+    with files.in_memory(contents: [("out/a", "1"), ("outer", "2")], failing: [(path, NoSpace)])
     for used in ["out/a", "/work/out/a", "./out/b"] {
       assert(shown(Files.write_text(used, "x")) == "cannot open `${used}`: the disk is full")
     }
@@ -47,7 +47,7 @@ test "a path fails from the root and from the folder of the program" {
 }
 
 test "a file is written, read by lines, and read in parts" {
-  with files.in_memory([])
+  with files.in_memory(contents: [])
   {
     let file = Files.open("a.txt", Write)?
     file.write_text("one\r\ntwo\n\nlast")?
@@ -72,7 +72,7 @@ test "a file is written, read by lines, and read in parts" {
 }
 
 test "an open file is still there after it was replaced and removed" {
-  with files.in_memory([("a", "old")])
+  with files.in_memory(contents: [("a", "old")])
   let file = Files.open("a", Read)?
   Files.write_text("a", "new")?
   Files.remove("a")?
@@ -81,7 +81,7 @@ test "an open file is still there after it was replaced and removed" {
 }
 
 test "a file that is not kept leaves no trace" {
-  with files.in_memory([("a", "old")])
+  with files.in_memory(contents: [("a", "old")])
   let failed: Result[Unit, String] = attempt {
     files.write("a", fn(file) {
       file.write_text("half")?
@@ -101,7 +101,7 @@ test "a file that is not kept leaves no trace" {
 }
 
 test "operations fail as on a disk" {
-  with files.in_memory([("a.txt", "a"), ("in/b.txt", "b")])
+  with files.in_memory(contents: [("a.txt", "a"), ("in/b.txt", "b")])
   assert(
     shown(Files.open("none/a.txt", Write))
       == "cannot open `none/a.txt`: the folder for it does not exist",
@@ -135,7 +135,7 @@ test "operations fail as on a disk" {
 }
 
 test "files and folders move" {
-  with files.in_memory([("a", "a"), ("b", "b"), ("in/deep/c", "c"), ("full/d", "d")])
+  with files.in_memory(contents: [("a", "a"), ("b", "b"), ("in/deep/c", "c"), ("full/d", "d")])
   Files.move("a", "b")?
   assert(Files.read_text("b")? == "a" && !Files.exists("a")?)
   Files.move("in", "out")?
@@ -159,7 +159,7 @@ test "files and folders move" {
 }
 
 test "sizes, dates, and permissions" {
-  with files.in_memory([("a", "four"), ("b", "")])
+  with files.in_memory(contents: [("a", "four"), ("b", "")])
   let before = Files.info("a")?
 
   assert(before.kind == PlainFile && before.size == 4 && before.links == 1)
@@ -175,7 +175,7 @@ test "sizes, dates, and permissions" {
 }
 
 test "a folder is walked, copied into, and removed" {
-  with files.in_memory([("tree/b", "b"), ("tree/a/c", "c"), ("other", "o")])
+  with files.in_memory(contents: [("tree/b", "b"), ("tree/a/c", "c"), ("other", "o")])
   let entries = [
     FileEntry { path: "tree/a", kind: Folder },
     FileEntry { path: "tree/a/c", kind: PlainFile },
@@ -192,7 +192,7 @@ test "a folder is walked, copied into, and removed" {
 
 test "one closed folder does not end the walk" {
   let there = [("a/1", ""), ("b/2", ""), ("b/.git/3", ""), ("c/4", "")]
-  with files.in_memory(there, failing: [("b/", NotAllowed)])
+  with files.in_memory(contents: there, failing: [("b/", NotAllowed)])
 
   let mut found: Array[String] = []
   for entry in Files.walk_results(".") {
@@ -213,16 +213,23 @@ test "one closed folder does not end the walk" {
 }
 
 test "names are left out with everything in them" {
-  with files.in_memory([("a/.git/1", ""), ("a/b/.git/2", ""), ("a/b/3", ""), ("a/4.tmp", "")])
+  with files.in_memory(contents: [
+    ("a/.git/1", ""),
+    ("a/b/.git/2", ""),
+    ("a/b/3", ""),
+    ("a/4.tmp", ""),
+  ])
+
   let mut found: Array[String] = []
   for entry in Files.walk("a", leave_out: [".git", "*.tmp"])? {
     found = found.push(entry.path)
   }
+
   assert(found == ["a/b", "a/b/3"])
 }
 
 test "a folder and a file for a while" {
-  with files.in_memory([])
+  with files.in_memory(contents: [])
   let gone = files.temporary_folder(fn(folder) {
     Files.write_text(paths.join(folder, "a"), "a")?
     folder
@@ -233,7 +240,7 @@ test "a folder and a file for a while" {
 }
 
 test "the root is never removed with everything in it" {
-  with files.in_memory([("a", "1")])
+  with files.in_memory(contents: [("a", "1")])
   assert(shown(Files.remove_all("/")) == "cannot remove `/`: that would remove everything")
   assert(
     shown(Files.remove_all("/tmp/..")) == "cannot remove `/tmp/..`: that would remove everything",

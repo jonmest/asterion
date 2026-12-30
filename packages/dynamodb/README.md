@@ -53,7 +53,7 @@ An expression in a `${}` becomes a piece of the new one, `join(rules, expr" and 
 | A record, a value of a sum type | A map, or a string if no variant holds anything, as in JSON |
 | `Option[T]` | `T`, or no attribute |
 
-DynamoDB has no empty set, so an empty `Set` is no attribute either, and is read as an empty one again. An item that does not fit fails with `Unreadable`, which has the place, such as `lines[2].price`.
+DynamoDB has no empty set, so an empty `Set` is no attribute either, and is read as an empty one again. An item that does not fit fails with `Unreadable`, which has the place, such as `lines[2].price`. An attribute that the type does not have is a mistake too, unless the type says `Codec(unknown: Ignored)`.
 
 ## When something fails
 A request that was not taken is sent again after a growing pause, 8 times together. When nobody knows whether a request was done, only one is sent again that is the same if it is done twice: a read, a put or a delete without a condition whose old item nobody asked for, and a transaction, which has a token. An update that adds one and whose answer is lost fails with `ConnectionLost` or `TimedOut`, because another try could count twice.

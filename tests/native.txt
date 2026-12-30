@@ -115,6 +115,7 @@ expressions/EXP_07_parameters_that_are_mut.ast
 expressions/EXP_07_states_of_a_fold.ast
 expressions/EXP_07_tuples_that_grow.ast
 expressions/EXP_07_two_variables_with_one_array.ast
+expressions/EXP_08_a_first_parameter_with_a_default.ast
 expressions/EXP_08_default_values.ast
 expressions/EXP_10_pipelines.ast
 expressions/EXP_11_gaps.ast
@@ -191,7 +192,6 @@ expressions/EXP_60_for_through_a_stream.ast
 expressions/EXP_61_a_loop_closes_its_stream.ast
 expressions/EXP_63_tasks_alone.ast
 expressions/EXP_65_default_values_with_names_and_tags.ast
-expressions/EXP_66_first_argument_without_a_name.ast
 expressions/GRM_06_words_that_are_also_names.ast
 expressions/GRM_13_blocks_after_calls_in_headers.ast
 expressions/exp_39_shapes.ast

@@ -50,7 +50,7 @@ fn both() -> Array[Serve] {
 
 fn world(body: fn(Serve) -> Unit does World) -> Unit does Random {
   for serve in both() {
-    async.simulate(Time.from_unix_seconds(1800000000)) {
+    async.simulate(start: Time.from_unix_seconds(1800000000)) {
       with sessions.in_memory
       body(serve)
     }
@@ -104,7 +104,7 @@ test "noting that a session is used does not take back what another request kept
   let week = settings(duration"7d", duration"30d")
 
   with random.seeded(7)
-  with async.simulate(Time.from_unix_seconds(1800000000))
+  with async.simulate(start: Time.from_unix_seconds(1800000000))
   with sessions.in_memory
 
   let serve = both()[1].answer

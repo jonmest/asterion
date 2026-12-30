@@ -19,7 +19,7 @@
 /// }
 ///
 /// test "the words of all texts are counted" {
-///   with files.in_memory([("notes/a.txt", "one two"), ("notes/old/b.txt", "three")])
+///   with files.in_memory(contents: [("notes/a.txt", "one two"), ("notes/old/b.txt", "three")])
 ///   assert(count_words("notes") == Ok(3))
 ///   Files.write_text("notes/c.txt", "four five")?
 ///   assert(count_words("notes") == Ok(5))

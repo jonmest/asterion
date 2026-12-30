@@ -20,7 +20,7 @@ fn sizes[E](path: String) -> Stream[usize, (Files, Fail[FileError], E)] {
 }
 
 test "a file and a table are one stream" {
-  with files.in_memory([("names.txt", "Bo\nAda\n")])
+  with files.in_memory(contents: [("names.txt", "Bo\nAda\n")])
   with sqlite.in_memory
   Database.execute(sql"create table names (name text)")?
   Database.execute(sql"insert into names values ('Cy'), ('Di')")?
@@ -30,7 +30,7 @@ test "a file and a table are one stream" {
 }
 
 test "a function of a program can leave room as well" {
-  with files.in_memory([("names.txt", "Ada\n\n")])
+  with files.in_memory(contents: [("names.txt", "Ada\n\n")])
   with sqlite.in_memory
   let all: Stream[usize, (Database, Files, Fail[FileError], Fail[DatabaseError])] =
     sizes("names.txt").concat(Database.query_stream(sql"select 7"))

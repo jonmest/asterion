@@ -1,5 +1,5 @@
-// The first argument needs no name if it is for the first parameter, which has a default value. It
-// is, if it is one more than the parameters without a default value need.
+// A parameter with a default value is given by its name, also if it is the first one. Only the value
+// before a dot goes there without it.
 
 type Page = { texts: Array[String] }
 
@@ -32,7 +32,7 @@ test "with a block for the last parameter" {
   assert(empty == (0, 0))
 
   let (found, failing) = {
-    with files = in_memory([("a.txt", "old")])
+    with files = in_memory(files: [("a.txt", "old")])
     files.len()
   }
 
@@ -40,7 +40,7 @@ test "with a block for the last parameter" {
   assert(failing == 0)
 
   let both = {
-    with files = in_memory([("a.txt", "old"), ("b.txt", "")], failing: ["b.txt"])
+    with files = in_memory(files: [("a.txt", "old"), ("b.txt", "")], failing: ["b.txt"])
     files.len()
   }
 
@@ -49,21 +49,18 @@ test "with a block for the last parameter" {
 
 test "without a block" {
   assert(pages() == "20 from 1")
-  assert(pages(50) == "50 from 1")
-  assert(pages(50, from: 3) == "50 from 3")
   assert(pages(size: 50) == "50 from 1")
-  assert((30 |> pages) == "30 from 1")
+  assert(pages(size: 50, from: 3) == "50 from 3")
+  assert((30 |> pages(size: _)) == "30 from 1")
 }
 
-test "a parameter without a default value comes first" {
+test "an argument without a name is for a parameter without a default value" {
   assert(needed(5) == "20 from 5")
   assert(needed(size: 5, from: 6) == "5 from 6")
-  assert(needed(5, 6) == "5 from 6")
-  assert(in_memory([("a.txt", "old")], count) == (1, 0))
-  assert(in_memory([("a.txt", "old")], count, failing: ["b.txt"]) == (1, 1))
-  assert(in_memory([("a.txt", "old")], body: count) == (1, 0))
-  assert(in_memory([("a.txt", "old")], failing: ["b.txt"], body: count) == (1, 1))
-  assert(needed(5, from: 6) == "5 from 6")
+  assert(needed(6, size: 5) == "5 from 6")
+  assert(in_memory(count, files: [("a.txt", "old")]) == (1, 0))
+  assert(in_memory(count, files: [("a.txt", "old")], failing: ["b.txt"]) == (1, 1))
+  assert(in_memory(files: [("a.txt", "old")], body: count) == (1, 0))
 }
 
 test "the value before a dot is the first argument" {

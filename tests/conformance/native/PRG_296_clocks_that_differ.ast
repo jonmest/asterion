@@ -113,7 +113,7 @@ test "a link to an object has the time of AWS as well" {
   let ahead = noon().plus(duration"2h")
   let result = at(ahead) {
     with random.seeded(1)
-    with async.simulate(ahead)
+    with async.simulate(start: ahead)
     with storage.connect_s3("https://storage.test", "letters", "us-east-1")
     let _ = Storage.find("a")
     Storage.download_link("a", duration"10m")

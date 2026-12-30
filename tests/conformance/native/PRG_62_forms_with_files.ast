@@ -118,7 +118,7 @@ test "the texts of a form with files are read into a record" {
 
 /// Saves the form of a request into files in memory, and gives what is in the folder then.
 fn saved(request: Request) -> (Result[SavedForm[Photo], u16], Array[(String, usize)]) {
-  files.in_memory([("photos/other/a.txt", "")]) {
+  files.in_memory(contents: [("photos/other/a.txt", "")]) {
     fixed {
       let form: Result[Result[SavedForm[Photo], Refusal], FileError] = attempt {
         attempt {

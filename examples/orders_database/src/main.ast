@@ -173,7 +173,7 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[LogEntry]) {
   }
 
   with log.collected
-  with async.simulate(Time.from_unix_millis(1798104600250))
+  with async.simulate(start: Time.from_unix_millis(1798104600250))
 
   let mut last: u8 = 0
   handle run() {

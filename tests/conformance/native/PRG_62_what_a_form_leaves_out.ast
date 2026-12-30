@@ -28,7 +28,7 @@ fn routes() -> Array[Route[(HttpStream, Files, Random)]] {
 }
 
 fn answered(path: String, body: String) -> String does Random {
-  with files.in_memory([("/photos/old", "")])
+  with files.in_memory(contents: [("/photos/old", "")])
   with http.without_server
   let request = Request.new(Post, path)
     .with_body(body.to_bytes(), "multipart/form-data; boundary=b")

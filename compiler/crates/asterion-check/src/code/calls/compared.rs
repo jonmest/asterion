@@ -40,6 +40,17 @@ struct Pair {
     parameter: usize,
 }
 
+/// The parameters with a default value that a call does not give by their names.
+fn left_out(callable: &Callable, arguments: &[Argument]) -> Vec<usize> {
+    let names = callable.names.as_deref().unwrap_or_default();
+    let is_left = |position: &usize| {
+        let name = names.get(*position).copied();
+        let is_given = arguments.iter().any(|one| one.label == name);
+        name.is_some() && callable.default_of(*position).is_some() && !is_given
+    };
+    (0..callable.parameters.len()).filter(is_left).collect()
+}
+
 impl Checker<'_, '_> {
     /// Reports a wrong number of arguments. The types of the arguments, which were just checked,
     /// say which one is missing or too many.
@@ -58,12 +69,13 @@ impl Checker<'_, '_> {
                     let mut others = (0..call.arguments.len()).filter(|at| !is_paired(at));
                     others.next().filter(|_| is_complete)
                 });
-                let Some(argument) = call.arguments.get(extra.unwrap_or(first)) else {
+                let extra = extra.unwrap_or(first);
+                let Some(argument) = call.arguments.get(extra) else {
                     return;
                 };
                 let place = self.place(argument.node);
                 let report = Report::new(SpecRule::EXP_08, place, wrong.message);
-                self.about_extra(report, callable, call.arguments)
+                self.about_extra(report, callable, call.arguments, extra)
             }
             Problem::Missing(by_order) => {
                 let fits = pairs.filter(|pairs| pairs.len() == call.arguments.len());
@@ -82,16 +94,12 @@ impl Checker<'_, '_> {
 
     /// Adds to a report about one argument too many what the call may have meant.
     fn about_extra(
-        &self,
+        &mut self,
         mut report: Report,
         callable: &Callable,
         arguments: &[Argument],
+        extra: usize,
     ) -> Report {
-        let last = arguments.last();
-        let last = last.and_then(|last| self.block_form(last.value));
-        if let Some(note) = last.and_then(closures::last_argument_note) {
-            report = report.note(note);
-        }
         let is_function = arguments.last().is_some_and(|last| {
             matches!(self.body.expressions[last.value].content, Expr::Closure(_))
         });
@@ -100,61 +108,78 @@ impl Checker<'_, '_> {
                 "`sort_by(key)` sorts by what a function gives for each element, and \
                  `sort_with(compare)` by a comparison of two",
             );
-        } else if let Some(name) = self.name_with_default(callable, arguments) {
+        } else if let Some(name) = self.name_with_default(callable, arguments, extra) {
             report = report.note(format!(
                 "a parameter with a default value is given by its name, as in `{name}: ...`"
             ));
         }
+        let last = arguments.last();
+        let last = last.and_then(|last| self.block_form(last.value));
+        if let Some(note) = last.and_then(closures::last_argument_note) {
+            report = report.note(note);
+        }
         report
     }
 
-    /// The first parameter with a default value that a call does not give, but could. The first
-    /// argument without a name already has the first parameter (EXP-66).
-    fn name_with_default(&self, callable: &Callable, arguments: &[Argument]) -> Option<String> {
-        let names = callable.names.as_deref()?.iter().enumerate();
-        let mut left = names.filter(|(position, name)| {
-            let is_given = arguments.iter().any(|one| one.label == Some(**name));
-            *position > 0 && callable.default_of(*position).is_some() && !is_given
-        });
-        left.next().map(|(_, name)| self.text(*name))
+    /// A parameter with a default value that a call does not give, but could: the first one that the
+    /// argument `extra` fits, or else the first of all.
+    fn name_with_default(
+        &mut self,
+        callable: &Callable,
+        arguments: &[Argument],
+        extra: usize,
+    ) -> Option<String> {
+        let left = left_out(callable, arguments);
+        let argument = arguments.get(extra);
+        let fitting = argument.and_then(|argument| self.fitting(callable, &left, argument));
+        let position = fitting.or_else(|| left.first().copied())?;
+        Some(self.text(*callable.names.as_ref()?.get(position)?))
     }
 
-    /// Reports `in_memory(files)` without the code that should run, where the files went to the
-    /// parameter for the code. `None` if they do not fit the first parameter either.
-    // [EXP-66]
-    fn only_for_first(
+    /// The first of the parameters `left` that an argument fits.
+    fn fitting(
+        &mut self,
+        callable: &Callable,
+        left: &[usize],
+        argument: &Argument,
+    ) -> Option<usize> {
+        let found = self.argument_type(argument)?;
+        let mut left = left.iter().copied();
+        left.find(|position| {
+            let wanted = callable.parameters.get(*position);
+            wanted
+                .is_some_and(|wanted| self.unifier.compare(*wanted, found) != Comparison::Different)
+        })
+    }
+
+    /// Reports `in_memory(files)`, where the files went to the parameter for the code because they
+    /// have no name. `None` if they fit no parameter with a default value.
+    // [EXP-08]
+    fn without_its_name(
         &mut self,
         callable: &Callable,
         arguments: &[Argument],
         at: &[usize],
     ) -> Option<Report> {
-        let (argument, position) = (arguments.first()?, *at.first()?);
-        if argument.label.is_some() || position == 0 || callable.default_of(0).is_none() {
+        let argument = arguments.first().filter(|first| first.label.is_none())?;
+        let taken_for = *callable.parameters.get(*at.first()?)?;
+        if !matches!(self.unifier.get(taken_for), Ty::Function(_)) {
             return None;
         }
-        let (first, found) = (*callable.parameters.first()?, self.argument_type(argument)?);
-        if self.unifier.compare(first, found) == Comparison::Different {
-            return None;
-        }
-        let (function, first) = (
+        let position = self.fitting(callable, &left_out(callable, arguments), argument)?;
+        let (function, name) = (
             self.text(callable.name?),
-            self.text(*callable.names.as_ref()?.first()?),
+            self.text(*callable.names.as_ref()?.get(position)?),
         );
-        let missing = self.parameter_text(callable, position)?;
-        let message = format!("`{function}` also needs `{missing}`: this is only its `{first}`");
-        let report = Report::new(SpecRule::EXP_66, self.place(argument.node), message);
-        let is_code = position + 1 == callable.parameters.len()
-            && matches!(
-                self.unifier.get(*callable.parameters.get(position)?),
-                Ty::Function(_)
-            );
-        if !is_code {
-            return Some(report);
-        }
-        Some(report.note(format!(
-            "write the code in a block after the call, `{function}(...) {{ ... }}`, or `with` before \
-             it for the rest of this block"
-        )))
+        let message = format!(
+            "this is the `{name}` of `{function}`, which has a default value and is given by its name: \
+             `{name}: ...`"
+        );
+        Some(Report::new(
+            SpecRule::EXP_08,
+            self.place(argument.node),
+            message,
+        ))
     }
 
     /// Adds to a report which parameters have no argument. With one, or without any argument, a
@@ -312,7 +337,7 @@ impl Checker<'_, '_> {
         let wrong: Vec<_> = (0..arguments.len()).filter(is_wrong).collect();
         let has_names = arguments.iter().any(|argument| argument.label.is_some());
         if let Some(place) = places.first().filter(|_| wrong.contains(&0))
-            && let Some(report) = self.only_for_first(callable, arguments, at)
+            && let Some(report) = self.without_its_name(callable, arguments, at)
         {
             found.retain(|other| !is_mismatch(other) || other.location() != *place);
             self.report(report);

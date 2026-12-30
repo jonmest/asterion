@@ -60,7 +60,7 @@ pub fn text(answer: Response) -> String {
 
 /// Runs `body` with a clock that waits for nobody.
 pub fn world[T, E](body: fn() -> T does (Async, Clock, E)) -> T does E {
-  with async.simulate(Time.from_unix_seconds(1800000000))
+  with async.simulate(start: Time.from_unix_seconds(1800000000))
   body()
 }
 

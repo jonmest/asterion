@@ -12,7 +12,7 @@ fn status(request: Request) -> Response does Fail[Refusal] {
   let answer = if request.query("empty") == None {
     http.text("a body of ${status}", status:)
   } else {
-    http.empty(status)
+    http.empty(status: status)
   }
   match request.query("to") {
     Some(to) => answer.with_header("location", to)

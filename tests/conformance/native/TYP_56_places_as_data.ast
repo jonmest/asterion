@@ -85,7 +85,7 @@ fn load(path: String) -> Config does Files, Fail[FileError], Fail[DecodeError] {
 
 /// What loading the configuration gave, as a test compares it.
 fn loaded(content: String) -> Result[Config, Array[String]] {
-  files.in_memory([("config.json", content)]) {
+  files.in_memory(contents: [("config.json", content)]) {
     let read: Result[Result[Config, FileError], DecodeError] =
       attempt { attempt { load("config.json")? }? }
     match read {

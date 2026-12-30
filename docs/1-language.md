@@ -26,7 +26,7 @@ price(2)   // 8
 price(2, each: 5)   // 10
 ```
 
-A function says the types of its parameters and of its result. The compiler finds the types inside of it. The last line is the result, and `return` is only for leaving early. `if` is a value, as `match` is. A parameter with a default value, such as `each`, can be left out, and is given by its name. Only the first one needs no name, as in `files.in_memory([("a.txt", "old")])`. A default value is one word or one text: a number, `None`, `[]`, `duration"5s"`, or the name of a `let` at the top of a file.
+A function says the types of its parameters and of its result. The compiler finds the types inside of it. The last line is the result, and `return` is only for leaving early. `if` is a value, as `match` is. A parameter with a default value, such as `each`, can be left out, and is given by its name. Only the first one needs no name, as in `files.in_memory(contents: [("a.txt", "old")])`. A default value is one word or one text: a number, `None`, `[]`, `duration"5s"`, or the name of a `let` at the top of a file.
 
 A function with one expression can be written with `=`. One that gives nothing has the result `Unit`:
 
@@ -348,7 +348,7 @@ regex"^${"a.b"}$".is_match("axb")          // false
 
 A text in `${}` stands for itself, so one from outside cannot change the pattern. A pattern in `${}` stays one.
 
-The name before the quotes is a **tag**: a function that gets the text and its values apart from each other. So `sql"..."` can send the values to the database on their own. A dollar sign is `\\$` in a pattern.
+The name before the quotes is a **tag**: a function that gets the text and its values apart from each other. So `sql"..."` can send the values to the database on their own. Its signature says which values can stand there: `fn sql(text: Array[String], parts: Array[SqlPart] from ToSql) -> Query` takes every type that implements `ToSql`. A dollar sign is `\\$` in a pattern.
 
 ## 4. When Something Fails
 A function that can fail says so, with `Fail` and the type of what goes wrong:
@@ -590,7 +590,7 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 
 | Instead of | A test writes |
 |---|---|
-| `Files` | `with files.in_memory([("a.txt", "old")])`, and `failing: [("b.txt", NoSpace)]` for paths that fail |
+| `Files` | `with files.in_memory(contents: [("a.txt", "old")])`, and `failing: [("b.txt", NoSpace)]` for paths that fail |
 | `Console` | `console.collected(input: "Ada\n") { greet() }`, which gives the result and what was written |
 | `Clock` | `with time.clock_at(moment)` |
 | `Random` | `with random.seeded(7)` |
@@ -610,7 +610,7 @@ fn add_name(name: String) -> Unit does Files, Console, Fail[FileError] {
 }
 
 test "a name is added" {
-  with files.in_memory([("names.txt", "Ada\n")])
+  with files.in_memory(contents: [("names.txt", "Ada\n")])
   let (_, written) = console.collected { add_name("Ben")? }?
   assert(Files.read_text("names.txt")? == "Ada\nBen\n")
   assert(written.output == "added Ben\n")
@@ -1077,7 +1077,7 @@ test "two pages at once" {
 }
 ```
 
-A task that gives nothing can stand alone: `scope.spawn { save(note) }`. `task.cancel()` stops a task. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulate`, no real time passes, and the tasks take turns in a fixed order. Its clock goes on with every sleep, from 1970 or from the `start` in `async.simulate(start) { ... }`, so a test of a whole day is over at once.
+A task that gives nothing can stand alone: `scope.spawn { save(note) }`. `task.cancel()` stops a task. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulate`, no real time passes, and the tasks take turns in a fixed order. Its clock goes on with every sleep, from 1970 or from the `start` in `async.simulate(start: start) { ... }`, so a test of a whole day is over at once.
 
 Tasks run on several processor cores, so a task cannot change a `mut` variable from outside:
 

@@ -93,7 +93,7 @@ fn main() -> ExitCode does Console, Env, Files, Fail[FileError] {
 
 /// Runs code with a small site in memory.
 fn with_site[E](body: fn(Options) -> Unit does (Files, E)) -> Unit does E {
-  with files.in_memory([
+  with files.in_memory(contents: [
     ("in/layout.html", "<title>TITLE</title>CONTENT"),
     ("in/index.md", "# Hello\n\nOne < two\n\n- a\n- b\n"),
     ("in/notes/1.md", "# First\n"),

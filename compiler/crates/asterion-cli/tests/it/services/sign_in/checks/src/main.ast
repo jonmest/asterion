@@ -27,7 +27,7 @@ fn main() {
   let address = Env.arguments().first().unwrap_or("memory")
   if address == "memory" {
     let provider = Provider.keycloak("https://id.test", "shop")
-    async.simulate(Clock.now()) {
+    async.simulate(start: Clock.now()) {
       with pretend.in_memory(apps.all(provider))
       with people.in_memory
       run(provider, [])?

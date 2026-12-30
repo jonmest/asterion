@@ -29,8 +29,7 @@ enum Turn {
 impl Checker<'_, '_> {
     /// Finds the parameter for each argument (EXP-08). The first `taken` parameters already have
     /// one. A block after the call is for the last parameter (EXP-50), and the other arguments
-    /// without a name are for the parameters without a default value, in their order. If there is one
-    /// argument more than those, the first one is for the first parameter (EXP-66). Returns `None`
+    /// without a name are for the parameters without a default value, in their order. Returns `None`
     /// after an error, and what is wrong with their number if that is still to be reported.
     pub(super) fn positions(
         &mut self,
@@ -259,23 +258,11 @@ fn open_positions(
         .take(unnamed.unwrap_or(0))
         .filter_map(|argument| names.iter().position(|name| Some(*name) == argument.label))
         .collect();
-    let open: Vec<usize> = (taken..callable.parameters.len())
+    (taken..callable.parameters.len())
         .filter(|position| {
             callable.default_of(*position).is_none()
                 && Some(*position) != last
                 && !by_label.contains(position)
         })
-        .collect();
-    let without_name = arguments.iter().filter(|one| one.label.is_none()).count();
-    // One that has its argument by name does not wait for one without.
-    let has_name = |position: &usize| {
-        let name = names.get(*position).copied();
-        name.is_some() && arguments.iter().any(|one| one.label == name)
-    };
-    let waiting = open.iter().filter(|position| !has_name(position)).count();
-    let is_for_first = taken == 0
-        && callable.default_of(0).is_some()
-        && !by_label.contains(&0)
-        && without_name > waiting + usize::from(last.is_some());
-    is_for_first.then_some(0).into_iter().chain(open).collect()
+        .collect()
 }

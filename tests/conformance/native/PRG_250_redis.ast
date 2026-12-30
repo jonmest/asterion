@@ -7,7 +7,7 @@ import std/web/sessions (SessionStore, StoredSession)
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
 fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
-  with async.simulate(Time.from_unix_millis(1798104600250))
+  with async.simulate(start: Time.from_unix_millis(1798104600250))
   let ended = redis.in_memory { body() }
   match ended {
     Ok(value) => value

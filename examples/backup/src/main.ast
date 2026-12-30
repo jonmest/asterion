@@ -184,7 +184,7 @@ test "the options are read" {
 }
 
 test "the first time copies everything, and the next time only what changed" {
-  with files.in_memory([("docs/a", "1"), ("docs/in/b", "2"), ("docs/x.tmp", "")])
+  with files.in_memory(contents: [("docs/a", "1"), ("docs/in/b", "2"), ("docs/x.tmp", "")])
   Files.create_link("docs/newest", to: "in/b")?
   assert(lines(usual())? == ["+ a", "+ in", "+ in/b", "+ newest"])
   assert(Files.read_link("copy/newest")? == "in/b")
@@ -199,14 +199,14 @@ test "the first time copies everything, and the next time only what changed" {
 
 test "a folder that cannot be read is named, and nothing is removed" {
   let there = [("docs/a", "1"), ("docs/closed/b", "2"), ("copy/closed/b", "2")]
-  with files.in_memory(there, failing: [("docs/closed", NotAllowed)])
+  with files.in_memory(contents: there, failing: [("docs/closed", NotAllowed)])
   let done = lines(usual())?
   assert(done.contains("+ a") && Files.exists("copy/closed/b")?)
   assert(done.contains("error: cannot list `docs/closed`: there is no permission"))
 }
 
 test "two backups do not run at once" {
-  with files.in_memory([("docs/a", "1"), ("copy/.backup-lock", "")])
+  with files.in_memory(contents: [("docs/a", "1"), ("copy/.backup-lock", "")])
   with Files.locked("copy/.backup-lock")?
   assert(lines(usual())? == ["error: another backup to `copy` runs"])
 }

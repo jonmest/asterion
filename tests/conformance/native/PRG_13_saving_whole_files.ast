@@ -10,7 +10,7 @@ fn failed(change: fn() -> Unit does (Files, Fail[FileError])) -> String does Fil
 }
 
 test "a text and bytes take the place of a file" {
-  with files.in_memory([("notes.json", "old")])
+  with files.in_memory(contents: [("notes.json", "old")])
   Files.write_text("notes.json", "é")?
   assert(Files.read_bytes("notes.json")? == [195, 169])
   Files.write_bytes("notes.json", [1, 2])?
@@ -19,7 +19,7 @@ test "a text and bytes take the place of a file" {
 }
 
 test "the path is as before until the file is kept" {
-  with files.in_memory([("a", "old")])
+  with files.in_memory(contents: [("a", "old")])
   files.write("a", fn(file) {
     file.write_text("new")?
     assert(Files.read_text("a")? == "old")
@@ -28,14 +28,14 @@ test "the path is as before until the file is kept" {
 }
 
 test "what cannot be kept fails, and the error names its path" {
-  with files.in_memory([("locked", "old")])
+  with files.in_memory(contents: [("locked", "old")])
   let saved = files.only_reading { failed(fn() Files.write_text("locked", "x")?) }
   assert(saved == "cannot open `locked`: there is no permission")
   assert(Files.read_text("locked")? == "old")
 }
 
 test "what is not written to its end is not kept" {
-  with files.in_memory([("data", "old")])
+  with files.in_memory(contents: [("data", "old")])
   let failed: Result[Unit, String] = attempt {
     files.write("data", fn(file) {
       file.write_text("half")?
