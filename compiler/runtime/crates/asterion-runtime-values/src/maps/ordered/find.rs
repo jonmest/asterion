@@ -6,15 +6,15 @@ use asterion_abi::LENGTH;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 
-use crate::maps::nodes::{BRANCH, KEYS, REST, ROOT};
-use crate::maps::place::{Found, Place};
+use crate::maps::ordered::nodes::{BRANCH, KEYS, REST, ROOT};
+use crate::maps::ordered::place::{Found, Place};
 use crate::orders::{self, Compares, WithOrder};
 use crate::{arrays, values};
 
 /// The place of a key, or the one where it would be, or the stop signal of the function that compares.
 /// `compare` and `how` are as for `with_order`.
 #[must_use]
-pub fn find(map: u64, key: u64, compare: u64, how: u64) -> Pair {
+pub(crate) fn find(map: u64, key: u64, compare: u64, how: u64) -> Pair {
     let search = Search {
         root: objects::field(map, ROOT),
         key,
@@ -31,28 +31,30 @@ impl WithOrder for Search {
     type Result = Pair;
 
     fn with(self, order: &mut impl Compares) -> Pair {
-        let mut node = self.root;
-        let mut place = Place::default();
-        while values::tag(node) == BRANCH {
-            // The first key is never looked at: the child has all that is smaller, too.
-            let found = search(objects::field(node, KEYS), 1, self.key, order);
-            let child = if found.is_there {
-                found.position
-            } else {
-                found.position.saturating_sub(1)
-            };
-            place = place.below(child);
-            node = arrays::element(objects::field(node, REST), child);
-        }
-        let found = search(objects::field(node, KEYS), 0, self.key, order);
-        if let Some(stopped) = order.stopped() {
-            return stopped;
-        }
-        Pair {
-            value: place.at(found).word(),
+        let place = place_in(self.root, self.key, order);
+        order.stopped().unwrap_or(Pair {
+            value: place.word(),
             status: 0,
-        }
+        })
     }
+}
+
+/// The place of a key in a tree. It means nothing if the function that compares stopped.
+pub(super) fn place_in(root: u64, key: u64, order: &mut impl Compares) -> Place {
+    let mut node = root;
+    let mut place = Place::default();
+    while values::tag(node) == BRANCH {
+        // The first key is never looked at: the child has all that is smaller, too.
+        let found = search(objects::field(node, KEYS), 1, key, order);
+        let child = if found.is_there {
+            found.position
+        } else {
+            found.position.saturating_sub(1)
+        };
+        place = place.below(child);
+        node = arrays::element(objects::field(node, REST), child);
+    }
+    place.at(search(objects::field(node, KEYS), 0, key, order))
 }
 
 /// Looks for a key in an array of keys, from a position on.
@@ -85,8 +87,8 @@ fn search(keys: u64, from: u64, key: u64, order: &mut impl Compares) -> Found {
 
 /// The leaf that a place is in, which the map keeps. The way to a place of another map can end at a
 /// branch, which is the answer then.
-fn leaf_at(map: u64, place: Place) -> u64 {
-    let mut node = objects::field(map, ROOT);
+fn leaf_at(root: u64, place: Place) -> u64 {
+    let mut node = root;
     let mut path = place.path();
     while values::tag(node) == BRANCH {
         let children = objects::field(node, REST);
@@ -102,9 +104,12 @@ fn leaf_at(map: u64, place: Place) -> u64 {
 
 /// The value at a place where a key is. `objects` is 1 if values are objects.
 #[must_use]
-pub fn value(map: u64, place: u64, objects: u64) -> u64 {
-    let place = Place::new(place);
-    let values = objects::field(leaf_at(map, place), REST);
+pub(crate) fn value(map: u64, place: u64, objects: u64) -> u64 {
+    value_in(objects::field(map, ROOT), Place::new(place), objects)
+}
+
+pub(super) fn value_in(root: u64, place: Place, objects: u64) -> u64 {
+    let values = objects::field(leaf_at(root, place), REST);
     let value = arrays::element(values, place.position());
     if objects != 0 {
         objects::retain(value);
@@ -112,10 +117,15 @@ pub fn value(map: u64, place: u64, objects: u64) -> u64 {
     value
 }
 
+/// The key at a place where one is. The caller gets no reference.
+pub(super) fn key_in(root: u64, place: Place) -> u64 {
+    arrays::element(objects::field(leaf_at(root, place), KEYS), place.position())
+}
+
 /// The leaf that a place is in, or a branch for a place that this map does not have.
 #[must_use]
 pub fn leaf(map: u64, place: u64) -> u64 {
-    let leaf = leaf_at(map, Place::new(place));
+    let leaf = leaf_at(objects::field(map, ROOT), Place::new(place));
     objects::retain(leaf);
     leaf
 }

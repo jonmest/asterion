@@ -191,6 +191,20 @@ impl Order {
     }
 }
 
+/// The largest tag of an [`Order`]. The order of the keys of a map is such a tag, or the address of the
+/// evidence for `Ord`, which is larger (decision 0115).
+pub const LAST_ORDER_TAG: u64 = 4;
+
+/// Where the evidence for `Ord` has its function `compare`, and the one for the hash. The compiler checks that
+/// the standard library declares them so.
+pub const ORD_COMPARE: u32 = 0;
+/// See [`ORD_COMPARE`].
+pub const ORD_HASH: u32 = 1;
+
+/// The position of the variant `Greater` of `Ordering`. `Equal` is the one before it. The compiler checks this
+/// as well.
+pub const GREATER: u64 = 2;
+
 /// A type of numbers, as the runtime library knows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NumberType {
@@ -274,13 +288,24 @@ impl NumberType {
 
 #[cfg(test)]
 mod tests {
-    use super::{FIELDS, Kind, MASK, NumberType, Shape, mask_offset, words_of};
+    use super::{
+        FIELDS, Kind, LAST_ORDER_TAG, MASK, NumberType, Order, Shape, mask_offset, words_of,
+    };
 
     #[test]
     fn number_types_survive_their_codes() {
         for number in NumberType::ALL {
             assert_eq!(NumberType::from_code(number.code()), Some(number));
         }
+    }
+
+    // [TYP-91]
+    #[test]
+    fn every_order_has_a_tag_that_is_no_address() {
+        assert_eq!(
+            Order::ALL.last().map(|last| u64::from(last.tag())),
+            Some(LAST_ORDER_TAG)
+        );
     }
 
     #[test]

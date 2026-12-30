@@ -3,11 +3,12 @@
 use std::cmp::Ordering;
 use std::mem;
 
-use asterion_abi::{FIELDS, Order, SHAPE, Shape};
+use asterion_abi::{FIELDS, GREATER, LAST_ORDER_TAG, ORD_COMPARE, ORD_HASH, Order, SHAPE, Shape};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{entries, memory, objects};
 
-use crate::orders::merge;
+use crate::maps::hashes;
+use crate::orders::{bytes, merge};
 use crate::text;
 
 /// The function of a closure without effects, with the closure, its handlers, and two arguments.
@@ -25,10 +26,36 @@ pub(crate) enum Direction {
     Descending,
 }
 
+/// The bit that says that a number is negative.
+const SIGN: u64 = 1 << 63;
+
+/// A key and its value, or another word that goes with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Keyed {
+    pub(crate) key: u64,
+    pub(crate) value: u64,
+}
+
 /// How two values are compared.
 pub(crate) trait Compares {
+    /// Whether a map keeps the hashes of its keys, because only code of the program makes them.
+    const KEEPS_HASHES: bool = false;
+
     /// The order of two values.
     fn order(&mut self, left: u64, right: u64) -> Ordering;
+
+    /// The hash of a value, which is the same for equal ones, or 0 if it has none (`hashes`).
+    fn hash(&mut self, value: u64) -> u64;
+
+    /// Whether two values are equal.
+    fn is_same(&mut self, left: u64, right: u64) -> bool {
+        self.order(left, right) == Ordering::Equal
+    }
+
+    /// Sorts keys, of which no two are equal, with what goes with them.
+    fn sort_keys(&mut self, keys: &mut [Keyed]) {
+        keys.sort_unstable_by(|left, right| self.order(left.key, right.key));
+    }
 
     /// Sorts words from the smallest to the largest. Equal ones keep their order.
     fn sort(&mut self, words: &mut [u64]) {
@@ -89,32 +116,133 @@ impl Called {
 }
 
 impl Compares for Signed {
+    fn hash(&mut self, value: u64) -> u64 {
+        hashes::word(value)
+    }
+
+    fn is_same(&mut self, left: u64, right: u64) -> bool {
+        left == right
+    }
+
     fn order(&mut self, left: u64, right: u64) -> Ordering {
         left.cast_signed().cmp(&right.cast_signed())
+    }
+
+    fn sort_keys(&mut self, keys: &mut [Keyed]) {
+        bytes::sort(keys, |word| word ^ SIGN);
     }
 }
 
 impl Compares for Unsigned {
+    fn hash(&mut self, value: u64) -> u64 {
+        hashes::word(value)
+    }
+
+    fn is_same(&mut self, left: u64, right: u64) -> bool {
+        left == right
+    }
+
     fn order(&mut self, left: u64, right: u64) -> Ordering {
         left.cmp(&right)
+    }
+
+    fn sort_keys(&mut self, keys: &mut [Keyed]) {
+        bytes::sort(keys, |word| word);
     }
 }
 
 impl Compares for Double {
+    fn hash(&mut self, value: u64) -> u64 {
+        hashes::double(value)
+    }
+
     fn order(&mut self, left: u64, right: u64) -> Ordering {
         let (left, right) = (f64::from_bits(left), f64::from_bits(right));
         left.partial_cmp(&right)
             .unwrap_or_else(|| left.is_nan().cmp(&right.is_nan()))
     }
+
+    fn sort_keys(&mut self, keys: &mut [Keyed]) {
+        bytes::sort(keys, |bits| {
+            // Negative numbers are larger the smaller their bits are, and there is one `NaN` at most, which
+            // comes last.
+            if f64::from_bits(bits).is_nan() {
+                u64::MAX
+            } else if bits & SIGN == 0 {
+                bits | SIGN
+            } else {
+                !bits
+            }
+        });
+    }
 }
 
 impl Compares for Texts {
+    fn hash(&mut self, value: u64) -> u64 {
+        hashes::text(text::bytes(value))
+    }
+
+    fn is_same(&mut self, left: u64, right: u64) -> bool {
+        left == right || text::bytes(left) == text::bytes(right)
+    }
+
+    // Eight bytes mostly decide, and are at hand. Keys often begin alike, as `user:1` and `user:2` do, so
+    // they are the first ones after what all have in common.
+    fn sort_keys(&mut self, keys: &mut [Keyed]) {
+        let Some(first) = keys.first().map(|first| text::bytes(first.key)) else {
+            return;
+        };
+        let common = keys.iter().fold(first.len(), |common, key| {
+            let pairs = first.iter().zip(text::bytes(key.key)).take(common);
+            pairs.take_while(|(one, other)| one == other).count()
+        });
+        let mut all: Vec<(u64, Keyed)> = keys
+            .iter()
+            .map(|key| {
+                let rest = text::bytes(key.key).get(common..).unwrap_or_default();
+                (beginning(rest), *key)
+            })
+            .collect();
+        all.sort_unstable_by(|(one, left), (other, right)| {
+            let order = one.cmp(other);
+            order.then_with(|| text::bytes(left.key).cmp(text::bytes(right.key)))
+        });
+        for (slot, (_, key)) in keys.iter_mut().zip(all) {
+            *slot = key;
+        }
+    }
+
     fn order(&mut self, left: u64, right: u64) -> Ordering {
         text::bytes(left).cmp(text::bytes(right))
     }
 }
 
 impl Compares for Called {
+    const KEEPS_HASHES: bool = true;
+
+    fn hash(&mut self, value: u64) -> u64 {
+        // A closure that only compares is never asked.
+        if self.evidence == 0 || self.stopped.is_some() {
+            return 0;
+        }
+        let function = objects::field(self.evidence, ORD_HASH);
+        let code = closure_code(memory::read(function, FIELDS));
+        let ended = code(function, 0, self.evidence, value);
+        entries::note(self.own);
+        if ended.status != 0 {
+            self.stopped = Some(ended);
+            return 0;
+        }
+        ended.value
+    }
+
+    // The sort of Rust stops the program if a function gives orders that do not fit together.
+    fn sort_keys(&mut self, keys: &mut [Keyed]) {
+        merge::sort(keys, &mut |left: Keyed, right: Keyed| {
+            self.order(left.key, right.key) == Ordering::Greater
+        });
+    }
+
     fn order(&mut self, left: u64, right: u64) -> Ordering {
         if self.stopped.is_some() {
             return Ordering::Equal;
@@ -191,6 +319,48 @@ pub(crate) fn with_order<W: WithOrder>(compare: u64, how: u64, does: W) -> W::Re
             function,
             evidence,
             greater: how & 0xffff,
+            own: entries::noted(),
+            stopped: None,
+        }),
+    }
+}
+
+/// The first eight bytes of a text as a number, which is not greater for a text that comes before.
+fn beginning(bytes: &[u8]) -> u64 {
+    let mut first = [0; 8];
+    for (slot, byte) in first.iter_mut().zip(bytes) {
+        *slot = *byte;
+    }
+    u64::from_be_bytes(first)
+}
+
+/// The order of the keys of a map as it keeps it: the tag of an [`Order`] if the runtime library compares
+/// them itself, or else the evidence for `Ord`. It gets one of the two.
+pub(crate) fn order_of_keys(order: u64) -> u64 {
+    if order <= LAST_ORDER_TAG {
+        return order;
+    }
+    let compare = objects::field(order, ORD_COMPARE);
+    match Order::from_tag(Shape::tag_of(memory::read(compare, SHAPE))) {
+        Order::Called => order,
+        known @ (Order::Signed | Order::Unsigned | Order::Double | Order::Text) => {
+            u64::from(known.tag())
+        }
+    }
+}
+
+/// Does something with the order of the keys of a map, which is as `order_of_keys` gives it.
+#[inline]
+pub(crate) fn with_keys<W: WithOrder>(order: u64, does: W) -> W::Result {
+    match Order::from_tag(order) {
+        Order::Signed => does.with(&mut Signed),
+        Order::Unsigned => does.with(&mut Unsigned),
+        Order::Double => does.with(&mut Double),
+        Order::Text => does.with(&mut Texts),
+        Order::Called => does.with(&mut Called {
+            function: objects::field(order, ORD_COMPARE),
+            evidence: order,
+            greater: GREATER,
             own: entries::noted(),
             stopped: None,
         }),

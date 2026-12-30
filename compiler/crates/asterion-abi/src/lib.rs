@@ -3,7 +3,6 @@
 //! The native code generator and the runtime library both use this crate, so that the two sides
 //! cannot disagree.
 
-mod effect_functions;
 #[macro_use]
 mod functions;
 mod generated;
@@ -18,8 +17,8 @@ mod variants;
 
 pub use image::{HEADER_SIZE, Header, IMAGE_MAGIC, TRAILER_MAGIC, TRAILER_SIZE, Trailer};
 pub use layout::{
-    COUNT, FIELDS, HANDLERS, Kind, LENGTH, MASK, MASKED, NumberType, Order, SHAPE, STATIC,
-    SYSTEM_ASYNC, Shape, WORD, mask_offset, words_of,
+    COUNT, FIELDS, GREATER, HANDLERS, Kind, LAST_ORDER_TAG, LENGTH, MASK, MASKED, NumberType,
+    ORD_COMPARE, ORD_HASH, Order, SHAPE, STATIC, SYSTEM_ASYNC, Shape, WORD, mask_offset, words_of,
 };
 pub use lines::{Line, Lines, Place, write_lines};
 pub use machine::Machine;
