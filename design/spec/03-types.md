@@ -7,6 +7,14 @@
 - **[TYP-04]** Special types:
   - `Unit` (written `()`): single-inhabitant type for expressions that produce no value.
   - `Never`: uninhabited bottom type for diverging expressions (`panic`, `return`, `break`, effect operations returning `Never`); `Never` unifies with any expected type. It implements `Eq`, `Display`, and `Debug`, whose functions are never called, because there is no value of it, so that a type with `Never` inside, as `Result[T, Never]`, compares and shows its other values.
+- **[TYP-105]** **Where built-in types are declared:** The library declares the types that are built into the language as it declares functions that are: in an `extern "intrinsic"` block, which only the library can have.
+  ```ml
+  extern "intrinsic" {
+    pub(pkg) type Array[T]
+    fn array_length[T](items: local Array[T]) -> usize does ()
+  }
+  ```
+  So `std/core/array` is the file of `Array`, and the functions for arrays there come with it, as with every other type (`[MOD-45]`). The prelude passes all of these types on. Their names have their meaning also without the library, and no other name can be declared in this way.
 
 ## 2. Records & Tuples
 - **[TYP-06]** Record types are nominal and declared with `type Name = { field: Type, ... }`.
@@ -63,6 +71,22 @@
   ```
 - **[TYP-35]** **Conditional implementations:** An implementation MAY put bounds on its type parameters: `impl[T: Eq] Eq for List[T] { ... }`. `deriving` adds these bounds automatically. Bounds apply only to type parameters, so looking for an implementation always ends. For the same reason, `deriving` cannot ask for a trait of a type such as `I.Item`: a field of such a type needs a bound that fixes it, as in `type Totals[I: Iter[Item = i32]]`, or the implementation is written by hand for the types that need it.
 - **[TYP-36]** **Required traits and default methods:** `trait Ord: Eq { ... }` requires every type that implements `Ord` to implement `Eq`. A trait function MAY have a body, which is used when an implementation leaves the function out. A required trait MAY fix an associated type, as a bound does (`[TYP-34]`): with `trait Numbers: Iter[Item = i32]`, a type implements `Numbers` only if its `Item` is `i32`, and for `T: Numbers`, `T.Item` is `i32`. The type MAY contain `Self` and its associated types, as in `trait Pairs: Iter[Item = (Self.Key, Self.Key)]`. Two bounds SHALL NOT fix the same type differently, also through the traits that they require.
+- **[TYP-104]** **What one function of a trait needs:** A function of a trait MAY ask for more than the trait does. Its brackets then have a bound for a type that each implementation chooses, beside its own type parameters:
+  ```ml
+  trait Iter {
+    type Item
+    type State
+    fn start(local self) -> Self.State
+    fn next(local self, state: Self.State) -> Option[(Self.Item, Self.State)]
+
+    fn sum[Self.Item: Zero](local self) -> Self.Item {
+      let mut sum: Self.Item = Zero.zero()
+      for item in self { sum = sum + item }
+      sum
+    }
+  }
+  ```
+  A type implements `Iter` whatever its elements are, and `items.sum()` needs elements with `Zero`. An implementation that writes such a function itself writes the same bound. Only a function of a trait or an implementation can have it, for a type of `Self`: everywhere else, a type parameter says the same, as in `fn total[I: Iter[Item = T], T: Zero](items: I) -> T`.
 - **[TYP-101]** **A name for several traits:** `trait Codec = Encode + Decode` gives two or more traits one name. As a bound, as a required trait, and after `deriving`, it stands for all of them: `T: Codec` means `T: Encode + Decode`.
   ```ml
   /// Everything that the shop keeps.
@@ -85,13 +109,6 @@
   - `Numeric` requires `Ord`, `Zero`, `One`, `Sub`, `Mul`, `Div`, `Rem`, `Display`, and `Debug`, and gives a type its ends (`[TYP-63]`) and its conversions (`[TYP-46]`). `Integer` requires `Numeric` and `Step` (`[TYP-66]`), and gives what only whole numbers have (`[TYP-43]`, `[TYP-48]`, `[TYP-63]`).
   - `Zero` requires `Add` and has `zero()`, and `One` requires `Mul` and has `one()`. Each type of numbers has both, and so has `Decimal`. `Duration` of `std/time` (`[PRG-136]`) has `Zero`. A type of a program MAY have them, so that `sum` and `product` (`[TYP-87]`) work with it.
   - Only the types of numbers of the language implement `Numeric`, `Integer`, and `Float` (`[TYP-86]`). An implementation for another type is a compile-time error. A number in generic code can only be checked because all types that it can have are known (`[TYP-85]`).
-- **[TYP-83]** **Functions beside a trait:** Some functions ask for more than a trait has: `sum` needs elements that can be added, and `round` has a default value. Such a function is written beside the trait, in its module, and the type of its first parameter is a type parameter with the trait as a bound:
-  ```ml
-  pub fn sum[I: Iter[Item = T], T: Zero](items: local I) -> T {
-    items.fold(T.zero(), fn(sum, item) sum + item)
-  }
-  ```
-  `value.name(arguments)` (`[EXP-39]`) calls it for every type that implements the trait, if the calling module can name the trait and use the function. It comes after the functions of the module of the type and of the indexes that pass it on, and before those of traits, so `items.max()` is the largest element of a list, although lists have an order as well. `Type.name(arguments)` (`[EXP-40]`) calls it too, and also one whose result is the type parameter. If several functions are for the type, the call is a compile-time error that names them.
 - **[TYP-84]** **What a call knows:** A function with bounds, or one that gets a function, SHALL cost no more than the same code written for the types and the functions of the call:
   - If a call gives types of numbers to type parameters whose bounds are the traits for calculating and comparing (`[TYP-23]`, `[TYP-73]`), or gives a type that a loop goes through to one with the bound `Iter`, the program has a copy of the function for these types, as `[TYP-70]` says for functions of traits.
   - In a native program, the code of a function that calls a function that it gets comes to the place of the call, if the call says which one it is: a closure that is written there, a variable that always is the same closure, or the name of a function. So `items.fold(0, fn(sum, item) sum + item)` is the loop that adds. This holds for functions of the library and of programs, but not for one that is long, that calls itself, or that has a `handle` or a `defer`.
@@ -177,7 +194,7 @@ These rules hold in every build and on every target.
   - `T: Step` stands for the types that a range can have: all whole numbers, because `Integer` requires it (`[TYP-73]`), and `Date` (`[TYP-100]`). A function that takes any range has this bound. The trait has `place_of_number()`, how many values of the type are smaller, and `number_at(place)`, the value at a place.
 - **[TYP-87]** **Sums and ends:** Everything that a `for` goes through has `sum()` if its elements implement `Zero`, `product()` if they implement `One`, and `min()` and `max()` if they implement `Ord`.
   - The sum of no elements is zero, and their product is one, so nobody has to ask first: `orders.map(fn(order) order.price).sum()` is the total of an empty order as well. A sum of whole numbers that does not fit panics as `+` does.
-  - `min()` and `max()` give an `Option`, which is `None` if there are no elements, and the first one of several that are equal.
+  - `min()` and `max()` give an `Option`, which is `None` if there are no elements, and the first one of several that are equal. Arrays, lists, maps, and sets can be compared as well, and `Ord` has functions with these names for two values (`[TYP-71]`). So these four have `min()` and `max()` of their own, which look at the elements, and `Ord.max(one, other)` is the larger one of two arrays.
 - **[TYP-61]** **Working with maps and sets:** The elements of a `Map` and of a `Set` are in the order of their keys, in every function and when they are iterated. If two keys are equal by `Ord`, the one that was there first stays, and for a set that is the element of the set that the function is called on. An element of a map is the pair of a key and its value, in a loop and in every function: `prices.filter(fn((name, price)) price > 2)`.
   - `Map[K, V]` has the functions of `Iter`, and `Map.new()`, `Map.from_array(pairs)`, where a later pair with the same key wins, `len()`, `is_empty()`, `get(key)`, `get_or(key, default)`, `contains(key)`, `insert(key, value)`, `insert_with(key, value, combine)`, which puts `combine(old, value)` in if the key has a value already, `update(key, change)` where `change` gets an `Option` and gives the new value, `remove(key)`, `first()` and `last()` for the pair with the smallest and the largest key, `keys()`, `values()`, `filter(condition)`, which gives a map, `map_values(change)`, whose function gets the value, `merge(other)`, where `other` wins for a key that both have, and `merge_with(other, combine)`, where `combine(mine, theirs)` gives the value for a key that both have.
   - `Set[T]` has the functions of `Iter`, and `Set.new()`, `Set.from_array(items)`, `len()`, `is_empty()`, `contains(item)`, `insert(item)`, `remove(item)`, `first()`, `last()`, `filter(condition)`, which gives a set, `union(other)`, `intersection(other)`, `difference(other)` for the elements that `other` does not have, `is_subset(other)`, and `is_disjoint(other)`. `map(change)` gives an array with a result for each element, so nothing is lost if two results are equal.

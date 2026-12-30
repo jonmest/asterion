@@ -35,7 +35,7 @@
   pub import yaml/writer (encode_text, to_text)
   ```
   Others write `import yaml` and `yaml.parse(text)`, or `import yaml (parse)`, and do not have to know the files. For them, `[MOD-31]` and `[MOD-32]` work as if `parse` were declared in `yaml`.
-  - Everything with a name of its own can be passed on: types, effects, traits, functions, and top-level values. A type comes with its variants and fields, an effect with its operations and what `deriving (Remote)` wrote for it, and a trait with its functions. An opaque type stays opaque (`[MOD-14]`).
+  - Everything with a name of its own can be passed on: types, effects, traits, functions, and top-level values. A type comes with its variants, its fields, and the functions for it in its file (`[MOD-45]`), an effect with its operations and what `deriving (Remote)` wrote for it, and a trait with its functions. An opaque type stays opaque (`[MOD-14]`).
   - The names in parentheses are needed. A whole module is not passed on: others import `net/route` by its path, if it has something for them. A name is passed on as it is, and not under another one.
   - The names can also be used in the index itself, but the import gives the module no name there: `import yaml/parser` does, next to it. So `pub import shapes/area (area)` is fine, and `as` is an error.
   - A name that is passed on is never unused (`[ARC-21]`). An index can have declarations and other imports of its own, and several imports that pass on names of one module.
@@ -48,19 +48,28 @@
   - Another package can import a module only if it has a declaration that is `pub`, or passes one on with `pub import`, and if it is not a part of an index (`[MOD-40]`). For `import yaml/parser`, the message SHALL show the import of the index that has its names.
   - Inside of the package, a module can import both `yaml` and `yaml/parser`. Messages and the editor offer the index, except to a module that the index itself imports, which would be a circle (`[MOD-05]`).
 
-- **[MOD-40]** **The parts of an index:** A module is a part of an index if the index passes on one of its declarations with `pub import`, directly or through another index, and it has no `pub import` itself. Another package SHALL NOT import a part, also if it has declarations that are `pub`. They are functions of the types that the index passes on, and are found by them (`[EXP-39]`, `[EXP-40]`):
+- **[MOD-45]** **What a module has for a type:** The functions for a type that stand in the file of the type come with it, as its fields do. An index that passes the type on can add functions of other files: it passes them on by name, or declares them. Together they are what the module of the type has for it, and what a dot calls (`[EXP-39]`, `[EXP-40]`). The same holds for an effect.
   ```ml
-  // src/calendar/day.ast, a part of `calendar`, which has `pub import calendar/day (Day)`
+  // src/calendar/lib.ast: the module of `Day` and of `Hour`
+  pub import calendar/day (Day)
+
+  pub import calendar/hour (Hour, start_of)
+  ```
+  ```ml
+  // src/calendar/day.ast
   pub(pkg) opaque type Day = i32
 
   pub fn parse(text: String) -> Option[Day] { usize.parse(text).ok().map(new) }
 
   pub fn next(day: Day) -> Day { Day(day.number() + 1) }
   ```
-  Another package writes `import calendar (Day)`, and then `Day.parse(text)` and `day.next()`. So two types of one index can both have a function `parse`, and nobody has to know which file has it.
+  With `fn start_of(day: Day) -> Hour` in `calendar/hour`, others write `import calendar (Day)`, and then `Day.parse(text)`, `day.next()`, and `day.start_of()`. So `Day` and `Hour` can both have a function `parse`.
+  - It is the same for everybody: a file of the package finds the functions that another package finds, and also those with `pub(pkg)`. The functions of its own file without `pub` are only for that file.
+  - An index SHALL NOT have a function for a type under a name that a function for the type in the file of the type has already, unless that one is only for its own file.
+- **[MOD-40]** **The parts of an index:** A module is a part of an index if the index passes on one of its declarations with `pub import`, directly or through another index, and it has no `pub import` itself. Another package SHALL NOT import a part. What is `pub` in it are the functions that come with the types and effects that the index passes on.
   - For `import calendar/day (Day)`, the message SHALL show `import calendar (Day)`. A name in the import that the index does not pass on is left out there, and the message says how it is called.
   - If code calls such a function as one of the index, as in `calendar.next(day)`, the message SHALL say that it is called on a value or on the type.
-  - A declaration of a part that is `pub`, but that no other package can reach, because it is no function of a type or effect of this part that the index passes on, and does not stand beside a trait of it that the index passes on (`[TYP-83]`), SHALL have a warning.
+  - A declaration of a part that is `pub`, but does not come with a type or effect that the index passes on, SHALL have a warning, because no other package can reach it.
   - A module in the folder of an index that is no part of it, as `net/route` next to `net/lib`, is imported by its own path.
   - The documentation (`[CMD-06]`) shows these functions on the page of the index, with their type.
 
@@ -100,7 +109,6 @@
   - **Functions:** `panic`, `assert`, `attempt`, `exit_code`, `exit_number`, `echo` and `todo` (`[PRG-77]`), and `print` and `print_line` (`[PRG-11]`).
 
   The prelude declares little itself: it is an index (`[MOD-33]`) that nobody imports, and passes on names of modules of the library. An import of one of its parts is an error that says that no import is needed.
-- **[MOD-41]** **Modules of types:** The functions of a type of the standard library are in the module that declares it, or in a module of their own, whose name is that of the type in small letters, with `_` between words, such as `std/core/option` for `Option`. It is in the folder of the module that declares the type, in the folder that this module itself is, in `std/core`, or directly in `std`; the first one of these that has a function for the type decides. So `items.map(f)` works without an import (`[EXP-39]`). `Char`, `String`, and arrays, which are built into the language, have such a module as well, in `std/core`. The types of numbers have their functions from traits (`[TYP-73]`). Nobody imports the module of a type that every module knows.
 - **[MOD-42]** **Modules that moved:** If an import names a module of the standard library that is not there, and there is one with the same last word in another folder, the message SHALL name it and show the whole import, without the names that this module does not have, and say which these are. The same holds for the paths and names that the library had in earlier versions: the message SHALL say where each of them is now, or why it is gone. If the names of one import are in several modules now, it shows an import for each.
   ```text
   error[MOD-08]: there is no module `std/http`
