@@ -2,8 +2,9 @@
 
 import std/async (CanRetry)
 import std/encoding/hex
-import std/net/http (HttpError, HttpOpen, HttpServer, Refusal, Request, Response)
+import std/net/http (Refusal, Request, Response)
 import std/net/http/headers (request_id)
+import std/net/http/inner/panics (panic_of, told_of)
 import std/net/http/observed/names (ends)
 import std/net/http/refusals (answer_to, or_refused)
 import std/observe/log (Field, Log)
@@ -22,7 +23,8 @@ import std/time (Clock, Duration)
 /// If `body` fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why. The entry has the text of the
 /// failure in the field `failure`, so nothing writes it a second time. The field is also there for an
 /// answer from status 500 on that `body` made itself, if that has a cause, as `Refusal.with_cause`
-/// gives it one. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
+/// gives it one. A panic of `body` is an entry with status 500 as well, whose field `calls` says where it was, and goes
+/// on. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
 /// without a status.
 /// also: access_log, logger
 pub(pkg) fn logged[X: Display + CanRetry, E](
@@ -43,10 +45,12 @@ pub(pkg) fn logged[X: Display + CanRetry, E](
   }
 
   ending = Some(response)
-  response
+
+  // The server writes no second entry for what this one has.
+  { ..response, cause: None }
 }
 
-/// Writes the entry about a request, which was stopped if it has no answer.
+/// Writes the entry about a request, which panicked or was stopped if it has no answer.
 fn write_request(
   request: Request,
   start: Duration,
@@ -59,7 +63,11 @@ fn write_request(
   ]
 
   let Some({ status, cause, .. }) = ending else {
-    return log.info("request stopped", fields: asked.push(Field.new("millis", millis)))
+    let Some(panic) = panic_of(request) else {
+      return log.info("request stopped", fields: asked.push(Field.new("millis", millis)))
+    }
+    let status = [Field.new("status", 500), Field.new("millis", millis)]
+    return log.error("request", fields: asked.concat(status).concat(told_of(panic)))
   }
 
   let fields = asked.concat([Field.new("status", status), Field.new("millis", millis)])
@@ -161,45 +169,4 @@ pub(pkg) fn traced[E](
   }
 
   (response, Ended { name: None, fields: ending, has_failed })
-}
-
-/// Runs `body`, and writes an entry `listens` with the address when a server of `HttpServer.serve` in it takes
-/// connections, and `listens no more` when it stops to. An entry before `serve` would come too early, and one after it
-/// never.
-///
-/// ```ml
-/// import std/net/http (HttpServer, Route)
-/// import std/net/http/observed
-/// import std/observe/log
-///
-/// fn main() {
-///   with log.to_standard_error
-///   with observed.servers_logged
-///   HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(_) http.text("hello"))])?
-/// }
-/// ```
-/// also: listening, ready, started
-pub(pkg) fn servers_logged[T, E](
-  body: fn() -> T does (HttpServer, E),
-) -> T does HttpServer, Log, E {
-  handle body() {
-    HttpServer.listen_at(address, settings) => {
-      let server: Result[HttpOpen, HttpError] = HttpServer.listen_at(address, settings)
-      if let Ok(server) = server {
-        log.info("listens", fields: [Field.new("address", server.address())])
-      }
-      resume(server)
-    }
-
-    HttpServer.stop_server(server) => {
-      let address = server.address()
-      HttpServer.stop_server(server)
-      log.info("listens no more", fields: [Field.new("address", address)])
-      resume(())
-    }
-
-    HttpServer.next_request(server) => resume(HttpServer.next_request(server))
-    HttpServer.read_request(arrival, count) => resume(HttpServer.read_request(arrival, count))
-    HttpServer.send_answer(arrival, response) => resume(HttpServer.send_answer(arrival, response))
-  }
 }

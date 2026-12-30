@@ -23,6 +23,7 @@ import std/async (Async, Publisher)
 import std/net/http (Http, HttpError, HttpServer, HttpStream, Request, Response, Route)
 import std/net/remote (Versioned)
 import std/net/remote/calling
+import std/observe/log (Log)
 import std/system/env (Env)
 import std/system/files (Files)
 import std/time (Clock)
@@ -81,7 +82,9 @@ fn logged(request: Request, response: Response, which: String) -> Response does 
   response
 }
 
-fn clearing_http() -> Unit does Env, Console, Clearing, Http, HttpServer, Async, Fail[HttpError] {
+fn clearing_http() -> Unit
+  does Env, Console, Clearing, Http, HttpServer, Async, Log, Fail[HttpError]
+{
   HttpServer.serve(
     clearing_address(),
     [Route.all(fn(request) logged(request, clearing_answer(request), "clearing"))],
@@ -91,12 +94,11 @@ fn clearing_http() -> Unit does Env, Console, Clearing, Http, HttpServer, Async,
 /// Runs the clearing service. With a folder argument, the ledger is saved there after every
 /// change and loaded on start.
 fn run_clearing() -> Unit
-  does Env, Console, Files, Http, HttpServer, Async, Fail[HttpError], Fail[String]
+  does Env, Console, Files, Http, HttpServer, Async, Log, Fail[HttpError], Fail[String]
 {
-  Console.print_line("the clearing house is at http://${clearing_address()}")
   match Env.arguments().get(1) {
     Some(folder) => {
-      Console.print_line("  its ledger is saved in ${folder}/ledger.json")
+      Console.print_line("the ledger is saved in ${folder}/ledger.json")
       clearing_files.persistent(folder, 0, fn() clearing_http()?)?
     }
     None => clearing_room.memory(fn() clearing_http()?)?
@@ -104,7 +106,7 @@ fn run_clearing() -> Unit
 }
 
 fn exchange_http() -> Unit
-  does Env, Console, Exchange, Http, HttpStream, HttpServer, Async, Fail[HttpError]
+  does Env, Console, Exchange, Http, HttpStream, HttpServer, Async, Log, Fail[HttpError]
 {
   HttpServer.serve(
     exchange_address(),
@@ -115,16 +117,16 @@ fn exchange_http() -> Unit
 /// Runs the exchange service. With a folder argument, the engine's state is saved there and
 /// loaded on start.
 fn run_exchange() -> Unit
-  does Env, Console, Clock, Files, Http, HttpStream, HttpServer, Async, Fail[HttpError],
+  does Env, Console, Clock, Files, Http, HttpStream, HttpServer, Async, Log, Fail[HttpError],
     Fail[String]
 {
   let url = clearing_url()
-  Console.print_line("the exchange is at http://${exchange_address()}, clearing at ${url}")
+  Console.print_line("the exchange asks the clearing house at ${url}")
 
   let folder = Env.arguments().get(1)
   let initial = match folder {
     Some(folder) => {
-      Console.print_line("  its state is saved in ${folder}/engine.json")
+      Console.print_line("its state is saved in ${folder}/engine.json")
       journal.load(folder)?
     }
     None => None
@@ -146,6 +148,7 @@ fn run_exchange() -> Unit
 }
 
 fn main() {
+  with log.to_standard_error
   match Env.arguments().first() {
     Some("clearing") => run_clearing()?
     Some("exchange") => run_exchange()?

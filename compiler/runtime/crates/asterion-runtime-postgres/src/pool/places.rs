@@ -329,6 +329,10 @@ impl Pool {
 }
 
 impl Database for Pool {
+    fn unchecked(&self) -> Option<String> {
+        self.settings.target.unchecked()
+    }
+
     fn wait(&self) -> Wait {
         Wait::Aside
     }

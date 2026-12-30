@@ -42,8 +42,10 @@ fn a_server_goes_on_after_the_program_had_no_file_left() {
     let program = built(
         "net_no_file_left",
         r#"import std/net/tcp
+import std/observe/log
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   tcp.serve(address, fn(connection) {
@@ -90,10 +92,12 @@ fn a_limit_of_time_around_reading_loses_nothing() {
         "net_limits_of_time",
         r#"import std/async (Async)
 import std/net/tcp (Connection)
+import std/observe/log
 import std/time (duration)
 
 /// Whether `numbers` lines come whole and in order to a task that stops waiting all the time.
 fn main() {
+  with log.to_standard_error(least: Warning)
   let numbers: usize = 400
   let server = fn(connection: Connection) {
     for number in 0..numbers {
@@ -131,9 +135,11 @@ fn a_limit_of_time_around_an_event_loses_nothing_of_it() {
         r#"import std/async (Async)
 import std/net/http (Client, HttpServer, Route)
 import std/net/http/events
+import std/observe/log
 import std/time (duration)
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let route = Route.get(
     "/",
     fn(_) http.stream_answer("text/event-stream", fn(out) {
@@ -163,14 +169,10 @@ fn main() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
 }
 
-// The time is often up while a thread of the runtime reads at this moment: what it takes then comes only once.
-// [EFF-36]
-#[test]
-fn a_limit_that_is_over_in_the_middle_of_a_read_loses_nothing() {
-    let program = built(
-        "net_limits_in_a_read",
-        r#"import std/async (Async)
+/// Reads lines from a connection and from a file, each under a limit of time that is over again and again.
+const IN_A_READ: &str = r#"import std/async (Async)
 import std/net/tcp (Connection, Tcp, TcpError)
+import std/observe/log (Log)
 import std/system/env (Env)
 import std/system/files (FileError, Files)
 import std/time (duration)
@@ -179,7 +181,7 @@ let numbers: usize = 3000
 
 fn line_of(number: usize) -> String { "number ${number}" }
 
-fn from_a_connection() -> Unit does Tcp, Async, Console, Fail[TcpError] {
+fn from_a_connection() -> Unit does Tcp, Async, Console, Log, Fail[TcpError] {
   let server = fn(connection: Connection) {
     for number in 0..numbers {
       let text = "${line_of(number)}\n"
@@ -217,11 +219,17 @@ fn from_a_file(path: String) -> Unit does Files, Async, Console, Fail[FileError]
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   from_a_connection()?
   from_a_file(Env.arguments()[0])?
 }
-"#,
-    );
+"#;
+
+// The time is often up while a thread of the runtime reads at this moment: what it takes then comes only once.
+// [EFF-36]
+#[test]
+fn a_limit_that_is_over_in_the_middle_of_a_read_loses_nothing() {
+    let program = built("net_limits_in_a_read", IN_A_READ);
     let path = program.with_extension("txt");
     let lines: Vec<String> = (0..20_000).map(|number| format!("{number}\n")).collect();
     fs::write(&path, lines.concat()).unwrap();

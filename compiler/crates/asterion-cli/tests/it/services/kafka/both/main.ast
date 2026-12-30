@@ -3,6 +3,7 @@
 
 import std/async (Async, CanRetry)
 import std/net/kafka (Kafka, KafkaError, Message, Received)
+import std/observe/log
 import std/system/env (Env)
 import std/time (Clock, duration)
 
@@ -117,6 +118,7 @@ fn work() -> Unit does Kafka, Async, Clock, Console, Fail[KafkaError] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   match Env.arguments() {
     ["memory"] => { let _ = async.simulate { kafka.collected(fn() work()?)? } }
     _ => {

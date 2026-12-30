@@ -8,6 +8,7 @@
 use std::ffi::{c_int, c_void};
 use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use std::{slice, thread};
@@ -125,7 +126,7 @@ fn an_answer_that_comes_at_once_is_refused_with_the_same_reason() {
     common::run(async {
         let servers = format!("localhost:{port}");
         let settings = Settings::new(&servers, Login::Nobody, Duration::from_secs(5))?;
-        let connected = Client::open(settings).await.map(|_| ());
+        let connected = Client::open(settings, Arc::default()).await.map(|_| ());
         let Err(Problem::NotConnected(problem)) = connected else {
             panic!("{connected:?}");
         };

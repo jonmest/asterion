@@ -375,6 +375,7 @@ It also needs a file `guests_page/index.html`. Copy [the one of the example](../
 import std/net/http (HttpServer)
 import std/net/http/static
 import std/net/remote
+import std/observe/log
 import std/system/env (Env)
 
 import guests_api (Guests)
@@ -393,6 +394,7 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
 }
 
 fn main() {
+  with log.to_standard_error
   let folder = Env.variable("GUESTS_FILES")?
   with in_memory
   HttpServer.serve(Env.variable("GUESTS_ADDRESS")?, [
@@ -414,6 +416,7 @@ test "a name that was signed is in the book" {
 ```text
 $ asterion dev
 wrote ./guests_page/dist/main.js
+2026-12-30T14:03:52.004000Z INFO listens address=127.0.0.1:36291
 the service listens at 127.0.0.1:36291
 serving http://127.0.0.1:8080/
 ```

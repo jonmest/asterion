@@ -2,6 +2,7 @@
 //! answers.
 
 use asterion_runtime_http as http;
+use asterion_runtime_io::notices;
 use asterion_runtime_objects::pair::Pair;
 
 pub(crate) extern "C" fn ast_http_call_handler(request: u64, handler: u64, handlers: u64) -> Pair {
@@ -20,8 +21,32 @@ pub(crate) extern "C" fn ast_http_answering() -> u64 {
     http::answering()
 }
 
-pub(crate) extern "C" fn ast_http_write_failure(text: u64) {
-    http::write_failure(text);
+pub(crate) extern "C" fn ast_http_panic(request: u64) -> u64 {
+    http::panic_of(request)
+}
+
+pub(crate) extern "C" fn ast_notices_begin() -> u64 {
+    notices::begin()
+}
+
+pub(crate) extern "C" fn ast_notices_say(notices: u64, notice: u64) {
+    notices::say(notices, notice);
+}
+
+pub(crate) extern "C" fn ast_notices_next(notices: u64) -> Pair {
+    notices::next(notices)
+}
+
+pub(crate) extern "C" fn ast_notices_next_now(notices: u64) -> u64 {
+    notices::next_now(notices)
+}
+
+pub(crate) extern "C" fn ast_notices_end(notices: u64) {
+    notices::end(notices);
+}
+
+pub(crate) extern "C" fn ast_notices_forget(notices: u64) {
+    notices::forget(notices);
 }
 
 pub(crate) extern "C" fn ast_http_listen(address: u64, settings: u64) -> Pair {

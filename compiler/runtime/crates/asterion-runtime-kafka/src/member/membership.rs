@@ -7,6 +7,7 @@ use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use asterion_runtime_io::notices::Notice;
 use asterion_runtime_io::reactor;
 use asterion_runtime_values::{text, values};
 use tokio::sync::futures::Notified;
@@ -15,6 +16,7 @@ use tokio::time;
 
 use super::batch::{Batch, Part};
 use super::lines::{Ends, Partition};
+use super::moves::HAND_OVER;
 use super::notes::Done;
 use super::shared::{Phase, Shared, Taken, lock};
 use crate::blocking;
@@ -309,6 +311,20 @@ impl Member {
             usize::try_from(count).unwrap_or(1)
         });
         counts.sum()
+    }
+
+    /// Says for how many messages the program waits before it stops, if it does.
+    pub(crate) fn say_what_is_in_work(&self) {
+        let count = self.count_in_work();
+        if count > 0 {
+            let message =
+                "kafka: messages are still in work, and the program stops when they have ended";
+            let notice = Notice::info("stopping", message).with("group", self.group());
+            let notice = notice.with("messages", count);
+            self.shared
+                .notices
+                .say(notice.with("seconds", HAND_OVER.as_secs()));
+        }
     }
 
     /// Waits until no message is in work, after `finish`, and then ends the membership.

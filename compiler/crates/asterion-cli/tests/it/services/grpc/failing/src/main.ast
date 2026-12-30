@@ -60,7 +60,7 @@ fn until_it_listens(address: String) -> Unit does Tcp, Async {
 
 fn main() {
   let [first, second] = Env.arguments() else { panic("two addresses") }
-  with log.to_standard_error(least: Error)
+  with log.to_standard_error(least: Error, style: Readable)
   let service = stock.stock_service(counting)
 
   let logged = [service] |> Service.around(_, fn(next) {

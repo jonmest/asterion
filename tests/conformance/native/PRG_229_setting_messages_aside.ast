@@ -1,6 +1,7 @@
 import std/async (Async)
 import std/encoding (DecodeError)
 import std/net/kafka (Kafka, KafkaError, Message)
+import std/observe/log
 
 type Order = { id: i64 } deriving (Codec)
 
@@ -11,6 +12,7 @@ fn run(
 ) -> (String, Array[Message]) {
   let mut ended = "ended"
   let (_, sent) = async.simulate {
+    with log.ignored
     kafka.collected(given: given) {
       handle body()? {
         Fail[KafkaError].raise(problem) => ended = "${problem}"

@@ -14,6 +14,7 @@ use super::tls::{certificates, run_natively};
 
 /// Keys that cannot be used, then a server in parts that answers the client of the same program.
 const OWN: &str = r#"import std/net/http (Client, HttpError, HttpServer, HttpStream, Request, Response, Route, Tls)
+import std/observe/log
 
 fn routes() -> Array[Route[HttpStream]] {
   [
@@ -38,6 +39,7 @@ fn shown(result: Result[Response, HttpError]) -> String {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   for wrong in [
     { ..keys, key: "CERTS/none.pem" },
@@ -76,8 +78,10 @@ fn a_server_over_tls_reads_its_keys_and_answers_its_own_client() {
 
 /// Values with spaces around them, which HTTP/2 forbids and HTTP/1.1 leaves out.
 const SPACES: &str = r#"import std/net/http (Client, HttpServer, Request, Route, Tls)
+import std/observe/log
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let routes = [Route.get("/", fn(request) http.text(request.header("x-a").debug()).with_header("x-b", " 1\t"))]
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes, tls: Some(keys))?)?
@@ -100,6 +104,7 @@ fn a_value_of_a_header_goes_out_without_spaces_around_it_over_http_2() {
 /// A server over TLS that says where it listens, with a `defer` around `serve`.
 const SERVER: &str = r#"import std/net/http (HttpServer, HttpStream, Route, Tls)
 import std/net/tcp
+import std/observe/log
 
 fn routes() -> Array[Route[HttpStream]] {
   [
@@ -117,6 +122,7 @@ fn routes() -> Array[Route[HttpStream]] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let address = tcp.served(fn(_) (), fn(address) address)?
   defer print_line("closed")

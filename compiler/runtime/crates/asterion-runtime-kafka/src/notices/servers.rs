@@ -6,9 +6,9 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
+use asterion_runtime_io::notices::{Notice, Notices};
 use rdkafka::statistics::Broker;
 
-use super::said::{Notice, Notices};
 use super::words;
 use crate::problems::Reason;
 
@@ -108,10 +108,12 @@ impl Servers {
         let up: Vec<&str> = up.map(|one| one.nodename.as_str()).collect();
         self.away.retain(|server, away| {
             let is_up = up.contains(&server.as_str());
-            let time = words::seconds(now.saturating_duration_since(away.since));
+            let time = now.saturating_duration_since(away.since);
             if is_up && away.is_said {
-                let text = format!("the server {server} answers again, after {time}");
-                notices.say(Notice::info(&format!("back {server}"), &text));
+                let message = "kafka: a server answers again";
+                let notice = Notice::info(&format!("back {server}"), message);
+                let notice = notice.with("server", server.as_str());
+                notices.say(notice.with("seconds", time.as_secs()));
             }
             !is_up && now.saturating_duration_since(away.last) < FORGOTTEN
         });
@@ -119,13 +121,12 @@ impl Servers {
             let time = now.saturating_duration_since(away.since);
             if time >= AWAY {
                 away.is_said = true;
-                let Away { reason, .. } = away;
-                let text = format!(
-                    "the server {server} is away for {}: {}; it is tried again without an end",
-                    words::seconds(time),
-                    reason.text
-                );
-                notices.say(Notice::warning(&format!("away {server}"), &text));
+                let notice = Notice::warning(&format!("away {server}"), "kafka: a server is away")
+                    .with("server", server.as_str())
+                    .with("seconds", time.as_secs())
+                    .with("reason", away.reason.text.as_str())
+                    .with("next", "it is tried again without an end");
+                notices.say(notice);
             }
         }
     }
@@ -254,7 +255,7 @@ mod tests {
     #[test]
     fn a_server_that_is_away_is_said_after_a_while_and_when_it_is_back() {
         let start = Instant::now();
-        let notices = Notices::new();
+        let notices = Notices::default();
         let mut servers = Servers::new("a:9092");
         let mut broker = Broker {
             nodename: "a:9092".to_owned(),
@@ -262,7 +263,7 @@ mod tests {
         };
         assert!(servers.failed(REFUSED, start).is_some());
         servers.look([&broker].into_iter(), &notices, start + AWAY / 2);
-        assert!(notices.all().is_empty());
+        assert_eq!(notices.next_now(), None);
         servers.look([&broker].into_iter(), &notices, start + AWAY);
         assert_eq!(servers.problems(start + AWAY).len(), 0);
         assert_eq!(servers.problems(start + PROBLEM).len(), 1);
@@ -270,12 +271,17 @@ mod tests {
         let later = start + AWAY + Duration::from_secs(5);
         servers.look([&broker].into_iter(), &notices, later);
         assert!(servers.reason().is_none());
+        let said = || notices.next_now().map(|notice| notice.to_string());
         assert_eq!(
-            notices.all(),
+            [said(), said(), said()],
             [
-                "kafka: the server a:9092 is away for 10 seconds: connection refused, because nothing \
-                 listens there; it is tried again without an end",
-                "kafka: the server a:9092 answers again, after 15 seconds",
+                Some(
+                    "kafka: a server is away server=a:9092 seconds=10 reason=connection refused, because \
+                     nothing listens there next=it is tried again without an end"
+                        .to_owned()
+                ),
+                Some("kafka: a server answers again server=a:9092 seconds=15".to_owned()),
+                None,
             ]
         );
     }
@@ -284,7 +290,7 @@ mod tests {
     #[test]
     fn a_server_that_nobody_asks_for_any_more_is_forgotten() {
         let start = Instant::now();
-        let notices = Notices::new();
+        let notices = Notices::default();
         let mut servers = Servers::new("b:9092,c:9092");
         let reason = servers.failed(REFUSED, start);
         let text = reason.map(|reason| reason.text).unwrap_or_default();

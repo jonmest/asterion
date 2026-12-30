@@ -5,6 +5,7 @@ use crate::files::conformance::same;
 /// A server in parts that reads a body in parts, answers in parts, fails, and answers with 404,
 /// and the client, which sends whole bodies and bodies in parts, and fails in the ways of `fetch`.
 const WEB: &str = r#"import std/net/http (Client, Http, HttpError, HttpServer, HttpStream, Request, Response, Route)
+import std/observe/log
 
 fn routes() -> Array[Route[HttpStream]] {
   [
@@ -38,6 +39,7 @@ fn shown(result: Result[Response, HttpError]) -> String {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   with base = http.served(fn() HttpServer.serve("127.0.0.1:0", routes())?)?
   let client = Client.new(base)
   print_line(shown(client.get("/missing")))
@@ -75,6 +77,7 @@ fn a_web_server_answers_the_client_of_its_own_program() {
 /// A client that stops waiting for an answer: the task of the request function is cancelled, so
 /// its `defer` runs and it does not go on.
 const LEFT: &str = r#"import std/async (Async)
+import std/observe/log
 import std/time (Duration)
 import std/net/http (Http, HttpServer, Request, Response, Route)
 
@@ -89,6 +92,7 @@ fn slow(request: Request) -> Response does Async, Console {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(slow)])?)?
   let _ = Http.get("${url}/ready")?
   let answer = async.timeout(Duration.millis(300), fn() Http.get("${url}/left"))

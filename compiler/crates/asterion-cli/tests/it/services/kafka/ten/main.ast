@@ -11,7 +11,7 @@ import std/encoding/hex
 import std/encoding/json
 import std/net/http (HttpError, Refusal, Request, Response, Route)
 import std/net/kafka (Kafka, KafkaError)
-import std/observe/log (LogEntry)
+import std/observe/log (Field)
 import std/observe/metrics (Metrics)
 import std/system/env (Env)
 import std/system/files (FileError, Files)
@@ -248,16 +248,26 @@ fn work() -> Unit
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let (_, entries) = log.collected {
     with metrics.in_memory
     with sqlite.in_memory
     with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
-    with kafka.logged
     with kafka.measured
     work()?
   }?
 
-  let texts = entries.map(fn(entry: LogEntry) entry.message)
-  let has = fn(part: String) texts.any(fn(text) text.contains(part))
-  print_line("10: ${has("the group `billing` has no place in `orders`")} ${has("was set aside in `orders-failed`")}")
+  let has = fn(message: String, fields: Array[Field]) {
+    entries.any(fn(entry) {
+      entry.message == message && fields.all(fn(field) entry.fields.contains(field))
+    })
+  }
+
+  let is_new = has("kafka: a group has no place in a topic", [
+    Field.new("group", "billing"),
+    Field.new("topic", "orders"),
+  ])
+
+  let is_aside = has("kafka: a message was set aside", [Field.new("set_aside", "orders-failed")])
+  print_line("10: ${is_new} ${is_aside}")
 }

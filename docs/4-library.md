@@ -2037,9 +2037,11 @@ fn connect_s3[T, E](
 /// import std/cloud/storage (About, FolderLinks, Storage)
 /// import std/crypto (Key)
 /// import std/net/http (HttpServer)
+/// import std/observe/log
 /// import std/time (duration)
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   let links = FolderLinks.new("http://localhost:8080/files", Key.new())
 ///   with storage.in_folder("photos", links: Some(links))
 ///   Storage.put_file("tea.png", "tea.png", About.new("image/png"))?
@@ -5370,9 +5372,11 @@ Postgres: how a program connects to it. Everything else is in `std/database`.
 ```ml
 import std/database (Database, sql)
 import std/database/postgres
+import std/observe/log
 import std/system/env (Env)
 
 fn main() {
+  with log.to_standard_error
   with postgres.connect(Env.variable("DATABASE_URL")?, connections: 20)?
   let count: i64 = Database.query_one(sql"select count(*) from orders")?
   print_line("${count} orders")
@@ -5395,6 +5399,9 @@ pub effect Postgres {
     wait: Duration,
     within: Duration,
   ) -> PostgresPool does Fail[DatabaseError]
+
+  /// The server, if its address says that nobody checks who answers there.
+  fn unchecked(pool: local PostgresPool) -> Option[String]
 
   /// Like `Database.run_query`, as all of the next ones are like those of `Database`.
   fn run_query(
@@ -5464,7 +5471,8 @@ pub effect Postgres {
 ///
 /// `url` is an address such as `postgres://ada:secret@db.example.com:5432/shop`, as `libpq` and every host
 /// write it. The connection is encrypted and the certificate of the server checked, unless the address
-/// says something else, as `?sslmode=disable` for a server on the same machine does.
+/// says something else, as `?sslmode=disable` for a server on the same machine does. With `?sslmode=no-verify`, a
+/// warning in the log says that nobody checks who answers.
 ///
 /// At most `connections` are open at the same time. A statement waits up to `wait` for one that is free,
 /// or for a server that starts, and may take `within`. A server that goes away, a pooler such as
@@ -5476,7 +5484,7 @@ fn connect[T, E](
   wait: Duration = duration"5s",
   within: Duration = duration"30s",
   body: fn() -> T does (Database, E),
-) -> T does Postgres, Fail[DatabaseError], E
+) -> T does Postgres, Log, Fail[DatabaseError], E
 
 /// The texts that others send to a channel with `notify`, or with `select pg_notify(${channel}, ${text})`
 /// in the transaction that makes the change: they come after its commit. `None` says "look for yourself":
@@ -8022,10 +8030,12 @@ server, and `orders_service`, which makes a service for `serve` of the handler t
 ```ml
 import std/net/grpc (Target)
 import std/net/grpc/health
+import std/observe/log
 import std/system/env (Env)
 import std/time (Duration)
 
 fn main() {
+  with log.to_standard_error
   if Env.arguments() == ["serve"] {
     // The list has `orders.orders_service(taking_orders)` as well.
     grpc.serve("0.0.0.0:50051", health.with_health([]))?
@@ -8080,6 +8090,10 @@ pub effect GrpcCaller {
 
   /// Says something after the answer, in addition to what was said before.
   fn add_trailers(trailers: Array[Header]) -> Unit
+
+  /// For a log: the message and the calls of the first panic of the call that is not in one yet. Only a `defer`
+  /// expression has something to ask here.
+  fn panicked() -> Option[(String, Array[String])]
 }
 ```
 
@@ -8087,6 +8101,9 @@ pub effect GrpcCaller {
 /// Takes the calls at `address`, such as `0.0.0.0:50051`, and answers each with one of the services in
 /// a task of its own. When the client leaves or the time that it gave is up, the task is cancelled. A
 /// panic ends only its call, which then fails with `Internal`.
+///
+/// What it has to say are entries of `Log`: that it `listens`, why a call failed, and what is wrong with connections. So
+/// `with log.to_standard_error` stands before it, or `with log.ignored`. A slow log holds up nobody.
 ///
 /// `most` connections and as many calls are open at once, and `most_calls` of them on one connection:
 /// more than 100 are needed behind a proxy that sends the calls of all clients over a few. A message
@@ -8102,7 +8119,7 @@ fn serve[E](
   most_calls: usize = 100,
   most_bytes: usize = 4194304,
   ends_within: Duration = duration"10s",
-) -> Unit does Grpc, Async, Fail[Status], E
+) -> Unit does Grpc, Async, Log, Fail[Status], E
 
 /// Runs the code of a service in a test, as if a caller said these headers. Their names arrive in small letters, as from
 /// a real one.
@@ -8215,7 +8232,7 @@ pub type Status = {
   repeatable: Bool,
 
   /// What went wrong behind it, as `from_failure` keeps it, for the people who run the service. It never leaves the
-  /// program: `observed.logged` writes it, and whoever called does not get it.
+  /// program: the log has it, and whoever called does not get it.
   cause: Option[String],
 } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
@@ -8284,6 +8301,8 @@ pub type Settings = {
   clients: ClientCertificates,
   /// How many milliseconds the calls that run have to end when the program is asked to stop.
   ends_within: u64,
+  /// Where it says what goes on.
+  notices: Notices,
 }
 ```
 
@@ -8407,8 +8426,10 @@ Kubernetes or a proxy: the service `grpc.health.v1.Health`.
 import std/async (Async)
 import std/net/grpc (Target)
 import std/net/grpc/health
+import std/observe/log
 
 fn main() {
+  with log.to_standard_error
   // The list has the services of the program, such as `orders.orders_service(taking_orders)`.
   grpc.serve("0.0.0.0:50051", health.with_health([]))?
 }
@@ -8466,8 +8487,7 @@ fn main() {
 
 `traced` stands first, so that the entries of the others have the trace, and `calls_traced` after it and not
 in `main`, where nothing says which call another one belongs to. `calls_logged` and `calls_measured` can stand
-in `main`, and so can
-`servers_logged`, which says that a server listens. The names of numbers and spans are those of OpenTelemetry, so tools know them.
+in `main`. The names of numbers and spans are those of OpenTelemetry, so tools know them.
 
 Works only in native programs.
 
@@ -8483,8 +8503,9 @@ Works only in native programs.
 /// This entry and all of `body` have the field `request_id`: the header `request-id` of the call, or else a new
 /// one with 16 hexadecimal digits.
 ///
-/// If `body` is stopped, as when the caller went away or the time for the call was up, the entry is `call stopped`,
-/// without a status.
+/// A panic of `body` is an entry with the status `INTERNAL`, whose field `calls` says where it was, and goes on. If
+/// `body` is stopped, as when the caller went away or the time for the call was up, the entry is `call stopped`, without
+/// a status.
 ///
 /// Also known as `access_log`, `logger`.
 fn logged[E](
@@ -8498,12 +8519,6 @@ fn logged[E](
 fn measured[E](
   body: fn() -> Answered does (GrpcCaller, Metrics, E),
 ) -> Answered does GrpcCaller, Metrics, Clock, E
-
-/// Runs `body`, and writes an entry `listens` with the address when a server of `grpc.serve` in it takes calls, and
-/// `listens no more` when it stops to: `with observed.servers_logged` in `main`, after the line of the log.
-///
-/// Also known as `listening`, `ready`, `started`.
-fn servers_logged[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc, Log, E
 
 /// Answers a call with `body` as a span with the name of the method. If the call has the header `traceparent`, the
 /// span is a part of the caller's. All entries of `body` have the field `trace_id`, so that a person finds what
@@ -8738,6 +8753,7 @@ HTTP: services that answer requests, and requests to other services.
 
 ```ml
 import std/net/http (HttpServer, Refusal, Request, Response, Route)
+import std/observe/log
 
 type Note = { id: i64, text: String } deriving (Eq, Debug, Codec)
 
@@ -8749,7 +8765,10 @@ fn find(request: Request) -> Response does Fail[Refusal] {
 
 fn routes[E]() -> Array[Route[E]] { [Route.get("/notes/:id", find)] }
 
-fn main() { HttpServer.serve("127.0.0.1:8080", routes())? }
+fn main() {
+  with log.to_standard_error
+  HttpServer.serve("127.0.0.1:8080", routes())?
+}
 
 test "a note is found" {
   let answer = http.answer(routes(), Request.new(Get, "/notes/7"))?
@@ -9075,7 +9094,7 @@ pub effect HttpServer {
 /// The routes `/health/live`, which answers 200 as long as the service answers at all, and `/health/ready`, which
 /// answers 200 if `check` returns, and 503 if it fails. What is not alive is started again, and what is not ready gets
 /// no requests until it is. So `check` asks for what the requests need, such as the database, and not for what the
-/// service can do without. Nobody outside sees why it failed, but the log of `observed.logged` says it.
+/// service can do without. Nobody outside sees why it failed, but the log says it.
 ///
 /// ```ml
 /// import std/database (Database, sql)
@@ -9118,8 +9137,10 @@ fn answer[E](
 ///
 /// ```ml
 /// import std/net/http (Http, HttpServer, Route)
+/// import std/observe/log
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   let routes = [Route.get("/hello", fn(_) http.text("hello"))]
 ///   with url = http.served(fn() HttpServer.serve("0.0.0.0:8080", routes)?)?
 ///   assert(Http.get("${url}/hello")?.read_text()? == "hello")
@@ -9324,8 +9345,9 @@ fn with_header(response: Response, name: String, value: String) -> Response
 /// `with_header` does.
 fn add_header(response: Response, name: String, value: String) -> Response
 
-/// The answer with the reason why there is no better one, for the people who run the service: the log of
-/// `observed.logged` has it, and whoever asked does not get it. For a refusal, there is `Refusal.with_cause`.
+/// The answer with the reason why there is no better one, for the people who run the service. The log has
+/// it if the status is 500 or more, or with `observed.logged`. Whoever asked does not get it. For a refusal, there is
+/// `Refusal.with_cause`.
 fn with_cause(response: Response, cause: String) -> Response
 
 /// The answer that gives the browser this cookie.
@@ -9391,8 +9413,8 @@ fn with_header(refusal: Refusal, name: String, value: String) -> Refusal
 fn add_header(refusal: Refusal, name: String, value: String) -> Refusal
 
 /// The refusal with what went wrong behind it, such as the failure of a database, for the people who run the
-/// service: `http.refusal(503, "try again in a moment").with_cause("${error}")`. The entry that
-/// `observed.logged` writes has it, and whoever asked does not get it.
+/// service: `http.refusal(503, "try again in a moment").with_cause("${error}")`. The log has it
+/// if the status is 500 or more, or with `observed.logged`. Whoever asked does not get it.
 fn with_cause(refusal: Refusal, cause: String) -> Refusal
 ```
 
@@ -9501,8 +9523,11 @@ fn list[E](routes: Array[Route[E]]) -> Array[String]
 
 ```ml
 /// Listens at `address`, such as `0.0.0.0:8080`, and answers each request with the route for it, in a task of its
-/// own. A failure of a route gives that request a 500, or a 503 if it `is_temporary`, and a panic a 500. The text goes
-/// to the standard error, and the server goes on. Panics if two routes answer the same requests.
+/// own. A failure of a route gives that request a 500, or a 503 if it `is_temporary`, and a panic a 500. The log
+/// says why, and the server goes on. Panics if two routes answer the same requests.
+///
+/// What it has to say are entries of `Log`: that it `listens`, each failure of a route, and what is wrong with
+/// connections. So `with log.to_standard_error` stands before it, or `with log.ignored`. A slow log holds up nobody.
 ///
 /// A path that no route has gets 404, and a method that the path does not have 405 with the header `allow`.
 /// `Head` is answered by the route for `Get`, and `Options` with `allow`.
@@ -9526,7 +9551,7 @@ fn serve[E](
   idle: Duration = duration"620s",
   ends_within: Duration = duration"10s",
   proxies: Array[String] = [],
-) -> Unit does HttpServer, Async, Fail[HttpError], E
+) -> Unit does HttpServer, Async, Log, Fail[HttpError], E
 ```
 
 ### Functions of `Http`
@@ -9866,7 +9891,8 @@ are those of OpenTelemetry, so tools know them.
 /// If `body` fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why. The entry has the text of the
 /// failure in the field `failure`, so nothing writes it a second time. The field is also there for an
 /// answer from status 500 on that `body` made itself, if that has a cause, as `Refusal.with_cause`
-/// gives it one. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
+/// gives it one. A panic of `body` is an entry with status 500 as well, whose field `calls` says where it was, and goes
+/// on. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
 /// without a status.
 ///
 /// Also known as `access_log`, `logger`.
@@ -9883,27 +9909,6 @@ fn measured[X: CanRetry, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
 ) -> Response does Metrics, Clock, Fail[X], E
-
-/// Runs `body`, and writes an entry `listens` with the address when a server of `HttpServer.serve` in it takes
-/// connections, and `listens no more` when it stops to. An entry before `serve` would come too early, and one after it
-/// never.
-///
-/// ```ml
-/// import std/net/http (HttpServer, Route)
-/// import std/net/http/observed
-/// import std/observe/log
-///
-/// fn main() {
-///   with log.to_standard_error
-///   with observed.servers_logged
-///   HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(_) http.text("hello"))])?
-/// }
-/// ```
-///
-/// Also known as `listening`, `ready`, `started`.
-fn servers_logged[T, E](
-  body: fn() -> T does (HttpServer, E),
-) -> T does HttpServer, Log, E
 
 /// Answers a request with `body` as a span. If the request has the header `traceparent`, the span is a
 /// part of the caller's. All entries of `body` have the field `trace_id`, so that a person finds what
@@ -10215,6 +10220,7 @@ own pace.
 import std/async (Async)
 import std/encoding (DecodeError)
 import std/net/kafka (Kafka, KafkaError)
+import std/observe/log
 
 type Order = { id: i64, sum: i64 } deriving (Codec)
 
@@ -10229,6 +10235,7 @@ fn bill() -> Unit does Kafka, Async, Console, Fail[KafkaError], Fail[DecodeError
 }
 
 fn main() {
+  with log.to_standard_error
   with kafka.connect("localhost:9092")?
   place(Order { id: 7, sum: 1200 })?
   bill()?
@@ -10250,6 +10257,7 @@ pub effect KafkaClient {
     login: Login,
     roots: Option[String],
     within: Duration,
+    notices: Notices,
   ) -> KafkaConnection does Fail[KafkaError]
 
   fn keep(connection: KafkaConnection, messages: Array[Message]) -> Unit does Fail[KafkaError]
@@ -10281,9 +10289,6 @@ pub effect KafkaClient {
 
   fn next_read(reader: KafkaReader) -> Option[Followed] does Fail[KafkaError]
   fn close_reader(reader: KafkaReader) -> Unit
-  fn say(connection: KafkaConnection, notice: KafkaNotice) -> Unit
-  fn take_notices(connection: KafkaConnection, is_taken: Bool) -> Unit
-  fn next_notice(connection: KafkaConnection) -> Option[KafkaNotice]
   fn trouble(connection: KafkaConnection) -> Array[String]
   fn lag(connection: KafkaConnection) -> Array[(String, String, i32, i64)]
   fn changes(connection: KafkaConnection) -> Array[(String, i64)]
@@ -10320,12 +10325,17 @@ pub type Login =
 /// Connections are encrypted, and the certificates of the servers checked, unless `plaintext://`
 /// stands in front. `roots` is a PEM file with the roots to trust instead of those of the system.
 ///
+/// What happens with Kafka is in the log while `body` runs: servers that go away, members that come, messages that are
+/// tried again. So `with log.to_standard_error` stands before it, or `with log.ignored`. A slow log holds up no message.
+///
 /// ```ml
 /// import std/net/kafka
 /// import std/core/secret (Secret)
+/// import std/observe/log
 /// import std/system/env (Env)
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   let password = Secret.new(Env.variable("KAFKA_PASSWORD")?)
 ///   with kafka.connect("one.example.com:9093", login: Scram512 { user: "billing", password })?
 ///   kafka.send(kafka.text("greetings", "hello"))?
@@ -10337,7 +10347,7 @@ fn connect[T, E](
   roots: Option[String] = None,
   within: Duration = duration"30s",
   body: fn() -> T does (Kafka, E),
-) -> T does KafkaClient, Fail[KafkaError], E
+) -> T does KafkaClient, Async, Log, Fail[KafkaError], E
 ```
 
 ### Sending
@@ -10570,24 +10580,6 @@ pub type KafkaError =
 ```
 
 ```ml
-/// Writes what happens with Kafka into the log while `body` runs, and not to the standard error:
-/// servers that go away, members that come, messages that are tried again.
-///
-/// ```ml
-/// import std/observe/log
-/// import std/net/kafka
-/// import std/system/env (Env)
-///
-/// fn main() {
-///   with log.to_standard_error(style: JsonLines)
-///   with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
-///   with kafka.logged
-///   with received = kafka.consume("billing", ["orders"])?
-///   print_line("${received.place}")
-/// }
-/// ```
-fn logged[T, E](body: fn() -> T does (Kafka, E)) -> T does Kafka, Async, Log, E
-
 /// Counts in `Metrics` what `body` does with Kafka: how many messages are not done, how long each
 /// took, how many were tried again, set aside, and sent. All names begin with `kafka_`.
 fn measured[T, E](
@@ -10622,15 +10614,20 @@ fn problems() -> Array[String] does Kafka
 /// Topics have three partitions, as on real servers messages without the same key are in no order.
 /// With `twice`, every message comes a second time after it is done, as after a crash.
 ///
+/// What `connect` writes into the log about messages is there too, such as why one is set aside: `log.collected` gives
+/// it to a test, and `log.ignored` is for one that is not about it.
+///
 /// ```ml
 /// import std/async
 /// import std/net/kafka (Received)
+/// import std/observe/log
 ///
 /// let shout = fn(received: Received) {
 ///   let text = String.from_bytes(received.content()?).unwrap_or("")
 ///   kafka.send(kafka.text("loud", text.to_upper()))?
 /// }
 /// let (_, sent) = async.simulate {
+///   with log.ignored
 ///   with kafka.collected(given: [kafka.text("quiet", "hello")])
 ///   kafka.consume("shouting", ["quiet"], each: shout)?
 /// }?
@@ -10640,7 +10637,7 @@ fn collected[T, E](
   given: Array[Message] = [],
   twice: Bool = false,
   body: fn() -> T does (Kafka, E),
-) -> (T, Array[Message]) does Async, Clock, E
+) -> (T, Array[Message]) does Async, Clock, Log, E
 ```
 
 ### The effect, and what the functions take
@@ -10699,13 +10696,9 @@ pub effect Kafka {
 
   fn next_read(reader: KafkaReader) -> Option[Followed] does Fail[KafkaError]
   fn close_reader(reader: KafkaReader) -> Unit
-  fn say(notice: KafkaNotice) -> Unit
 
-  /// Takes the notices from now on, so that they do not go to the standard error, or stops that.
-  fn take_notices(is_taken: Bool) -> Unit
-
-  /// Waits for the next notice. `None` when they are not taken any more, and all of them came.
-  fn next_notice() -> Option[KafkaNotice]
+  /// Says something that is for the log. The same `about` is said once a minute at most.
+  fn say(about: String, entry: LogEntry) -> Unit
 
   fn trouble() -> Array[String]
 
@@ -10726,18 +10719,6 @@ pub type KafkaMembership = {
   within: Duration,
   /// Another topic that has to be there.
   set_aside: Option[String],
-}
-
-/// For a handler of `Kafka`: something that a person should hear of. The same `about` is said once a
-/// minute at most.
-pub type KafkaNotice = {
-  level: LogLevel,
-  about: String,
-  text: String,
-  /// The group, the topic, and the place of the message that it is about, or empty texts.
-  group: String,
-  topic: String,
-  message: String,
 }
 
 /// Where a group begins that the servers do not know, and where `read` and `follow` begin.
@@ -11078,8 +11059,7 @@ fn request_id(request: Request) -> Option[String]
 /// work, as when `at` failed with `cause`: status 503, and `{"problem": "<text>"}`, which `read`
 /// gives to its caller as `Refused { status: 503, message }`, with the headers that every answer
 /// of the service has. So one service that cannot be reached costs one request, and the service
-/// goes on. The address of the other service is not in the answer, but in the entry that
-/// `observed.logged` of `std/net/http/observed` writes.
+/// goes on. The address of the other service is not in the answer, but in the log.
 fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response
 
 /// `answer` for a server that has one function for all requests: it also sends the values of a feed as
@@ -11264,12 +11244,14 @@ Connections to other programs (TCP), also with TLS: for a protocol that the libr
 
 ```ml
 import std/net/tcp (Connection, Tcp, TcpError)
+import std/observe/log
 
 fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
   while let Some(line) = connection.read_line()? { connection.write_text("${line}\n")? }
 }
 
 fn main() {
+  with log.to_standard_error
   with address = tcp.served(echo)?
   with connection = tcp.connect(address)?
   connection.write_text("hello\n")?
@@ -11323,8 +11305,9 @@ pub type TcpProblem =
 ///
 /// Also known as `Net`, `Socket`.
 pub effect Tcp {
-  /// Starts to take connections at `address`. Port 0 lets the system choose.
-  fn listen(address: String) -> Listener does Fail[TcpError]
+  /// Starts to take connections at `address`. Port 0 lets the system choose. `notices` is where it says that the
+  /// system gives it no more of them.
+  fn listen(address: String, notices: Option[Notices]) -> Listener does Fail[TcpError]
 
   /// Waits for the next connection.
   fn accept_next(listener: local Listener) -> TcpOpen does Fail[TcpError]
@@ -11347,21 +11330,21 @@ pub effect Tcp {
 
 ```ml
 /// Listens at `address`, such as `0.0.0.0:7000`, and runs `handler` for each connection in a task of its
-/// own, at most `most` at once. A connection that fails ends only itself: the reason goes to the standard
-/// error, unless the other side went away. A panic ends the program, as everywhere but in a web server. While the
+/// own, at most `most` at once. A connection that fails ends only itself: the reason goes to the log, unless
+/// the other side went away. So does that the server `listens`. A panic ends the program, as everywhere but in a web server. While the
 /// program has as many files open as the system allows, new connections wait. Panics if `most` is zero.
 fn serve[X: Display, E](
   address: String,
   most: usize = 10000,
   handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
-) -> Unit does Tcp, Async, Fail[TcpError], E
+) -> Unit does Tcp, Async, Log, Fail[TcpError], E
 
 /// For a test: runs `body` with the address of a server on this machine that treats its connections with
 /// `handler`, and stops it then.
 fn served[T, X: Display, E](
   handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
   body: fn(String) -> T does (Tcp, Async, E),
-) -> T does Tcp, Async, Fail[TcpError], E
+) -> T does Tcp, Async, Log, Fail[TcpError], E
 
 /// For a test without a network: runs `body`, in which every connection that it opens is treated by `handler`, whatever its
 /// address. `peer` is that address on both sides. A `handler` that fails closes its connection, and one that still runs
@@ -11724,6 +11707,7 @@ An entry goes to the standard error and nowhere else: whoever runs the program s
 file, to `journald`, or to a collector.
 
 - `Field`, an opaque type. A name and a value that belong to an entry. Also known as `attribute`, `tag`, `kv`. Traits: `Eq`, `Debug`.
+- `Notices`, an opaque type. For a handler of an effect such as `HttpServer`: where a server or a client says what is for the log. It comes from threads that must not wait for one, so a task of `HttpServer.serve` writes it.
 
 ```ml
 /// How much an entry matters. A later one matters more.
@@ -15340,10 +15324,12 @@ the provider knows it, and `connect`, which asks providers and keeps what they s
 import std/core/secret (Secret)
 import std/crypto (Key)
 import std/net/http (HttpServer)
+import std/observe/log
 import std/web/oauth (App, Provider)
 import std/web/oauth/sign_in (SignIn)
 
 fn main() {
+  with log.to_standard_error
   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("from Google")))
   let google = SignIn.new(app, "https://shop.example.com/sign-in/back", Key.new())
   with oauth.connect
@@ -15501,9 +15487,11 @@ pub effect OAuth {
 ///
 /// ```ml
 /// import std/net/http (HttpServer, Route)
+/// import std/observe/log
 /// import std/web/oauth (OAuth)
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   let routes: Array[Route[OAuth]] = []
 ///   with oauth.connect
 ///   HttpServer.serve("127.0.0.1:8080", routes)?
@@ -16039,7 +16027,7 @@ Works only in native programs.
 
 ```ml
 /// Runs `body` with the session in the cookie, sealed so that nobody can read or change it. It needs no store. If a
-/// session does not fit into a cookie, the request gets 500, and `observed.logged` around this writes how large it is.
+/// session does not fit into a cookie, the request gets 500, and the log says how large it is.
 ///
 /// Signing out makes the browser forget it, but whoever took a copy can use that until its end. `since` ends such
 /// copies too: a session that began before the moment that it gives for its person does not count. So a program signs
@@ -16058,7 +16046,7 @@ fn in_cookie[T: Codec, E](
 /// that is removed there is over at once.
 ///
 /// If the store does not answer, the request gets 503, which is neither the answer to somebody who is not signed in, nor
-/// the end of the service. If a session has more than 64 KiB, it gets 500. `observed.logged` around this writes why.
+/// the end of the service. If a session has more than 64 KiB, it gets 500. The log says why.
 ///
 /// What a request keeps in a session that another one ended meanwhile is gone with it.
 ///

@@ -16,6 +16,7 @@ use crate::files::system::deadline::DEADLINE;
 /// A server in parts whose routes the tests below use. It waits for files in `FOLDER`, which the
 /// test makes.
 const SERVER: &str = r#"import std/async (Async)
+import std/observe/log
 import std/system/files (Files)
 import std/core/stream (Writer)
 import std/net/http (HttpServer, HttpStream, Refusal, Request, Response, Route)
@@ -73,6 +74,7 @@ fn routes() -> Array[Route[(Async, Console, Files, HttpStream)]] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, routes())?

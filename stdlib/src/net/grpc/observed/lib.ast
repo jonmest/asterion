@@ -26,11 +26,10 @@
 ///
 /// `traced` stands first, so that the entries of the others have the trace, and `calls_traced` after it and not
 /// in `main`, where nothing says which call another one belongs to. `calls_logged` and `calls_measured` can stand
-/// in `main`, and so can
-/// `servers_logged`, which says that a server listens. The names of numbers and spans are those of OpenTelemetry, so tools know them.
+/// in `main`. The names of numbers and spans are those of OpenTelemetry, so tools know them.
 
 /// The calls that a service answers
-pub import std/net/grpc/observed/service (logged, measured, servers_logged, traced)
+pub import std/net/grpc/observed/service (logged, measured, traced)
 
 /// The calls that the program makes
 pub import std/net/grpc/observed/calls (calls_logged, calls_measured, calls_traced)

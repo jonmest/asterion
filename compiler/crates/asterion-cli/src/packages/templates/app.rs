@@ -152,6 +152,7 @@ const SERVICE: &str = r#"/// The service: keeps the tasks while it runs, and sen
 import PACKAGE_NAME_api (Tasks)
 import std/net/http (HttpServer)
 import std/net/http/static
+import std/observe/log
 import std/system/env (Env)
 
 /// Runs `body` with the tasks in memory.
@@ -168,6 +169,7 @@ fn in_memory[T, E](body: fn() -> T does (Tasks, E)) -> T does E {
 }
 
 fn main() {
+  with log.to_standard_error
   let folder = Env.variable("PACKAGE_UPPER_FILES")?
   with in_memory
   HttpServer.serve(Env.variable("PACKAGE_UPPER_ADDRESS")?, [

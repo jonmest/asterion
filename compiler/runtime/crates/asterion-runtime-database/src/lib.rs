@@ -16,7 +16,7 @@ pub use migrations::{Applied, Migration, Runs};
 pub use opened::Opened;
 pub use operations::{
     Database, Rows, Transaction, Wait, Waiting, apply, begin, close, close_rows, commit, copy_rows,
-    finish, keep, migrations, next_rows, open, open_rows, run_query, unused, usage,
+    finish, keep, migrations, next_rows, open, open_rows, run_query, unchecked, unused, usage,
 };
 pub use problems::{Constraint, Problem, UNSUPPORTED};
 pub use sessions::{Isolation, Line, Reader, Session};

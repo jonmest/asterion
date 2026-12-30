@@ -2,6 +2,7 @@
 ///
 /// ```ml
 /// import std/net/http (HttpServer, Refusal, Request, Response, Route)
+/// import std/observe/log
 ///
 /// type Note = { id: i64, text: String } deriving (Eq, Debug, Codec)
 ///
@@ -13,7 +14,10 @@
 ///
 /// fn routes[E]() -> Array[Route[E]] { [Route.get("/notes/:id", find)] }
 ///
-/// fn main() { HttpServer.serve("127.0.0.1:8080", routes())? }
+/// fn main() {
+///   with log.to_standard_error
+///   HttpServer.serve("127.0.0.1:8080", routes())?
+/// }
 ///
 /// test "a note is found" {
 ///   let answer = http.answer(routes(), Request.new(Get, "/notes/7"))?

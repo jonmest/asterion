@@ -56,7 +56,7 @@ const RECORDS: [Made; 47] = [
     made(
         "net/http/serving",
         "HttpSettings",
-        &["most", "idle", "ends_within", "tls", "clients"],
+        &["most", "idle", "ends_within", "tls", "clients", "notices"],
         "`settings` in http/shapes.rs, which reads it",
     ),
     made(
@@ -69,6 +69,7 @@ const RECORDS: [Made; 47] = [
             "tls",
             "clients",
             "ends_within",
+            "notices",
         ],
         "grpc/shapes.rs, which reads it",
     ),
@@ -253,6 +254,12 @@ const RECORDS: [Made; 47] = [
         "`header` in http/shapes.rs",
     ),
     made(
+        "net/http/inner/panics",
+        "Panic",
+        &["message", "calls"],
+        "`some_panic` in http/server/requests.rs",
+    ),
+    made(
         "net/http/open",
         "HttpOpen",
         &["number", "status", "headers", "address", "held"],
@@ -273,12 +280,6 @@ const RECORDS: [Made; 47] = [
         "`failure` in http/problems.rs",
     ),
     made(
-        "net/http/response",
-        "Response",
-        &["status", "headers", "body", "url", "cause"],
-        "`failed` in http/server/requests.rs",
-    ),
-    made(
         "net/kafka/message",
         "KafkaHeader",
         &["name", "value"],
@@ -289,12 +290,6 @@ const RECORDS: [Made; 47] = [
         "KafkaMember",
         &["number", "group"],
         "`join` in kafka/operations/members.rs",
-    ),
-    made(
-        "net/kafka/operations",
-        "KafkaNotice",
-        &["level", "about", "text", "group", "topic", "message"],
-        "`notice_object` in kafka/messages.rs",
     ),
     made(
         "net/kafka/received",
@@ -315,7 +310,7 @@ const RECORDS: [Made; 47] = [
         "`listening` in io/net/listeners.rs",
     ),
     made(
-        "net/tcp",
+        "net/inner/tcp_error",
         "TcpError",
         &["address", "problem"],
         "`error` in io/results.rs",
@@ -325,6 +320,12 @@ const RECORDS: [Made; 47] = [
         "TcpOpen",
         &["number", "peer", "held"],
         "`kept` in io/net/connections.rs",
+    ),
+    made(
+        "observe/inner/notices",
+        "Notice",
+        &["level", "about", "message", "fields"],
+        "`some_notice` in io/servers/notices/values.rs",
     ),
     made(
         "observe/inspect",

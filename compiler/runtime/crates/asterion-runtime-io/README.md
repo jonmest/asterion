@@ -28,6 +28,11 @@ files, the network, other programs, the reactor that they wait on, and the effec
   (`folder.rs`), which walks (`walking.rs`) and copies use. A watch compares what is there with its
   last look (`snapshot.rs`) when the system says that something changed (`inotify.rs`).
 - **`net.rs` and `net/`.** Network connections and listeners (PRG-17), and what went wrong.
+- **`servers.rs` and `servers/`.** What servers of all protocols have in common: the places for their
+  connections (`places.rs`, `seats.rs`), their end (`ending.rs`), and what the system hears of both
+  (`told.rs`). `notices/` keeps what servers and Kafka have to say (PRG-299): a thread of the runtime
+  library or a task says something without waiting, and one task of the program takes it for the log.
+  At most 1,000 notices with 4 MB wait, and the same thing is said once a minute at most.
 - **`tls.rs` and `tls/`.** The settings of TLS for every connection that a program opens, which the clients of
   HTTP and Postgres use too: the certificate of a server is always checked (decision 0051).
 - **`processes.rs` and `processes/`.** Other programs (PRG-60, decision 0047): starting one
@@ -49,6 +54,8 @@ files, the network, other programs, the reactor that they wait on, and the effec
   before, and the result into Asterion values after, on its own thread.
 - Whoever makes settings of TLS takes `tls::builder` for a client and `tls::provider` for a server,
   and never the cryptography of `ring` alone.
+- `Notices::say` never waits, and nothing here writes to the standard error. What was said before
+  `end` reaches whoever calls `next`.
 - An open file, a listener, and a connection have numbers that no other one gets while the program
   holds a reference to them, so that one that was closed is always noticed.
 - `asterion-runtime-http` uses `reactor`, `race`, `results`, and `addresses` for its servers and

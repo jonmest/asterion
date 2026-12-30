@@ -18,6 +18,7 @@ const MANIFEST: &str = "[workspace]\npackages = [\"shared\", \"page\", \"service
 const SERVICE: &str = r#"import shared
 import std/async (Async)
 import std/net/http (HttpServer, HttpStream, Request, Response, Route)
+import std/observe/log
 import std/system/env (Env)
 import std/time (Duration)
 
@@ -38,6 +39,7 @@ fn answer(files: String, request: Request) -> Response does Async, HttpStream {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let files = Env.variable("APP_FILES")?
   HttpServer.serve(Env.variable("APP_ADDRESS")?, [Route.all(fn(request) answer(files, request))])?
 }

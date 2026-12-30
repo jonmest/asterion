@@ -6,10 +6,12 @@ import std/net/http (Client, Http, HttpError, HttpServer, HttpStream, Request, R
 import std/net/remote (Api, Feed)
 import std/net/remote/calling
 import std/net/tcp (Connection, Tcp, TcpError)
+import std/observe/log (Log)
 import std/system/random (Random)
 import std/time (Clock, Duration)
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   requests_one_after_the_other_share_a_connection()?
   many_at_once_take_as_many_connections_as_they_need()?
   connection_that_the_server_closed_is_not_used_again()?
@@ -41,7 +43,7 @@ fn numbered(
 }
 
 fn requests_one_after_the_other_share_a_connection() -> Unit
-  does Tcp, Async, Clock, Http, Fail[TcpError], Fail[HttpError]
+  does Tcp, Async, Clock, Http, Log, Fail[TcpError], Fail[HttpError]
 {
   with tasks = async.scope
   let asked: Channel[Unit] = tasks.channel(1000)
@@ -53,7 +55,7 @@ fn requests_one_after_the_other_share_a_connection() -> Unit
 }
 
 fn many_at_once_take_as_many_connections_as_they_need() -> Unit
-  does Tcp, Async, Clock, Http, Fail[TcpError], Fail[HttpError]
+  does Tcp, Async, Clock, Http, Log, Fail[TcpError], Fail[HttpError]
 {
   with tasks = async.scope
   let asked: Channel[Unit] = tasks.channel(1000)
@@ -65,7 +67,7 @@ fn many_at_once_take_as_many_connections_as_they_need() -> Unit
 }
 
 fn connection_that_the_server_closed_is_not_used_again() -> Unit
-  does Tcp, Async, Clock, Http, Fail[TcpError], Fail[HttpError]
+  does Tcp, Async, Clock, Http, Log, Fail[TcpError], Fail[HttpError]
 {
   with tasks = async.scope
   let asked: Channel[Unit] = tasks.channel(1000)
@@ -80,7 +82,7 @@ fn connection_that_the_server_closed_is_not_used_again() -> Unit
 
 /// Twenty tasks read answers to their end, leave some in the middle, and get some whose connection the server closes.
 fn no_request_gets_what_is_left_of_another_answer() -> Unit
-  does HttpServer, HttpStream, Async, Http, Fail[HttpError]
+  does HttpServer, HttpStream, Async, Http, Log, Fail[HttpError]
 {
   let routes = [
     Route.post("/number", fn(request) http.bytes(request.body, "text/plain")),
@@ -113,7 +115,7 @@ fn no_request_gets_what_is_left_of_another_answer() -> Unit
 }
 
 fn answer_is_asked_for_again_when_it_helps() -> Unit
-  does HttpServer, Async, Clock, Random, Http, Fail[HttpError]
+  does HttpServer, Async, Clock, Random, Http, Log, Fail[HttpError]
 {
   let mut asked = 0
   let routes = [
@@ -146,7 +148,7 @@ fn lines_of(connection: Connection) -> Array[String] does Tcp, Fail[TcpError] {
 }
 
 fn proxy_gets_the_whole_address() -> Unit
-  does Tcp, Async, Clock, Http, Fail[TcpError], Fail[HttpError]
+  does Tcp, Async, Clock, Http, Log, Fail[TcpError], Fail[HttpError]
 {
   with proxy = tcp.served(fn(connection) {
     let lines = lines_of(connection)?
@@ -164,7 +166,7 @@ fn proxy_gets_the_whole_address() -> Unit
 
 /// The proxy sees only the name of the server, and its bytes go through as they are.
 fn proxy_only_opens_the_way_for_https() -> Unit
-  does HttpServer, Tcp, Async, Clock, Http, Fail[TcpError], Fail[HttpError]
+  does HttpServer, Tcp, Async, Clock, Http, Log, Fail[TcpError], Fail[HttpError]
 {
   with url = http.served(fn() secure()?)?
   let port = url.split(":").last().unwrap_or("")
@@ -199,7 +201,7 @@ fn proxy_only_opens_the_way_for_https() -> Unit
   assert(client.get("/hello")?.read_text()? == "hello")
 }
 
-fn secure() -> Unit does HttpServer, Async, Fail[HttpError] {
+fn secure() -> Unit does HttpServer, Async, Log, Fail[HttpError] {
   let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   HttpServer.serve(
     "127.0.0.1:0",
@@ -217,7 +219,7 @@ fn secure() -> Unit does HttpServer, Async, Fail[HttpError] {
   )?
 }
 
-fn server_with_a_root_of_ones_own() -> Unit does HttpServer, Async, Http, Fail[HttpError] {
+fn server_with_a_root_of_ones_own() -> Unit does HttpServer, Async, Http, Log, Fail[HttpError] {
   with url = http.served(fn() secure()?)?
   let url = url.replace("127.0.0.1", "localhost")
 
@@ -243,7 +245,7 @@ fn server_with_a_root_of_ones_own() -> Unit does HttpServer, Async, Http, Fail[H
   assert(beside.wait()?.read_text()? == "slow")
 }
 
-fn answer_that_never_ends_is_given_up() -> Unit does Tcp, Async, Clock, Http, Fail[TcpError] {
+fn answer_that_never_ends_is_given_up() -> Unit does Tcp, Async, Clock, Http, Log, Fail[TcpError] {
   with address = tcp.served(fn(connection) {
     let _ = lines_of(connection)?
     connection.write_text("HTTP/1.1 200 OK\r\ncontent-length: 1000000\r\n\r\n")?
@@ -268,7 +270,7 @@ effect Ticks {
 fn api() -> Api { Api { path: "/api/ticks", version: "1" } }
 
 fn limit_of_a_call_is_not_for_the_values_of_a_stream() -> Unit
-  does HttpServer, HttpStream, Http, Async, Fail[HttpError], Fail[remote.CallProblem]
+  does HttpServer, HttpStream, Http, Async, Log, Fail[HttpError], Fail[remote.CallProblem]
 {
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Ticks.route(ticking)])?)?
   let short = fn(call) calling.send_within(api(), url, Duration.millis(200), call)?
@@ -279,7 +281,7 @@ fn limit_of_a_call_is_not_for_the_values_of_a_stream() -> Unit
 /// The handler that sends the calls runs a function from outside, and must not make the others wait
 /// for it.
 fn five_calls_at_once_take_as_long_as_one() -> Unit
-  does HttpServer, HttpStream, Http, Async, Clock, Fail[HttpError], Fail[remote.CallProblem]
+  does HttpServer, HttpStream, Http, Async, Clock, Log, Fail[HttpError], Fail[remote.CallProblem]
 {
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Ticks.route(ticking)])?)?
   let start = Clock.elapsed()

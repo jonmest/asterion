@@ -10,6 +10,7 @@ use crate::files::conformance::same;
 
 const PAGE: &str = r#"import std/net/http (Client, HttpError, HttpServer, Request, Response)
 import std/net/http/static
+import std/observe/log
 
 fn show(result: Result[Response, HttpError]) -> String {
   match result {
@@ -20,6 +21,7 @@ fn show(result: Result[Response, HttpError]) -> String {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   with base = http.served(fn() HttpServer.serve("127.0.0.1:0", [static.files("/", "public")])?)?
   let client = Client.new(base)
   let tag = client.get("/")?.header("etag").unwrap_or("")
@@ -102,6 +104,7 @@ fn the_files_of_a_page_have_their_types_and_hidden_ones_are_not_sent() {
 /// Asks for two files of the same size and time, each also with the tag of the other one.
 const VERSIONS: &str = r#"import std/net/http (Client, HttpError, HttpServer, Request, Response)
 import std/net/http/static
+import std/observe/log
 
 /// The answer, also if it has no success, as 304 has none.
 fn answer_of(result: Result[Response, HttpError]) -> Response does Fail[HttpError] {
@@ -112,6 +115,7 @@ fn answer_of(result: Result[Response, HttpError]) -> Response does Fail[HttpErro
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   with base = http.served(fn() HttpServer.serve("127.0.0.1:0", [static.files("/", "public")])?)?
   let client = Client.new(base)
   let before = client.get("/before.css")?.header("etag").unwrap_or("none")

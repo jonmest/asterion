@@ -9,6 +9,7 @@ use std::process::{Command, Output};
 
 use super::server::{Fault, Server};
 use crate::files::folder;
+use crate::program;
 
 /// Whether the start program with the client of Kafka is there. `just test` prints the answer.
 pub(super) fn has_client() -> bool {
@@ -188,10 +189,10 @@ fn servers_that_cannot_be_reached_are_a_failure_when_the_time_is_up() {
     let refused = run("plaintext://127.0.0.1:1");
     let why = "127.0.0.1:1: connection refused, because nothing listens there";
     let expected = format!(
-        "kafka: no server answers yet ({why}); they are tried for 1 second more\n\
+        "WARNING kafka: no server answers yet reason=\"{why}\" next=\"they are tried for 1 second more\"\n\
          error: no connection to Kafka: {why}\n"
     );
-    assert_eq!(refused, expected);
+    assert_eq!(program::without_times_of_entries(&refused), expected);
     let wrong = run("https://127.0.0.1:1");
     assert!(wrong.contains("the servers cannot be read"), "{wrong}");
     let secret = run("ada:secret@127.0.0.1:1");
@@ -218,8 +219,10 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let starts_with = |program: &Path, name: &str| {
         folder::read(program).starts_with(&folder::read(&start.with_file_name(name)))
     };
-    let in_memory = "import std/net/kafka\n\n\
+    let in_memory = "import std/net/kafka\n\
+                     import std/observe/log\n\n\
                      fn main() {\n  \
+                     with log.ignored\n  \
                      let (_, sent) = kafka.collected {\n    \
                      kafka.send(kafka.text(\"orders\", \"tea\"))?\n  }?\n  \
                      print_line(\"${sent.len()}\")\n}\n";
@@ -234,10 +237,11 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let client = built("kafka_client", include_str!("scripted/main.ast"));
     assert!(starts_with(&client, "asterion-start-kafka"));
 
-    let both = "import std/net/kafka (KafkaClient, KafkaError)\n\
-                import std/database (DatabaseError)\n\
-                import std/database/postgres (Postgres)\n\n\
-                fn main() -> Unit does KafkaClient, Postgres, Fail[KafkaError], Fail[DatabaseError] {\n  \
+    let both = "import std/net/kafka\n\
+                import std/database/postgres\n\
+                import std/observe/log\n\n\
+                fn main() {\n  \
+                with log.to_standard_error(least: Warning)\n  \
                 with kafka.connect(\"plaintext://127.0.0.1:1\")?\n  \
                 with postgres.connect(\"postgres://127.0.0.1:1/a\")?\n  ()\n}\n";
     assert!(starts_with(

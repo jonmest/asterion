@@ -1,7 +1,6 @@
 //! Listeners: listening, taking connections, and stopping.
 
 use std::collections::BTreeMap;
-use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_objects::objects;
@@ -19,33 +18,30 @@ use crate::handles::{self, Handle};
 use crate::race::{self, Stopper};
 use crate::reactor::{self, Waited, Work};
 use crate::results;
-use crate::servers::full::Full;
-use crate::servers::places::AFTER_A_REFUSAL;
+use crate::servers::notices::{self, Notices};
+use crate::servers::places::{self, AFTER_A_REFUSAL};
 
 /// A listener that takes connections.
 struct Listener {
     address: String,
     taking: TcpListener,
     stopped: Stopper,
-    /// What was said about connections that the system did not give.
-    full: Mutex<Full>,
-}
-
-impl Listener {
-    /// Says it if the program can have no more connections.
-    fn refused(&self, error: &io::Error) {
-        let mut full = self.full.lock().unwrap_or_else(PoisonError::into_inner);
-        let _is_full = full.refused(&self.address, error);
-    }
+    /// Where it says that the program can have no more connections.
+    notices: Arc<Notices>,
 }
 
 /// The listeners that listen, by their number.
 static OPEN: Mutex<BTreeMap<u64, Arc<Listener>>> = Mutex::new(BTreeMap::new());
 
-/// `Tcp.listen(address)`.
+/// `Tcp.listen(address, notices)`.
 #[must_use]
-pub fn listen(address: u64) -> Pair {
+pub fn listen(address: u64, notices: u64) -> Pair {
     let address = text::string(address);
+    let notices = if values::tag(notices) == 0 {
+        notices::of(objects::field(notices, 0))
+    } else {
+        Arc::default()
+    };
     let Some(parsed) = addresses::parse(&address) else {
         return results::answer(Waited::Done(()), |()| {
             NetProblem::BadAddress.failure(&address)
@@ -58,13 +54,13 @@ pub fn listen(address: u64) -> Pair {
         bound.map_err(|error| problems::of(&error, "listen", &target))
     });
     results::answer(waited, |bound| match bound {
-        Ok(listener) => results::ok_object(listening(listener, &address)),
+        Ok(listener) => results::ok_object(listening(listener, &address, notices)),
         Err(problem) => problem.failure(&address),
     })
 }
 
 /// Keeps a listener, and gives back its `Listener`.
-fn listening(listener: TcpListener, address: &str) -> u64 {
+fn listening(listener: TcpListener, address: &str, notices: Arc<Notices>) -> u64 {
     let address = listener
         .local_addr()
         .map_or_else(|_| address.to_owned(), addresses::text);
@@ -73,7 +69,7 @@ fn listening(listener: TcpListener, address: &str) -> u64 {
         address: address.clone(),
         taking: listener,
         stopped: Stopper::new(),
-        full: Mutex::default(),
+        notices,
     };
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     open.insert(number, Arc::new(kept));
@@ -112,7 +108,9 @@ async fn taken(listener: &Listener) -> TcpStream {
     loop {
         match listener.taking.accept().await {
             Ok((stream, _)) => return stream,
-            Err(error) => listener.refused(&error),
+            Err(error) => {
+                places::is_refused(&listener.notices, &listener.address, &error);
+            }
         }
         time::sleep(AFTER_A_REFUSAL).await;
     }

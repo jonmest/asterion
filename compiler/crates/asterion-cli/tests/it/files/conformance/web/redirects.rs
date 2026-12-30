@@ -8,6 +8,7 @@ use crate::files::conformance::same;
 const SOURCE: &str = r#"import std/async (Async)
 import std/cloud/aws (AwsError, Credentials)
 import std/cloud/storage (Storage)
+import std/observe/log
 import std/time (Clock, Duration)
 import std/net/http (Client, Http, HttpError, HttpServer, Request, Response, Route)
 import std/net/tcp
@@ -27,6 +28,7 @@ fn routes(address: String) -> Array[Route[Console]] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   with tasks = async.scope
   let serving = tasks.spawn { HttpServer.serve(address, routes(address))? }
@@ -90,6 +92,7 @@ fn a_request_for_one_address_is_not_sent_to_another() {
 
 /// Answers with the status in the path, and points to `to` if there is one.
 const POINTING: &str = r#"import std/async (Async)
+import std/observe/log
 import std/time (Duration)
 import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
@@ -108,6 +111,7 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let nobody = tcp.served(fn(_) (), fn(address) address)?
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?)?
   print_line(url.replace("http://", ""))
@@ -188,10 +192,12 @@ fn a_request_that_a_server_took_is_not_sent_again_for_what_another_one_says() {
 
 /// Sends every request to the address in `to`, or says what it was asked for.
 const LETTERS_SERVER: &str = r#"import std/async (Async)
+import std/observe/log
 import std/time (Duration)
 import std/net/http (HttpServer, Request, Route)
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(fn(request: Request) {
     let answer = http.text("${request.method} ${request.url}", status: 200)
     match request.query("to") {

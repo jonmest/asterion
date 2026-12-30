@@ -2,20 +2,10 @@
 //! only as an alert, and whoever runs the server would otherwise see nothing.
 
 use std::io;
-use std::sync::{Mutex, PoisonError};
-use std::time::Instant;
 
-use asterion_runtime_io::quiet;
-use asterion_runtime_panics::notes::{self, Level};
+use asterion_runtime_io::notices::{Notice, Notices};
 use rustls::CertificateError as Wrong;
 use tokio::net::TcpStream;
-
-/// Says the reasons of one server, each at most once in a minute.
-#[derive(Debug, Default)]
-pub(crate) struct Refused {
-    /// When each of [`Reason::ALL`] was said.
-    said: Mutex<[Option<Instant>; Reason::ALL.len()]>,
-}
 
 /// Why a client was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,15 +19,6 @@ enum Reason {
 }
 
 impl Reason {
-    const ALL: [Self; 6] = [
-        Self::Missing,
-        Self::Expired,
-        Self::NotYet,
-        Self::Unknown,
-        Self::Purpose,
-        Self::Other,
-    ];
-
     /// The reason in the error of a handshake, or `None` if it is about something else than the certificate
     /// of the client: whoever looks for open ports would fill the output.
     fn of(error: &io::Error) -> Option<Self> {
@@ -70,55 +51,41 @@ impl Reason {
         )
     }
 
-    /// What comes after the client.
     fn text(self) -> &'static str {
         match self {
-            Self::Missing => "which presented no certificate",
-            Self::Expired => "whose certificate has expired",
-            Self::NotYet => "whose certificate is not yet valid",
-            Self::Unknown => "whose certificate leads to none of those in `clients`",
-            Self::Purpose => "whose certificate is not meant for clients",
-            Self::Other => "whose certificate is not one that can be accepted",
+            Self::Missing => "it presented none",
+            Self::Expired => "it has expired",
+            Self::NotYet => "it is not yet valid",
+            Self::Unknown => "it leads to none of those in `clients`",
+            Self::Purpose => "it is not meant for clients",
+            Self::Other => "it is not one that can be accepted",
         }
     }
 }
 
-impl Refused {
-    /// A handshake on `stream` failed with `error`.
-    pub(crate) fn note(&self, error: &io::Error, stream: &TcpStream) {
-        let Some(reason) = Reason::of(error) else {
-            return;
-        };
-        // A client that is gone has no address any more.
-        let (Ok(server), Ok(client)) = (stream.local_addr(), stream.peer_addr()) else {
-            return;
-        };
-        if self.is_due(reason, Instant::now()) {
-            let client = client.ip().to_canonical();
-            let line = format!(
-                "warning: {server}: refused a client at {client}, {}",
-                reason.text()
-            );
-            notes::say(Level::Warning, &line);
-        }
-    }
-
-    fn is_due(&self, reason: Reason, now: Instant) -> bool {
-        let mut said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut all = Reason::ALL.into_iter().zip(said.iter_mut());
-        all.find(|(other, _)| *other == reason)
-            .is_some_and(|(_, last)| quiet::is_due(last, now))
-    }
+/// Says that a handshake on `stream` failed with `error`, each reason at most once in a minute.
+pub(crate) fn note(notices: &Notices, error: &io::Error, stream: &TcpStream) {
+    let Some(reason) = Reason::of(error) else {
+        return;
+    };
+    // A client that is gone has no address any more.
+    let (Ok(server), Ok(client)) = (stream.local_addr(), stream.peer_addr()) else {
+        return;
+    };
+    let reason = reason.text();
+    let message = "a client was refused because of its certificate";
+    let notice = Notice::warning(reason, message).with("address", server.to_string());
+    let notice = notice.with("client", client.ip().to_canonical().to_string());
+    notices.say(notice.with("reason", reason));
 }
 
 #[cfg(test)]
 mod tests {
     use std::io;
-    use std::time::{Duration, Instant};
 
     use rustls::{CertificateError, Error};
 
-    use super::{Reason, Refused};
+    use super::Reason;
 
     fn of(error: Error) -> Option<Reason> {
         Reason::of(&io::Error::new(io::ErrorKind::InvalidData, error))
@@ -142,16 +109,5 @@ mod tests {
         assert_eq!(invalid(CertificateError::BadEncoding), Some(Reason::Other));
         assert_eq!(of(Error::DecryptError), None);
         assert_eq!(Reason::of(&io::ErrorKind::UnexpectedEof.into()), None);
-    }
-
-    // [PRG-18]
-    #[test]
-    fn each_reason_is_said_once_in_a_minute() {
-        let refused = Refused::default();
-        let start = Instant::now();
-        assert!(refused.is_due(Reason::Missing, start));
-        assert!(!refused.is_due(Reason::Missing, start + Duration::from_secs(59)));
-        assert!(refused.is_due(Reason::Expired, start + Duration::from_secs(59)));
-        assert!(refused.is_due(Reason::Missing, start + Duration::from_secs(60)));
     }
 }

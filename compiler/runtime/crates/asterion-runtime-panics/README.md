@@ -25,6 +25,11 @@ Panics and failures of programs of the native target (decisions 0029 and 0030). 
 - **`console.rs`.** Standard output, which a panic must write out before the process ends. Text that
   cannot be written gives `Lost`: the caller stops the program (PRG-11), and `failure::end` does not
   end it with 0.
+- **`requests.rs`.** Panics that ended a request or a call of a server (PRG-100): `raise` keeps them
+  here, and the program takes them for its log. Those that nobody took are written when the program ends.
+- **`notes.rs`.** What the runtime library itself writes to the standard error, as text or as JSON like
+  the log of the program: why the program ends, and that texts were lost. Everything else goes through the
+  `Notices` of `asterion-runtime-io`.
 - **`trace.rs`.** Writes a panic with its calls, and gives the same lines for the calls of a task and
   of a failure that ends a test. `listing.rs` shortens long lists.
 

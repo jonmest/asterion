@@ -1,5 +1,5 @@
 //! Answers that cannot be sent, routes that fail after their answer has begun, and failures that go away
-//! again: all are written where other failures of a request are.
+//! again: all are in the log, as other failures of a request are.
 
 use std::io::Read as _;
 use std::io::Write as _;
@@ -7,10 +7,12 @@ use std::net::{SocketAddr, TcpStream};
 
 use super::super::basics::{Client, Server};
 use crate::files::system::deadline::DEADLINE;
+use crate::program;
 
 const SOURCE: &str = r#"import std/async (Async)
 import std/net/http (HttpServer, HttpStream, Route)
 import std/net/tcp
+import std/observe/log
 import std/time (Duration)
 
 fn routes() -> Array[Route[(HttpStream, Async)]] {
@@ -44,6 +46,7 @@ fn routes() -> Array[Route[(HttpStream, Async)]] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, routes())?
@@ -95,36 +98,37 @@ fn an_answer_that_cannot_be_sent_is_a_500_and_every_failure_is_written() {
     drop(leaves);
     assert_eq!(client.get("/fine").body, b"fine");
     drop(client);
-    let errors = server.stop();
-    let cannot =
-        |path: &str, why: &str| format!("error: GET {path}: the answer cannot be sent: {why}\n");
+    let errors = program::without_times_of_entries(&server.stop());
+    let cannot = |path: &str, why: &str| {
+        format!("ERROR answer not sent method=GET path={path} status=500 failure=\"{why}\"")
+    };
     let expected = [
         cannot(
             "/value",
-            "no header can have the name or the value of \"location\"",
+            r#"no header can have the name or the value of \"location\""#,
         ),
         cannot(
             "/name",
-            "no header can have the name or the value of \"x y\"",
+            r#"no header can have the name or the value of \"x y\""#,
         ),
         cannot("/status", "there is no status 7"),
+        "ERROR request panicked method=GET path=/not-begun status=500 \
+         failure=\"an answer cannot have such a status or such headers\""
+            .to_owned(),
+        "ERROR answer broken off method=GET path=/begun failure=\"the disk is full\"".to_owned(),
     ];
-    let expected = expected.concat();
-    let rest = errors.strip_prefix(&expected);
-    let rest = rest.unwrap_or_else(|| panic!("{errors}"));
     // The panic says where in the program it is.
-    let lines: Vec<&str> = rest.lines().filter(|line| !line.starts_with(' ')).collect();
-    let expected = [
-        "panic in the request GET /not-begun: an answer cannot have such a status or such headers",
-        "error: GET /begun: the disk is full",
-    ];
-    assert_eq!(lines, expected, "{errors}");
+    let lines = errors
+        .lines()
+        .map(|line| line.split(" calls=").next().unwrap());
+    assert_eq!(lines.collect::<Vec<_>>(), expected, "{errors}");
     assert!(!errors.contains("SECRET"));
 }
 
 const AWAY: &str = r#"import std/async (Async, CanRetry)
 import std/net/http (HttpServer, HttpStream, Request, Response, Route)
 import std/net/tcp
+import std/observe/log
 import std/time (Duration, duration)
 
 type Trouble = { pause: Option[Duration] }
@@ -155,6 +159,7 @@ fn routes() -> Array[Route[(HttpStream, Async)]] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, routes())?
@@ -186,7 +191,13 @@ fn a_failure_that_goes_away_gives_503_and_is_written() {
         "{begun:?}"
     );
 
-    let line = |path: &str| format!("error: GET {path}: the database at 10.0.0.7 is away\n");
-    let expected = [line("/away"), line("/pause"), line("/begun")].concat();
-    assert_eq!(server.stop(), expected);
+    let line =
+        |start: &str| format!("ERROR {start} failure=\"the database at 10.0.0.7 is away\"\n");
+    let expected = [
+        line("request failed method=GET path=/away status=503"),
+        line("request failed method=GET path=/pause status=503"),
+        line("answer broken off method=GET path=/begun"),
+    ];
+    let errors = program::without_times_of_entries(&server.stop());
+    assert_eq!(errors, expected.concat());
 }

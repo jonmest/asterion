@@ -174,14 +174,9 @@ impl Target {
         parameters::target(&parameters)
     }
 
-    /// What a person has to know about the address, if there is something.
-    pub(crate) fn warning(&self) -> Option<String> {
-        matches!(self.encryption, Encryption::Unchecked { .. }).then(|| {
-            format!(
-                "nobody checks who answers as `{}`, because its address says `sslmode=no-verify`",
-                self.shown()
-            )
-        })
+    /// The server and its database, if the address says that nobody checks who answers there.
+    pub(crate) fn unchecked(&self) -> Option<String> {
+        matches!(self.encryption, Encryption::Unchecked { .. }).then(|| self.shown())
     }
 
     /// The first host, its port, and the name of the database, as in `localhost:5432/shop`.
@@ -260,8 +255,8 @@ mod tests {
         assert_eq!(off, Encryption::Off);
         let unchecked = read("postgres://a:b@c/d?sslmode=no-verify").encryption;
         assert_eq!(unchecked, Encryption::Unchecked { identity: None });
-        let warns = |end: &str| read(&format!("postgres://a:b@c/d{end}")).warning();
-        assert!(warns("?sslmode=no-verify").is_some_and(|text| text.contains("`c:5432/d`")));
+        let warns = |end: &str| read(&format!("postgres://a:b@c/d{end}")).unchecked();
+        assert_eq!(warns("?sslmode=no-verify").as_deref(), Some("c:5432/d"));
         assert_eq!(warns(""), None);
     }
 

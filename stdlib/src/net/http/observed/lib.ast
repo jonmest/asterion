@@ -28,7 +28,7 @@
 /// are those of OpenTelemetry, so tools know them.
 
 /// The requests of a service
-pub import std/net/http/observed/service (logged, measured, servers_logged, traced)
+pub import std/net/http/observed/service (logged, measured, traced)
 
 /// The requests that the program sends
 pub import std/net/http/observed/calls (calls_measured, calls_traced)

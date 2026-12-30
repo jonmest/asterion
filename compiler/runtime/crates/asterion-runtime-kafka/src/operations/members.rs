@@ -9,7 +9,6 @@ use asterion_runtime_io::reactor::{self, Work};
 use asterion_runtime_io::{race, results};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
-use asterion_runtime_panics::notes::Level;
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_values::{text, values};
 use tokio::time;
@@ -18,7 +17,6 @@ use super::answers;
 use super::open::{CLIENTS, CLOSED, MEMBERS};
 use crate::member::{HAND_OVER, Member};
 use crate::messages::{self, Place, Received};
-use crate::notices::writing;
 use crate::settings::Group;
 
 /// Whether the program was asked to stop.
@@ -179,20 +177,11 @@ pub fn finish() {
     };
     let late = async {
         time::sleep(QUIET).await;
-        say_what_is_in_work(members.iter().map(|member| member.count_in_work()).sum());
+        for member in &members {
+            member.say_what_is_in_work();
+        }
         future::pending::<()>().await;
     };
     let ended = race::either(ended, late);
     drop(reactor::tokio().block_on(async { time::timeout(HAND_OVER, ended).await }));
-}
-
-/// Says for how many messages the program waits before it stops.
-fn say_what_is_in_work(count: usize) {
-    let text = match count {
-        0 => return,
-        1 => "1 message of Kafka is still in work, and has".to_owned(),
-        count => format!("{count} messages of Kafka are still in work, and have"),
-    };
-    let line = format!("stopping: {text} {} seconds to end", HAND_OVER.as_secs());
-    writing::line(Level::Info, line);
 }

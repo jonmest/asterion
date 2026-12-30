@@ -61,8 +61,9 @@ pub fn add_header(response: Response, name: String, value: String) -> Response {
   { ..response, headers: added(response.headers, name, value) }
 }
 
-/// The answer with the reason why there is no better one, for the people who run the service: the log of
-/// `observed.logged` has it, and whoever asked does not get it. For a refusal, there is `Refusal.with_cause`.
+/// The answer with the reason why there is no better one, for the people who run the service. The log has
+/// it if the status is 500 or more, or with `observed.logged`. Whoever asked does not get it. For a refusal, there is
+/// `Refusal.with_cause`.
 pub fn with_cause(response: Response, cause: String) -> Response {
   { ..response, cause: Some(cause) }
 }

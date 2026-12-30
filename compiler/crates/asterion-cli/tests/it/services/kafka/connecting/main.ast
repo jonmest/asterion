@@ -1,10 +1,12 @@
 //! Connects to the servers in `KAFKA_SERVERS`, for at most three seconds.
 
 import std/net/kafka
+import std/observe/log
 import std/system/env (Env)
 import std/time (duration)
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   with kafka.connect(Env.variable("KAFKA_SERVERS")?, within: duration"3s")?
   print_line("connected")
 }

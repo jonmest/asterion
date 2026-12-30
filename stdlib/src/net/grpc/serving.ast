@@ -5,18 +5,20 @@ import std/net/grpc/caller (GrpcCaller)
 import std/net/grpc/inner/link as open
 import std/net/grpc/network (Arrived, Grpc, Settings)
 import std/net/grpc/service (Answered, Service, new_call)
-import std/net/grpc/status (Status)
+import std/net/grpc/status (Code, Status)
 import std/net/http (ClientCertificates, Tls)
+import std/net/http/inner/panics (told_of)
 import std/net/http/serving (asked_in_vain)
+import std/observe/inner/notices (say, told)
+import std/observe/log (Field, Log, Notices)
 import std/time (Duration, duration)
-
-extern "intrinsic" {
-  fn http_write_failure(text: local String) -> Unit does ()
-}
 
 /// Takes the calls at `address`, such as `0.0.0.0:50051`, and answers each with one of the services in
 /// a task of its own. When the client leaves or the time that it gave is up, the task is cancelled. A
 /// panic ends only its call, which then fails with `Internal`.
+///
+/// What it has to say are entries of `Log`: that it `listens`, why a call failed, and what is wrong with connections. So
+/// `with log.to_standard_error` stands before it, or `with log.ignored`. A slow log holds up nobody.
 ///
 /// `most` connections and as many calls are open at once, and `most_calls` of them on one connection:
 /// more than 100 are needed behind a proxy that sends the calls of all clients over a few. A message
@@ -32,26 +34,39 @@ pub(pkg) fn serve[E](
   most_calls: usize = 100,
   most_bytes: usize = 4194304,
   ends_within: Duration = duration"10s",
-) -> Unit does Grpc, Async, Fail[Status], E {
+) -> Unit does Grpc, Async, Log, Fail[Status], E {
   if let Some(reason) = asked_in_vain(tls, clients) {
     Fail.raise(Status.new(InvalidArgument, reason))
   }
 
   let ends_within = ends_within.to_millis().try_to_u64().unwrap_or(0)
-  let settings = Settings { most, most_calls, most_bytes, tls, clients, ends_within }
+  with notices = told
+  let settings = Settings { most, most_calls, most_bytes, tls, clients, ends_within, notices }
   let server = Grpc.listen(address, settings)?
-  defer Grpc.stop(server)
+
+  let place = [Field.new("address", server.address())]
+  say(notices, Info, "listens", place)
+
+  defer {
+    Grpc.stop(server)
+    say(notices, Info, "listens no more", place)
+  }
 
   async.scope(fn(scope) {
     while true {
       let arrived = Grpc.next(server)?
-      scope.spawn(fn() take(arrived, most_bytes, services))
+      scope.spawn(fn() take(arrived, most_bytes, services, notices))
     }
   })?
 }
 
 /// Answers a call.
-fn take[E](arrived: Arrived, most_bytes: usize, services: Array[Service[E]]) -> Unit does Async, E {
+fn take[E](
+  arrived: Arrived,
+  most_bytes: usize,
+  services: Array[Service[E]],
+  notices: Notices,
+) -> Unit does Async, E {
   let link = arrived.link
   defer open.stop(link)
 
@@ -70,10 +85,10 @@ fn take[E](arrived: Arrived, most_bytes: usize, services: Array[Service[E]]) -> 
   let is_whole = open.answer_alone(link, arrived.method, fn() {
     let is_in_time = with_caller(arrived, fn() match arrived.limit {
       Some(limit) => async.timeout(Duration.millis(limit), fn() {
-        write_cause(arrived.method, service.answer(call))
+        say_why(notices, arrived.method, service.answer(call))
       }).is_some()
       None => {
-        write_cause(arrived.method, service.answer(call))
+        say_why(notices, arrived.method, service.answer(call))
         true
       }
     })
@@ -85,6 +100,11 @@ fn take[E](arrived: Arrived, most_bytes: usize, services: Array[Service[E]]) -> 
       )
     }
   })
+
+  while let Some(panic) = open.panic_of(link) {
+    let fields = said_of(arrived.method, Internal).concat(told_of(panic))
+    say(notices, Error, "call panicked", fields)
+  }
 
   // The end of a call that has one already changes nothing. So this is for a panic, and for a handler
   // that gave the end of another call.
@@ -98,11 +118,18 @@ fn take[E](arrived: Arrived, most_bytes: usize, services: Array[Service[E]]) -> 
   )
 }
 
-/// Writes why a call failed to the standard error, as a web server does, unless a log has it.
-fn write_cause(method: String, answered: Answered) -> Unit {
-  if let Some(Status { cause: Some(cause), .. }) = answered.failure() {
-    http_write_failure("${method.strip_prefix("/").unwrap_or(method)}: ${cause}")
+/// Says why a call failed, unless `observed.logged` did: then it has no cause any more.
+fn say_why(notices: Notices, method: String, answered: Answered) -> Unit {
+  if let Some(Status { code, cause: Some(cause), .. }) = answered.failure() {
+    let fields = said_of(method, code).push(Field.new("failure", cause))
+    say(notices, Error, "call failed", fields)
   }
+}
+
+/// The method and the status of a call.
+fn said_of(method: String, code: Code) -> Array[Field] {
+  let method = method.strip_prefix("/").unwrap_or(method)
+  [Field.new("method", method), Field.new("status", "${code}")]
 }
 
 fn with_caller[T, E](arrived: Arrived, body: fn() -> T does (GrpcCaller, E)) -> T does Async, E {
@@ -112,6 +139,7 @@ fn with_caller[T, E](arrived: Arrived, body: fn() -> T does (GrpcCaller, E)) -> 
     GrpcCaller.headers() => resume(arrived.headers)
     GrpcCaller.address() => resume(arrived.address)
     GrpcCaller.name() => resume(arrived.name)
+    GrpcCaller.panicked() => resume(open.panic_of(link).map(fn(panic) (panic.message, panic.calls)))
 
     GrpcCaller.send_headers(headers) => {
       open.start(link, headers)

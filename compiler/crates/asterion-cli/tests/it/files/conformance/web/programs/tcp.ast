@@ -2,9 +2,11 @@
 
 import std/async (Async)
 import std/net/tcp (Connection, Tcp, TcpError)
+import std/observe/log (Log)
 import std/time (Clock, Duration)
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   line_ends_with_either_end_and_can_come_in_parts()?
   letter_can_come_in_two_parts_and_half_of_one_is_no_text()?
   line_has_a_limit_whether_its_end_comes_or_not()?
@@ -49,7 +51,7 @@ fn lines_of(connection: Connection) -> Array[String] does Tcp, Fail[TcpError] {
 }
 
 fn line_ends_with_either_end_and_can_come_in_parts() -> Unit
-  does Tcp, Async, Clock, Fail[TcpError]
+  does Tcp, Async, Clock, Log, Fail[TcpError]
 {
   let parts = ["a\r", "\nb\nc", "\r\n\n", "é last"].map(fn(part) part.to_bytes())
   with address = tcp.served(fn(connection) send_all(connection, parts)?)?
@@ -59,7 +61,7 @@ fn line_ends_with_either_end_and_can_come_in_parts() -> Unit
 }
 
 fn letter_can_come_in_two_parts_and_half_of_one_is_no_text() -> Unit
-  does Tcp, Async, Clock, Fail[TcpError]
+  does Tcp, Async, Clock, Log, Fail[TcpError]
 {
   let parts = ["é".to_bytes().take(1), "é\n".to_bytes().skip(1), [195, 10]]
   with address = tcp.served(fn(connection) send_all(connection, parts)?)?
@@ -70,7 +72,7 @@ fn letter_can_come_in_two_parts_and_half_of_one_is_no_text() -> Unit
   assert(connection.read_line() == Err(TcpError { address: peer, problem: NotText }))
 }
 
-fn line_has_a_limit_whether_its_end_comes_or_not() -> Unit does Tcp, Async, Clock, Fail[TcpError] {
+fn line_has_a_limit_whether_its_end_comes_or_not() -> Unit does Tcp, Async, Clock, Log, Fail[TcpError] {
   with address = tcp.served(fn(connection) {
     while true { connection.write_text("x".repeat(1000))? }
   })?
@@ -79,7 +81,7 @@ fn line_has_a_limit_whether_its_end_comes_or_not() -> Unit does Tcp, Async, Cloc
   assert(ended == Err(TooLong))
 }
 
-fn line_of_exactly_the_limit_is_taken() -> Unit does Tcp, Async, Clock, Fail[TcpError] {
+fn line_of_exactly_the_limit_is_taken() -> Unit does Tcp, Async, Clock, Log, Fail[TcpError] {
   with address = tcp.served(fn(connection) send_all(connection, ["12345\r\n123456\n".to_bytes()])?)?
   with connection = tcp.connect(address)?
   assert(connection.read_line(most_bytes: 5)? == Some("12345"))
@@ -87,7 +89,7 @@ fn line_of_exactly_the_limit_is_taken() -> Unit does Tcp, Async, Clock, Fail[Tcp
 }
 
 fn what_was_read_of_the_next_line_is_still_there_for_read() -> Unit
-  does Tcp, Async, Clock, Fail[TcpError]
+  does Tcp, Async, Clock, Log, Fail[TcpError]
 {
   with address = tcp.served(fn(connection) send_all(connection, ["head\nabcdef".to_bytes()])?)?
   with connection = tcp.connect(address)?
@@ -98,7 +100,7 @@ fn what_was_read_of_the_next_line_is_still_there_for_read() -> Unit
 }
 
 fn bytes_go_both_ways_also_more_than_the_system_keeps() -> Unit
-  does Tcp, Async, Clock, Fail[TcpError]
+  does Tcp, Async, Clock, Log, Fail[TcpError]
 {
   with address = tcp.served(echo)?
   with connection = tcp.connect(address)?
@@ -110,7 +112,7 @@ fn bytes_go_both_ways_also_more_than_the_system_keeps() -> Unit
   assert(size == 200 * part.len())
 }
 
-fn server_has_many_connections_at_once() -> Unit does Tcp, Async, Clock, Fail[TcpError] {
+fn server_has_many_connections_at_once() -> Unit does Tcp, Async, Clock, Log, Fail[TcpError] {
   with address = tcp.served(echo)?
   let answers = async.map((0..50).to_array(), at_once: 50, change: fn(number) {
     with connection = tcp.connect(address)?
@@ -122,7 +124,7 @@ fn server_has_many_connections_at_once() -> Unit does Tcp, Async, Clock, Fail[Tc
   }
 }
 
-fn connection_that_fails_ends_only_itself() -> Unit does Tcp, Async, Clock, Fail[TcpError] {
+fn connection_that_fails_ends_only_itself() -> Unit does Tcp, Async, Clock, Log, Fail[TcpError] {
   with address = tcp.served(fn(connection) {
     match connection.read_line()? {
       Some("fail") => Fail.raise("the disk is full")
@@ -141,7 +143,7 @@ fn connection_that_fails_ends_only_itself() -> Unit does Tcp, Async, Clock, Fail
   assert(connection.read_line()? == Some("Some(\"hello\")"))
 }
 
-fn server_takes_no_more_connections_than_it_may() -> Unit does Tcp, Async, Clock, Fail[TcpError] {
+fn server_takes_no_more_connections_than_it_may() -> Unit does Tcp, Async, Clock, Log, Fail[TcpError] {
   // Another program can take the port in between, so a few are tried.
   let address = "127.0.0.1:${(Clock.now().to_unix_millis() % 20000) + 20000}"
   let _: Result[Option[Unit], TcpError] = async.timeout(Duration.seconds(2)) {
@@ -166,7 +168,7 @@ fn server_takes_no_more_connections_than_it_may() -> Unit does Tcp, Async, Clock
   }
 }
 
-fn address_that_cannot_be_used() -> Unit does Tcp, Async, Clock, Fail[TcpError] {
+fn address_that_cannot_be_used() -> Unit does Tcp, Async, Clock, Log, Fail[TcpError] {
   let problem = fn(address: String) {
     let opened = tcp.connect(address, within: Duration.millis(300), body: fn(_) ())
     opened.map_err(fn(error) (error.address, error.problem))
@@ -194,13 +196,13 @@ fn address_that_cannot_be_used() -> Unit does Tcp, Async, Clock, Fail[TcpError] 
   }
 }
 
-fn address_that_is_in_use() -> Unit does Tcp, Async, Clock, Fail[TcpError] {
+fn address_that_is_in_use() -> Unit does Tcp, Async, Clock, Log, Fail[TcpError] {
   with address = tcp.served(echo)?
   let ended = tcp.serve(address, echo).map_err(fn(error) error.problem)
   assert(ended == Err(InUse))
 }
 
-fn connection_that_is_closed_cannot_be_used() -> Unit does Tcp, Async, Clock, Fail[TcpError] {
+fn connection_that_is_closed_cannot_be_used() -> Unit does Tcp, Async, Clock, Log, Fail[TcpError] {
   with address = tcp.served(echo)?
   let connection = tcp.open(address)?
   connection.close()

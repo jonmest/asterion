@@ -6,6 +6,7 @@ import std/encoding/compress
 import std/encoding/proto (ProtoMessage)
 import std/net/grpc/status (Status) as statuses
 import std/net/http (Header)
+import std/net/http/inner/panics (Panic)
 
 extern "intrinsic" {
   fn grpc_receive(link: local Link) -> Came does Async
@@ -23,6 +24,7 @@ extern "intrinsic" {
   fn grpc_head(link: local Link) -> Array[Header] does Async
   fn grpc_stop(link: local Link) -> Unit does ()
   fn grpc_trail(link: local Link, trailers: Array[Header]) -> Unit does ()
+  fn grpc_panic(link: local Link) -> Option[Panic] does ()
 
   /// Runs what answers a call, and says whether it ended without a panic, which ends only this call.
   /// When the client leaves, the code is cancelled.
@@ -181,6 +183,11 @@ pub(pkg) fn finish(link: local Link) -> Unit does Async {
 
 /// Ends the use of a call. One that is not over is broken off, so that the other side stops.
 pub(pkg) fn stop(link: local Link) -> Unit { grpc_stop(link) }
+
+/// Takes the first panic of a call that is not in the log yet.
+pub(pkg) fn panic_of(link: local Link) -> Option[Panic] {
+  grpc_panic(link)
+}
 
 /// Sends the first headers of an answer.
 pub(pkg) fn start(link: local Link, headers: Array[Header]) -> Unit does Async {

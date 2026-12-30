@@ -4,7 +4,7 @@
 import std/net/kafka/error (KafkaError)
 import std/net/kafka/message (Message)
 import std/net/kafka/received (KafkaPlace, Received)
-import std/observe/log (LogLevel)
+import std/observe/log (LogEntry)
 import std/time (Duration, Time)
 
 /// Where a group begins that the servers do not know, and where `read` and `follow` begin.
@@ -52,18 +52,6 @@ pub(pkg) fn new_reader(number: i64) -> KafkaReader {
 
 pub(pkg) fn reader_number(reader: KafkaReader) -> i64 {
   reader.number
-}
-
-/// For a handler of `Kafka`: something that a person should hear of. The same `about` is said once a
-/// minute at most.
-pub(pkg) type KafkaNotice = {
-  level: LogLevel,
-  about: String,
-  text: String,
-  /// The group, the topic, and the place of the message that it is about, or empty texts.
-  group: String,
-  topic: String,
-  message: String,
 }
 
 /// What `follow` gives.
@@ -115,13 +103,9 @@ pub(pkg) effect Kafka {
 
   fn next_read(reader: KafkaReader) -> Option[Followed] does Fail[KafkaError]
   fn close_reader(reader: KafkaReader) -> Unit
-  fn say(notice: KafkaNotice) -> Unit
 
-  /// Takes the notices from now on, so that they do not go to the standard error, or stops that.
-  fn take_notices(is_taken: Bool) -> Unit
-
-  /// Waits for the next notice. `None` when they are not taken any more, and all of them came.
-  fn next_notice() -> Option[KafkaNotice]
+  /// Says something that is for the log. The same `about` is said once a minute at most.
+  fn say(about: String, entry: LogEntry) -> Unit
 
   fn trouble() -> Array[String]
 

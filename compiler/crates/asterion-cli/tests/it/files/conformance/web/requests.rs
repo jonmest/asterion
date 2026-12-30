@@ -7,6 +7,7 @@ use crate::files::conformance::same;
 
 /// A server, and a client in the same program that prints what it gets.
 const PROGRAM: &str = r#"import std/async (Async)
+import std/observe/log
 import std/system/files (Files)
 import std/net/http (
   Client,
@@ -69,6 +70,7 @@ fn shown(request: Request, names: Array[String]) -> String does Http {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   with base = http.served(fn() HttpServer.serve("127.0.0.1:0", routes())?)?
   let asking = fn(range: String) {
     let request = Request.new(Get, "${base}/files/text.txt").with_header("range", range)
@@ -140,6 +142,7 @@ fn routes_answer_requests_over_a_network() {
 const PACKED: &str = r#"import std/async (Async)
 import std/core/stream (Stream)
 import std/net/tcp
+import std/observe/log
 import std/system/files (Files)
 import std/net/http (Header, Http, HttpServer, HttpStream, Method, Request, Route)
 import std/net/http/around
@@ -167,6 +170,7 @@ fn routes() -> Array[Route[(Async, Files, HttpStream)]] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   with base = http.served(fn() HttpServer.serve("127.0.0.1:0", routes())?)?
   let sent = fn(method: Method, path: String) {
     let connection = tcp.open(base.strip_prefix("http://").unwrap_or(""))?
@@ -236,6 +240,7 @@ const PASSED_ON: &str = r#"import std/async (Async)
 import std/net/http (Http, HttpError, HttpServer, HttpStream, Response, Route)
 import std/net/http/around
 import std/net/tcp
+import std/observe/log
 
 fn first() -> Array[Route[(Async, HttpStream)]] {
   [Route.get("/text", fn(_) http.text("tea ".repeat(500)))] |> Route.around(_, fn(request, next) {
@@ -258,6 +263,7 @@ fn second(first: String) -> Array[Route[(Http, HttpStream)]] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   with first = http.served(fn() HttpServer.serve("127.0.0.1:0", first())?)?
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", second(first))?)?
   let connection = tcp.open(url.strip_prefix("http://").unwrap_or(""))?
@@ -301,6 +307,6 @@ fn an_answer_of_another_service_is_passed_on_with_its_right_length() {
         "last: HTTP/1.1 200 OK 7  the end",
     ];
     assert_eq!(printed.lines().collect::<Vec<_>>(), expected, "{problems}");
-    let said = "error: GET /early: the answer cannot be sent: there is no status 103";
+    let said = "ERROR answer not sent method=GET path=/early status=500 failure=\"there is no status 103\"";
     assert!(problems.contains(said), "{problems}");
 }

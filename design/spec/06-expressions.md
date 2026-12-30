@@ -105,6 +105,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-51]** **`with`:** `with` at the start of a statement passes the rest of its block to a call, so that functions that each take a block, such as handlers, do not nest one inside the other. `with f(a)` followed by the statements `rest` up to the end of the block means `f(a) { rest }` (`[EXP-50]`). With names of parameters before `=`, the rest becomes a closure with these parameters: `with x = f(a)` means `f(a, fn(x) { rest })`, and `with x, y = f(a)` means `f(a, fn(x, y) { rest })`. A parameter is a pattern and may have a type, as in a closure (`[EXP-26]`): `with (key, value): (String, i32) = f(a)` has one parameter, a tuple.
   ```ml
   fn main() {
+    with log.to_standard_error
     with storage.file_notes(folder)
     with routes.counting_requests
     with scope = async.scope
@@ -112,11 +113,13 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   }
   // means
   fn main() {
-    storage.file_notes(folder) {
-      routes.counting_requests {
-        async.scope(fn(scope) {
-          HttpServer.serve(address(), routes())?
-        })?
+    log.to_standard_error {
+      storage.file_notes(folder) {
+        routes.counting_requests {
+          async.scope(fn(scope) {
+            HttpServer.serve(address(), routes())?
+          })?
+        }?
       }?
     }?
   }

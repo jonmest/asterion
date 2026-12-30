@@ -3,9 +3,11 @@
 /// ```ml
 /// import std/database (Database, sql)
 /// import std/database/postgres
+/// import std/observe/log
 /// import std/system/env (Env)
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   with postgres.connect(Env.variable("DATABASE_URL")?, connections: 20)?
 ///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
 ///   print_line("${count} orders")
@@ -21,6 +23,7 @@ import std/database/handles (OpenRows, Transaction)
 import std/database/migration (Migration)
 import std/database/query (Query)
 import std/database/value (ColumnValue)
+import std/observe/log (Field, Log)
 import std/time (Clock, Duration, duration)
 
 extern "intrinsic" {
@@ -48,6 +51,9 @@ pub effect Postgres {
     wait: Duration,
     within: Duration,
   ) -> PostgresPool does Fail[DatabaseError]
+
+  /// The server, if its address says that nobody checks who answers there.
+  fn unchecked(pool: local PostgresPool) -> Option[String]
 
   /// Like `Database.run_query`, as all of the next ones are like those of `Database`.
   fn run_query(
@@ -115,7 +121,8 @@ pub effect Postgres {
 ///
 /// `url` is an address such as `postgres://ada:secret@db.example.com:5432/shop`, as `libpq` and every host
 /// write it. The connection is encrypted and the certificate of the server checked, unless the address
-/// says something else, as `?sslmode=disable` for a server on the same machine does.
+/// says something else, as `?sslmode=disable` for a server on the same machine does. With `?sslmode=no-verify`, a
+/// warning in the log says that nobody checks who answers.
 ///
 /// At most `connections` are open at the same time. A statement waits up to `wait` for one that is free,
 /// or for a server that starts, and may take `within`. A server that goes away, a pooler such as
@@ -127,9 +134,15 @@ pub fn connect[T, E](
   wait: Duration = duration"5s",
   within: Duration = duration"30s",
   body: fn() -> T does (Database, E),
-) -> T does Postgres, Fail[DatabaseError], E {
+) -> T does Postgres, Log, Fail[DatabaseError], E {
   let pool = Postgres.open(url, connections, wait, within)?
   defer Postgres.close(pool)
+  if let Some(server) = Postgres.unchecked(pool) {
+    log.warning("postgres: nobody checks who answers as the server", fields: [
+      Field.new("server", server),
+      Field.new("reason", "its address says `sslmode=no-verify`"),
+    ])
+  }
   serving(pool, body)
 }
 

@@ -5,8 +5,14 @@
 use asterion_runtime_kafka as client;
 use asterion_runtime_objects::pair::Pair;
 
-pub(crate) extern "C" fn ast_kafka_open(servers: u64, login: u64, roots: u64, within: u64) -> Pair {
-    client::open(servers, login, roots, within)
+pub(crate) extern "C" fn ast_kafka_open(
+    servers: u64,
+    login: u64,
+    roots: u64,
+    within: u64,
+    notices: u64,
+) -> Pair {
+    client::open(servers, login, roots, within, notices)
 }
 
 pub(crate) extern "C" fn ast_kafka_keep(client: u64, messages: u64) -> Pair {
@@ -58,18 +64,6 @@ pub(crate) extern "C" fn ast_kafka_close_reader(reader: u64) -> Pair {
     client::close_reader(reader)
 }
 
-pub(crate) extern "C" fn ast_kafka_say(client: u64, notice: u64) -> Pair {
-    client::say(client, notice)
-}
-
-pub(crate) extern "C" fn ast_kafka_take_notices(client: u64, is_taken: u64) -> Pair {
-    client::take_notices(client, is_taken)
-}
-
-pub(crate) extern "C" fn ast_kafka_next_notice(client: u64) -> Pair {
-    client::next_notice(client)
-}
-
 pub(crate) extern "C" fn ast_kafka_trouble(client: u64) -> Pair {
     client::trouble(client)
 }
@@ -101,7 +95,7 @@ mod client {
 
     const MISSING: &str = "this start program has no client of Kafka";
 
-    pub(super) fn open(_: u64, _: u64, _: u64, _: u64) -> Pair {
+    pub(super) fn open(_: u64, _: u64, _: u64, _: u64, _: u64) -> Pair {
         // The variant `NotConnected` of `KafkaError`.
         let value = results::err(results::problem(0, Some(MISSING)));
         Pair { value, status: 0 }
@@ -148,18 +142,6 @@ mod client {
     }
 
     pub(super) fn close_reader(_: u64) -> Pair {
-        failure::panic(MISSING)
-    }
-
-    pub(super) fn say(_: u64, _: u64) -> Pair {
-        failure::panic(MISSING)
-    }
-
-    pub(super) fn take_notices(_: u64, _: u64) -> Pair {
-        failure::panic(MISSING)
-    }
-
-    pub(super) fn next_notice(_: u64) -> Pair {
         failure::panic(MISSING)
     }
 

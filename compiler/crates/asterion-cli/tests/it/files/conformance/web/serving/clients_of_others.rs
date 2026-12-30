@@ -14,6 +14,7 @@ use crate::files::conformance::web::limits;
 const SERVER: &str = r#"import std/async (Async)
 import std/net/http (HttpServer, HttpStream, Route, Tls)
 import std/net/tcp
+import std/observe/log
 import std/time (Duration)
 
 fn routes() -> Array[Route[(Async, HttpStream)]] {
@@ -30,6 +31,7 @@ fn routes() -> Array[Route[(Async, HttpStream)]] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let tls = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
@@ -90,6 +92,7 @@ fn a_server_of_http2_reads_an_upload_beside_one_that_waits_and_sends_no_body_whe
 const LATE: &str = r#"import std/async (Async)
 import std/net/http (HttpServer, Refusal, Request, Response, Route)
 import std/net/tcp
+import std/observe/log
 import std/time (Duration)
 
 fn late(request: Request) -> Response does Async, Console, Fail[Refusal] {
@@ -100,6 +103,7 @@ fn late(request: Request) -> Response does Async, Console, Fail[Refusal] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, [Route.get("/late/:millis", late)])?
@@ -132,6 +136,7 @@ fn a_client_that_ended_its_side_still_gets_a_quick_answer() {
 /// A server that reads a body in parts, and says how many bytes it has.
 const COUNT: &str = r#"import std/net/http (HttpServer, HttpStream, Refusal, Request, Response, Route)
 import std/net/tcp
+import std/observe/log
 
 fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
   let mut size: usize = 0
@@ -140,6 +145,7 @@ fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, [Route.post("/count", count).streamed()])?
@@ -191,6 +197,7 @@ const TALK: &str = r#"import std/async (Async)
 import std/net/http (HttpServer, HttpStream, Refusal, Request, Response, Route)
 import std/net/http/socket
 import std/net/tcp
+import std/observe/log
 
 fn talk(request: Request) -> Response does Async, Console, HttpStream, Fail[Refusal] {
   socket.accept(request, fn(chat) {
@@ -202,6 +209,7 @@ fn talk(request: Request) -> Response does Async, Console, HttpStream, Fail[Refu
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, [Route.get("/talk", talk)])?
@@ -267,8 +275,10 @@ fn a_body_that_is_not_here_whole_takes_no_more_memory_than_its_bytes() {
 /// A server that gets each body whole.
 const LATE_BODIES: &str = r#"import std/net/http (HttpServer, Route)
 import std/net/tcp
+import std/observe/log
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let count = Route.post("/count", fn(request) http.text("${request.body.len()} bytes"))

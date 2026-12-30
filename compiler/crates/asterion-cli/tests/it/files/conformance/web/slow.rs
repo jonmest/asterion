@@ -7,16 +7,19 @@ use std::time::Duration;
 
 use super::limits::{answer, ask, connect};
 use super::serving::programs::{by_node, serving};
+use crate::program;
 
 /// How long an answer may take that nothing holds up.
 const SOON: Duration = Duration::from_secs(4);
 
 /// A server that answers with the path of the request and its body.
-const ECHO: &str = r#"import std/time (Duration)
+const ECHO: &str = r#"import std/observe/log
+import std/time (Duration)
 import std/net/http (HttpServer, Route)
 import std/net/tcp
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let echo = Route.all(fn(request) http.text("${request.read_text()?}${request.url}"))
@@ -42,6 +45,7 @@ fn a_body_that_comes_slowly_holds_up_no_other_request() {
 
 /// A server with a route that waits a moment and then calculates for longer than anybody else should wait.
 const CALCULATES: &str = r#"import std/async (Async)
+import std/observe/log
 import std/time (Clock, Duration)
 import std/net/http (HttpServer, Route)
 import std/net/tcp
@@ -64,6 +68,7 @@ fn routes() -> Array[Route[(Async, Clock)]] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, routes())?
@@ -139,10 +144,11 @@ fn a_connection_that_is_reset_while_it_waits_costs_no_place() {
     assert_eq!(printed, "/a /b\n/c /d\n");
     let port = &server.port;
     let full = format!(
-        "warning: 127.0.0.1:{port}: 2 connections are open, which is `most` of the server, and others wait: \
-         those without a request are closed, the longest idle first\n"
+        "WARNING as many connections are open as `most` of the server allows, and others wait \
+         address=127.0.0.1:{port} most=2 \
+         next=\"those without a request are closed, the longest idle first\"\n"
     );
-    assert_eq!(server.problems(), full);
+    assert_eq!(program::without_times_of_entries(&server.problems()), full);
 }
 
 // [PRG-183]
@@ -164,6 +170,7 @@ fn a_connection_without_a_whole_head_is_closed() {
 const SIZES: &str = r#"import std/async (Async)
 import std/net/http (HttpServer, HttpStream, Refusal, Request, Response, Route, Tls)
 import std/net/tcp
+import std/observe/log
 import std/time (Duration)
 
 fn size(request: Request) -> Response does Async, Console, HttpStream, Fail[Refusal] {
@@ -176,6 +183,7 @@ fn size(request: Request) -> Response does Async, Console, HttpStream, Fail[Refu
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let tls = Some(Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" })
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)

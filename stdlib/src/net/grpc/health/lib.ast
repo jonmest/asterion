@@ -5,8 +5,10 @@
 /// import std/async (Async)
 /// import std/net/grpc (Target)
 /// import std/net/grpc/health
+/// import std/observe/log
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   // The list has the services of the program, such as `orders.orders_service(taking_orders)`.
 ///   grpc.serve("0.0.0.0:50051", health.with_health([]))?
 /// }

@@ -8,6 +8,7 @@ import std/crypto (Key)
 import std/database (DatabaseError)
 import std/encoding (DecodeError)
 import std/encoding/compress (CompressError)
+import std/observe/log
 import std/system/env (Env)
 import std/system/files (FileError, Files)
 import std/net/http (Http, HttpError, HttpServer)
@@ -47,6 +48,7 @@ fn run(has_server: Bool) -> Unit does World {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   match Env.arguments() {
     ["folder", path, port] => {
       let links = FolderLinks.new("http://127.0.0.1:${port}/files", Key.new())

@@ -2,12 +2,14 @@
 ///
 /// ```ml
 /// import std/net/tcp (Connection, Tcp, TcpError)
+/// import std/observe/log
 ///
 /// fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 ///   while let Some(line) = connection.read_line()? { connection.write_text("${line}\n")? }
 /// }
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   with address = tcp.served(echo)?
 ///   with connection = tcp.connect(address)?
 ///   connection.write_text("hello\n")?
@@ -15,14 +17,14 @@
 /// }
 /// ```
 
-import std/async (Async, CanRetry, Channel, Scope, Task)
+import std/async (Async, Channel, Scope, Task)
 import std/core/cell (Cell)
 import std/core/stream/text_lines as lines
+import std/observe/inner/notices (say, told)
+import std/observe/log (Field, Log, Notices)
 import std/time (Duration, duration)
 
-extern "intrinsic" {
-  fn http_write_failure(text: local String) -> Unit does ()
-}
+pub import std/net/inner/tcp_error (TcpError, TcpProblem)
 
 /// What takes connections at an address.
 pub opaque type Listener = { number: i32, address: String, held: Held }
@@ -41,72 +43,12 @@ type Held = { number: i32 }
 /// What came and nobody read yet: the bytes of `part` from `at` on.
 type Unread = { part: Array[u8], at: usize }
 
-/// Why something with a connection did not work.
-pub type TcpError = { address: String, problem: TcpProblem } deriving (Eq, Debug)
-
-/// What went wrong, in a `TcpError`.
-pub type TcpProblem =
-  /// The address cannot be read, or its name was not found.
-  | BadAddress
-
-  /// The port is used by another program.
-  | InUse
-
-  /// Nobody listens at the address.
-  | Refused
-
-  /// The program may not use this address or the network.
-  | NotAllowed
-
-  /// The connection was not made in time.
-  | TimedOut
-
-  /// The connection was lost.
-  | Closed
-
-  /// A line has more bytes than it may have.
-  | TooLong
-
-  /// A line is not UTF-8.
-  | NotText
-
-  /// Another problem, with the message of the system.
-  | Other(String)
-  deriving (Eq, Debug)
-
-impl CanRetry for TcpError {
-  fn can_retry(self) -> Bool {
-    self.problem == Refused || self.problem == InUse || self.problem == TimedOut
-  }
-
-  /// Also a name that was not found: the service that knows the names can be away.
-  fn is_temporary(self) -> Bool {
-    self.problem != TooLong && self.problem != NotText
-  }
-}
-
-impl Display for TcpError {
-  fn display(self) -> String {
-    let address = self.address
-    match self.problem {
-      BadAddress => "`${address}` is not a valid address"
-      InUse => "`${address}` is already in use"
-      Refused => "`${address}` refused the connection"
-      NotAllowed => "`${address}` cannot be used here"
-      TimedOut => "`${address}` did not answer in time"
-      Closed => "`${address}` is closed"
-      TooLong => "`${address}` sent a line that is too long"
-      NotText => "`${address}` sent a line that is not text in UTF-8"
-      Other(message) => "`${address}`: ${message}"
-    }
-  }
-}
-
 /// Connections: call `tcp.connect` and the others. Its operations are for a handler, and can change.
 /// also: Net, Socket
 pub effect Tcp {
-  /// Starts to take connections at `address`. Port 0 lets the system choose.
-  fn listen(address: String) -> Listener does Fail[TcpError]
+  /// Starts to take connections at `address`. Port 0 lets the system choose. `notices` is where it says that the
+  /// system gives it no more of them.
+  fn listen(address: String, notices: Option[Notices]) -> Listener does Fail[TcpError]
 
   /// Waits for the next connection.
   fn accept_next(listener: local Listener) -> TcpOpen does Fail[TcpError]
@@ -127,18 +69,24 @@ pub effect Tcp {
 }
 
 /// Listens at `address`, such as `0.0.0.0:7000`, and runs `handler` for each connection in a task of its
-/// own, at most `most` at once. A connection that fails ends only itself: the reason goes to the standard
-/// error, unless the other side went away. A panic ends the program, as everywhere but in a web server. While the
+/// own, at most `most` at once. A connection that fails ends only itself: the reason goes to the log, unless
+/// the other side went away. So does that the server `listens`. A panic ends the program, as everywhere but in a web server. While the
 /// program has as many files open as the system allows, new connections wait. Panics if `most` is zero.
 pub fn serve[X: Display, E](
   address: String,
   most: usize = 10000,
   handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
-) -> Unit does Tcp, Async, Fail[TcpError], E {
+) -> Unit does Tcp, Async, Log, Fail[TcpError], E {
   if most == 0 { panic("`tcp.serve` needs room for a connection") }
-  let listener = Tcp.listen(address)?
-  defer Tcp.stop(listener)
-  serve_on(listener, most, handler)?
+  with notices = told
+  let listener = Tcp.listen(address, Some(notices))?
+  let place = [Field.new("address", listener.address)]
+  say(notices, Info, "listens", place)
+  defer {
+    Tcp.stop(listener)
+    say(notices, Info, "listens no more", place)
+  }
+  serve_on(listener, most, handler, notices)?
 }
 
 /// For a test: runs `body` with the address of a server on this machine that treats its connections with
@@ -146,11 +94,12 @@ pub fn serve[X: Display, E](
 pub fn served[T, X: Display, E](
   handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
   body: fn(String) -> T does (Tcp, Async, E),
-) -> T does Tcp, Async, Fail[TcpError], E {
-  let listener = Tcp.listen("127.0.0.1:0")?
+) -> T does Tcp, Async, Log, Fail[TcpError], E {
+  with notices = told
+  let listener = Tcp.listen("127.0.0.1:0", Some(notices))?
   defer Tcp.stop(listener)
   async.scope(fn(tasks) {
-    let server = tasks.spawn { serve_on(listener, 10000, handler)? }
+    let server = tasks.spawn { serve_on(listener, 10000, handler, notices)? }
     let result = body(listener.address)
     server.cancel()
     result
@@ -161,34 +110,48 @@ fn serve_on[X: Display, E](
   listener: local Listener,
   most: usize,
   handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
+  notices: Notices,
 ) -> Unit does Tcp, Async, Fail[TcpError], E {
   async.scope(fn(tasks) {
     let places: Channel[Unit] = tasks.channel(most)
     while true {
       let _ = places.send(())
       let connection = with_buffer(Tcp.accept_next(listener)?)
+
       tasks.spawn {
         defer {
           Tcp.close_open(connection.open)
           let _ = places.receive()
         }
-        treated(connection, handler)
+
+        if let Some(failure) = treated(connection, handler) {
+          let fields = [
+            Field.new("client", connection.peer()),
+            Field.new("failure", failure),
+          ]
+          say(notices, Error, "connection failed", fields)
+        }
       }
     }
   })?
 }
 
-/// Runs `handler`, and writes why it failed.
+/// Runs `handler`, and gives why it failed, unless the other side went away.
 fn treated[X: Display, E](
   connection: Connection,
   handler: fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
-) -> Unit does Tcp, Async, E {
+) -> Option[String] does Tcp, Async, E {
   let peer = connection.peer()
-  handle handler(connection)? {
-    Fail[TcpError].raise(error) => if error.address != peer || error.problem != Closed {
-      http_write_failure("a connection failed: ${error}")
+  handle {
+    handler(connection)?
+    None
+  } {
+    Fail[TcpError].raise(error) => if error.address == peer && error.problem == Closed {
+      None
+    } else {
+      Some("${error}")
     }
-    Fail[X].raise(problem) => http_write_failure("a connection of ${peer} failed: ${problem}")
+    Fail[X].raise(problem) => Some("${problem}")
   }
 }
 
@@ -221,7 +184,7 @@ pub fn answered[T, X: Display, E](
 ) -> T does Async, E {
   let ends = Cell { value: Ends { all: [], count: 0 } }
   let treat = fn(open: TcpOpen) {
-    treated(with_buffer(open), handler)
+    let _ = treated(with_buffer(open), handler)
     Tcp.close_open(open)
   }
   async.scope(fn(tasks) in_memory(tasks, ends, treat, body))
@@ -324,7 +287,7 @@ fn in_memory[T, E](
       resume(())
     }
 
-    Tcp.listen(address) => resume(Err(nothing(address)))
+    Tcp.listen(address, _) => resume(Err(nothing(address)))
     Tcp.accept_next(listener) => resume(Err(nothing(listener.address)))
     Tcp.stop(_) => resume(())
 

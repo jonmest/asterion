@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use super::programs::{Serving, serving};
 use crate::files::conformance::tls;
+use crate::program;
 
 /// A server whose requests wait for as many milliseconds as the last part of their path says.
 const SERVER: &str = r#"import std/async (Async)
@@ -16,9 +17,11 @@ import std/net/http (HttpServer, Route)
 import std/net/http/events
 import std/net/http/socket
 import std/net/tcp
+import std/observe/log
 import std/time (Duration)
 
 fn main() {
+  with log.to_standard_error(style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   defer print_line("main is over")
   let routes = [
@@ -161,8 +164,10 @@ fn a_second_request_to_stop_waits_for_nothing() {
     assert_eq!(rest(slow), b"");
     let (signal, printed, problems) = server.ended();
     assert_eq!((signal, printed.as_str()), (Some(15), ""));
-    assert_eq!(
-        problems,
-        "stopping: the requests of 1 connection still run, and have 10 seconds to end\n"
-    );
+    let problems = program::without_times_of_entries(&problems);
+    let last = problems.lines().last().unwrap();
+    let start =
+        "INFO requests still run, and the program stops when they have ended address=127.0.0.1:";
+    assert!(last.starts_with(start), "{problems}");
+    assert!(last.ends_with(" connections=1 seconds=10"), "{problems}");
 }

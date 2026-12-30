@@ -129,6 +129,7 @@ fn main() {
 /// The servers print where they listen, and then go on until the test ends.
 const SERVE: &str = r#"
 fn main() {
+  with log.to_standard_error(least: Warning)
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?)?
   with raw_address = tcp.served(raw)?
   print_line(url.replace("http://", ""))
@@ -143,7 +144,8 @@ fn the_client_on_native_keeps_connections_and_follows_answers_as_fetch_does() {
     let serves = "import std/async (Async)\n\
                   import std/time (Duration)\n\
                   import std/net/http (HttpServer, Request, Response, Route)\n\
-                  import std/net/tcp (Connection, Tcp, TcpError)\n";
+                  import std/net/tcp (Connection, Tcp, TcpError)\n\
+                  import std/observe/log\n";
     let serving = same::serving("native_client", &format!("{serves}{RAW}{ROUTE}{SERVE}"), 2);
     let [address, raw] = serving.addresses.as_slice() else {
         panic!("two servers listen");
@@ -332,6 +334,7 @@ fn main() {
 const KEYS_SERVER: &str = r#"import std/async (Scope)
 import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
+import std/observe/log
 
 fn answer(address: String, request: Request) -> Response {
   let status: u16 = match request.path() {
@@ -347,6 +350,7 @@ fn answer(address: String, request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   async.scope(fn(scope) {
     scope.spawn(fn() HttpServer.serve(address, [Route.all(fn(request) answer(address, request))])?)

@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use asterion_runtime_io::ending::{self, End, Taken};
+use asterion_runtime_io::notices::{Notice, Notices};
 use asterion_runtime_io::reactor;
-use asterion_runtime_panics::notes::{self, Level};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::time;
@@ -22,6 +22,8 @@ pub(crate) struct Ending {
     open: watch::Sender<usize>,
     /// How long the calls that run may take to end.
     limit: Duration,
+    address: String,
+    notices: Arc<Notices>,
 }
 
 /// The servers that listen, and whether the program ends.
@@ -32,12 +34,14 @@ fn all() -> MutexGuard<'static, Vec<Arc<Ending>>> {
     ALL.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// That of a new server, whose calls have up to `limit` to end.
-pub(crate) fn of_server(limit: Duration) -> Arc<Ending> {
+/// That of a new server at `address`, whose calls have up to `limit` to end.
+pub(crate) fn of_server(address: &str, limit: Duration, notices: &Arc<Notices>) -> Arc<Ending> {
     let ending = Arc::new(Ending {
         end: End::default(),
         open: watch::Sender::new(0),
         limit,
+        address: address.to_owned(),
+        notices: Arc::clone(notices),
     });
     all().push(Arc::clone(&ending));
     if IS_ENDING.load(Ordering::SeqCst) {
@@ -93,18 +97,23 @@ pub fn finish() {
     if closed_within(&servers, limit.min(QUIET)) || limit <= QUIET {
         return;
     }
-    let open: usize = servers.iter().map(|server| *server.open.borrow()).sum();
-    let connections = if open == 1 {
-        "1 connection".to_owned()
-    } else {
-        format!("{open} connections")
-    };
-    let line = format!(
-        "stopping: the calls of {connections} still run, and have {} seconds to end",
-        limit.as_secs()
-    );
-    notes::say(Level::Info, &line);
+    for server in &servers {
+        say_that_it_waits(server);
+    }
     closed_within(&servers, limit.saturating_sub(QUIET));
+}
+
+/// Says that a server waits for calls, if it does.
+fn say_that_it_waits(server: &Ending) {
+    let open = *server.open.borrow();
+    if open > 0 {
+        let message = "calls still run, and the program stops when they have ended";
+        let notice = Notice::info("", message).with("address", &*server.address);
+        let notice = notice.with("connections", open);
+        server
+            .notices
+            .say(notice.with("seconds", server.limit.as_secs()));
+    }
 }
 
 /// Waits until no connection of the servers is open, for at most `limit`, and says whether that is so.

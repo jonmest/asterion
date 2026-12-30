@@ -121,7 +121,6 @@ fn main() {
 
   with statements.logged
   Database.migrate(tables.migrations())?
-  Console.print_line("the service is at http://${config.address}")
   HttpServer.serve(config.address, service(settings))?
 }
 

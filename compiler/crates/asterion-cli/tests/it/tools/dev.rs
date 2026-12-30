@@ -31,8 +31,10 @@ fn dev(folder: &Path, passed: &[&str]) -> Watch {
 /// A service at the address of its first argument, which answers with a word.
 fn service(word: &str) -> String {
     format!(
-        "import std/system/env (Env)\nimport std/net/http (HttpServer, Route)\n\n\
+        "import std/system/env (Env)\nimport std/net/http (HttpServer, Route)\n\
+         import std/observe/log\n\n\
          fn main() {{\n  \
+         with log.to_standard_error(least: Warning)\n  \
          defer print_line(\"{word} ends\")\n  \
          print_line(\"{word} starts\")\n  \
          HttpServer.serve(Env.arguments().join(\"\"), [Route.all(fn(_) http.text(\"{word}\"))])?\n}}\n"

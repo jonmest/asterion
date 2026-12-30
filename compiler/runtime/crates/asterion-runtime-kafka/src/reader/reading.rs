@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use asterion_runtime_io::notices::{Notice, Notices};
 use rdkafka::config::RDKafkaLogLevel;
 use rdkafka::consumer::{BaseConsumer, Consumer as _, ConsumerContext};
 use rdkafka::error::{KafkaError, RDKafkaErrorCode};
@@ -21,8 +22,8 @@ use crate::client::{Client, Sender, topics};
 use crate::member::{self, Done, Partition};
 use crate::messages::Received;
 use crate::native;
-use crate::notices::gone::{self, Gone, PLACE};
-use crate::notices::{self, Notice, Notices, Servers};
+use crate::notices::Servers;
+use crate::notices::gone::{Gone, PLACE};
 use crate::problems::{Damage, Problem, codes};
 use crate::settings::{LOOK_FOR_PARTITIONS, Settings, Start};
 
@@ -71,8 +72,7 @@ impl ClientContext for Watcher {
         } else if about == PLACE
             && let Some(gone) = Gone::read(line)
         {
-            let notice = Notice::warning(&gone::deleted(gone.topic), &gone.text);
-            self.notices.say(notice.of_topic(gone.topic));
+            self.notices.say(gone.notice());
         }
     }
 
@@ -328,15 +328,17 @@ impl Reading {
             }
         }
         if let Some((partition, time)) = self.ends.held_for(now).filter(|(_, time)| *time >= HELD) {
-            let text = format!(
-                "reading `{}` waits for {} for the end of a transaction in `{partition}`: whoever \
-                 sends it does not end it, and the messages behind it have to wait",
-                partition.topic,
-                notices::seconds(time)
-            );
             let context = self.consumer.context();
-            let notice = Notice::warning(&format!("held {partition}"), &text);
-            context.notices.say(notice.of_topic(&context.topic));
+            let message = "kafka: reading a topic waits for the end of a transaction";
+            let notice = Notice::warning(&format!("held {partition}"), message)
+                .with("topic", context.topic.as_str())
+                .with("partition", partition.to_string())
+                .with("seconds", time.as_secs())
+                .with(
+                    "next",
+                    "whoever sends it has to end it, and the messages behind it wait",
+                );
+            context.notices.say(notice);
         }
     }
 

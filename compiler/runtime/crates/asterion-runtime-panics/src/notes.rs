@@ -1,5 +1,5 @@
-//! What the runtime library itself says on the standard error, such as why people wait or what a panic
-//! was. While the program writes its log as JSON, these are entries of it too, so that a program that
+//! What the runtime library itself says on the standard error, which is why the program ends, such as a
+//! panic, or that texts were lost (PRG-299). While the program writes its log as JSON, these are entries of it too, so that a program that
 //! reads the log does not meet lines that it cannot read (PRG-33).
 
 use std::fmt::{self, Write};

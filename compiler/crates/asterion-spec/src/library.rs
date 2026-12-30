@@ -206,6 +206,7 @@ pub mod names {
         LIST = LIST "List";
         LOG = LOG "Log";
         LOG_IGNORED = LOG "ignored";
+        LOG_WRITTEN = LOG "to_standard_error";
         MAP = MAP "Map";
         MAP_ERR = RESULT "map_err";
         METRICS = METRICS "Metrics";

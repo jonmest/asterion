@@ -88,7 +88,7 @@ pub(crate) fn begin(listener: TcpListener, settings: Settings) -> (u64, String) 
     let server = Arc::new(Server {
         queue: Lock::new(queue),
         stopped: Stopper::new(),
-        ending: ending::of_server(settings.ends_within),
+        ending: ending::of_server(&address, settings.ends_within, &settings.notices),
         taking: Mutex::new(None),
     });
     let shared = Shared {
@@ -170,7 +170,8 @@ impl Taking {
     /// Takes the connections of a listener, each into a task of Tokio. When the program ends, those that wait in the
     /// system are the last ones.
     async fn run(self, listener: TcpListener) {
-        let mut places = Places::new(self.settings.most, &self.address);
+        let Settings { most, notices, .. } = &self.settings;
+        let mut places = Places::new(*most, &self.address, notices);
         let ending = &self.server.ending;
         let coming = async {
             while let Some(free) = places.next(&listener).await {

@@ -1,5 +1,6 @@
 import std/async (Async)
 import std/net/kafka (Kafka, KafkaError, KafkaStart, Message, Received)
+import std/observe/log
 import std/testing (assert_panics)
 import std/time (Clock, Duration, duration)
 
@@ -15,6 +16,7 @@ fn seen(
 ) -> (Array[String], Array[Message]) does Fail[KafkaError] {
   let mut seen: Array[String] = []
   let (_, sent) = async.simulate {
+    with log.ignored
     handle kafka.collected(given: given, twice: twice, body: body) {
       Seen.add(text) => {
         seen = seen.push(text)
@@ -22,6 +24,7 @@ fn seen(
       }
     }
   }?
+
   (seen, sent)
 }
 
@@ -61,6 +64,7 @@ test "messages of other keys are handled at the same time, up to `at_once`" {
       ["a", "b", "c", "d", "e", "f"].map(fn(key) kafka.text("orders", key).with_key(key))
 
     let _ = async.simulate {
+      with log.ignored
       kafka.collected(given: messages) {
         kafka.consume(
           "billing",
@@ -150,7 +154,9 @@ test "a new group begins where it wants to, and an old one where it was" {
 
 test "what makes no sense is a panic" {
   let run = fn(body: fn() -> Unit does (Kafka, Async, Clock, Fail[KafkaError])) {
-    assert_panics { let _ = async.simulate { kafka.collected(given: []) { body()? } } }
+    assert_panics {
+      let _ = async.simulate { log.ignored { kafka.collected(given: []) { body()? } } }
+    }
   }
 
   let each = fn(_: Received) ()

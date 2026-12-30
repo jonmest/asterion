@@ -6,10 +6,12 @@
 /// ```ml
 /// import std/net/grpc (Target)
 /// import std/net/grpc/health
+/// import std/observe/log
 /// import std/system/env (Env)
 /// import std/time (Duration)
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   if Env.arguments() == ["serve"] {
 ///     // The list has `orders.orders_service(taking_orders)` as well.
 ///     grpc.serve("0.0.0.0:50051", health.with_health([]))?

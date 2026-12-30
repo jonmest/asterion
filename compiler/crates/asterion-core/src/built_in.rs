@@ -19,7 +19,7 @@ pub use compress::CompressOperation;
 pub use crypto::CryptoOperation;
 pub use functions::BuiltIn;
 pub use grpc::GrpcOperation;
-pub use http::HttpOperation;
+pub use http::{HttpOperation, NoticeOperation};
 pub use numbers::{CountOperation, NumberOperation};
 pub use operations::{
     AsyncOperation, BitOperation, FloatOperation, RegexOperation, RunOperation, TextOperation,

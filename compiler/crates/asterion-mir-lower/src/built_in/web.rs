@@ -1,12 +1,14 @@
-//! Lowers the built-in functions of `std/net/http` that know the request of a task (PRG-19).
+//! Lowers the built-in functions of `std/net/http` that know the request of a task (PRG-19), and those
+//! for what servers have to say (PRG-299).
 
 use asterion_abi::RuntimeFunction;
-use asterion_core::{BuiltIn, Definition, Effects, ExprId, HttpOperation, RunOperation, Ty};
+use asterion_core::{
+    BuiltIn, Definition, Effects, ExprId, HttpOperation, Integer, NoticeOperation, RunOperation, Ty,
+};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
-use asterion_mir::Value;
-use asterion_mir::{Class, Statement};
+use asterion_mir::{Class, LocalId, Statement, Value};
 
 impl Lowering<'_, '_> {
     /// A built-in function of `std/net/http`, or the one that answers a call of gRPC, or `None` for another one.
@@ -29,33 +31,37 @@ impl Lowering<'_, '_> {
             (BuiltIn::Http(HttpOperation::Answering), _) => {
                 Some(self.http_asked(RuntimeFunction::HttpAnswering))
             }
-            (BuiltIn::Http(HttpOperation::WriteFailure), _) => {
-                Some(self.http_write_failure(arguments))
+            (BuiltIn::Http(HttpOperation::Panic), _) => {
+                Some(self.of_the_library(RuntimeFunction::HttpPanic, arguments))
+            }
+            (BuiltIn::Http(HttpOperation::Notices(operation)), _) => {
+                Some(self.notices(operation, arguments))
             }
             _ => None,
         }
     }
 
     /// `http_call_handler(request, handler)`: the runtime library notes the request of the task,
-    /// calls the closure with the request, and gives back `Some(response)`, `None` if the request
-    /// was answered in parts, or the stop signal of the closure.
+    /// calls the closure with the request, and gives back whether an answer in parts has begun, or the
+    /// stop signal of the closure.
     fn http_call_handler(&mut self, arguments: &[ExprId], effects: &Effects) -> Lowered<Valued> {
         let [asked, handler] = arguments else {
             return Err(Problem::Broken("`http_call_handler` without two arguments"));
         };
         let asked = self.expression(*asked)?;
         let handler = self.expression(*handler)?;
-        let response = response_of(&handler.ty)?;
-        let ty = self.option_type(response)?;
         let handlers = self.handlers_or_zero(effects)?;
-        let result = self.local("answered", Class::Object)?;
+        let result = self.local("handled", Class::Object)?;
         let call = Value::Runtime(
             RuntimeFunction::HttpCallHandler,
             vec![asked.local, handler.local, handlers],
         );
         self.emit(Statement::Let(result, call));
         self.check_stop_of(effects)?;
-        Ok(Valued { local: result, ty })
+        Ok(Valued {
+            local: result,
+            ty: object(),
+        })
     }
 
     /// `http_asked()` or `http_answering()`: an `Option` of the request of the task.
@@ -65,15 +71,43 @@ impl Lowering<'_, '_> {
         self.assign("asked", ty, Value::Runtime(function, Vec::new()))
     }
 
-    /// `http_write_failure(text)`: writes a failure to the standard error.
-    fn http_write_failure(&mut self, arguments: &[ExprId]) -> Lowered<Valued> {
-        let [text] = arguments else {
-            return Err(Problem::Broken("`http_write_failure` without one argument"));
+    /// A function of `std/observe/inner/notices`.
+    fn notices(&mut self, operation: NoticeOperation, arguments: &[ExprId]) -> Lowered<Valued> {
+        let function = match operation {
+            NoticeOperation::Begin => {
+                let begun = Value::Runtime(RuntimeFunction::NoticesBegin, Vec::new());
+                return self.assign("notices", Ty::Integer(Integer::I64), begun);
+            }
+            NoticeOperation::Next => {
+                let locals = self.locals_of(arguments)?;
+                return self.waits(RuntimeFunction::NoticesNext, locals, object());
+            }
+            NoticeOperation::NextNow => {
+                return self.of_the_library(RuntimeFunction::NoticesNextNow, arguments);
+            }
+            NoticeOperation::Say => RuntimeFunction::NoticesSay,
+            NoticeOperation::End => RuntimeFunction::NoticesEnd,
+            NoticeOperation::Forget => RuntimeFunction::NoticesForget,
         };
-        let text = self.expression(*text)?;
-        let value = Value::Runtime(RuntimeFunction::HttpWriteFailure, vec![text.local]);
-        self.local_value("done", Class::Number, value)?;
-        self.unit()
+        let locals = self.locals_of(arguments)?;
+        self.runtime_nothing(function, locals)
+    }
+
+    /// A function that gives an object whose type only the library knows, without waiting.
+    fn of_the_library(
+        &mut self,
+        function: RuntimeFunction,
+        arguments: &[ExprId],
+    ) -> Lowered<Valued> {
+        let locals = self.locals_of(arguments)?;
+        self.assign("found", object(), Value::Runtime(function, locals))
+    }
+
+    fn locals_of(&mut self, arguments: &[ExprId]) -> Lowered<Vec<LocalId>> {
+        let locals = arguments.iter();
+        locals
+            .map(|argument| Ok(self.expression(*argument)?.local))
+            .collect()
     }
 
     /// The type `Request` of `std/net/http`: the one that knows the request that arrived.
@@ -96,18 +130,8 @@ impl Lowering<'_, '_> {
     }
 }
 
-/// The type `Response` in the type of a request function, `fn(Request) -> Result[Response, _]`.
-fn response_of(handler: &Ty) -> Lowered<Ty> {
-    let Ty::Function { result, .. } = handler else {
-        return Err(Problem::Broken(
-            "`http_call_handler` of something that is not a function",
-        ));
-    };
-    let Ty::Named { arguments, .. } = &**result else {
-        return Err(Problem::Broken("a request function that gives no `Result`"));
-    };
-    arguments
-        .first()
-        .cloned()
-        .ok_or(Problem::Broken("a request function that gives no `Result`"))
+/// Any type that is an object: the library has types of its own for what these functions give, and the
+/// function around each says which one it is.
+fn object() -> Ty {
+    Ty::Array(Box::new(Ty::Integer(Integer::U8)))
 }

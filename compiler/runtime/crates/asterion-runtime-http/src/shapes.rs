@@ -1,11 +1,12 @@
 //! The values of `std/net/http` that the runtime library reads and makes: methods, headers, requests,
 //! answers, and what an operation holds open.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use asterion_abi::{Kind, SHAPE, Shape};
 use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::notices::{self, Notices};
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{arrays, text, values};
@@ -58,6 +59,8 @@ pub(super) struct Settings {
     /// How long the requests that run may take to end when the server does.
     pub(super) ends_within: Duration,
     pub(super) tls: Option<Tls>,
+    /// Where it says what goes on.
+    pub(super) notices: Arc<Notices>,
 }
 
 /// How a server speaks TLS.
@@ -110,6 +113,7 @@ pub(super) fn settings(settings: u64) -> Settings {
         idle: Duration::from_millis(objects::field(settings, 1)),
         ends_within: Duration::from_millis(objects::field(settings, 2)),
         tls: keys.map(|keys| Tls { keys, clients }),
+        notices: notices::of(objects::field(settings, 5)),
     }
 }
 

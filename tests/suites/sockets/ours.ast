@@ -3,9 +3,11 @@
 
 import std/net/http (HttpServer, Route)
 import std/net/http/socket
+import std/observe/log
 import std/system/env (Env)
 
 fn main() {
+  with log.to_standard_error
   let address = Env.arguments().first().expect("the address to listen at is missing")
   let echo = Route.get("/", fn(request) {
     with connection = socket.accept(request, most_bytes: 100000)?

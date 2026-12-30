@@ -8,6 +8,7 @@ use std::process::{Child, ChildStdout, Command, Stdio};
 
 use super::programs::{built, has_client, text};
 use super::server::{Fault, Server};
+use crate::program;
 
 /// The program `stopping`, and the lines that it prints.
 struct Running {
@@ -72,11 +73,12 @@ fn a_program_that_is_asked_to_stop_ends_its_message_and_says_that_it_is_done() {
         let ended = running.stop();
         assert_eq!(ended.lines, ["end orders/0/0", "over after 1 s", "left"]);
         assert_eq!(ended.signal, Some(15));
-        let expected = "kafka: the group `billing` has no place in `orders`, so it begins with the \
-                        oldest of 2 messages; if it is not new, its name is wrong, or it was away for \
-                        so long that the servers forgot it\n\
-                        stopping: 1 message of Kafka is still in work, and has 10 seconds to end\n";
-        assert_eq!(ended.said, expected);
+        let expected = "WARNING kafka: a group has no place in a topic group=billing topic=orders messages=2 \
+                        begins=\"with the oldest of them\" next=\"if the group is not new, its name is wrong, \
+                        or it was away for so long that the servers forgot it\"\n\
+                        INFO kafka: messages are still in work, and the program stops when they have ended \
+                        group=billing messages=1 seconds=10\n";
+        assert_eq!(program::without_times_of_entries(&ended.said), expected);
         // The second message never began.
         assert_eq!(server.counts(), (2, Some(1), 1));
     });
@@ -101,8 +103,8 @@ fn a_function_is_cut_off_when_its_partition_goes_and_it_does_not_end() {
         // The program goes on without the partition.
         let ended = running.stop();
         assert_eq!(ended.lines, ["left"]);
-        let cut_off = "kafka: the block for the message orders/0/0 was cut off, because its \
-                       partition goes to another member and it did not end within 10 seconds";
+        let cut_off = "WARNING kafka: the block for a message was cut off group=billing message=orders/0/0 \
+                       reason=\"its partition goes to another member, and it did not end within 10 seconds\"";
         assert!(ended.said.contains(cut_off), "{}", ended.said);
         assert_eq!(server.counts(), (2, None, 1));
     });

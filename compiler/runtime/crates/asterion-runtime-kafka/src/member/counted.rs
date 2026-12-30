@@ -4,13 +4,15 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
+use asterion_runtime_io::notices::Notice;
+use asterion_runtime_panics::notes::Level;
 use rdkafka::error::RDKafkaErrorCode;
 use rdkafka::statistics::{Partition as CountedPartition, Statistics};
 
 use super::lines::Partition;
 use super::shared::{Shared, lock};
 use super::stalls::Stalls;
-use crate::notices::{self, Notice, Servers};
+use crate::notices::{self, Servers};
 use crate::settings::{PER_MESSAGE, READ_AHEAD};
 
 /// How long a transaction that is still open holds up a partition before somebody hears of it.
@@ -30,9 +32,10 @@ const UNSETTLED_FOR_LONG: Duration = Duration::from_secs(120);
 
 /// Something that stands still.
 struct Still {
-    /// What it is about, which stays the same for as long as it lasts.
-    about: String,
-    text: String,
+    /// What the log hears of it.
+    notice: Notice,
+    /// The same in a sentence, for whoever asks what is wrong.
+    problem: String,
 }
 
 /// What `librdkafka` counted last, and what follows from it.
@@ -127,13 +130,19 @@ impl Counted {
     fn held_up(&self, now: Instant) -> Vec<Still> {
         let long = self.held.iter().filter_map(|(partition, (place, since))| {
             let time = now.saturating_duration_since(*since);
-            let shown = || Still {
-                about: format!("transaction {partition}/{place}"),
-                text: format!(
+            let shown = || {
+                let message = "kafka: a transaction that somebody left open holds up a partition";
+                let notice = Notice::warning(&format!("transaction {partition}/{place}"), message)
+                    .with("topic", &*partition.topic)
+                    .with("message", format!("{partition}/{place}"))
+                    .with("seconds", time.as_secs())
+                    .with("next", "the messages behind it come when it is over");
+                let problem = format!(
                     "a transaction that somebody left open holds up {partition} at {place} for {}: \
                      the messages behind it come when it is over",
                     notices::seconds(time)
-                ),
+                );
+                Still { notice, problem }
             };
             (time >= HELD).then(shown)
         });
@@ -165,25 +174,23 @@ impl Shared {
             .servers
             .look(statistics.brokers.values(), &self.notices, now);
         counted.note(statistics, now);
-        let mut still = counted.held_up(now);
+        let held_up = counted.held_up(now).into_iter();
+        let mut still: Vec<Notice> = held_up.map(|still| still.notice).collect();
         if let Some(time) = counted.unsettled(now).filter(|time| *time >= UNSETTLED)
             && counted.has_group
         {
-            let (name, time) = (&self.group.name, notices::seconds(time));
-            still.push(Still {
-                about: "unsettled".to_owned(),
-                text: format!(
-                    "the group `{name}` has not shared out its partitions for {time}: it waits for a \
-                     member that does not answer, which counts as gone after 45 seconds"
-                ),
-            });
+            let message = "kafka: a group has not shared out its partitions";
+            let reason =
+                "it waits for a member that does not answer, which counts as gone after 45 seconds";
+            let notice = Notice::warning("unsettled", message).with("seconds", time.as_secs());
+            still.push(notice.with("reason", reason));
         }
         let damaged = counted.stalls.find(statistics, now);
         drop(counted);
-        still.extend(self.long_work(now));
-        for Still { about, text } in still {
-            let notice = Notice::warning(&about, &text);
-            self.notices.say(notice.of_group(&self.group.name));
+        still.extend(self.long_work(now).into_iter().map(|still| still.notice));
+        for notice in still {
+            self.notices
+                .say(notice.with("group", self.group.name.as_str()));
         }
         if let Some(partition) = damaged {
             let reason = "the length of its batch is damaged";
@@ -200,20 +207,23 @@ impl Shared {
             if since_asked < self.group.within.saturating_add(MORE_WORK) && work.is_ours {
                 return None;
             }
-            let place = format!("the message {partition}/{}", work.offset);
-            let time = notices::seconds(time);
-            let text = if work.is_ours {
-                format!(
-                    "{place} is in work for {time}, and its partition waits for it: the block goes on \
-                     although it was cancelled, because it only computes or a `defer` waits"
-                )
+            let place = format!("{partition}/{}", work.offset);
+            let (level, reason) = if work.is_ours {
+                let reason = "its block goes on although it was cancelled, because it only computes or a \
+                              `defer` waits, and its partition waits for it";
+                (Level::Warning, reason)
             } else {
-                format!(
-                    "{place} is in work for {time}, although its partition belongs to another \
-                     member: its block could not be cut off"
-                )
+                let reason = "its partition belongs to another member, and its block could not be cut off";
+                (Level::Error, reason)
             };
-            Some(Still { about: place, text })
+            let message = "kafka: a message is in work for too long";
+            let notice = Notice::new(level, &format!("in work {place}"), message)
+                .with("message", place.as_str())
+                .with("seconds", time.as_secs())
+                .with("reason", reason);
+            let time = notices::seconds(time);
+            let problem = format!("the message {place} is in work for {time}: {reason}");
+            Some(Still { notice, problem })
         });
         long.collect()
     }
@@ -224,7 +234,7 @@ impl Shared {
         let name = &self.group.name;
         let counted = lock(&self.counted);
         let mut found = counted.servers.problems(now);
-        found.extend(counted.held_up(now).into_iter().map(|still| still.text));
+        found.extend(counted.held_up(now).into_iter().map(|still| still.problem));
         let unsettled = counted.unsettled(now).unwrap_or_default();
         drop(counted);
         if unsettled >= UNSETTLED_FOR_LONG {
@@ -233,7 +243,7 @@ impl Shared {
                 "the group `{name}` does not answer this member for {time}"
             ));
         }
-        found.extend(self.long_work(now).into_iter().map(|still| still.text));
+        found.extend(self.long_work(now).into_iter().map(|still| still.problem));
         let state = lock(&self.state);
         let untold = state.notes.waiting(now);
         if untold >= UNSETTLED_FOR_LONG {
@@ -320,7 +330,7 @@ mod tests {
         let texts: Vec<_> = counted
             .held_up(start + HELD)
             .into_iter()
-            .map(|one| one.text)
+            .map(|one| one.problem)
             .collect();
         assert!(matches!(&texts[..], [text] if text.contains("orders/0 at 10 for 30 seconds")));
         // The program has not read up to it yet, or the transaction ended.

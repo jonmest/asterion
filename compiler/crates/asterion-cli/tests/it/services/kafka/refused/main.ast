@@ -2,10 +2,12 @@
 
 import std/async (Async)
 import std/net/kafka
+import std/observe/log
 import std/system/env (Env)
 import std/time (duration)
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
   let mut orders = []
   for number in 0..45 {

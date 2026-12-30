@@ -11,6 +11,7 @@ use std::time::Duration as Time;
 
 use super::super::deadline::DEADLINE;
 use crate::files::folder;
+use crate::program;
 
 fn write_program(name: &str, source: &str) -> PathBuf {
     let place = folder::empty(name);
@@ -139,6 +140,7 @@ fn check_echo_server(command: &mut Command) {
 }
 
 const ECHO_SERVER: &str = r#"import std/async (Async)
+import std/observe/log
 import std/time (Duration)
 import std/net/tcp (Tcp, TcpError)
 
@@ -149,6 +151,7 @@ fn echo(connection: tcp.Connection) -> Unit does Tcp, Async, Fail[TcpError] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   with address = tcp.served(echo)?
   Console.print_line(address)
   Async.sleep(Duration.days(9))
@@ -170,10 +173,12 @@ fn a_client_that_ended_its_sending_still_gets_the_answer() {
     let place = write_program(
         "system_net_half",
         r#"import std/async (Async)
+import std/observe/log
 import std/time (Duration)
 import std/net/tcp
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   with address = tcp.served(fn(connection) {
     let mut size: usize = 0
     let mut part = connection.read()?
@@ -242,10 +247,12 @@ fn main() {
 #[test]
 fn a_server_and_a_client_run_in_two_tasks_of_one_program() {
     let source = r#"import std/async (Async)
+import std/observe/log
 import std/time (Duration)
 import std/net/tcp
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   async.scope(fn(scope) {
     let serving = scope.spawn {
@@ -333,12 +340,12 @@ fn describe[T](result: Result[T, TcpError]) -> String {
 }
 
 fn main() {
-  let first = Tcp.listen("127.0.0.1:0")?
+  let first = Tcp.listen("127.0.0.1:0", None)?
   let address = first.address()
-  let twice = Tcp.listen(address)
-  let listen_name = Tcp.listen("nonsense")
+  let twice = Tcp.listen(address, None)
+  let listen_name = Tcp.listen("nonsense", None)
   let connect_name = tcp.open("nonsense")
-  let listen_port = Tcp.listen("host:99999")
+  let listen_port = Tcp.listen("host:99999", None)
   let connect_port = tcp.open("host:99999")
   Console.print_line(
     "${describe(twice)} ${describe(listen_name)} ${describe(connect_name)} ${describe(listen_port)} ${describe(connect_port)}",
@@ -358,6 +365,7 @@ fn main() {
 #[test]
 fn a_connection_that_fails_is_written_and_the_server_goes_on() {
     let source = r#"import std/net/tcp (Connection, Tcp, TcpError)
+import std/observe/log
 
 fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
   let line = connection.read_line()?
@@ -365,6 +373,7 @@ fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   with address = tcp.served(echo)?
   for bytes in ["one\n".to_bytes(), [255, 10], "two\n".to_bytes()] {
     with connection = tcp.connect(address)?
@@ -377,10 +386,11 @@ fn main() {
     let printed = String::from_utf8(output.stdout).unwrap();
     let errors = String::from_utf8(output.stderr).unwrap();
     assert_eq!(printed, "one\nclosed\ntwo\n", "{errors}");
+    let errors = program::without_times_of_entries(&errors);
     let first = errors.lines().next().unwrap();
-    assert!(first.starts_with("error: a connection failed: `127.0.0.1:"));
+    assert!(first.starts_with("ERROR connection failed client=127.0.0.1:"));
     assert!(
-        first.ends_with("sent a line that is not text in UTF-8"),
+        first.ends_with("sent a line that is not text in UTF-8\""),
         "{errors}"
     );
     assert_eq!(errors.lines().count(), 1, "{errors}");
@@ -455,7 +465,7 @@ import std/time (Clock, Duration)
 import std/net/tcp (Tcp)
 
 fn main() {
-  let listener = Tcp.listen("127.0.0.1:0")?
+  let listener = Tcp.listen("127.0.0.1:0", None)?
   let start = Clock.now().to_unix_millis()
   let result = async.timeout(Duration.millis(50), fn() Tcp.accept_next(listener))
   let missed = match result {
@@ -481,7 +491,7 @@ fn a_program_ending_with_an_open_listener_stops_at_once() {
     let source = r#"import std/net/tcp (Tcp)
 
 fn main() {
-  let listener = Tcp.listen("127.0.0.1:0")?
+  let listener = Tcp.listen("127.0.0.1:0", None)?
   Console.print_line(listener.address())
 }
 "#;

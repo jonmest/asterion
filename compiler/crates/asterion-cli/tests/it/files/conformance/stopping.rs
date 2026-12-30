@@ -15,7 +15,8 @@ use std::time::Duration;
 use super::same;
 
 /// A web server that says where it listens, with a `defer` outside of the scope of `serve`.
-const SERVER: &str = r#"import std/time (Duration)
+const SERVER: &str = r#"import std/observe/log
+import std/time (Duration)
 import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
 
@@ -25,6 +26,7 @@ fn handler(request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   defer print_line("closed")
   print_line(address)
@@ -36,6 +38,7 @@ fn main() {
 const WAITING: &str = r#"import std/async (Async)
 import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
+import std/observe/log
 import std/time (Duration)
 
 fn handler(request: Request) -> Response does Async, Console {
@@ -46,6 +49,7 @@ fn handler(request: Request) -> Response does Async, Console {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
@@ -56,6 +60,7 @@ fn main() {
 const QUIET: &str = r"import std/async (Async)
 import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
+import std/observe/log
 import std/time (Duration)
 
 fn handler(request: Request) -> Response does Async {
@@ -64,6 +69,7 @@ fn handler(request: Request) -> Response does Async {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?

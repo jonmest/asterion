@@ -431,9 +431,9 @@ macro_rules! with_runtime_functions {
 
             // The request that a task of a web server answers (PRG-19).
             /// `http_call_handler(request, handler)` with the handlers of the call: notes the
-            /// request of the task, calls the closure with it, and gives back `Some` with the
-            /// response, `None` if it was answered in parts, or the stop signal of the closure. An
-            /// `Err` of the closure is an answer with the status 500, and so is a panic (PRG-100).
+            /// request of the task, calls the closure with it, and gives back whether an answer in
+            /// parts has begun, or the stop signal of the closure. A panic ends only the closure
+            /// (PRG-100).
             fn ast_http_call_handler(request, handler, handlers) -> Pair = HttpCallHandler;
             /// The clause of an operation stopped with this signal. If that is a panic, and the
             /// clause is of a `handle` outside of the request that runs, the program ends.
@@ -442,8 +442,8 @@ macro_rules! with_runtime_functions {
             fn ast_http_asked() -> Word = HttpAsked;
             /// The same as `ast_http_asked`, once: the request is then answered in parts.
             fn ast_http_answering() -> Word = HttpAnswering;
-            /// Writes why a request or a connection failed to the standard error, except in a test.
-            fn ast_http_write_failure(text) -> Nothing = HttpWriteFailure;
+            /// The first panic of a request that nobody took yet, as an `Option`.
+            fn ast_http_panic(request) -> Word = HttpPanic;
 
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).

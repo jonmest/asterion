@@ -29,7 +29,7 @@ type Problem =
 /// that is removed there is over at once.
 ///
 /// If the store does not answer, the request gets 503, which is neither the answer to somebody who is not signed in, nor
-/// the end of the service. If a session has more than 64 KiB, it gets 500. `observed.logged` around this writes why.
+/// the end of the service. If a session has more than 64 KiB, it gets 500. The log says why.
 ///
 /// What a request keeps in a session that another one ended meanwhile is gone with it.
 ///

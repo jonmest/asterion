@@ -7,6 +7,7 @@ import std/core/stream (Stream)
 import std/encoding/proto (ProtoMessage)
 import std/net/grpc (Grpc, MessageStream, Status, Target)
 import std/net/grpc/health
+import std/observe/log (Log)
 import std/system/env (Env)
 import std/time (Clock, Duration, duration)
 
@@ -112,7 +113,7 @@ fn served[E](
   address: String,
   most_calls: usize,
   body: fn(String) -> Unit does (Grpc, Async, Fail[Status], E),
-) -> Unit does Grpc, Async, Fail[Status], E {
+) -> Unit does Grpc, Async, Log, Fail[Status], E {
   with scope = async.scope
   let server = scope.spawn(fn() {
     grpc.serve(address, health.with_health([share.share_service(serving)]), most_calls:)?
@@ -125,6 +126,7 @@ fn served[E](
 
 fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
   let [address, narrow, silent, late, closing] = Env.arguments() else { return }
+  with log.to_standard_error(least: Warning)
 
   served(address, 100, fn(url) {
     unread_answers(url)?

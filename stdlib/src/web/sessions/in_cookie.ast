@@ -16,7 +16,7 @@ import std/web/sessions/settings (SessionSettings, cookie_name, key_for)
 let most_bytes: usize = 3900
 
 /// Runs `body` with the session in the cookie, sealed so that nobody can read or change it. It needs no store. If a
-/// session does not fit into a cookie, the request gets 500, and `observed.logged` around this writes how large it is.
+/// session does not fit into a cookie, the request gets 500, and the log says how large it is.
 ///
 /// Signing out makes the browser forget it, but whoever took a copy can use that until its end. `since` ends such
 /// copies too: a session that began before the moment that it gives for its person does not count. So a program signs

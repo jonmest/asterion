@@ -56,8 +56,8 @@ pub fn add_header(refusal: Refusal, name: String, value: String) -> Refusal {
 }
 
 /// The refusal with what went wrong behind it, such as the failure of a database, for the people who run the
-/// service: `http.refusal(503, "try again in a moment").with_cause("${error}")`. The entry that
-/// `observed.logged` writes has it, and whoever asked does not get it.
+/// service: `http.refusal(503, "try again in a moment").with_cause("${error}")`. The log has it
+/// if the status is 500 or more, or with `observed.logged`. Whoever asked does not get it.
 pub fn with_cause(refusal: Refusal, cause: String) -> Refusal {
   { ..refusal, cause: Some(cause) }
 }

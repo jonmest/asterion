@@ -7,6 +7,7 @@ import std/net/http/around
 import std/net/http/events (Event)
 import std/net/http/upload
 import std/net/tcp (Tcp, TcpError)
+import std/observe/log
 import std/system/files (FileError, Files)
 import std/system/random (Random)
 import std/time (Clock, Duration)
@@ -14,6 +15,7 @@ import std/time (Clock, Duration)
 effect Here = Async, Clock, Files, HttpStream, Random
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   Files.create_folder("photos")?
 
   let serve = fn() HttpServer.serve("127.0.0.1:0", routes(), proxies: ["127.0.0.1", "10.0.0.0/8"])?

@@ -5,6 +5,7 @@
 /// import std/async (Async)
 /// import std/encoding (DecodeError)
 /// import std/net/kafka (Kafka, KafkaError)
+/// import std/observe/log
 ///
 /// type Order = { id: i64, sum: i64 } deriving (Codec)
 ///
@@ -19,6 +20,7 @@
 /// }
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   with kafka.connect("localhost:9092")?
 ///   place(Order { id: 7, sum: 1200 })?
 ///   bill()?
@@ -44,7 +46,7 @@ pub import std/net/kafka/received (KafkaPlace, Received)
 pub import std/net/kafka/read (read, follow)
 
 /// Seeing what happens, and what goes wrong
-pub import std/net/kafka/observed (logged, measured, problems)
+pub import std/net/kafka/observed (measured, problems)
 
 pub import std/net/kafka/error (KafkaError)
 
@@ -57,7 +59,6 @@ pub import std/net/kafka/operations (
   Kafka,
   KafkaMember,
   KafkaMembership,
-  KafkaNotice,
   KafkaReader,
   KafkaStart,
 )

@@ -13,8 +13,7 @@ use rdkafka::{ClientContext, TopicPartitionList};
 use super::shared::{Shared, lock};
 use crate::client::reports::CONNECTION;
 use crate::native;
-use crate::notices::Notice;
-use crate::notices::gone::{self, Gone, PLACE};
+use crate::notices::gone::{Gone, PLACE};
 
 pub(super) type Consumer = BaseConsumer<Watcher>;
 
@@ -31,12 +30,8 @@ impl ClientContext for Watcher {
         } else if about == PLACE
             && let Some(gone) = Gone::read(line)
         {
-            let Gone { topic, text } = gone;
-            let notice = Notice::warning(&gone::deleted(topic), &text);
-            let group = &self.shared.group.name;
-            self.shared
-                .notices
-                .say(notice.of_group(group).of_topic(topic));
+            let group = self.shared.group.name.as_str();
+            self.shared.notices.say(gone.notice().with("group", group));
         }
     }
 

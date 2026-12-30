@@ -4,6 +4,7 @@
 use std::future::Ready;
 use std::sync::Arc;
 
+use asterion_runtime_io::notices::Notices;
 use tokio::net::TcpStream;
 
 use super::arrived::Arrival;
@@ -15,7 +16,7 @@ use crate::shapes::Tls;
 pub(crate) enum Keys {}
 
 /// Why there are no keys.
-pub(crate) fn keys(_: &Tls) -> Result<Keys, HttpProblem> {
+pub(crate) fn keys(_: &Tls, _: &Arc<Notices>) -> Result<Keys, HttpProblem> {
     let message = "this start program has no TLS";
     Err(HttpProblem::Other(message.into()))
 }

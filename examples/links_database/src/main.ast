@@ -3,6 +3,7 @@
 import std/cloud/aws
 import std/net/http (HttpError, HttpServer, Refusal, Request, Response, Route)
 import std/net/urls
+import std/observe/log
 import std/system/env (Env)
 import std/time (Clock, Time)
 
@@ -46,6 +47,7 @@ fn keep(request: Request) -> Response does Dynamo, Clock, Fail[Refusal], Fail[Dy
 }
 
 fn main() {
+  with log.to_standard_error
   with aws.connect?
   with dynamodb.connect(
     aws.region()?,
@@ -54,7 +56,6 @@ fn main() {
   if dynamodb.create_table(links.table())? {
     Console.print_line("made the table `links`")
   }
-  Console.print_line("the service is at http://127.0.0.1:8085")
   HttpServer.serve("127.0.0.1:8085", routes())?
 }
 

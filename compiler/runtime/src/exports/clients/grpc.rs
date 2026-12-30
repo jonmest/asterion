@@ -73,6 +73,10 @@ pub(crate) extern "C" fn ast_grpc_trail(link: u64, headers: u64) {
     calls::trail(link, headers);
 }
 
+pub(crate) extern "C" fn ast_grpc_panic(link: u64) -> u64 {
+    calls::panic_of(link)
+}
+
 /// What a start program without gRPC has of it. No program reaches it: `asterion` never gives this
 /// start program to one that uses gRPC.
 #[cfg(not(feature = "full"))]
@@ -123,6 +127,10 @@ mod calls {
     }
 
     pub(super) fn call_handler(_: u64, _: u64, _: u64, _: u64) -> Pair {
+        failure::panic(MISSING)
+    }
+
+    pub(super) fn panic_of(_: u64) -> u64 {
         failure::panic(MISSING)
     }
 

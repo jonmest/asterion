@@ -2,8 +2,7 @@
 //! both.
 
 pub mod ending;
-pub(crate) mod full;
+pub mod notices;
 pub mod places;
-pub mod quiet;
 mod seats;
 pub mod told;

@@ -23,26 +23,47 @@ fn work() -> Unit does Kafka, Async, Clock, Fail[KafkaError] {
 
 test "what happens is in the log" {
   let (result, entries) = log.collected {
-    async.simulate { kafka.collected(given: given()) { kafka.logged(fn() work()?)? } }
+    async.simulate { kafka.collected(given: given()) { work() } }
   }
-  assert(result.is_ok())
 
-  let texts = entries.map(fn(entry) entry.message)
-  assert(texts.any(
-    fn(text) text.contains("was set aside in `failed` after one try: this is no order"),
-  ))
+  assert(result.0.is_ok())
+  assert(entries.all(fn(entry) entry.message.starts_with("kafka: ")))
 
-  assert(texts.any(fn(text) text.contains("is tried again for") && text.contains("bank")))
-  assert(texts.any(fn(text) text.contains("went well after")))
-  assert(texts.all(fn(text) text.starts_with("kafka: ")))
+  // What an entry says is in its fields, and all of them say what they are about.
+  let field = fn(entry: LogEntry, name: String) {
+    let found = entry.fields.find(fn(field) field.name() == name)
+    found.map(fn(field) field.value()).unwrap_or(Null)
+  }
 
-  let of = fn(entry: LogEntry) entry.fields.map(fn(field) field.name())
-  assert(entries.all(fn(entry) of(entry) == ["group", "topic", "message"]))
+  let first = fn(entry: LogEntry) entry.fields.take(3).map(fn(field) field.name())
+  assert(entries.all(fn(entry) first(entry) == ["group", "topic", "message"]))
+  assert(entries.all(fn(entry) field(entry, "group") == Text("billing")))
+
+  let of = fn(message: String) {
+    entries.find(fn(entry) entry.message == message).expect("the log says it")
+  }
+
+  let aside = of("kafka: a message was set aside")
+  assert(aside.level == Warning)
+  assert(field(aside, "set_aside") == Text("failed"))
+  assert(field(aside, "tries") == Number("1"))
+  assert(field(aside, "reason") == Text("this is no order"))
+
+  let again = of("kafka: a message is tried again")
+  assert(again.level == Warning)
+
+  let Text(reason) = field(again, "reason") else { panic("a reason is a text") }
+  assert(reason.contains("bank"))
+
+  let Text(next) = field(again, "next") else { panic("what comes next is a text") }
+  assert(next.starts_with("it is tried again for"))
+  assert(of("kafka: a message went well after all").level == Info)
 }
 
 test "what happens is counted" {
   let page = async.simulate {
     metrics.in_memory {
+      with log.ignored
       let _ = kafka.collected(given: given()) { kafka.measured(fn() work()?)? }
       Metrics.text()
     }
@@ -64,6 +85,7 @@ test "what happens is counted" {
 
 test "`problems` has what was tried for a minute" {
   let _ = async.simulate {
+    with log.ignored
     kafka.collected(given: [kafka.text("orders", "a")]) {
       assert(kafka.problems() == [])
 

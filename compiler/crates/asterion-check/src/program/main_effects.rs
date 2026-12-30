@@ -5,6 +5,7 @@ use std::mem;
 use asterion_diag::Report;
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
+use asterion_spec::library::{names, paths};
 
 use crate::checker::Checker;
 use crate::code::effects::scopes::Performed;
@@ -53,11 +54,21 @@ impl Checker<'_, '_> {
             let note = format!("{look}, or write `impl Display for {error}`");
             (message, note)
         } else {
-            let effect = self.writer().text(effect);
-            let note = format!(
-                "put a `handle` with the operations of `{effect}` around it, or a function that has \
-                 one; the system handles only effects of the standard library, such as `Console`"
-            );
+            let note = if self.context.is(item, names::LOG) {
+                format!(
+                    "write `with {}` at the start of `main`, or `with {}` if nobody wants to hear it, \
+                     and `import {}`",
+                    names::LOG_WRITTEN.in_code(),
+                    names::LOG_IGNORED.in_code(),
+                    paths::LOG
+                )
+            } else {
+                format!(
+                    "put a `handle` with the operations of `{}` around it, or a function that has \
+                     one; the system handles only effects of the standard library, such as `Console`",
+                    self.writer().text(effect)
+                )
+            };
             (format!("{can}, but nothing here handles it"), note)
         };
         let report = Report::new(SpecRule::PRG_03, self.place(source.node), message).note(note);

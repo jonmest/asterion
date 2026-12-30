@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use asterion_runtime_io::notices::Notices;
 use rdkafka::ClientContext;
 use rdkafka::bindings::{rd_kafka_message_status, rd_kafka_msg_status_t};
 use rdkafka::config::RDKafkaLogLevel;
@@ -15,7 +16,7 @@ use rdkafka::statistics::Statistics;
 use tokio::sync::{oneshot, watch};
 
 use crate::messages::Place;
-use crate::notices::{Notices, Servers};
+use crate::notices::Servers;
 use crate::problems::{Fate, Hope, Problem, Reason, Sent};
 use crate::settings::Settings;
 

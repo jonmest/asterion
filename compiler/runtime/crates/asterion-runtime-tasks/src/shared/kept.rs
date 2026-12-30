@@ -19,8 +19,8 @@ use super::super::running::running_cell;
 pub enum Answers {
     /// A request of HTTP. The object is its `Asked`.
     Request,
-    /// A call of gRPC. The object is the text with its method.
-    Call,
+    /// A call of gRPC with its number. The object is the text with its method.
+    Call(u64),
 }
 
 /// What a task keeps: an object, which the caller holds a reference to, with the handlers around it,

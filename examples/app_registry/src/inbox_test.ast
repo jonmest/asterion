@@ -1,6 +1,7 @@
 import std/async
 import std/encoding (DecodeError)
 import std/net/kafka (KafkaError, Message)
+import std/observe/log
 
 import core/names
 import core/registry (Access)
@@ -35,6 +36,7 @@ fn after(
   messages: Array[Message],
 ) -> (Access, Array[Message]) does Fail[KafkaError], Fail[DecodeError], Fail[LogsError] {
   async.simulate {
+    with log.ignored
     with kafka.collected(given: messages, twice: true)
     with logs.in_memory
     with away_at_first

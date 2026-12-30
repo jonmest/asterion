@@ -27,6 +27,24 @@ pub(crate) fn without_times(results: &str) -> String {
     lines.collect()
 }
 
+/// The entries of a log for a person (PRG-33) without their times, and all other lines as they are.
+pub(crate) fn without_times_of_entries(errors: &str) -> String {
+    let lines = errors.lines().map(|line| {
+        let after = line.split_once("Z ").filter(|(time, _)| {
+            time.len() == "2026-12-24T19:31:52.004000".len() && time.starts_with("20")
+        });
+        format!("{}\n", after.map_or(line, |(_, entry)| entry))
+    });
+    lines.collect()
+}
+
+// [PRG-33]
+#[test]
+fn only_the_times_of_entries_are_left_out() {
+    let errors = "2026-12-24T19:31:52.004000Z ERROR a Z b\nnote: Z a\n";
+    assert_eq!(without_times_of_entries(errors), "ERROR a Z b\nnote: Z a\n");
+}
+
 // [MOD-22]
 #[test]
 fn only_the_times_of_tests_are_left_out() {

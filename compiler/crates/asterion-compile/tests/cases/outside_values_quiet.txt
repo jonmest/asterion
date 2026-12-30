@@ -46,6 +46,7 @@ fn main() -> Unit does Console {
 }
 ----
 import std/net/http (HttpServer, Request, Response, Route)
+import std/observe/log
 
 fn average(total: i32, count: i32) -> i32 { if count == 0 { 0 } else { total / count } }
 
@@ -58,10 +59,12 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error
   HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
 import std/net/http (HttpServer, Request, Response, Route)
+import std/observe/log
 
 fn down(total: i32, count: i32) -> i32 { if total > 100 { up(total, count) } else { total / count } }
 
@@ -73,10 +76,12 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error
   HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
 import std/net/http (HttpServer, Request, Response, Route)
+import std/observe/log
 
 type Page = { size: usize, number: usize }
 
@@ -88,6 +93,7 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error
   HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----

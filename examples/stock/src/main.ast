@@ -8,6 +8,7 @@
 
 import std/net/http (HttpServer, Request, Response, Route)
 import std/net/remote/calling
+import std/observe/log
 import std/system/env (Env)
 
 import shelf
@@ -18,7 +19,7 @@ fn address() -> String does Env {
 }
 
 fn main() {
-  Console.print_line("the stock service is at http://${address()}")
+  with log.to_standard_error
   shelf.shelf(shelf.first_rows()) {
     HttpServer.serve(address(), [Route.all(fn(request) logged(request, answer(request)))])?
   }?

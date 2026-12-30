@@ -54,6 +54,8 @@ pub enum Work {
     Call,
     /// Kafka.
     Kafka,
+    /// Something that a server or Kafka has to say.
+    Log,
     /// The key of a password.
     Password,
     /// The end of a profile.
@@ -79,6 +81,7 @@ impl Work {
             Work::Database => "for the database",
             Work::Call => "for the other side of a call of gRPC",
             Work::Kafka => "for Kafka",
+            Work::Log => "for something to write into the log",
             Work::Password => "for the key of a password",
             Work::Profile => "for a profile",
         }

@@ -5,23 +5,34 @@ import std/core/cell (Cell)
 import std/net/http/arrival (Arrival, added_headers, with_most_bytes)
 import std/net/http/headers (Header, is_name, is_value, length_of, with_missing)
 import std/net/http/inner/forwarded (Proxies, from_person, proxies_of)
+import std/net/http/inner/panics (panic_of, told_of)
 import std/net/http/open (HttpOpen)
 import std/net/http/refusals (answer_of, answer_to, failed_answer, refusal)
 import std/net/http/request (Request)
 import std/net/http/response (HttpError, Response)
 import std/net/http/route (Route, answered_by, chosen, limit, list, reads_itself)
 import std/net/http/sending (Tls)
+import std/observe/inner/notices (say, told)
+import std/observe/log (Field, Log, Notices)
 import std/time (Duration, duration)
 
 extern "intrinsic" {
-  /// Runs the function with the request, and gives its answer, or `None` if it went out in parts. A failure or
-  /// a panic of the function is an answer with status 500, and its text goes to the standard error.
+  /// Runs the function with the request, and says what came of its answer. A panic ends only the function.
   fn http_call_handler[E](
     request: local Request,
-    handler: kept fn(Request) -> Result[Response, String] does (Async, E),
-  ) -> Option[Response] does (Async, E)
-  fn http_write_failure(text: local String) -> Unit does ()
+    handler: kept fn(Request) -> Unit does (Async, E),
+  ) -> Handled does (Async, E)
 }
+
+/// What the function of a request did with the answer.
+type Handled =
+  /// Nothing of it was sent.
+  | Waits
+  /// It goes out in parts, and the client has its head.
+  | Begun
+  /// The same, and the client has left.
+  | Left
+  deriving (Eq)
 
 /// Servers that answer requests. Its operations are for a handler, and can change:
 /// call `HttpServer.serve`.
@@ -70,11 +81,15 @@ pub(pkg) opaque type HttpSettings = {
   ends_within: u64,
   tls: Option[Tls],
   clients: ClientCertificates,
+  notices: Notices,
 }
 
 /// Listens at `address`, such as `0.0.0.0:8080`, and answers each request with the route for it, in a task of its
-/// own. A failure of a route gives that request a 500, or a 503 if it `is_temporary`, and a panic a 500. The text goes
-/// to the standard error, and the server goes on. Panics if two routes answer the same requests.
+/// own. A failure of a route gives that request a 500, or a 503 if it `is_temporary`, and a panic a 500. The log
+/// says why, and the server goes on. Panics if two routes answer the same requests.
+///
+/// What it has to say are entries of `Log`: that it `listens`, each failure of a route, and what is wrong with
+/// connections. So `with log.to_standard_error` stands before it, or `with log.ignored`. A slow log holds up nobody.
 ///
 /// A path that no route has gets 404, and a method that the path does not have 405 with the header `allow`.
 /// `Head` is answered by the route for `Get`, and `Options` with `allow`.
@@ -97,15 +112,7 @@ pub fn serve[E](
   idle: Duration = duration"620s",
   ends_within: Duration = duration"10s",
   proxies: Array[String] = [],
-) -> Unit does HttpServer, Async, Fail[HttpError], E {
-  let settings = HttpSettings {
-    most,
-    idle: millis(idle),
-    ends_within: millis(ends_within),
-    tls,
-    clients,
-  }
-
+) -> Unit does HttpServer, Async, Log, Fail[HttpError], E {
   let wrong =
     fn(reason: String) HttpError { url: address, problem: Other(reason), repeatable: false }
   if let Some(reason) = asked_in_vain(tls, clients) {
@@ -117,9 +124,26 @@ pub fn serve[E](
   )?
 
   let _ = list(routes)
-  let server = HttpServer.listen_at(address, settings)?
-  defer HttpServer.stop_server(server)
-  serve_on(server, routes, proxies)?
+
+  with notices = told
+  let server = HttpServer.listen_at(address, HttpSettings {
+    most,
+    idle: millis(idle),
+    ends_within: millis(ends_within),
+    tls,
+    clients,
+    notices,
+  })?
+
+  let place = [Field.new("address", server.address())]
+  say(notices, Info, "listens", place)
+
+  defer {
+    HttpServer.stop_server(server)
+    say(notices, Info, "listens no more", place)
+  }
+
+  serve_on(server, routes, proxies, notices)?
 }
 
 fn millis(time: Duration) -> u64 {
@@ -132,8 +156,10 @@ fn millis(time: Duration) -> u64 {
 ///
 /// ```ml
 /// import std/net/http (Http, HttpServer, Route)
+/// import std/observe/log
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   let routes = [Route.get("/hello", fn(_) http.text("hello"))]
 ///   with url = http.served(fn() HttpServer.serve("0.0.0.0:8080", routes)?)?
 ///   assert(Http.get("${url}/hello")?.read_text()? == "hello")
@@ -182,31 +208,74 @@ fn serve_on[E](
   server: local HttpOpen,
   routes: Array[Route[E]],
   proxies: Proxies,
+  notices: Notices,
 ) -> Unit does HttpServer, Async, Fail[HttpError], E {
   async.scope(fn(tasks) {
     while true {
       let request = HttpServer.next_request(server)?
       tasks.spawn {
-        // The text of a failure is written where the request ends, which also knows whether an answer in parts has
-        // begun already.
-        let failure: Cell[Option[Response]] = Cell { value: None }
-        let answered = http_call_handler(request, fn(request) {
-          served_by(routes, proxies, request).map_err(fn(error) {
-            let _ = failure.swap(Some(answer_to(error)))
-            "${error}"
-          })
+        // It stays empty if the function panics.
+        let answer: Cell[Option[Response]] = Cell { value: None }
+        let handled = handled(request, fn(request) {
+          let response = served_by(routes, proxies, request).unwrap_or_else(answer_to)
+          let _ = answer.swap(Some(response))
         })
 
-        if let (Some(response), Some(arrival)) = (answered, request.arrival) {
-          send(
-            request,
-            arrival,
-            with_added(failure.now().unwrap_or(response), arrival),
-          )
+        say_what_failed(notices, request, handled, answer.now())
+        if let (Waits, Some(arrival)) = (handled, request.arrival) {
+          let response = answer.now().unwrap_or_else(failed_answer)
+          send(notices, request, arrival, with_added(response, arrival))
         }
       }
     }
   })?
+}
+
+// The type of what an intrinsic of this kind gives is that of the function around it.
+fn handled[E](
+  request: local Request,
+  handler: kept fn(Request) -> Unit does (Async, E),
+) -> Handled does Async, E {
+  http_call_handler(request, handler)
+}
+
+/// Says why a request has no answer, or one from status 500 on. What `observed.logged` wrote already has no cause any
+/// more, and no panic. The caller does not wait here, so nothing is lost if it is cancelled.
+fn say_what_failed(
+  notices: Notices,
+  request: Request,
+  handled: Handled,
+  answer: Option[Response],
+) -> Unit {
+  match (handled, answer) {
+    (Waits, Some({ status, cause: Some(cause), .. })) if status >= 500 => {
+      let fields = [Field.new("status", status), Field.new("failure", cause)]
+      say(notices, Error, "request failed", asked(request).concat(fields))
+    }
+
+    (Begun, Some({ status, cause: Some(cause), .. })) if status >= 500 => {
+      let fields = asked(request).push(Field.new("failure", cause))
+      say(notices, Error, "answer broken off", fields)
+    }
+
+    (_, None) => {
+      let status = if handled == Waits { [Field.new("status", 500)] } else { [] }
+      while let Some(panic) = panic_of(request) {
+        let fields = asked(request).concat(status).concat(told_of(panic))
+        say(notices, Error, "request panicked", fields)
+      }
+    }
+
+    _ => ()
+  }
+}
+
+/// The method and the path of a request, without the query, which can have what nobody else should read.
+fn asked(request: Request) -> Array[Field] {
+  [
+    Field.new("method", "${request.method}"),
+    Field.new("path", request.path()),
+  ]
 }
 
 /// The answer with the headers that something around the route adds, which it has already unless the route failed or
@@ -216,9 +285,13 @@ fn with_added(answer: Response, arrival: Arrival) -> Response {
   { ..answer, headers: with_missing(answer.headers, added) }
 }
 
-/// Sends an answer. If its status or a header of it cannot be sent, that is written as other failures of a
-/// request are, and the client gets a 500.
-fn send(request: Request, arrival: Arrival, response: Response) -> Unit does HttpServer {
+/// Sends an answer. If its status or a header of it cannot be sent, the log has that, and the client gets a 500.
+fn send(
+  notices: Notices,
+  request: Request,
+  arrival: Arrival,
+  response: Response,
+) -> Unit does HttpServer {
   if HttpServer.send_answer(arrival, response).is_ok() { return () }
   let is_wrong = fn(header: Header) !is_name(header.name) || !is_value(header.value)
   // Without the value, which can be a secret.
@@ -226,7 +299,8 @@ fn send(request: Request, arrival: Arrival, response: Response) -> Unit does Htt
     Some(header) => "no header can have the name or the value of ${header.name.debug()}"
     None => "there is no status ${response.status}"
   }
-  http_write_failure("${request.method} ${request.path()}: the answer cannot be sent: ${reason}")
+  let fields = [Field.new("status", 500), Field.new("failure", reason)]
+  say(notices, Error, "answer not sent", asked(request).concat(fields))
   let _ = HttpServer.send_answer(arrival, failed_answer())
 }
 

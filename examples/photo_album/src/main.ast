@@ -10,6 +10,7 @@ import std/cloud/aws
 import std/cloud/storage (About, FolderLinks, Storage, StorageError)
 import std/crypto (Key)
 import std/net/http (HttpError, HttpServer, Refusal, Request, Response, Route)
+import std/observe/log
 import std/system/env (Env)
 import std/system/random (Random)
 import std/system/uuid
@@ -110,7 +111,7 @@ fn page(photos: Array[Html]) -> Html {
 effect Service = HttpServer, Async, Clock, Random
 
 fn main() {
-  Console.print_line("the album is at http://localhost:8092")
+  with log.to_standard_error
   if let Ok(address) = Env.variable("PHOTOS_ADDRESS") {
     with aws.connect?
     with storage.connect_s3(address, Env.variable("PHOTOS_BUCKET")?, aws.region()?)

@@ -57,6 +57,11 @@ pub trait Database: Send + Sync {
     /// How much of its connections is used now, or `None` if it is only in memory.
     fn usage(&self) -> Option<Usage>;
 
+    /// The server and its database, if nobody checks who answers there.
+    fn unchecked(&self) -> Option<String> {
+        None
+    }
+
     /// Closes its connections.
     fn close(&self);
 }
@@ -164,6 +169,17 @@ pub fn usage() -> Vec<Usage> {
     let databases = DATABASES.everything();
     let usage = databases.iter().filter_map(|database| database.usage());
     usage.collect()
+}
+
+/// `Postgres.unchecked(pool)`: an `Option` of the server and its database, if nobody checks who answers there.
+#[must_use]
+pub fn unchecked(database: u64) -> Pair {
+    let Some(database) = DATABASES.find(database) else {
+        return failure::raised(CLOSED);
+    };
+    let server = database.unchecked();
+    let value = server.map_or_else(text::none, |server| text::some_object(text::new(&server)));
+    Pair { value, status: 0 }
 }
 
 /// `close(pool)`.

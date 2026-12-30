@@ -4,6 +4,7 @@
 import std/async (Async)
 import std/net/http (
   Client, Header, Http, HttpError, HttpServer, HttpStream, Refusal, Request, Response, Route, Tls)
+import std/observe/log
 import std/system/env (Env)
 import std/time (Duration, duration)
 
@@ -114,6 +115,7 @@ fn ask(url: String, roots: Option[String]) -> Unit does Http, Async, Console {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let arguments = Env.arguments()
   match (arguments.first(), arguments.get(1)) {
     (Some("serve"), Some(address)) => {

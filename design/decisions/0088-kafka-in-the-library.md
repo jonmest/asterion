@@ -17,7 +17,7 @@ With the first module, each program that reads messages and writes to a database
 - **`decode` fails with a `DecodeError`,** and not with a variant of `KafkaError`. What is in a message is not Kafka's business, and `consume` takes three kinds of failures.
 - **CloudEvents are given as the text of one JSON object, in whichever form they came.** So a type with `deriving (Decode)` reads both, and a source of events needs to know nothing of Kafka.
 - **`read` and `follow` are streams, and `consume` is a function with a block,** because the end of the block means something there: the message is done.
-- **`logged` and `measured` are blocks around the work,** as for HTTP and databases. Without `logged`, the notices stay on the standard error.
+- **`logged` and `measured` are blocks around the work,** as for HTTP and databases. Without `logged`, the notices stay on the standard error. (Decision 0110 changed this: `connect` writes them into the log, and there is no `logged`.)
 - **`collected` has three partitions for each topic,** the same one for a key as a real server. With one, every program looked as if its messages were in order. The members of a group share the partitions, tries take their time, and nothing ends before the last reader has nothing to do. With `twice`, a test shows whether a block is safe to repeat.
 - **What a member does while it waits, collects a batch, or loses a partition is in the runtime library.** Everything else is written in Asterion over it: whose fault it is, the pauses, setting aside, ten in a row, halving. Both `connect` and `collected` run the same code for that.
 

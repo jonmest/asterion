@@ -1,12 +1,13 @@
 import std/async
 import std/net/kafka (Kafka, KafkaError, Message, Received)
+import std/observe/log
 
 fn sent(body: fn() -> Unit does (Kafka, Fail[KafkaError])) -> Array[Message] {
   let all = fn() {
     let ended: Result[Unit, KafkaError] = body()
     if let Err(problem) = ended { panic("${problem}") }
   }
-  async.simulate { kafka.collected(body: all) }.1
+  async.simulate { log.ignored { kafka.collected(body: all) } }.1
 }
 
 test "messages are sent in their order" {

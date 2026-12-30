@@ -3,6 +3,7 @@
 import std/database (Database, DatabaseError)
 import std/database/sqlite
 import std/net/http (HttpServer, Refusal, Request, Response, Route)
+import std/observe/log
 import std/system/env (Env)
 import std/time (Clock, Time)
 
@@ -41,9 +42,9 @@ fn remove(request: Request) -> Response does Database, Fail[Refusal], Fail[Datab
 }
 
 fn main() {
+  with log.to_standard_error
   with sqlite.connect(Env.arguments().first().unwrap_or("notes.db"))?
   Database.migrate(notes.migrations())?
-  print_line("the notes are at http://127.0.0.1:8087/notes")
   HttpServer.serve("127.0.0.1:8087", service())?
 }
 

@@ -1,5 +1,6 @@
 import std/async (Async, CanRetry)
 import std/net/kafka (Kafka, KafkaError, Message, Received)
+import std/observe/log
 import std/testing (Arbitrary)
 import std/time (duration)
 
@@ -71,6 +72,7 @@ fn run(
       }
     }
 
+    with log.ignored
     handle kafka.collected(given: messages, twice: twice, body: all) {
       Notes.tried(number) => {
         let before = tries.get_or(number, 0)

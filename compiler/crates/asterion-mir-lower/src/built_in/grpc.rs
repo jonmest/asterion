@@ -41,6 +41,14 @@ impl Lowering<'_, '_> {
             GrpcOperation::End => (RuntimeFunction::GrpcEnd, Ty::Bool),
             GrpcOperation::Done => (RuntimeFunction::GrpcDone, Ty::Bool),
             GrpcOperation::Head => (RuntimeFunction::GrpcHead, object()),
+            GrpcOperation::Panic => {
+                let locals = values.iter().map(|value| value.local).collect();
+                return self.assign(
+                    "panic",
+                    object(),
+                    Value::Runtime(RuntimeFunction::GrpcPanic, locals),
+                );
+            }
             GrpcOperation::Stop | GrpcOperation::Trail => {
                 let locals = values.iter().map(|value| value.local).collect();
                 let function = if operation == GrpcOperation::Stop {

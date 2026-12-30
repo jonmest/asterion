@@ -3,6 +3,7 @@ source: crates/asterion-compile/tests/it/outside.rs
 expression: report
 ---
 import std/net/http (HttpServer, Request, Response, Route)
+import std/observe/log
 
 fn answer(request: Request) -> Response {
   let text = request.query("count").unwrap_or("1")
@@ -11,10 +12,11 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error
   HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
-=> 6 `100 / count` warning[TYP-65] a request can cause a panic here
-  6 `count`: `count` comes from the request and can be 0
+=> 7 `100 / count` warning[TYP-65] a request can cause a panic here
+  7 `count`: `count` comes from the request and can be 0
   note: `try_div` gives `None` instead
 
 import std/system/env (Env)
@@ -55,16 +57,18 @@ fn main() -> Unit does Console, Env {
   note: `try_rem` gives `None` instead
 
 import std/net/http (HttpServer, Route)
+import std/observe/log
 
 fn main() {
+  with log.to_standard_error
   HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(request) {
     let separator = request.query("by").unwrap_or(",")
     let parts = "a,b,c".split(separator)
     http.text("${parts.len()}")
   })])?
 }
-=> 6 `"a,b,c".split(separator)` warning[TYP-65] a request can cause a panic here
-  6 `separator`: `separator` comes from the request and can be empty
+=> 8 `"a,b,c".split(separator)` warning[TYP-65] a request can cause a panic here
+  8 `separator`: `separator` comes from the request and can be empty
   note: ask `is_empty()` first
 
 import std/system/files (FileError, Files)
@@ -108,6 +112,7 @@ fn main() -> Unit does Console, Env, Random {
   note: `try_div` gives `None` instead
 
 import std/net/http (HttpServer, Request, Response, Route)
+import std/observe/log
 
 fn average(total: i32, count: i32) -> i32 { total / count }
 
@@ -121,14 +126,16 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error
   HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(request) answer(request))])?
 }
-=> 3 `total / count` warning[TYP-65] a request can cause a panic here
-  3 `count`: `count` can be 0
+=> 4 `total / count` warning[TYP-65] a request can cause a panic here
+  4 `count`: `count` can be 0
   note: it comes from the request through the call of `average` in `answer`
   note: `try_div` gives `None` instead
 
 import std/net/http (HttpServer, Request, Response, Route)
+import std/observe/log
 
 type Page = { size: usize, number: usize }
 
@@ -140,18 +147,21 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error
   HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
-=> 9 `1000 / first.size` warning[TYP-65] a request can cause a panic here
-  9 `first.size`: this number comes from the request and can be 0
+=> 10 `1000 / first.size` warning[TYP-65] a request can cause a panic here
+  10 `first.size`: this number comes from the request and can be 0
   note: `try_div` gives `None` instead
-=> 9 `7 / request.body.len()` warning[TYP-65] a request can cause a panic here
-  9 `request.body.len()`: this number comes from the request and can be 0
+=> 10 `7 / request.body.len()` warning[TYP-65] a request can cause a panic here
+  10 `request.body.len()`: this number comes from the request and can be 0
   note: `try_div` gives `None` instead
 
 import std/async (Async)
 import std/net/http (Http, HttpError, HttpServer, HttpStream)
 import std/net/remote (Api)
+import std/observe/log
+import std/time (Clock)
 
 effect Shop {
   fn share(total: i32, people: i32) -> i32
@@ -165,11 +175,12 @@ fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
   }
 }
 
-fn main() -> Unit does Http, HttpServer, HttpStream, Async, Fail[HttpError] {
+fn main() -> Unit does Console, Clock, Http, HttpServer, HttpStream, Async, Fail[HttpError] {
+  with log.to_standard_error
   HttpServer.serve("127.0.0.1:8080", [Shop.route(serving)])?
 }
-=> 13 `total / people` warning[TYP-65] a request can cause a panic here
-  13 `people`: `people` comes from the request and can be 0
+=> 15 `total / people` warning[TYP-65] a request can cause a panic here
+  15 `people`: `people` comes from the request and can be 0
   note: `try_div` gives `None` instead
 
 import std/net/http (Http, HttpError)
@@ -213,6 +224,7 @@ fn main() -> Unit {}
   note: `try_shift_right` gives `None` instead
 
 import std/net/http (HttpServer, Refusal, Request, Response, Route)
+import std/observe/log
 
 fn answer(request: Request) -> Response does Fail[Refusal] {
   let count: i32 = request.param("count")?
@@ -220,8 +232,9 @@ fn answer(request: Request) -> Response does Fail[Refusal] {
 }
 
 fn main() {
+  with log.to_standard_error
   HttpServer.serve("127.0.0.1:8080", [Route.post("/:count", answer)])?
 }
-=> 5 `100 / count` warning[TYP-65] a request can cause a panic here
-  5 `count`: `count` comes from the request and can be 0
+=> 6 `100 / count` warning[TYP-65] a request can cause a panic here
+  6 `count`: `count` comes from the request and can be 0
   note: `try_div` gives `None` instead

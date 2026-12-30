@@ -3,6 +3,7 @@
 
 import std/database (Database, DatabaseError, Query, sql)
 import std/database/postgres
+import std/observe/log
 import std/system/env (Env)
 import std/time (Date)
 
@@ -15,6 +16,7 @@ fn is_same(kind: String, items: Array[Option[String]]) -> Bool does Database {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   with postgres.connect(Env.variable("DATABASE_URL")?)?
   for (kind, text) in [
     ("inet", "10.0.0.1"),

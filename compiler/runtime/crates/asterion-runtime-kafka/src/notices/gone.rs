@@ -1,6 +1,6 @@
 //! Messages that the servers deleted before somebody read them.
 
-use super::words;
+use asterion_runtime_io::notices::Notice;
 
 /// What `librdkafka` calls the lines in its log about places that are not there any more.
 pub(crate) const PLACE: &str = "OFFSET";
@@ -12,8 +12,12 @@ pub(crate) fn deleted(topic: &str) -> String {
 
 /// Messages that were deleted before the member read them.
 pub(crate) struct Gone<'line> {
-    pub(crate) topic: &'line str,
-    pub(crate) text: String,
+    topic: &'line str,
+    /// The number of the partition, and that of the first message that is gone.
+    partition: &'line str,
+    from: i64,
+    /// How many there are, if it is known.
+    count: Option<i64>,
 }
 
 impl Gone<'_> {
@@ -35,18 +39,35 @@ impl Gone<'_> {
         let to = rest
             .split_once("BEGINNING offset ")
             .and_then(|(_, rest)| number(rest));
-        let text = match to {
-            Some(to) if to >= from => format!(
-                "{} from {topic}/{partition}/{from} on were deleted before this program read them: \
-                 the topic keeps them for too short a time",
-                words::messages(to - from)
-            ),
-            _ => format!(
-                "there is no message {topic}/{partition}/{from}, where the group or the program was, so it goes on \
-                 with the first one that is there"
-            ),
-        };
-        Some(Gone { topic, text })
+        Some(Gone {
+            topic,
+            partition,
+            from,
+            count: to.filter(|to| *to >= from).map(|to| to - from),
+        })
+    }
+
+    /// What to say about it.
+    pub(crate) fn notice(&self) -> Notice {
+        let place = format!("{}/{}/{}", self.topic, self.partition, self.from);
+        let about = deleted(self.topic);
+        match self.count {
+            Some(count) => {
+                let message = "kafka: messages were deleted before this program read them";
+                Notice::warning(&about, message)
+                    .with("topic", self.topic)
+                    .with("message", place)
+                    .with("messages", count)
+                    .with("reason", "the topic keeps them for too short a time")
+            }
+            None => Notice::warning(&about, "kafka: the next message is not there any more")
+                .with("topic", self.topic)
+                .with("message", place)
+                .with(
+                    "next",
+                    "the program goes on with the first one that is there",
+                ),
+        }
     }
 }
 
@@ -57,18 +78,21 @@ mod tests {
     // [PRG-130]
     #[test]
     fn a_line_says_how_many_messages_are_gone() {
-        let read = |line| Gone::read(line).map(|gone| gone.text);
+        let read = |line| Gone::read(line).map(|gone| gone.notice().to_string());
         let line = "[thrd:main]: orders [3]: offset reset (at offset 5 (leader epoch 0), broker 1) to \
                     cached BEGINNING offset 9 (leader epoch -1): fetch failed: Broker: Offset out of \
                     range";
         let text = read(line).unwrap_or_default();
         assert!(
-            text.starts_with("4 messages from orders/3/5 on were deleted"),
+            text.contains("were deleted") && text.contains("message=orders/3/5 messages=4"),
             "{text}"
         );
         let line = "orders [3]: offset reset (at offset 5, broker 1) to BEGINNING: fetch failed";
         let text = read(line).unwrap_or_default();
-        assert!(text.starts_with("there is no message orders/3/5"), "{text}");
+        assert!(
+            text.contains("is not there any more") && text.contains("message=orders/3/5"),
+            "{text}"
+        );
         assert_eq!(read("something else"), None);
     }
 }

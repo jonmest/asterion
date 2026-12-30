@@ -5,6 +5,7 @@
 
 use std::env;
 use std::process;
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -31,7 +32,11 @@ fn servers() -> Option<String> {
 
 async fn client(servers: &str) -> Result<Client, Problem> {
     let limit = Duration::from_secs(10);
-    Client::open(Settings::new(servers, Login::Nobody, limit)?).await
+    Client::open(
+        Settings::new(servers, Login::Nobody, limit)?,
+        Arc::default(),
+    )
+    .await
 }
 
 /// A group of this test that nobody used before.

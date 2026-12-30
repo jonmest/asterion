@@ -76,7 +76,9 @@ static OPEN: Mutex<BTreeMap<u64, Arc<Server>>> = Mutex::new(BTreeMap::new());
 pub fn listen(address: u64, settings: u64) -> Pair {
     let address = text::string(address);
     let settings = shapes::settings(settings);
-    let keys = match settings.tls.as_ref().map(secure::keys).transpose() {
+    let keys = settings.tls.as_ref();
+    let keys = keys.map(|tls| secure::keys(tls, &settings.notices));
+    let keys = match keys.transpose() {
         Ok(keys) => keys.map(Arc::new),
         Err(problem) => {
             return results::answer(Waited::Done(()), |()| problem.failure_at(&address));
@@ -116,10 +118,7 @@ fn listening(listener: TcpListener, address: &str, setup: Setup) -> u64 {
         address: address.clone(),
         queue: Lock::new(queue),
         stopped: Stopper::new(),
-        finishing: Arc::new(Finishing::new(
-            setup.settings.idle,
-            setup.settings.ends_within,
-        )),
+        finishing: Arc::new(Finishing::new(&address, &setup.settings)),
         taking: Mutex::new(None),
     });
     let arrival = Arc::new(Arrival { queue: sender });
@@ -157,7 +156,8 @@ impl Taking {
     /// as many are open as may be, it takes no more: they wait in the system until one closes. When the program ends,
     /// those that wait there are the last ones.
     async fn run(self, listener: TcpListener) {
-        let mut places = Places::new(self.setup.settings.most, &self.server.address);
+        let Settings { most, notices, .. } = &self.setup.settings;
+        let mut places = Places::new(*most, &self.server.address, notices);
         let finishing = &self.server.finishing;
         let coming = async {
             while let Some(free) = places.next(&listener).await {

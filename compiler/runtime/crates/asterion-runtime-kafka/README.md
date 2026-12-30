@@ -35,22 +35,21 @@ for the next try, and setting messages aside. Only the start program
 - **`reader/`.** Someone who reads a topic without a group. `reading.rs` is its thread, `ends.rs` knows
   when everything came that was there at the beginning, and `steps.rs` keeps what the program did not
   take yet.
-- **`notices/`.** What a person should hear of (`said.rs`): lines on the standard error, or entries for
-  the log of the program if it takes them. `writing.rs` writes the lines, and `gone.rs` reads that
-  messages were deleted. `servers.rs` reads the log of `librdkafka`
-  for the servers that are away.
+- **`notices/`.** What a person should hear of, for the log of the program: `gone.rs` reads that
+  messages were deleted, and `servers.rs` reads the log of `librdkafka` for the servers that are away.
+  Each notice goes into the `Notices` of `asterion-runtime-io`, which a task of `kafka.connect` writes.
 - **`problems/`.** The variants of `KafkaError` (`variants.rs`) for the errors of `librdkafka`
   (`codes.rs`), and the words that say what to do when a server cannot be reached (`reasons.rs`).
 - **`blocking.rs`.** Calls that block, on threads that may.
-- **`messages.rs`.** `Message`, `KafkaPlace`, `Received`, and `KafkaNotice` of `std/net/kafka` as Rust
-  values and as objects.
+- **`messages.rs`.** `Message`, `KafkaPlace`, and `Received` of `std/net/kafka` as Rust values and as
+  objects.
 - **`native.rs`.** Headers, lists of partitions, and names, read from the memory of `librdkafka`
   itself. `rdkafka` panics for a name that is not UTF-8, and anyone may send one.
 
 ## What callers rely on
 
 - The order of the variants of `KafkaError`, `Login`, `KafkaStart`, and `Followed`, and of the fields of
-  `KafkaMembership`, `KafkaMember`, `KafkaNotice`, `Message`, `KafkaHeader`, `KafkaPlace`, and `Received`, is
+  `KafkaMembership`, `KafkaMember`, `Message`, `KafkaHeader`, `KafkaPlace`, and `Received`, is
   that of `stdlib/src/net/kafka/`.
 - A message is told as done only after `done`, and never before an earlier one of its partition.
 - A message that `next`, `next_batch`, or `next_read` took and whose task was cancelled before it got it is given again.

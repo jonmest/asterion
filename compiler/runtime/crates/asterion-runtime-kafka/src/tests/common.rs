@@ -1,6 +1,7 @@
 //! What the tests need around the client: the server, messages, and groups.
 
 use std::future::Future;
+use std::sync::Arc;
 use std::time::Duration;
 
 use asterion_runtime_io::reactor;
@@ -37,12 +38,17 @@ pub(super) fn server(partitions: i32) -> Result<Server, Problem> {
 
 pub(super) async fn client(server: &Server) -> Result<Client, Problem> {
     let servers = format!("plaintext://{}", server.bootstrap_servers());
-    Client::open(Settings::new(
-        &servers,
-        Login::Nobody,
-        Duration::from_secs(4),
-    )?)
-    .await
+    let settings = Settings::new(&servers, Login::Nobody, Duration::from_secs(4))?;
+    Client::open(settings, Arc::default()).await
+}
+
+/// What a client had to say since this was asked last, a line for each.
+pub(super) fn said(client: &Client) -> Vec<String> {
+    let mut said = Vec::new();
+    while let Some(notice) = client.notices.next_now() {
+        said.push(notice.to_string());
+    }
+    said
 }
 
 /// A message with its value as its key.

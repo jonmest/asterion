@@ -8,6 +8,7 @@ import std/net/grpc (Grpc, GrpcCaller, Status, Target)
 import std/net/grpc/health
 import std/net/grpc/stubs (Replied)
 import std/net/http (ClientCertificates, Header, Tls)
+import std/observe/log (Log)
 import std/system/env (Env)
 import std/time (Clock, Duration)
 
@@ -332,7 +333,7 @@ fn served[E](
   tls: Option[Tls],
   clients: ClientCertificates,
   body: fn() -> Unit does (Grpc, Async, Fail[Status], Seen, E),
-) -> Unit does Grpc, Async, Fail[Status], Seen, E {
+) -> Unit does Grpc, Async, Log, Fail[Status], Seen, E {
   // The server ends when the body did.
   let _: Result[Unit, Unit] = attempt {
     with scope = async.scope
@@ -351,6 +352,7 @@ fn served[E](
 }
 
 fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
+  with log.to_standard_error(style: Readable)
   with printing
   let address = Env.arguments().first().unwrap_or("127.0.0.1:50051")
   let url = "http://${address.replace("127.0.0.1", "localhost")}"

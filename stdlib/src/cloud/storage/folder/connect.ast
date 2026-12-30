@@ -21,9 +21,11 @@ import std/time (Clock)
 /// import std/cloud/storage (About, FolderLinks, Storage)
 /// import std/crypto (Key)
 /// import std/net/http (HttpServer)
+/// import std/observe/log
 /// import std/time (duration)
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   let links = FolderLinks.new("http://localhost:8080/files", Key.new())
 ///   with storage.in_folder("photos", links: Some(links))
 ///   Storage.put_file("tea.png", "tea.png", About.new("image/png"))?

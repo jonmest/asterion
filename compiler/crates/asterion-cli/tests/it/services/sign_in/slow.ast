@@ -7,6 +7,7 @@ import std/core/secret (Secret)
 import std/database/redis (Redis)
 import std/encoding (Value)
 import std/net/http (Client, HttpServer, Route)
+import std/observe/log
 import std/time (Clock, duration)
 import std/web/oauth (App, Provider)
 import std/web/oauth/tokens (TokenService)
@@ -80,6 +81,7 @@ fn in_a_slow_store() -> Unit does Async, Clock, Console {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   in_a_slow_store()
 
   with counted

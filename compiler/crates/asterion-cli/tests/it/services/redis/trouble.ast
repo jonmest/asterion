@@ -4,6 +4,7 @@
 import std/async (Async, CanRetry)
 import std/database/redis (Redis, RedisError, Reply, TopicEvent, cmd)
 import std/net/tcp (Tcp, TcpError)
+import std/observe/log (Log)
 import std/system/env (Env)
 import std/time (Clock, Duration)
 
@@ -20,6 +21,7 @@ fn connections() -> i64 does Redis, Fail[RedisError] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let url = Env.arguments()[0]
   with redis.connect(
     url,
@@ -112,7 +114,7 @@ fn main() {
 }
 
 /// A server without TLS waits for the end of a line, and the program for an answer.
-fn silent() -> Unit does Tcp, Async, Clock, Console, Fail[TcpError] {
+fn silent() -> Unit does Tcp, Async, Clock, Console, Log, Fail[TcpError] {
   with address = tcp.served(fn(_) Async.sleep(Duration.minutes(1)))?
   let ended: Result[Unit, RedisError] =
     redis.connect("rediss://${address}", wait: Duration.millis(300)) { () }

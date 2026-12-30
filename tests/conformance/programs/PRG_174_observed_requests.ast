@@ -60,7 +60,8 @@ test "a request has one entry with what was asked and answered, and its ID is in
 
 test "a failure of a request is in its entry, and its answer says nothing about it" {
   let (answer, entries) = logged { Fail.raise("the disk is full") }
-  assert(answer.status == 500 && answer.cause == Some("the disk is full"))
+  // The server writes an entry for each cause that it gets, so the answer has this one no more.
+  assert(answer.status == 500 && answer.cause == None)
   assert(!String.from_bytes(answer.body).unwrap_or("").contains("disk"))
   assert(entries.len() == 1 && entries[0].level == Error)
   assert(entries[0].fields.last() == Some(Field.new("failure", "the disk is full")))

@@ -24,6 +24,10 @@ pub(pkg) effect GrpcCaller {
 
   /// Says something after the answer, in addition to what was said before.
   fn add_trailers(trailers: Array[Header]) -> Unit
+
+  /// For a log: the message and the calls of the first panic of the call that is not in one yet. Only a `defer`
+  /// expression has something to ask here.
+  fn panicked() -> Option[(String, Array[String])]
 }
 
 /// The value of the first header of the caller with this name, without regard to case.
@@ -46,5 +50,6 @@ pub(pkg) fn called_with[T, E](
     GrpcCaller.name() => resume(None)
     GrpcCaller.send_headers(_) => resume(())
     GrpcCaller.add_trailers(_) => resume(())
+    GrpcCaller.panicked() => resume(None)
   }
 }

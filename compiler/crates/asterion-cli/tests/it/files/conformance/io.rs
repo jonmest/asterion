@@ -37,6 +37,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 /// A server and a client in one program, the ways in which connecting and listening fail, and a
 /// wait for a connection that a time limit cancels.
 const NET: &str = r#"import std/async
+import std/observe/log
 import std/time (Duration)
 import std/net/tcp (Tcp, TcpError)
 
@@ -48,6 +49,7 @@ fn problem[T](result: Result[T, TcpError]) -> String {
 }
 
 fn main() {
+  with log.to_standard_error
   let echo = fn(connection: tcp.Connection) {
     while let Some(line) = connection.read_line()? { connection.write_text("echo ${line}\n")? }
   }
@@ -59,9 +61,9 @@ fn main() {
   })?
   print_line(problem(tcp.open("127.0.0.1:1")))
   print_line(problem(tcp.open("no port")))
-  print_line(problem(Tcp.listen("[::1:80")))
-  let first = Tcp.listen("127.0.0.1:0")?
-  print_line(problem(Tcp.listen(first.address())))
+  print_line(problem(Tcp.listen("[::1:80", None)))
+  let first = Tcp.listen("127.0.0.1:0", None)?
+  print_line(problem(Tcp.listen(first.address(), None)))
   let accepted = async.timeout(Duration.millis(50), fn() {
     defer print_line("the wait ended")
     Tcp.accept_next(first).is_ok()

@@ -119,7 +119,7 @@ pub(pkg) type Status = {
   repeatable: Bool,
 
   /// What went wrong behind it, as `from_failure` keeps it, for the people who run the service. It never leaves the
-  /// program: `observed.logged` writes it, and whoever called does not get it.
+  /// program: the log has it, and whoever called does not get it.
   cause: Option[String],
 } deriving (Eq, Debug)
 

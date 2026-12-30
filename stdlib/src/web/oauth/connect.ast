@@ -34,9 +34,11 @@ import std/web/oauth/provider (Addresses, Provider)
 ///
 /// ```ml
 /// import std/net/http (HttpServer, Route)
+/// import std/observe/log
 /// import std/web/oauth (OAuth)
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   let routes: Array[Route[OAuth]] = []
 ///   with oauth.connect
 ///   HttpServer.serve("127.0.0.1:8080", routes)?

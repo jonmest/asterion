@@ -9,15 +9,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use asterion_runtime_io::ending::{self, End};
+use asterion_runtime_io::notices::{Notice, Notices};
 use asterion_runtime_io::reactor;
-use asterion_runtime_panics::notes::{self, Level};
 use tokio::sync::watch;
 use tokio::time;
 
 use super::super::answers::GOES_ON;
 use super::super::servers;
 use super::gone::Gone;
-use crate::shapes::Header;
+use crate::shapes::{Header, Settings};
 
 /// How long nothing is said about a wait for them.
 const QUIET: Duration = Duration::from_millis(500);
@@ -34,6 +34,8 @@ fn endless() -> MutexGuard<'static, BTreeMap<u64, Arc<Gone>>> {
 
 /// What the connections of a server have to know of its end, and how many are open.
 pub(crate) struct Finishing {
+    address: String,
+    notices: Arc<Notices>,
     /// How long a connection may be open without a request.
     idle: Duration,
     /// How long the requests that run may take to end.
@@ -43,10 +45,13 @@ pub(crate) struct Finishing {
 }
 
 impl Finishing {
-    pub(crate) fn new(idle: Duration, limit: Duration) -> Finishing {
+    /// That of a server with these settings that listens at `address`.
+    pub(crate) fn new(address: &str, settings: &Settings) -> Finishing {
         let finishing = Finishing {
-            idle,
-            limit,
+            address: address.to_owned(),
+            notices: Arc::clone(&settings.notices),
+            idle: settings.idle,
+            limit: settings.ends_within,
             end: End::default(),
             open: watch::Sender::new(0),
         };
@@ -64,6 +69,18 @@ impl Finishing {
     /// The end of the server.
     pub(crate) fn end(&self) -> &End {
         &self.end
+    }
+
+    /// Says that the server waits for requests, if it does.
+    fn say_that_it_waits(&self) {
+        let open = *self.open.borrow();
+        if open > 0 {
+            let message = "requests still run, and the program stops when they have ended";
+            let notice = Notice::info("", message).with("address", &*self.address);
+            let notice = notice.with("connections", open);
+            self.notices
+                .say(notice.with("seconds", self.limit.as_secs()));
+        }
     }
 
     /// Counts a connection as open until the result is dropped.
@@ -128,17 +145,9 @@ pub fn finish() {
     if closed_within(&finishing, limit.min(QUIET)) || limit <= QUIET {
         return;
     }
-    let open: usize = finishing.iter().map(|server| *server.open.borrow()).sum();
-    let connections = if open == 1 {
-        "1 connection".to_owned()
-    } else {
-        format!("{open} connections")
-    };
-    let line = format!(
-        "stopping: the requests of {connections} still run, and have {} seconds to end",
-        limit.as_secs()
-    );
-    notes::say(Level::Info, &line);
+    for server in &finishing {
+        server.say_that_it_waits();
+    }
     closed_within(&finishing, limit.saturating_sub(QUIET));
 }
 

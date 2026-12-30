@@ -50,7 +50,7 @@ fn scripted[T](
       }
 
       Tcp.open_tls(address, _) => resume(Err(TcpError { address, problem: Refused }))
-      Tcp.listen(address) => resume(Err(TcpError { address, problem: NotAllowed }))
+      Tcp.listen(address, _) => resume(Err(TcpError { address, problem: NotAllowed }))
       Tcp.accept_next(_) => resume(Err(TcpError { address: "", problem: NotAllowed }))
       Tcp.stop(_) => resume(())
     }
@@ -175,7 +175,7 @@ fn problem(url: String) -> String {
       Tcp.write_all(_, _) => resume(Ok(()))
       Tcp.read_some(_, _) => resume(Ok([]))
       Tcp.close_open(_) => resume(())
-      Tcp.listen(address) => resume(Err(TcpError { address, problem: NotAllowed }))
+      Tcp.listen(address, _) => resume(Err(TcpError { address, problem: NotAllowed }))
       Tcp.accept_next(_) => resume(Err(TcpError { address: "", problem: NotAllowed }))
       Tcp.stop(_) => resume(())
     }

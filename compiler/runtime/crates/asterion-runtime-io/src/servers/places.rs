@@ -11,7 +11,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time;
 
-use super::full::Full;
+use super::notices::{Notice, Notices};
 pub use super::seats::{Busy, Seat};
 use super::seats::{Crowd, Idle, Seats};
 
@@ -30,7 +30,7 @@ pub struct Places {
     seats: Arc<Seats>,
     /// Those that were idle when it was looked last, and the one that was so for longest at the end.
     idle: Vec<Idle>,
-    full: Full,
+    notices: Arc<Notices>,
     /// The system gave no connection the last time, because the program has as many files open as it may.
     is_out_of_files: bool,
 }
@@ -58,7 +58,7 @@ impl Drop for Place {
 impl Places {
     /// `most` places, or the most that there can be, for the server at `address`.
     #[must_use]
-    pub fn new(most: usize, address: &str) -> Places {
+    pub fn new(most: usize, address: &str, notices: &Arc<Notices>) -> Places {
         let most = most.clamp(1, Semaphore::MAX_PERMITS);
         Places {
             free: Arc::new(Semaphore::new(most)),
@@ -66,7 +66,7 @@ impl Places {
             address: address.to_owned(),
             seats: Arc::default(),
             idle: Vec::new(),
-            full: Full::default(),
+            notices: Arc::clone(notices),
             is_out_of_files: false,
         }
     }
@@ -78,7 +78,7 @@ impl Places {
                 let crowd = crowd_at(listener);
                 self.seats.crowd(crowd);
                 if crowd == Crowd::Waits {
-                    self.full.reached(&self.address, self.most);
+                    self.notices.say(full(&self.address, self.most));
                     self.make_room();
                 }
             }
@@ -110,7 +110,7 @@ impl Places {
     /// The system gave no connection. If the program can have no more, one is closed for the one that waits, as when all
     /// places are taken.
     pub fn refused(&mut self, error: &io::Error) {
-        if self.full.refused(&self.address, error) {
+        if is_refused(&self.notices, &self.address, error) {
             self.is_out_of_files = true;
             self.seats.crowd(Crowd::Waits);
             self.make_room();
@@ -134,6 +134,33 @@ impl Places {
             is_new = true;
         }
     }
+}
+
+/// That as many connections are open as `most` says.
+fn full(address: &str, most: usize) -> Notice {
+    let message = "as many connections are open as `most` of the server allows, and others wait";
+    Notice::warning("full", message)
+        .with("address", address)
+        .with("most", most)
+        .with(
+            "next",
+            "those without a request are closed, the longest idle first",
+        )
+}
+
+/// The system gave no connection. Gives back whether it gives the program no more of them, so that somebody waits, which
+/// is said. A client that left before it was taken is nothing to say.
+pub(crate) fn is_refused(notices: &Notices, address: &str, error: &io::Error) -> bool {
+    let is_ours = matches!(
+        error.raw_os_error(),
+        Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM)
+    );
+    if is_ours {
+        let message = "the system gives the program no more connections, and others wait";
+        let notice = Notice::warning("no more", message).with("address", address);
+        notices.say(notice.with("reason", error.to_string()));
+    }
+    is_ours
 }
 
 /// Whether a connection waits to be taken.

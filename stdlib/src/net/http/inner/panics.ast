@@ -1,0 +1,21 @@
+/// Panics that ended a request, for the log. No code of the request sees them (`[PRG-100]`).
+
+import std/net/http/request (Request)
+import std/observe/log (Field)
+
+extern "intrinsic" {
+  fn http_panic(request: local Request) -> Option[Panic] does ()
+}
+
+/// What went wrong, and the calls that led there, the innermost first.
+pub(pkg) type Panic = { message: String, calls: Array[String] }
+
+/// Takes the first panic of a request that is not in the log yet.
+pub(pkg) fn panic_of(request: local Request) -> Option[Panic] {
+  http_panic(request)
+}
+
+/// What an entry says of a panic.
+pub(pkg) fn told_of(panic: Panic) -> Array[Field] {
+  [Field.new("failure", panic.message), Field.new("calls", panic.calls)]
+}

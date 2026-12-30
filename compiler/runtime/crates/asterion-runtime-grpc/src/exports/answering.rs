@@ -7,7 +7,9 @@ use asterion_runtime_fibers::calls;
 use asterion_runtime_http as web;
 use asterion_runtime_http::Ended;
 use asterion_runtime_io::reactor;
+use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::requests::Of;
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Answers;
 use tokio::task::JoinHandle;
@@ -21,7 +23,7 @@ use crate::exports::operations;
 #[must_use]
 pub fn call_handler(link: u64, method: u64, handler: u64, handlers: u64) -> Pair {
     let before = tasks::keep(Some(tasks::Kept {
-        answers: Answers::Call,
+        answers: Answers::Call(objects::field(link, 0)),
         value: method,
         handlers,
         flag: false,
@@ -43,6 +45,12 @@ pub fn call_handler(link: u64, method: u64, handler: u64, handlers: u64) -> Pair
             status: 0,
         },
     }
+}
+
+/// `grpc_panic(link)`: the first panic of a call that nobody took yet, as an `Option` of `Panic`.
+#[must_use]
+pub fn panic_of(link: u64) -> u64 {
+    web::some_panic(Of::Call(objects::field(link, 0)))
 }
 
 /// Cancels the task that answers a call when its client leaves, until it is dropped.

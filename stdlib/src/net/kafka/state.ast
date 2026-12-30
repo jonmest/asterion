@@ -1,13 +1,11 @@
 /// What topics in memory hold, and how far groups and readers are with them. Nothing here waits.
 
 import std/core/list (List)
-import std/core/queue (Queue)
 import std/net/kafka/message (Message)
 import std/net/kafka/operations (
   Followed,
   KafkaMember,
   KafkaMembership,
-  KafkaNotice,
   KafkaReader,
   KafkaStart,
   member_group,
@@ -36,8 +34,6 @@ pub(pkg) type State = {
   lines: Map[Partition, Line],
   members: Map[i64, KafkaMembership],
   readers: Map[i64, Reading],
-  notices: Queue[KafkaNotice],
-  is_taken: Bool,
 
   /// How many members and readers there were.
   last: i64,
@@ -97,8 +93,6 @@ pub(pkg) let empty: State = State {
   lines: Map.new(),
   members: Map.new(),
   readers: Map.new(),
-  notices: Queue.new(),
-  is_taken: false,
   last: 0,
   version: 0,
   is_twice: false,

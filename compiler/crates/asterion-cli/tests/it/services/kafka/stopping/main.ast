@@ -3,10 +3,12 @@
 
 import std/async (Async)
 import std/net/kafka
+import std/observe/log
 import std/system/env (Env)
 import std/time (Clock, Duration, duration)
 
 fn main() {
+  with log.to_standard_error(style: Readable)
   let work = i64.parse(Env.variable("WORK")?).unwrap_or(0)
   with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
   kafka.send_all([kafka.text("orders", "tea"), kafka.text("orders", "milk")])?

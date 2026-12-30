@@ -4,6 +4,7 @@
 use super::basics;
 
 const PROGRAM: &str = r#"import std/async (Async, Publisher)
+import std/observe/log
 import std/time (Duration)
 import std/net/http (Http, HttpServer, HttpStream, Request, Response, Route)
 import std/net/remote (Api, CallProblem, Feed)
@@ -59,6 +60,7 @@ fn left(news: Publisher[Change]) -> usize does Async {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   with scope = async.scope
   let news: Publisher[Change] = scope.publisher()
   let routes = [Route.all(fn(request) answer(news, request))]

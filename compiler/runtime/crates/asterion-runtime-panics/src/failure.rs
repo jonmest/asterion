@@ -22,7 +22,7 @@ use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::text;
 
 use crate::console::Lost;
-use crate::notes::{self, Level};
+use crate::requests::{self, Panicked, Running};
 use crate::trace::{self, From};
 use crate::{caught, console, limit};
 
@@ -57,7 +57,7 @@ pub fn run_tests() {
     IN_TESTS.store(true, Ordering::Relaxed);
 }
 
-/// Whether the program runs its tests, which do not write the failures of request functions.
+/// Whether the program runs its tests, which a panic in a request ends.
 pub fn in_tests() -> bool {
     IN_TESTS.load(Ordering::Relaxed)
 }
@@ -147,31 +147,29 @@ pub fn panic_from_signal(message: &'static [u8], context: *const c_void) -> ! {
 pub fn raise(message: &str) -> u64 {
     match caught::now() {
         Caught::Test => {}
-        Caught::Request => write_in_request(message),
+        Caught::Request => keep_for_request(message),
         Caught::No => panic(message),
     }
     text::new(message)
 }
 
-/// What gives the name of the request that runs, such as `GET /orders`, for a panic in it.
-type NameOfRequest = fn() -> Option<String>;
+/// What gives the request that runs, for a panic in it.
+type FindRequest = fn() -> Option<Running>;
 
-static REQUEST: OnceLock<NameOfRequest> = OnceLock::new();
+static REQUEST: OnceLock<FindRequest> = OnceLock::new();
 
-/// Has `name` say which request runs. There is only one such function.
-pub fn name_requests_with(name: NameOfRequest) {
-    REQUEST.get_or_init(|| name);
+/// Has `find` say which request runs. There is only one such function.
+pub fn find_requests_with(find: FindRequest) {
+    REQUEST.get_or_init(|| find);
 }
 
-/// Writes a panic that ends a request to the standard error, with its calls (PRG-100). Each one is
-/// written, unlike those that end the program.
-fn write_in_request(message: &str) {
-    console::flush().ok();
+/// Keeps a panic that ends a request for the log of the program, with its calls (PRG-100). Each one is
+/// kept, unlike those that end the program.
+fn keep_for_request(message: &str) {
     let calls = trace::listed_from(Frame::here());
     let message = trace::without_place(message, &calls);
-    let request = REQUEST.get().and_then(|name| name());
-    let request = request.map_or_else(String::new, |request| format!(" in the request {request}"));
-    notes::say(Level::Error, &format!("panic{request}: {message}{calls}"));
+    let running = REQUEST.get().and_then(|find| find());
+    requests::note(Panicked::new(running, message, &calls));
     stop_for_debugger(message.as_bytes());
 }
 
@@ -231,8 +229,9 @@ pub fn at_end(last: fn()) {
     }
 }
 
-/// Does what was asked for with `at_end`.
+/// Does what was asked for with `at_end`, and writes the panics of requests that no log has.
 pub fn last_things() {
+    requests::write_left();
     let all = AT_END
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

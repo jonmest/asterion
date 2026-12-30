@@ -195,6 +195,11 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation(names::POSTGRES, "open", RuntimeFunction::PostgresOpen),
     operation(
         names::POSTGRES,
+        "unchecked",
+        RuntimeFunction::PostgresUnchecked,
+    ),
+    operation(
+        names::POSTGRES,
         "run_query",
         RuntimeFunction::DatabaseRunQuery,
     ),
@@ -308,17 +313,6 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
         names::KAFKA,
         "close_reader",
         RuntimeFunction::KafkaCloseReader,
-    ),
-    operation(names::KAFKA, "say", RuntimeFunction::KafkaSay),
-    operation(
-        names::KAFKA,
-        "take_notices",
-        RuntimeFunction::KafkaTakeNotices,
-    ),
-    operation(
-        names::KAFKA,
-        "next_notice",
-        RuntimeFunction::KafkaNextNotice,
     ),
     operation(names::KAFKA, "trouble", RuntimeFunction::KafkaTrouble),
     operation(names::KAFKA, "lag", RuntimeFunction::KafkaLag),

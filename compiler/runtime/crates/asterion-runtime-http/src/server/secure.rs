@@ -7,8 +7,8 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use asterion_runtime_io::notices::{Notice, Notices};
 use asterion_runtime_io::{race, tls};
-use asterion_runtime_panics::notes::{self, Level};
 use rustls::server::{ServerConfig, WebPkiClientVerifier};
 use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -20,7 +20,7 @@ use super::arrived::{Arrival, Peer};
 
 use super::certificates::keys::{self, KeyFiles};
 use super::certificates::names;
-use super::certificates::refused::Refused;
+use super::certificates::refused;
 use super::limits::idle;
 use super::limits::unread::Unread;
 use super::servers::{self, Around};
@@ -41,7 +41,8 @@ const LOOKING_AGAIN: Duration = Duration::from_secs(1);
 pub(crate) struct Keys {
     tls: Tls,
     kept: Mutex<Kept>,
-    refused: Refused,
+    /// Where the server says what goes on.
+    notices: Arc<Notices>,
 }
 
 /// What the files of a server had in them, and the settings of TLS that the server uses.
@@ -72,7 +73,7 @@ impl Files {
 
 /// Reads the certificates and the key of a server, and the roots of its clients, from their files,
 /// and checks that the key belongs to the first certificate.
-pub(crate) fn keys(tls: &Tls) -> Result<Keys, HttpProblem> {
+pub(crate) fn keys(tls: &Tls, notices: &Arc<Notices>) -> Result<Keys, HttpProblem> {
     let files = Files::read(tls);
     let acceptor = acceptor(tls, &files)?;
     let kept = Kept {
@@ -83,7 +84,7 @@ pub(crate) fn keys(tls: &Tls) -> Result<Keys, HttpProblem> {
     Ok(Keys {
         tls: tls.clone(),
         kept: Mutex::new(kept),
-        refused: Refused::default(),
+        notices: Arc::clone(notices),
     })
 }
 
@@ -127,11 +128,9 @@ impl Keys {
         match made {
             Ok(acceptor) => kept.acceptor = acceptor,
             Err(problem) => {
-                let line = format!(
-                    "error: the server goes on with the keys that it has, because {}",
-                    problem.message()
-                );
-                notes::say(Level::Error, &line);
+                let message = "the new keys of a server cannot be used, and it goes on with those that it has";
+                let notice = Notice::error("", message).with("certificate", certificate.as_str());
+                self.notices.say(notice.with("reason", problem.message()));
             }
         }
     }
@@ -195,7 +194,7 @@ pub(crate) async fn accept(keys: Arc<Keys>, stream: TcpStream) -> Option<TlsStre
     match time::timeout(HANDSHAKE, accepting).await {
         Ok(Ok(secure)) => Some(secure),
         Ok(Err((error, stream))) => {
-            keys.refused.note(&error, &stream);
+            refused::note(&keys.notices, &error, &stream);
             refuse(stream).await;
             None
         }

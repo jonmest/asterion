@@ -7,7 +7,7 @@ import std/net/http/route (Route)
 /// The routes `/health/live`, which answers 200 as long as the service answers at all, and `/health/ready`, which
 /// answers 200 if `check` returns, and 503 if it fails. What is not alive is started again, and what is not ready gets
 /// no requests until it is. So `check` asks for what the requests need, such as the database, and not for what the
-/// service can do without. Nobody outside sees why it failed, but the log of `observed.logged` says it.
+/// service can do without. Nobody outside sees why it failed, but the log says it.
 /// also: liveness, readiness, healthz, probe
 ///
 /// ```ml

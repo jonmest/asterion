@@ -35,8 +35,8 @@ pub(crate) extern "C" fn ast_processes_stop(process: u64) -> Pair {
     io::process_stop(process)
 }
 
-pub(crate) extern "C" fn ast_net_listen(address: u64) -> Pair {
-    io::net_listen(address)
+pub(crate) extern "C" fn ast_net_listen(address: u64, notices: u64) -> Pair {
+    io::net_listen(address, notices)
 }
 
 pub(crate) extern "C" fn ast_net_accept(listener: u64) -> Pair {

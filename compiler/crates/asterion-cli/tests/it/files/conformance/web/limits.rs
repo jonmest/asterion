@@ -12,9 +12,11 @@ use super::serving::programs::{by_node, serving, serving_with_files};
 const TWO: &str = r#"import std/async (Async)
 import std/net/http (HttpServer, Request, Route)
 import std/net/tcp
+import std/observe/log
 import std/time (Duration)
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let route = Route.all(fn(request: Request) {
@@ -144,6 +146,7 @@ fn a_connection_ends_for_one_that_waits_when_the_program_may_open_no_more_files(
 const SLOW: &str = r#"import std/async (Async)
 import std/net/http (HttpServer, Request, Response, Route, Tls)
 import std/net/tcp
+import std/observe/log
 import std/time (Duration)
 
 fn answer(request: Request) -> Response does Async {
@@ -152,6 +155,7 @@ fn answer(request: Request) -> Response does Async {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let tls = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)

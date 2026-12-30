@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use asterion_runtime_io::reactor::{self, Work};
-use asterion_runtime_io::results;
+use asterion_runtime_io::{notices, results};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::{text, values};
@@ -14,11 +14,14 @@ use crate::client::Client;
 use crate::messages;
 use crate::settings::Settings;
 
-/// `KafkaClient.open(servers, login, roots, within)`, with microseconds.
+/// `KafkaClient.open(servers, login, roots, within, notices)`, with microseconds.
 #[must_use]
-pub fn open(servers: u64, login: u64, roots: u64, within: u64) -> Pair {
+pub fn open(servers: u64, login: u64, roots: u64, within: u64, notices: u64) -> Pair {
     let settings = Settings::from_objects(servers, login, roots, within);
-    let waited = reactor::wait_there(Work::Kafka, async move { Client::open(settings?).await });
+    let notices = notices::of(notices);
+    let waited = reactor::wait_there(Work::Kafka, async move {
+        Client::open(settings?, notices).await
+    });
     answers::answer(waited, |client| {
         let number = CLIENTS.keep(Arc::new(client));
         results::ok_object(values::fields(0, &[number], 0))

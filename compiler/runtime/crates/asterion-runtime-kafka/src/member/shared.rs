@@ -5,6 +5,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use std::{mem, slice};
 
+use asterion_runtime_io::notices::Notices;
 use rdkafka::TopicPartitionList;
 use rdkafka::consumer::Consumer as _;
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
@@ -22,7 +23,6 @@ use crate::client::topics::{self, Wanted};
 use crate::client::{Client, Sender};
 use crate::messages::Received;
 use crate::native;
-use crate::notices::Notices;
 use crate::problems::{Damage, Problem, codes};
 use crate::settings::{Group, Settings};
 

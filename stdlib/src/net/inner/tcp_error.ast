@@ -1,0 +1,64 @@
+/// Failures of connections.
+
+import std/async (CanRetry)
+
+/// Why something with a connection did not work.
+pub(pkg) type TcpError = { address: String, problem: TcpProblem } deriving (Eq, Debug)
+
+/// What went wrong, in a `TcpError`.
+pub(pkg) type TcpProblem =
+  /// The address cannot be read, or its name was not found.
+  | BadAddress
+
+  /// The port is used by another program.
+  | InUse
+
+  /// Nobody listens at the address.
+  | Refused
+
+  /// The program may not use this address or the network.
+  | NotAllowed
+
+  /// The connection was not made in time.
+  | TimedOut
+
+  /// The connection was lost.
+  | Closed
+
+  /// A line has more bytes than it may have.
+  | TooLong
+
+  /// A line is not UTF-8.
+  | NotText
+
+  /// Another problem, with the message of the system.
+  | Other(String)
+  deriving (Eq, Debug)
+
+impl CanRetry for TcpError {
+  fn can_retry(self) -> Bool {
+    self.problem == Refused || self.problem == InUse || self.problem == TimedOut
+  }
+
+  /// Also a name that was not found: the service that knows the names can be away.
+  fn is_temporary(self) -> Bool {
+    self.problem != TooLong && self.problem != NotText
+  }
+}
+
+impl Display for TcpError {
+  fn display(self) -> String {
+    let address = self.address
+    match self.problem {
+      BadAddress => "`${address}` is not a valid address"
+      InUse => "`${address}` is already in use"
+      Refused => "`${address}` refused the connection"
+      NotAllowed => "`${address}` cannot be used here"
+      TimedOut => "`${address}` did not answer in time"
+      Closed => "`${address}` is closed"
+      TooLong => "`${address}` sent a line that is too long"
+      NotText => "`${address}` sent a line that is not text in UTF-8"
+      Other(message) => "`${address}`: ${message}"
+    }
+  }
+}

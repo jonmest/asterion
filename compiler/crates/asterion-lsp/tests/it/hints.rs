@@ -96,13 +96,17 @@ const ZERO: &str =
     "pub fn zero(value: i32) -> i32 { value / 0 }\n\nfn main() -> Unit { let _ = 1 }\n";
 
 const REQUEST: &str = r#"import std/net/http (HttpServer, Request, Response, Route)
+import std/observe/log
 
 fn answer(request: Request) -> Response {
   let count = i32.parse(request.query("count").unwrap_or("1")).unwrap_or(1)
   http.text("${120 / count} ${count / 2}")
 }
 
-fn main() { HttpServer.serve("127.0.0.1:8080", [Route.all(answer)])? }
+fn main() {
+  with log.to_standard_error
+  HttpServer.serve("127.0.0.1:8080", [Route.all(answer)])?
+}
 "#;
 
 const BROKEN: &str = r#"fn divide(left: i32, right: i32) -> i32 { left / right }

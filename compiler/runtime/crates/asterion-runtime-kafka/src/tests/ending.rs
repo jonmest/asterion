@@ -114,10 +114,11 @@ fn a_member_that_the_servers_do_not_hear_says_so() {
         member.done(&place, 0);
         // It tells them until they take it.
         common::told(&server, 0, 1).await?;
-        let said = client.notices.all();
+        let said = common::said(&client);
         assert!(
             said.iter()
-                .any(|line| line.contains("the group `billing` has no place in `orders`")),
+                .any(|line| line
+                    .contains("a group has no place in a topic group=billing topic=orders")),
             "{said:?}"
         );
         member.leave().await;

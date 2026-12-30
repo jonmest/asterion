@@ -1,5 +1,6 @@
 /// Connections to servers.
 
+import std/async (Async)
 import std/core/secret (Secret)
 import std/net/kafka/error (KafkaError)
 import std/net/kafka/message (Message)
@@ -8,11 +9,12 @@ import std/net/kafka/operations (
   Kafka,
   KafkaMember,
   KafkaMembership,
-  KafkaNotice,
   KafkaReader,
   KafkaStart,
 )
 import std/net/kafka/received (KafkaPlace, Received)
+import std/observe/inner/notices (say_about, told)
+import std/observe/log (Log, Notices)
 import std/time (Duration, duration)
 
 /// How a program says who it is.
@@ -45,6 +47,7 @@ pub(pkg) effect KafkaClient {
     login: Login,
     roots: Option[String],
     within: Duration,
+    notices: Notices,
   ) -> KafkaConnection does Fail[KafkaError]
 
   fn keep(connection: KafkaConnection, messages: Array[Message]) -> Unit does Fail[KafkaError]
@@ -76,9 +79,6 @@ pub(pkg) effect KafkaClient {
 
   fn next_read(reader: KafkaReader) -> Option[Followed] does Fail[KafkaError]
   fn close_reader(reader: KafkaReader) -> Unit
-  fn say(connection: KafkaConnection, notice: KafkaNotice) -> Unit
-  fn take_notices(connection: KafkaConnection, is_taken: Bool) -> Unit
-  fn next_notice(connection: KafkaConnection) -> Option[KafkaNotice]
   fn trouble(connection: KafkaConnection) -> Array[String]
   fn lag(connection: KafkaConnection) -> Array[(String, String, i32, i64)]
   fn changes(connection: KafkaConnection) -> Array[(String, i64)]
@@ -93,12 +93,17 @@ pub(pkg) effect KafkaClient {
 /// Connections are encrypted, and the certificates of the servers checked, unless `plaintext://`
 /// stands in front. `roots` is a PEM file with the roots to trust instead of those of the system.
 ///
+/// What happens with Kafka is in the log while `body` runs: servers that go away, members that come, messages that are
+/// tried again. So `with log.to_standard_error` stands before it, or `with log.ignored`. A slow log holds up no message.
+///
 /// ```ml
 /// import std/net/kafka
 /// import std/core/secret (Secret)
+/// import std/observe/log
 /// import std/system/env (Env)
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   let password = Secret.new(Env.variable("KAFKA_PASSWORD")?)
 ///   with kafka.connect("one.example.com:9093", login: Scram512 { user: "billing", password })?
 ///   kafka.send(kafka.text("greetings", "hello"))?
@@ -110,8 +115,9 @@ pub(pkg) fn connect[T, E](
   roots: Option[String] = None,
   within: Duration = duration"30s",
   body: fn() -> T does (Kafka, E),
-) -> T does KafkaClient, Fail[KafkaError], E {
-  let connection = KafkaClient.open(servers, login, roots, within)?
+) -> T does KafkaClient, Async, Log, Fail[KafkaError], E {
+  with notices = told
+  let connection = KafkaClient.open(servers, login, roots, within, notices)?
   defer KafkaClient.close(connection)
 
   handle body() {
@@ -130,9 +136,7 @@ pub(pkg) fn connect[T, E](
 
     Kafka.next_read(reader) => resume(KafkaClient.next_read(reader))
     Kafka.close_reader(reader) => resume(KafkaClient.close_reader(reader))
-    Kafka.say(notice) => resume(KafkaClient.say(connection, notice))
-    Kafka.take_notices(is_taken) => resume(KafkaClient.take_notices(connection, is_taken))
-    Kafka.next_notice() => resume(KafkaClient.next_notice(connection))
+    Kafka.say(about, entry) => resume(say_about(notices, about, entry))
     Kafka.trouble() => resume(KafkaClient.trouble(connection))
     Kafka.lag() => resume(KafkaClient.lag(connection))
     Kafka.changes() => resume(KafkaClient.changes(connection))

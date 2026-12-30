@@ -172,7 +172,7 @@ fn routes() -> Array[Route[Orders]] {
   {"at":["count"],"problem":"expected a whole number, found a string"}]}
 ```
 
-A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `ok_or(refusal)?` fails with one if an `Option` is empty. Any other failure in the function gives status 500, or 503 if it goes away again, as when the database does not answer. There can be three kinds of them: `does Files, Database, Fail[Refusal], Fail[FileError], Fail[DatabaseError]`. A failure of your own says with `CanRetry` which it is, and an empty `impl CanRetry for OrderError {}` stands for 500. Its text goes to the error output and not to whoever asked, and the server goes on. An answer that you make yourself from a failure can keep it for the log: `http.refusal(502, "the bank does not answer").with_cause("${error}")`. `observed.logged`, below, writes it, and whoever asked does not get it. 404, 405, `HEAD`, and `OPTIONS` need no code.
+A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `ok_or(refusal)?` fails with one if an `Option` is empty. Any other failure in the function gives status 500, or 503 if it goes away again, as when the database does not answer. There can be three kinds of them: `does Files, Database, Fail[Refusal], Fail[FileError], Fail[DatabaseError]`. A failure of your own says with `CanRetry` which it is, and an empty `impl CanRetry for OrderError {}` stands for 500. Its text goes into the [log](#logs-numbers-and-traces) and not to whoever asked, and the server goes on. An answer that you make yourself from a failure can keep it for the log: `http.refusal(502, "the bank does not answer").with_cause("${error}")`. 404, 405, `HEAD`, and `OPTIONS` need no code.
 
 What comes from outside has limits without a setting: 2 MiB for a body, which `Route.post(..).at_most(bytes)` changes, 64 KiB for the headers, and times after which a client that sends too slowly is cut off. Behind a proxy, tell `HttpServer.serve` its address, as in `proxies: ["10.0.0.0/8"]`. Then `request.client_address()` is that of the person, and nobody else can write one.
 
@@ -257,6 +257,7 @@ What a server remembers between requests comes from an effect whose handler is a
 
 ```ml
 import std/net/http (HttpServer, Route)
+import std/observe/log
 
 effect Visits { fn next() -> i32 }
 
@@ -265,6 +266,7 @@ fn routes() -> Array[Route[Visits]] {
 }
 
 fn main() {
+  with log.to_standard_error
   let mut visits = 0
   handle HttpServer.serve("127.0.0.1:8080", routes())? {
     Visits.next() => {
@@ -275,11 +277,14 @@ fn main() {
 }
 ```
 
+The type of `HttpServer.serve` has the effect `Log`, because a server has something to say: that it listens, and why a request failed. `with log.to_standard_error` in `main` says once where all of that goes, also for the rest of the program. A server that nobody wants to hear has `with log.ignored` in this place.
+
 ### When Saving Fails
 A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `HttpServer.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 503, or 500 if saving again would not help:
 
 ```ml
 import std/net/http (HttpServer, Request, Response, Route)
+import std/observe/log
 import std/system/files (FileError, Files)
 
 effect Notes {
@@ -305,6 +310,7 @@ fn add(request: Request) -> Response does Notes, Fail[FileError] {
 }
 
 fn main() {
+  with log.to_standard_error
   with in_file("notes.txt")
   HttpServer.serve("127.0.0.1:8080", [Route.post("/notes", add)])?
 }
@@ -374,12 +380,10 @@ Send `SIGTERM` to one, start its new version, and wait until `/health/ready` ans
 - `Redis.cached` makes a value again that it cannot read. What a session keeps is `None` then, and the person stays signed in.
 - `asterion api check` says which changes of an API an open page cannot use. With another version, the page asks people to load it again, and what they typed stays until they do.
 
-**A panic ends one request.** If the function of a route runs into a bug, such as `items[9]`, that request gets the status 500 and nothing about why. Its `defer` expressions run, its locks are free, and a transaction that it began is taken back. The server goes on, and the standard error says what happened:
+**A panic ends one request.** If the function of a route runs into a bug, such as `items[9]`, that request gets the status 500 and nothing about why. Its `defer` expressions run, its locks are free, and a transaction that it began is taken back. The server goes on, and the log says what happened:
 
 ```text
-panic in the request GET /share/0: division by zero
-  src/main.ast:8 in share
-  src/main.ast:16 in main
+2026-12-24T19:31:52.004000Z ERROR request panicked method=GET path=/share/0 status=500 failure="division by zero" calls=["src/main.ast:8 in share","src/main.ast:16 in main"]
 ```
 
 What the request changed before that stays, unless it was in a transaction: a line in a file, or the first of two operations of a handler. So make one operation, or one transaction, of what belongs together.
@@ -844,6 +848,27 @@ In a terminal, that is `2026-12-22T08:57:16.004000Z INFO order placed shop=Lund 
 
 A warning or an error that comes more than a hundred times in a second is left out from then on, and one line says how often it came. If nobody reads the log, lines are lost and the service goes on.
 
+**What the library has to say** is there too: `HttpServer.serve`, `grpc.serve`, `tcp.serve`, `kafka.connect`, and `postgres.connect` write into the same log, and have `Log` in their types. No request and no message waits for it. A log somewhere else is a handler of your own:
+
+```ml
+import std/net/kafka (Kafka)
+import std/observe/log (Log)
+
+/// Writes warnings and errors into a topic, and everything to the standard error.
+fn alarms[T, E](body: fn() -> T does (Log, E)) -> T does Kafka, Log, E {
+  handle body() {
+    Log.write(entry) => {
+      if entry.level >= Warning {
+        let _ = kafka.send(kafka.text("alarms", entry.message))
+      }
+      resume(Log.write(entry))
+    }
+  }
+}
+```
+
+It stands in `main` after `kafka.connect`, whose own entries go to the log around it. So a server of Kafka that is away is no reason to write to Kafka.
+
 `std/observe/metrics` counts and measures for Prometheus, which reads `Metrics.text()`:
 
 <!-- with
@@ -880,7 +905,7 @@ let orders = Route.around_all(orders_routes(settings), fn(request, next) {
 })
 ```
 
-All entries of its code have the trace and the number of the request, which is its header `request-id` if it has one. `with observed.servers_logged` in `main` writes an entry when the server listens, with its address, and one when it stops. `with observed.calls_traced` does the same for the requests that the program sends, so that the trace goes on in the service that it asks. `statements` is `std/database/observed`, imported with `as` because this program has two modules `observed`; its `traced` makes a part of each statement. Both stand after `observed.traced(request)` and not in `main`, where nothing says which request a call or a statement belongs to.
+All entries of its code have the trace and the number of the request, which is its header `request-id` if it has one. A request that fails or panics is one entry with the field `failure`, and the server writes no second one. `with observed.calls_traced` does the same for the requests that the program sends, so that the trace goes on in the service that it asks. `statements` is `std/database/observed`, imported with `as` because this program has two modules `observed`; its `traced` makes a part of each statement. Both stand after `observed.traced(request)` and not in `main`, where nothing says which request a call or a statement belongs to.
 
 `std/observe/inspect` shows what a running program does: a profile of the processor and of the memory, for `go tool pprof` and speedscope, and the list of tasks. These show the insides of the service, so only you may ask for them, as at an address that only this machine can reach:
 
@@ -923,11 +948,13 @@ This program reads them, and writes a bill for each into a database:
 import std/database (Database, sql)
 import std/database/postgres
 import std/net/kafka
+import std/observe/log
 import std/system/env (Env)
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Codec)
 
 fn main() {
+  with log.to_standard_error
   with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
   with postgres.connect(Env.variable("DATABASE_URL")?)?
   with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
@@ -948,7 +975,7 @@ When it is repaired, send what was set aside to a topic that only this program r
 
 `consume_batches` gives its block many messages at once, such as for one file with 10,000 of them. `kafka.read("orders")` is a [stream](1-language.md#streams) of all messages of a topic for a question that is asked once, and `kafka.follow("prices")` goes on with the new ones, for a table in memory. Neither needs a group. `received.cloud_event()` reads CloudEvents in both of their forms.
 
-**To see how it goes:** The program writes lines that begin with `kafka: ` to the standard error when a server is away, members come and go, or a message is tried again. With `with kafka.logged` they go into the log, and `with kafka.measured` counts messages, failures, and what is left to read. `kafka.problems()` has what is wrong now, for an alarm.
+**To see how it goes:** `kafka.connect` writes entries that begin with `kafka: ` into the log when a server is away, members come and go, or a message is tried again. `with kafka.measured` counts messages, failures, and what is left to read. `kafka.problems()` has what is wrong now, for an alarm.
 
 A test needs no server. Every topic has three partitions there, and `twice` gives each message a second time, as after a crash:
 
@@ -956,6 +983,7 @@ A test needs no server. Every topic has three partitions there, and `twice` give
 import std/async (Async)
 import std/encoding (DecodeError)
 import std/net/kafka (Kafka, KafkaError)
+import std/observe/log
 
 type Order = { id: i64 } deriving (Codec)
 
@@ -969,6 +997,7 @@ fn bill_all() -> Unit does Kafka, Async, Bills, Fail[KafkaError], Fail[DecodeErr
 test "an order that comes twice is one bill" {
   let mut bills: Map[i64, Order] = Map.new()
   let (_, sent) = async.simulate {
+    with log.ignored
     with kafka.collected(given: [kafka.json("orders", Order { id: 7 })], twice: true)
     handle bill_all()? {
       Bills.add(order) => {
@@ -1198,8 +1227,10 @@ Most services stand behind a proxy that speaks `https` with the browsers. A serv
 
 ```ml
 import std/net/http (HttpServer, Route, Tls)
+import std/observe/log
 
 fn main() {
+  with log.to_standard_error
   let keys = Tls { certificate: "server.pem", key: "server-key.pem" }
   let hello = Route.get("/", fn(_) http.text("hello over TLS"))
   HttpServer.serve("0.0.0.0:8443", [hello], tls: Some(keys))?
@@ -1215,12 +1246,14 @@ Whoever records an encrypted connection today may have a quantum computer later.
 
 ```ml
 import std/net/tcp (Connection, Tcp, TcpError)
+import std/observe/log
 
 fn repeat(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
   while let Some(line) = connection.read_line()? { connection.write_text("${line}\n")? }
 }
 
 fn main() {
+  with log.to_standard_error
   with address = tcp.served(repeat)?
   with connection = tcp.connect(address)?
   connection.write_text("hello\n")?

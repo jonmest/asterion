@@ -13,9 +13,11 @@ use super::programs::{Serving, by_node, serving};
 const SERVER: &str = r#"import std/async (Async)
 import std/net/http (HttpServer, Route)
 import std/net/tcp
+import std/observe/log
 import std/time (Duration)
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let routes = [

@@ -19,7 +19,7 @@ The client stood on `tokio-postgres` (decision 0034). Against real servers and w
 - **Values are sent in the text form of Postgres without a type**, and answers come in its binary form, as before. A type whose binary form the client does not know comes as text.
 - **Checking certificates** is that of `rustls`. Around it, 80 lines say who signed one that is not known, take the certificate that the address itself names, as a server makes for itself, and leave the check out for `sslmode=no-verify`.
 - **A reader of 60 lines for certificates** finds the kind of signature, for binding the login to the connection, and the name of the signer, for the message. A package for it would be larger than the rest of the login.
-- **`sslmode=no-verify` writes a line to the standard error**, because `connect` has no `Log`, and nobody would see otherwise that anybody can answer.
+- **`sslmode=no-verify` writes a line to the standard error**, because `connect` has no `Log`, and nobody would see otherwise that anybody can answer. (Decision 0110: it has one now, and writes a warning there.)
 
 ## What building showed
 - **`discard all` cannot go through a pooler.** It takes away settings that the pooler has made and believes to be there: `search_path` was gone for whoever came next. So the client asks the server for the number of its process before it cleans, and closes a connection behind a pooler instead.

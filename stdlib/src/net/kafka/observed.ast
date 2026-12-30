@@ -1,10 +1,9 @@
-/// Seeing how it goes: in the log, in numbers, and in an answer for alarms.
+/// Seeing how it goes: in numbers, and in an answer for alarms. The log has the rest (`connect`).
 
 import std/async (Async)
 import std/core/cell (Cell)
 import std/net/kafka/error (KafkaError)
 import std/net/kafka/operations (Kafka, member_group)
-import std/observe/log (Field, Log, LogEntry)
 import std/observe/metrics (Counter, Gauge, Histogram, Metrics)
 import std/time (Clock, duration)
 
@@ -23,43 +22,6 @@ import std/time (Clock, duration)
 /// }
 /// ```
 pub(pkg) fn problems() -> Array[String] does Kafka { Kafka.trouble() }
-
-/// Writes what happens with Kafka into the log while `body` runs, and not to the standard error:
-/// servers that go away, members that come, messages that are tried again.
-///
-/// ```ml
-/// import std/observe/log
-/// import std/net/kafka
-/// import std/system/env (Env)
-///
-/// fn main() {
-///   with log.to_standard_error(style: JsonLines)
-///   with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
-///   with kafka.logged
-///   with received = kafka.consume("billing", ["orders"])?
-///   print_line("${received.place}")
-/// }
-/// ```
-pub(pkg) fn logged[T, E](body: fn() -> T does (Kafka, E)) -> T does Kafka, Async, Log, E {
-  async.scope(fn(scope) {
-    Kafka.take_notices(true)
-    scope.spawn {
-      while let Some({ level, text, group, topic, message, .. }) = Kafka.next_notice() {
-        let fields = [("group", group), ("topic", topic), ("message", message)]
-        let given = fields.filter(fn(field) !field.1.is_empty())
-        Log.write(LogEntry {
-          level,
-          message: "kafka: ${text}",
-          fields: given.map(fn(field) Field.new(field.0, field.1)),
-        })
-      }
-    }
-
-    // The task ends when it has written the last one.
-    defer Kafka.take_notices(false)
-    body()
-  })
-}
 
 let lag: Gauge = Gauge.new(
   "kafka_lag_messages",
@@ -196,9 +158,7 @@ pub(pkg) fn measured[T, E](
         resume(Kafka.open_reader(topic, from, is_endless))
       Kafka.next_read(reader) => resume(Kafka.next_read(reader))
       Kafka.close_reader(reader) => resume(Kafka.close_reader(reader))
-      Kafka.say(notice) => resume(Kafka.say(notice))
-      Kafka.take_notices(is_taken) => resume(Kafka.take_notices(is_taken))
-      Kafka.next_notice() => resume(Kafka.next_notice())
+      Kafka.say(about, entry) => resume(Kafka.say(about, entry))
       Kafka.trouble() => resume(Kafka.trouble())
       Kafka.lag() => resume(Kafka.lag())
       Kafka.changes() => resume(Kafka.changes())

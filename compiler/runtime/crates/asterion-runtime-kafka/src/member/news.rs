@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 
+use asterion_runtime_io::notices::Notice;
 use rdkafka::consumer::Consumer as _;
 
 use super::lines::Partition;
@@ -13,14 +14,13 @@ use super::watcher::Consumer;
 use crate::client::topics::{self, Wanted};
 use crate::native;
 use crate::notices::gone;
-use crate::notices::{self, Notice};
 use crate::settings::{COUNT, Start};
 
 /// How long the partitions stay as they are before somebody hears of it: several members often come and
 /// go together, and what is left to read is counted by then.
 const QUIET: Duration = Duration::from_secs(1).saturating_add(COUNT);
 
-/// How many partitions a line names at most.
+/// How many partitions a notice names at most.
 const NAMED: usize = 8;
 
 /// Whether partitions came or went that nobody heard of yet.
@@ -78,14 +78,15 @@ impl Shared {
             }
             let gone = between(&known, &firsts);
             if gone > 0 {
-                let gone = notices::messages(gone);
-                let text = format!(
-                    "{gone} of `{topic}` were deleted before the group `{}` read them: the topic keeps \
-                     them for too short a time, or the group was away for too long",
-                    self.group.name
-                );
-                let notice = Notice::warning(&gone::deleted(topic), &text).of_topic(topic);
-                self.notices.say(notice.of_group(&self.group.name));
+                let message = "kafka: messages were deleted before the group read them";
+                let reason =
+                    "the topic keeps them for too short a time, or the group was away for too long";
+                let notice = Notice::warning(&gone::deleted(topic), message)
+                    .with("group", self.group.name.as_str())
+                    .with("topic", topic.as_str())
+                    .with("messages", gone)
+                    .with("reason", reason);
+                self.notices.say(notice);
             }
         }
     }
@@ -96,20 +97,21 @@ impl Shared {
             return;
         }
         let name = &self.group.name;
-        let count = notices::messages(count);
         let begins = match self.group.start {
-            Start::Oldest => format!("it begins with the oldest of {count}"),
-            Start::Newest => {
-                format!("it begins with what comes from now on, and leaves out {count}")
-            }
-            Start::Since(_) => format!("it begins with some of {count}, by their time"),
+            Start::Oldest => "with the oldest of them",
+            Start::Newest => "with what comes from now on, and leaves them out",
+            Start::Since(_) => "with some of them, by their time",
         };
-        let text = format!(
-            "the group `{name}` has no place in `{topic}`, so {begins}; if it is not new, its name is \
-             wrong, or it was away for so long that the servers forgot it"
-        );
-        let notice = Notice::warning(&format!("new {name} {topic}"), &text);
-        self.notices.say(notice.of_group(name).of_topic(topic));
+        let next = "if the group is not new, its name is wrong, or it was away for so long that the \
+                    servers forgot it";
+        let message = "kafka: a group has no place in a topic";
+        let notice = Notice::warning(&format!("new {name} {topic}"), message)
+            .with("group", name.as_str())
+            .with("topic", topic)
+            .with("messages", count)
+            .with("begins", begins)
+            .with("next", next);
+        self.notices.say(notice);
     }
 
     /// Says how many members the group has and what this one reads, if that changed a moment ago.
@@ -127,24 +129,32 @@ impl Shared {
         let name = &self.group.name;
         let members = consumer.fetch_group_list(Some(name), QUESTION).ok();
         let members = members.and_then(|list| Some(list.groups().first()?.members().len()));
-        let group = match members {
-            Some(1) => format!("the group `{name}` has only this member, which"),
-            Some(count @ 2..) => format!("the group `{name}` has {count} members, and this one"),
-            Some(0) | None => format!("this member of the group `{name}`"),
-        };
         let left: Option<i64> = {
             let counted = lock(&self.counted);
             let left = ours.iter().map(|partition| counted.lag().get(partition));
             left.sum()
         };
-        let text = if ours.is_empty() {
-            format!("{group} reads nothing now: every partition has a member already")
+        let message = if ours.is_empty() {
+            "kafka: this member reads nothing"
         } else {
-            // It is not known for partitions that came since `librdkafka` counted.
-            let left = left.map(|left| format!(", with {} to go", notices::messages(left)));
-            format!("{group} reads {}{}", named(&ours), left.unwrap_or_default())
+            "kafka: this member reads partitions"
         };
-        let notice = Notice::info(&format!("group {name}"), &text).of_group(name);
+        let mut notice =
+            Notice::info(&format!("group {name}"), message).with("group", name.as_str());
+        if let Some(count @ 1..) = members {
+            notice = notice.with("members", count);
+        }
+        if ours.is_empty() {
+            notice = notice.with("reason", "every partition has a member already");
+        } else {
+            notice = notice
+                .with("count", ours.len())
+                .with("partitions", named(&ours));
+            // It is not known for partitions that came since `librdkafka` counted.
+            if let Some(left) = left {
+                notice = notice.with("messages", left);
+            }
+        }
         if !self.notices.say(notice) {
             // It was said a moment ago, so it is said later.
             lock(&self.state).news.moved = Some(now);
@@ -161,18 +171,10 @@ fn between(from: &[Done], to: &[Done]) -> i64 {
     distances.sum()
 }
 
-/// Some partitions by their names, and how many more there are.
-fn named(partitions: &[Partition]) -> String {
-    let names: Vec<String> = partitions
-        .iter()
-        .take(NAMED)
-        .map(Partition::to_string)
-        .collect();
-    let names = names.join(", ");
-    match partitions.len().saturating_sub(NAMED) {
-        0 => names,
-        more => format!("{names}, and {more} more partitions"),
-    }
+/// The names of the first partitions.
+fn named(partitions: &[Partition]) -> Vec<String> {
+    let first = partitions.iter().take(NAMED);
+    first.map(Partition::to_string).collect()
 }
 
 #[cfg(test)]
@@ -202,11 +204,12 @@ mod tests {
 
     // [PRG-130]
     #[test]
-    fn a_line_does_not_grow_with_the_partitions() {
+    fn a_notice_does_not_grow_with_the_partitions() {
         let some: Vec<Partition> = (0..2).map(partition).collect();
-        assert_eq!(named(&some), "a/0, a/1");
+        assert_eq!(named(&some), ["a/0", "a/1"]);
         let many: Vec<Partition> = (0..1000).map(partition).collect();
-        assert!(named(&many).ends_with("a/7, and 992 more partitions"));
+        assert_eq!(named(&many).len(), 8);
+        assert_eq!(named(&many).last().map(String::as_str), Some("a/7"));
     }
 
     // [PRG-130]

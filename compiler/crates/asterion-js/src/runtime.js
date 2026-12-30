@@ -4449,6 +4449,7 @@ const $ = (() => {
   // part: answering needs: core
   // Nothing answers requests in a page, so no task has one. A test of a service without a server asks.
   Object.assign(exported, {
+    http_panic: () => ({ tag: "None" }),
     http_asked: () => ({ tag: "None" }),
     http_answering: () => ({ tag: "None" }),
   });

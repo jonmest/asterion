@@ -2,11 +2,10 @@
 
 import std/encoding/hex
 import std/net/grpc/caller (GrpcCaller)
-import std/net/grpc/network (Grpc, Server)
 import std/net/grpc/observed/names (code_of, ending, ends, is_fault, method_of, other)
 import std/net/grpc/service (Answered)
-import std/net/grpc/status (Status)
 import std/net/http/headers (request_id)
+import std/net/http/inner/panics (Panic, told_of)
 import std/observe/log (Field, Log)
 import std/observe/metrics (Histogram, Metrics)
 import std/observe/trace (Ended, SpanContext, Trace)
@@ -22,8 +21,9 @@ import std/time (Clock)
 /// This entry and all of `body` have the field `request_id`: the header `request-id` of the call, or else a new
 /// one with 16 hexadecimal digits.
 ///
-/// If `body` is stopped, as when the caller went away or the time for the call was up, the entry is `call stopped`,
-/// without a status.
+/// A panic of `body` is an entry with the status `INTERNAL`, whose field `calls` says where it was, and goes on. If
+/// `body` is stopped, as when the caller went away or the time for the call was up, the entry is `call stopped`, without
+/// a status.
 /// also: access_log, logger
 pub(pkg) fn logged[E](
   body: fn() -> Answered does (GrpcCaller, Log, E),
@@ -37,7 +37,13 @@ pub(pkg) fn logged[E](
   defer {
     let millis = Field.new("millis", (Clock.elapsed() - start).to_micros().to_f64() / 1000.0)
     match ending {
-      None => log.info("call stopped", fields: [method, millis])
+      None => match GrpcCaller.panicked() {
+        None => log.info("call stopped", fields: [method, millis])
+        Some((message, calls)) => {
+          let fields = [method, Field.new("status", "INTERNAL"), millis]
+          log.error("call", fields: fields.concat(told_of(Panic { message, calls })))
+        }
+      }
       Some(answered) => write(answered, [method], [millis])
     }
   }
@@ -135,30 +141,4 @@ pub(pkg) fn traced[E](
     answered,
     Ended { name, fields: ending(status, has_failed), has_failed },
   )
-}
-
-/// Runs `body`, and writes an entry `listens` with the address when a server of `grpc.serve` in it takes calls, and
-/// `listens no more` when it stops to: `with observed.servers_logged` in `main`, after the line of the log.
-/// also: listening, ready, started
-pub(pkg) fn servers_logged[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc, Log, E {
-  handle body() {
-    Grpc.listen(address, settings) => {
-      let server: Result[Server, Status] = Grpc.listen(address, settings)
-      if let Ok(server) = server {
-        log.info("listens", fields: [Field.new("address", server.address())])
-      }
-      resume(server)
-    }
-
-    Grpc.stop(server) => {
-      let address = server.address()
-      Grpc.stop(server)
-      log.info("listens no more", fields: [Field.new("address", address)])
-      resume(())
-    }
-
-    Grpc.next(server) => resume(Grpc.next(server))
-    Grpc.open(call) => resume(Grpc.open(call))
-    Grpc.ended(link, status) => resume(Grpc.ended(link, status))
-  }
 }

@@ -1,0 +1,101 @@
+/// What servers and clients have to say, on its way to `Log`. It comes from threads of the runtime library, and from
+/// tasks that must not wait for a log that is slow, so one task writes all of it.
+
+import std/async (Async)
+import std/debug (DebugParts)
+import std/observe/log (Field, Log, LogEntry, LogLevel, Notices, field_of, notices_of)
+
+extern "intrinsic" {
+  fn notices_begin() -> i64 does ()
+
+  /// Puts a notice there without waiting. If a thousand wait, it is left out and counted.
+  fn notices_say(notices: local Notices, notice: Notice) -> Unit does ()
+
+  /// Waits for the next one. `None` when no more will come.
+  fn notices_next(notices: local Notices) -> Option[Notice] does Async
+  fn notices_next_now(notices: local Notices) -> Option[Notice] does ()
+  fn notices_end(notices: local Notices) -> Unit does ()
+  fn notices_forget(notices: local Notices) -> Unit does ()
+}
+
+/// An entry as the runtime library has it.
+type Notice = {
+  level: LogLevel,
+  /// What it is about, or nothing. As long as that is the same, it is said once a minute at most.
+  about: String,
+  message: String,
+  fields: Array[(String, DebugParts)],
+}
+
+/// Runs `body`, and writes what is said to its `Notices` into the log, in a task of its own. All that was said until
+/// `body` ends is written then, however it ends.
+pub(pkg) fn told[T, E](body: fn(Notices) -> T does (Async, E)) -> T does Async, Log, E {
+  let notices = notices_of(notices_begin())
+
+  // If `body` fails or is cancelled, so is the task that writes. What is left then comes here, with what the `defer`
+  // expressions of `body` said.
+  defer {
+    write_left(notices)
+    notices_forget(notices)
+  }
+
+  async.scope(fn(scope) {
+    scope.spawn {
+      while let Some(notice) = next(notices) {
+        // An entry that has begun is written to its end.
+        defer write(notice)
+      }
+    }
+
+    defer notices_end(notices)
+    body(notices)
+  })
+}
+
+/// Says something. It never waits.
+pub(pkg) fn say(
+  notices: local Notices,
+  level: LogLevel,
+  message: String,
+  fields: Array[Field],
+) -> Unit {
+  say_about(notices, "", LogEntry { level, message, fields })
+}
+
+/// Says something about a thing, such as a server, once a minute at most as long as `about` is the same.
+pub(pkg) fn say_about(notices: local Notices, about: String, entry: LogEntry) -> Unit {
+  let { level, message, fields } = entry
+  let fields = fields.map(fn(field) (field.name(), field.value()))
+  notices_say(notices, Notice { level, about, message, fields })
+}
+
+// The type of what an intrinsic of this kind gives is that of the function around it.
+fn next(notices: local Notices) -> Option[Notice] does Async {
+  notices_next(notices)
+}
+
+fn next_now(notices: local Notices) -> Option[Notice] {
+  notices_next_now(notices)
+}
+
+fn write_left(notices: local Notices) -> Unit does Log {
+  while let Some(notice) = next_now(notices) { write(notice) }
+}
+
+/// Writes a notice, always inside of a `defer`. So nobody can cut it off, except a handler that does not go on.
+fn write(notice: Notice) -> Unit does Log {
+  let { level, message, fields, .. } = notice
+  let mut is_written = false
+
+  defer if !is_written {
+    panic("a handler of `Log` did not call `resume` for the entry `${message}`")
+  }
+
+  Log.write(LogEntry {
+    level,
+    message,
+    fields: fields.map(fn(field) field_of(field.0, field.1)),
+  })
+
+  is_written = true
+}

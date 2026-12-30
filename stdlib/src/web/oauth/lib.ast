@@ -15,10 +15,12 @@
 /// import std/core/secret (Secret)
 /// import std/crypto (Key)
 /// import std/net/http (HttpServer)
+/// import std/observe/log
 /// import std/web/oauth (App, Provider)
 /// import std/web/oauth/sign_in (SignIn)
 ///
 /// fn main() {
+///   with log.to_standard_error
 ///   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("from Google")))
 ///   let google = SignIn.new(app, "https://shop.example.com/sign-in/back", Key.new())
 ///   with oauth.connect

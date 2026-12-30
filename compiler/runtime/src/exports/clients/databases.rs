@@ -20,6 +20,10 @@ pub(crate) extern "C" fn ast_postgres_open(
     postgres::open(url, connections, wait, within)
 }
 
+pub(crate) extern "C" fn ast_postgres_unchecked(pool: u64) -> Pair {
+    database::unchecked(pool)
+}
+
 pub(crate) extern "C" fn ast_postgres_create_test_database(migrations: u64) -> Pair {
     postgres::create_test_database(migrations)
 }
@@ -193,6 +197,10 @@ mod database {
     use asterion_runtime_objects::pair::Pair;
 
     use super::missing;
+
+    pub(super) fn unchecked(_: u64) -> Pair {
+        missing::failed()
+    }
 
     pub(super) fn usage() -> Vec<Pool> {
         Vec::new()

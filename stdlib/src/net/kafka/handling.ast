@@ -5,9 +5,9 @@ import std/core/cell (Cell)
 import std/net/kafka/error (KafkaError)
 import std/net/kafka/message (KafkaHeader, Message)
 import std/net/kafka/names (check_topic, is_group)
-import std/net/kafka/operations (Kafka, KafkaMember, KafkaMembership, KafkaNotice, KafkaStart)
+import std/net/kafka/operations (Kafka, KafkaMember, KafkaMembership, KafkaStart)
 import std/net/kafka/received (KafkaPlace, Received)
-import std/observe/log (LogLevel)
+import std/observe/log (Field, LogEntry, LogLevel)
 import std/time (Duration, duration)
 
 /// The pauses between two tries.
@@ -169,10 +169,16 @@ pub(pkg) fn judge[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + Can
 
   if age >= quiet {
     let place = messages[0].place
-    say(work, place, Said {
+    say(work, messages, Said {
       level: Warning,
       about: "again ${place.topic}",
-      text: "${named(messages)} failed ${times(tries + 1)} in ${roughly(age)} and is tried again for ${roughly(left)}: ${short(trouble.reason)}",
+      message: "a message is tried again",
+      fields: [
+        Field.new("tries", tries + 1),
+        Field.new("seconds", roughly(age).to_seconds_f64()),
+        Field.new("reason", short(trouble.reason)),
+        Field.new("next", "it is tried again for ${roughly(left)}"),
+      ],
     })
   }
 
@@ -249,21 +255,36 @@ pub(pkg) fn set_aside[X, Y, Z](
 ) -> Verdict does Kafka, Async, Fail[KafkaError], Fail[X], Fail[Y], Fail[Z] {
   let place = received.place
   let Some(topic) = work.set_aside else {
-    say(work, place, Said {
+    say(work, [received], Said {
       level: Error,
       about: "end ${place}",
-      text: "the message ${place} failed ${times(tries)}, and `consume` ends: ${short(reason)}; it comes again after the next start, and `set_aside: Some(..)` would keep such messages in another topic",
+      message: "`consume` ends, because a message failed",
+      fields: [
+        Field.new("tries", tries),
+        Field.new("reason", short(reason)),
+        Field.new(
+          "next",
+          "it comes again after the next start, and `set_aside: Some(..)` would keep such messages in another topic",
+        ),
+      ],
     })
+
     raise(ended, place, reason)
   }
 
   // Counted before it is kept, because other tasks do this at the same time.
   if work.count(place.topic, 1) > most_in_a_row {
-    say(work, place, Said {
+    say(work, [received], Said {
       level: Error,
       about: "end ${place}",
-      text: "${most_in_a_row} messages of `${place.topic}` were set aside in a row, so it is not the messages that are wrong, and `consume` ends: ${short(reason)}; the message ${place} comes again after the next start",
+      message: "`consume` ends, because it is not the messages that are wrong",
+      fields: [
+        Field.new("set_aside_in_a_row", most_in_a_row),
+        Field.new("reason", short(reason)),
+        Field.new("next", "the message comes again after the next start"),
+      ],
     })
+
     raise(ended, place, reason)
   }
 
@@ -272,11 +293,17 @@ pub(pkg) fn set_aside[X, Y, Z](
 
   match kept {
     Ok(Some(_)) => {
-      say(work, place, Said {
+      say(work, [received], Said {
         level: Warning,
         about: "aside ${place}",
-        text: "the message ${place} was set aside in `${topic}` after ${tried(tries)}: ${short(reason)}",
+        message: "a message was set aside",
+        fields: [
+          Field.new("set_aside", topic),
+          Field.new("tries", tries),
+          Field.new("reason", short(reason)),
+        ],
       })
+
       let _ = Kafka.done(work.member, place, 1, false)
       Finished
     }
@@ -285,11 +312,17 @@ pub(pkg) fn set_aside[X, Y, Z](
 
     Err(problem) if problem.is_temporary() => {
       let _ = work.count(place.topic, -1)
-      say(work, place, Said {
+      say(work, [received], Said {
         level: Warning,
         about: "aside ${topic}",
-        text: "the message ${place} cannot be set aside in `${topic}`, which is tried again without an end: ${short("${problem}")}",
+        message: "a message cannot be set aside",
+        fields: [
+          Field.new("set_aside", topic),
+          Field.new("reason", short("${problem}")),
+          Field.new("next", "it is tried again without an end"),
+        ],
       })
+
       Again(pause(tries))
     }
 
@@ -355,46 +388,48 @@ fn say_well(work: Work, messages: Array[Received], tries: usize) -> Unit does Ka
   let Some(age) = oldest(work, messages) else { return () }
   if age < quiet { return () }
 
-  let place = messages[0].place
-  say(work, place, Said {
+  say(work, messages, Said {
     level: Info,
-    about: "well ${place.topic}",
-    text: "${named(messages)} went well after ${tried(tries + 1)} in ${roughly(age)}",
+    about: "well ${messages[0].place.topic}",
+    message: "a message went well after all",
+    fields: [
+      Field.new("tries", tries + 1),
+      Field.new("seconds", roughly(age).to_seconds_f64()),
+    ],
   })
 }
 
-type Said = { level: LogLevel, about: String, text: String }
-
-fn say(work: Work, place: KafkaPlace, said: Said) -> Unit does Kafka {
-  let { level, about, text } = said
-  Kafka.say(KafkaNotice {
-    level,
-    about: "${work.group} ${about}",
-    text,
-    group: work.group,
-    topic: place.topic,
-    message: "${place}",
-  })
+type Said = {
+  level: LogLevel,
+  about: String,
+  message: String,
+  fields: Array[Field],
 }
 
-fn named(messages: Array[Received]) -> String {
-  match messages {
-    [one] => "the message ${one.place}"
-    _ => "the batch of ${messages.len()} messages that begins with ${messages[0].place}"
+/// Says something about a message, or about a batch, of which the first message is named.
+fn say(work: Work, messages: Array[Received], said: Said) -> Unit does Kafka {
+  let { level, about, message, fields } = said
+  let place = messages[0].place
+
+  let of = [
+    Field.new("group", work.group),
+    Field.new("topic", place.topic),
+    Field.new("message", "${place}"),
+  ]
+
+  let batch = if messages.len() == 1 {
+    []
+  } else {
+    [Field.new("batch", messages.len())]
   }
+
+  let fields = of.concat(batch).concat(fields)
+  Kafka.say("${work.group} ${about}", LogEntry { level, message: "kafka: ${message}", fields })
 }
 
 /// A length of time as a person says it.
 fn roughly(time: Duration) -> Duration {
   time.round(to: if time < duration"10s" { duration"100ms" } else { duration"1s" })
-}
-
-fn tried(count: usize) -> String {
-  if count == 1 { "one try" } else { "${count} tries" }
-}
-
-fn times(count: usize) -> String {
-  if count == 1 { "once" } else { "${count} times" }
 }
 
 fn short(reason: String) -> String {

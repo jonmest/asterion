@@ -8,6 +8,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
+use asterion_runtime_io::notices::Notices;
 use hyper::HeaderMap;
 use hyper::header::{HeaderName, HeaderValue};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -191,8 +192,8 @@ impl ServerKeys {
     /// # Errors
     ///
     /// Says why if they cannot be used.
-    pub fn read(tls: u64, clients: u64) -> Result<ServerKeys, Problem> {
-        let keys = secure::keys(&shapes::tls(tls, clients)).map_err(Problem)?;
+    pub fn read(tls: u64, clients: u64, notices: &Arc<Notices>) -> Result<ServerKeys, Problem> {
+        let keys = secure::keys(&shapes::tls(tls, clients), notices).map_err(Problem)?;
         Ok(ServerKeys(Arc::new(keys)))
     }
 

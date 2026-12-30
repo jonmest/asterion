@@ -18,13 +18,11 @@ fn main() {
 
   with log.to_standard_error
   with kafka.connect(config.kafka)?
-  with kafka.logged
   with postgres.connect(config.database_url.reveal())?
 
   Database.migrate(logs_in_postgres.migrations())?
 
   with logs_in_postgres.keep
-  print_line("the service is at http://${config.address}")
 
   // If one of the two ends, so does the program.
   async.first([

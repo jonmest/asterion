@@ -14,9 +14,11 @@ use crate::files::conformance::same;
 /// Waits for a statement without a scope around it.
 const STATEMENT: &str = r#"import std/database (Database, sql)
 import std/database/postgres
+import std/observe/log
 import std/system/env (Env)
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   with postgres.connect(Env.variable("DATABASE_URL")?)?
   Database.execute(sql"select sleep")?
 }

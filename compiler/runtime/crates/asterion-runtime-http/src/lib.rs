@@ -22,7 +22,7 @@ pub use server::answers::{answer, begin};
 pub use server::ending::finishing::finish;
 pub use server::freeing::unused;
 pub use server::requests::{
-    Ended, answering, asked, border, call_handler, clause_stopped, write_failure,
+    Ended, answering, asked, border, call_handler, clause_stopped, panic_of, some_panic,
 };
 pub use server::servers::{listen, next, stop};
 pub use streams::{close, end_body, read};

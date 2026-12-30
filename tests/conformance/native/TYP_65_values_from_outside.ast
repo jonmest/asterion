@@ -5,6 +5,7 @@
 
 import std/async (Async)
 import std/net/http (HttpError, HttpServer, Request, Response, Route)
+import std/observe/log (Log)
 
 fn number(request: Request, name: String) -> i32 {
   i32.parse(request.query(name).unwrap_or("x")).unwrap_or(0)
@@ -45,7 +46,7 @@ fn answer(request: Request) -> Response {
 }
 
 /// Serves `answer`, so that its parameter is a request.
-pub fn listen() -> Unit does HttpServer, Async, Fail[HttpError] {
+pub fn listen() -> Unit does HttpServer, Async, Log, Fail[HttpError] {
   HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?
 }
 

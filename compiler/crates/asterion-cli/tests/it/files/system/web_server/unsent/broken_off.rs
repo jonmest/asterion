@@ -7,9 +7,11 @@ use std::net::TcpStream;
 
 use super::super::basics::{Client, Server};
 use crate::files::system::deadline::DEADLINE;
+use crate::program;
 
 const SOURCE: &str = r#"import std/net/http (HttpServer, HttpStream, Request, Response, Route)
 import std/net/tcp
+import std/observe/log
 
 fn half(_request: Request) -> Response does HttpStream, Fail[String] {
   with out = http.stream_answer("text/plain")
@@ -18,6 +20,7 @@ fn half(_request: Request) -> Response does HttpStream, Fail[String] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, [
@@ -71,6 +74,7 @@ fn what_was_written_before_an_answer_broke_off_reaches_the_client() {
         assert!(half.starts_with("HTTP/1.1 200 OK\r\n"), "{half:?}");
         assert!(half.ends_with("the first half\r\n"), "{half:?}");
     }
-    let errors = server.stop();
-    assert_eq!(errors, "error: POST /half: the disk is full\n".repeat(20));
+    let errors = program::without_times_of_entries(&server.stop());
+    let line = "ERROR answer broken off method=POST path=/half failure=\"the disk is full\"\n";
+    assert_eq!(errors, line.repeat(20));
 }

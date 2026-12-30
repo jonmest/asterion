@@ -2,11 +2,13 @@
 //! one, none, or one that is not accepted.
 
 use crate::files::conformance::{same, tls};
+use crate::program;
 
 use super::serving::programs::{by_node, serving};
 
 /// A server that asks for certificates as `CLIENTS` says, and answers with the name of the client.
 const SERVER: &str = r#"import std/async (Async)
+import std/observe/log
 import std/time (Duration)
 import std/net/http (HttpError, HttpServer, Request, Response, Route, Tls)
 
@@ -16,6 +18,7 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let tls = Some(Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" })
   let serve = fn(clients) HttpServer.serve("127.0.0.1:0", [Route.all(answer)], tls:, clients:)?
   with url = http.served(fn() serve(CLIENTS("CERTS/clients.pem"))?)?
@@ -105,14 +108,23 @@ fn a_server_knows_its_clients_by_their_certificates() {
     );
     // Whoever runs the servers sees whom they refused.
     let line = |port: &str, reason: &str| {
-        format!("warning: 127.0.0.1:{port}: refused a client at 127.0.0.1, {reason}\n")
+        format!(
+            "WARNING a client was refused because of its certificate address=127.0.0.1:{port} \
+             client=127.0.0.1 reason=\"{reason}\"\n"
+        )
     };
-    let stranger = "whose certificate leads to none of those in `clients`";
+    let stranger = "it leads to none of those in `clients`";
     let wanted = line(&optional.port, stranger);
-    assert_eq!(optional.problems(), wanted);
-    let missing = line(&required.port, "which presented no certificate");
+    assert_eq!(
+        program::without_times_of_entries(&optional.problems()),
+        wanted
+    );
+    let missing = line(&required.port, "it presented none");
     let both = format!("{missing}{}", line(&required.port, stranger));
-    assert_eq!(required.problems(), both);
+    assert_eq!(
+        program::without_times_of_entries(&required.problems()),
+        both
+    );
 }
 
 /// Asks the server with a certificate for a name with a zero in it, and with one for two names.
@@ -156,10 +168,12 @@ fn a_client_without_exactly_one_clear_name_has_none() {
 /// with an answer in parts.
 const NAMES_SERVER: &str = r#"import std/async (Async)
 import std/net/http (HttpServer, Request, Response, Route)
+import std/observe/log
 
 fn said(request: Request) -> String { request.header("x-name").unwrap_or("none") }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   with address = http.served(fn() HttpServer.serve("127.0.0.1:0", [
     Route.get("/whole", fn(request) Response.text(said(request)).with_header("x-back", said(request))),
     Route.get("/parts", fn(request) {

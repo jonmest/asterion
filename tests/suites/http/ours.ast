@@ -3,9 +3,11 @@
 //! key, it speaks TLS.
 
 import std/net/http (HttpServer, Request, Response, Route, Tls)
+import std/observe/log
 import std/system/env (Env)
 
 fn main() {
+  with log.to_standard_error
   let (address, tls) = match Env.arguments() {
     [address, certificate, key] => (address, Some(Tls { certificate, key }))
     [address] => (address, None)

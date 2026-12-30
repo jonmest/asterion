@@ -6,6 +6,7 @@ use super::serving::programs::{Run, by_node, serving};
 /// A server with a socket that sends back what it gets, and one that says that the other side went
 /// away. The program first uses the first one itself.
 const ECHO: &str = r#"import std/async (Async, Channel)
+import std/observe/log
 import std/time (Duration)
 import std/net/http (Http, HttpServer, HttpStream, Route, Tls)
 import std/net/http/socket (Socket, SocketError)
@@ -52,6 +53,7 @@ fn told(address: String) -> String does Http, Async, Random {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let address = tcp.served(fn(_) (), fn(address) address)?
   with scope = async.scope
@@ -120,6 +122,7 @@ import std/encoding/base64
 import std/net/http (Http)
 import std/net/http/socket (Socket, SocketError)
 import std/net/tcp (Connection, Tcp, TcpError)
+import std/observe/log (Log)
 import std/system/random (Random)
 
 fn answer(connection: Connection, rest: Array[u8]) -> Unit does Tcp, Fail[TcpError] {
@@ -135,7 +138,7 @@ fn answer(connection: Connection, rest: Array[u8]) -> Unit does Tcp, Fail[TcpErr
   connection.write(rest)?
 }
 
-fn told(rest: Array[u8]) -> String does Async, Http, Random, Tcp, Fail[TcpError] {
+fn told(rest: Array[u8]) -> String does Async, Http, Log, Random, Tcp, Fail[TcpError] {
   with address = tcp.served(fn(connection) answer(connection, rest)?)?
   let mut seen: Array[String] = []
   let ended: Result[Unit, SocketError] = attempt {
@@ -146,6 +149,7 @@ fn told(rest: Array[u8]) -> String does Async, Http, Random, Tcp, Fail[TcpError]
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   print_line(told([136, 2, 3, 232])?)
   print_line(told([129, 5, 104])?)
 }

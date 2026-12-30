@@ -7,8 +7,10 @@ use crate::files::folder;
 /// A server whose answers are packed, and two requests, of which the second wants them as they are.
 const AS_IT_CAME: &str = r#"import std/encoding/compress
 import std/net/http (Header, Http, HttpServer, Request, Response, Route)
+import std/observe/log
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let small = compress.pack(Gzip, "tea".to_bytes())
   let packed = fn(_) {
     let headers = [Header { name: "content-encoding", value: "gzip" }]
@@ -42,19 +44,20 @@ fn a_request_for_no_encoding_gets_the_bytes_as_they_are_kept() {
 /// in parts comes whole. Then the same service where somebody put `http.without_server` around it.
 const PRETENDED: &str = r#"import std/async (Async)
 import std/net/http (Http, HttpError, HttpServer, HttpStream, Route)
+import std/observe/log (Log)
 import std/system/random (Random)
 import std/time (Clock)
 import std/web/oauth/pretend
 
-fn serve() -> Unit does HttpServer, HttpStream, Async, Fail[HttpError] {
+fn serve() -> Unit does HttpServer, HttpStream, Async, Log, Fail[HttpError] {
   let numbers: Route[HttpStream] = Route.get("/", fn(_) {
     http.stream_answer("text/plain", fn(out) for one in 1..=3 { out.write_text("${one}") })
   })
   HttpServer.serve("127.0.0.1:0", [numbers])?
 }
 
-fn answer(serve: kept fn() -> Unit does (HttpServer, HttpStream, Async, Clock, Random, Fail[HttpError])) -> String
-  does (HttpServer, HttpStream, Http, Async, Clock, Random, Fail[HttpError])
+fn answer(serve: kept fn() -> Unit does (HttpServer, HttpStream, Async, Clock, Log, Random, Fail[HttpError])) -> String
+  does (HttpServer, HttpStream, Http, Async, Clock, Log, Random, Fail[HttpError])
 {
   with url = http.served(serve)?
   match Http.get(url) {
@@ -64,6 +67,7 @@ fn answer(serve: kept fn() -> Unit does (HttpServer, HttpStream, Async, Clock, R
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   print_line(answer(fn() pretend.in_memory([], body: serve)?)?)
   print_line(answer(fn() http.without_server(serve)?)?)
 }
@@ -93,9 +97,11 @@ fn a_pretended_provider_can_stand_around_a_real_server() {
 /// A server for one connection, and two requests at the same time, of which the second waits for the first.
 const FULL: &str = r#"import std/async (Async)
 import std/net/http (Http, HttpServer, Route)
+import std/observe/log
 import std/time (Duration)
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let slow = fn(_) {
     Async.sleep(Duration.millis(300))
     http.empty()
@@ -119,7 +125,9 @@ fn a_server_with_no_room_for_more_connections_says_so_once() {
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{said}");
     assert_eq!(String::from_utf8_lossy(&output.stdout), "[204, 204]\n");
-    assert_eq!(said.matches(": 1 connection is open").count(), 1, "{said}");
+    let full = "as many connections are open as `most` of the server allows";
+    assert_eq!(said.matches(full).count(), 1, "{said}");
+    assert_eq!(said.matches("\"most\":1").count(), 1, "{said}");
 }
 
 /// A service whose log is JSON, in which a request panics, two others need the only place, and `main` panics.
@@ -157,22 +165,27 @@ fn what_the_library_says_is_json_in_a_log_that_is_json() {
         .output()
         .unwrap();
     let said = String::from_utf8(output.stderr).unwrap();
-    let messages: Vec<&str> = said
-        .lines()
-        .map(|line| {
-            let line = line.strip_prefix("{\"time\":\"20").expect(line);
-            let line = line.strip_suffix("\",\"fields\":{}}").expect(line);
-            line.split_once("Z\",\"level\":\"").expect(line).1
-        })
+    let entries = said.lines().map(|line| {
+        let entry: serde_json::Value = serde_json::from_str(line).expect(line);
+        assert!(line.starts_with("{\"time\":\"20"), "{line}");
+        assert!(entry["fields"].is_object(), "{line}");
+        let text = |name: &str| entry[name].as_str().expect(line).to_owned();
+        (text("level"), text("message"))
+    });
+    // The server ends while the program does, and its last entry can come before the panic or after it.
+    let entries: Vec<_> = entries
+        .filter(|(_, message)| message != "listens no more")
         .collect();
     let starts = [
-        "info\",\"message\":\"starts",
-        "error\",\"message\":\"panic in the request GET /panic: there is no element at position 0",
-        "warning\",\"message\":\"127.0.0.1:",
-        "error\",\"message\":\"panic: over\\n\\\"and\\\" out\\n  src/main.ast:20 in ",
+        ("info", "starts"),
+        ("info", "listens"),
+        ("error", "request panicked"),
+        ("warning", "as many connections are open as `most`"),
+        ("error", "panic: over\n\"and\" out\n  src/main.ast:20 in "),
     ];
-    assert_eq!(messages.len(), starts.len(), "{said}");
-    for (message, start) in messages.iter().zip(starts) {
+    assert_eq!(entries.len(), starts.len(), "{said}");
+    for ((level, message), (wanted, start)) in entries.iter().zip(starts) {
+        assert_eq!(level, wanted, "{said}");
         assert!(message.starts_with(start), "{message}\n{start}");
     }
 }
@@ -180,20 +193,16 @@ fn what_the_library_says_is_json_in_a_log_that_is_json() {
 /// A server of HTTP and one of gRPC, whose log says when they listen and with which address.
 const LISTENS: &str = r#"import std/net/grpc
 import std/net/grpc/health
-import std/net/grpc/observed as calls
 import std/net/http (Http, HttpServer, Route)
-import std/net/http/observed
 import std/observe/log
 import std/async
 import std/time (Duration)
 
 fn main() {
   let (_, entries) = log.collected {
-    with observed.servers_logged
     with url = http.served(fn() HttpServer.serve("0.0.0.0:1", [Route.get("/", fn(_) http.empty())])?)?
     let _ = Http.get(url)
     let _ = async.timeout(Duration.millis(100)) {
-      with calls.servers_logged
       grpc.serve("127.0.0.1:0", health.with_health([]))?
     }?
   }?
@@ -224,9 +233,11 @@ fn the_log_says_when_a_server_listens_and_when_it_stops() {
 const NOTHING: &str = r#"import std/async (Async)
 import std/net/grpc (Status)
 import std/net/http (Client, HttpError, HttpServer, Route)
+import std/observe/log
 import std/time (Duration)
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let slow = fn(_) {
     Async.sleep(Duration.seconds(3))
     http.empty()

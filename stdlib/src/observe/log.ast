@@ -94,6 +94,12 @@ pub effect Log {
   fn write(entry: LogEntry) -> Unit
 }
 
+/// For a handler of an effect such as `HttpServer`: where a server or a client says what is for the log. It comes from
+/// threads that must not wait for one, so a task of `HttpServer.serve` writes it.
+pub opaque type Notices = { number: i64 }
+
+pub(pkg) fn notices_of(number: i64) -> Notices { Notices { number } }
+
 /// How `to_standard_error` writes an entry.
 pub type LogStyle =
   /// For a person: `2026-12-18T19:31:52.004000Z INFO order placed order=7 customer="Ada B"`.
@@ -108,6 +114,11 @@ pub type LogStyle =
 /// such as a `Secret`, is hidden in the log too. Nothing looks at the value unless the entry is written.
 pub fn new[T: Debug](name: String, value: T) -> Field {
   Field { name, value: fn() value.debug_parts() }
+}
+
+/// A field whose value is data already.
+pub(pkg) fn field_of(name: String, value: DebugParts) -> Field {
+  Field { name, value: fn() value }
 }
 
 /// The name of a field.

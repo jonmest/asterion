@@ -4,12 +4,14 @@ use std::net::{SocketAddr, TcpListener};
 
 use super::basics::{Client, Server, run, run_within, write_program};
 use crate::files::system::deadline::DEADLINE;
+use crate::program;
 
 // [PRG-18]
 #[test]
 fn a_failing_function_gives_500_writes_an_error_and_the_server_answers_again() {
     let source = r#"import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
+import std/observe/log
 
 fn handler(request: Request) -> Response does Fail[String] {
   if request.path() == "/fail" { Fail.raise("boom") }
@@ -17,6 +19,7 @@ fn handler(request: Request) -> Response does Fail[String] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
@@ -36,7 +39,10 @@ fn main() {
     assert_eq!(fine.status, 200);
     assert_eq!(String::from_utf8(fine.body).unwrap(), "ok");
     drop(client);
-    assert_eq!(server.stop(), "error: GET /fail: boom\n");
+    assert_eq!(
+        program::without_times_of_entries(&server.stop()),
+        "ERROR request failed method=GET path=/fail status=500 failure=boom\n"
+    );
 }
 
 // [PRG-18], [EFF-09]
@@ -45,6 +51,7 @@ fn main_does_not_name_the_failure_of_the_request_function() {
     let source = r#"import std/async (CanRetry)
 import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
+import std/observe/log
 
 type Missing = { id: i32 }
 
@@ -60,6 +67,7 @@ fn handler(request: Request) -> Response does Fail[Missing] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
@@ -70,7 +78,10 @@ fn main() {
     assert_eq!(client.get("/fail").status, 500);
     assert_eq!(client.get("/ok").status, 200);
     drop(client);
-    assert_eq!(server.stop(), "error: GET /fail: there is no note 7\n");
+    assert_eq!(
+        program::without_times_of_entries(&server.stop()),
+        "ERROR request failed method=GET path=/fail status=500 failure=\"there is no note 7\"\n"
+    );
 }
 
 // [PRG-18], [PRG-05]
@@ -79,6 +90,7 @@ fn a_body_over_two_megabytes_gives_413_without_reaching_the_program() {
     const LIMIT: usize = 2 * 1024 * 1024;
     let source = r#"import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
+import std/observe/log
 
 fn handler(request: Request) -> Response {
   let _ = request
@@ -86,6 +98,7 @@ fn handler(request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
@@ -119,8 +132,10 @@ fn main() {
 fn listening_twice_fails_with_in_use() {
     let source = r#"import std/net/http (HttpProblem, HttpServer)
 import std/net/tcp
+import std/observe/log
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   with address = tcp.served(fn(_) ())?
   let twice = match HttpServer.serve(address, []) {
     Ok(_) => "ok"
@@ -142,6 +157,7 @@ fn main() {
 #[test]
 fn a_timeout_around_serve_ends_the_program_and_frees_the_port() {
     let source = r#"import std/async
+import std/observe/log
 import std/time (Duration)
 import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
@@ -152,6 +168,7 @@ fn handler(request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   let result = async.timeout(Duration.millis(100), fn() HttpServer.serve(address, [Route.all(handler)])?)?
@@ -175,6 +192,7 @@ fn main() {
 #[test]
 fn a_server_and_a_client_of_it_itself_run_in_two_tasks() {
     let source = r#"import std/async (Async)
+import std/observe/log
 import std/time (Duration)
 import std/net/http (Http, HttpError, HttpServer, Request, Response, Route)
 import std/net/tcp
@@ -196,6 +214,7 @@ fn get_when_ready(url: String, tries: i32) -> String does Async, Http, Fail[Http
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   let answer = async.scope(fn(scope) {
@@ -222,6 +241,7 @@ fn main() {
 fn an_unknown_method_gives_501_without_reaching_the_program() {
     let source = r#"import std/net/http (HttpServer, Request, Response, Route)
 import std/net/tcp
+import std/observe/log
 
 fn handler(request: Request) -> Response {
   if request.path() == "/unknown" { panic("the unknown method reached the program") }
@@ -229,6 +249,7 @@ fn handler(request: Request) -> Response {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   Console.print_line(address)
   HttpServer.serve(address, [Route.all(handler)])?
@@ -252,8 +273,10 @@ fn main() {
 #[test]
 fn listen_fails_with_bad_url_for_an_address_that_cannot_be_read() {
     let source = r#"import std/net/http (HttpProblem, HttpServer)
+import std/observe/log
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let result = HttpServer.serve("not an address", [])
   let problem = match result {
     Ok(_) => "ok"

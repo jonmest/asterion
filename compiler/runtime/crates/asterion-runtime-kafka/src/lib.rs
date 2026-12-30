@@ -21,5 +21,5 @@ mod tests;
 
 pub use operations::{
     again, age, changes, close, close_reader, done, finish, join, keep, lag, leave, next,
-    next_batch, next_notice, next_read, open, open_reader, say, take_notices, trouble,
+    next_batch, next_read, open, open_reader, trouble,
 };

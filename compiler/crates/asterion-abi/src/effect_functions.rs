@@ -107,8 +107,8 @@ macro_rules! with_effect_functions {
             fn ast_processes_wait(process) -> Pair = ProcessesWait;
             /// `Processes.stop(process)`.
             fn ast_processes_stop(process) -> Pair = ProcessesStop;
-            /// `Tcp.listen(address)`.
-            fn ast_net_listen(address) -> Pair = NetListen;
+            /// `Tcp.listen(address, notices)`.
+            fn ast_net_listen(address, notices) -> Pair = NetListen;
             /// `Tcp.accept_next(listener)`.
             fn ast_net_accept(listener) -> Pair = NetAccept;
             /// `Tcp.open_plain(address, millis)`.
@@ -154,6 +154,8 @@ macro_rules! with_effect_functions {
             // The clients of databases (PRG-28, PRG-70).
             /// `Postgres.open(url, connections, wait, within)` (PRG-224).
             fn ast_postgres_open(url, connections, wait, within) -> Pair = PostgresOpen;
+            /// `Postgres.unchecked(pool)` (PRG-128).
+            fn ast_postgres_unchecked(pool) -> Pair = PostgresUnchecked;
             /// `Postgres.create_test_database(migrations)`.
             fn ast_postgres_create_test_database(migrations) -> Pair = PostgresCreateTestDatabase;
             /// `Postgres.open_test_database(name)`.
@@ -219,11 +221,13 @@ macro_rules! with_effect_functions {
             /// closure, and gives back whether it ended without a panic, which ends only this call
             /// (PRG-100), or the stop signal of the closure.
             fn ast_grpc_call_handler(link, method, handler, handlers) -> Pair = GrpcCallHandler;
+            /// `grpc_panic(link)`: the first panic of a call that nobody took yet, as an `Option`.
+            fn ast_grpc_panic(link) -> Word = GrpcPanic;
             /// `grpc_stop(link)`: ends the use of a call.
             fn ast_grpc_stop(link) -> Nothing = GrpcStop;
             // The client of Kafka (PRG-31).
-            /// `KafkaClient.open(servers, login, certificates, within)`.
-            fn ast_kafka_open(servers, login, certificates, within) -> Pair = KafkaOpen;
+            /// `KafkaClient.open(servers, login, certificates, within, notices)`.
+            fn ast_kafka_open(servers, login, certificates, within, notices) -> Pair = KafkaOpen;
             /// `KafkaClient.keep(client, messages)`.
             fn ast_kafka_keep(client, messages) -> Pair = KafkaKeep;
             /// `KafkaClient.join(client, membership)`.
@@ -246,12 +250,6 @@ macro_rules! with_effect_functions {
             fn ast_kafka_next_read(reader) -> Pair = KafkaNextRead;
             /// `KafkaClient.close_reader(reader)`.
             fn ast_kafka_close_reader(reader) -> Pair = KafkaCloseReader;
-            /// `KafkaClient.say(client, notice)`.
-            fn ast_kafka_say(client, notice) -> Pair = KafkaSay;
-            /// `KafkaClient.take_notices(client, is_taken)`.
-            fn ast_kafka_take_notices(client, is_taken) -> Pair = KafkaTakeNotices;
-            /// `KafkaClient.next_notice(client)`.
-            fn ast_kafka_next_notice(client) -> Pair = KafkaNextNotice;
             /// `KafkaClient.trouble(client)`.
             fn ast_kafka_trouble(client) -> Pair = KafkaTrouble;
             /// `KafkaClient.lag(client)`.
@@ -260,6 +258,19 @@ macro_rules! with_effect_functions {
             fn ast_kafka_changes(client) -> Pair = KafkaChanges;
             /// `KafkaClient.close(client)`.
             fn ast_kafka_close(client) -> Pair = KafkaClose;
+            // What servers and clients have to say to the log of the program (PRG-299).
+            /// The number of a new place for it.
+            fn ast_notices_begin() -> Word = NoticesBegin;
+            /// Puts one there. It never waits.
+            fn ast_notices_say(notices, notice) -> Nothing = NoticesSay;
+            /// Waits for the next one, and gives an `Option` of it.
+            fn ast_notices_next(notices) -> Pair = NoticesNext;
+            /// The same without waiting.
+            fn ast_notices_next_now(notices) -> Word = NoticesNextNow;
+            /// Says that no more will come.
+            fn ast_notices_end(notices) -> Nothing = NoticesEnd;
+            /// Forgets the place.
+            fn ast_notices_forget(notices) -> Nothing = NoticesForget;
         }
     };
 }

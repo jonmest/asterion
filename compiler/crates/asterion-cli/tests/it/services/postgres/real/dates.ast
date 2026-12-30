@@ -2,8 +2,9 @@
 
 import std/database (Database, DatabaseError, FromRow, Query, sql)
 import std/database/postgres (Postgres)
+import std/observe/log
 import std/system/env (Env, EnvError)
-import std/time (Date, LocalDateTime, Time, TimeError, TimeOfDay, Zone)
+import std/time (Clock, Date, LocalDateTime, Time, TimeError, TimeOfDay, Zone)
 
 type Shift = {
   day: Date,
@@ -24,8 +25,9 @@ fn back(shift: Shift) -> Shift does Database, Fail[DatabaseError] {
 }
 
 fn main() -> Unit
-  does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError], Fail[TimeError]
+  does Postgres, Env, Console, Clock, Fail[EnvError], Fail[DatabaseError], Fail[TimeError]
 {
+  with log.to_standard_error(least: Warning)
   postgres.connect(Env.variable("DATABASE_URL")?) {
     for day in ["2026-12-22", "0001-01-01", "-004000-02-29", "+020000-12-31"] {
       let (day, start) = (Date.parse(day)?, TimeOfDay.parse("23:59:59.999999")?)

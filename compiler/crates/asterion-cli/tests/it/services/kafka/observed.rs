@@ -1,4 +1,4 @@
-//! What `kafka.logged` and `kafka.measured` cost a program. No simulation shows it, because the tasks of
+//! What the log of `kafka.connect` and `kafka.measured` cost a program. No simulation shows it, because the tasks of
 //! one never run at the same time.
 
 use std::process::Command;
@@ -18,7 +18,6 @@ fn main() {
   with log.to_standard_error(least: Error)
   with metrics.in_memory
   with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
-  with kafka.logged
   with kafka.measured
   let start = Clock.elapsed()
   async.scope(fn(scope) {

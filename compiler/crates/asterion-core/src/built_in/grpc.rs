@@ -19,11 +19,13 @@ pub enum GrpcOperation {
     Stop,
     /// Adds headers to the end of an answer.
     Trail,
+    /// The first panic of the call that nobody took yet.
+    Panic,
 }
 
 impl GrpcOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 9] = [
         Self::Receive,
         Self::Send,
         Self::Start,
@@ -32,6 +34,7 @@ impl GrpcOperation {
         Self::Head,
         Self::Stop,
         Self::Trail,
+        Self::Panic,
     ];
 
     /// Its name in code.
@@ -45,6 +48,7 @@ impl GrpcOperation {
             Self::Head => "grpc_head",
             Self::Stop => "grpc_stop",
             Self::Trail => "grpc_trail",
+            Self::Panic => "grpc_panic",
         }
     }
 }

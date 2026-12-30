@@ -3,6 +3,7 @@
 import std/net/grpc/inner/link (Link)
 import std/net/grpc/status (Status)
 import std/net/http (ClientCertificates, Header, Tls)
+import std/observe/log (Notices)
 
 /// Connections of gRPC: those of the caller, and servers. Only `std/net/grpc` performs and handles
 /// it. Its operations are for a handler, and can change.
@@ -33,6 +34,8 @@ pub(pkg) type Settings = {
   clients: ClientCertificates,
   /// How many milliseconds the calls that run have to end when the program is asked to stop.
   ends_within: u64,
+  /// Where it says what goes on.
+  notices: Notices,
 }
 
 /// What the runtime library has of a server. When the last reference to it goes, the server stops.

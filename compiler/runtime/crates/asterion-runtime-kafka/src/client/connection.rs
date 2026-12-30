@@ -4,6 +4,7 @@ use std::future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use asterion_runtime_io::notices::{Notice, Notices};
 use asterion_runtime_io::race;
 use rdkafka::error::{KafkaError, RDKafkaErrorCode};
 use rdkafka::producer::{BaseRecord, Producer as _, ThreadedProducer};
@@ -14,7 +15,7 @@ use super::reports::{Kept, Reports, Waiting};
 use super::topics;
 use crate::blocking::{self, EndsElsewhere};
 use crate::messages::{self, Place, Record};
-use crate::notices::{self, Notice, Notices, writing};
+use crate::notices;
 use crate::problems::{Fate, Problem, Sent};
 use crate::settings::Settings;
 
@@ -35,9 +36,6 @@ const OTHERS: Duration = Duration::from_secs(1);
 /// stop, the messages in work and the end of memberships come before (`operations.rs`), and what starts
 /// programs ends them by force after 30 seconds.
 const CLOSE: Duration = Duration::from_secs(4);
-
-/// How long the end of a client waits until its last notice is written.
-const WRITE: Duration = Duration::from_millis(500);
 
 /// What sends messages, with a thread of its own that hears which ones are kept.
 type Producer = ThreadedProducer<Reports>;
@@ -67,8 +65,7 @@ async fn begin(settings: &Settings, notices: &Arc<Notices>) -> Result<Sender, Pr
 impl Client {
     /// Connects to one of the servers, so that wrong ones or a wrong password show at once. Servers that
     /// are not there yet are tried again until the limit is up.
-    pub(crate) async fn open(settings: Settings) -> Result<Client, Problem> {
-        let notices = Arc::new(Notices::new());
+    pub(crate) async fn open(settings: Settings, notices: Arc<Notices>) -> Result<Client, Problem> {
         let sender = begin(&settings, &notices).await?;
         let stopped = || Problem::refused("the client of Kafka stopped".to_owned());
         let reports = Arc::clone(sender.get().ok_or_else(stopped)?.client().context());
@@ -76,10 +73,11 @@ impl Client {
         let say = async {
             time::sleep(QUIET).await;
             let left = notices::seconds(settings.limit.saturating_sub(QUIET));
-            let why = reports.why();
-            let why = why.map_or_else(String::new, |why| format!(" ({why})"));
-            let text = format!("no server answers yet{why}; they are tried for {left} more");
-            notices.say(Notice::warning("connecting", &text));
+            let mut notice = Notice::warning("connecting", "kafka: no server answers yet");
+            if let Some(why) = reports.why() {
+                notice = notice.with("reason", why.to_string());
+            }
+            notices.say(notice.with("next", format!("they are tried for {left} more")));
             future::pending::<()>().await;
         };
         let answer = async {
@@ -209,7 +207,7 @@ impl Client {
     }
 
     /// Ends the connections. Every message that the program waited for is kept already. One whose task
-    /// was cancelled gets a moment, and a line says so if it is not kept then.
+    /// was cancelled gets a moment, and a notice says so if it is not kept then.
     pub(crate) async fn close(&self) {
         let sender = self.sender().await;
         let limit = CLOSE.min(self.settings.limit);
@@ -220,17 +218,14 @@ impl Client {
             };
             drop(producer.flush(limit));
             if let left @ 1.. = producer.in_flight_count() {
-                let why = producer.client().context().servers().reason().cloned();
-                let why = why.map_or_else(String::new, |why| format!(" ({why})"));
-                let count = notices::messages(left.into());
-                let text = format!(
-                    "the program ends, and {count} that no task waited for any more may not be \
-                     kept{why}"
-                );
-                notices.say(Notice::error("closing", &text));
+                let message = "kafka: messages may not be kept, because the connection ends";
+                let mut notice =
+                    Notice::error("closing", message).with("messages", i64::from(left));
+                if let Some(why) = producer.client().context().servers().reason() {
+                    notice = notice.with("reason", why.to_string());
+                }
+                notices.say(notice);
             }
-            notices.end();
-            writing::finish(WRITE);
             Ok(())
         });
         drop(ended.await);

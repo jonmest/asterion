@@ -1,10 +1,12 @@
 //! The values of `std/net/grpc` that the runtime library makes and reads. The order of fields and
 //! variants is that of the modules in `stdlib/src/net/grpc/`.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use asterion_runtime_http::shared::{self, Problem, ServerKeys};
 use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::notices::{self, Notices};
 use asterion_runtime_objects::objects;
 use asterion_runtime_values::{bytes, text, values};
 use http::HeaderMap;
@@ -24,6 +26,8 @@ pub(crate) struct Settings {
     pub(crate) keys: Option<ServerKeys>,
     /// How long the calls that run may take to end when the program is asked to stop.
     pub(crate) ends_within: Duration,
+    /// Where it says what goes on.
+    pub(crate) notices: Arc<Notices>,
 }
 
 /// What an `Option` of the program holds.
@@ -39,12 +43,15 @@ fn size(word: u64) -> usize {
 pub(crate) fn settings(settings: u64) -> Result<Settings, Problem> {
     let tls = inside(objects::field(settings, 3));
     let clients = objects::field(settings, 4);
+    let notices = notices::of(objects::field(settings, 6));
+    let keys = tls.map(|tls| ServerKeys::read(tls, clients, &notices));
     Ok(Settings {
         most: size(objects::field(settings, 0)),
         most_calls: size(objects::field(settings, 1)),
         most_bytes: size(objects::field(settings, 2)),
-        keys: tls.map(|tls| ServerKeys::read(tls, clients)).transpose()?,
+        keys: keys.transpose()?,
         ends_within: Duration::from_millis(objects::field(settings, 5)),
+        notices,
     })
 }
 

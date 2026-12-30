@@ -9,7 +9,6 @@ use rdkafka::message::{self, BorrowedMessage, Message as _, OwnedHeaders};
 
 use crate::member::Partition;
 use crate::native;
-use crate::notices::{Level, Notice};
 
 /// A message to send.
 pub(crate) struct Record {
@@ -48,40 +47,6 @@ pub(crate) struct Place {
 /// The variant of an object.
 pub(crate) fn tag(object: u64) -> u16 {
     Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
-}
-
-/// The notice in a `Notice` of the program.
-pub(crate) fn notice(notice: u64) -> Notice {
-    let part = |position| text::string(objects::field(notice, position));
-    let level = match tag(objects::field(notice, 0)) {
-        0 => Level::Debug,
-        1 => Level::Info,
-        2 => Level::Warning,
-        _ => Level::Error,
-    };
-    let made = Notice::new(level, &part(1), &part(2));
-    made.of_group(&part(3))
-        .of_topic(&part(4))
-        .of_message(&part(5))
-}
-
-/// A new `Notice` of the program.
-pub(crate) fn notice_object(notice: &Notice) -> u64 {
-    let level = match notice.level {
-        Level::Debug => 0,
-        Level::Info => 1,
-        Level::Warning => 2,
-        Level::Error => 3,
-    };
-    let made = [
-        values::fields(level, &[], 0),
-        text::new(&notice.about),
-        text::new(&notice.text),
-        text::new(&notice.group),
-        text::new(&notice.topic),
-        text::new(&notice.message),
-    ];
-    values::fields(0, &made, 0b11_1111)
 }
 
 /// The elements of an array of objects.

@@ -14,6 +14,6 @@ mod times;
 
 pub use ending::finish;
 pub use exports::{
-    call_handler, done, end, head, listen, next, open, receive, send, start, stop, stop_server,
-    trail, unused,
+    call_handler, done, end, head, listen, next, open, panic_of, receive, send, start, stop,
+    stop_server, trail, unused,
 };

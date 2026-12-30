@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use asterion_runtime_io::notices::Notice;
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Limit;
 use rdkafka::consumer::Consumer as _;
@@ -19,7 +20,7 @@ use super::shared::{Phase, Shared, State, lock};
 use super::watcher::Consumer;
 use crate::client::topics;
 use crate::native;
-use crate::notices::{self, Notice};
+use crate::notices;
 use crate::problems::Problem;
 use crate::settings::Start;
 
@@ -137,13 +138,12 @@ impl Shared {
         let is_leaving = state.phase == Phase::Leaves;
         drop(state);
         if are_lost && !is_leaving && !self.has_lost_a_topic() {
-            let text = format!(
-                "this member of the group `{}` counts as gone, because the servers did not hear of it \
-                 for too long; its partitions go to others, and what it did not finish comes again",
-                self.group.name
-            );
-            let notice = Notice::warning("lost", &text);
-            self.notices.say(notice.of_group(&self.group.name));
+            let next = "its partitions go to others, and what it did not finish comes again";
+            let notice = Notice::warning("lost", "kafka: this member counts as gone")
+                .with("group", self.group.name.as_str())
+                .with("reason", "the servers did not hear of it for too long")
+                .with("next", next);
+            self.notices.say(notice);
         }
         let read = partitions.into_iter();
         let read = read.filter(|partition| !forgotten.unread.contains(partition));
@@ -182,14 +182,17 @@ impl Shared {
         drop(state);
         for (limit, place) in late.into_values() {
             tasks::end_limit(limit);
-            let text = format!(
-                "the block for the message {place} was cut off, because its partition goes to \
-                 another member and it did not end within {}; the message comes again there",
-                notices::seconds(HAND_OVER)
-            );
             if !are_lost {
-                let notice = Notice::warning(&format!("cut off {place}"), &text);
-                let notice = notice.of_group(&self.group.name).of_message(&place);
+                let reason = format!(
+                    "its partition goes to another member, and it did not end within {}",
+                    notices::seconds(HAND_OVER)
+                );
+                let message = "kafka: the block for a message was cut off";
+                let notice = Notice::warning(&format!("cut off {place}"), message)
+                    .with("group", self.group.name.as_str())
+                    .with("message", place)
+                    .with("reason", reason)
+                    .with("next", "the message comes again there");
                 self.notices.say(notice);
             }
         }

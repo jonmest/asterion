@@ -1,16 +1,22 @@
 //! Connects to servers with certificates that cannot be used. They speak HTTP and not the protocol of
 //! Kafka, but nobody gets that far. `CERTIFICATES` is the folder of the certificates.
 
+import std/async (Async)
 import std/net/http (HttpServer, Tls)
 import std/net/kafka (KafkaClient, KafkaError)
+import std/observe/log (Log)
 import std/system/env (Env)
 import std/time (duration)
 
-fn connected(servers: String, roots: Option[String]) -> Unit does KafkaClient, Fail[KafkaError] {
+fn connected(
+  servers: String,
+  roots: Option[String],
+) -> Unit does KafkaClient, Async, Log, Fail[KafkaError] {
   kafka.connect(servers, roots: roots, within: duration"5s") { () }?
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let folder = Env.variable("CERTIFICATES")?
   let roots = "${folder}/root.pem"
 

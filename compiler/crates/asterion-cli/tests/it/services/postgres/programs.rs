@@ -131,11 +131,13 @@ fn a_connection_that_cannot_be_made_says_why_without_the_password() {
 const COUNTING: &str = r#"import std/async (Async)
 import std/time (Duration)
 import std/database (Database, DatabaseError, sql)
-import std/database/postgres (Postgres)
-import std/system/env (Env, EnvError)
+import std/database/postgres
+import std/system/env (Env)
 import std/observe/inspect (Inspect)
+import std/observe/log
 
-fn main() -> Unit does Postgres, Env, Async, Console, Inspect, Fail[EnvError], Fail[DatabaseError] {
+fn main() {
+  with log.to_standard_error(least: Warning)
   let url = Env.variable("DATABASE_URL")?
   postgres.connect(url, connections: 1, within: Duration.millis(500), body: fn() {
     print_line(Inspect.usage().databases.debug())

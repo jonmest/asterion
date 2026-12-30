@@ -9,6 +9,7 @@ use crate::files::conformance::same;
 /// Forgets more files, connections, and streams than the program may have open, some of them after
 /// closing them. The server sees that a forgotten connection ended.
 const FORGETS: &str = r#"import std/async (Async, Channel)
+import std/observe/log (Log)
 import std/system/files (File, FileError, Files)
 import std/net/http (Client, Http, HttpError, HttpServer, Request, Route)
 import std/net/tcp (Tcp, TcpError)
@@ -31,7 +32,7 @@ fn say_hello(address: String) -> Unit does Tcp, Fail[TcpError] {
   tcp.open(address)?.write_text("hello")?
 }
 
-fn forgotten_connections() -> usize does Tcp, Async, Fail[TcpError] {
+fn forgotten_connections() -> usize does Tcp, Async, Log, Fail[TcpError] {
   with scope = async.scope
   let ended: Channel[usize] = scope.channel(300)
   with address = tcp.served(fn(connection) {
@@ -51,7 +52,7 @@ fn forgotten_connections() -> usize does Tcp, Async, Fail[TcpError] {
 }
 
 fn forgotten_listener() -> String does Tcp, Fail[TcpError] {
-  Tcp.listen("127.0.0.1:0")?.address()
+  Tcp.listen("127.0.0.1:0", None)?.address()
 }
 
 /// Forgets each listener, whose address is free then.
@@ -59,12 +60,12 @@ fn forgotten_listeners() -> usize does Tcp, Fail[TcpError] {
   let address = forgotten_listener()?
   let mut listened: usize = 0
   for _ in 0..100 {
-    if Tcp.listen(address)?.address() == address { listened = listened + 1 }
+    if Tcp.listen(address, None)?.address() == address { listened = listened + 1 }
   }
   listened
 }
 
-fn forgotten_answers() -> usize does Async, Http, HttpServer, Fail[HttpError] {
+fn forgotten_answers() -> usize does Async, Http, HttpServer, Log, Fail[HttpError] {
   let text = "x".repeat(300000)
   with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", fn(_) http.text(text))])?)?
   let mut answered: usize = 0
@@ -77,6 +78,7 @@ fn first_part(url: String) -> usize does Http, Fail[HttpError] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   print_line("files ${forgotten_files()?}")
   let file = kept_file()?
   print_line("kept ${file.read_line()?.unwrap_or("?")}")

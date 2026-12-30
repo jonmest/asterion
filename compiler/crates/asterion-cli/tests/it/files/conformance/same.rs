@@ -114,6 +114,7 @@ pub(crate) fn serving(name: &str, source: &str, count: usize) -> Serving {
 /// The end of a server of the tests: it gives each connection to `answer`, until the test ends.
 const ANSWER_ALL: &str = r"
 fn main() {
+  with log.to_standard_error(least: Warning)
   with address = tcp.served(answer)?
   print_line(address)
   async.scope(fn(tasks) {
@@ -126,7 +127,11 @@ fn main() {
 /// What `run` says that `client` prints. `ADDRESS` in it is the address of `server`, a native program
 /// without `main` whose function `answer` answers a connection.
 fn asking(name: &str, server: &str, client: &str, run: fn(&str, &str) -> String) -> String {
-    let serving = serving(name, &format!("{server}{ANSWER_ALL}"), 1);
+    let serving = serving(
+        name,
+        &format!("import std/observe/log\n{server}{ANSWER_ALL}"),
+        1,
+    );
     let address = serving.addresses.first().unwrap();
     run(name, &client.replace("ADDRESS", address))
 }

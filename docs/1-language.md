@@ -1615,7 +1615,7 @@ Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. 
 ```ml
 
 fn main() {
-  Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
+  Console.print_line("the stock service is asked at ${stock_url()}")
   with log.to_standard_error
   with taking.in_memory
   HttpServer.serve(address(), service())?

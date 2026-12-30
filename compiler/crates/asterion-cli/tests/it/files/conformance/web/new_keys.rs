@@ -5,14 +5,17 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::files::conformance::tls;
+use crate::program;
 
 use super::serving::programs::{by_node, serving};
 
 /// A server over TLS with the keys in the folder `KEYS`.
 const SERVER: &str = r#"import std/net/http (HttpServer, Route, Tls)
 import std/net/tcp
+import std/observe/log
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let keys = Tls { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
@@ -109,17 +112,22 @@ fn a_server_takes_new_keys_without_a_restart() {
              localhost.pem\n"
     );
     let expected = format!(
-        "error: the server goes on with the keys that it has, because the certificate \
-             `{folder}/cert.pem` cannot be read\n"
+        "ERROR the new keys of a server cannot be used, and it goes on with those that it has \
+         certificate={folder}/cert.pem reason=\"the certificate `{folder}/cert.pem` cannot be read\"\n"
     );
-    assert_eq!(server.problems(), expected);
+    assert_eq!(
+        program::without_times_of_entries(&server.problems()),
+        expected
+    );
 }
 
 /// A server over TLS with the keys in the folder `KEYS`, which asks its clients for certificates.
 const ASKING: &str = r#"import std/net/http (HttpServer, Route, Tls)
 import std/net/tcp
+import std/observe/log
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let keys = Tls { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
@@ -203,10 +211,13 @@ fn a_server_does_not_take_a_file_that_is_not_whole() {
     assert_eq!(printed, "old old old old old old old new\n");
     let line = |file: &str| {
         format!(
-            "error: the server goes on with the keys that it has, because the certificate \
-             `{folder}/{file}` cannot be read\n"
+            "ERROR the new keys of a server cannot be used, and it goes on with those that it has \
+             certificate={folder}/cert.pem reason=\"the certificate `{folder}/{file}` cannot be read\"\n"
         )
     };
     let expected = format!("{}{}", line("cert.pem").repeat(3), line("roots.pem"));
-    assert_eq!(server.problems(), expected);
+    assert_eq!(
+        program::without_times_of_entries(&server.problems()),
+        expected
+    );
 }

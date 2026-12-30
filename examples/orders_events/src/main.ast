@@ -4,6 +4,7 @@ import std/async
 import std/encoding (Encode)
 import std/net/http (HttpError, HttpServer, Refusal, Request, Response, Route)
 import std/net/kafka (Kafka, KafkaError, Message)
+import std/observe/log
 import std/system/env (Env)
 import std/system/random (Random)
 import std/system/uuid
@@ -29,20 +30,20 @@ fn take(request: Request) -> Response does Kafka, Random, Fail[Refusal], Fail[Ka
 }
 
 fn main() {
+  with log.to_standard_error
   with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
-  Console.print_line("the service is at http://127.0.0.1:8085")
   HttpServer.serve("127.0.0.1:8085", routes())?
 }
 
 /// Answers a request with topics that are only in memory, and gives the messages as well.
 fn posted[T: Encode](order: T) -> (Response, Array[Message]) does Fail[HttpError] {
-  let (answered, messages) = async.simulate(
-    fn() kafka.collected {
-      handle http.answer(routes(), Request.new(Post, "/orders").with_json(order)) {
-        Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
-      }
-    },
-  )
+  let (answered, messages) = async.simulate {
+    with log.ignored
+    with kafka.collected
+    handle http.answer(routes(), Request.new(Post, "/orders").with_json(order)) {
+      Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
+    }
+  }
   (answered?, messages)
 }
 

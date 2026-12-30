@@ -7,6 +7,7 @@
 
 import std/core/list (List)
 import std/net/http (HttpError, HttpServer, Method, Refusal, Request, Response, Route)
+import std/observe/log
 
 /// A URL that a link may lead to, checked when the JSON is read.
 pub opaque type Target = String deriving (Eq, Debug, Codec(target))
@@ -118,7 +119,7 @@ pub fn routes() -> Array[Route[Links]] {
 }
 
 fn main() {
-  Console.print_line("the URL shortener listens at http://127.0.0.1:8083")
+  with log.to_standard_error
   in_memory { HttpServer.serve("127.0.0.1:8083", routes())? }?
 }
 

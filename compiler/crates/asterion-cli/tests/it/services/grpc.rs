@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use super::proto;
 use crate::files::folder;
+use crate::program;
 
 /// A copy of the package `calls`, with the module for its `.proto` file, and its executable.
 fn built(name: &str) -> PathBuf {
@@ -49,14 +50,17 @@ fn a_handler_that_fails_ends_only_its_call() {
     let errors = String::from_utf8(output.stderr).unwrap();
     assert_eq!(said, [once, once].concat(), "{errors}");
     assert!(output.status.success(), "{errors}");
-    // Each reason is there once: the server writes it, or the log around the service has it.
+    // Each reason is there once: the server says it, or the log around the service has it.
+    let errors = program::without_times_of_entries(&errors);
     let lines: Vec<&str> = errors.lines().collect();
     assert_eq!(lines.len(), 4, "{errors}");
     assert_eq!(
         &lines[..2],
         [
-            "error: stock.v1.Stock/Count: the database at 10.0.0.7 is away",
-            "error: stock.v1.Stock/Count: the secret of the milk",
+            "ERROR call failed method=stock.v1.Stock/Count status=UNAVAILABLE \
+             failure=\"the database at 10.0.0.7 is away\"",
+            "ERROR call failed method=stock.v1.Stock/Count status=INTERNAL \
+             failure=\"the secret of the milk\"",
         ]
     );
     assert!(
@@ -124,12 +128,10 @@ fn a_server_and_its_callers_make_calls_of_all_kinds() {
     let (output, errors) = proto::texts(&ran);
     assert_eq!(output, CALLS, "{errors}");
     assert!(ran.status.success(), "{errors}");
-    // The panic of a call is written with the method of the call.
-    let panic = "in the request /letters.v1.Post/Echo";
-    assert!(
-        errors.contains("the letter burns") && errors.contains(panic),
-        "{errors}"
-    );
+    // The panic of a call is in the log with the method of the call.
+    let panic = "ERROR call panicked method=letters.v1.Post/Echo status=INTERNAL failure=\"the letter burns\"";
+    assert_eq!(errors.matches(panic).count(), 1, "{errors}");
+    assert_eq!(errors.matches("the letter burns").count(), 1, "{errors}");
 }
 
 /// Runs the program with these arguments, and lets a test read what it prints.
@@ -167,7 +169,8 @@ fn a_server_that_is_asked_to_stop_finishes_its_calls_and_refuses_what_is_too_man
     let (_, errors) = proto::texts(&ran);
     assert_eq!(ran.status.signal(), Some(15), "{errors}");
     assert!(
-        errors.contains("stopping: the calls of 1 connection still run"),
+        errors.contains("INFO calls still run, and the program stops when they have ended")
+            && errors.contains("connections=1"),
         "{errors}"
     );
 }
@@ -397,6 +400,7 @@ const FULL: &str = r#"import std/async (Async)
 import std/net/grpc (Target)
 import std/net/grpc/health
 import std/net/tcp (Tcp, TcpError)
+import std/observe/log
 import std/time (Duration)
 
 /// Waits until a server listens at `address`.
@@ -409,6 +413,7 @@ fn until_it_listens(address: String) -> Unit does Tcp, Async {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   let port = address.split(":").last().unwrap_or("")
   async.scope(fn(scope) {
@@ -441,15 +446,19 @@ fn a_connection_without_a_call_ends_for_one_that_waits() {
         "Ok(true)\nOk(true)\n",
         "{said}"
     );
-    assert_eq!(said.matches(": 1 connection is open").count(), 1, "{said}");
+    let full = "as many connections are open as `most` of the server allows";
+    assert_eq!(said.matches(full).count(), 1, "{said}");
+    assert_eq!(said.matches("\"most\":1").count(), 1, "{said}");
 }
 
 /// Failures of the system itself, with every field of their `Status`.
 const REFUSED: &str = r#"
 import std/net/grpc (Status, Target)
 import std/net/grpc/health
+import std/observe/log
 
 fn main() {
+  with log.to_standard_error(least: Warning)
   let refused: Result[Unit, Status] = grpc.serve("8080", [])
   print_line(refused.debug())
   let nobody: Result[Bool, Status] = health.is_serving(Target.new("http://127.0.0.1:1"))
@@ -497,6 +506,8 @@ Client grpc.health.v1.Health/Check failed 1/8 in 1: server.address=127.0.0.1 rpc
 Info call: method=grpc.health.v1.Health/Check status=NOT_FOUND failure=\"the server has no service `tea`\"
 Info call: method=grpc.health.v1.Health/Check status=OK
 Info call: method=grpc.health.v1.Health/Tea status=UNIMPLEMENTED failure=\"the service has no method `Tea`\"
+Info listens no more:
+Info listens:
 Warning a call failed: method=grpc.health.v1.Health/Check status=UNAVAILABLE failure=\"nobody listens there\"
 Warning a call failed: method=grpc.health.v1.Health/Tea status=UNIMPLEMENTED failure=\"the service has no method `Tea`\"
 rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"1\",rpc_status_code=\"UNAVAILABLE\"} 1

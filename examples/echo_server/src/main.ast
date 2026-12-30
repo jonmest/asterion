@@ -4,6 +4,7 @@
 
 import std/async
 import std/net/tcp (Connection, Tcp, TcpError)
+import std/observe/log
 
 /// Sends each line of `connection` back, until the other side has ended.
 pub fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
@@ -12,7 +13,10 @@ pub fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
   }
 }
 
-fn main() { tcp.serve("127.0.0.1:8080", echo)? }
+fn main() {
+  with log.to_standard_error
+  tcp.serve("127.0.0.1:8080", echo)?
+}
 
 test "the server echoes each line" {
   let answers = async.simulate {

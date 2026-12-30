@@ -8,6 +8,7 @@ import std/core/stream (Stream)
 import std/net/http (HttpError, HttpServer, HttpStream, Request, Response, Route)
 import std/net/http/events (Event)
 import std/net/http/static
+import std/observe/log
 import std/time (Duration)
 
 /// A number that the server remembers between requests.
@@ -50,6 +51,7 @@ fn ticks(_request: Request) -> Response does Async, HttpStream {
 }
 
 fn main() {
+  with log.to_standard_error
   let routes = small().concat([
     Route.get("/events", ticks),
     static.files("/files", "examples/web_server/public"),

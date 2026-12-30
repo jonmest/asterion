@@ -9,10 +9,12 @@ use std::thread::{self, JoinHandle};
 
 use super::basics::{Client, write_program};
 use crate::files::system::deadline::DEADLINE;
+use crate::program;
 
 /// Routes that divide 100 by the last part of their path while they hold something. The server ends
 /// when `/end` is asked for, so that the check for objects at the end of `main` counts what is left.
 const HOLDING: &str = r#"import std/async (Async, Channel, Lock)
+import std/observe/log
 import std/time (Duration)
 import std/system/files (Files)
 import std/core/list (List)
@@ -142,6 +144,7 @@ fn handled() -> Route[Held] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   let lock = Lock.new()
   with sqlite.in_memory
@@ -187,6 +190,7 @@ fn main() {
 const STREAMING: &str = r#"import std/core/stream (Stream)
 import std/net/http (HttpServer, Refusal, Request, Route)
 import std/net/tcp
+import std/observe/log
 
 fn numbers() -> Stream[i32, Console] {
   Stream.unfold(
@@ -206,6 +210,7 @@ fn found(request: Request) -> i32 does Console, Fail[Refusal] {
 }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   HttpServer.serve(address, [Route.get("/found/:by", fn(request) http.json(found(request)?))])?
@@ -215,6 +220,7 @@ fn main() {
 /// A server that ends when a request is as bad as its path says.
 const ENDING: &str = r#"import std/net/http (HttpServer, Route)
 import std/net/tcp
+import std/observe/log
 
 effect Stock {
   fn take(count: i32) -> i32
@@ -225,6 +231,7 @@ fn deep(count: i64) -> i64 { 1 + deep(count + 1) }
 fn halves(count: i32) -> i32 { 100 / count }
 
 fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let mut left = 10
@@ -290,9 +297,9 @@ impl Running {
         String::from_utf8(answer).unwrap()
     }
 
-    /// All of the standard error, which ends with the program.
+    /// All of the standard error, which ends with the program, without the times of entries.
     fn errors(&mut self) -> String {
-        self.errors.take().unwrap().join().unwrap()
+        program::without_times_of_entries(&self.errors.take().unwrap().join().unwrap())
     }
 
     /// Waits for the end, and gives its exit code and what was written to the standard error.
@@ -300,45 +307,48 @@ impl Running {
         let errors = self.errors();
         let status = self.child.wait().unwrap();
         // Before that, the compiler warns about the values that make the program panic.
-        match errors.split_once("\npanic") {
-            Some((_, rest)) => (status.code(), format!("panic{rest}")),
-            None => (status.code(), errors),
-        }
+        let starts = ["\npanic", "\nERROR"];
+        let first = starts.iter().filter_map(|start| errors.find(start)).min();
+        let rest = first.and_then(|first| errors.get(first + 1..));
+        (status.code(), rest.unwrap_or(&errors).to_owned())
     }
 }
 
-/// What the requests of `HOLDING` have to leave on the standard error.
-const TOLD: &str = "\
-panic in the request GET /plain/0: division by zero
-panic in the request GET /sorted/0: division by zero
-panic in the request GET /sorted/0: division by zero
-panic in the request GET /locked/0: division by zero
-panic in the request GET /locked/0: division by zero
-panic in the request GET /limited/0: division by zero
-panic in the request GET /limited/0: division by zero
-panic in the request GET /kept/0: division by zero
-panic in the request GET /kept/0: division by zero
-panic in the request GET /closed/0: division by zero
-panic in the request GET /closed/0: division by zero
-panic in the request GET /deferred/0: division by zero
+/// The panics in the requests of `HOLDING`, as the log has them.
+const PANICS: &str = "\
+GET /plain/0 500 division by zero
+GET /sorted/0 500 division by zero
+GET /sorted/0 500 division by zero
+GET /locked/0 500 division by zero
+GET /locked/0 500 division by zero
+GET /limited/0 500 division by zero
+GET /limited/0 500 division by zero
+GET /kept/0 500 division by zero
+GET /kept/0 500 division by zero
+GET /closed/0 500 division by zero
+GET /closed/0 500 division by zero
+GET /deferred/0 500 division by zero
+GET /deferred/0 500 division by zero
+GET /deferred/0 500 division by zero
+GET /deferred/0 500 division by zero
+GET /tasks/0 500 division by zero
+GET /tasks/0 500 division by zero
+GET /handled/0 500 division by zero
+GET /handled/0 500 division by zero
+GET /begun/0 - division by zero
+GET /closed/5 500 the file was closed
+GET /deferred/5 500 division by zero";
+
+/// What the deferred code of these requests writes, which does not go through the log.
+const NOTES: &str = "\
 - first
-panic in the request GET /deferred/0: division by zero
 - last 1000
-panic in the request GET /deferred/0: division by zero
 - first
-panic in the request GET /deferred/0: division by zero
 - last 1000
-panic in the request GET /tasks/0: division by zero
 - the other task ended after 3 steps
-panic in the request GET /tasks/0: division by zero
 - the other task ended after 3 steps
-panic in the request GET /handled/0: division by zero
-panic in the request GET /handled/0: division by zero
-panic in the request GET /begun/0: division by zero
 - stopped sending
-panic in the request GET /closed/5: the file was closed
 - first
-panic in the request GET /deferred/5: division by zero
 - last 1000
 - the other task ended after 3 steps
 - stopped sending";
@@ -349,12 +359,23 @@ impl Drop for Running {
     }
 }
 
-/// The lines of the panics and of the notes, without the calls.
-fn told(errors: &str) -> Vec<&str> {
-    let lines = errors.lines();
-    lines
-        .filter(|line| line.starts_with("panic") || line.starts_with("- "))
-        .collect()
+/// The method, the path, the status, and the message of each panic in the log.
+fn panics(errors: &str) -> String {
+    let entries = errors.lines();
+    let entries = entries.filter_map(|line| line.strip_prefix("ERROR request panicked method="));
+    let entries = entries.map(|entry| {
+        let (asked, failure) = entry.split_once(" failure=\"").unwrap();
+        let (failure, _) = failure.split_once("\" calls=[\"").unwrap();
+        let (asked, status) = asked.split_once(" status=").unwrap_or((asked, "-"));
+        format!("{} {status} {failure}", asked.replace(" path=", " "))
+    });
+    entries.collect::<Vec<_>>().join("\n")
+}
+
+/// The lines that the program writes itself.
+fn notes(errors: &str) -> String {
+    let lines = errors.lines().filter(|line| line.starts_with("- "));
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 // [PRG-100], [MODE-26], [MODE-42], [EFF-36]
@@ -391,16 +412,17 @@ fn a_panic_in_a_request_frees_what_it_held_and_the_server_goes_on() {
     let (code, errors) = running.ended();
     assert_eq!(code, Some(0), "{errors}");
     assert!(errors.lines().any(|line| line.starts_with("objects made")));
-    assert_eq!(told(&errors).join("\n"), TOLD);
-    let first: Vec<&str> = errors.lines().take(3).collect();
-    assert_eq!(
-        first,
-        [
-            "panic in the request GET /plain/0: division by zero",
-            "  src/main.ast:19 in divided",
-            "  src/main.ast:22 in a function in plain",
-        ]
-    );
+    assert_eq!(panics(&errors), PANICS);
+    assert_eq!(notes(&errors), NOTES);
+    has_calls(&errors);
+}
+
+/// Checks that the first panic says where it was.
+fn has_calls(errors: &str) {
+    let first = errors.lines().next().unwrap();
+    let start = "ERROR request panicked method=GET path=/plain/0 status=500 failure=\"division by zero\" \
+                 calls=[\"src/main.ast:20 in divided\",\"src/main.ast:23 in a function in plain\"";
+    assert!(first.starts_with(start), "{first}");
 }
 
 // [EXP-61], [PRG-100]
@@ -412,12 +434,8 @@ fn a_panic_in_a_loop_through_a_stream_closes_the_stream() {
     drop(client);
     running.child.kill().unwrap();
     let errors = running.errors();
-    let expected = [
-        "panic in the request GET /found/0: division by zero",
-        "- closed before 2",
-        "- closed before 3",
-    ];
-    assert_eq!(told(&errors), expected, "{errors}");
+    assert_eq!(panics(&errors), "GET /found/0 500 division by zero");
+    assert_eq!(notes(&errors), "- closed before 2\n- closed before 3");
 }
 
 // [PRG-100], [PRG-05], [EFF-33]
@@ -431,10 +449,11 @@ fn a_panic_in_a_handler_around_the_server_ends_the_program() {
     assert_eq!(
         errors,
         "panic in the request GET /take/5: division by zero\n  \
-         src/main.ast:10 in halves\n  \
-         src/main.ast:25 in a handler in main\n  \
-         src/main.ast:17 in a function in main\n  \
-         src/main.ast:16 in main\n\
+         src/main.ast:11 in halves\n  \
+         src/main.ast:27 in a handler in main\n  \
+         src/main.ast:19 in a function in main\n  \
+         src/main.ast:18 in a function in main\n  \
+         src/main.ast:13 in main\n\
          the program ends, because the panic was in a handler that all requests use: \
          what it keeps may be half changed\n"
     );

@@ -4,6 +4,7 @@ import std/async (Async)
 import std/net/kafka/memory (Memory)
 import std/net/kafka/message (Message)
 import std/net/kafka/operations (Kafka)
+import std/observe/log (Log)
 import std/time (Clock)
 
 /// Runs `body` with topics that are only in memory, in which `given` are the first messages. Gives
@@ -13,15 +14,20 @@ import std/time (Clock)
 /// Topics have three partitions, as on real servers messages without the same key are in no order.
 /// With `twice`, every message comes a second time after it is done, as after a crash.
 ///
+/// What `connect` writes into the log about messages is there too, such as why one is set aside: `log.collected` gives
+/// it to a test, and `log.ignored` is for one that is not about it.
+///
 /// ```ml
 /// import std/async
 /// import std/net/kafka (Received)
+/// import std/observe/log
 ///
 /// let shout = fn(received: Received) {
 ///   let text = String.from_bytes(received.content()?).unwrap_or("")
 ///   kafka.send(kafka.text("loud", text.to_upper()))?
 /// }
 /// let (_, sent) = async.simulate {
+///   with log.ignored
 ///   with kafka.collected(given: [kafka.text("quiet", "hello")])
 ///   kafka.consume("shouting", ["quiet"], each: shout)?
 /// }?
@@ -31,7 +37,7 @@ pub(pkg) fn collected[T, E](
   given: Array[Message] = [],
   twice: Bool = false,
   body: fn() -> T does (Kafka, E),
-) -> (T, Array[Message]) does Async, Clock, E {
+) -> (T, Array[Message]) does Async, Clock, Log, E {
   let memory = Memory.new(given, twice)
   let result = handle body() {
     Kafka.keep(messages) => resume(memory.keep(messages))
@@ -49,9 +55,7 @@ pub(pkg) fn collected[T, E](
 
     Kafka.next_read(reader) => resume(Ok(memory.next_read(reader)))
     Kafka.close_reader(reader) => resume(memory.close_reader(reader))
-    Kafka.say(notice) => resume(memory.say(notice))
-    Kafka.take_notices(is_taken) => resume(memory.take_notices(is_taken))
-    Kafka.next_notice() => resume(memory.next_notice())
+    Kafka.say(_, entry) => resume(Log.write(entry))
     Kafka.trouble() => resume(memory.trouble())
     Kafka.lag() => resume(memory.lag())
     Kafka.changes() => resume([])
