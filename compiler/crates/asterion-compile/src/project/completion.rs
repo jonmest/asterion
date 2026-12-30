@@ -183,6 +183,28 @@ impl Compilation {
         None
     }
 
+    /// The fields that `.title` at `start` in `file` can name, or those of the record in the field whose
+    /// name ends at `inside`, as in `.pool.size`. `None` if nothing says which record is meant.
+    // [EXP-67]
+    #[must_use]
+    pub fn named_fields(
+        &self,
+        library: &Library,
+        file: FileId,
+        start: TextSize,
+        inside: Option<TextSize>,
+    ) -> Option<Vec<Candidate>> {
+        let asked = Asked::new(self, library, file)?;
+        let owner = match inside {
+            Some(end) => asked.owner_ending_at(end)?,
+            None => asked.owner_starting_at(start)?,
+        };
+        let Owner::Named(item) = owner else {
+            return None;
+        };
+        Some(members::fields(&asked, item))
+    }
+
     /// The names that code at `offset` in `file` can use: its variables and parameters, the
     /// declarations and imports of its module, and the prelude. A later name hides an earlier one
     /// with the same text.
@@ -356,6 +378,12 @@ impl<'analysis> Asked<'analysis> {
         let known = ending.filter(|spot| spot.owner.is_some());
         let longest = known.max_by_key(|spot| spot.range.len())?;
         longest.owner
+    }
+
+    /// The record whose field the code that starts at `start` names.
+    fn owner_starting_at(&self, start: TextSize) -> Option<Owner> {
+        let mut starting = self.spots.iter().filter(|spot| spot.range.start() == start);
+        starting.find_map(|spot| spot.owner)
     }
 
     /// Whether a variable or parameter is written at `range`.

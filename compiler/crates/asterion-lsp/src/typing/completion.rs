@@ -35,6 +35,9 @@ enum Asked {
     /// What follows a dot after the code that ends at the first offset, up to the end of the name
     /// at the second.
     Member(usize, usize),
+    /// The name of a field after a dot with nothing before it, as `.title`, which starts at the first
+    /// offset. In a path such as `.pool.size`, the name before the last dot ends at the second.
+    NamedField(usize, Option<usize>),
     /// A pattern in `match value {`, where `value` ends at this offset.
     Variant(usize),
     /// A name that starts at this offset, and whether a keyword can be there.
@@ -136,6 +139,11 @@ impl Question {
                 Asked::Nothing => Some(Vec::new()),
                 Asked::Member(end, _) => {
                     at(*end).and_then(|end| compilation.members(library, file, end))
+                }
+                Asked::NamedField(start, inside) => {
+                    let inside = inside.map(|end| at(end).ok_or(())).transpose().ok()?;
+                    let start = at(*start)?;
+                    compilation.named_fields(library, file, start, inside)
                 }
                 Asked::Variant(end) => {
                     at(*end).and_then(|end| compilation.variants(library, file, end))
@@ -259,6 +267,9 @@ fn asked(source: &str, offset: usize) -> Asked {
     if let Some(found) = import_asked(before) {
         return found;
     }
+    if let Some(found) = named_field(source, start) {
+        return found;
+    }
     if let Some(end) = record_end(source, offset) {
         return Asked::Fields(end);
     }
@@ -314,6 +325,22 @@ fn import_asked(before: &str) -> Option<Asked> {
     let path = rest.trim_start();
     path.contains('/')
         .then(|| Asked::ImportPaths(path.to_owned()))
+}
+
+/// What is asked if the dot before `start` belongs to the name of a field, as `.title` (EXP-67).
+fn named_field(source: &str, start: usize) -> Option<Asked> {
+    let dot = TextSize::try_from(start.checked_sub(1)?).ok()?;
+    let token = parse(source).syntax().token_at_offset(dot).right_biased()?;
+    let named = token.parent()?;
+    if token.kind() != SyntaxKind::Dot || named.kind() != SyntaxKind::NamedFieldExpr {
+        return None;
+    }
+    let is_first = named.text_range().start() == dot;
+    let start = usize::from(named.text_range().start());
+    Some(Asked::NamedField(
+        start,
+        (!is_first).then(|| usize::from(dot)),
+    ))
 }
 
 /// Where the constructor or base of the record around `offset` ends.

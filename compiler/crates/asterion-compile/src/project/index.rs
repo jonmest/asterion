@@ -4,7 +4,7 @@
 use asterion_check::{Checked, Creator, Ty, TyId};
 use asterion_resolve::{
     Body, DefaultValue, EffectRef, Expr, ExprId, LocalId, Parameter, Pattern, PatternId, Signature,
-    SignatureKind, TraitNames, TypeRef,
+    SignatureKind, TypeRef,
 };
 use asterion_span::{
     Anchor, FileId, ItemId, NodeId, Span, Symbol, TextRange, TextSize, UnorderedMap, UnorderedSet,
@@ -14,7 +14,7 @@ use asterion_syntax::ast::Item;
 use crate::files::File;
 use crate::project::checking::{FindChecked, Known};
 use crate::project::completion::{Kept, Owner};
-use crate::project::editor::{self, Inlay, tokens};
+use crate::project::editor::{self, Inlay, imports, named_fields};
 use crate::project::outline::{self, Outline};
 use crate::project::places::{self, Referred};
 use crate::project::{Project, Resolved};
@@ -116,7 +116,7 @@ pub(crate) fn build<'program>(
     for file in project.indexed() {
         wanted.insert(file.id);
         index.outlines.insert(file.id, outline::of(file.syntax()));
-        let imports = imports(project, &modules, file);
+        let imports = imports::of(project, &modules, file);
         index.entries.insert(file.id, imports);
     }
     let mut builder = Builder {
@@ -153,57 +153,7 @@ pub(crate) fn build<'program>(
     index
 }
 
-/// The imported modules of a file, and the names that it imports from them.
-fn imports(project: &Project<'_>, modules: &asterion_resolve::Modules, file: &File) -> Vec<Spot> {
-    let mut entries = Vec::new();
-    for import in file.syntax().imports() {
-        let path = tokens::path_of(&import);
-        let (Some(first), Some(last)) = (path.first(), path.last()) else {
-            continue;
-        };
-        let range = TextRange::new(first.text_range().start(), last.text_range().end());
-        let path: Vec<_> = path.iter().map(|token| token.text().to_owned()).collect();
-        let path = path.join("/");
-        let Some(target) = modules.find_from(file.id, &path) else {
-            continue;
-        };
-        let target = project.file(target);
-        let referred = Referred {
-            place: Some(Span {
-                file: target.id,
-                range: TextRange::empty(TextSize::default()),
-            }),
-            header: format!("import {path}"),
-            doc: String::new(),
-        };
-        entries.push(spot(range, None, None, Some(referred)));
-        let names = import.names().into_iter().flat_map(|list| list.names());
-        for name in names {
-            let Some(token) = name.upper().or_else(|| name.lower()) else {
-                continue;
-            };
-            let referred = declared_in(project, modules, target.id, token.text());
-            entries.push(spot(token.text_range(), None, None, referred));
-        }
-    }
-    entries
-}
-
-/// The declaration called `name` of a module, or the one that it passes on.
-fn declared_in(
-    project: &Project<'_>,
-    modules: &asterion_resolve::Modules,
-    module: FileId,
-    name: &str,
-) -> Option<Referred> {
-    let (tree, none) = (|file| project.tree(file), TraitNames::default());
-    let program = project.names(modules, &tree, &|_, _| true, &none);
-    let given = program.given(module, project.symbols.find(name)?)?;
-    let item = given.item.id;
-    places::referred(project.file(item.file), item, None)
-}
-
-fn spot(
+pub(super) fn spot(
     range: TextRange,
     name: Option<String>,
     ty: Option<String>,
@@ -311,8 +261,16 @@ impl Builder<'_> {
     /// The code of a declaration: its expressions, patterns, parameters, and written types.
     fn body(&mut self, declared: &Declared<'_>, body: &Body) -> Vec<Spot> {
         let mut entries = Vec::new();
+        let named = named_fields::nodes(body);
         for (id, expression) in body.expressions.iter() {
+            let is_written = matches!(expression.content, Expr::NamedField(_));
+            if named.contains(&expression.node) && !is_written {
+                continue;
+            }
             entries.extend(self.expression(declared, body, id, &expression.content));
+            if let Expr::NamedField(field) = &expression.content {
+                entries.extend(named_fields::unfinished(declared, id, field));
+            }
             // The effects in the clauses of `handle`.
             if let Expr::Handle { clauses, .. } = &expression.content {
                 let effects = clauses
@@ -325,6 +283,9 @@ impl Builder<'_> {
             }
         }
         for (id, pattern) in body.patterns.iter() {
+            if named.contains(&pattern.node) {
+                continue;
+            }
             entries.extend(self.pattern(declared, body, id, &pattern.content));
         }
         for local in &body.parameters {
@@ -347,7 +308,13 @@ impl Builder<'_> {
         let range = range(declared, body.expressions[id].node)?;
         let found_ty = checked.expressions.get(&id).copied();
         let ty = found_ty.map(|ty| type_text(declared, ty));
-        let owner = found_ty.and_then(|ty| owner(declared, ty));
+        let owner = if let Expr::NamedField(_) = expression {
+            // The names after the dot are those of the record.
+            let record = checked.records.get(&id).and_then(|records| records.first());
+            record.and_then(|ty| owner(declared, *ty))
+        } else {
+            found_ty.and_then(|ty| owner(declared, ty))
+        };
         if let Expr::Local(local) = expression {
             let mut found = local_entry(declared, body, *local)?;
             found.range = range;
@@ -460,7 +427,7 @@ fn local_entry(declared: &Declared<'_>, body: &Body, local: LocalId) -> Option<S
 
 /// What completion needs to know of a type: the declaration or built-in type whose module has its
 /// functions.
-fn owner(declared: &Declared<'_>, ty: TyId) -> Option<Owner> {
+pub(super) fn owner(declared: &Declared<'_>, ty: TyId) -> Option<Owner> {
     let types = &declared.checked?.types;
     match types.get(ty) {
         Ty::Named(item, _) => Some(Owner::Named(*item)),
@@ -478,7 +445,7 @@ fn owner(declared: &Declared<'_>, ty: TyId) -> Option<Owner> {
 }
 
 /// Where a node of a declaration is.
-fn range(declared: &Declared<'_>, node: NodeId) -> Option<TextRange> {
+pub(super) fn range(declared: &Declared<'_>, node: NodeId) -> Option<TextRange> {
     let anchor = Anchor {
         item: declared.item,
         node,
@@ -491,7 +458,7 @@ fn text(declared: &Declared<'_>, symbol: Symbol) -> String {
     declared.context.names.program.symbols.text(symbol)
 }
 
-fn type_text(declared: &Declared<'_>, ty: TyId) -> String {
+pub(super) fn type_text(declared: &Declared<'_>, ty: TyId) -> String {
     let checked = declared.checked.map(|checked| &checked.types);
     let Some(types) = checked else {
         return String::new();

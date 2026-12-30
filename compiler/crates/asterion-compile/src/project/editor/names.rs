@@ -158,6 +158,9 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
         if kind == SyntaxKind::FieldExpr {
             return self.member(token, parent);
         }
+        if kind == SyntaxKind::NamedFieldExpr {
+            return self.referred(token.text_range());
+        }
         if kind == SyntaxKind::Clause {
             return self.operation(token, parent);
         }
