@@ -289,3 +289,36 @@ fn a_record_that_changes_in_a_loop_becomes_variables() {
     let text = main_of(&simplified(vec![main]));
     assert!(!text.contains("new") && !text.contains("field"), "{text}");
 }
+
+// [ARC-11]
+#[test]
+fn an_object_that_goes_into_another_one_is_made_after_the_loop_that_changes_it() {
+    let changes = Statement::Loop(
+        LabelId(0),
+        Block(vec![
+            define(3, Value::Field(l(2), 0)),
+            when(3, vec![Statement::Break(LabelId(0))], vec![]),
+            define(4, add(3, 0)),
+            define(5, object(0, &[4])),
+            Statement::Set(l(2), l(5)),
+        ]),
+    );
+    let main = function(
+        "main",
+        1,
+        "n first* inner* x more next* outer* read*",
+        vec![
+            define(1, object(0, &[0])),
+            Statement::Declare(l(2)),
+            Statement::Set(l(2), l(1)),
+            changes,
+            define(6, object(0, &[0, 2])),
+            define(7, Value::Field(l(6), 1)),
+            Statement::Return(l(7)),
+        ],
+    );
+    let text = main_of(&simplified(vec![main]));
+    let [last_change, made] = ["wrapping add", "new"].map(|what| text.find(what));
+    assert!(last_change.is_some() && last_change < made, "{text}");
+    assert_eq!(text.matches("new").count(), 1, "{text}");
+}

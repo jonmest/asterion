@@ -124,7 +124,12 @@ impl Splitter<'_> {
                 true
             }
             Statement::Let(local, value) if self.scalars.contains_key(local) => {
-                self.define(*local, value, output);
+                let mut value = value.clone();
+                if !matches!(value, Value::Copy(_)) {
+                    // What goes into it can be taken apart as well.
+                    self.make_again(change::locals_read(&mut value), output);
+                }
+                self.define(*local, &value, output);
                 true
             }
             Statement::Let(local, Value::Field(object, field)) => {
@@ -244,7 +249,13 @@ impl Splitter<'_> {
 
     /// A statement that an object may leave the function with: it is made here.
     fn leaving(&mut self, mut statement: Statement, output: &mut Vec<Statement>) {
-        for local in change::locals_used(&mut statement) {
+        self.make_again(change::locals_used(&mut statement), output);
+        output.push(statement);
+    }
+
+    /// Makes a new object for each of these that is taken apart.
+    fn make_again(&mut self, used: Vec<&mut LocalId>, output: &mut Vec<Statement>) {
+        for local in used {
             let Some(scalars) = self.scalars.get(local) else {
                 continue;
             };
@@ -263,6 +274,5 @@ impl Splitter<'_> {
             output.push(Statement::Let(made, value));
             *local = made;
         }
-        output.push(statement);
     }
 }
