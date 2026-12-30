@@ -18,7 +18,7 @@ import dynamodb/observed
 type Kind =
   | Page
   | Download { file: String }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 type Visit = {
   site: String,

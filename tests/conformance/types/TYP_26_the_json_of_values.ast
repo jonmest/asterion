@@ -1,7 +1,8 @@
 import std/core/decimal with Decimal
 import std/core/list with List
-import std/encoding with Decode, Encode
+import std/encoding with Decode, Encode, Quoted
 import std/encoding/json
+import std/testing with assert_panics
 
 fn text[T: Encode](value: T) -> String { json.encode(value) }
 
@@ -25,8 +26,8 @@ test "numbers" {
   assert(text(1.5) == "1.5" && text(2.0) == "2.0" && text(0.5f32) == "0.5")
   assert(text(0.0 / 0.0) == "\"NaN\"" && text(1.0 / 0.0) == "\"Infinity\"")
   assert(text(-1.0 / 0.0) == "\"-Infinity\"")
-  assert(back("12") == Ok(12) && back("-7") == Ok(-7i8) && back("\"7\"") == Ok(7u64))
-  assert(back("\"9007199254740993\"") == Ok(9_007_199_254_740_993i64))
+  assert(back("12") == Ok(12) && back("-7") == Ok(-7i8) && back("7") == Ok(7u64))
+  assert(back("9007199254740993") == Ok(9_007_199_254_740_993i64))
 
   assert(
     back("1.5") == Ok(1.5) && back("\"Infinity\"") == Ok(1.0 / 0.0) && back("0.5") == Ok(0.5f32),
@@ -40,6 +41,27 @@ test "numbers" {
 
   let plain: Result[i64, String] = back("7")
   assert(plain == Ok(7))
+
+  // A text is no number, whatever is in it.
+  let text: Result[i64, String] = back("\"7\"")
+  assert(text == Err("line 1, column 1: expected a whole number, found a string"))
+
+  let text: Result[f64, String] = back("\"1.5\"")
+  assert(text == Err("line 1, column 1: expected a number, found a string"))
+}
+
+test "a number in quotes" {
+  let large = Quoted { value: 9_007_199_254_740_993i64 }
+  assert(text(large) == "\"9007199254740993\"" && back("\"9007199254740993\"") == Ok(large))
+  let price = Quoted { value: half() }
+  assert(text(price) == "\"0.5\"" && back("\"0.50\"") == Ok(price))
+
+  let plain: Result[Quoted[i64], String] = back("7")
+  assert(plain == Err("line 1, column 1: expected a number in quotes, found a number"))
+  let word: Result[Quoted[i64], String] = back("\" 7\"")
+  assert(word == Err("line 1, column 1: expected a number in quotes, found another string"))
+  let small: Result[Quoted[u8], String] = back("\"256\"")
+  assert(small == Err("line 1, column 1: the number does not fit `u8`"))
 }
 
 test "text, truth, and nothing" {
@@ -58,8 +80,33 @@ test "text, truth, and nothing" {
     character == Err("line 1, column 1: expected a string with one character, found one with 2"),
   )
 
-  let decimal: Result[Decimal, String] = back("\"12.50\"")
-  assert(decimal == Ok(Decimal.new(25) * half()) && text(half()) == "\"0.5\"")
+  let decimal: Result[Decimal, String] = back("12.50")
+  assert(decimal == Ok(Decimal.new(25) * half()) && text(half()) == "0.5")
+
+  let digits: Result[Decimal, String] = back("\"12.50\"")
+  assert(digits == Err("line 1, column 1: expected a number, found a string"))
+
+  let truth: Result[Bool, String] = back("\"true\"")
+  assert(truth == Err("line 1, column 1: expected true or false, found a string"))
+
+  let number: Result[String, String] = back("7")
+  assert(number == Err("line 1, column 1: expected a string, found a number"))
+}
+
+test "bytes are a text in base64" {
+  let bytes: Array[u8] = [251, 255]
+  assert(text(bytes) == "\"+/8=\"" && back("\"+/8=\"") == Ok(bytes))
+
+  let numbers: Result[Array[u8], String] = back("[251, 255]")
+  assert(numbers == Err("line 1, column 1: expected bytes in base64, found a list"))
+
+  for other in ["\"-_8=\"", "\"+/8\""] {
+    let read: Result[Array[u8], String] = back(other)
+    assert(
+      read
+        == Err("line 1, column 1: expected bytes in base64 with `+`, `/`, and `=` at the end, found another form of it"),
+    )
+  }
 }
 
 test "collections" {
@@ -86,21 +133,27 @@ test "collections" {
   assert(nested == Err("line 1, column 11: [1][1]: expected a whole number, found null"))
 }
 
-test "a map is an object if its keys are strings" {
+test "a map is an object, whose names are the texts of the keys" {
   let by_name = Map.new().insert("b", 2).insert("a", 1)
   assert(text(by_name) == "{\"a\":1,\"b\":2}")
 
   let by_number = Map.new().insert(2, "b").insert(1, "a")
-  assert(text(by_number) == "[[1,\"a\"],[2,\"b\"]]")
+  assert(text(by_number) == "{\"1\":\"a\",\"2\":\"b\"}")
 
   let empty: Map[i32, i32] = Map.new()
-  assert(text(empty) == "[]")
+  assert(text(empty) == "{}")
 
   let names: Result[Map[String, i32], String] = back("{\"a\":1,\"b\":2}")
   assert(names == Ok(by_name))
 
-  let numbers: Result[Map[i32, String], String] = back("[[1,\"a\"],[2,\"b\"]]")
+  let numbers: Result[Map[i32, String], String] = back("{\"1\":\"a\",\"2\":\"b\"}")
   assert(numbers == Ok(by_number))
+
+  let pairs: Result[Map[i32, String], String] = back("[[1,\"a\"],[2,\"b\"]]")
+  assert(pairs == Err("line 1, column 1: expected an object, found a list"))
+
+  let same: Result[Map[i32, String], String] = back("{\"1\":\"a\",\"1.0\":\"b\"}")
+  assert(same == Err("line 1, column 10: [\"1.0\"]: this is the same key as `1`"))
 
   let wrong: Result[Map[String, i32], String] = back("{\"a\":1,\"b\":true}")
   assert(wrong == Err("line 1, column 12: b: expected a whole number, found true or false"))
@@ -110,13 +163,29 @@ test "an optional value" {
   let none: Option[i32] = None
   assert(text(Some(1)) == "1" && text(none) == "null")
   assert(back("1") == Ok(Some(1)) && back("null") == Ok(none))
+}
 
-  // `null` alone could not tell `None` from `Some(None)`.
-  let inner: Option[Option[i32]] = Some(None)
-  let outer: Option[Option[i32]] = None
-  assert(text(inner) == "{\"some\":null}" && text(outer) == "null")
-  assert(text(Some(Some(1))) == "{\"some\":1}")
-  assert(back("{\"some\":null}") == Ok(inner) && back("null") == Ok(outer))
-  assert(back("{\"some\":1}") == Ok(Some(Some(1))))
-  assert(text(Some(())) == "{\"some\":null}" && back("{\"some\":null}") == Ok(Some(())))
+fn optional[T: Encode](value: T) -> String { text(Some(value)) }
+
+fn read_optional[T: Decode](text: String) -> Result[Option[T], String] {
+  back(text)
+}
+
+test "code for any type cannot write or read a second `null`" {
+  assert(optional(1) == "1")
+
+  let none: Option[i32] = None
+  assert(optional(Some(1)) == "1")
+
+  let _ = assert_panics(fn() optional(none))
+  let _ = assert_panics(fn() optional(()))
+
+  let some: Result[Option[Option[i32]], String] = read_optional("1")
+  assert(some == Ok(Some(Some(1))))
+
+  let null: Result[Option[Option[i32]], String] = read_optional("null")
+  assert(
+    null
+      == Err("line 1, column 1: `null` stands for two values that differ here, as for `None` and `Some(None)`"),
+  )
 }

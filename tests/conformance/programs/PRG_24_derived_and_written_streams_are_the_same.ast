@@ -16,7 +16,7 @@ effect Notes {
 type WrittenCall =
   | Add { title: String }
   | Changes { query: String }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 impl calling.Call for WrittenCall {
   fn gives_stream(local self) -> Bool {

@@ -34,8 +34,8 @@ test "a slow statement is in the log with its text and never with a value" {
   }
 
   assert(entries.map(fn(entry) "${entry.message} ${entry.fields.debug()}") == [
-    "slow statement [millis=1000, waited_millis=0, rows=3, sql=\"update slow set a = $1\"]",
-    "slow statement [millis=1000, failure=\"another transaction was in the way: two at once\", sql=\"slow and bad\"]",
+    "slow statement [millis=1000.0, waited_millis=0.0, rows=3, sql=\"update slow set a = $1\"]",
+    "slow statement [millis=1000.0, failure=\"another transaction was in the way: two at once\", sql=\"slow and bad\"]",
   ])
 }
 
@@ -52,7 +52,7 @@ test "a transaction and a stream that were open for long are in the log" {
   }
 
   assert(entries.len() == 1 && entries[0].message == "slow transaction")
-  assert(entries[0].fields.debug() == "[millis=2000, statements=2, sql=\"select 1\"]")
+  assert(entries[0].fields.debug() == "[millis=2000.0, statements=2, sql=\"select 1\"]")
 }
 
 test "a stream that is read slowly is in the log with its rows" {
@@ -68,7 +68,7 @@ test "a stream that is read slowly is in the log with its rows" {
 
   assert(
     entries.map(fn(entry) "${entry.message} ${entry.fields.debug()}")
-      == ["slow stream [millis=2000, rows=2, sql=\"select n from numbers\"]"],
+      == ["slow stream [millis=2000.0, rows=2, sql=\"select n from numbers\"]"],
   )
 }
 
@@ -195,6 +195,6 @@ test "a transaction has the statements of those inside of it" {
 
   assert(
     entries.map(fn(entry) entry.fields.debug())
-      == ["[millis=2000, statements=3, sql=\"select 1\"]"],
+      == ["[millis=2000.0, statements=3, sql=\"select 1\"]"],
   )
 }

@@ -5,11 +5,16 @@ import std/net/urls
 
 type Status = Open | InProgress | Closed deriving (Eq, Ord, Debug, Codec)
 
-/// The same type before and after a variant that holds something.
-type Later = Open | InProgress | Closed | Waiting { on: String } deriving (Eq, Ord, Debug, Codec)
+/// The same names in a type whose values are objects.
+type Tagged = Open | InProgress | Closed deriving (Eq, Ord, Debug, Codec(tag: "type"))
 
-/// The same type before and after `Open` got a field that may be missing.
-type Noted = Open { note: Option[String] } | InProgress | Closed deriving (Eq, Debug, Codec)
+/// The same after a variant that holds something.
+type Later =
+  | Open
+  | InProgress
+  | Closed
+  | Waiting { on: String }
+  deriving (Eq, Ord, Debug, Codec(tag: "type"))
 
 opaque type Shown = Status deriving (Eq, Ord, Debug, Encode, Decode(shown))
 
@@ -62,25 +67,20 @@ test "a mistake is at the place of the text" {
   assert(error.mistakes[0].path == ["status"])
 }
 
-test "what was written before a variant holds something is still read" {
-  assert(json.encode(Later.Open) == "{\"type\":\"Open\"}")
-  assert(json.decode("\"Open\"")? == Later.Open)
-  assert(json.decode("{\"type\":\"Open\"}")? == Status.Open)
-  assert(json.decode("\"Open\"")? == Noted.Open { note: None })
-  assert(json.decode("{\"type\":\"Open\",\"note\":\"now\"}")? == Status.Open)
+// [TYP-102]
+test "a new variant that holds something does not change the others" {
+  let before = json.encode(Tagged.Open)
+  assert(before == "{\"type\":\"Open\"}" && json.encode(Later.Open) == before)
+  assert(json.decode(before)? == Later.Open && json.decode(before)? == Tagged.Open)
+}
 
-  let before = json.encode(Map.from_array([(Status.Open, 2)]))
-  assert(json.decode(before)? == Map.from_array([(Later.Open, 2)]))
-
-  let after = json.encode(Map.from_array([(Later.Open, 2)]))
-  assert(after == "[[{\"type\":\"Open\"},2]]")
-  assert(json.decode(after)? == Map.from_array([(Status.Open, 2)]))
-
-  let half: Result[Later, DecodeError] = json.decode("\"Waiting\"")
-  assert(problem(half) == "line 1, column 1: on: the field is missing")
-
-  let wrong: Result[Later, DecodeError] = json.decode("\"Gone\"")
-  assert(problem(wrong) == "line 1, column 1: there is no variant `Gone`")
+test "a value is read from its one form" {
+  let object: Result[Status, DecodeError] = json.decode("{\"type\":\"Open\"}")
+  assert(problem(object) == "line 1, column 1: expected a string, found an object")
+  for text in ["\"Open\"", "\"Waiting\"", "\"Gone\""] {
+    let name: Result[Later, DecodeError] = json.decode(text)
+    assert(problem(name) == "line 1, column 1: expected an object, found a string")
+  }
 }
 
 test "a query and a form have the same text" {

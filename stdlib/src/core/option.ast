@@ -165,7 +165,7 @@ impl[T: Debug] Debug for Option[T] {
   fn debug_parts(self) -> debug.DebugParts {
     match self {
       Some(value) => match Debug.debug_parts(value) {
-        Null => Object([("some", Null)])
+        Null => Object([("Some", Null)])
         parts => parts
       }
       None => Null

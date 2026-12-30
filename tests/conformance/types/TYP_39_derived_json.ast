@@ -6,8 +6,8 @@ type Item = { name: String, count: i32, note: Option[String] } deriving (Eq, Deb
 type Status =
   | Open
   | Placed { id: i32, items: Array[Item] }
-  | Paid(i32, String)
-  deriving (Eq, Debug, Encode, Decode)
+  | Paid { amount: i32, by: String }
+  deriving (Eq, Debug, Encode(tag: "type"), Decode(tag: "type"))
 
 type Page[T] = { items: Array[T], next: Option[i32] } deriving (Eq, Debug, Encode, Decode)
 
@@ -29,24 +29,70 @@ test "a record is an object with its fields" {
   assert(back(item) == Ok(item))
 }
 
-test "a missing field is `None`, and a field that the type does not have is ignored" {
+test "a missing field is `None`, and a field that the type does not have is a mistake" {
   let item = Item { name: "a", count: 2, note: None }
-  assert(json.decode("{\"name\":\"a\",\"count\":2,\"more\":1}")? == item)
+  assert(json.decode("{\"name\":\"a\",\"count\":2}")? == item)
   assert(problem("{\"name\":\"a\"}", item) == "line 1, column 1: count: the field is missing")
+  assert(
+    problem("{\"name\":\"a\",\"count\":2,\"size\":1}", item)
+      == "line 1, column 23: size: there is no field with this name",
+  )
 }
 
-test "a variant is an object with its name as `type`" {
+type Shown = { name: String } deriving (Eq, Debug, Encode, Decode(unknown: Ignored))
+
+type Seen =
+  | Added { name: String, shown: Shown }
+  | Gone
+  deriving (Eq, Debug, Codec(tag: "type", unknown: Ignored))
+
+type Around = { seen: Seen } deriving (Eq, Debug, Codec)
+
+// [TYP-103]
+test "a type can take no notice of other fields, for itself alone" {
+  let text = "{\"name\":\"a\",\"count\":2}"
+  let shown = Shown { name: "a" }
+  assert(json.decode(text)? == shown)
+
+  let added = "{\"by\":1,\"type\":\"Added\",\"shown\":${text},\"name\":\"b\"}"
+  assert(json.decode(added)? == Seen.Added { name: "b", shown })
+  assert(json.decode("{\"type\":\"Gone\",\"at\":[]}")? == Seen.Gone)
+  assert(json.decode("{\"seen\":{\"type\":\"Gone\",\"at\":3}}")? == Around { seen: Gone })
+
+  assert(
+    problem("{\"seen\":{\"type\":\"Gone\"},\"at\":3}", Around { seen: Gone })
+      == "line 1, column 25: at: there is no field with this name",
+  )
+}
+
+type Empty = {} deriving (Eq, Debug, Codec)
+
+// [TYP-103]
+test "what holds nothing takes nothing either" {
+  assert(json.decode("{}")? == Empty {})
+  assert(problem("{\"a\":1}", Empty {}) == "line 1, column 2: a: there is no field with this name")
+  assert(problem("[]", Empty {}) == "line 1, column 1: expected an object, found a list")
+  assert(
+    problem("{\"type\":\"Open\",\"id\":1}", Status.Open)
+      == "line 1, column 16: id: there is no field with this name",
+  )
+}
+
+// [TYP-102]
+test "a variant is an object with its name in the field that is the tag" {
   let item = Item { name: "a", count: 2, note: Some("x") }
   assert(json.encode(Status.Open) == "{\"type\":\"Open\"}")
-  assert(json.encode(Paid(1, "x")) == "{\"type\":\"Paid\",\"values\":[1,\"x\"]}")
+  assert(
+    json.encode(Paid { amount: 1, by: "x" }) == "{\"type\":\"Paid\",\"amount\":1,\"by\":\"x\"}",
+  )
   assert(json.encode(Placed { id: 1, items: [] }) == "{\"type\":\"Placed\",\"id\":1,\"items\":[]}")
   assert(back(Placed { id: 1, items: [item] }) == Ok(Placed { id: 1, items: [item] }))
-  assert(back(Paid(1, "x")) == Ok(Paid(1, "x")))
+  assert(back(Paid { amount: 1, by: "x" }) == Ok(Paid { amount: 1, by: "x" }))
   assert(back(Status.Open) == Ok(Status.Open))
 }
 
 test "a type with a parameter needs the trait for the parameter" {
-  let page = Page { items: [Status.Open, Paid(2, "y")], next: Some(2) }
+  let page = Page { items: [Status.Open, Paid { amount: 2, by: "y" }], next: Some(2) }
   assert(back(page) == Ok(page))
 }
 
@@ -66,13 +112,13 @@ test "an error says where the JSON does not fit" {
   assert(problem("{\"id\":1}", Status.Open) == "line 1, column 1: type: the field is missing")
 
   assert(
-    problem("{\"type\":\"Paid\",\"values\":[1]}", Status.Open)
-      == "line 1, column 25: values: expected a list with 2 values, found one with 1",
+    problem("{\"type\":\"Paid\",\"amount\":1}", Status.Open)
+      == "line 1, column 1: by: the field is missing",
   )
 
   assert(
-    problem("{\"type\":\"Paid\",\"values\":[1,2]}", Status.Open)
-      == "line 1, column 28: values[1]: expected a string, found a number",
+    problem("{\"type\":\"Paid\",\"amount\":1,\"by\":2}", Status.Open)
+      == "line 1, column 32: by: expected a string, found a number",
   )
 
   assert(

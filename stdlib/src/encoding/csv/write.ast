@@ -2,15 +2,16 @@
 
 import std/core/stream with Stream
 import std/encoding/base64
+import std/encoding/csv/columns with check_type
 import std/encoding/csv/scan with marks
-import std/encoding/json
 import std/encoding/number with written
 import std/encoding/shape with Shape
 import std/encoding/value with Encode, Value, kind
 
 /// The rows of some records, each line with `\r\n` at its end, as the standard asks. With
 /// `guard_formulas`, a text that a spreadsheet would run as a formula gets a `'` before it, for
-/// values that come from others.
+/// values that come from others. A type with a list or a record in a field is a panic, because a field of CSV
+/// is one text.
 /// also: write, stringify, DictWriter, to_csv
 pub(pkg) fn encode[T: Encode](
   records: Array[T],
@@ -19,6 +20,7 @@ pub(pkg) fn encode[T: Encode](
   guard_formulas: Bool = false,
 ) -> String {
   let _ = marks(separator)
+  check_type(T.shape())
   let how = Written { separator: "${separator}", guard_formulas }
   let values = records.map(fn(record) record.encode())
   let names = names_of(T.shape(), values)
@@ -39,6 +41,8 @@ pub(pkg) fn encode_stream[T: Encode, E](
   guard_formulas: Bool = false,
 ) -> Stream[Array[u8], E] {
   let _ = marks(separator)
+  check_type(T.shape())
+
   let how = Written { separator: "${separator}", guard_formulas }
 
   Stream.unfold(
@@ -70,10 +74,10 @@ type Written = { separator: String, guard_formulas: Bool }
 /// values, in the order in which they come first.
 fn names_of(shape: Shape, values: Array[Value]) -> Array[String] {
   match shape {
-    Fields(fields) => fields().map(fn(field) field.0)
-    Variants(variants, _) if !shape.is_a_name() => {
+    Fields { fields, .. } => fields().map(fn(field) field.0)
+    Variants { tag, variants, .. } => {
       let inside = variants().flat_map(fn(variant) variant.1.map(fn(field) field.0))
-      ["type"].concat(different(inside))
+      [tag].concat(different(inside))
     }
     _ => different(values.flat_map(fn(value) match value {
       Object(fields) => fields.map(fn(field) field.0)
@@ -150,7 +154,7 @@ fn field(value: Value, how: Written) -> String {
     }
 
     Bytes(bytes) => base64.encode(bytes)
-    List(_) | Object(_) => in_quotes(json.encode(value), how)
+    List(_) | Object(_) => panic("a field of CSV is one text, and not ${value.kind()}")
   }
 }
 

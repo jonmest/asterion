@@ -6,7 +6,7 @@ import std/net/http with Refusal, Request
 import std/net/http/socket with SocketMessage
 import std/net/urls with Url
 
-type Fields = { a: Array[String] } deriving (Eq, Debug, Decode)
+type Fields = { a: Array[String] } deriving (Eq, Debug, Decode(unknown: Ignored))
 
 test "a form with as many fields as it may have" {
   let part = "\r\n--x\r\ncontent-disposition: form-data; name=\"a\"\r\n\r\n${"b".repeat(2000)}"

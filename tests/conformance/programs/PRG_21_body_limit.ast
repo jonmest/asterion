@@ -5,7 +5,7 @@ import std/net/http with Request, Response
 import std/net/remote with Api, CallProblem
 import std/net/remote/calling with Answer
 
-type ShopCall = | Count deriving (Eq, Debug, Codec)
+type ShopCall = | Count deriving (Eq, Debug, Codec(tag: "type"))
 
 impl calling.Call for ShopCall {}
 

@@ -233,7 +233,9 @@ test "a version that no storage gives does not go into a header" {
   assert(part([("etag", "\"v\"")]) == Err(Changed("a")) && part([]) == Ok([97]))
 
   let (answer, asked) = against([]) {
-    Storage.upload_link("a", duration"1m", About.new("text/plain"), only: IfVersion(odd))?
+    Storage.upload_link("a", duration"1m", About.new("text/plain"), only: IfVersion {
+      version: odd,
+    })?
   }
 
   assert(

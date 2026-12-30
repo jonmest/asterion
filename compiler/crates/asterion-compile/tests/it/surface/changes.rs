@@ -60,22 +60,6 @@ fn removing_or_changing_a_public_declaration_needs_the_first_number() {
             ("pub let limit: i32 = 1", "pub let limit = 1u8"),
             ("pub type A = { a: i32 }", "pub type A = { a: i64 }"),
             ("pub type A = | B | C", "pub type A = | B"),
-            (
-                "pub type A = { a: i32 } deriving (Codec)",
-                "pub type A = { a as \"b\": i32 } deriving (Codec)",
-            ),
-            (
-                "pub type A = B | C deriving (Codec)",
-                "pub type A = B | C deriving (Codec(names: \"snake_case\"))",
-            ),
-            (
-                "pub type A = B { c_d: u8 } | E deriving (Encode)",
-                "pub type A = B { c_d: u8 } | E deriving (Encode(names: \"camelCase\"))",
-            ),
-            (
-                "pub type A = B | C(String) deriving (Decode)",
-                "pub type A = B | C(String) as _ deriving (Decode)",
-            ),
             ("pub type A = | B(i32)", "pub type A = | B(i32, i32)"),
             (
                 "pub type A = { a: i32 } deriving (Eq)",
@@ -93,6 +77,40 @@ fn removing_or_changing_a_public_declaration_needs_the_first_number() {
                 "pub type A = { a: i32 }\npub trait T { fn f(self) -> i32 }\n\
                  impl T for A { fn f(self) -> i32 { 1 } }",
                 "pub type A = { a: i32 }\npub trait T { fn f(self) -> i32 }",
+            ),
+        ],
+    );
+}
+
+// [PKG-14], [TYP-67], [TYP-102], [TYP-103]
+#[test]
+fn another_form_outside_needs_the_first_number() {
+    all_need(
+        Number::First,
+        &[
+            (
+                "pub type A = { a: i32 } deriving (Codec)",
+                "pub type A = { a as \"b\": i32 } deriving (Codec)",
+            ),
+            (
+                "pub type A = B | C deriving (Codec)",
+                "pub type A = B | C deriving (Codec(names: \"snake_case\"))",
+            ),
+            (
+                "pub type A = B { c_d: u8 } | E deriving (Encode(tag: \"a\"))",
+                "pub type A = B { c_d: u8 } | E deriving (Encode(tag: \"a\", names: \"camelCase\"))",
+            ),
+            (
+                "pub type A = B | C { d: String } deriving (Decode(tag: \"a\"))",
+                "pub type A = B | C(String) as _ deriving (Decode(tag: \"a\"))",
+            ),
+            (
+                "pub type A = B | C deriving (Codec(tag: \"a\"))",
+                "pub type A = B | C deriving (Codec(tag: \"b\"))",
+            ),
+            (
+                "pub type A = { b: u8 } deriving (Codec(unknown: Ignored))",
+                "pub type A = { b: u8 } deriving (Codec)",
             ),
         ],
     );
@@ -373,14 +391,16 @@ fn the_names_for_the_outside_belong_to_each_trait() {
     let more = "pub type A = { b_c: u8 } deriving (Codec, FromRow(names: \"camelCase\"))";
     assert_eq!(changes(plain, more).0, Number::Second);
     let variants = |style: &str| {
-        format!("pub type A = B {{ c_d: u8 }} | EF deriving (Encode(names: \"{style}\"))")
+        let settings = format!("tag: \"type\", names: \"{style}\"");
+        format!("pub type A = B {{ c_d: u8 }} | EF deriving (Encode({settings}))")
     };
     let (_, reasons) = changes(&variants("snake_case"), &variants("kebab-case"));
     assert_eq!(
         reasons,
         [
-            "`impl @std/encoding.Encode for main.A` changed\n    before: impl { B as \"b\"; EF as \
-             \"ef\" }\n    now:    impl { B as \"b\"; B.c_d as \"c-d\"; EF as \"ef\" }"
+            "`impl @std/encoding.Encode for main.A` changed\n    before: impl { tag \"type\"; B as \
+             \"b\"; EF as \"ef\" }\n    now:    impl { tag \"type\"; B as \"b\"; B.c_d as \"c-d\"; EF \
+             as \"ef\" }"
         ]
     );
 }

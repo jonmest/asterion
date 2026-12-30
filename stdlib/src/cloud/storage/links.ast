@@ -30,7 +30,7 @@ pub(pkg) fn upload_link(
   only: PutCondition = Always,
   size: Option[u64] = None,
 ) -> UploadLink does Storage, Fail[StorageError] {
-  if let IfVersion(version) = only {
+  if let IfVersion { version } = only {
     if !can_be_version(version) {
       Fail.raise(Invalid("${version.take(80).debug()} is not the version of an object"))
     }

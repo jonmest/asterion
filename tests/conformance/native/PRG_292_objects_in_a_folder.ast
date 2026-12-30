@@ -45,12 +45,9 @@ test "a file that somebody edits has another version and no sum" {
     assert(after.version != before.version && after.sha256 == None && after.size == 12)
     assert(Storage.get("note.txt")?.read_text()? == "two and more")
 
-    let old = Storage.put(
-      "note.txt",
-      [],
-      About.new("text/plain"),
-      only: IfVersion(before.version),
-    )
+    let old = Storage.put("note.txt", [], About.new("text/plain"), only: IfVersion {
+      version: before.version,
+    })
 
     assert(old == Err(Changed("note.txt")))
   }?

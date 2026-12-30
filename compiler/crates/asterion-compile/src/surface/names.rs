@@ -2,7 +2,7 @@
 //! to the type, because each trait can write them in another way.
 
 use asterion_resolve::{
-    Abstraction, Field, ItemKind, NameStyle, Payload, SignatureKind, TypeDefinition,
+    Abstraction, Field, ItemKind, Outside, Payload, SignatureKind, TypeDefinition,
 };
 use asterion_span::{ItemId, Symbol};
 use asterion_spec::library::names;
@@ -13,8 +13,8 @@ use crate::surface::View;
 /// How the JSON of a type is made.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Json {
-    /// How its names are written.
-    pub(crate) style: Option<NameStyle>,
+    /// How its names are written, and which others are taken.
+    pub(crate) outside: Outside,
     /// The function that checks a value which was read (MOD-21).
     pub(crate) function: Option<Symbol>,
 }
@@ -28,7 +28,11 @@ pub(crate) fn of_json(view: View<'_>, derived: &[asterion_resolve::Derived]) -> 
             traits.any(|known| view.modules.is(of, known, view.project.symbols))
         };
         if one.of.is_ok_and(is_it) {
-            json.style = json.style.or(one.style);
+            json.outside = Outside {
+                style: json.outside.style.or(one.outside.style),
+                tag: json.outside.tag.or(one.outside.tag),
+                ignores_unknown: json.outside.ignores_unknown || one.outside.ignores_unknown,
+            };
             json.function = json.function.or(one.function);
         }
     }
@@ -52,8 +56,14 @@ pub(crate) fn of_implementation(view: View<'_>, of: ItemId, ty: ItemId) -> Vec<S
     if let ItemKind::Type(_, Abstraction::Opaque) = item.kind {
         return Vec::new();
     }
-    let (style, symbols) = (derived.style, project.symbols);
+    let (style, symbols) = (derived.outside.style, project.symbols);
     let mut found = Vec::new();
+    if let Some(tag) = derived.outside.tag {
+        found.push(format!("tag \"{}\"", project.text(tag)));
+    }
+    if derived.outside.ignores_unknown {
+        found.push("unknown ignored".to_owned());
+    }
     let mut add = |before: &str, name: Symbol, outside: Symbol| {
         if name != outside {
             found.push(format!("{before}{}", with_outside(project, name, outside)));

@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use asterion_resolve::{
-    Item, NameStyle, Operation, PackageId, Payload as Contents, Sent, Signature, SignatureKind,
-    Takes, TypeDefinition, TypeId, TypeRef,
+    Item, NameStyle, Operation, Outside, PackageId, Payload as Contents, Sent, Signature,
+    SignatureKind, Takes, TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::ItemId;
 use asterion_spec::library;
@@ -12,7 +12,7 @@ use asterion_spec::library;
 use crate::project::Resolved;
 use crate::surface::public::View;
 use crate::surface::wire::{
-    Answer, Api, Apis, Call, Checked, Declared, Field, Payload, Shape, Ty, Variant,
+    Answer, Api, Apis, Call, Checked, Declared, Field, Payload, Record, Shape, Sum, Ty, Variant,
 };
 use crate::surface::{names, sources};
 
@@ -206,7 +206,7 @@ impl Describer<'_, '_> {
         let hand: Vec<_> = hand.map(|hand| hand.implementation).collect();
         let shape = if hand.is_empty() {
             let json = names::of_json(view, derived);
-            let inner = self.definition(signature, definition, json.style);
+            let inner = self.definition(signature, definition, json.outside);
             match json.function {
                 Some(function) => {
                     let function = view.project.text(function);
@@ -233,11 +233,15 @@ impl Describer<'_, '_> {
         &mut self,
         signature: &Signature,
         definition: &TypeDefinition,
-        style: Option<NameStyle>,
+        outside: Outside,
     ) -> Shape {
         let (project, symbols) = (self.view.project, self.view.project.symbols);
+        let style = outside.style;
         match definition {
-            TypeDefinition::Record(fields) => Shape::Record(self.fields(signature, fields, style)),
+            TypeDefinition::Record(fields) => Shape::Record(Record {
+                ignores_unknown: outside.ignores_unknown,
+                fields: self.fields(signature, fields, style),
+            }),
             TypeDefinition::Sum(variants) => {
                 let (named, others): (Vec<_>, Vec<_>) = variants
                     .iter()
@@ -245,11 +249,8 @@ impl Describer<'_, '_> {
                 let named = named.into_iter().map(|variant| Variant {
                     name: project.text(variant.outside(style, symbols)),
                     payload: match &variant.payload {
-                        Contents::Nothing => Payload::Nothing,
-                        Contents::Positional(types) => {
-                            let types = types.iter().map(|ty| self.ty(signature, *ty));
-                            Payload::Positional(types.collect())
-                        }
+                        // Values without names have no JSON, which the type reports (TYP-26).
+                        Contents::Nothing | Contents::Positional(_) => Payload::Nothing,
                         Contents::Labeled(fields) => {
                             Payload::Labeled(self.fields(signature, fields, style))
                         }
@@ -261,7 +262,11 @@ impl Describer<'_, '_> {
                     name: String::new(),
                     payload: Payload::OtherNames,
                 }));
-                Shape::Sum(variants)
+                Shape::Sum(Sum {
+                    ignores_unknown: outside.ignores_unknown,
+                    tag: outside.tag.map(|tag| project.text(tag)),
+                    variants,
+                })
             }
             TypeDefinition::Alias(ty) | TypeDefinition::Wrapper(ty) => {
                 Shape::Alias(self.ty(signature, *ty))
@@ -307,9 +312,9 @@ impl Describer<'_, '_> {
 
 fn mark_shape(shape: &mut Shape, mark: &impl Fn(&mut Vec<Field>)) {
     match shape {
-        Shape::Record(fields) => mark(fields),
-        Shape::Sum(variants) => {
-            for variant in variants {
+        Shape::Record(record) => mark(&mut record.fields),
+        Shape::Sum(sum) => {
+            for variant in &mut sum.variants {
                 if let Payload::Labeled(fields) = &mut variant.payload {
                     mark(fields);
                 }

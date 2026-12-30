@@ -147,4 +147,7 @@ impl[X: Display] Display for Problem[X] {
 /// service had made then, so that each change has the version one higher than the one before. A
 /// page that loads a value and listens to its changes puts them together with `std/web/page`, because the
 /// answer and the changes come on two connections.
-pub(pkg) type Versioned[T] = { version: u64, value: T } deriving (Eq, Debug, Codec)
+pub(pkg) type Versioned[T] = {
+  version: u64,
+  value: T,
+} deriving (Eq, Debug, Codec(unknown: Ignored))

@@ -162,7 +162,7 @@ type Back = {
   error_description: Option[String],
   /// The name of the person, which Apple gives here and only once.
   user: Option[String],
-} deriving (Decode)
+} deriving (Decode(unknown: Ignored))
 
 /// Finishes what `start` began, when the browser comes back: checks that it is the same browser and the right provider,
 /// gets the tokens, checks the ID token, and gives `body` the person. Nothing of the sign-in is left in the browser then,

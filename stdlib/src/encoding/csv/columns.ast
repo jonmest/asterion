@@ -8,23 +8,23 @@ import std/encoding/shape with Shape
 /// A field that a type wants, and which one of the row it is.
 pub(pkg) type Column = { name: String, shape: Shape, position: usize }
 
-/// The columns of a row, in the order of the type. Those of a sum type depend on what the row has
-/// in `type`.
+/// The columns of a row, in the order of the type. Those of a sum type depend on the name of the variant in
+/// the row.
 pub(pkg) fn columns_of(shape: Shape, row: Placed) -> Array[Column] {
   let { names: { all: names, .. }, texts, .. } = row
   match shape {
-    Fields(fields) if names.is_empty() => {
+    Fields { fields, .. } if names.is_empty() => {
       let fields = fields()
       by_position(fields.len().min(texts.len()), fn(position) fields[position])
     }
 
-    Fields(fields) => by_name(fields(), names)
+    Fields { fields, .. } => by_name(fields(), names)
 
-    Variants(variants, _) if !shape.is_a_name() => {
-      let name = names.position(fn(name) name == "type").and_then(fn(at) texts.get(at))
+    Variants { tag, variants, .. } => {
+      let name = names.position(fn(name) name == tag).and_then(fn(at) texts.get(at))
       let chosen = variants().find(fn(variant) Some(variant.0) == name)
       by_name(
-        [("type", Shape.AnyText)].concat(chosen.map(fn(variant) variant.1).unwrap_or([])),
+        [(tag, Shape.AnyText)].concat(chosen.map(fn(variant) variant.1).unwrap_or([])),
         names,
       )
     }
@@ -63,27 +63,46 @@ fn by_name(fields: Array[(String, Shape)], names: Array[String]) -> Array[Column
   })
 }
 
+/// A type whose rows have fields that are not one text is a mistake in the program: CSV has no lists and no
+/// records inside of a row.
+pub(pkg) fn check_type(shape: Shape) -> Unit {
+  let fields = match shape {
+    Fields { fields, .. } => fields()
+    Variants { variants, .. } => variants().flat_map(fn(variant) variant.1)
+    Elements(inside) | Distinct(inside) | Entries(inside) => [("0", inside())]
+    Together(inside) => inside().enumerate().map(fn(one) ("${one.0}", one.1))
+    _ => []
+  }
+
+  for (name, shape) in fields {
+    let inside = match shape {
+      Nullable(inside) => inside()
+      _ => shape
+    }
+    let what = match inside {
+      Elements(_) | Distinct(_) | Together(_) => "a list"
+      Entries(_) | Fields { .. } | Variants { .. } => "a value with names of its own"
+      _ => continue
+    }
+    panic("a field of CSV is one text, and `${name}` is ${what}: give each part a column")
+  }
+}
+
 /// Fails if the names of a header do not fit the type: once, and not for each row.
-pub(pkg) fn check_header(
-  shape: Shape,
-  header: Header,
-  is_strict: Bool,
-) -> Unit does Fail[DecodeError] {
+pub(pkg) fn check_header(shape: Shape, header: Header) -> Unit does Fail[DecodeError] {
   let Known({ all: names, .. }, place) = header else { return }
   if names.is_empty() { return }
 
   let mut mistakes: Array[Mistake] = []
-  let wanted = match shape {
-    Fields(fields) => fields()
+  let (wanted, ignores_unknown) = match shape {
+    Fields { fields, ignores_unknown } => (fields(), ignores_unknown)
     // A row needs only the fields of its own variant.
-    Variants(variants, _) if !shape.is_a_name() => {
+    Variants { tag, variants, ignores_unknown, .. } => {
       let fields = variants().flat_map(fn(variant) variant.1)
-      [("type", Shape.AnyText)].concat(fields.map(fn(field) (
-        field.0,
-        Shape.Nullable(fn() field.1),
-      )))
+      let fields = fields.map(fn(field) (field.0, Shape.Nullable(fn() field.1)))
+      ([(tag, Shape.AnyText)].concat(fields), ignores_unknown)
     }
-    _ => []
+    _ => ([], true)
   }
 
   for (name, shape) in wanted {
@@ -99,9 +118,9 @@ pub(pkg) fn check_header(
 
   for name in names {
     if is_record && !known.contains(name) {
-      if is_strict {
+      if !ignores_unknown {
         let problem = "there is no field with this name${hint(name, known)}"
-        mistakes = mistakes.push(wrong([name], problem))
+        mistakes = mistakes.push({ wrong([name], problem) with in_name: true })
       }
     } else if seen.contains(name) {
       mistakes = mistakes.push(wrong([name], "the header has this name twice"))

@@ -49,7 +49,7 @@ test "a request has one entry with what was asked and answered, and its ID is in
     Field.new("method", "GET"),
     Field.new("path", "/orders/7"),
     Field.new("status", 404),
-    Field.new("millis", 250),
+    Field.new("millis", 250.0),
   ]
 
   assert(entries == [
@@ -154,7 +154,7 @@ test "a request that is stopped has an entry too" {
   }
 
   assert(entries.map(fn(entry) entry.message) == ["request stopped"])
-  assert(entries[0].fields.last() == Some(Field.new("millis", 1000)))
+  assert(entries[0].fields.last() == Some(Field.new("millis", 1000.0)))
 }
 
 test "requests are measured by method and status, and those that run are counted" {

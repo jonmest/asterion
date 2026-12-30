@@ -37,7 +37,7 @@ test "an i64 or a u64 from a number" {
   assert(back("9007199254740991") == Ok(9_007_199_254_740_991i64))
   assert(back("-9007199254740991") == Ok(-9_007_199_254_740_991i64))
   assert(back("9007199254740991") == Ok(9_007_199_254_740_991u64))
-  assert(back("\"9007199254740993\"") == Ok(9_007_199_254_740_993i64))
+  assert(back("9007199254740993") == Ok(9_007_199_254_740_993i64))
 }
 
 test "every whole number is exact, and one that does not fit is refused" {

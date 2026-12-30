@@ -53,8 +53,8 @@ pub(pkg) type PutCondition =
   /// Only if there is none with this key.
   | IfAbsent
   /// Only if the one that is there has this version.
-  | IfVersion(String)
-  deriving (Eq, Debug, Codec)
+  | IfVersion { version: String }
+  deriving (Eq, Debug, Codec(tag: "only"))
 
 /// Whether a storage can have given this version. One from outside with a line end would end the program, because
 /// a server gets it in a header.
@@ -69,7 +69,7 @@ pub(pkg) fn holds(only: PutCondition, version: Option[String]) -> Bool {
   match only {
     Always => true
     IfAbsent => version.is_none()
-    IfVersion(wanted) => version == Some(wanted)
+    IfVersion { version: wanted } => version == Some(wanted)
   }
 }
 

@@ -2,6 +2,7 @@
 
 mod declared;
 mod heads;
+mod outside;
 
 pub use declared::Implementations;
 pub(crate) use declared::check;

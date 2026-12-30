@@ -83,7 +83,7 @@ test "a 200 or 422 answer that does not fit the operation is Unreadable" {
   assert(amount_with(http.text("0")) == Err(Unreadable("the quantity must be 1 to 99")))
   assert(
     add_with(http.text("{\"wrong\":1}", status: 422))
-      == Err(Unreadable("reason: the field is missing")),
+      == Err(Unreadable("wrong: there is no field with this name\nreason: the field is missing")),
   )
 
   assert(
@@ -108,6 +108,6 @@ test "a stream whose event is not JSON or not the value is Unreadable" {
   )
   assert(
     next_change(stream_response("data: {\"name\":1}\n\n"))
-      == Err(Unreadable("title: the field is missing")),
+      == Err(Unreadable("name: there is no field with this name\ntitle: the field is missing")),
   )
 }

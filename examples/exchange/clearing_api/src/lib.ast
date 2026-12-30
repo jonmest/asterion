@@ -35,7 +35,7 @@ pub type ClearingProblem =
 
   /// The clearing service could not save its ledger.
   | StorageFailed { reason: String }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 impl Display for ClearingProblem {
   fn display(self) -> String {

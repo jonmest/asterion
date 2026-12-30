@@ -44,7 +44,7 @@ pub fn field(item: local Attribute, name: local String) -> Option[Attribute] {
 }
 
 /// What a value of a program becomes. `Encode` says what is in it, and the shape of its type what a text or a list stands
-/// for: the digits of a `Decimal` are a number here, and a `Set` is a set.
+/// for: a `Set` is a set.
 pub(pkg) fn attribute_of[T: Encode](value: T) -> Attribute {
   attribute(value.encode(), T.shape())
 }
@@ -52,20 +52,20 @@ pub(pkg) fn attribute_of[T: Encode](value: T) -> Attribute {
 fn attribute(value: Value, shape: Shape) -> Attribute {
   match (shape, value) {
     (Nullable(inside), value) if value != Value.Null => attribute(value, inside())
-    (NumericText, Text(digits)) => Number(digits)
+
     (Distinct(inside), List(items)) => set_of(items.map(fn(item) attribute(item, inside())))
     (Elements(inside), List(items)) => List(items.map(fn(item) attribute(item, inside())))
     (Together(shapes), List(items)) =>
       List(items.zip(shapes()).map(fn(one) attribute(one.0, one.1)))
     (Entries(inside), Object(fields)) => object(fields, fn(_) inside())
 
-    (Fields(shapes), Object(fields)) => {
+    (Fields { fields: shapes, .. }, Object(fields)) => {
       let shapes = shapes()
       object(fields, fn(name) shape_of(shapes, name))
     }
 
-    (Variants(variants, _), Object(fields)) => {
-      let kind = fields.find(fn(field) field.0 == "type").map(fn(field) field.1)
+    (Variants { tag, variants, .. }, Object(fields)) => {
+      let kind = fields.find(fn(field) field.0 == tag).map(fn(field) field.1)
       let shapes = variants().find(fn(variant) Some(Value.Text(variant.0)) == kind)
       let shapes = shapes.map(fn(variant) variant.1).unwrap_or([])
       object(fields, fn(name) shape_of(shapes, name))
@@ -196,10 +196,10 @@ fn with_empty_sets(value: Value, shape: Shape) -> Value {
     (Elements(inside), List(items)) => List(items.map(fn(item) with_empty_sets(item, inside())))
     (Entries(inside), Object(fields)) =>
       Object(fields.map(fn(field) (field.0, with_empty_sets(field.1, inside()))))
-    (Fields(shapes), Object(fields)) => filled(fields, shapes())
+    (Fields { fields: shapes, .. }, Object(fields)) => filled(fields, shapes())
 
-    (Variants(variants, _), Object(fields)) => {
-      let kind = fields.find(fn(field) field.0 == "type").map(fn(field) field.1)
+    (Variants { tag, variants, .. }, Object(fields)) => {
+      let kind = fields.find(fn(field) field.0 == tag).map(fn(field) field.1)
       let shapes = variants().find(fn(variant) Some(Value.Text(variant.0)) == kind)
       filled(fields, shapes.map(fn(variant) variant.1).unwrap_or([]))
     }

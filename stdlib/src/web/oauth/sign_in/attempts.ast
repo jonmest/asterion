@@ -28,7 +28,7 @@ pub(pkg) type Attempt = {
   secret: String,
   to: String,
   begun: Time,
-} deriving (Eq, Codec)
+} deriving (Eq, Codec(unknown: Ignored))
 
 /// How many ways can be open in one browser, as in several of its tabs. More end the oldest.
 let most_attempts: usize = 4

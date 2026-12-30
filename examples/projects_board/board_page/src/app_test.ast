@@ -85,9 +85,9 @@ test "a click on the name of the provider leaves the page for the service" {
 test "the changes of others appear in the list, and leave it" {
   pretend(Some("Ada")) {
     let cake = Project { id: 2, title: "Cake", owner: "Bo", stage: Active }
-    let added = visit.open(app.app()).hears(app.news(), Put(cake))
+    let added = visit.open(app.app()).hears(app.news(), Put { project: cake })
     assert(added.shows("Cake") && added.shows("Bo, active"))
-    let gone = added.hears(app.news(), Gone(1))
+    let gone = added.hears(app.news(), Gone { id: 1 })
     assert(!gone.shows("Tea") && gone.shows("Cake"))
   }
 }

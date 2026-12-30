@@ -788,11 +788,42 @@ let wrong: Result[Array[Item], DecodeError] = json.decode("[{\"name\":\"tea\"}]"
 wrong.map_err(fn(error) "${error}")   // Err("line 1, column 2: [0].count: the field is missing")
 ```
 
-The type says what to read, so write it where nothing else decides it. A field that is missing is `None` for an `Option`, and an error otherwise. `json.encode(value, indent: 2)` is for people. An `i64` and a `u64` are numbers with all of their digits, and are also read from a text such as `"5"`. The reader of JavaScript rounds numbers above 2^53, so an id that a foreign script reads is better a `String`.
+The type says what to read, so write it where nothing else decides it. A field that is missing is `None` for an `Option`, and an error otherwise. `json.encode(value, indent: 2)` is for people. Each type has one form, which is written and read and nothing else: `asterion doc Encode` shows the table of all. A number is a number with all of its digits, also a `Decimal`. A reader in JavaScript rounds those above 2^53, so an id for one is a `Quoted[i64]`, which stands in quotes.
 
 `Decode(email)` after `deriving` lets an `opaque` type check what it reads with its function `email`.
 
-A type whose variants hold nothing is a text, and also the name of a field when it is the key of a map. Any other variant is an object with its name in `type`, such as `{"type":"Paid","amount":5}` for `Paid { amount: i64 }`. The values of `Paid(i64)` have no names, so they are a list: `{"type":"Paid","values":[5]}`.
+A type whose variants hold nothing is a text, and also the name of a field when it is the key of a map. If a variant holds something, every value is an object, and `tag` says in which field the name of the variant stands:
+
+```ml
+import std/core/decimal with Decimal
+import std/encoding/json
+
+type Payment =
+  | Paid { amount: Decimal }
+  | Free
+  deriving (Eq, Debug, Codec(tag: "kind"))
+
+json.encode(Paid { amount: decimal"19.99" })   // "{\"kind\":\"Paid\",\"amount\":19.99}"
+json.encode(Free)   // "{\"kind\":\"Free\"}"
+```
+
+There is no usual name for this field, so the compiler asks for one. It asks for the names of the values too: nobody could say what the number in `Paid(Decimal)` is called.
+
+A field that the type does not have is a mistake. A type that reads what others send, who add fields when they like, says that it takes no notice of them:
+
+```ml
+import std/encoding with DecodeError
+import std/encoding/json
+
+type Release = { name: String } deriving (Eq, Debug, Decode)
+type Loose = { name: String } deriving (Eq, Debug, Decode(unknown: Ignored))
+
+let text = "{\"name\":\"1.2\",\"stars\":7}"
+let release: Result[Release, DecodeError] = json.decode(text)
+release.map_err(fn(error) "${error}")   // Err("line 1, column 15: stars: there is no field with this name")
+let loose: Loose = json.decode(text)?
+loose.name   // "1.2"
+```
 
 Other programs often have other names. `names` after `Codec` says how all names in a type are written outside, and `as` gives one field or variant another name:
 
@@ -822,7 +853,7 @@ type Event =
   | Opened as "finding.opened" { id: u32 }
   | Resolved as "finding.resolved" { id: u32 }
   | Other(String) as _
-  deriving (Eq, Debug, Decode)
+  deriving (Eq, Debug, Decode(tag: "type"))
 
 fn told(event: Event) -> String {
   match event {
@@ -837,7 +868,7 @@ let broken: Result[Event, DecodeError] = json.decode("{\"type\":\"finding.opened
 broken.is_err()   // true
 ```
 
-So what is not for you differs from what is broken: a name that is known, without the fields that it needs, is still a failure. `Other as _` holds nothing, for a program that does not ask which name it was.
+So what is not for you differs from what is broken: a name that is known, without the fields that it needs, is still a failure. Of a message with another name, nothing is looked at but this name. `Other as _` holds nothing, for a program that does not ask which name it was.
 
 A type whose other variants hold nothing can also be written again, if it keeps the name: `type Status = Open | Closed | Other(String) as _ deriving (Codec)`. A message with fields cannot, because only its name is kept, so such a type derives only `Decode`. Options of a command have no such variant: another word there is a mistake.
 
@@ -869,7 +900,7 @@ toml.encode(item)?   // "name = \"tea\"\ncount = 2\n"
 csv.encode([item])   // "name,count\r\ntea,2\r\n"
 ```
 
-A mistake in a file says where it is, and all of them come at once. With `strict: true`, a name that the type does not have is one too:
+CSV has one text in each field, so a list or a record in a row does not work there. A mistake in a file says where it is, and all of them come at once:
 
 ```ml
 import std/encoding with DecodeError
@@ -877,7 +908,7 @@ import std/encoding/yaml
 
 type Item = { name: String, count: i32 } deriving (Eq, Debug, Codec)
 
-let read: Result[Item, DecodeError] = yaml.decode("name: tea\ncont: 2", strict: true)
+let read: Result[Item, DecodeError] = yaml.decode("name: tea\ncont: 2")
 let mistakes = match read {
   Ok(_) => []
   Err(error) => error.mistakes.map(fn(mistake) "${mistake}")
@@ -915,10 +946,10 @@ fn config() -> Config does Env, Files, Fail[SettingsError] {
 }
 ```
 
-`SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All mistakes are told at once:
+`SHOP_LOG_FILE` and `--log-file` both fill `log_file`. A list in a variable is its values with commas between them, as in `SHOP_PORTS=80,443`, and a map or a list of records stands in a file. All mistakes are told at once:
 
 ```text
-error: shop.toml: prot: there is no setting `prot`: did you mean `port`?
+error: shop.toml: line 2, column 1: prot: there is no field with this name. Did you mean `port`?
 settings: `token` is missing: set `SHOP_TOKEN` or give `--token`
 ```
 

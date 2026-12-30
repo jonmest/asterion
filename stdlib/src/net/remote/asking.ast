@@ -26,7 +26,7 @@ let longest_url: usize = 8000
 /// arguments as a JSON object, or `GET` with each argument in the query for an operation that only
 /// reads. `address` is empty for a page that calls the service it came from.
 pub(pkg) fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request {
-  let (operation, arguments) = parts(call.encode())
+  let (operation, arguments) = parts(call)
 
   // The address of a service often comes from outside with a `/` at its end.
   let url = "${address.strip_suffix("/").unwrap_or(address)}${start_of(api)}${operation}"
@@ -74,6 +74,7 @@ fn refused_value(value: Value) -> Mistake does Fail[DecodeError] {
     column: None,
     problem: value.read(["reason"])?,
     by_check: true,
+    in_name: false,
   }
 }
 
@@ -94,7 +95,7 @@ pub(pkg) fn lost(error: HttpError) -> CallProblem {
 pub(pkg) fn lost_for[C: Encode + Call](call: C, error: HttpError) -> CallProblem {
   match lost(error) {
     Unreachable { address, reason, repeatable } => {
-      let (operation, _) = parts(call.encode())
+      let (operation, _) = parts(call)
       Unreachable { address, reason, repeatable: repeatable || C.reads(operation) }
     }
     problem => problem

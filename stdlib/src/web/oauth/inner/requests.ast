@@ -83,7 +83,7 @@ type Told = {
   pushed_authorization_request_endpoint: Option[String],
   require_pushed_authorization_requests: Option[Bool],
   authorization_response_iss_parameter_supported: Option[Bool],
-} deriving (Decode)
+} deriving (Decode(unknown: Ignored))
 
 /// The addresses that a provider tells.
 pub(pkg) fn told_by(provider: Provider) -> Addresses does Http, Async, Fail[OAuthError] {

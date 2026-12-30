@@ -585,7 +585,7 @@ fn load[T: Codec, R](
 /// import std/net/remote with Api, Feed, Versioned
 /// import std/web/page with View, changes, li, live, show, text, ul
 ///
-/// type Change = | Added(String) deriving (Codec)
+/// type Change = | Added { name: String } deriving (Codec(tag: "type"))
 ///
 /// effect Guests {
 ///   fn names() -> Versioned[Array[String]]
@@ -595,7 +595,7 @@ fn load[T: Codec, R](
 /// fn api() -> Api { Api { path: "/api/guests", version: "1" } }
 ///
 /// fn after(names: Array[String], change: Change) -> Option[Array[String]] {
-///   match change { Added(name) => Some(names.push(name)) }
+///   match change { Added { name } => Some(names.push(name)) }
 /// }
 ///
 /// fn guests() -> Unit does View {

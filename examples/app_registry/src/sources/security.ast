@@ -15,13 +15,13 @@ type Finding = {
   tenant: String,
   application: String,
   severity: Severity,
-} deriving (Decode)
+} deriving (Decode(unknown: Ignored))
 
 type SecurityEvent =
   | Opened as "finding.opened.v2" { time: Time, data: Finding }
   | Resolved as "finding.resolved.v2" { time: Time, data: Finding }
   | Other as _
-  deriving (Decode)
+  deriving (Decode(tag: "type", unknown: Ignored))
 
 pub let topic: String = "security.findings"
 

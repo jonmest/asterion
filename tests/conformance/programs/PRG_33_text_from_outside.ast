@@ -27,7 +27,7 @@ test "a character that changes the terminal is a code in a value and in a messag
   assert(line("å 1", []) == "${start()}å 1")
 }
 
-type Line = { message: String } deriving (Decode)
+type Line = { message: String } deriving (Decode(unknown: Ignored))
 
 test "a line of JSON does nothing to a terminal, and has the same values" {
   let evil = "a\u{9b}2J\u{7f}\u{202e}\u{2028}å"

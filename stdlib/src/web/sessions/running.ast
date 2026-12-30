@@ -13,9 +13,9 @@ import std/web/sessions/settings with
 
 /// What is kept in a session.
 pub(pkg) type Content = {
-  data: Option[Value],
+  data: Option[Kept],
   flash: Array[String],
-} deriving (Eq, Codec)
+} deriving (Eq, Codec(unknown: Ignored))
 
 /// A session. `id` is a secret between the browser and the service.
 pub(pkg) type Current = {
@@ -25,7 +25,7 @@ pub(pkg) type Current = {
   started: Time,
   used: Time,
   ends: Time,
-} deriving (Codec)
+} deriving (Codec(unknown: Ignored))
 
 /// A session after a change, and what was in it before. `cookie` is there if the browser needs another one.
 pub(pkg) type Changed = {
@@ -62,6 +62,9 @@ pub(pkg) fn too_large(bytes: usize, most_bytes: usize) -> Response {
 /// The most messages for the next page.
 let most_messages: usize = 10
 
+/// What the program keeps, which can be `null` itself, as that of `Unit` is.
+pub(pkg) type Kept = { some: Value } deriving (Eq, Codec)
+
 pub(pkg) let nothing: Content = Content { data: None, flash: [] }
 
 fn new_id() -> String does Random {
@@ -69,7 +72,7 @@ fn new_id() -> String does Random {
 }
 
 fn read_data[T: Decode](content: Content) -> Option[T] {
-  content.data.and_then(fn(data) T.decode(data).ok())
+  content.data.and_then(fn(data) T.decode(data.some).ok())
 }
 
 /// The browser that is answered: its session and its form owner, and the cookies that it gets.
@@ -254,7 +257,7 @@ fn with_data[T: Codec](
   next: kept fn(Option[T]) -> T,
 ) -> Visit does Place, Clock, Random {
   changed(settings, visit, fn(content) {
-    { content with data: Some(next(read_data(content)).encode()) }
+    { content with data: Some(Kept { some: next(read_data(content)).encode() }) }
   }).0
 }
 

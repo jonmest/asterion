@@ -8,7 +8,7 @@ import std/net/remote with Api, CallProblem, Caller
 import std/net/remote/calling
 import std/time with Duration
 
-type StockProblem = | TooFew { left: i32 } deriving (Eq, Debug, Codec)
+type StockProblem = | TooFew { left: i32 } deriving (Eq, Debug, Codec(tag: "type"))
 
 effect Stock {
   fn left(item: String) -> i32

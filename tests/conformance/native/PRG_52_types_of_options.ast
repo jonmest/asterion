@@ -30,7 +30,7 @@ fn usual() -> Array[String] {
 test "each type is read from its text" {
   let ids = ["--ids=0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88"]
   assert(
-    read(usual().concat(["--wait=1.5s", "--mark=å"]).concat(ids))
+    read(usual().concat(["--wait=PT1.5S", "--mark=å"]).concat(ids))
       == "2026-12-22 09:30:00 2026-12-22T09:30:00 1.5s å 1",
   )
 }
@@ -38,10 +38,10 @@ test "each type is read from its text" {
 test "what does not fit is told with its option" {
   assert(
     read(usual().concat(["--wait=soon", "--mark=a"]))
-      == "`--wait` cannot be `soon`: `soon` is not a length of time such as `1h 30m` or `1.5s`",
+      == "`--wait` cannot be `soon`: `soon` is not a length of time such as `PT1H30M` or `PT1.5S`",
   )
   assert(
-    read(usual().concat(["--wait=1s", "--mark=ab"]))
+    read(usual().concat(["--wait=PT1S", "--mark=ab"]))
       == "`--mark` cannot be `ab`: it is one character",
   )
 }

@@ -1,10 +1,11 @@
 //! How a type with `deriving` is written.
 
+use asterion_span::SymbolTable;
 use asterion_spec::SpecRule;
-use asterion_syntax::ast;
+use asterion_syntax::ast::{self, AstNode};
 
 use crate::derive::signature::Derivable;
-use crate::types::outside::{self, NameStyle};
+use crate::types::outside::{NameStyle, Outside, wire};
 
 /// Whether the type wraps another: `opaque type A = B`
 pub(crate) fn is_wrapper(item: &ast::TypeDecl) -> bool {
@@ -29,27 +30,81 @@ pub(super) fn is_open_record(syntax: &ast::Item) -> bool {
     item.opaque().is_none() && item.fields().is_some()
 }
 
-/// A variant with a field `type`, where JSON has the name of the variant (TYP-26), if the names are
-/// written as `style` says.
-pub(super) fn variant_with_type(syntax: &ast::Item, style: Option<NameStyle>) -> Option<String> {
-    let ast::Item::TypeDecl(item) = syntax else {
-        return None;
-    };
-    let has_type = |variant: &ast::Variant| {
-        let fields = variant.fields();
-        let mut fields = fields.iter().flat_map(ast::FieldList::fields);
-        fields.any(|field| {
-            let own = outside::own_name(field.outside().as_ref());
-            let name = field.name();
-            name.is_some_and(|name| outside::name(style, name.text(), own.as_deref()) == "type")
-        })
-    };
-    let variant = item.variants().find(has_type)?;
-    Some(variant.name()?.text().to_owned())
+/// Why a value of a type has no form outside, if it has none (TYP-26, TYP-102).
+pub(crate) enum NoForm {
+    /// A variant holds a value without a name. `example` is the variant with one.
+    NamelessValue { variant: String, example: String },
+    /// A variant holds something, so its name needs a field, and nothing says which.
+    NoTag { variant: String },
+    /// A field of the variant has the name of the one for the variant itself.
+    TagIsAField { variant: String },
 }
 
-/// A sum type whose variants all hold nothing, so that a value is a text outside (TYP-26). One that
-/// takes all other names does not count (TYP-81).
+/// Why the values of a type have no form outside, if they have none, for a derived trait that knows
+/// `outside`. What is in them is for the checker.
+pub(crate) fn no_form(
+    item: &ast::TypeDecl,
+    outside: Outside,
+    symbols: &SymbolTable,
+) -> Option<NoForm> {
+    let named = item.variants().filter(|it| it.other_names().is_none());
+    let named = named.filter_map(|it| Some((it.name()?.text().to_owned(), it)));
+    let named: Vec<_> = named.collect();
+    for (name, variant) in &named {
+        let payload = variant.payload();
+        let values: Vec<_> = payload.iter().flat_map(ast::TupleType::elements).collect();
+        if !values.is_empty() {
+            return Some(NoForm::NamelessValue {
+                variant: name.clone(),
+                example: with_names(name, &values),
+            });
+        }
+    }
+    let tag = outside.tag.map(|tag| symbols.text(tag));
+    let mut all = named.into_iter();
+    if let Some(tag) = tag {
+        let (variant, _) = all.find(|(_, it)| fields_of(it, outside.style).contains(&tag))?;
+        Some(NoForm::TagIsAField { variant })
+    } else {
+        let (variant, _) = all.find(|(_, it)| !fields_of(it, None).is_empty())?;
+        Some(NoForm::NoTag { variant })
+    }
+}
+
+/// The names of the fields of a variant outside.
+fn fields_of(variant: &ast::Variant, style: Option<NameStyle>) -> Vec<String> {
+    let fields = variant.fields();
+    let fields = fields.iter().flat_map(ast::FieldList::fields);
+    let names = fields.filter_map(|field| {
+        let own = wire::own_name(field.outside().as_ref());
+        Some(wire::name(style, field.name()?.text(), own.as_deref()))
+    });
+    names.collect()
+}
+
+/// A variant whose values have names: `Paid { value: Decimal }`.
+fn with_names(variant: &str, values: &[ast::Type]) -> String {
+    let names: &[&str] = match values {
+        [_] => &["value"],
+        _ => &["first", "second", "third", "fourth"],
+    };
+    let mut fields = Vec::new();
+    for (position, ty) in values.iter().enumerate() {
+        let name = names.get(position);
+        let name = name.map_or_else(|| format!("value_{}", position + 1), |it| (*it).to_owned());
+        fields.push(format!("{name}: {}", ty.syntax().text()));
+    }
+    format!("{variant} {{ {} }}", fields.join(", "))
+}
+
+/// Whether a value is only the name of its variant outside, which has no field of its own there.
+pub(crate) fn is_a_name(item: &ast::TypeDecl, derived: &ast::DerivedTrait) -> bool {
+    let is_only_a_name = item.variants().next().is_none() || has_only_names(item);
+    item.fields().is_none() && is_only_a_name && derived.setting("tag").is_none()
+}
+
+/// A sum type whose variants all hold nothing. Without a `tag`, a value is a text outside (TYP-26). A
+/// variant that takes all other names does not count (TYP-81).
 pub(super) fn has_only_names(item: &ast::TypeDecl) -> bool {
     let holds_nothing = |variant: ast::Variant| {
         let fields = variant.fields().into_iter().flat_map(|list| list.fields());
@@ -69,7 +124,11 @@ pub(super) struct Refusal {
 
 /// Why a type with a variant that takes all other names cannot have the trait, if it cannot (TYP-81,
 /// TYP-82).
-pub(super) fn not_with_other_names(syntax: &ast::Item, of: Derivable) -> Option<Refusal> {
+pub(super) fn not_with_other_names(
+    syntax: &ast::Item,
+    of: Derivable,
+    outside: Outside,
+) -> Option<Refusal> {
     let ast::Item::TypeDecl(item) = syntax else {
         return None;
     };
@@ -91,7 +150,7 @@ pub(super) fn not_with_other_names(syntax: &ast::Item, of: Derivable) -> Option<
             "`{name}` does not keep the name that it was read from, so it cannot be written; \
              write `{name}(String) as _`, which keeps it, or derive only `{reading}`"
         )
-    } else if !has_only_names(item) {
+    } else if !has_only_names(item) || outside.tag.is_some() {
         format!(
             "`{name}` keeps only the name of what came and not its fields, so it cannot be written \
              as it was; derive only `{reading}`, and write values of a type without `as _`"

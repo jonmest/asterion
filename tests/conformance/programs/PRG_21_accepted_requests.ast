@@ -1,12 +1,12 @@
-// Requests that fit the API reach the service with the values that the rules give: unknown fields
-// are ignored, a missing `Option` field is `None`, and the order of fields and whitespace do not
-// matter: [PRG-21], [TYP-39], [TYP-26].
+// Requests that fit the API reach the service with the values that the rules give: unknown arguments
+// are ignored, and unknown fields of a record if its type says so, a missing `Option` field is `None`,
+// and the order of fields and whitespace do not matter: [PRG-21], [TYP-39], [TYP-26], [TYP-103].
 
 import std/net/http with Request, Response
 import std/net/remote with Api
 import std/net/remote/calling
 
-type Item = { name: String, count: u8 } deriving (Eq, Debug, Codec)
+type Item = { name: String, count: u8 } deriving (Eq, Debug, Codec(unknown: Ignored))
 
 effect Shop {
   fn whole(n: i32) -> i32

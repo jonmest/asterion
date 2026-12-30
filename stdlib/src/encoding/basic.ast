@@ -5,7 +5,7 @@ import std/encoding/base64
 import std/encoding/error with DecodeError, problem
 import std/encoding/number with Number, from_whole, whole
 import std/encoding/shape with Shape
-import std/encoding/value with Decode, Encode, Shaped, Value, each, expected
+import std/encoding/value with Decode, Encode, Shaped, Value, expected
 
 /// Reads a whole number that every `f64` has exactly, and converts it.
 fn fitting[T](
@@ -22,27 +22,18 @@ fn fitting[T](
   }
 }
 
-/// Reads a whole number of 64 bits: a number, or a text with its digits, which others write because
-/// JavaScript rounds large numbers.
+/// Reads a whole number of 64 bits, of which an `f64` does not have all.
 fn of_64_bits[T](
   value: local Value,
   name: local String,
   convert: fn(Number) -> Option[T],
-  parse: fn(String) -> Result[T, NumberError],
 ) -> T does Fail[DecodeError] {
-  let number = match value {
-    Number(number) if number.is_whole() => convert(number)
-    Text(digits) => match parse(digits) {
-      Ok(number) => Some(number)
-      Err(OutOfRange) => None
-      Err(NotANumber) => not_whole(value)
+  match value {
+    Number(number) if number.is_whole() => match convert(number) {
+      Some(number) => number
+      None => does_not_fit(name)
     }
     _ => not_whole(value)
-  }
-
-  match number {
-    Some(number) => number
-    None => does_not_fit(name)
   }
 }
 
@@ -116,15 +107,17 @@ impl Decode for u8 {
     fitting(value, "u8", fn(number) number.try_to_u8())?
   }
 
-  /// Bytes, a text in base64, or a list of numbers.
+  /// Bytes, or a text in base64 as `encode` writes it, where the format has none.
   fn decode_many(value: Value) -> Array[u8] does Fail[DecodeError] {
     match value {
       Bytes(bytes) => bytes
       Text(text) => match base64.decode(text) {
-        Some(bytes) => bytes
+        Some(bytes) if base64.encode(bytes) == text => bytes
+        Some(_) => Fail.raise(
+          problem("expected bytes in base64 with `+`, `/`, and `=` at the end, found another form of it"),
+        )
         None => Fail.raise(problem("expected bytes in base64, found another string"))
       }
-      List(_) => each(value, fn(item) u8.decode(item)?)?
       _ => expected("bytes in base64", value)
     }
   }
@@ -178,7 +171,7 @@ impl Encode for i64 { fn encode(self) -> Value { Number(Number.new(self)) } }
 
 impl Decode for i64 {
   fn decode(value: Value) -> Self does Fail[DecodeError] {
-    of_64_bits(value, "i64", fn(number) number.try_to_i64(), fn(digits) i64.parse(digits))?
+    of_64_bits(value, "i64", fn(number) number.try_to_i64())?
   }
 }
 
@@ -188,7 +181,7 @@ impl Encode for u64 { fn encode(self) -> Value { Number(Number.from_u64(self)) }
 
 impl Decode for u64 {
   fn decode(value: Value) -> Self does Fail[DecodeError] {
-    of_64_bits(value, "u64", fn(number) number.try_to_u64(), fn(digits) u64.parse(digits))?
+    of_64_bits(value, "u64", fn(number) number.try_to_u64())?
   }
 }
 
@@ -252,26 +245,19 @@ impl Decode for f32 {
   }
 }
 
-impl Shaped for Decimal { fn shape() -> Shape { NumericText } }
+impl Shaped for Decimal { fn shape() -> Shape { Numeric } }
 
-/// A text, because many readers of JSON round numbers.
-impl Encode for Decimal { fn encode(self) -> Value { Text("${self}") } }
+/// A number with all of its digits: `19.99` is 19.99.
+impl Encode for Decimal { fn encode(self) -> Value { Number(Number.from_decimal(self)) } }
 
-/// The text, or a number with all of its digits: `19.99` is 19.99.
 impl Decode for Decimal {
   fn decode(value: Value) -> Self does Fail[DecodeError] {
-    let number = match value {
+    match value {
       Number(number) if value.has_digits() => match number.try_to_decimal() {
-        Some(number) => Some(number)
+        Some(number) => number
         None => does_not_fit("Decimal")
       }
-      Text(digits) => Decimal.parse(digits).ok()
-      _ => None
-    }
-
-    match number {
-      Some(number) => number
-      None => expected("a number", value)
+      _ => expected("a number", value)
     }
   }
 }
@@ -296,7 +282,7 @@ impl Encode for String { fn encode(self) -> Value { Text(self) } }
 impl Decode for String {
   fn decode(value: Value) -> Self does Fail[DecodeError] {
     match value {
-      Text(text) | Moment(text) => text
+      Text(text) => text
       _ => expected("a string", value)
     }
   }

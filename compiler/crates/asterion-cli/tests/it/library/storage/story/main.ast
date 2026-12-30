@@ -71,8 +71,8 @@ fn conditions() -> Unit does Storage, Console, Fail[StorageError] {
   show("first", fn() put("one", IfAbsent)?)
   show("second", fn() put("two", IfAbsent)?)
   let version = Storage.info("story/turn")?.version
-  show("with the version", fn() put("three", IfVersion(version))?)
-  show("with the old version", fn() put("four", IfVersion(version))?)
+  show("with the version", fn() put("three", IfVersion { version })?)
+  show("with the old version", fn() put("four", IfVersion { version })?)
   show("what is there", fn() Storage.get("story/turn")?.read_text()?)
 }
 

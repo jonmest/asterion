@@ -10,23 +10,17 @@ pub type DebugParts =
   /// There is no value, as for `None`.
   | Null
   | Boolean(Bool)
-  | Number(f64)
+
+  /// The digits of a number as JSON writes them, such as `12`, `0.5`, or `1e30`, so that none is lost.
+  | Number(String)
   | Text(String)
   | List(Array[DebugParts])
+
   /// Names with values, as those of a record.
   | Object(Array[(String, DebugParts)])
   deriving (Eq, Debug)
 
-/// A whole number, as text if it has so many digits that a reader could lose some.
-pub(pkg) fn of_whole(number: f64, digits: String) -> DebugParts {
-  if number.abs() < 1000000000000000.0 {
-    Number(number)
-  } else {
-    Text(digits)
-  }
-}
-
-/// A number, as text if JSON has no number for it.
-pub(pkg) fn of_float(number: f64) -> DebugParts {
-  if number.is_finite() { Number(number) } else { Text("${number}") }
+/// A number with its text, which JSON has no number for if it is not finite.
+pub(pkg) fn of_float(digits: String, is_finite: Bool) -> DebugParts {
+  if is_finite { Number(digits) } else { Text(digits) }
 }

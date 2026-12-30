@@ -81,7 +81,6 @@ pub mod paths {
         EMBED = "std/system/embed";
         ENCODING = "std/encoding";
         ENCODING_DERIVED = "std/encoding/inner/derived";
-        ENCODING_READING = "std/encoding/inner/reading";
         ENV = "std/system/env";
         FILES = "std/system/files";
         FILES_FILE = "std/system/files/file";
@@ -244,6 +243,7 @@ pub mod names {
         TO_SQL = DATABASE "ToSql";
         TRACE = TRACE "Trace";
         TRACE_IGNORED = TRACE "ignored";
+        VALUE = ENCODING "Value";
         VISIT_OPEN = VISIT "open";
         ZIP = ARRAY "zip";
     }

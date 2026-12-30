@@ -89,7 +89,14 @@ test "a header with a wrong name is a mistake also without a row" {
   assert(right == [] && empty == [])
 
   let wrong: Result[Array[Person], DecodeError] = csv.decode("nam,age,note\n")
-  assert(failure(wrong) == "line 1: name: the header does not have this name, but `nam`")
+  assert(
+    failure(wrong)
+      == """
+    line 1: name: the header does not have this name, but `nam`
+    line 1: nam: there is no field with this name. Did you mean `name`?
+    """.trim_end(),
+  )
+
   let streamed: Stream[Person, Fail[DecodeError]] =
     csv.decode_stream(Stream.from_items(["nam,a".to_bytes(), "ge,note\n".to_bytes()]))
   assert(failure(attempt { streamed.to_array()? }) == failure(wrong))

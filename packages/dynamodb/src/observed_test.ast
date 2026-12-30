@@ -48,10 +48,10 @@ test "what is slow or fails, and no key and no value" {
   }
 
   assert(entries.map(fn(entry) "${entry.message} ${entry.fields.debug()}") == [
-    "slow DynamoDB [operation=update, table=people, millis=1000]",
-    "DynamoDB failed [operation=update, table=none, millis=1000, failure=\"there is no such table or index: none\"]",
-    "slow DynamoDB [operation=update, table=people, millis=1000]",
-    "slow DynamoDB [operation=transact_write, table=\"links, people\", millis=1000]",
+    "slow DynamoDB [operation=update, table=people, millis=1000.0]",
+    "DynamoDB failed [operation=update, table=none, millis=1000.0, failure=\"there is no such table or index: none\"]",
+    "slow DynamoDB [operation=update, table=people, millis=1000.0]",
+    "slow DynamoDB [operation=transact_write, table=\"links, people\", millis=1000.0]",
   ])
 
   for line in [

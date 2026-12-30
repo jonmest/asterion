@@ -4,6 +4,7 @@ import std/core/decimal with Decimal
 import std/encoding with DecodeError, Number, Value
 import std/encoding/csv
 import std/system/uuid with Uuid
+import std/testing with assert_panics
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
 
 type Line = {
@@ -28,7 +29,7 @@ fn read(row: String) -> String {
 }
 
 test "each type is read from its text" {
-  let line = read("tea,a,12.5,2026-12-18T19:31:52Z,1h30m,2026-12-22,09:30,2026-12-22T09:30,")
+  let line = read("tea,a,12.5,2026-12-18T19:31:52Z,PT1H30M,2026-12-22,09:30,2026-12-22T09:30,")
   assert(
     line
       == "Line { item: \"tea\", mark: 'a', price: decimal\"12.5\", sold: 2026-12-18T19:31:52.000000Z, every: 1h 30m, day: 2026-12-22, start: 09:30:00, shown: 2026-12-22T09:30:00, id: None }",
@@ -36,7 +37,7 @@ test "each type is read from its text" {
 }
 
 test "what does not fit is told with its column" {
-  let rest = "2026-12-18T19:31:52Z,1h30m,2026-12-22,09:30,2026-12-22T09:30,"
+  let rest = "2026-12-18T19:31:52Z,PT90M,2026-12-22,09:30,2026-12-22T09:30,"
   assert(
     read("tea,ab,1,${rest}")
       == "line 2, column 5: [0].mark: expected a string with one character, found one with 2",
@@ -68,7 +69,7 @@ test "a type whose variants all hold nothing is the name of a variant" {
   )
 }
 
-type Cell = { a: i32, b: Option[i32] } deriving (Eq, Debug, Codec)
+type Cell = { a: i32, b: Option[i32] } deriving (Eq, Debug, Codec(unknown: Ignored))
 
 fn cells(text: String, header: Bool) -> Result[Array[Cell], String] {
   csv.decode(text, header:).map_err(fn(error: DecodeError) "${error}")
@@ -92,7 +93,7 @@ test "without a header, a row with too many fields is a mistake" {
 type Shape =
   | Circle { radius: f64 }
   | Square { side: f64, name: Option[String] }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 test "a type with variants is a row with the columns of all" {
   let shapes = [
@@ -105,8 +106,7 @@ test "a type with variants is a row with the columns of all" {
   assert(text == "type,radius,side,name\r\nCircle,1.5,,\r\nSquare,,2.0,\"a,b\"\r\nSquare,,0.5,\r\n")
   assert(csv.decode(text)? == shapes)
 
-  let read: Result[Array[Shape], DecodeError] =
-    csv.decode("kind,radius,sied,name\nCircle,1,,\n", strict: true)
+  let read: Result[Array[Shape], DecodeError] = csv.decode("kind,radius,sied,name\nCircle,1,,\n")
   assert(read.map_err(fn(error) "${error}") == Err(
     """
         line 1: type: the header does not have this name
@@ -120,9 +120,10 @@ type Many = { count: i32, is_new: Bool, size: Size } deriving (Debug, Decode)
 
 test "all mistakes of a row, in the order of its fields" {
   let read: Result[Array[Many], DecodeError] =
-    csv.decode("size,count,is_new\nLarge,1,TRUE\nLarg,x,maybe\n")
+    csv.decode("size,count,is_new\nLarge,1,TRUE\nLarg,x,1\n")
   assert(read.err().map(fn(error) "${error}") == Some(
     """
+        line 2, column 9: [0].is_new: expected `true` or `false`
         line 3, column 1: [1].size: there is no variant `Larg`. Did you mean `Large`?
         line 3, column 6: [1].count: expected a number
         line 3, column 8: [1].is_new: expected `true` or `false`
@@ -141,26 +142,50 @@ test "a header and a row with many columns take time in proportion to them" {
   assert(maps.map_err(fn(error) error.mistakes.len()).err() == Some(50))
 }
 
-type Loose = { value: Value, more: Option[Option[i32]] } deriving (Eq, Debug, Codec)
+type Loose = { value: Value } deriving (Eq, Debug, Codec)
 
-test "a field of a `Value` is JSON, or else a text" {
+test "a field of a `Value` is a text, because nothing says what else it could be" {
   let read: Array[Map[String, Value]] =
     csv.decode("a,b,c,d,e\ntea,7,\"{\"\"x\"\":1}\",,\"say \"\"hi\"\"\"\n")?
-  let one = Value.Number(Number.new(1))
 
   assert(read[0].to_array() == [
     ("a", Text("tea")),
-    ("b", Number(Number.new(7))),
-    ("c", Object([("x", one)])),
+    ("b", Text("7")),
+    ("c", Text("{\"x\":1}")),
     ("d", Null),
     ("e", Text("say \"hi\"")),
   ])
 
-  let maps: Array[Map[String, Value]] = csv.decode("a\n2026-12-29\n", strict: true)?
-  assert(maps[0].get("a") == Some(Value.Text("2026-12-29")))
+  let rows = [Loose { value: Number(Number.new(7)) }, Loose { value: Null }]
+  assert(csv.encode(rows) == "value\r\n7\r\n\"\"\r\n")
+
+  let _ = assert_panics(fn() {
+    let _ = csv.encode([Loose { value: List([]) }])
+  })
 }
 
-test "an `Option` in an `Option` comes back" {
-  let rows = [None, Some(None), Some(Some(5))].map(fn(more) Loose { value: Text("a: b"), more })
-  assert(csv.decode(csv.encode(rows))? == rows)
+type Tagged = { name: String, tags: Array[String] } deriving (Eq, Debug, Codec)
+
+type Around = { name: String, cell: Option[Cell] } deriving (Eq, Debug, Codec)
+
+type Priced = Free | Paid { prices: Map[String, i32] } deriving (Eq, Debug, Codec(tag: "type"))
+
+// [PRG-145]
+test "a list or a record inside of a row is a mistake in the program, also without a row" {
+  let none: Array[Tagged] = []
+  let _ = assert_panics(fn() {
+    let _ = csv.encode(none)
+  })
+
+  let _ = assert_panics(fn() {
+    let _: Result[Array[Tagged], DecodeError] = csv.decode("name,tags\n")
+  })
+
+  let _ = assert_panics(fn() {
+    let _: Result[Array[Around], DecodeError] = csv.decode("name,cell\n")
+  })
+
+  let _ = assert_panics(fn() {
+    let _ = csv.encode([Priced.Free])
+  })
 }

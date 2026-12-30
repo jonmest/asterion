@@ -2,21 +2,28 @@
 
 import std/core/list with List
 import std/core/secret with Secret
-import std/encoding/error with DecodeError, Mistake, inside_of, most_mistakes, together, wrong
+import std/encoding/error with
+  DecodeError, Mistake, inside_of, most_mistakes, problem, together, wrong
 import std/encoding/inner/derived with elements, mistakes_with, no_mistakes, try_element, without
 import std/encoding/inner/one_text with from_text
-import std/encoding/inner/reading with inside
 import std/encoding/shape with Shape
 import std/encoding/value with Decode, Encode, Shaped, Value, each, expected
 
 impl[T: Shaped] Shaped for Option[T] { fn shape() -> Shape { Nullable(fn() T.shape()) } }
 
+/// The compiler refuses an `Option[T]` where it knows that `T` can be `null` itself (TYP-26). Code for any
+/// `T` finds out while it runs.
+let two_nulls: String =
+  "`null` stands for two values that differ here, as for `None` and `Some(None)`"
+
 impl[T: Encode] Encode for Option[T] {
   fn encode(self) -> Value {
     match self {
       None => Null
-      Some(value) if T.shape().takes_null() => Object([("some", value.encode())])
-      Some(value) => value.encode()
+      Some(value) => match value.encode() {
+        Null => panic(two_nulls)
+        encoded => encoded
+      }
     }
   }
 }
@@ -24,13 +31,8 @@ impl[T: Encode] Encode for Option[T] {
 impl[T: Decode] Decode for Option[T] {
   fn decode(value: Value) -> Self does Fail[DecodeError] {
     match value {
+      Null if T.shape().takes_null() => Fail.raise(problem(two_nulls))
       Null => None
-      // TOML has no null, and leaves it out.
-      Object([]) if T.shape().takes_null() => Some(T.decode(Null)?)
-      _ if T.shape().takes_null() => match value.field("some") {
-        Some(inner) => Some(inside("some", fn() T.decode(inner)?)?)
-        None => expected("null or an object with the field `some`", value)
-      }
       _ => Some(T.decode(value)?)
     }
   }
@@ -79,48 +81,32 @@ impl[T: Decode + Ord] Decode for Set[T] {
   }
 }
 
-/// An object if the keys are names, and otherwise a list of pairs.
 impl[K: Shaped, V: Shaped] Shaped for Map[K, V] {
-  fn shape() -> Shape {
-    if K.shape().is_a_name() {
-      Entries(fn() V.shape())
-    } else {
-      Elements(fn() Elements(fn() AnyValue))
-    }
-  }
+  fn shape() -> Shape { Entries(fn() V.shape()) }
 }
 
+/// An object, whose names are the keys: a text as it is, and a number or a `Bool` as it is written
+/// elsewhere. The compiler refuses other keys where it knows the type (TYP-26).
 impl[K: Encode, V: Encode] Encode for Map[K, V] {
   fn encode(self) -> Value {
-    if K.shape().is_a_name() {
-      Object(self.to_array().map(fn(entry) {
-        let (key, value) = entry
-        let name = match key.encode() {
-          Text(name) => name
-          other => panic("a key of the shape of a name was written as ${other.debug()}")
-        }
-        (name, value.encode())
-      }))
-    } else {
-      List(self.to_array().map(fn(entry) List([entry.0.encode(), entry.1.encode()])))
-    }
+    Object(self.to_array().map(fn(entry) {
+      let (key, value) = entry
+      let name = match key.encode() {
+        Text(name) | Moment(name) => name
+        Number(number) => "${number}"
+        Boolean(value) => "${value}"
+        other => panic("the key of a map is a text or a number outside, and not ${other.kind()}")
+      }
+      (name, value.encode())
+    }))
   }
 }
 
-/// An object is read whatever the keys are, because other programs write `{"1": "tea"}` for a map
-/// with numbers. Only one whose keys are any text has no other form.
 impl[K: Decode + Ord, V: Decode] Decode for Map[K, V] {
   fn decode(value: Value) -> Self does Fail[DecodeError] {
-    let is_text = match K.shape() {
-      AnyText => true
-      _ => false
-    }
-
     match value {
       Object(fields) => entries(fields)?
-      List(_) if !is_text => Map.from_array(each(value, fn(pair) Decode.decode(pair)?)?)
-      _ if is_text => expected("an object", value)
-      _ => expected("an object or a list of pairs", value)
+      _ => expected("an object", value)
     }
   }
 }
@@ -142,13 +128,31 @@ fn entries[K: Decode + Ord, V: Decode](
   }
 
   if !wrong.is_empty() { Fail.raise(together(wrong)) }
-  Map.from_array(found)
+
+  let entries = Map.from_array(found)
+  if entries.len() < found.len() {
+    let mut names: Map[K, String] = Map.new()
+    for (position, (key, _)) in found.enumerate() {
+      let name = fields[position].0
+      if let Some(first) = names.get(key) {
+        Fail.raise(same_key(name, first))
+      }
+      names = names.insert(key, name)
+    }
+  }
+
+  entries
+}
+
+fn same_key(name: String, first: String) -> DecodeError {
+  let same = wrong([name], "this is the same key as `${first}`")
+  DecodeError { mistakes: [{ same with in_name: true }] }
 }
 
 /// The name of a field as the value of a key. One that does not fit stays a text, and reading it says
 /// what is wrong.
 fn key_of(name: String, shape: Shape) -> Value {
-  from_text(name, shape, fn(text) Ok(Text(text))).unwrap_or(Text(name))
+  from_text(name, shape).unwrap_or(Text(name))
 }
 
 impl[T: Shaped] Shaped for Secret[T] { fn shape() -> Shape { T.shape() } }

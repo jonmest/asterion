@@ -17,7 +17,7 @@ struct Part {
 }
 
 impl Writer<'_> {
-    /// What `debug` gives for a value, or `debug_parts`, which has the form of JSON.
+    /// What `debug` gives for a value, or `debug_parts`, which are the data of a log.
     pub(super) fn text_or_parts(
         &mut self,
         definition: &Definition,
@@ -28,7 +28,7 @@ impl Writer<'_> {
             return Some(self.text(definition, of));
         }
         let parts = signature::in_library(names, DEBUG, "DebugParts")?;
-        Some(self.encoded(definition, of, &Tree::of(parts)))
+        Some(self.parts_for_debug(definition, of, &Tree::of(parts)))
     }
 
     /// The text of a value. It looks like the code that creates the value.

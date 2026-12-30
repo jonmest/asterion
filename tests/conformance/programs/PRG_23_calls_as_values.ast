@@ -17,7 +17,7 @@ effect Notes {
 type NotesCall =
   | Add { title: String }
   | Count
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 impl calling.Call for NotesCall {}
 

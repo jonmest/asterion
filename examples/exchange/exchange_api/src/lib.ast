@@ -317,11 +317,11 @@ pub type OrderProblem =
   | CannotFill { wanted: i32, available: i32 }
 
   /// The clearing house could not be reached or could not hold the order's money or shares.
-  | ClearingUnavailable(String)
+  | ClearingUnavailable { reason: String }
 
   /// The exchange could not save the order, so there is none. It can be sent again.
-  | NotSaved(String)
-  deriving (Eq, Debug, Codec)
+  | NotSaved { reason: String }
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 impl Display for OrderProblem {
   fn display(self) -> String {
@@ -334,8 +334,8 @@ impl Display for OrderProblem {
         "the order needs ${needed} ${symbol} shares, but only ${available} are free"
       CannotFill { wanted, available } =>
         "cannot fill all ${wanted} shares now; only ${available} are available at this price"
-      ClearingUnavailable(reason) => "the clearing house is unavailable: ${reason}"
-      NotSaved(reason) => "the exchange could not save the order: ${reason}"
+      ClearingUnavailable { reason } => "the clearing house is unavailable: ${reason}"
+      NotSaved { reason } => "the exchange could not save the order: ${reason}"
     }
   }
 }
@@ -347,18 +347,18 @@ pub type CancelProblem =
   /// The order is not open any more.
   | NotOpen { id: i32, status: OrderStatus }
   /// The exchange has stopped, so nobody can say whether the order was cancelled.
-  | ClearingUnavailable(String)
+  | ClearingUnavailable { reason: String }
   /// The exchange could not save this, so the order is still open.
-  | NotSaved(String)
-  deriving (Eq, Debug, Codec)
+  | NotSaved { reason: String }
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 impl Display for CancelProblem {
   fn display(self) -> String {
     match self {
       NoOrder { id } => "there is no order ${id}"
       NotOpen { id, status } => "order ${id} is ${status}, not open"
-      ClearingUnavailable(reason) => "the clearing house is unavailable: ${reason}"
-      NotSaved(reason) => "the exchange could not save this: ${reason}"
+      ClearingUnavailable { reason } => "the clearing house is unavailable: ${reason}"
+      NotSaved { reason } => "the exchange could not save this: ${reason}"
     }
   }
 }
@@ -381,7 +381,7 @@ pub type Change =
 
   /// An account changed, as when settlement moved cash or shares, or a hold was placed or freed.
   | AccountUpdated { account: AccountView }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 /// What the exchange can do.
 pub effect Exchange {
@@ -442,7 +442,7 @@ test "an order input and a view have the JSON that a caller reads" {
 
   assert(
     json.encode(input)
-      == "{\"client_id\":\"c1\",\"trader\":\"ada\",\"symbol\":\"TEA\",\"side\":\"Buy\",\"kind\":\"Resting\",\"price\":\"12.5\",\"quantity\":3}",
+      == "{\"client_id\":\"c1\",\"trader\":\"ada\",\"symbol\":\"TEA\",\"side\":\"Buy\",\"kind\":\"Resting\",\"price\":12.5,\"quantity\":3}",
   )
 
   let problem = CannotFill { wanted: 5, available: 2 }

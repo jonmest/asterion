@@ -17,6 +17,7 @@ type Account = { name: String, password: Secret[String] } deriving (Debug)
 type Sent =
   | Nothing
   | Paid(i32, Decimal)
+  | Refunded(Decimal)
   | Placed { id: i64, by: Account }
   | Labelled { type: String, count: i32 }
   deriving (Debug)
@@ -65,8 +66,7 @@ test "a secret shows stars wherever it is" {
 
   let placed = Sent.Placed { id: 7, by: ada() }
   assert(
-    logged(placed)
-      == "{\"type\":\"Placed\",\"id\":7,\"by\":{\"name\":\"Ada\",\"password\":${stars}}}",
+    logged(placed) == "{\"Placed\":{\"id\":7,\"by\":{\"name\":\"Ada\",\"password\":${stars}}}}",
   )
 }
 
@@ -77,26 +77,32 @@ test "numbers, texts, and what holds them are data and not one text" {
   assert(logged(()) == "null")
   assert(logged([1, 2]) == "[1,2]" && logged(Set.from_array([2, 1])) == "[1,2]")
   assert(logged((1, "a", true, 2, 3, 4)) == "[1,\"a\",true,2,3,4]")
-  assert(logged(Sent.Nothing) == "{\"type\":\"Nothing\"}")
-  assert(logged(Sent.Paid(3, decimal"1.5")) == "{\"type\":\"Paid\",\"values\":[3,\"1.5\"]}")
+  assert(logged(Sent.Nothing) == "\"Nothing\"")
+  assert(logged(Sent.Paid(3, decimal"1.5")) == "{\"Paid\":[3,1.5]}")
+  assert(logged(Sent.Refunded(decimal"0.10")) == "{\"Refunded\":0.1}")
 
   let none: Option[i32] = None
   assert(logged(none) == "null" && logged(Some(3)) == "3")
-  assert(logged(Some(none)) == "{\"some\":null}")
+  assert(logged(Some(none)) == "{\"Some\":null}")
 
   let ok: Result[i32, String] = Ok(1)
-  assert(logged(ok) == "{\"type\":\"Ok\",\"values\":[1]}")
+  assert(logged(ok) == "{\"Ok\":1}")
 }
 
-test "a whole number of 64 bits is a number, unless a reader could lose digits" {
+test "every number is a number with all of its digits" {
   let seven: i64 = 7
   let same: u64 = 7
   assert(logged(seven) == "7" && logged(same) == "7")
+
   let most: i64 = 999999999999999
   assert(logged(most) == "999999999999999" && logged(-most) == "-999999999999999")
-  assert(logged(most + 1) == "\"1000000000000000\"")
-  assert(logged(-most - 1) == "\"-1000000000000000\"")
-  assert(logged(18446744073709551615u64) == "\"18446744073709551615\"")
+  assert(logged(most + 1) == "1000000000000000")
+  assert(logged(-most - 1) == "-1000000000000000")
+  assert(logged(18446744073709551615u64) == "18446744073709551615")
+  assert(logged(decimal"12345678901234567890.123") == "12345678901234567890.123")
+
+  // As outside of a log, a number with a point keeps it.
+  assert(logged(2.0) == "2.0" && logged(0.1f32) == "0.1")
 }
 
 test "a number that JSON does not have is its text" {
@@ -110,10 +116,10 @@ test "a map is an object, also if its keys are no texts" {
   assert(logged(empty) == "{}")
 }
 
-test "a field that is called like the name of a variant does not take its place" {
+test "no field can take the place of the name of a variant" {
   assert(
     logged(Sent.Labelled { type: "box", count: 2 })
-      == "{\"type\":\"Labelled\",\"values\":{\"type\":\"box\",\"count\":2}}",
+      == "{\"Labelled\":{\"type\":\"box\",\"count\":2}}",
   )
 }
 
@@ -124,7 +130,7 @@ test "values with a text of their own are that text, and JSON is itself" {
 
   let day: Date = Date.parse("2026-12-22")?
   assert(logged(day) == "\"2026-12-22\"")
-  assert(logged(Duration.millis(5405000)) == "\"1h 30m 5s\"")
+  assert(logged(Duration.millis(5405000)) == "\"PT1H30M5S\"")
 
   let url: Url = Url.parse("https://example.com/a?b=c")?
   assert(logged(url) == "\"https://example.com/a?b=c\"")
@@ -143,6 +149,13 @@ impl Debug for ByHand {
   fn debug(self) -> String { "ByHand(${self.count})" }
 }
 
+type Wrong = { count: i32 }
+
+impl Debug for Wrong {
+  fn debug(self) -> String { "Wrong" }
+  fn debug_parts(self) -> DebugParts { Number("about ${self.count}") }
+}
+
 type InParts = { count: i32, hidden: i32 }
 
 impl Debug for InParts {
@@ -158,6 +171,7 @@ test "a type that writes its own text is that text, or the parts that it gives" 
   assert(logged(ByHand { count: 3 }) == "\"ByHand(3)\"")
   assert(logged([InParts { count: 3, hidden: 4 }]) == "[{\"count\":3}]")
   assert(logged(OrderId(9)) == "9")
+  assert(logged(Wrong { count: 3 }) == "\"about 3\"")
 }
 
 fn found[T: Debug](items: Array[T]) -> Unit does Log {
@@ -172,5 +186,5 @@ test "a function with a type parameter can log its values" {
 
 test "the parts of a value can be shown themselves, as in a test of what a log gets" {
   let parts = Some((1, "a")).debug_parts()
-  assert(parts.debug() == "List([Number(1.0), Text(\"a\")])")
+  assert(parts.debug() == "List([Number(\"1\"), Text(\"a\")])")
 }

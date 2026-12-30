@@ -1,7 +1,7 @@
 /// Reads rows of CSV as types of the program: each field is read as the shape of the type says.
 
 import std/core/stream with Stream
-import std/encoding/csv/columns with Column, check_header, columns_of
+import std/encoding/csv/columns with Column, check_header, check_type, columns_of
 import std/encoding/csv/rows with Header, Placed, before, fields, header_alone, next_row
 import std/encoding/csv/scan with Marks, Open, field_start, goes_on, marks
 import std/encoding/error with
@@ -9,26 +9,20 @@ import std/encoding/error with
 import std/encoding/inner/document with Window, all_of
 import std/encoding/inner/one_text with from_text
 import std/encoding/inner/parts with Step, pieces
-import std/encoding/json
-import std/encoding/shape with Shape, takes_anything
+import std/encoding/shape with Shape
 import std/encoding/value with Decode, Value
 
-/// Reads the rows of a text. All mistakes in all rows are told at once, each with its line. With
-/// `strict`, a column that the type does not have is a mistake too.
+/// Reads the rows of a text. All mistakes in all rows are told at once, each with its line. A column that
+/// the type does not have is one, unless the type has `Decode(unknown: Ignored)`. A type with a list or a
+/// record in a field is a panic, because a field of CSV is one text.
 /// also: read_records, DictReader, from_csv
 pub(pkg) fn decode[T: Decode](
   text: local String,
   separator: Char = ',',
   header: Bool = true,
-  strict: Bool = false,
 ) -> Array[T] does Fail[DecodeError] {
   let window = all_of(text)
-  let how = Reading {
-    shape: T.shape(),
-    marks: marks(separator),
-    is_strict: strict,
-    skips: false,
-  }
+  let how = reading(T.shape(), separator, skips: false)
 
   let mut found: Array[T] = []
   let mut mistakes: Array[Mistake] = []
@@ -76,15 +70,9 @@ pub(pkg) fn decode_stream[T: Decode, E](
   bytes: Stream[Array[u8], E],
   separator: Char = ',',
   header: Bool = true,
-  strict: Bool = false,
   most_bytes: usize = 16777216,
 ) -> Stream[T, (Fail[DecodeError], E)] {
-  let how = Reading {
-    shape: T.shape(),
-    marks: marks(separator),
-    is_strict: strict,
-    skips: false,
-  }
+  let how = reading(T.shape(), separator, skips: false)
 
   pieces(
     bytes,
@@ -130,15 +118,9 @@ pub(pkg) fn decode_results[T: Decode, E](
   bytes: Stream[Array[u8], E],
   separator: Char = ',',
   header: Bool = true,
-  strict: Bool = false,
   most_bytes: usize = 16777216,
 ) -> Stream[Result[T, DecodeError], (Fail[DecodeError], E)] {
-  let how = Reading {
-    shape: T.shape(),
-    marks: marks(separator),
-    is_strict: strict,
-    skips: true,
-  }
+  let how = reading(T.shape(), separator, skips: true)
 
   pieces(
     bytes,
@@ -150,7 +132,12 @@ pub(pkg) fn decode_results[T: Decode, E](
 }
 
 /// What stays the same for all rows. `skips` is whether rows come after one that has no right form.
-type Reading = { shape: Shape, marks: Marks, is_strict: Bool, skips: Bool }
+type Reading = { shape: Shape, marks: Marks, skips: Bool }
+
+fn reading(shape: Shape, separator: Char, skips: Bool) -> Reading {
+  check_type(shape)
+  Reading { shape, marks: marks(separator), skips }
+}
 
 /// What is known before a row. The columns are those of every row that has the names of the header,
 /// but not for a sum type.
@@ -169,7 +156,7 @@ fn next_record[T: Decode](
   is_last: Bool,
   how: Reading,
 ) -> Step[State, Open, Result[T, DecodeError]] does Fail[DecodeError] {
-  let { shape, marks, is_strict, skips } = how
+  let { shape, marks, skips } = how
   match next_row(window, at, state.header, is_last, marks, skips)? {
     More { at, state: header, open } => {
       More { at, state: { state with header: header }, open }
@@ -178,7 +165,7 @@ fn next_record[T: Decode](
     Over => {
       // A header with a wrong name is a mistake, also when no row is there to miss a value.
       if state.is_first {
-        check_header(shape, header_alone(window, at, state.header, marks)?, is_strict)?
+        check_header(shape, header_alone(window, at, state.header, marks)?)?
       }
       Over
     }
@@ -194,11 +181,11 @@ fn next_record[T: Decode](
     }
 
     Found { value: Ok(row), begin, end, state: header } => {
-      if state.is_first { check_header(shape, header, is_strict)? }
+      if state.is_first { check_header(shape, header)? }
 
       let columns = state.columns.unwrap_or_else(fn() columns_of(shape, row))
       let columns_after = match shape {
-        Variants(_, _) => None
+        Variants { .. } => None
         _ if row.names.all.is_empty() => None
         _ => Some(columns)
       }
@@ -230,11 +217,7 @@ fn record[T: Decode](
   let mut values: Array[(String, Value)] = []
 
   for column in columns {
-    match from_text(
-      row.texts[column.position],
-      column.shape,
-      fn(text) composed(text, column.shape),
-    ) {
+    match from_text(row.texts[column.position], column.shape) {
       Ok(value) => values = values.push((column.name, value))
       Err(problem) => {
         if mistakes.len() < most_mistakes {
@@ -272,13 +255,4 @@ fn record[T: Decode](
     let { line, column } = window.position(at)
     { mistake with line: Some(line), column: Some(column) }
   })))
-}
-
-/// A list or a record in a field is JSON. Where the type takes anything, a field that is none is a text.
-fn composed(text: String, shape: Shape) -> Result[Value, String] {
-  match json.parse(text) {
-    Ok(value) => Ok(value)
-    Err(_) if takes_anything(shape) => Ok(Text(text))
-    Err(error) => Err("expected JSON: ${error}")
-  }
 }

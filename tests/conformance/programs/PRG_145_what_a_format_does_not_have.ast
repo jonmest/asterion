@@ -39,9 +39,6 @@ test "bytes are base64, and a time is one where the format has it" {
   assert(toml.decode(toml.encode(photo())?)? == photo())
   assert(csv.decode(csv.encode([photo()]))? == [photo()])
 
-  let numbers: Array[u8] = json.decode("[1, 2]")?
-  assert(numbers == [1, 2])
-
   let empty: Array[u8] = []
   assert(json.encode(empty) == "\"\"" && json.decode("\"\"")? == empty)
 }
@@ -57,10 +54,12 @@ test "TOML says what it cannot write, and where" {
   assert(problem(Value.Null) != "" && problem(Value.Object([])) == "")
 }
 
-type Limit = { most: Option[Option[i32]] } deriving (Eq, Debug, Codec)
+type Limit = { most: Option[Inner] } deriving (Eq, Debug, Codec)
+
+type Inner = { most: Option[i32] } deriving (Eq, Debug, Codec)
 
 test "TOML gives back what it leaves out, also inside of an `Option`" {
-  for most in [None, Some(None), Some(Some(5))] {
+  for most in [None, Some(Inner { most: None }), Some(Inner { most: Some(5) })] {
     let limit = Limit { most }
     assert(toml.decode(toml.encode(limit)?)? == limit)
   }

@@ -200,14 +200,14 @@ fn hold_problem(problem: ClearingProblem) -> OrderProblem {
       needed,
       available,
     }
-    Unreachable { reason } => ClearingUnavailable("${reason}")
-    other => ClearingUnavailable("${other}")
+    Unreachable { reason } => ClearingUnavailable { reason: "${reason}" }
+    other => ClearingUnavailable { reason: "${other}" }
   }
 }
 
 fn is_retryable(problem: OrderProblem) -> Bool {
   match problem {
-    ClearingUnavailable(_) | NotSaved(_) => true
+    ClearingUnavailable { .. } | NotSaved { .. } => true
     _ => false
   }
 }
@@ -270,7 +270,7 @@ fn serve(
         let result = match (entry.order, entry.problem) {
           (Some(order), _) => Ok(order)
           (_, Some(problem)) => Err(problem)
-          (None, None) => Err(ClearingUnavailable("a saved client id has no result"))
+          (None, None) => Err(ClearingUnavailable { reason: "a saved client id has no result" })
         }
         (entry.client_id, result)
       }))
@@ -356,7 +356,7 @@ fn serve(
                   Err(reason) => {
                     // The clearing house never heard of this order, so there is nothing to release.
                     release_pending = waiting
-                    Err(OrderProblem.NotSaved(reason))
+                    Err(OrderProblem.NotSaved { reason })
                   }
 
                   Ok(()) => do_hold(
@@ -397,7 +397,7 @@ fn serve(
                         trades = before.trades
                         seen = before.seen
                         release_pending = before.release_pending
-                        answer_on(reply, Err(NotSaved(reason)))
+                        answer_on(reply, Err(NotSaved { reason }))
                       }
 
                       Ok(()) => {
@@ -455,7 +455,7 @@ fn serve(
               books = before.0
               orders = before.1
               release_pending = before.2
-              answer_on(reply, Err(CancelProblem.NotSaved(reason)))
+              answer_on(reply, Err(CancelProblem.NotSaved { reason }))
             }
 
             Ok(()) => {
@@ -536,7 +536,7 @@ pub fn serving[T, E](
       Exchange.submit(input) => {
         let result = match ask(inbox, fn(channel) SubmitOrder { input, reply: channel }) {
           Some(result) => result
-          None => Err(ClearingUnavailable("the matching engine has stopped"))
+          None => Err(ClearingUnavailable { reason: "the matching engine has stopped" })
         }
         resume(result)
       }
@@ -544,7 +544,8 @@ pub fn serving[T, E](
       Exchange.cancel(id) => {
         let result = match ask(inbox, fn(channel) CancelOrder { id, reply: channel }) {
           Some(result) => result
-          None => Err(CancelProblem.ClearingUnavailable("the matching engine has stopped"))
+          None =>
+            Err(CancelProblem.ClearingUnavailable { reason: "the matching engine has stopped" })
         }
         resume(result)
       }

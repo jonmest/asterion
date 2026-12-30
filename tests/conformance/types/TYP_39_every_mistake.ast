@@ -10,7 +10,7 @@ fn name(text: String) -> Name does Fail[String] {
   Name(text)
 }
 
-type Shape = Circle { radius: i32, label: Name } | Dot deriving (Eq, Debug, Codec)
+type Shape = Circle { radius: i32, label: Name } | Dot deriving (Eq, Debug, Codec(tag: "type"))
 
 type Picture = {
   title: Name,
@@ -51,9 +51,12 @@ test "a text that is no JSON has one mistake, and a long list of them ends" {
   assert(wrong("{\"title\":\"a\",\"size\":[1,2],\"shapes\":[${many}7]}").len() == 50)
 }
 
-type Payment = Card(String, i32) | Coins(i32) deriving (Eq, Debug, Codec)
+type Payment =
+  | Card { name: String, number: i32 }
+  | Coins { count: i32 }
+  deriving (Eq, Debug, Codec(tag: "type"))
 
-test "tuples and the values of variants have all their mistakes too" {
+test "tuples and the fields of variants have all their mistakes too" {
   let told = fn(error: DecodeError) "${error}"
   let tuple: Result[(i32, String, (Bool, i32)), DecodeError] = json.decode("[\"a\", 1, [2, 3.5]]")
 
@@ -67,17 +70,20 @@ test "tuples and the values of variants have all their mistakes too" {
   ))
 
   let payment: Result[Payment, DecodeError] =
-    json.decode("{\"type\": \"Card\", \"values\": [1, \"x\"]}")
+    json.decode("{\"type\": \"Card\", \"name\": 1, \"number\": \"x\"}")
   assert(payment.map_err(told) == Err(
     """
-        line 1, column 29: values[0]: expected a string, found a number
-        line 1, column 32: values[1]: expected a whole number, found a string
+        line 1, column 26: name: expected a string, found a number
+        line 1, column 39: number: expected a whole number, found a string
         """.trim_end(),
   ))
 
-  let short: Result[Payment, DecodeError] = json.decode("{\"type\": \"Card\", \"values\": [1]}")
-  assert(
-    short.map_err(told)
-      == Err("line 1, column 28: values: expected a list with 2 values, found one with 1"),
-  )
+  let short: Result[Payment, DecodeError] = json.decode("{\"type\": \"Card\", \"nmae\": 1}")
+  assert(short.map_err(told) == Err(
+    """
+        line 1, column 1: name: the field is missing
+        line 1, column 1: number: the field is missing
+        line 1, column 18: nmae: there is no field with this name. Did you mean `name`?
+        """.trim_end(),
+  ))
 }

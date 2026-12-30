@@ -14,21 +14,13 @@ pub(pkg) fn parse(text: local String) -> Value does Fail[DecodeError] {
   reading(window(text), fn(text) tables_of(text)?.value_of(0))?
 }
 
-/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
-/// as for a file that a person writes.
+/// Reads a value of the program. A name that the type does not have is a mistake, unless the type has
+/// `Decode(unknown: Ignored)`.
 /// also: from_toml, unmarshal
-pub(pkg) fn decode[T: Decode](
-  text: local String,
-  strict: Bool = false,
-) -> T does Fail[DecodeError] {
+pub(pkg) fn decode[T: Decode](text: local String) -> T does Fail[DecodeError] {
   let window = window(text)
   let tables = reading(window, fn(text) tables_of(text)?)?
-  fitting(
-    window,
-    tables.value_of(0),
-    strict,
-    fn() tables.places_of(0, fn(at) place(window.text, at)?.0)?,
-  )?
+  fitting(window, tables.value_of(0), fn() tables.places_of(0, fn(at) place(window.text, at)?.0)?)?
 }
 
 /// The text with one kind of line end, as TOML allows.

@@ -15,7 +15,7 @@ use crate::modules::item_tree::{ItemKind, Visibility};
 use crate::modules::names::{Definition, Names};
 use crate::signature::{Bound, Enclosing, Implementation, Signature, SignatureKind};
 use crate::source_map::{self, Declaration, Derivation};
-use crate::types::{NameStyle, ParamId, TypeId, TypeRef};
+use crate::types::{Outside, ParamId, TypeId, TypeRef};
 
 /// A type or trait of the prelude, even if the module hides it.
 pub(crate) fn in_prelude(names: &Names<'_>, name: &str) -> Option<ItemId> {
@@ -188,6 +188,8 @@ impl Lowering<'_> {
             return found.ok_or_else(|| self.reported_elsewhere(|lowering| lowering.missing(node)));
         }
         let name = written.name();
+        let symbols = self.names.program.symbols;
+        let outside = Outside::of(&derivation.syntax, symbols);
         let problem = if home(&self.names, written) != Some(of) {
             let module = written
                 .module()
@@ -201,7 +203,9 @@ impl Lowering<'_> {
             problem.to_owned()
         } else if let Some(problem) = form::not_one_value(&declaration.syntax, written) {
             problem.to_owned()
-        } else if let Some(problem) = form::not_with_other_names(&declaration.syntax, written) {
+        } else if let Some(problem) =
+            form::not_with_other_names(&declaration.syntax, written, outside)
+        {
             return Err(self.refused(derivation, problem.rule, node, problem.message));
         } else if written == Derivable::Arguments && form::is_opaque(&declaration.syntax) {
             "arguments are read as a type that is not `opaque`; write `impl Arguments for ...` with \
@@ -211,14 +215,12 @@ impl Lowering<'_> {
             "values that are made up could break what an `opaque` type promises, so write \
              `impl Arbitrary for ...`"
                 .to_owned()
-        } else if let Some(variant) =
-            form::variant_with_type(&declaration.syntax, NameStyle::of(&derivation.syntax))
+        } else if let ast::Item::TypeDecl(item) = &declaration.syntax
             && written.is_tagged()
+            && form::no_form(item, outside, symbols).is_some()
         {
-            format!(
-                "the name of the variant is written as `type`, so `{variant}` cannot have a field \
-                 `type`; give the field another name"
-            )
+            // The type reports it, once for both halves.
+            return Err(self.reported_elsewhere(|lowering| lowering.missing(node)));
         } else {
             self.checking_function(declaration, derivation, node)?;
             return Ok(of);

@@ -7,16 +7,16 @@ import std/time with Time
 import core/names
 import core/registry with Event
 
-type Description = { id: String, name: String } deriving (Decode)
+type Description = { id: String, name: String } deriving (Decode(unknown: Ignored))
 
-type Reference = { id: String } deriving (Decode)
+type Reference = { id: String } deriving (Decode(unknown: Ignored))
 
 type CatalogEvent =
   | Created as "app.created" { time: Time, data: Description }
   | Renamed as "app.renamed" { time: Time, data: Description }
   | Deleted as "app.deleted" { data: Reference }
   | Other as _
-  deriving (Decode)
+  deriving (Decode(tag: "type", unknown: Ignored))
 
 pub let topic: String = "apps.lifecycle"
 

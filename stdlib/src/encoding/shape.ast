@@ -4,15 +4,11 @@
 /// because a type can have a part of its own type.
 /// also: Schema
 pub(pkg) type Shape =
-  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
+  /// Any text: a `String`, or an opaque type around it.
   | AnyText
 
   /// Text with a form of its own, such as a `Date`.
   | FormedText
-
-  /// The digits of a number in a text, as a `Decimal` has them, because many readers of JSON round numbers. A
-  /// format whose numbers keep their digits writes a number.
-  | NumericText
 
   /// `true` or `false`.
   | Flag
@@ -36,12 +32,22 @@ pub(pkg) type Shape =
   /// `Null`, or a value with this shape.
   | Nullable(fn() -> Shape)
 
-  /// A record, with the names of its fields.
-  | Fields(fn() -> Array[(String, Shape)])
+  /// A record, with the names of its fields, and whether it takes no notice of others, as with
+  /// `Decode(unknown: Ignored)`.
+  | Fields { fields: fn() -> Array[(String, Shape)], ignores_unknown: Bool }
 
-  /// A sum type, with the names of its variants and the fields of each, and whether it takes every
-  /// other name too, as with `Other as _`.
-  | Variants(fn() -> Array[(String, Array[(String, Shape)])], Bool)
+  /// A text that is one of these names: a sum type whose variants all hold nothing. `takes_others` is
+  /// whether it takes every other name too, as with `Other as _`.
+  | Names { names: fn() -> Array[String], takes_others: Bool }
+
+  /// An object with the name of a variant in the field `tag`, and the fields that this variant has: a
+  /// sum type with `Codec(tag: "type")`.
+  | Variants {
+    tag: String,
+    variants: fn() -> Array[(String, Array[(String, Shape)])],
+    takes_others: Bool,
+    ignores_unknown: Bool,
+  }
 
   /// Nothing more is known.
   | AnyValue
@@ -50,28 +56,6 @@ pub(pkg) type Shape =
 pub(pkg) fn takes_null(shape: local Shape) -> Bool {
   match shape {
     Nullable(_) => true
-    _ => false
-  }
-}
-
-/// Whether nothing is known of the values of the shape, as of those of a `Value`.
-pub(pkg) fn takes_anything(shape: local Shape) -> Bool {
-  match shape {
-    AnyValue => true
-    Nullable(inside) => match inside() {
-      AnyValue => true
-      _ => false
-    }
-    _ => false
-  }
-}
-
-/// Whether a value of the shape can be the name of a field: any text, or the name of a variant of a
-/// type whose variants all hold nothing.
-pub(pkg) fn is_a_name(shape: local Shape) -> Bool {
-  match shape {
-    AnyText => true
-    Variants(variants, _) => variants().all(fn(variant) variant.1.is_empty())
     _ => false
   }
 }

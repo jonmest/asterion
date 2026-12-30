@@ -1057,7 +1057,7 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
 - When the system asks the server to stop, the calls that run have 10 seconds to end. A panic ends only its call.
 - A test runs the code of the caller under the handler of the service, without a server.
 
-`proto.encode` and `proto.decode` are for messages alone, and `proto.encode_json` and `proto.decode_json` have the JSON that other languages expect. A name that the message does not have is a mistake there, unlike in `json.decode`, because the makers of protobuf want it so. With `strict: false`, a program reads the answer of a service that is newer than itself.
+`proto.encode` and `proto.decode` are for messages alone, and `proto.encode_json` and `proto.decode_json` have the JSON that other languages expect. A name that the message does not have is a mistake there as well. The types come from a `.proto` file, so the call says otherwise: with `strict: false`, a program reads the answer of a service that is newer than itself.
 
 ## Large Bodies, Events, and Web Sockets
 A body can go in parts, so that a large file is never in memory at once. That is the effect `HttpStream`. A form with files, for example, needs one line, and a route that is `streamed`:

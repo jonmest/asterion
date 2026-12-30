@@ -156,7 +156,7 @@ impl<'program, 'state> Search<'program, 'state> {
             | Ty::Effect(..) => {}
         }
         // Two implementations for all types can ask for each other without end.
-        if self.open.contains(&(ty, of)) {
+        if self.open.contains(&(ty, of)) || self.has_no_form(ty, of) {
             return Err(missing);
         }
         self.unifier
@@ -234,7 +234,7 @@ impl<'program, 'state> Search<'program, 'state> {
         {
             return Ok(true);
         }
-        if self.open.contains(&(ty, of)) {
+        if self.open.contains(&(ty, of)) || self.has_no_form(ty, of) {
             return Ok(false);
         }
         self.unifier

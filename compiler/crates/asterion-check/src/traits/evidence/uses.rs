@@ -220,7 +220,12 @@ impl Checker<'_, '_> {
         let (text, trait_name) = (writer.text(ty), self.text(of.name));
         let message = format!("`{text}` does not implement `{trait_name}`");
         let content = &self.body.expressions[id].content;
-        let rule = self.rule_of_missing(content);
+        let no_form = self.instead_of_no_form(ty, of);
+        let rule = if no_form.is_some() {
+            SpecRule::TYP_26
+        } else {
+            self.rule_of_missing(content)
+        };
         if let Expr::Binary {
             operator: BinaryOperator::Range | BinaryOperator::RangeInclusive,
             ..
@@ -242,7 +247,8 @@ impl Checker<'_, '_> {
         // Nothing decided the type, so it became `Never` (EFF-09).
         let is_unknown = self.unifier.is(ty, Primitive::Never);
         let unknown = is_unknown.then(|| self.unknown_in_effect(used.item, signature, need));
-        let note = unknown.flatten().or_else(|| {
+        let note = no_form.map(str::to_owned);
+        let note = note.or_else(|| unknown.flatten()).or_else(|| {
             self.why_needed(ty, of, together, || {
                 self.what_needs(used.item, signature, need, of)
             })

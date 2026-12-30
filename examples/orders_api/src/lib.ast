@@ -13,7 +13,7 @@ pub type OrderProblem =
   | NotInStock { item: String, left: i32 }
   /// An order asks for at least one.
   | NoCount
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 impl Display for OrderProblem {
   fn display(self) -> String {

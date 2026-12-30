@@ -20,8 +20,11 @@ fn package(types: &str, operations: &str) -> String {
     } else {
         ""
     };
+    let is_import = |line: &&str| line.starts_with("import ");
+    let (imports, types): (Vec<_>, Vec<_>) = types.lines().partition(is_import);
+    let (imports, types) = (imports.join("\n"), types.join("\n"));
     format!(
-        "import std/net/remote with Api{stream}\n\
+        "import std/net/remote with Api{stream}\n{imports}\n\
          pub type Problem = | Missing deriving (Eq, Debug, Codec)\n\
          {types}\n\
          pub effect Notes {{\n{operations}\n}} deriving (Remote)\n\
@@ -60,9 +63,11 @@ fn gets(outcome: &str) -> Vec<String> {
     vec![outcome.to_owned()]
 }
 
-const INPUT: &str = "pub type Input = { title: String } deriving (Eq, Debug, Codec)";
+const INPUT: &str =
+    "pub type Input = { title: String } deriving (Eq, Debug, Codec(unknown: Ignored))";
 const ADD: &str = "fn add(input: Input) -> Unit";
-const SHOWN: &str = "pub type Shown = { title: String } deriving (Eq, Debug, Codec)";
+const SHOWN: &str =
+    "pub type Shown = { title: String } deriving (Eq, Debug, Codec(unknown: Ignored))";
 const SHOW: &str = "fn show() -> Shown";
 
 // [PRG-25]
@@ -71,8 +76,8 @@ fn the_description_has_every_part_that_reaches_the_other_program() {
     let text = "import std/encoding with Decode, DecodeError, Encode, Shaped, Value\n\
         import std/net/remote with Api, Feed\n\
         pub type Page[T] = { items: Array[T], next: Option[String] } deriving (Eq, Debug, Codec)\n\
-        pub type Shape = | Dot | Line(i32, i32) | Box { width: i32, height: i32 }\n  \
-          deriving (Eq, Debug, Codec)\n\
+        pub type Shape = | Dot | Line { x: i32, y: i32 } | Box { width: i32, height: i32 }\n  \
+          deriving (Eq, Debug, Codec(tag: \"kind of \\\"shape\\\"\", unknown: Ignored))\n\
         pub type Name = String\n\
         pub opaque type Count = i32 deriving (Eq, Debug, Encode, Decode(count))\n\
         pub fn count(value: i32) -> Count does Fail[String] {\n  \
@@ -103,7 +108,8 @@ fn the_description_has_every_part_that_reaches_the_other_program() {
            type lib.Count = i32 checked by lib.count bb4d26813456f3cd\n  \
            type lib.Name = String\n  \
            type lib.Page[_] = { items: Array[#0], next?: Option[String] }\n  \
-           type lib.Shape = | Box { height: i32, width: i32 } | Dot | Line(i32, i32)\n"
+           type lib.Shape = unknown ignored tag \"kind of \\\"shape\\\"\" | Box { height: i32, width: i32 } \
+           | Dot | Line { x: i32, y: i32 }\n"
     );
     assert_eq!(Apis::read(&described.to_string()), Ok(described));
 }
@@ -218,9 +224,8 @@ fn a_removed_parameter_breaks_newer_callers_unless_it_could_be_missing() {
 // [PRG-26]
 #[test]
 fn a_field_of_a_type_that_the_caller_sends_is_read_as_a_parameter() {
-    let tagged = "pub type Input = { title: String, tag: String } deriving (Eq, Debug, Codec)";
-    let optional =
-        "pub type Input = { title: String, tag: Option[String] } deriving (Eq, Debug, Codec)";
+    let tagged = "pub type Input = { title: String, tag: String } deriving (Eq, Debug, Codec(unknown: Ignored))";
+    let optional = "pub type Input = { title: String, tag: Option[String] } deriving (Eq, Debug, Codec(unknown: Ignored))";
     assert_eq!(
         outcomes((INPUT, ADD), (tagged, ADD)),
         [gets("Refused"), works()]
@@ -235,9 +240,8 @@ fn a_field_of_a_type_that_the_caller_sends_is_read_as_a_parameter() {
 // [PRG-26]
 #[test]
 fn an_added_field_of_an_answer_breaks_newer_callers_unless_it_may_be_missing() {
-    let tagged = "pub type Shown = { title: String, tag: String } deriving (Eq, Debug, Codec)";
-    let optional =
-        "pub type Shown = { title: String, tag: Option[String] } deriving (Eq, Debug, Codec)";
+    let tagged = "pub type Shown = { title: String, tag: String } deriving (Eq, Debug, Codec(unknown: Ignored))";
+    let optional = "pub type Shown = { title: String, tag: Option[String] } deriving (Eq, Debug, Codec(unknown: Ignored))";
     assert_eq!(
         outcomes((SHOWN, SHOW), (tagged, SHOW)),
         [works(), gets("Unreadable")]
@@ -251,9 +255,8 @@ fn an_added_field_of_an_answer_breaks_newer_callers_unless_it_may_be_missing() {
 // [PRG-26]
 #[test]
 fn a_removed_field_of_an_answer_breaks_older_callers_unless_it_could_be_missing() {
-    let tagged = "pub type Shown = { title: String, tag: String } deriving (Eq, Debug, Codec)";
-    let optional =
-        "pub type Shown = { title: String, tag: Option[String] } deriving (Eq, Debug, Codec)";
+    let tagged = "pub type Shown = { title: String, tag: String } deriving (Eq, Debug, Codec(unknown: Ignored))";
+    let optional = "pub type Shown = { title: String, tag: Option[String] } deriving (Eq, Debug, Codec(unknown: Ignored))";
     assert_eq!(
         outcomes((tagged, SHOW), (SHOWN, SHOW)),
         [gets("Unreadable"), works()]
@@ -306,12 +309,14 @@ fn a_variant_of_a_type_that_the_service_answers_breaks_whoever_does_not_know_it(
 // [PRG-26]
 #[test]
 fn a_field_with_another_name_is_one_removed_and_one_added() {
-    let renamed = "pub type Input = { heading: String } deriving (Eq, Debug, Codec)";
+    let renamed =
+        "pub type Input = { heading: String } deriving (Eq, Debug, Codec(unknown: Ignored))";
     assert_eq!(
         outcomes((INPUT, ADD), (renamed, ADD)),
         [gets("Refused"), gets("Refused")]
     );
-    let renamed = "pub type Shown = { heading: String } deriving (Eq, Debug, Codec)";
+    let renamed =
+        "pub type Shown = { heading: String } deriving (Eq, Debug, Codec(unknown: Ignored))";
     let found = outcomes((SHOWN, SHOW), (renamed, SHOW));
     assert_eq!(found, [gets("Unreadable"), gets("Unreadable")]);
 }
@@ -352,20 +357,20 @@ fn a_reader_that_takes_all_other_names_can_use_new_variants() {
 // [PRG-26], [TYP-67]
 #[test]
 fn only_the_name_for_the_outside_reaches_the_other_program() {
-    let renamed = "pub type Input = { heading as \"title\": String } deriving (Eq, Debug, Codec)";
+    let renamed = "pub type Input = { heading as \"title\": String } deriving (Eq, Debug, Codec(unknown: Ignored))";
     let same = apis(&package(renamed, ADD)).changes_since(&apis(&package(INPUT, ADD)));
     assert!(same.is_empty(), "{same:?}");
-    let outside = "pub type Input = { title as \"heading\": String } deriving (Eq, Debug, Codec)";
+    let outside = "pub type Input = { title as \"heading\": String } deriving (Eq, Debug, Codec(unknown: Ignored))";
     assert_eq!(
         outcomes((INPUT, ADD), (outside, ADD)),
         [gets("Refused"), gets("Refused")]
     );
     let odd = "pub type Input =\n  \
         | NoTitle | Named { first_name: String, other as \"a \\\"b\\\"\": String }\n  \
-        deriving (Eq, Debug, Codec(names: \"camelCase\"))";
+        deriving (Eq, Debug, Codec(tag: \"type\", names: \"camelCase\"))";
     let described = apis(&package(odd, ADD));
     let text = described.to_string();
-    let shape = "= | named { \"a \\\"b\\\"\": String, firstName: String } | noTitle\n";
+    let shape = "= tag \"type\" | named { \"a \\\"b\\\"\": String, firstName: String } | noTitle\n";
     assert!(text.contains(shape), "{text}");
     assert_eq!(Apis::read(&text), Ok(described));
 }
@@ -385,24 +390,58 @@ fn a_type_with_another_name_is_the_same_on_the_way() {
     assert_eq!([change.older, change.newer], [works(), works()]);
 }
 
-/// `Some` of a type that can be `null` itself is `{"some": ..}`, which nobody else reads.
-// [PRG-26], [TYP-26]
+// [PRG-26], [TYP-103]
 #[test]
-fn a_second_option_breaks_both_sides() {
-    let twice = "fn add(count: Option[Option[u8]]) -> Unit";
-    for once in [
-        "fn add(count: u8) -> Unit",
-        "fn add(count: Option[u8]) -> Unit",
-    ] {
-        assert_eq!(
-            outcomes(("", once), ("", twice)),
-            [gets("Refused"), gets("Refused")]
-        );
-        assert_eq!(
-            outcomes(("", twice), ("", once)),
-            [gets("Refused"), gets("Refused")]
-        );
-    }
+fn another_field_breaks_whoever_does_not_know_it_and_says_nothing_about_it() {
+    let strict = |ty: &str| ty.replace("Codec(unknown: Ignored)", "Codec");
+    let (sent, shown) = (strict(INPUT), strict(SHOWN));
+    let more = |ty: &str| ty.replace("title: String", "title: String, tag: Option[String]");
+    let (more_sent, more_shown) = (more(&sent), more(&shown));
+    assert_eq!(
+        outcomes((&sent, ADD), (&more_sent, ADD)),
+        [works(), gets("Refused")]
+    );
+    assert_eq!(
+        outcomes((&more_sent, ADD), (&sent, ADD)),
+        [gets("Refused"), works()]
+    );
+    assert_eq!(
+        outcomes((&shown, SHOW), (&more_shown, SHOW)),
+        [gets("Unreadable"), works()]
+    );
+    // It counts what the type of the side says that reads.
+    let ready = more_shown.replace("Codec", "Codec(unknown: Ignored)");
+    assert_eq!(
+        outcomes((SHOWN, SHOW), (&more_shown, SHOW)),
+        [works(), works()]
+    );
+    assert_eq!(
+        outcomes((&shown, SHOW), (&ready, SHOW)),
+        [gets("Unreadable"), works()]
+    );
+    let change = change(&package(&shown, SHOW), &package(&more_shown, SHOW));
+    assert_eq!(
+        change.older,
+        [
+            "the service sends the field `tag` of `lib.Shown`, which an older caller does not know, \
+             and its type has no `unknown: Ignored`: `Unreadable`"
+        ]
+    );
+}
+
+// [PRG-26], [TYP-102]
+#[test]
+fn another_tag_breaks_both_sides() {
+    let kind = |tag: &str| {
+        let variants = "Plain | Other { name: String }";
+        format!("pub type Kind = {variants} deriving (Eq, Debug, Codec(tag: \"{tag}\"))")
+    };
+    let names = "pub type Kind = | Plain deriving (Eq, Debug, Codec)";
+    let send = "fn add(kind: Kind) -> Unit";
+    let both = [gets("Refused"), gets("Refused")];
+    assert_eq!(outcomes((&kind("a"), send), (&kind("b"), send)), both);
+    assert_eq!(outcomes((names, send), (&kind("a"), send)), both);
+    assert_eq!(outcomes((&kind("a"), send), (names, send)), both);
 }
 
 // [PRG-26]
@@ -438,11 +477,20 @@ fn a_wider_type_breaks_whoever_reads_the_narrower_one() {
         outcomes(("", large), ("", small)),
         [works(), gets("Unreadable")]
     );
-    // An `i64` is text in JSON, and is read from a number as well (TYP-26).
-    let text = "fn count() -> i64";
+    // Every number is a number (PRG-298), but for one in quotes.
+    let larger = "fn count() -> i64";
+    for largest in ["fn count() -> i64", "fn count() -> Decimal"] {
+        let decimal = "import std/core/decimal with Decimal\npub type Sum = { sum: Decimal }";
+        assert_eq!(
+            outcomes((decimal, largest), (decimal, large)),
+            [works(), gets("Unreadable")]
+        );
+    }
+    let quoted = "fn count() -> Quoted[i64]";
+    let import = "import std/encoding with Quoted\npub type Id = { id: Quoted[i64] }";
     assert_eq!(
-        outcomes(("", text), ("", large)),
-        [works(), gets("Unreadable")]
+        outcomes((import, larger), (import, quoted)),
+        [gets("Unreadable"), gets("Unreadable")]
     );
 }
 
@@ -474,26 +522,10 @@ fn bytes_are_one_text_and_no_other_array_reads_them() {
 
 // [PRG-26], [TYP-26]
 #[test]
-fn a_type_of_names_is_text_and_stays_readable_when_a_variant_holds_something() {
+fn a_type_of_names_is_text() {
     let names = "pub type Kind = Plain | Bold deriving (Eq, Ord, Debug, Codec)";
-    let holds = "pub type Kind = Plain | Bold | Other(String) deriving (Eq, Ord, Debug, Codec)";
-    for (send, answer) in [
-        ("fn add(kind: Kind) -> Unit", "fn kind() -> Kind"),
-        (
-            "fn add(counts: Map[Kind, i32]) -> Unit",
-            "fn counts() -> Map[Kind, i32]",
-        ),
-    ] {
-        // Only the new variant is a problem, and not the other form of the old ones.
-        assert_eq!(
-            outcomes((names, send), (holds, send)),
-            [works(), gets("Refused")]
-        );
-        assert_eq!(
-            outcomes((holds, answer), (names, answer)),
-            [works(), gets("Unreadable")]
-        );
-    }
+    let holds = "pub type Kind = Plain | Bold | Other { name: String }\n  \
+        deriving (Eq, Ord, Debug, Codec(tag: \"type\"))";
     let text = "fn add(kind: String) -> Unit";
     let kind = "fn add(kind: Kind) -> Unit";
     assert_eq!(
@@ -680,7 +712,7 @@ fn an_operation_that_only_reads_is_described_as_read() {
         "api lib.Notes at \"/api/notes\" version \"1\"\n  \
            call rename(title: String) -> Unit\n  \
            read show() -> lib.Shown\n  \
-           type lib.Shown = { title: String }\n"
+           type lib.Shown = unknown ignored { title: String }\n"
     );
     assert_eq!(Apis::read(&described.to_string()), Ok(described));
 }

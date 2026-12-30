@@ -47,7 +47,7 @@ fn bill() -> Unit
 type AppEvent =
   | Created as "app.created" { source: String, id: String }
   | Other as _
-  deriving (Decode)
+  deriving (Decode(tag: "type"))
 
 // 3. Topics with CloudEvents, whose source and number are the key.
 fn register() -> Unit

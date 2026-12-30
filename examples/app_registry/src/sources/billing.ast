@@ -12,13 +12,13 @@ type Subscription = {
   id: String,
   customer_id: String,
   product_ids: Array[String],
-} deriving (Decode(names: "camelCase"))
+} deriving (Decode(names: "camelCase", unknown: Ignored))
 
 type BillingEvent =
   | Started as "com.acme.billing.subscription.started" { time: Time, data: Subscription }
   | Ended as "com.acme.billing.subscription.ended" { time: Time, data: Subscription }
   | Other as _
-  deriving (Decode)
+  deriving (Decode(tag: "type", unknown: Ignored))
 
 pub let topic: String = "billing.subscriptions"
 

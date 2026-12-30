@@ -21,7 +21,8 @@ pub(pkg) type Value =
   /// also: string, String
   | Text(String)
 
-  /// JSON, TOML, YAML, and CSV write bytes as a text in base64, so reading gives a `Text`.
+  /// JSON, TOML, YAML, and CSV write bytes as a text in base64, so reading gives a `Text`. Only `!!binary` of
+  /// YAML gives this one.
   /// also: Blob
   | Bytes(Array[u8])
 
@@ -75,7 +76,58 @@ pub(pkg) trait Shaped {
   fn shape_of_many() -> Shape { Elements(fn() Self.shape()) }
 }
 
-/// Types whose values can be written in every format (TYP-26).
+/// Types whose values can be written in every format. Each type has one form, which `Encode` writes and which is
+/// the only one that `Decode` reads (TYP-26, PRG-298):
+///
+/// | Type | What it is in JSON |
+/// |---|---|
+/// | `i8` to `i64`, `u8` to `u64`, `usize` | A number with all of its digits: `9007199254740993` |
+/// | `f32`, `f64` | A number with a point: `0.5`, `1.0`. JSON has no number for `"NaN"`, `"Infinity"`, and `"-Infinity"`, which are texts |
+/// | `Decimal` | A number with all of its digits: `19.99` |
+/// | `Quoted[T]` for a type `T` of numbers | A number in quotes: `"9007199254740993"` |
+/// | `Bool` | `true` or `false` |
+/// | `String`, `Char` | A text |
+/// | `Array[u8]` | A text in base64 with `+`, `/`, and `=` at the end: `"AP8Q"` |
+/// | `Time` | A text in the form of RFC 3339: `"2026-12-18T19:31:52.004000Z"` |
+/// | `Duration` | A text in the form of ISO 8601: `"PT1H30M"` |
+/// | `Date`, `TimeOfDay`, `LocalDateTime` | `"2026-12-22"`, `"09:30:00"`, `"2026-12-22T09:30:00"` |
+/// | `Zone`, `Uuid`, `Url`, `LogLevel` | Its text: `"Europe/Stockholm"`, `"warning"` |
+/// | `Unit` | `null` |
+/// | `Option[T]` | `null` for `None`, and the value itself for `Some`. It has no form if `T` can be `null` itself |
+/// | `Array`, `List`, `Set`, a tuple | A list. Reading a `Set` takes a value that comes twice once |
+/// | `Map[K, V]` | An object: `{"tea": 3}`. A key is a text, a number, a `Bool`, or the name of a variant, and any other type of key has no form |
+/// | `Value` | What it is |
+/// | A record | An object with the names of its fields |
+/// | A sum type whose variants all hold nothing | A text with the name of the variant: `"Open"` |
+/// | The same with `tag: "kind"` | An object: `{"kind": "Open"}` |
+/// | Any other sum type, which needs a `tag` | An object with the fields of the variant too: `{"kind": "Paid", "amount": 5}`. A variant whose values have no names has no form |
+/// | An opaque type | What is in it |
+///
+/// `deriving` writes both for a type of the program, and what stands after the trait changes the form where another
+/// program has a different one:
+///
+/// ```ml
+/// import std/encoding/json
+///
+/// type Payment =
+///   | Cash { amount_paid: i32 }
+///   | Free
+///   deriving (Codec(tag: "kind", names: "camelCase"))
+///
+/// assert(json.encode([Cash { amount_paid: 5 }, Free]) == "[{\"kind\":\"cash\",\"amountPaid\":5},{\"kind\":\"free\"}]")
+/// ```
+///
+/// Other formats write the same as far as they can:
+///
+/// - **YAML** writes numbers that are none as `.nan` and `.inf`, and **TOML** as `nan` and `inf`. TOML has dates and
+///   times of its own, without quotes, for `Time`, `Date`, `TimeOfDay`, and `LocalDateTime`. It has no `null`, so a
+///   field that would be one is left out.
+/// - **CSV**, queries, forms, environment variables, and the command line have only texts. A number and a `Bool` are
+///   read from the text that JSON has without quotes, and the type of the field says which of them it is. A record
+///   or a map in a field has no form there.
+/// - A list in a query or a form is its name several times: `tag=a&tag=b`. In an environment variable and on the
+///   command line, it is its values with commas between them: `80,443`.
+/// - **A database** has types of its own (PRG-216), and a **log** is for people, so it takes every value (PRG-33).
 /// also: Serialize, Serializable, ToJson
 pub(pkg) trait Encode: Shaped {
   fn encode(self) -> Value
@@ -86,7 +138,20 @@ pub(pkg) trait Encode: Shaped {
   }
 }
 
-/// Types whose values can be read from every format (TYP-26).
+/// Types whose values can be read from every format, in the one form that the table of `Encode` has. A text is no
+/// number and a number is no text, and what does not fit fails with every mistake and its place.
+///
+/// A field that the type does not have is a mistake too, so nobody wonders why `prot = 80` changes nothing. A type
+/// that reads what others send, who add fields when they like, says that it takes no notice of them:
+///
+/// ```ml
+/// import std/encoding/json
+///
+/// type Release = { name: String } deriving (Decode(unknown: Ignored))
+///
+/// let release: Release = json.decode("{\"name\": \"1.2\", \"stars\": 7}")?
+/// assert(release.name == "1.2")
+/// ```
 /// also: Deserialize, Deserializable, FromJson
 pub(pkg) trait Decode: Shaped {
   /// Fails if the value is none of this type. `expected` words the failure.

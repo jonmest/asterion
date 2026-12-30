@@ -10,7 +10,7 @@ import std/net/remote/calling with Answer
 type NoteProblem =
   | NoTitle
   | NoNote { id: i32 }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 /// The API.
 effect Notes {
@@ -26,7 +26,7 @@ type NotesCall =
   | Add { title: String }
   | Rename { id: i32, title: String }
   | Count
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 

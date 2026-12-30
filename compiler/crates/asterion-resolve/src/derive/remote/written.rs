@@ -258,7 +258,9 @@ impl Writer {
             });
             self.push("\n");
         }
-        self.push("  deriving (Eq, Debug, Encode, Decode)\n\n");
+        self.push(
+            "  deriving (Eq, Debug, Encode(tag: \"type\"), Decode(tag: \"type\", unknown: Ignored))\n\n",
+        );
     }
 
     /// The implementation of `calling.Call`, which says which calls give a stream (PRG-24), so that

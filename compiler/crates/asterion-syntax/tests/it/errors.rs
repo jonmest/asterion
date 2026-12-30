@@ -312,42 +312,70 @@ fn a_name_for_the_outside_has_one_place_and_quotes() {
     }
 }
 
-// [TYP-67], [MOD-21]
+// [TYP-39], [TYP-67], [TYP-102], [TYP-103], [MOD-21]
 #[test]
-fn how_names_are_written_stands_after_the_function_of_a_derived_trait() {
+fn what_a_derived_trait_has_to_know_stands_after_its_function() {
     for derived in [
         "Codec(names: \"camelCase\")",
         "Decode(parse, names: \"camelCase\")",
         "Decode(names, names: \"camelCase\")",
         "Decode(names)",
         "Eq, encoding.Encode(\n    names: \"camelCase\"\n  ), Debug",
+        "Codec(tag: \"type\")",
+        "Decode(unknown: Ignored)",
+        "Codec(tag, unknown: Ignored, names: \"camelCase\", tag: \"kind\")",
+        "Codec(\n    tag: \"kind\",\n    names: \"camelCase\",\n  )",
     ] {
         let code = format!("type A = {{ b: u32 }}\n  deriving ({derived})");
         assert_eq!(errors(Entry::File, &code), "", "{code}");
     }
+    // The operations of an effect have no such names.
+    let code = "effect A { fn b() -> u8 } deriving (Remote(names: \"camelCase\"))";
+    assert_eq!(
+        errors(Entry::File, code),
+        "1:49 GRM-21 expected `,` or `)`, found `:`\n"
+    );
+}
+
+// [TYP-39], [TYP-67], [TYP-102], [TYP-103]
+#[test]
+fn what_a_derived_trait_has_to_know_is_named_once_and_after_its_function() {
     for (derived, shown) in [
         (
             "Codec(names: camelCase)",
             "2:26 TYP-67 how names are written is a text in quotes, as in `names: \"camelCase\"`\n",
         ),
         (
+            "Codec(tag: kind)",
+            "2:24 TYP-102 the name of the field is a text in quotes, as in `tag: \"type\"`\n",
+        ),
+        (
             "Codec(\"camelCase\")",
-            "2:19 TYP-67 how names are written outside has `names` before it, as in \
-             `Codec(names: \"camelCase\")`\n",
+            "2:19 TYP-39 a text after `Codec` has a name before it, as in `Codec(tag: \"type\")` \
+             or `Codec(names: \"camelCase\")`\n",
         ),
         (
             "Codec(style: \"camelCase\")",
-            "2:19 TYP-67 `style` means nothing here; how a trait writes names outside is \
-             `names: \"camelCase\"`\n",
+            "2:19 TYP-39 `style` means nothing here; a trait can have `tag: \"type\"`, `names: \
+             \"camelCase\"`, and `unknown: Ignored`\n",
         ),
         (
             "Codec(names: \"camelCase\", parse)",
-            "2:37 TYP-67 `names` comes last, after the function that checks the values, as in \
-             `Codec(checked, names: \"camelCase\")`\n",
+            "2:39 TYP-39 the function that checks the values comes first, as in `Codec(parse, \
+             names: \"camelCase\")`\n",
         ),
         (
-            "Codec(names: \"camelCase\",)",
-            "2:37 GRM-21 expected `)`, found `,`\n",
+            "Codec(tag: \"a\", tag: \"b\")",
+            "2:29 TYP-39 `tag` is there twice\n",
+        ),
+        (
+            "Decode(unknown: Refused)",
+            "2:29 TYP-103 a name that the type does not have is a mistake, or it is ignored: \
+             `unknown: Ignored`\n",
+        ),
+        (
+            "Decode(unknown: \"Ignored\")",
+            "2:29 TYP-103 after `unknown:` stands the word `Ignored`, as in `unknown: Ignored`\n",
         ),
         (
             "Codec()",
@@ -361,12 +389,6 @@ fn how_names_are_written_stands_after_the_function_of_a_derived_trait() {
         let code = format!("type A = {{ b: u32 }}\n  deriving ({derived})\n\nlet c: i32 = 1");
         assert_eq!(errors(Entry::File, &code), shown, "{code}");
     }
-    // The operations of an effect have no such names.
-    let code = "effect A { fn b() -> u8 } deriving (Remote(names: \"camelCase\"))";
-    assert_eq!(
-        errors(Entry::File, code),
-        "1:49 GRM-21 expected `,` or `)`, found `:`\n"
-    );
 }
 
 // [TYP-101]
@@ -741,11 +763,11 @@ fn an_assignment_after_equals_needs_a_block() {
 #[test]
 fn several_names_after_decode_on_a_type_are_one_function() {
     let code = "type Thing = { x: i32 }\n  deriving (Decode(a, b))";
-    let expected = "2:21 MOD-21 `Decode( )` on a type takes the one function that checks the \
+    let expected = "2:23 MOD-21 `Decode( )` on a type takes the one function that checks the \
                     value; only `Remote( )` on an effect takes several names\n";
     assert_eq!(errors(Entry::File, code), expected);
     let codec = "opaque type Thing = i32\n  deriving (Codec(a, b))";
-    assert_eq!(errors(Entry::File, codec), expected.replace("2:21", "2:20"));
+    assert_eq!(errors(Entry::File, codec), expected.replace("2:23", "2:22"));
 }
 
 // [GRM-21]

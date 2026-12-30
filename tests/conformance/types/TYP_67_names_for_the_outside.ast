@@ -18,9 +18,9 @@ type Status =
 
 type Event =
   | UserAdded { user_id: u32, kind as "class": String }
-  | UserMoved(u32, String)
+  | UserMoved { user_id: u32, to_city: String }
   | Ping as "keep-alive"
-  deriving (Eq, Debug, Codec(names: "camelCase"))
+  deriving (Eq, Debug, Codec(tag: "type", names: "camelCase"))
 
 /// Names that no field of a program can have, and a word of the language.
 type Odd = {
@@ -62,8 +62,12 @@ test "a whole record has names of another form, and one field a name of its own"
 test "variants and their fields" {
   assert(json.encode([Open, InProgress, Closed]) == "[\"open\",\"in_progress\",\"done\"]")
   assert(json.decode("{\"in_progress\":3}")? == Map.from_array([(InProgress, 3)]))
-  let events = [UserAdded { user_id: 1, kind: "new" }, UserMoved(1, "Oslo"), Ping]
-  let text = "[{\"type\":\"userAdded\",\"userId\":1,\"class\":\"new\"},{\"type\":\"userMoved\",\"values\":[1,\"Oslo\"]},{\"type\":\"keep-alive\"}]"
+  let events = [
+    UserAdded { user_id: 1, kind: "new" },
+    UserMoved { user_id: 1, to_city: "Oslo" },
+    Ping,
+  ]
+  let text = "[{\"type\":\"userAdded\",\"userId\":1,\"class\":\"new\"},{\"type\":\"userMoved\",\"userId\":1,\"toCity\":\"Oslo\"},{\"type\":\"keep-alive\"}]"
   assert(json.encode(events) == text)
   assert(json.decode(text)? == events)
 }
@@ -87,6 +91,7 @@ test "any text can be a name, and a type with parameters and an opaque type have
 test "a mistake names what is outside" {
   assert(problems("{\"user_id\":7,\"firstName\":1}", fn(_: User) ()) == [
     "line 1, column 1: userId: the field is missing",
+    "line 1, column 2: user_id: there is no field with this name. Did you mean `userId`?",
     "line 1, column 26: firstName: expected a string, found a number",
   ])
   assert(
@@ -106,7 +111,10 @@ test "a query has these names" {
   assert(urls.pairs(search) == [("pageSize", "20"), ("sortBy", "in_progress")])
 }
 
-type Row = { item as "Item name": String, status: Option[Level] } deriving (Eq, Debug, Decode)
+type Row = {
+  item as "Item name": String,
+  status: Option[Level],
+} deriving (Eq, Debug, Decode(unknown: Ignored))
 
 type Level = High | VeryLow as "very low" deriving (Eq, Debug, Decode)
 

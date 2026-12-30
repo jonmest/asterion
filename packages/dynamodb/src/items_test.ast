@@ -25,9 +25,9 @@ type Line = { item: String, count: i32 } deriving (Eq, Debug, Codec)
 
 type State =
   | Open
-  | Paid(Decimal)
+  | Paid { amount: Decimal }
   | Sent { by: String }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 type Order = {
   code: Code,
@@ -61,7 +61,7 @@ fn order() -> Order {
     lines: [Line { item: "tea", count: 2 }],
     counts: Map.from_array([("a", 1)]),
     placed: Time.from_unix_millis(1440938160000),
-    state: Paid(exact("0.30")),
+    state: Paid { amount: exact("0.30") },
   }
 }
 
@@ -88,7 +88,7 @@ test "a record becomes an item without losing a digit, and the same record again
   assert(item.field("picture") == Some(Binary([0, 255])))
   assert(item.field("placed") == Some(Text("2015-08-30T12:36:00.000000Z")))
 
-  let state = [("type", Text("Paid")), ("values", Attribute.List([Number("0.3")]))]
+  let state = [("type", Attribute.Text("Paid")), ("amount", Number("0.3"))]
   assert(item.field("state") == Some(Object(state)))
 
   let again: Result[Order, String] = read(item)
@@ -220,7 +220,10 @@ type Shelf = {
   any: Value,
 } deriving (Eq, Debug, Codec)
 
-type Kind = Empty | Priced { from: Decimal, tags: Set[String] } deriving (Eq, Debug, Codec)
+type Kind =
+  | Empty
+  | Priced { from: Decimal, tags: Set[String] }
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 test "sets and money are found wherever they are in a record" {
   let shelf = Shelf {

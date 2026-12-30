@@ -180,13 +180,13 @@ impl Derivable {
         self.is_for_the_outside() && has_names
     }
 
-    /// Whether what is written for a variant has its name in `type` (TYP-26).
-    pub(super) fn is_tagged(self) -> bool {
+    /// Whether what is written for a variant can have its name in a field (TYP-102).
+    pub(crate) fn is_tagged(self) -> bool {
         matches!(self, Self::Encode | Self::Decode)
     }
 
     /// The trait that reads what this one writes with the names for the outside, if it writes.
-    pub(in crate::derive) fn reading_half(self) -> Option<&'static str> {
+    pub(crate) fn reading_half(self) -> Option<&'static str> {
         let half = match self {
             Self::Encode => Self::Decode,
             Self::ToSql => Self::FromColumn,

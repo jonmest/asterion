@@ -109,7 +109,7 @@ test "a form that is broken or none is refused, and never stops the program" {
   assert(status(raw("--x\nA: ${"b".repeat(100000)}\n\nabc\n--x--")) == Err(413))
 }
 
-type Photo = { title: String, is_open: Bool } deriving (Eq, Debug, Decode)
+type Photo = { title: String, is_open: Bool } deriving (Eq, Debug, Decode(unknown: Ignored))
 
 test "the texts of a form with files are read into a record" {
   let photo: Result[Photo, Refusal] = fixed(photos).read_form()

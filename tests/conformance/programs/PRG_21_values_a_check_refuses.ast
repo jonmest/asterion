@@ -53,7 +53,14 @@ fn order(counts: String) -> String {
 
 /// What a check says about the value at a place.
 fn refused(path: Array[String], problem: String) -> Mistake {
-  Mistake { path, line: None, column: None, problem, by_check: true }
+  Mistake {
+    path,
+    line: None,
+    column: None,
+    problem,
+    by_check: true,
+    in_name: false,
+  }
 }
 
 test "a value that a check refuses is answered 400 with its place and reason as data" {

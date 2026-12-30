@@ -67,7 +67,7 @@ try {
   // Loading the page again would lose the mark.
   await run("window.mark = 1");
   const bo = (await call("sign_up", { name: "Bo", password: "battery staple" })).headers.get("set-cookie").split(";")[0];
-  await call("move_to", { id: 1, stage: { type: "Active" } }, bo);
+  await call("move_to", { id: 1, stage: "Active" }, bo);
   await shows("Ada, active");
   await call("add", { title: "Cake" }, bo);
   await shows("Bo, planned");

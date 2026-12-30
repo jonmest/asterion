@@ -229,9 +229,9 @@ fn are_parts(text: &str, ends: &[u32]) -> bool {
             .all(|(part, end)| is_below(part, *end))
 }
 
-/// Whether a text is what `Duration.parse` reads, such as `1h 30m`: the units from the largest to the
-/// smallest, each at most once, with a space between them or not. Only seconds and milliseconds can
-/// have a fraction. The form of ISO 8601 is for other programs, and not for a tag.
+/// Whether a text is a length of time as code has it, such as `1h 30m`: the units from the largest to
+/// the smallest, each at most once, with a space between them or not. Only seconds and milliseconds can
+/// have a fraction. The form of ISO 8601, which `Duration.parse` reads, is for other programs.
 fn is_duration(text: &str) -> bool {
     let units = [
         ("d", 86_400_000_000),

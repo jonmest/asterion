@@ -27,8 +27,10 @@ pub(pkg) type DurationParts = {
   micros: i64,
 } deriving (Eq, Debug)
 
-/// The length of time in a text of the program, such as `duration"5s"` or `duration"1h 30m"`. The
-/// compiler checks it, so it cannot fail. `Duration.parse` reads one from outside.
+/// The length of time in a text of the program, such as `duration"5s"` or `duration"1h 30m"`: whole numbers
+/// with the units `d`, `h`, `m`, `s`, `ms`, and `us`, the largest first and each at most once. Seconds and
+/// milliseconds can have digits after a point. The compiler checks it, so it cannot fail. Outside of the code,
+/// a length of time has the form that `Duration.parse` reads.
 ///
 /// ```ml
 /// import std/time with duration
@@ -36,7 +38,8 @@ pub(pkg) type DurationParts = {
 /// assert(duration"1h 30m" == duration"90m")
 /// ```
 pub(pkg) fn duration(text: Array[String], _values: Array[Never]) -> Duration {
-  parse(text.join("")).expect("the text is a length of time")
+  let micros = attempt { in_units(text.join(""))? }
+  Duration(micros.expect("the text is a length of time"))
 }
 
 /// This many microseconds. Panics if the number is negative, or so large that the result does not fit,
@@ -211,8 +214,8 @@ pub fn round(duration: local Duration, to: local Duration) -> Duration {
   if rest < unit - rest { before } else { before + Duration(unit) }
 }
 
-/// Every unit that is not zero, such as `1h 30m 5s`, `1.5s`, or `250ms`, and `0s` for no time at all.
-/// `Duration.parse` reads it.
+/// Every unit that is not zero, such as `1h 30m 5s`, `1.5s`, or `250ms`, and `0s` for no time at all, for people
+/// and as the tag `duration` has it. `to_iso` is the text for other programs.
 impl Display for Duration {
   fn display(self) -> String {
     let micros = self.to_micros()
@@ -232,14 +235,15 @@ impl Display for Duration {
   }
 }
 
-/// The same text, as for `Time`.
+/// The same text, as for `Time`. A log has the form that other programs read.
 impl Debug for Duration {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> DebugParts { Text("${self}") }
+  fn debug_parts(self) -> DebugParts { Text(self.to_iso()) }
 }
 
-/// The form of ISO 8601 with hours, minutes, and seconds, such as `PT1H30M`, for other programs. There
-/// are no days in it, because a day of a calendar is not always 24 hours long.
+/// The form of ISO 8601 with hours, minutes, and seconds, such as `PT1H30M`. It is what `Encode` writes and
+/// what other programs know. There are no days in it, because a day of a calendar is not always 24 hours
+/// long.
 /// also: to_iso8601
 ///
 /// ```ml
@@ -270,31 +274,24 @@ fn with_fraction(whole: i64, fraction: i64, places: usize) -> String {
   "${whole}.${digits}"
 }
 
-/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the units
-/// `d`, `h`, `m`, `s`, `ms`, and `us`, the largest first and each at most once, with or without a space
-/// between them. Seconds and milliseconds can have digits after a point, and those after the
-/// microseconds are dropped.
-///
-/// It also reads the form of ISO 8601, such as `PT1H30M` or `P2W`, but not with years and months, which
-/// have no fixed length: `date.plus_months(1)` counts those.
+/// Reads a length of time in the form of ISO 8601, such as `PT1H30M`, `PT0.25S`, or `P2W`: `P`, weeks and
+/// days, `T`, and hours, minutes, and seconds. Seconds can have digits after a point, and those after the
+/// microseconds are dropped. It has no years and months, which have no fixed length:
+/// `date.plus_months(1)` counts those.
 ///
 /// ```ml
 /// import std/time with Duration, duration
 ///
 /// assert(Duration.parse("PT1H30M")? == duration"1h 30m")
-/// assert("${Duration.parse("90m")?}" == "1h 30m")
+/// assert("${Duration.parse("PT90M")?}" == "1h 30m")
 /// ```
+/// also: from_iso, parse_iso
 pub fn parse(text: String) -> Duration does Fail[TimeError] {
-  let read = if text.starts_with("P") && !text.contains(" ") {
-    attempt { iso(text)? }
-  } else {
-    attempt { in_units(text)? }
-  }
-
+  let read = attempt { iso(text)? }
   match read {
     Ok(micros) => Duration(micros)
     Err(problem) => {
-      let form = "a length of time such as `1h 30m` or `1.5s`"
+      let form = "a length of time such as `PT1H30M` or `PT1.5S`"
       Fail.raise(TimeError { text, form, problem })
     }
   }
@@ -314,6 +311,9 @@ fn in_units(text: String) -> i64 does Fail[TimeProblem] {
 
 /// The microseconds of `P`, weeks and days, `T`, and hours, minutes, and seconds.
 fn iso(text: String) -> i64 does Fail[TimeProblem] {
+  if !text.starts_with("P") || text.contains(" ") {
+    Fail.raise(NotRead)
+  }
   let days = [("W", 604800000000), ("D", 86400000000)]
   let clock = [("H", 3600000000), ("M", 60000000), ("S", 1000000)]
   match text.skip(1).split_once("T") {

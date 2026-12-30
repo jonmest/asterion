@@ -367,7 +367,7 @@ test "orders and cancels are refused while saves fail, and go on afterwards" {
     })
   }
 
-  assert(refused == (Err(NotSaved("full")), Err(NotSaved("full"))))
+  assert(refused == (Err(NotSaved { reason: "full" }), Err(NotSaved { reason: "full" })))
   assert(still_open == [Open] && bought == Ok(2) && problems == [])
 }
 

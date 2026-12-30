@@ -1,6 +1,7 @@
 /// What people type into a form, read as a record, with the reasons beside its fields.
 
-import std/encoding with Codec, Decode, Encode, Mistake, Shape
+import std/encoding with Codec, Decode, Encode, Mistake, Shape, Value
+import std/encoding/inner/one_text with more_than_a_text, texts_in
 import std/net/inner/fields
 import std/net/remote with CallProblem, Problem
 import std/web/page/controls
@@ -12,14 +13,16 @@ pub(pkg) opaque type Draft[T] = {
   place: String,
   shape: Array[(String, Shape)],
 
-  /// The texts that the fields begin with.
-  first: Array[(String, String)],
+  /// What the fields begin with.
+  first: Entered,
   reader: fn(Remembered) -> Entered,
 }
 
-/// The texts of the fields by name, and what is wrong with them.
+/// The texts of the fields by name, the values of those that are no text, such as a choice between records,
+/// and what is wrong with them.
 type Entered = {
   texts: Array[(String, String)],
+  values: Array[(String, Value)],
   reasons: Array[(String, String)],
   other: Option[String],
 } deriving (Codec)
@@ -57,22 +60,40 @@ type Entered = {
 /// The functions that check the fields, such as `title`, are those that a service runs when it reads
 /// the same type. So the page and the service cannot disagree.
 pub(pkg) fn draft[T: Codec](at: String = caller) -> Draft[T] does View {
-  made(at, [])
+  made(at, Object([]))
 }
 
 /// A draft of a `T` whose fields begin with those of `value` that have the same names, as for the
 /// change of a note that is there.
 pub(pkg) fn draft_from[T: Codec, V: Encode](value: V, at: String = caller) -> Draft[T] does View {
-  made(at, fields.write(value))
+  made(at, value.encode())
 }
 
-fn made[T: Codec](at: String, texts: Array[(String, String)]) -> Draft[T] does View {
-  let Fields(shape) = T.shape() else {
+/// Whether a field holds what people type, or one of several texts. Every other one holds a value.
+fn is_text(shape: Shape) -> Bool {
+  more_than_a_text(shape).is_none() || texts_in(shape).is_some()
+}
+
+fn made[T: Codec](at: String, value: Value) -> Draft[T] does View {
+  let Fields { fields: shape, .. } = T.shape() else {
     return panic("a draft is one of a record, whose fields have names")
   }
 
   let shape = shape()
-  let first = texts.filter(fn(text) shape.any(fn(field) field.0 == text.0))
+  let mut texts: Array[(String, String)] = []
+  let mut values: Array[(String, Value)] = []
+
+  for (name, shape) in shape {
+    match value.field(name) {
+      Some(found) if is_text(shape) => {
+        texts = texts.concat(fields.texts_of(found).map(fn(text) (name, text)))
+      }
+      Some(found) if found != Null => values = values.push((name, found))
+      _ => ()
+    }
+  }
+
+  let first = Entered { texts, values, reasons: [], other: None }
   let place = Drawing.place(at)
   let draft = Draft { place, shape, first, reader: state.reader(place) }
 
@@ -86,16 +107,12 @@ fn made[T: Codec](at: String, texts: Array[(String, String)]) -> Draft[T] does V
   draft
 }
 
-fn start[T](draft: Draft[T]) -> Entered {
-  Entered { texts: draft.first, reasons: [], other: None }
-}
-
 fn entered[T](draft: Draft[T]) -> Entered does Reading {
   read_entered(draft, Reading.cell(draft.place))
 }
 
 fn read_entered[T](draft: Draft[T], held: Option[Remembered]) -> Entered {
-  held.map(draft.reader).unwrap_or_else(fn() start(draft))
+  held.map(draft.reader).unwrap_or(draft.first)
 }
 
 fn change[T](draft: Draft[T], next: kept fn(Entered) -> Entered) -> Unit does Acting {
@@ -106,15 +123,19 @@ fn change[T](draft: Draft[T], next: kept fn(Entered) -> Entered) -> Unit does Ac
 /// `field` that shows it. What people type into it stays as it is, also if it is no number where one
 /// is needed.
 pub fn field[T: Decode, V: Codec](draft: Draft[T], name: String) -> State[V] {
-  if !draft.shape.any(fn(field) field.0 == name) {
+  let Some((_, shape)) = draft.shape.find(fn(field) field.0 == name) else {
     let names = draft.shape.map(fn(field) "`${field.0}`").join(", ")
-    panic("the record of this draft has no field `${name}`: it has ${names}")
+    return panic("the record of this draft has no field `${name}`: it has ${names}")
   }
 
-  let texts_of =
-    fn(entered: Entered) entered.texts.filter(fn(text) text.0 == name).map(fn(text) text.1)
+  let is_text = is_text(shape)
+
   let value = fn(entered: Entered) -> Option[V] {
-    let texts = texts_of(entered)
+    if !is_text {
+      let found = entered.values.find(fn(value) value.0 == name)
+      return found.and_then(fn(found) V.decode(found.1).ok())
+    }
+    let texts = entered.texts.filter(fn(text) text.0 == name).map(fn(text) text.1)
     fields.read_texts(if texts.is_empty() { [""] } else { texts }).ok()
   }
 
@@ -122,12 +143,14 @@ pub fn field[T: Decode, V: Codec](draft: Draft[T], name: String) -> State[V] {
     place: "${draft.place}/${name}",
     read: fn() value(entered(draft)),
     change: fn(next) change(draft, fn(old) {
-      let new = fields.texts_of(next(value(old)).encode()).map(fn(text) (name, text))
-      let texts = old.texts.filter(fn(text) text.0 != name).concat(new)
-      { old with
-        texts,
-        reasons: still_wrong(draft, old.reasons, name, texts),
+      let new = next(value(old)).encode()
+      let entered = if is_text {
+        let texts = fields.texts_of(new).map(fn(text) (name, text))
+        { old with texts: old.texts.filter(fn(text) text.0 != name).concat(texts) }
+      } else {
+        { old with values: old.values.filter(fn(value) value.0 != name).push((name, new)) }
       }
+      { entered with reasons: still_wrong(draft, entered, name) }
     }),
     reason: fn() reason_of(entered(draft), name),
     of_draft: Some((draft.place, name)),
@@ -142,15 +165,17 @@ fn reason_of(entered: Entered, name: String) -> Option[String] {
 /// change, so that the reason goes when the value fits.
 fn still_wrong[T: Decode](
   draft: Draft[T],
-  reasons: Array[(String, String)],
+  entered: Entered,
   name: String,
-  texts: Array[(String, String)],
 ) -> Array[(String, String)] {
+  let reasons = entered.reasons
   if !reasons.any(fn(reason) reason.0 == name) { return reasons }
-  let now = match record_of(draft, texts) {
+
+  let now = match record_of(draft, entered) {
     Ok(_) => []
     Err(now) => now
   }
+
   reasons.filter_map(fn(reason) if reason.0 == name {
     now.find(fn(other) other.0 == name)
   } else {
@@ -158,15 +183,18 @@ fn still_wrong[T: Decode](
   })
 }
 
-/// The record that the texts are, or a reason for each field that is wrong, in the order of the
+/// The record that was entered, or a reason for each field that is wrong, in the order of the
 /// record.
-fn record_of[T: Decode](
-  draft: Draft[T],
-  texts: Array[(String, String)],
-) -> T does Fail[Array[(String, String)]] {
-  let given = draft.shape.flat_map(fn(field) texts_for(field, texts))
+fn record_of[T: Decode](draft: Draft[T], entered: Entered) -> T does Fail[Array[(String, String)]] {
+  let (texts, others) = draft.shape.partition(fn(field) is_text(field.1))
+  let given = texts.flat_map(fn(field) texts_for(field, entered.texts))
 
-  match fields.read(given) {
+  let values = others.map(fn(field) {
+    let found = entered.values.find(fn(value) value.0 == field.0)
+    (field.0, found.map(fn(found) found.1))
+  })
+
+  match fields.read_with(given, values) {
     Ok(value) => value
 
     Err(error) => {
@@ -198,7 +226,7 @@ fn texts_for(field: (String, Shape), texts: Array[(String, String)]) -> Array[(S
 /// Whether only the library says how the text has to look.
 fn is_formed(shape: Shape) -> Bool {
   match shape {
-    FormedText | NumericText => true
+    FormedText => true
     _ => false
   }
 }
@@ -246,7 +274,7 @@ fn reason_of_number(text: String) -> String {
 /// The record that the draft holds. `None` if a field is wrong: then the reasons stand beside the
 /// fields, and the focus is on the first of them.
 pub fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action {
-  match record_of(draft, entered(draft).texts) {
+  match record_of(draft, entered(draft)) {
     Ok(value) => {
       change(draft, fn(old) { old with reasons: [], other: None })
       Some(value)

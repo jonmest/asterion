@@ -304,7 +304,8 @@ fn typed(value: Value) -> Value {
   let (name, value) = match value {
     Text(_) | Moment(_) | Bytes(_) => ("stringValue", value)
     Boolean(_) => ("boolValue", value)
-    Number(number) if number.try_to_i64().is_some() => ("intValue", Text("${number}"))
+    Number(number) if number.is_written_whole() && number.try_to_i64().is_some() =>
+      ("intValue", Text("${number}"))
     Number(_) => ("doubleValue", value)
     List(items) => ("arrayValue", Object([("values", List(items.map(typed)))]))
     Null | Object(_) => ("stringValue", Text(json.encode(value)))

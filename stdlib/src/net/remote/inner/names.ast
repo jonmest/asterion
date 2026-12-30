@@ -1,6 +1,6 @@
 /// The names of operations on the way, and the arguments of a call in JSON.
 
-import std/encoding with Value
+import std/encoding with Encode, Shape, Value
 
 /// `AddMany` as `add_many`.
 pub(pkg) fn snake(name: String) -> String {
@@ -27,21 +27,27 @@ pub(pkg) fn pascal(name: String) -> String {
   written
 }
 
+/// The field that has the name of the operation in the type of the calls of an API: its `tag`.
+pub(pkg) fn tag_of(shape: Shape) -> String {
+  match shape {
+    Variants { tag, .. } => tag
+    _ => panic("the type of the calls has `Codec(tag: \"type\")`, as `deriving (Remote)` writes it")
+  }
+}
+
 /// The name of the operation of a call, and its arguments by name.
-pub(pkg) fn parts(json: Value) -> (String, Array[(String, Value)]) {
+pub(pkg) fn parts[C: Encode](call: C) -> (String, Array[(String, Value)]) {
+  let tag = tag_of(C.shape())
   let mut operation = ""
   let mut arguments: Array[(String, Value)] = []
 
-  match json {
-    Object(fields) => for (name, value) in fields {
+  if let Object(fields) = call.encode() {
+    for (name, value) in fields {
       match value {
-        Text(variant) if name == "type" => operation = snake(variant)
+        Text(variant) if name == tag => operation = snake(variant)
         _ => arguments = arguments.push((name, value))
       }
     }
-    // No operation of the effect has arguments.
-    Text(variant) => operation = snake(variant)
-    _ => ()
   }
 
   (operation, arguments)

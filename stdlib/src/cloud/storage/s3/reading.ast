@@ -77,8 +77,12 @@ fn sent(
     [("range", "bytes=${range.from}-${last}")]
   }
 
-  let condition =
-    condition_of(range.version.map(PutCondition.IfVersion).unwrap_or(PutCondition.Always))
+  let only = match range.version {
+    Some(version) => PutCondition.IfVersion { version }
+    None => PutCondition.Always
+  }
+
+  let condition = condition_of(only)
   let headers = [("x-amz-checksum-mode", "ENABLED")].concat(part).concat(condition)
 
   signed(bucket, request_for(bucket, Get, key, headers:), fn(request) {

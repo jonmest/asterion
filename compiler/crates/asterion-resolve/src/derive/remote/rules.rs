@@ -266,9 +266,13 @@ pub(crate) fn written_derived(derived: &ast::DerivedTrait) -> String {
         tokens.map(|token| token.text().to_owned()).collect()
     });
     let names = derived.names().map(|name| name.text().to_owned());
-    let style = derived.style().and_then(|style| style.text());
-    let style = style.map(|text| format!("names: {}", text.syntax()));
-    let inside: Vec<_> = names.chain(style).collect();
+    let settings = derived.settings().filter_map(|setting| {
+        let label = setting.label()?;
+        let text = setting.text().map(|text| text.syntax().text().to_string());
+        let word = setting.word().map(|word| word.text().to_owned());
+        Some(format!("{}: {}", label.text(), text.or(word)?))
+    });
+    let inside: Vec<_> = names.chain(settings).collect();
     if inside.is_empty() {
         name
     } else {

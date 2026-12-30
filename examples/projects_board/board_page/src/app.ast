@@ -136,10 +136,10 @@ fn next_stage(stage: Stage) -> (String, Stage) {
 /// `projects` after `change`.
 pub fn after_change(projects: Array[Project], change: Change) -> Option[Array[Project]] {
   Some(match change {
-    Gone(id) => projects.filter(fn(project) project.id != id)
-    Put(changed) if projects.any(fn(project) project.id == changed.id) => {
+    Gone { id } => projects.filter(fn(project) project.id != id)
+    Put { project: changed } if projects.any(fn(project) project.id == changed.id) => {
       projects.map(fn(project) if project.id == changed.id { changed } else { project })
     }
-    Put(added) => projects.push(added)
+    Put { project: added } => projects.push(added)
   })
 }

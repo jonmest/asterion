@@ -217,7 +217,9 @@ pub fn changes_between(before: Array[Project], after: Array[Project]) -> Array[C
   let (old, new) = (by_id(before), by_id(after))
   let gone = before.filter(fn(project) new.get(project.id) == None)
   let put = after.filter(fn(project) old.get(project.id) != Some(project))
-  gone.map(fn(project) Change.Gone(project.id)).concat(put.map(fn(project) Change.Put(project)))
+  gone.map(fn(project) Change.Gone { id: project.id }).concat(put.map(fn(project) Change.Put {
+    project,
+  }))
 }
 
 /// How many changes wait for a page that reads them slowly. A page that falls further behind loses
@@ -299,9 +301,14 @@ test "the changes between two states are what a page needs to follow" {
   let (two, _) = with_project(one, "Cake", "Ada")
   let (three, active) = moved(two, tea.id, Active)
   let (four, was_there) = deleted(three, 2)
-  assert(changes_between([], one.projects) == [Put(tea)])
-  assert(changes_between(two.projects, three.projects) == [Put(active.expect("the project"))])
-  assert(was_there && changes_between(three.projects, four.projects) == [Gone(2)])
+  assert(changes_between([], one.projects) == [Put { project: tea }])
+
+  assert(
+    changes_between(two.projects, three.projects)
+      == [Put { project: active.expect("the project") }],
+  )
+
+  assert(was_there && changes_between(three.projects, four.projects) == [Gone { id: 2 }])
   assert(moved(four, 9, Done) == (four, None) && !deleted(four, 9).1)
 }
 

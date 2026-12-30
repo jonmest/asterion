@@ -209,65 +209,61 @@ impl Display for Never { fn display(self) -> String { match self {} } }
 
 impl Debug for i8 {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+  fn debug_parts(self) -> debug.DebugParts { Number("${self}") }
 }
 
 impl Debug for i16 {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+  fn debug_parts(self) -> debug.DebugParts { Number("${self}") }
 }
 
 impl Debug for i32 {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+  fn debug_parts(self) -> debug.DebugParts { Number("${self}") }
 }
 
 impl Debug for i64 {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts {
-    debug.of_whole(self.to_f64(), "${self}")
-  }
+  fn debug_parts(self) -> debug.DebugParts { Number("${self}") }
 }
 
 impl Debug for u8 {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+  fn debug_parts(self) -> debug.DebugParts { Number("${self}") }
 }
 
 impl Debug for u16 {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+  fn debug_parts(self) -> debug.DebugParts { Number("${self}") }
 }
 
 impl Debug for u32 {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+  fn debug_parts(self) -> debug.DebugParts { Number("${self}") }
 }
 
 impl Debug for u64 {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts {
-    debug.of_whole(self.to_f64(), "${self}")
-  }
+  fn debug_parts(self) -> debug.DebugParts { Number("${self}") }
 }
 
 impl Debug for usize {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
+  fn debug_parts(self) -> debug.DebugParts { Number("${self}") }
 }
 
 impl Debug for f32 {
   fn debug(self) -> String { "${self}" }
-
-  /// The `f64` with the same digits: 0.1, and not 0.10000000149011612.
   fn debug_parts(self) -> debug.DebugParts {
-    debug.of_float(f64.parse("${self}").unwrap_or(self.to_f64()))
+    debug.of_float("${self}", self.to_f64().is_finite())
   }
 }
 
 impl Debug for f64 {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts { debug.of_float(self) }
+  fn debug_parts(self) -> debug.DebugParts {
+    debug.of_float("${self}", self.is_finite())
+  }
 }
 
 impl Debug for Bool {

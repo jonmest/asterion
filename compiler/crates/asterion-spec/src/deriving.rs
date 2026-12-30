@@ -74,23 +74,19 @@ pub const WRITTEN: &[Written] = &[
     Written {
         module: paths::ENCODING_DERIVED,
         names: &[
-            "as_object",
+            "checked",
             "decode_choice",
             "decode_field",
-            "decode_value",
             "decode_variant",
             "mistakes_with",
             "no_mistakes",
             "shape_of",
             "try_field",
-            "try_value",
+            "unknown_fields",
             "unknown_variant",
+            "with_nothing_else",
             "without",
         ],
-    },
-    Written {
-        module: paths::ENCODING_READING,
-        names: &["checked"],
     },
     Written {
         module: paths::HTTP,

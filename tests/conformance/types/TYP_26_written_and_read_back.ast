@@ -12,17 +12,21 @@ import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
 
 /// Fails unless the value comes back, wherever it stands.
 fn comes_back[T: Encode + Decode + Ord + Debug](value: T) -> Unit {
-  same(value)
-  same([value, value])
-  same(Some(value))
-  same(Some(Some(value)))
-  same((value, value))
+  comes_back_as_value(value)
   same(Map.from_array([(value, 1)]))
-  same(Map.from_array([(1, value)]))
-  same(Set.from_array([value]))
 
   let empty: Map[T, i32] = Map.new()
   same(empty)
+}
+
+/// The same for a value that cannot be a key, because it is no text and no number outside.
+fn comes_back_as_value[T: Encode + Decode + Ord + Debug](value: T) -> Unit {
+  same(value)
+  same([value, value])
+  same(Some(value))
+  same((value, value))
+  same(Map.from_array([(1, value)]))
+  same(Set.from_array([value]))
 
   let none: Option[T] = None
   same(none)
@@ -56,17 +60,15 @@ test "text and others" {
   forall(fn(value: Char) comes_back(value))
   forall(fn(value: String) comes_back(value))
   same(())
-  same(Some(()))
   same([Value.Null, Value.Object([("a", Value.Null)])])
-  same(Some(Value.Null))
   same([Number.new(3), Number.from_f64(3.0), Number.from_f64(-2.5)])
 }
 
 test "times and dates" {
   forall(fn(time: Time) comes_back(time))
   forall(fn(length: Duration) comes_back(length))
-  assert(json.encode(Duration.minutes(90)) == "\"1h 30m\"")
-  assert(json.encode(Duration.millis(3_600_001)) == "\"1h 0.001s\"")
+  assert(json.encode(Duration.minutes(90)) == "\"PT1H30M\"")
+  assert(json.encode(Duration.millis(3_600_001)) == "\"PT1H0.001S\"")
 
   forall(fn(date: Date) {
     let time: TimeOfDay = Time.from_unix_millis(37_815_250).to_local(Zone.utc()).time
@@ -105,13 +107,17 @@ test "a UUID" {
 
 type Color = Red | Green deriving (Eq, Ord, Debug, Codec)
 
-type Paint = Clear | Of(Color) | Mixed { from: Array[Color] } deriving (Eq, Ord, Debug, Codec)
+type Paint =
+  | Clear
+  | Of { color: Color }
+  | Mixed { from: Array[Color] }
+  deriving (Eq, Ord, Debug, Codec(tag: "paint"))
 
 test "sum types" {
   comes_back(Red)
-  comes_back(Clear)
-  comes_back(Of(Green))
-  comes_back(Mixed { from: [Red, Green] })
+  comes_back_as_value(Clear)
+  comes_back_as_value(Of { color: Green })
+  comes_back_as_value(Mixed { from: [Red, Green] })
 }
 
 opaque type Name = String deriving (Eq, Ord, Debug, Encode, Decode(name))
@@ -139,7 +145,7 @@ fn port(number: i32) -> Port does Fail[String] {
   }
 }
 
-/// `null` is a value of it, so `Some` of it needs another form.
+/// `null` is a value of it, so there is no `Option` of it outside.
 opaque type Note = Option[String] deriving (Eq, Debug, Encode, Decode(note))
 
 fn note(text: Option[String]) -> Note does Fail[String] { Note(text) }
@@ -162,7 +168,6 @@ test "an opaque type around an Option" {
 fn comes_back_with_null(value: Note) -> Unit {
   same(value)
   same([value])
-  same(Some(value))
 }
 
 test "a key that the check refuses is named" {

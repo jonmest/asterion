@@ -15,7 +15,7 @@
 import std/async with CanRetry
 import std/core/list with List
 import std/encoding with Decode, DecodeError, Encode, Shape, Shaped, Value
-import std/encoding/inner/reading with checked
+import std/encoding/inner/derived with checked
 import std/net/inner/codes with decoded, encoded, is_plain
 import std/net/inner/fields
 import std/net/inner/hosts
@@ -245,8 +245,8 @@ pub fn decode_query(text: String) -> Array[(String, String)] {
     })
 }
 
-/// The fields of a record as a query: `None` is left out, an array is its name several times, and a record in it is its
-/// JSON. Panics for a value that is no record and no map.
+/// The fields of a record as a query: `None` is left out, and an array is its name several times. Panics for a
+/// value that is no record and no map, and for one with a record in a field, which has no text.
 pub fn pairs[T: Encode](value: T) -> Array[(String, String)] {
   fields.write(value)
 }

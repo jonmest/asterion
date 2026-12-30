@@ -13,7 +13,7 @@ import std/time with duration
 
 /// Writes an object, in place of the one that is there. It is there as a whole or not at all. With `only`, it
 /// fails with `Changed` if the condition does not hold: `IfAbsent` for a name that nobody has yet, and
-/// `IfVersion(object.info.version)` for one that was read and changed.
+/// `IfVersion { version: object.info.version }` for one that was read and changed.
 /// also: put_object, upload, save
 pub(pkg) fn put(
   key: String,

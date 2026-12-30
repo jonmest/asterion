@@ -6,7 +6,7 @@ import std/core/stream with Stream
 import std/crypto/sealing
 import std/encoding with Decode, DecodeError, Shape, Shaped, Value
 import std/encoding/base64
-import std/encoding/inner/reading with checked
+import std/encoding/inner/derived with checked
 import std/system/random with Random
 
 /// A secret key that hides bytes. It never shows itself: its `Debug` is `Key(***)`, it has no

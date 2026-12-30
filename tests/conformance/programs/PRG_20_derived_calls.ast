@@ -9,7 +9,7 @@ import std/net/remote/calling
 type NoteProblem =
   | NoTitle
   | NoNote { id: i32 }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 /// The API.
 effect Notes {

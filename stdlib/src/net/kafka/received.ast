@@ -60,7 +60,7 @@ pub fn content(received: local Received) -> Array[u8] does Fail[DecodeError] {
 /// type AppEvent =
 ///   | Created as "app.created" { source: String, data: Map[String, String] }
 ///   | Removed as "app.removed" { source: String }
-///   deriving (Decode)
+///   deriving (Decode(tag: "type", unknown: Ignored))
 ///
 /// fn event(received: Received) -> AppEvent does Fail[DecodeError] {
 ///   json.decode(received.cloud_event()?)?
@@ -190,7 +190,14 @@ fn refused(problem: String) -> Never does Fail[DecodeError] {
 
 fn mistake(problem: String) -> DecodeError {
   DecodeError {
-    mistakes: [Mistake { path: [], line: None, column: None, problem, by_check: false }],
+    mistakes: [Mistake {
+      path: [],
+      line: None,
+      column: None,
+      problem,
+      by_check: false,
+      in_name: false,
+    }],
   }
 }
 

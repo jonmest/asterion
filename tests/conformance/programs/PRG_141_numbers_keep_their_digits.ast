@@ -41,7 +41,7 @@ test "each type gets the exact number" {
   assert(price == decimal"19.90")
   assert(json.decode("9007199254740993")? == 9007199254740993i64)
   assert(json.decode("18446744073709551615")? == 18446744073709551615u64)
-  assert(json.decode("\"9007199254740993\"")? == 9007199254740993i64)
+  assert(json.encode(decimal"19.90") == "19.9")
   assert(json.encode(9007199254740993i64) == "9007199254740993")
   assert(json.encode(18446744073709551615u64) == "18446744073709551615")
   for text in ["5", "5.0", "5e0", "50e-1", "0.5e1"] {

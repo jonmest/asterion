@@ -616,6 +616,40 @@ impl DeferStmt {
     }
 }
 
+/// A `DerivedSetting` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DerivedSetting {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for DerivedSetting {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::DerivedSetting).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl DerivedSetting {
+    /// The label, if present.
+    #[must_use]
+    pub fn label(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::LowerIdent)
+    }
+    /// The text, if present.
+    #[must_use]
+    pub fn text(&self) -> Option<StringLit> {
+        support::child(&self.syntax, 0)
+    }
+    /// The word, if present.
+    #[must_use]
+    pub fn word(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::UpperIdent)
+    }
+}
+
 /// A `DerivedTrait` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DerivedTrait {
@@ -643,10 +677,10 @@ impl DerivedTrait {
     pub fn name(&self) -> Option<TypeName> {
         support::child(&self.syntax, 0)
     }
-    /// The style, if present.
+    /// The settings, if present.
     #[must_use]
-    pub fn style(&self) -> Option<NameStyle> {
-        support::child(&self.syntax, 0)
+    pub fn settings(&self) -> Children<DerivedSetting> {
+        support::children(&self.syntax)
     }
 }
 
@@ -1716,30 +1750,6 @@ impl AstNode for NameExpr {
 
     fn syntax(&self) -> &SyntaxNode {
         &self.syntax
-    }
-}
-
-/// A `NameStyle` node.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct NameStyle {
-    syntax: SyntaxNode,
-}
-
-impl AstNode for NameStyle {
-    fn cast(syntax: SyntaxNode) -> Option<Self> {
-        (syntax.kind() == SyntaxKind::NameStyle).then_some(Self { syntax })
-    }
-
-    fn syntax(&self) -> &SyntaxNode {
-        &self.syntax
-    }
-}
-
-impl NameStyle {
-    /// The text, if present.
-    #[must_use]
-    pub fn text(&self) -> Option<StringLit> {
-        support::child(&self.syntax, 0)
     }
 }
 

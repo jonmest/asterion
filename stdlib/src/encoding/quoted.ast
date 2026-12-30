@@ -1,0 +1,62 @@
+/// The type `Quoted` of `std/encoding`.
+
+import std/core/decimal with Decimal
+import std/encoding/basic
+import std/encoding/error with DecodeError, problem
+import std/encoding/number with written
+import std/encoding/shape with Shape
+import std/encoding/value with Decode, Encode, Shaped, Value, expected
+
+/// A number that stands in quotes outside of the program: `"9007199254740993"`. Programs in JavaScript
+/// round numbers above 2^53, and some send amounts of money as `"19.99"`, so they and a type of this
+/// program agree on quotes. It is read from quotes only, and a plain number is a mistake.
+///
+/// ```ml
+/// import std/encoding with Quoted
+/// import std/encoding/json
+///
+/// type Post = { id: Quoted[i64], likes: i64 } deriving (Codec)
+///
+/// let post: Post = json.decode("{\"id\": \"9007199254740993\", \"likes\": 7}")?
+/// assert(post.id.value == 9007199254740993)
+/// assert(json.encode(post) == "{\"id\":\"9007199254740993\",\"likes\":7}")
+/// ```
+/// also: StringNumber, BigInt, stringified
+pub(pkg) type Quoted[T] = { value: T } deriving (Eq, Ord, Debug)
+
+/// The types of numbers, which `Quoted` takes.
+pub(pkg) trait Numeral: Encode + Decode {}
+
+impl Numeral for i8 {}
+impl Numeral for i16 {}
+impl Numeral for i32 {}
+impl Numeral for i64 {}
+impl Numeral for u8 {}
+impl Numeral for u16 {}
+impl Numeral for u32 {}
+impl Numeral for u64 {}
+impl Numeral for usize {}
+impl Numeral for f32 {}
+impl Numeral for f64 {}
+impl Numeral for Decimal {}
+
+impl[T] Shaped for Quoted[T] { fn shape() -> Shape { FormedText } }
+
+impl[T: Numeral] Encode for Quoted[T] {
+  fn encode(self) -> Value {
+    match self.value.encode() {
+      Number(number) => Text("${number}")
+      other => other
+    }
+  }
+}
+
+impl[T: Numeral] Decode for Quoted[T] {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let Text(text) = value else { expected("a number in quotes", value) }
+    match written(text) {
+      Some(number) => Quoted { value: T.decode(Number(number))? }
+      None => Fail.raise(problem("expected a number in quotes, found another string"))
+    }
+  }
+}

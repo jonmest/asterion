@@ -51,8 +51,13 @@ test "a value goes through every format and comes back" {
   assert(json.decode(json.encode(order(), indent: 2))? == order())
   assert(yaml.decode(yaml.encode(order()))? == order())
   assert(toml.decode(toml.encode(order())?)? == order())
-  assert(csv.decode(csv.encode(order().items))? == order().items)
+
+  // CSV has no lists in a row.
+  let rows = order().items.map(fn(item) Row { item_name: item.item_name, price: item.price })
+  assert(csv.decode(csv.encode(rows))? == rows)
 }
+
+type Row = { item_name: String, price: Decimal } deriving (Eq, Debug, Codec(names: "camelCase"))
 
 /// What each format says of a text, on one line. It has to say something, and not panic.
 fn said(text: String) -> Unit {

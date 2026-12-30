@@ -143,12 +143,9 @@ test "of many who write at once if nobody was there, one does" {
         let now = Storage.get("count")?
         let next = i32.parse(now.read_text()?).unwrap_or(0) + 1
 
-        is_done = match Storage.put(
-          "count",
-          "${next}".to_bytes(),
-          text(),
-          only: IfVersion(now.info.version),
-        ) {
+        is_done = match Storage.put("count", "${next}".to_bytes(), text(), only: IfVersion {
+          version: now.info.version,
+        }) {
           Ok(_) => true
           Err(Changed(_)) => false
           Err(error) => Fail.raise(error)

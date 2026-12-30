@@ -229,6 +229,8 @@ pub enum SyntaxKind {
     /// A node.
     DeferStmt,
     /// A node.
+    DerivedSetting,
+    /// A node.
     DerivedTrait,
     /// A node.
     DerivingClause,
@@ -302,8 +304,6 @@ pub enum SyntaxKind {
     ModeType,
     /// A node.
     NameExpr,
-    /// A node.
-    NameStyle,
     /// A node.
     OrPat,
     /// A node.
@@ -504,6 +504,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::Const, "code"),
     (SyntaxKind::ContinueExpr, "code"),
     (SyntaxKind::DeferStmt, "code"),
+    (SyntaxKind::DerivedSetting, "code"),
     (SyntaxKind::DerivedTrait, "code"),
     (SyntaxKind::DerivingClause, "code"),
     (SyntaxKind::Effect, "code"),
@@ -541,7 +542,6 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::MemberList, "code"),
     (SyntaxKind::ModeType, "code"),
     (SyntaxKind::NameExpr, "code"),
-    (SyntaxKind::NameStyle, "code"),
     (SyntaxKind::OrPat, "code"),
     (SyntaxKind::OtherNames, "code"),
     (SyntaxKind::OutsideName, "code"),

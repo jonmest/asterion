@@ -1,7 +1,7 @@
 //! The code of derived `Encode` and `Decode` (TYP-26, TYP-39).
 
 use asterion_span::{ItemId, NodeId};
-use asterion_spec::library::paths::{ENCODING, ENCODING_DERIVED, ENCODING_READING};
+use asterion_spec::library::paths::{ENCODING, ENCODING_DERIVED};
 
 use crate::code::tree::{
     Argument, Closure, ClosureForm, ClosureParameter, Expr, ExprId, Literal, LocalId,
@@ -16,13 +16,13 @@ pub(crate) struct Json {
     pub(super) decode_field: ItemId,
     /// What tells every mistake of a record at once.
     pub(super) each: Each,
-    /// The name of the variant, for a sum type whose variants all hold nothing.
+    /// The name of the variant, for a sum type whose values are texts.
     pub(super) decode_choice: ItemId,
-    /// The value as an object with the name in `type`, for every other sum type.
-    pub(super) as_object: ItemId,
+    /// The name of the variant in the field that is the tag, for every other sum type.
     pub(super) decode_variant: ItemId,
-    pub(super) decode_value: ItemId,
     pub(super) unknown_variant: ItemId,
+    /// A value that is made of nothing, unless there are names that the type does not have.
+    pub(super) with_nothing_else: ItemId,
     pub(super) checked: ItemId,
 }
 
@@ -45,10 +45,10 @@ impl Tree {
 pub(super) struct Each {
     /// Reads a field into a `Result`.
     pub(super) try_field: ItemId,
-    /// Reads one of the values of a variant that have no names into a `Result`.
-    pub(super) try_value: ItemId,
     /// No mistakes yet.
     pub(super) no_mistakes: ItemId,
+    /// The mistakes for names that the type does not have (TYP-103).
+    pub(super) unknown_fields: ItemId,
     /// The mistakes before, and those in such a `Result`.
     pub(super) mistakes_with: ItemId,
     /// The value in such a `Result`, unless there are mistakes.
@@ -63,22 +63,27 @@ impl Json {
             decode_field: find("decode_field")?,
             each: Each {
                 try_field: find("try_field")?,
-                try_value: find("try_value")?,
                 no_mistakes: find("no_mistakes")?,
+                unknown_fields: find("unknown_fields")?,
                 mistakes_with: find("mistakes_with")?,
                 without: find("without")?,
             },
             decode_choice: find("decode_choice")?,
-            as_object: find("as_object")?,
             decode_variant: find("decode_variant")?,
-            decode_value: find("decode_value")?,
             unknown_variant: find("unknown_variant")?,
-            checked: signature::in_library(names, ENCODING_READING, "checked")?,
+            with_nothing_else: find("with_nothing_else")?,
+            checked: signature::in_library(names, ENCODING_DERIVED, "checked")?,
         })
     }
 }
 
 impl Writer<'_> {
+    /// The field that has the name of the variant (TYP-102). The type reports one that is missing.
+    pub(super) fn tag(&self) -> String {
+        let tag = self.outside.tag;
+        tag.map_or_else(|| "type".to_owned(), |tag| self.symbols.text(tag))
+    }
+
     /// `fn(a) value`
     pub(in crate::derive) fn function_of(
         &mut self,
@@ -95,17 +100,41 @@ impl Writer<'_> {
         self.add(Expr::Closure(Box::new(closure)), self.node)
     }
 
-    /// The JSON of a value: `Object([("id", Encode.encode(self.id))])`
+    /// The value of a format that a value becomes: `Object([("id", Encode.encode(self.id))])`
     pub(in crate::derive) fn encoded(
         &mut self,
         definition: &Definition,
         of: LocalId,
         json: &Tree,
     ) -> ExprId {
-        if let Some(all) = definition.choices() {
+        if self.outside.tag.is_none()
+            && let Some(all) = definition.choices()
+        {
             let name = self.name_of_choice(all, of);
             return self.json(json, "Text", name);
         }
+        self.each_in_an_object(definition, of, json, Self::encoded_variant)
+    }
+
+    /// The parts of a value for a log (PRG-33). They have the names in the code, and nothing else: the name of a
+    /// variant is the only name in its object.
+    pub(in crate::derive) fn parts_for_debug(
+        &mut self,
+        definition: &Definition,
+        of: LocalId,
+        json: &Tree,
+    ) -> ExprId {
+        self.each_in_an_object(definition, of, json, Self::variant_for_debug)
+    }
+
+    /// A record as an object of its fields, or what `write` makes of the variant.
+    fn each_in_an_object(
+        &mut self,
+        definition: &Definition,
+        of: LocalId,
+        json: &Tree,
+        write: impl Fn(&mut Self, &Parts, &[ExprId], &Tree) -> ExprId,
+    ) -> ExprId {
         match definition {
             Definition::Record(fields) => {
                 let mut entries = Vec::new();
@@ -119,7 +148,7 @@ impl Writer<'_> {
             Definition::Variants(all) => {
                 let arms = all.iter().map(|parts| {
                     let (pattern, values) = self.open(parts, "part");
-                    (pattern, self.encoded_variant(parts, &values, json))
+                    (pattern, write(self, parts, &values, json))
                 });
                 let arms = arms.collect();
                 let value = self.read(of);
@@ -128,34 +157,52 @@ impl Writer<'_> {
         }
     }
 
-    /// `{"type": "Placed", "id": 1}` or `{"type": "Paid", "values": [1, 2]}`. If a field has the name
-    /// `type`, which only `Debug` allows, the fields are an object in `values` (PRG-33).
+    /// `{"kind": "Placed", "id": 1}`. A value without a name is a mistake that the type reports.
     fn encoded_variant(&mut self, parts: &Parts, values: &[ExprId], json: &Tree) -> ExprId {
         let name = self.string(&self.symbols.text(parts.outside));
         let name = self.json(json, "Text", name);
-        let mut entries = vec![self.entry("type", name)];
-        let encoded = values.iter().zip(&parts.nodes);
-        let encoded: Vec<_> = encoded
-            .map(|(value, node)| self.call(&[*value], *node))
-            .collect();
-        if let Some(labels) = &parts.labels {
-            let labels = labels.iter().map(|label| self.symbols.text(label.outside));
-            let labels: Vec<_> = labels.collect();
-            let mut fields = Vec::new();
-            for (label, value) in labels.iter().zip(encoded) {
-                fields.push(self.entry(label, value));
-            }
-            if labels.iter().any(|label| label == "type") {
-                let inside = self.object(fields, json);
-                fields = vec![self.entry("values", inside)];
-            }
-            entries.extend(fields);
-        } else if !encoded.is_empty() {
-            let values = self.array(encoded);
-            let values = self.json(json, "List", values);
-            entries.push(self.entry("values", values));
-        }
+        let tag = self.tag();
+        let mut entries = vec![self.entry(&tag, name)];
+        entries.extend(self.fields_with_names(parts, values));
         self.object(entries, json)
+    }
+
+    /// The fields of a variant with their names.
+    fn fields_with_names(&mut self, parts: &Parts, values: &[ExprId]) -> Vec<ExprId> {
+        let labels = parts.labels.iter().flatten();
+        let mut fields = Vec::new();
+        for ((label, value), node) in labels.zip(values).zip(&parts.nodes) {
+            let value = self.call(&[*value], *node);
+            fields.push(self.entry(&self.symbols.text(label.outside), value));
+        }
+        fields
+    }
+
+    /// `"Open"`, `{"Paid": 5}`, `{"Moved": [1, 2]}`, or `{"Placed": {"id": 1}}`
+    fn variant_for_debug(&mut self, parts: &Parts, values: &[ExprId], json: &Tree) -> ExprId {
+        let name = self.symbols.text(parts.variant);
+        let inside = if parts.labels.is_some() {
+            let fields = self.fields_with_names(parts, values);
+            self.object(fields, json)
+        } else {
+            let mut inside = Vec::new();
+            for (value, node) in values.iter().zip(&parts.nodes) {
+                inside.push(self.call(&[*value], *node));
+            }
+            match inside[..] {
+                [] => {
+                    let name = self.string(&name);
+                    return self.json(json, "Text", name);
+                }
+                [only] => only,
+                _ => {
+                    let inside = self.array(inside);
+                    self.json(json, "List", inside)
+                }
+            }
+        };
+        let entry = self.entry(&name, inside);
+        self.object(vec![entry], json)
     }
 
     pub(in crate::derive) fn call_function(

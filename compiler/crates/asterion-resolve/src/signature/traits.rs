@@ -11,7 +11,7 @@ use crate::derive::signature::{self, Derivable};
 use crate::lowering::Lowering;
 use crate::signature::{Binding, Bound, Derived, Implementation, Trait};
 use crate::source_map::{self, Declaration};
-use crate::types::outside::NameStyle;
+use crate::types::outside::Outside;
 
 impl Lowering<'_> {
     pub(crate) fn trait_declaration(
@@ -176,7 +176,7 @@ impl Lowering<'_> {
             },
             name: None,
             function: derived.function().map(|name| self.symbol(&name)),
-            style: NameStyle::of(derived),
+            outside: Outside::of(derived, symbols),
             uses_names: false,
             node,
             written: symbols.intern(&rules::written_derived(derived)),

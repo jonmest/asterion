@@ -21,7 +21,7 @@ type Status =
 type Shape =
   | Round { size: u32 }
   | Rest as _
-  deriving (Eq, Debug, Decode)
+  deriving (Eq, Debug, Decode(tag: "type"))
 
 type Config = {
   status: Status,

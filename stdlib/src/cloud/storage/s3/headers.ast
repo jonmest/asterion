@@ -33,7 +33,7 @@ pub(pkg) fn condition_of(only: PutCondition) -> Array[(String, String)] {
   match only {
     Always => []
     IfAbsent => [("if-none-match", "*")]
-    IfVersion(version) => [("if-match", "\"${version}\"")]
+    IfVersion { version } => [("if-match", "\"${version}\"")]
   }
 }
 

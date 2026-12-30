@@ -13,7 +13,7 @@ import std/system/files with FileError
 import std/time with Duration
 
 import forms
-import notes_shared with NoteInput
+import notes_shared with NoteInput, NoteText, Title
 import storage with Draft, Store
 
 fn json_response(status: u16, body: String) -> Response {
@@ -24,6 +24,9 @@ fn json_response(status: u16, body: String) -> Response {
 pub fn error_response(status: u16, message: String) -> Response {
   json_response(status, json.encode(forms.ApiError { error: message }))
 }
+
+/// A note as another service has it, of which only these two fields count.
+type Found = { title: Title, text: NoteText } deriving (Decode(unknown: Ignored))
 
 fn fetch_notes(url: String) -> Result[Array[NoteInput], String] does Http {
   let response = match Http.get(url) {
@@ -39,9 +42,9 @@ fn fetch_notes(url: String) -> Result[Array[NoteInput], String] does Http {
     Err(error) => return Err("the answer could not be read: ${error.display()}")
   }
 
-  let decoded: Result[Array[NoteInput], DecodeError] = json.decode(text)
+  let decoded: Result[Array[Found], DecodeError] = json.decode(text)
   match decoded {
-    Ok(items) => Ok(items)
+    Ok(items) => Ok(items.map(fn(found) NoteInput { title: found.title, text: found.text }))
     Err(error) => Err("the other server sent bad JSON: ${error.display()}")
   }
 }

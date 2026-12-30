@@ -13,7 +13,7 @@
 ///     [database]
 ///     url = "postgres://localhost/shop"
 ///     connections = 20
-///     """, strict: true)?
+///     """)?
 ///   print_line(toml.encode(config)?)
 /// }
 /// ```

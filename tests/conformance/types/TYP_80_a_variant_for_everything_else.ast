@@ -4,10 +4,10 @@ import std/encoding/json
 /// A topic has twenty kinds of messages, and this program reads two.
 type Event =
   | Opened as "finding.opened.v2" { finding_id: u32, note: Option[String] }
-  | Resolved as "finding.resolved.v2" (u32, String)
+  | Resolved as "finding.resolved.v2" { finding_id: u32, by: String }
   | Ping
   | Other(String) as _
-  deriving (Eq, Debug, Decode(names: "camelCase"))
+  deriving (Eq, Debug, Decode(tag: "type", names: "camelCase"))
 
 type Status =
   | Open
@@ -18,7 +18,7 @@ type Status =
 /// The same without the name that came.
 type Kind = Small | Large {} | Rest as _ deriving (Eq, Debug, Decode)
 
-type Message = Text { body: String } | Rest as _ deriving (Eq, Debug, Decode)
+type Message = Text { body: String } | Rest as _ deriving (Eq, Debug, Decode(tag: "type"))
 
 fn read[T: Decode](text: String, _like: fn(T) -> Unit) -> Result[T, String] {
   let read: Result[T, DecodeError] = json.decode(text)
@@ -37,7 +37,6 @@ test "a name that no other variant has is taken, whatever else is there" {
   assert(event("{\"type\":\"finding.closed.v2\"}") == Ok(Other("finding.closed.v2")))
   let more = "{\"findingId\":\"x\",\"values\":[],\"type\":\"finding.closed.v2\",\"by\":{\"a\":[1]}}"
   assert(event(more) == Ok(Other("finding.closed.v2")))
-  assert(event("\"later\"") == Ok(Other("later")))
   assert(event("{\"type\":\"\"}") == Ok(Other("")))
   assert(read("{\"type\":\"image\",\"at\":1}", fn(_: Message) ()) == Ok(Rest))
 }
@@ -45,10 +44,11 @@ test "a name that no other variant has is taken, whatever else is there" {
 test "a name that is known is read as before, with its mistakes" {
   let opened = "{\"type\":\"finding.opened.v2\",\"findingId\":7}"
   assert(event(opened) == Ok(Opened { finding_id: 7, note: None }))
-  assert(event("\"ping\"") == Ok(Ping))
+  assert(event("{\"type\":\"ping\"}") == Ok(Ping))
 
   assert(
-    event("{\"type\":\"finding.resolved.v2\",\"values\":[7,\"Ada\"]}") == Ok(Resolved(7, "Ada")),
+    event("{\"type\":\"finding.resolved.v2\",\"findingId\":7,\"by\":\"Ada\"}")
+      == Ok(Resolved { finding_id: 7, by: "Ada" }),
   )
 
   let wrong = "{\"type\":\"finding.opened.v2\",\"findingId\":\"7\"}"
@@ -61,11 +61,10 @@ test "a name that is known is read as before, with its mistakes" {
       == Err("line 1, column 1: findingId: the field is missing"),
   )
 
-  assert(event("\"finding.opened.v2\"") == Err("line 1, column 1: findingId: the field is missing"))
-
+  // What nobody knows is a mistake where the fields are known.
   assert(
-    event("{\"type\":\"finding.resolved.v2\",\"values\":[7]}")
-      == Err("line 1, column 40: values: expected a list with 2 values, found one with 1"),
+    event("{\"type\":\"ping\",\"at\":7}")
+      == Err("line 1, column 16: at: there is no field with this name"),
   )
 }
 
@@ -74,19 +73,22 @@ test "a value without a name, or with one that is no text, is broken" {
   assert(event("{\"Type\":\"ping\"}") == Err("line 1, column 1: type: the field is missing"))
   assert(event("{\"type\":5}") == Err("line 1, column 9: type: expected a string, found a number"))
   assert(event("{\"type\":null}") == Err("line 1, column 9: type: expected a string, found null"))
+  assert(event("\"ping\"") == Err("line 1, column 1: expected an object, found a string"))
   assert(event("[]") == Err("line 1, column 1: expected an object, found a list"))
   assert(event("null") == Err("line 1, column 1: expected an object, found null"))
   assert(status("5") == Err("line 1, column 1: expected a string, found a number"))
   assert(status("{}") == Err("line 1, column 1: expected a string, found an object"))
-  assert(status("{\"type\":true}") == Err("line 1, column 1: expected a string, found an object"))
+
+  assert(
+    status("{\"type\":\"open\"}") == Err("line 1, column 1: expected a string, found an object"),
+  )
+
   assert(read("null", fn(_: Kind) ()) == Err("line 1, column 1: expected a string, found null"))
 }
 
-test "variants that hold nothing are read from both forms" {
+test "variants that all hold nothing are texts" {
   assert(status("\"in_progress\"") == Ok(InProgress))
   assert(status("\"on hold\"") == Ok(Other("on hold")))
-  assert(status("{\"type\":\"open\"}") == Ok(Open))
-  assert(status("{\"type\":\"on_hold\",\"since\":3}") == Ok(Other("on_hold")))
   assert(
     read("[\"Small\",\"Large\",\"Huge\"]", fn(_: Array[Kind]) ()) == Ok([Small, Large {}, Rest]),
   )
@@ -128,7 +130,7 @@ test "inside of other values, a mistake keeps its place" {
 fn done(text: String) -> String {
   match event(text) {
     Ok(Opened { finding_id, .. }) => "opened ${finding_id}"
-    Ok(Resolved(id, by)) => "resolved ${id} by ${by}"
+    Ok(Resolved { finding_id: id, by }) => "resolved ${id} by ${by}"
     Ok(Ping) => "nothing"
     Ok(Other(name)) => "left out ${name}"
     Err(problem) => "set aside: ${problem}"

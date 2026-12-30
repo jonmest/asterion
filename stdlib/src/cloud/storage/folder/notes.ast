@@ -17,7 +17,7 @@ pub(pkg) type Note = {
   upload: Option[String],
   size: u64,
   changed: Time,
-} deriving (Codec)
+} deriving (Codec(unknown: Ignored))
 
 /// An object that is there: the path of its file and what is known about it, and if nobody else changed it, its sum and
 /// the upload that made it.

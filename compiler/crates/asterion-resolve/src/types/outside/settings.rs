@@ -1,16 +1,42 @@
-//! What is wrong with `names` after the traits in `deriving`, and with `as` after the name of a type
-//! (TYP-67).
+//! What stands after a derived trait about the outside, as in `Codec(tag: "kind", names: "camelCase")`,
+//! and what is wrong with it. So is `as` after the name of a type (TYP-67).
 
 use asterion_diag::Report;
+use asterion_span::{Symbol, SymbolTable};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
+use crate::code::literals;
 use crate::derive::signature::Derivable;
 use crate::lowering::Lowering;
 use crate::signature::Derived;
 use crate::source_map;
-use crate::types::outside::NameStyle;
+use crate::types::outside::wire::NameStyle;
+
+/// What a derived trait knows about the outside.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Outside {
+    /// How it writes the names in the type (TYP-67).
+    pub style: Option<NameStyle>,
+    /// The field that has the name of the variant (TYP-102).
+    pub tag: Option<Symbol>,
+    /// Whether it takes no notice of names that the type does not have (TYP-103).
+    pub ignores_unknown: bool,
+}
+
+impl Outside {
+    /// What stands after a derived trait. A text that means nothing is reported by the type.
+    pub(crate) fn of(derived: &ast::DerivedTrait, symbols: &SymbolTable) -> Self {
+        let text = |label| derived.setting(label)?.text();
+        let tag = text("tag").and_then(|text| literals::plain_text(&text));
+        Self {
+            style: text("names").and_then(|text| NameStyle::read(&text)),
+            tag: tag.map(|tag| symbols.intern(&tag)),
+            ignores_unknown: derived.setting("unknown").is_some(),
+        }
+    }
+}
 
 /// The traits that write a type and those that read what they wrote.
 const PAIRS: [[Derivable; 2]; 3] = [
@@ -25,8 +51,8 @@ pub(crate) fn used(derived: &[Derived]) -> Vec<Option<NameStyle>> {
     let mut styles = Vec::new();
     let users = derived.iter().filter(|one| one.uses_names);
     for one in users {
-        if !styles.contains(&one.style) {
-            styles.push(one.style);
+        if !styles.contains(&one.outside.style) {
+            styles.push(one.outside.style);
         }
     }
     if styles.is_empty() {
@@ -36,7 +62,7 @@ pub(crate) fn used(derived: &[Derived]) -> Vec<Option<NameStyle>> {
 }
 
 /// The name of a derived trait.
-fn name_in(derived: &ast::DerivedTrait) -> String {
+pub(super) fn name_in(derived: &ast::DerivedTrait) -> String {
     let name = derived.name();
     name.map_or_else(String::new, |name| {
         source_map::without_spaces(name.syntax())
@@ -44,10 +70,21 @@ fn name_in(derived: &ast::DerivedTrait) -> String {
 }
 
 /// A derived trait as it is written: `Decode(parse, names: "camelCase")`.
-fn form(name: &str, function: Option<&str>, style: Option<NameStyle>) -> String {
+pub(super) fn form(
+    name: &str,
+    function: Option<&str>,
+    outside: Outside,
+    symbols: &SymbolTable,
+) -> String {
     let function = function.map(str::to_owned);
+    let tag = outside.tag;
+    let tag = tag.map(|tag| format!("tag: \"{}\"", symbols.text(tag)));
+    let style = outside.style;
     let style = style.map(|style| format!("names: \"{}\"", style.text()));
-    let inside: Vec<_> = function.into_iter().chain(style).collect();
+    let unknown = outside.ignores_unknown;
+    let unknown = unknown.then(|| "unknown: Ignored".to_owned());
+    let inside = [function, tag, style, unknown].into_iter().flatten();
+    let inside: Vec<_> = inside.collect();
     if inside.is_empty() {
         name.to_owned()
     } else {
@@ -56,8 +93,9 @@ fn form(name: &str, function: Option<&str>, style: Option<NameStyle>) -> String 
 }
 
 impl Lowering<'_> {
-    /// Reports what is wrong with the names for the outside of a type, apart from two that are the same.
-    pub(crate) fn check_names_of(&mut self, item: &ast::TypeDecl, derived: &[Derived]) {
+    /// Reports what is wrong with what a type says about the outside, apart from two names that are the
+    /// same.
+    pub(crate) fn check_outside_of(&mut self, item: &ast::TypeDecl, derived: &[Derived]) {
         if let Some(outside) = item.outside() {
             // The parser has reported one that is no text.
             if outside.text().is_some() {
@@ -69,9 +107,11 @@ impl Lowering<'_> {
         let mut all_fit = true;
         for syntax in list {
             all_fit &= self.style_fits(item, &syntax, derived);
+            all_fit &= self.tag_fits(item, &syntax, derived);
+            all_fit &= self.unknown_fits(item, &syntax, derived);
         }
-        if all_fit {
-            self.check_pairs(derived);
+        if all_fit && self.are_pairs_alike(derived) {
+            self.check_forms(item, derived);
         }
         self.check_unused(item, derived);
     }
@@ -83,8 +123,12 @@ impl Lowering<'_> {
         outside: &ast::OutsideName,
         derived: &[Derived],
     ) {
+        let symbols = self.names.program.symbols;
         let style = outside.text().and_then(|text| NameStyle::read(&text));
-        let style = Some(style.unwrap_or(NameStyle::Camel));
+        let style = Outside {
+            style: Some(style.unwrap_or(NameStyle::Camel)),
+            ..Outside::default()
+        };
         let list = item.deriving().into_iter().flat_map(|list| list.traits());
         let mut traits = Vec::new();
         for syntax in list {
@@ -93,13 +137,17 @@ impl Lowering<'_> {
             let uses_names = own.any(|one| one.uses_names);
             let function = syntax.function();
             let function = function.as_ref().map(SyntaxToken::text);
-            let style = style.filter(|_| uses_names);
-            traits.push(form(&name_in(&syntax), function, style));
+            let style = if uses_names {
+                style
+            } else {
+                Outside::default()
+            };
+            traits.push(form(&name_in(&syntax), function, style, symbols));
         }
         let has_names = item.fields().is_some() || item.variants().next().is_some();
         let message = if has_names {
             if !derived.iter().any(|one| one.uses_names) {
-                traits.push(form("Codec", None, style));
+                traits.push(form("Codec", None, style, symbols));
             }
             format!(
                 "a type has no name outside, so it has no `as`; how the names in it are written \
@@ -121,7 +169,7 @@ impl Lowering<'_> {
         derived: &[Derived],
     ) -> bool {
         // The parser has reported one that is no text.
-        let Some(style) = syntax.style() else {
+        let Some(style) = syntax.setting("names") else {
             return true;
         };
         let Some(text) = style.text() else {
@@ -163,8 +211,10 @@ impl Lowering<'_> {
         false
     }
 
-    /// Reports two traits of which one could not read what the other one wrote.
-    fn check_pairs(&mut self, derived: &[Derived]) {
+    /// Whether each two traits of which one reads what the other one writes know the same. Reports those
+    /// that do not.
+    fn are_pairs_alike(&mut self, derived: &[Derived]) -> bool {
+        let mut all_alike = true;
         for pair in PAIRS {
             let find = |of| {
                 let mut all = derived.iter();
@@ -173,43 +223,61 @@ impl Lowering<'_> {
             let [Some(writing), Some(reading)] = pair.map(find) else {
                 continue;
             };
-            let style = reading.style.or(writing.style);
-            if writing.style == reading.style {
+            let (written, read) = (writing.outside, reading.outside);
+            let (rule, what, difference) = if written.style != read.style {
+                (SpecRule::TYP_67, "names", "this one writes other names")
+            } else if written.tag != read.tag {
+                (SpecRule::TYP_102, "tag", "this one has another `tag`")
+            } else {
                 continue;
-            }
+            };
+            all_alike = false;
+            let both = Outside {
+                style: read.style.or(written.style),
+                tag: read.tag.or(written.tag),
+                ignores_unknown: read.ignores_unknown,
+            };
             let [first, second] = pair.map(Derivable::name);
             let message = format!(
-                "`{first}` and `{second}` of a type need the same `names`, or it could not read \
+                "`{first}` and `{second}` of a type need the same `{what}`, or it could not read \
                  what it wrote; write `{}`",
-                self.with_same_names([writing, reading], style)
+                self.with_the_same([writing, reading], both)
             );
             let (before, after) = if writing.node.position() < reading.node.position() {
                 (writing, reading)
             } else {
                 (reading, writing)
             };
-            let report = Report::new(SpecRule::TYP_67, self.place(after.node), message);
+            let report = Report::new(rule, self.place(after.node), message);
             let before = self.place(before.node);
-            self.diagnostics
-                .error(report.label(before, "this one writes other names"));
+            self.diagnostics.error(report.label(before, difference));
         }
+        all_alike
     }
 
-    /// Two traits after `deriving` with the same `names`, as one name if there is one for both.
-    fn with_same_names(&self, pair: [&Derived; 2], style: Option<NameStyle>) -> String {
+    /// Two traits after `deriving` that know the same, as one name if there is one for both.
+    pub(super) fn with_the_same(&self, pair: [&Derived; 2], outside: Outside) -> String {
         let program = self.names.program;
+        let symbols = program.symbols;
         let functions = pair.map(|one| one.function.map(|function| self.text(function)));
         if let [Ok(first), Ok(second)] = pair.map(|one| one.of)
             && let Some(both) =
                 (program.trait_names).shorter(first, &[first, second], program.modules)
         {
             let function = functions.iter().flatten().next();
-            return form(&self.text(both.name), function.map(String::as_str), style);
+            let function = function.map(String::as_str);
+            return form(&self.text(both.name), function, outside, symbols);
         }
-        let names = pair.map(|one| one.writes.map_or("", Derivable::name));
-        let written = names.iter().zip(&functions);
-        let written = written.map(|(name, function)| form(name, function.as_deref(), style));
-        written.collect::<Vec<_>>().join(", ")
+        let mut written = Vec::new();
+        for (one, function) in pair.iter().zip(&functions) {
+            let outside = Outside {
+                ignores_unknown: outside.ignores_unknown && one.writes == Some(Derivable::Decode),
+                ..outside
+            };
+            let name = one.writes.map_or("", Derivable::name);
+            written.push(form(name, function.as_deref(), outside, symbols));
+        }
+        written.join(", ")
     }
 
     /// Reports names for the outside that nothing uses.

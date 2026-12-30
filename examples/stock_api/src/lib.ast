@@ -10,7 +10,7 @@ pub type StockProblem =
   | NoItem { item: String }
   /// The shelf has fewer than were asked for.
   | TooFew { item: String, left: i32 }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 impl Display for StockProblem {
   fn display(self) -> String {

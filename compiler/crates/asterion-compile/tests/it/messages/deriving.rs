@@ -175,7 +175,7 @@ fn two_names_are_the_same_only_for_a_trait_that_writes_both_so() {
                 &[same],
             ),
             (
-                "type A = B { c_d: u8, cD: u8 } | E deriving (Encode(names: \"camelCase\"))",
+                "type A = B { c_d: u8, cD: u8 } | E deriving (Encode(tag: \"a\", names: \"camelCase\"))",
                 &["two fields are called `cD` outside"],
             ),
         ],

@@ -15,8 +15,9 @@ use crate::modules::item_tree::Visibility;
 use crate::modules::names::Names;
 use crate::operations::Operation;
 use crate::source_map::{Declaration, Member, Parent, Read};
-use crate::types::outside::{self, NameStyle, Named};
-use crate::types::{self, Row, TypeId, TypeRef, styles};
+use crate::types::outside::wire::{self, Named};
+use crate::types::outside::{self, NameStyle, Outside};
+use crate::types::{self, Row, TypeId, TypeRef};
 
 /// A declaration without its code.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,8 +235,8 @@ pub struct Derived {
     pub name: Option<Symbol>,
     /// The function that checks the value.
     pub function: Option<Symbol>,
-    /// How it writes the names in the type.
-    pub style: Option<NameStyle>,
+    /// What it knows about the outside.
+    pub outside: Outside,
     /// Whether it reads or writes the names in the type with those for the outside (TYP-67).
     pub uses_names: bool,
     /// Its place.
@@ -359,8 +360,8 @@ impl Lowering<'_> {
             self.audience = Visibility::Private;
         }
         let derived = self.all_derived(item);
-        self.check_names_of(item, &derived);
-        let definition = self.type_definition(item, &styles::used(&derived));
+        self.check_outside_of(item, &derived);
+        let definition = self.type_definition(item, &outside::used(&derived));
         SignatureKind::Type(definition, derived)
     }
 
@@ -418,7 +419,7 @@ impl Lowering<'_> {
             let node = self.node(field.syntax().clone());
             let ty = self.optional_type(field.annotation().as_ref(), node);
             if let Some(name) = field.name() {
-                let own = outside::own_name(field.outside().as_ref());
+                let own = wire::own_name(field.outside().as_ref());
                 let symbols = self.names.program.symbols;
                 fields.push(Field {
                     name: self.symbol(&name),

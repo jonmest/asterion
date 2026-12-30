@@ -19,8 +19,9 @@
 
 import std/debug as parts with DebugParts
 import std/encoding with Decode, DecodeError, Encode, Number, Shape, Shaped, Value
-import std/encoding/inner/reading with checked
+import std/encoding/inner/derived with checked
 import std/encoding/json/write as json
+import std/encoding/number
 import std/time with Clock, Duration, Time
 
 /// How much an entry matters. A later one matters more.
@@ -341,10 +342,10 @@ pub(pkg) fn json_of(parts: DebugParts) -> Value {
   match parts {
     Null => Null
     Boolean(value) => Boolean(value)
-    // A whole number has no point in a log.
-    Number(number) => match number.try_to_i64() {
-      Some(whole) if whole.to_f64() == number => Number(Number.new(whole))
-      _ => Number(Number.from_f64(number))
+    // An implementation of `Debug` by hand can have written something else.
+    Number(digits) => match number.written(digits) {
+      Some(number) => Number(number)
+      None => Text(digits)
     }
     Text(text) => Text(text)
     List(items) => List(items.map(json_of))

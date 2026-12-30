@@ -9,7 +9,8 @@ use crate::lowering::Lowering;
 use crate::modules::names::Primitive;
 use crate::signature::{Payload, Takes, TypeDefinition, Variant};
 use crate::types::TypeRef;
-use crate::types::outside::{self, NameStyle, Named};
+use crate::types::outside::NameStyle;
+use crate::types::outside::wire::{self, Named};
 
 /// The proof that a mistake with `as _` was reported, if the type has one.
 pub(crate) fn mistake(definition: &TypeDefinition) -> Option<ErrorReported> {
@@ -31,7 +32,7 @@ impl Lowering<'_> {
         let named = variants.iter().filter(|it| it.other_names().is_none());
         let named = named.filter_map(|variant| {
             let name = variant.name()?;
-            let own = outside::own_name(variant.outside().as_ref());
+            let own = wire::own_name(variant.outside().as_ref());
             Some(Named { name, own })
         });
         self.check_outside("variants", &named.collect::<Vec<_>>(), styles);
@@ -61,7 +62,7 @@ impl Lowering<'_> {
             Payload::Nothing
         };
         let name = variant.name()?;
-        let own = outside::own_name(variant.outside().as_ref());
+        let own = wire::own_name(variant.outside().as_ref());
         let takes = self.takes(variant, &payload);
         Some(Variant {
             name: self.symbol(&name),

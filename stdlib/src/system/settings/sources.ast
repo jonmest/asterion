@@ -3,15 +3,14 @@
 import std/encoding with Decode, DecodeError, Encode, Mistake, Shape, Value
 import std/encoding/error with text_of
 import std/encoding/inner/near with nearest
-import std/encoding/inner/strict with unknown_names
 import std/encoding/json
 import std/encoding/toml
 import std/encoding/yaml
 import std/system/env as environment with Env
 import std/system/files with FileError, Files
 import std/system/settings/inner/values with
-  Origins, Setting, dashes, fields_in, is_object, merged, origin_of, origins_of, unknown, value_of,
-  with_records
+  Origins, Setting, dashes, fields_in, is_object, is_one_text, merged, origin_of, origins_of,
+  unknown, value_of, with_records
 import std/system/settings/problem with SettingsError, SettingsProblem
 
 /// The sources so far, for a record of type `T`.
@@ -59,7 +58,7 @@ pub fn new[T: Decode]() -> Settings[T] {
 /// The value of a setting that no later source has. `pool.size` is the field `size` of the record
 /// `pool`. A setting without a default has to come from another source, unless its field is an
 /// `Option`.
-pub fn default[T, V: Encode](settings: Settings[T], name: String, value: V) -> Settings[T] {
+pub fn default[T: Decode, V: Encode](settings: Settings[T], name: String, value: V) -> Settings[T] {
   let layer = name
     .split(".")
     .reverse()
@@ -90,15 +89,15 @@ pub fn text[T: Decode](settings: Settings[T], name: String, text: local String) 
 
   // Reading it as the whole record as well says in which lines the mistakes are.
   if small.ends_with(".toml") {
-    let whole: Result[T, DecodeError] = toml.decode(text, strict: true)
+    let whole: Result[T, DecodeError] = toml.decode(text)
     with_layer(with_lines(settings, name, whole.err()), name, toml.parse(text))
   } else if is_yaml {
-    let whole: Result[T, DecodeError] = yaml.decode(text, strict: true)
+    let whole: Result[T, DecodeError] = yaml.decode(text)
     // A file in which everything is a comment has no settings, as in TOML.
     let read = yaml.parse(text).map(fn(value) if value == Null { Value.Object([]) } else { value })
     with_layer(with_lines(settings, name, whole.err()), name, read)
   } else if small.ends_with(".json") {
-    let whole: Result[T, DecodeError] = json.decode(text, strict: true)
+    let whole: Result[T, DecodeError] = json.decode(text)
     with_layer(with_lines(settings, name, whole.err()), name, json.parse(text))
   } else {
     let problem = "the name does not end with `.toml`, `.yaml`, `.yml`, or `.json`"
@@ -108,9 +107,10 @@ pub fn text[T: Decode](settings: Settings[T], name: String, text: local String) 
 
 /// Adds environment variables. The field `database_url` is `SHOP_DATABASE_URL` with the prefix
 /// `SHOP`, also if files call it `databaseUrl`, and so is the field `url` of the record `database`.
-/// Text is taken as it is. A `Bool` is `true`, `false`, `1`, or `0`, a variant that holds nothing its
-/// name as `std/system/args` writes it, and a list or a map is YAML, as `[1, 2]`. An empty variable is
-/// `None` for an `Option`.
+/// Text is taken as it is. A `Bool` is `true` or `false`, and a variant that holds nothing its name as
+/// `std/system/args` writes it. The values of a list have a `,` between them, as in
+/// `SHOP_HOSTS=a.example,b.example`, so none of them can have one in it. A map and a list of records can
+/// only come from a file. An empty variable is `None` for an `Option`, and an empty list.
 /// also: from_env, environment
 pub fn env[T](settings: Settings[T], prefix: String) -> Settings[T] does Env {
   let mut settings = { settings with prefix: Some(prefix) }
@@ -199,8 +199,11 @@ pub fn read[T: Decode](settings: Settings[T]) -> T does Fail[SettingsError] {
       }
       value
     }
+
     Err(error) => {
-      let more = error.mistakes.filter_map(fn(mistake) told(settings, whole, mistake))
+      // Names that no field has were told for the source that has them.
+      let others = error.mistakes.filter(fn(mistake) !mistake.in_name)
+      let more = others.filter_map(fn(mistake) told(settings, whole, mistake))
       Fail.raise(SettingsError { problems: settings.problems.concat(more) })
     }
   }
@@ -236,18 +239,22 @@ fn without_source[T](
 }
 
 /// Adds the values of a text that was read.
-fn with_layer[T](
+fn with_layer[T: Decode](
   settings: Settings[T],
   source: String,
   read: Result[Value, DecodeError],
 ) -> Settings[T] {
   match read {
     Ok(value) if is_object(value) => {
-      let unknown = unknown_names(value, settings.shape).map(fn(found) {
+      // Most of the settings can be missing here, but every name has to be one.
+      let alone: Result[T, DecodeError] = T.decode(value)
+      let mistakes = alone.err().map(fn(error) error.mistakes).unwrap_or([])
+
+      let unknown = mistakes.filter(fn(mistake) mistake.in_name).map(fn(mistake) {
         SettingsProblem {
           source,
-          place: place_in(settings, source, found.path),
-          problem: unknown(found.name, nearest(found.name, found.known)),
+          place: place_in(settings, source, mistake.path),
+          problem: mistake.problem,
         }
       })
 
@@ -308,8 +315,17 @@ fn told[T](settings: Settings[T], whole: Value, mistake: Mistake) -> Option[Sett
   if settings.unread.contains(at) || is_missing && settings.is_incomplete {
     None
   } else if is_missing && known.any(fn(setting) setting.at == at) {
-    let variable = settings.prefix.map(fn(prefix) "set `${variable(prefix, at)}`")
-    let option = if settings.has_arguments { Some("give `${flag(at)}`") } else { None }
+    // A list of records can only come from a file.
+    let is_text = known.any(fn(setting) setting.at == at && is_one_text(setting))
+    let prefix = settings.prefix.filter(fn(_) is_text)
+    let variable = prefix.map(fn(prefix) "set `${variable(prefix, at)}`")
+
+    let option = if settings.has_arguments && is_text {
+      Some("give `${flag(at)}`")
+    } else {
+      None
+    }
+
     let ways = [variable, option].filter_map(fn(way) way).join(" or ")
     let hint = if ways.is_empty() { "" } else { ": ${ways}" }
     let problem = "`${at.join(".")}` is missing${hint}"

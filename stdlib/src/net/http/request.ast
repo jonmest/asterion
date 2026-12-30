@@ -50,8 +50,8 @@ pub fn with_json[T: Encode](request: Request, value: T) -> Request {
   request.with_body(json.encode(value).to_bytes(), "application/json")
 }
 
-/// The request with the fields of the record `value` as its body, as a form of a page sends them. A record in it is its
-/// JSON. Panics for a value that is no record and no map.
+/// The request with the fields of the record `value` as its body, as a form of a page sends them. Panics for a value
+/// that is no record and no map, and for one with a record or a map in a field, for which a form has no place.
 pub fn with_form[T: Encode](request: Request, value: T) -> Request {
   let body = encode_query(fields.write(value)).to_bytes()
   request.with_body(body, "application/x-www-form-urlencoded")
@@ -132,7 +132,10 @@ pub fn cookie(request: local Request, name: String) -> Option[String] {
 }
 
 /// The query as a record: `type Search = { text: String, page: Option[i32], tags: Array[String] }` with
-/// `Decode` reads `?text=tea&tags=a&tags=b`. A name that is there twice and takes one value does not fit. A query that does not fit gives 400, with every mistake.
+/// `Decode` reads `?text=tea&tags=a&tags=b`. A name that is there twice and takes one value does not fit, and
+/// neither does one that the type does not have. The type for a page that others link to has
+/// `Decode(unknown: Ignored)`, because they add names of their own, such as `utm_source`. A query that does not
+/// fit gives 400, with every mistake. A record in a field is a panic, because a query has no place for one.
 pub fn read_query[T: Decode](request: Request) -> T does Fail[Refusal] {
   read_pairs(400, "the query does not fit", pairs_of_query(request))?
 }

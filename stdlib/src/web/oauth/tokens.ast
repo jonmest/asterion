@@ -56,7 +56,7 @@ type Plain = {
   refresh: Option[String],
   id: Option[String],
   scopes: Array[String],
-} deriving (Codec)
+} deriving (Codec(unknown: Ignored))
 
 let purpose: String = "std/web/oauth tokens"
 

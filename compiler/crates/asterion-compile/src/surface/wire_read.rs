@@ -3,7 +3,8 @@
 use std::fmt::{self, Display, Formatter};
 
 use crate::surface::wire::{
-    self, Answer, Api, Apis, Call, Checked, Declared, Field, Payload, Place, Shape, Ty, Variant,
+    self, Answer, Api, Apis, Call, Checked, Declared, Field, Payload, Place, Record, Shape, Sum,
+    Ty, Variant,
 };
 
 /// Why the text of a description cannot be read.
@@ -167,11 +168,26 @@ fn shape_text(text: &str) -> Option<Shape> {
         };
         return Some(Shape::Checked(Box::new(checked)));
     }
-    let mut cursor = Cursor::new(text);
+    let after_ignored = text.strip_prefix(wire::IGNORED);
+    let ignores_unknown = after_ignored.is_some();
+    let mut cursor = Cursor::new(after_ignored.unwrap_or(text));
     let shape = if cursor.eat("{") {
-        Shape::Record(cursor.fields('}')?)
+        Shape::Record(Record {
+            ignores_unknown,
+            fields: cursor.fields('}')?,
+        })
+    } else if let Some(()) = cursor.keyword("tag") {
+        Shape::Sum(Sum {
+            ignores_unknown,
+            tag: Some(cursor.quoted()?),
+            variants: cursor.variants()?,
+        })
     } else if cursor.rest().starts_with('|') {
-        Shape::Sum(cursor.variants()?)
+        Shape::Sum(Sum {
+            ignores_unknown,
+            tag: None,
+            variants: cursor.variants()?,
+        })
     } else {
         Shape::Alias(cursor.ty()?)
     };
@@ -315,7 +331,7 @@ impl<'text> Cursor<'text> {
         Some(fields)
     }
 
-    /// `| A | B { x: i32 } | C(i32)`, or with `| *` at the end for all other names
+    /// `| A | B { x: i32 }`, or with `| *` at the end for all other names
     fn variants(&mut self) -> Option<Vec<Variant>> {
         let mut variants = Vec::new();
         while self.eat("|") {
@@ -329,8 +345,6 @@ impl<'text> Cursor<'text> {
             let name = self.name()?;
             let payload = if self.eat("{") {
                 Payload::Labeled(self.fields('}')?)
-            } else if self.eat("(") {
-                Payload::Positional(self.types(')')?)
             } else {
                 Payload::Nothing
             };

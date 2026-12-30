@@ -1,9 +1,9 @@
 //! The code of derived `Decode` (TYP-26, TYP-39).
 
-use asterion_span::{ItemId, NodeId};
+use asterion_span::ItemId;
 
 use crate::code::pattern_tree::{Pattern, Sign};
-use crate::code::tree::{Argument, Expr, ExprId, FieldValue, Literal, LocalId, Statement};
+use crate::code::tree::{Expr, ExprId, FieldValue, Literal, LocalId, Statement};
 use crate::derive::code::{Definition, Parts, RecordField, Writer};
 use crate::derive::json::values::{Each, Json};
 use crate::modules::names::Constructor;
@@ -33,7 +33,9 @@ impl Writer<'_> {
 
     /// The value that some JSON stands for: `Order { id: json.decode_field(json, "id") }`
     fn decoded(&mut self, definition: &Definition, of: LocalId, json: &Json) -> ExprId {
-        if let Some(all) = definition.choices() {
+        if self.outside.tag.is_none()
+            && let Some(all) = definition.choices()
+        {
             let whole = self.read(of);
             let name = self.call_function(json.decode_choice, &[whole]);
             return self.choice_named(all, name, json.unknown_variant, Some(of));
@@ -47,106 +49,97 @@ impl Writer<'_> {
         }
     }
 
-    /// `match json.as_object(json) { whole => match json.decode_variant(whole) { "Paid" =>
-    /// Paid(json.decode_value(whole, 0, 1)), other => json.unknown_variant(json, other) } }`
+    /// `match json.decode_variant(json, "kind") { "Paid" => Paid { .. },
+    /// other => json.unknown_variant(json, other) }`
     fn decoded_variants(&mut self, all: &[Parts], of: LocalId, json: &Json) -> ExprId {
-        let whole = self.local(self.symbols.intern("whole"));
         let mut arms = Vec::new();
         let named = all.iter().filter(|parts| parts.takes == Takes::OneName);
         for parts in named {
             let name = Literal::String(parts.outside);
             let pattern = self.pattern(Pattern::Literal(Sign::Plus, name));
-            arms.push((pattern, self.decoded_variant(parts, whole, json)));
+            arms.push((pattern, self.decoded_variant(parts, of, json)));
         }
         arms.push(self.unnamed(all, json.unknown_variant, Some(of)));
-        let object = self.read(whole);
-        let name = self.call_function(json.decode_variant, &[object]);
-        let value = self.choose(name, arms);
-        let given = self.read(of);
-        let object = self.call_function(json.as_object, &[given]);
-        let pattern = self.pattern(Pattern::Variable(whole, None));
-        self.choose(object, vec![(pattern, value)])
+        let whole = self.read(of);
+        let tag = self.tag();
+        let tag = self.string(&tag);
+        let name = self.call_function(json.decode_variant, &[whole, tag]);
+        self.choose(name, arms)
     }
 
+    /// A variant with its fields. One whose values have no names is a mistake that the type reports.
     fn decoded_variant(&mut self, parts: &Parts, of: LocalId, json: &Json) -> ExprId {
         let constructor = Constructor::Variant {
             of: self.ty,
             name: parts.variant,
         };
-        if let Some(labels) = &parts.labels {
-            let fields = labels.iter().zip(&parts.nodes);
-            let fields = fields.map(|(label, node)| RecordField {
-                name: label.name,
-                outside: label.outside,
-                node: *node,
-            });
-            let fields: Vec<_> = fields.collect();
-            return self.fields(constructor, &fields, of, json);
-        }
-        let function = self.add(Expr::Constructor(constructor), self.node);
-        if parts.nodes.is_empty() {
-            return function;
-        }
-        self.positional(function, &parts.nodes, of, json)
+        let Some(labels) = &parts.labels else {
+            let made = self.add(Expr::Constructor(constructor), self.node);
+            return self.with_nothing_else(made, constructor, of, json);
+        };
+        let fields = labels.iter().zip(&parts.nodes);
+        let fields = fields.map(|(label, node)| RecordField {
+            name: label.name,
+            outside: label.outside,
+            node: *node,
+        });
+        let fields: Vec<_> = fields.collect();
+        self.fields(constructor, &fields, of, json)
     }
 
-    /// The values of a variant that have no names, each read before the first failure goes on, as
-    /// those of a record are: `Paid(derived.decode_value(whole))` for one.
-    fn positional(
+    /// `made`, unless there are fields where the type has none.
+    fn with_nothing_else(
         &mut self,
-        function: ExprId,
-        nodes: &[NodeId],
+        made: ExprId,
+        constructor: Constructor,
         of: LocalId,
         json: &Json,
     ) -> ExprId {
-        let count = nodes.len();
-        let is_alone = count == 1;
-        let mut reads = Vec::new();
-        for position in 0..count {
-            let whole = self.read(of);
-            let position = self.number(position);
-            let count = self.number(count);
-            let read = if is_alone {
-                self.call_function(json.decode_value, &[whole])
-            } else {
-                self.call_function(json.each.try_value, &[whole, position, count])
-            };
-            reads.push((self.local(self.symbols.intern("part")), read));
+        if self.outside.ignores_unknown {
+            return made;
         }
-        self.all_read(
-            (!is_alone).then_some(json.each),
-            &reads,
-            |writer, values| {
-                let arguments = values.into_iter().zip(nodes).map(|(value, node)| Argument {
-                    label: None,
-                    value,
-                    node: *node,
-                });
-                let arguments = arguments.collect();
-                let call = Expr::Call {
-                    function,
-                    arguments,
-                };
-                writer.add(call, writer.node)
-            },
-        )
+        let unknown = self.unknown_fields(constructor, &[], of, json);
+        self.call_function(json.with_nothing_else, &[unknown, made])
     }
 
-    /// What `make` makes of values that were read. With `each`, they were read into results, and the
-    /// first of them fails with the mistakes of all.
+    /// The mistakes for the names that the type does not have:
+    /// `derived.unknown_fields(value, ["kind", "id"])`. The name of a variant is one that it has.
+    fn unknown_fields(
+        &mut self,
+        constructor: Constructor,
+        fields: &[RecordField],
+        of: LocalId,
+        json: &Json,
+    ) -> ExprId {
+        let mut known = Vec::new();
+        if matches!(constructor, Constructor::Variant { .. }) {
+            let tag = self.tag();
+            known.push(self.string(&tag));
+        }
+        for field in fields {
+            known.push(self.string(&self.symbols.text(field.outside)));
+        }
+        let known = self.array(known);
+        let whole = self.read(of);
+        self.call_function(json.each.unknown_fields, &[whole, known])
+    }
+
+    /// What `make` makes of values that were read. With `mistakes`, which are there before, they were
+    /// read into results, and the first of them fails with the mistakes of all.
     fn all_read(
         &mut self,
-        each: Option<Each>,
+        mistakes: Option<ExprId>,
+        each: Each,
         reads: &[(LocalId, ExprId)],
         make: impl FnOnce(&mut Self, Vec<ExprId>) -> ExprId,
     ) -> ExprId {
-        let Some(each) = each else {
+        let Some(before) = mistakes else {
             let values = reads.iter().map(|(_, read)| *read).collect();
             return make(self, values);
         };
         let steps = reads.iter().map(|(result, read)| self.step(*result, *read));
         let mut steps: Vec<Statement> = steps.collect();
-        let all = self.mistakes(each, reads, &mut steps);
+        let all = self.mistakes(before, each, reads, &mut steps);
         let mut values = Vec::new();
         for (index, (result, _)) in reads.iter().enumerate() {
             let mistakes = if index == 0 {
@@ -175,11 +168,12 @@ impl Writer<'_> {
         }
     }
 
-    /// The fields of a record or a variant. If there are several, each is read before the first
-    /// failure goes on, so that it names every mistake. The number is the position that the field has
-    /// if the fields come in the order of the type, where it is looked for first:
+    /// The fields of a record or a variant. If there are several, or other names are a mistake, each is read
+    /// before the first failure goes on, so that it names every mistake. The number is the position that
+    /// the field has if the fields come in the order of the type, where it is looked for first:
     /// `{ let id = derived.try_field(value, "id", 0); let total = derived.try_field(value, "total", 1);
-    /// let mistakes = derived.no_mistakes(); let mistakes = derived.mistakes_with(mistakes, id);
+    /// let mistakes = derived.unknown_fields(value, ["id", "total"]);
+    /// let mistakes = derived.mistakes_with(mistakes, id);
     /// let mistakes = derived.mistakes_with(mistakes, total); Order { id: derived.without(mistakes, id),
     /// total: derived.without(derived.no_mistakes(), total) } }`. The steps are not inside of each other,
     /// so that a record can have thousands of fields.
@@ -191,9 +185,18 @@ impl Writer<'_> {
         json: &Json,
     ) -> ExprId {
         let each = json.each;
+        let ignores_unknown = self.outside.ignores_unknown;
+        if fields.is_empty() {
+            let made = Expr::Record {
+                constructor,
+                fields: Box::default(),
+            };
+            let made = self.add(made, self.node);
+            return self.with_nothing_else(made, constructor, of, json);
+        }
         // In a variant, its name comes first.
         let before = usize::from(matches!(constructor, Constructor::Variant { .. }));
-        let is_alone = fields.len() == 1;
+        let is_alone = fields.len() == 1 && ignores_unknown;
         let mut reads = Vec::new();
         for (position, field) in fields.iter().enumerate() {
             let RecordField {
@@ -214,7 +217,14 @@ impl Writer<'_> {
             let read = self.apply(function, &[whole, text, position], node);
             reads.push((self.local(name), read));
         }
-        self.all_read((!is_alone).then_some(each), &reads, |writer, values| {
+        let mistakes = if is_alone {
+            None
+        } else if ignores_unknown {
+            Some(self.call_function(each.no_mistakes, &[]))
+        } else {
+            Some(self.unknown_fields(constructor, fields, of, json))
+        };
+        self.all_read(mistakes, each, &reads, |writer, values| {
             let values = values
                 .into_iter()
                 .zip(fields)
@@ -234,17 +244,17 @@ impl Writer<'_> {
         })
     }
 
-    /// The mistakes of what was read, which one step after the other collects.
+    /// The mistakes `before`, and those of what was read, which one step after the other collects.
     fn mistakes(
         &mut self,
+        before: ExprId,
         each: Each,
         reads: &[(LocalId, ExprId)],
         steps: &mut Vec<Statement>,
     ) -> LocalId {
         let name = self.symbols.intern("mistakes");
         let mut all = self.local(name);
-        let none = self.call_function(each.no_mistakes, &[]);
-        steps.push(self.step(all, none));
+        steps.push(self.step(all, before));
         for (result, _) in reads {
             let before = self.read(all);
             let result = self.read(*result);

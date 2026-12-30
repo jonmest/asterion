@@ -43,7 +43,7 @@ test "times come back from every format" {
 
 let table: String = """
   at = 2027-01-31T08:30:00.000250Z
-  took = "1h 0.25s"
+  took = "PT1H0.25S"
   day = 2027-01-31
   opens = 09:30:00
   shown = 2027-01-31T09:30:00
@@ -55,7 +55,7 @@ test "TOML has dates of its own, and the others have texts" {
   assert(toml.encode(visit())? == table)
   assert(
     json.encode(visit())
-      == "{\"at\":\"2027-01-31T08:30:00.000250Z\",\"took\":\"1h 0.25s\",\"day\":\"2027-01-31\",\"opens\":\"09:30:00\",\"shown\":\"2027-01-31T09:30:00\",\"zone\":\"Europe/Stockholm\"}",
+      == "{\"at\":\"2027-01-31T08:30:00.000250Z\",\"took\":\"PT1H0.25S\",\"day\":\"2027-01-31\",\"opens\":\"09:30:00\",\"shown\":\"2027-01-31T09:30:00\",\"zone\":\"Europe/Stockholm\"}",
   )
   let quoted = table.replace("day = 2027-01-31", "day = \"2027-01-31\"")
   assert(toml.decode(quoted)? == visit())
@@ -79,7 +79,7 @@ test "each mistake has its place, in every format" {
     (
       "took",
       "\"long\"",
-      "`long` is not a length of time such as `1h 30m` or `1.5s`",
+      "`long` is not a length of time such as `PT1H30M` or `PT1.5S`",
     ),
     ("day", "\"2027-02-30\"", "a part of `2027-02-30` is out of range"),
     ("opens", "\"24:00:00\"", "a part of `24:00:00` is out of range"),
@@ -115,7 +115,7 @@ test "a date that does not exist is a mistake in the form of TOML" {
 }
 
 test "a column of CSV" {
-  let line = "soon,5s,2027-01-31,09:30,2027-01-31T09:30,UTC"
+  let line = "soon,PT5S,2027-01-31,09:30,2027-01-31T09:30,UTC"
   let read: Result[Array[Visit], DecodeError] =
     csv.decode("at,took,day,opens,shown,zone\n${line}\n")
   assert(

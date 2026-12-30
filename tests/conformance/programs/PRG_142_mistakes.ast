@@ -64,7 +64,10 @@ test "a mistake as data" {
 test "a value of the program has no lines" {
   let value = Value.Object([("name", Text("a")), ("two words", Null)])
   let read: Result[Service, DecodeError] = Service.decode(value)
-  assert(lines(read) == ["port: the field is missing"])
+  assert(lines(read) == [
+    "[\"two words\"]: there is no field with this name",
+    "port: the field is missing",
+  ])
   let words: Result[Map[String, i32], DecodeError] = Map.decode(Value.Object([("two words", Null)]))
   assert(lines(words) == ["[\"two words\"]: expected a whole number, found null"])
 }

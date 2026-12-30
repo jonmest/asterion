@@ -103,4 +103,4 @@ pub(pkg) type LinkPurpose =
   }
 
   | ToWritePart { upload: CheckedUpload, number: usize, size: Option[u64] }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "purpose"))

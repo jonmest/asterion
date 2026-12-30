@@ -111,16 +111,36 @@ pub(crate) struct Declared {
 /// What a type is made of on the way.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Shape {
-    /// The fields, sorted by their names.
-    Record(Vec<Field>),
-    /// The variants, sorted by their names, and then the one for all other names.
-    Sum(Vec<Variant>),
+    /// An object with fields.
+    Record(Record),
+    /// One of several variants.
+    Sum(Sum),
     /// An alias, or what an `opaque` type wraps.
     Alias(Ty),
     /// An `opaque` type with the function that checks its values (MOD-21).
     Checked(Box<Checked>),
     /// `Encode` or `Decode` is written by hand, with the hash of that code.
     ByHand(String),
+}
+
+/// A record on the way.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Record {
+    /// Whether it takes no notice of other fields (TYP-103).
+    pub(crate) ignores_unknown: bool,
+    /// The fields, sorted by their names.
+    pub(crate) fields: Vec<Field>,
+}
+
+/// A sum type on the way.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Sum {
+    /// Whether it takes no notice of other fields (TYP-103).
+    pub(crate) ignores_unknown: bool,
+    /// The field with the name of the variant. Without one, a value is a text (TYP-102).
+    pub(crate) tag: Option<String>,
+    /// The variants, sorted by their names, and then the one for all other names.
+    pub(crate) variants: Vec<Variant>,
 }
 
 /// An `opaque` type and the function that checks it.
@@ -144,7 +164,6 @@ pub(crate) struct Variant {
 pub(crate) enum Payload {
     Nothing,
     Labeled(Vec<Field>),
-    Positional(Vec<Ty>),
     /// It takes every name that the others do not have, and holds at most that name (TYP-80).
     OtherNames,
 }
@@ -181,23 +200,16 @@ impl Ty {
 impl Shape {
     /// Whether it is such a type that takes all other names as well (TYP-80).
     pub(crate) fn reads_every_text(&self) -> bool {
-        let Self::Sum(variants) = self else {
+        let Self::Sum(sum) = self else {
             return false;
         };
-        let mut payloads = variants.iter().map(|variant| &variant.payload);
-        self.has_only_names() && payloads.any(|payload| *payload == Payload::OtherNames)
+        let mut payloads = sum.variants.iter().map(|variant| &variant.payload);
+        self.is_text() && payloads.any(|payload| *payload == Payload::OtherNames)
     }
 
-    /// Whether it is a sum type whose variants all hold nothing, so that its JSON is text (TYP-26).
-    pub(crate) fn has_only_names(&self) -> bool {
-        let Self::Sum(variants) = self else {
-            return false;
-        };
-        variants.iter().all(|variant| match &variant.payload {
-            Payload::Nothing | Payload::OtherNames => true,
-            Payload::Labeled(fields) => fields.is_empty(),
-            Payload::Positional(types) => types.is_empty(),
-        })
+    /// Whether it is a sum type whose JSON is a text, the name of a variant (TYP-26).
+    pub(crate) fn is_text(&self) -> bool {
+        matches!(self, Self::Sum(Sum { tag: None, .. }))
     }
 }
 
@@ -278,9 +290,20 @@ impl Display for Field {
 impl Display for Shape {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Record(fields) => write!(f, "{}", Fields(fields)),
-            Self::Sum(variants) => {
-                let variants: Vec<_> = variants.iter().map(ToString::to_string).collect();
+            Self::Record(record) => {
+                if record.ignores_unknown {
+                    f.write_str(IGNORED)?;
+                }
+                write!(f, "{}", Fields(&record.fields))
+            }
+            Self::Sum(sum) => {
+                if sum.ignores_unknown {
+                    f.write_str(IGNORED)?;
+                }
+                if let Some(tag) = &sum.tag {
+                    write!(f, "tag {} ", quoted(tag))?;
+                }
+                let variants: Vec<_> = sum.variants.iter().map(ToString::to_string).collect();
                 write!(f, "| {}", variants.join(" | "))
             }
             Self::Alias(ty) => write!(f, "{ty}"),
@@ -300,12 +323,15 @@ impl Display for Variant {
         match &self.payload {
             Payload::Nothing => f.write_str(&name),
             Payload::Labeled(fields) => write!(f, "{name} {}", Fields(fields)),
-            Payload::Positional(types) => write!(f, "{name}({})", list(types)),
+
             // A name with this sign is in quotes.
             Payload::OtherNames => f.write_str("*"),
         }
     }
 }
+
+/// What stands before a type that takes no notice of names that it does not have.
+pub(crate) const IGNORED: &str = "unknown ignored ";
 
 /// Fields in braces.
 struct Fields<'fields>(&'fields [Field]);

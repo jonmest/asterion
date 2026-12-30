@@ -2122,7 +2122,7 @@ pub type About = {
 ```ml
 /// Writes an object, in place of the one that is there. It is there as a whole or not at all. With `only`, it
 /// fails with `Changed` if the condition does not hold: `IfAbsent` for a name that nobody has yet, and
-/// `IfVersion(object.info.version)` for one that was read and changed.
+/// `IfVersion { version: object.info.version }` for one that was read and changed.
 ///
 /// Also known as `put_object`, `upload`, `save`.
 fn put(
@@ -2467,8 +2467,8 @@ pub type PutCondition =
   /// Only if there is none with this key.
   | IfAbsent
   /// Only if the one that is there has this version.
-  | IfVersion(String)
-  deriving (Eq, Debug, Codec)
+  | IfVersion { version: String }
+  deriving (Eq, Debug, Codec(tag: "only"))
 // Traits: Eq, Debug, Encode, Decode
 
 /// A request with which anybody can write one object or one part for some time. It has to have these headers.
@@ -2651,7 +2651,7 @@ pub type LinkPurpose =
   }
 
   | ToWritePart { upload: CheckedUpload, number: usize, size: Option[u64] }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "purpose"))
 // Traits: Eq, Debug, Encode, Decode
 
 /// What to read of an object.
@@ -3226,7 +3226,7 @@ fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option
 
 ### More
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Numeral`, `Arguments`, `Arbitrary`, `ToHtml`.
 
 ```ml
 /// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
@@ -4978,6 +4978,10 @@ pub trait ToSql {
 /// the row has only one. An opaque type around another, and a sum type whose variants all hold nothing,
 /// derive `FromRow` next to `FromColumn` for that.
 ///
+/// A column that the record has no field for is ignored, other than a field of JSON that nobody knows
+/// (TYP-103). The program wrote the statement itself, and with `select *` an older version of it goes on after
+/// the table got a new column. A field without its column is a mistake.
+///
 /// ```ml
 /// import std/database with Database, DatabaseError, sql
 ///
@@ -6479,9 +6483,12 @@ pub type DebugParts =
   /// There is no value, as for `None`.
   | Null
   | Boolean(Bool)
-  | Number(f64)
+
+  /// The digits of a number as JSON writes them, such as `12`, `0.5`, or `1e30`, so that none is lost.
+  | Number(String)
   | Text(String)
   | List(Array[DebugParts])
+
   /// Names with values, as those of a record.
   | Object(Array[(String, DebugParts)])
   deriving (Eq, Debug)
@@ -6533,7 +6540,8 @@ pub type Value =
   /// also: string, String
   | Text(String)
 
-  /// JSON, TOML, YAML, and CSV write bytes as a text in base64, so reading gives a `Text`.
+  /// JSON, TOML, YAML, and CSV write bytes as a text in base64, so reading gives a `Text`. Only `!!binary` of
+  /// YAML gives this one.
   /// also: Blob
   | Bytes(Array[u8])
 
@@ -6555,7 +6563,58 @@ pub type Value =
 /// Also known as `Serde`, `Codable`.
 pub trait Codec = Encode + Decode
 
-/// Types whose values can be written in every format (TYP-26).
+/// Types whose values can be written in every format. Each type has one form, which `Encode` writes and which is
+/// the only one that `Decode` reads (TYP-26, PRG-298):
+///
+/// | Type | What it is in JSON |
+/// |---|---|
+/// | `i8` to `i64`, `u8` to `u64`, `usize` | A number with all of its digits: `9007199254740993` |
+/// | `f32`, `f64` | A number with a point: `0.5`, `1.0`. JSON has no number for `"NaN"`, `"Infinity"`, and `"-Infinity"`, which are texts |
+/// | `Decimal` | A number with all of its digits: `19.99` |
+/// | `Quoted[T]` for a type `T` of numbers | A number in quotes: `"9007199254740993"` |
+/// | `Bool` | `true` or `false` |
+/// | `String`, `Char` | A text |
+/// | `Array[u8]` | A text in base64 with `+`, `/`, and `=` at the end: `"AP8Q"` |
+/// | `Time` | A text in the form of RFC 3339: `"2026-12-18T19:31:52.004000Z"` |
+/// | `Duration` | A text in the form of ISO 8601: `"PT1H30M"` |
+/// | `Date`, `TimeOfDay`, `LocalDateTime` | `"2026-12-22"`, `"09:30:00"`, `"2026-12-22T09:30:00"` |
+/// | `Zone`, `Uuid`, `Url`, `LogLevel` | Its text: `"Europe/Stockholm"`, `"warning"` |
+/// | `Unit` | `null` |
+/// | `Option[T]` | `null` for `None`, and the value itself for `Some`. It has no form if `T` can be `null` itself |
+/// | `Array`, `List`, `Set`, a tuple | A list. Reading a `Set` takes a value that comes twice once |
+/// | `Map[K, V]` | An object: `{"tea": 3}`. A key is a text, a number, a `Bool`, or the name of a variant, and any other type of key has no form |
+/// | `Value` | What it is |
+/// | A record | An object with the names of its fields |
+/// | A sum type whose variants all hold nothing | A text with the name of the variant: `"Open"` |
+/// | The same with `tag: "kind"` | An object: `{"kind": "Open"}` |
+/// | Any other sum type, which needs a `tag` | An object with the fields of the variant too: `{"kind": "Paid", "amount": 5}`. A variant whose values have no names has no form |
+/// | An opaque type | What is in it |
+///
+/// `deriving` writes both for a type of the program, and what stands after the trait changes the form where another
+/// program has a different one:
+///
+/// ```ml
+/// import std/encoding/json
+///
+/// type Payment =
+///   | Cash { amount_paid: i32 }
+///   | Free
+///   deriving (Codec(tag: "kind", names: "camelCase"))
+///
+/// assert(json.encode([Cash { amount_paid: 5 }, Free]) == "[{\"kind\":\"cash\",\"amountPaid\":5},{\"kind\":\"free\"}]")
+/// ```
+///
+/// Other formats write the same as far as they can:
+///
+/// - **YAML** writes numbers that are none as `.nan` and `.inf`, and **TOML** as `nan` and `inf`. TOML has dates and
+///   times of its own, without quotes, for `Time`, `Date`, `TimeOfDay`, and `LocalDateTime`. It has no `null`, so a
+///   field that would be one is left out.
+/// - **CSV**, queries, forms, environment variables, and the command line have only texts. A number and a `Bool` are
+///   read from the text that JSON has without quotes, and the type of the field says which of them it is. A record
+///   or a map in a field has no form there.
+/// - A list in a query or a form is its name several times: `tag=a&tag=b`. In an environment variable and on the
+///   command line, it is its values with commas between them: `80,443`.
+/// - **A database** has types of its own (PRG-216), and a **log** is for people, so it takes every value (PRG-33).
 ///
 /// Also known as `Serialize`, `Serializable`, `ToJson`.
 pub trait Encode: Shaped {
@@ -6565,7 +6624,20 @@ pub trait Encode: Shaped {
   fn encode_many(items: Array[Self]) -> Value
 }
 
-/// Types whose values can be read from every format (TYP-26).
+/// Types whose values can be read from every format, in the one form that the table of `Encode` has. A text is no
+/// number and a number is no text, and what does not fit fails with every mistake and its place.
+///
+/// A field that the type does not have is a mistake too, so nobody wonders why `prot = 80` changes nothing. A type
+/// that reads what others send, who add fields when they like, says that it takes no notice of them:
+///
+/// ```ml
+/// import std/encoding/json
+///
+/// type Release = { name: String } deriving (Decode(unknown: Ignored))
+///
+/// let release: Release = json.decode("{\"name\": \"1.2\", \"stars\": 7}")?
+/// assert(release.name == "1.2")
+/// ```
 ///
 /// Also known as `Deserialize`, `Deserializable`, `FromJson`.
 pub trait Decode: Shaped {
@@ -6586,20 +6658,35 @@ pub trait Shaped {
   fn shape_of_many() -> Shape
 }
 
+/// A number that stands in quotes outside of the program: `"9007199254740993"`. Programs in JavaScript
+/// round numbers above 2^53, and some send amounts of money as `"19.99"`, so they and a type of this
+/// program agree on quotes. It is read from quotes only, and a plain number is a mistake.
+///
+/// ```ml
+/// import std/encoding with Quoted
+/// import std/encoding/json
+///
+/// type Post = { id: Quoted[i64], likes: i64 } deriving (Codec)
+///
+/// let post: Post = json.decode("{\"id\": \"9007199254740993\", \"likes\": 7}")?
+/// assert(post.id.value == 9007199254740993)
+/// assert(json.encode(post) == "{\"id\":\"9007199254740993\",\"likes\":7}")
+/// ```
+///
+/// Also known as `StringNumber`, `BigInt`, `stringified`.
+pub type Quoted[T] = { value: T } deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Debug, Encode, Decode, Shaped
+
 /// What the values of a type look like outside of the program. The parts are in a function,
 /// because a type can have a part of its own type.
 ///
 /// Also known as `Schema`.
 pub type Shape =
-  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
+  /// Any text: a `String`, or an opaque type around it.
   | AnyText
 
   /// Text with a form of its own, such as a `Date`.
   | FormedText
-
-  /// The digits of a number in a text, as a `Decimal` has them, because many readers of JSON round numbers. A
-  /// format whose numbers keep their digits writes a number.
-  | NumericText
 
   /// `true` or `false`.
   | Flag
@@ -6623,12 +6710,22 @@ pub type Shape =
   /// `Null`, or a value with this shape.
   | Nullable(fn() -> Shape)
 
-  /// A record, with the names of its fields.
-  | Fields(fn() -> Array[(String, Shape)])
+  /// A record, with the names of its fields, and whether it takes no notice of others, as with
+  /// `Decode(unknown: Ignored)`.
+  | Fields { fields: fn() -> Array[(String, Shape)], ignores_unknown: Bool }
 
-  /// A sum type, with the names of its variants and the fields of each, and whether it takes every
-  /// other name too, as with `Other as _`.
-  | Variants(fn() -> Array[(String, Array[(String, Shape)])], Bool)
+  /// A text that is one of these names: a sum type whose variants all hold nothing. `takes_others` is
+  /// whether it takes every other name too, as with `Other as _`.
+  | Names { names: fn() -> Array[String], takes_others: Bool }
+
+  /// An object with the name of a variant in the field `tag`, and the fields that this variant has: a
+  /// sum type with `Codec(tag: "type")`.
+  | Variants {
+    tag: String,
+    variants: fn() -> Array[(String, Array[(String, Shape)])],
+    takes_others: Bool,
+    ignores_unknown: Bool,
+  }
 
   /// Nothing more is known.
   | AnyValue
@@ -6667,6 +6764,10 @@ pub type Mistake = {
   /// Whether the value has the form of the type, and the function that checks the values of an
   /// opaque type refused it (MOD-21). So the value is wrong, and not its form.
   by_check: Bool,
+
+  /// Whether the name at the end of `path` is what is wrong, because the type does not have it
+  /// (TYP-103).
+  in_name: Bool,
 } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 ```
@@ -6917,15 +7018,15 @@ many fields as the header: another number is a mistake, because it moves values 
 ### Rows as types of the program
 
 ```ml
-/// Reads the rows of a text. All mistakes in all rows are told at once, each with its line. With
-/// `strict`, a column that the type does not have is a mistake too.
+/// Reads the rows of a text. All mistakes in all rows are told at once, each with its line. A column that
+/// the type does not have is one, unless the type has `Decode(unknown: Ignored)`. A type with a list or a
+/// record in a field is a panic, because a field of CSV is one text.
 ///
 /// Also known as `read_records`, `DictReader`, `from_csv`.
 fn decode[T: Decode](
   text: local String,
   separator: Char = ',',
   header: Bool = true,
-  strict: Bool = false,
 ) -> Array[T] does Fail[DecodeError]
 
 /// Reads the rows of a text that comes in parts, one by one, so a file of any size needs little
@@ -6950,7 +7051,6 @@ fn decode_stream[T: Decode, E](
   bytes: Stream[Array[u8], E],
   separator: Char = ',',
   header: Bool = true,
-  strict: Bool = false,
   most_bytes: usize = 16777216,
 ) -> Stream[T, (Fail[DecodeError], E)]
 
@@ -6984,13 +7084,13 @@ fn decode_results[T: Decode, E](
   bytes: Stream[Array[u8], E],
   separator: Char = ',',
   header: Bool = true,
-  strict: Bool = false,
   most_bytes: usize = 16777216,
 ) -> Stream[Result[T, DecodeError], (Fail[DecodeError], E)]
 
 /// The rows of some records, each line with `\r\n` at its end, as the standard asks. With
 /// `guard_formulas`, a text that a spreadsheet would run as a formula gets a `'` before it, for
-/// values that come from others.
+/// values that come from others. A type with a list or a record in a field is a panic, because a field of CSV
+/// is one text.
 ///
 /// Also known as `write`, `stringify`, `DictWriter`, `to_csv`.
 fn encode[T: Encode](
@@ -7114,13 +7214,11 @@ texts `"NaN"`, `"Infinity"`, and `"-Infinity"`, which an `f64` is read from.
 ### Reading
 
 ```ml
-/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too.
+/// Reads a value of the program. A name that the type does not have is a mistake, unless the type has
+/// `Decode(unknown: Ignored)`.
 ///
 /// Also known as `deserialize`, `unmarshal`, `from_text`, `from_json`.
-fn decode[T: Decode](
-  text: local String,
-  strict: Bool = false,
-) -> T does Fail[DecodeError]
+fn decode[T: Decode](text: local String) -> T does Fail[DecodeError]
 
 /// The value of a text, for JSON whose form is not known.
 ///
@@ -7130,10 +7228,7 @@ fn parse(text: local String) -> Value does Fail[DecodeError]
 /// Reads a value from the bytes of a text in UTF-8, such as the body of a request.
 ///
 /// Also known as `from_bytes`.
-fn decode_bytes[T: Decode](
-  bytes: Array[u8],
-  strict: Bool = false,
-) -> T does Fail[DecodeError]
+fn decode_bytes[T: Decode](bytes: Array[u8]) -> T does Fail[DecodeError]
 ```
 
 ### Writing
@@ -7181,7 +7276,6 @@ fn encode[T: Encode](value: T, indent: usize = 0) -> String
 fn decode_stream[T: Decode, E](
   bytes: Stream[Array[u8], E],
   in_list: Bool = false,
-  strict: Bool = false,
   most_bytes: usize = 16777216,
 ) -> Stream[T, (Fail[DecodeError], E)]
 
@@ -7747,7 +7841,7 @@ fn main() {
     [database]
     url = "postgres://localhost/shop"
     connections = 20
-    """, strict: true)?
+    """)?
   print_line(toml.encode(config)?)
 }
 ```
@@ -7759,14 +7853,11 @@ Whole numbers and those with a point are two types, and dates and times are valu
 ### Reading
 
 ```ml
-/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
-/// as for a file that a person writes.
+/// Reads a value of the program. A name that the type does not have is a mistake, unless the type has
+/// `Decode(unknown: Ignored)`.
 ///
 /// Also known as `from_toml`, `unmarshal`.
-fn decode[T: Decode](
-  text: local String,
-  strict: Bool = false,
-) -> T does Fail[DecodeError]
+fn decode[T: Decode](text: local String) -> T does Fail[DecodeError]
 
 /// The value of a text, which is an object.
 ///
@@ -7830,14 +7921,11 @@ most 10000 values, and the time is in proportion to the text.
 ### Reading
 
 ```ml
-/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
-/// as for a file that a person writes.
+/// Reads a value of the program. A name that the type does not have is a mistake, unless the type has
+/// `Decode(unknown: Ignored)`.
 ///
 /// Also known as `from_yaml`, `unmarshal`.
-fn decode[T: Decode](
-  text: local String,
-  strict: Bool = false,
-) -> T does Fail[DecodeError]
+fn decode[T: Decode](text: local String) -> T does Fail[DecodeError]
 
 /// The value of a text with one document. A text without any is `Null`.
 ///
@@ -9082,8 +9170,8 @@ fn new(method: Method, url: String) -> Request
 /// The request with `value` as its body in JSON.
 fn with_json[T: Encode](request: Request, value: T) -> Request
 
-/// The request with the fields of the record `value` as its body, as a form of a page sends them. A record in it is its
-/// JSON. Panics for a value that is no record and no map.
+/// The request with the fields of the record `value` as its body, as a form of a page sends them. Panics for a value
+/// that is no record and no map, and for one with a record or a map in a field, for which a form has no place.
 fn with_form[T: Encode](request: Request, value: T) -> Request
 
 /// The request with these bytes as its body. `content_type` says what they are, such as `image/png` or
@@ -9123,7 +9211,10 @@ fn query(request: local Request, name: String) -> Option[String]
 fn cookie(request: local Request, name: String) -> Option[String]
 
 /// The query as a record: `type Search = { text: String, page: Option[i32], tags: Array[String] }` with
-/// `Decode` reads `?text=tea&tags=a&tags=b`. A name that is there twice and takes one value does not fit. A query that does not fit gives 400, with every mistake.
+/// `Decode` reads `?text=tea&tags=a&tags=b`. A name that is there twice and takes one value does not fit, and
+/// neither does one that the type does not have. The type for a page that others link to has
+/// `Decode(unknown: Ignored)`, because they add names of their own, such as `utm_source`. A query that does not
+/// fit gives 400, with every mistake. A record in a field is a panic, because a query has no place for one.
 fn read_query[T: Decode](request: Request) -> T does Fail[Refusal]
 
 /// The fields of a form of a page as a record, in the same way as `read_query`. The files of a form are
@@ -10647,7 +10738,7 @@ fn content(received: local Received) -> Array[u8] does Fail[DecodeError]
 /// type AppEvent =
 ///   | Created as "app.created" { source: String, data: Map[String, String] }
 ///   | Removed as "app.removed" { source: String }
-///   deriving (Decode)
+///   deriving (Decode(tag: "type", unknown: Ignored))
 ///
 /// fn event(received: Received) -> AppEvent does Fail[DecodeError] {
 ///   json.decode(received.cloud_event()?)?
@@ -10751,7 +10842,10 @@ pub type Problem[X] =
 /// service had made then, so that each change has the version one higher than the one before. A
 /// page that loads a value and listens to its changes puts them together with `std/web/page`, because the
 /// answer and the changes come on two connections.
-pub type Versioned[T] = { version: u64, value: T } deriving (Eq, Debug, Codec)
+pub type Versioned[T] = {
+  version: u64,
+  value: T,
+} deriving (Eq, Debug, Codec(unknown: Ignored))
 // Traits: Eq, Debug, Encode, Decode
 ```
 
@@ -11422,8 +11516,8 @@ fn encode_query(pairs: Array[(String, String)]) -> String
 /// `=` has an empty value.
 fn decode_query(text: String) -> Array[(String, String)]
 
-/// The fields of a record as a query: `None` is left out, an array is its name several times, and a record in it is its
-/// JSON. Panics for a value that is no record and no map.
+/// The fields of a record as a query: `None` is left out, and an array is its name several times. Panics for a
+/// value that is no record and no map, and for one with a record in a field, which has no text.
 fn pairs[T: Encode](value: T) -> Array[(String, String)]
 ```
 
@@ -13498,7 +13592,7 @@ fn new[T: Decode]() -> Settings[T]
 /// The value of a setting that no later source has. `pool.size` is the field `size` of the record
 /// `pool`. A setting without a default has to come from another source, unless its field is an
 /// `Option`.
-fn default[T, V: Encode](settings: Settings[T], name: String, value: V) -> Settings[T]
+fn default[T: Decode, V: Encode](settings: Settings[T], name: String, value: V) -> Settings[T]
 
 /// Adds a file in TOML, YAML, or JSON, as the end of its name says. With `optional: true`, one that is
 /// not there says nothing, and so does an empty one. A record and a map have what all sources say about them, and a list
@@ -13516,9 +13610,10 @@ fn text[T: Decode](settings: Settings[T], name: String, text: local String) -> S
 
 /// Adds environment variables. The field `database_url` is `SHOP_DATABASE_URL` with the prefix
 /// `SHOP`, also if files call it `databaseUrl`, and so is the field `url` of the record `database`.
-/// Text is taken as it is. A `Bool` is `true`, `false`, `1`, or `0`, a variant that holds nothing its
-/// name as `std/system/args` writes it, and a list or a map is YAML, as `[1, 2]`. An empty variable is
-/// `None` for an `Option`.
+/// Text is taken as it is. A `Bool` is `true` or `false`, and a variant that holds nothing its name as
+/// `std/system/args` writes it. The values of a list have a `,` between them, as in
+/// `SHOP_HOSTS=a.example,b.example`, so none of them can have one in it. A map and a list of records can
+/// only come from a file. An empty variable is `None` for an `Option`, and an empty list.
 ///
 /// Also known as `from_env`, `environment`.
 fn env[T](settings: Settings[T], prefix: String) -> Settings[T] does Env
@@ -14629,8 +14724,9 @@ fn divided_by(duration: local Duration, count: i64) -> Duration
 /// ```
 fn round(duration: local Duration, to: local Duration) -> Duration
 
-/// The form of ISO 8601 with hours, minutes, and seconds, such as `PT1H30M`, for other programs. There
-/// are no days in it, because a day of a calendar is not always 24 hours long.
+/// The form of ISO 8601 with hours, minutes, and seconds, such as `PT1H30M`. It is what `Encode` writes and
+/// what other programs know. There are no days in it, because a day of a calendar is not always 24 hours
+/// long.
 ///
 /// ```ml
 /// import std/time with duration
@@ -14641,20 +14737,19 @@ fn round(duration: local Duration, to: local Duration) -> Duration
 /// Also known as `to_iso8601`.
 fn to_iso(duration: local Duration) -> String
 
-/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the units
-/// `d`, `h`, `m`, `s`, `ms`, and `us`, the largest first and each at most once, with or without a space
-/// between them. Seconds and milliseconds can have digits after a point, and those after the
-/// microseconds are dropped.
-///
-/// It also reads the form of ISO 8601, such as `PT1H30M` or `P2W`, but not with years and months, which
-/// have no fixed length: `date.plus_months(1)` counts those.
+/// Reads a length of time in the form of ISO 8601, such as `PT1H30M`, `PT0.25S`, or `P2W`: `P`, weeks and
+/// days, `T`, and hours, minutes, and seconds. Seconds can have digits after a point, and those after the
+/// microseconds are dropped. It has no years and months, which have no fixed length:
+/// `date.plus_months(1)` counts those.
 ///
 /// ```ml
 /// import std/time with Duration, duration
 ///
 /// assert(Duration.parse("PT1H30M")? == duration"1h 30m")
-/// assert("${Duration.parse("90m")?}" == "1h 30m")
+/// assert("${Duration.parse("PT90M")?}" == "1h 30m")
 /// ```
+///
+/// Also known as `from_iso`, `parse_iso`.
 fn parse(text: String) -> Duration does Fail[TimeError]
 ```
 
@@ -15091,8 +15186,10 @@ fn clock_at[T, E](
 /// fail. `Date.parse` reads a date from outside, and `Date.new` makes one from numbers.
 fn date(text: Array[String], _values: Array[Never]) -> Date
 
-/// The length of time in a text of the program, such as `duration"5s"` or `duration"1h 30m"`. The
-/// compiler checks it, so it cannot fail. `Duration.parse` reads one from outside.
+/// The length of time in a text of the program, such as `duration"5s"` or `duration"1h 30m"`: whole numbers
+/// with the units `d`, `h`, `m`, `s`, `ms`, and `us`, the largest first and each at most once. Seconds and
+/// milliseconds can have digits after a point. The compiler checks it, so it cannot fail. Outside of the code,
+/// a length of time has the form that `Duration.parse` reads.
 ///
 /// ```ml
 /// import std/time with duration
@@ -16011,7 +16108,7 @@ pub type StoredSession = {
   used: Time,
   /// From when on it does not count and can be removed.
   ends: Time,
-} deriving (Eq, Debug, Codec)
+} deriving (Eq, Debug, Codec(unknown: Ignored))
 // Traits: Eq, Debug, Encode, Decode
 ```
 

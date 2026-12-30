@@ -40,8 +40,8 @@ test "the log has what fails and what is slow, and no bytes and links" {
 
   let told = entries.map(fn(entry) "${entry.message} ${entry.fields.debug()}")
   assert(told == [
-    "slow storage [operation=get, key=letters/7, millis=3000, bytes=8]",
-    "the storage failed [operation=info, key=away, millis=0, bytes=0, failure=\"the storage did not answer in time: nothing came\"]",
+    "slow storage [operation=get, key=letters/7, millis=3000.0, bytes=8]",
+    "the storage failed [operation=info, key=away, millis=0.0, bytes=0, failure=\"the storage did not answer in time: nothing came\"]",
   ])
 }
 

@@ -57,6 +57,7 @@ pub use source_map::{
     Author, Declaration, Member, SourceMap, declarations, declarations_with, places_of_imports,
 };
 pub use types::{
-    Declared, EffectNames, EffectRef, FunctionType, MAIN, Mode, NameStyle, PUBLIC_MAIN, ParamId,
-    Row, Target, TraitNames, TypeId, TypeRef, copy_effect, copy_row, copy_type, stands_for_itself,
+    Declared, EffectNames, EffectRef, FunctionType, MAIN, Mode, NameStyle, Outside, PUBLIC_MAIN,
+    ParamId, Row, Target, TraitNames, TypeId, TypeRef, copy_effect, copy_row, copy_type,
+    stands_for_itself,
 };

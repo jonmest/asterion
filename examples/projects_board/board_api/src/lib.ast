@@ -81,7 +81,7 @@ impl Display for AccountProblem {
 }
 
 /// Why a project was not changed.
-pub type ProjectProblem = | NoProject { id: i32 } deriving (Eq, Debug, Codec)
+pub type ProjectProblem = | NoProject { id: i32 } deriving (Eq, Debug, Codec(tag: "type"))
 
 impl Display for ProjectProblem {
   fn display(self) -> String {
@@ -92,10 +92,10 @@ impl Display for ProjectProblem {
 /// What changed, as the service tells every page that listens.
 pub type Change =
   /// A project was added or changed, and this is how it is now.
-  | Put(Project)
+  | Put { project: Project }
   /// The project with this id was deleted.
-  | Gone(i32)
-  deriving (Eq, Debug, Codec)
+  | Gone { id: i32 }
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 /// What the service can do. Everything about projects is denied to who is not signed in.
 pub effect Board {

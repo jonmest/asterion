@@ -34,7 +34,6 @@ import std/encoding/value with Decode, Encode
 pub(pkg) fn decode_stream[T: Decode, E](
   bytes: Stream[Array[u8], E],
   in_list: Bool = false,
-  strict: Bool = false,
   most_bytes: usize = 16777216,
 ) -> Stream[T, (Fail[DecodeError], E)] {
   let start = if in_list { Outside } else { Between }
@@ -48,7 +47,7 @@ pub(pkg) fn decode_stream[T: Decode, E](
         Unknown { at, state, open } => More { at, state, open }
         Begins { at, state } => {
           let read = reading(window, fn(text) read_value(text, at, 0)?)?
-          let found = fitting(window, read.value, strict, fn() places(window.text, at)?)?
+          let found = fitting(window, read.value, fn() places(window.text, at)?)?
           Found { value: found, begin: at, end: read.end, state }
         }
       }

@@ -1,8 +1,7 @@
 /// What the values of all sources are, put together, and what a type of the program makes of them.
 
 import std/encoding with Shape, Value
-import std/encoding/inner/one_text with from_text
-import std/encoding/yaml
+import std/encoding/inner/one_text with from_text, more_than_a_text, texts_in
 import std/system/args/inner/words with dashed, listed
 
 /// A setting that one text can fill: the names of its field and of those around it, from the
@@ -19,7 +18,7 @@ pub(pkg) fn fields_in(shape: Shape, at: Array[String]) -> Array[Setting] {
     _ => shape
   }
   match inside {
-    Fields(fields) if at.len() < deepest() =>
+    Fields { fields, .. } if at.len() < deepest() =>
       fields().flat_map(fn(field) fields_in(field.1, at.push(field.0)))
     _ if at.is_empty() => []
     _ => [Setting { at, shape }]
@@ -29,6 +28,11 @@ pub(pkg) fn fields_in(shape: Shape, at: Array[String]) -> Array[Setting] {
 /// The words in the names of a setting, with a `-` between them.
 pub(pkg) fn dashes(at: Array[String]) -> String {
   at.map(dashed).join("-")
+}
+
+/// Whether one text can be the value of a setting.
+pub(pkg) fn is_one_text(setting: Setting) -> Bool {
+  more_than_a_text(setting.shape).is_none() || texts_in(setting.shape).is_some()
 }
 
 pub(pkg) fn unknown(name: local String, near: Option[String]) -> String {
@@ -46,14 +50,14 @@ pub(pkg) fn is_object(value: local Value) -> Bool {
   }
 }
 
-/// The value that a text stands for. A failure does not say what the text is, because it can be a
-/// secret.
+/// The value that a text stands for. The values of a list have a `,` between them. A failure does not say
+/// what the text is, because it can be a secret.
 pub(pkg) fn value_of(text: String, shape: Shape) -> Result[Value, String] {
   match shape {
-    Nullable(inside) if !text.is_empty() && !inside().takes_null() => value_of(text, inside())
+    Nullable(inside) if !text.is_empty() => value_of(text, inside())
 
-    Variants(variants, takes_others) if shape.is_a_name() => {
-      let names = variants().map(fn(variant) variant.0)
+    Names { names, takes_others } => {
+      let names = names()
       match names.find(fn(name) dashed(name) == dashed(text)) {
         Some(name) => Ok(Text(name))
         None if takes_others => Ok(Text(text))
@@ -61,33 +65,52 @@ pub(pkg) fn value_of(text: String, shape: Shape) -> Result[Value, String] {
       }
     }
 
-    _ => from_text(text, shape, fn(text) {
-      yaml.parse(text).map_err(fn(error) {
-        let first = error.mistakes[0]
-        "this is not YAML, at line ${first.line.unwrap_or(1)}, column ${first.column.unwrap_or(1)}"
-      })
-    })
+    _ => match texts_in(shape) {
+      Some(element) if !text.is_empty() || !shape.takes_null() => values_of(text, element)
+      _ => match more_than_a_text(shape) {
+        Some(what) if !text.is_empty() => Err("one text cannot be ${what}: write it in a file")
+        _ => from_text(text, shape)
+      }
+    }
   }
+}
+
+/// The values of a list, as in `a.example, b.example`. Space beside a `,` belongs to none of them.
+fn values_of(text: String, element: fn(usize) -> Shape) -> Result[Value, String] {
+  if text.trim().is_empty() { return Ok(List([])) }
+
+  let mut values: Array[Value] = []
+  for (position, part) in text.split(",").enumerate() {
+    let part = part.trim()
+    if part.is_empty() { return Err("there is nothing between two `,`") }
+    match value_of(part, element(position)) {
+      Ok(value) => values = values.push(value)
+      Err(problem) => return Err("value ${position + 1}: ${problem}")
+    }
+  }
+
+  Ok(List(values))
 }
 
 /// `value` with an empty object for each record that is missing, so that reading it names the fields
 /// that are missing.
 pub(pkg) fn with_records(value: Value, shape: Shape, depth: usize) -> Value {
   match (value, shape) {
-    (Object(_), Fields(fields)) if depth < deepest() => fields().fold(value, fn(value, field) {
-      let (name, shape) = field
-      match (value.field(name), shape) {
-        (None, Fields(_)) | (Some(_), Fields(_)) | (Some(_), Nullable(_)) => {
-          let inside = match shape {
-            Nullable(inside) => inside()
-            _ => shape
+    (Object(_), Fields { fields, .. }) if depth < deepest() => fields()
+      .fold(value, fn(value, field) {
+        let (name, shape) = field
+        match (value.field(name), shape) {
+          (_, Fields { .. }) | (Some(_), Nullable(_)) => {
+            let inside = match shape {
+              Nullable(inside) => inside()
+              _ => shape
+            }
+            let found = value.field(name).unwrap_or(Object([]))
+            merged(value, Object([(name, with_records(found, inside, depth + 1))]))
           }
-          let found = value.field(name).unwrap_or(Object([]))
-          merged(value, Object([(name, with_records(found, inside, depth + 1))]))
+          _ => value
         }
-        _ => value
-      }
-    })
+      })
 
     _ => value
   }

@@ -3,4 +3,4 @@ api lib.Orders at "/api/orders" version "1"
   call place(count: i32, item: String) -> lib.Order fails lib.OrderProblem
   read placed() -> Array[lib.Order]
   type lib.Order = { count: i32, item: String, number: i32 }
-  type lib.OrderProblem = | NoCount | NotInStock { item: String, left: i32 }
+  type lib.OrderProblem = tag "type" | NoCount | NotInStock { item: String, left: i32 }

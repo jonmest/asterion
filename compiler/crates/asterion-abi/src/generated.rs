@@ -43,7 +43,7 @@ database/sqlite SqlitePool { number : i64 , held : Held }
 database/value ColumnValue | Null | Bool ( Bool ) | Integer ( i64 ) | Float ( f64 ) | Decimal ( String ) | Text ( String ) | Bytes ( Array [ u8 ] ) | List ( Array [ ColumnValue ] ) | Timestamp ( Time ) | Date ( Date ) | TimeOfDay ( TimeOfDay ) | LocalDateTime ( LocalDateTime ) | Uuid ( Uuid ) | JsonText ( String ) | Duration ( Duration ) | Unread | TooLargeInteger ( u64 )
 encoding/compress Held { number : i32 }
 encoding/error DecodeError { mistakes : Array [ Mistake ] }
-encoding/error Mistake { path : Array [ String ] , line : Option [ usize ] , column : Option [ usize ] , problem : String , by_check : Bool , }
+encoding/error Mistake { path : Array [ String ] , line : Option [ usize ] , column : Option [ usize ] , problem : String , by_check : Bool , in_name : Bool , }
 encoding/number Number | Whole ( f64 ) | Binary ( f64 ) | Written ( String )
 encoding/proto/well_known/messages Any { type_url : String , value : Array [ u8 ] , unknown : proto . Unknown , }
 encoding/value Value | Null | Boolean ( Bool ) | Number ( Number ) | Text ( String ) | Bytes ( Array [ u8 ] ) | Moment ( String ) | List ( Array [ Value ] ) | Object ( Array [ ( String , Value ) ] )

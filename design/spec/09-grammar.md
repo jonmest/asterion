@@ -33,8 +33,8 @@ bound       = type_name [ "[" list(Upper "=" type) "]" ] ;
 
 type_decl   = [ "opaque" ] "type" Upper [ generics ] "="
               ( fields | variant { variant } | [ "kept" ] type ) [ "deriving" "(" list(derived) ")" ] ;
-derived     = type_name [ "(" ( lower [ "," names ] | names ) ")" ] ;
-names       = "names" ":" string ;
+derived     = type_name [ "(" list(lower | setting) ")" ] ;
+setting     = "tag" ":" string | "names" ":" string | "unknown" ":" "Ignored" ;
 variant     = "|" Upper ( [ outside ] [ "(" list(type) ")" | fields ]
               | [ "(" type ")" ] "as" "_" ) ;
 fields      = "{" list(lower [ outside ] ":" type) "}" ;

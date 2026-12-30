@@ -1,6 +1,6 @@
 //! Convenience methods on generated AST enums.
 
-use super::{AstNode, DerivedTrait, GenericParams, Item, Visibility, support};
+use super::{AstNode, DerivedSetting, DerivedTrait, GenericParams, Item, Visibility, support};
 use crate::{SyntaxKind, SyntaxToken};
 
 impl Item {
@@ -34,5 +34,15 @@ impl DerivedTrait {
     /// The names in `( )` after the derived name, as the operations in `Remote(list, stats)`.
     pub fn names(&self) -> impl Iterator<Item = SyntaxToken> + use<> {
         support::tokens(self.syntax(), SyntaxKind::LowerIdent)
+    }
+
+    /// What stands after `label:` in the `( )`, as in `Codec(tag: "kind", names: "camelCase")`.
+    #[must_use]
+    pub fn setting(&self, label: &str) -> Option<DerivedSetting> {
+        let is_it = |setting: &DerivedSetting| {
+            let found = setting.label();
+            found.is_some_and(|found| found.text() == label)
+        };
+        self.settings().find(is_it)
     }
 }

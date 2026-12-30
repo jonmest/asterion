@@ -60,7 +60,7 @@ pub type Stats = { notes: usize, requests: i32 } deriving (Eq, Debug, Codec)
 /// the code of the service: `title` and `note_text` refuse it when the call is read.
 pub type NoteProblem =
   | NoNote { id: i32 }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 impl Display for NoteProblem {
   fn display(self) -> String {
@@ -77,7 +77,7 @@ pub type Change =
   | Put { note: NoteView, stats: Stats }
   /// The note `id` was removed.
   | Gone { id: i32, stats: Stats }
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 /// What the notes service can do.
 pub effect Notes {

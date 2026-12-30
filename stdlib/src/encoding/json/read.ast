@@ -15,24 +15,19 @@ pub(pkg) fn parse(text: local String) -> Value does Fail[DecodeError] {
   reading(all_of(text), whole)?
 }
 
-/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too.
+/// Reads a value of the program. A name that the type does not have is a mistake, unless the type has
+/// `Decode(unknown: Ignored)`.
 /// also: deserialize, unmarshal, from_text, from_json
-pub(pkg) fn decode[T: Decode](
-  text: local String,
-  strict: Bool = false,
-) -> T does Fail[DecodeError] {
+pub(pkg) fn decode[T: Decode](text: local String) -> T does Fail[DecodeError] {
   let window = all_of(text)
   let value = reading(window, whole)?
-  fitting(window, value, strict, fn() places(window.text, 0)?)?
+  fitting(window, value, fn() places(window.text, 0)?)?
 }
 
 /// Reads a value from the bytes of a text in UTF-8, such as the body of a request.
 /// also: from_bytes
-pub(pkg) fn decode_bytes[T: Decode](
-  bytes: Array[u8],
-  strict: Bool = false,
-) -> T does Fail[DecodeError] {
-  decode(utf_8(bytes)?, strict: strict)?
+pub(pkg) fn decode_bytes[T: Decode](bytes: Array[u8]) -> T does Fail[DecodeError] {
+  decode(utf_8(bytes)?)?
 }
 
 /// The one value of a text, with space around it.

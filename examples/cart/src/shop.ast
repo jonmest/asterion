@@ -107,15 +107,14 @@ fn answered(order: String) -> (u16, String) {
 }
 
 test "the shop reads an order from JSON" {
-  let order = "{\"items\":[{\"product\":\"Tea\",\"quantity\":2,\"price\":\"4.5\"}],\"note\":null}"
+  let order = "{\"items\":[{\"product\":\"Tea\",\"quantity\":2,\"price\":4.5}],\"note\":null}"
   assert(answered(order) == (200, "\"ORDER-00000000000000001001\""))
   let (status, reason) = answered("{\"items\":[],\"note\":null}")
   assert(status == 422 && reason.contains("NoItems"))
 }
 
 test "the shop refuses what is not an order" {
-  let too_many =
-    "{\"items\":[{\"product\":\"Tea\",\"quantity\":100,\"price\":\"4.5\"}],\"note\":null}"
+  let too_many = "{\"items\":[{\"product\":\"Tea\",\"quantity\":100,\"price\":4.5}],\"note\":null}"
   let (status, reason) = answered(too_many)
   assert(status == 400 && reason.contains("the quantity must be 1 to 99"))
   let (status, reason) = answered("{}")

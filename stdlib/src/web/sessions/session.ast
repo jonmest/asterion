@@ -61,7 +61,7 @@ pub(pkg) effect Session[T] {
   fn is_form_token(text: String) -> Bool
 }
 
-type FormToken = { form_token: Option[String] } deriving (Decode)
+type FormToken = { form_token: Option[String] } deriving (Decode(unknown: Ignored))
 
 /// Refuses with 403 a form that does not come from a page of this service, which has the text of
 /// `Session.form_token` in its field `form_token`, or a script in the header `x-form-token`.

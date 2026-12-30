@@ -27,16 +27,13 @@ pub(pkg) fn parse_all(text: local String) -> Array[Value] does Fail[DecodeError]
   })?
 }
 
-/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
-/// as for a file that a person writes.
+/// Reads a value of the program. A name that the type does not have is a mistake, unless the type has
+/// `Decode(unknown: Ignored)`.
 /// also: from_yaml, unmarshal
-pub(pkg) fn decode[T: Decode](
-  text: local String,
-  strict: Bool = false,
-) -> T does Fail[DecodeError] {
+pub(pkg) fn decode[T: Decode](text: local String) -> T does Fail[DecodeError] {
   let window = all_of(text)
   let value = reading(window, fn(text) value_of_node(only(text)?)?)?
-  fitting(window, value, strict, fn() place(only(window.text)?))?
+  fitting(window, value, fn() place(only(window.text)?))?
 }
 
 /// The one document of a text.

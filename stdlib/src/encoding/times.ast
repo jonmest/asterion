@@ -28,8 +28,8 @@ impl Decode for Time {
 
 impl Shaped for Duration { fn shape() -> Shape { FormedText } }
 
-/// Text such as `1h 30m`, which `Duration.parse` reads, and other forms with it.
-impl Encode for Duration { fn encode(self) -> Value { Text("${self}") } }
+/// Text in the form of ISO 8601, such as `PT1H30M`.
+impl Encode for Duration { fn encode(self) -> Value { Text(self.to_iso()) } }
 
 impl Decode for Duration {
   fn decode(value: Value) -> Self does Fail[DecodeError] {

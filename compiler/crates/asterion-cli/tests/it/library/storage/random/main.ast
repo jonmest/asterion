@@ -79,6 +79,8 @@ fn say[T, E](
 /// An upload that has begun, and the parts that were written.
 type Open = { upload: PartUpload, parts: Map[usize, UploadedPart] }
 
+fn of_version(version: String) -> PutCondition { IfVersion { version } }
+
 /// The program that one seed stands for.
 fn program() -> Unit does Chance, Storage, Async, Console, Fail[StorageError] {
   let mut old: Map[String, Array[String]] = Map.new()
@@ -90,8 +92,8 @@ fn program() -> Unit does Chance, Storage, Async, Console, Fail[StorageError] {
     let versions = old.get(key).unwrap_or([])
     let condition = fn() match Chance.below(4) {
       0 => PutCondition.IfAbsent
-      1 => versions.last().map(PutCondition.IfVersion).unwrap_or(PutCondition.IfAbsent)
-      2 => versions.first().map(PutCondition.IfVersion).unwrap_or(PutCondition.Always)
+      1 => versions.last().map(of_version).unwrap_or(PutCondition.IfAbsent)
+      2 => versions.first().map(of_version).unwrap_or(PutCondition.Always)
       _ => PutCondition.Always
     }
 

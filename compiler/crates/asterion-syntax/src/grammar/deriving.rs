@@ -10,11 +10,51 @@ use crate::parser::Parser;
 /// What a derived name may have in `( )` after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Named {
-    /// A function and how names are written, as in `Decode(parse, names: "camelCase")` of a type
-    /// (MOD-21, TYP-67).
+    /// A function and what the trait has to know, as in `Decode(parse, tag: "kind")` of a type
+    /// (MOD-21, TYP-39).
     One,
     /// Operations, as in `Remote(list, stats)` of an effect (PRG-21).
     Several,
+}
+
+/// What a derived trait of a type can have to know (TYP-39).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Setting {
+    /// `tag: "kind"` (TYP-102)
+    Tag,
+    /// `names: "camelCase"` (TYP-67)
+    Names,
+    /// `unknown: Ignored` (TYP-103)
+    Unknown,
+}
+
+impl Setting {
+    const ALL: [Self; 3] = [Self::Tag, Self::Names, Self::Unknown];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Tag => "tag",
+            Self::Names => "names",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    /// How it is written.
+    fn example(self) -> &'static str {
+        match self {
+            Self::Tag => "tag: \"type\"",
+            Self::Names => "names: \"camelCase\"",
+            Self::Unknown => "unknown: Ignored",
+        }
+    }
+
+    fn rule(self) -> SpecRule {
+        match self {
+            Self::Tag => SpecRule::TYP_102,
+            Self::Names => SpecRule::TYP_67,
+            Self::Unknown => SpecRule::TYP_103,
+        }
+    }
 }
 
 pub(super) fn deriving(p: &mut Parser<'_>, named: Named) {
@@ -32,7 +72,7 @@ pub(super) fn deriving(p: &mut Parser<'_>, named: Named) {
                 let trait_name = p.previous_text().to_owned();
                 p.bump();
                 ok = match named {
-                    Named::One => function_and_style(p, &trait_name),
+                    Named::One => function_and_settings(p, &trait_name),
                     Named::Several => {
                         p.list(SyntaxKind::RParen, operation);
                         true
@@ -55,81 +95,127 @@ fn operation(p: &mut Parser<'_>) {
     p.expect(SyntaxKind::LowerIdent);
 }
 
-/// What stands after `(` of a derived trait of a type, and the `)` after it: the function, the style of
-/// the names, or both in this order. Returns whether it fits.
-fn function_and_style(p: &mut Parser<'_>, trait_name: &str) -> bool {
-    if p.at(SyntaxKind::Quote) {
-        p.error(
-            SpecRule::TYP_67,
-            format!(
-                "how names are written outside has `names` before it, as in `{trait_name}(names: \
-                 \"camelCase\")`"
-            ),
-        );
-        return skip_rest(p);
+/// What stands after `(` of a derived trait of a type, and the `)` after it: the function, and then what
+/// the trait has to know, each with its name. Returns whether it fits.
+fn function_and_settings(p: &mut Parser<'_>, trait_name: &str) -> bool {
+    let mut ok = true;
+    let mut has_function = false;
+    let mut seen: Vec<Setting> = Vec::new();
+    if p.at(SyntaxKind::RParen) {
+        p.expected("a lowercase name");
+        ok = false;
     }
-    if !at_label(p, 0) {
-        p.expect(SyntaxKind::LowerIdent);
-        if p.at(SyntaxKind::Comma) && p.nth(1) == SyntaxKind::LowerIdent && !at_label(p, 1) {
+    p.list(SyntaxKind::RParen, |p| {
+        if p.nth(1) == SyntaxKind::Colon {
+            ok &= setting(p, &mut seen);
+        } else if p.at(SyntaxKind::Quote) {
+            p.error(
+                SpecRule::TYP_39,
+                format!(
+                    "a text after `{trait_name}` has a name before it, as in `{trait_name}(tag: \
+                     \"type\")` or `{trait_name}(names: \"camelCase\")`"
+                ),
+            );
+            p.skip_until(ENDS);
+            ok = false;
+        } else if has_function && p.at(SyntaxKind::LowerIdent) {
             p.error(
                 SpecRule::MOD_21,
                 "`Decode( )` on a type takes the one function that checks the value; only \
                  `Remote( )` on an effect takes several names",
             );
-            return skip_rest(p);
-        }
-        if p.at(SyntaxKind::Comma) && at_label(p, 1) {
-            p.bump();
-        }
-    }
-    if at_label(p, 0) {
-        style(p);
-        if p.at(SyntaxKind::Comma) && p.nth(1) == SyntaxKind::LowerIdent {
+            p.skip_until(ENDS);
+            ok = false;
+        } else if !seen.is_empty() && p.at(SyntaxKind::LowerIdent) {
+            let function = p.current_text().to_owned();
             p.error(
-                SpecRule::TYP_67,
+                SpecRule::TYP_39,
                 format!(
-                    "`names` comes last, after the function that checks the values, as in \
-                     `{trait_name}(checked, names: \"camelCase\")`"
+                    "the function that checks the values comes first, as in `{trait_name}({function}, \
+                     names: \"camelCase\")`"
                 ),
             );
-            return skip_rest(p);
+            p.skip_until(ENDS);
+            ok = false;
+        } else {
+            has_function = p.expect(SyntaxKind::LowerIdent);
         }
-    }
-    p.expect(SyntaxKind::RParen) || skip_rest(p)
+    });
+    ok
 }
 
-/// Whether `names:` stands `ahead` tokens after this one, or another word with a `:`.
-fn at_label(p: &Parser<'_>, ahead: usize) -> bool {
-    p.nth(ahead) == SyntaxKind::LowerIdent && p.nth(ahead + 1) == SyntaxKind::Colon
-}
+/// Where a part in `( )` ends.
+const ENDS: TokenSet = TokenSet::new(&[SyntaxKind::Comma, SyntaxKind::RParen]);
 
-/// Reads `names: "camelCase"` (TYP-67).
-fn style(p: &mut Parser<'_>) {
-    let style = p.start();
-    if !p.at_word("names") {
+/// Reads `tag: "kind"`, `names: "camelCase"`, or `unknown: Ignored`. Returns whether it is there once
+/// and known.
+fn setting(p: &mut Parser<'_>, seen: &mut Vec<Setting>) -> bool {
+    let found = Setting::ALL
+        .into_iter()
+        .find(|setting| p.at_word(setting.label()));
+    let Some(found) = found else {
+        let [tag, names, unknown] = Setting::ALL.map(Setting::example);
         let message = format!(
-            "`{}` means nothing here; how a trait writes names outside is `names: \"camelCase\"`",
+            "`{}` means nothing here; a trait can have `{tag}`, `{names}`, and `{unknown}`",
             p.current_text()
         );
-        p.error(SpecRule::TYP_67, message);
+        p.error(SpecRule::TYP_39, message);
+        p.skip_until(ENDS);
+        return false;
+    };
+    if seen.contains(&found) {
+        let message = format!("`{}` is there twice", found.label());
+        p.error(SpecRule::TYP_39, message);
+        p.skip_until(ENDS);
+        return false;
     }
+    seen.push(found);
+    let setting = p.start();
     p.bump();
     p.bump();
-    if matches!(p.current(), SyntaxKind::LowerIdent | SyntaxKind::UpperIdent) {
-        p.error(
-            SpecRule::TYP_67,
-            "how names are written is a text in quotes, as in `names: \"camelCase\"`",
-        );
-        p.skip_token();
-    } else {
-        atoms::expect_string(p);
-    }
-    style.complete(p, SyntaxKind::NameStyle);
+    value(p, found);
+    setting.complete(p, SyntaxKind::DerivedSetting);
+    true
 }
 
-/// Skips what is left before the `)`, after a mistake that was reported.
-fn skip_rest(p: &mut Parser<'_>) -> bool {
-    p.skip_until(TokenSet::new(&[SyntaxKind::RParen]));
-    p.eat(SyntaxKind::RParen);
-    false
+/// What stands after the `:`.
+fn value(p: &mut Parser<'_>, of: Setting) {
+    let is_word = matches!(p.current(), SyntaxKind::LowerIdent | SyntaxKind::UpperIdent);
+    let is_text = p.at(SyntaxKind::Quote) || p.at(SyntaxKind::RawQuote);
+    let example = of.example();
+    match of {
+        Setting::Names | Setting::Tag if is_word => {
+            let what = if of == Setting::Tag {
+                "the name of the field"
+            } else {
+                "how names are written"
+            };
+            let message = format!("{what} is a text in quotes, as in `{example}`");
+            p.error(of.rule(), message);
+            p.skip_token();
+        }
+        Setting::Names | Setting::Tag => atoms::expect_string(p),
+        Setting::Unknown if is_word && p.current_text() == "Ignored" => p.bump(),
+        Setting::Unknown if is_word => {
+            p.error(
+                of.rule(),
+                format!(
+                    "a name that the type does not have is a mistake, or it is ignored: \
+                     `{example}`"
+                ),
+            );
+            p.skip_token();
+        }
+        Setting::Unknown => {
+            p.error(
+                of.rule(),
+                format!("after `unknown:` stands the word `Ignored`, as in `{example}`"),
+            );
+            if is_text {
+                let text = p.start();
+                atoms::expect_string(p);
+                text.complete(p, SyntaxKind::Error);
+            }
+        }
+    }
 }

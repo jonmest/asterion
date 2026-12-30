@@ -6,10 +6,10 @@ api lib.Notes at "/api/notes" version "2"
   read list(query: String) -> Versioned[Array[lib.NoteView]]
   call remove(id: i32) -> lib.NoteView fails lib.NoteProblem
   read stats() -> Versioned[lib.Stats]
-  type lib.Change = | Gone { id: i32, stats: lib.Stats } | Put { note: lib.NoteView, stats: lib.Stats }
+  type lib.Change = tag "type" | Gone { id: i32, stats: lib.Stats } | Put { note: lib.NoteView, stats: lib.Stats }
   type lib.NoteInput = { text: lib.NoteText, title: lib.Title }
-  type lib.NoteProblem = | NoNote { id: i32 }
+  type lib.NoteProblem = tag "type" | NoNote { id: i32 }
   type lib.NoteText = String checked by lib.note_text eb391345f624f1b1
   type lib.NoteView = { created_ms: f64, id: i32, text: String, title: String }
   type lib.Stats = { notes: usize, requests: i32 }
-  type lib.Title = String checked by lib.title 981fb35708c07293
+  type lib.Title = String checked by lib.title d0b0d85c07dcc8f3

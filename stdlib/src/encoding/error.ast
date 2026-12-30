@@ -23,6 +23,10 @@ pub(pkg) type Mistake = {
   /// Whether the value has the form of the type, and the function that checks the values of an
   /// opaque type refused it (MOD-21). So the value is wrong, and not its form.
   by_check: Bool,
+
+  /// Whether the name at the end of `path` is what is wrong, because the type does not have it
+  /// (TYP-103).
+  in_name: Bool,
 } deriving (Eq, Debug)
 
 impl Display for DecodeError {
@@ -96,7 +100,14 @@ pub(pkg) fn problem(problem: String) -> DecodeError {
 
 /// A mistake at `path`.
 pub(pkg) fn wrong(path: Array[String], problem: String) -> Mistake {
-  Mistake { path, line: None, column: None, problem, by_check: false }
+  Mistake {
+    path,
+    line: None,
+    column: None,
+    problem,
+    by_check: false,
+    in_name: false,
+  }
 }
 
 /// A failure in the form of a text.

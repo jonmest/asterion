@@ -41,12 +41,10 @@ impl Display for Number {
 impl Debug for Number {
   fn debug(local self) -> String { "${self}" }
 
-  /// A number whose digits an `f64` does not keep is a text in a log, with all of them.
   fn debug_parts(local self) -> DebugParts {
     match self {
-      Whole(number) => Number(number)
-      Binary(number) if number.is_finite() => Number(number)
-      Binary(_) | Written(_) => Text("${self}")
+      Binary(number) if !number.is_finite() => Text("${self}")
+      _ => Number("${self}")
     }
   }
 }

@@ -9,7 +9,7 @@ import std/net/remote/answer as answers with Answer
 import std/net/remote/api with Api, CallProblem, start_of
 import std/net/remote/caller with Call, Caller
 import std/net/remote/feed with Feed
-import std/net/remote/inner/names with pascal, snake
+import std/net/remote/inner/names with pascal, snake, tag_of
 import std/net/urls
 
 /// How many bytes the body of a call may have: 1 MiB.
@@ -93,8 +93,9 @@ fn call_or_refusal[C: Decode + Call](
     Fail.raise(problem(413, "the body is larger than ${most_bytes} bytes"))
   }
 
+  let tag = tag_of(C.shape())
   let named = fn(arguments: Array[(String, Value)]) {
-    Value.Object([("type", Value.Text(pascal(operation)))].concat(arguments))
+    Value.Object([(tag, Value.Text(pascal(operation)))].concat(arguments))
   }
 
   let arguments = match request.method {
@@ -105,7 +106,7 @@ fn call_or_refusal[C: Decode + Call](
       // Another method for an operation that does not exist is still 404.
       let only_named: Result[C, DecodeError] = C.decode(named([]))
       match only_named {
-        Err(error) if is_about_the_operation(error) => Fail.raise(missing())
+        Err(error) if is_about_the_operation(error, tag) => Fail.raise(missing())
         Ok(_) | Err(_) => ()
       }
 
@@ -120,14 +121,14 @@ fn call_or_refusal[C: Decode + Call](
   let decoded: Result[C, DecodeError] = C.decode(named(arguments))
   match decoded {
     Ok(call) => call
-    Err(error) if is_about_the_operation(error) => Fail.raise(missing())
+    Err(error) if is_about_the_operation(error, tag) => Fail.raise(missing())
     Err(error) => Fail.raise(unreadable_arguments(error))
   }
 }
 
 /// Whether the service has no operation with the name of the call.
-fn is_about_the_operation(error: DecodeError) -> Bool {
-  error.mistakes.any(fn(mistake) mistake.path == ["type"])
+fn is_about_the_operation(error: DecodeError, tag: String) -> Bool {
+  error.mistakes.any(fn(mistake) mistake.path == [tag])
 }
 
 /// The answer 405 for a method that the operation is not sent with.

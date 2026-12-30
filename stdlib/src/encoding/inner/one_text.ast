@@ -1,5 +1,5 @@
-/// One text as a value of a shape, for what has no types of its own: a field of CSV, or a variable
-/// of the environment.
+/// One text as a value of a shape, for what has no types of its own: a field of CSV, a name in a query, a
+/// variable of the environment, or the key of a map.
 
 import std/core/units with Source
 import std/encoding/number with written
@@ -7,25 +7,18 @@ import std/encoding/shape with Shape
 import std/encoding/value with Value
 
 /// The value that a text stands for, or what was expected. That does not say what the text is,
-/// because it can be a secret. An empty text is `Null` for a type that has it. `composed` reads a
-/// value that has others inside, such as a list.
-pub(pkg) fn from_text(
-  text: String,
-  shape: Shape,
-  composed: fn(String) -> Result[Value, String],
-) -> Result[Value, String] {
+/// because it can be a secret. An empty text is `Null` for a type that has it. A `Bool` is `true` or
+/// `false`, and nothing else, because `1` is a number. A type whose values are not one text has none
+/// here.
+pub(pkg) fn from_text(text: String, shape: Shape) -> Result[Value, String] {
   match shape {
     Nullable(_) if text.is_empty() => Ok(Null)
-
-    // What is there is `{"some": ..}`, because the value inside can be `Null` itself.
-    Nullable(inside) if inside().takes_null() => composed(text)
-    Nullable(inside) => from_text(text, inside(), composed)
-    AnyText | FormedText | NumericText | Binary => Ok(Text(text))
-    Variants(variants, _) if variants().all(fn(variant) variant.1.is_empty()) => Ok(Text(text))
+    Nullable(inside) => from_text(text, inside())
+    AnyText | FormedText | Binary | Names { .. } | AnyValue => Ok(Text(text))
 
     Flag => match text {
-      "true" | "True" | "TRUE" | "1" => Ok(Boolean(true))
-      "false" | "False" | "FALSE" | "0" => Ok(Boolean(false))
+      "true" => Ok(Boolean(true))
+      "false" => Ok(Boolean(false))
       _ => Err("expected `true` or `false`")
     }
 
@@ -35,8 +28,9 @@ pub(pkg) fn from_text(
       None => Err("expected a number")
     }
 
-    Elements(_) | Distinct(_) | Together(_) | Entries(_) | Fields(_) | Variants(_, _) | AnyValue =>
-      composed(text)
+    Elements(_) | Distinct(_) | Together(_) | Entries(_) | Fields { .. } | Variants { .. } => {
+      Err("expected ${more_than_a_text(shape).unwrap_or("a text")}, which one text cannot be")
+    }
   }
 }
 
@@ -52,4 +46,29 @@ fn without_zeros(text: String) -> String {
     at += 1
   }
   "${sign}${digits.after(at)}"
+}
+
+/// What the values of a shape are if one text cannot hold them. An `Option` is what is in it.
+pub(pkg) fn more_than_a_text(shape: Shape) -> Option[String] {
+  match shape {
+    Nullable(inside) => more_than_a_text(inside())
+    Elements(_) | Distinct(_) | Together(_) => Some("a list")
+    Entries(_) | Fields { .. } | Variants { .. } => Some("a value with names of its own")
+    AnyText | FormedText | Flag | Numeric | Binary | Names { .. } | AnyValue => None
+  }
+}
+
+/// The shape of the elements, if the values of a shape are lists whose elements are one text each. So several
+/// texts can stand for one of them.
+pub(pkg) fn texts_in(shape: Shape) -> Option[fn(usize) -> Shape] {
+  match shape {
+    Nullable(inside) => texts_in(inside())
+    Elements(inside) | Distinct(inside) if more_than_a_text(inside()).is_none() => {
+      Some(fn(_) inside())
+    }
+    Together(inside) if inside().all(fn(one) more_than_a_text(one).is_none()) => {
+      Some(fn(position) inside().get(position).unwrap_or(AnyText))
+    }
+    _ => None
+  }
 }

@@ -760,20 +760,21 @@ fn a_reserved_word_declared_in_a_function_gives_one_message() {
     );
 }
 
-// [TYP-26], [PRG-20], [GRM-06]
+// [TYP-102], [PRG-20], [GRM-06]
 #[test]
-fn a_field_called_type_is_an_error_where_json_has_the_name_of_a_variant() {
-    let field = "main.ast:2 error[TYP-24] the name of the variant is written as `type`, so \
-                 `Added` cannot have a field `type`; give the field another name";
+fn a_field_with_the_name_of_the_tag_is_an_error() {
+    let field = "main.ast:2 error[TYP-102] the name of the variant stands in the field `type`, so \
+                 `Added` cannot have a field with this name outside; give one of the two another name";
     let code = |traits: &str| {
         let ty = "type Event = | Added { type: i32 } | Gone";
         format!("{ty}\n  deriving ({traits})\n")
     };
     let problems = |code: &str| program::problems(&program::compile(code));
-    for traits in ["Encode", "Decode", "Codec"] {
-        let found = problems(&code(traits));
-        assert!(found.contains(&field.to_owned()), "{traits}: {found:?}");
-        assert!(found.iter().all(|problem| problem == field), "{found:?}");
+    for name in ["Encode", "Decode", "Codec"] {
+        let found = problems(&code(&format!("{name}(tag: \"type\")")));
+        assert_eq!(found, [field], "{name}");
+        let other = problems(&code(&format!("{name}(tag: \"kind\")")));
+        assert_eq!(other, Vec::<String>::new());
     }
     assert_eq!(problems(&code("Eq, Debug")), Vec::<String>::new());
     let record = "type Event = { type: i32 } deriving (Codec)";
@@ -815,8 +816,8 @@ fn a_name_for_the_outside_is_one_that_something_uses() {
             "the name of `b` for the outside is empty",
         ),
         (
-            "type A = | B { c as \"type\": u8 } | D deriving (Decode)",
-            "`B` cannot have a field `type`",
+            "type A = | B { c as \"type\": u8 } | D deriving (Decode(tag: \"type\"))",
+            "`B` cannot have a field with this name outside",
         ),
     ] {
         let problems = program::problems(&program::compile(code));
@@ -824,7 +825,7 @@ fn a_name_for_the_outside_is_one_that_something_uses() {
         assert!(problems[0].contains(message), "{code}\n{problems:?}");
     }
     // The name in the code does not matter where there is one for the outside.
-    let code = "type A = | B { type as \"kind\": u8 } | C deriving (Codec)";
+    let code = "type A = | B { type as \"kind\": u8 } | C deriving (Codec(tag: \"type\"))";
     assert_eq!(
         program::problems(&program::compile(code)),
         Vec::<String>::new()
@@ -869,7 +870,11 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
             "which keeps it, or derive only `FromColumn`",
         ),
         (
-            "type A = B(u8) | Other(String) as _ deriving (Codec)",
+            "type A = B { c: u8 } | Other(String) as _ deriving (Codec(tag: \"type\"))",
+            "`Other` keeps only the name of what came and not its fields",
+        ),
+        (
+            "type A = B | Other(String) as _ deriving (Codec(tag: \"type\"))",
             "`Other` keeps only the name of what came and not its fields",
         ),
         (
@@ -1546,7 +1551,7 @@ fn main() -> Unit does Files, Fail[FileError] { files.create_folder(\"new\") }
 fn a_field_without_decode_is_reported_once() {
     let code = "type B = { c: i32 }\n\
                 type A = { b: B, d: Option[B] } deriving (Decode)\n\
-                type D = | E(B) | F { b: B } deriving (Decode)";
+                type D = | E { b: B } | F { b: B } deriving (Decode(tag: \"type\"))";
     let compilation = program::compile(code);
     let found = program::problems(&compilation);
     assert_eq!(found.len(), 4, "{found:?}");

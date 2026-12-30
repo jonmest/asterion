@@ -7,8 +7,8 @@ const SHARED: &str = "import std/encoding with Decode, Encode
 
 pub type Status =
   | Open
-  | Closed(i32)
-  deriving (Eq, Debug, Encode, Decode)
+  | Closed { by: i32 }
+  deriving (Eq, Debug, Encode(tag: \"type\"), Decode(tag: \"type\"))
 
 pub type View = { id: i32, status: Status } deriving (Eq, Debug, Encode, Decode)
 
@@ -39,14 +39,14 @@ type Page = { views: Array[View], first: Status } deriving (Eq, Debug, Encode, D
 fn bare(status: Status) -> i32 {
   match status {
     Open => 0
-    Closed(n) => n
+    Closed { by } => by
   }
 }
 
 fn qualified(status: forms.Status) -> i32 {
   match status {
     forms.Status.Open => 0
-    Status.Closed(n) => n
+    Status.Closed { by } => by
   }
 }
 
@@ -54,8 +54,8 @@ fn same(view: shared.View) -> Card { view }
 
 test \"variants\" {
   let open: Status = Open
-  assert(open == Status.Open && forms.Status.Closed(2) == shared.Status.Closed(2))
-  assert(bare(Closed(3)) == 3 && qualified(Status.Closed(4)) == 4)
+  assert(open == Status.Open && forms.Status.Closed { by: 2 } == shared.Status.Closed { by: 2 })
+  assert(bare(Closed { by: 3 }) == 3 && qualified(Status.Closed { by: 4 }) == 4)
 }
 
 test \"records\" {
@@ -70,7 +70,7 @@ test \"functions and traits\" {
 }
 
 test \"json and debug\" {
-  let page = Page { views: [View { id: 1, status: Open }], first: Closed(2) }
+  let page = Page { views: [View { id: 1, status: Open }], first: Closed { by: 2 } }
   let back: Result[Page, encoding.DecodeError] = json.decode(json.encode(page))
   assert(back == Ok(page))
   assert(Card { id: 1, status: Open }.debug() == \"View { id: 1, status: Open }\")

@@ -21,7 +21,7 @@ use crate::lowering::Lowering;
 use crate::modules::names::{Constructor, Names};
 use crate::signature::{Field, Payload, Takes, TypeDefinition, Variant};
 use crate::source_map::{Author, Declaration, Derivation};
-use crate::types::{NameStyle, TypeId, variants};
+use crate::types::{NameStyle, Outside, TypeId, variants};
 
 /// The code of a derived function. Returns `None` for the implementation around it.
 pub(crate) fn body(
@@ -39,19 +39,23 @@ pub(crate) fn body(
     let check = lowering.checking_function(declaration, derivation, node);
     let check = check.ok()?;
     let of = derivation.of?;
-    // How the trait writes the names in the type (TYP-67).
-    let style = NameStyle::of(&derivation.syntax);
-    let definition = lowering.type_definition(item, &[style]);
+    let mut outside = Outside::of(&derivation.syntax, lowering.names.program.symbols);
+    if of == Derivable::Shaped {
+        // It is written with the first of the two traits that need it, and `Decode` can be the second.
+        let mut all = item.deriving().into_iter().flat_map(|list| list.traits());
+        outside.ignores_unknown = all.any(|one| one.setting("unknown").is_some());
+    }
+    let definition = lowering.type_definition(item, &[outside.style]);
     let is_wrapper = matches!(definition, TypeDefinition::Wrapper(_));
-    let mut writer = Writer::new(&lowering.names, derivation, of, node)?;
+    let mut writer = Writer::new(&lowering.names, derivation, outside, node)?;
     if let Some(error) = variants::mistake(&definition) {
         return Some(writer.wrong(lowering, error));
     }
     if of == Derivable::Shaped {
-        let shape = writer.shape(&definition, style, &lowering)?;
+        let shape = writer.shape(&definition, &lowering)?;
         return Some(writer.finish(lowering, Vec::new(), shape));
     }
-    let mut definition = Definition::new(&definition, derivation.ty, style, &lowering);
+    let mut definition = Definition::new(&definition, derivation.ty, outside.style, &lowering);
     if !of.is_for_the_outside() {
         definition.keep_names_of_the_code();
     }
@@ -246,6 +250,8 @@ pub(super) struct Writer<'symbols> {
     /// The type with `deriving`.
     pub(super) ty: ItemId,
     pub(super) of: Derivable,
+    /// What the trait knows about the outside.
+    pub(super) outside: Outside,
     /// The function that is written, which calls the same one for each part.
     pub(super) function: DerivedFunction,
     /// The trait.
@@ -263,10 +269,12 @@ impl<'symbols> Writer<'symbols> {
     fn new(
         names: &Names<'symbols>,
         derivation: &Derivation,
-        of: Derivable,
+        outside: Outside,
         node: NodeId,
     ) -> Option<Self> {
+        let of = derivation.of?;
         Some(Self {
+            outside,
             symbols: names.program.symbols,
             ty: derivation.ty,
             of,

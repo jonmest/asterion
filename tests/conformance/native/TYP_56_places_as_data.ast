@@ -27,7 +27,7 @@ type Config = {
 type Shape =
   | Circle { radius: i32 }
   | Dot
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 fn error_of[T](result: Result[T, DecodeError]) -> Mistake {
   match result {

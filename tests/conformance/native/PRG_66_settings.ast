@@ -104,16 +104,20 @@ test "each kind of field is read from the environment" {
       ("ALL_EXACT", "9007199254740993"),
       ("ALL_PRICE", "12.50"),
       ("ALL_DAY", "2026-12-22"),
-      ("ALL_IS_ON", "1"),
+      ("ALL_IS_ON", "true"),
       ("ALL_LEVEL", "very-loud"),
       ("ALL_POOL_SIZE", "3"),
       ("ALL_POOL_WAIT", ""),
       ("ALL_SECOND_SIZE", "4"),
       ("ALL_SECOND_WAIT", "5"),
-      ("ALL_TAGS", "[a, b]"),
-      ("ALL_LIMITS", "ada: 1"),
+      ("ALL_TAGS", "a, b"),
     ],
-  ) { Settings.new().env("ALL").read() }
+  ) {
+    Settings.new()
+      .text("limits.toml", "limits = { ada = 1 }")
+      .env("ALL")
+      .read()
+  }
 
   assert(found == Ok(kinds()))
 }
@@ -131,12 +135,14 @@ test "each kind of field is read from the command line" {
     "--pool-size=3",
     "--second-size=4",
     "--second-wait=5",
-    "--tags=[a, b]",
-    "--limits={ada: 1}",
+    "--tags=a,b",
   ]
 
   let found: Result[Kinds, SettingsError] = env.in_memory(arguments: args) {
-    Settings.new().arguments().read()
+    Settings.new()
+      .text("limits.toml", "limits = { ada = 1 }")
+      .arguments()
+      .read()
   }
 
   assert(found == Ok(kinds()))
@@ -147,11 +153,11 @@ test "each kind of field is read from a file" {
     .text("all.toml", """
     text = "80"
     optional = "true"
-    exact = "9007199254740993"
-    price = "12.50"
-    day = "2026-12-22"
+    exact = 9007199254740993
+    price = 12.50
+    day = 2026-12-22
     is_on = true
-    level = { type = "VeryLoud" }
+    level = "VeryLoud"
     tags = ["a", "b"]
     limits = { ada = 1 }
     pool = { size = 3 }
@@ -216,15 +222,15 @@ test "a name that no field has is told, wherever it is" {
     """)
 
   assert(said(sources).lines() == [
-    "shop.toml: line 1, column 1: port: there is no setting `port`: did you mean `pool`?",
-    "shop.toml: line 4, column 1: pool.wiat: there is no setting `wiat`: did you mean `wait`?",
-    "shop.toml: line 7, column 1: rules[0].foldr: there is no setting `foldr`: did you mean `folder`?",
-    "shop.toml: line 10, column 1: keys.any.sizes: there is no setting `sizes`: did you mean `size`?",
-    "shop.toml: line 13, column 1: next.rule: there is no setting `rule`: did you mean `rules`?",
+    "shop.toml: line 1, column 1: port: there is no field with this name. Did you mean `pool`?",
+    "shop.toml: line 4, column 1: pool.wiat: there is no field with this name. Did you mean `wait`?",
+    "shop.toml: line 7, column 1: rules[0].foldr: there is no field with this name. Did you mean `folder`?",
+    "shop.toml: line 10, column 1: keys.any.sizes: there is no field with this name. Did you mean `size`?",
+    "shop.toml: line 13, column 1: next.rule: there is no field with this name. Did you mean `rules`?",
   ])
 }
 
-type Place = Memory | Disk { path: String } deriving (Debug, Decode)
+type Place = Memory | Disk { path: String } deriving (Debug, Decode(tag: "type"))
 
 type Store = { place: Place } deriving (Debug, Decode)
 
@@ -236,7 +242,7 @@ test "names in a variant" {
   assert(read("place: {type: Disk, path: a}") == "Store { place: Disk { path: \"a\" } }")
   assert(
     read("place: {type: Disk, path: a, pth: b}")
-      == "store.yaml: line 1, column 30: place.pth: there is no setting `pth`: did you mean `path`?",
+      == "store.yaml: line 1, column 30: place.pth: there is no field with this name. Did you mean `path`?",
   )
 }
 
@@ -287,15 +293,22 @@ fn bad_yaml(text: String) -> String {
 test "a secret that has the wrong form is not shown" {
   type_of_secret(
     "[1, hunter2",
-    "environment variable S_KEY: this is not YAML, at line 1, column 1",
+    "environment variable S_KEY: value 1: expected a number",
   )
   type_of_secret(
-    "[hunter2]",
+    "1,2,3",
     "environment variable S_KEY: key: the secret does not have the right form",
   )
 }
 
-type Hidden = { key: Secret[Array[i32]] } deriving (Debug, Decode)
+type Hidden = { key: Secret[Few] } deriving (Debug, Decode)
+
+opaque type Few = Array[i32] deriving (Decode(few))
+
+fn few(numbers: Array[i32]) -> Few does Fail[String] {
+  if numbers.len() > 2 { Fail.raise("${numbers.debug()} are too many") }
+  Few(numbers)
+}
 
 fn type_of_secret(text: String, expected: String) -> Unit {
   let sources: Settings[Hidden] =
@@ -323,7 +336,7 @@ test "a source that cannot be read does not make the others look incomplete" {
 test "a default of a record inside, and one with a wrong name or value" {
   let sources: Settings[Service] =
     Settings.new().text("base.toml", "rules = []\nkeys = {}").default("pool.size", 4)
-  assert(said(sources.default("pool.sise", 4)).contains("did you mean `size`"))
+  assert(said(sources.default("pool.sise", 4)).contains("Did you mean `size`"))
   assert(said(sources.default("pool.size", "many")).starts_with("defaults: pool.size:"))
 }
 
@@ -375,17 +388,27 @@ test "a file in which nothing is said has no settings, in each format" {
   )
 }
 
-type Most = { most: Option[Option[i32]] } deriving (Eq, Debug, Decode)
+type Lists = { ports: Array[u16], names: Option[Array[String]] } deriving (Eq, Debug, Decode)
 
-test "an `Option` in an `Option` is its JSON in a variable" {
-  for (text, most) in [
-    ("{\"some\": 5}", Some(Some(5))),
-    ("{\"some\": null}", Some(None)),
-    ("", None),
-  ] {
-    let found: Result[Most, SettingsError] = env.in_memory(variables: [("SHOP_MOST", text)]) {
-      Settings.new().env("SHOP").read()
-    }
-    assert(found == Ok(Most { most }))
+fn lists(ports: String, names: String) -> Result[Lists, String] {
+  let variables = [("SHOP_PORTS", ports), ("SHOP_NAMES", names)]
+  env.in_memory(variables:) { Settings.new().env("SHOP").read() }
+    .map_err(fn(error: SettingsError) "${error}")
+}
+
+test "a list in a variable is its values with commas between them" {
+  assert(lists("80, 443", "") == Ok(Lists { ports: [80, 443], names: None }))
+  assert(lists("80", "a,b c") == Ok(Lists { ports: [80], names: Some(["a", "b c"]) }))
+  assert(lists("80,,443", "a").is_err() && lists("[80]", "a").is_err())
+}
+
+type Shops = { towns: Map[String, i32] } deriving (Eq, Debug, Decode)
+
+test "what is no simple value and no list of them stands in a file" {
+  let read = fn(text: String) {
+    let read: Result[Shops, SettingsError] =
+      env.in_memory(variables: [("SHOP_TOWNS", text)]) { Settings.new().env("SHOP").read() }
+    read
   }
+  assert(read("{\"Oslo\": 1}").is_err() && read("Oslo: 1").is_err())
 }

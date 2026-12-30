@@ -18,7 +18,7 @@ pub(pkg) fn stored[T: Encode](value: T) -> Array[u8] {
 /// Whether text that is a value of another type than `String` is read back as that text.
 fn is_plain(shape: Shape, text: local String) -> Bool {
   match json.parse(text) {
-    // As the digits of a `Decimal`. A type that takes a number as well would read one.
+    // As the digits of a `Quoted`. A type that takes a number as well would read one.
     Ok(Number(_)) => !takes_all(shape)
     Ok(_) => false
     Err(_) => true
@@ -106,7 +106,7 @@ fn known_place(shape: Shape, path: Array[String]) -> String {
   for step in path {
     while let Nullable(inside) = shape { shape = inside() }
     match shape {
-      Fields(fields) => match fields().find(fn(field) field.0 == step) {
+      Fields { fields, .. } => match fields().find(fn(field) field.0 == step) {
         Some((_, inside)) => {
           place = if place.is_empty() { step } else { "${place}.${step}" }
           shape = inside

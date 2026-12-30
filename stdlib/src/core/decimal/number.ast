@@ -235,7 +235,7 @@ impl Debug for Decimal {
   fn debug(self) -> String { "decimal\"${self}\"" }
 
   /// A log has only the digits, as text: a number of JSON can lose some.
-  fn debug_parts(self) -> DebugParts { Text("${self}") }
+  fn debug_parts(self) -> DebugParts { Number("${self}") }
 }
 
 /// The number as text with `places` digits after the `.`, which are at least as many as it has.

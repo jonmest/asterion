@@ -12,7 +12,7 @@ fn change(
     let (now, only) = match Storage.get(key) {
       Ok(found) => {
         let now: Map[String, i32] = json.decode(found.read_text()?).unwrap_or(Map.new())
-        (now, storage.PutCondition.IfVersion(found.info.version))
+        (now, storage.PutCondition.IfVersion { version: found.info.version })
       }
       Err(NotFound(_)) => (Map.new(), IfAbsent)
       Err(error) => Fail.raise(error)

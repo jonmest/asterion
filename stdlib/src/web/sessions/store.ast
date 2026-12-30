@@ -31,7 +31,7 @@ pub(pkg) type StoredSession = {
   used: Time,
   /// From when on it does not count and can be removed.
   ends: Time,
-} deriving (Eq, Debug, Codec)
+} deriving (Eq, Debug, Codec(unknown: Ignored))
 
 /// Where `in_store` keeps sessions. `in_database`, `in_redis`, and `in_memory` are its handlers, and a program can
 /// have its own. It stands in `main`: each operation can fail, so a store that is away ends one request, and

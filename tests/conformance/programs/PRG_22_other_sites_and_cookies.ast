@@ -13,7 +13,7 @@ effect Sites {
 type SitesCall =
   | Read
   | Change
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(tag: "type"))
 
 impl calling.Call for SitesCall {
   fn reads(operation: String) -> Bool { operation == "read" }
