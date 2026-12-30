@@ -1,18 +1,18 @@
 /// Links to objects in a folder: the program makes them itself, and answers those who use them.
 
-import std/cloud/storage/about with About, attachment
-import std/cloud/storage/effect with LinkPurpose, Storage
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with text
-import std/cloud/storage/kinds with ObjectInfo, UploadLink
-import std/cloud/storage/s3/headers with headers_of_link
-import std/crypto with Key, hmac, is_same
+import std/cloud/storage/about (About, attachment)
+import std/cloud/storage/effect (LinkPurpose, Storage)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (text)
+import std/cloud/storage/kinds (ObjectInfo, UploadLink)
+import std/cloud/storage/s3/headers (headers_of_link)
+import std/crypto (Key, hmac, is_same)
 import std/encoding/base64
 import std/encoding/json
-import std/net/http with Header, HttpStream, Refusal, Request, Response, Route
-import std/net/http/inner/conditions with is_known, wanted
-import std/net/urls with Url, is_start
-import std/time with Clock, Duration, Time
+import std/net/http (Header, HttpStream, Refusal, Request, Response, Route)
+import std/net/http/inner/conditions (is_known, wanted)
+import std/net/urls (Url, is_start)
+import std/time (Clock, Duration, Time)
 
 /// Where the links of a folder go, and the key that shows that this program made them.
 pub(pkg) opaque type FolderLinks = { address: String, secret: Array[u8] }
@@ -158,7 +158,7 @@ fn read(
   let headers = headers_for(info, tag, save_as)
 
   if is_known(request, tag, Some(info.changed)) {
-    return { http.empty(status: 304) with headers }
+    return { ..http.empty(status: 304), headers }
   }
 
   let (status, from, count): (u16, u64, u64) = match wanted(request, tag, info.size) {

@@ -1208,8 +1208,8 @@ Waiting, tasks that run at the same time, and what they share. `std/async/rate` 
 something happens, and `std/async/cache` keeps values in memory.
 
 ```ml
-import std/async with Async
-import std/time with duration
+import std/async (Async)
+import std/time (duration)
 
 fn price(name: String) -> usize does Async {
   Async.sleep(duration"200ms")
@@ -1234,8 +1234,8 @@ pub effect Async {
   /// Waits for at least `duration`. In a loop, it does something again and again:
   ///
   /// ```ml
-  /// import std/async with Async
-  /// import std/time with duration
+  /// import std/async (Async)
+  /// import std/time (duration)
   ///
   /// fn every_minute(work: fn() -> Unit) -> Unit does Async {
   ///   while true {
@@ -1255,8 +1255,8 @@ pub effect Async {
 /// `at_once` is zero.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with duration
+/// import std/async (Async)
+/// import std/time (duration)
 ///
 /// let lengths = async.simulate {
 ///   with word = async.map(["tea", "bread"], at_once: 8)
@@ -1282,9 +1282,9 @@ fn map[A, B, E](
 /// `fn waiting[E]() -> Stream[Order, (Database, Fail[DatabaseError], E)]`.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/core/stream with Stream
-/// import std/time with Clock, Duration
+/// import std/async (Async)
+/// import std/core/stream (Stream)
+/// import std/time (Clock, Duration)
 ///
 /// let taken = async.simulate {
 ///   let start = Clock.elapsed()
@@ -1332,8 +1332,8 @@ fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
 /// before it could be cancelled has its result, so a value that it received is not lost.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with duration
+/// import std/async (Async)
+/// import std/time (duration)
 ///
 /// let answer = async.simulate {
 ///   async.timeout(duration"5s") {
@@ -1365,7 +1365,7 @@ fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, 
 /// says that trying again does not help.
 ///
 /// ```ml
-/// import std/async with CanRetry
+/// import std/async (CanRetry)
 ///
 /// type PrinterError = | Busy | NoPaper | Unclear deriving (Eq)
 ///
@@ -1402,8 +1402,8 @@ pub trait CanRetry {
 /// knows whether it was done.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/net/http with Client, Http, HttpError
+/// import std/async (Async)
+/// import std/net/http (Client, Http, HttpError)
 ///
 /// fn title(id: u32) -> String does Http, Async, Fail[HttpError] {
 ///   let shop = Client.new("https://shop.example.com")
@@ -1454,8 +1454,8 @@ fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
 /// wake one, it panics and says where each of them waits.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with Clock, duration
+/// import std/async (Async)
+/// import std/time (Clock, duration)
 ///
 /// let slept = async.simulate {
 ///   let start = Clock.now()
@@ -1550,7 +1550,7 @@ fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)]
 /// is for one that may not.
 ///
 /// ```ml
-/// import std/async with Channel
+/// import std/async (Channel)
 ///
 /// type Question = | Double { number: i32, answer: Channel[i32] }
 ///
@@ -1599,8 +1599,8 @@ fn new(at_once: usize = 1) -> Lock does Async
 /// because it could wait for itself.
 ///
 /// ```ml
-/// import std/async with Async, Lock
-/// import std/system/files with FileError, Files
+/// import std/async (Async, Lock)
+/// import std/system/files (FileError, Files)
 ///
 /// fn add(saving: Lock, note: String) -> Unit does Async, Fail[FileError], Files {
 ///   with saving.run
@@ -1622,9 +1622,9 @@ fn run_now[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> Option[T] does 
 Values in memory by key, so that a program does not ask for the same thing again and again.
 
 ```ml
-import std/async with Async
-import std/async/cache with Cache
-import std/time with duration
+import std/async (Async)
+import std/async/cache (Cache)
+import std/time (duration)
 
 async.simulate {
   let prices: Cache[String, i32, Never] = Cache.new(most: 1000, lives: duration"1m")
@@ -1682,8 +1682,8 @@ So many in a time, for each key: tries to sign in for each name, requests for ea
 
 ```ml
 import std/async
-import std/async/rate with Rate
-import std/time with duration
+import std/async/rate (Rate)
+import std/time (duration)
 
 let tries = async.simulate {
   let logins = Rate.new(most: 2, each: duration"15m")
@@ -1725,9 +1725,9 @@ Asking a service of AWS, or a server that takes the same signatures, as each one
 it takes is here: keys and where they come from, and requests that are signed with them.
 
 ```ml
-import std/cloud/aws with AwsError, AwsKeys
-import std/net/http with Http, HttpError, Request
-import std/time with Clock
+import std/cloud/aws (AwsError, AwsKeys)
+import std/net/http (Http, HttpError, Request)
+import std/time (Clock)
 
 fn queues(region: String) -> String does (
   AwsKeys,
@@ -1804,7 +1804,7 @@ pub effect AwsKeys {
 ///
 /// ```ml
 /// import std/cloud/aws
-/// import std/net/http with Request
+/// import std/net/http (Request)
 ///
 /// fn main() {
 ///   with aws.connect?
@@ -1821,7 +1821,7 @@ fn connect[T, E](
 /// Runs `body` with one key, for a server of your own that speaks S3, or for a test:
 ///
 /// ```ml
-/// import std/cloud/aws with AwsKeys, Credentials
+/// import std/cloud/aws (AwsKeys, Credentials)
 ///
 /// fn main() {
 ///   with aws.keys(Credentials.new("AKIDEXAMPLE", "a secret"))
@@ -1908,9 +1908,9 @@ fn sign_url(
 /// out, or moved one.
 ///
 /// ```ml
-/// import std/cloud/aws with Credentials
-/// import std/net/http with Client, Http, HttpError, Request
-/// import std/time with Time
+/// import std/cloud/aws (Credentials)
+/// import std/net/http (Client, Http, HttpError, Request)
+/// import std/time (Time)
 ///
 /// fn upload(shop: Client, key: Credentials, time: Time) -> Unit does Http, Fail[HttpError] {
 ///   let request = Request.new(Put, "https://storage.example.com/photos/tea.txt")
@@ -1960,10 +1960,10 @@ Files with keys that many programs share: on a server that speaks S3, in a folde
 for tests. `main` chooses, and the rest of the program is the same.
 
 ```ml
-import std/cloud/aws with Credentials
-import std/cloud/storage with About, Storage, StorageError
-import std/system/env with Env
-import std/time with Duration
+import std/cloud/aws (Credentials)
+import std/cloud/storage (About, Storage, StorageError)
+import std/system/env (Env)
+import std/time (Duration)
 
 fn keep(name: String, letter: String) -> String does Storage, Fail[StorageError] {
   Storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
@@ -2004,7 +2004,7 @@ Works only in native programs.
 ///
 /// ```ml
 /// import std/cloud/aws
-/// import std/cloud/storage with Storage
+/// import std/cloud/storage (Storage)
 ///
 /// fn main() {
 ///   with aws.connect?
@@ -2034,10 +2034,10 @@ fn connect_s3[T, E](
 /// The program answers links itself, with `links.routes()`, and without `links` there are none.
 ///
 /// ```ml
-/// import std/cloud/storage with About, FolderLinks, Storage
-/// import std/crypto with Key
-/// import std/net/http with HttpServer
-/// import std/time with duration
+/// import std/cloud/storage (About, FolderLinks, Storage)
+/// import std/crypto (Key)
+/// import std/net/http (HttpServer)
+/// import std/time (duration)
 ///
 /// fn main() {
 ///   let links = FolderLinks.new("http://localhost:8080/files", Key.new())
@@ -2058,7 +2058,7 @@ fn in_folder[T, E](
 /// them and lead nowhere: a test that goes on as if somebody used one writes the object itself.
 ///
 /// ```ml
-/// import std/cloud/storage with About, Storage
+/// import std/cloud/storage (About, Storage)
 ///
 /// let text = {
 ///   with storage.in_memory
@@ -2075,7 +2075,7 @@ fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E
 /// before: what does a program do when its storage is away? Lists and links still work.
 ///
 /// ```ml
-/// import std/cloud/storage with About, Storage
+/// import std/cloud/storage (About, Storage)
 ///
 /// let kept = {
 ///   with storage.in_memory
@@ -2137,8 +2137,8 @@ fn put(
 /// upload without parts, and what was there before stays. Several tasks can write, in any order.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/cloud/storage with About, Storage, StorageError
+/// import std/async (Async)
+/// import std/cloud/storage (About, Storage, StorageError)
 ///
 /// fn report() -> Unit does Storage, Async, Fail[StorageError] {
 ///   with out = storage.write("reports/2026.csv", About.new("text/csv"))?
@@ -2577,7 +2577,7 @@ What stands between the functions of `std/cloud/storage` and a storage, for a ha
 objects somewhere else, or one that changes what another one does. Here is one that lets a program only read:
 
 ```ml
-import std/cloud/storage with About, Storage, StorageError
+import std/cloud/storage (About, Storage, StorageError)
 
 fn only_reading[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, E {
   let no = StorageError.NotAllowed("this program only reads")
@@ -2704,7 +2704,7 @@ the line that connects. `traced` stands around the answer to each request, becau
 span around it.
 
 ```ml
-import std/cloud/storage with Storage
+import std/cloud/storage (Storage)
 import std/cloud/storage/observed
 import std/observe/log
 
@@ -2717,12 +2717,12 @@ fn main() {
 ```
 
 ```ml
-import std/cloud/storage with Storage
+import std/cloud/storage (Storage)
 import std/cloud/storage/observed as files
-import std/net/http with Route
+import std/net/http (Route)
 import std/net/http/observed
-import std/observe/log with Log
-import std/observe/trace with Trace
+import std/observe/log (Log)
+import std/observe/trace (Trace)
 
 effect App = Storage, Log, Trace
 
@@ -3135,7 +3135,7 @@ fn to_lower(character: Char) -> Char
 Exact numbers with decimal places, for money and for everything else where 0.1 + 0.2 has to be 0.3.
 
 ```ml
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 
 let prices = [decimal"19.99", decimal"5", decimal"0.01"]
 assert(prices.sum() == decimal"25")
@@ -3150,7 +3150,7 @@ assert(Decimal.parse("1,5") == Err(NotANumber))
 /// A whole number.
 ///
 /// ```ml
-/// import std/core/decimal with Decimal
+/// import std/core/decimal (Decimal)
 ///
 /// assert("${Decimal.new(-3)}" == "-3")
 /// ```
@@ -3238,7 +3238,7 @@ fn decimal(text: Array[String], _values: Array[Never]) -> Decimal
 Lists, whose first element is taken off and put on without a copy.
 
 ```ml
-import std/core/list with List
+import std/core/list (List)
 
 fn depth(open: List[Char], text: List[Char]) -> usize {
   match text {
@@ -3412,7 +3412,7 @@ fn ask_secret(question: String) -> Option[String] does Console
 Queues, from which the element that came first is taken first.
 
 ```ml
-import std/core/queue with Queue
+import std/core/queue (Queue)
 
 // How many steps it is from each number to 0, where a step halves it or takes 1 away.
 let mut steps = Map.from_array([(10, 0)])
@@ -3468,7 +3468,7 @@ fn pop[T](items: Queue[T]) -> Option[(T, Queue[T])]
 Values that nobody sees by accident, such as a password or a key.
 
 ```ml
-import std/core/secret with Secret
+import std/core/secret (Secret)
 
 type Login = { name: String, password: Secret[String] } deriving (Debug)
 
@@ -3492,7 +3492,7 @@ Values that come one after the other, such as the lines of a file, the rows of a
 messages of a channel, and bytes that are written in parts.
 
 ```ml
-import std/core/stream with Stream
+import std/core/stream (Stream)
 
 fn main() {
   let numbers = Stream.from_items([3, 8, 12, 5])
@@ -3510,8 +3510,8 @@ fn main() {
 /// or when nobody wants more, but not if `open` never ran: what is open already goes to `unfold`.
 ///
 /// ```ml
-/// import std/core/stream with Stream
-/// import std/system/files with FileError, Files
+/// import std/core/stream (Stream)
+/// import std/system/files (FileError, Files)
 ///
 /// fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
 ///   Stream.new(
@@ -3532,7 +3532,7 @@ fn new[S, T, E](
 /// when nobody wants more, for what `next` reads from.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// let powers = Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
 /// assert(powers.take(5).to_array() == Some([1, 2, 4, 8, 16]))
@@ -3575,7 +3575,7 @@ fn take[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E]
 /// The values after the first `count`, which are read and dropped when the first value is asked for.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// assert(Stream.from_items(1..=5).skip(3).to_array() == Some([4, 5]))
 /// ```
@@ -3587,7 +3587,7 @@ fn skip[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E]
 /// stream is closed after it.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// let powers = Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
 /// assert(powers.take_while(fn(number) number < 10).to_array() == Some([1, 2, 4, 8]))
@@ -3602,7 +3602,7 @@ fn take_while[T, E](
 /// Pairs of each position and its value. The first position is 0.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// assert(Stream.from_items(["a", "b"]).enumerate().to_array() == Some([(0, "a"), (1, "b")]))
 /// ```
@@ -3613,7 +3613,7 @@ fn enumerate[T, E](stream: Stream[T, E]) -> Stream[(usize, T), E]
 /// Changes each value into an array, and gives the elements of all of them, one after the other.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// let words = Stream.from_items(["a b", "", "c"]).flat_map(fn(line) line.words())
 /// assert(words.to_array() == Some(["a", "b", "c"]))
@@ -3629,7 +3629,7 @@ fn flat_map[A, B, E](
 /// Both streams are closed then.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// let pairs = Stream.from_items(["a", "b"]).zip(Stream.from_items([1, 2, 3]))
 /// assert(pairs.to_array() == Some([("a", 1), ("b", 2)]))
@@ -3642,7 +3642,7 @@ fn zip[A, B, E](stream: Stream[A, E], others: Stream[B, E]) -> Stream[(A, B), E]
 /// each change.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 ///
 /// let all = Stream.from_items([1, 2]).concat(Stream.from_items([3]))
 /// assert(all.to_array() == Some([1, 2, 3]))
@@ -3715,7 +3715,7 @@ fn write_text[E](out: Writer[E], text: String) -> Unit does E
 ### More
 
 - `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in Files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
-- `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. What packs the bytes on their way, such as `zip.create` and `compress.writer`, can only do what `out` does. If it has to read a file or a table as well, give it a writer of your own, which leaves room for that: ```ml import std/core/stream with Writer import std/encoding/compress import std/net/http with HttpStream, Request, Response import std/system/files with FileError, Files fn log(_request: Request) -> Response does HttpStream, Files, Fail[FileError] { with out = http.stream_answer("application/gzip") with packed = compress.writer(Gzip, Writer.new(fn(bytes) out.write(bytes))) for part in Files.parts("server.log")? { packed.write(part)? } } ``` Also known as `Sink`, `OutputStream`.
+- `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. What packs the bytes on their way, such as `zip.create` and `compress.writer`, can only do what `out` does. If it has to read a file or a table as well, give it a writer of your own, which leaves room for that: ```ml import std/core/stream (Writer) import std/encoding/compress import std/net/http (HttpStream, Request, Response) import std/system/files (FileError, Files) fn log(_request: Request) -> Response does HttpStream, Files, Fail[FileError] { with out = http.stream_answer("application/gzip") with packed = compress.writer(Gzip, Writer.new(fn(bytes) out.write(bytes))) for part in Files.parts("server.log")? { packed.write(part)? } } ``` Also known as `Sink`, `OutputStream`.
 
 ## `std/core/string`
 Text: taking it apart, putting it together, and looking for something in it.
@@ -3968,8 +3968,8 @@ secrets. `std/crypto/passwords` keeps passwords, `std/crypto/jwt` makes signed t
 `std/crypto/keys` signs with a pair of keys.
 
 ```ml
-import std/crypto with Key
-import std/system/random with Random
+import std/crypto (Key)
+import std/system/random (Random)
 
 fn main() -> Unit does Random, Console {
   let key = Key.new()
@@ -4048,9 +4048,9 @@ fn open(
 /// languages have.
 ///
 /// ```ml
-/// import std/crypto with Key
-/// import std/system/files with FileError, Files
-/// import std/system/random with Random
+/// import std/crypto (Key)
+/// import std/system/files (FileError, Files)
+/// import std/system/random (Random)
 ///
 /// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
 ///   with file = files.write("orders.sealed")?
@@ -4139,10 +4139,10 @@ Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is a
 which only the holder of a key can make, and everybody can read.
 
 ```ml
-import std/time with Clock, Duration
-import std/crypto/jwt with Claims, TokenKey
-import std/crypto/keys with PrivateKey
-import std/system/random with Random
+import std/time (Clock, Duration)
+import std/crypto/jwt (Claims, TokenKey)
+import std/crypto/keys (PrivateKey)
+import std/system/random (Random)
 
 fn main() -> Unit does Clock, Random, Console {
   let key = TokenKey.signing(PrivateKey.new(Ed25519), "https://board.example.com")
@@ -4311,8 +4311,8 @@ Pairs of keys for signatures: who has the private key signs, and everybody with 
 can check it. Both are read from and written to the files of OpenSSL.
 
 ```ml
-import std/crypto/keys with PrivateKey
-import std/system/random with Random
+import std/crypto/keys (PrivateKey)
+import std/system/random (Random)
 
 fn main() -> Unit does Random, Console {
   let key = PrivateKey.new(Ed25519)
@@ -4471,9 +4471,9 @@ pub type Scheme =
 What a service keeps of a password, so that who steals it does not learn the password.
 
 ```ml
-import std/async with Async
+import std/async (Async)
 import std/crypto/passwords
-import std/system/random with Random
+import std/system/random (Random)
 
 fn main() -> Unit does Random, Async, Console {
   let kept = passwords.hash("correct horse")
@@ -4554,7 +4554,7 @@ Databases that speak SQL: queries whose values never become a part of the SQL, r
 transactions, and migrations. `std/database/postgres` and `std/database/sqlite` connect to one.
 
 ```ml
-import std/database with Database, DatabaseError, Migration, sql
+import std/database (Database, DatabaseError, Migration, sql)
 import std/database/sqlite
 
 type Note = { id: i64, text: String } deriving (Eq, Debug, FromRow)
@@ -4608,7 +4608,7 @@ fn query_optional[T: FromRow](query: Query) -> Option[T] does Database, Fail[Dat
 /// They are all as they were when the first one was read.
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError, sql
+/// import std/database (Database, DatabaseError, sql)
 ///
 /// type Sale = { item: String, cents: i64 } deriving (FromRow)
 ///
@@ -4645,7 +4645,7 @@ fn execute_count(query: Query) -> usize does Database, Fail[DatabaseError]
 /// 10000`. For rows that can be there already, `Query.rows` stands in an `insert .. on conflict`.
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError
+/// import std/database (Database, DatabaseError)
 ///
 /// type Sale = { item: String, cents: i64 } deriving (ToRow)
 ///
@@ -4697,7 +4697,7 @@ fn kind(cell: local ColumnCell) -> String
 /// number, two have the same, or a file is no text.
 ///
 /// ```ml
-/// import std/database with Migration
+/// import std/database (Migration)
 ///
 /// let files = [("10-index.sql", "create index names on shops (name)".to_bytes()),
 ///   ("2-shops.sql", "create table shops (name text not null)".to_bytes())]
@@ -4760,7 +4760,7 @@ fn values(query: local Query) -> Array[ColumnValue]
 /// Fails with `BadColumn` if there is none, or more than one.
 ///
 /// ```ml
-/// import std/database with DatabaseError, FromRow, Row
+/// import std/database (DatabaseError, FromRow, Row)
 ///
 /// type Customer = { id: i64, name: String }
 /// type Order = { id: i64, customer: Customer }
@@ -4779,7 +4779,7 @@ fn column[T: FromColumn](row: local Row, name: String) -> T does Fail[DatabaseEr
 ### More
 
 - `ColumnCell`, an opaque type. A value in a row, with its column. Traits: `Eq`, `Debug`.
-- `Query`, an opaque type. A statement of SQL and its values, which go to the database apart from its text. The tag `sql` makes one. In a log and in a failed test, `$1` stands for the first value, and no value is shown. ```ml import std/database with Query, sql fn search(city: Option[String], kinds: Array[String]) -> Query { let mut conditions = [sql"true"] if let Some(city) = city { conditions = conditions.push(sql"city = ${city}") } if !kinds.is_empty() { conditions = conditions.push(sql"kind in (${Query.list(kinds)})") } sql"select * from shops where ${Query.join(conditions, sql" and ")} limit 50" } let all = search(Some("Oslo"), ["tea", "books"]) assert(all.text() == "select * from shops where true and city = $1 and kind in ($2, $3) limit 50") ``` Also known as `Statement`, `Prepared`. Traits: `Eq`, `Debug`, `ToSql`.
+- `Query`, an opaque type. A statement of SQL and its values, which go to the database apart from its text. The tag `sql` makes one. In a log and in a failed test, `$1` stands for the first value, and no value is shown. ```ml import std/database (Query, sql) fn search(city: Option[String], kinds: Array[String]) -> Query { let mut conditions = [sql"true"] if let Some(city) = city { conditions = conditions.push(sql"city = ${city}") } if !kinds.is_empty() { conditions = conditions.push(sql"kind in (${Query.list(kinds)})") } sql"select * from shops where ${Query.join(conditions, sql" and ")} limit 50" } let all = search(Some("Oslo"), ["tea", "books"]) assert(all.text() == "select * from shops where true and city = $1 and kind in ($2, $3) limit 50") ``` Also known as `Statement`, `Prepared`. Traits: `Eq`, `Debug`, `ToSql`.
 - `SqlPart`, an opaque type. What a `${}` of `sql` stands for.
 - `Row`, an opaque type. One row of an answer. Traits: `Debug`.
 
@@ -4848,7 +4848,7 @@ pub type Isolation =
 /// `deriving (FromColumn(check))` for an opaque type around another.
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError, sql
+/// import std/database (Database, DatabaseError, sql)
 /// import std/database/driver
 ///
 /// type Size = | Small | Large deriving (Eq, Debug, ToSql, FromColumn)
@@ -4979,7 +4979,7 @@ pub trait ToSql {
 /// derive `FromRow` next to `FromColumn` for that.
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError, sql
+/// import std/database (Database, DatabaseError, sql)
 ///
 /// type Shop = { id: i64, name: String, city: Option[String] } deriving (FromRow)
 ///
@@ -5012,7 +5012,7 @@ fn sql(text: Array[String], parts: Array[SqlPart]) -> Query
 /// fails, panics, or is cancelled. Everything that asks the database in `body` belongs to it.
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError, sql
+/// import std/database (Database, DatabaseError, sql)
 ///
 /// fn move(from: i64, to: i64, cents: i64) -> Unit does Database, Fail[DatabaseError] {
 ///   database.transaction {
@@ -5045,7 +5045,7 @@ queries itself, for a type that reads a column in its own way, and for a client 
 Programs that only ask a database do not need it.
 
 ```ml
-import std/database with Database, DatabaseError, sql
+import std/database (Database, DatabaseError, sql)
 import std/database/driver
 
 fn stock(item: String) -> i64 does Database, Fail[DatabaseError] {
@@ -5097,7 +5097,7 @@ fn number_of(rows: local OpenRows) -> i64
 /// and then the one in SQLite, which has only five.
 ///
 /// ```ml
-/// import std/database/driver with ColumnValue
+/// import std/database/driver (ColumnValue)
 ///
 /// /// What a value in a list of values looks like.
 /// fn shown(value: ColumnValue) -> String {
@@ -5191,7 +5191,7 @@ fn answered[T, E](
 /// `FromColumn` by hand.
 ///
 /// ```ml
-/// import std/database with ColumnCell, DatabaseError, FromColumn
+/// import std/database (ColumnCell, DatabaseError, FromColumn)
 /// import std/database/driver
 ///
 /// type Point = { x: f64, y: f64 }
@@ -5226,12 +5226,12 @@ What a program asks of its database, seen in the log, in numbers, and in traces.
 because its spans are parts of the span around it.
 
 ```ml
-import std/database with Database, sql
+import std/database (Database, sql)
 import std/database/observed
 import std/database/postgres
 import std/observe/log
-import std/system/env with Env
-import std/time with duration
+import std/system/env (Env)
+import std/time (duration)
 
 fn main() {
   with log.to_standard_error
@@ -5243,12 +5243,12 @@ fn main() {
 ```
 
 ```ml
-import std/database with Database
+import std/database (Database)
 import std/database/observed as statements
-import std/net/http with Route
+import std/net/http (Route)
 import std/net/http/observed
-import std/observe/log with Log
-import std/observe/trace with Trace
+import std/observe/log (Log)
+import std/observe/trace (Trace)
 
 effect App = Database, Log, Trace
 
@@ -5276,12 +5276,12 @@ Works only in native programs.
 /// connection for itself and others wait for the rows that it changed. No value is in the log.
 ///
 /// ```ml
-/// import std/database with Database, sql
+/// import std/database (Database, sql)
 /// import std/database/observed
 /// import std/database/postgres
 /// import std/observe/log
-/// import std/system/env with Env
-/// import std/time with duration
+/// import std/system/env (Env)
+/// import std/time (duration)
 ///
 /// fn main() {
 ///   with log.to_standard_error
@@ -5321,9 +5321,9 @@ fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database, Trace, E
 Postgres: how a program connects to it. Everything else is in `std/database`.
 
 ```ml
-import std/database with Database, sql
+import std/database (Database, sql)
 import std/database/postgres
-import std/system/env with Env
+import std/system/env (Env)
 
 fn main() {
   with postgres.connect(Env.variable("DATABASE_URL")?, connections: 20)?
@@ -5437,8 +5437,8 @@ fn connect[T, E](
 /// connection is lost never arrives.
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError, sql
-/// import std/database/postgres with Postgres
+/// import std/database (Database, DatabaseError, sql)
+/// import std/database/postgres (Postgres)
 ///
 /// /// Does the jobs in a table, and waits for more.
 /// fn work(url: String) -> Unit does Postgres, Database, Fail[DatabaseError] {
@@ -5474,7 +5474,7 @@ fn listen[E](
 /// stopped, a later one removes its database.
 ///
 /// ```ml
-/// import std/database with Database, Migration, sql
+/// import std/database (Database, Migration, sql)
 /// import std/database/postgres
 ///
 /// test "two orders cannot take the last cup" {
@@ -5496,8 +5496,8 @@ if it needs one, and messages between programs. The modules below this one have 
 sets, sorted sets, streams, and locks.
 
 ```ml
-import std/time with Duration
-import std/database/redis with Redis, RedisError
+import std/time (Duration)
+import std/database/redis (Redis, RedisError)
 
 type Visitor = { name: String, visits: i64 } deriving (Debug, Codec)
 
@@ -5582,7 +5582,7 @@ fn connect[T, E](
 ///
 /// ```ml
 /// import std/async
-/// import std/database/redis with Redis
+/// import std/database/redis (Redis)
 ///
 /// test "each visit counts" {
 ///   with async.simulate
@@ -5605,7 +5605,7 @@ fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
 /// that listens needs a name for them that no other one uses.
 ///
 /// ```ml
-/// import std/database/redis with Redis
+/// import std/database/redis (Redis)
 ///
 /// test "a name is taken once" {
 ///   with redis.in_test
@@ -5663,8 +5663,8 @@ fn increment(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
 /// writes down when that happens. Several who ask at the same time may each make the value.
 ///
 /// ```ml
-/// import std/time with Duration
-/// import std/database/redis with Redis
+/// import std/time (Duration)
+/// import std/database/redis (Redis)
 ///
 /// fn greeting(name: String) -> String does Redis {
 ///   Redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }
@@ -5763,8 +5763,8 @@ fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[Redis
 /// `redis.read`.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/database/redis with Redis, RedisError
+/// import std/async (Async)
+/// import std/database/redis (Redis, RedisError)
 ///
 /// fn news() -> Unit does Redis, Async, Console, Fail[RedisError] {
 ///   for heard in Redis.listen([Named("news")])? {
@@ -5854,7 +5854,7 @@ fn transaction(
 /// `KEYS` and `values` in `ARGV`. What it changed before a failure stays.
 ///
 /// ```ml
-/// import std/database/redis with Redis, RedisError
+/// import std/database/redis (Redis, RedisError)
 ///
 /// /// Takes one from the stock if there is one.
 /// fn take_one(item: String) -> Bool does Redis, Fail[RedisError] {
@@ -5887,8 +5887,8 @@ fn embed[T: ToParts](value: T) -> CommandParts
 /// what `Redis.cached` says to nobody, such as that Redis is away.
 ///
 /// ```ml
-/// import std/database/redis with Redis
-/// import std/system/env with Env
+/// import std/database/redis (Redis)
+/// import std/system/env (Env)
 /// import std/observe/log
 ///
 /// fn main() {
@@ -5957,7 +5957,7 @@ Hashes of Redis: fields with a name and a value under one key, which can be read
 one. The key ends as a whole, with `Redis.expire`.
 
 ```ml
-import std/database/redis with Redis, RedisError
+import std/database/redis (Redis, RedisError)
 import std/database/redis/hashes
 
 fn add_to_cart(cart: String, item: String) -> i64 does Redis, Fail[RedisError] {
@@ -6010,7 +6010,7 @@ A value that was taken is gone from the list, also if the program that took it s
 done with it. Work that must not be lost belongs into a stream of `std/database/redis/streams`.
 
 ```ml
-import std/database/redis with Redis, RedisError
+import std/database/redis (Redis, RedisError)
 import std/database/redis/lists
 
 /// The last 20 searches of somebody.
@@ -6067,10 +6067,10 @@ A lock that programs on several machines share. It has an end, so that a program
 not keep it.
 
 ```ml
-import std/async with Async
-import std/time with Clock
-import std/database/redis with Redis, RedisError
-import std/database/redis/locks with LockError
+import std/async (Async)
+import std/time (Clock)
+import std/database/redis (Redis, RedisError)
+import std/database/redis/locks (LockError)
 
 fn nightly(report: fn() -> Unit) -> Unit
   does Redis, Async, Clock, Fail[LockError], Fail[RedisError] {
@@ -6117,11 +6117,11 @@ fn alone[T, E](
 So many in a time for all machines of a service together. `std/async/rate` counts those of one program.
 
 ```ml
-import std/async/rate with TooMany
-import std/database/redis with Redis, RedisError
+import std/async/rate (TooMany)
+import std/database/redis (Redis, RedisError)
 import std/database/redis/rates
-import std/net/http with Refusal
-import std/time with duration
+import std/net/http (Refusal)
+import std/time (duration)
 
 fn sign_in(name: String) -> Unit does Redis, Fail[RedisError], Fail[Refusal] {
   let counted: Result[Unit, TooMany] = rates.take("sign-in:${name}", most: 5, each: duration"15m")?
@@ -6150,7 +6150,7 @@ fn take(
 Sets of Redis: different values without an order.
 
 ```ml
-import std/database/redis with Redis, RedisError
+import std/database/redis (Redis, RedisError)
 import std/database/redis/sets
 
 fn visitors(day: String, person: String) -> usize does Redis, Fail[RedisError] {
@@ -6195,7 +6195,7 @@ points of players or the time at which something is due. A score is a `f64`, so 
 9007199254740992 are rounded.
 
 ```ml
-import std/database/redis with Redis, RedisError
+import std/database/redis (Redis, RedisError)
 import std/database/redis/sorted_sets
 
 fn best(player: String, points: f64) -> Array[(String, f64)] does Redis, Fail[RedisError] {
@@ -6248,9 +6248,9 @@ Streams of Redis: a log of entries that groups of programs work on, each entry o
 and again until it is done.
 
 ```ml
-import std/async with Async
-import std/time with Clock
-import std/database/redis with Redis, RedisError
+import std/async (Async)
+import std/time (Clock)
+import std/database/redis (Redis, RedisError)
 import std/database/redis/streams
 
 type Letter = { to: String, text: String } deriving (Codec)
@@ -6366,7 +6366,7 @@ SQLite: a database that is one file, or only in memory, in the process of the pr
 is in `std/database`.
 
 ```ml
-import std/database with Database, Migration, sql
+import std/database (Database, Migration, sql)
 import std/database/sqlite
 
 fn main() {
@@ -6493,7 +6493,7 @@ What all formats share: the value into which each is read, the traits that a typ
 derives, and what is said of a mistake.
 
 ```ml
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/json
 import std/encoding/yaml
 
@@ -6685,7 +6685,7 @@ fn at(value: Value, path: local Array[String]) -> Option[Value]
 /// The value at a place inside of another one, as a type of the program:
 ///
 /// ```ml
-/// import std/core/decimal with Decimal
+/// import std/core/decimal (Decimal)
 /// import std/encoding/json
 ///
 /// let order = json.parse("{\"items\": [{\"price\": 19.99}]}")?
@@ -6839,7 +6839,7 @@ fn unpack(
 /// Packs what `body` writes, and passes it on to `out` as it is made, with about 1 MiB in memory:
 ///
 /// ```ml
-/// import std/core/stream with Writer
+/// import std/core/stream (Writer)
 /// import std/encoding/compress
 ///
 /// fn log_file[E](out: Writer[E], lines: Array[String]) -> Unit does E {
@@ -6864,7 +6864,7 @@ fn writer[T, E](
 ///
 /// ```ml
 /// import std/encoding/compress
-/// import std/system/files with Files
+/// import std/system/files (Files)
 ///
 /// fn main() {
 ///   let mut size: usize = 0
@@ -6890,7 +6890,7 @@ fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32
 Comma-separated values (RFC 4180), as spreadsheets and databases write them.
 
 ```ml
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 import std/encoding/csv
 
 type Sale = { item: String, price: Decimal, note: Option[String] } deriving (Debug, Codec)
@@ -6929,7 +6929,7 @@ fn decode[T: Decode](
 ///
 /// ```ml
 /// import std/encoding/csv
-/// import std/system/files with Files
+/// import std/system/files (Files)
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///
@@ -6955,8 +6955,8 @@ fn decode_stream[T: Decode, E](
 /// failures.
 ///
 /// ```ml
-/// import std/core/stream with Stream
-/// import std/encoding with DecodeError
+/// import std/core/stream (Stream)
+/// import std/encoding (DecodeError)
 /// import std/encoding/csv
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
@@ -7159,7 +7159,7 @@ fn encode[T: Encode](value: T, indent: usize = 0) -> String
 ///
 /// ```ml
 /// import std/encoding/json
-/// import std/system/files with Files
+/// import std/system/files (Files)
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///
@@ -7183,7 +7183,7 @@ fn decode_stream[T: Decode, E](
 /// Lines of JSON: each value on its own line, for logs and exports, which others read line by line.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 /// import std/encoding/json
 ///
 /// let bytes = json.encode_stream(Stream.from_items([1, 2])).to_array()
@@ -7200,10 +7200,10 @@ in other languages read, and as JSON. `asterion proto` writes a module for each 
 
 ```ml
 import std/encoding/proto
-import std/encoding/proto/well_known with FieldMask
+import std/encoding/proto/well_known (FieldMask)
 
 fn main() {
-  let mask = { FieldMask.empty() with paths: ["customer.name", "unit_price"] }
+  let mask = { ..FieldMask.empty(), paths: ["customer.name", "unit_price"] }
   let bytes = proto.encode(mask)
   let same: FieldMask = proto.decode(bytes)?
   print_line("${bytes.len()} bytes, ${proto.encode_json(same)?}")   // 27 bytes, "customer.name,unitPrice"
@@ -7224,7 +7224,7 @@ pub trait ProtoMessage {
   fn file() -> File
 
   /// The message without anything in it: zeros, empty texts, and `None`. So
-  /// `{ Order.empty() with id: 7 }` still compiles when the message gets another field.
+  /// `{ ..Order.empty(), id: 7 }` still compiles when the message gets another field.
   fn empty() -> Self
 
   fn to_fields(self) -> Array[Field]
@@ -7316,10 +7316,10 @@ fields of a message and comes back, and what the file says. Programs use `std/en
 
 ```ml
 import std/encoding/proto
-import std/encoding/proto/well_known with StringValue
+import std/encoding/proto/well_known (StringValue)
 
 fn main() {
-  let name = { StringValue.empty() with value: "Ada" }
+  let name = { ..StringValue.empty(), value: "Ada" }
   print_line("${name.to_fields().len()} field in ${StringValue.file().path()}")
   print_line(proto.encode(name).debug())   // [10, 3, 65, 100, 97]
 }
@@ -7495,8 +7495,8 @@ The messages of `google/protobuf` that `.proto` files import: moments, lengths o
 message, JSON, and plain values that can be missing.
 
 ```ml
-import std/time with Clock, Duration
-import std/encoding/proto/well_known with Timestamp
+import std/time (Clock, Duration)
+import std/encoding/proto/well_known (Timestamp)
 
 fn main() {
   let now = Timestamp.from_time(Clock.now())
@@ -7877,10 +7877,10 @@ in `proto/orders.proto`, the module `orders` has `orders_at`, which sends its op
 server, and `orders_service`, which makes a service for `serve` of the handler that does the work.
 
 ```ml
-import std/net/grpc with Target
+import std/net/grpc (Target)
 import std/net/grpc/health
-import std/system/env with Env
-import std/time with Duration
+import std/system/env (Env)
+import std/time (Duration)
 
 fn main() {
   if Env.arguments() == ["serve"] {
@@ -7985,11 +7985,11 @@ fn failed[T](status: Status) -> MessageStream[T]
 /// task of `scope` reads it, one message ahead.
 ///
 /// ```ml
-/// import std/async with Async, Scope
-/// import std/time with Clock
-/// import std/core/stream with Stream
-/// import std/encoding/proto/well_known with Timestamp
-/// import std/net/grpc with MessageStream
+/// import std/async (Async, Scope)
+/// import std/time (Clock)
+/// import std/core/stream (Stream)
+/// import std/encoding/proto/well_known (Timestamp)
+/// import std/net/grpc (MessageStream)
 ///
 /// fn times[E](scope: local Scope[(Clock, E)]) -> MessageStream[Timestamp] does Async {
 ///   grpc.messages(scope, Stream.from_items(0..3).map(fn(_) Timestamp.from_time(Clock.now())))
@@ -8157,8 +8157,8 @@ pub type Settings = {
 /// `compresses` makes large ones smaller with gzip.
 ///
 /// ```ml
-/// import std/time with Duration
-/// import std/net/grpc with Target
+/// import std/time (Duration)
+/// import std/net/grpc (Target)
 ///
 /// let orders = Target.new("https://orders.example.com:443", within: Duration.seconds(5))
 /// assert("${orders.debug()}" == "Target(\"https://orders.example.com:443\")")
@@ -8185,7 +8185,7 @@ fn renamed[E](service: Service[E], name: String) -> Service[E]
 /// get there: what can refuse a call stands before. A call for a service that is not in the list never gets here.
 ///
 /// ```ml
-/// import std/net/grpc with Service
+/// import std/net/grpc (Service)
 /// import std/net/grpc/health
 /// import std/net/grpc/observed
 /// import std/observe/log
@@ -8237,8 +8237,8 @@ fn new(code: Code, message: String) -> Status
 /// it is what a failure of a route is in a web service:
 ///
 /// ```ml
-/// import std/database with Database, sql
-/// import std/net/grpc with Status
+/// import std/database (Database, sql)
+/// import std/net/grpc (Status)
 ///
 /// fn count() -> i64 does Database, Fail[Status] {
 ///   Database.query_one(sql"select count(*) from parcels").map_err(Status.from_failure)?
@@ -8261,8 +8261,8 @@ Whether the services of a server work, for whoever starts it or sends calls to i
 Kubernetes or a proxy: the service `grpc.health.v1.Health`.
 
 ```ml
-import std/async with Async
-import std/net/grpc with Target
+import std/async (Async)
+import std/net/grpc (Target)
 import std/net/grpc/health
 
 fn main() {
@@ -8298,7 +8298,7 @@ fn with_health[E](
 What gRPC does, seen in the log, in numbers, and in traces.
 
 ```ml
-import std/net/grpc with Service
+import std/net/grpc (Service)
 import std/net/grpc/health
 import std/net/grpc/observed
 import std/observe/log
@@ -8380,7 +8380,7 @@ fn traced[E](
 /// answer is a stream is watched until it has begun.
 ///
 /// ```ml
-/// import std/net/grpc with Target
+/// import std/net/grpc (Target)
 /// import std/net/grpc/health
 /// import std/net/grpc/observed
 /// import std/observe/log
@@ -8416,11 +8416,11 @@ perform the operations of the service. Only what a server says besides its answe
 this module:
 
 ```ml
-import std/async with Async
+import std/async (Async)
 import std/encoding/proto
-import std/encoding/proto/well_known with Empty
-import std/net/grpc with Grpc, Status, Target
-import std/net/grpc/stubs with Replied
+import std/encoding/proto/well_known (Empty)
+import std/net/grpc (Grpc, Status, Target)
+import std/net/grpc/stubs (Replied)
 
 fn ping(target: Target) -> Replied[Empty] does Grpc, Async, Fail[Status] {
   stubs.ask_with_headers(target, "/shop.v1.Orders/Ping", Empty.empty())?
@@ -8560,7 +8560,7 @@ fn answer_with_many[Q: ProtoMessage, A: ProtoMessage, E](
 /// get there: what can refuse a call stands before. A call for a service that is not in the list never gets here.
 ///
 /// ```ml
-/// import std/net/grpc with Service
+/// import std/net/grpc (Service)
 /// import std/net/grpc/health
 /// import std/net/grpc/observed
 /// import std/observe/log
@@ -8594,7 +8594,7 @@ fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E
 HTTP: services that answer requests, and requests to other services.
 
 ```ml
-import std/net/http with HttpServer, Refusal, Request, Response, Route
+import std/net/http (HttpServer, Refusal, Request, Response, Route)
 
 type Note = { id: i64, text: String } deriving (Eq, Debug, Codec)
 
@@ -8618,7 +8618,7 @@ test "a note is found" {
 `Http` asks one address, and a `Client` asks a service again and again:
 
 ```ml
-import std/net/http with Client, Http
+import std/net/http (Client, Http)
 
 fn main() {
   print_line(Http.get("https://example.com")?.read_text()?)
@@ -8816,7 +8816,7 @@ fn empty(status: u16 = 204) -> Response
 ///
 /// ```ml
 /// import std/text/html
-/// import std/net/http with Response
+/// import std/net/http (Response)
 ///
 /// fn hello(who: String) -> Response { http.html(html"<p>Hello ${who}</p>") }
 /// ```
@@ -8850,7 +8850,7 @@ fn refuse(status: u16, message: String) -> Never does Fail[Refusal]
 /// For a test of routes with `HttpStream`: runs `body` where no server is. An answer in parts comes whole there.
 ///
 /// ```ml
-/// import std/net/http with HttpStream, Request, Route
+/// import std/net/http (HttpStream, Request, Route)
 ///
 /// let numbers: Array[Route[HttpStream]] = [Route.get("/numbers", fn(_) {
 ///   http.stream_answer("text/plain", fn(out) for one in 1..=3 { out.write_text("${one}\n") })
@@ -8869,7 +8869,7 @@ fn without_server[T, E](body: fn() -> T does (HttpStream, E)) -> T does E
 /// memory, or goes out while it is made. It is what the route gives in the end:
 ///
 /// ```ml
-/// import std/net/http with HttpStream, Request, Response
+/// import std/net/http (HttpStream, Request, Response)
 ///
 /// fn numbers(_request: Request) -> Response does HttpStream {
 ///   with out = http.stream_answer("text/csv")
@@ -8935,8 +8935,8 @@ pub effect HttpServer {
 /// service can do without. Nobody outside sees why it failed, but the log of `observed.logged` says it.
 ///
 /// ```ml
-/// import std/database with Database, sql
-/// import std/net/http with Route
+/// import std/database (Database, sql)
+/// import std/net/http (Route)
 ///
 /// fn routes() -> Array[Route[Database]] {
 ///   http.health(fn() {
@@ -8953,7 +8953,7 @@ fn health[X: Display, E](check: kept fn() -> Unit does (Fail[X], E)) -> Array[Ro
 /// requests, as a server does when it starts.
 ///
 /// ```ml
-/// import std/net/http with Request, Route
+/// import std/net/http (Request, Route)
 ///
 /// let routes = [Route.get("/hello/:name", fn(request) {
 ///   let name: String = request.param("name")?
@@ -8974,7 +8974,7 @@ fn answer[E](
 /// address `serve` names, so it can be the function that the real program calls.
 ///
 /// ```ml
-/// import std/net/http with Http, HttpServer, Route
+/// import std/net/http (Http, HttpServer, Route)
 ///
 /// fn main() {
 ///   let routes = [Route.get("/hello", fn(_) http.text("hello"))]
@@ -9046,7 +9046,7 @@ pub type Download = {
 /// plays a service that is too slow.
 ///
 /// ```ml
-/// import std/net/http with Http
+/// import std/net/http (Http)
 ///
 /// fn title(id: i32) -> String does Http {
 ///   Http.get("https://shop.example.com/books/${id}")
@@ -9501,13 +9501,13 @@ fn header(download: Download, name: String) -> Option[String]
 What goes around routes, one `with` for each, in the order in which a request meets them:
 
 ```ml
-import std/async with Async
-import std/net/http with HttpStream, Route
+import std/async (Async)
+import std/net/http (HttpStream, Route)
 import std/net/http/around
 import std/net/http/observed
-import std/observe/log with Log
-import std/system/random with Random
-import std/time with Clock, duration
+import std/observe/log (Log)
+import std/system/random (Random)
+import std/time (Clock, duration)
 
 effect App = Async, Clock, Log, Random, HttpStream
 
@@ -9621,9 +9621,9 @@ Events over time (`text/event-stream`): one long answer whose parts a page gets 
 or another service with `listen`.
 
 ```ml
-import std/async with Async, Publisher
-import std/net/http with HttpStream, Route
-import std/net/http/events with Event
+import std/async (Async, Publisher)
+import std/net/http (HttpStream, Route)
+import std/net/http/events (Event)
 
 fn routes(news: Publisher[String]) -> Array[Route[(HttpStream, Async)]] {
   [Route.get("/news", fn(_) events.answer(news.subscribe(8).stream().map(Event.text)))]
@@ -9681,13 +9681,13 @@ fn listen[E](client: Client, path: String) -> Stream[Event, (Http, Fail[EventErr
 What HTTP does, seen in logs, numbers, and traces.
 
 ```ml
-import std/time with Clock
-import std/net/http with Http, Route
+import std/time (Clock)
+import std/net/http (Http, Route)
 import std/net/http/observed
-import std/observe/log with Log
-import std/observe/metrics with Metrics
-import std/observe/trace with Trace
-import std/system/random with Random
+import std/observe/log (Log)
+import std/observe/metrics (Metrics)
+import std/observe/trace (Trace)
+import std/system/random (Random)
 
 effect App = Clock, Http, Log, Metrics, Random, Trace
 
@@ -9743,7 +9743,7 @@ fn measured[X: CanRetry, E](
 /// never.
 ///
 /// ```ml
-/// import std/net/http with HttpServer, Route
+/// import std/net/http (HttpServer, Route)
 /// import std/net/http/observed
 /// import std/observe/log
 ///
@@ -9817,8 +9817,8 @@ fn traces_sent[T, E](
 Web sockets (RFC 6455): a connection on which both sides send messages whenever they want.
 
 ```ml
-import std/async with Async
-import std/net/http with HttpStream, Route
+import std/async (Async)
+import std/net/http (HttpStream, Route)
 import std/net/http/socket
 
 fn echo() -> Route[(HttpStream, Async)] {
@@ -9880,10 +9880,10 @@ fn accept[E](
 /// the socket when `body` returns. `headers` are more of them for the request, such as `authorization`.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/net/http with Http
-/// import std/net/http/socket with SocketError, SocketMessage
-/// import std/system/random with Random
+/// import std/async (Async)
+/// import std/net/http (Http)
+/// import std/net/http/socket (SocketError, SocketMessage)
+/// import std/system/random (Random)
 ///
 /// fn first() -> Option[SocketMessage] does Http, Async, Random, Fail[SocketError] {
 ///   with chat = socket.connect("wss://chat.example.com/")?
@@ -9924,8 +9924,8 @@ fn collected[E](
 Answering with the files of a folder, such as the pictures and scripts of a site.
 
 ```ml
-import std/system/files with Files
-import std/net/http with HttpStream, Route
+import std/system/files (Files)
+import std/net/http (HttpStream, Route)
 import std/net/http/static
 
 fn routes() -> Array[Route[(Files, HttpStream)]] {
@@ -9954,10 +9954,10 @@ fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)]
 Forms with files, as a page sends them (`multipart/form-data`).
 
 ```ml
-import std/system/files with FileError, Files
-import std/net/http with HttpStream, Refusal, Request, Response, Route
+import std/system/files (FileError, Files)
+import std/net/http (HttpStream, Refusal, Request, Response, Route)
 import std/net/http/upload
-import std/system/random with Random
+import std/system/random (Random)
 
 type About = { title: String } deriving (Decode)
 
@@ -10066,9 +10066,9 @@ Kafka: messages that servers keep in topics, so that other programs can read the
 own pace.
 
 ```ml
-import std/async with Async
-import std/encoding with DecodeError
-import std/net/kafka with Kafka, KafkaError
+import std/async (Async)
+import std/encoding (DecodeError)
+import std/net/kafka (Kafka, KafkaError)
 
 type Order = { id: i64, sum: i64 } deriving (Codec)
 
@@ -10176,8 +10176,8 @@ pub type Login =
 ///
 /// ```ml
 /// import std/net/kafka
-/// import std/core/secret with Secret
-/// import std/system/env with Env
+/// import std/core/secret (Secret)
+/// import std/system/env (Env)
 ///
 /// fn main() {
 ///   let password = Secret.new(Env.variable("KAFKA_PASSWORD")?)
@@ -10229,7 +10229,7 @@ fn text(topic: String, value: local String) -> Message
 /// A message with a value as JSON. Without `with_key`, a later message can overtake it.
 ///
 /// ```ml
-/// import std/net/kafka with Message
+/// import std/net/kafka (Message)
 ///
 /// type Order = { id: i64, customer: String } deriving (Encode)
 ///
@@ -10285,10 +10285,10 @@ pub type Received = {
 /// ends with the failure of `each`, and the message comes again after the next start.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/database with Database, DatabaseError, sql
-/// import std/encoding with DecodeError
-/// import std/net/kafka with Kafka, KafkaError
+/// import std/async (Async)
+/// import std/database (Database, DatabaseError, sql)
+/// import std/encoding (DecodeError)
+/// import std/net/kafka (Kafka, KafkaError)
 ///
 /// type Order = { id: i64, sum: i64 } deriving (Decode)
 ///
@@ -10320,13 +10320,13 @@ fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, 
 /// halved until the messages are alone that are wrong.
 ///
 /// ```ml
-/// import std/async with Async
+/// import std/async (Async)
 /// import std/crypto
 /// import std/encoding/hex
-/// import std/encoding with DecodeError
-/// import std/net/kafka with Kafka, KafkaError
-/// import std/system/files with FileError, Files
-/// import std/time with duration
+/// import std/encoding (DecodeError)
+/// import std/net/kafka (Kafka, KafkaError)
+/// import std/system/files (FileError, Files)
+/// import std/time (duration)
 ///
 /// fn archive() -> Unit does Kafka, Async, Files, Fail[KafkaError], Fail[FileError], Fail[DecodeError] {
 ///   with batch = kafka.consume_batches("archive", ["orders"], most: 10000, wait: duration"1m")?
@@ -10358,8 +10358,8 @@ fn consume_batches[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + Ca
 /// gets all of them, and nothing is noted.
 ///
 /// ```ml
-/// import std/net/kafka with Kafka, KafkaError
-/// import std/time with Clock, duration
+/// import std/net/kafka (Kafka, KafkaError)
+/// import std/time (Clock, duration)
 ///
 /// fn last_day() -> i64 does Kafka, Clock, Fail[KafkaError] {
 ///   let mut count = 0
@@ -10377,7 +10377,7 @@ fn read[E](
 /// table in memory from a topic that keeps the last message of each key.
 ///
 /// ```ml
-/// import std/net/kafka with Kafka, KafkaError, Received
+/// import std/net/kafka (Kafka, KafkaError, Received)
 ///
 /// fn keep_prices(change: fn(Received) -> Unit, ready: fn() -> Unit) -> Unit does Kafka, Fail[KafkaError] {
 ///   for step in kafka.follow("prices")? {
@@ -10430,7 +10430,7 @@ pub type KafkaError =
 /// ```ml
 /// import std/observe/log
 /// import std/net/kafka
-/// import std/system/env with Env
+/// import std/system/env (Env)
 ///
 /// fn main() {
 ///   with log.to_standard_error(style: JsonLines)
@@ -10453,8 +10453,8 @@ fn measured[T, E](
 /// brings no server back.
 ///
 /// ```ml
-/// import std/net/http with Response
-/// import std/net/kafka with Kafka
+/// import std/net/http (Response)
+/// import std/net/kafka (Kafka)
 ///
 /// fn state() -> Response does Kafka {
 ///   let problems = kafka.problems()
@@ -10478,7 +10478,7 @@ fn problems() -> Array[String] does Kafka
 ///
 /// ```ml
 /// import std/async
-/// import std/net/kafka with Received
+/// import std/net/kafka (Received)
 ///
 /// let shout = fn(received: Received) {
 ///   let text = String.from_bytes(received.content()?).unwrap_or("")
@@ -10635,9 +10635,9 @@ fn content(received: local Received) -> Array[u8] does Fail[DecodeError]
 /// in: all in the value, or with its attributes in headers.
 ///
 /// ```ml
-/// import std/encoding with DecodeError
+/// import std/encoding (DecodeError)
 /// import std/encoding/json
-/// import std/net/kafka with Received
+/// import std/net/kafka (Received)
 ///
 /// type AppEvent =
 ///   | Created as "app.created" { source: String, data: Map[String, String] }
@@ -10665,9 +10665,9 @@ An API that is an effect: one program performs it, and another one answers it, o
 Both have the package that declares the effect with `deriving (Remote)`.
 
 ```ml
-import std/async with Async
-import std/net/http with Http
-import std/net/remote with Api, CallProblem, Caller
+import std/async (Async)
+import std/net/http (Http)
+import std/net/remote (Api, CallProblem, Caller)
 
 pub effect Notes {
   fn add(text: String) -> u32
@@ -10855,8 +10855,8 @@ an API itself, such as a page that keeps its requests as values. Programs use `s
 
 ```ml
 import std/net/http
-import std/net/remote with Api
-import std/net/remote/calling with Answer
+import std/net/remote (Api)
+import std/net/remote/calling (Answer)
 
 let api = Api { path: "/api/notes", version: "1" }
 let answer = calling.read(api, Ok(http.json(7))).ok().unwrap_or(Answer.Value(Null))
@@ -11114,7 +11114,7 @@ fn shown[C](live: Live[C]) -> Option[u64]
 Connections to other programs (TCP), also with TLS: for a protocol that the library does not have.
 
 ```ml
-import std/net/tcp with Connection, Tcp, TcpError
+import std/net/tcp (Connection, Tcp, TcpError)
 
 fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
   while let Some(line) = connection.read_line()? { connection.write_text("${line}\n")? }
@@ -11220,7 +11220,7 @@ fn served[T, X: Display, E](
 ///
 /// ```ml
 /// import std/async
-/// import std/net/tcp with Tcp, TcpError
+/// import std/net/tcp (Tcp, TcpError)
 ///
 /// fn ask(address: String) -> Option[String] does Tcp, Fail[TcpError] {
 ///   with connection = tcp.connect(address)?
@@ -11304,7 +11304,7 @@ fn address(listener: local Listener) -> String
 URLs: read, put together, and written with everything escaped that has to be.
 
 ```ml
-import std/net/urls with Url
+import std/net/urls (Url)
 
 fn main() {
   let page = Url.parse("https://shop.example.com/books/?page=2")?
@@ -11427,7 +11427,7 @@ Looking into a program while it runs: what every task does, where the time of th
 and which objects fill the memory.
 
 ```ml
-import std/observe/inspect with Inspect
+import std/observe/inspect (Inspect)
 
 fn main() -> Unit does Inspect, Console {
   let usage = Inspect.usage()
@@ -11523,7 +11523,7 @@ Work that a program does again and again beside everything else, such as an expo
 import std/async
 import std/observe/jobs
 import std/observe/log
-import std/time with duration
+import std/time (duration)
 
 fn main() {
   with log.to_standard_error
@@ -11559,7 +11559,7 @@ What a program says about its work: entries with a level, a message, and fields.
 them as text, and a program as JSON.
 
 ```ml
-import std/observe/log with Field, Log
+import std/observe/log (Field, Log)
 
 fn place(item: String, count: i32) -> Unit does Log {
   log.info("order placed", fields: [Field.new("item", item), Field.new("count", count)])
@@ -11692,7 +11692,7 @@ Numbers about a program, for Prometheus: counters, gauges, and histograms, which
 and the text in which it reads them.
 
 ```ml
-import std/observe/metrics with Counter, Metrics
+import std/observe/metrics (Counter, Metrics)
 
 let orders = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 
@@ -11815,8 +11815,8 @@ fn in_memory[T, E](most: usize = 2000, body: fn() -> T does (Metrics, E)) -> T d
 Traces: which parts the work for a request has, how long each took, and which program did it.
 
 ```ml
-import std/observe/log with Field
-import std/observe/trace with Trace
+import std/observe/log (Field)
+import std/observe/trace (Trace)
 
 fn total(items: Array[i32]) -> i32 does Trace {
   with trace.span("add up", fields: [Field.new("items", items.len())])
@@ -11946,8 +11946,8 @@ The options, arguments, and commands of a program, read into a type of its own, 
 `std/system/settings` is for a service, which has a file as well.
 
 ```ml
-import std/system/args with Arguments, Program
-import std/system/env with Env
+import std/system/args (Arguments, Program)
+import std/system/env (Env)
 
 /// Greets people.
 type Options = {
@@ -12147,7 +12147,7 @@ What a program is started with: its arguments and the variables of its environme
 `std/system/args` reads options, and `std/system/settings` the settings of a service.
 
 ```ml
-import std/system/env with Env
+import std/system/env (Env)
 
 fn greeting() -> String does Env {
   let name = Env.arguments().first().or(Env.variable("USER").ok()).unwrap_or("stranger")
@@ -12202,7 +12202,7 @@ Files and folders. What needs the disk is called with the name of the effect, an
 with an open file stands behind its dot. `std/system/paths` changes paths as text.
 
 ```ml
-import std/system/files with Files, FileError
+import std/system/files (Files, FileError)
 
 fn main() {
   Files.write_text("tea.txt", "green\nblack\n")?
@@ -13096,7 +13096,7 @@ Other programs: running them, reading what they write, and stopping them. No she
 so an argument reaches the program as it is, with its spaces, quotes, and `*`.
 
 ```ml
-import std/system/processes with Command, ProcessError, Processes
+import std/system/processes (Command, ProcessError, Processes)
 
 fn main() -> Unit does Processes, Console, Fail[ProcessError] {
   print_line(Processes.output(Command.new("uname", ["-s"]))?)
@@ -13286,7 +13286,7 @@ pub type ProcessProblem =
 /// end of the input.
 ///
 /// ```ml
-/// import std/system/processes with Command, Processes
+/// import std/system/processes (Command, Processes)
 ///
 /// test "the branch is read from Git" {
 ///   with processes.answered(fn(command) {
@@ -13392,7 +13392,7 @@ Random values that nobody can guess: they come from the secure source of the sys
 good for a password or a key as well as for a game.
 
 ```ml
-import std/system/random with Random
+import std/system/random (Random)
 
 fn main() {
   let dice = Random.between(1, 6)
@@ -13457,10 +13457,10 @@ the command line. What comes later replaces what an earlier one says. `std/syste
 command that people type.
 
 ```ml
-import std/core/secret with Secret
+import std/core/secret (Secret)
 import std/system/env
 import std/system/files
-import std/system/settings with Settings
+import std/system/settings (Settings)
 
 type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
   deriving (Decode)
@@ -13559,8 +13559,8 @@ A `.tar.gz` is a tar file in `Gzip`: `tar.read(compress.unpack_stream(Gzip, byte
 
 ```ml
 import std/encoding/compress
-import std/system/files with FileError, Files
-import std/system/tar with TarError
+import std/system/files (FileError, Files)
+import std/system/tar (TarError)
 
 fn back_up(folder: String, to: String) -> Unit does Files, Fail[FileError], Fail[TarError] {
   with file = files.write(to)?
@@ -13703,7 +13703,7 @@ fn extract[E](
 /// them is in memory at a time.
 ///
 /// ```ml
-/// import std/system/files with Files
+/// import std/system/files (Files)
 /// import std/system/tar
 ///
 /// fn main() {
@@ -13742,7 +13742,7 @@ names are taken.
 
 ```ml
 import std/encoding/json
-import std/system/uuid with Uuid
+import std/system/uuid (Uuid)
 
 type Note = { id: Uuid, text: String } deriving (Eq, Encode, Decode)
 
@@ -13803,8 +13803,8 @@ A zip file can come from somebody who means harm: a name that leads out of the f
 with one name or in the same bytes, and more bytes than a limit are failures.
 
 ```ml
-import std/system/files with FileError, Files
-import std/system/zip with ZipError
+import std/system/files (FileError, Files)
+import std/system/zip (ZipError)
 
 fn save_notes(path: String) -> Unit does Files, Fail[FileError], Fail[ZipError] {
   with file = files.write(path)?
@@ -13999,7 +13999,7 @@ fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[ZipError]
 What only tests can do: expecting a panic, and trying many inputs that the computer makes up.
 
 ```ml
-import std/testing with assert_panics, forall
+import std/testing (assert_panics, forall)
 
 fn half(number: i32) -> i32 {
   if number % 2 != 0 { panic("${number} is odd") }
@@ -14036,7 +14036,7 @@ pub effect Choices {
 /// simplest comes first, and one that is there twice comes twice as often. Panics if there is none.
 ///
 /// ```ml
-/// import std/testing with Arbitrary, Choices, forall, one_of
+/// import std/testing (Arbitrary, Choices, forall, one_of)
 ///
 /// type Coin = { cents: i32 } deriving (Debug)
 ///
@@ -14057,7 +14057,7 @@ fn one_of[T](items: Array[T]) -> T does Choices
 /// `asterion test --seed` gives another seed.
 ///
 /// ```ml
-/// import std/testing with forall
+/// import std/testing (forall)
 ///
 /// test "the order of a sum" {
 ///   forall(inputs: 1000, property: fn((a, b): (i16, i16)) assert(a.wrapping_add(b) == b.wrapping_add(a)))
@@ -14132,7 +14132,7 @@ A page that does something in the browser is made with `std/web/page`.
 /// Pieces one after the other. An array of them can also stand in a `${}`.
 ///
 /// ```ml
-/// import std/text/html with Html
+/// import std/text/html (Html)
 ///
 /// assert("${Html.join([html"<br>", html"<hr>"])}" == "<br><hr>")
 /// ```
@@ -14224,7 +14224,7 @@ pub trait ToRegex {
 /// The pattern that a text is, or what is wrong with it.
 ///
 /// ```ml
-/// import std/text/regex with Regex
+/// import std/text/regex (Regex)
 ///
 /// assert(Regex.parse("(").is_err())
 /// ```
@@ -14321,7 +14321,7 @@ fn split(pattern: local Regex, text: local String) -> Array[String]
 Moments, dates, times of day, time zones, and lengths of time.
 
 ```ml
-import std/time with Clock, TimeOfDay, Zone, duration, pattern
+import std/time (Clock, TimeOfDay, Zone, duration, pattern)
 
 /// When to remind somebody of an invoice: at 9 in the morning of the last day of the next month.
 fn reminder(zone: Zone) -> String does Clock {
@@ -14347,7 +14347,7 @@ fn reminder(zone: Zone) -> String does Clock {
 /// The date of today in a zone. It is not the same day everywhere.
 ///
 /// ```ml
-/// import std/time with Clock, Date, Zone
+/// import std/time (Clock, Date, Zone)
 ///
 /// fn due(zone: Zone) -> Date does Clock {
 ///   Clock.today(zone).plus_months(1).last_of_month()
@@ -14362,7 +14362,7 @@ fn today(zone: local Zone) -> Date does Clock
 /// The date with these numbers, the month from 1 to 12.
 ///
 /// ```ml
-/// import std/time with Date
+/// import std/time (Date)
 ///
 /// assert("${Date.new(2028, 2, 29)?}" == "2028-02-29")
 /// assert(Date.new(2027, 2, 29).is_err())
@@ -14372,7 +14372,7 @@ fn new(year: i32, month: i32, day: i32) -> Date does Fail[TimeError]
 /// The date in a week of ISO 8601.
 ///
 /// ```ml
-/// import std/time with Date, Week, date
+/// import std/time (Date, Week, date)
 ///
 /// assert(Date.from_week(Week { year: 2027, number: 5 }, day: Friday)? == date"2027-02-05")
 /// ```
@@ -14385,7 +14385,7 @@ fn parse(text: String) -> Date does Fail[TimeError]
 /// time of day are read and left out.
 ///
 /// ```ml
-/// import std/time with Date, date, pattern
+/// import std/time (Date, date, pattern)
 ///
 /// let form = pattern"${DayNumber}.${MonthNumber}.${Year}"
 /// assert(Date.parse_as("31.1.2027", form)? == date"2027-01-31")
@@ -14416,7 +14416,7 @@ fn weekday(date: local Date) -> Weekday
 /// The week of ISO 8601.
 ///
 /// ```ml
-/// import std/time with date
+/// import std/time (date)
 ///
 /// assert("${date"2027-01-01".week()}" == "2026-W53")
 /// ```
@@ -14436,7 +14436,7 @@ fn plus_days(date: local Date, count: i64) -> Date
 /// not. Panics if the date is out of range, as `plus_days` does.
 ///
 /// ```ml
-/// import std/time with date
+/// import std/time (date)
 ///
 /// let start = date"2027-01-31"
 /// let due = (1..=3).map(fn(count) start.plus_months(count)).to_array()
@@ -14475,7 +14475,7 @@ fn first_of_quarter(date: local Date) -> Date
 /// The date itself if it is this day of the week, or the next one that is.
 ///
 /// ```ml
-/// import std/time with date
+/// import std/time (date)
 ///
 /// // The first Monday of a month, and the Monday after today.
 /// assert(date"2027-05-20".first_of_month().on_or_after(Monday) == date"2027-05-03")
@@ -14488,7 +14488,7 @@ fn on_or_after(date: local Date, day: Weekday) -> Date
 /// The date itself if it is this day of the week, or the last one before it that is.
 ///
 /// ```ml
-/// import std/time with date
+/// import std/time (date)
 ///
 /// // The last Friday of a month.
 /// assert(date"2027-05-20".last_of_month().on_or_before(Friday) == date"2027-05-28")
@@ -14507,7 +14507,7 @@ fn days_since(later: local Date, earlier: local Date) -> i64
 /// March of a year without it.
 ///
 /// ```ml
-/// import std/time with date
+/// import std/time (date)
 ///
 /// let born = date"2000-05-20"
 /// assert(date"2027-05-19".years_since(born) == 26 && date"2027-05-20".years_since(born) == 27)
@@ -14564,7 +14564,7 @@ fn to_seconds_f64(duration: local Duration) -> f64
 /// The units of a length of time.
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// let left = duration"26h 5m".parts()
 /// assert((left.days, left.hours, left.minutes) == (1, 2, 5))
@@ -14577,7 +14577,7 @@ fn try_add(duration: local Duration, other: local Duration) -> Option[Duration]
 /// `-`, or `None` if the second one is longer.
 ///
 /// ```ml
-/// import std/time with Duration, duration
+/// import std/time (Duration, duration)
 ///
 /// let (limit, took) = (duration"5s", duration"8s")
 /// assert(limit.try_sub(took).unwrap_or(Duration.zero()) == duration"0s")
@@ -14593,7 +14593,7 @@ fn times(duration: local Duration, count: i64) -> Duration
 /// `times`, or `None` if the number is negative or the result does not fit.
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// // A number that somebody else sent.
 /// let seconds: i64 = 9223372036854775807
@@ -14605,7 +14605,7 @@ fn try_times(duration: local Duration, count: i64) -> Option[Duration]
 /// positive.
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// assert(duration"1h".divided_by(8) == duration"7m 30s")
 /// ```
@@ -14617,7 +14617,7 @@ fn divided_by(duration: local Duration, count: i64) -> Duration
 /// 0, or if the multiple does not fit. So a person does not see the microseconds of what was measured.
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// assert(duration"2m 31.468203s".round(duration"1s") == duration"2m 31s")
 /// assert(duration"2m 31.468203s".round(duration"1m") == duration"3m")
@@ -14628,7 +14628,7 @@ fn round(duration: local Duration, to: local Duration) -> Duration
 /// are no days in it, because a day of a calendar is not always 24 hours long.
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// assert(duration"1d 90m".to_iso() == "PT25H30M")
 /// ```
@@ -14645,7 +14645,7 @@ fn to_iso(duration: local Duration) -> String
 /// have no fixed length: `date.plus_months(1)` counts those.
 ///
 /// ```ml
-/// import std/time with Duration, duration
+/// import std/time (Duration, duration)
 ///
 /// assert(Duration.parse("PT1H30M")? == duration"1h 30m")
 /// assert("${Duration.parse("90m")?}" == "1h 30m")
@@ -14673,7 +14673,7 @@ fn format(shown: local LocalDateTime, pattern: local Pattern) -> String
 /// says which moment it is. `to_times` is for a program that wants to ask.
 ///
 /// ```ml
-/// import std/time with LocalDateTime, Zone
+/// import std/time (LocalDateTime, Zone)
 ///
 /// let stockholm = Zone.parse("Europe/Stockholm")?
 /// let twice = LocalDateTime.parse("2027-10-31T02:30:00")?
@@ -14687,7 +14687,7 @@ fn to_time(shown: local LocalDateTime, zone: local Zone, at_change: AtChange = U
 /// hour that they show twice in autumn.
 ///
 /// ```ml
-/// import std/time with LocalDateTime, Zone
+/// import std/time (LocalDateTime, Zone)
 ///
 /// let missing = LocalDateTime.parse("2027-03-28T02:30:00")?
 /// assert(missing.to_times(Zone.parse("Europe/Stockholm")?) == [])
@@ -14775,7 +14775,7 @@ fn format(time: local Time, pattern: local Pattern, zone: local Zone) -> String
 /// day. Parts of the time of day that are not in it are 0.
 ///
 /// ```ml
-/// import std/time with Time, Zone, pattern
+/// import std/time (Time, Zone, pattern)
 ///
 /// let form = pattern"${Day}/${Month}/${Year} ${Hour}:${Minute}"
 /// let sent = Time.parse_as("31/01/2027 09:30", form, Zone.parse("Europe/London")?)?
@@ -14795,7 +14795,7 @@ fn parse_as(
 /// first one of the next minute.
 ///
 /// ```ml
-/// import std/time with Time
+/// import std/time (Time)
 ///
 /// assert(Time.parse("2027-01-31T09:30:00+01:00") == Time.parse("2027-01-31T08:30:00Z"))
 /// assert(Time.parse("2027-01-31T08:30:00").is_err())
@@ -14843,7 +14843,7 @@ fn to_duration(time: local TimeOfDay) -> Duration
 /// The time of day this long after midnight, or `None` if that is a day or more.
 ///
 /// ```ml
-/// import std/time with TimeOfDay, duration
+/// import std/time (TimeOfDay, duration)
 ///
 /// assert("${TimeOfDay.from_duration(duration"570m").expect("less than a day")}" == "09:30:00")
 /// ```
@@ -14883,18 +14883,18 @@ fn all() -> Array[Zone]
 
 ### More
 
-- `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
-- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `ToParts`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
-- `Pattern`, an opaque type. How the text of a date or a time looks, for people and for programs that want a form of their own. The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does not exist, and everything between them stays as it is. ```ml import std/time with Time, Zone, pattern let start = Time.parse("2027-01-31T08:30:00Z")? let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}" assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30") ``` Names are in English. What people of other countries write with numbers is a pattern as well, such as `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of months in other languages: a program that needs them has an array of twelve, and takes the one at `day.month() - 1`. Also known as `DateFormat`, `DateTimeFormatter`, `strftime`. Traits: `Eq`, `Debug`.
-- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `ToParts`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
-- `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time with TimeOfDay let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`, `ToHtml`.
-- `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time with Time, Zone let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`.
+- `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time (date) let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
+- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time (duration) let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `ToParts`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
+- `Pattern`, an opaque type. How the text of a date or a time looks, for people and for programs that want a form of their own. The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does not exist, and everything between them stays as it is. ```ml import std/time (Time, Zone, pattern) let start = Time.parse("2027-01-31T08:30:00Z")? let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}" assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30") ``` Names are in English. What people of other countries write with numbers is a pattern as well, such as `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of months in other languages: a program that needs them has an array of twelve, and takes the one at `day.month() - 1`. Also known as `DateFormat`, `DateTimeFormatter`, `strftime`. Traits: `Eq`, `Debug`.
+- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time (Time, duration) let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `ToParts`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
+- `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time (TimeOfDay) let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`, `ToHtml`.
+- `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time (Time, Zone) let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`.
 
 ```ml
 /// The clocks of the machine.
 ///
 /// ```ml
-/// import std/time with Clock, Duration
+/// import std/time (Clock, Duration)
 ///
 /// /// How long some work takes.
 /// fn measured(work: fn() -> Unit) -> Duration does Clock {
@@ -14936,7 +14936,7 @@ pub type DurationParts = {
 /// Why a text or numbers are not what a function of `std/time` reads.
 ///
 /// ```ml
-/// import std/time with Date
+/// import std/time (Date)
 ///
 /// assert(Date.parse("2027-02-30").map_err(fn(error) error.problem) == Err(OutOfRange))
 /// ```
@@ -14962,7 +14962,7 @@ pub type TimeProblem =
 /// is depends on the zone: `shown.to_time(zone)`.
 ///
 /// ```ml
-/// import std/time with TimeOfDay, Zone, date
+/// import std/time (TimeOfDay, Zone, date)
 ///
 /// let meeting = date"2027-07-01".at(TimeOfDay.new(9, 30)?)
 /// let moment = meeting.to_time(Zone.parse("Europe/Stockholm")?)
@@ -15070,7 +15070,7 @@ pub type AtChange =
 /// waits: there, the clock goes on with everything that sleeps.
 ///
 /// ```ml
-/// import std/time with Clock, Time, Zone
+/// import std/time (Clock, Time, Zone)
 ///
 /// let start = Time.parse("2027-01-31T23:30:00Z")?
 /// let zone = Zone.parse("Asia/Tokyo")?
@@ -15090,7 +15090,7 @@ fn date(text: Array[String], _values: Array[Never]) -> Date
 /// compiler checks it, so it cannot fail. `Duration.parse` reads one from outside.
 ///
 /// ```ml
-/// import std/time with duration
+/// import std/time (duration)
 ///
 /// assert(duration"1h 30m" == duration"90m")
 /// ```
@@ -15111,7 +15111,7 @@ fn start_of_day(date: local Date, zone: local Zone) -> Time
 /// What the calendars and clocks of a zone show at a moment.
 ///
 /// ```ml
-/// import std/time with Time, Zone
+/// import std/time (Time, Zone)
 ///
 /// let shown = Time.parse("2027-01-31T23:30:00Z")?.to_local(Zone.parse("Asia/Tokyo")?)
 /// assert("${shown.date}" == "2027-02-01" && shown.time.hour() == 8)
@@ -15131,7 +15131,7 @@ fn offset_seconds(zone: local Zone, time: local Time) -> i64
 /// it cannot fail. `Time.parse` reads a moment from outside.
 ///
 /// ```ml
-/// import std/time with Time
+/// import std/time (Time)
 ///
 /// /// The import of the module brings the tag, because both have the same name.
 /// fn is_open(now: Time, end: Time = time"2027-02-01T00:00:00+01:00") -> Bool { now < end }
@@ -15156,11 +15156,11 @@ the provider knows it, and `connect`, which asks providers and keeps what they s
 | `std/web/oauth/pretend` | Tests, with a provider in memory |
 
 ```ml
-import std/core/secret with Secret
-import std/crypto with Key
-import std/net/http with HttpServer
-import std/web/oauth with App, Provider
-import std/web/oauth/sign_in with SignIn
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/net/http (HttpServer)
+import std/web/oauth (App, Provider)
+import std/web/oauth/sign_in (SignIn)
 
 fn main() {
   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("from Google")))
@@ -15319,8 +15319,8 @@ pub effect OAuth {
 /// that is away is not noticed for hours.
 ///
 /// ```ml
-/// import std/net/http with HttpServer, Route
-/// import std/web/oauth with OAuth
+/// import std/net/http (HttpServer, Route)
+/// import std/web/oauth (OAuth)
 ///
 /// fn main() {
 ///   let routes: Array[Route[OAuth]] = []
@@ -15336,10 +15336,10 @@ Taking tokens as an API: a function around routes that checks the token of each 
 a good one as RFC 6750 says.
 
 ```ml
-import std/net/http with Route
-import std/time with Clock
-import std/web/oauth with OAuth, Provider
-import std/web/oauth/bearer with Bearer, Guard
+import std/net/http (Route)
+import std/time (Clock)
+import std/web/oauth (OAuth, Provider)
+import std/web/oauth/bearer (Bearer, Guard)
 
 fn orders() -> Array[Route[Bearer]] {
   let all = Route.get("/orders", fn(_) {
@@ -15430,13 +15430,13 @@ real one checks. It takes the place of any `Provider`, at the same addresses.
 
 ```ml
 import std/async
-import std/core/secret with Secret
-import std/crypto with Key
-import std/net/http with Request
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/net/http (Request)
 import std/system/random
-import std/web/oauth with App, Provider
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/sign_in with SignIn
+import std/web/oauth (App, Provider)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/sign_in (SignIn)
 
 test "somebody signs in" {
   with random.seeded(7)
@@ -15530,14 +15530,14 @@ Signing people in with their account at a provider (OpenID Connect, and OAuth 2 
 `state`, and `nonce`, as RFC 9700 asks for.
 
 ```ml
-import std/core/secret with Secret
-import std/crypto with Key
-import std/net/http with Route
-import std/system/random with Random
-import std/time with Clock
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/sign_in with SignIn
-import std/web/sessions with Session
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/net/http (Route)
+import std/system/random (Random)
+import std/time (Clock)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/sign_in (SignIn)
+import std/web/sessions (Session)
 
 fn service(key: Key, secret: Secret[String]) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
   let app = App.new(Provider.google(), "id", secret: Some(secret))
@@ -15695,11 +15695,11 @@ Tokens for requests to other services: in the name of this program, in that of a
 program that has no browser.
 
 ```ml
-import std/async with Async
-import std/net/http with Client, Http, HttpError
-import std/time with Clock
-import std/web/oauth with App, OAuth
-import std/web/oauth/tokens with TokenService
+import std/async (Async)
+import std/net/http (Client, Http, HttpError)
+import std/time (Clock)
+import std/web/oauth (App, OAuth)
+import std/web/oauth/tokens (TokenService)
 
 fn waiting(app: App) -> Array[String] does Http, OAuth, Clock, Async, Fail[HttpError] {
   let address = "https://parcels.example.com"
@@ -15812,11 +15812,11 @@ fn on_device[E](
 What a service remembers of a browser: who is signed in, and what belongs to the visit, such as a basket.
 
 ```ml
-import std/crypto with Key
-import std/net/http with Request, Response, Route
-import std/system/random with Random
-import std/time with Clock
-import std/web/sessions with Session, SessionSettings
+import std/crypto (Key)
+import std/net/http (Request, Response, Route)
+import std/system/random (Random)
+import std/time (Clock)
+import std/web/sessions (Session, SessionSettings)
 
 fn me(_request: Request) -> Response does Session[Unit] {
   match Session.current() {
@@ -16015,8 +16015,8 @@ pub type StoredSession = {
 /// Each new session removes some that are over. What it asks is never a part of a transaction of the program.
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError
-/// import std/web/sessions with SessionStore
+/// import std/database (Database, DatabaseError)
+/// import std/web/sessions (SessionStore)
 ///
 /// fn ready(service: fn() -> Unit does (SessionStore, Database)) -> Unit
 ///   does (Database, Fail[DatabaseError])
@@ -16037,8 +16037,8 @@ fn migration() -> Migration
 /// gone by itself when it ends.
 ///
 /// ```ml
-/// import std/database/redis with Redis
-/// import std/web/sessions with SessionStore
+/// import std/database/redis (Redis)
+/// import std/web/sessions (SessionStore)
 ///
 /// fn ready(service: fn() -> Unit does (SessionStore, Redis)) -> Unit does Redis {
 ///   with sessions.in_redis

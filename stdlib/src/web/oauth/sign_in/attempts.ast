@@ -1,14 +1,14 @@
 /// What has to be known between the two requests of a sign-in: a cookie that only this service can read, so that it needs
 /// no store for it.
 
-import std/crypto with Key, digest
+import std/crypto (Key, digest)
 import std/encoding/base64
 import std/encoding/hex
 import std/encoding/json
-import std/net/http with Cookie, Request
-import std/net/http/cookies with all_sent
-import std/system/random with Random
-import std/time with Duration, Time
+import std/net/http (Cookie, Request)
+import std/net/http/cookies (all_sent)
+import std/system/random (Random)
+import std/time (Duration, Time)
 
 /// Where the sign-ins with one address to come back to are kept: in the cookies of the browser.
 pub(pkg) type Jar = {

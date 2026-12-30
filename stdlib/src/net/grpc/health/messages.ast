@@ -2,7 +2,7 @@
 /// `cargo xtask codegen` makes this module from the `.proto` files in
 /// `compiler/crates/asterion-proto/protos/`.
 
-import std/async with Async, CanRetry
+import std/async (Async, CanRetry)
 import std/encoding
 import std/encoding/proto
 import std/encoding/proto/coding

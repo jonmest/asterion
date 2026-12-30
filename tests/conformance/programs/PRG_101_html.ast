@@ -1,9 +1,9 @@
 // `std/text/html`: what stands in a `${}` of `html"..."` cannot change what is around it.
 
-import std/core/decimal with Decimal
-import std/testing with assert_panics
-import std/text/html with Html, HtmlPart, ToHtml
-import std/time with Date
+import std/core/decimal (Decimal)
+import std/testing (assert_panics)
+import std/text/html (Html, HtmlPart, ToHtml)
+import std/time (Date)
 
 type Price = { cents: i64 }
 

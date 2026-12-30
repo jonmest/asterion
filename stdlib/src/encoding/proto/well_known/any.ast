@@ -1,13 +1,14 @@
 /// Messages of any type in an `Any`.
 
-import std/encoding with DecodeError
-import std/encoding/proto/message as messages with ProtoMessage
-import std/encoding/proto/well_known/messages as generated with Any
+import std/encoding (DecodeError)
+import std/encoding/proto/message (ProtoMessage) as messages
+import std/encoding/proto/well_known/messages (Any) as generated
 
 /// A message with the name of its type.
 /// also: pack
 pub(pkg) fn to_any[T: ProtoMessage](message: T) -> Any {
-  { Any.empty() with
+  {
+    ..Any.empty(),
     type_url: "type.googleapis.com/${T.full_name()}",
     value: messages.encode(message),
   }

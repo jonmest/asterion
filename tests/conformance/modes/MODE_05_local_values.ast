@@ -35,7 +35,7 @@ test "a `local` value can be read, put into variables, and passed on" {
 // [MODE-06]
 test "what is read out of a `local` value is an ordinary value" {
   let names = transaction(fn(tx) [tx.name, "second"])
-  let copy = transaction(fn(tx) { tx with id: 7 })
+  let copy = transaction(fn(tx) { ..tx, id: 7 })
   assert(names == ["first", "second"] && copy.id == 7 && copy.name == "first")
 }
 

@@ -3,9 +3,9 @@
 /// Every source has a switch of its own for every app. Only where a switch was moved last counts,
 /// so it does not matter in which order events arrive, or how often.
 
-import std/time with Time
+import std/time (Time)
 
-import core/names with AppId, Source
+import core/names (AppId, Source)
 
 /// What a source says about an app. Of two at the same moment, the greater one counts, so in doubt
 /// an app is off.

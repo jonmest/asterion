@@ -1,7 +1,7 @@
 /// Types and API shared by the shop's frontend and backend.
 
-import std/core/decimal with Decimal
-import std/net/remote with Api
+import std/core/decimal (Decimal)
+import std/net/remote (Api)
 
 pub opaque type OrderId = String deriving (Eq, Ord, Debug, Display, Encode, Decode(order_id))
 

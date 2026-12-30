@@ -19,20 +19,20 @@
 /// `http://127.0.0.1:8094` (`CLEARING_URL`). `asterion run examples/exchange/exchange -- simulate`
 /// runs the deterministic scenarios without any network.
 
-import std/async with Async, Publisher
-import std/net/http with Http, HttpError, HttpServer, HttpStream, Request, Response, Route
-import std/net/remote with Versioned
+import std/async (Async, Publisher)
+import std/net/http (Http, HttpError, HttpServer, HttpStream, Request, Response, Route)
+import std/net/remote (Versioned)
 import std/net/remote/calling
-import std/system/env with Env
-import std/system/files with Files
-import std/time with Clock
+import std/system/env (Env)
+import std/system/files (Files)
+import std/time (Clock)
 
-import clearing_api with Clearing
+import clearing_api (Clearing)
 import clearing_client
 import clearing_files
 import clearing_room
 import engine
-import exchange_api with Change, Exchange, api
+import exchange_api (Change, Exchange, api)
 import journal
 import scenarios
 

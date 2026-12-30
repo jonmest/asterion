@@ -1,9 +1,9 @@
 /// The numbers in the texts of times and lengths of time. Each function reads what stands at a place
 /// and gives where the text goes on after it.
 
-import std/core/units with Source, end
+import std/core/units (Source, end)
 import std/time/calendar
-import std/time/error with TimeProblem
+import std/time/error (TimeProblem)
 
 /// A number of `least` to `most` digits.
 pub(pkg) fn number(

@@ -1,5 +1,5 @@
-import std/core/stream with Stream
-import std/database with Database, DatabaseError, sql
+import std/core/stream (Stream)
+import std/database (Database, DatabaseError, sql)
 import std/database/driver
 import std/database/sqlite
 

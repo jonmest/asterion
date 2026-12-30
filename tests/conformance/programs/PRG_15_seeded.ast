@@ -1,6 +1,6 @@
 // Random values that are the same in every run of a test.
 
-import std/system/random with Random
+import std/system/random (Random)
 
 fn values() -> (Array[u8], i32, String) does Random {
   (Random.bytes(3), Random.between(1, 6), Random.text(5, "abc"))

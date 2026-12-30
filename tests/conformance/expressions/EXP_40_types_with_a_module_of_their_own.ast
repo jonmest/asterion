@@ -1,7 +1,7 @@
 /// `Type.name` calls the function for the type, so that each of several types that one import has reads
 /// its own text.
 
-import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
+import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay)
 
 test "moments and lengths of time read their own text" {
   assert(Duration.parse("1h30m") == Ok(Duration.minutes(90)))

@@ -1,12 +1,23 @@
 // Sends requests by chance to a real server on this machine and to its routes without a network, and writes what
 // came back from both.
 
-import std/async with Async
+import std/async (Async)
 import std/encoding/json
-import std/net/http with
-  Client, Header, Http, HttpError, HttpServer, HttpStream, Method, Refusal, Request, Response, Route
-import std/system/env with Env
-import std/system/files with Files
+import std/net/http (
+  Client,
+  Header,
+  Http,
+  HttpError,
+  HttpServer,
+  HttpStream,
+  Method,
+  Refusal,
+  Request,
+  Response,
+  Route,
+)
+import std/system/env (Env)
+import std/system/files (Files)
 
 type Said as "camelCase" = { name: String, value: String } deriving (Codec)
 
@@ -71,7 +82,7 @@ fn answer(cases: Array[Case]) -> fn(Request) -> Response does Fail[Refusal] {
 
     let empty = http.empty(status:)
     let headers = answers.map(header).push(Header { name: "x-seen", value: seen(request) })
-    { empty with headers, body: text.to_bytes() }
+    { ..empty, headers, body: text.to_bytes() }
   }
 }
 
@@ -116,7 +127,7 @@ fn ask(client: Client, cases: Array[Case]) -> Array[String] does Http {
   cases.enumerate().map(fn((number, one)) {
     let headers = one.headers.map(header).push(Header { name: "x-case", value: "${number}" })
     let request = Request.new(methods[one.method % 7], one.path)
-    told(client.send({ request with headers, body: one.body.to_bytes() }))
+    told(client.send({ ..request, headers, body: one.body.to_bytes() }))
   })
 }
 

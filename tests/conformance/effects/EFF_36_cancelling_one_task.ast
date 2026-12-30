@@ -1,8 +1,8 @@
 /// `task.cancel()` stops one task, and the others of its scope go on.
 
-import std/async with Async, Channel, Lock, Task
-import std/testing with assert_panics
-import std/time with Duration
+import std/async (Async, Channel, Lock, Task)
+import std/testing (assert_panics)
+import std/time (Duration)
 
 effect Log {
   fn write(text: String) -> Unit

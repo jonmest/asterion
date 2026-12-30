@@ -1,14 +1,14 @@
 /// What happens to messages whose block failed: another try, another topic, or the end of `consume`.
 
-import std/async with Async, CanRetry
-import std/core/cell with Cell
-import std/net/kafka/error with KafkaError
-import std/net/kafka/message with KafkaHeader, Message
-import std/net/kafka/names with check_topic, is_group
-import std/net/kafka/operations with Kafka, KafkaMember, KafkaMembership, KafkaNotice, KafkaStart
-import std/net/kafka/received with KafkaPlace, Received
-import std/observe/log with LogLevel
-import std/time with Duration, duration
+import std/async (Async, CanRetry)
+import std/core/cell (Cell)
+import std/net/kafka/error (KafkaError)
+import std/net/kafka/message (KafkaHeader, Message)
+import std/net/kafka/names (check_topic, is_group)
+import std/net/kafka/operations (Kafka, KafkaMember, KafkaMembership, KafkaNotice, KafkaStart)
+import std/net/kafka/received (KafkaPlace, Received)
+import std/observe/log (LogLevel)
+import std/time (Duration, duration)
 
 /// The pauses between two tries.
 let shortest: Duration = duration"100ms"
@@ -314,7 +314,7 @@ fn aside(received: Received, topic: String, tries: usize, reason: String) -> Mes
   let message = received.forward(topic)
   let headers = message.headers.filter(fn(header: KafkaHeader) !added.contains(header.name))
 
-  { message with headers }
+  { ..message, headers }
     .with_header("failed-topic", from)
     .with_header("failed-partition", "${partition}")
     .with_header("failed-offset", "${offset}")
@@ -330,7 +330,7 @@ fn keep(message: Message) -> Unit does Kafka, Fail[KafkaError] {
     Ok(_) => ()
     Err(TooLarge { .. }) => {
       let headers = message.headers.filter(fn(one) one.name != "failed-problem")
-      Kafka.keep([{ message with headers }])?
+      Kafka.keep([{ ..message, headers }])?
     }
     Err(problem) => Fail.raise(problem)
   }

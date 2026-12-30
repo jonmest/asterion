@@ -1,8 +1,8 @@
 /// Sets of public keys as JSON (RFC 7517), as those who sign tokens publish them.
 
-import std/crypto/keys/kind with KeyKind, Scheme
-import std/crypto/keys/public with PublicKey
-import std/encoding with Value
+import std/crypto/keys/kind (KeyKind, Scheme)
+import std/crypto/keys/public (PublicKey)
+import std/encoding (Value)
 import std/encoding/base64
 
 /// The most keys that `read` takes from a set.

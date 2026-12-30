@@ -1,9 +1,9 @@
 /// The whole core: events go in, and the answer to one question comes out. It knows no topic, no
 /// database, and no clock.
 
-import core/apps with App, AppEvent
-import core/names with AppId, OrgId, Source
-import core/orgs with Org, Switched
+import core/apps (App, AppEvent)
+import core/names (AppId, OrgId, Source)
+import core/orgs (Org, Switched)
 
 /// All that the core understands. Every source is translated into this.
 pub type Event =
@@ -38,12 +38,12 @@ pub fn new() -> Registry {
 
 pub fn apply(registry: Registry, event: Event) -> Registry {
   match event {
-    AppChanged(id, event) => { registry with
+    AppChanged(id, event) => {
+      ..registry,
       apps: registry.apps.update(id, fn(app) app.unwrap_or(apps.unknown()).apply(event)),
     }
-    SwitchMoved(id, event) => { registry with
-      orgs: registry.orgs.update(id, fn(org) org.unwrap_or(orgs.new()).apply(event)),
-    }
+    SwitchMoved(id, event) =>
+      { ..registry, orgs: registry.orgs.update(id, fn(org) org.unwrap_or(orgs.new()).apply(event)) }
   }
 }
 

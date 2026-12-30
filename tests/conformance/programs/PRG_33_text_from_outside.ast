@@ -1,12 +1,12 @@
 //! What a log for a person shows of text that a stranger sends.
 
-import std/core/secret with Secret
-import std/encoding with Decode, DecodeError
+import std/core/secret (Secret)
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
-import std/observe/log with Field
+import std/observe/log (Field)
 import std/system/console
-import std/system/uuid with Uuid
-import std/time with Time
+import std/system/uuid (Uuid)
+import std/time (Time)
 
 /// The line that a terminal gets for an entry.
 fn line(message: String, fields: Array[Field]) -> String {

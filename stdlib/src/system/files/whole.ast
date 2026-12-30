@@ -1,9 +1,9 @@
 /// Whole files: reading, replacing, and copying them. Functions of `std/system/files`.
 
-import std/core/stream with Stream
-import std/system/files/effect with Files
-import std/system/files/file with File, keep, open, replace
-import std/system/files/kinds with FileError, FileMode
+import std/core/stream (Stream)
+import std/system/files/effect (Files)
+import std/system/files/file (File, keep, open, replace)
+import std/system/files/kinds (FileError, FileMode)
 
 /// The lines of a file without their line ends, for a file of any size:
 /// `for line in Files.lines("server.log")? { ... }`

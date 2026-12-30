@@ -1,13 +1,13 @@
 /// The failure of a `FromColumn`, for `std/database/driver`.
 
-import std/database/cell with ColumnCell, is_loose, wrong
-import std/database/error with DatabaseError
+import std/database/cell (ColumnCell, is_loose, wrong)
+import std/database/error (DatabaseError)
 
 /// Fails because the value of a cell is not `what`, which is a type or words such as `an array`, for a
 /// `FromColumn` by hand.
 ///
 /// ```ml
-/// import std/database with ColumnCell, DatabaseError, FromColumn
+/// import std/database (ColumnCell, DatabaseError, FromColumn)
 /// import std/database/driver
 ///
 /// type Point = { x: f64, y: f64 }

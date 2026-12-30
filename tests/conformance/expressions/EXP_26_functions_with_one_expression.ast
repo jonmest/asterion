@@ -1,7 +1,7 @@
 // A function whose body is one expression can be written with `=` instead of a block.
 
-import std/core/list with List
-import std/testing with assert_panics
+import std/core/list (List)
+import std/testing (assert_panics)
 
 pub effect Log {
   fn write(entry: String) -> Unit

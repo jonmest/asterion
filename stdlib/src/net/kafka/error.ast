@@ -1,7 +1,7 @@
 /// What goes wrong with Kafka.
 
-import std/async with CanRetry
-import std/net/kafka/received with KafkaPlace
+import std/async (CanRetry)
+import std/net/kafka/received (KafkaPlace)
 
 /// Why Kafka did not do what was asked.
 pub(pkg) type KafkaError =

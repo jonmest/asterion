@@ -3,15 +3,15 @@
 // new version has to read both forms. The texts stay as they are, and a new form gets a test beside them.
 
 import std/async
-import std/crypto with Key
+import std/crypto (Key)
 import std/crypto/passwords
 import std/encoding/base64
 import std/encoding/json
-import std/net/http with Request, Response
+import std/net/http (Request, Response)
 import std/system/random
 import std/time
-import std/web/oauth/tokens with Tokens
-import std/web/sessions with Session, SessionSettings, SessionStore, StoredSession
+import std/web/oauth/tokens (Tokens)
+import std/web/sessions (Session, SessionSettings, SessionStore, StoredSession)
 
 type Basket = { items: Array[String] } deriving (Eq, Debug, Codec)
 

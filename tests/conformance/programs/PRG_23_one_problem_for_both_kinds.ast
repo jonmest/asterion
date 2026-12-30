@@ -2,8 +2,8 @@
 // the way or the failure that the operation declares. The body has a `?` after the operation. For an
 // operation that cannot fail, the failure is `Never`, which the type of the message says.
 
-import std/net/http with HttpError, Response
-import std/net/remote with Api, CallProblem, Problem
+import std/net/http (HttpError, Response)
+import std/net/remote (Api, CallProblem, Problem)
 import std/net/remote/calling
 
 type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)

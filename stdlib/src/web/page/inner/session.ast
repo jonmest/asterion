@@ -4,17 +4,27 @@
 /// happens is a function from one session to the next, so whoever runs a page has nothing to keep
 /// but this value: the browser in `loop`, and a test in `std/web/page/visit`.
 
-import std/encoding with Value
-import std/net/remote with CallProblem, Versioned
-import std/net/remote/calling with Heard
+import std/encoding (Value)
+import std/net/remote (CallProblem, Versioned)
+import std/net/remote/calling (Heard)
 import std/text/html/addresses
-import std/web/page/inner/cell with Cell
-import std/web/page/inner/draw with Around, Drawn
-import std/web/page/inner/effects with
-  Got, LinkTarget, Listened, LoadState, Question, Reading, Remembered, Updates, key_of, slot
+import std/web/page/inner/cell (Cell)
+import std/web/page/inner/draw (Around, Drawn)
+import std/web/page/inner/effects (
+  Got,
+  LinkTarget,
+  Listened,
+  LoadState,
+  Question,
+  Reading,
+  Remembered,
+  Updates,
+  key_of,
+  slot,
+)
 import std/web/page/inner/loading
 import std/web/page/inner/paths
-import std/web/page/routes with PageRoute
+import std/web/page/routes (PageRoute)
 import std/web/page/state as states
 
 pub(pkg) type Session = {
@@ -148,15 +158,15 @@ pub(pkg) fn drawn(session: Session) -> Session {
     let missing = with_session(session, fn() {
       draw.drawn(around([]), routes.missing(session.app, path))
     })
-    { missing with is_missing: true }
+    { ..missing, is_missing: true }
   }
 
   let failures = session.failures.filter(fn((key, _)) now.failed.contains(key))
-  let session = { session with failures }
+  let session = { ..session, failures }
   let gone = session.drawn.places.to_array().filter(fn(place) !now.places.contains(place))
 
   if gone.is_empty() {
-    return { session with drawn: now, is_changed: false }
+    return { ..session, drawn: now, is_changed: false }
   }
 
   let mut cells = session.cells
@@ -167,7 +177,7 @@ pub(pkg) fn drawn(session: Session) -> Session {
     loads = loads.remove(place)
   }
 
-  { session with drawn: now, cells, loads, is_changed: false }
+  { ..session, drawn: now, cells, loads, is_changed: false }
 }
 
 /// Runs a draw that reads `session`.
@@ -202,11 +212,11 @@ pub(pkg) fn target(session: Session, address: String) -> LinkTarget {
 }
 
 fn changed(session: Session) -> Session {
-  { session with is_changed: true }
+  { ..session, is_changed: true }
 }
 
 fn with_order(session: Session, order: Order) -> Session {
-  { session with orders: session.orders.push(order) }
+  { ..session, orders: session.orders.push(order) }
 }
 
 pub(pkg) fn ordered(session: Session, order: Order) -> Session {
@@ -215,7 +225,7 @@ pub(pkg) fn ordered(session: Session, order: Order) -> Session {
 
 /// The session after the browser got the orders.
 pub(pkg) fn without_orders(session: Session) -> Session {
-  { session with orders: [] }
+  { ..session, orders: [] }
 }
 
 /// The session with another value of the state at `place`. A state that the last draw did not make
@@ -234,7 +244,7 @@ pub(pkg) fn with_cell(
     }
     None => session.cells.remove(place)
   }
-  changed({ session with cells })
+  changed({ ..session, cells })
 }
 
 /// The texts of a state that is kept outside of the page: none while it has its first value.
@@ -269,7 +279,7 @@ pub(pkg) fn with_outside(
     Some(name) => {
       let address = paths.with_query(session.address, name, texts)
       if address == session.address { return changed(session) }
-      ordered({ session with address }, Rename(address))
+      ordered({ ..session, address }, Rename(address))
     }
     None => {
       let name = name_in_storage(place)
@@ -284,7 +294,7 @@ pub(pkg) fn kept(session: Session, name: String, content: Option[String]) -> Ses
     Some(content) => session.stored.insert(name, content)
     None => session.stored.remove(name)
   }
-  changed({ session with stored })
+  changed({ ..session, stored })
 }
 
 /// The session after a link to `address`, or after `go`. An address that is code leads nowhere, because
@@ -316,8 +326,8 @@ pub(pkg) fn returned(session: Session, address: String, entry: String) -> Sessio
   let next = moved(session, address, entry)
   let next = match next.left.get(entry) {
     Some(left) if !is_same => {
-      let loads = left.loads.map_values(fn(load) { load with round: load.round + 1 })
-      { next with cells: left.cells, loads }
+      let loads = left.loads.map_values(fn(load) { ..load, round: load.round + 1 })
+      { ..next, cells: left.cells, loads }
     }
     _ => next
   }
@@ -331,11 +341,11 @@ fn moved(session: Session, address: String, entry: String) -> Session {
   if left.len() > most_left() {
     if let Some((oldest, _)) = left.first() { left = left.remove(oldest) }
   }
-  { session with left, entry, address: paths.without_place(address) }
+  { ..session, left, entry, address: paths.without_place(address) }
 }
 
 pub(pkg) fn began(session: Session, key: String) -> Session {
-  changed({ session with running: session.running.push(key) })
+  changed({ ..session, running: session.running.push(key) })
 }
 
 /// The session after the code with `key` failed, or did not.
@@ -344,11 +354,11 @@ pub(pkg) fn told(session: Session, key: String, problem: Option[String]) -> Sess
     Some(problem) => session.failures.insert(key, problem)
     None => session.failures.remove(key)
   }
-  changed({ session with failures })
+  changed({ ..session, failures })
 }
 
 pub(pkg) fn ended(session: Session, key: String) -> Session {
-  changed({ session with running: session.running.filter(fn(other) other != key) })
+  changed({ ..session, running: session.running.filter(fn(other) other != key) })
 }
 
 fn load_at(session: Session, place: String) -> LoadState {
@@ -356,7 +366,7 @@ fn load_at(session: Session, place: String) -> LoadState {
 }
 
 fn with_load(session: Session, place: String, load: LoadState) -> Session {
-  changed({ session with loads: session.loads.insert(place, load) })
+  changed({ ..session, loads: session.loads.insert(place, load) })
 }
 
 /// What a load asks for: its request, and how often it was asked for again.
@@ -376,7 +386,7 @@ pub(pkg) type Pending = { load: Question, asked: String }
 pub(pkg) fn again(session: Session, place: String) -> Session {
   if !session.drawn.places.contains(place) { return session }
   let load = load_at(session, place)
-  with_load(session, place, { load with round: load.round + 1, problem: None })
+  with_load(session, place, { ..load, round: load.round + 1, problem: None })
 }
 
 /// The session after the answer to `pending` came. One that the last draw does not want any more, as
@@ -385,7 +395,7 @@ pub(pkg) fn answered(session: Session, pending: Pending, got: Result[Got, CallPr
   let place = pending.load.place
   let Some(wanted) = session.drawn.loads.find(fn(load) load.place == place) else { return session }
   if asked(session, wanted) != pending.asked { return session }
-  let before = { load_at(session, place) with asked: pending.asked }
+  let before = { ..load_at(session, place), asked: pending.asked }
   with_load(session, place, loading.after_answer(before, wanted, got))
 }
 
@@ -415,12 +425,12 @@ pub(pkg) fn heard(
     }
   }
 
-  changed({ session with streams, loads })
+  changed({ ..session, streams, loads })
 }
 
 /// The session in which the page listens to `stream` again.
 pub(pkg) fn listening_again(session: Session, stream: String) -> Session {
-  changed({ session with streams: session.streams.remove(stream) })
+  changed({ ..session, streams: session.streams.remove(stream) })
 }
 
 /// A stream that the page wants open, with its key.

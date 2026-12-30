@@ -1,5 +1,5 @@
-import std/core/list with List
-import std/core/queue with Queue
+import std/core/list (List)
+import std/core/queue (Queue)
 
 fn count_down(number: i32, items: List[i32]) -> List[i32] {
   if number == 0 {

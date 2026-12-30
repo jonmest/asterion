@@ -1,7 +1,7 @@
 /// The bytes of web sockets (RFC 6455).
 
-import std/core/list with List
-import std/crypto with digest
+import std/core/list (List)
+import std/crypto (digest)
 
 /// What a frame is.
 pub(pkg) type Kind =

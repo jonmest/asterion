@@ -3,12 +3,12 @@
 /// Such code waits, and other events change the session meanwhile. So it never keeps the session: it
 /// asks for the one of this moment, and gives back the next one before anything else can run.
 
-import std/async with Async
-import std/net/http with Http, HttpError, Request, Response
-import std/system/random with Random
-import std/time with Clock
-import std/web/page/inner/effects with Acting, Action, Overlap, Reading, Run, slot
-import std/web/page/inner/session with Order, Pending, Session
+import std/async (Async)
+import std/net/http (Http, HttpError, Request, Response)
+import std/system/random (Random)
+import std/time (Clock)
+import std/web/page/inner/effects (Acting, Action, Overlap, Reading, Run, slot)
+import std/web/page/inner/session (Order, Pending, Session)
 
 /// The session as it is now. This never waits, so that a function that reads a state, which a draw
 /// calls as well, needs only one form in JavaScript.

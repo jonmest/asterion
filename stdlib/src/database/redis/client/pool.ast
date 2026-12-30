@@ -1,14 +1,14 @@
 /// The connections of `connect`: who gets one, when a new one is opened, and what happens while the
 /// server is away.
 
-import std/async with Async, CanRetry, Channel
-import std/core/cell with Cell
-import std/database/redis/client/address with Target
-import std/database/redis/client/opening with Link, exchange
-import std/database/redis/command with cmd
-import std/database/redis/error with RedisError
-import std/net/tcp with Tcp
-import std/time with Clock, Duration, duration
+import std/async (Async, CanRetry, Channel)
+import std/core/cell (Cell)
+import std/database/redis/client/address (Target)
+import std/database/redis/client/opening (Link, exchange)
+import std/database/redis/command (cmd)
+import std/database/redis/error (RedisError)
+import std/net/tcp (Tcp)
+import std/time (Clock, Duration, duration)
 
 /// The connections to a server.
 pub(pkg) type Pool = {
@@ -68,9 +68,9 @@ fn change(pool: local Pool, step: fn(PoolState) -> PoolState) -> Unit {
 pub(pkg) fn take_place(pool: local Pool) -> Unit does Async, Fail[RedisError] {
   let is_free = pool.state.change(fn(state) {
     if state.places == 0 {
-      return ({ state with waiting: state.waiting + 1 }, false)
+      return ({ ..state, waiting: state.waiting + 1 }, false)
     }
-    ({ state with places: state.places - 1 }, true)
+    ({ ..state, places: state.places - 1 }, true)
   })
   if is_free { return }
 
@@ -95,7 +95,7 @@ pub(pkg) fn take_place(pool: local Pool) -> Unit does Async, Fail[RedisError] {
 fn leave_line(pool: local Pool) -> Unit does Async {
   let was_given = pool.state.change(fn(state) {
     if state.waiting == 0 { return (state, true) }
-    ({ state with waiting: state.waiting - 1 }, false)
+    ({ ..state, waiting: state.waiting - 1 }, false)
   })
   if was_given {
     let _ = pool.turns.receive()
@@ -107,9 +107,9 @@ fn leave_line(pool: local Pool) -> Unit does Async {
 pub(pkg) fn give_place(pool: local Pool) -> Unit does Async {
   let is_wanted = pool.state.change(fn(state) {
     if state.waiting == 0 {
-      return ({ state with places: state.places + 1 }, false)
+      return ({ ..state, places: state.places + 1 }, false)
     }
-    ({ state with waiting: state.waiting - 1 }, true)
+    ({ ..state, waiting: state.waiting - 1 }, true)
   })
   if is_wanted { let _ = pool.turns.send_now(()) }
 }
@@ -118,21 +118,21 @@ pub(pkg) fn give_place(pool: local Pool) -> Unit does Async {
 pub(pkg) fn give(pool: local Pool, link: Link) -> Unit does Tcp {
   let has_room = pool.state.change(fn(state) {
     if state.idle.len() >= pool.connections { return (state, false) }
-    ({ state with idle: state.idle.push(link) }, true)
+    ({ ..state, idle: state.idle.push(link) }, true)
   })
   if !has_room { link.connection.close() }
 }
 
 /// Closes the connections that nobody uses.
 pub(pkg) fn close_idle(pool: local Pool) -> Unit does Tcp {
-  let idle = pool.state.change(fn(state) ({ state with idle: [] }, state.idle))
+  let idle = pool.state.change(fn(state) ({ ..state, idle: [] }, state.idle))
   for link in idle { link.connection.close() }
 }
 
 /// Notes that a connection was lost.
 pub(pkg) fn doubt(pool: local Pool) -> Unit does Clock {
   let now = Clock.elapsed()
-  change(pool, fn(state) { state with doubt: Some(now) })
+  change(pool, fn(state) { ..state, doubt: Some(now) })
 }
 
 /// A connection that works, and whether it was used before.
@@ -161,7 +161,7 @@ fn idle_link(pool: local Pool) -> Option[Link] does Tcp, Async, Clock {
 fn taken_from(state: PoolState) -> (PoolState, Option[Link]) {
   let last = state.idle.last()
   (
-    { state with idle: state.idle.take(state.idle.len().saturating_sub(1)) },
+    { ..state, idle: state.idle.take(state.idle.len().saturating_sub(1)) },
     last,
   )
 }
@@ -207,7 +207,7 @@ pub(pkg) fn new_link(
 
     match opening.opened(pool.target, left.max(duration"50ms")) {
       Ok(link) => {
-        change(pool, fn(state) { state with away: None })
+        change(pool, fn(state) { ..state, away: None })
         return link
       }
 
@@ -234,7 +234,7 @@ fn note_away(pool: local Pool, tried_at: Duration, why: RedisError) -> Unit does
       Some(away) => away.since
       None => tried_at
     }
-    { state with away: Some(Away { since, why }) }
+    { ..state, away: Some(Away { since, why }) }
   })
   let _ = pool.alarm.send_now(())
 }
@@ -246,11 +246,11 @@ pub(pkg) fn watch(pool: local Pool) -> Unit does Tcp, Async, Clock {
     while pool.state.now().away.is_some() {
       match opening.opened(pool.target, pool.wait.max(duration"1s")) {
         Ok(link) => {
-          change(pool, fn(state) { state with away: None })
+          change(pool, fn(state) { ..state, away: None })
           give(pool, link)
         }
         // It is there, and whoever asks next hears what it said.
-        Err(error) if !error.can_retry() => change(pool, fn(state) { state with away: None })
+        Err(error) if !error.can_retry() => change(pool, fn(state) { ..state, away: None })
         Err(_) => Async.sleep_about(pause)
       }
       pause = pause.times(2).min(duration"1s")

@@ -1,6 +1,6 @@
 // Saving a whole file writes a new file and then keeps it.
 
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 
 fn failed(change: fn() -> Unit does (Files, Fail[FileError])) -> String does Files {
   match change() {

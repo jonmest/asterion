@@ -1,15 +1,15 @@
 /// Reading objects, whole, as a stream, or in part.
 
-import std/async with Async
-import std/cloud/storage/effect with ObjectRange, Storage
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with checked_key
-import std/cloud/storage/kinds with ObjectInfo, StoredObject
-import std/cloud/storage/source with OpenObject
-import std/cloud/storage/sums with Summing
-import std/core/list with List
-import std/core/stream with Stream
-import std/system/files with FileError, Files
+import std/async (Async)
+import std/cloud/storage/effect (ObjectRange, Storage)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (checked_key)
+import std/cloud/storage/kinds (ObjectInfo, StoredObject)
+import std/cloud/storage/source (OpenObject)
+import std/cloud/storage/sums (Summing)
+import std/core/list (List)
+import std/core/stream (Stream)
+import std/system/files (FileError, Files)
 
 /// The object with this key, all of it in memory. Fails with `TooLarge` before it reads one that has more than
 /// `most_bytes`, and with `Damaged` if its bytes are not those that were written, as far as the storage knows a

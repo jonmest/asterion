@@ -2,7 +2,7 @@
 /// its script draws are the same.
 
 import std/testing
-import std/web/page with View, attribute, div, element, input, route, text
+import std/web/page (View, attribute, div, element, input, route, text)
 import std/web/page/visit
 
 fn html(view: kept fn() -> Unit does View) -> String {

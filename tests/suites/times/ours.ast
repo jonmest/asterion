@@ -1,6 +1,6 @@
 //! What the library has for moments, dates, and times of day, for the harness of the suites.
 
-import std/time with Date, Time, TimeError, TimeOfDay
+import std/time (Date, Time, TimeError, TimeOfDay)
 
 import cases
 

@@ -1,10 +1,10 @@
 /// The type `Html` of `std/text/html`, the values that can stand in it, and the tag that makes it.
 
-import std/core/decimal with Decimal
-import std/core/list with List
-import std/text/html/addresses with is_address, is_code, is_harmless, scheme
-import std/text/html/places with At, is_letter, name_of
-import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
+import std/core/decimal (Decimal)
+import std/core/list (List)
+import std/text/html/addresses (is_address, is_code, is_harmless, scheme)
+import std/text/html/places (At, is_letter, name_of)
+import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay)
 
 /// HTML. `html"..."` makes it, and `"${page}"` is its text.
 pub(pkg) opaque type Html = {
@@ -141,7 +141,7 @@ pub(pkg) fn escaped(text: String) -> String {
 /// also: concat
 ///
 /// ```ml
-/// import std/text/html with Html
+/// import std/text/html (Html)
 ///
 /// assert("${Html.join([html"<br>", html"<hr>"])}" == "<br><hr>")
 /// ```
@@ -189,7 +189,7 @@ pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html {
       let text = placed(at, value)
       texts = texts.push(text)
       if at.place != Content {
-        at = { at with so_far: "${at.so_far}${text}" }
+        at = { ..at, so_far: "${at.so_far}${text}" }
       }
     }
   }

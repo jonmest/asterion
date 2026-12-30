@@ -5,14 +5,14 @@
 /// the old one, and tells every page that listens what changed. If that fails, nothing changed, and
 /// only the call that wanted the change fails.
 
-import std/async with Async, Channel, Lock, Publisher
+import std/async (Async, Channel, Lock, Publisher)
 import std/encoding/json
-import std/net/remote with Versioned
-import std/system/files with FileError, Files
-import std/time with Clock, Time
-import std/web/sessions with SessionError, SessionStore, StoredSession
+import std/net/remote (Versioned)
+import std/system/files (FileError, Files)
+import std/time (Clock, Time)
+import std/web/sessions (SessionError, SessionStore, StoredSession)
 
-import board_api with Change, Project, Stage
+import board_api (Change, Project, Stage)
 
 /// An account, with the hash of its password (`std/crypto/passwords`), or with who it is at the
 /// provider that they sign in at.
@@ -56,19 +56,19 @@ pub fn with_account(stored: Stored, account: Account) -> Option[Stored] {
   if stored.accounts.any(fn(other) other.name == account.name) {
     return None
   }
-  Some({ stored with accounts: stored.accounts.push(account) })
+  Some({ ..stored, accounts: stored.accounts.push(account) })
 }
 
 /// Puts another hash of the same password into the account with this name.
 pub fn with_new_hash(stored: Stored, name: String, hash: String) -> Stored {
   let accounts = stored.accounts.map(fn(account) {
     if account.name == name {
-      { account with password: Some(hash) }
+      { ..account, password: Some(hash) }
     } else {
       account
     }
   })
-  { stored with accounts }
+  { ..stored, accounts }
 }
 
 /// The name of the account of `person`, who signed in at a provider. The first time it is a new one,
@@ -113,18 +113,18 @@ pub fn keeping_sessions[T, E](body: fn() -> T does (SessionStore, E)) -> T does 
       resume(
         Store.change(fn(stored) {
           let sessions = stored.sessions.map(fn(one) if is_it(one) {
-            { one with session: { one.session with value: after } }
+            { ..one, session: { ..one.session, value: after } }
           } else {
             one
           })
-          ({ stored with sessions }, stored.sessions.any(is_it))
+          ({ ..stored, sessions }, stored.sessions.any(is_it))
         }).map_err(NoStore),
       )
     }
 
     SessionStore.renew(id, used, ends) => resume(changed(fn(all) {
       all.map(fn(one) if one.id == id {
-        { one with session: { one.session with used, ends } }
+        { ..one, session: { ..one.session, used, ends } }
       } else {
         one
       })
@@ -140,7 +140,7 @@ pub fn keeping_sessions[T, E](body: fn() -> T does (SessionStore, E)) -> T does 
 
 /// Stores other sessions.
 fn changed(next: kept fn(Array[Entry]) -> Array[Entry]) -> Unit does Store, Fail[SessionError] {
-  Store.change(fn(stored) ({ stored with sessions: next(stored.sessions) }, ())).map_err(NoStore)?
+  Store.change(fn(stored) ({ ..stored, sessions: next(stored.sessions) }, ())).map_err(NoStore)?
 }
 
 /// How many failed tries a name may make before it has to wait.
@@ -176,18 +176,18 @@ pub fn failed_try(stored: Stored, name: String, now_ms: i64) -> Stored {
     .filter(fn(entry) entry.name != name && entry.until_ms > now_ms)
     .push(made)
 
-  { stored with tries }
+  { ..stored, tries }
 }
 
 /// Forgets the failed tries of `name` after a success.
 pub fn successful_try(stored: Stored, name: String) -> Stored {
-  { stored with tries: stored.tries.filter(fn(entry) entry.name != name) }
+  { ..stored, tries: stored.tries.filter(fn(entry) entry.name != name) }
 }
 
 pub fn with_project(stored: Stored, title: String, owner: String) -> (Stored, Project) {
   let project = Project { id: stored.next_id, title, owner, stage: Planned }
   let projects = stored.projects.push(project)
-  ({ stored with projects, next_id: stored.next_id + 1 }, project)
+  ({ ..stored, projects, next_id: stored.next_id + 1 }, project)
 }
 
 /// Moves the project `id` to `stage`, and gives it, or `None` if there is none.
@@ -195,9 +195,9 @@ pub fn moved(stored: Stored, id: i32, stage: Stage) -> (Stored, Option[Project])
   match stored.projects.find(fn(project) project.id == id) {
     None => (stored, None)
     Some(found) => {
-      let project = { found with stage }
+      let project = { ..found, stage }
       let projects = stored.projects.map(fn(other) if other.id == id { project } else { other })
-      ({ stored with projects }, Some(project))
+      ({ ..stored, projects }, Some(project))
     }
   }
 }
@@ -205,7 +205,7 @@ pub fn moved(stored: Stored, id: i32, stage: Stage) -> (Stored, Option[Project])
 /// Deletes the project `id`, and says whether there was one.
 pub fn deleted(stored: Stored, id: i32) -> (Stored, Bool) {
   let projects = stored.projects.filter(fn(project) project.id != id)
-  ({ stored with projects }, projects.len() < stored.projects.len())
+  ({ ..stored, projects }, projects.len() < stored.projects.len())
 }
 
 /// What a page has to hear so that it has the projects of `after` instead of those of `before`.
@@ -361,7 +361,7 @@ test "a session that is over goes when the next one comes" {
       Entry { id: "over", session: session("Ada", 1000) },
       Entry { id: "still there", session: session("Ada", 1001) },
     ]
-    with holding({ nothing() with sessions: entries }, fn(_) (), scope.publisher())
+    with holding({ ..nothing(), sessions: entries }, fn(_) (), scope.publisher())
     with keeping_sessions
     assert(SessionStore.add("new", session("Ada", 9000)).is_ok())
     Store.now().value.sessions.map(fn(one) one.id)
@@ -388,7 +388,7 @@ test "a session is changed, renewed, and removed alone, or with all others of it
     let (used, ends) = (Time.from_unix_millis(5), Time.from_unix_millis(2000))
     assert(SessionStore.renew("a1", used, ends) == Ok(()))
 
-    let renewed = { session("Ada", 2000) with value: "1", used }
+    let renewed = { ..session("Ada", 2000), value: "1", used }
     assert(SessionStore.find("a1") == Ok(Some(renewed)))
     assert(SessionStore.find("a2") == Ok(Some(session("Ada", 1000))))
 

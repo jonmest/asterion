@@ -1,7 +1,7 @@
 /// The type `Provider` of `std/web/oauth`. Its functions are called with the type before the dot, as
 /// `Provider.google()`.
 
-import std/net/urls with is_start
+import std/net/urls (is_start)
 
 /// A service that has the accounts of people or of programs and gives tokens for them. What each does in its own
 /// way is inside.
@@ -145,7 +145,8 @@ fn facts_of(issuer: String) -> Facts {
 /// Accounts of Google. The claim `hd` of a person is the domain of their organization: compare it if only one
 /// organization may sign in, because everybody has an account at Google.
 pub fn google() -> Provider {
-  Provider({ facts_of("https://accounts.google.com") with
+  Provider({
+    ..facts_of("https://accounts.google.com"),
     person: InToken,
     renewing: Renewing {
       scopes: [],
@@ -162,7 +163,8 @@ pub fn google() -> Provider {
 /// also: azure, entra
 pub fn microsoft(tenant: String) -> Provider {
   let tenant = given(tenant, "the organization at Microsoft")
-  Provider({ facts_of("https://login.microsoftonline.com/${tenant}/v2.0") with
+  Provider({
+    ..facts_of("https://login.microsoftonline.com/${tenant}/v2.0"),
     addresses: ToldWithIssuer,
     person: InToken,
     renewing: Renewing { scopes: ["offline_access"], more: [] },
@@ -174,14 +176,16 @@ pub fn microsoft(tenant: String) -> Provider {
 /// of the kind `OAuth App` have no end.
 pub fn github() -> Provider {
   let start = "https://github.com/login"
-  let addresses = { nowhere("https://github.com/login/oauth") with
+  let addresses = {
+    ..nowhere("https://github.com/login/oauth"),
     start: Some("${start}/oauth/authorize"),
     tokens: Some("${start}/oauth/access_token"),
     user: Some("https://api.github.com/user"),
     device: Some("${start}/device/code"),
   }
 
-  Provider({ facts_of(addresses.issuer) with
+  Provider({
+    ..facts_of(addresses.issuer),
     addresses: Known(addresses),
     person: FromGitHub,
     scopes: ["read:user", "user:email"],
@@ -195,7 +199,8 @@ pub fn github() -> Provider {
 /// `https://appleid.apple.com` has to be in its list. With such a form, browsers send no cookie of a session, so what a
 /// visitor kept there does not go along when they sign in.
 pub fn apple() -> Provider {
-  Provider({ facts_of("https://appleid.apple.com") with
+  Provider({
+    ..facts_of("https://appleid.apple.com"),
     person: InToken,
     scopes: ["openid", "name", "email"],
     renewing: Renewing { scopes: [], more: [] },
@@ -211,7 +216,8 @@ pub fn keycloak(address: String, realm: String) -> Provider {
   let address = checked(address.strip_suffix("/").unwrap_or(address))
   // As Keycloak writes itself: `my realm` is `my%20realm`.
   let realm = urls.encode(given(realm, "the realm of Keycloak"))
-  Provider({ facts_of("${address}/realms/${realm}") with
+  Provider({
+    ..facts_of("${address}/realms/${realm}"),
     person: InToken,
     renewing: Renewing { scopes: ["offline_access"], more: [] },
   })
@@ -222,7 +228,8 @@ pub fn keycloak(address: String, realm: String) -> Provider {
 pub fn auth0(domain: String) -> Provider {
   let domain = domain.strip_prefix("https://").unwrap_or(domain)
   let domain = given(domain.strip_suffix("/").unwrap_or(domain), "the domain at Auth0")
-  Provider({ facts_of(checked("https://${domain}/")) with
+  Provider({
+    ..facts_of(checked("https://${domain}/")),
     person: InToken,
     renewing: Renewing { scopes: ["offline_access"], more: [] },
     secret_in_form: true,
@@ -242,14 +249,16 @@ pub fn new(
   scopes: Array[String] = [],
   secret_in_form: Bool = false,
 ) -> Provider {
-  let addresses = { nowhere(given(name, "the name of a provider")) with
+  let addresses = {
+    ..nowhere(given(name, "the name of a provider")),
     start: Some(given(start, "the address where people sign in")),
     tokens: Some(given(tokens, "the address where tokens come from")),
     keys,
     user,
   }
 
-  Provider({ facts_of(name) with
+  Provider({
+    ..facts_of(name),
     addresses: Known(addresses),
     person: InAnswer,
     scopes,

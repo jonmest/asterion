@@ -1,9 +1,9 @@
 /// Reading the text of a date or a time in the form of a `Pattern` of `std/time`.
 
-import std/core/units with Source
+import std/core/units (Source)
 import std/time/calendar
-import std/time/error with TimeError, TimeProblem
-import std/time/pattern with DatePart, Pattern, Shown
+import std/time/error (TimeError, TimeProblem)
+import std/time/pattern (DatePart, Pattern, Shown)
 import std/time/reading
 
 /// A part of a pattern, and the number that the text has for it.

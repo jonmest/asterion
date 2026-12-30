@@ -1,14 +1,14 @@
 //! Sending spans to a collector of OpenTelemetry, which the tests play.
 
-import std/async with Async
-import std/encoding with Value
+import std/async (Async)
+import std/encoding (Value)
 import std/encoding/json
-import std/net/http with Header, Http, HttpError, Request, Response
+import std/net/http (Header, Http, HttpError, Request, Response)
 import std/net/http/observed
-import std/observe/log with Field, Log, LogEntry
-import std/observe/trace with Trace
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone
+import std/observe/log (Field, Log, LogEntry)
+import std/observe/trace (Trace)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone)
 
 let url: String = "http://127.0.0.1:4318/v1/traces"
 

@@ -1,11 +1,11 @@
 //! Signatures of AWS, with the examples in the documentation of S3. The public test suite of Signature Version 4 is in
 //! `tests/suites/signatures`.
 
-import std/cloud/aws with AwsError, AwsKeys, Credentials
-import std/core/stream with Writer
-import std/net/http with HttpError, Method, Request, Response
-import std/testing with assert_panics
-import std/time with Clock, Duration, Time
+import std/cloud/aws (AwsError, AwsKeys, Credentials)
+import std/core/stream (Writer)
+import std/net/http (HttpError, Method, Request, Response)
+import std/testing (assert_panics)
+import std/time (Clock, Duration, Time)
 
 fn example() -> Credentials {
   Credentials.new("AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")
@@ -32,7 +32,7 @@ test "requests for S3, whose path is signed as it is" {
   let get = request(Get, "test.txt").with_header("range", "bytes=0-9")
   assert(signature(get) == "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41")
 
-  let put = { request(Put, "test%24file.text") with body: "Welcome to Amazon S3.".to_bytes() }
+  let put = { ..request(Put, "test%24file.text"), body: "Welcome to Amazon S3.".to_bytes() }
     .with_header("date", "Fri, 24 May 2013 00:00:00 GMT")
     .with_header("x-amz-storage-class", "REDUCED_REDUNDANCY")
   assert(signature(put) == "98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd")

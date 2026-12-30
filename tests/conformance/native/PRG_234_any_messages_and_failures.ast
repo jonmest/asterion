@@ -1,7 +1,7 @@
-import std/async with Async, CanRetry
-import std/net/kafka with Kafka, KafkaError, Message, Received
-import std/testing with Arbitrary
-import std/time with duration
+import std/async (Async, CanRetry)
+import std/net/kafka (Kafka, KafkaError, Message, Received)
+import std/testing (Arbitrary)
+import std/time (duration)
 
 /// What becomes of a message when its block runs.
 type Fate =

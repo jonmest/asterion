@@ -96,7 +96,7 @@ fn has_room(count: usize) -> Bool = names.len() + count <= most
 | `json.parse(text)`, `files.in_memory(...)`, `async.map(...)` | Every other function of a module, after the module |
 | `price(2)` | A function of this file |
 
-`import std/system/files with Files` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
+`import std/system/files (Files)` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
 
 `value |> f(a)` means `f(value, a)`, so steps read from left to right, also for a function that has no dot. `_` puts the value at another place:
 
@@ -140,7 +140,7 @@ Nothing changes after it was made. `with` makes a new record and leaves the old 
 <!-- goes on -->
 ```ml
 let order = Order { id: 1, total: 20 }
-let cheaper = { order with total: order.total - 5 }
+let cheaper = { ..order, total: order.total - 5 }
 cheaper   // Order { id: 1, total: 15 }
 order.total   // 20
 ```
@@ -219,7 +219,7 @@ json.parse(tea)?.at(["item"])   // Some(Text("tea"))
 A backslash is an ordinary character there, so JSON and patterns stay as they are. `${...}` still puts in a value, and `$${` is the text `${`. It works in front of SQL too:
 
 <!-- with
-import std/database with Database, DatabaseError, sql
+import std/database (Database, DatabaseError, sql)
 type Order = { id: i64, total: i64 } deriving (FromRow)
 -->
 ```ml
@@ -265,7 +265,7 @@ fn digits[N: Integer](number: N) -> i32 {
 Money is a `Decimal`, which is exact. The compiler checks a number that is written in the program:
 
 ```ml
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 
 decimal"0.1" + decimal"0.2" == decimal"0.3"   // true
 Decimal.parse("84.50")?.divide(Decimal.new(4), 2)   // Some(decimal"21.13")
@@ -435,7 +435,7 @@ answer_to(500)   // Err("the database is gone")
 A failure that leaves `main` is written to the error output, and the program ends with exit code 1. Its type needs a `Display`, or is a `String`. So this is how a command says that something is wrong:
 
 ```ml
-import std/system/env with Env
+import std/system/env (Env)
 
 fn main() {
   let file = Env.arguments().first().ok_or("name a file, as in `asterion run report sales.csv`")?
@@ -446,7 +446,7 @@ fn main() {
 `defer` runs an expression when its block ends, also after a failure:
 
 <!-- with
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 -->
 ```ml
 fn first_line(path: String) -> Option[String] does Files, Fail[FileError] {
@@ -480,7 +480,7 @@ effect Store {
 
 fn apply_discount(id: i32) -> Unit does Store {
   let order = Store.load(id)
-  Store.save({ order with total: order.total - 5 })
+  Store.save({ ..order, total: order.total - 5 })
 }
 ```
 
@@ -591,7 +591,7 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 
 ```ml
 import std/system/console
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 
 fn add_name(name: String) -> Unit does Files, Console, Fail[FileError] {
   let names = Files.read_text("names.txt")?
@@ -618,7 +618,7 @@ A failure that nothing catches ends a test, and is shown with the calls that led
 `forall` calls a function with 100 made-up values, and shows the simplest one that fails. `assert_panics` runs a function that has to panic:
 
 ```ml
-import std/testing with assert_panics, forall
+import std/testing (assert_panics, forall)
 
 test "going back and forth changes nothing" {
   forall(fn(items: Array[i32]) { assert(items.reverse().reverse() == items) })
@@ -637,7 +637,7 @@ A type of your own needs `deriving (Arbitrary)` for `forall`.
 `Env.arguments()` gives the arguments as text. For options, `std/system/args` reads them into a record. The comment above a field is its help:
 
 ```ml
-import std/system/args with Program
+import std/system/args (Program)
 
 /// Shrinks pictures.
 type Options = {
@@ -680,7 +680,7 @@ A sum type is a list of commands, as in `notes add` and `notes list`: each varia
 Everything that needs the disk starts with `Files`. `std/system/paths` changes paths as text.
 
 ```ml
-import std/system/files with Files
+import std/system/files (Files)
 import std/system/paths
 
 fn main() {
@@ -722,7 +722,7 @@ fn main() {
 
 <!-- not run -->
 ```ml
-import std/system/files with Files
+import std/system/files (Files)
 
 fn main() {
   for changes in Files.watch("src", leave_out: ["*.tmp"])? {
@@ -734,7 +734,7 @@ fn main() {
 With a lock, a program runs only once at a time, also if the last one was killed:
 
 ```ml
-import std/system/files with Files
+import std/system/files (Files)
 
 fn main() {
   let done = Files.locked_now("backup.lock") { print_line("backing up") }?
@@ -751,7 +751,7 @@ fn main() {
 
 ```ml
 import std/encoding/compress
-import std/system/files with Files
+import std/system/files (Files)
 import std/system/tar
 import std/system/zip
 
@@ -776,7 +776,7 @@ An archive from a stranger can write nothing outside of its folder, and stops at
 `deriving (Codec)` lets a type be written as JSON and read from it:
 
 ```ml
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/json
 
 type Item = { name: String, count: i32, note: Option[String] } deriving (Eq, Debug, Codec)
@@ -814,7 +814,7 @@ The five ways are `"camelCase"`, `"PascalCase"`, `"snake_case"`, `"kebab-case"`,
 Another program can send a kind that yours does not know, because it is newer, or because you only want some of them. `as _` at the end of the last variant takes every name that the others do not have:
 
 ```ml
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/json
 
 type Event =
@@ -871,7 +871,7 @@ csv.encode([item])   // "name,count\r\ntea,2\r\n"
 A mistake in a file says where it is, and all of them come at once. With `strict: true`, a name that the type does not have is one too:
 
 ```ml
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/yaml
 
 type Item = { name: String, count: i32 } deriving (Eq, Debug, Codec)
@@ -891,10 +891,10 @@ For a file that does not fit into the memory, `json.decode_stream` and `csv.deco
 `std/system/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
 
 ```ml
-import std/system/env with Env
-import std/system/files with Files
-import std/system/settings with Settings, SettingsError
-import std/core/secret with Secret
+import std/system/env (Env)
+import std/system/files (Files)
+import std/system/settings (Settings, SettingsError)
+import std/core/secret (Secret)
 
 type Config = {
   host: String,
@@ -927,7 +927,7 @@ A `Secret` cannot be written into a text or into JSON, and a log shows `***` in 
 A `Duration` is a length of time, a `Time` a moment, and a `Date` a day in a calendar:
 
 ```ml
-import std/time with Duration, Time, Zone, date, duration
+import std/time (Duration, Time, Zone, date, duration)
 
 duration"1m 30s".to_seconds()   // 90
 let start = time"2026-12-22T09:00:00Z"
@@ -942,7 +942,7 @@ Time.parse("2026-12-22T09:00:00Z")? == start   // true
 
 ### Other Programs
 ```ml
-import std/system/processes with Command, ProcessError, Processes
+import std/system/processes (Command, ProcessError, Processes)
 
 fn branch(folder: String) -> String does Processes, Fail[ProcessError] {
   let git = Command.new("git", ["branch", "--show-current"], folder: Some(folder))
@@ -960,7 +960,7 @@ No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange 
 `processes.started` talks with a program while it runs, and stops it when the block ends:
 
 ```ml
-import std/system/processes with Command, ProcessError, Processes
+import std/system/processes (Command, ProcessError, Processes)
 
 fn follow(path: String) -> Unit does Processes, Console, Fail[ProcessError] {
   with log = processes.started(Command.new("tail", ["-f", path]))?
@@ -982,9 +982,9 @@ To end with your own exit code, `main` gives an `ExitCode`, as above. `Console.s
 There is no `await`: a call waits for its result. A function that waits has the effect `Async`. To do something for many items at once, use `async.map`. It works on a few at a time and keeps their order:
 
 ```ml
-import std/async with Async
-import std/net/http with Http, HttpError
-import std/time with Duration
+import std/async (Async)
+import std/net/http (Http, HttpError)
+import std/time (Duration)
 
 fn sizes(addresses: Array[String]) -> Array[usize] does Async, Http, Fail[HttpError] {
   async.map(addresses, at_once: 8, change: fn(address) Http.get(address)?.body.len())?
@@ -1008,8 +1008,8 @@ If one of them fails, the others are stopped, and the failure goes on. `async.ti
 A **task** is code that runs while other code goes on. It belongs to a scope, which ends when all of its tasks have ended:
 
 ```ml
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 effect Pages {
   fn load(name: String) -> String
@@ -1041,7 +1041,7 @@ Tasks run on several processor cores, so a task cannot change a `mut` variable f
 
 <!-- wrong: EFF-31 -->
 <!-- with
-import std/async with Async
+import std/async (Async)
 -->
 ```ml
 fn count() -> i32 does Async {
@@ -1060,7 +1060,7 @@ error[EFF-31]: the block after the call shares the variable `total`, so it canno
 Let each task give its result, which `wait` returns. If the tasks have to change one thing together, put it into a handler around the scope. A handler deals with one operation at a time:
 
 ```ml
-import std/async with Async
+import std/async (Async)
 
 effect Counter {
   fn add(amount: i32) -> Unit
@@ -1090,7 +1090,7 @@ Another task can come between two operations. So write one operation that does b
 Tasks send each other values through a `Channel`. `scope.channel(8)` makes one in which 8 values can wait. `send` waits while it is full, and `for` receives until somebody calls `close`:
 
 ```ml
-import std/async with Async, Channel
+import std/async (Async, Channel)
 
 fn total(count: i32) -> i32 does Async {
   with scope = async.scope
@@ -1115,8 +1115,8 @@ Values that come one after the other are a `Stream`, wherever they come from: th
 The type says what reading needs: a `Stream[String, (Files, Fail[FileError])]` reads files and can fail. Then a `?` stands after it in the loop, for what goes wrong at any value:
 
 ```ml
-import std/core/stream with Stream
-import std/system/files with FileError, Files
+import std/core/stream (Stream)
+import std/system/files (FileError, Files)
 
 /// The names in a list of any size, which has a name in each line.
 fn names(path: String) -> Stream[String, (Files, Fail[FileError])] {
@@ -1140,7 +1140,7 @@ The type of `names` says exactly which effects its values have. To put such a st
 A stream of your own has three parts: `Stream.new` takes what opens it, what gives the next value, and what closes it. `Stream.unfold` is for everything that is there already, such as a connection, or that is calculated. It remembers something from value to value:
 
 ```ml
-import std/core/stream with Stream
+import std/core/stream (Stream)
 
 fn countdown() -> Stream[i32, ()] {
   Stream.unfold(3, fn(left) if left == 0 { None } else { Some((left, left - 1)) }, fn(_) ())
@@ -1158,7 +1158,7 @@ A page is a function with the effect `View` that says what is on the screen, one
 
 <!-- file: examples/names_page/src/main.ast -->
 ```ml
-import std/web/page with PageRoute, View, button, h1, li, route, state, text, ul
+import std/web/page (PageRoute, View, button, h1, li, route, state, text, ul)
 import std/web/page/browser
 import std/web/page/visit
 
@@ -1195,8 +1195,22 @@ A page is made of **components**. A component is a function with the effect `Vie
 What people fill in is a **form**. This part of a page adds a task when a person presses Add, or Enter in the title:
 
 <!-- with
-import std/web/page with
-  State, View, choice, each, field, focus, form, li, on_key, route, state, submit, text, ul
+import std/web/page (
+  State,
+  View,
+  choice,
+  each,
+  field,
+  focus,
+  form,
+  li,
+  on_key,
+  route,
+  state,
+  submit,
+  text,
+  ul,
+)
 import std/web/page/visit
 
 type Stage = | Planned | Active | Done
@@ -1247,7 +1261,7 @@ test "Enter adds a task" {
 A form for something that a service gets is a **draft** of its record. Each field of the record has a type that checks its text, and the service checks the same types when it reads the call. So a rule is written once, and a reason stands beside its field, whoever found the mistake:
 
 ```ml
-import std/web/page with Draft, State, View, draft, field, form, submit
+import std/web/page (Draft, State, View, draft, field, form, submit)
 
 pub opaque type Title = String deriving (Display, Encode, Decode(title))
 
@@ -1280,9 +1294,9 @@ fn new_task(tasks: State[Array[NewTask]]) -> Unit does View {
 The code of an event may wait, which takes no time in a test. A button is busy until its code ends, so what comes later goes into `start`, which runs beside it:
 
 ```ml
-import std/async with Async
-import std/time with Duration
-import std/web/page with State, View, button, start
+import std/async (Async)
+import std/time (Duration)
+import std/web/page (State, View, button, start)
 
 fn save_button(message: State[String]) -> Unit does View {
   button("Save") {
@@ -1301,8 +1315,8 @@ A page and its service talk through an effect. A package that both depend on dec
 
 <!-- file: tests/conformance/programs/PRG_20_a_page_and_its_service.ast -->
 ```ml
-import std/net/http with HttpError, Request, Response
-import std/net/remote with Api, Problem
+import std/net/http (HttpError, Request, Response)
+import std/net/remote (Api, Problem)
 import std/net/remote/calling
 
 /// What the page can ask of the service, in the package that both use.
@@ -1609,7 +1623,7 @@ A service that answers people asks `Caller` who calls, which has the request wit
 
 ```ml
 import std/async
-import std/net/remote with Api, CallProblem, Caller
+import std/net/remote (Api, CallProblem, Caller)
 
 effect Cart {
   fn count() -> i32
@@ -1787,7 +1801,7 @@ A package is a folder with `asterion.toml` and modules in `src/`. Every command 
 ```text
 import orders/price                // a module of this package, used as `price.total(...)`
 import std/encoding/json           // a module of the library
-import shop_api with Item, Money   // the package `shop_api`, and two names from it
+import shop_api (Item, Money)   // the package `shop_api`, and two names from it
 import std/encoding/json as j      // under another name
 ```
 
@@ -1798,10 +1812,10 @@ Types, effects, traits, and functions can be imported by name. Variants cannot: 
 <!-- from: stdlib/src/encoding/yaml/lib.ast -->
 ```ml
 /// Reading
-pub import std/encoding/yaml/read with decode, parse, parse_all
+pub import std/encoding/yaml/read (decode, parse, parse_all)
 
 /// Writing
-pub import std/encoding/yaml/write with encode
+pub import std/encoding/yaml/write (encode)
 ```
 
 Others write `yaml.parse(text)`, and `value.f()` finds the functions of a type in whatever file they are. In the parts, the declarations have `pub(pkg)`, so that other packages can import them from the index only. The parts import each other, and never the index. `asterion doc yaml` shows the groups as they are here.

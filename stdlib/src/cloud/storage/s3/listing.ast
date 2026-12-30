@@ -1,15 +1,15 @@
 /// Lists of the objects in a bucket.
 
-import std/cloud/inner/xml with Element
-import std/cloud/storage/effect with ObjectSearch
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/kinds with ObjectItem, ObjectPage
-import std/cloud/storage/pages with no_page_after
-import std/cloud/storage/s3/asking with call, text_of
-import std/cloud/storage/s3/bucket with Asking, Bucket, request_for_list
-import std/cloud/storage/s3/headers with version_of
+import std/cloud/inner/xml (Element)
+import std/cloud/storage/effect (ObjectSearch)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/kinds (ObjectItem, ObjectPage)
+import std/cloud/storage/pages (no_page_after)
+import std/cloud/storage/s3/asking (call, text_of)
+import std/cloud/storage/s3/bucket (Asking, Bucket, request_for_list)
+import std/cloud/storage/s3/headers (version_of)
 import std/net/urls
-import std/time with Time
+import std/time (Time)
 
 pub(pkg) fn list(
   bucket: Bucket,

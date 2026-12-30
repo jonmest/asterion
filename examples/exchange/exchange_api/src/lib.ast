@@ -10,9 +10,9 @@
 /// `Trader`, `ClientId`). The page checks them before sending, and the service checks them again
 /// when it reads the call, with the same functions.
 
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 import std/encoding/json
-import std/net/remote with Api, Feed, Versioned
+import std/net/remote (Api, Feed, Versioned)
 
 /// Which way an order goes.
 pub type Side =

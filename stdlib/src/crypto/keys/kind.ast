@@ -1,6 +1,6 @@
 /// The kinds of keys, and the ways to sign with them.
 
-import std/crypto/digest with Hash
+import std/crypto/digest (Hash)
 
 /// What a pair of keys is made with.
 pub(pkg) type KeyKind =

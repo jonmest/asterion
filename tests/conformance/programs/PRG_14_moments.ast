@@ -1,7 +1,7 @@
 //! Moments: calculating with them, and the numbers that other programs have for them.
 
-import std/testing with assert_panics
-import std/time with Duration, Time, duration
+import std/testing (assert_panics)
+import std/time (Duration, Time, duration)
 
 fn at(micros: i64) -> Time { Time.from_unix_micros(micros) }
 

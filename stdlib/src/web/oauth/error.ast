@@ -1,9 +1,9 @@
 /// Why something with a provider did not work.
 
-import std/async with CanRetry
-import std/crypto/jwt with TokenError
-import std/net/http with HttpError
-import std/time with Duration
+import std/async (CanRetry)
+import std/crypto/jwt (TokenError)
+import std/net/http (HttpError)
+import std/time (Duration)
 
 /// Why something with a provider did not work. No text of it has a secret or a token.
 pub(pkg) type OAuthError =

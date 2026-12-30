@@ -1,8 +1,8 @@
 /// What `Key` does with the bytes of a key: AES-256-GCM and HKDF-SHA-256 of the runtime library, and
 /// how a stream is cut into segments that nobody can change, move, or leave out.
 
-import std/core/stream with Stream
-import std/system/random with Random
+import std/core/stream (Stream)
+import std/system/random (Random)
 
 extern "intrinsic" {
   fn crypto_seal(
@@ -164,7 +164,7 @@ fn changed[E](
   }
 
   let held = if is_over { [] } else { held.skip(at) }
-  Some((made, { work with number, held, is_over }))
+  Some((made, { ..work, number, held, is_over }))
 }
 
 /// The start of a stream, and then its segments, several together.

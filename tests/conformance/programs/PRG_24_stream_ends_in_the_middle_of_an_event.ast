@@ -2,8 +2,8 @@
 // the end of the stream.
 
 import std/async
-import std/net/http with Header, Response
-import std/net/remote with Api, CallProblem, Feed
+import std/net/http (Header, Response)
+import std/net/remote (Api, CallProblem, Feed)
 import std/net/remote/calling
 
 type Change = { title: String } deriving (Eq, Debug, Codec)

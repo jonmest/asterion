@@ -1,6 +1,6 @@
 /// What a provider for tests remembers: what people agreed to, by the texts that stand for it.
 
-import std/time with Clock, Time
+import std/time (Clock, Time)
 
 /// What somebody agreed to.
 pub(pkg) type Grant = {
@@ -69,7 +69,7 @@ pub(pkg) fn remembering[T, E](body: fn() -> T does (Desk, E)) -> T does Clock, E
     Desk.end_all(family) => {
       // They stay, because a signed token would look good otherwise.
       all = all.map_values(fn(ticket) if ticket.grant.family == family {
-        { ticket with grant: { ticket.grant with use: Used } }
+        { ..ticket, grant: { ..ticket.grant, use: Used } }
       } else {
         ticket
       })

@@ -3,7 +3,7 @@
 ///
 /// ```ml
 /// import std/encoding/json
-/// import std/system/uuid with Uuid
+/// import std/system/uuid (Uuid)
 ///
 /// type Note = { id: Uuid, text: String } deriving (Eq, Encode, Decode)
 ///
@@ -15,8 +15,8 @@
 /// }
 /// ```
 
-import std/system/random with Random
-import std/time with Clock
+import std/system/random (Random)
+import std/time (Clock)
 
 /// A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. The order is that of its text.
 /// also: UUID, Guid

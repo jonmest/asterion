@@ -6,13 +6,55 @@
 /// `apply_tape`, and `apply_account`, so a page that stays open needs a new load only when its stream
 /// opens again.
 
-import std/web/page with
-  Changes, Data, Draft, PageRoute, Run, State, View, ask, button, changes, choice, draft_from, each,
-  field, form, h1, h2, li, live, notice, p, route, section, show, state, submit, text, ul
+import std/web/page (
+  Changes,
+  Data,
+  Draft,
+  PageRoute,
+  Run,
+  State,
+  View,
+  ask,
+  button,
+  changes,
+  choice,
+  draft_from,
+  each,
+  field,
+  form,
+  h1,
+  h2,
+  li,
+  live,
+  notice,
+  p,
+  route,
+  section,
+  show,
+  state,
+  submit,
+  text,
+  ul,
+)
 
-import exchange_api with
-  AccountView, BookLevel, BookView, Change, Exchange, OrderInput, OrderKind, OrderStatus, OrderView,
-  Side, Symbol, TradeView, Trader, known_symbols, known_traders, trader_text
+import exchange_api (
+  AccountView,
+  BookLevel,
+  BookView,
+  Change,
+  Exchange,
+  OrderInput,
+  OrderKind,
+  OrderStatus,
+  OrderView,
+  Side,
+  Symbol,
+  TradeView,
+  Trader,
+  known_symbols,
+  known_traders,
+  trader_text,
+)
 
 /// The pages of the app: the trading floor at `/`.
 pub fn app() -> Array[PageRoute] { [route("/", market_page)] }
@@ -279,7 +321,7 @@ test "a change for one symbol leaves another symbol's book alone" {
 
 test "a trade goes to the front of the tape and a settlement updates it in place" {
   let trade = trade_fixture(false)
-  let settled = { trade with settled: true }
+  let settled = { ..trade, settled: true }
   let tape = apply_tape([], Change.Traded {
     trade,
     book: BookView { symbol: trade.symbol, bids: [], asks: [] },

@@ -1,8 +1,8 @@
 //! Bytes that are packed and unpacked, at once and in parts.
 
-import std/core/list with List
-import std/core/stream with Stream, Writer
-import std/encoding/compress with CompressError, CompressLevel, Format
+import std/core/list (List)
+import std/core/stream (Stream, Writer)
+import std/encoding/compress (CompressError, CompressLevel, Format)
 
 fn formats() -> Array[Format] { [Gzip, Zlib, Deflate, Zstd, Brotli] }
 

@@ -2,9 +2,9 @@
 // and the signature of an operation can name such a type, as in `I.Item`. A clause knows what the
 // bound fixes, and nothing more.
 
-import std/async with Async
-import std/core/list with List
-import std/time with Duration
+import std/async (Async)
+import std/core/list (List)
+import std/time (Duration)
 
 effect Numbers {
   fn total[I: Iter[Item = i32]](items: I) -> i32

@@ -1,8 +1,8 @@
 /// Two tasks put money into an account that a third task owns, and then `main` asks it questions.
 
-import std/async with Channel
+import std/async (Channel)
 
-import account with Message
+import account (Message)
 
 fn main() {
   async.scope(fn(s) {

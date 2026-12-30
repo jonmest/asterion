@@ -1,8 +1,8 @@
 // [EXP-60] A `for` reads one value, runs its block, and then reads the next one. The `?` after the
 // stream passes on what goes wrong at any value.
 
-import std/async with Channel
-import std/core/stream with Stream
+import std/async (Channel)
+import std/core/stream (Stream)
 
 effect Log { fn note(text: String) -> Unit }
 

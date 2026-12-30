@@ -1,14 +1,30 @@
 /// Data of a service: what the page shows while it is on its way, when it cannot be had, and while
 /// others change it.
 
-import std/net/http with Http, Request, Response
-import std/net/remote with Api, Feed, Versioned
+import std/net/http (Http, Request, Response)
+import std/net/remote (Api, Feed, Versioned)
 import std/net/remote/calling
 import std/testing
-import std/time with Duration
-import std/web/page with
-  Changes, PageRoute, View, button, changes, each, field, li, live, load, load_from, p, route, show,
-  state, text, ul
+import std/time (Duration)
+import std/web/page (
+  Changes,
+  PageRoute,
+  View,
+  button,
+  changes,
+  each,
+  field,
+  li,
+  live,
+  load,
+  load_from,
+  p,
+  route,
+  show,
+  state,
+  text,
+  ul,
+)
 import std/web/page/visit
 
 type Note = { id: i32, title: String } deriving (Eq, Debug, Codec)

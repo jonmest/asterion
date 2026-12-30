@@ -1,5 +1,5 @@
-import std/async with Async, Task
-import std/time with Clock, Duration, Time
+import std/async (Async, Task)
+import std/time (Clock, Duration, Time)
 
 effect Log {
   fn write(entry: String) -> Unit

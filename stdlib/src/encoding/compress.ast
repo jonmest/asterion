@@ -11,8 +11,8 @@
 /// }
 /// ```
 
-import std/async with CanRetry
-import std/core/stream with Stream, Writer
+import std/async (CanRetry)
+import std/core/stream (Stream, Writer)
 
 extern "intrinsic" {
   fn compress_start(format: local String, packs: Bool, level: i32) -> Held does ()
@@ -139,7 +139,7 @@ fn next(worker: local Held, format: Format) -> Array[u8] does Fail[CompressError
 /// Packs what `body` writes, and passes it on to `out` as it is made, with about 1 MiB in memory:
 ///
 /// ```ml
-/// import std/core/stream with Writer
+/// import std/core/stream (Writer)
 /// import std/encoding/compress
 ///
 /// fn log_file[E](out: Writer[E], lines: Array[String]) -> Unit does E {
@@ -172,7 +172,7 @@ pub fn writer[T, E](
 ///
 /// ```ml
 /// import std/encoding/compress
-/// import std/system/files with Files
+/// import std/system/files (Files)
 ///
 /// fn main() {
 ///   let mut size: usize = 0

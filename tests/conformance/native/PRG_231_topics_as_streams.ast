@@ -1,6 +1,6 @@
-import std/async with Async
-import std/net/kafka with Message, Received
-import std/time with Clock, duration
+import std/async (Async)
+import std/net/kafka (Message, Received)
+import std/time (Clock, duration)
 
 fn given() -> Array[Message] {
   ["a", "b", "c", "d"].map(fn(key) kafka.text("prices", key).with_key(key))

@@ -1,12 +1,12 @@
 /// Seeing how it goes: in the log, in numbers, and in an answer for alarms.
 
-import std/async with Async
-import std/core/cell with Cell
-import std/net/kafka/error with KafkaError
-import std/net/kafka/operations with Kafka, member_group
-import std/observe/log with Field, Log, LogEntry
-import std/observe/metrics with Counter, Gauge, Histogram, Metrics
-import std/time with Clock, duration
+import std/async (Async)
+import std/core/cell (Cell)
+import std/net/kafka/error (KafkaError)
+import std/net/kafka/operations (Kafka, member_group)
+import std/observe/log (Field, Log, LogEntry)
+import std/observe/metrics (Counter, Gauge, Histogram, Metrics)
+import std/time (Clock, duration)
 
 /// What is wrong now, in words: servers that are away, messages that are tried again and again. Empty:
 /// all is well. It is for alarms, and not for deciding whether to start the program again, which
@@ -14,8 +14,8 @@ import std/time with Clock, duration
 /// also: health, healthy, status
 ///
 /// ```ml
-/// import std/net/http with Response
-/// import std/net/kafka with Kafka
+/// import std/net/http (Response)
+/// import std/net/kafka (Kafka)
 ///
 /// fn state() -> Response does Kafka {
 ///   let problems = kafka.problems()
@@ -30,7 +30,7 @@ pub(pkg) fn problems() -> Array[String] does Kafka { Kafka.trouble() }
 /// ```ml
 /// import std/observe/log
 /// import std/net/kafka
-/// import std/system/env with Env
+/// import std/system/env (Env)
 ///
 /// fn main() {
 ///   with log.to_standard_error(style: JsonLines)
@@ -213,11 +213,11 @@ type Counted = { lag: Map[Array[String], i64], changes: Map[String, i64] }
 fn count(known: Cell[Counted]) -> Unit does Kafka, Metrics {
   let mut now = Counted { lag: Map.new(), changes: Map.new() }
   for (group, topic, number, messages) in Kafka.lag() {
-    now = { now with lag: now.lag.insert([group, topic, "${number}"], messages) }
+    now = { ..now, lag: now.lag.insert([group, topic, "${number}"], messages) }
   }
 
   for (group, changes) in Kafka.changes() {
-    now = { now with changes: now.changes.insert(group, now.changes.get_or(group, 0) + changes) }
+    now = { ..now, changes: now.changes.insert(group, now.changes.get_or(group, 0) + changes) }
   }
 
   let before = known.swap(now)

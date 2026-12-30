@@ -2,10 +2,10 @@
 /// a good one as RFC 6750 says.
 ///
 /// ```ml
-/// import std/net/http with Route
-/// import std/time with Clock
-/// import std/web/oauth with OAuth, Provider
-/// import std/web/oauth/bearer with Bearer, Guard
+/// import std/net/http (Route)
+/// import std/time (Clock)
+/// import std/web/oauth (OAuth, Provider)
+/// import std/web/oauth/bearer (Bearer, Guard)
 ///
 /// fn orders() -> Array[Route[Bearer]] {
 ///   let all = Route.get("/orders", fn(_) {
@@ -25,12 +25,12 @@
 /// }
 /// ```
 
-import std/encoding with Value
-import std/net/http with Refusal, Request, Response
-import std/time with Clock, Duration, Time, duration
-import std/web/oauth with App, OAuth, OAuthError, Provider
-import std/web/oauth/asking as providers with offered
-import std/web/oauth/inner/checking with check, claim_of, kind_of, text_of
+import std/encoding (Value)
+import std/net/http (Refusal, Request, Response)
+import std/time (Clock, Duration, Time, duration)
+import std/web/oauth (App, OAuth, OAuthError, Provider)
+import std/web/oauth/asking (offered) as providers
+import std/web/oauth/inner/checking (check, claim_of, kind_of, text_of)
 
 /// How an API checks tokens.
 pub opaque type Guard = {

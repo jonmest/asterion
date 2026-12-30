@@ -1,7 +1,7 @@
 /// The type `Claims` of `std/crypto/jwt`, and its JSON.
 
-import std/encoding with Number, Value
-import std/time with Clock, Duration, Time
+import std/encoding (Number, Value)
+import std/time (Clock, Duration, Time)
 
 /// What a token says.
 pub(pkg) type Claims = {

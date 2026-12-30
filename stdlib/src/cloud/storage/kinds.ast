@@ -1,9 +1,9 @@
 /// The types that say something about objects.
 
-import std/cloud/storage/about with About
-import std/cloud/storage/error with StorageError
-import std/net/http with Header, Method
-import std/time with Time
+import std/cloud/storage/about (About)
+import std/cloud/storage/error (StorageError)
+import std/net/http (Header, Method)
+import std/time (Time)
 
 /// What is known about an object.
 /// also: Stat, Head, FileStatus

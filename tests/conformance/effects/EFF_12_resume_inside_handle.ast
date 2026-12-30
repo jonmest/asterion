@@ -2,8 +2,8 @@
 // inner `handle` only catches what its own clause does. `attempt` has no `resume` in it, because its
 // block is a function.
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 effect Ask { fn ask(x: i32) -> i32 }
 effect Log { fn note(text: String) -> Unit }

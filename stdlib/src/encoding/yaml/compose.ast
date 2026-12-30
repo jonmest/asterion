@@ -1,12 +1,12 @@
 /// The value of a node: what anchors, tags, merge keys, and plain scalars mean.
 
 import std/encoding/base64
-import std/encoding/inner/document with Wrong, fail
-import std/encoding/inner/names with no_names
-import std/encoding/number with Number
-import std/encoding/value with Value
-import std/encoding/yaml/schema with value_of
-import std/encoding/yaml/tree with Content, Node, Pair, Tag
+import std/encoding/inner/document (Wrong, fail)
+import std/encoding/inner/names (no_names)
+import std/encoding/number (Number)
+import std/encoding/value (Value)
+import std/encoding/yaml/schema (value_of)
+import std/encoding/yaml/tree (Content, Node, Pair, Tag)
 
 /// How many values all aliases of a document can stand for, so that a text of a few hundred bytes with
 /// anchors inside of anchors cannot fill the memory.
@@ -57,11 +57,11 @@ fn read(node: Node, before: Before) -> Composed does Fail[Wrong] {
     Quoted(text) => Composed { value: scalar(at, tag, text, false)?, before }
   }
 
-  let before = { read.before with count: read.before.count + 1 }
+  let before = { ..read.before, count: read.before.count + 1 }
   let before = match anchor {
     Some(name) => {
       let anchored = Anchored { value: read.value, count: before.count - count }
-      { before with anchors: before.anchors.insert(name, anchored) }
+      { ..before, anchors: before.anchors.insert(name, anchored) }
     }
     None => before
   }
@@ -79,7 +79,8 @@ fn aliased(at: usize, name: String, before: Before) -> Composed does Fail[Wrong]
     fail(at, "the anchors stand for more than ${most_from_anchors} values")
   }
 
-  let before = { before with
+  let before = {
+    ..before,
     count: before.count + found.count,
     from_anchors: from_anchors,
   }

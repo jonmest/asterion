@@ -1,25 +1,26 @@
 /// The code of the service: what it costs to send a parcel, and where parcels are.
 
-import std/async with Async
-import std/core/stream with Stream
+import std/async (Async)
+import std/core/stream (Stream)
 import std/encoding/proto
-import std/encoding/proto/well_known with Timestamp
-import std/net/grpc with Status
-import std/time with Clock, Duration
+import std/encoding/proto/well_known (Timestamp)
+import std/net/grpc (Status)
+import std/time (Clock, Duration)
 
-import grpc_extras with BadRequest, BadRequestFieldViolation
-import parcels with Parcel, Parcels, Receipt, Step, StepKind
+import grpc_extras (BadRequest, BadRequestFieldViolation)
+import parcels (Parcel, Parcels, Receipt, Step, StepKind)
 
 /// The heaviest parcel, in grams.
 let heaviest: i32 = 20000
 
 fn wrong(field: String, reason: String) -> Status {
-  let violation = { BadRequestFieldViolation.empty() with
+  let violation = {
+    ..BadRequestFieldViolation.empty(),
     field: field,
     description: reason,
   }
   Status.new(InvalidArgument, "the parcel cannot be sent: ${reason}")
-    .with_detail({ BadRequest.empty() with field_violations: [violation] })
+    .with_detail({ ..BadRequest.empty(), field_violations: [violation] })
 }
 
 /// The price of a parcel in cents. A caller that is wrong hears which field is, also as data.
@@ -55,7 +56,8 @@ pub fn in_memory[T, E](body: fn() -> T does (Book, E)) -> T does E {
 /// What a parcel does next, a moment after the step before.
 fn step(kind: StepKind) -> Step does Clock, Async {
   Async.sleep(Duration.millis(300))
-  { Step.empty() with
+  {
+    ..Step.empty(),
     kind: kind,
     at: Some(Timestamp.from_time(Clock.now())),
   }
@@ -68,7 +70,7 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
     Parcels.send(parcel) => resume(
       attempt {
         let price = price(parcel)?
-        { Receipt.empty() with id: Book.add(parcel), price: price }
+        { ..Receipt.empty(), id: Book.add(parcel), price: price }
       },
     )
 

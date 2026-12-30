@@ -1,13 +1,37 @@
 /// A visit does what a browser does with the same steps. Each of these was compared with Chrome, Firefox, and
 /// WebKit.
 
-import std/async with Async
+import std/async (Async)
 import std/testing
-import std/time with Duration
-import std/web/page with
-  View, a, attribute, button, dialog, div, each, field, file_field, focus, form, go, h1, input, li,
-  link, on_check, on_click, p, param, route, start, state, text, title
-import std/web/page/visit with Visit
+import std/time (Duration)
+import std/web/page (
+  View,
+  a,
+  attribute,
+  button,
+  dialog,
+  div,
+  each,
+  field,
+  file_field,
+  focus,
+  form,
+  go,
+  h1,
+  input,
+  li,
+  link,
+  on_check,
+  on_click,
+  p,
+  param,
+  route,
+  start,
+  state,
+  text,
+  title,
+)
+import std/web/page/visit (Visit)
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {
   visit.without_calls { visit.open([route("/", view), route("/notes/:name", note)]) }

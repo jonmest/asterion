@@ -1,8 +1,8 @@
 // Tasks wait for each other and give back objects, a failure of a task cancels the others, and a
 // handle whose clause resumes later works inside tasks that wait.
 
-import std/async with Async, Task
-import std/time with Duration
+import std/async (Async, Task)
+import std/time (Duration)
 
 effect Log { fn write(entry: String) -> Unit }
 

@@ -2,7 +2,7 @@
 // test runs code that waits with `async.simulate`, which cannot wait for foreign code: the
 // programs in `compiler/crates/asterion-cli/tests/it/files/foreign/promises.rs` wait for real.
 
-import std/async with Async
+import std/async (Async)
 
 extern "js" from "./page.js" {
   fn answer_soon(value: i32) -> i32 does Async

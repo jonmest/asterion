@@ -1,17 +1,17 @@
 /// Servers: listening, and answering each request with the route for it.
 
-import std/async with Async, Channel
-import std/core/cell with Cell
-import std/net/http/arrival with Arrival, added_headers, with_most_bytes
-import std/net/http/headers with Header, is_name, is_value, length_of, with_missing
-import std/net/http/inner/forwarded with Proxies, from_person, proxies_of
-import std/net/http/open with HttpOpen
-import std/net/http/refusals with answer_of, answer_to, failed_answer, refusal
-import std/net/http/request with Request
-import std/net/http/response with HttpError, Response
-import std/net/http/route with Route, answered_by, chosen, limit, list, reads_itself
-import std/net/http/sending with Tls
-import std/time with Duration, duration
+import std/async (Async, Channel)
+import std/core/cell (Cell)
+import std/net/http/arrival (Arrival, added_headers, with_most_bytes)
+import std/net/http/headers (Header, is_name, is_value, length_of, with_missing)
+import std/net/http/inner/forwarded (Proxies, from_person, proxies_of)
+import std/net/http/open (HttpOpen)
+import std/net/http/refusals (answer_of, answer_to, failed_answer, refusal)
+import std/net/http/request (Request)
+import std/net/http/response (HttpError, Response)
+import std/net/http/route (Route, answered_by, chosen, limit, list, reads_itself)
+import std/net/http/sending (Tls)
+import std/time (Duration, duration)
 
 extern "intrinsic" {
   /// Runs the function with the request, and gives its answer, or `None` if it went out in parts. A failure or
@@ -131,7 +131,7 @@ fn millis(time: Duration) -> u64 {
 /// address `serve` names, so it can be the function that the real program calls.
 ///
 /// ```ml
-/// import std/net/http with Http, HttpServer, Route
+/// import std/net/http (Http, HttpServer, Route)
 ///
 /// fn main() {
 ///   let routes = [Route.get("/hello", fn(_) http.text("hello"))]
@@ -213,7 +213,7 @@ fn serve_on[E](
 /// panicked. Without them, a page of another site could not see that it did. A failure gives nobody a cookie.
 fn with_added(answer: Response, arrival: Arrival) -> Response {
   let added = arrival.added_headers().filter(fn(header) header.name.to_lower() != "set-cookie")
-  { answer with headers: with_missing(answer.headers, added) }
+  { ..answer, headers: with_missing(answer.headers, added) }
 }
 
 /// Sends an answer. If its status or a header of it cannot be sent, that is written as other failures of a
@@ -247,13 +247,13 @@ fn served_by[E](
 
   if reads_itself(route) {
     let arrival = arrival.with_most_bytes(most)
-    let response = answered_by(route, { request with arrival: Some(arrival) })?
+    let response = answered_by(route, { ..request, arrival: Some(arrival) })?
     return refused(arrival, request, response)
   }
 
-  let request = { request with arrival: Some(arrival) }
+  let request = { ..request, arrival: Some(arrival) }
   match whole_body(arrival, request, most.unwrap_or(0)) {
-    Ok(Some(body)) => for_method(request, answered_by(route, { request with body })?)
+    Ok(Some(body)) => for_method(request, answered_by(route, { ..request, body })?)
     Ok(None) => refused(arrival, request, too_large(most.unwrap_or(0)))
     // The client is gone, or was too slow, so nobody gets this.
     Err(_) => answer_of(refusal(400, "the body did not come whole"))
@@ -269,7 +269,7 @@ fn too_large(most: usize) -> Response {
 /// requests, as a server does when it starts.
 ///
 /// ```ml
-/// import std/net/http with Request, Route
+/// import std/net/http (Request, Route)
 ///
 /// let routes = [Route.get("/hello/:name", fn(request) {
 ///   let name: String = request.param("name")?
@@ -296,7 +296,7 @@ fn for_method(request: Request, response: Response) -> Response {
   if request.method != Head || response.body.is_empty() {
     return response
   }
-  { response with body: [] }.with_header("content-length", "${response.body.len()}")
+  { ..response, body: [] }.with_header("content-length", "${response.body.len()}")
 }
 
 /// How many bytes of a body that nobody wants are read before the answer: 16 MiB.

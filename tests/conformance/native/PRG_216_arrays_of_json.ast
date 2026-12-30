@@ -1,8 +1,8 @@
 //! SQLite keeps an array as text with JSON. What is read from it is what was written, whatever type its elements have.
 
-import std/database with Database, DatabaseError, FromColumn, Query, ToSql, sql
+import std/database (Database, DatabaseError, FromColumn, Query, ToSql, sql)
 import std/database/sqlite
-import std/encoding with Value
+import std/encoding (Value)
 import std/encoding/json
 
 /// What an array is after it was in the database.

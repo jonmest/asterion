@@ -1,10 +1,10 @@
 /// What the storages without a server of their own have in common for objects in parts.
 
-import std/cloud/storage/effect with CheckedUpload
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with ObjectKey, text
-import std/cloud/storage/kinds with UploadedPart
-import std/crypto with digest
+import std/cloud/storage/effect (CheckedUpload)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (ObjectKey, text)
+import std/cloud/storage/kinds (UploadedPart)
+import std/crypto (digest)
 import std/encoding/hex
 
 /// The version of an object or a part with these bytes.

@@ -1,13 +1,13 @@
 /// Logs in Postgres, one row for each event.
 
-import std/async with CanRetry
-import std/database with Database, DatabaseError, Migration, Query, sql
-import std/time with Time
+import std/async (CanRetry)
+import std/database (Database, DatabaseError, Migration, Query, sql)
+import std/time (Time)
 
-import core/names with AppId, OrgId, Source
-import core/orgs with Position, Switched
-import core/registry with Event, Log
-import logs with Logs, LogsError
+import core/names (AppId, OrgId, Source)
+import core/orgs (Position, Switched)
+import core/registry (Event, Log)
+import logs (Logs, LogsError)
 
 /// Every column belongs to the key: an event that comes again is there already.
 pub fn migrations() -> Array[Migration] {

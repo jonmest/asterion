@@ -1,11 +1,11 @@
 /// Where a folder has an object: a file at its key, so that an editor can open it.
 
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with ObjectKey, checked_key, text
-import std/crypto with digest
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (ObjectKey, checked_key, text)
+import std/crypto (digest)
 import std/encoding/hex
 import std/net/urls
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 
 /// The name of the folder with everything that is no object.
 pub(pkg) let inner: String = ".objects"

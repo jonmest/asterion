@@ -1,7 +1,7 @@
 /// What a program and each of its commands take, from the types and from what the program says.
 
-import std/system/args/program with Program, content
-import std/system/args/reader with Described, Kind, Shape, Variant
+import std/system/args/program (Program, content)
+import std/system/args/reader (Described, Kind, Shape, Variant)
 
 /// Something that can be given, with what the program says about it.
 pub(pkg) type Argument = {
@@ -35,10 +35,10 @@ pub(pkg) fn checked_top(program: Program, shape: Shape) -> Level does Fail[Strin
   }
 
   let top = match shape {
-    Group(about, parts) => with_parts(program, { start with about }, parts)?
+    Group(about, parts) => with_parts(program, { ..start, about }, parts)?
     Commands(about, _, _) => with_parts(
       program,
-      { start with about },
+      { ..start, about },
       [Described { name: "", about: "", shape }],
     )?
     Single(_) => Fail.raise("the options are a record or a sum type")
@@ -83,18 +83,18 @@ pub(pkg) fn with_parts(
       Single(kind) => arguments = arguments.push(argument_of(program, part, kind))
 
       Group(_, inside) => {
-        level = with_parts(program, { level with arguments: [] }, inside)?
+        level = with_parts(program, { ..level, arguments: [] }, inside)?
         arguments = arguments.concat(level.arguments)
       }
 
       Commands(_, _, _) if !level.commands.is_empty() =>
         Fail.raise("`${level.path}` has two fields with commands")
-      Commands(_, commands, needs_command) => level = { level with commands, needs_command }
+      Commands(_, commands, needs_command) => level = { ..level, commands, needs_command }
       Impossible(why) => Fail.raise("`${part.name}`: ${why}")
     }
   }
 
-  { level with arguments }
+  { ..level, arguments }
 }
 
 pub(pkg) fn argument_of(program: Program, part: Described, kind: Kind) -> Argument {
@@ -111,10 +111,10 @@ pub(pkg) fn argument_of(program: Program, part: Described, kind: Kind) -> Argume
   for setting in content(program).settings {
     if setting.name == part.name {
       argument = match setting.what {
-        Letter(letter) => { argument with letter: Some(letter) }
-        Otherwise(text) => { argument with default: Some(text) }
-        FromVariable(name) => { argument with variable: Some(name) }
-        WithoutName => { argument with is_positional: true }
+        Letter(letter) => { ..argument, letter: Some(letter) }
+        Otherwise(text) => { ..argument, default: Some(text) }
+        FromVariable(name) => { ..argument, variable: Some(name) }
+        WithoutName => { ..argument, is_positional: true }
       }
     }
   }

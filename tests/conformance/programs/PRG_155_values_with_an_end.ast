@@ -1,8 +1,8 @@
 // `get_if` of a cache makes a value anew that is not good any more, and shows the old one to who makes it.
 
-import std/async with Async
-import std/async/cache with Cache
-import std/time with Clock, Duration
+import std/async (Async)
+import std/async/cache (Cache)
+import std/time (Clock, Duration)
 
 effect Shop {
   fn price(name: String) -> i32 does Fail[String]
@@ -34,7 +34,7 @@ test "a value with an end of its own, and an old one if there is no new one" {
       let now = Clock.elapsed().to_millis()
       tokens.get_if("key", fn(token) now < token.until, fn(old) match (Shop.price(name), old) {
         (Ok(number), _) => Token { text: "t${number}", until: now + 1000 }
-        (Err(_), Some(token)) => { token with until: now + 200 }
+        (Err(_), Some(token)) => { ..token, until: now + 200 }
         (Err(problem), None) => Fail.raise(problem)
       }).map(fn(token) token.text)
     }

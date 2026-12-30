@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 trait Check {
   fn check(self, is_fine: Bool) -> Self does Fail[Self] {

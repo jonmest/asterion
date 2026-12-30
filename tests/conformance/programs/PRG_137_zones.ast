@@ -1,6 +1,6 @@
 //! Time zones: what their clocks show at a moment, and the moments at which they show something.
 
-import std/time with AtChange, LocalDateTime, Time, TimeProblem, Zone, date
+import std/time (AtChange, LocalDateTime, Time, TimeProblem, Zone, date)
 
 fn in_zone(name: String) -> Zone { Zone.parse(name).expect("a zone") }
 

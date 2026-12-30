@@ -2,8 +2,8 @@
 // apart from a call that it may not make. [PRG-22].
 
 import std/async
-import std/net/http with Request, Response
-import std/net/remote with Api, CallProblem, Caller
+import std/net/http (Request, Response)
+import std/net/remote (Api, CallProblem, Caller)
 import std/net/remote/calling
 
 effect Notes {

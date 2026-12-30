@@ -12,7 +12,8 @@ fn twice(change: fn(i32) -> i32, number: i32) -> i32 {
 test "a closure changes all fields of a record, and older values stay" {
   let mut state = empty()
   let add = fn(number: i32) {
-    state = { state with
+    state = {
+      ..state,
       items: state.items.push(number),
       seen: state.seen.update(number % 3, fn(old) old.unwrap_or(0) + number),
       text: "${state.text}${number}",

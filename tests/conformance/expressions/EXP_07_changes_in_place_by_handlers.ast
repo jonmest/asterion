@@ -2,9 +2,9 @@
 // place, but nobody else may see the change (EXP-07). Each test first changes the array once, so
 // that the later changes could happen in place, and then looks at every other name that had it.
 
-import std/async with Async
-import std/testing with assert_panics
-import std/time with Duration
+import std/async (Async)
+import std/testing (assert_panics)
+import std/time (Duration)
 
 type Box = { items: Array[i32] }
 

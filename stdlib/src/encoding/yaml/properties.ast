@@ -1,9 +1,9 @@
 /// Anchors, aliases, and tags (6.9 and 7.1): what stands before a node.
 
-import std/core/units with Source
-import std/encoding/inner/document with Wrong, fail
-import std/encoding/yaml/space with blanks, is_flow_mark, is_space
-import std/encoding/yaml/tree with Document, Properties, Tag, no_properties
+import std/core/units (Source)
+import std/encoding/inner/document (Wrong, fail)
+import std/encoding/yaml/space (blanks, is_flow_mark, is_space)
+import std/encoding/yaml/tree (Document, Properties, Tag, no_properties)
 
 /// What stands before a node on one line, and where the node or the end of the line is.
 pub(pkg) type Given = { properties: Properties, end: usize }
@@ -19,7 +19,7 @@ pub(pkg) fn read_properties(document: Document, at: usize) -> Given does Fail[Wr
     if code == 38 && found.anchor.is_none() {
       let end = name_end(text, at + 1)
       if end == at + 1 { fail(at, "the name of the anchor is missing") }
-      found = { found with anchor: Some(text.part(at + 1, end)) }
+      found = { ..found, anchor: Some(text.part(at + 1, end)) }
       at = end
     } else if code == 33 && found.tag.is_none() {
       let end = if text.unit(at + 1) == 60 {
@@ -27,7 +27,7 @@ pub(pkg) fn read_properties(document: Document, at: usize) -> Given does Fail[Wr
       } else {
         name_end(text, at)
       }
-      found = { found with tag: Some(tag(document, at, text.part(at, end))?) }
+      found = { ..found, tag: Some(tag(document, at, text.part(at, end))?) }
       at = end
     } else if code == 38 || code == 33 {
       fail(at, "a value has only one anchor and one tag")

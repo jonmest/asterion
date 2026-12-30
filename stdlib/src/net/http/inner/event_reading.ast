@@ -1,9 +1,9 @@
 /// Reads the events of an answer.
 
-import std/core/cell with Cell
-import std/core/stream with Stream
+import std/core/cell (Cell)
+import std/core/stream (Stream)
 import std/core/stream/text_lines as lines
-import std/net/http with Http, HttpError
+import std/net/http (Http, HttpError)
 
 /// An answer with events, and what came of it and was not read yet.
 pub(pkg) opaque type Reader = {
@@ -44,7 +44,7 @@ pub(pkg) type Found =
 pub(pkg) fn reader(body: Stream[Array[u8], (Http, Fail[HttpError])]) -> Reader {
   Reader {
     body,
-    unread: Cell { value: { read with before: Nothing } },
+    unread: Cell { value: { ..read, before: Nothing } },
   }
 }
 

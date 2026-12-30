@@ -1,7 +1,7 @@
 //! YAML 1.2 as people write it: flow values and scalars over lines, nested sequences, documents,
 //! quoted keys, empty values, comments, and merge keys from YAML 1.1.
 
-import std/encoding with Number, Value
+import std/encoding (Number, Value)
 import std/encoding/json
 import std/encoding/yaml
 

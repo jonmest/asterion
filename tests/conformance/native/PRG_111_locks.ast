@@ -1,6 +1,6 @@
 // Locks on files, which end with the file.
 
-import std/system/files with Files
+import std/system/files (Files)
 
 test "one writes alone, and several read" {
   with files.in_memory([("data", "")])

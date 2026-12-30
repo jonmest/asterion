@@ -23,14 +23,14 @@ A `Status` has a code, a text for people, and messages for programs. `with_detai
 The service refuses a parcel:
 
 ```ml
-import std/net/grpc with Status
+import std/net/grpc (Status)
 
-import grpc_extras with BadRequest, BadRequestFieldViolation
+import grpc_extras (BadRequest, BadRequestFieldViolation)
 
 fn wrong(field: String, reason: String) -> Status {
-  let violation = { BadRequestFieldViolation.empty() with field: field, description: reason }
+  let violation = { ..BadRequestFieldViolation.empty(), field: field, description: reason }
   Status.new(InvalidArgument, "the parcel cannot be sent: ${reason}")
-    .with_detail({ BadRequest.empty() with field_violations: [violation] })
+    .with_detail({ ..BadRequest.empty(), field_violations: [violation] })
 }
 ```
 

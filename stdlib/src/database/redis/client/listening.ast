@@ -1,16 +1,16 @@
 /// Listening to topics over a connection of its own.
 
-import std/async with Async
-import std/core/cell with Cell
-import std/database/redis/client/opening with next_bytes, opened, read_replies, write
-import std/database/redis/client/pool with Pool
-import std/database/redis/client/wire with Rest, WireError, no_rest
-import std/database/redis/command with cmd
-import std/database/redis/driver with Subscription, Topic, TopicEvent, subscription
-import std/database/redis/error with RedisError
-import std/database/redis/reply with Reply
-import std/net/tcp with Connection, Tcp
-import std/time with Clock, duration
+import std/async (Async)
+import std/core/cell (Cell)
+import std/database/redis/client/opening (next_bytes, opened, read_replies, write)
+import std/database/redis/client/pool (Pool)
+import std/database/redis/client/wire (Rest, WireError, no_rest)
+import std/database/redis/command (cmd)
+import std/database/redis/driver (Subscription, Topic, TopicEvent, subscription)
+import std/database/redis/error (RedisError)
+import std/database/redis/reply (Reply)
+import std/net/tcp (Connection, Tcp)
+import std/time (Clock, duration)
 
 /// Opens a connection and subscribes to the topics.
 pub(pkg) fn subscribe(

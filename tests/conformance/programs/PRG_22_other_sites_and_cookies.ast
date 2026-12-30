@@ -1,9 +1,9 @@
 // A call that changes something from a page of another site is refused, a browser must send JSON
 // when it sends a body, and a cookie is found in each of several `cookie` headers: [PRG-22].
 
-import std/net/http with Request, Response
-import std/net/remote with Api, Caller
-import std/net/remote/calling with Answer
+import std/net/http (Request, Response)
+import std/net/remote (Api, Caller)
+import std/net/remote/calling (Answer)
 
 effect Sites {
   fn read() -> String

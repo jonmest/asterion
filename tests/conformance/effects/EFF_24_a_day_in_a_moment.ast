@@ -1,8 +1,8 @@
 // A simulation runs a day of a program at once, from the time that the test gives.
 
-import std/async with Async, Lock
-import std/testing with assert_panics
-import std/time with Clock, Duration, Time
+import std/async (Async, Lock)
+import std/testing (assert_panics)
+import std/time (Clock, Duration, Time)
 
 /// Rings at eight each day, until it is cancelled.
 fn remind() -> Unit does Async, Clock, Bell {

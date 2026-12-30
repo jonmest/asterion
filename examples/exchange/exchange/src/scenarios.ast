@@ -4,15 +4,33 @@
 /// clock and in-memory clearing house. The scenario checks the exchange's invariants at the end
 /// and reports every way it broke them.
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 import checks
-import clearing_api with Clearing, ClearingProblem
-import exchange_api with
-  AccountView, CancelProblem, ClientId, Exchange, OrderInput, OrderKind, OrderProblem, OrderView,
-  Price, Quantity, Side, Symbol, TradeView, Trader, client_id, parse_price, quantity, symbol,
-  trader, trader_text
+import clearing_api (Clearing, ClearingProblem)
+import exchange_api (
+  AccountView,
+  CancelProblem,
+  ClientId,
+  Exchange,
+  OrderInput,
+  OrderKind,
+  OrderProblem,
+  OrderView,
+  Price,
+  Quantity,
+  Side,
+  Symbol,
+  TradeView,
+  Trader,
+  client_id,
+  parse_price,
+  quantity,
+  symbol,
+  trader,
+  trader_text,
+)
 import ledger
 import sim
 

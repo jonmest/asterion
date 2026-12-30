@@ -1,9 +1,9 @@
 //! Tests with inputs that the computer makes up: `[MOD-25]`.
 
-import std/core/decimal with Decimal
-import std/core/list with List
-import std/testing with Arbitrary, Choices, assert_panics, forall
-import std/time with Date, Duration, Time, Zone
+import std/core/decimal (Decimal)
+import std/core/list (List)
+import std/testing (Arbitrary, Choices, assert_panics, forall)
+import std/time (Date, Duration, Time, Zone)
 
 test "a property that holds" {
   forall(fn(items: Array[i32]) { assert(items.reverse().reverse() == items) })

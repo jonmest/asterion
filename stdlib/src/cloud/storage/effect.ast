@@ -1,12 +1,18 @@
 /// The effect `Storage`, which `connect_s3`, `in_folder`, and `in_memory` handle.
 
-import std/cloud/storage/about with CheckedAbout
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with ObjectKey
-import std/cloud/storage/kinds with
-  ObjectInfo, ObjectPage, PartUpload, PutCondition, UploadLink, UploadedPart
-import std/cloud/storage/source with OpenObject
-import std/time with Duration
+import std/cloud/storage/about (CheckedAbout)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (ObjectKey)
+import std/cloud/storage/kinds (
+  ObjectInfo,
+  ObjectPage,
+  PartUpload,
+  PutCondition,
+  UploadLink,
+  UploadedPart,
+)
+import std/cloud/storage/source (OpenObject)
+import std/time (Duration)
 
 /// A storage of objects: files that many programs read and write, each under a key. Programs call
 /// `Storage.put`, `Storage.get`, and so on. Its operations are for a handler, and can change. While one waits, other tasks run.

@@ -1,11 +1,11 @@
 /// Conditions and changes in the language of DynamoDB.
 
-import std/core/decimal with Decimal
-import std/encoding with Encode
-import std/system/uuid with Uuid
-import std/time with Date, Time
+import std/core/decimal (Decimal)
+import std/encoding (Encode)
+import std/system/uuid (Uuid)
+import std/time (Date, Time)
 
-import attribute with Attribute, attribute_of
+import attribute (Attribute, attribute_of)
 
 /// A piece of an expression.
 pub(pkg) type Fragment =
@@ -40,7 +40,7 @@ pub(pkg) fn embed[T: ToExpression](value: T) -> Expression {
 /// What can stand in a `${}` of `expr`. For a type of your own, write `${dynamodb.value(money)}`, or make it one:
 ///
 /// ```ml
-/// import dynamodb with Expression, ToExpression, expr
+/// import dynamodb (Expression, ToExpression, expr)
 ///
 /// type Money = { cents: i64 } deriving (Encode)
 ///

@@ -1,14 +1,14 @@
 /// Answers that a route sends in parts, and headers that wait for an answer.
 
-import std/core/cell with Cell
-import std/core/list with List
-import std/core/stream with Writer
-import std/net/http/arrival with Arrival, HttpStream, add_headers, added_headers, set_headers
-import std/net/http/headers with Header, is_name, is_value, replaced, with_missing
-import std/net/http/open with HttpOpen
-import std/net/http/refusals with Refusal, refuse
-import std/net/http/request with Request
-import std/net/http/response with Response
+import std/core/cell (Cell)
+import std/core/list (List)
+import std/core/stream (Writer)
+import std/net/http/arrival (Arrival, HttpStream, add_headers, added_headers, set_headers)
+import std/net/http/headers (Header, is_name, is_value, replaced, with_missing)
+import std/net/http/open (HttpOpen)
+import std/net/http/refusals (Refusal, refuse)
+import std/net/http/request (Request)
+import std/net/http/response (Response)
 
 extern "intrinsic" {
   /// The request that this task answers, or a task that waits for the scope that it is in.
@@ -21,7 +21,7 @@ extern "intrinsic" {
 /// memory, or goes out while it is made. It is what the route gives in the end:
 ///
 /// ```ml
-/// import std/net/http with HttpStream, Request, Response
+/// import std/net/http (HttpStream, Request, Response)
 ///
 /// fn numbers(_request: Request) -> Response does HttpStream {
 ///   with out = http.stream_answer("text/csv")
@@ -58,7 +58,7 @@ pub(pkg) fn stream_answer[E](
   // after all, it must not take the answer without its body for the whole one.
   let out = match HttpStream.begin(arrival, status, headers) {
     Ok(out) => out
-    Err(problem) => return { answer with status: 500, headers: [], cause: Some("${problem}") }
+    Err(problem) => return { ..answer, status: 500, headers: [], cause: Some("${problem}") }
   }
   defer HttpStream.leave(out)
 
@@ -110,7 +110,7 @@ pub(pkg) fn adding_headers[E](
 
   // An answer in parts has the headers already.
   if response.status == 101 { return response }
-  { response with headers: with_missing(response.headers, headers) }
+  { ..response, headers: with_missing(response.headers, headers) }
 }
 
 /// Answers the request of this task with status 101 and `headers`, so that its connection goes on in another

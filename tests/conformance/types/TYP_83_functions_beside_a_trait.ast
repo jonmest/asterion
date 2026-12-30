@@ -1,5 +1,5 @@
-import std/core/decimal with Decimal
-import std/core/list with List
+import std/core/decimal (Decimal)
+import std/core/list (List)
 
 /// A trait of this module, with functions beside it.
 pub trait Shape { fn area(self) -> f64 }

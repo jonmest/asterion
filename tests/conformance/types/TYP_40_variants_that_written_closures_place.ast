@@ -1,7 +1,7 @@
 // A closure whose parameter types are all written says what its parameter is before the
 // variants among the other arguments are checked. Its body is still checked last.
 
-import types/messages with Msg
+import types/messages (Msg)
 
 fn one[M](message: M, value: fn(M) -> i32) -> i32 { value(message) }
 

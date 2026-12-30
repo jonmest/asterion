@@ -1,6 +1,6 @@
 /// The real code of the stock service: a shelf in memory.
 
-import stock_api with Stock
+import stock_api (Stock)
 
 /// How many of one item are on the shelf.
 pub type Row = { item: String, count: i32 } deriving (Eq, Debug)
@@ -21,7 +21,7 @@ pub fn shelf[T, E](rows: Array[Row], body: fn() -> T does (Stock, E)) -> T does 
       Some(at) if rows[at].count < count => resume(Err(TooFew { item, left: rows[at].count }))
       Some(at) => {
         let left = rows[at].count - count
-        rows = rows.set(at, { rows[at] with count: left })
+        rows = rows.set(at, { ..rows[at], count: left })
         resume(Ok(left))
       }
     }

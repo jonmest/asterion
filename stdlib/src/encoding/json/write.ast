@@ -1,6 +1,6 @@
 /// Writes JSON.
 
-import std/encoding/value with Encode, Value
+import std/encoding/value (Encode, Value)
 
 extern "intrinsic" {
   fn text_json_escaped(text: local String) -> String does ()

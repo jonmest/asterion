@@ -5,16 +5,16 @@
 /// query, fetches the address with `http.get`, and decodes the JSON by hand. `routes.route` gives
 /// it every request that `calling.answer` does not take.
 
-import std/async with Async
-import std/encoding with DecodeError
+import std/async (Async)
+import std/encoding (DecodeError)
 import std/encoding/json
-import std/net/http with Http, Request, Response
-import std/system/files with FileError
-import std/time with Duration
+import std/net/http (Http, Request, Response)
+import std/system/files (FileError)
+import std/time (Duration)
 
 import forms
-import notes_shared with NoteInput
-import storage with Draft, Store
+import notes_shared (NoteInput)
+import storage (Draft, Store)
 
 fn json_response(status: u16, body: String) -> Response {
   http.text(body, status: status).with_header("content-type", "application/json; charset=utf-8")

@@ -22,18 +22,36 @@
 /// `clearing_client.through_http`; in the simulation it is answered in memory by
 /// `clearing_room.memory`. The engine does not know the difference.
 
-import std/async with Async, Channel, Publisher
-import std/net/remote with Feed, Versioned
-import std/time with Clock, Duration
+import std/async (Async, Channel, Publisher)
+import std/net/remote (Feed, Versioned)
+import std/time (Clock, Duration)
 
 import book
-import clearing_api with Clearing, ClearingProblem
+import clearing_api (Clearing, ClearingProblem)
 import engine_plan
-import exchange_api with
-  AccountView, BookView, CancelProblem, Change, ClientId, Exchange, OrderInput, OrderProblem,
-  OrderStatus, OrderView, Price, Quantity, Side, Stats, Symbol, TradeView, Trader, empty_account,
-  known_symbols, known_traders
-import journal with BookFile, EngineFile, EngineJournal, SeenFile
+import exchange_api (
+  AccountView,
+  BookView,
+  CancelProblem,
+  Change,
+  ClientId,
+  Exchange,
+  OrderInput,
+  OrderProblem,
+  OrderStatus,
+  OrderView,
+  Price,
+  Quantity,
+  Side,
+  Stats,
+  Symbol,
+  TradeView,
+  Trader,
+  empty_account,
+  known_symbols,
+  known_traders,
+)
+import journal (BookFile, EngineFile, EngineJournal, SeenFile)
 
 /// A request to the engine task.
 type Msg =
@@ -129,7 +147,7 @@ fn settle_pending(trades: Array[TradeView]) -> (Array[TradeView], Array[Change])
   for trade in trades {
     if !trade.settled {
       if settles(trade) {
-        let done = { trade with settled: true }
+        let done = { ..trade, settled: true }
         updated = updated.map(fn(each) if each.id == trade.id { done } else { each })
         events = events.push(Change.TradeSettled { trade: done })
       }

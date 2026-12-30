@@ -1,4 +1,4 @@
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/json
 
 fn problem(text: String) -> String {

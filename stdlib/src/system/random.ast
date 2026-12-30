@@ -2,7 +2,7 @@
 /// good for a password or a key as well as for a game.
 ///
 /// ```ml
-/// import std/system/random with Random
+/// import std/system/random (Random)
 ///
 /// fn main() {
 ///   let dice = Random.between(1, 6)
@@ -12,7 +12,7 @@
 /// }
 /// ```
 
-import std/core/integer with unsigned_abs
+import std/core/integer (unsigned_abs)
 
 /// Secure random values.
 pub effect Random {

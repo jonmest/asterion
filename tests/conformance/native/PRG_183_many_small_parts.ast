@@ -2,9 +2,9 @@
 //! test in this file would take minutes.
 
 import std/async
-import std/net/http with Refusal, Request
-import std/net/http/socket with SocketMessage
-import std/net/urls with Url
+import std/net/http (Refusal, Request)
+import std/net/http/socket (SocketMessage)
+import std/net/urls (Url)
 
 type Fields = { a: Array[String] } deriving (Eq, Debug, Decode)
 

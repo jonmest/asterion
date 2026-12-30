@@ -1,9 +1,9 @@
 /// The bytes of a tar file that come in parts of any size, taken in pieces of the size that is
 /// wanted.
 
-import std/core/stream with Stream
-import std/system/tar/entry with TarError
-import std/system/zip/inner/state with State
+import std/core/stream (Stream)
+import std/system/tar/entry (TarError)
+import std/system/zip/inner/state (State)
 
 /// Where reading is. The entries and the bytes of each one go on with the same source.
 pub(pkg) opaque type Blocks[E] = { bytes: Stream[Array[u8], E], state: State[Position] }
@@ -38,7 +38,7 @@ fn some[E](blocks: Blocks[E], most: u64) -> Option[Array[u8]] does E {
   let mut at = position.at
 
   // What fails or is cancelled while it waits leaves nothing behind that could be read twice.
-  blocks.state.put({ position with part: [], at: 0 })
+  blocks.state.put({ ..position, part: [], at: 0 })
 
   while at == part.len() {
     let Some(next) = blocks.bytes.next() else { return None }
@@ -56,7 +56,8 @@ fn some[E](blocks: Blocks[E], most: u64) -> Option[Array[u8]] does E {
   }
 
   let position = blocks.state.take()
-  blocks.state.put({ position with
+  blocks.state.put({
+    ..position,
     part,
     at: at + count,
     count: position.count + count.to_u64(),
@@ -85,14 +86,14 @@ pub(pkg) fn exactly[E](
 pub(pkg) fn begin[E](blocks: Blocks[E], size: u64) -> u64 {
   let position = blocks.state.take()
   let file = position.file + 1
-  blocks.state.put({ position with left: size, filling: (512 - size % 512) % 512, file })
+  blocks.state.put({ ..position, left: size, filling: (512 - size % 512) % 512, file })
   file
 }
 
 /// Passes over what is left of a file and of its last block.
 pub(pkg) fn leave[E](blocks: Blocks[E]) -> Unit does Fail[TarError], E {
   let position = blocks.state.take()
-  blocks.state.put({ position with left: 0, filling: 0, file: position.file + 1 })
+  blocks.state.put({ ..position, left: 0, filling: 0, file: position.file + 1 })
 
   // One after the other: together they can be more than a number can say.
   for size in [position.left, position.filling] {
@@ -115,7 +116,7 @@ pub(pkg) fn of_file[E](blocks: Blocks[E], file: u64) -> Option[Array[u8]] does F
 
   let part = some(blocks, position.left).ok_or(TarError.NotTar("it ends in the middle"))?
   let after = blocks.state.take()
-  blocks.state.put({ after with left: after.left - part.len().to_u64() })
+  blocks.state.put({ ..after, left: after.left - part.len().to_u64() })
   Some(part)
 }
 

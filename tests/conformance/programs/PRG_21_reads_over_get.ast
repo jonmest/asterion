@@ -2,8 +2,8 @@
 // as JSON in the query. The service takes it with `POST` as well, and refuses `GET` for any
 // other operation: [PRG-21].
 
-import std/net/http with Request, Response
-import std/net/remote with Api
+import std/net/http (Request, Response)
+import std/net/remote (Api)
 import std/net/remote/calling
 
 type Filter = { words: Array[String], newest: Option[i32] } deriving (Eq, Debug, Codec)

@@ -1,24 +1,24 @@
 /// The trait `FromColumn` of `std/database`, and how each type is read.
 
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 import std/database/braces
-import std/database/cell as cells with ColumnCell, is_loose, wrong
-import std/database/error with DatabaseError
+import std/database/cell (ColumnCell, is_loose, wrong) as cells
+import std/database/error (DatabaseError)
 import std/database/length
-import std/database/unfit with expected
-import std/database/value as values with ColumnValue
-import std/encoding with Value
+import std/database/unfit (expected)
+import std/database/value (ColumnValue) as values
+import std/encoding (Value)
 import std/encoding/base64
 import std/encoding/json
-import std/system/uuid with Uuid
-import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
+import std/system/uuid (Uuid)
+import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone)
 
 /// Types whose values can be read from a column. `deriving (FromColumn)` writes it for a sum type whose
 /// variants all hold nothing, which is text with the name of the variant or an enum of Postgres, and
 /// `deriving (FromColumn(check))` for an opaque type around another.
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError, sql
+/// import std/database (Database, DatabaseError, sql)
 /// import std/database/driver
 ///
 /// type Size = | Small | Large deriving (Eq, Debug, ToSql, FromColumn)
@@ -43,7 +43,7 @@ pub(pkg) trait FromColumn {
   /// `u8` has one of its own, for bytes.
   fn array_from_column(cell: ColumnCell) -> Array[Self] does Fail[DatabaseError] {
     let kind = cell.kind().strip_suffix("[]").unwrap_or("ANY")
-    let column = { cell.column() with kind }
+    let column = { ..cell.column(), kind }
 
     match (cell.json(), cell.value()) {
       (Some(List(items)), _) => items.map(fn(json) Self.from_column(element(column, json))?)?

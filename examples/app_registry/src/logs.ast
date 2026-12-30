@@ -1,9 +1,9 @@
 /// Where the logs are kept, as the rest of the program sees it. What keeps them is chosen in `main`.
 
-import std/async with CanRetry
+import std/async (CanRetry)
 
-import core/names with AppId, OrgId
-import core/registry with Access, Event, Log
+import core/names (AppId, OrgId)
+import core/registry (Access, Event, Log)
 
 pub effect Logs {
   /// Adds each event to its log. If this fails, nothing is added, and the same events can be added

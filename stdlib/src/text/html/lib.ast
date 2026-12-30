@@ -12,4 +12,4 @@
 ///
 /// A page that does something in the browser is made with `std/web/page`.
 
-pub import std/text/html/markup with Html, HtmlPart, ToHtml, embed, html, trusted
+pub import std/text/html/markup (Html, HtmlPart, ToHtml, embed, html, trusted)

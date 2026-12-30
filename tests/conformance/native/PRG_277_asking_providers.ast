@@ -1,18 +1,18 @@
 // How often a provider is asked: its keys, its tokens, and what happens while it is away. The
 // provider here is a few routes that the test changes.
 
-import std/async with Async
-import std/core/secret with Secret
+import std/async (Async)
+import std/core/secret (Secret)
 import std/crypto
-import std/crypto/jwt with Claims, TokenKey
-import std/crypto/keys with PrivateKey
-import std/encoding with Number, Value
-import std/net/http with Http, Request, Route
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone
-import std/web/oauth with App, OAuth, OAuthError, Provider
-import std/web/oauth/bearer with Guard
-import std/web/oauth/tokens with TokenService, Tokens
+import std/crypto/jwt (Claims, TokenKey)
+import std/crypto/keys (PrivateKey)
+import std/encoding (Number, Value)
+import std/net/http (Http, Request, Route)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone)
+import std/web/oauth (App, OAuth, OAuthError, Provider)
+import std/web/oauth/bearer (Guard)
+import std/web/oauth/tokens (TokenService, Tokens)
 
 /// What the test sees and changes: the time, what was asked, and what the provider does.
 effect World {
@@ -298,14 +298,15 @@ test "the tokens of a person are renewed once for all tasks" {
       tasks.map(fn(task) task.wait())
     })?
 
-    let new = { old_tokens() with
+    let new = {
+      ..old_tokens(),
       access: Secret.new("a 30"),
       expires: Some(Time.from_unix_millis(330000)),
     }
 
     assert(all == [
-      { new with refresh: Some(Secret.new("next")) },
-      { new with refresh: Some(Secret.new("next")) },
+      { ..new, refresh: Some(Secret.new("next")) },
+      { ..new, refresh: Some(Secret.new("next")) },
     ])
 
     let asked = "tokens grant_type=refresh_token&refresh_token=first"

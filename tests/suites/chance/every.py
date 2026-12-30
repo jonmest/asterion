@@ -83,7 +83,7 @@ OTHERS = {
     "FileMode": ["Read", "ReadWrite", "CreateNew", "Append"],
     "LinkRule": ["Kept", "Followed"],
     "Client": ['Client.new("https://a.example/b")', 'Client.new("")', 'Client.new("https://a.example/?q")'],
-    "Event": ['Event.text("")', '{ Event.text("a\\r\\nb\\rc") with id: Some("\\n"), name: Some("") }'],
+    "Event": ['Event.text("")', '{ ..Event.text("a\\r\\nb\\rc"), id: Some("\\n"), name: Some("") }'],
     "Command": ['Command.new("", [])', 'Command.new("a", ["", "\\u{0}"], variables: [("", "")])'],
     "Query": ['Query.from_text("")', 'Query.from_text("select 1")', 'Query.from_text("select $1")', 'Query.from_text("select 1; select 2")', 'Query.from_text("\\u{0}")', "Query.from_text(\"select 'a\")", 'Query.list([1, 2])', "Query.list(empty_i32())"],
     "Migration": ['Migration { name: "", sql: "" }', 'Migration { name: "a", sql: "create table a (b int)" }', 'Migration { name: "b", sql: "\\u{0}" }'],
@@ -390,55 +390,69 @@ def calls_of(maker, one, most):
     return made
 
 
-IMPORTS = """import std/async with Async
-import std/core/decimal with Decimal
-import std/core/list with List
-import std/core/queue with Queue
-import std/core/stream with Stream
-import std/database with DatabaseError, Migration, Query
-import std/encoding with DecodeError, Mistake, Number, Value
+IMPORTS = """import std/async (Async)
+import std/core/decimal (Decimal)
+import std/core/list (List)
+import std/core/queue (Queue)
+import std/core/stream (Stream)
+import std/database (DatabaseError, Migration, Query)
+import std/encoding (DecodeError, Mistake, Number, Value)
 import std/encoding/base64
-import std/encoding/csv with CsvRow
+import std/encoding/csv (CsvRow)
 import std/encoding/hex
 import std/encoding/json
-import std/encoding/toml with EncodeError
+import std/encoding/toml (EncodeError)
 import std/encoding/yaml
-import std/net/http with Client, Cookie, Header, HttpError, Refusal, Request, Response
-import std/net/http/events with Event, EventError
-import std/net/urls with Url, UrlError
-import std/observe/log with Field, Log, LogLevel
+import std/net/http (Client, Cookie, Header, HttpError, Refusal, Request, Response)
+import std/net/http/events (Event, EventError)
+import std/net/urls (Url, UrlError)
+import std/observe/log (Field, Log, LogLevel)
 import std/observe/metrics
-import std/observe/trace with SpanContext
+import std/observe/trace (SpanContext)
 import std/system/paths
-import std/system/random with Random
-import std/system/uuid with Uuid, UuidError
+import std/system/random (Random)
+import std/system/uuid (Uuid, UuidError)
 import std/text/encodings
-import std/text/html with Html
-import std/text/regex with Match, Regex, RegexError
-import std/time with
-  AtChange, Date, DatePart, Duration, LocalDateTime, Pattern, Time, TimeError, TimeOfDay, Week, Weekday, Zone, date, pattern
+import std/text/html (Html)
+import std/text/regex (Match, Regex, RegexError)
+import std/time (
+  AtChange,
+  Date,
+  DatePart,
+  Duration,
+  LocalDateTime,
+  Pattern,
+  Time,
+  TimeError,
+  TimeOfDay,
+  Week,
+  Weekday,
+  Zone,
+  date,
+  pattern,
+)
 """
 
 
-NATIVE_IMPORTS = """import std/crypto with Hash, Key, KeyError
-import std/crypto/jwt with Claims, TokenError, TokenKey
-import std/cloud/storage with About, ObjectInfo, ObjectItem, ObjectPage, PutCondition, Storage, StorageError, StoredObject
-import std/crypto/keys with KeyKind, PrivateKey, PublicKey, Scheme
-import std/database/redis with Expiry, Redis, RedisCommand, RedisError, Reply, Topic, TopicEvent
+NATIVE_IMPORTS = """import std/crypto (Hash, Key, KeyError)
+import std/crypto/jwt (Claims, TokenError, TokenKey)
+import std/cloud/storage (About, ObjectInfo, ObjectItem, ObjectPage, PutCondition, Storage, StorageError, StoredObject)
+import std/crypto/keys (KeyKind, PrivateKey, PublicKey, Scheme)
+import std/database/redis (Expiry, Redis, RedisCommand, RedisError, Reply, Topic, TopicEvent)
 import std/database/redis/hashes
 import std/database/redis/lists
 import std/database/redis/sets
 import std/database/redis/sorted_sets
-import std/database/redis/streams with StreamEntry
+import std/database/redis/streams (StreamEntry)
 import std/database/sqlite
-import std/encoding/compress with CompressError, CompressLevel, Format
-import std/net/tcp with Tcp, TcpError
-import std/system/args with Program
-import std/system/env with Env, EnvError
-import std/system/files with FileEntry, FileError, FileInfo, FileMode, Files, LinkRule
-import std/system/processes with Command, Exit, Finished, ProcessError, Processes
-import std/system/zip with ZipError
-import std/system/tar with TarError
+import std/encoding/compress (CompressError, CompressLevel, Format)
+import std/net/tcp (Tcp, TcpError)
+import std/system/args (Program)
+import std/system/env (Env, EnvError)
+import std/system/files (FileEntry, FileError, FileInfo, FileMode, Files, LinkRule)
+import std/system/processes (Command, Exit, Finished, ProcessError, Processes)
+import std/system/zip (ZipError)
+import std/system/tar (TarError)
 """
 
 
@@ -513,7 +527,7 @@ def run(asterion, folder, maker, made, targets):
     helpers = [line for name, line in sorted(helpers.items()) if name in words]
     imports = IMPORTS + NATIVE_IMPORTS if len(targets) == 1 else IMPORTS
     if len(targets) == 1:
-        imports = imports.replace("import std/database with ", "import std/database with Database, ")
+        imports = imports.replace("import std/database (", "import std/database (Database, ")
     before = imports + "\n" + "".join(line + "\n" for line in helpers) + "\n"
     first = before.count("\n") + 1
     unfit = {}

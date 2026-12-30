@@ -2,9 +2,9 @@
 /// and again until it is done.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with Clock
-/// import std/database/redis with Redis, RedisError
+/// import std/async (Async)
+/// import std/time (Clock)
+/// import std/database/redis (Redis, RedisError)
 /// import std/database/redis/streams
 ///
 /// type Letter = { to: String, text: String } deriving (Codec)
@@ -20,7 +20,6 @@
 /// }
 /// ```
 
-pub import std/database/redis/streams/entry with
-  StreamEntry, add, decode, entries, follow, last, len
+pub import std/database/redis/streams/entry (StreamEntry, add, decode, entries, follow, last, len)
 
-pub import std/database/redis/streams/consuming with GroupStart, consume
+pub import std/database/redis/streams/consuming (GroupStart, consume)

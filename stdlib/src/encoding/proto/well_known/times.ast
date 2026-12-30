@@ -1,13 +1,14 @@
 /// Between the moments and lengths of time of messages and those of the library.
 
-import std/encoding/proto/inner/special with first_second, last_second, most_seconds
-import std/encoding/proto/message with ProtoMessage
-import std/encoding/proto/well_known/messages with Duration, Timestamp
-import std/time with Time
+import std/encoding/proto/inner/special (first_second, last_second, most_seconds)
+import std/encoding/proto/message (ProtoMessage)
+import std/encoding/proto/well_known/messages (Duration, Timestamp)
+import std/time (Time)
 
 /// The moment of a `Time`.
 pub(pkg) fn from_time(moment: local Time) -> Timestamp {
-  { Timestamp.empty() with
+  {
+    ..Timestamp.empty(),
     seconds: moment.to_unix_seconds(),
     nanos: (moment.to_unix_micros().modulo(1000000) * 1000).to_i32(),
   }
@@ -26,7 +27,8 @@ pub(pkg) fn to_time(timestamp: local Timestamp) -> Option[Time] {
 /// The length of time of a `Duration` of `std/time`.
 pub(pkg) fn from_duration(duration: local time.Duration) -> Duration {
   let micros = duration.to_micros()
-  { Duration.empty() with
+  {
+    ..Duration.empty(),
     seconds: micros / 1000000,
     nanos: (micros % 1000000 * 1000).to_i32(),
   }

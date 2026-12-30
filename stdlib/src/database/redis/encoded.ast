@@ -1,8 +1,8 @@
 /// How values are kept in Redis: a text and bytes as they are, a number as its digits, so that `incr`
 /// can count it and other programs can read it, and everything else as JSON.
 
-import std/database/redis/error with RedisError
-import std/encoding with Decode, DecodeError, Encode, Shape, Value
+import std/database/redis/error (RedisError)
+import std/encoding (Decode, DecodeError, Encode, Shape, Value)
 import std/encoding/json
 
 /// The bytes that stand for a value.

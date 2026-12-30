@@ -1,7 +1,7 @@
 // The functions of the library that only read a value take it as `local`, so a `local` value can
 // be passed to them.
 
-import std/core/list with List
+import std/core/list (List)
 
 fn arrays(items: local Array[i32], other: local Array[i32]) -> Bool {
   let mut total = 0

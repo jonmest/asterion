@@ -5,7 +5,7 @@
 /// ```ml
 /// import std/cloud/aws
 ///
-/// import dynamodb with Dynamo, DynamoError, expr, key
+/// import dynamodb (Dynamo, DynamoError, expr, key)
 ///
 /// type Link = { code: String, url: String, visits: i64 } deriving (Eq, Debug, Codec)
 ///
@@ -22,32 +22,32 @@
 /// ```
 
 /// Reaching DynamoDB
-pub import client/connect with connect
+pub import client/connect (connect)
 
-pub import error with DynamoError
+pub import error (DynamoError)
 
 /// Items and keys
-pub import attribute with Attribute, and, key
+pub import attribute (Attribute, and, key)
 
-pub import items with get, get_all, read, transact_get
+pub import items (get, get_all, read, transact_get)
 
 /// Writing
-pub import write with Write, WriteAction, check, delete, only_if, put, update
+pub import write (Write, WriteAction, check, delete, only_if, put, update)
 
-pub import writing with delete_all, put_all, transact_write, write, write_and_get
+pub import writing (delete_all, put_all, transact_write, write, write_and_get)
 
 /// Searching
-pub import search with Search, query, scan
+pub import search (Search, query, scan)
 
-pub import searching with Page, count, page, stream
+pub import searching (Page, count, page, stream)
 
 /// Conditions and changes
-pub import expression with Expression, ToExpression, embed, expr, join, name, value
+pub import expression (Expression, ToExpression, embed, expr, join, name, value)
 
 /// Tables
-pub import table with KeyShape, KeyType, Table
+pub import table (KeyShape, KeyType, Table)
 
-pub import creating with create_table
+pub import creating (create_table)
 
 /// The effect, and tests
-pub import driver with Answer, Dynamo, Request, answered, found, nothing
+pub import driver (Answer, Dynamo, Request, answered, found, nothing)

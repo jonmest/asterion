@@ -1,12 +1,12 @@
 /// The type `Query` of `std/database`, the tag `sql` that makes one, and what can stand in it.
 
-import std/core/decimal with Decimal
-import std/core/list as lists with List
-import std/database/value with ColumnValue
-import std/encoding with Value
+import std/core/decimal (Decimal)
+import std/core/list (List) as lists
+import std/database/value (ColumnValue)
+import std/encoding (Value)
 import std/encoding/json
-import std/system/uuid with Uuid
-import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
+import std/system/uuid (Uuid)
+import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone)
 
 // It is a tree of what stands in what, which is written once, when it is sent.
 
@@ -15,7 +15,7 @@ import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
 /// also: Statement, Prepared
 ///
 /// ```ml
-/// import std/database with Query, sql
+/// import std/database (Query, sql)
 ///
 /// fn search(city: Option[String], kinds: Array[String]) -> Query {
 ///   let mut conditions = [sql"true"]

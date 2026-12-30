@@ -101,7 +101,7 @@ for _ in range(count):
     cases.append([texts, [value() for _ in places], places])
 json.dump([[texts, values] for texts, values, _ in cases], open(os.path.join(folder, "templates.json"), "w"))
 open(os.path.join(folder, "templates.ast"), "w").write('''import std/encoding/json
-import std/system/files with Files
+import std/system/files (Files)
 import std/text/html
 
 fn main() {

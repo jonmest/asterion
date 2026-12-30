@@ -1,25 +1,24 @@
 /// The two requests of a sign-in, and signing out.
 
-import std/async with CanRetry
-import std/core/secret with Secret
-import std/crypto with digest
-import std/encoding with Decode, Value
+import std/async (CanRetry)
+import std/core/secret (Secret)
+import std/crypto (digest)
+import std/encoding (Decode, Value)
 import std/encoding/base64
-import std/net/http with Header, Refusal, Request, Response, Route
-import std/net/http/refusals with or_refused
-import std/net/http/streaming with adding_headers
-import std/net/urls with Url
-import std/system/random with Random
-import std/time with Clock
-import std/web/oauth with App, OAuth, OAuthError
-import std/web/oauth/asking with check_address, offered, shown_address
-import std/web/oauth/error with shown
-import std/web/oauth/provider with Addresses
-import std/web/oauth/sign_in/attempts with
-  Attempt, attempt_of, ended, new_attempt, text_for, with_one
-import std/web/oauth/sign_in/person with Expected, Person, person_with
-import std/web/oauth/sign_in/plan with Plan, SignIn, content, jar_of
-import std/web/oauth/tokens with Tokens, tokens_of
+import std/net/http (Header, Refusal, Request, Response, Route)
+import std/net/http/refusals (or_refused)
+import std/net/http/streaming (adding_headers)
+import std/net/urls (Url)
+import std/system/random (Random)
+import std/time (Clock)
+import std/web/oauth (App, OAuth, OAuthError)
+import std/web/oauth/asking (check_address, offered, shown_address)
+import std/web/oauth/error (shown)
+import std/web/oauth/provider (Addresses)
+import std/web/oauth/sign_in/attempts (Attempt, attempt_of, ended, new_attempt, text_for, with_one)
+import std/web/oauth/sign_in/person (Expected, Person, person_with)
+import std/web/oauth/sign_in/plan (Plan, SignIn, content, jar_of)
+import std/web/oauth/tokens (Tokens, tokens_of)
 
 /// Somebody who came back from the provider.
 pub(pkg) type Returned = {
@@ -267,7 +266,7 @@ fn complete(
 fn after_the_code(error: OAuthError) -> OAuthError {
   match error {
     NoAnswer(error) if error.can_retry() =>
-      NoAnswer({ error with problem: ConnectionLost("${error}"), repeatable: false })
+      NoAnswer({ ..error, problem: ConnectionLost("${error}"), repeatable: false })
     _ => error
   }
 }

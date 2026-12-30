@@ -1,7 +1,7 @@
 // A path that somebody else sends never leads out of the folder that it is for.
 
-import std/system/files with Files
-import std/system/zip with ZipArchive, ZipError
+import std/system/files (Files)
+import std/system/zip (ZipArchive, ZipError)
 
 test "a path in the folder is given back, whether something is there or not" {
   with files.in_memory([("up/a/b", "1"), ("secret", "2")])

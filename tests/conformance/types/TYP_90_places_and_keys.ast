@@ -1,4 +1,4 @@
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 type Order = { id: i32, customer: String, total: i32 } deriving (Eq, Debug)
 

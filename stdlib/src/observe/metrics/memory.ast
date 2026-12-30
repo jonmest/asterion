@@ -1,7 +1,7 @@
 /// Keeping the numbers of a program in memory, and writing them as Prometheus reads them (text format
 /// 0.0.4).
 
-import std/observe/metrics/metric with Metric, MetricChange, Metrics
+import std/observe/metrics/metric (Metric, MetricChange, Metrics)
 
 /// Runs `body`, and keeps its numbers in memory as long as it runs. Panics if two metrics that are not
 /// the same have one name.
@@ -59,13 +59,13 @@ fn changed(family: Family, labels: Array[String], change: MetricChange, most: us
 
     None => {
       let before = family.others.unwrap_or_else(fn() fresh(metric))
-      { family with others: Some(after(before, metric, change)) }
+      { ..family, others: Some(after(before, metric, change)) }
     }
   }
 }
 
 fn with_series(family: Family, labels: Array[String], series: Series) -> Family {
-  { family with series: family.series.insert(labels, series) }
+  { ..family, series: family.series.insert(labels, series) }
 }
 
 /// The number of a counter or a gauge, or the sum of what a histogram got. `counts` says how many
@@ -83,8 +83,8 @@ fn fresh(metric: Metric) -> Series {
 
 fn after(series: Series, metric: Metric, change: MetricChange) -> Series {
   match change {
-    Added(amount) => { series with number: series.number + amount }
-    Set(number) => { series with number }
+    Added(amount) => { ..series, number: series.number + amount }
+    Set(number) => { ..series, number }
 
     // `changed` takes these apart.
     Replaced(_) => series

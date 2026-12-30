@@ -1,11 +1,11 @@
 /// Links with which somebody without a key reads or writes one object.
 
-import std/cloud/storage/about with About, checked_about
-import std/cloud/storage/effect with LinkPurpose, Storage
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with checked_key
-import std/cloud/storage/kinds with PutCondition, UploadLink, can_be_version
-import std/time with Duration
+import std/cloud/storage/about (About, checked_about)
+import std/cloud/storage/effect (LinkPurpose, Storage)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (checked_key)
+import std/cloud/storage/kinds (PutCondition, UploadLink, can_be_version)
+import std/time (Duration)
 
 /// A URL with which anybody can read the object for as long as it `lives`: from a second to seven days, and with
 /// temporary keys at most as long as these. A browser shows the object, or saves it under the name `save_as`. Making one asks

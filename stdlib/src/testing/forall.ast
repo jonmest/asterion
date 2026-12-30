@@ -1,8 +1,8 @@
 /// Tests with many inputs that the computer makes up: `testing.forall`.
 
-import std/core/list with List
-import std/system/random with mixed
-import std/testing/arbitrary with Arbitrary, Choices
+import std/core/list (List)
+import std/system/random (mixed)
+import std/testing/arbitrary (Arbitrary, Choices)
 
 extern "intrinsic" {
   fn catch_panic[T, E](body: fn() -> T does E) -> Option[String] does E
@@ -27,7 +27,7 @@ type Failing[T] = { value: T, choices: Array[u64], message: String }
 /// also: property, quickcheck, proptest, fuzz
 ///
 /// ```ml
-/// import std/testing with forall
+/// import std/testing (forall)
 ///
 /// test "the order of a sum" {
 ///   forall(inputs: 1000, property: fn((a, b): (i16, i16)) assert(a.wrapping_add(b) == b.wrapping_add(a)))
@@ -141,7 +141,7 @@ fn tried[T: Arbitrary + Debug, X: Display, E](
 ) -> Search[T] does E {
   if search.tries == 0 { return search }
 
-  let search = { search with tries: search.tries - 1 }
+  let search = { ..search, tries: search.tries - 1 }
   let choose: fn(usize, u64) -> u64 = fn(place, most) choices.get(place).unwrap_or(0).min(most)
   let Some((value, choices)) = make(choose) else { return search }
   if !is_simpler(choices, search.best.choices) { return search }
@@ -149,7 +149,8 @@ fn tried[T: Arbitrary + Debug, X: Display, E](
   match failure(property, value) {
     None => search
     Some(message) => {
-      { search with
+      {
+        ..search,
         best: noted(Failing { value, choices, message }),
         times: search.times + 1,
       }

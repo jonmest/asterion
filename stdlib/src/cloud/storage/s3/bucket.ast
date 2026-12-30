@@ -1,13 +1,13 @@
 /// A bucket on a server that speaks S3, and the requests for it.
 
-import std/async with Async
-import std/cloud/aws/keys with AwsKeys
-import std/cloud/storage/key with ObjectKey, text
-import std/core/cell with Cell
-import std/net/http with Http, Method, Request
+import std/async (Async)
+import std/cloud/aws/keys (AwsKeys)
+import std/cloud/storage/key (ObjectKey, text)
+import std/core/cell (Cell)
+import std/net/http (Http, Method, Request)
 import std/net/urls
-import std/system/random with Random
-import std/time with Clock, Duration
+import std/system/random (Random)
+import std/time (Clock, Duration)
 
 /// Where the bucket is, and how it is asked.
 pub(pkg) type Bucket = {

@@ -1,9 +1,9 @@
 /// What the browser of somebody does in a test.
 
-import std/net/http with Http, Request, Response
-import std/net/http/sending with exchange, only_here
-import std/net/urls with Url
-import std/time with duration
+import std/net/http (Http, Request, Response)
+import std/net/http/sending (exchange, only_here)
+import std/net/urls (Url)
+import std/time (duration)
 
 /// What the browser of `subject` sends to the service after they signed in at the provider: the request that the second
 /// route of `sign_in.routes` waits for, with the cookies of `started`, the answer that sent them there. Panics if the

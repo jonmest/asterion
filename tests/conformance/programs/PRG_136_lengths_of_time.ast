@@ -2,8 +2,8 @@
 
 import std/encoding
 import std/encoding/json
-import std/testing with assert_panics
-import std/time with Duration, DurationParts, duration
+import std/testing (assert_panics)
+import std/time (Duration, DurationParts, duration)
 
 fn read(text: String) -> Option[i64] {
   Duration.parse(text).ok().map(fn(length) length.to_micros())

@@ -1,9 +1,9 @@
 /// Comparing bytes that come in parts with the sum of the whole object.
 
-import std/cloud/storage/kinds with Sum
-import std/core/cell with Cell
-import std/crypto/digest with Unfinished
-import std/encoding/compress with crc32
+import std/cloud/storage/kinds (Sum)
+import std/core/cell (Cell)
+import std/crypto/digest (Unfinished)
+import std/encoding/compress (crc32)
 import std/encoding/hex
 
 /// The sum of the bytes until now, and the one that it has to become.

@@ -1,13 +1,13 @@
 /// One connection to a server.
 
-import std/async with Async
-import std/database/redis/client/address with Target
-import std/database/redis/client/wire with Rest, WireError, no_rest
-import std/database/redis/command with RedisCommand, cmd, parts
-import std/database/redis/error with RedisError
-import std/database/redis/reply with Reply
-import std/net/tcp with Connection, Tcp
-import std/time with Clock, Duration, duration
+import std/async (Async)
+import std/database/redis/client/address (Target)
+import std/database/redis/client/wire (Rest, WireError, no_rest)
+import std/database/redis/command (RedisCommand, cmd, parts)
+import std/database/redis/error (RedisError)
+import std/database/redis/reply (Reply)
+import std/net/tcp (Connection, Tcp)
+import std/time (Clock, Duration, duration)
 
 /// A connection that is ready for commands, when it was opened, and when it was used last.
 pub(pkg) type Link = { connection: Connection, opened: Duration, used: Duration }

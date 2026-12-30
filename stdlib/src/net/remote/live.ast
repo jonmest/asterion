@@ -1,6 +1,6 @@
 /// What a page that shows a value and listens to its changes knows about their versions.
 
-import std/net/remote/api with Versioned
+import std/net/remote/api (Versioned)
 
 /// What a page that shows a value and listens to its changes knows about their versions, so that
 /// an answer that was made before a change cannot hide it, whichever comes first.
@@ -33,9 +33,9 @@ pub(pkg) fn changed[C](live: Live[C], change: Versioned[C]) -> (Live[C], Array[C
   match live.shown {
     Some(shown) if change.version <= shown => (live, [])
     Some(shown) if change.version == shown + 1 && live.waiting.is_empty() => {
-      ({ live with shown: Some(change.version) }, [change.value])
+      ({ ..live, shown: Some(change.version) }, [change.value])
     }
-    Some(_) | None => ({ live with waiting: live.waiting.push(change) }, [])
+    Some(_) | None => ({ ..live, waiting: live.waiting.push(change) }, [])
   }
 }
 

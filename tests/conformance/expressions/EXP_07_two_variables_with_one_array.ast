@@ -12,8 +12,8 @@ fn through_another(start: Array[i32]) -> Array[i32] {
 fn state_through_another(start: State) -> State {
   let mut state = start
   let mut other = state
-  other = { state with items: state.items.push(2), count: 5 }
-  state = { other with items: other.items.push(3) }
+  other = { ..state, items: state.items.push(2), count: 5 }
+  state = { ..other, items: other.items.push(3) }
   state
 }
 
@@ -56,14 +56,15 @@ test "a second variable that gets another array before it goes back" {
 test "a second variable with a record or an element" {
   let mut state = State { items: [1], count: 0 }
   let mut other = state
-  other = { state with items: state.items.push(2), count: 5 }
-  state = { other with items: other.items.push(3) }
+  other = { ..state, items: state.items.push(2), count: 5 }
+  state = { ..other, items: other.items.push(3) }
   assert(state == State { items: [1, 2, 3], count: 5 } && other.items == [1, 2])
 
   for item in 0..2 {
     state = {
       let mut old = state
-      { old with
+      {
+        ..old,
         count: {
           old = State { items: [7], count: 0 }
           item
@@ -79,8 +80,8 @@ test "a second variable with a record or an element" {
   for item in 0..2 {
     states[0] = {
       let mut old = states[0]
-      old = { old with count: item }
-      { old with items: old.items.push(item) }
+      old = { ..old, count: item }
+      { ..old, items: old.items.push(item) }
     }
   }
 

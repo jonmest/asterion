@@ -11,12 +11,25 @@
 /// - once every trade has settled, the holds equal what open orders still need, and each account
 ///   has what the trades of the tape gave and took.
 
-import std/core/decimal with Decimal
+import std/core/decimal (Decimal)
 
-import clearing_api with Clearing
-import exchange_api with
-  AccountView, BookLevel, BookView, Exchange, OrderStatus, OrderView, Price, Side, Symbol,
-  TradeView, empty_account, known_symbols, known_traders, price_amount
+import clearing_api (Clearing)
+import exchange_api (
+  AccountView,
+  BookLevel,
+  BookView,
+  Exchange,
+  OrderStatus,
+  OrderView,
+  Price,
+  Side,
+  Symbol,
+  TradeView,
+  empty_account,
+  known_symbols,
+  known_traders,
+  price_amount,
+)
 
 /// Everything a person can see of the exchange at one moment.
 pub type Snapshot = {

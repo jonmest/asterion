@@ -1,8 +1,8 @@
 //! Reading objects: whole, one part after the other, and from the middle. In memory and in a folder.
 
-import std/async with Async
-import std/cloud/storage with About, Storage, StorageError
-import std/system/files with FileError, Files
+import std/async (Async)
+import std/cloud/storage (About, Storage, StorageError)
+import std/system/files (FileError, Files)
 
 /// Runs `body` with each of the storages that need no server.
 fn with_each(

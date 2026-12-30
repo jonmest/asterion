@@ -1,17 +1,17 @@
 /// The rules of the board: who may do what, as the handler of `Board`.
 
-import std/async with Async
+import std/async (Async)
 import std/crypto/passwords
-import std/net/http with Http, HttpStream, Request, Response
-import std/net/remote with Caller, Feed, Versioned
+import std/net/http (Http, HttpStream, Request, Response)
+import std/net/remote (Caller, Feed, Versioned)
 import std/net/remote/calling
-import std/system/random with Random
-import std/time with Clock
-import std/web/sessions with Session, SignedIn
+import std/system/random (Random)
+import std/time (Clock)
+import std/web/sessions (Session, SignedIn)
 
-import board_api with AccountProblem, Board, api
-import elsewhere with Elsewhere
-import store with Account, Store
+import board_api (AccountProblem, Board, api)
+import elsewhere (Elsewhere)
+import store (Account, Store)
 
 /// The session of the caller. The call is denied if nobody is signed in.
 fn signed_in() -> SignedIn does Session[Unit], Caller {

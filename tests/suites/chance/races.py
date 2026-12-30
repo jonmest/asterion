@@ -48,7 +48,7 @@ fn hooks_{low}[T](body: fn() -> T does (Hook{name}, {"B" if name == "A" else "A"
 """
 
 
-HEAD = f"""import std/async with Async
+HEAD = f"""import std/async (Async)
 
 effect Others = A, B
 type One = {{ n: i32 }}

@@ -1,7 +1,7 @@
 //! What a file of YAML that somebody wrote by hand must not lose, and what a program writes that
 //! others have to read.
 
-import std/encoding with DecodeError, Number, Value
+import std/encoding (DecodeError, Number, Value)
 import std/encoding/yaml
 
 type Server = {

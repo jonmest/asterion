@@ -1,4 +1,4 @@
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 test "existing checked functions work on a value and on a type" {
   assert(3.try_add(4) == Some(7) && i32.try_add(3, 4) == Some(7))

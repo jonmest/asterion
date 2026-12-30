@@ -1,7 +1,7 @@
 // The effects of a call say which type a variant among its arguments belongs to, when the code
 // around the call can have only one effect of that name.
 
-import types/messages with Level, Msg
+import types/messages (Level, Msg)
 
 effect Page[M] {
   fn click(message: M) -> Unit

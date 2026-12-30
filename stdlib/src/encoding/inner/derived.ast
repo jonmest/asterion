@@ -1,10 +1,10 @@
 /// What the code that `deriving` writes calls (TYP-39). It reads every field before it fails, so
 /// that the failure has all mistakes, and makes nothing on the way that a right value does not need.
 
-import std/encoding/error with DecodeError, inside_of, problem, together, wrong
-import std/encoding/inner/near with hint
-import std/encoding/shape with Shape
-import std/encoding/value with Decode, Shaped, Value, expected, field
+import std/encoding/error (DecodeError, inside_of, problem, together, wrong)
+import std/encoding/inner/near (hint)
+import std/encoding/shape (Shape)
+import std/encoding/value (Decode, Shaped, Value, expected, field)
 
 /// The shape of the type that the function takes.
 pub(pkg) fn shape_of[T: Shaped](_type: fn(T) -> Unit) -> Shape {

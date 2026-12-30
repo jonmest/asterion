@@ -1,23 +1,23 @@
 /// The type `LocalDateTime` of `std/time`, and the way between a moment and what the calendars and clocks
 /// of a zone show.
 
-import std/core/units with Source
-import std/time/calendar with floor_div
-import std/time/date with Date
-import std/time/error with TimeError, TimeProblem
-import std/time/pattern with Pattern, Shown
+import std/core/units (Source)
+import std/time/calendar (floor_div)
+import std/time/date (Date)
+import std/time/error (TimeError, TimeProblem)
+import std/time/pattern (Pattern, Shown)
 import std/time/pattern_reading
 import std/time/reading
-import std/time/time with Time
-import std/time/time_of_day with TimeOfDay
-import std/time/zone with AtChange, Zone
+import std/time/time (Time)
+import std/time/time_of_day (TimeOfDay)
+import std/time/zone (AtChange, Zone)
 
 /// What a calendar and a clock on the wall show together, such as the start of a meeting. Which moment it
 /// is depends on the zone: `shown.to_time(zone)`.
 /// also: PlainDateTime, NaiveDateTime, DateTime
 ///
 /// ```ml
-/// import std/time with TimeOfDay, Zone, date
+/// import std/time (TimeOfDay, Zone, date)
 ///
 /// let meeting = date"2027-07-01".at(TimeOfDay.new(9, 30)?)
 /// let moment = meeting.to_time(Zone.parse("Europe/Stockholm")?)
@@ -81,7 +81,7 @@ impl Debug for LocalDateTime {
 /// also: in_zone, at_zone, to_zone, in_utc, to_utc
 ///
 /// ```ml
-/// import std/time with Time, Zone
+/// import std/time (Time, Zone)
 ///
 /// let shown = Time.parse("2027-01-31T23:30:00Z")?.to_local(Zone.parse("Asia/Tokyo")?)
 /// assert("${shown.date}" == "2027-02-01" && shown.time.hour() == 8)
@@ -97,7 +97,7 @@ pub(pkg) fn to_local(time: local Time, zone: local Zone) -> LocalDateTime {
 /// says which moment it is. `to_times` is for a program that wants to ask.
 ///
 /// ```ml
-/// import std/time with LocalDateTime, Zone
+/// import std/time (LocalDateTime, Zone)
 ///
 /// let stockholm = Zone.parse("Europe/Stockholm")?
 /// let twice = LocalDateTime.parse("2027-10-31T02:30:00")?
@@ -113,7 +113,7 @@ pub fn to_time(shown: local LocalDateTime, zone: local Zone, at_change: AtChange
 /// hour that they show twice in autumn.
 ///
 /// ```ml
-/// import std/time with LocalDateTime, Zone
+/// import std/time (LocalDateTime, Zone)
 ///
 /// let missing = LocalDateTime.parse("2027-03-28T02:30:00")?
 /// assert(missing.to_times(Zone.parse("Europe/Stockholm")?) == [])

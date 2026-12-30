@@ -2,8 +2,8 @@
 /// message, JSON, and plain values that can be missing.
 ///
 /// ```ml
-/// import std/time with Clock, Duration
-/// import std/encoding/proto/well_known with Timestamp
+/// import std/time (Clock, Duration)
+/// import std/encoding/proto/well_known (Timestamp)
 ///
 /// fn main() {
 ///   let now = Timestamp.from_time(Clock.now())
@@ -17,17 +17,41 @@
 /// ```
 
 /// Messages
-pub import std/encoding/proto/well_known/messages with
-  Any, Duration, Empty, FieldMask, ListValue, NullValue, Struct, Timestamp, Value, ValueKind,
-  any_file, duration_file, empty_file, field_mask_file, struct_file, timestamp_file
+pub import std/encoding/proto/well_known/messages (
+  Any,
+  Duration,
+  Empty,
+  FieldMask,
+  ListValue,
+  NullValue,
+  Struct,
+  Timestamp,
+  Value,
+  ValueKind,
+  any_file,
+  duration_file,
+  empty_file,
+  field_mask_file,
+  struct_file,
+  timestamp_file,
+)
 
 /// Plain values that can be missing
-pub import std/encoding/proto/well_known/wrappers with
-  BoolValue, BytesValue, DoubleValue, FloatValue, Int32Value, Int64Value, StringValue, UInt32Value,
-  UInt64Value, wrappers_file
+pub import std/encoding/proto/well_known/wrappers (
+  BoolValue,
+  BytesValue,
+  DoubleValue,
+  FloatValue,
+  Int32Value,
+  Int64Value,
+  StringValue,
+  UInt32Value,
+  UInt64Value,
+  wrappers_file,
+)
 
 /// Times
-pub import std/encoding/proto/well_known/times with from_duration, from_time, to_duration, to_time
+pub import std/encoding/proto/well_known/times (from_duration, from_time, to_duration, to_time)
 
 /// Any message
-pub import std/encoding/proto/well_known/any with from_any, to_any, type_name
+pub import std/encoding/proto/well_known/any (from_any, to_any, type_name)

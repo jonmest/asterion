@@ -2,11 +2,11 @@
 //! sent once more with the time of AWS.
 
 import std/async
-import std/cloud/aws with AwsError, AwsKeys, Credentials
-import std/cloud/storage with Storage
-import std/net/http with Http, HttpError, Request, Response
+import std/cloud/aws (AwsError, AwsKeys, Credentials)
+import std/cloud/storage (Storage)
+import std/net/http (Http, HttpError, Request, Response)
 import std/system/random
-import std/time with Clock, Duration, Time, duration
+import std/time (Clock, Duration, Time, duration)
 
 /// The clock of this machine, which a test sets while the program runs.
 effect Machine { fn set(time: Time) -> Unit }

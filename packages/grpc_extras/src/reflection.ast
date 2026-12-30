@@ -1,16 +1,24 @@
 /// The service with which tools find out what a server has.
 
-import std/core/list with List
+import std/core/list (List)
 import std/encoding/proto
-import std/encoding/proto/coding with File
-import std/net/grpc with MessageStream, Service
+import std/encoding/proto/coding (File)
+import std/net/grpc (MessageStream, Service)
 import std/net/grpc/stubs
 
-import google/rpc/error_details with error_details_file
-import grpc/reflection/v1/reflection as messages with
-  ErrorResponse, ExtensionNumberResponse, FileDescriptorResponse, ListServiceResponse,
-  ServerReflection, ServerReflectionRequest, ServerReflectionResponse,
-  ServerReflectionResponseMessageResponse, ServiceResponse, reflection_file
+import google/rpc/error_details (error_details_file)
+import grpc/reflection/v1/reflection (
+  ErrorResponse,
+  ExtensionNumberResponse,
+  FileDescriptorResponse,
+  ListServiceResponse,
+  ServerReflection,
+  ServerReflectionRequest,
+  ServerReflectionResponse,
+  ServerReflectionResponseMessageResponse,
+  ServiceResponse,
+  reflection_file,
+) as messages
 
 /// The services with one more, which tells tools about all of them. Everyone who can call the server
 /// can then read what its `.proto` files say, without their comments.
@@ -50,7 +58,8 @@ pub(pkg) fn answering[T, E](
   handle body() {
     ServerReflection.server_reflection_info(requests) => {
       let answers: MessageStream[ServerReflectionResponse] = requests.map(fn(request) {
-        { ServerReflectionResponse.empty() with
+        {
+          ..ServerReflectionResponse.empty(),
           valid_host: request.host,
           original_request: Some(request),
           message_response: Some(answer(names, files, request)),
@@ -69,17 +78,18 @@ fn answer(
   let file = fn(is_wanted: fn(File) -> Bool) match found(files, is_wanted) {
     Some(file) => {
       let all = with_imports([file]).map(fn(file) file.description())
-      ServerReflectionResponseMessageResponse.FileDescriptorResponse(
-        { FileDescriptorResponse.empty() with file_descriptor_proto: all },
-      )
+      ServerReflectionResponseMessageResponse.FileDescriptorResponse({
+        ..FileDescriptorResponse.empty(),
+        file_descriptor_proto: all,
+      })
     }
     None => missing("the server has no such file")
   }
 
   match request.message_request {
     Some(ListServices(_)) => {
-      let services = names.map(fn(name) { ServiceResponse.empty() with name: name })
-      ListServicesResponse({ ListServiceResponse.empty() with service: services })
+      let services = names.map(fn(name) { ..ServiceResponse.empty(), name: name })
+      ListServicesResponse({ ..ListServiceResponse.empty(), service: services })
     }
 
     Some(FileByFilename(path)) => file(fn(file) file.path() == path)
@@ -89,7 +99,7 @@ fn answer(
       if found(files, fn(file) file.declares(name)).is_none() {
         return missing("the server has no such type")
       }
-      AllExtensionNumbersResponse({ ExtensionNumberResponse.empty() with base_type_name: name })
+      AllExtensionNumbersResponse({ ..ExtensionNumberResponse.empty(), base_type_name: name })
     }
 
     Some(FileContainingExtension(_)) => missing("the server has no extensions")
@@ -99,7 +109,7 @@ fn answer(
 
 fn missing(message: String) -> ServerReflectionResponseMessageResponse {
   // 5 is `NotFound`.
-  let error = { ErrorResponse.empty() with error_code: 5, error_message: message }
+  let error = { ..ErrorResponse.empty(), error_code: 5, error_message: message }
   ServerReflectionResponseMessageResponse.ErrorResponse(error)
 }
 

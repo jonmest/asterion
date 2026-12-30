@@ -1,16 +1,16 @@
 /// Links to objects on the server.
 
-import std/cloud/aws/keys with AwsKeys
-import std/cloud/aws/signing with sign_url
-import std/cloud/storage/about with attachment
-import std/cloud/storage/effect with LinkPurpose
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/kinds with UploadLink
-import std/cloud/storage/s3/asking with check_bucket
-import std/cloud/storage/s3/bucket with Asking, Bucket, request_for
-import std/cloud/storage/s3/headers with condition_of, headers_of
-import std/cloud/storage/s3/uploads with part_query
-import std/time with Clock, Duration
+import std/cloud/aws/keys (AwsKeys)
+import std/cloud/aws/signing (sign_url)
+import std/cloud/storage/about (attachment)
+import std/cloud/storage/effect (LinkPurpose)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/kinds (UploadLink)
+import std/cloud/storage/s3/asking (check_bucket)
+import std/cloud/storage/s3/bucket (Asking, Bucket, request_for)
+import std/cloud/storage/s3/headers (condition_of, headers_of)
+import std/cloud/storage/s3/uploads (part_query)
+import std/time (Clock, Duration)
 
 pub(pkg) fn link(
   bucket: Bucket,
@@ -19,7 +19,7 @@ pub(pkg) fn link(
 ) -> UploadLink does Asking, Fail[StorageError] {
   check_bucket(bucket)?
 
-  let bucket = { bucket with address: bucket.link_address }
+  let bucket = { ..bucket, address: bucket.link_address }
 
   let (request, size) = match purpose {
     ToRead { key, save_as } => {

@@ -1,8 +1,8 @@
-import std/async with Async
-import std/database/redis with Redis, RedisCommand, RedisError, Reply, cmd
+import std/async (Async)
+import std/database/redis (Redis, RedisCommand, RedisError, Reply, cmd)
 import std/database/redis/lists
-import std/database/redis/locks with LockError
-import std/time with Clock, Duration, Time, duration
+import std/database/redis/locks (LockError)
+import std/time (Clock, Duration, Time, duration)
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
 fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {

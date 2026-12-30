@@ -1,7 +1,7 @@
 //! Changes of an array in a variable that closures and clauses of handlers share. Nobody sees the
 //! variable while its array is being changed.
 
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 effect Emit {
   fn item(n: i32) -> Unit

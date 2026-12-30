@@ -1,11 +1,19 @@
 /// The type `Value` of `std/encoding`, into which every format is read, and the traits `Encode` and
 /// `Decode`, which go from the types of a program to it and back.
 
-import std/debug with DebugParts
-import std/encoding/error with
-  DecodeError, Mistake, inside_of, most_mistakes, problem, text_of, together, wrong
-import std/encoding/number with Number
-import std/encoding/shape with Shape
+import std/debug (DebugParts)
+import std/encoding/error (
+  DecodeError,
+  Mistake,
+  inside_of,
+  most_mistakes,
+  problem,
+  text_of,
+  together,
+  wrong,
+)
+import std/encoding/number (Number)
+import std/encoding/shape (Shape)
 
 /// A value of a file, of a request, or of another program, whatever its format is. The fields of an
 /// object keep their order.
@@ -138,7 +146,7 @@ pub fn at(value: Value, path: local Array[String]) -> Option[Value] {
 /// The value at a place inside of another one, as a type of the program:
 ///
 /// ```ml
-/// import std/core/decimal with Decimal
+/// import std/core/decimal (Decimal)
 /// import std/encoding/json
 ///
 /// let order = json.parse("{\"items\": [{\"price\": 19.99}]}")?
@@ -153,7 +161,7 @@ pub fn read[T: Decode](value: Value, path: Array[String]) -> T does Fail[DecodeE
       Ok(read) => read
       Err(error) => {
         let mistakes =
-          error.mistakes.map(fn(mistake) { mistake with path: path.concat(mistake.path) })
+          error.mistakes.map(fn(mistake) { ..mistake, path: path.concat(mistake.path) })
         Fail.raise(DecodeError { mistakes })
       }
     }

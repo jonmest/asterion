@@ -3,7 +3,7 @@
 /// Why a text or numbers are not what a function of `std/time` reads.
 ///
 /// ```ml
-/// import std/time with Date
+/// import std/time (Date)
 ///
 /// assert(Date.parse("2027-02-30").map_err(fn(error) error.problem) == Err(OutOfRange))
 /// ```

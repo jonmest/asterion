@@ -1,9 +1,9 @@
 /// The dates in the headers of HTTP, as RFC 9110 says in part 5.6.7.
 
-import std/core/units with Source
+import std/core/units (Source)
 import std/time/calendar
-import std/time/error with TimeProblem
-import std/time/pattern with Shown, months, short, weekdays
+import std/time/error (TimeProblem)
+import std/time/pattern (Shown, months, short, weekdays)
 import std/time/reading
 
 /// The text of the microseconds since 1970 in the form of today, without parts of a second.

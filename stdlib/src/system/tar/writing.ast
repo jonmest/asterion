@@ -1,13 +1,13 @@
 /// Writing tar files: the type `TarWriter` of `std/system/tar`.
 
-import std/core/stream with Stream, Writer
-import std/system/files with FileError, Files
+import std/core/stream (Stream, Writer)
+import std/system/files (FileError, Files)
 import std/system/paths
-import std/system/paths/inner/bytes with bytes_of, is_path
-import std/system/tar/entry with TarError, TarKind
-import std/system/zip/inner/state with State
-import std/system/zip/inner/unpacking with is_inside
-import std/time with Time
+import std/system/paths/inner/bytes (bytes_of, is_path)
+import std/system/tar/entry (TarError, TarKind)
+import std/system/zip/inner/state (State)
+import std/system/zip/inner/unpacking (is_inside)
+import std/time (Time)
 
 /// A tar file that is written, one file after the other. `tar.create` makes one. `E` is what
 /// writing its bytes needs. One task at a time adds to it, because the bytes of two would be mixed: two at once are a

@@ -1,19 +1,27 @@
 /// Reading objects from the server.
 
-import std/cloud/storage/effect with ObjectRange
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with ObjectKey, text
-import std/cloud/storage/kinds with PutCondition, can_be_version
-import std/cloud/storage/s3/asking with
-  Refused, begun, failure, most_bytes, patiently, refusal, refused, signed
-import std/cloud/storage/s3/bucket with Asking, Bucket, request_for
-import std/cloud/storage/s3/headers with condition_of, info_of, sum_of, version_of
-import std/cloud/storage/s3/looking with info, missing
-import std/cloud/storage/source with OpenObject, Transfer, opened
-import std/core/cell with Cell
-import std/core/stream with Stream
-import std/net/http with Http, HttpError, Response
-import std/net/http/sending with accepted, body_of, whole
+import std/cloud/storage/effect (ObjectRange)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (ObjectKey, text)
+import std/cloud/storage/kinds (PutCondition, can_be_version)
+import std/cloud/storage/s3/asking (
+  Refused,
+  begun,
+  failure,
+  most_bytes,
+  patiently,
+  refusal,
+  refused,
+  signed,
+)
+import std/cloud/storage/s3/bucket (Asking, Bucket, request_for)
+import std/cloud/storage/s3/headers (condition_of, info_of, sum_of, version_of)
+import std/cloud/storage/s3/looking (info, missing)
+import std/cloud/storage/source (OpenObject, Transfer, opened)
+import std/core/cell (Cell)
+import std/core/stream (Stream)
+import std/net/http (Http, HttpError, Response)
+import std/net/http/sending (accepted, body_of, whole)
 
 /// The head of an answer, and the bytes of the object from the position `at` on.
 type Answer = {
@@ -105,7 +113,7 @@ fn begin(
 ) -> Option[(Answer, Extent)] does Asking, Fail[Refused] {
   // A server that gives no versions cannot compare them.
   let version = range.version.filter(fn(version) !version.is_empty())
-  let answer: Result[Answer, HttpError] = sent(bucket, key, { range with version })?
+  let answer: Result[Answer, HttpError] = sent(bucket, key, { ..range, version })?
 
   match answer {
     Ok(answer) if answer.head.status >= 300 => Fail.raise(refusal(answer.head))

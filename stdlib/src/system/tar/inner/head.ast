@@ -1,7 +1,7 @@
 /// The 512 bytes before each file in a tar file: POSIX.1-2017 `pax`, "ustar Interchange Format",
 /// with what GNU `tar` does differently.
 
-import std/system/tar/entry with TarError
+import std/system/tar/entry (TarError)
 
 /// A head as it is written. A longer name and a larger size can come in a head before it.
 pub(pkg) type Head = {

@@ -1,8 +1,8 @@
 /// Types whose values can be made up, for `testing.forall`: the trait `Arbitrary` of `std/testing`.
 
-import std/core/decimal with Decimal
-import std/core/list with List
-import std/time with Date, Duration, Time
+import std/core/decimal (Decimal)
+import std/core/list (List)
+import std/time (Date, Duration, Time)
 
 /// The numbers that a value is made of. Its operations are for a handler, and can change:
 /// `forall` handles them, and an `Arbitrary` of your own is made of those that are there.
@@ -28,7 +28,7 @@ pub(pkg) fn variant(count: usize) -> usize does Choices {
 /// also: pick, element, sampled_from, frequency
 ///
 /// ```ml
-/// import std/testing with Arbitrary, Choices, forall, one_of
+/// import std/testing (Arbitrary, Choices, forall, one_of)
 ///
 /// type Coin = { cents: i32 } deriving (Debug)
 ///

@@ -1,12 +1,12 @@
 /// The JSON of DynamoDB for items, writes, and searches.
 
-import std/encoding with Encode, Value
+import std/encoding (Encode, Value)
 import std/encoding/base64
 
-import attribute with Attribute
-import expression with Expression, fragments
-import search with Search
-import write with Write
+import attribute (Attribute)
+import expression (Expression, fragments)
+import search (Search)
+import write (Write)
 
 /// An item as DynamoDB writes it: its names with their values.
 pub(pkg) fn item_json(item: Attribute) -> Value {

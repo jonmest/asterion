@@ -3,8 +3,8 @@
 ///
 /// ```ml
 /// import std/net/http
-/// import std/net/remote with Api
-/// import std/net/remote/calling with Answer
+/// import std/net/remote (Api)
+/// import std/net/remote/calling (Answer)
 ///
 /// let api = Api { path: "/api/notes", version: "1" }
 /// let answer = calling.read(api, Ok(http.json(7))).ok().unwrap_or(Answer.Value(Null))
@@ -12,19 +12,19 @@
 /// ```
 
 /// The side that calls
-pub import std/net/remote/asking with read, request, send, send_within, waiting_time
+pub import std/net/remote/asking (read, request, send, send_within, waiting_time)
 
 /// The side that answers
-pub import std/net/remote/answering with answer, call_of, operation_of, request_id, unavailable
+pub import std/net/remote/answering (answer, call_of, operation_of, request_id, unavailable)
 
-pub import std/net/remote/serving with answer_in_parts
+pub import std/net/remote/serving (answer_in_parts)
 
 /// Answers
-pub import std/net/remote/answer with Answer, feed, outcome, reply, reply_failing, reply_feed, value
+pub import std/net/remote/answer (Answer, feed, outcome, reply, reply_failing, reply_feed, value)
 
-pub import std/net/remote/caller with Call, Sent
+pub import std/net/remote/caller (Call, Sent)
 
 /// Pages
-pub import std/net/remote/page with Event, Heard, exchange, follow, listen
+pub import std/net/remote/page (Event, Heard, exchange, follow, listen)
 
-pub import std/net/remote/live with Live, Load, changed, is_current, live, loaded, misses, shown
+pub import std/net/remote/live (Live, Load, changed, is_current, live, loaded, misses, shown)

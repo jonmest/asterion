@@ -1,11 +1,11 @@
 //! The types of `std/time` in every format: the same text, the same mistakes, and their places.
 
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/csv
 import std/encoding/json
 import std/encoding/toml
 import std/encoding/yaml
-import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone, date, duration
+import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone, date, duration)
 
 type Visit = {
   at: Time,

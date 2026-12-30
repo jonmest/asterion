@@ -4,7 +4,7 @@
 import std/web/page/visit
 
 import app
-import pretend_test with pretend_api, saved, service_down, titles
+import pretend_test (pretend_api, saved, service_down, titles)
 
 test "the page loads the notes newest first, and the stats" {
   let page = pretend_api(saved()) { visit.open(app.app()) }

@@ -1,10 +1,10 @@
 // What goes around routes is a function. It can add headers, refuse, or answer an effect that the
 // routes perform, such as who is signed in.
 
-import std/async with Async
-import std/net/http with HttpError, HttpStream, Method, Refusal, Request, Response, Route
+import std/async (Async)
+import std/net/http (HttpError, HttpStream, Method, Refusal, Request, Response, Route)
 import std/net/http/around
-import std/time with Duration
+import std/time (Duration)
 
 effect Session { fn name() -> String }
 
@@ -96,7 +96,7 @@ test "a site can be named as people write its address" {
     )?
   })
 
-  let post = { with_session("/me") with method: Post }.with_header("host", "api.example")
+  let post = { ..with_session("/me"), method: Post }.with_header("host", "api.example")
   let from = fn(named: String, origin: String) {
     let answer = ask(routes(named), post.with_header("origin", origin))?
     (
@@ -129,7 +129,7 @@ test "a site can be named as people write its address" {
 
 test "a page of another site changes nothing" {
   let routes = Route.around(signed_in(), fn(request, next) around.same_site(request, body: next)?)
-  let post = { with_session("/me") with method: Post }
+  let post = { ..with_session("/me"), method: Post }
   let host = post.with_header("host", "shop.example")
   assert(ask(routes, host.with_header("origin", "https://shop.example"))?.status == 204)
   assert(ask(routes, host.with_header("origin", "https://evil.example"))?.status == 403)

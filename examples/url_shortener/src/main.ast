@@ -5,8 +5,8 @@
 /// /links/<code>/stats` answers `{"code": ..., "hits": ...}`. Tests ask the routes through the
 /// in-memory handler of `Links`, without sockets.
 
-import std/core/list with List
-import std/net/http with HttpError, HttpServer, Method, Refusal, Request, Response, Route
+import std/core/list (List)
+import std/net/http (HttpError, HttpServer, Method, Refusal, Request, Response, Route)
 
 /// A URL that a link may lead to, checked when the JSON is read.
 pub opaque type Target = String deriving (Eq, Debug, Encode, Decode(target))
@@ -79,7 +79,7 @@ pub fn in_memory[T, E](body: fn() -> T does (Links, E)) -> T does E {
     Links.visit(code) => match links.get(code) {
       None => resume(None)
       Some(link) => {
-        let changed = { link with hits: link.hits + 1 }
+        let changed = { ..link, hits: link.hits + 1 }
         links = links.insert(code, changed)
         resume(Some(changed.url))
       }

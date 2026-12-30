@@ -1,16 +1,16 @@
 /// Working on a stream with others, in a group.
 
-import std/async with Async, CanRetry, Channel, Task
-import std/core/cell with Cell
-import std/database/redis/asking with ask, script
-import std/database/redis/command with cmd
-import std/database/redis/driver with Redis
-import std/database/redis/error with RedisError
-import std/database/redis/reply with Reply
+import std/async (Async, CanRetry, Channel, Task)
+import std/core/cell (Cell)
+import std/database/redis/asking (ask, script)
+import std/database/redis/command (cmd)
+import std/database/redis/driver (Redis)
+import std/database/redis/error (RedisError)
+import std/database/redis/reply (Reply)
 import std/database/redis/scripts
-import std/database/redis/streams/entry with StreamEntry, entries_of_one
-import std/database/redis/streams/trying with tried
-import std/time with Clock, Duration, duration
+import std/database/redis/streams/entry (StreamEntry, entries_of_one)
+import std/database/redis/streams/trying (tried)
+import std/time (Clock, Duration, duration)
 
 /// Where a group begins that is not there yet.
 pub(pkg) type GroupStart =
@@ -67,7 +67,7 @@ pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + C
 
     let begin = fn(entry: StreamEntry, tries: usize) {
       // It is written down first, because the task can be over before `spawn` gives it back.
-      member.change(fn(now) ({ now with working: now.working.insert(entry.id, None) }, ()))
+      member.change(fn(now) ({ ..now, working: now.working.insert(entry.id, None) }, ()))
 
       let task = tasks.spawn {
         let mut is_over = false
@@ -97,7 +97,7 @@ pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + C
 
       member.change(fn(now) {
         if !now.working.contains(entry.id) { return (now, ()) }
-        ({ now with working: now.working.insert(entry.id, Some(task)) }, ())
+        ({ ..now, working: now.working.insert(entry.id, Some(task)) }, ())
       })
     }
 
@@ -128,7 +128,7 @@ pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + C
           }
 
           Err(error) if is_gone(error) => match joined(place) {
-            Ok(name) => member.change(fn(now) ({ now with name }, ()))
+            Ok(name) => member.change(fn(now) ({ ..now, name }, ()))
             Err(error) if !error.is_temporary() => Fail.raise(error)
             // The next question finds out again that the group is not there.
             Err(_) => Async.sleep_about(pause)
@@ -229,7 +229,7 @@ fn hold(place: local Place, member: Cell[Member], freed: Channel[Unit]) -> Unit 
 
 /// Lets a new entry begin in the place of one.
 fn free(member: Cell[Member], freed: Channel[Unit], id: String) -> Unit does Async {
-  member.change(fn(now) ({ now with working: now.working.remove(id) }, ()))
+  member.change(fn(now) ({ ..now, working: now.working.remove(id) }, ()))
   let _ = freed.send_now(())
 }
 
@@ -250,7 +250,7 @@ fn done(
   insisted {
     let _: Unit = ask(cmd"xack ${place.stream} ${place.group} ${entry.id}")?
   }?
-  member.change(fn(now) ({ now with aside: 0 }, ()))
+  member.change(fn(now) ({ ..now, aside: 0 }, ()))
 }
 
 /// Puts an entry into the stream for those that were not handled, or fails if there is none.
@@ -264,7 +264,7 @@ fn put_aside(
     Fail.raise(Unhandled { entry: entry.id, problem })
   }
 
-  let count = member.change(fn(now) ({ now with aside: now.aside + 1 }, now.aside + 1))
+  let count = member.change(fn(now) ({ ..now, aside: now.aside + 1 }, now.aside + 1))
   if count > most_aside {
     Fail.raise(Unhandled {
       entry: entry.id,

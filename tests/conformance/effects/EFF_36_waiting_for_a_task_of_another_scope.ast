@@ -1,9 +1,9 @@
 // A `Task` can go through a channel to code outside of the scope of its task, and that scope can end
 // first. Whoever waits for the task then gets its result, or a panic if it has none.
 
-import std/async with Async, Channel, Task
-import std/testing with assert_panics
-import std/time with duration
+import std/async (Async, Channel, Task)
+import std/testing (assert_panics)
+import std/time (duration)
 
 /// Runs `inner` in a scope of its own, which can fail, and then `outer` with the task that it started.
 fn after[T](

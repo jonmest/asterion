@@ -1,6 +1,6 @@
 /// The type `Counter` of `std/observe/metrics`.
 
-import std/observe/metrics/metric with Metric, Metrics
+import std/observe/metrics/metric (Metric, Metrics)
 
 /// A number that only grows, such as the orders since the program started.
 pub(pkg) opaque type Counter = { of: Metric }

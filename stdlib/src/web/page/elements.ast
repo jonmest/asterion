@@ -2,7 +2,7 @@
 /// `if` and a list a loop:
 ///
 /// ```ml
-/// import std/web/page with View, attribute, div, p, text
+/// import std/web/page (View, attribute, div, p, text)
 ///
 /// fn price(cents: i32, is_new: Bool) -> Unit does View {
 ///   div(class: "price") {
@@ -15,7 +15,7 @@
 ///
 /// Classes add up. Every other attribute stands in an element once, and anywhere in it.
 
-import std/web/page/inner/effects with Attribute, Drawing, Event, Handler, Run, View, detail
+import std/web/page/inner/effects (Attribute, Drawing, Event, Handler, Run, View, detail)
 import std/web/page/inner/keys
 import std/web/page/inner/tree
 

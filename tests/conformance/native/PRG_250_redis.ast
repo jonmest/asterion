@@ -1,9 +1,9 @@
-import std/async with Async, CanRetry
-import std/database/redis with Redis, RedisError, cmd
+import std/async (Async, CanRetry)
+import std/database/redis (Redis, RedisError, cmd)
 import std/database/redis/lists
-import std/database/redis/locks with LockError
-import std/time with Clock, Duration, Time, duration
-import std/web/sessions with SessionStore, StoredSession
+import std/database/redis/locks (LockError)
+import std/time (Clock, Duration, Time, duration)
+import std/web/sessions (SessionStore, StoredSession)
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
 fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
@@ -127,7 +127,7 @@ test "sessions are kept until they end, change, and are deleted together" {
 
     assert(
       SessionStore.find("a").expect("no failure")
-        == Some({ record("Ada", 10, 3000) with value: "2" }),
+        == Some({ ..record("Ada", 10, 3000), value: "2" }),
     )
 
     Async.sleep(Duration.millis(4000))

@@ -3,7 +3,7 @@
 // `concat([])`, which keeps what they contain, so that the later changes could happen in place, and
 // then looks at every other name that had the outer array, an element, or an inner array.
 
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 type Open = { name: String, children: Array[i32], count: u8 } deriving (Eq, Debug)
 
@@ -26,8 +26,8 @@ fn open(name: String) -> Open {
 /// A stack with two open elements, whose arrays were each changed once.
 fn started() -> Array[Open] {
   let mut stack = [open("a"), open("b")]
-  stack[0] = { stack[0] with children: stack[0].children.push(1) }
-  stack[1] = { stack[1] with children: stack[1].children.push(2) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(1) }
+  stack[1] = { ..stack[1], children: stack[1].children.push(2) }
   stack
 }
 
@@ -56,7 +56,7 @@ fn closed() -> (Array[Open], Array[usize]) {
 
     Page.text(value) => {
       let last = stack.len() - 1
-      stack[last] = { stack[last] with children: stack[last].children.push(value) }
+      stack[last] = { ..stack[last], children: stack[last].children.push(value) }
       resume(())
     }
 
@@ -65,7 +65,7 @@ fn closed() -> (Array[Open], Array[usize]) {
       seen = seen.push(stack)
       stack = stack.take(stack.len() - 1)
       let last = stack.len() - 1
-      stack[last] = { stack[last] with children: stack[last].children.push(top.children[0]) }
+      stack[last] = { ..stack[last], children: stack[last].children.push(top.children[0]) }
       done = done.push(top)
       resume(())
     }
@@ -89,15 +89,15 @@ test "the same record at two positions" {
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
   stack = stack.push(stack[0])
-  stack[0] = { stack[0] with children: stack[0].children.push(3) }
-  stack[2] = { stack[2] with children: stack[2].children.push(4) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(3) }
+  stack[2] = { ..stack[2], children: stack[2].children.push(4) }
   assert(stack[0].children == [1, 3] && stack[1].children == [2] && stack[2].children == [1, 4])
 
   let same = open("c")
   let mut pair = [same, same]
-  pair[0] = { pair[0] with children: pair[0].children.push(5) }
-  pair[0] = { pair[0] with children: pair[0].children.push(6) }
-  pair[1] = { pair[1] with children: pair[1].children.push(7) }
+  pair[0] = { ..pair[0], children: pair[0].children.push(5) }
+  pair[0] = { ..pair[0], children: pair[0].children.push(6) }
+  pair[1] = { ..pair[1], children: pair[1].children.push(7) }
   assert(pair[0].children == [5, 6] && pair[1].children == [7] && same.children == [])
 }
 
@@ -110,7 +110,7 @@ test "an element read into a variable, then changed through the array" {
   let first = stack[0]
   let children = stack[1].children
   let name = stack[1].name
-  stack[0] = { stack[0] with children: stack[0].children.push(3) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(3) }
   stack[1].children = stack[1].children.push(4)
   stack[1].children[0] = 5
   assert(first.children == [1] && children == [2] && name == "b")
@@ -118,7 +118,7 @@ test "an element read into a variable, then changed through the array" {
 
   let length = stack[0].children.len()
   let empty = stack[0].children.is_empty()
-  stack[0] = { stack[0] with children: stack[0].children.push(6) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(6) }
   assert(length == 2 && !empty && stack[0].children == [1, 3, 6])
 }
 
@@ -130,17 +130,17 @@ test "the array of records copied to another variable, then changed" {
 
   let copy = stack
   let mut other = stack
-  stack[0] = { stack[0] with children: stack[0].children.push(3) }
-  other[0] = { other[0] with children: other[0].children.push(4) }
-  stack[0] = { stack[0] with children: stack[0].children.push(5) }
-  other[0] = { other[0] with children: other[0].children.push(6) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(3) }
+  other[0] = { ..other[0], children: other[0].children.push(4) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(5) }
+  other[0] = { ..other[0], children: other[0].children.push(6) }
   assert(copy[0].children == [1] && stack[0].children == [1, 3, 5])
   assert(other[0].children == [1, 4, 6])
 
   let mut inner = copy[1].children
   inner = inner.push(7)
   inner[0] = 8
-  stack[1] = { stack[1] with children: stack[1].children.push(9) }
+  stack[1] = { ..stack[1], children: stack[1].children.push(9) }
   assert(inner == [8, 7] && copy[1].children == [2] && stack[1].children == [2, 9])
 }
 
@@ -152,8 +152,8 @@ test "elements swapped" {
   let a = stack[0]
   stack[0] = stack[1]
   stack[1] = a
-  stack[0] = { stack[0] with children: stack[0].children.push(3) }
-  stack[1] = { stack[1] with children: stack[1].children.push(4) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(3) }
+  stack[1] = { ..stack[1], children: stack[1].children.push(4) }
   assert(a.children == [1] && stack[0].children == [2, 3] && stack[1].children == [1, 4])
 }
 
@@ -164,12 +164,12 @@ test "a record moved from one array to another" {
   stack[1].children = stack[1].children.concat([])
 
   let mut other = [open("x")]
-  other[0] = { other[0] with children: other[0].children.push(0) }
-  other[0] = { other[0] with children: other[0].children.concat([]) }
+  other[0] = { ..other[0], children: other[0].children.push(0) }
+  other[0] = { ..other[0], children: other[0].children.concat([]) }
   other = other.push(stack[0])
-  stack[0] = { stack[0] with children: stack[0].children.push(3) }
-  other[1] = { other[1] with children: other[1].children.push(4) }
-  stack[0] = { stack[0] with children: stack[0].children.push(5) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(3) }
+  other[1] = { ..other[1], children: other[1].children.push(4) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(5) }
   assert(stack[0].children == [1, 3, 5] && other[1].children == [1, 4])
   stack = stack.take(1)
   other = other.push(stack[0])
@@ -180,8 +180,10 @@ test "a record moved from one array to another" {
 test "nested three deep" {
   let mut branches = [Branch { leaves: [Leaf { values: [] }] }]
   for i in 0..3 {
-    branches[0] = { branches[0] with
-      leaves: branches[0].leaves.set(0, { branches[0].leaves[0] with
+    branches[0] = {
+      ..branches[0],
+      leaves: branches[0].leaves.set(0, {
+        ..branches[0].leaves[0],
         values: branches[0].leaves[0].values.push(i),
       }),
     }
@@ -190,9 +192,8 @@ test "nested three deep" {
 
   let before = branches
   let leaf = branches[0].leaves[0]
-  branches[0].leaves[0] =
-    { branches[0].leaves[0] with values: branches[0].leaves[0].values.push(9) }
-  branches[0] = { branches[0] with leaves: branches[0].leaves.push(Leaf { values: [] }) }
+  branches[0].leaves[0] = { ..branches[0].leaves[0], values: branches[0].leaves[0].values.push(9) }
+  branches[0] = { ..branches[0], leaves: branches[0].leaves.push(Leaf { values: [] }) }
   assert(leaf.values == [0, 1, 2] && before[0].leaves.len() == 4)
   assert(before[0].leaves[0].values == [0, 1, 2] && branches[0].leaves[0].values == [0, 1, 2, 9])
   assert(branches[0].leaves.len() == 5)
@@ -206,7 +207,7 @@ test "a closure does the changes" {
 
   let add = fn(n: i32) {
     let last = stack.len() - 1
-    stack[last] = { stack[last] with children: stack[last].children.push(n) }
+    stack[last] = { ..stack[last], children: stack[last].children.push(n) }
   }
   add(3)
 
@@ -215,7 +216,8 @@ test "a closure does the changes" {
   let seen = top()
   add(4)
 
-  stack[1] = { stack[1] with
+  stack[1] = {
+    ..stack[1],
     children: stack[1].children.push({
       add(5)
       6
@@ -233,7 +235,7 @@ test "equality and Debug afterwards" {
   stack[1].children = stack[1].children.concat([])
 
   let copy = stack
-  stack[1] = { stack[1] with children: stack[1].children.push(3) }
+  stack[1] = { ..stack[1], children: stack[1].children.push(3) }
   stack[1].children = stack[1].children.push(4)
   assert(stack != copy && stack[0] == copy[0])
 
@@ -267,14 +269,15 @@ test "the new record goes to another position" {
   stack[0].children = stack[0].children.concat([])
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
-  stack[1] = { stack[0] with children: stack[0].children.push(3) }
-  stack[0] = { stack[0] with children: stack[0].children.push(4) }
+  stack[1] = { ..stack[0], children: stack[0].children.push(3) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(4) }
   assert(stack[0].children == [1, 4] && stack[1].children == [1, 3])
 
   let mut i = 0
   let mut at = stack
 
-  at[i] = { at[i] with
+  at[i] = {
+    ..at[i],
     children: {
       i = 1
       at[i].children.push(5)
@@ -296,7 +299,7 @@ test "the index is a call" {
     calls % 2
   }
 
-  stack[next()] = { stack[next()] with children: stack[next()].children.push(3) }
+  stack[next()] = { ..stack[next()], children: stack[next()].children.push(3) }
   assert(calls == 3 && stack[1].children == [2, 3] && stack[1].name == "a")
   assert(stack[0].children == [1])
 }
@@ -307,7 +310,8 @@ test "the changed field read again after the change" {
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
 
-  stack[0] = { stack[0] with
+  stack[0] = {
+    ..stack[0],
     children: stack[0].children.set(0, 9),
     name: "${stack[0].children[0]}",
   }
@@ -315,7 +319,8 @@ test "the changed field read again after the change" {
   assert(stack[0].name == "1" && stack[0].children == [9])
 
   let mut saved: Array[Open] = []
-  stack[1] = { stack[1] with
+  stack[1] = {
+    ..stack[1],
     children: stack[1].children.push(3),
     name: {
       saved = stack
@@ -333,7 +338,8 @@ test "a loop leaves the step after the change" {
   stack[1].children = stack[1].children.concat([])
 
   for i in 0..3 {
-    stack[0] = { stack[0] with
+    stack[0] = {
+      ..stack[0],
       children: stack[0].children.push(i + 10),
       name: if i == 1 { break } else { "x" },
     }
@@ -350,7 +356,8 @@ test "a panic after the change" {
   stack[0].count = 255
 
   let _ = assert_panics(fn() {
-    stack[0] = { stack[0] with
+    stack[0] = {
+      ..stack[0],
       children: stack[0].children.push(3),
       count: stack[0].count + 1,
     }
@@ -374,8 +381,8 @@ test "functions that give elements away" {
     false
   })
 
-  stack[0] = { stack[0] with children: stack[0].children.push(3) }
-  stack[0] = { stack[0] with children: stack[0].children.push(4) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(3) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(4) }
 
   let got = stack.get(0)
   stack[0].children = stack[0].children.push(5)
@@ -411,7 +418,7 @@ test "`take` keeps the old array when it is shared" {
   let all = stack
   stack = stack.take(1)
   stack = stack.push(open("c"))
-  stack[0] = { stack[0] with children: stack[0].children.push(3) }
+  stack[0] = { ..stack[0], children: stack[0].children.push(3) }
   assert(all.len() == 2 && all[1].name == "b" && all[0].children == [1])
   assert(stack[1].name == "c" && stack[0].children == [1, 3])
 }
@@ -424,7 +431,7 @@ test "an element read after `take` and pushed back" {
   let top = stack[1]
   stack = stack.take(1)
   stack = stack.push(top)
-  stack[1] = { stack[1] with children: stack[1].children.push(3) }
-  stack[1] = { stack[1] with children: stack[1].children.push(4) }
+  stack[1] = { ..stack[1], children: stack[1].children.push(3) }
+  stack[1] = { ..stack[1], children: stack[1].children.push(4) }
   assert(top.children == [2] && stack[1].children == [2, 3, 4])
 }

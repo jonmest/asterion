@@ -1,13 +1,13 @@
 /// `observed.logged`: what is slow, in the log.
 
-import std/database/answer with Rows
-import std/database/ask with Database
-import std/database/begun with Begun, Key, remembered
-import std/database/error with DatabaseError
-import std/database/handles with Transaction
-import std/database/shown with millis, shortened
-import std/observe/log with Field, Log
-import std/time with Clock, Duration, duration
+import std/database/answer (Rows)
+import std/database/ask (Database)
+import std/database/begun (Begun, Key, remembered)
+import std/database/error (DatabaseError)
+import std/database/handles (Transaction)
+import std/database/shown (millis, shortened)
+import std/observe/log (Field, Log)
+import std/time (Clock, Duration, duration)
 
 /// A transaction or a stream that is open.
 type Work = {
@@ -29,7 +29,7 @@ fn counted(transaction: local Option[Transaction], text: fn() -> String) -> Unit
   if let Some(transaction) = transaction {
     Begun.change(OfTransaction(transaction.number()), fn(work) {
       let text = if work.statements == 0 { text() } else { work.text }
-      { work with text, statements: work.statements + 1 }
+      { ..work, text, statements: work.statements + 1 }
     })
   }
 }
@@ -39,7 +39,7 @@ fn counted_around(part: local Option[Work]) -> Unit does Begun[Work] {
   if let Some({ outer: Some(outer), text, statements, .. }) = part {
     Begun.change(OfTransaction(outer), fn(work) {
       let text = if work.statements == 0 { text } else { work.text }
-      { work with text, statements: work.statements + statements }
+      { ..work, text, statements: work.statements + statements }
     })
   }
 }
@@ -85,12 +85,12 @@ fn ended(
 /// connection for itself and others wait for the rows that it changed. No value is in the log.
 ///
 /// ```ml
-/// import std/database with Database, sql
+/// import std/database (Database, sql)
 /// import std/database/observed
 /// import std/database/postgres
 /// import std/observe/log
-/// import std/system/env with Env
-/// import std/time with duration
+/// import std/system/env (Env)
+/// import std/time (duration)
 ///
 /// fn main() {
 ///   with log.to_standard_error
@@ -135,7 +135,7 @@ pub(pkg) fn logged[T, E](
 
       match part {
         Ok(Some(part)) =>
-          Begun.change(key, fn(work: Work) { work with rows: work.rows + part.count() })
+          Begun.change(key, fn(work: Work) { ..work, rows: work.rows + part.count() })
         Ok(None) => {}
         // One that failed is over, and nobody closes it.
         Err(_) => { let _: Option[Work] = Begun.end(key) }
@@ -186,7 +186,7 @@ pub(pkg) fn logged[T, E](
           ])
         }
         let outer = transaction.map(fn(outer) outer.number())
-        let work = { work(Clock.elapsed(), "") with outer }
+        let work = { ..work(Clock.elapsed(), ""), outer }
         Begun.keep(OfTransaction(new.number()), work)
       }
 

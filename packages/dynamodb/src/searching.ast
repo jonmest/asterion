@@ -1,12 +1,12 @@
 /// Carrying out searches.
 
-import std/core/stream as streams with Stream
-import std/encoding with Decode
+import std/core/stream (Stream) as streams
+import std/encoding (Decode)
 
-import driver with Dynamo
-import error with DynamoError
-import items with read
-import search with Search
+import driver (Dynamo)
+import error (DynamoError)
+import items (read)
+import search (Search)
 
 /// One page of a search, and the search for the next one, if there can be more.
 pub(pkg) type Page[T] = { items: Array[T], next: Option[Search] } deriving (Eq, Debug)
@@ -18,7 +18,7 @@ pub(pkg) fn page[T: Decode](search: Search) -> Page[T] does Dynamo, Fail[DynamoE
   let items = answer.items.filter_map(fn(item) item).map(fn(item) read(item)?)?
   Page {
     items,
-    next: answer.next.map(fn(key) { search with start: Some(key) }),
+    next: answer.next.map(fn(key) { ..search, start: Some(key) }),
   }
 }
 
@@ -34,7 +34,7 @@ pub(pkg) fn stream[T: Decode](search: Search) -> Stream[T, (Dynamo, Fail[DynamoE
       let page: Page[T] = page(search)?
       reading = Reading { items: page.items, at: 0, next: page.next }
     }
-    Some((reading.items[reading.at], { reading with at: reading.at + 1 }))
+    Some((reading.items[reading.at], { ..reading, at: reading.at + 1 }))
   }
 
   Stream.unfold(start, next, fn(_) ())
@@ -49,7 +49,7 @@ pub(pkg) fn count(search: Search) -> usize does Dynamo, Fail[DynamoError] {
   while let Some(search) = rest {
     let answer = Dynamo.run(Count(search))?
     count += answer.count
-    rest = answer.next.map(fn(key) { search with start: Some(key) })
+    rest = answer.next.map(fn(key) { ..search, start: Some(key) })
   }
   count
 }

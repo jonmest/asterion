@@ -1,9 +1,9 @@
 // `Rate` lets so many through in every stretch of time, for each key.
 
-import std/async with Async
-import std/async/rate with Rate, TooMany
-import std/testing with assert_panics, forall
-import std/time with Clock, Duration, Time
+import std/async (Async)
+import std/async/rate (Rate, TooMany)
+import std/testing (assert_panics, forall)
+import std/time (Clock, Duration, Time)
 
 fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
 

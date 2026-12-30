@@ -1,13 +1,13 @@
 /// Answers in fewer bytes.
 
-import std/core/list with List
-import std/encoding/compress with Format
-import std/net/http/arrival with Arrival, HttpStream
-import std/net/http/headers with Header, kind_of, length_of
-import std/net/http/open with made
-import std/net/http/request with Request
-import std/net/http/response with HttpError, Response
-import std/net/http/streaming with adding_headers
+import std/core/list (List)
+import std/encoding/compress (Format)
+import std/net/http/arrival (Arrival, HttpStream)
+import std/net/http/headers (Header, kind_of, length_of)
+import std/net/http/open (made)
+import std/net/http/request (Request)
+import std/net/http/response (HttpError, Response)
+import std/net/http/streaming (adding_headers)
 
 /// The most bytes that are made smaller at once: 4 MiB. They are in memory.
 let most_packed: usize = 4194304
@@ -48,7 +48,7 @@ pub(pkg) fn packed[E](
 
     HttpStream.finish(out) => match waiting {
       Some({ arrival, answer }) if out.number() == 0 => {
-        let whole: Response = { answer with body: parts.reverse().to_array().flatten() }
+        let whole: Response = { ..answer, body: parts.reverse().to_array().flatten() }
         parts = []
         resume(send_whole(arrival, shrunk(whole, format)))
       }
@@ -61,7 +61,7 @@ pub(pkg) fn packed[E](
   }
 
   if response.status == 304 {
-    return { response with headers: weakened(response.headers) }
+    return { ..response, headers: weakened(response.headers) }
   }
 
   if can_shrink(response) && fits(response.body.len()) {
@@ -71,7 +71,7 @@ pub(pkg) fn packed[E](
   // The head of a file says how long the file is, and not how long its smaller form is.
   let is_head_of_file = request.method == Head && can_shrink(response) && response.body.is_empty()
   if !is_head_of_file { return response }
-  { response with headers: weakened(response.headers).filter(fn(header) !is_of_bytes(header)) }
+  { ..response, headers: weakened(response.headers).filter(fn(header) !is_of_bytes(header)) }
 }
 
 fn fits(size: usize) -> Bool { size >= 1024 && size <= most_packed }
@@ -148,8 +148,10 @@ fn shrunk(answer: Response, format: Format) -> Response {
     Zstd => "zstd"
     Gzip | Zlib | Deflate => "gzip"
   }
+
   let headers = weakened(answer.headers).filter(fn(header) !is_of_bytes(header))
-  { answer with
+  {
+    ..answer,
     headers: headers.push(Header { name: "content-encoding", value: name }),
     body: compress.pack(format, answer.body),
   }
@@ -163,7 +165,7 @@ fn is_of_bytes(header: Header) -> Bool {
 /// The headers with an `etag` for the same content in other bytes.
 fn weakened(headers: Array[Header]) -> Array[Header] {
   headers.map(fn(header) if header.name.to_lower() == "etag" && !header.value.starts_with("W/") {
-    { header with value: "W/${header.value}" }
+    { ..header, value: "W/${header.value}" }
   } else {
     header
   })

@@ -1,6 +1,6 @@
 /// The types `DecodeError` and `Mistake` of `std/encoding`.
 
-import std/core/units with Position
+import std/core/units (Position)
 
 /// Why a text could not be read, or does not fit a type. It has all mistakes that were found, in
 /// their order, and at most 50. As text, each is on a line of its own.
@@ -102,16 +102,14 @@ pub(pkg) fn wrong(path: Array[String], problem: String) -> Mistake {
 /// A failure in the form of a text.
 pub(pkg) fn at_position(position: Position, problem: String) -> DecodeError {
   let { line, column } = position
-  let mistake = { wrong([], problem) with line: Some(line), column: Some(column) }
+  let mistake = { ..wrong([], problem), line: Some(line), column: Some(column) }
   DecodeError { mistakes: [mistake] }
 }
 
 /// The failure of something inside of the field or the element `step`.
 pub(pkg) fn inside_of(error: DecodeError, step: local String) -> DecodeError {
   DecodeError {
-    mistakes: error.mistakes.map(fn(mistake) { mistake with
-      path: ["${step}"].concat(mistake.path),
-    }),
+    mistakes: error.mistakes.map(fn(mistake) { ..mistake, path: ["${step}"].concat(mistake.path) }),
   }
 }
 

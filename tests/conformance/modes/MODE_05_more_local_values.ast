@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 type Tx = { id: i32, name: String } deriving (Eq)
 type Holder = { tx: Tx, count: i32 } deriving (Eq)
@@ -90,7 +90,7 @@ test "a constructor used as a function value can take an ordinary value" {
 
 // [MODE-06]
 fn increment(tx: local Holder) -> Holder {
-  { tx with count: tx.count + 1 }
+  { ..tx, count: tx.count + 1 }
 }
 
 test "a record update whose base is local makes an ordinary record" {

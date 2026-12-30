@@ -1,7 +1,7 @@
 /// Reads what the description of a `.proto` file says about its messages.
 
-import std/encoding with DecodeError
-import std/encoding/proto/inner/wire with Field, Wire
+import std/encoding (DecodeError)
+import std/encoding/proto/inner/wire (Field, Wire)
 
 /// What is in a file, by whole names.
 pub(pkg) type Content = {
@@ -117,7 +117,7 @@ fn with_message(
   let is_entry = messages(message, 7)?.any(fn(options) number(options, 7) == Some(1))
   let fields = messages(message, 2)?.map(field_shape)
   let shape = Shape { fields, tags: fields.flat_map(tags).sort(), is_entry }
-  let mut content = { content with messages: content.messages.insert(name, shape) }
+  let mut content = { ..content, messages: content.messages.insert(name, shape) }
 
   let within = "${name}."
   for inside in messages(message, 3)? {
@@ -146,7 +146,7 @@ fn with_enum(
     let signed = if low > 2147483647 { low - 4294967296 } else { low }
     (signed.to_i32(), text(value, 1))
   })
-  { content with enums: content.enums.insert("${within}${text(enumeration, 1)}", values) }
+  { ..content, enums: content.enums.insert("${within}${text(enumeration, 1)}", values) }
 }
 
 fn with_extension(content: Content, within: String, field: Array[Field]) -> Content {
@@ -158,7 +158,7 @@ fn with_extension(content: Content, within: String, field: Array[Field]) -> Cont
     field: shape,
     tags: tags(shape),
   }
-  { content with extensions: content.extensions.insert(name, extension) }
+  { ..content, extensions: content.extensions.insert(name, extension) }
 }
 
 fn field_shape(field: Array[Field]) -> FieldShape {

@@ -1,14 +1,14 @@
 /// The effect `Database` of `std/database`, and the functions with which a program asks one.
 
-import std/core/stream with Stream
-import std/database/answer with Rows
-import std/database/error with DatabaseError
-import std/database/handles with OpenRows, Transaction
-import std/database/migration with Migration
-import std/database/query as queries with Query, ToRow, WrittenRow, values_of_rows
-import std/database/row with FromRow, Row, each
-import std/database/value with ColumnValue
-import std/time with Duration, duration
+import std/core/stream (Stream)
+import std/database/answer (Rows)
+import std/database/error (DatabaseError)
+import std/database/handles (OpenRows, Transaction)
+import std/database/migration (Migration)
+import std/database/query (Query, ToRow, WrittenRow, values_of_rows) as queries
+import std/database/row (FromRow, Row, each)
+import std/database/value (ColumnValue)
+import std/time (Duration, duration)
 
 /// How a transaction runs beside others. In SQLite, only one transaction that can change something runs
 /// at a time, so all of them are as `Serializable` there.
@@ -106,7 +106,7 @@ type Reading =
 /// also: fetch, cursor, iterate, stream
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError, sql
+/// import std/database (Database, DatabaseError, sql)
 ///
 /// type Sale = { item: String, cents: i64 } deriving (FromRow)
 ///
@@ -165,7 +165,7 @@ pub fn execute_count(query: Query) -> usize does Database, Fail[DatabaseError] {
 /// also: bulk_insert, copy, create_many, insert_many
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError
+/// import std/database (Database, DatabaseError)
 ///
 /// type Sale = { item: String, cents: i64 } deriving (ToRow)
 ///

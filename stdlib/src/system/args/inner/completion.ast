@@ -1,9 +1,9 @@
 /// Completing a command line in a shell. The shell asks the program itself what can come next, so
 /// what it offers never differs from what the program takes.
 
-import std/system/args/inner/level with Argument, Level, below
-import std/system/args/inner/words with first_paragraph
-import std/system/args/program with Program, content
+import std/system/args/inner/level (Argument, Level, below)
+import std/system/args/inner/words (first_paragraph)
+import std/system/args/program (Program, content)
 
 /// The shells that are known.
 pub(pkg) let shells: Array[String] = ["bash", "zsh", "fish"]
@@ -162,21 +162,21 @@ fn place(program: Program, top: Level, words: Array[String]) -> Place {
     let named = option_with(at.level, word.split("=")[0])
 
     if at.option.is_some() {
-      { at with option: None }
+      { ..at, option: None }
     } else if at.has_options && word == "--" {
-      { at with has_options: false }
+      { ..at, has_options: false }
     } else if is_option {
       let waits = named.filter(fn(option) !option.kind.is_flag && !word.contains("="))
       let given = match named {
         Some(option) => at.given.push(option.name)
         None => at.given
       }
-      { at with option: waits, given }
+      { ..at, option: waits, given }
     } else {
       let command = at.level.commands.find(fn(command) command.word == word)
       match command.and_then(fn(command) below(program, at.level, command).ok()) {
-        Some(level) => { at with level }
-        None => { at with plain: at.plain + 1 }
+        Some(level) => { ..at, level }
+        None => { ..at, plain: at.plain + 1 }
       }
     }
   })

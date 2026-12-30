@@ -1,10 +1,10 @@
-import std/core/decimal with Decimal
-import std/database with Database, DatabaseError, FromColumn, Query, sql
-import std/database/driver with ColumnValue
+import std/core/decimal (Decimal)
+import std/database (Database, DatabaseError, FromColumn, Query, sql)
+import std/database/driver (ColumnValue)
 import std/database/sqlite
-import std/encoding with Number, Value
-import std/system/uuid with Uuid
-import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone, duration
+import std/encoding (Number, Value)
+import std/system/uuid (Uuid)
+import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone, duration)
 
 /// What reading a value gives, or the problem.
 fn read[T: FromColumn](value: ColumnValue) -> Result[Option[T], String] {

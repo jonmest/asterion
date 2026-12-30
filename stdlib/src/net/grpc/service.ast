@@ -1,10 +1,10 @@
 /// The services of a server, and a call for one of them.
 
-import std/async with Async, CanRetry
-import std/encoding/proto/coding with File
-import std/net/grpc/caller with GrpcCaller
-import std/net/grpc/inner/link as open with Link
-import std/net/grpc/status with Status
+import std/async (Async, CanRetry)
+import std/encoding/proto/coding (File)
+import std/net/grpc/caller (GrpcCaller)
+import std/net/grpc/inner/link (Link) as open
+import std/net/grpc/status (Status)
 
 /// A call for the code that `asterion proto` writes.
 pub(pkg) opaque type Call = {
@@ -40,7 +40,7 @@ pub(pkg) fn answered(status: Option[Status]) -> Answered {
 
 /// The end of a call of a method that the service does not have.
 pub(pkg) fn unknown(answered: Answered) -> Answered {
-  { answered with is_known: false }
+  { ..answered, is_known: false }
 }
 
 pub(pkg) fn is_known(answered: local Answered) -> Bool {
@@ -54,7 +54,7 @@ pub(pkg) fn failure(answered: local Answered) -> Option[Status] {
 
 /// The end of a call whose cause is in the log, so that the server does not write it once more.
 pub(pkg) fn told(answered: Answered) -> Answered {
-  { answered with status: answered.status.map(fn(status) { status with cause: None }) }
+  { ..answered, status: answered.status.map(fn(status) { ..status, cause: None }) }
 }
 
 /// A service for `serve`. The function of each service that `asterion proto` makes gives one.
@@ -102,7 +102,7 @@ fn ended[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E]
 
 /// The same service under another whole name, for clients that know it by an older one.
 pub fn renamed[E](service: Service[E], name: String) -> Service[E] {
-  { service with name: name }
+  { ..service, name: name }
 }
 
 /// The services with `wrap` around the answer to each call, such as a log. `next` answers the call, and what `wrap`
@@ -110,7 +110,7 @@ pub fn renamed[E](service: Service[E], name: String) -> Service[E] {
 /// get there: what can refuse a call stands before. A call for a service that is not in the list never gets here.
 ///
 /// ```ml
-/// import std/net/grpc with Service
+/// import std/net/grpc (Service)
 /// import std/net/grpc/health
 /// import std/net/grpc/observed
 /// import std/observe/log

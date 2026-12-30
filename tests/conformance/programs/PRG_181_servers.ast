@@ -1,6 +1,6 @@
 // The server of a URL is the one that a browser goes to, however it is written.
 
-import std/net/urls with Url, UrlError
+import std/net/urls (Url, UrlError)
 
 fn host(server: String) -> Result[String, UrlError] {
   Url.parse("http://${server}/").map(fn(url) url.host())

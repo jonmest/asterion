@@ -1,13 +1,13 @@
 /// Answers, and why there is none.
 
-import std/async with CanRetry
-import std/debug with DebugParts
-import std/encoding with Decode, DecodeError
+import std/async (CanRetry)
+import std/debug (DebugParts)
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
-import std/net/http/cookies with Cookie, text_of
-import std/net/http/headers with Header, added, all, found, replaced
-import std/net/urls with without_password
-import std/time with Duration, Time
+import std/net/http/cookies (Cookie, text_of)
+import std/net/http/headers (Header, added, all, found, replaced)
+import std/net/urls (without_password)
+import std/time (Duration, Time)
 
 /// An answer with its whole body.
 pub(pkg) type Response = {
@@ -52,19 +52,19 @@ pub fn header_values(response: local Response, name: String) -> Array[String] {
 /// The answer with this header, in place of those with the same name. Panics on what no header can have,
 /// such as a line end.
 pub fn with_header(response: Response, name: String, value: String) -> Response {
-  { response with headers: replaced(response.headers, name, value) }
+  { ..response, headers: replaced(response.headers, name, value) }
 }
 
 /// The answer with one more header, also if it has one with this name already, as for `set-cookie`. Panics as
 /// `with_header` does.
 pub fn add_header(response: Response, name: String, value: String) -> Response {
-  { response with headers: added(response.headers, name, value) }
+  { ..response, headers: added(response.headers, name, value) }
 }
 
 /// The answer with the reason why there is no better one, for the people who run the service: the log of
 /// `observed.logged` has it, and whoever asked does not get it. For a refusal, there is `Refusal.with_cause`.
 pub fn with_cause(response: Response, cause: String) -> Response {
-  { response with cause: Some(cause) }
+  { ..response, cause: Some(cause) }
 }
 
 /// The answer that gives the browser this cookie.

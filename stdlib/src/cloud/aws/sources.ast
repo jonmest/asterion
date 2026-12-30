@@ -1,12 +1,12 @@
 /// Where a program finds its keys for AWS: the same places in which the tools of AWS look.
 
-import std/cloud/aws/credentials with Credentials
-import std/cloud/aws/error with AwsError
-import std/cloud/aws/profiles with Profile, all_profiles, variable
-import std/cloud/aws/regions with address, checked
-import std/core/secret with Secret
-import std/system/env with Env
-import std/system/files with Files
+import std/cloud/aws/credentials (Credentials)
+import std/cloud/aws/error (AwsError)
+import std/cloud/aws/profiles (Profile, all_profiles, variable)
+import std/cloud/aws/regions (address, checked)
+import std/core/secret (Secret)
+import std/system/env (Env)
+import std/system/files (Files)
 
 /// Where keys come from.
 pub(pkg) type Source =

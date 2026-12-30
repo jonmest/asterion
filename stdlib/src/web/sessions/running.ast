@@ -1,15 +1,22 @@
 /// What `Session` does for one request, wherever sessions are.
 
-import std/encoding with Decode, Encode, Value
+import std/encoding (Decode, Encode, Value)
 import std/encoding/base64
-import std/net/http with Cookie, Header, Request, Response
-import std/net/http/refusals with failed_answer
-import std/net/http/streaming with adding_headers
-import std/system/random with Random
-import std/time with Clock, Duration, Time
-import std/web/sessions/session with Session, SignedIn
-import std/web/sessions/settings with
-  SessionSettings, cookie, cookie_name, end_of, is_there, key_for, needs_renewal
+import std/net/http (Cookie, Header, Request, Response)
+import std/net/http/refusals (failed_answer)
+import std/net/http/streaming (adding_headers)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time)
+import std/web/sessions/session (Session, SignedIn)
+import std/web/sessions/settings (
+  SessionSettings,
+  cookie,
+  cookie_name,
+  end_of,
+  is_there,
+  key_for,
+  needs_renewal,
+)
 
 /// What is kept in a session.
 pub(pkg) type Content = {
@@ -173,9 +180,9 @@ fn opened[E](
 
   match session {
     Some(found) if needs_renewal(settings, found.used, now) => {
-      let renewed = { found with used: now, ends: end_of(settings, found.started, now) }
+      let renewed = { ..found, used: now, ends: end_of(settings, found.started, now) }
       let set = given(settings, Place.renew(renewed), renewed.ends, now)
-      { visit with session: Some(renewed), set }
+      { ..visit, session: Some(renewed), set }
     }
     _ => visit
   }
@@ -198,7 +205,7 @@ fn begun(
   let ends = end_of(settings, now, now)
   let new = Current { id: new_id(), person, content, started: now, used: now, ends }
   let set = given(settings, Place.add(new), ends, now)
-  { visit with session: Some(new), set }
+  { ..visit, session: Some(new), set }
 }
 
 /// The browser after a change of what is in its session, which begins if there is none, and what was in it before.
@@ -216,7 +223,7 @@ fn changed(
     Some(text) => given(settings, text, after.ends, Clock.now())
     None => visit.set
   }
-  ({ visit with session: Some(after), set }, before)
+  ({ ..visit, session: Some(after), set }, before)
 }
 
 /// The browser after `person` signed in.
@@ -244,7 +251,7 @@ fn started(
 fn stopped(settings: SessionSettings, visit: Visit) -> Visit does Place {
   if let Some(old) = visit.session { Place.remove(old) }
   let gone = cookie(settings, cookie_name(settings), "", Some(Duration.zero()))
-  { visit with session: None, set: Some(gone) }
+  { ..visit, session: None, set: Some(gone) }
 }
 
 /// The browser whose session has what `next` makes of what the program keeps in it.
@@ -254,13 +261,13 @@ fn with_data[T: Encode + Decode](
   next: kept fn(Option[T]) -> T,
 ) -> Visit does Place, Clock, Random {
   changed(settings, visit, fn(content) {
-    { content with data: Some(next(read_data(content)).encode()) }
+    { ..content, data: Some(next(read_data(content)).encode()) }
   }).0
 }
 
 fn with_message(content: Content, message: String) -> Content {
   let all = content.flash.push(message)
-  { content with flash: all.skip(all.len().max(most_messages) - most_messages) }
+  { ..content, flash: all.skip(all.len().max(most_messages) - most_messages) }
 }
 
 /// The browser without its messages, and these.
@@ -270,7 +277,7 @@ fn taken(
 ) -> (Visit, Array[String]) does Place, Clock, Random {
   let waits = visit.session.map(fn(found) !found.content.flash.is_empty()).unwrap_or(false)
   if !waits { return (visit, []) }
-  let (after, before) = changed(settings, visit, fn(content) { content with flash: [] })
+  let (after, before) = changed(settings, visit, fn(content) { ..content, flash: [] })
   (after, before.flash)
 }
 
@@ -281,7 +288,7 @@ fn with_form_token(settings: SessionSettings, visit: Visit) -> (Visit, String) d
     None => {
       let id = new_id()
       let set_visitor = Some(cookie(settings, visitor_name(settings), id, None))
-      ({ visit with visitor: Some(id), set_visitor }, id)
+      ({ ..visit, visitor: Some(id), set_visitor }, id)
     }
   }
 
@@ -308,7 +315,7 @@ fn with_cookies(response: Response, first: Visit, last: Visit) -> Response {
   let others = headers_of(first.set)
 
   let response = if is_other {
-    { response with headers: response.headers.filter(fn(header) !others.contains(header)) }
+    { ..response, headers: response.headers.filter(fn(header) !others.contains(header)) }
   } else {
     response
   }

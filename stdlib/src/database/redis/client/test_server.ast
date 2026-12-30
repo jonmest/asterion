@@ -1,7 +1,7 @@
 /// Which server the tests with `redis.in_test` use. It is a module of its own, so that a test that handles `Env` itself has
 /// no part in it.
 
-import std/system/env with Env
+import std/system/env (Env)
 
 extern "intrinsic" {
   /// Runs `body` with this effect of the system, besides those of the call.

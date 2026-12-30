@@ -1,14 +1,14 @@
 /// Writing zip files: the type `ZipWriter` of `std/system/zip`.
 
-import std/core/stream with Stream, Writer
+import std/core/stream (Stream, Writer)
 import std/encoding/compress
-import std/system/files with FileError, Files
+import std/system/files (FileError, Files)
 import std/system/paths
-import std/system/zip/entry with ZipError
-import std/system/zip/inner/numbers with as_bytes, fits
-import std/system/zip/inner/state with State
-import std/system/zip/inner/unpacking with is_inside
-import std/time with Time, Zone
+import std/system/zip/entry (ZipError)
+import std/system/zip/inner/numbers (as_bytes, fits)
+import std/system/zip/inner/state (State)
+import std/system/zip/inner/unpacking (is_inside)
+import std/time (Time, Zone)
 
 /// A zip file that is written, one file after the other. `zip.create` makes one. `E` is what
 /// writing its bytes needs. One task at a time adds to it, because the bytes of two would be mixed: two at once are a
@@ -216,7 +216,8 @@ fn begin_stream[E](
 
 fn pack_part[E](archive: ZipWriter[E], packing: Packing, part: Array[u8]) -> Packing does E {
   give(archive, compress.packed(packing.worker, part))
-  { packing with
+  {
+    ..packing,
     size: packing.size + part.len().to_u64(),
     crc: compress.crc32(part, before: packing.crc),
   }
@@ -273,7 +274,7 @@ fn begin[E](
 fn give[E](archive: ZipWriter[E], bytes: Array[u8]) -> Unit does E {
   if bytes.is_empty() { return () }
   let state = archive.state.take()
-  archive.state.put({ state with at: state.at + bytes.len().to_u64() })
+  archive.state.put({ ..state, at: state.at + bytes.len().to_u64() })
   archive.out.write(bytes)
 }
 

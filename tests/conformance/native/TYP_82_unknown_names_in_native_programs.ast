@@ -1,10 +1,10 @@
 // A variant for all other names in what only a native program has: settings, and columns of a
 // database.
 
-import std/database with Database, DatabaseError, sql
-import std/database/driver with ColumnValue, rows
+import std/database (Database, DatabaseError, sql)
+import std/database/driver (ColumnValue, rows)
 import std/system/env
-import std/system/settings with Settings, SettingsError
+import std/system/settings (Settings, SettingsError)
 
 type Status as "snake_case" =
   | Open
@@ -37,7 +37,7 @@ test "a setting in a file and in a variable" {
   assert(config(text, []) == Ok(first))
   assert(
     config(text, [("SHOP_STATUS", "in-progress"), ("SHOP_NEXT", "On-Hold")])
-      == Ok({ first with status: InProgress, next: Some(Other("On-Hold")) }),
+      == Ok({ ..first, status: InProgress, next: Some(Other("On-Hold")) }),
   )
 }
 

@@ -1,20 +1,29 @@
 /// `connect` of `std/web/oauth`, which asks providers and keeps what they say.
 
-import std/async with Async, Channel
-import std/async/cache with Cache
-import std/crypto with digest
-import std/crypto/jwt with TokenKey
+import std/async (Async, Channel)
+import std/async/cache (Cache)
+import std/crypto (digest)
+import std/crypto/jwt (TokenKey)
 import std/encoding/hex
-import std/net/http with Http
+import std/net/http (Http)
 import std/net/urls
-import std/system/random with Random
-import std/time with Clock, Duration, duration
-import std/web/oauth/app with App
-import std/web/oauth/asking with
-  Answer, Found, Keep, OAuth, Question, answered, content, offered, seconds_in
-import std/web/oauth/error with OAuthError
-import std/web/oauth/inner/requests with read_json, read_with, send_form, told_by
-import std/web/oauth/provider with Addresses, Provider
+import std/system/random (Random)
+import std/time (Clock, Duration, duration)
+import std/web/oauth/app (App)
+import std/web/oauth/asking (
+  Answer,
+  Found,
+  Keep,
+  OAuth,
+  Question,
+  answered,
+  content,
+  offered,
+  seconds_in,
+)
+import std/web/oauth/error (OAuthError)
+import std/web/oauth/inner/requests (read_json, read_with, send_form, told_by)
+import std/web/oauth/provider (Addresses, Provider)
 
 /// Runs `body`, which can ask providers. It stands in `main`, around the whole program, so that all share what it keeps:
 /// addresses, keys, and tokens, at most 10,000 answers. A request takes at most 10 seconds, and its answer has at most
@@ -24,8 +33,8 @@ import std/web/oauth/provider with Addresses, Provider
 /// that is away is not noticed for hours.
 ///
 /// ```ml
-/// import std/net/http with HttpServer, Route
-/// import std/web/oauth with OAuth
+/// import std/net/http (HttpServer, Route)
+/// import std/web/oauth (OAuth)
 ///
 /// fn main() {
 ///   let routes: Array[Route[OAuth]] = []
@@ -166,7 +175,8 @@ fn learned(
     (Err(error), Some(old)) if now < after(old.learned, lives.longest) => {
       let end = after(old.learned, lives.longest)
       let good = after(now, Duration.minutes(10))
-      { old with
+      {
+        ..old,
         asked: now,
         problem: Some(error),
         fresh: now,

@@ -2,8 +2,8 @@
 //! the password, the salt, the rounds, the length of the key, and the key.
 
 import std/async
-import std/crypto with Hash
-import std/crypto/passwords with PasswordMethod
+import std/crypto (Hash)
+import std/crypto/passwords (PasswordMethod)
 import std/encoding/hex
 
 test "PBKDF2 makes the keys of Project Wycheproof" {

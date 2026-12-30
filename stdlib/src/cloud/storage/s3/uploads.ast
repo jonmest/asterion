@@ -1,19 +1,25 @@
 /// Objects that a server gets in parts.
 
-import std/cloud/inner/xml with Element
-import std/cloud/storage/about with CheckedAbout
-import std/cloud/storage/effect with CheckedUpload
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with ObjectKey, text
-import std/cloud/storage/kinds with PartUpload, PutCondition, UploadedPart
-import std/cloud/storage/parts with unknown_upload
-import std/cloud/storage/s3/asking with call, call_for_work, refusal, said_by, text_of
-import std/cloud/storage/s3/bucket with Asking, Bucket, request_for
-import std/cloud/storage/s3/headers with
-  condition_of, crc32_text, headers_of, marked, read_crc32, version_of
-import std/cloud/storage/s3/looking with check, check_written
-import std/encoding/compress with crc32
-import std/net/http with Response
+import std/cloud/inner/xml (Element)
+import std/cloud/storage/about (CheckedAbout)
+import std/cloud/storage/effect (CheckedUpload)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (ObjectKey, text)
+import std/cloud/storage/kinds (PartUpload, PutCondition, UploadedPart)
+import std/cloud/storage/parts (unknown_upload)
+import std/cloud/storage/s3/asking (call, call_for_work, refusal, said_by, text_of)
+import std/cloud/storage/s3/bucket (Asking, Bucket, request_for)
+import std/cloud/storage/s3/headers (
+  condition_of,
+  crc32_text,
+  headers_of,
+  marked,
+  read_crc32,
+  version_of,
+)
+import std/cloud/storage/s3/looking (check, check_written)
+import std/encoding/compress (crc32)
+import std/net/http (Response)
 import std/system/uuid
 
 pub(pkg) fn begin(
@@ -85,10 +91,10 @@ pub(pkg) fn put_part(
   }
 
   let query = part_query(upload, number)?
-  let request = { request_for(bucket, Put, upload.key, query:, headers:) with body: bytes }
+  let request = { ..request_for(bucket, Put, upload.key, query:, headers:), body: bytes }
   let response = call(bucket, request, expected: [404])?
   let part = part_written(upload, number, bytes.len().to_u64(), response)?
-  { part with crc32: if has_sums { Some(crc32(bytes)) } else { None } }
+  { ..part, crc32: if has_sums { Some(crc32(bytes)) } else { None } }
 }
 
 /// What the answer to a part says about it.

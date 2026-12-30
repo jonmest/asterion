@@ -1,8 +1,8 @@
 // A member of a group in memory that ends in the middle of its work leaves it to the next one.
 
-import std/async with Async, CanRetry
-import std/net/kafka with Kafka, KafkaError, Message, Received
-import std/time with Duration, duration
+import std/async (Async, CanRetry)
+import std/net/kafka (Kafka, KafkaError, Message, Received)
+import std/time (Duration, duration)
 
 type Broken = | Broken deriving (Eq, Debug)
 

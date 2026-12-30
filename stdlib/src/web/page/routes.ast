@@ -1,10 +1,10 @@
 /// The pages of an app and their addresses.
 
-import std/encoding with Decode
-import std/net/http/inner/matching with Steps, reader_of, steps_of
+import std/encoding (Decode)
+import std/net/http/inner/matching (Steps, reader_of, steps_of)
 import std/net/inner/fields
-import std/web/page/elements with h1, p, text
-import std/web/page/inner/effects with Drawing, View, wish
+import std/web/page/elements (h1, p, text)
+import std/web/page/inner/effects (Drawing, View, wish)
 
 /// A page and its address.
 pub(pkg) opaque type PageRoute = {
@@ -20,7 +20,7 @@ pub(pkg) opaque type PageRoute = {
 /// `/files/*path`. If several routes fit, the one that says most counts, whatever their order.
 ///
 /// ```ml
-/// import std/web/page with PageRoute, View, h1, param, route, text
+/// import std/web/page (PageRoute, View, h1, param, route, text)
 ///
 /// fn notes_page() -> Unit does View { h1 { text("Notes") } }
 ///

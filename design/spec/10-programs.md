@@ -68,7 +68,7 @@
   | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
-  They are imported from the standard library, e.g. `import std/net/tcp with Tcp`, except `Console`, which is in the prelude (`[MOD-20]`). `[PKG-03]` says which targets have each of them.
+  They are imported from the standard library, e.g. `import std/net/tcp (Tcp)`, except `Console`, which is in the prelude (`[MOD-20]`). `[PKG-03]` says which targets have each of them.
 - **[PRG-07]** System effects other than `IO` are ordinary effects: any part of a program, such as a test, MAY handle them itself instead of using the real implementation. The program's own handler takes priority per `[EFF-30]`.
 - **[PRG-08]** `IO` has no operations, so it cannot be handled. It marks code that reaches the outside world through `extern`, and it stays visible in every caller's row up to `main`.
 
@@ -148,8 +148,8 @@ Each effect is in the module of the standard library with its name, such as `std
   - `env.in_memory(variables: [("PORT", "80")], arguments: ["-l"]) { .. }` runs a function with these variables and arguments and no others, for a test.
 - **[PRG-52]** **Options of a command:** `std/system/args` reads the arguments of a program into a record of the program, and writes its help. `deriving (Arguments)` writes how for a record or a sum type that is not `opaque`; the name after `deriving` needs no import, as for `Encode` (`[TYP-39]`):
   ```ml
-  import std/system/args with Program
-  import std/system/env with Env
+  import std/system/args (Program)
+  import std/system/env (Env)
 
   /// Greets people.
   type Options = {
@@ -428,7 +428,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - A top-level `let` reads the bytes once. In a function, every call of `embed.bytes` or `embed.folder` makes the array again. The files of a folder are in the order of their paths, without those whose name, or that of a folder, begins with a dot.
 - **[PRG-60]** **Other programs:** `std/system/processes` has the system effect `Processes`, which runs other programs. Only the native target has it:
   ```ml
-  import std/system/processes with Command, ProcessError, Processes
+  import std/system/processes (Command, ProcessError, Processes)
 
   fn changes(folder: String) -> String does Processes, Fail[ProcessError] {
     Processes.output(Command.new("git", ["status", "--short"], folder: Some(folder)))?
@@ -503,7 +503,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`Terminal`** as the `input` lets the other program read what this one would read. If that is a terminal, the other program has it until it ends, as the one that a shell runs: it gets Ctrl-C, can ask for a password, and can fill the screen. Then this program has it again, with its modes if the other one was ended by a signal.
 - **[PRG-14]** **Time:** `std/time` has everything about time in one import:
   ```ml
-  import std/time with Clock, Date, TimeOfDay, Zone, duration, pattern
+  import std/time (Clock, Date, TimeOfDay, Zone, duration, pattern)
 
   let today = Clock.today(stockholm)
   let due = today.plus_months(1).last_of_month().at(TimeOfDay.new(9, 0)?).to_time(stockholm)
@@ -607,7 +607,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `date.start_of_day(zone)` is midnight, the first one if there are two, or the end of the jump if the clocks jump over midnight. The day ends at `date.plus_days(1).start_of_day(zone)`, which can be 23 or 25 hours later.
 - **[PRG-59]** **Patterns for dates and times:** The tag `pattern` (`[EXP-29]`) of `std/time` makes a `Pattern` out of text and parts. The parts are the variants of the type `DatePart`, so a part that does not exist is a compile-time error:
   ```ml
-  import std/time with Clock, Date, pattern
+  import std/time (Clock, Date, pattern)
 
   let long = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}"
   Clock.now().format(long, stockholm)                             // Tuesday, 22 December 2026
@@ -905,7 +905,7 @@ Each effect is in the module of the standard library with its name, such as `std
 ## 6. Calls Between Programs
 - **[PRG-20]** **An API is an effect:** When two programs talk to each other, as a page and its service do, a package that both depend on declares what one can ask of the other as an effect. The caller performs it, and the service handles it with its real code. `std/net/remote` carries each operation from one to the other over HTTP with JSON. Next to the effect, the package declares five things, which turn the operations into data and back. `deriving (Remote)` after the effect writes four of them, and a person writes the fifth, `api`:
   ```ml
-  import std/net/remote with Api
+  import std/net/remote (Api)
 
   pub effect Notes {
     fn list(query: String) -> Array[NoteView]
@@ -1088,7 +1088,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
 - **[PRG-24]** **Values over time:** An operation of an API MAY give many values over time instead of one, as for a list that a page keeps live while the service changes it. Its result is then a `Feed[T]` of `std/net/remote`. The service sends each value when it has it, and the caller reads the values as they come, all in one long response:
   ```ml
-  import std/net/remote with Api, Feed
+  import std/net/remote (Api, Feed)
 
   pub effect Notes {
     fn list(query: String) -> Array[NoteView]
@@ -2298,7 +2298,7 @@ Each effect is in the module of the standard library with its name, such as `std
   }
   ```
   ```ml
-  let order = { Order.empty() with id: 7, items: [{ Item.empty() with name: "tea" }] }
+  let order = { ..Order.empty(), id: 7, items: [{ ..Item.empty(), name: "tea" }] }
   let bytes = proto.encode(order)
   let same: Order = proto.decode(bytes)?
   ```
@@ -2345,7 +2345,7 @@ Each effect is in the module of the standard library with its name, such as `std
       grpc.serve("0.0.0.0:50051", [orders.orders_service(taking_orders)])?
     } else {
       with orders.orders_at(Target.new("https://orders.example.com:443"))
-      let order = Orders.place({ PlaceRequest.empty() with customer: "Ada" })?
+      let order = Orders.place({ ..PlaceRequest.empty(), customer: "Ada" })?
     }
   }
   ```

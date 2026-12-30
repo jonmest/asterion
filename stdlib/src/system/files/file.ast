@@ -1,8 +1,8 @@
 /// An open file: the type `File` of `std/system/files`.
 
-import std/core/stream with Writer
-import std/system/files/effect with Files, OpenFile
-import std/system/files/kinds with FileError, FileInfo, FileMode, LockKind
+import std/core/stream (Writer)
+import std/system/files/effect (Files, OpenFile)
+import std/system/files/kinds (FileError, FileInfo, FileMode, LockKind)
 
 /// A file that is open. It is closed when nothing in the program has it any more, or by `close`.
 /// also: FileHandle, fd

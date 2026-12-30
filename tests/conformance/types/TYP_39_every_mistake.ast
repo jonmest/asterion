@@ -1,6 +1,6 @@
 // Decoding tells every mistake of a value, each at its place, and not only the first.
 
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/json
 
 opaque type Name = String deriving (Eq, Debug, Encode, Decode(name))

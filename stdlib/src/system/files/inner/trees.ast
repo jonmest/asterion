@@ -1,9 +1,9 @@
 /// Folders with everything in them, on the disk of `files.in_memory`: walks, copies, and what
 /// changed.
 
-import std/core/list with List
-import std/system/files/inner/disk with Disk
-import std/system/files/kinds with FileChange, FileEntry, FileError, FileProblem, LinkRule
+import std/core/list (List)
+import std/system/files/inner/disk (Disk)
+import std/system/files/kinds (FileChange, FileEntry, FileError, FileProblem, LinkRule)
 import std/system/paths
 import std/system/paths/inner/pattern
 
@@ -50,11 +50,11 @@ pub(pkg) fn next(disk: local Disk, walk: Walk) -> (Walk, Option[Result[FileEntry
   }
 
   match inside.reverse().fold(walk.waiting, fn(all, found) [found, ..all]) {
-    [] => ({ walk with waiting: [], entering: None }, None)
+    [] => ({ ..walk, waiting: [], entering: None }, None)
     [(deep, entry), ..waiting] => {
       let is_entered = entry.kind == Folder && walk.depth != Some(deep)
       let entering = if is_entered { Some((deep, entry.path)) } else { None }
-      ({ walk with waiting, entering }, Some(Ok(entry)))
+      ({ ..walk, waiting, entering }, Some(Ok(entry)))
     }
   }
 }
@@ -85,7 +85,7 @@ pub(pkg) fn watch(
   root: String,
   leave_out: Array[String],
 ) -> Watch does Fail[FileError] {
-  let _ = disk.info(root, Through).map_err(fn(error) { error with tried: "watch" })?
+  let _ = disk.info(root, Through).map_err(fn(error) { ..error, tried: "watch" })?
   Watch { root, leave_out, seen: seen_in(disk, root, leave_out) }
 }
 
@@ -181,9 +181,9 @@ fn copy_folder(
     Fail.raise(FileError { path: from, tried: "copy", problem })
   }
 
-  let how = { how with above: how.above.push(real) }
+  let how = { ..how, above: how.above.push(real) }
   let is_new = disk.is_free(to)
-  let made = disk.create_folder(to).map_err(fn(error) { error with tried })?
+  let made = disk.create_folder(to).map_err(fn(error) { ..error, tried })?
 
   // Nobody else looks into a new one before it is whole.
   let made = if is_new { made.set_permissions(to, 0o700)? } else { made }
@@ -207,7 +207,7 @@ fn copy_entry(
 ) -> Disk does Fail[FileError] {
   let kind = if entry.kind == Link && how.links == Followed {
     let found = disk.info(entry.path, Through)
-    found.map_err(fn(error) { error with tried: "copy" })?.kind
+    found.map_err(fn(error) { ..error, tried: "copy" })?.kind
   } else {
     entry.kind
   }

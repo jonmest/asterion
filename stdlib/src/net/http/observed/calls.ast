@@ -1,13 +1,13 @@
 /// The requests that a program sends, in numbers and traces.
 
-import std/net/http with Http, HttpCall, HttpError, HttpOpen, Request
-import std/net/http/observed/names with address_of, ends, text_of
-import std/net/http/sending with request_of, with_call_header
-import std/net/urls with Url
-import std/observe/log with Field
-import std/observe/metrics with Histogram, Metrics
-import std/observe/trace with Ended, Trace
-import std/time with Clock, Duration
+import std/net/http (Http, HttpCall, HttpError, HttpOpen, Request)
+import std/net/http/observed/names (address_of, ends, text_of)
+import std/net/http/sending (request_of, with_call_header)
+import std/net/urls (Url)
+import std/observe/log (Field)
+import std/observe/metrics (Histogram, Metrics)
+import std/observe/trace (Ended, Trace)
+import std/time (Clock, Duration)
 
 let durations: Histogram = Histogram.new(
   "http_client_request_duration_seconds",

@@ -1,9 +1,9 @@
 /// Postgres: how a program connects to it. Everything else is in `std/database`.
 ///
 /// ```ml
-/// import std/database with Database, sql
+/// import std/database (Database, sql)
 /// import std/database/postgres
-/// import std/system/env with Env
+/// import std/system/env (Env)
 ///
 /// fn main() {
 ///   with postgres.connect(Env.variable("DATABASE_URL")?, connections: 20)?
@@ -12,16 +12,16 @@
 /// }
 /// ```
 
-import std/async with Async
-import std/core/stream with Stream
-import std/database/answer with Rows
-import std/database/ask with Database, Isolation
-import std/database/error with DatabaseError
-import std/database/handles with OpenRows, Transaction
-import std/database/migration with Migration
-import std/database/query with Query
-import std/database/value with ColumnValue
-import std/time with Clock, Duration, duration
+import std/async (Async)
+import std/core/stream (Stream)
+import std/database/answer (Rows)
+import std/database/ask (Database, Isolation)
+import std/database/error (DatabaseError)
+import std/database/handles (OpenRows, Transaction)
+import std/database/migration (Migration)
+import std/database/query (Query)
+import std/database/value (ColumnValue)
+import std/time (Clock, Duration, duration)
 
 extern "intrinsic" {
   /// Runs `body` with these effects of the system, besides those of the call.
@@ -155,8 +155,8 @@ fn serving[T, E](pool: PostgresPool, body: fn() -> T does (Database, E)) -> T do
 /// connection is lost never arrives.
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError, sql
-/// import std/database/postgres with Postgres
+/// import std/database (Database, DatabaseError, sql)
+/// import std/database/postgres (Postgres)
 ///
 /// /// Does the jobs in a table, and waits for more.
 /// fn work(url: String) -> Unit does Postgres, Database, Fail[DatabaseError] {
@@ -197,7 +197,7 @@ pub fn listen[E](
 /// stopped, a later one removes its database.
 ///
 /// ```ml
-/// import std/database with Database, Migration, sql
+/// import std/database (Database, Migration, sql)
 /// import std/database/postgres
 ///
 /// test "two orders cannot take the last cup" {

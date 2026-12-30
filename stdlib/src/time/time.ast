@@ -1,21 +1,21 @@
 /// The type `Time` of `std/time`.
 
-import std/core/units with Source
-import std/time/calendar with floor_div
-import std/time/duration with Duration
-import std/time/error with TimeError, TimeProblem
+import std/core/units (Source)
+import std/time/calendar (floor_div)
+import std/time/duration (Duration)
+import std/time/error (TimeError, TimeProblem)
 import std/time/http_date
-import std/time/pattern with Pattern, Shown
+import std/time/pattern (Pattern, Shown)
 import std/time/pattern_reading
 import std/time/reading
-import std/time/zone with AtChange, Zone, later
+import std/time/zone (AtChange, Zone, later)
 
 /// A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and
 /// after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`.
 /// also: Instant, Timestamp, DateTime
 ///
 /// ```ml
-/// import std/time with Time, duration
+/// import std/time (Time, duration)
 ///
 /// let start = Time.parse("2027-01-31T09:30:00+01:00")?
 /// assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z")
@@ -26,7 +26,7 @@ pub(pkg) opaque type Time = i64 deriving (Eq, Ord)
 /// it cannot fail. `Time.parse` reads a moment from outside.
 ///
 /// ```ml
-/// import std/time with Time
+/// import std/time (Time)
 ///
 /// /// The import of the module brings the tag, because both have the same name.
 /// fn is_open(now: Time, end: Time = time"2027-02-01T00:00:00+01:00") -> Bool { now < end }
@@ -133,7 +133,7 @@ pub fn format(time: local Time, pattern: local Pattern, zone: local Zone) -> Str
 /// also: strptime
 ///
 /// ```ml
-/// import std/time with Time, Zone, pattern
+/// import std/time (Time, Zone, pattern)
 ///
 /// let form = pattern"${Day}/${Month}/${Year} ${Hour}:${Minute}"
 /// let sent = Time.parse_as("31/01/2027 09:30", form, Zone.parse("Europe/London")?)?
@@ -197,7 +197,7 @@ impl Debug for Time {
 /// first one of the next minute.
 ///
 /// ```ml
-/// import std/time with Time
+/// import std/time (Time)
 ///
 /// assert(Time.parse("2027-01-31T09:30:00+01:00") == Time.parse("2027-01-31T08:30:00Z"))
 /// assert(Time.parse("2027-01-31T08:30:00").is_err())

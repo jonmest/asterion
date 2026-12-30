@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 fn count(number: i32, sum: i32) -> i32 {
   if number == 0 { return sum }

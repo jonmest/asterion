@@ -1,8 +1,8 @@
 /// Which names Kafka can have. They are looked at before a server hears of them: one that closes the connection for a
 /// strange name would do so at each question that has it, and hold up everything else that the program asks.
 
-import std/net/kafka/error with KafkaError
-import std/net/kafka/message with Message
+import std/net/kafka/error (KafkaError)
+import std/net/kafka/message (Message)
 
 /// The longest name of a topic. The servers make files with it.
 let longest: usize = 249

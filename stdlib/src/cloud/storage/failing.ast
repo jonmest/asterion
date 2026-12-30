@@ -1,14 +1,14 @@
 /// A storage that fails, for tests.
 
-import std/cloud/storage/effect with Storage
-import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with ObjectKey, text
+import std/cloud/storage/effect (Storage)
+import std/cloud/storage/error (StorageError)
+import std/cloud/storage/key (ObjectKey, text)
 
 /// Runs `body` with a storage in which everything about the object with this key fails with `error`, and all others work as
 /// before: what does a program do when its storage is away? Lists and links still work.
 ///
 /// ```ml
-/// import std/cloud/storage with About, Storage
+/// import std/cloud/storage (About, Storage)
 ///
 /// let kept = {
 ///   with storage.in_memory

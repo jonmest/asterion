@@ -1,14 +1,13 @@
 /// Reading zip files: the type `ZipArchive` of `std/system/zip`.
 
-import std/core/stream with Stream
-import std/encoding/compress with CompressError
-import std/system/files with FileError, Files
-import std/system/zip/entry with ZipEntry, ZipError
-import std/system/zip/inner/list with Place, read_list
-import std/system/zip/inner/numbers with number
-import std/system/zip/inner/unpacking with
-  folder_for, make_links, place_for, stays_inside, write_file
-import std/time with Time
+import std/core/stream (Stream)
+import std/encoding/compress (CompressError)
+import std/system/files (FileError, Files)
+import std/system/zip/entry (ZipEntry, ZipError)
+import std/system/zip/inner/list (Place, read_list)
+import std/system/zip/inner/numbers (number)
+import std/system/zip/inner/unpacking (folder_for, make_links, place_for, stays_inside, write_file)
+import std/time (Time)
 
 /// A zip file that is read. `E` is what reading its bytes needs.
 /// also: ZipFile, ZipReader
@@ -133,7 +132,7 @@ fn next_part[E](reading: Reading[E]) -> Option[(Array[u8], Reading[E])] does Fai
         Fail.raise(ZipError.Damaged { name, reason: "it has more bytes than the list says" })
       }
       let crc = compress.crc32(part, before: reading.crc)
-      Some((part, { reading with size, crc }))
+      Some((part, { ..reading, size, crc }))
     }
 
     Ok(None) => {

@@ -1,7 +1,7 @@
 // A map that a loop changes, where somebody else has an older one, and where a function fails in the
 // middle: nobody sees a change but by the variable that was changed.
 
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 effect Ask { fn ask() -> i32 }
 

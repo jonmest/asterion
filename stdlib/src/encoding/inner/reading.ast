@@ -1,7 +1,7 @@
 /// What reading a value has in common everywhere: the place of a failure, and own checks.
 
-import std/encoding/error with DecodeError, inside_of, problem
-import std/encoding/value with Value, expected
+import std/encoding/error (DecodeError, inside_of, problem)
+import std/encoding/value (Value, expected)
 
 /// Reads something inside of a field or an element, so that a failure has it in its path.
 pub(pkg) fn inside[T](
@@ -32,7 +32,7 @@ pub(pkg) fn checked[A, T, X: Display](
     Ok(checked) => checked
     Err(error) => {
       let refused = problem("${error}")
-      let mistakes = refused.mistakes.map(fn(mistake) { mistake with by_check: true })
+      let mistakes = refused.mistakes.map(fn(mistake) { ..mistake, by_check: true })
       Fail.raise(DecodeError { mistakes })
     }
   }

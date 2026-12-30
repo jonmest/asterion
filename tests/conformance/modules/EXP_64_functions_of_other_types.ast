@@ -1,4 +1,4 @@
-import modules/answers with Answer, HasText
+import modules/answers (Answer, HasText)
 
 // A function of the module of a type that takes something else first does not count after a dot, so
 // the one of a trait is found.

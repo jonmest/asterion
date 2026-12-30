@@ -1,17 +1,17 @@
 /// Signing in with an account at a provider of OpenID Connect, such as Keycloak or Google.
 
-import std/core/secret with Secret
-import std/crypto with Key
-import std/net/http with Route
-import std/observe/log with Log
-import std/system/env with Env
-import std/system/random with Random
-import std/time with Clock
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/sign_in with Person, SignIn
-import std/web/sessions with Session
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/net/http (Route)
+import std/observe/log (Log)
+import std/system/env (Env)
+import std/system/random (Random)
+import std/time (Clock)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/sign_in (Person, SignIn)
+import std/web/sessions (Session)
 
-import store with Store
+import store (Store)
 
 /// Which provider people can sign in at, besides with a password. `named` handles it.
 pub effect Elsewhere {

@@ -1,7 +1,7 @@
 /// Pages: functions that say what is there now, and code that runs when people use it.
 ///
 /// ```ml
-/// import std/web/page with View, button, h1, p, state, text
+/// import std/web/page (View, button, h1, p, state, text)
 ///
 /// fn counter() -> Unit does View {
 ///   let count = state(0)
@@ -19,33 +19,89 @@
 /// the first page of each in a service, and `std/web/page/visit` uses them in a test.
 
 /// What is on the page
-pub import std/web/page/elements with
-  h1, h2, h3, p, text, a, img, ul, ol, li, strong, em, span, div, section, header, footer, nav, pre,
-  table, thead, tbody, tr, th, td, input, element, attribute, on_click, on_input, on_check, on_key,
-  on_leave
+pub import std/web/page/elements (
+  h1,
+  h2,
+  h3,
+  p,
+  text,
+  a,
+  img,
+  ul,
+  ol,
+  li,
+  strong,
+  em,
+  span,
+  div,
+  section,
+  header,
+  footer,
+  nav,
+  pre,
+  table,
+  thead,
+  tbody,
+  tr,
+  th,
+  td,
+  input,
+  element,
+  attribute,
+  on_click,
+  on_input,
+  on_check,
+  on_key,
+  on_leave,
+)
 
 /// What people press, type into, and choose from
-pub import std/web/page/controls with
-  button, link, field, long_field, checkbox, choice, file_field, form, submit, dialog, notice,
-  problem, ButtonKind, FieldKind, Form
+pub import std/web/page/controls (
+  button,
+  link,
+  field,
+  long_field,
+  checkbox,
+  choice,
+  file_field,
+  form,
+  submit,
+  dialog,
+  notice,
+  problem,
+  ButtonKind,
+  FieldKind,
+  Form,
+)
 
 /// What the page remembers
-pub import std/web/page/state with state, query, stored, each, keyed, State
+pub import std/web/page/state (state, query, stored, each, keyed, State)
 
 /// What people type into a form, checked and read as a record
-pub import std/web/page/draft with draft, draft_from, Draft
+pub import std/web/page/draft (draft, draft_from, Draft)
 
 /// Data of a service
-pub import std/web/page/data with load, live, show, load_from, changes, Data, Load, Changes, Streams
+pub import std/web/page/data (load, live, show, load_from, changes, Data, Load, Changes, Streams)
 
 /// What the code of an event does
-pub import std/web/page/action with
-  ask, go, copy, download, focus, start, on_appear, Calls, PageFile
+pub import std/web/page/action (ask, go, copy, download, focus, start, on_appear, Calls, PageFile)
 
 /// The pages of an app
-pub import std/web/page/routes with route, param, title, not_found, PageRoute
+pub import std/web/page/routes (route, param, title, not_found, PageRoute)
 
 /// What a page and its code can do
-pub import std/web/page/inner/effects with
-  View, Action, Reading, Handler, Run, LinkTarget, Updates, Acting, Detail, Drawing, Remembered,
-  Slot, Wish
+pub import std/web/page/inner/effects (
+  View,
+  Action,
+  Reading,
+  Handler,
+  Run,
+  LinkTarget,
+  Updates,
+  Acting,
+  Detail,
+  Drawing,
+  Remembered,
+  Slot,
+  Wish,
+)

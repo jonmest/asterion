@@ -23,7 +23,7 @@
 /// `null`. A field that is `None` is left out and read back as `None`, and in a list it is a failure.
 
 /// Reading
-pub import std/encoding/toml/read with decode, parse
+pub import std/encoding/toml/read (decode, parse)
 
 /// Writing
-pub import std/encoding/toml/write with encode, EncodeError
+pub import std/encoding/toml/write (encode, EncodeError)

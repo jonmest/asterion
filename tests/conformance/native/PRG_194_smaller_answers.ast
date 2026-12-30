@@ -2,7 +2,7 @@
 // what is small, no text, packed already, or could tell a secret.
 
 import std/encoding/compress
-import std/net/http with HttpStream, Method, Request, Response, Route
+import std/net/http (HttpStream, Method, Request, Response, Route)
 import std/net/http/around
 
 fn long() -> String { "a line of text\n".repeat(200) }

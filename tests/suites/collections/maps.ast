@@ -1,6 +1,6 @@
 //! Scripts on maps. They are long, so most steps give the number of entries and a sum over them.
 
-import arrays with number
+import arrays (number)
 
 /// The result of each step. A key is made of a number by `key`, and `mark` gives a number for a key.
 pub fn run[K: Ord](

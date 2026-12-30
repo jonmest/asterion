@@ -1,6 +1,6 @@
 /// What a stream remembers between two values.
 
-import std/core/cell with Cell
+import std/core/cell (Cell)
 
 /// What a stream goes on with.
 pub(pkg) type Held[S] =

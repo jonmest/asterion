@@ -1,17 +1,17 @@
 /// Tests of the rules of the board, with the calls that a page sends and what is stored in memory.
 
-import std/async with Async
-import std/crypto with Key
-import std/net/http with Http, HttpError, HttpStream, Request, Response
-import std/net/remote with Problem
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone
-import std/web/sessions with SessionSettings
+import std/async (Async)
+import std/crypto (Key)
+import std/net/http (Http, HttpError, HttpStream, Request, Response)
+import std/net/remote (Problem)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone)
+import std/web/sessions (SessionSettings)
 
-import board_api with Board, Name, Password, Title
+import board_api (Board, Name, Password, Title)
 import elsewhere
 import routes
-import store with Store
+import store (Store)
 
 /// `Http` and `HttpStream` for calls whose answers come whole.
 fn whole[T, E](body: fn() -> T does (Http, HttpStream, E)) -> T does E {

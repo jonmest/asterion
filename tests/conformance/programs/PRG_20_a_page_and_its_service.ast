@@ -1,5 +1,5 @@
-import std/net/http with HttpError, Request, Response
-import std/net/remote with Api, Problem
+import std/net/http (HttpError, Request, Response)
+import std/net/remote (Api, Problem)
 import std/net/remote/calling
 
 /// What the page can ask of the service, in the package that both use.

@@ -1,17 +1,17 @@
 /// The calls that a service answers, in the log, in numbers, and in traces.
 
 import std/encoding/hex
-import std/net/grpc/caller with GrpcCaller
-import std/net/grpc/network with Grpc, Server
-import std/net/grpc/observed/names with code_of, ending, ends, is_fault, method_of, other
-import std/net/grpc/service with Answered
-import std/net/grpc/status with Status
-import std/net/http/headers with request_id
-import std/observe/log with Field, Log
-import std/observe/metrics with Histogram, Metrics
-import std/observe/trace with Ended, SpanContext, Trace
-import std/system/random with Random
-import std/time with Clock
+import std/net/grpc/caller (GrpcCaller)
+import std/net/grpc/network (Grpc, Server)
+import std/net/grpc/observed/names (code_of, ending, ends, is_fault, method_of, other)
+import std/net/grpc/service (Answered)
+import std/net/grpc/status (Status)
+import std/net/http/headers (request_id)
+import std/observe/log (Field, Log)
+import std/observe/metrics (Histogram, Metrics)
+import std/observe/trace (Ended, SpanContext, Trace)
+import std/system/random (Random)
+import std/time (Clock)
 
 /// Answers a call with `body`, and writes one entry `call` about it with the fields `method`, `status`, such as
 /// `NOT_FOUND`, and `millis`, the time that `body` took. A call that failed has the text in the field `failure`,

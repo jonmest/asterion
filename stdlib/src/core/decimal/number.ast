@@ -1,11 +1,23 @@
 /// `Decimal` and what one can do with it.
 
-import std/core/decimal/parts with
-  compared, difference, digits_each, multiple, product, quotient, sum_of, text_of, times_ten,
-  trailing_zeros, trimmed, whole_of, without_last
-import std/core/digits with without_exponent
-import std/core/integer with unsigned_abs
-import std/debug with DebugParts
+import std/core/decimal/parts (
+  compared,
+  difference,
+  digits_each,
+  multiple,
+  product,
+  quotient,
+  sum_of,
+  text_of,
+  times_ten,
+  trailing_zeros,
+  trimmed,
+  whole_of,
+  without_last,
+)
+import std/core/digits (without_exponent)
+import std/core/integer (unsigned_abs)
+import std/debug (DebugParts)
 
 extern "intrinsic" {
   fn read_f64(text: local String) -> f64 does ()
@@ -32,7 +44,7 @@ pub(pkg) fn decimal(text: Array[String], _values: Array[Never]) -> Decimal {
 /// also: from, of, from_int
 ///
 /// ```ml
-/// import std/core/decimal with Decimal
+/// import std/core/decimal (Decimal)
 ///
 /// assert("${Decimal.new(-3)}" == "-3")
 /// ```
@@ -122,7 +134,7 @@ pub fn to_fixed(value: local Decimal, places: usize) -> String {
 
 /// The number without its sign.
 pub fn abs(value: local Decimal) -> Decimal {
-  { value with is_negative: false }
+  { ..value, is_negative: false }
 }
 
 /// The nearest whole number, or the nearest number with at most `places` digits after the `.`. In
@@ -135,7 +147,7 @@ pub fn abs(value: local Decimal) -> Decimal {
 /// ```
 pub fn round(value: local Decimal, places: usize = 0) -> Decimal {
   if value.places <= places {
-    return { value with places: value.places }
+    return { ..value, places: value.places }
   }
 
   let extra = value.places - places
@@ -187,7 +199,7 @@ impl Add for Decimal {
 
 impl Neg for Decimal {
   fn neg(self) -> Self {
-    { self with is_negative: !self.is_negative && !self.parts.is_empty() }
+    { ..self, is_negative: !self.is_negative && !self.parts.is_empty() }
   }
 }
 

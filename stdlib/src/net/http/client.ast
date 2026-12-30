@@ -1,15 +1,25 @@
 /// A client for one service: its address, the headers that every request has, and limits.
 
-import std/core/stream with Stream, Writer
-import std/encoding with Encode
+import std/core/stream (Stream, Writer)
+import std/encoding (Encode)
 import std/encoding/base64
-import std/net/http/headers with Header, found, replaced
-import std/net/http/request with Request
-import std/net/http/response with HttpError, Response
-import std/net/http/sending with
-  Http, Tls, Ways, accepted, body_of, check_body, exchange, failed, prepared_call, whole
+import std/net/http/headers (Header, found, replaced)
+import std/net/http/request (Request)
+import std/net/http/response (HttpError, Response)
+import std/net/http/sending (
+  Http,
+  Tls,
+  Ways,
+  accepted,
+  body_of,
+  check_body,
+  exchange,
+  failed,
+  prepared_call,
+  whole,
+)
 import std/net/urls
-import std/time with Duration, duration
+import std/time (Duration, duration)
 
 /// A service and how to ask it. Its headers never go to another address, also if an answer points there.
 /// also: Session, Agent
@@ -55,7 +65,7 @@ pub fn new(
 /// The client with a header for each request, in place of one with this name. Panics on what no header can have, such as
 /// a line end.
 pub fn with_header(client: Client, name: String, value: String) -> Client {
-  { client with headers: replaced(client.headers, name, value) }
+  { ..client, headers: replaced(client.headers, name, value) }
 }
 
 /// The client with a token for each request, in the header `authorization`. Panics as `with_header` does, so a token from
@@ -195,7 +205,7 @@ pub(pkg) fn prepared(client: Client, request: Request) -> Request does Fail[Http
   let is_below = url == client.address ||
     takes_paths && ["/", "?"].any(fn(sign) url.starts_with("${client.address}${sign}"))
 
-  let request = { request with url }
+  let request = { ..request, url }
   let rest = url.strip_prefix(client.address).unwrap_or("")
 
   // In a page, an address can be empty, and then `//` in front of a path is another server.
@@ -211,5 +221,5 @@ pub(pkg) fn prepared(client: Client, request: Request) -> Request does Fail[Http
   }
 
   let more = all.filter(fn(header) request.header(header.name) == None)
-  { request with headers: request.headers.concat(more) }
+  { ..request, headers: request.headers.concat(more) }
 }

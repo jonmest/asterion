@@ -52,7 +52,7 @@ test "fields, labels, and patterns" {
   let event = Event { type: "added", test: true, resume: 3, local: false, module: "m" }
   assert(event.type == "added" && event.test && event.resume == 3)
   let { type, resume, .. } = event
-  let changed = { event with type: "removed", resume: resume + 1 }
+  let changed = { ..event, type: "removed", resume: resume + 1 }
   assert(changed.type == "removed" && type == "added" && changed.resume == 4)
   assert(test(import: 5, export: 3) == 2)
 }

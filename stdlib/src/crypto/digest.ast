@@ -1,6 +1,6 @@
 /// Digests of bytes, at once and in parts, the same with a secret (HMAC), and comparing them.
 
-import std/core/stream with Stream
+import std/core/stream (Stream)
 
 extern "intrinsic" {
   fn crypto_digest(algorithm: local String, bytes: local Array[u8]) -> Array[u8] does ()

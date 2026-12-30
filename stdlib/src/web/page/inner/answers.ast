@@ -6,7 +6,7 @@
 /// order, and each recorded answer is used once, for the first request that is the same.
 
 import std/encoding/json
-import std/net/http with Header, Method, Request, Response
+import std/net/http (Header, Method, Request, Response)
 
 /// One header, as JSON can carry it.
 pub(pkg) type AnswerHeader = { name: String, value: String } deriving (Eq, Debug, Codec)

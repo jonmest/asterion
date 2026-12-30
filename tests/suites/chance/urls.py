@@ -41,8 +41,8 @@ def link():
 cases = [[whole(), link()] for _ in range(count)]
 json.dump(cases, open(os.path.join(folder, "urls.json"), "w"))
 open(os.path.join(folder, "urls.ast"), "w").write('''import std/encoding/json
-import std/net/urls with Url
-import std/system/files with Files
+import std/net/urls (Url)
+import std/system/files (Files)
 
 type Read = { text: String, host: String, port: Option[u16], origin: String, query: Array[Array[String]] } deriving (Codec)
 type Found = { url: Option[Read], problem: String, joined: Option[String], other: String } deriving (Codec)

@@ -1,15 +1,14 @@
 /// What `files.in_memory` keeps instead of a disk: folders, files, and links by their paths. Its
 /// functions fail where a disk does, with the same words.
 
-import std/core/list with List
-import std/system/files/inner/asked with
-  asks_for_folder, check_names, check_target, current, from_root, itself
-import std/system/files/inner/content with Content
-import std/system/files/inner/permissions with Access, check_owner, octal, without_umask
-import std/system/files/inner/placed with Placed
-import std/system/files/kinds with FileEntry, FileError, FileInfo, FileKind, FileProblem
+import std/core/list (List)
+import std/system/files/inner/asked (asks_for_folder, check_names, check_target, current, itself)
+import std/system/files/inner/content (Content)
+import std/system/files/inner/permissions (Access, check_owner, octal, without_umask)
+import std/system/files/inner/placed (Placed)
+import std/system/files/kinds (FileEntry, FileError, FileInfo, FileKind, FileProblem)
 import std/system/paths
-import std/time with Time
+import std/time (Time)
 
 /// The content of something at a path.
 type Body = Bytes(Content) | Inside | Leads(String)
@@ -52,7 +51,7 @@ pub(pkg) fn with_files(files: Array[(String, String)]) -> Disk {
   }
 
   for (path, text) in files {
-    let place = paths.normalize(from_root(path))
+    let place = paths.normalize(asked.from_root(path))
     disk = with_folders(disk, paths.parent(place).unwrap_or("/"))
     let (next, number) = with_node(disk, Bytes(content.from_bytes(text.to_bytes())), 0o644)
     disk = put(next, place, number)
@@ -67,7 +66,7 @@ fn refuse(tried: String, path: String, problem: FileProblem) -> Never does Fail[
 
 /// A disk on which something changed: a second has gone by.
 fn later(disk: Disk) -> Disk {
-  { disk with changes: disk.changes + 1 }
+  { ..disk, changes: disk.changes + 1 }
 }
 
 /// A new node that is at no path yet, and its number.
@@ -87,7 +86,7 @@ fn with_node(disk: Disk, body: Body, permissions: u32) -> (Disk, usize) {
   }
 
   let number = disk.nodes.len()
-  ({ disk with nodes: disk.nodes.insert(number, node) }, number)
+  ({ ..disk, nodes: disk.nodes.insert(number, node) }, number)
 }
 
 /// A new file that is at no path yet, and its number.
@@ -101,7 +100,7 @@ fn node(disk: local Disk, number: usize) -> Node {
 }
 
 fn put(disk: Disk, place: String, number: usize) -> Disk {
-  { disk with places: disk.places.put(place, number) }
+  { ..disk, places: disk.places.put(place, number) }
 }
 
 fn with_folders(disk: Disk, place: String) -> Disk {
@@ -116,8 +115,8 @@ fn with_folders(disk: Disk, place: String) -> Disk {
 
 fn change(disk: Disk, number: usize, change: fn(Node) -> Node) -> Disk {
   let disk = later(disk)
-  let node = { change(node(disk, number)) with version: disk.changes }
-  { disk with nodes: disk.nodes.insert(number, node) }
+  let node = { ..change(node(disk, number)), version: disk.changes }
+  { ..disk, nodes: disk.nodes.insert(number, node) }
 }
 
 fn node_at(disk: local Disk, place: local String) -> Option[Node] {
@@ -137,7 +136,7 @@ pub(pkg) fn find(disk: local Disk, path: String, last: Last) -> String does Fail
   if path.is_empty() { Fail.raise(NotFound) }
   check_names(path)?
 
-  let mut left = List.from_array(paths.parts(from_root(path)).skip(1))
+  let mut left = List.from_array(paths.parts(asked.from_root(path)).skip(1))
   let mut at = "/"
   let mut links = 0
   let is_of_folder = asks_for_folder(path)
@@ -236,7 +235,7 @@ pub(pkg) fn put_file(disk: Disk, place: String, number: usize, access: Access) -
     Private => 0o600
     Like(permissions) => old.unwrap_or(without_umask(permissions))
   }
-  put(disk, place, number).change(number, fn(node) { node with permissions })
+  put(disk, place, number).change(number, fn(node) { ..node, permissions })
 }
 
 /// The bytes of a file.
@@ -250,7 +249,7 @@ pub(pkg) fn bytes(disk: local Disk, number: usize) -> Content {
 /// Gives a file other bytes.
 pub(pkg) fn with_bytes(disk: Disk, number: usize, bytes: Content) -> Disk {
   let now = (disk.changes + 1) * 1000000
-  change(disk, number, fn(node) { node with body: Bytes(bytes), changed: now })
+  change(disk, number, fn(node) { ..node, body: Bytes(bytes), changed: now })
 }
 
 /// Describes a file or folder by its number.
@@ -424,7 +423,7 @@ pub(pkg) fn move(disk: Disk, from: String, to: String) -> Disk does Fail[FileErr
     }
   }
 
-  later({ disk with places })
+  later({ ..disk, places })
 }
 
 /// Removes a file, a link, or a folder that is empty.
@@ -434,7 +433,7 @@ pub(pkg) fn remove(disk: Disk, path: String) -> Disk does Fail[FileError] {
   if !disk.places.inside(place).is_empty() {
     refuse("remove", path, NotEmpty)
   }
-  later({ disk with places: disk.places.without(place) })
+  later({ ..disk, places: disk.places.without(place) })
 }
 
 /// Removes what is at a path and below it, if there is something.
@@ -445,7 +444,7 @@ pub(pkg) fn remove_all(disk: Disk, path: String) -> Disk does Fail[FileError] {
     Ok(("/", _)) => refuse("remove", path, Other("that would remove everything"))
     Ok((place, _)) => {
       let places = disk.places.below(place).fold(disk.places, placed.without)
-      later({ disk with places })
+      later({ ..disk, places })
     }
     Err(FileError { problem: NotFound, .. }) => disk
     Err(error) => Fail.raise(error)
@@ -463,7 +462,7 @@ pub(pkg) fn set_permissions(
     refuse(tried, path, Other("0o${octal(permissions)} is more than 0o777"))
   }
   let (_, number) = known(disk, tried, path, Through)?
-  change(disk, number, fn(node) { node with permissions })
+  change(disk, number, fn(node) { ..node, permissions })
 }
 
 /// Gives a file or folder to a user and a group.
@@ -476,7 +475,7 @@ pub(pkg) fn set_owner(
   let tried = "change the owner of"
   check_owner(user, group).map_err(fn(problem) FileError { path, tried, problem })?
   let (_, number) = known(disk, tried, path, Through)?
-  change(disk, number, fn(node) { node with user, group })
+  change(disk, number, fn(node) { ..node, user, group })
 }
 
 /// Changes the dates of a file or folder. `None` keeps one.
@@ -489,7 +488,8 @@ pub(pkg) fn set_dates(
   let (_, number) = known(disk, "change the dates of", path, Through)?
   let micros = fn(time: Option[Time], old: i64) time.map(Time.to_unix_micros).unwrap_or(old)
   change(disk, number, fn(node) {
-    { node with
+    {
+      ..node,
       changed: micros(changed, node.changed),
       read: micros(read, node.read),
     }

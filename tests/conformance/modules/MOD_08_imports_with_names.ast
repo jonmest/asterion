@@ -1,5 +1,5 @@
-import modules/marks as other with Mark
-import modules/numbers with double
+import modules/marks (Mark) as other
+import modules/numbers (double)
 
 test "a name after `with` is used without its module" {
   assert(double(2) == 4)

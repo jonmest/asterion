@@ -2,17 +2,17 @@
 //! `AWS_ENDPOINT_URL_DYNAMODB`. It makes the table `asterion_test_visits` if there is none, and removes the items that are
 //! in it first.
 
-import std/async with Async
+import std/async (Async)
 import std/cloud/aws
-import std/core/decimal with Decimal
-import std/encoding with Value
+import std/core/decimal (Decimal)
+import std/encoding (Value)
 import std/observe/log
 import std/observe/metrics
 import std/observe/trace
-import std/system/env with Env
-import std/time with Clock, Time, duration
+import std/system/env (Env)
+import std/time (Clock, Time, duration)
 
-import dynamodb with Attribute, Dynamo, DynamoError, KeyShape, Table, expr, key
+import dynamodb (Attribute, Dynamo, DynamoError, KeyShape, Table, expr, key)
 import dynamodb/observed
 
 type Kind =
@@ -140,19 +140,20 @@ fn many_items() -> Unit does Console, Dynamo {
   }
 
   show("query") {
-    count({ dynamodb.query(table(), expr"site = ${"a"} and number between ${2} and ${5}") with
+    count({
+      ..dynamodb.query(table(), expr"site = ${"a"} and number between ${2} and ${5}"),
       backwards: true,
       filter: Some(expr"kind.type = ${"Download"}"),
     })?
   }
 
   show("index") {
-    count({ dynamodb.query(table(), expr"day = ${"day 1"}") with index: Some("by_day") })?
+    count({ ..dynamodb.query(table(), expr"day = ${"day 1"}"), index: Some("by_day") })?
   }
 
   show("pages") {
     let mut pages: Array[usize] = []
-    let mut rest = Some({ dynamodb.query(table(), expr"site = ${"a"}") with page_size: Some(2) })
+    let mut rest = Some({ ..dynamodb.query(table(), expr"site = ${"a"}"), page_size: Some(2) })
     while let Some(search) = rest {
       let page: dynamodb.Page[Short] = dynamodb.page(search)?
       pages = pages.push(page.items.len())
@@ -162,9 +163,9 @@ fn many_items() -> Unit does Console, Dynamo {
   }
 
   show("count") {
-    let some = { dynamodb.query(table(), expr"site = ${"a"}") with page_size: Some(2) }
+    let some = { ..dynamodb.query(table(), expr"site = ${"a"}"), page_size: Some(2) }
     let filter = Some(expr"kind.type = ${"Page"}")
-    (dynamodb.count(some)?, dynamodb.count({ some with filter })?)
+    (dynamodb.count(some)?, dynamodb.count({ ..some, filter })?)
   }
 
   show("get all") {

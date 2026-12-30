@@ -1,6 +1,6 @@
 /// Who may do what with a file, as a number with three digits from 0 to 7, for files in memory.
 
-import std/system/files/kinds with FileProblem
+import std/system/files/kinds (FileProblem)
 
 /// Who may use a file that is put at a path.
 pub(pkg) type Access =

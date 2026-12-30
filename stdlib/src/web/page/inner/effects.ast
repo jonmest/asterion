@@ -1,13 +1,13 @@
 /// What a draw and the code of an event can do, as effects, and the values that they pass on. The
 /// functions of `std/web/page` perform these effects, and whoever runs a page handles them.
 
-import std/async with Async
-import std/encoding with Value
-import std/net/http with Http, HttpError, Request, Response
-import std/net/remote with CallProblem, Versioned
-import std/net/remote/calling with Heard
-import std/system/random with Random
-import std/time with Clock
+import std/async (Async)
+import std/encoding (Value)
+import std/net/http (Http, HttpError, Request, Response)
+import std/net/remote (CallProblem, Versioned)
+import std/net/remote/calling (Heard)
+import std/system/random (Random)
+import std/time (Clock)
 
 /// Says what is on a page. Such a function runs again for every draw and changes nothing.
 pub(pkg) effect View = Drawing, Reading

@@ -3,12 +3,45 @@
 /// is in edit or asks before a delete. The page loads the list and keeps it current with the changes
 /// that the service tells.
 
-import std/web/page with
-  Changes, Data, Draft, PageRoute, Run, View, ask, button, changes, dialog, div, draft, draft_from,
-  each, field, focus, form, h1, h2, li, link, live, long_field, not_found, on_key, p, param, route,
-  section, show, state, submit, text, title, ul
+import std/web/page (
+  Changes,
+  Data,
+  Draft,
+  PageRoute,
+  Run,
+  View,
+  ask,
+  button,
+  changes,
+  dialog,
+  div,
+  draft,
+  draft_from,
+  each,
+  field,
+  focus,
+  form,
+  h1,
+  h2,
+  li,
+  link,
+  live,
+  long_field,
+  not_found,
+  on_key,
+  p,
+  param,
+  route,
+  section,
+  show,
+  state,
+  submit,
+  text,
+  title,
+  ul,
+)
 
-import notes_shared with Change, NoteInput, NoteView, Notes, Stats
+import notes_shared (Change, NoteInput, NoteView, Notes, Stats)
 
 /// The pages of the app.
 pub fn app() -> Array[PageRoute] {

@@ -2,7 +2,7 @@
 /// sees the one that a browser goes to: `http://0x7f.1` is `127.0.0.1`.
 
 import std/net/inner/addresses
-import std/net/inner/codes with decoded, digit, encoded
+import std/net/inner/codes (decoded, digit, encoded)
 
 /// What no name of a server has.
 fn forbidden() -> Array[u8] { " #%/:<>?@[\\]^|".to_bytes() }

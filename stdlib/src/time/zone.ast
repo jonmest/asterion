@@ -2,8 +2,8 @@
 /// microseconds here: those from the start of 1970 in UTC, and those from the start of 1970 on the clocks.
 /// The functions for `Time` and `LocalDateTime` in `std/time/local` are made of them.
 
-import std/time/calendar with floor_div
-import std/time/error with TimeError
+import std/time/calendar (floor_div)
+import std/time/error (TimeError)
 
 extern "intrinsic" {
   fn zone_is_known(name: local String) -> Bool does ()
@@ -19,7 +19,7 @@ extern "intrinsic" {
 /// also: TimeZone, Timezone, ZoneId, Tz
 ///
 /// ```ml
-/// import std/time with Time, Zone
+/// import std/time (Time, Zone)
 ///
 /// let stockholm = Zone.parse("Europe/Stockholm")?
 /// let moment = Time.parse("2027-07-01T08:30:00Z")?

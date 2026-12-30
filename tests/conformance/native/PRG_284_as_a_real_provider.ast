@@ -1,16 +1,16 @@
 // The provider for tests says yes and no where a real one does: [PRG-284].
 
-import std/async with Async
-import std/core/secret with Secret
-import std/crypto with Key
-import std/net/http with Cookie, Request
+import std/async (Async)
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/net/http (Cookie, Request)
 import std/system/random
-import std/time with Clock, duration
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/bearer with Guard
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/sign_in with SignIn
-import std/web/oauth/tokens with TokenService, Tokens
+import std/time (Clock, duration)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/bearer (Guard)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/sign_in (SignIn)
+import std/web/oauth/tokens (TokenService, Tokens)
 
 let id_provider: Provider = Provider.openid("https://id.test")
 

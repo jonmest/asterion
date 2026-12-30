@@ -1,12 +1,12 @@
 //! Every format reads into the same types with the same words, and no text makes a program panic.
 
-import std/core/decimal with Decimal
-import std/encoding with DecodeError, Value
+import std/core/decimal (Decimal)
+import std/encoding (DecodeError, Value)
 import std/encoding/csv
 import std/encoding/json
 import std/encoding/toml
 import std/encoding/yaml
-import std/time with Date
+import std/time (Date)
 
 type Kind as "kebab-case" = Tea | HotDrink deriving (Eq, Debug, Codec)
 

@@ -1,6 +1,6 @@
 // `Files.find` looks only at the folders in which something can fit its pattern.
 
-import std/system/files with FileUse, Files
+import std/system/files (FileUse, Files)
 
 /// The folder in which a search starts, and what it finds.
 fn searched(pattern: String) -> (String, Array[String]) {

@@ -1,8 +1,8 @@
 /// Why DynamoDB did not do something.
 
-import std/async with CanRetry
-import std/cloud/aws with AwsError
-import std/encoding with DecodeError
+import std/async (CanRetry)
+import std/cloud/aws (AwsError)
+import std/encoding (DecodeError)
 
 /// Why something could not be done in DynamoDB.
 pub(pkg) type DynamoError =

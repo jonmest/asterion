@@ -1,16 +1,16 @@
 /// Keys that a program finds by itself, and that are renewed while it runs.
 
-import std/async with Async, Channel, Lock
-import std/cloud/aws/credentials with Credentials
-import std/cloud/aws/error with AwsError
-import std/cloud/aws/keys with AwsKeys, ClockThere, difference, same_clock, there
-import std/cloud/aws/loading with Loaded, load
-import std/cloud/aws/sources with Source, found
-import std/core/cell with Cell
-import std/net/http with Http
-import std/system/env with Env
-import std/system/files with Files
-import std/time with Clock, Duration, Time
+import std/async (Async, Channel, Lock)
+import std/cloud/aws/credentials (Credentials)
+import std/cloud/aws/error (AwsError)
+import std/cloud/aws/keys (AwsKeys, ClockThere, difference, same_clock, there)
+import std/cloud/aws/loading (Loaded, load)
+import std/cloud/aws/sources (Source, found)
+import std/core/cell (Cell)
+import std/net/http (Http)
+import std/system/env (Env)
+import std/system/files (Files)
+import std/time (Clock, Duration, Time)
 
 /// What all tasks share.
 type Keeper = {
@@ -47,7 +47,7 @@ type Held = {
 ///
 /// ```ml
 /// import std/cloud/aws
-/// import std/net/http with Request
+/// import std/net/http (Request)
 ///
 /// fn main() {
 ///   with aws.connect?
@@ -159,9 +159,9 @@ fn asked(keeper: Keeper) -> Loaded does Http, Files, Clock, Async, Fail[AwsError
     Ok(loaded) => {
       let is_over = !lasts(loaded, soon) || held.refused == Some(loaded.credentials)
       let rest = if is_over { after_pause } else { Duration.zero() }
-      ({ held with loaded: Some(loaded), rest }, ())
+      ({ ..held, loaded: Some(loaded), rest }, ())
     }
-    Err(why) => ({ held with failures: held.failures + 1, why }, ())
+    Err(why) => ({ ..held, failures: held.failures + 1, why }, ())
   })
 
   answer?
@@ -190,7 +190,7 @@ fn refused(keeper: Keeper, credentials: Credentials) -> Bool does Clock {
     } else if now < held.rest {
       (held, false)
     } else {
-      ({ held with loaded: None, refused: Some(credentials) }, true)
+      ({ ..held, loaded: None, refused: Some(credentials) }, true)
     }
   })
 }

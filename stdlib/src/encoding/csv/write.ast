@@ -1,12 +1,12 @@
 /// Writes CSV.
 
-import std/core/stream with Stream
+import std/core/stream (Stream)
 import std/encoding/base64
-import std/encoding/csv/scan with marks
+import std/encoding/csv/scan (marks)
 import std/encoding/json
-import std/encoding/number with written
-import std/encoding/shape with Shape
-import std/encoding/value with Encode, Value, kind
+import std/encoding/number (written)
+import std/encoding/shape (Shape)
+import std/encoding/value (Encode, Value, kind)
 
 /// The rows of some records, each line with `\r\n` at its end, as the standard asks. With
 /// `guard_formulas`, a text that a spreadsheet would run as a formula gets a `'` before it, for

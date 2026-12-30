@@ -2,7 +2,7 @@
 /// is in `std/database`.
 ///
 /// ```ml
-/// import std/database with Database, Migration, sql
+/// import std/database (Database, Migration, sql)
 /// import std/database/sqlite
 ///
 /// fn main() {
@@ -14,14 +14,14 @@
 /// }
 /// ```
 
-import std/database/answer with Rows
-import std/database/ask with Database, Isolation
-import std/database/error with DatabaseError
-import std/database/handles with OpenRows, Transaction
-import std/database/migration with Migration
-import std/database/query with Query
-import std/database/value with ColumnValue
-import std/time with Duration, duration
+import std/database/answer (Rows)
+import std/database/ask (Database, Isolation)
+import std/database/error (DatabaseError)
+import std/database/handles (OpenRows, Transaction)
+import std/database/migration (Migration)
+import std/database/query (Query)
+import std/database/value (ColumnValue)
+import std/time (Duration, duration)
 
 extern "intrinsic" {
   fn sqlite_memory() -> SqlitePool does ()

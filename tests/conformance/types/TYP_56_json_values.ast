@@ -1,4 +1,4 @@
-import std/encoding with Number, Value
+import std/encoding (Number, Value)
 import std/encoding/json
 
 fn read(text: String) -> Value {

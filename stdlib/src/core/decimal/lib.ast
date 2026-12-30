@@ -1,7 +1,7 @@
 /// Exact numbers with decimal places, for money and for everything else where 0.1 + 0.2 has to be 0.3.
 ///
 /// ```ml
-/// import std/core/decimal with Decimal
+/// import std/core/decimal (Decimal)
 ///
 /// let prices = [decimal"19.99", decimal"5", decimal"0.01"]
 /// assert(prices.sum() == decimal"25")
@@ -10,4 +10,4 @@
 /// assert(Decimal.parse("1,5") == Err(NotANumber))
 /// ```
 
-pub import std/core/decimal/number with Decimal, decimal
+pub import std/core/decimal/number (Decimal, decimal)

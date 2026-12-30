@@ -1,7 +1,7 @@
 /// The types of an API that is an effect, on both sides.
 
-import std/async with CanRetry
-import std/encoding with Mistake
+import std/async (CanRetry)
+import std/encoding (Mistake)
 
 /// Where a service answers the calls of an API, and the version of the API. Both programs use the
 /// same value, from the package that declares the effect.

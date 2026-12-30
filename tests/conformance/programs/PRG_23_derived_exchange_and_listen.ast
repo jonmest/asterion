@@ -2,9 +2,9 @@
 // writes next to `fn api() -> Api`, are `calling.exchange` and `calling.listen` with the `api` of the
 // module and `Notes.through`, so that a page names only the operation and the message.
 
-import std/net/http with Header, HttpError, Response
-import std/net/remote with Api, Feed, Problem
-import std/net/remote/calling with Heard
+import std/net/http (Header, HttpError, Response)
+import std/net/remote (Api, Feed, Problem)
+import std/net/remote/calling (Heard)
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 

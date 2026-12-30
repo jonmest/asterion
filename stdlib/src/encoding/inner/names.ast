@@ -1,6 +1,6 @@
 /// The names of an object that is read, to find one that is there twice.
 
-import std/encoding/value with Value
+import std/encoding/value (Value)
 
 /// The names in a set, once there are many. Until then a new name is compared with those before.
 pub(pkg) type Names = { all: Set[String], is_set: Bool }
@@ -28,7 +28,7 @@ pub(pkg) fn has(
 /// The names with one more, which `fields` has already.
 pub(pkg) fn with_name(names: Names, fields: local Array[(String, Value)], name: String) -> Names {
   if names.is_set {
-    { names with all: names.all.insert(name) }
+    { ..names, all: names.all.insert(name) }
   } else if fields.len() < few {
     names
   } else {

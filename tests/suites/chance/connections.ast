@@ -1,12 +1,12 @@
 // Does what a list of steps by chance says on a connection of this machine and on one in memory, and writes what
 // each step gave.
 
-import std/async with Async
+import std/async (Async)
 import std/encoding/json
-import std/net/tcp with Connection, Tcp, TcpError
-import std/system/env with Env
-import std/system/files with Files
-import std/time with duration
+import std/net/tcp (Connection, Tcp, TcpError)
+import std/system/env (Env)
+import std/system/files (Files)
+import std/time (duration)
 
 type Step = { kind: String, text: String, number: usize } deriving (Codec)
 

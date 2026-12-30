@@ -10,7 +10,7 @@
 /// assert((y.atan2(x) * 180.0 / f64.pi()).round() == 53.0)
 /// ```
 
-import std/core/digits with rounded_text, without_exponent
+import std/core/digits (rounded_text, without_exponent)
 
 extern "intrinsic" {
   fn is_decimal_number(text: local String) -> Bool does ()

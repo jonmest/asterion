@@ -1,9 +1,9 @@
 //! What `to_standard_error` leaves out when the same comes again and again. The tests play the
 //! standard error and the clock.
 
-import std/observe/log with Field, Log, LogLevel
+import std/observe/log (Field, Log, LogLevel)
 import std/system/console
-import std/time with Clock, Duration, Time, Zone
+import std/time (Clock, Duration, Time, Zone)
 
 /// Lets a program wait a while.
 effect Pause {

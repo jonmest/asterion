@@ -432,7 +432,8 @@ test "it is changed in place, or copied while another name has it" {
   let before = value
 
   for round in 0..100 {
-    value = { value with
+    value = {
+      ..value,
       f128: value.f128.push("${round}"),
       f66: "round ${round}",
       f65: value.f65 + 1,
@@ -442,7 +443,7 @@ test "it is changed in place, or copied while another name has it" {
   assert(value.f128.len() == 101 && value.f66 == "round 99" && value.f65 == 165)
   assert(before.f128 == ["X"] && before.f66 == "66 a" && before.f65 == 65)
   assert(value != before)
-  assert({ value with f128: before.f128, f66: before.f66, f65: before.f65 } == before)
+  assert({ ..value, f128: before.f128, f66: before.f66, f65: before.f65 } == before)
 }
 
 test "a variant of 66 fields goes to another type of memory and back" {

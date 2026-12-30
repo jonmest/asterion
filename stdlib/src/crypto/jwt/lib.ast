@@ -2,10 +2,10 @@
 /// which only the holder of a key can make, and everybody can read.
 ///
 /// ```ml
-/// import std/time with Clock, Duration
-/// import std/crypto/jwt with Claims, TokenKey
-/// import std/crypto/keys with PrivateKey
-/// import std/system/random with Random
+/// import std/time (Clock, Duration)
+/// import std/crypto/jwt (Claims, TokenKey)
+/// import std/crypto/keys (PrivateKey)
+/// import std/system/random (Random)
 ///
 /// fn main() -> Unit does Clock, Random, Console {
 ///   let key = TokenKey.signing(PrivateKey.new(Ed25519), "https://board.example.com")
@@ -18,8 +18,8 @@
 /// Encrypted tokens are not there: what nobody should read stays on the server, or is sealed with a
 /// `Key` of `std/crypto`. For the tokens of a provider of accounts, `std/web/oauth/bearer` asks for its keys.
 
-pub import std/crypto/jwt/claims with Claims
+pub import std/crypto/jwt/claims (Claims)
 
-pub import std/crypto/jwt/key with TokenKey
+pub import std/crypto/jwt/key (TokenKey)
 
-pub import std/crypto/jwt/token with TokenError, check, sign
+pub import std/crypto/jwt/token (TokenError, check, sign)

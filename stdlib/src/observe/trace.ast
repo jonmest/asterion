@@ -1,8 +1,8 @@
 /// Traces: which parts the work for a request has, how long each took, and which program did it.
 ///
 /// ```ml
-/// import std/observe/log with Field
-/// import std/observe/trace with Trace
+/// import std/observe/log (Field)
+/// import std/observe/trace (Trace)
 ///
 /// fn total(items: Array[i32]) -> i32 does Trace {
 ///   with trace.span("add up", fields: [Field.new("items", items.len())])
@@ -18,8 +18,8 @@
 /// In a service, `std/net/http/observed` makes a span for each request and for each call to another
 /// service, passes the trace on, and sends the spans to a collector of OpenTelemetry.
 
-import std/observe/log with Field
-import std/time with Duration, Time
+import std/observe/log (Field)
+import std/time (Duration, Time)
 
 /// A place in a trace, which is also what one program tells another one about it (W3C Trace Context).
 /// also: TraceContext, traceparent
@@ -179,7 +179,7 @@ pub fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does
         is_kept: true,
         state: "",
       }
-      let context = { parent.unwrap_or(new) with span: "${last}".pad_start(16, fill: '0') }
+      let context = { ..parent.unwrap_or(new), span: "${last}".pad_start(16, fill: '0') }
       resume(Some((context, Time.from_unix_millis(0), Duration.zero())))
     }
 

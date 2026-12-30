@@ -1,19 +1,19 @@
 /// Reading from a folder, and what is in it.
 
-import std/cloud/storage/effect with ObjectRange, ObjectSearch
-import std/cloud/storage/error with StorageError
+import std/cloud/storage/effect (ObjectRange, ObjectSearch)
+import std/cloud/storage/error (StorageError)
 import std/cloud/storage/folder/notes
-import std/cloud/storage/folder/places with inner, is_file, is_unfinished, key_of, path_of
-import std/cloud/storage/folder/writing with Disk, Listed, StorageFolder
-import std/cloud/storage/key with ObjectKey, checked_key, text
-import std/cloud/storage/kinds with ObjectInfo, ObjectItem, ObjectPage
-import std/cloud/storage/pages with page_of
-import std/cloud/storage/source with OpenObject, Place, next_place, opened, place_of
-import std/core/cell with Cell
-import std/core/list with List
-import std/system/files with File, FileError, Files
+import std/cloud/storage/folder/places (inner, is_file, is_unfinished, key_of, path_of)
+import std/cloud/storage/folder/writing (Disk, Listed, StorageFolder)
+import std/cloud/storage/key (ObjectKey, checked_key, text)
+import std/cloud/storage/kinds (ObjectInfo, ObjectItem, ObjectPage)
+import std/cloud/storage/pages (page_of)
+import std/cloud/storage/source (OpenObject, Place, next_place, opened, place_of)
+import std/core/cell (Cell)
+import std/core/list (List)
+import std/system/files (File, FileError, Files)
 import std/system/paths
-import std/time with Clock, Duration
+import std/time (Clock, Duration)
 
 /// Opens the file of an object. What is read from then on is this one, also if another one takes its place.
 pub(pkg) fn open(

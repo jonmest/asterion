@@ -1,6 +1,6 @@
 /// Messages to send.
 
-import std/encoding with Encode
+import std/encoding (Encode)
 import std/encoding/json as format
 
 /// A name and a value that go with a message, next to its key and its value.
@@ -18,7 +18,7 @@ pub(pkg) type Message = {
 /// A message with a value as JSON. Without `with_key`, a later message can overtake it.
 ///
 /// ```ml
-/// import std/net/kafka with Message
+/// import std/net/kafka (Message)
 ///
 /// type Order = { id: i64, customer: String } deriving (Encode)
 ///
@@ -48,12 +48,12 @@ pub(pkg) fn removal(topic: String, key: local String) -> Message {
 
 /// The message with a key.
 pub fn with_key(message: Message, key: local String) -> Message {
-  { message with key: Some(key.to_bytes()) }
+  { ..message, key: Some(key.to_bytes()) }
 }
 
 /// The message with one more header.
 pub fn with_header(message: Message, name: String, value: local String) -> Message {
-  { message with headers: message.headers.push(KafkaHeader { name, value: value.to_bytes() }) }
+  { ..message, headers: message.headers.push(KafkaHeader { name, value: value.to_bytes() }) }
 }
 
 /// How many bytes the key, the value, and the headers have.

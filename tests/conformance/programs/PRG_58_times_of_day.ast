@@ -1,6 +1,6 @@
 //! What a clock shows, alone and with a date.
 
-import std/time with LocalDateTime, Time, TimeOfDay, TimeProblem, Zone, date, duration
+import std/time (LocalDateTime, Time, TimeOfDay, TimeProblem, Zone, date, duration)
 
 fn at(text: String) -> TimeOfDay {
   TimeOfDay.parse(text).expect("a time")

@@ -1,11 +1,11 @@
 //! Keys in the files of OpenSSL, which were made for this test, and signatures that OpenSSL made with
 //! them of the text `tea for two`.
 
-import std/crypto with Hash, KeyError
-import std/crypto/keys with PrivateKey, PublicKey, Scheme
+import std/crypto (Hash, KeyError)
+import std/crypto/keys (PrivateKey, PublicKey, Scheme)
 import std/encoding/hex
-import std/system/random with Random
-import std/testing with assert_panics
+import std/system/random (Random)
+import std/testing (assert_panics)
 
 fn message() -> Array[u8] { "tea for two".to_bytes() }
 

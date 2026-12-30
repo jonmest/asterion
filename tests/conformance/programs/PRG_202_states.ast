@@ -2,10 +2,28 @@
 /// what is kept in the address and in the browser.
 
 import std/testing
-import std/web/page with
-  PageRoute, State, View, button, checkbox, choice, each, field, go, keyed, li, link, p, query,
-  route, state, stored, text, ul
-import std/web/page/visit with Visit
+import std/web/page (
+  PageRoute,
+  State,
+  View,
+  button,
+  checkbox,
+  choice,
+  each,
+  field,
+  go,
+  keyed,
+  li,
+  link,
+  p,
+  query,
+  route,
+  state,
+  stored,
+  text,
+  ul,
+)
+import std/web/page/visit (Visit)
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {
   visit.without_calls { visit.open([route("/", view)]) }
@@ -95,10 +113,10 @@ type Order = { drink: String, cups: i32 } deriving (Eq, Codec)
 test "a piece of a state is a state" {
   let page = opened(fn() {
     let order = state(Order { drink: "Tea", cups: 1 })
-    let cups = order.piece(fn(order) order.cups, fn(order, cups) { order with cups })
+    let cups = order.piece(fn(order) order.cups, fn(order, cups) { ..order, cups })
     field(
       "Drink",
-      order.piece(fn(order) order.drink, fn(order, drink) { order with drink }),
+      order.piece(fn(order) order.drink, fn(order, drink) { ..order, drink }),
     )
     button("One more") { cups.update(fn(old) old + 1) }
     p { text("${order.get().cups} ${order.get().drink}") }

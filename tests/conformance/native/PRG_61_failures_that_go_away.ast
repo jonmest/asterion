@@ -1,14 +1,14 @@
 // A failure of a route that goes away again is an answer with the status 503, and every other one with 500. It is still a
 // failure for what stands around the route. Nobody who asked sees why.
 
-import std/async with CanRetry
-import std/database with Database, sql
+import std/async (CanRetry)
+import std/database (Database, sql)
 import std/database/sqlite
-import std/net/http with Client, Http, HttpError, HttpProblem, Request, Response, Route
+import std/net/http (Client, Http, HttpError, HttpProblem, Request, Response, Route)
 import std/net/http/observed
 import std/observe/log
 import std/system/random
-import std/time with Duration, duration
+import std/time (Duration, duration)
 
 type Trouble =
   | Asleep

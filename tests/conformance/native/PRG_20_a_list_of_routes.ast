@@ -1,9 +1,9 @@
 // `Stock.route(code)` in a list of routes whose type says what they can do.
 
-import std/async with Async
-import std/net/http with Http, HttpStream, Route
-import std/net/remote with Api, Caller
-import std/time with Duration
+import std/async (Async)
+import std/net/http (Http, HttpStream, Route)
+import std/net/remote (Api, Caller)
+import std/time (Duration)
 
 effect Stock {
   fn left(item: String) -> i32

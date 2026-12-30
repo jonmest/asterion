@@ -301,10 +301,10 @@ pub fn update(model: Model, msg: Msg) -> (Model, Cmd[Model, Msg]) {
     Add if model.is_adding => only(model)
     Add => match checked(model.draft) {
       Ok(input) => {
-        let sending = { model with is_adding: true, draft_errors: no_errors() }
+        let sending = { ..model, is_adding: true, draft_errors: no_errors() }
         (sending, flow.run { adding(input) })
       }
-      Err(errors) => only({ model with draft_errors: errors })
+      Err(errors) => only({ ..model, draft_errors: errors })
     }
     _ => change(model, msg)
   }
@@ -312,15 +312,15 @@ pub fn update(model: Model, msg: Msg) -> (Model, Cmd[Model, Msg]) {
 
 fn adding(input: NoteInput) -> Unit does Flow[Model] {
   let added = {
-    defer flow.change(fn(model) { model with is_adding: false })
+    defer flow.change(fn(model) { ..model, is_adding: false })
     ask(fn() Notes.add(input))
   }
   match added {
     Ok(_) => {
-      flow.change(fn(model) { model with draft: Draft { title: "", text: "" }, draft_errors: no_errors() })
+      flow.change(fn(model) { ..model, draft: Draft { title: "", text: "" }, draft_errors: no_errors() })
       listing()
     }
-    Err(problem) => flow.change(fn(model) { model with draft_errors: errors_of(problem) })
+    Err(problem) => flow.change(fn(model) { ..model, draft_errors: errors_of(problem) })
   }
 }
 ```

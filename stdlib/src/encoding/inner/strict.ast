@@ -1,8 +1,8 @@
 /// Names that a value has and its type does not, for reading what a person wrote: who writes `limitt`
 /// made a mistake, and wants to know.
 
-import std/encoding/shape with Shape
-import std/encoding/value with Value, field
+import std/encoding/shape (Shape)
+import std/encoding/value (Value, field)
 
 /// A name that the type does not have, and those that it has at this place.
 pub(pkg) type Unknown = { path: Array[String], name: String, known: Array[String] }

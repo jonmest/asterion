@@ -5,8 +5,18 @@
 /// that cannot be filled completely. It is the part of the exchange that a test can check by
 /// itself, and the invariants below are checked after every scenario of the whole system.
 
-import exchange_api with
-  BookLevel, BookView, OrderKind, OrderProblem, Price, Side, Symbol, Trader, parse_price, trader
+import exchange_api (
+  BookLevel,
+  BookView,
+  OrderKind,
+  OrderProblem,
+  Price,
+  Side,
+  Symbol,
+  Trader,
+  parse_price,
+  trader,
+)
 
 /// An order that rests on the book. Its side is the array it is in: bids or asks.
 pub type Resting = {
@@ -112,10 +122,10 @@ pub fn execute(
           let asks = if rest == 0 {
             book.asks.skip(1)
           } else {
-            [{ ask with remaining: rest }].concat(book.asks.skip(1))
+            [{ ..ask, remaining: rest }].concat(book.asks.skip(1))
           }
 
-          book = { book with asks }
+          book = { ..book, asks }
         }
 
         _ => break
@@ -137,10 +147,10 @@ pub fn execute(
           let bids = if rest == 0 {
             book.bids.skip(1)
           } else {
-            [{ bid with remaining: rest }].concat(book.bids.skip(1))
+            [{ ..bid, remaining: rest }].concat(book.bids.skip(1))
           }
 
-          book = { book with bids }
+          book = { ..book, bids }
         }
 
         _ => break
@@ -154,8 +164,8 @@ pub fn execute(
 /// Adds an order that still has `remaining` shares to the book.
 pub fn rest_on_book(book: Book, order: Resting, side: Side) -> Book {
   match side {
-    Buy => { book with bids: add_sorted(book.bids, order, Buy) }
-    Sell => { book with asks: add_sorted(book.asks, order, Sell) }
+    Buy => { ..book, bids: add_sorted(book.bids, order, Buy) }
+    Sell => { ..book, asks: add_sorted(book.asks, order, Sell) }
   }
 }
 
@@ -164,7 +174,7 @@ pub fn remove_resting(book: Book, id: i32) -> (Book, Bool) {
   let bids = book.bids.filter(fn(order) order.id != id)
   let asks = book.asks.filter(fn(order) order.id != id)
   let found = bids.len() != book.bids.len() || asks.len() != book.asks.len()
-  ({ book with bids, asks }, found)
+  ({ ..book, bids, asks }, found)
 }
 
 /// The resting order with `id`, if it is on the book, and its side.

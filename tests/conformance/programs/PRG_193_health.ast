@@ -1,6 +1,6 @@
 // A service says at two addresses whether it lives and whether it is ready.
 
-import std/net/http with Http, Route
+import std/net/http (Http, Route)
 
 effect Store { fn is_there() -> Bool }
 

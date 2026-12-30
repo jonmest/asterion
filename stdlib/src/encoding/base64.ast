@@ -9,7 +9,7 @@
 /// assert(base64.decode("not!") == None)
 /// ```
 
-import std/core/units with Source
+import std/core/units (Source)
 
 let letters: Array[u8] =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".to_bytes()

@@ -1,6 +1,6 @@
 // A method is shown with the name that HTTP gives it.
 
-import std/net/http with Method, Request
+import std/net/http (Method, Request)
 
 test "the names of the methods" {
   let methods: Array[Method] = [Get, Head, Post, Put, Patch, Delete, Options]

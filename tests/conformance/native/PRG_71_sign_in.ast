@@ -1,16 +1,16 @@
 // Signing in at the providers that the library knows, against the provider for tests, which checks
 // what a real one checks.
 
-import std/async with Async
-import std/core/secret with Secret
-import std/crypto with Key
-import std/crypto/keys with PrivateKey
-import std/net/http with HttpError, Request, Response, Route
-import std/system/random with Random
-import std/time with Clock, Duration, Time, Zone
-import std/web/oauth with App, OAuth, Provider
-import std/web/oauth/pretend with Pretend
-import std/web/oauth/sign_in with SignIn
+import std/async (Async)
+import std/core/secret (Secret)
+import std/crypto (Key)
+import std/crypto/keys (PrivateKey)
+import std/net/http (HttpError, Request, Response, Route)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time, Zone)
+import std/web/oauth (App, OAuth, Provider)
+import std/web/oauth/pretend (Pretend)
+import std/web/oauth/sign_in (SignIn)
 
 fn key() -> Key {
   Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
@@ -61,7 +61,7 @@ fn still[T, E](body: fn() -> T does (Clock, Random, Async, E)) -> T does E {
 fn there(app: App) -> Pretend {
   Pretend.new(app, ["https://board.test/in/back"], [
     pretend.person("7", "Ada", "ada@board.test"),
-    { pretend.person("8", "Bo", "bo@board.test") with has_checked_email: false },
+    { ..pretend.person("8", "Bo", "bo@board.test"), has_checked_email: false },
   ])
 }
 

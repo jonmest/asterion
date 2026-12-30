@@ -1,10 +1,23 @@
 /// Commands for sorted sets.
 
-import std/database/redis/memory/ranked with Ranked
-import std/database/redis/memory/store with
-  Call, Store, as_text, change, count_of, counted, part, refuse, several, shown, unknown, whole,
-  wrong_count, wrong_type
-import std/database/redis/reply with Reply
+import std/database/redis/memory/ranked (Ranked)
+import std/database/redis/memory/store (
+  Call,
+  Store,
+  as_text,
+  change,
+  count_of,
+  counted,
+  part,
+  refuse,
+  several,
+  shown,
+  unknown,
+  whole,
+  wrong_count,
+  wrong_type,
+)
+import std/database/redis/reply (Reply)
 
 /// The reply to a command, or `None` if it is another one.
 pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {

@@ -2,7 +2,7 @@
 // lowering still puts a check of the stop signal after them, and the code generator leaves it out
 // together with the check of the arithmetic (MOD-30, TYP-43).
 
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 test "facts leave out checks where a panic is caught" {
   let a: i64 = 10

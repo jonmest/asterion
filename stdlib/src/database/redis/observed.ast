@@ -2,21 +2,21 @@
 /// stand after `redis.connect`, and `traced` stands around the answer to each request, because its spans
 /// are parts of the span around it. Commands are shown with `$1` where a value or a key is.
 
-import std/database/redis/command with RedisCommand
-import std/database/redis/driver with Answers, Redis
-import std/database/redis/error with RedisError
-import std/observe/log with Field, Log
-import std/observe/metrics with Counter, Histogram, Metrics
-import std/observe/trace with Ended, Trace
-import std/time with Clock, Duration, duration
+import std/database/redis/command (RedisCommand)
+import std/database/redis/driver (Answers, Redis)
+import std/database/redis/error (RedisError)
+import std/observe/log (Field, Log)
+import std/observe/metrics (Counter, Histogram, Metrics)
+import std/observe/trace (Ended, Trace)
+import std/time (Clock, Duration, duration)
 
 /// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer
 /// than `longest`, with how long it ran and how long it waited for a connection. It also shows
 /// what `Redis.cached` says to nobody, such as that Redis is away.
 ///
 /// ```ml
-/// import std/database/redis with Redis
-/// import std/system/env with Env
+/// import std/database/redis (Redis)
+/// import std/system/env (Env)
 /// import std/observe/log
 ///
 /// fn main() {

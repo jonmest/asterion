@@ -1,12 +1,12 @@
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/hex
 import std/encoding/proto
 import std/encoding/proto/coding
-import std/encoding/proto/well_known with Int32Value, StringValue, Struct, Timestamp, Value
-import std/testing with assert_panics
+import std/encoding/proto/well_known (Int32Value, StringValue, Struct, Timestamp, Value)
+import std/testing (assert_panics)
 
 test "a message goes into bytes and comes back" {
-  let moment = { Timestamp.empty() with seconds: 150, nanos: -1 }
+  let moment = { ..Timestamp.empty(), seconds: 150, nanos: -1 }
   let bytes = proto.encode(moment)
   assert(hex.encode(bytes) == "08960110ffffffffffffffffff01")
   assert(proto.decode(bytes) == Ok(moment))
@@ -68,10 +68,10 @@ test "of a choice the last field counts that has the form of its type" {
 
 test "messages can be only so deep inside of each other" {
   let deep = fn(count: i32) {
-    let mut value = { Value.empty() with kind: Some(NumberValue(1.0)) }
+    let mut value = { ..Value.empty(), kind: Some(NumberValue(1.0)) }
     for _ in 0..count {
       let fields = Map.from_array([("a", value)])
-      value = { value with kind: Some(StructValue({ Struct.empty() with fields: fields })) }
+      value = { ..value, kind: Some(StructValue({ ..Struct.empty(), fields: fields })) }
     }
     let read: Result[Value, DecodeError] = proto.decode(proto.encode(value))
     read.map(fn(read) read == value).map_err(fn(error) "${error}")
@@ -84,7 +84,7 @@ test "messages can be only so deep inside of each other" {
 test "a message that comes in several parts is one, whatever is between them" {
   let part = fn(name: String) {
     let fields = Map.from_array([(name, Value.empty())])
-    proto.encode({ Struct.empty() with fields: fields })
+    proto.encode({ ..Struct.empty(), fields: fields })
   }
   let read: Result[Struct, DecodeError] = proto.decode(part("a").concat([24, 1]).concat(part("b")))
   assert(read.map(fn(read) read.fields.keys()) == Ok(["a", "b"]))
@@ -93,9 +93,7 @@ test "a message that comes in several parts is one, whatever is between them" {
 test "a message of a choice has nothing of what was there before another field of it" {
   let part = fn(name: String) {
     let fields = Map.from_array([(name, Value.empty())])
-    proto.encode({ Value.empty() with
-      kind: Some(StructValue({ Struct.empty() with fields: fields })),
-    })
+    proto.encode({ ..Value.empty(), kind: Some(StructValue({ ..Struct.empty(), fields: fields })) })
   }
 
   let names = fn(parts: Array[Array[u8]]) {
@@ -106,7 +104,7 @@ test "a message of a choice has nothing of what was there before another field o
     }
   }
 
-  let number = proto.encode({ Value.empty() with kind: Some(NumberValue(1.5)) })
+  let number = proto.encode({ ..Value.empty(), kind: Some(NumberValue(1.5)) })
   assert(names([part("a"), part("b")]) == ["a", "b"])
   assert(names([number, part("a"), part("b")]) == ["a", "b"])
   assert(names([part("a"), number, part("b")]) == ["b"])

@@ -1,11 +1,11 @@
 /// The messages of a call of gRPC that is open, on either side.
 
-import std/async with Async
-import std/core/stream with Stream
+import std/async (Async)
+import std/core/stream (Stream)
 import std/encoding/compress
-import std/encoding/proto with ProtoMessage
-import std/net/grpc/status as statuses with Status
-import std/net/http with Header
+import std/encoding/proto (ProtoMessage)
+import std/net/grpc/status (Status) as statuses
+import std/net/http (Header)
 
 extern "intrinsic" {
   fn grpc_receive(link: local Link) -> Came does Async
@@ -102,7 +102,7 @@ fn receive[T: ProtoMessage](
     Part { bytes, is_small } => Some(read(bytes, is_small, most_bytes)?)
     End { code: 0, .. } => None
     End { code, message, trailers, repeatable } =>
-      Fail.raise({ statuses.received(code, message, trailers) with repeatable: repeatable })
+      Fail.raise({ ..statuses.received(code, message, trailers), repeatable: repeatable })
   }
 }
 
@@ -170,7 +170,7 @@ pub(pkg) fn reply[A: ProtoMessage](
     Part { .. } => Fail.raise(Status.new(Internal, "the server sent more than one answer"))
     End { code: 0, trailers, .. } => Replied { answer, headers, trailers }
     End { code, message, trailers, repeatable } =>
-      Fail.raise({ statuses.received(code, message, trailers) with repeatable: repeatable })
+      Fail.raise({ ..statuses.received(code, message, trailers), repeatable: repeatable })
   }
 }
 

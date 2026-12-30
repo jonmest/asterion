@@ -2,7 +2,7 @@
 // open, as the type in a `let` does.
 
 import std/async
-import std/core/stream with Stream
+import std/core/stream (Stream)
 import std/encoding/csv
 import std/encoding/json
 

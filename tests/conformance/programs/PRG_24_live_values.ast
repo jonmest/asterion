@@ -1,8 +1,8 @@
 // A page that loads a value and listens to its changes puts the two together by their versions,
 // whichever comes first: an answer that was made before a change cannot hide it.
 
-import std/net/remote with Versioned
-import std/net/remote/calling with Live
+import std/net/remote (Versioned)
+import std/net/remote/calling (Live)
 
 fn at(version: u64, value: String) -> Versioned[String] {
   Versioned { version, value }

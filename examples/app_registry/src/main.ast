@@ -2,9 +2,9 @@
 /// heard in Postgres, and answers over HTTP.
 
 import std/async
-import std/database with Database
+import std/database (Database)
 import std/database/postgres
-import std/net/http with HttpServer
+import std/net/http (HttpServer)
 import std/net/kafka
 import std/observe/log
 

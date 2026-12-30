@@ -1,8 +1,8 @@
 //! Changing a key: the new one goes in front of the old one in the same text, and what the old one
 //! sealed still opens.
 
-import std/crypto with Key
-import std/system/random with Random
+import std/crypto (Key)
+import std/system/random (Random)
 
 fn first() -> Key {
   Key.from_bytes(Array.repeat(1, 32)).expect("a key")

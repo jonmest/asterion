@@ -3,11 +3,11 @@
 /// The real handler keeps all notes in one JSON file and writes a new file, then renames it over
 /// the old one, after every change. A test handler keeps them in memory.
 
-import std/async with Async, Lock
-import std/encoding with DecodeError
+import std/async (Async, Lock)
+import std/encoding (DecodeError)
 import std/encoding/json
-import std/system/files with FileError, Files
-import std/time with Clock
+import std/system/files (FileError, Files)
+import std/time (Clock)
 
 /// One stored note, with the time it was made in milliseconds since the start of 1970 in UTC.
 pub type Note = {
@@ -91,7 +91,7 @@ pub fn memory_notes[T, E](
       match notes.find(fn(note) note.id == id) {
         None => resume(Ok(None))
         Some(old) => {
-          let changed = { old with title: title, text: text }
+          let changed = { ..old, title: title, text: text }
           notes = notes.map(fn(note) if note.id == id { changed } else { note })
           resume(Ok(Some(changed)))
         }
@@ -206,7 +206,7 @@ pub fn file_notes[T, E](
         match notes.find(fn(note) note.id == id) {
           None => None
           Some(old) => {
-            let changed_note = { old with title: title, text: text }
+            let changed_note = { ..old, title: title, text: text }
             let changed = notes.map(fn(note) {
               if note.id == id { changed_note } else { note }
             })

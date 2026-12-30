@@ -2,8 +2,8 @@
 // (MODE-42): through functions of the standard library, which are left out, through functions
 // without a name, implementations, handlers, tasks, and scopes. Calls that repeat are counted.
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 effect Ask {
   fn ask(question: String) -> i64

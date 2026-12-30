@@ -3,8 +3,8 @@
 /// `std/crypto/keys` signs with a pair of keys.
 ///
 /// ```ml
-/// import std/crypto with Key
-/// import std/system/random with Random
+/// import std/crypto (Key)
+/// import std/system/random (Random)
 ///
 /// fn main() -> Unit does Random, Console {
 ///   let key = Key.new()
@@ -18,6 +18,6 @@
 /// asks for beyond digests, HMAC, and signatures is not here, and neither are certificates: TLS is in
 /// `std/net/http`.
 
-pub import std/crypto/digest with Hash, digest, digest_stream, hmac, is_same
+pub import std/crypto/digest (Hash, digest, digest_stream, hmac, is_same)
 
-pub import std/crypto/key with Key, KeyError
+pub import std/crypto/key (Key, KeyError)

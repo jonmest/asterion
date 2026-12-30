@@ -1,13 +1,13 @@
 //! Sets of public keys as JSON: the examples of RFC 7517 and RFC 8037, keys that are for something
 //! else, and keys that are written and read again.
 
-import std/crypto/jwt with Claims, TokenError, TokenKey
-import std/crypto/keys with PrivateKey, PublicKey
-import std/encoding with Value
+import std/crypto/jwt (Claims, TokenError, TokenKey)
+import std/crypto/keys (PrivateKey, PublicKey)
+import std/encoding (Value)
 import std/encoding/base64
 import std/encoding/json
-import std/system/random with Random
-import std/time with Duration, Time
+import std/system/random (Random)
+import std/time (Duration, Time)
 
 fn read(text: String) -> Array[TokenKey] {
   TokenKey.from_json(json.parse(text).expect("JSON"), "https://a.test")

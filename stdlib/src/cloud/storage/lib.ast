@@ -2,10 +2,10 @@
 /// for tests. `main` chooses, and the rest of the program is the same.
 ///
 /// ```ml
-/// import std/cloud/aws with Credentials
-/// import std/cloud/storage with About, Storage, StorageError
-/// import std/system/env with Env
-/// import std/time with Duration
+/// import std/cloud/aws (Credentials)
+/// import std/cloud/storage (About, Storage, StorageError)
+/// import std/system/env (Env)
+/// import std/time (Duration)
 ///
 /// fn keep(name: String, letter: String) -> String does Storage, Fail[StorageError] {
 ///   Storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
@@ -27,38 +27,51 @@
 /// | Let others | `download_link`, `upload_link`, `start_upload` |
 
 /// Where the objects are
-pub import std/cloud/storage/s3/connect with connect_s3
+pub import std/cloud/storage/s3/connect (connect_s3)
 
-pub import std/cloud/storage/folder/connect with in_folder
+pub import std/cloud/storage/folder/connect (in_folder)
 
-pub import std/cloud/storage/memory with in_memory
+pub import std/cloud/storage/memory (in_memory)
 
-pub import std/cloud/storage/failing with failing
+pub import std/cloud/storage/failing (failing)
 
 /// Writing
-pub import std/cloud/storage/writing with put, write, put_file, copy, remove
+pub import std/cloud/storage/writing (put, write, put_file, copy, remove)
 
-pub import std/cloud/storage/about with About, attachment
+pub import std/cloud/storage/about (About, attachment)
 
 /// Reading
-pub import std/cloud/storage/reading with get, find, get_stream, get_range, get_file, info
+pub import std/cloud/storage/reading (get, find, get_stream, get_range, get_file, info)
 
-pub import std/cloud/storage/listing with list, page
+pub import std/cloud/storage/listing (list, page)
 
 /// Links that anybody can use for a while
-pub import std/cloud/storage/links with download_link, upload_link
+pub import std/cloud/storage/links (download_link, upload_link)
 
-pub import std/cloud/storage/folder/links with FolderLinks
+pub import std/cloud/storage/folder/links (FolderLinks)
 
 /// Uploads in parts, which can go on after a break
-pub import std/cloud/storage/uploads with
-  start_upload, put_part, part_link, uploaded_parts, finish, cancel
+pub import std/cloud/storage/uploads (
+  start_upload,
+  put_part,
+  part_link,
+  uploaded_parts,
+  finish,
+  cancel,
+)
 
 /// The effect, and what the functions take and give
-pub import std/cloud/storage/effect with Storage
+pub import std/cloud/storage/effect (Storage)
 
-pub import std/cloud/storage/kinds with
-  StoredObject, ObjectInfo, ObjectItem, ObjectPage, PutCondition, UploadLink, PartUpload,
-  UploadedPart
+pub import std/cloud/storage/kinds (
+  StoredObject,
+  ObjectInfo,
+  ObjectItem,
+  ObjectPage,
+  PutCondition,
+  UploadLink,
+  PartUpload,
+  UploadedPart,
+)
 
-pub import std/cloud/storage/error with StorageError
+pub import std/cloud/storage/error (StorageError)

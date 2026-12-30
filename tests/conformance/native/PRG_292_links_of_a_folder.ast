@@ -1,12 +1,12 @@
 //! Links that a program makes and answers itself, for a storage in a folder.
 
-import std/async with Async
-import std/cloud/storage with About, FolderLinks, Storage, StorageError, UploadLink
-import std/crypto with Key
-import std/net/http with HttpStream, Request, Response
-import std/system/files with Files
-import std/testing with assert_panics
-import std/time with Clock, Duration, duration
+import std/async (Async)
+import std/cloud/storage (About, FolderLinks, Storage, StorageError, UploadLink)
+import std/crypto (Key)
+import std/net/http (HttpStream, Request, Response)
+import std/system/files (Files)
+import std/testing (assert_panics)
+import std/time (Clock, Duration, duration)
 
 fn key(text: String) -> Key {
   Key.from_bytes(text.repeat(32).to_bytes()).expect("32 bytes")
@@ -34,7 +34,7 @@ fn follow(
   more: Array[(String, String)] = [],
 ) -> Response does Storage, Clock, HttpStream {
   let request = Request.new(link.method, link.url.replace("http://localhost", ""))
-  let request = { request with headers: link.headers, body: body.to_bytes() }
+  let request = { ..request, headers: link.headers, body: body.to_bytes() }
   let request = more.fold(request, fn(request, header) request.with_header(header.0, header.1))
   http.answer(ours().routes(), request).expect("an answer")
 }
@@ -54,8 +54,8 @@ test "a link writes and reads an object until its time is over" {
     )?
 
     assert(follow(up, "teas").status == 403)
-    assert(follow({ up with headers: [] }, "tea").status == 403)
-    assert(follow({ up with method: Get }, "").status == 403)
+    assert(follow({ ..up, headers: [] }, "tea").status == 403)
+    assert(follow({ ..up, method: Get }, "").status == 403)
 
     // The signature of a server does not cover it.
     assert(follow(up, "tea", more: [("X-Amz-Meta-By", "me")]).status == 403)
@@ -77,8 +77,8 @@ test "a link writes and reads an object until its time is over" {
     assert(given.header("content-security-policy") == Some("script-src 'none'"))
 
     // A server compares the method as well.
-    assert(follow({ down with method: Put }, "x").status == 403)
-    assert(follow({ down with method: Head }, "").status == 403)
+    assert(follow({ ..down, method: Put }, "x").status == 403)
+    assert(follow({ ..down, method: Head }, "").status == 403)
     assert(follow(to_read(Storage.download_link("b", duration"1m")?), "").status == 404)
     Async.sleep(duration"1s")
     assert(follow(up, "tea").status == 403)
@@ -123,7 +123,7 @@ test "a link that somebody else made or changed" {
       "http://localhost/files?link=.",
       "${up.url}x",
     ] {
-      assert(follow({ up with url }, "tea").status == 403)
+      assert(follow({ ..up, url }, "tea").status == 403)
     }
 
     assert(follow(up, "tea").status == 200)

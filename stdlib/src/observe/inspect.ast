@@ -2,7 +2,7 @@
 /// and which objects fill the memory.
 ///
 /// ```ml
-/// import std/observe/inspect with Inspect
+/// import std/observe/inspect (Inspect)
 ///
 /// fn main() -> Unit does Inspect, Console {
 ///   let usage = Inspect.usage()
@@ -16,9 +16,9 @@
 /// its own that only this machine can reach, such as `127.0.0.1:6060`, or asks for a key. A program
 /// that hangs says what its tasks do without any of this, when it gets the signal `SIGQUIT`.
 
-import std/async/retry with CanRetry
-import std/observe/metrics with Gauge, Metrics
-import std/time with Duration
+import std/async/retry (CanRetry)
+import std/observe/metrics (Gauge, Metrics)
+import std/time (Duration)
 
 /// Looking into the program itself. Only a native program can.
 pub effect Inspect {

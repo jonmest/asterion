@@ -7,12 +7,12 @@
 /// already settled. `file_journal` writes the snapshot with `Files.write_text`; `memory` keeps
 /// nothing, for tests and simulation.
 
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/json
-import std/system/files with FileProblem, Files
+import std/system/files (FileProblem, Files)
 
 import book
-import exchange_api with ClientId, OrderProblem, OrderView, Symbol, TradeView
+import exchange_api (ClientId, OrderProblem, OrderView, Symbol, TradeView)
 
 /// What one client id got back, in a form a file can hold.
 pub type SeenFile = {

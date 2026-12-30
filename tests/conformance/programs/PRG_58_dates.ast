@@ -1,7 +1,7 @@
 //! Dates: reading, calculating, weeks, and days of the week.
 
-import std/testing with assert_panics
-import std/time with Date, TimeProblem, Week, Weekday, date
+import std/testing (assert_panics)
+import std/time (Date, TimeProblem, Week, Weekday, date)
 
 fn on(text: String) -> Date { Date.parse(text).expect("a date") }
 

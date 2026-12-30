@@ -4,17 +4,17 @@
 /// hears what happens on the page. When all that an event does at once has happened, the loop draws
 /// the page, does the loads that the draw wants, and keeps open the streams that the loads follow.
 
-import std/async with Async, Scope, Task
-import std/net/http with HttpError, Request, Response
-import std/net/http/sending with exchange, failed, usual_ways
+import std/async (Async, Scope, Task)
+import std/net/http (HttpError, Request, Response)
+import std/net/http/sending (exchange, failed, usual_ways)
 import std/net/remote/calling
-import std/system/random with Random
-import std/time with Duration
-import std/web/page/inner/effects with Event
-import std/web/page/inner/flow with Flow, Now, Story
-import std/web/page/inner/session with Session
-import std/web/page/inner/shared with Shared
-import std/web/page/inner/window with Browser, Runs, event, happening, screen
+import std/system/random (Random)
+import std/time (Duration)
+import std/web/page/inner/effects (Event)
+import std/web/page/inner/flow (Flow, Now, Story)
+import std/web/page/inner/session (Session)
+import std/web/page/inner/shared (Shared)
+import std/web/page/inner/window (Browser, Runs, event, happening, screen)
 
 extern "intrinsic" {
   /// Writes a line into the console of the browser.
@@ -59,7 +59,7 @@ pub(pkg) fn run(start: Session) -> Unit does Runs, Async {
 fn keep(shared: Shared, next: Session) -> Unit does Browser {
   if next.is_changed && !next.is_draw_due {
     Browser.post_soon(happening(Quiet))
-    shared.keep({ next with is_draw_due: true })
+    shared.keep({ ..next, is_draw_due: true })
   } else {
     shared.keep(next)
   }
@@ -71,7 +71,7 @@ fn heard(scope: local Scope[Runs], loop: Loop, event: Event) -> Loop does Runs, 
     Quiet => {
       let drawn = session.drawn(now)
       Browser.show(screen(drawn))
-      let next = { session.without_orders(drawn) with is_draw_due: false }
+      let next = { ..session.without_orders(drawn), is_draw_due: false }
       loop.shared.keep(next)
       return after_draw(scope, loop, next)
     }
@@ -88,13 +88,13 @@ fn heard(scope: local Scope[Runs], loop: Loop, event: Event) -> Loop does Runs, 
     Streamed { stream, heard } => {
       keep(loop.shared, session.heard(now, stream, fn(_) heard))
       if heard == Opened {
-        return { loop with breaks: loop.breaks.remove(stream) }
+        return { ..loop, breaks: loop.breaks.remove(stream) }
       }
     }
 
     ListenAgain(stream) => {
       keep(loop.shared, session.listening_again(now, stream))
-      return { loop with waiting: loop.waiting.filter(fn(other) other != stream) }
+      return { ..loop, waiting: loop.waiting.filter(fn(other) other != stream) }
     }
   }
 
@@ -115,7 +115,7 @@ fn told(shared: Shared, story: Story) -> Unit does Runs, Async {
   }
 
   // A field whose change was not taken over shows its state again.
-  keep(shared, { shared.now() with is_changed: true })
+  keep(shared, { ..shared.now(), is_changed: true })
 }
 
 /// How long the page waits for the answer to a call.
@@ -187,7 +187,7 @@ fn after_draw(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does R
     }
   }
 
-  heard_again(scope, { loop with running }, now)
+  heard_again(scope, { ..loop, running }, now)
 }
 
 /// Sets a time for each stream that broke, when it is heard again.
@@ -197,11 +197,14 @@ fn heard_again(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does 
     if !next.waiting.contains(stream) {
       let breaks = next.breaks.get(stream).unwrap_or(0)
       let pause = pause_after(breaks)
+
       scope.spawn {
         Async.sleep(pause)
         Browser.post(happening(ListenAgain(stream)))
       }
-      next = { next with
+
+      next = {
+        ..next,
         waiting: next.waiting.push(stream),
         breaks: next.breaks.insert(stream, breaks + 1),
       }

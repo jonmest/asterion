@@ -2,12 +2,12 @@
 /// runs its code until it waits for an answer that the test did not give, so a test sees the page
 /// between a press and the answer, and the call that it waits for.
 
-import std/net/http with HttpError, Response
-import std/web/page/visit with Visit
+import std/net/http (HttpError, Response)
+import std/web/page/visit (Visit)
 
 import app
-import notes_shared with NoteInput, NoteView
-import pretend_test with call_of, down, invalid, json_answer, pretend_api, refused, saved, took
+import notes_shared (NoteInput, NoteView)
+import pretend_test (call_of, down, invalid, json_answer, pretend_api, refused, saved, took)
 
 fn note(id: i32, title: String, text: String) -> NoteView {
   NoteView { id, title, text, created_ms: 1000.0 }

@@ -1,12 +1,12 @@
 /// What the tokens that a provider signed say, after they were checked with its keys.
 
-import std/crypto/jwt with Claims
-import std/crypto/jwt/token with read_without_checking
-import std/encoding with Value
-import std/time with Clock, Duration, duration
-import std/web/oauth/asking with OAuth
-import std/web/oauth/error with OAuthError
-import std/web/oauth/provider with Provider
+import std/crypto/jwt (Claims)
+import std/crypto/jwt/token (read_without_checking)
+import std/encoding (Value)
+import std/time (Clock, Duration, duration)
+import std/web/oauth/asking (OAuth)
+import std/web/oauth/error (OAuthError)
+import std/web/oauth/provider (Provider)
 
 /// The claim with this name.
 pub(pkg) fn claim_of(claims: Array[(String, Value)], name: String) -> Option[Value] {

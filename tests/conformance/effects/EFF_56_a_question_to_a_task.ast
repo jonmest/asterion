@@ -1,7 +1,7 @@
 // `inbox.ask` sends a question and waits for the answer.
 
-import std/async with Async, Channel
-import std/time with Clock, Duration
+import std/async (Async, Channel)
+import std/time (Clock, Duration)
 
 type Question =
   | Double { number: i32, answer: Channel[i32] }

@@ -1,10 +1,10 @@
 /// The list of a zip file, which stands at its end: APPNOTE.TXT 4.3.12 to 4.3.16.
 
 import std/encoding/compress
-import std/system/zip/entry with ZipEntry, ZipError
-import std/system/zip/inner/numbers with length, number
-import std/system/zip/inner/unpacking with is_inside
-import std/time with Time
+import std/system/zip/entry (ZipEntry, ZipError)
+import std/system/zip/inner/numbers (length, number)
+import std/system/zip/inner/unpacking (is_inside)
+import std/time (Time)
 
 /// Where the bytes of a file are, and how they are kept.
 pub(pkg) type Place = {
@@ -64,7 +64,7 @@ pub(pkg) fn read_list[E](
 
   let places = places.map(fn(place) {
     let start = place.start.try_add(moved).ok_or(lost_place(place))?
-    { place with start }
+    { ..place, start }
   })?
 
   refuse_overlaps(places, list)?

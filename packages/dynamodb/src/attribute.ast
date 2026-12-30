@@ -1,6 +1,6 @@
 /// The values of DynamoDB, and what becomes of the values of a program.
 
-import std/encoding with Decode, DecodeError, Encode, Shape, Value
+import std/encoding (Decode, DecodeError, Encode, Shape, Value)
 import std/encoding/json
 
 /// A value as DynamoDB keeps it. An item is an `Object`. Programs have records, and see this only where an item can

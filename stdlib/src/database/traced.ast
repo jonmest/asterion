@@ -1,13 +1,13 @@
 /// `observed.traced`: a span for each statement, stream, and transaction.
 
-import std/database/ask with Database
-import std/database/begun with Begun, Key, remembered
-import std/database/error with DatabaseError
-import std/database/handles with Transaction
-import std/database/shown with kind_of, millis, shortened
-import std/observe/log with Field
-import std/observe/trace with Span, SpanContext, SpanKind, Trace
-import std/time with Duration, Time
+import std/database/ask (Database)
+import std/database/begun (Begun, Key, remembered)
+import std/database/error (DatabaseError)
+import std/database/handles (Transaction)
+import std/database/shown (kind_of, millis, shortened)
+import std/observe/log (Field)
+import std/observe/trace (Span, SpanContext, SpanKind, Trace)
+import std/time (Duration, Time)
 
 /// A span that has begun.
 type Started = {
@@ -184,7 +184,7 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
       let number = transaction.number()
       let kept = Database.commit(transaction)
       if kept.is_ok() {
-        Begun.change(OfTransaction(number), fn(open: Open) { open with has_failed: false })
+        Begun.change(OfTransaction(number), fn(open: Open) { ..open, has_failed: false })
       }
       resume(kept)
     }

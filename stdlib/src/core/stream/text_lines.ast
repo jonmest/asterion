@@ -53,7 +53,7 @@ fn piece(line: Array[u8], most: usize, after: Rest) -> (String, Rest) {
   let end = last_character(line.take(most))
   let left = line.len() - end
   let rest = if left <= after.at {
-    { after with at: after.at - left }
+    { ..after, at: after.at - left }
   } else {
     Rest { part: line.skip(end).concat(after.part.skip(after.at)), at: 0 }
   }

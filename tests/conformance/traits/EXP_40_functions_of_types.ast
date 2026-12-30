@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 type Queue[T] = { items: List[T] }
 type Square = { side: i32 }

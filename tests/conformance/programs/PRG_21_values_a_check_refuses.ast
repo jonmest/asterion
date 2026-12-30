@@ -2,9 +2,9 @@
 // place and the reason of each as data, which the caller reads as `Invalid`: [PRG-20], [PRG-21], [PRG-23],
 // [MOD-21], [TYP-56]. An answer 400 without them is `Refused`, as from an older service.
 
-import std/encoding with Mistake
-import std/net/http with Request, Response
-import std/net/remote with Api, CallProblem, Problem
+import std/encoding (Mistake)
+import std/net/http (Request, Response)
+import std/net/remote (Api, CallProblem, Problem)
 import std/net/remote/calling
 
 opaque type Quantity = i32 deriving (Eq, Debug, Encode, Decode(quantity))

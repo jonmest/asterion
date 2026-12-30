@@ -1,8 +1,8 @@
 /// The effect `Session` of `std/web/sessions`.
 
-import std/encoding with Decode
-import std/net/http with Refusal, Request
-import std/time with Time
+import std/encoding (Decode)
+import std/net/http (Refusal, Request)
+import std/time (Time)
 
 /// Somebody who is signed in.
 pub(pkg) type SignedIn = {

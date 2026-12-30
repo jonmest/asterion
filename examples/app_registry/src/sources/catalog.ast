@@ -1,11 +1,11 @@
 /// The topic about apps.
 
-import std/encoding with DecodeError
+import std/encoding (DecodeError)
 import std/encoding/json
-import std/time with Time
+import std/time (Time)
 
 import core/names
-import core/registry with Event
+import core/registry (Event)
 
 type Description = { id: String, name: String } deriving (Decode)
 

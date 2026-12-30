@@ -1,4 +1,4 @@
-import std/async with Async
+import std/async (Async)
 
 fn launch_kept(work: kept fn() -> i32 does Async) -> i32 does Async {
   async.scope(fn(s) {

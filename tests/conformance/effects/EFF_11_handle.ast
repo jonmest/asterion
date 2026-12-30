@@ -14,7 +14,7 @@ effect State[S] {
 
 fn discount(id: i32) -> i32 does Store {
   let order = Store.load(id)
-  Store.save({ order with total: order.total - 5 })
+  Store.save({ ..order, total: order.total - 5 })
   Store.load(id + 1).total
 }
 

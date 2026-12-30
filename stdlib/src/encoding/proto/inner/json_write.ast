@@ -1,17 +1,17 @@
 /// Writes the fields of a message as JSON, as the `.proto` files describe them.
 
-import std/encoding with Value
+import std/encoding (Value)
 import std/encoding/json
-import std/encoding/proto/coding/fields as given with Fields
-import std/encoding/proto/coding/file with Types
-import std/encoding/proto/coding/kinds with signed_low
-import std/encoding/proto/coding/reading with joined
-import std/encoding/proto/error with ProtoJsonError
+import std/encoding/proto/coding/fields (Fields) as given
+import std/encoding/proto/coding/file (Types)
+import std/encoding/proto/coding/kinds (signed_low)
+import std/encoding/proto/coding/reading (joined)
+import std/encoding/proto/error (ProtoJsonError)
 import std/encoding/proto/inner/plain
-import std/encoding/proto/inner/problems with refuse, within, within_position
-import std/encoding/proto/inner/shapes with FieldShape, Holds, Shape, nothing
+import std/encoding/proto/inner/problems (refuse, within, within_position)
+import std/encoding/proto/inner/shapes (FieldShape, Holds, Shape, nothing)
 import std/encoding/proto/inner/special
-import std/encoding/proto/inner/wire with Field, Wire, deepest
+import std/encoding/proto/inner/wire (Field, Wire, deepest)
 
 /// The fields of the message `name` as JSON, with `depth` messages around it.
 pub(pkg) fn message(

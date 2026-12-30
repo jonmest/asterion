@@ -119,7 +119,7 @@ test "a closure changes the record while it is copied" {
     pair = Both { a: 10, b: 20 }
     5
   }
-  let copy = { pair with a: change() }
+  let copy = { ..pair, a: change() }
   assert(copy.a == 5 && copy.b == 2 && pair.b == 20)
 }
 

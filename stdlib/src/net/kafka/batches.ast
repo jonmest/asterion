@@ -1,11 +1,11 @@
 /// Handling many messages at once.
 
-import std/async with Async, CanRetry
-import std/net/kafka/error with KafkaError
-import std/net/kafka/handling with Ended, Verdict, Work
-import std/net/kafka/operations with Kafka, KafkaStart
-import std/net/kafka/received with Received
-import std/time with Duration, duration
+import std/async (Async, CanRetry)
+import std/net/kafka/error (KafkaError)
+import std/net/kafka/handling (Ended, Verdict, Work)
+import std/net/kafka/operations (Kafka, KafkaStart)
+import std/net/kafka/received (Received)
+import std/time (Duration, duration)
 
 /// Runs `each` with one batch of messages after the other: up to `most` of all partitions, with up to
 /// 16 MiB, or what came within `wait` after the first one. They are all done when `each` has ended.
@@ -15,13 +15,13 @@ import std/time with Duration, duration
 /// also: bulk
 ///
 /// ```ml
-/// import std/async with Async
+/// import std/async (Async)
 /// import std/crypto
 /// import std/encoding/hex
-/// import std/encoding with DecodeError
-/// import std/net/kafka with Kafka, KafkaError
-/// import std/system/files with FileError, Files
-/// import std/time with duration
+/// import std/encoding (DecodeError)
+/// import std/net/kafka (Kafka, KafkaError)
+/// import std/system/files (FileError, Files)
+/// import std/time (duration)
 ///
 /// fn archive() -> Unit does Kafka, Async, Files, Fail[KafkaError], Fail[FileError], Fail[DecodeError] {
 ///   with batch = kafka.consume_batches("archive", ["orders"], most: 10000, wait: duration"1m")?

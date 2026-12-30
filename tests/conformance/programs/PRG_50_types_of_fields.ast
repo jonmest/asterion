@@ -1,10 +1,10 @@
 //! A field of CSV can be each type of the library that has a text.
 
-import std/core/decimal with Decimal
-import std/encoding with DecodeError, Number, Value
+import std/core/decimal (Decimal)
+import std/encoding (DecodeError, Number, Value)
 import std/encoding/csv
-import std/system/uuid with Uuid
-import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
+import std/system/uuid (Uuid)
+import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay)
 
 type Line = {
   item: String,

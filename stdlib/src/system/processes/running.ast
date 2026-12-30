@@ -1,9 +1,8 @@
 /// Running programs: the effect `Processes` and the type `Process` of `std/system/processes`.
 
-import std/core/stream with Stream, Writer
-import std/system/processes/command with Command, programs
-import std/system/processes/problem with
-  Exit, Finished, ProcessError, exit_of_all, failed_one, failure
+import std/core/stream (Stream, Writer)
+import std/system/processes/command (Command, programs)
+import std/system/processes/problem (Exit, Finished, ProcessError, exit_of_all, failed_one, failure)
 
 /// Other programs: call `Processes.run(command)` and the others. A test answers for them with
 /// `processes.answered`. Its operations are for a handler, and can change.

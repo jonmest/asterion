@@ -4,7 +4,7 @@
 /// Some servers read these words and keep what they say, so what a header cannot carry in ASCII either, such as a
 /// space at the end, goes there in the form of RFC 8187, `UTF-8''a%20`, which servers leave alone.
 
-import std/cloud/storage/key with is_control
+import std/cloud/storage/key (is_control)
 import std/encoding/base64
 import std/encoding/hex
 import std/net/urls

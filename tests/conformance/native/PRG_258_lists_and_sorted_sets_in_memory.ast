@@ -1,11 +1,11 @@
 // Lists and sorted sets of the server in memory do what arrays do that are changed and sorted each time.
 
-import std/async with Async
-import std/database/redis with Redis, RedisError
+import std/async (Async)
+import std/database/redis (Redis, RedisError)
 import std/database/redis/lists
 import std/database/redis/sorted_sets
-import std/system/random with Random
-import std/time with Clock
+import std/system/random (Random)
+import std/time (Clock)
 
 fn in_memory(
   body: fn() -> Unit does (Redis, Async, Clock, Random, Fail[RedisError]),

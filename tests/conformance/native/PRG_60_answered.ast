@@ -1,9 +1,9 @@
 //! Programs that `processes.answered` plays: `[PRG-60]`.
 
-import std/async with Async
-import std/system/processes with Command, Exit, Finished, ProcessError, ProcessProblem, Processes
-import std/testing with assert_panics
-import std/time with Clock, Duration
+import std/async (Async)
+import std/system/processes (Command, Exit, Finished, ProcessError, ProcessProblem, Processes)
+import std/testing (assert_panics)
+import std/time (Clock, Duration)
 
 /// The branches of a repository, without the mark of the current one.
 fn branches(folder: String) -> Array[String] does Processes, Fail[ProcessError] {

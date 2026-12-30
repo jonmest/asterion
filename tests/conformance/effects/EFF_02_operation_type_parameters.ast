@@ -1,8 +1,8 @@
 // An operation can have type parameters of its own. Its handler works for every type: in the
 // clause, the type is not known, and only its bounds say what can be done with it.
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 effect Store {
   fn put[T: Debug](key: String, value: T) -> Unit

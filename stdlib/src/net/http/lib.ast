@@ -1,7 +1,7 @@
 /// HTTP: services that answer requests, and requests to other services.
 ///
 /// ```ml
-/// import std/net/http with HttpServer, Refusal, Request, Response, Route
+/// import std/net/http (HttpServer, Refusal, Request, Response, Route)
 ///
 /// type Note = { id: i64, text: String } deriving (Eq, Debug, Codec)
 ///
@@ -25,7 +25,7 @@
 /// `Http` asks one address, and a `Client` asks a service again and again:
 ///
 /// ```ml
-/// import std/net/http with Client, Http
+/// import std/net/http (Client, Http)
 ///
 /// fn main() {
 ///   print_line(Http.get("https://example.com")?.read_text()?)
@@ -39,35 +39,35 @@
 /// `socket` below this module.
 
 /// Requests and answers
-pub import std/net/http/headers with Header, Method
+pub import std/net/http/headers (Header, Method)
 
-pub import std/net/http/request with Request
+pub import std/net/http/request (Request)
 
-pub import std/net/http/response with HttpError, HttpProblem, Response
+pub import std/net/http/response (HttpError, HttpProblem, Response)
 
-pub import std/net/http/cookies with Cookie, SameSite
+pub import std/net/http/cookies (Cookie, SameSite)
 
 /// The answers of a service
-pub import std/net/http/answers with bytes, empty, html, json, media_type, redirect, text
+pub import std/net/http/answers (bytes, empty, html, json, media_type, redirect, text)
 
-pub import std/net/http/refusals with Refusal, refusal, refuse
+pub import std/net/http/refusals (Refusal, refusal, refuse)
 
-pub import std/net/http/arrival with Arrival, HttpStream, without_server
+pub import std/net/http/arrival (Arrival, HttpStream, without_server)
 
-pub import std/net/http/open with HttpOpen
+pub import std/net/http/open (HttpOpen)
 
-pub import std/net/http/streaming with stream_answer
+pub import std/net/http/streaming (stream_answer)
 
 /// Servers
-pub import std/net/http/route with Route
+pub import std/net/http/route (Route)
 
-pub import std/net/http/health with health
+pub import std/net/http/health (health)
 
-pub import std/net/http/serving with ClientCertificates, HttpServer, HttpSettings, answer, served
+pub import std/net/http/serving (ClientCertificates, HttpServer, HttpSettings, answer, served)
 
 /// Clients
-pub import std/net/http/sending with Http, HttpCall, Tls
+pub import std/net/http/sending (Http, HttpCall, Tls)
 
-pub import std/net/http/client with Client, Download
+pub import std/net/http/client (Client, Download)
 
-pub import std/net/http/answered with answered
+pub import std/net/http/answered (answered)

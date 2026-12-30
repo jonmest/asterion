@@ -1,14 +1,14 @@
 /// The trait `FromRow` of `std/database`, and the answers of a database.
 
-import std/core/decimal with Decimal
-import std/database/answer with Rows
-import std/database/cell with Column
-import std/database/column as columns with FromColumn
-import std/database/error with DatabaseError
-import std/database/value with ColumnValue
-import std/encoding with Value
-import std/system/uuid with Uuid
-import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
+import std/core/decimal (Decimal)
+import std/database/answer (Rows)
+import std/database/cell (Column)
+import std/database/column (FromColumn) as columns
+import std/database/error (DatabaseError)
+import std/database/value (ColumnValue)
+import std/encoding (Value)
+import std/system/uuid (Uuid)
+import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone)
 
 /// The columns of an answer. Two can have the same name, as after a join.
 type Columns = { all: Array[Column], have_doubles: Bool }
@@ -42,7 +42,7 @@ fn columns_of(all: Array[Column]) -> Columns {
 /// also: Row, FromSqlRow
 ///
 /// ```ml
-/// import std/database with Database, DatabaseError, sql
+/// import std/database (Database, DatabaseError, sql)
 ///
 /// type Shop = { id: i64, name: String, city: Option[String] } deriving (FromRow)
 ///
@@ -63,7 +63,7 @@ pub(pkg) trait FromRow {
 /// Fails with `BadColumn` if there is none, or more than one.
 ///
 /// ```ml
-/// import std/database with DatabaseError, FromRow, Row
+/// import std/database (DatabaseError, FromRow, Row)
 ///
 /// type Customer = { id: i64, name: String }
 /// type Order = { id: i64, customer: Customer }

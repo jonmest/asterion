@@ -1,7 +1,7 @@
 // [PRG-122] Any steps on a stream give what the same steps give on an array, which `tests/suites` compares with Rust.
 
-import std/core/stream with Stream
-import std/testing with forall
+import std/core/stream (Stream)
+import std/testing (forall)
 
 type Step =
   | Plus(i32)

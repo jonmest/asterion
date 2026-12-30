@@ -1,22 +1,30 @@
 /// What a provider for tests answers.
 
-import std/crypto with digest
-import std/crypto/jwt with Claims, TokenKey
-import std/crypto/jwt/token with read_without_checking
-import std/encoding with Number, Value
+import std/crypto (digest)
+import std/crypto/jwt (Claims, TokenKey)
+import std/crypto/jwt/token (read_without_checking)
+import std/encoding (Number, Value)
 import std/encoding/base64
-import std/net/http with Request, Response
-import std/net/http/headers with kind_of
+import std/net/http (Request, Response)
+import std/net/http/headers (kind_of)
 import std/net/urls
-import std/system/random with Random
-import std/time with Clock, Duration, duration
+import std/system/random (Random)
+import std/time (Clock, Duration, duration)
 import std/web/oauth/inner/checking
-import std/web/oauth/pretend/desk with Desk, Grant
-import std/web/oauth/pretend/forms with
-  Form, audience_of, basic, form_of, is_same, is_told_at, query_of, value
-import std/web/oauth/pretend/there with Known, access_token, addresses_of, issuer_of, key_of
-import std/web/oauth/provider with Addresses
-import std/web/oauth/sign_in with Person
+import std/web/oauth/pretend/desk (Desk, Grant)
+import std/web/oauth/pretend/forms (
+  Form,
+  audience_of,
+  basic,
+  form_of,
+  is_same,
+  is_told_at,
+  query_of,
+  value,
+)
+import std/web/oauth/pretend/there (Known, access_token, addresses_of, issuer_of, key_of)
+import std/web/oauth/provider (Addresses)
+import std/web/oauth/sign_in (Person)
 
 /// What the provider needs.
 pub(pkg) effect Work = Desk, Clock, Random
@@ -169,7 +177,7 @@ fn push(there: Known, form: Form) -> Response does Work {
   }
 
   let name = "urn:ietf:params:oauth:request_uri:${new_ticket()}"
-  let grant = { nobody(there, name) with use: ForStart(form) }
+  let grant = { ..nobody(there, name), use: ForStart(form) }
   Desk.keep(name, grant, Clock.now().plus(duration"1m"))
 
   let told = [
@@ -281,7 +289,8 @@ fn tokens(there: Known, form: Form) -> Response does Work {
     "client_credentials" if has_no_proof(there) => return problem(401, "unauthorized_client")
 
     "client_credentials" => {
-      let grant = { nobody(there, new_ticket()) with
+      let grant = {
+        ..nobody(there, new_ticket()),
         use: ForAccess,
         subject: there.app.content().id,
         scopes: value(form, "scope"),
@@ -315,7 +324,7 @@ fn tokens(there: Known, form: Form) -> Response does Work {
     // The first person agrees after one question.
     (ForDevice { is_agreed }, kind) if kind == device_code => {
       if !is_agreed {
-        let agreed = { grant with use: ForDevice { is_agreed: true } }
+        let agreed = { ..grant, use: ForDevice { is_agreed: true } }
         Desk.keep(ticket, agreed, Clock.now().plus(duration"10m"))
         return problem(400, "authorization_pending")
       }
@@ -326,7 +335,7 @@ fn tokens(there: Known, form: Form) -> Response does Work {
   }
 
   if !is_right { return problem(400, "invalid_grant") }
-  Desk.keep(ticket, { grant with use: Used }, Clock.now().plus(duration"1d"))
+  Desk.keep(ticket, { ..grant, use: Used }, Clock.now().plus(duration"1d"))
   given(there, grant, is_person: true)
 }
 
@@ -336,7 +345,7 @@ fn given(there: Known, grant: Grant, is_person: Bool) -> Response does Work {
   let scopes = grant.scopes.split(" ")
   let access = access_token(there, grant.subject, audience, scopes)
   let now = Clock.now()
-  Desk.keep(access, { grant with use: ForAccess }, now.plus(there.lives))
+  Desk.keep(access, { ..grant, use: ForAccess }, now.plus(there.lives))
 
   let mut said = [
     ("access_token", Value.Text(access)),
@@ -347,7 +356,7 @@ fn given(there: Known, grant: Grant, is_person: Bool) -> Response does Work {
 
   if is_person {
     let refresh = new_ticket()
-    Desk.keep(refresh, { grant with use: ForRefresh }, now.plus(duration"30d"))
+    Desk.keep(refresh, { ..grant, use: ForRefresh }, now.plus(duration"30d"))
     said = said.push(("refresh_token", Value.Text(refresh)))
   }
 
@@ -378,7 +387,7 @@ fn id_token(there: Known, grant: Grant) -> String does Clock, Random {
   }
 
   let claims = Claims.new(grant.subject, there.app.content().id, there.lives)
-  jwt.sign({ claims with more: more.concat(time).concat(nonce) }, key_of(there))
+  jwt.sign({ ..claims, more: more.concat(time).concat(nonce) }, key_of(there))
 }
 
 fn claims_of(person: Person) -> Array[(String, Value)] {
@@ -423,7 +432,8 @@ fn device(there: Known, form: Form) -> Response does Work {
   let Some(person) = there.people.first() else { return problem(400, "access_denied") }
   let code = new_ticket()
 
-  let grant = { nobody(there, code) with
+  let grant = {
+    ..nobody(there, code),
     use: ForDevice { is_agreed: false },
     subject: person.subject,
     scopes: value(form, "scope"),

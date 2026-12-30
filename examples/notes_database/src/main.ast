@@ -1,12 +1,12 @@
 /// A web service that keeps notes in one file. `README.md` says how to run it.
 
-import std/database with Database, DatabaseError
+import std/database (Database, DatabaseError)
 import std/database/sqlite
-import std/net/http with HttpServer, Refusal, Request, Response, Route
-import std/system/env with Env
-import std/time with Clock, Time
+import std/net/http (HttpServer, Refusal, Request, Response, Route)
+import std/system/env (Env)
+import std/time (Clock, Time)
 
-import notes with NewNote, Note
+import notes (NewNote, Note)
 
 fn service() -> Array[Route[(Database, Clock)]] {
   [

@@ -1,10 +1,10 @@
 // A second loop through a feed gets what the first one left, and closing ends the feed of the service
 // also if nobody read a value.
 
-import std/async with Async, Channel, Closed
-import std/core/stream with Stream
-import std/net/http with Http
-import std/net/remote with Api, CallProblem, Feed
+import std/async (Async, Channel, Closed)
+import std/core/stream (Stream)
+import std/net/http (Http)
+import std/net/remote (Api, CallProblem, Feed)
 import std/net/remote/calling
 
 effect Notes {

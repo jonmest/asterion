@@ -1,10 +1,10 @@
 /// A request that gets another answer than the one that was hoped for.
 
-import std/async with CanRetry
-import std/encoding with DecodeError, Mistake, Value
+import std/async (CanRetry)
+import std/encoding (DecodeError, Mistake, Value)
 import std/encoding/json
-import std/net/http/headers with Header, added, replaced
-import std/net/http/response with Response
+import std/net/http/headers (Header, added, replaced)
+import std/net/http/response (Response)
 
 /// Why a request is refused. A route that fails with it answers with it, as JSON of the kind
 /// `application/problem+json` (RFC 9457).
@@ -47,24 +47,24 @@ pub(pkg) fn refuse(status: u16, message: String) -> Never does Fail[Refusal] {
 
 /// The refusal with a header, in place of one with the same name. Panics on what no header can have.
 pub fn with_header(refusal: Refusal, name: String, value: String) -> Refusal {
-  { refusal with headers: replaced(refusal.headers, name, value) }
+  { ..refusal, headers: replaced(refusal.headers, name, value) }
 }
 
 /// The refusal with one more header. Panics as `with_header` does.
 pub fn add_header(refusal: Refusal, name: String, value: String) -> Refusal {
-  { refusal with headers: added(refusal.headers, name, value) }
+  { ..refusal, headers: added(refusal.headers, name, value) }
 }
 
 /// The refusal with what went wrong behind it, such as the failure of a database, for the people who run the
 /// service: `http.refusal(503, "try again in a moment").with_cause("${error}")`. The entry that
 /// `observed.logged` writes has it, and whoever asked does not get it.
 pub fn with_cause(refusal: Refusal, cause: String) -> Refusal {
-  { refusal with cause: Some(cause) }
+  { ..refusal, cause: Some(cause) }
 }
 
 /// The refusal of values that do not fit.
 pub(pkg) fn unfit(status: u16, message: String, error: DecodeError) -> Refusal {
-  { refusal(status, message) with mistakes: error.mistakes }
+  { ..refusal(status, message), mistakes: error.mistakes }
 }
 
 /// The answer that a refusal is: `{"title", "status", "detail", "mistakes"}`, where each mistake has its

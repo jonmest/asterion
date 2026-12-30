@@ -1,11 +1,11 @@
 /// The service: keeps the names while it runs, and sends the files of the page.
 
-import std/net/http with HttpServer
+import std/net/http (HttpServer)
 import std/net/http/static
 import std/net/remote
-import std/system/env with Env
+import std/system/env (Env)
 
-import guests_api with Guests
+import guests_api (Guests)
 
 /// Runs `body` with a guest book in memory.
 fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {

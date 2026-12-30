@@ -1,10 +1,10 @@
 /// Doing several things at the same time and waiting for all of them, or for the first one.
 
-import std/async/channel with Channel
-import std/async/scope with Task
-import std/async/waiting with Async
-import std/core/cell with Cell
-import std/core/stream with Stream
+import std/async/channel (Channel)
+import std/async/scope (Task)
+import std/async/waiting (Async)
+import std/core/cell (Cell)
+import std/core/stream (Stream)
 
 /// Gives `change` of each item, in the order of the items, with at most `at_once` of them running at
 /// the same time. If one fails, the others are cancelled and the failure goes on. Panics if
@@ -12,8 +12,8 @@ import std/core/stream with Stream
 /// also: gather, parallel_map
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with duration
+/// import std/async (Async)
+/// import std/time (duration)
 ///
 /// let lengths = async.simulate {
 ///   with word = async.map(["tea", "bread"], at_once: 8)
@@ -64,9 +64,9 @@ pub(pkg) fn map[A, B, E](
 /// also: worker_pool, for_each_concurrent, parallel, workers
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/core/stream with Stream
-/// import std/time with Clock, Duration
+/// import std/async (Async)
+/// import std/core/stream (Stream)
+/// import std/time (Clock, Duration)
 ///
 /// let taken = async.simulate {
 ///   let start = Clock.elapsed()
@@ -142,7 +142,7 @@ pub(pkg) fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Asy
         win(race, number)
       }
       let is_over =
-        race.change(fn(now) ({ now with running: now.running.insert(number, task) }, now.is_over))
+        race.change(fn(now) ({ ..now, running: now.running.insert(number, task) }, now.is_over))
       if is_over { task.cancel() }
     }
 

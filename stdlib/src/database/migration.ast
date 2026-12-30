@@ -1,6 +1,6 @@
 /// Migrations of `std/database`: changes of the tables that belong to a version of a program.
 
-import std/database/error with DatabaseError
+import std/database/error (DatabaseError)
 
 /// A change of the tables. `sql` has any number of statements, as a file has them, and `name` is one
 /// that no other has.
@@ -15,7 +15,7 @@ pub(pkg) type Migration = { name: String, sql: String } deriving (Eq, Debug)
 /// number, two have the same, or a file is no text.
 ///
 /// ```ml
-/// import std/database with Migration
+/// import std/database (Migration)
 ///
 /// let files = [("10-index.sql", "create index names on shops (name)".to_bytes()),
 ///   ("2-shops.sql", "create table shops (name text not null)".to_bytes())]

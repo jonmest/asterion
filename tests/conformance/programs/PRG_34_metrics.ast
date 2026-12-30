@@ -1,8 +1,8 @@
 //! Measurements kept in memory, and the page on which Prometheus reads them.
 
 import std/async
-import std/observe/metrics with Counter, Gauge, Histogram, Metrics
-import std/testing with assert_panics
+import std/observe/metrics (Counter, Gauge, Histogram, Metrics)
+import std/testing (assert_panics)
 
 let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item", "paid"])
 let stock: Gauge = Gauge.new("stock", "Items that are left:\nall \\ shelves.")

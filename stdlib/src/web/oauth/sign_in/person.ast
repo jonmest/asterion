@@ -1,15 +1,15 @@
 /// Who somebody is, by what a provider says.
 
-import std/core/secret with Secret
-import std/encoding with Value
+import std/core/secret (Secret)
+import std/encoding (Value)
 import std/encoding/json
-import std/time with Clock, Duration, Time, duration
-import std/web/oauth/app with App
-import std/web/oauth/asking with OAuth, offered
-import std/web/oauth/error with OAuthError
-import std/web/oauth/inner/checking as signed with claim_of, text_of
-import std/web/oauth/provider with Addresses, Provider
-import std/web/oauth/tokens with Tokens
+import std/time (Clock, Duration, Time, duration)
+import std/web/oauth/app (App)
+import std/web/oauth/asking (OAuth, offered)
+import std/web/oauth/error (OAuthError)
+import std/web/oauth/inner/checking (claim_of, text_of) as signed
+import std/web/oauth/provider (Addresses, Provider)
+import std/web/oauth/tokens (Tokens)
 
 /// Somebody with an account at a provider.
 /// also: User, Profile, UserInfo
@@ -207,7 +207,7 @@ fn with_name(person: Person, user: Option[String]) -> Person {
   if person.name.is_some() || name.is_empty() {
     person
   } else {
-    { person with name: Some(name) }
+    { ..person, name: Some(name) }
   }
 }
 
@@ -259,7 +259,8 @@ fn at_github(person: Person, address: String, tokens: Tokens) -> Person does OAu
     _ => None
   })
 
-  { person with
+  {
+    ..person,
     name: person.name.or(text_of(person.more, "login")),
     email,
     has_checked_email: main.and_then(fn(main) Value.field(main, "verified"))

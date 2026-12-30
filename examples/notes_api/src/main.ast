@@ -15,19 +15,19 @@
 /// `list` and `stats` only read, so they are sent with `GET`, with each argument as JSON in the
 /// query; `POST` with the arguments in the body works for them too.
 
-import std/async with Async, Publisher
-import std/net/http with Http, HttpError, HttpServer, HttpStream, Request, Response, Route
-import std/net/remote with Versioned
+import std/async (Async, Publisher)
+import std/net/http (Http, HttpError, HttpServer, HttpStream, Request, Response, Route)
+import std/net/remote (Versioned)
 import std/net/remote/calling
-import std/system/env with Env
-import std/system/files with FileError, Files
-import std/time with Clock
+import std/system/env (Env)
+import std/system/files (FileError, Files)
+import std/time (Clock)
 import std/web/page/server
 
 import notes_components/app
-import notes_shared with Change, Notes
-import routes with Changes, Requests
-import storage with Store
+import notes_shared (Change, Notes)
+import routes (Changes, Requests)
+import storage (Store)
 
 fn notes_folder() -> String does Env, Fail[String] {
   match Env.arguments().first() {

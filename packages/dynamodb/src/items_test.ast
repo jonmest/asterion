@@ -1,18 +1,18 @@
 //! Items as records, expressions, and a test that answers itself.
 
-import std/core/decimal with Decimal
-import std/encoding with Decode, DecodeError, Value
-import std/time with Date, Time
+import std/core/decimal (Decimal)
+import std/encoding (Decode, DecodeError, Value)
+import std/time (Date, Time)
 
-import attribute with Attribute, attribute_of, key, value_of
-import driver as dynamodb with Answer, Request, answered, found, nothing
-import error with DynamoError
-import expression with Expression, ToExpression, expr, join, name, value
-import items with get
-import search with query
-import searching with Page, count, page, stream
-import write as writes with Write, only_if, put
-import writing with write
+import attribute (Attribute, attribute_of, key, value_of)
+import driver (Answer, Request, answered, found, nothing) as dynamodb
+import error (DynamoError)
+import expression (Expression, ToExpression, expr, join, name, value)
+import items (get)
+import search (query)
+import searching (Page, count, page, stream)
+import write (Write, only_if, put) as writes
+import writing (write)
 
 opaque type Code = String deriving (Eq, Debug, Encode, Decode(code))
 
@@ -96,7 +96,7 @@ test "a record becomes an item without losing a digit, and the same record again
 }
 
 test "None and an empty set are no attribute, and a missing one is read as them" {
-  let item = attribute_of({ order() with tags: Set.new() })
+  let item = attribute_of({ ..order(), tags: Set.new() })
   assert(item.field("note") == None && item.field("tags") == None)
   let again: Result[Order, String] = read(item)
   assert(again.map(fn(order) (order.note, order.tags)) == Ok((None, Set.new())))
@@ -167,9 +167,9 @@ fn small_table(request: Request) -> Answer does Fail[DynamoError] {
   match request {
     Get { table: "orders", keys, .. } if keys == [key("code", "a").and("day", 1)] =>
       found([order()])
-    Get { .. } => { nothing() with items: [None] }
+    Get { .. } => { ..nothing(), items: [None] }
     Find(search) if search.start.is_none() =>
-      { found([Line { item: "tea", count: 1 }]) with next: Some(key("item", "tea")) }
+      { ..found([Line { item: "tea", count: 1 }]), next: Some(key("item", "tea")) }
     Find(_) => found([Line { item: "cake", count: 2 }])
     Change { write: Write { only_if: None, .. }, .. } => Fail.raise(ConditionFailed { write: 0 })
     _ => nothing()
@@ -194,7 +194,7 @@ test "a search is read page by page, or whole" {
     let first: Result[Page[Line], DynamoError] = page(search)
     assert(first == Ok(Page {
       items: [Line { item: "tea", count: 1 }],
-      next: Some({ search with start: Some(key("item", "tea")) }),
+      next: Some({ ..search, start: Some(key("item", "tea")) }),
     }))
     let mut items: Array[String] = []
     for line: Line in stream(search)? { items = items.push(line.item) }
@@ -205,8 +205,8 @@ test "a search is read page by page, or whole" {
 test "a search is counted without its items" {
   let pages = fn(request: Request) match request {
     Count(search) if search.start.is_none() =>
-      { nothing() with count: 3, next: Some(key("code", "b")) }
-    Count(_) => { nothing() with count: 2 }
+      { ..nothing(), count: 3, next: Some(key("code", "b")) }
+    Count(_) => { ..nothing(), count: 2 }
     _ => nothing()
   }
   assert(answered(pages, fn() count(query("links", expr"owner = ${"ada"}"))) == Ok(5))
@@ -241,7 +241,7 @@ test "sets and money are found wherever they are in a record" {
 
   // In a map, the name of an empty set is lost, as DynamoDB cannot keep it.
   let again: Result[Shelf, String] = read(item)
-  assert(again == Ok({ shelf with by_name: shelf.by_name.remove("b") }))
+  assert(again == Ok({ ..shelf, by_name: shelf.by_name.remove("b") }))
 }
 
 type Money = { cents: i64 } deriving (Encode)

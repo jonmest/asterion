@@ -1,8 +1,8 @@
 /// What the code of an event does besides changing states.
 
-import std/net/http with HttpError, Request, Response
-import std/net/remote with Problem
-import std/web/page/inner/effects with Acting, Action, ChosenFile, Drawing, Run, View, wish
+import std/net/http (HttpError, Request, Response)
+import std/net/remote (Problem)
+import std/web/page/inner/effects (Acting, Action, ChosenFile, Drawing, Run, View, wish)
 
 /// What `deriving (Remote)` writes as `exchange` for an API, such as `Notes.exchange`: it makes a
 /// call of the code of one operation, and reads its answer.
@@ -54,9 +54,9 @@ pub(pkg) fn download(name: String, bytes: Array[u8]) -> Unit does Action {
 /// message waits to go away:
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with Duration
-/// import std/web/page with View, button, notice, start, state
+/// import std/async (Async)
+/// import std/time (Duration)
+/// import std/web/page (View, button, notice, start, state)
 ///
 /// fn save_part() -> Unit does View {
 ///   let message = state("")
@@ -75,9 +75,9 @@ pub(pkg) fn start(run: Run) -> Unit does Action { Acting.begin(run) }
 /// Runs `run` once when the part of the page appears, and stops it when the part goes:
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with Clock, Duration, Time
-/// import std/web/page with State, View, on_appear, p, state, text
+/// import std/async (Async)
+/// import std/time (Clock, Duration, Time)
+/// import std/web/page (State, View, on_appear, p, state, text)
 ///
 /// fn clock() -> Unit does View {
 ///   let now: State[Option[Time]] = state(None)

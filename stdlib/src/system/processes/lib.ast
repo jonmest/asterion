@@ -2,7 +2,7 @@
 /// so an argument reaches the program as it is, with its spaces, quotes, and `*`.
 ///
 /// ```ml
-/// import std/system/processes with Command, ProcessError, Processes
+/// import std/system/processes (Command, ProcessError, Processes)
 ///
 /// fn main() -> Unit does Processes, Console, Fail[ProcessError] {
 ///   print_line(Processes.output(Command.new("uname", ["-s"]))?)
@@ -19,13 +19,20 @@
 /// ```
 
 /// Running a program
-pub import std/system/processes/running with
-  output, run, finish, started, Process, ProcessSignal, Processes
+pub import std/system/processes/running (
+  output,
+  run,
+  finish,
+  started,
+  Process,
+  ProcessSignal,
+  Processes,
+)
 
-pub import std/system/processes/command with Command, ProcessInput, Destination
+pub import std/system/processes/command (Command, ProcessInput, Destination)
 
 /// How it ended, and what went wrong
-pub import std/system/processes/problem with Finished, Exit, ProcessError, ProcessProblem
+pub import std/system/processes/problem (Finished, Exit, ProcessError, ProcessProblem)
 
 /// Tests
-pub import std/system/processes/answered with answered, prints
+pub import std/system/processes/answered (answered, prints)

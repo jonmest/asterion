@@ -1,4 +1,4 @@
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 type Row = { id: usize, items: Array[i32], name: String }
 
@@ -107,7 +107,8 @@ test "records and maps in branches" {
 
   for number in 0..4 {
     row = if number % 2 == 0 {
-      { row with
+      {
+        ..row,
         items: row.items.push(number).push(number),
         name: "${row.name}${number}",
       }
@@ -143,13 +144,16 @@ test "a record stays as it was if another of its fields fails" {
 
   // The variables have their values for themselves after this.
   for number in 2..4 {
-    seen = { seen with
+    seen = {
+      ..seen,
       words: seen.words.insert("b", number),
       ids: seen.ids.insert(number),
       text: "${seen.text}b",
       count: seen.count + failing(1),
     }
-    around.seen = { around.seen with
+
+    around.seen = {
+      ..around.seen,
       text: "${around.seen.text}b",
       ids: around.seen.ids.remove(1),
     }
@@ -161,32 +165,33 @@ test "a record stays as it was if another of its fields fails" {
 
   assert(
     fails(fn() {
-      seen = { seen with words: seen.words.insert("c", 9), count: failing(2) }
+      seen = { ..seen, words: seen.words.insert("c", 9), count: failing(2) }
     })
       && is_same(),
   )
 
   assert(
     fails(fn() {
-      seen = { seen with words: seen.words.remove("a"), count: failing(2) }
+      seen = { ..seen, words: seen.words.remove("a"), count: failing(2) }
     })
       && is_same(),
   )
 
   assert(
     fails(fn() {
-      seen = { seen with ids: seen.ids.insert(9), text: "${failing(2)}" }
+      seen = { ..seen, ids: seen.ids.insert(9), text: "${failing(2)}" }
     })
       && is_same(),
   )
 
-  assert(fails(fn() { seen = { seen with text: "${seen.text}c", count: failing(2) } }) && is_same())
+  assert(fails(fn() { seen = { ..seen, text: "${seen.text}c", count: failing(2) } }) && is_same())
 
-  assert(fails(fn() { seen = { seen with count: failing(2), text: "${seen.text}c" } }) && is_same())
+  assert(fails(fn() { seen = { ..seen, count: failing(2), text: "${seen.text}c" } }) && is_same())
 
   assert(
     fails(fn() {
-      seen = { seen with
+      seen = {
+        ..seen,
         words: seen.words.update("a", fn(_) failing(2)),
         text: "${seen.text}c",
       }
@@ -196,15 +201,16 @@ test "a record stays as it was if another of its fields fails" {
 
   assert(
     fails(fn() {
-      around.seen = { around.seen with text: "${around.seen.text}c", count: failing(2) }
+      around.seen = { ..around.seen, text: "${around.seen.text}c", count: failing(2) }
     })
       && is_same(),
   )
 
   assert(
     fails(fn() {
-      around = { around with
-        seen: { around.seen with ids: around.seen.ids.insert(7) },
+      around = {
+        ..around,
+        seen: { ..around.seen, ids: around.seen.ids.insert(7) },
         name: "${failing(2)}",
       }
     })
@@ -244,7 +250,8 @@ test "what is read before the arguments run is what it was then" {
   let mut before = seen
   let mut count = 1
 
-  seen = { before with
+  seen = {
+    ..before,
     ids: seen.ids.insert({
       before.text = "b"
       2
@@ -253,7 +260,8 @@ test "what is read before the arguments run is what it was then" {
 
   assert(seen.text == "a" && before.text == "b" && seen.ids.len() == 2)
 
-  seen = { seen with
+  seen = {
+    ..seen,
     count,
     ids: seen.ids.insert({
       count = 9

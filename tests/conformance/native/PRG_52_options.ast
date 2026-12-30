@@ -1,10 +1,10 @@
 // Options are a record. `parse` has no effect, so these tests need nothing.
 
-import std/core/decimal with Decimal
-import std/system/args with Arguments, Program, Reader, Stop
+import std/core/decimal (Decimal)
+import std/system/args (Arguments, Program, Reader, Stop)
 import std/system/console
 import std/system/env
-import std/testing with assert_panics
+import std/testing (assert_panics)
 
 /// Copies files.
 ///
@@ -76,7 +76,8 @@ test "what is not given is missing, false, empty, or the default" {
 }
 
 test "options have long names, letters, and values in several places" {
-  let expected = { usual with
+  let expected = {
+    ..usual,
     verbose: true,
     at_once: 8,
     without: ["a", "b", "c", "-d"],
@@ -113,10 +114,10 @@ test "options have long names, letters, and values in several places" {
 }
 
 test "after two dashes nothing is an option, and neither is a negative number or a dash" {
-  assert(read(["--", "-v", "to"]) == Ok({ usual with files: ["-v"] }))
-  assert(read(["-", "-1", "to"]) == Ok({ usual with files: ["-", "-1"] }))
+  assert(read(["--", "-v", "to"]) == Ok({ ..usual, files: ["-v"] }))
+  assert(read(["-", "-1", "to"]) == Ok({ ..usual, files: ["-", "-1"] }))
   let limit = Decimal.parse("-1.5").ok()
-  assert(read(["--limit", "-1.5", "to"]) == Ok({ usual with limit }))
+  assert(read(["--limit", "-1.5", "to"]) == Ok({ ..usual, limit }))
 }
 
 test "one clear message says what is wrong" {
@@ -149,9 +150,9 @@ test "one clear message says what is wrong" {
 test "variables come after arguments and before defaults" {
   let variables = [("COPY_AT_ONCE", "7"), ("COPY_VERBOSE", "1")]
   let with_variables = fn(arguments) args.parse(program(), arguments, variables: variables)
-  let from_variables: Options = { usual with at_once: 7, verbose: true }
+  let from_variables: Options = { ..usual, at_once: 7, verbose: true }
   assert(with_variables(["to"]) == Ok(from_variables))
-  assert(with_variables(["to", "-n2"]) == Ok({ from_variables with at_once: 2 }))
+  assert(with_variables(["to", "-n2"]) == Ok({ ..from_variables, at_once: 2 }))
   let wrong: Result[Options, Stop] =
     args.parse(program(), ["to"], variables: [("COPY_AT_ONCE", "many")])
   let expected = "`COPY_AT_ONCE` cannot be `many`: this is not a number"

@@ -1,15 +1,23 @@
 /// Sending commands over a connection of the pool, and saying what became of them.
 
-import std/async with Async
-import std/database/redis/client/opening with Link, exchange
-import std/database/redis/client/pool with
-  Pool, close_idle, doubt, give, give_place, new_link, ready, take_place
-import std/database/redis/command with RedisCommand, only_reads
-import std/database/redis/driver with Answers
-import std/database/redis/error with RedisError
-import std/database/redis/reply with Reply
-import std/net/tcp with Tcp
-import std/time with Clock, Duration
+import std/async (Async)
+import std/database/redis/client/opening (Link, exchange)
+import std/database/redis/client/pool (
+  Pool,
+  close_idle,
+  doubt,
+  give,
+  give_place,
+  new_link,
+  ready,
+  take_place,
+)
+import std/database/redis/command (RedisCommand, only_reads)
+import std/database/redis/driver (Answers)
+import std/database/redis/error (RedisError)
+import std/database/redis/reply (Reply)
+import std/net/tcp (Tcp)
+import std/time (Clock, Duration)
 
 /// Sends commands over a connection that is free, or a new one, and reads their replies. Commands
 /// that let the server wait get a connection beside those that are counted, or a few workers that
@@ -70,7 +78,7 @@ fn exchanged(
   let mut is_whole = false
 
   defer if is_whole {
-    give(pool, { link with used: Clock.elapsed() })
+    give(pool, { ..link, used: Clock.elapsed() })
   } else {
     connection.close()
   }

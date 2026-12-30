@@ -1,11 +1,11 @@
 //! What the library has for signed tokens, for the harness of the suites.
 
-import std/crypto with Hash
-import std/crypto/jwt with TokenKey
-import std/encoding with Value
+import std/crypto (Hash)
+import std/crypto/jwt (TokenKey)
+import std/encoding (Value)
 import std/encoding/base64
 import std/encoding/json
-import std/time with Time
+import std/time (Time)
 
 import cases
 import values

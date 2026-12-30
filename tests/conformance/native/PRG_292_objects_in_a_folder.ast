@@ -1,9 +1,9 @@
 //! What is in the folder of a storage, and what somebody else puts there.
 
-import std/async with Async
-import std/cloud/storage with About, ObjectPage, Storage, StorageError
-import std/system/files with FileError, Files
-import std/time with Clock, duration
+import std/async (Async)
+import std/cloud/storage (About, ObjectPage, Storage, StorageError)
+import std/system/files (FileError, Files)
+import std/time (Clock, duration)
 
 /// Runs `body` with a folder on a disk in memory.
 fn in_test[T](

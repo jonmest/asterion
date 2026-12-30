@@ -1,7 +1,7 @@
 /// The one session that all code of a page in a browser shares.
 
-import std/web/page/inner/cell with Cell
-import std/web/page/inner/session with Session
+import std/web/page/inner/cell (Cell)
+import std/web/page/inner/session (Session)
 
 pub(pkg) opaque type Shared = Cell[Session]
 

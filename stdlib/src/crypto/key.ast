@@ -1,13 +1,13 @@
 /// The type `Key` of `std/crypto`. Its functions are called with the type or a value before the dot,
 /// as `Key.new()` and `key.seal(..)`, without another import.
 
-import std/async/retry with CanRetry
-import std/core/stream with Stream
+import std/async/retry (CanRetry)
+import std/core/stream (Stream)
 import std/crypto/sealing
-import std/encoding with Decode, DecodeError, Shape, Shaped, Value
+import std/encoding (Decode, DecodeError, Shape, Shaped, Value)
 import std/encoding/base64
-import std/encoding/inner/reading with checked
-import std/system/random with Random
+import std/encoding/inner/reading (checked)
+import std/system/random (Random)
 
 /// A secret key that hides bytes. It never shows itself: its `Debug` is `Key(***)`, it has no
 /// `Encode`, and its memory is overwritten when it is freed.
@@ -166,9 +166,9 @@ pub fn open(
 /// languages have.
 ///
 /// ```ml
-/// import std/crypto with Key
-/// import std/system/files with FileError, Files
-/// import std/system/random with Random
+/// import std/crypto (Key)
+/// import std/system/files (FileError, Files)
+/// import std/system/random (Random)
 ///
 /// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
 ///   with file = files.write("orders.sealed")?

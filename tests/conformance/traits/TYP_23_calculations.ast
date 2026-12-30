@@ -1,4 +1,4 @@
-import std/core/list with List
+import std/core/list (List)
 
 opaque type Money = i64
 

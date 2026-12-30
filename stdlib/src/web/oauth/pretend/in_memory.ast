@@ -1,13 +1,13 @@
 /// `in_memory` of `std/web/oauth/pretend`.
 
-import std/async with Async
-import std/net/http with Http, Request, Response
-import std/system/random with Random
-import std/time with Clock
-import std/web/oauth with OAuth
-import std/web/oauth/pretend/answers with answer_to, chosen
-import std/web/oauth/pretend/desk with remembering
-import std/web/oauth/pretend/there with Pretend, content
+import std/async (Async)
+import std/net/http (Http, Request, Response)
+import std/system/random (Random)
+import std/time (Clock)
+import std/web/oauth (OAuth)
+import std/web/oauth/pretend/answers (answer_to, chosen)
+import std/web/oauth/pretend/desk (remembering)
+import std/web/oauth/pretend/there (Pretend, content)
 
 /// Runs `body` with the providers `there` as the only thing that can be reached, and with `oauth.connect` around it. Two
 /// with the same `Provider` are one provider that knows two apps.

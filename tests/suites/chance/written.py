@@ -41,13 +41,13 @@ rows = [[text() for _ in range(width)] for _ in range(count)]
 json.dump(values, open(os.path.join(folder, "values.json"), "w"))
 json.dump(table, open(os.path.join(folder, "tables.json"), "w"))
 json.dump(rows, open(os.path.join(folder, "rows.json"), "w"))
-program = '''import std/encoding with Value
+program = '''import std/encoding (Value)
 import std/encoding/base64
 import std/encoding/csv
 import std/encoding/json
 import std/encoding/toml
 import std/encoding/yaml
-import std/system/files with Files
+import std/system/files (Files)
 
 type Row = { a: String, b: String, c: String, d: String } deriving (Codec)
 

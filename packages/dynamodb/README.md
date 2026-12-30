@@ -10,7 +10,7 @@ dynamodb = { git = "https://github.com/jonmest/asterion", version = "0.1", path 
 ```ml
 import std/cloud/aws
 
-import dynamodb with Dynamo, DynamoError, expr, key
+import dynamodb (Dynamo, DynamoError, expr, key)
 
 type Link = { code: String, url: String, visits: i64, tags: Set[String] } deriving (Eq, Debug, Codec)
 

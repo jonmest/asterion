@@ -1,8 +1,8 @@
 /// Files that a person chooses, and what the page gives back.
 
 import std/testing
-import std/web/page with View, button, copy, download, file_field, p, route, state, text
-import std/web/page/visit with Visit
+import std/web/page (View, button, copy, download, file_field, p, route, state, text)
+import std/web/page/visit (Visit)
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {
   visit.without_calls { visit.open([route("/", view)]) }

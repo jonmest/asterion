@@ -3,9 +3,9 @@ type Order = { id: i32, name: String, is_paid: Bool } deriving (Eq)
 test "records are equal if all fields are" {
   let order = Order { id: 1, name: "a", is_paid: true }
   assert(order == Order { id: 1, name: "a", is_paid: true })
-  assert(order != { order with id: 2 })
-  assert(order != { order with name: "b" })
-  assert(order != { order with is_paid: false })
+  assert(order != { ..order, id: 2 })
+  assert(order != { ..order, name: "b" })
+  assert(order != { ..order, is_paid: false })
 }
 
 type Version = { major: i32, minor: i32, patch: i32 } deriving (Eq, Ord)
@@ -71,7 +71,7 @@ type Pair[A, B] = { first: A, second: B } deriving (Eq)
 
 test "each type parameter needs the trait" {
   let pair = Pair { first: leaf(1), second: "a" }
-  assert(pair == pair && pair != { pair with second: "b" })
+  assert(pair == pair && pair != { ..pair, second: "b" })
 }
 
 opaque type Email = String deriving (Eq)

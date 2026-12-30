@@ -1,11 +1,11 @@
 // [PRG-122] A task that stops waiting for the next value of a stream loses nothing of what came until then.
 
-import std/async with Async
-import std/core/stream with Stream
-import std/encoding with DecodeError
+import std/async (Async)
+import std/core/stream (Stream)
+import std/encoding (DecodeError)
 import std/encoding/csv
 import std/encoding/json
-import std/time with Clock, Duration
+import std/time (Clock, Duration)
 
 effect Waiting = Async, Clock
 

@@ -3,7 +3,7 @@
 /// Run it with `asterion run examples/echo_server`, then connect to `127.0.0.1:8080`.
 
 import std/async
-import std/net/tcp with Connection, Tcp, TcpError
+import std/net/tcp (Connection, Tcp, TcpError)
 
 /// Sends each line of `connection` back, until the other side has ended.
 pub fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {

@@ -1,7 +1,7 @@
 /// What only tests can do: expecting a panic, and trying many inputs that the computer makes up.
 ///
 /// ```ml
-/// import std/testing with assert_panics, forall
+/// import std/testing (assert_panics, forall)
 ///
 /// fn half(number: i32) -> i32 {
 ///   if number % 2 != 0 { panic("${number} is odd") }
@@ -17,6 +17,6 @@
 /// }
 /// ```
 
-pub import std/testing/arbitrary with Arbitrary, Choices, one_of
-pub import std/testing/forall with forall
-pub import std/testing/panics with assert_panics
+pub import std/testing/arbitrary (Arbitrary, Choices, one_of)
+pub import std/testing/forall (forall)
+pub import std/testing/panics (assert_panics)

@@ -1,6 +1,6 @@
 /// What the operations of `Http`, `HttpServer`, and `HttpStream` give and take.
 
-import std/net/http/headers as fields with Header
+import std/net/http/headers (Header) as fields
 
 /// For a handler of `Http`, `HttpServer`, or `HttpStream`: something that is open, as a server, an answer
 /// that is read, or a body that is sent.

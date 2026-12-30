@@ -1,7 +1,7 @@
 /// The type `ProtoJsonError` of `std/encoding/proto`.
 
-import std/async with CanRetry
-import std/encoding/error with text_of
+import std/async (CanRetry)
+import std/encoding/error (text_of)
 
 /// Why a message has no JSON: a time after the year 9999, a name in a `FieldMask` that would not come
 /// back, `NaN` in a `Value`, or an `Any` with a message whose type is not known. Its bytes always

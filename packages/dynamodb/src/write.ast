@@ -1,9 +1,9 @@
 /// Changes, which are values until somebody writes them.
 
-import std/encoding with Encode
+import std/encoding (Encode)
 
-import attribute with Attribute, attribute_of
-import expression with Expression, expr
+import attribute (Attribute, attribute_of)
+import expression (Expression, expr)
 
 /// A change of one item, or only a condition on it. `put`, `update`, `delete`, and `check` make
 /// one, and nothing happens until it goes to `write` or `transact_write`.
@@ -56,5 +56,5 @@ pub(pkg) fn only_if(write: Write, condition: Expression) -> Write {
     Some(first) => expr"(${first}) and (${condition})"
     None => condition
   }
-  { write with only_if: Some(all) }
+  { ..write, only_if: Some(all) }
 }

@@ -1,8 +1,8 @@
 /// Pages of a list whose keys are all in memory.
 
-import std/cloud/storage/effect with ObjectSearch
-import std/cloud/storage/error with StorageError
-import std/core/list with List
+import std/cloud/storage/effect (ObjectSearch)
+import std/cloud/storage/error (StorageError)
+import std/core/list (List)
 
 /// The keys on a page, in their order, and what else it has.
 pub(pkg) type KeyPage = {

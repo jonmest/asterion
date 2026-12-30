@@ -1,7 +1,7 @@
 //! What the library has for bytes in a smaller form, for the harness of the suites.
 
-import std/core/stream with Stream
-import std/encoding/compress with CompressError, Format
+import std/core/stream (Stream)
+import std/encoding/compress (CompressError, Format)
 
 import cases
 

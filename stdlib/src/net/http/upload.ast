@@ -1,10 +1,10 @@
 /// Forms with files, as a page sends them (`multipart/form-data`).
 ///
 /// ```ml
-/// import std/system/files with FileError, Files
-/// import std/net/http with HttpStream, Refusal, Request, Response, Route
+/// import std/system/files (FileError, Files)
+/// import std/net/http (HttpStream, Refusal, Request, Response, Route)
 /// import std/net/http/upload
-/// import std/system/random with Random
+/// import std/system/random (Random)
 ///
 /// type About = { title: String } deriving (Decode)
 ///
@@ -21,15 +21,24 @@
 /// }
 /// ```
 
-import std/core/stream with Stream
-import std/encoding with Decode, DecodeError
-import std/net/http with HttpStream, Refusal, Request
-import std/net/http/inner/multipart with
-  Form, Head, Limits, finish, form, next_content, next_part, part_now, start
-import std/net/http/refusals with unfit
+import std/core/stream (Stream)
+import std/encoding (Decode, DecodeError)
+import std/net/http (HttpStream, Refusal, Request)
+import std/net/http/inner/multipart (
+  Form,
+  Head,
+  Limits,
+  finish,
+  form,
+  next_content,
+  next_part,
+  part_now,
+  start,
+)
+import std/net/http/refusals (unfit)
 import std/net/inner/fields as records
-import std/system/files as disk with FileError, Files
-import std/system/random with Random
+import std/system/files (FileError, Files) as disk
+import std/system/random (Random)
 
 /// A form whose files are in a folder.
 pub type SavedForm[T] = {
@@ -104,7 +113,7 @@ pub fn save[T: Decode](
         files = files.push(saved)
 
         let size = write_all(path, content)?
-        files = files.set(files.len() - 1, { saved with size })
+        files = files.set(files.len() - 1, { ..saved, size })
       }
 
       None => {

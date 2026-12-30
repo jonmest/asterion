@@ -1,14 +1,14 @@
 //! What `Encode` writes, `Decode` reads: every type of the library that has both, alone, in a
 //! list, in an `Option`, and as a key.
 
-import std/core/decimal with Decimal
-import std/encoding with Decode, DecodeError, Encode, Number, Value
+import std/core/decimal (Decimal)
+import std/encoding (Decode, DecodeError, Encode, Number, Value)
 import std/encoding/json
-import std/net/urls with Url
-import std/observe/log with LogLevel
-import std/system/uuid with Uuid
-import std/testing with forall
-import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
+import std/net/urls (Url)
+import std/observe/log (LogLevel)
+import std/system/uuid (Uuid)
+import std/testing (forall)
+import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone)
 
 /// Fails unless the value comes back, wherever it stands.
 fn comes_back[T: Encode + Decode + Ord + Debug](value: T) -> Unit {

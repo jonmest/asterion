@@ -1,8 +1,8 @@
 /// The type `ColumnCell` of `std/database`: a value of an answer, with its column.
 
-import std/database/error with DatabaseError
-import std/database/value as values with ColumnValue
-import std/encoding with Value
+import std/database/error (DatabaseError)
+import std/database/value (ColumnValue) as values
+import std/encoding (Value)
 
 /// The name of a column of an answer, and the name of its type in the database: such as `int4` or
 /// `text[]` in Postgres, and in SQLite `INTEGER`, `REAL`, `TEXT`, or `BLOB`, or `ANY` for a column with

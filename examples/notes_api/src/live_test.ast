@@ -2,15 +2,15 @@
 /// `examples/notes_components` that listens sees the changes that another page makes, all in one
 /// process without a network.
 
-import std/async with Async, Channel, Publisher
-import std/net/remote with Versioned
-import std/time with Time
-import std/web/page/visit with Visit
+import std/async (Async, Channel, Publisher)
+import std/net/remote (Versioned)
+import std/time (Time)
+import std/web/page/visit (Visit)
 
 import notes_components/app
-import notes_shared with Change, NoteInput, NoteView, Notes, Stats
-import routes with Changes, Requests
-import storage with Store
+import notes_shared (Change, NoteInput, NoteView, Notes, Stats)
+import routes (Changes, Requests)
+import storage (Store)
 
 /// Runs `body` with the service's notes in memory and its changes published to `changes`.
 fn live_service[T](

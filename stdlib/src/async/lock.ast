@@ -1,6 +1,6 @@
 /// Letting one task at a time, or a few, run a piece of code.
 
-import std/async/waiting with Async
+import std/async/waiting (Async)
 
 /// A lock that lets one task at a time run code under it, or as many as it has places.
 /// also: Mutex, Semaphore
@@ -31,8 +31,8 @@ pub fn new(at_once: usize = 1) -> Lock does Async {
 /// also: with_lock, synchronized, acquire
 ///
 /// ```ml
-/// import std/async with Async, Lock
-/// import std/system/files with FileError, Files
+/// import std/async (Async, Lock)
+/// import std/system/files (FileError, Files)
 ///
 /// fn add(saving: Lock, note: String) -> Unit does Async, Fail[FileError], Files {
 ///   with saving.run

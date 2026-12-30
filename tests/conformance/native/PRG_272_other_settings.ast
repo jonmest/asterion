@@ -1,13 +1,13 @@
 // How long sessions live when a new version of the program has other settings, and what noting that one is used does.
 
-import std/async with Async
-import std/crypto with Key
-import std/net/http with Request, Response, Route
-import std/system/random with Random
-import std/testing with assert_panics
-import std/time with Clock, Duration, Time, duration
-import std/web/oauth/pretend with with_cookies_of
-import std/web/sessions with Session, SessionSettings, SessionStore
+import std/async (Async)
+import std/crypto (Key)
+import std/net/http (Request, Response, Route)
+import std/system/random (Random)
+import std/testing (assert_panics)
+import std/time (Clock, Duration, Time, duration)
+import std/web/oauth/pretend (with_cookies_of)
+import std/web/sessions (Session, SessionSettings, SessionStore)
 
 effect World = Async, Clock, Random, SessionStore
 

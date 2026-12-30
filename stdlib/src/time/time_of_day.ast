@@ -1,9 +1,9 @@
 /// The type `TimeOfDay` of `std/time`.
 
-import std/core/units with Source
+import std/core/units (Source)
 import std/time/calendar
-import std/time/duration with Duration
-import std/time/error with TimeError, TimeProblem
+import std/time/duration (Duration)
+import std/time/error (TimeError, TimeProblem)
 import std/time/reading
 
 /// What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the
@@ -11,7 +11,7 @@ import std/time/reading
 /// also: LocalTime, PlainTime, WallTime
 ///
 /// ```ml
-/// import std/time with TimeOfDay
+/// import std/time (TimeOfDay)
 ///
 /// let opens = TimeOfDay.new(9, 30)?
 /// assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00")
@@ -76,7 +76,7 @@ pub fn to_duration(time: local TimeOfDay) -> Duration {
 /// The time of day this long after midnight, or `None` if that is a day or more.
 ///
 /// ```ml
-/// import std/time with TimeOfDay, duration
+/// import std/time (TimeOfDay, duration)
 ///
 /// assert("${TimeOfDay.from_duration(duration"570m").expect("less than a day")}" == "09:30:00")
 /// ```

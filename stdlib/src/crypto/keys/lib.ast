@@ -2,8 +2,8 @@
 /// can check it. Both are read from and written to the files of OpenSSL.
 ///
 /// ```ml
-/// import std/crypto/keys with PrivateKey
-/// import std/system/random with Random
+/// import std/crypto/keys (PrivateKey)
+/// import std/system/random (Random)
 ///
 /// fn main() -> Unit does Random, Console {
 ///   let key = PrivateKey.new(Ed25519)
@@ -17,8 +17,8 @@
 /// There is no way to agree on a secret with the key of somebody else (ECDH). To send something that
 /// only they can read, use a connection with TLS, which does it, or a tool such as `age`.
 
-pub import std/crypto/keys/kind with KeyKind, Scheme
+pub import std/crypto/keys/kind (KeyKind, Scheme)
 
-pub import std/crypto/keys/private with PrivateKey
+pub import std/crypto/keys/private (PrivateKey)
 
-pub import std/crypto/keys/public with PublicKey
+pub import std/crypto/keys/public (PublicKey)

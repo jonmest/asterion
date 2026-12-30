@@ -283,9 +283,9 @@ def main():
     is_good = True
     for make in (dates, zones, paths, ranges, streams):
         make()
-    head = """import std/core/stream with Stream
+    head = """import std/core/stream (Stream)
 import std/system/paths
-import std/time with AtChange, Date, DatePart, LocalDateTime, Time, TimeOfDay, Week, Weekday, Zone, pattern
+import std/time (AtChange, Date, DatePart, LocalDateTime, Time, TimeOfDay, Week, Weekday, Zone, pattern)
 
 fn empty() -> Array[i32] { [] }
 

@@ -9,18 +9,18 @@
 /// curl -s -X POST http://127.0.0.1:8091/api/orders/place -d '{"item":"tea","count":2}'
 /// ```
 
-import std/async with Async
-import std/net/http with Http, HttpServer, Request, Response, Route
+import std/async (Async)
+import std/net/http (Http, HttpServer, Request, Response, Route)
 import std/net/http/observed
 import std/net/remote/calling
-import std/observe/log with Log
-import std/system/env with Env
-import std/system/random with Random
-import std/time with Clock
+import std/observe/log (Log)
+import std/system/env (Env)
+import std/system/random (Random)
+import std/time (Clock)
 
-import orders_api with Orders
-import stock_api with Stock
-import taking with Book
+import orders_api (Orders)
+import stock_api (Stock)
+import taking (Book)
 
 pub effect App = Http, Async, Env, Book, Log, Clock, Random
 

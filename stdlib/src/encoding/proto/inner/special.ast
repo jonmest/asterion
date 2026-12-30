@@ -1,17 +1,17 @@
 /// The messages of `google/protobuf` that are a text or a plain value in JSON: times, lengths of time,
 /// names of fields, and those around plain values.
 
-import std/encoding with DecodeError, Value
-import std/encoding/proto/coding/fields with Fields
-import std/encoding/proto/coding/kinds with int32, int64, string
+import std/encoding (DecodeError, Value)
+import std/encoding/proto/coding/fields (Fields)
+import std/encoding/proto/coding/kinds (int32, int64, string)
 import std/encoding/proto/coding/reading as reading
-import std/encoding/proto/coding/writing with one, repeated
-import std/encoding/proto/error with ProtoJsonError
+import std/encoding/proto/coding/writing (one, repeated)
+import std/encoding/proto/error (ProtoJsonError)
 import std/encoding/proto/inner/plain
-import std/encoding/proto/inner/problems with broken, refuse
+import std/encoding/proto/inner/problems (broken, refuse)
 import std/encoding/proto/inner/shapes
-import std/encoding/proto/inner/wire with Field
-import std/time with Time
+import std/encoding/proto/inner/wire (Field)
+import std/time (Time)
 
 /// The name of a message after `google.protobuf.`, or nothing for one of another package.
 pub(pkg) fn short_name(name: local String) -> String {

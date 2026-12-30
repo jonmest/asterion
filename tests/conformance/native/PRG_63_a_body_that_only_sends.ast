@@ -1,8 +1,8 @@
 // A body that only sends learns that the other side is gone, though it asks for no message: [PRG-63].
 
-import std/async with Async
-import std/net/http/socket with Socket, SocketError, SocketMessage
-import std/time with Clock, Duration, duration
+import std/async (Async)
+import std/net/http/socket (Socket, SocketError, SocketMessage)
+import std/time (Clock, Duration, duration)
 
 /// Sends a price ten times in a second, for a minute at most, and gives how many went out.
 fn prices(chat: Socket) -> Unit does Async, Fail[SocketError] {

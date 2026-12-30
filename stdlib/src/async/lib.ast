@@ -2,8 +2,8 @@
 /// something happens, and `std/async/cache` keeps values in memory.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with duration
+/// import std/async (Async)
+/// import std/time (duration)
 ///
 /// fn price(name: String) -> usize does Async {
 ///   Async.sleep(duration"200ms")
@@ -17,21 +17,21 @@
 /// ```
 
 /// Waiting, and several things at the same time
-pub import std/async/waiting with Async
+pub import std/async/waiting (Async)
 
-pub import std/async/together with map, each, both, first
+pub import std/async/together (map, each, both, first)
 
-pub import std/async/scope with timeout, scope, Scope, Task
+pub import std/async/scope (timeout, scope, Scope, Task)
 
 /// Trying again
-pub import std/async/retry with retry, CanRetry
+pub import std/async/retry (retry, CanRetry)
 
 /// What tasks share
-pub import std/async/channel with channel, Channel, Closed
+pub import std/async/channel (channel, Channel, Closed)
 
-pub import std/async/publisher with publisher, Publisher
+pub import std/async/publisher (publisher, Publisher)
 
-pub import std/async/lock with Lock
+pub import std/async/lock (Lock)
 
 /// Tests
-pub import std/async/simulate with simulate, epoch
+pub import std/async/simulate (simulate, epoch)

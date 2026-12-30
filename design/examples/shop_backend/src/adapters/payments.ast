@@ -1,14 +1,14 @@
 /// Records payments that arrive through Kafka.
 
-import std/async with Async
-import std/encoding with DecodeError
+import std/async (Async)
+import std/encoding (DecodeError)
 import std/encoding/json
-import std/foreign with IO
-import std/observe/log with Log
+import std/foreign (IO)
+import std/observe/log (Log)
 
-import app/orders with OrderStore, StoreError
-import kafka with Consumer, KafkaError, Message
-import shop_api with Money, OrderError, OrderId
+import app/orders (OrderStore, StoreError)
+import kafka (Consumer, KafkaError, Message)
+import shop_api (Money, OrderError, OrderId)
 
 type PaymentMessage = { order: OrderId, amount: Money } deriving (Debug, Decode)
 

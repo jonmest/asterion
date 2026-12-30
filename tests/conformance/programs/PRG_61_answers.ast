@@ -1,9 +1,9 @@
 // Answers of every kind, and cookies with safe settings.
 
-import std/net/http with Cookie, Request, Response, Route
-import std/testing with assert_panics
+import std/net/http (Cookie, Request, Response, Route)
+import std/testing (assert_panics)
 import std/text/html
-import std/time with Duration
+import std/time (Duration)
 
 fn cookie_of(response: Response) -> String {
   response.header("set-cookie").unwrap_or("")

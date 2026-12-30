@@ -1,10 +1,10 @@
 /// Reading items by their keys.
 
-import std/encoding with Decode, DecodeError
+import std/encoding (Decode, DecodeError)
 
-import attribute with Attribute, value_of
-import driver with Dynamo
-import error with DynamoError
+import attribute (Attribute, value_of)
+import driver (Dynamo)
+import error (DynamoError)
 
 /// Reads an item as a record, as every function here does with what it gets. It is for `transact_get`, whose items can
 /// be of several types.

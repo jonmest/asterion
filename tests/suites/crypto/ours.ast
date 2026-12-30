@@ -1,9 +1,9 @@
 //! What the library has for cryptography, for the harness of the suites.
 
-import std/crypto with Key, hmac
-import std/crypto/keys with PublicKey, Scheme
-import std/crypto/passwords with PasswordMethod
-import std/system/random with Random
+import std/crypto (Key, hmac)
+import std/crypto/keys (PublicKey, Scheme)
+import std/crypto/passwords (PasswordMethod)
+import std/system/random (Random)
 
 import cases
 

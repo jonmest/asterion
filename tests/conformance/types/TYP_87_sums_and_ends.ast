@@ -1,7 +1,7 @@
-import std/core/decimal with Decimal
-import std/core/list with List
-import std/testing with assert_panics
-import std/time with Duration
+import std/core/decimal (Decimal)
+import std/core/list (List)
+import std/testing (assert_panics)
+import std/time (Duration)
 
 test "the sum of nothing is zero, and the product one" {
   let none: Array[i32] = []

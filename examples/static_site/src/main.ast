@@ -2,9 +2,9 @@
 ///
 /// Run it with `asterion run examples/static_site -- --help`.
 
-import std/system/args with Program
-import std/system/env with Env
-import std/system/files with FileError, Files
+import std/system/args (Program)
+import std/system/env (Env)
+import std/system/files (FileError, Files)
 import std/system/paths
 
 /// Makes a web site out of a folder.

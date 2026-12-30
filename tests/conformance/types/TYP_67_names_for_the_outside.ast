@@ -1,7 +1,7 @@
-import std/encoding with Decode, DecodeError
+import std/encoding (Decode, DecodeError)
 import std/encoding/csv
 import std/encoding/json
-import std/net/http with Request
+import std/net/http (Request)
 import std/net/urls
 
 type User as "camelCase" = {
@@ -74,7 +74,7 @@ test "any text can be a name, and a type with parameters and an opaque type have
 
   let page = Page { all_items: [Open], next_page: Some(2) }
   assert(json.encode(page) == "{\"AllItems\":[\"open\"],\"NextPage\":2}")
-  assert(json.decode("{\"AllItems\":[\"open\"]}")? == { page with next_page: None })
+  assert(json.decode("{\"AllItems\":[\"open\"]}")? == { ..page, next_page: None })
   assert(json.encode(Money { whole_part: 2 }) == "{\"WHOLE_PART\":2}")
 
   assert(

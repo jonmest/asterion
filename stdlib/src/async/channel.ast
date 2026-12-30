@@ -1,8 +1,8 @@
 /// Values that tasks send each other.
 
-import std/async/scope with Scope
-import std/async/waiting with Async
-import std/core/stream as streams with Stream
+import std/async/scope (Scope)
+import std/async/waiting (Async)
+import std/core/stream (Stream) as streams
 
 /// A line of values of type `T` that tasks send each other, made for a scope.
 /// `for value in channel { .. }` goes through it and closes it.
@@ -71,7 +71,7 @@ pub fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)] {
 /// also: call, request, actor
 ///
 /// ```ml
-/// import std/async with Channel
+/// import std/async (Channel)
 ///
 /// type Question = | Double { number: i32, answer: Channel[i32] }
 ///

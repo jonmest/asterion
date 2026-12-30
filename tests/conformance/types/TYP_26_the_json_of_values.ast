@@ -1,6 +1,6 @@
-import std/core/decimal with Decimal
-import std/core/list with List
-import std/encoding with Decode, Encode
+import std/core/decimal (Decimal)
+import std/core/list (List)
+import std/encoding (Decode, Encode)
 import std/encoding/json
 
 fn text[T: Encode](value: T) -> String { json.encode(value) }

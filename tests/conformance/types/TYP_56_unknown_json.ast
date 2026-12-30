@@ -1,6 +1,6 @@
 //! Taking JSON apart without a type for it, JSON for people, and JSON as bytes.
 
-import std/encoding with DecodeError, Value
+import std/encoding (DecodeError, Value)
 import std/encoding/json
 
 fn parsed(text: String) -> Value {

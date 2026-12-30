@@ -6,7 +6,7 @@
 /// import std/cloud/aws
 /// import std/observe/log
 ///
-/// import dynamodb with key
+/// import dynamodb (key)
 /// import dynamodb/observed
 ///
 /// type Link = { code: String, url: String } deriving (Codec)
@@ -21,13 +21,13 @@
 /// }
 /// ```
 
-import std/observe/log with Field, Log
-import std/observe/metrics with Counter, Histogram, Metrics
-import std/observe/trace with Span, Trace
-import std/time with Clock, Duration, duration
+import std/observe/log (Field, Log)
+import std/observe/metrics (Counter, Histogram, Metrics)
+import std/observe/trace (Span, Trace)
+import std/time (Clock, Duration, duration)
 
-import driver with Dynamo, Request
-import error with DynamoError
+import driver (Dynamo, Request)
+import error (DynamoError)
 
 /// What a request does, and with which tables.
 fn work_of(request: Request) -> (String, String) {

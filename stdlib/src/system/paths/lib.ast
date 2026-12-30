@@ -17,6 +17,21 @@
 /// }
 /// ```
 
-pub import std/system/paths/paths with
-  common, extension, inside, is_absolute, is_inside, join, matches, name, normalize, parent, parts,
-  relative, shown, stem, with_extension, with_name
+pub import std/system/paths/paths (
+  common,
+  extension,
+  inside,
+  is_absolute,
+  is_inside,
+  join,
+  matches,
+  name,
+  normalize,
+  parent,
+  parts,
+  relative,
+  shown,
+  stem,
+  with_extension,
+  with_name,
+)

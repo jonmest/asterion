@@ -1,8 +1,8 @@
 /// The system effect of gRPC, and what its operations take and give.
 
-import std/net/grpc/inner/link with Link
-import std/net/grpc/status with Status
-import std/net/http with ClientCertificates, Header, Tls
+import std/net/grpc/inner/link (Link)
+import std/net/grpc/status (Status)
+import std/net/http (ClientCertificates, Header, Tls)
 
 /// Connections of gRPC: those of the caller, and servers. Only `std/net/grpc` performs and handles
 /// it. Its operations are for a handler, and can change.

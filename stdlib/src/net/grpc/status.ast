@@ -1,13 +1,13 @@
 /// How a call of gRPC fails: the types `Code` and `Status` of `std/net/grpc`.
 
-import std/async with CanRetry
+import std/async (CanRetry)
 import std/encoding/base64
-import std/encoding/proto with ProtoMessage
+import std/encoding/proto (ProtoMessage)
 import std/encoding/proto/inner/wire
-import std/encoding/proto/well_known with Any
+import std/encoding/proto/well_known (Any)
 import std/net/grpc/inner/rpc_status
-import std/net/http with Header
-import std/time with Duration
+import std/net/http (Header)
+import std/time (Duration)
 
 /// Why a call failed, as all programs with gRPC say it.
 pub(pkg) type Code =
@@ -151,8 +151,8 @@ pub fn new(code: Code, message: String) -> Status {
 /// it is what a failure of a route is in a web service:
 ///
 /// ```ml
-/// import std/database with Database, sql
-/// import std/net/grpc with Status
+/// import std/database (Database, sql)
+/// import std/net/grpc (Status)
 ///
 /// fn count() -> i64 does Database, Fail[Status] {
 ///   Database.query_one(sql"select count(*) from parcels").map_err(Status.from_failure)?
@@ -168,7 +168,8 @@ pub fn from_failure[X: Display + CanRetry](failure: X) -> Status {
 
   // It asks for another try only after a failure that did nothing.
   let pause = if failure.can_retry() { failure.retry_after() } else { None }
-  { status with
+  {
+    ..status,
     details: pause.map(fn(pause) [retry_info(pause)]).unwrap_or([]),
     cause: Some("${failure}"),
   }
@@ -177,7 +178,8 @@ pub fn from_failure[X: Display + CanRetry](failure: X) -> Status {
 /// The message `google.rpc.RetryInfo` with this time, which `retry_after` reads.
 fn retry_info(pause: Duration) -> Any {
   let time = proto.encode(well_known.from_duration(pause))
-  { Any.empty() with
+  {
+    ..Any.empty(),
     type_url: "type.googleapis.com/google.rpc.RetryInfo",
     // The field with the number 1, and how many bytes it has, which are never more than 127.
     value: [10, time.len().to_u8()].concat(time),
@@ -187,7 +189,7 @@ fn retry_info(pause: Duration) -> Any {
 /// The status with one more detail for programs: a message of your own, or one of those that all
 /// languages have, such as `BadRequest`, which are in the package `grpc_extras`.
 pub fn with_detail[T: ProtoMessage](status: Status, detail: T) -> Status {
-  { status with details: status.details.push(well_known.to_any(detail)) }
+  { ..status, details: status.details.push(well_known.to_any(detail)) }
 }
 
 /// The first detail of a type, as in `let wrong: Option[BadRequest] = status.detail()`.
@@ -252,7 +254,8 @@ pub(pkg) fn received(number: u32, message: String, trailers: Array[Header]) -> S
     })
     .map(fn(whole) whole.details)
 
-  { new(code_of(number), message) with
+  {
+    ..new(code_of(number), message),
     details: details.unwrap_or([]),
     trailers: trailers.filter(fn(header) !is_details(header)),
   }
@@ -266,7 +269,8 @@ fn binary(value: String) -> Option[Array[u8]] {
 /// The headers at the end of a call that failed.
 pub(pkg) fn sent(status: Status) -> Array[Header] {
   if status.details.is_empty() { return status.trailers }
-  let whole = { rpc_status.Status.empty() with
+  let whole = {
+    ..rpc_status.Status.empty(),
     code: number(status.code).to_i32(),
     message: status.message,
     details: status.details,

@@ -1,7 +1,7 @@
 /// Tests of code that waits.
 
-import std/async/waiting with Async
-import std/time with Clock, Duration, Time, Zone
+import std/async/waiting (Async)
+import std/time (Clock, Duration, Time, Zone)
 
 extern "intrinsic" {
   fn async_simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
@@ -18,8 +18,8 @@ pub(pkg) let epoch: Time = Time.from_unix_millis(0)
 /// also: fake_timers, virtual_time, run_test
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/time with Clock, duration
+/// import std/async (Async)
+/// import std/time (Clock, duration)
 ///
 /// let slept = async.simulate {
 ///   let start = Clock.now()

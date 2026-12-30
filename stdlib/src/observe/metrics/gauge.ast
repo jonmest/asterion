@@ -1,6 +1,6 @@
 /// The type `Gauge` of `std/observe/metrics`.
 
-import std/observe/metrics/metric with Metric, Metrics
+import std/observe/metrics/metric (Metric, Metrics)
 
 /// A number that goes up and down, such as the open connections.
 /// also: UpDownCounter

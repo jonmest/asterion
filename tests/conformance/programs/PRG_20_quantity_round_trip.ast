@@ -1,8 +1,8 @@
 // A value of an opaque type with a validating decoder goes from the page to the service and back
 // as the same value: [PRG-20], [PRG-21], [MOD-21].
 
-import std/net/http with Request, Response
-import std/net/remote with Api
+import std/net/http (Request, Response)
+import std/net/remote (Api)
 import std/net/remote/calling
 
 opaque type Quantity = i32 deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))

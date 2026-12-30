@@ -1,11 +1,11 @@
 /// What people type into a form, read as a record, with the reasons beside its fields.
 
-import std/encoding with Decode, Encode, Mistake, Shape
+import std/encoding (Decode, Encode, Mistake, Shape)
 import std/net/inner/fields
-import std/net/remote with CallProblem, Problem
+import std/net/remote (CallProblem, Problem)
 import std/web/page/controls
-import std/web/page/inner/effects with Acting, Action, Drawing, Reading, Remembered, View, wish
-import std/web/page/state with State
+import std/web/page/inner/effects (Acting, Action, Drawing, Reading, Remembered, View, wish)
+import std/web/page/state (State)
 
 /// What people typed into the fields of a form for a record `T`. `draft` makes it.
 pub(pkg) opaque type Draft[T] = {
@@ -28,7 +28,7 @@ type Entered = {
 /// `choice`, or a `checkbox` shows:
 ///
 /// ```ml
-/// import std/web/page with Draft, View, draft, field, form, submit
+/// import std/web/page (Draft, View, draft, field, form, submit)
 ///
 /// pub opaque type Title = String deriving (Display, Encode, Decode(title))
 ///
@@ -127,7 +127,8 @@ pub fn field[T: Decode, V: Encode + Decode](draft: Draft[T], name: String) -> St
     change: fn(next) change(draft, fn(old) {
       let new = fields.texts_of(next(value(old)).encode()).map(fn(text) (name, text))
       let texts = old.texts.filter(fn(text) text.0 != name).concat(new)
-      { old with
+      {
+        ..old,
         texts,
         reasons: still_wrong(draft, old.reasons, name, texts),
       }
@@ -251,7 +252,7 @@ fn reason_of_number(text: String) -> String {
 pub fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action {
   match record_of(draft, entered(draft).texts) {
     Ok(value) => {
-      change(draft, fn(old) { old with reasons: [], other: None })
+      change(draft, fn(old) { ..old, reasons: [], other: None })
       Some(value)
     }
     Err(reasons) => {
@@ -264,7 +265,7 @@ pub fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action {
 fn show[T](draft: Draft[T], reasons: Array[(String, String)]) -> Unit does Action {
   let whole = reasons.find(fn(reason) reason.0.is_empty()).map(fn(reason) reason.1)
   let reasons = reasons.filter(fn(reason) !reason.0.is_empty())
-  change(draft, fn(old) { old with reasons, other: whole })
+  change(draft, fn(old) { ..old, reasons, other: whole })
   if let Some((name, _)) = reasons.first() {
     Acting.move_focus_to("${draft.place}/${name}")
   }
@@ -274,8 +275,8 @@ fn show[T](draft: Draft[T], reasons: Array[(String, String)]) -> Unit does Actio
 /// it: then the page says why, beside the field that the service refused or below the form.
 ///
 /// ```ml
-/// import std/web/page with Draft, Run, View, ask, draft, field, form, submit
-/// import std/net/remote with Api
+/// import std/web/page (Draft, Run, View, ask, draft, field, form, submit)
+/// import std/net/remote (Api)
 ///
 /// type Name = { name: String } deriving (Codec, Debug, Eq)
 ///
@@ -324,7 +325,7 @@ pub fn refuse[T, X: Display](draft: Draft[T], problem: Problem[X]) -> Unit does 
   let others = mistakes.filter(fn(mistake) field_of(draft, mistake).is_none())
 
   if reasons.is_empty() {
-    change(draft, fn(old) { old with reasons: [], other: Some("${problem}") })
+    change(draft, fn(old) { ..old, reasons: [], other: Some("${problem}") })
   } else if others.is_empty() {
     show(draft, reasons)
   } else {

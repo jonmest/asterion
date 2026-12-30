@@ -1,11 +1,11 @@
 /// What a page needs of the browser that it is in.
 
-import std/net/http with Http, Request, Response
-import std/system/random with Random
-import std/time with Clock
-import std/web/page/inner/effects with Event
-import std/web/page/inner/session with Order, Session
-import std/web/page/inner/tree with Html
+import std/net/http (Http, Request, Response)
+import std/system/random (Random)
+import std/time (Clock)
+import std/web/page/inner/effects (Event)
+import std/web/page/inner/session (Order, Session)
+import std/web/page/inner/tree (Html)
 
 /// The window of a browser with a page in it. Only a page has it, and only `browser.run` uses it.
 /// Its operations are for a handler, and can change.

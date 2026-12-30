@@ -1,12 +1,12 @@
 /// Making a table, and waiting for it.
 
-import std/async with Async
-import std/encoding with Value
-import std/time with duration
+import std/async (Async)
+import std/encoding (Value)
+import std/time (duration)
 
-import client/asking with Asking, Server, call, elements
-import error with DynamoError
-import table with KeyShape, KeyType, Table
+import client/asking (Asking, Server, call, elements)
+import error (DynamoError)
+import table (KeyShape, KeyType, Table)
 
 /// Makes a table if there is none with its name, waits until it can be used, and says whether it is new.
 pub(pkg) fn create(server: Server, table: Table) -> Bool does Asking, Fail[DynamoError] {

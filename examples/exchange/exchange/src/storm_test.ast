@@ -3,17 +3,17 @@
 /// taking orders. The same after the engine was killed at any of its saves, and after saves that
 /// failed.
 
-import std/async with Async, Publisher
-import std/net/remote with Versioned
-import std/testing with Arbitrary, Choices, assert_panics, forall, one_of
-import std/time with Clock, Duration
+import std/async (Async, Publisher)
+import std/net/remote (Versioned)
+import std/testing (Arbitrary, Choices, assert_panics, forall, one_of)
+import std/time (Clock, Duration)
 
 import checks
-import clearing_api with Clearing, ClearingProblem
+import clearing_api (Clearing, ClearingProblem)
 import clearing_room
 import engine
-import exchange_api with Change, Exchange, OrderKind, Side
-import journal with EngineFile, EngineJournal
+import exchange_api (Change, Exchange, OrderKind, Side)
+import journal (EngineFile, EngineJournal)
 import scenarios
 import sim
 

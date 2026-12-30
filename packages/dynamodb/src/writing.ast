@@ -1,12 +1,12 @@
 /// Writing items.
 
-import std/encoding with Decode, Encode
+import std/encoding (Decode, Encode)
 
-import attribute with Attribute, attribute_of
-import driver with Dynamo
-import error with DynamoError
-import items with read_each
-import write as writes with Write
+import attribute (Attribute, attribute_of)
+import driver (Dynamo)
+import error (DynamoError)
+import items (read_each)
+import write (Write) as writes
 
 /// Does what a `Write` says.
 pub(pkg) fn write(write: Write) -> Unit does Dynamo, Fail[DynamoError] {

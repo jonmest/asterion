@@ -1,6 +1,6 @@
 //! What the library has for YAML, for the harness of the suites.
 
-import std/encoding with Value
+import std/encoding (Value)
 import std/encoding/yaml
 
 import cases

@@ -1,15 +1,15 @@
 // Where sessions are: every store does the same, one that is away ends one request, and each has its limit of size.
 
-import std/async with Async
-import std/crypto with Key
-import std/database with Database, sql
-import std/database/redis with Redis
+import std/async (Async)
+import std/crypto (Key)
+import std/database (Database, sql)
+import std/database/redis (Redis)
 import std/database/sqlite
-import std/net/http with Request, Response, Route
-import std/system/random with Random
-import std/time with Clock, Duration, Time
-import std/web/oauth/pretend with with_cookies_of
-import std/web/sessions with Session, SessionError, SessionSettings, SessionStore, StoredSession
+import std/net/http (Request, Response, Route)
+import std/system/random (Random)
+import std/time (Clock, Duration, Time)
+import std/web/oauth/pretend (with_cookies_of)
+import std/web/sessions (Session, SessionError, SessionSettings, SessionStore, StoredSession)
 
 fn start() -> Time { Time.from_unix_seconds(1800000000) }
 
@@ -37,12 +37,12 @@ fn check_store() -> Unit does SessionStore, Fail[SessionError] {
   assert(SessionStore.change("a", "{}", "{\"a\":1}")?)
   assert(!SessionStore.change("a", "{}", "{\"b\":1}")?)
 
-  let changed = { session(Some("Ada"), 5) with value: "{\"a\":1}" }
+  let changed = { ..session(Some("Ada"), 5), value: "{\"a\":1}" }
   assert(SessionStore.find("a")? == Some(changed))
 
   let (used, ends) = (start().plus(Duration.hours(1)), start().plus(Duration.hours(6)))
   SessionStore.renew("a", used, ends)?
-  assert(SessionStore.find("a")? == Some({ changed with used, ends }))
+  assert(SessionStore.find("a")? == Some({ ..changed, used, ends }))
 
   // Nothing brings back what is over.
   SessionStore.remove("b")?
@@ -86,7 +86,7 @@ test "a table does not grow for ever" {
 
   let later = start().plus(Duration.hours(2))
   let count = fn() -> i64 { Database.query_one(sql"select count(*) from web_sessions")? }
-  let new = { session(None, 9) with used: later }
+  let new = { ..session(None, 9), used: later }
   SessionStore.add("x", new)?
   assert(count()? == 51)
   SessionStore.add("y", new)?

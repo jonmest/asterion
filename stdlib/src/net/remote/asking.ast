@@ -1,22 +1,22 @@
 /// The side that calls: the request for a call, and what the response says.
 
-import std/async with Async, CanRetry
-import std/core/stream with Stream
-import std/encoding with DecodeError, Encode, Mistake, Value
+import std/async (Async, CanRetry)
+import std/core/stream (Stream)
+import std/encoding (DecodeError, Encode, Mistake, Value)
 import std/encoding/json
-import std/net/http with Http, HttpError, HttpOpen, Request, Response
+import std/net/http (Http, HttpError, HttpOpen, Request, Response)
 import std/net/http/events
-import std/net/http/headers with kind_of
-import std/net/http/inner/event_reading with Reader, reader
-import std/net/http/response with reason
-import std/net/http/sending with Ways, body_of, prepared_call, usual_ways, whole
-import std/net/remote/answer with Answer
-import std/net/remote/api with Api, CallProblem, answered, start_of
-import std/net/remote/caller with Call
+import std/net/http/headers (kind_of)
+import std/net/http/inner/event_reading (Reader, reader)
+import std/net/http/response (reason)
+import std/net/http/sending (Ways, body_of, prepared_call, usual_ways, whole)
+import std/net/remote/answer (Answer)
+import std/net/remote/api (Api, CallProblem, answered, start_of)
+import std/net/remote/caller (Call)
 import std/net/remote/feed as feeds
-import std/net/remote/inner/names with parts
+import std/net/remote/inner/names (parts)
 import std/net/urls
-import std/time with Duration
+import std/time (Duration)
 
 /// How many bytes the URL of a read may have. A longer one is sent with `POST`, because servers
 /// and proxies refuse URLs that are much longer.
@@ -174,7 +174,7 @@ fn sent[C: Encode + Call](
 ) -> Answer does Http, Fail[CallProblem] {
   // The time between two parts of a stream is another one: the service says every 15 seconds that it is there.
   let within = if call.gives_stream() { within.max(waiting_time()) } else { within }
-  let ways: Ways = { usual_ways() with within }
+  let ways: Ways = { ..usual_ways(), within }
   let request = request(api, address, call)
   let incoming = Http.ask(prepared_call(request, ways, !call.gives_stream()))
     .map_err(fn(error) lost_for(call, error))?

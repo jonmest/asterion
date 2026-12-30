@@ -1,11 +1,11 @@
 /// Waiting for something that another task does: for how long, as `blpop` says it, and until when.
 
-import std/async with Async, Channel
-import std/core/cell with Cell
-import std/database/redis/command with RedisCommand, parts
-import std/database/redis/memory/store with as_text, refuse
-import std/database/redis/reply with Reply
-import std/time with Duration, duration
+import std/async (Async, Channel)
+import std/core/cell (Cell)
+import std/database/redis/command (RedisCommand, parts)
+import std/database/redis/memory/store (as_text, refuse)
+import std/database/redis/reply (Reply)
+import std/time (Duration, duration)
 
 /// What stands for ever in a command, and nobody waits for in a test.
 pub(pkg) let for_ever: Duration = Duration.days(365)
@@ -35,7 +35,7 @@ pub(pkg) fn wait_for_change(
     let bell: Channel[Unit] = scope.channel(1)
     let is_late = changes.change(fn(now) {
       if now.count != seen { return (now, true) }
-      ({ now with bells: now.bells.push(bell) }, false)
+      ({ ..now, bells: now.bells.push(bell) }, false)
     })
     is_late || async.timeout(most, fn() bell.receive()).is_some()
   })

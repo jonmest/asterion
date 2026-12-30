@@ -1,7 +1,7 @@
 /// Runs the pages of an app in the browser that they are in.
 ///
 /// ```ml
-/// import std/web/page with PageRoute, View, h1, route, text
+/// import std/web/page (PageRoute, View, h1, route, text)
 /// import std/web/page/browser
 ///
 /// fn hello() -> Unit does View { h1 { text("Hello") } }
@@ -13,17 +13,17 @@
 ///
 /// A test uses the same app with `std/web/page/visit`.
 
-import std/async with Async
-import std/net/http with Http
-import std/system/random with Random
-import std/time with Clock
+import std/async (Async)
+import std/net/http (Http)
+import std/system/random (Random)
+import std/time (Clock)
 import std/web/page/inner/first
 import std/web/page/inner/loop
 import std/web/page/inner/session
 import std/web/page/inner/window
-import std/web/page/routes with PageRoute
+import std/web/page/routes (PageRoute)
 
-pub import std/web/page/inner/window with Browser, Happening, Screen
+pub import std/web/page/inner/window (Browser, Happening, Screen)
 
 /// Shows the page of `app` at the address of the window, and goes on until people leave it. What a
 /// service wrote with `server.pages` is taken over: its elements stay, and its data is not loaded
@@ -35,7 +35,7 @@ pub fn run(app: Array[PageRoute]) -> Unit does Browser, Http, Clock, Random, Asy
   Browser.show(window.screen(now))
 
   // The service did not know what this browser keeps, so the page shows it once it took over.
-  let now = session.drawn({ now with stored: Map.from_array(Browser.stored()) })
+  let now = session.drawn({ ..now, stored: Map.from_array(Browser.stored()) })
   Browser.show(window.screen(now))
   loop.run(session.without_orders(now))
 }

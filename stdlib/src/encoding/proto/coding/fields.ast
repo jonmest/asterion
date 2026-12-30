@@ -1,6 +1,6 @@
 /// The fields in the bytes of a message, for those who look for one by its number.
 
-import std/encoding/proto/inner/wire with Field, Wire, form_of, tag
+import std/encoding/proto/inner/wire (Field, Wire, form_of, tag)
 
 /// The fields in the bytes of a message, which `from_fields` reads.
 pub(pkg) opaque type Fields = {
@@ -32,7 +32,7 @@ pub(pkg) fn known(all: Array[Field], depth: u32, tags: local Array[u64]) -> Fiel
   for field in all {
     if !is_known(tags, field) {
       let (known, unknown) = all.partition(fn(field) is_known(tags, field))
-      return { new(known, depth) with unknown: unknown }
+      return { ..new(known, depth), unknown: unknown }
     }
   }
   new(all, depth)

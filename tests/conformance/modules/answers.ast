@@ -15,7 +15,7 @@ pub fn text(body: String) -> Answer { Answer { status: 200, body } }
 
 /// The same for any answer: this one is called on a value.
 pub fn with_status(answer: Answer, status: i32) -> Answer {
-  { answer with status }
+  { ..answer, status }
 }
 
 /// A value of any type can stand before the dot.

@@ -1,8 +1,8 @@
 // The panic of an assertion says where it is and how it is written. For a comparison of values
 // that have `Debug`, it also gives both values.
 
-import std/async with Async
-import std/time with Duration
+import std/async (Async)
+import std/time (Duration)
 
 type Plain = | Plain(i32) deriving (Eq)
 

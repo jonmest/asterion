@@ -1,7 +1,7 @@
 /// Queues, from which the element that came first is taken first.
 ///
 /// ```ml
-/// import std/core/queue with Queue
+/// import std/core/queue (Queue)
 ///
 /// // How many steps it is from each number to 0, where a step halves it or takes 1 away.
 /// let mut steps = Map.from_array([(10, 0)])
@@ -21,7 +21,7 @@
 /// Adding at the end and taking from the front cost the same for a long queue as for a short one. An
 /// array would move all other elements for each one that is taken from the front.
 
-import std/core/list with List
+import std/core/list (List)
 import std/debug
 
 /// Elements in the order in which they came. A queue has also what `Iter` gives.

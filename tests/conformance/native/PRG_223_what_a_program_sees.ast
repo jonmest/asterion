@@ -1,11 +1,11 @@
-import std/async with Async
-import std/database with Database, DatabaseError, sql
+import std/async (Async)
+import std/database (Database, DatabaseError, sql)
 import std/database/driver
 import std/database/observed
 import std/observe/log
-import std/observe/metrics with Metrics
-import std/observe/trace with SpanContext, Trace
-import std/time with Clock, Duration, Time, duration
+import std/observe/metrics (Metrics)
+import std/observe/trace (SpanContext, Trace)
+import std/time (Clock, Duration, Time, duration)
 
 /// Runs `body` with a database that takes a second for a statement with `slow` in it.
 fn slow_one[T, E](body: fn() -> T does (Database, Async, Clock, E)) -> T does E {

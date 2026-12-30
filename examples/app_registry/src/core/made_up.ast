@@ -1,11 +1,11 @@
 /// Events that the computer makes up, for tests. Few names and few moments, so that they meet.
 
-import std/testing with Arbitrary, Choices, one_of
-import std/time with Time
+import std/testing (Arbitrary, Choices, one_of)
+import std/time (Time)
 
-import core/names with AppId, OrgId, Source
-import core/orgs with Position, Switched
-import core/registry with Event
+import core/names (AppId, OrgId, Source)
+import core/orgs (Position, Switched)
+import core/registry (Event)
 
 pub fn all_apps() -> Array[AppId] {
   ["mail", "calendar"].map(names.app)

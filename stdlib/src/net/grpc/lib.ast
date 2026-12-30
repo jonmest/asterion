@@ -4,10 +4,10 @@
 /// server, and `orders_service`, which makes a service for `serve` of the handler that does the work.
 ///
 /// ```ml
-/// import std/net/grpc with Target
+/// import std/net/grpc (Target)
 /// import std/net/grpc/health
-/// import std/system/env with Env
-/// import std/time with Duration
+/// import std/system/env (Env)
+/// import std/time (Duration)
 ///
 /// fn main() {
 ///   if Env.arguments() == ["serve"] {
@@ -22,22 +22,22 @@
 /// ```
 
 /// Calls
-pub import std/net/grpc/target with Target, request_headers
+pub import std/net/grpc/target (Target, request_headers)
 
 /// Servers
-pub import std/net/grpc/serving with serve
+pub import std/net/grpc/serving (serve)
 
-pub import std/net/grpc/service with Service
+pub import std/net/grpc/service (Service)
 
-pub import std/net/grpc/caller with GrpcCaller, called_with
+pub import std/net/grpc/caller (GrpcCaller, called_with)
 
 /// Messages one after the other
-pub import std/net/grpc/stream with MessageStream, failed, messages
+pub import std/net/grpc/stream (MessageStream, failed, messages)
 
 /// Failures
-pub import std/net/grpc/status with Code, Status
+pub import std/net/grpc/status (Code, Status)
 
 /// The effect of the system
-pub import std/net/grpc/network with Arrived, Grpc, Outgoing, Server, Settings
+pub import std/net/grpc/network (Arrived, Grpc, Outgoing, Server, Settings)
 
-pub import std/net/grpc/inner/link with Link
+pub import std/net/grpc/inner/link (Link)

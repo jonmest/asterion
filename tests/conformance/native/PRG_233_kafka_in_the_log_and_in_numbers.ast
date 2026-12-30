@@ -1,8 +1,8 @@
-import std/async with Async
-import std/net/kafka with Kafka, KafkaError, Received
-import std/observe/log with LogEntry
-import std/observe/metrics with Metrics
-import std/time with Clock, duration
+import std/async (Async)
+import std/net/kafka (Kafka, KafkaError, Received)
+import std/observe/log (LogEntry)
+import std/observe/metrics (Metrics)
+import std/time (Clock, duration)
 
 fn given() -> Array[kafka.Message] {
   ["a", "b", "c"].map(fn(key) kafka.text("orders", key).with_key(key))

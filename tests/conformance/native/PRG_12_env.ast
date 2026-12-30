@@ -1,6 +1,6 @@
 // A test gives the program its own arguments and variables.
 
-import std/system/env with Env, EnvError
+import std/system/env (Env, EnvError)
 
 fn port() -> String does Env, Fail[EnvError] {
   match Env.arguments() {

@@ -1,7 +1,7 @@
 /// How a program ended, and why one could not be run: types of `std/system/processes`.
 
-import std/core/stream/text_lines with text
-import std/time with Duration
+import std/core/stream/text_lines (text)
+import std/time (Duration)
 
 /// How a program ended.
 pub(pkg) type Exit =

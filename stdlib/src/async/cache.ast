@@ -1,9 +1,9 @@
 /// Values in memory by key, so that a program does not ask for the same thing again and again.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/async/cache with Cache
-/// import std/time with duration
+/// import std/async (Async)
+/// import std/async/cache (Cache)
+/// import std/time (duration)
 ///
 /// async.simulate {
 ///   let prices: Cache[String, i32, Never] = Cache.new(most: 1000, lives: duration"1m")
@@ -15,11 +15,11 @@
 /// }
 /// ```
 
-import std/async/lock with Lock
-import std/async/recent with Kept, Recent, since
-import std/async/waiting with Async
-import std/core/cell with Cell
-import std/time with Clock, Duration
+import std/async/lock (Lock)
+import std/async/recent (Kept, Recent, since)
+import std/async/waiting (Async)
+import std/core/cell (Cell)
+import std/time (Clock, Duration)
 
 /// Values of type `V` by keys of type `K`. `X` is what can go wrong when one is made, and `Never` if
 /// nothing can. All who have this value share what is in it.
@@ -132,7 +132,7 @@ pub(pkg) fn kept[K: Ord, V, X](
   let Some(kept) = found.filter(fn(kept) is_good(kept.value.value)) else { return None }
 
   if !kept.is_used {
-    cache.state.change(fn(state) ({ state with kept: state.kept.use(key) }, ()))
+    cache.state.change(fn(state) ({ ..state, kept: state.kept.use(key) }, ()))
   }
   Some(kept.value.value)
 }
@@ -143,14 +143,14 @@ pub(pkg) fn kept[K: Ord, V, X](
 pub fn remove[K: Ord, V, X](cache: Cache[K, V, X], key: K) -> Unit does Async {
   cache.state.change(fn(state) {
     let kept = state.kept.remove(key)
-    ({ state with kept, made: state.made.remove(key) }, ())
+    ({ ..state, kept, made: state.made.remove(key) }, ())
   })
 }
 
 /// Removes all values, as `remove` does for one.
 /// also: flush, purge
 pub fn clear[K, V, X](cache: Cache[K, V, X]) -> Unit does Async {
-  cache.state.change(fn(state) ({ state with kept: Recent.new(), made: Map.new() }, ()))
+  cache.state.change(fn(state) ({ ..state, kept: Recent.new(), made: Map.new() }, ()))
 }
 
 /// What is kept under a key, unless it is too old.
@@ -185,8 +185,8 @@ fn joined[K: Ord, V, X](
     outcome: Cell { value: Nothing },
   })
 
-  let making = { making with tasks: making.tasks + 1 }
-  let after = { state with made: state.made.insert(key, making), next: number + 1 }
+  let making = { ..making, tasks: making.tasks + 1 }
+  let after = { ..state, made: state.made.insert(key, making), next: number + 1 }
   (after, Joined { making, before })
 }
 
@@ -239,7 +239,7 @@ fn ended[K: Ord, V, X](
     }
     _ => state.kept
   }
-  { state with kept, made: state.made.remove(key) }
+  { ..state, kept, made: state.made.remove(key) }
 }
 
 /// The state after a task went away from `making`, which ends with the last one.
@@ -247,8 +247,8 @@ fn left[K: Ord, V, X](state: State[K, V, X], key: K, making: Making[V, X]) -> St
   if !is_wanted(state, key, making) { return state }
 
   let made = match state.made.get(key) {
-    Some(now) if now.tasks > 1 => state.made.insert(key, { now with tasks: now.tasks - 1 })
+    Some(now) if now.tasks > 1 => state.made.insert(key, { ..now, tasks: now.tasks - 1 })
     _ => state.made.remove(key)
   }
-  { state with made }
+  { ..state, made }
 }

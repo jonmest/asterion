@@ -1,13 +1,13 @@
 /// JSON whose values come one after the other, in constant memory.
 
-import std/core/stream with Stream
-import std/core/units with Source, end
-import std/encoding/error with DecodeError
-import std/encoding/inner/document with Wrong, fail, fitting, reading
-import std/encoding/inner/parts with pieces
-import std/encoding/json/read with places, read_value, space
-import std/encoding/json/write with encode
-import std/encoding/value with Decode, Encode
+import std/core/stream (Stream)
+import std/core/units (Source, end)
+import std/encoding/error (DecodeError)
+import std/encoding/inner/document (Wrong, fail, fitting, reading)
+import std/encoding/inner/parts (pieces)
+import std/encoding/json/read (places, read_value, space)
+import std/encoding/json/write (encode)
+import std/encoding/value (Decode, Encode)
 
 /// Reads many values from a file or an answer that need not fit into the memory: lines of JSON, or
 /// any values with space between them. With `in_list`, the text is one list, and its elements come
@@ -18,7 +18,7 @@ import std/encoding/value with Decode, Encode
 ///
 /// ```ml
 /// import std/encoding/json
-/// import std/system/files with Files
+/// import std/system/files (Files)
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///
@@ -179,7 +179,7 @@ fn goes_on(text: local Source, at: usize, open: Open) -> Option[Open] {
 /// Lines of JSON: each value on its own line, for logs and exports, which others read line by line.
 ///
 /// ```ml
-/// import std/core/stream with Stream
+/// import std/core/stream (Stream)
 /// import std/encoding/json
 ///
 /// let bytes = json.encode_stream(Stream.from_items([1, 2])).to_array()

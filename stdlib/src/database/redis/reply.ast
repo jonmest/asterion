@@ -1,6 +1,6 @@
 /// What a server replies, and how it becomes a value of the program.
 
-import std/database/redis/error with RedisError
+import std/database/redis/error (RedisError)
 
 /// What the server replies to a command.
 pub(pkg) type Reply =

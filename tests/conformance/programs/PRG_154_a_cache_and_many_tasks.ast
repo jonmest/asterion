@@ -2,10 +2,10 @@
 // (PRG-154, PRG-155). No key has two values made at the same time, unless it was removed, and nobody who
 // asks after a removal gets a value from before it.
 
-import std/async with Async
-import std/async/cache with Cache
-import std/testing with forall
-import std/time with Clock, Duration
+import std/async (Async)
+import std/async/cache (Cache)
+import std/testing (forall)
+import std/time (Clock, Duration)
 
 type Step =
   | Get { key: u8, cost: u8, fails: Bool }

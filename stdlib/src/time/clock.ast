@@ -1,15 +1,15 @@
 /// The effect `Clock` of `std/time`.
 
-import std/time/date with Date
-import std/time/duration with Duration
-import std/time/error with TimeError
-import std/time/time with Time
-import std/time/zone with Zone
+import std/time/date (Date)
+import std/time/duration (Duration)
+import std/time/error (TimeError)
+import std/time/time (Time)
+import std/time/zone (Zone)
 
 /// The clocks of the machine.
 ///
 /// ```ml
-/// import std/time with Clock, Duration
+/// import std/time (Clock, Duration)
 ///
 /// /// How long some work takes.
 /// fn measured(work: fn() -> Unit) -> Duration does Clock {
@@ -40,7 +40,7 @@ pub(pkg) effect Clock {
 /// The date of today in a zone. It is not the same day everywhere.
 ///
 /// ```ml
-/// import std/time with Clock, Date, Zone
+/// import std/time (Clock, Date, Zone)
 ///
 /// fn due(zone: Zone) -> Date does Clock {
 ///   Clock.today(zone).plus_months(1).last_of_month()
@@ -54,7 +54,7 @@ pub fn today(zone: local Zone) -> Date does Clock {
 /// waits: there, the clock goes on with everything that sleeps.
 ///
 /// ```ml
-/// import std/time with Clock, Time, Zone
+/// import std/time (Clock, Time, Zone)
 ///
 /// let start = Time.parse("2027-01-31T23:30:00Z")?
 /// let zone = Zone.parse("Asia/Tokyo")?

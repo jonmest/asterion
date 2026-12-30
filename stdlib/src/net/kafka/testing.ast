@@ -1,10 +1,10 @@
 /// Topics that are only in memory, for tests.
 
-import std/async with Async
-import std/net/kafka/memory with Memory
-import std/net/kafka/message with Message
-import std/net/kafka/operations with Kafka
-import std/time with Clock
+import std/async (Async)
+import std/net/kafka/memory (Memory)
+import std/net/kafka/message (Message)
+import std/net/kafka/operations (Kafka)
+import std/time (Clock)
 
 /// Runs `body` with topics that are only in memory, in which `given` are the first messages. Gives
 /// its result and what it sent. `consume` and `follow` end when nothing is left to do. In
@@ -15,7 +15,7 @@ import std/time with Clock
 ///
 /// ```ml
 /// import std/async
-/// import std/net/kafka with Received
+/// import std/net/kafka (Received)
 ///
 /// let shout = fn(received: Received) {
 ///   let text = String.from_bytes(received.content()?).unwrap_or("")

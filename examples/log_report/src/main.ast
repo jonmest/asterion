@@ -4,11 +4,11 @@
 ///
 /// Run it with `asterion run examples/log_report -- --help`.
 
-import std/system/args with Program
+import std/system/args (Program)
 import std/system/console
 import std/system/embed
-import std/system/env with Env
-import std/system/files with FileError, Files
+import std/system/env (Env)
+import std/system/files (FileError, Files)
 
 /// Reports on web server logs: the busiest paths, the statuses, and the times.
 type Options = {
@@ -188,7 +188,7 @@ test "the options have a default and names for people" {
   }
   let usual = Options { top: 10, save: None, sample: false, logs: ["a.log"] }
   assert(read(["a.log"]) == Ok(usual))
-  assert(read(["-n3", "a.log", "--save=b"]) == Ok({ usual with top: 3, save: Some("b") }))
+  assert(read(["-n3", "a.log", "--save=b"]) == Ok({ ..usual, top: 3, save: Some("b") }))
 }
 
 test "the sample fits the format" {

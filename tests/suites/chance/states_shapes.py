@@ -53,7 +53,7 @@ fn mix(a: i32, b: i32) -> i32 = (a * 3 + b + 1) % 997
 
 fn grown(old: Option[State], number: i32) -> State {
   let state = old.unwrap_or(no_state)
-  { state with items: state.items.push(number), count: state.count + 1 }
+  { ..state, items: state.items.push(number), count: state.count + 1 }
 }
 
 fn risky(number: i32) -> i32 does Console, Fail[i32] {

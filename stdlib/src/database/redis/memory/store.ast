@@ -1,10 +1,10 @@
 /// What a server in memory has, and what its commands share.
 
-import std/database/redis/memory/line as items with Items
-import std/database/redis/memory/log with Log
-import std/database/redis/memory/ranked with Ranked
-import std/database/redis/reply with Reply
-import std/time with Time
+import std/database/redis/memory/line (Items) as items
+import std/database/redis/memory/log (Log)
+import std/database/redis/memory/ranked (Ranked)
+import std/database/redis/reply (Reply)
+import std/time (Time)
 
 /// What is under a key.
 pub(pkg) type Content =

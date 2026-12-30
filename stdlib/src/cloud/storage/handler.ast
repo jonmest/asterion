@@ -2,7 +2,7 @@
 /// objects somewhere else, or one that changes what another one does. Here is one that lets a program only read:
 ///
 /// ```ml
-/// import std/cloud/storage with About, Storage, StorageError
+/// import std/cloud/storage (About, Storage, StorageError)
 ///
 /// fn only_reading[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, E {
 ///   let no = StorageError.NotAllowed("this program only reads")
@@ -35,12 +35,12 @@
 /// Programs that only read and write objects do not need it. The keys and what is said about an object were checked
 /// before they come here. An object whose bytes are in memory is opened with `object_of`.
 
-pub import std/cloud/storage/about with CheckedAbout
+pub import std/cloud/storage/about (CheckedAbout)
 
-pub import std/cloud/storage/effect with CheckedUpload, LinkPurpose, ObjectRange, ObjectSearch
+pub import std/cloud/storage/effect (CheckedUpload, LinkPurpose, ObjectRange, ObjectSearch)
 
-pub import std/cloud/storage/key with ObjectKey
+pub import std/cloud/storage/key (ObjectKey)
 
-pub import std/cloud/storage/kinds with Sum
+pub import std/cloud/storage/kinds (Sum)
 
-pub import std/cloud/storage/source with OpenObject, next_of, object_of
+pub import std/cloud/storage/source (OpenObject, next_of, object_of)

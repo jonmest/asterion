@@ -1,13 +1,13 @@
 //! Filling a record from default values, files, environment variables, and the command line.
 
-import std/core/decimal with Decimal
-import std/core/secret with Secret
-import std/encoding with Decode, DecodeError, Value
+import std/core/decimal (Decimal)
+import std/core/secret (Secret)
+import std/encoding (Decode, DecodeError, Value)
 import std/encoding/yaml
 import std/system/env
-import std/system/files with FileError
-import std/system/settings with Settings, SettingsError
-import std/time with Date
+import std/system/files (FileError)
+import std/system/settings (Settings, SettingsError)
+import std/time (Date)
 
 type Level = Quiet | VeryLoud deriving (Eq, Debug, Decode)
 

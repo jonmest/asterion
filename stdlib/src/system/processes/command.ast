@@ -1,6 +1,6 @@
 /// What to run: the type `Command` of `std/system/processes`.
 
-import std/time with Duration
+import std/time (Duration)
 
 /// A program to run, with its arguments and what it gets. `Command.new` makes one.
 /// also: Popen, ProcessBuilder
@@ -84,8 +84,8 @@ pub fn new(
 /// own.
 /// also: pipeline, chain
 pub fn pipe(command: Command, next: Command) -> Command {
-  let alone = { command with before: [] }
-  { next with before: command.before.push(alone).concat(next.before) }
+  let alone = { ..command, before: [] }
+  { ..next, before: command.before.push(alone).concat(next.before) }
 }
 
 /// The program that is asked for, for `processes.answered`.
@@ -106,5 +106,5 @@ pub(pkg) fn destinations(command: Command) -> (Destination, Destination, usize) 
 
 /// All programs of a pipe in their order, and only `command` if it is none.
 pub(pkg) fn programs(command: Command) -> Array[Command] {
-  command.before.push({ command with before: [] })
+  command.before.push({ ..command, before: [] })
 }

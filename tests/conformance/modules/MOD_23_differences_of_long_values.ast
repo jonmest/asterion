@@ -33,7 +33,7 @@ fn order() -> Order {
 test "only the lines near a difference are shown" {
   let one = order()
   let items = one.items.take(5).push(item(60))
-  let other = { one with name: "Bob", items }
+  let other = { ..one, name: "Bob", items }
   assert(one == other)
 }
 

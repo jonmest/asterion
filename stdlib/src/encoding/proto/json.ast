@@ -1,13 +1,13 @@
 /// Messages as JSON, in the form that `proto3` says, which programs in other languages read. It comes
 /// from what the `.proto` files say, so every message has it.
 
-import std/encoding with DecodeError, Value
+import std/encoding (DecodeError, Value)
 import std/encoding/json
-import std/encoding/proto/coding/file with File, types_of
-import std/encoding/proto/error with ProtoJsonError
-import std/encoding/proto/inner/json_read as reading with Reading
+import std/encoding/proto/coding/file (File, types_of)
+import std/encoding/proto/error (ProtoJsonError)
+import std/encoding/proto/inner/json_read (Reading) as reading
 import std/encoding/proto/inner/json_write as writing
-import std/encoding/proto/message as messages with ProtoMessage
+import std/encoding/proto/message (ProtoMessage) as messages
 
 /// The message as JSON: an object whose names are those of the `.proto` file with a capital letter
 /// where a `_` was. What is empty is left out. An `Any` can hold messages of the files that the file
