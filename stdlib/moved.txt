@@ -480,7 +480,7 @@ std/string.char_count -> std/core/string.char_len
 std/html.{Html ToHtml embed html trusted} -> std/text/html.*
 std/html.Part -> std/text/html.HtmlPart
 std/redis.{RedisError cmd embed ToParts Topic Redis ask ask_all transaction script read get get_all set set_if_absent take remove remove_all time_left publish connect} -> std/database/redis.*
-std/redis.Parts -> std/database/redis.CommandParts
+std/redis.Parts -> -   # `ToParts` of `std/database/redis` makes the parts
 std/redis.Heard -> std/database/redis.TopicEvent
 std/redis.Redis.* !> std/database/redis.in_memory   # a handler by hand
 std/redis.Command -> std/database/redis.RedisCommand

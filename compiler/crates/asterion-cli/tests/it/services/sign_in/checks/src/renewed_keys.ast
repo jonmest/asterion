@@ -11,7 +11,7 @@ import std/web/oauth/tokens (TokenService)
 
 import apps (Work, board, orders)
 
-type Admin = { access_token: Secret[String] } deriving (Decode)
+type Admin = { access_token: Secret[String] } deriving (Decode(unknown: Ignored))
 
 /// Gives the realm one more key, with which it signs from now on.
 fn new_key(address: String, name: String) -> Unit does Work, Fail[HttpError] {

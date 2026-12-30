@@ -102,11 +102,11 @@ for _ in range(count):
 json.dump([[texts, values] for texts, values, _ in cases], open(os.path.join(folder, "templates.json"), "w"))
 open(os.path.join(folder, "templates.ast"), "w").write('''import std/encoding/json
 import std/system/files (Files)
-import std/text/html
+import std/text/html (ToHtml)
 
 fn main() {
   let cases: Array[Array[Array[String]]] = json.decode(Files.read_text("templates.json")?)?
-  let made = cases.map(fn(one) "${html.html(one[0], one[1].map(html.embed))}")
+  let made = cases.map(fn(one) "${html.html(one[0], one[1].map(fn(value) value.to_html()))}")
   Files.write_text("made.json", json.encode(made))?
 }
 ''')

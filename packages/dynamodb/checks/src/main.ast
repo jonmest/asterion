@@ -34,7 +34,7 @@ type Visit = {
 } deriving (Eq, Debug, Codec)
 
 /// The parts of an item that a search needs.
-type Short = { site: String, number: i64 } deriving (Eq, Debug, Codec)
+type Short = { site: String, number: i64 } deriving (Eq, Debug, Codec(unknown: Ignored))
 
 type Sized = { site: String, number: i64, size: f64 } deriving (Encode)
 

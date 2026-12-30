@@ -77,8 +77,8 @@ OTHERS = {
     "Field": ['Field.new("", "")', 'Field.new("a b\\n", f64.nan())'],
     "Expiry": ["Never", "After(Duration.zero())", "After(Duration.micros(9223372036854775807))", "At(Time.from_unix_micros(-1))", "At(Time.from_unix_micros(9223372036854775807))", "Unchanged"],
     "Topic": ['Named("")', 'Like("")', 'Like("[")'],
-    "RedisCommand": ['redis.cmd(["get ", ""], [redis.embed("")])', 'redis.cmd([""], [])', 'redis.cmd(["select 1"], [])', 'redis.cmd(["a\\u{0}b"], [])'],
-    "PutCondition": ["Always", "IfAbsent", 'IfVersion("")', 'IfVersion("*")', 'IfVersion("\\"")'],
+    "RedisCommand": ['redis.cmd(["get ", ""], ["".to_parts()])', 'redis.cmd([""], [])', 'redis.cmd(["select 1"], [])', 'redis.cmd(["a\\u{0}b"], [])'],
+    "PutCondition": ["Always", "IfAbsent", 'IfVersion { version: "" }', 'IfVersion { version: "*" }', 'IfVersion { version: "\\"" }'],
     "About": ['About.new("text/plain")', 'About.new("")', 'About.new("a", metadata: [("a", ""), ("b", " ä\\n")])', 'About.new("a", metadata: [("A", "")])', 'About.new("a", encoding: Some(""))'],
     "FileMode": ["Read", "ReadWrite", "CreateNew", "Append"],
     "LinkRule": ["Kept", "Followed"],
@@ -438,7 +438,7 @@ NATIVE_IMPORTS = """import std/crypto (Hash, Key, KeyError)
 import std/crypto/jwt (Claims, TokenError, TokenKey)
 import std/cloud/storage (About, ObjectInfo, ObjectItem, ObjectPage, PutCondition, Storage, StorageError, StoredObject)
 import std/crypto/keys (KeyKind, PrivateKey, PublicKey, Scheme)
-import std/database/redis (Expiry, Redis, RedisCommand, RedisError, Reply, Topic, TopicEvent)
+import std/database/redis (Expiry, Redis, RedisCommand, RedisError, Reply, ToParts, Topic, TopicEvent)
 import std/database/redis/hashes
 import std/database/redis/lists
 import std/database/redis/sets

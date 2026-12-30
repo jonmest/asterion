@@ -3,7 +3,7 @@ put again: ConditionFailed { write: 0 }
 the same: true
 missing: None
 update: (Some(Text("'; drop")), Some(Number(7)), Some(Number(1)), None)
-wrong type: Unreadable(DecodeError { mistakes: [Mistake { path: ["cost"], line: None, column: None, problem: "the field is missing", by_check: false }] })
+wrong type: Unreadable(DecodeError { mistakes: [Mistake { path: ["a.b c"], line: None, column: None, problem: "there is no field with this name", by_check: false, in_name: true }, Mistake { path: ["number_of"], line: None, column: None, problem: "there is no field with this name. Did you mean `number`?", by_check: false, in_name: true }, Mistake { path: ["cost"], line: None, column: None, problem: "the field is missing", by_check: false, in_name: false }] })
 delete: Some(Short { site: "a", number: 1 })
 not a number: rejected: ValidationException
 no table: no table
