@@ -223,8 +223,8 @@ func arrays() {
 	once("iter.any", numbers, func(items []int64) int64 {
 		return is(slices.ContainsFunc(items, func(item int64) bool { return item < 0 }))
 	})
-	once("iter.min", numbers, func(items []int64) int64 { return slices.Min(items) })
-	once("iter.max", numbers, func(items []int64) int64 { return slices.Max(items) })
+	once("array.min", numbers, func(items []int64) int64 { return slices.Min(items) })
+	once("array.max", numbers, func(items []int64) int64 { return slices.Max(items) })
 }
 
 func sorting() {

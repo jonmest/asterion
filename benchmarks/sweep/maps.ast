@@ -145,6 +145,8 @@ fn of_lists() -> Array[Case] {
   [
     once("list.from_array", numbers, fn(items) List.from_array(items)),
     once("list.len", linked, fn(list) list.len()),
+    once("list.min", linked, fn(list) list.min()),
+    once("list.max", linked, fn(list) list.max()),
     each("list.is_empty", fn(item) List.from_array([item]).is_empty()),
     once("list.first", linked, fn(list) {
       let mut sum: i64 = 0

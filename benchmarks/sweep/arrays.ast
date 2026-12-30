@@ -74,6 +74,8 @@ pub fn all() -> Array[Case] {
       fn(items) items.sort_by(fn(point) point.name),
     ),
     once("array.sort_with", numbers, fn(items) items.sort_with(fn(one, other) other.compare(one))),
+    once("array.min", numbers, fn(items) items.min()),
+    once("array.max", numbers, fn(items) items.max()),
     once("array.min_by", numbers, fn(items) items.min_by(fn(item) item % 1000)),
     once("array.max_by", numbers, fn(items) items.max_by(fn(item) item % 1000)),
     once("array.group_by", numbers, fn(items) items.group_by(fn(item) item % 100)),
@@ -113,7 +115,7 @@ pub fn all() -> Array[Case] {
       fn(n) numbers(n).map(fn(item) item % 2 * 2 - 1),
       fn(items) items.product(),
     ),
-    once("iter.min", numbers, fn(items) items.min()),
-    once("iter.max", numbers, fn(items) items.max()),
+    once("iter.min", size, fn(n) (0..n).min()),
+    once("iter.max", size, fn(n) (0..n).max()),
   ]
 }
