@@ -2,6 +2,7 @@
 //! from a stock, messages that come again, transfers, large files in and out, workers with a queue,
 //! searches with conditions that come and go, and what the log and the measurements say about it.
 
+use std::path::Path;
 use std::process::{Command, Output};
 
 use super::programs::{printed, program, real_server, text};
@@ -39,6 +40,28 @@ fn each_test_of_a_service_has_a_database_of_its_own_if_there_is_a_server() {
     let said = text(&output.stdout) + &text(&output.stderr);
     assert!(output.status.success(), "{said}");
     assert!(said.contains("13 of 13 tests passed"), "{said}");
+}
+
+// [PRG-224]
+#[test]
+fn the_example_that_keeps_events_passes_all_tests_if_there_is_a_server() {
+    let Some(url) = real_server() else {
+        return;
+    };
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples/app_registry");
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .arg("test")
+        .arg(example)
+        .env_remove("ASTERION_RUNTIME")
+        .env("TEST_POSTGRES_URL", url)
+        .output()
+        .unwrap();
+    let said = text(&output.stdout) + &text(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    assert!(
+        said.contains("ok logs_test: logs in Postgres answer like the core"),
+        "{said}"
+    );
 }
 
 // [PRG-224]

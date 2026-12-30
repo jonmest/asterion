@@ -412,6 +412,9 @@ fn types_3_of_3_do_what_the_rules_say() {
     programs_say("types", 2, 3);
 }
 
+/// What a test says that needs a server of Postgres and has none. `services/postgres` runs these with one.
+const NO_SERVER: &str = ": the test has no database: `postgres.in_test` needs a server";
+
 /// Runs the tests of every sixteenth example, from the one at `index` in the sorted list.
 fn examples_pass(index: usize) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
@@ -421,15 +424,19 @@ fn examples_pass(index: usize) {
     for folder in folders.iter().skip(index).step_by(16) {
         let output = program::asterion(&["test", folder.path().to_str().unwrap()]);
         assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
-        assert_eq!(output.status.code(), Some(0), "{:?}", folder.path());
         // A folder of several packages names each package before its results.
         let results = String::from_utf8(output.stdout).unwrap();
+        let without_server = results.lines().any(|line| line.contains(NO_SERVER));
+        let code = i32::from(without_server);
+        assert_eq!(output.status.code(), Some(code), "{:?}", folder.path());
         assert!(
             results.lines().any(|line| line.starts_with("ok ")),
             "{results}"
         );
         assert!(
-            !results.lines().any(|line| line.starts_with("failed ")),
+            !results
+                .lines()
+                .any(|line| line.starts_with("failed ") && !line.contains(NO_SERVER)),
             "{results}"
         );
     }
