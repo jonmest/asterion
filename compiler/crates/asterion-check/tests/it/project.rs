@@ -9,8 +9,8 @@ use std::sync::{Arc, LazyLock};
 use asterion_check::{Checked, Context, Implementations};
 use asterion_diag::{Diagnostics, ErrorReported, Location, Severity};
 use asterion_resolve::{
-    Body, Declaration, EffectNames, ItemTree, ModuleScope, Modules, Names, Program, Signature,
-    SourceMap,
+    AfterDeriving, Body, Declaration, Declared, EffectNames, ItemTree, ModuleScope, Modules, Names,
+    Program, Signature, SourceMap, TraitNames,
 };
 use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange, UnorderedMap};
 use asterion_syntax::ast::{AstNode, SourceFile};
@@ -53,6 +53,8 @@ struct File {
     map: Arc<SourceMap>,
     tree: Arc<ItemTree>,
     declarations: Vec<Declaration>,
+    /// The code, but for a file of the library.
+    source: Option<SourceFile>,
     syntax_error: Option<ErrorReported>,
 }
 
@@ -97,6 +99,8 @@ struct Library {
     files: Vec<LibraryFile>,
     /// The names that each file of the standard library declares and imports.
     scopes: Vec<ModuleScope>,
+    /// The names for several traits in the standard library.
+    trait_names: TraitNames,
     /// The signatures of the declarations of the standard library.
     signatures: Vec<(ItemId, Signature)>,
     /// The checked bodies of the standard library.
@@ -113,17 +117,20 @@ impl Library {
     fn new() -> Self {
         let mut builder = LibraryBuilder::default();
         let mut modules = builder.read_library();
-        let files = &builder.files;
-        let find = |id| tree_of(files, id);
-        modules.pass_on(&find, &builder.symbols);
-        let program = Program {
+        modules.pass_on(&|id| tree_of(&builder.files, id), &builder.symbols);
+        let none = TraitNames::default();
+        let (scopes, scope_problems) = module_scopes(&builder.files, 0, &builder.symbols, &modules);
+        let scope_refs: Vec<_> = scopes.iter().collect();
+        let read = Read {
             symbols: &builder.symbols,
             modules: &modules,
-            trees: &find,
-            mentions: &|_, _| true,
+            scopes: &scope_refs,
+            trait_names: &none,
         };
-        let (scopes, scope_problems) = module_scopes(files, &program);
-        let scope_refs: Vec<_> = scopes.iter().collect();
+        let trait_names = add_derived(&mut builder.files, 0, &read);
+        let files = &builder.files;
+        let find = |id| tree_of(files, id);
+        let program = program_of(&builder.symbols, &modules, &find, &trait_names);
         let mut resolved = Resolved {
             signatures: Vec::new(),
             bodies: Vec::new(),
@@ -161,6 +168,7 @@ impl Library {
             modules,
             files,
             scopes,
+            trait_names,
             signatures,
             bodies,
             problems: diagnostics,
@@ -227,6 +235,7 @@ impl Project {
             map: Arc::clone(&file.map),
             tree: Arc::clone(&file.tree),
             declarations: Vec::new(),
+            source: None,
             syntax_error: None,
         });
         let mut project = Self {
@@ -270,18 +279,21 @@ impl Project {
     fn check(&mut self, modules: &Modules) {
         let library = &*STDLIB;
         let library_len = library.files.len();
-        let files = &self.files;
-        let find = |id| tree_of(files, id);
-        let program = Program {
-            symbols: self.symbols,
-            modules,
-            trees: &find,
-            mentions: &|_, _| true,
-        };
-        let (main_scopes, scope_problems) = module_scopes(&files[library_len..], &program);
+        let (main_scopes, scope_problems) =
+            module_scopes(&self.files, library_len, self.symbols, modules);
         self.diagnostics.extend(scope_problems);
         let mut scopes: Vec<&ModuleScope> = library.scopes.iter().collect();
         scopes.extend(main_scopes.iter());
+        let read = Read {
+            symbols: self.symbols,
+            modules,
+            scopes: &scopes,
+            trait_names: &library.trait_names,
+        };
+        let trait_names = add_derived(&mut self.files, library_len, &read);
+        let files = &self.files;
+        let find = |id| tree_of(files, id);
+        let program = program_of(self.symbols, modules, &find, &trait_names);
         let mut resolved = Resolved::default();
         for (offset, file) in files[library_len..].iter().enumerate() {
             resolved.add_file(library_len + offset, file, program, &scopes);
@@ -392,11 +404,13 @@ fn parse_file(id: FileId, text: &str, symbols: &SymbolTable) -> (File, Diagnosti
         syntax_error = Some(diagnostics.error(error.report(id)));
     }
     let source = SourceFile::cast(parsed.syntax()).unwrap();
+    let declarations = asterion_resolve::declarations(&source, id, symbols);
     let file = File {
         id,
-        map: Arc::new(SourceMap::new(&source, id, symbols)),
+        map: Arc::new(SourceMap::new(&source, &declarations, id, symbols)),
         tree: Arc::new(asterion_resolve::item_tree(&source, id, symbols)),
-        declarations: asterion_resolve::declarations(&source, id, symbols),
+        declarations,
+        source: Some(source),
         syntax_error,
     };
     (file, diagnostics)
@@ -543,10 +557,86 @@ fn checked_code<'bodies>(
     Some(found.checked.as_ref())
 }
 
-/// What each file declares and imports, and the problems with that.
-fn module_scopes(files: &[File], program: &Program<'_>) -> (Vec<ModuleScope>, Vec<Diagnostics>) {
-    let scopes = files
-        .iter()
-        .map(|file| asterion_resolve::module_scope(file.id, program));
+/// The names of a program that mentions everything.
+fn program_of<'program>(
+    symbols: &'program SymbolTable,
+    modules: &'program Modules,
+    trees: &'program dyn Fn(FileId) -> &'program ItemTree,
+    trait_names: &'program TraitNames,
+) -> Program<'program> {
+    Program {
+        symbols,
+        modules,
+        trees,
+        mentions: &|_, _| true,
+        trait_names,
+    }
+}
+
+/// The names of all files, before the names for several traits are known.
+struct Read<'names> {
+    symbols: &'names SymbolTable,
+    modules: &'names Modules,
+    scopes: &'names [&'names ModuleScope],
+    /// The names for several traits in the files before those that are looked at.
+    trait_names: &'names TraitNames,
+}
+
+/// Finds the names for several traits in the files after the first `known`, and adds the implementations
+/// that they stand for after `deriving` (TYP-101).
+fn add_derived(files: &mut [File], known: usize, read: &Read<'_>) -> TraitNames {
+    let (trait_names, several) = {
+        let files = &*files;
+        let find = |id| tree_of(files, id);
+        let program = program_of(read.symbols, read.modules, &find, read.trait_names);
+        let names = |program, index: usize| Names {
+            program,
+            own: read.scopes[index],
+            prelude: (index != 0).then(|| read.scopes[0]),
+        };
+        let new = || files.iter().enumerate().skip(known);
+        let declared = new().flat_map(|(index, file)| {
+            file.declarations.iter().map(move |declaration| Declared {
+                declaration,
+                names: names(program, index),
+                syntax_error: file.syntax_error,
+            })
+        });
+        let trait_names = read.trait_names.with(declared);
+        let program = Program {
+            trait_names: &trait_names,
+            ..program
+        };
+        let several = new().map(|(index, file)| {
+            let names = names(program, index);
+            AfterDeriving::of(&file.declarations, &names, file.syntax_error)
+        });
+        let several: Vec<_> = several.collect();
+        (trait_names, several)
+    };
+    for (file, several) in files.iter_mut().skip(known).zip(several) {
+        if let (Some(several), Some(source)) = (several, &file.source) {
+            let (id, symbols) = (file.id, read.symbols);
+            let declared = asterion_resolve::declarations_with(source, id, symbols, &several);
+            let tree = asterion_resolve::item_tree_with(source, &declared, id, symbols);
+            file.map = Arc::new(SourceMap::new(source, &declared, id, symbols));
+            file.tree = Arc::new(tree);
+            file.declarations = declared;
+        }
+    }
+    trait_names
+}
+
+/// What each file after the first `known` declares and imports, and the problems with that.
+fn module_scopes(
+    files: &[File],
+    known: usize,
+    symbols: &SymbolTable,
+    modules: &Modules,
+) -> (Vec<ModuleScope>, Vec<Diagnostics>) {
+    let (find, none) = (|id| tree_of(files, id), TraitNames::default());
+    let program = program_of(symbols, modules, &find, &none);
+    let new = files.iter().skip(known);
+    let scopes = new.map(|file| asterion_resolve::module_scope(file.id, &program));
     scopes.unzip()
 }

@@ -4,6 +4,7 @@ use asterion_spec::SpecRule;
 
 use crate::SyntaxKind;
 use crate::grammar::deriving::{self, Named};
+use crate::grammar::items::traits;
 use crate::grammar::items::type_declaration::type_declaration;
 use crate::grammar::{
     SEMICOLON, SEMICOLON_OR_COMMA, atoms, expressions, foreign, statements, types,
@@ -19,10 +20,10 @@ const DECLARATIONS: &[(SyntaxKind, Declaration)] = &[
     }),
     (SyntaxKind::TypeKw, type_declaration),
     (SyntaxKind::OpaqueKw, type_declaration),
-    (SyntaxKind::TraitKw, trait_declaration),
+    (SyntaxKind::TraitKw, traits::trait_declaration),
     (SyntaxKind::EffectKw, effect),
     (SyntaxKind::LetKw, constant),
-    (SyntaxKind::ImplKw, implementation),
+    (SyntaxKind::ImplKw, traits::implementation),
     (SyntaxKind::ExternKw, foreign::extern_block),
     (SyntaxKind::TestKw, test),
 ];
@@ -37,15 +38,6 @@ pub(crate) enum Body {
     Required,
     Optional,
     Forbidden,
-}
-
-/// What an associated type consists of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AssociatedType {
-    /// `type Item`, in a trait.
-    Name,
-    /// `type Item = X`, in an `impl`.
-    NameAndValue,
 }
 
 /// Whether a declaration starts here. A `let` is a statement in a fragment, and so is a closure.
@@ -292,7 +284,7 @@ pub(super) fn generics(p: &mut Parser<'_>) {
     generics.complete(p, SyntaxKind::GenericParams);
 }
 
-fn bounds(p: &mut Parser<'_>) {
+pub(super) fn bounds(p: &mut Parser<'_>) {
     loop {
         let bound = p.start();
         types::type_name(p);
@@ -312,45 +304,6 @@ fn bounds(p: &mut Parser<'_>) {
     }
 }
 
-fn trait_declaration(p: &mut Parser<'_>, item: Marker) {
-    p.bump_as(SyntaxKind::TraitKw);
-    p.expect(SyntaxKind::UpperIdent);
-    if p.continues_with(SyntaxKind::LBracket) {
-        p.error(
-            SpecRule::TYP_38,
-            "traits cannot have type parameters; use an associated type",
-        );
-        generics(p);
-    }
-    if p.eat(SyntaxKind::Colon) {
-        bounds(p);
-    }
-    trait_members(p, AssociatedType::Name, Body::Optional);
-    item.complete(p, SyntaxKind::Trait);
-}
-
-fn implementation(p: &mut Parser<'_>, item: Marker) {
-    p.bump_as(SyntaxKind::ImplKw);
-    generics(p);
-    let name = p.current_text().to_owned();
-    types::type_name(p);
-    // As an `impl` of a trait, one without a trait would have more mistakes.
-    let kind = if name.starts_with(char::is_alphabetic) && p.at_impl_without_trait() {
-        p.report_impl_without_trait(&name);
-        if p.at(SyntaxKind::LBracket) {
-            types::type_arguments(p);
-        }
-        SyntaxKind::Error
-    } else {
-        if p.expect(SyntaxKind::ForKw) {
-            types::ty(p);
-        }
-        SyntaxKind::Impl
-    };
-    trait_members(p, AssociatedType::NameAndValue, Body::Required);
-    item.complete(p, kind);
-}
-
 fn effect(p: &mut Parser<'_>, item: Marker) {
     p.bump_as(SyntaxKind::EffectKw);
     p.expect(SyntaxKind::UpperIdent);
@@ -362,17 +315,6 @@ fn effect(p: &mut Parser<'_>, item: Marker) {
         deriving::deriving(p, Named::Several);
     }
     item.complete(p, SyntaxKind::Effect);
-}
-
-fn trait_members(p: &mut Parser<'_>, associated: AssociatedType, body: Body) {
-    members(p, |p| {
-        if p.at_keyword(SyntaxKind::TypeKw) {
-            associated_type(p, associated);
-        } else {
-            member(p, body);
-        }
-        p.separator(SEMICOLON_OR_COMMA, SyntaxKind::RBrace);
-    });
 }
 
 fn signatures(p: &mut Parser<'_>) {
@@ -393,31 +335,13 @@ pub(crate) fn members(p: &mut Parser<'_>, parse: impl FnMut(&mut Parser<'_>)) {
     members.complete(p, SyntaxKind::MemberList);
 }
 
-fn member(p: &mut Parser<'_>, body: Body) {
+pub(super) fn member(p: &mut Parser<'_>, body: Body) {
     if p.at(SyntaxKind::FnKw) {
         let member = p.start();
         function(p, member, body);
     } else {
         p.expected("`fn`");
     }
-}
-
-fn associated_type(p: &mut Parser<'_>, content: AssociatedType) {
-    let associated = p.start();
-    p.bump_as(SyntaxKind::TypeKw);
-    let name = p.current_text().to_owned();
-    p.expect(SyntaxKind::UpperIdent);
-    if content == AssociatedType::NameAndValue {
-        if p.expect(SyntaxKind::Eq) {
-            types::ty(p);
-        }
-    } else if p.at(SyntaxKind::Colon) {
-        let mistake = p.start();
-        p.skip_bound_of_associated_type(&name);
-        bounds(p);
-        mistake.complete(p, SyntaxKind::Error);
-    }
-    associated.complete(p, SyntaxKind::AssocType);
 }
 
 fn constant(p: &mut Parser<'_>, item: Marker) {

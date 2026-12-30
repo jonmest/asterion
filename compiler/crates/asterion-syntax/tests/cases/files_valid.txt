@@ -86,8 +86,16 @@ pub import std/encoding/yaml/writer with to_text
 
 let pub_import: i32 = 1
 ----
-type User[T] as "camelCase" = { user_id as "id": u32, as: T, as_of as "as": T } deriving (Codec)
+type User[T] = { user_id as "id": u32, as: T, as_of as "as": T }
+  deriving (FromRow, Codec(names: "camelCase"))
 type Status = Open as "open" | Paid as "paid"(i32) | Sent as "sent" { at: i32 }
-type Last as "snake_case" =
+opaque type Last =
   | First
   | Second as "2nd"
+  deriving (Encode(names: "snake_case"), Decode(names, names: "snake_case"))
+----
+/// Types that can be written and read.
+pub trait Codec = Encode + Decode
+trait Kept = encoding.Codec
+  + Eq
+trait Page: Codec { fn path(self) -> String }

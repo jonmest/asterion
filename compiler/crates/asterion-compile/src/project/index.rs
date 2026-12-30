@@ -4,7 +4,7 @@
 use asterion_check::{Checked, Creator, Ty, TyId};
 use asterion_resolve::{
     Body, DefaultValue, EffectRef, Expr, ExprId, LocalId, Parameter, Pattern, PatternId, Signature,
-    SignatureKind, TypeRef,
+    SignatureKind, TraitNames, TypeRef,
 };
 use asterion_span::{
     Anchor, FileId, ItemId, NodeId, Span, Symbol, TextRange, TextSize, UnorderedMap, UnorderedSet,
@@ -196,8 +196,8 @@ fn declared_in(
     module: FileId,
     name: &str,
 ) -> Option<Referred> {
-    let (tree, mentions) = (|file| project.tree(file), |_, _: &str| true);
-    let program = project.names(modules, &tree, &mentions);
+    let (tree, none) = (|file| project.tree(file), TraitNames::default());
+    let program = project.names(modules, &tree, &|_, _| true, &none);
     let given = program.given(module, project.symbols.find(name)?)?;
     let item = given.item.id;
     places::referred(project.file(item.file), item, None)

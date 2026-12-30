@@ -11,11 +11,11 @@ pub fn routes() -> Array[Route[Logs]] {
   [Route.get("/orgs/:org/apps/:app", access)]
 }
 
-type Answer as "camelCase" = {
+type Answer = {
   is_active: Bool,
   why: String,
   held_by: Array[Source],
-} deriving (Encode)
+} deriving (Encode(names: "camelCase"))
 
 fn access(request: Request) -> Response does Logs, Fail[Refusal], Fail[LogsError] {
   let org = names.org(request.param("org")?)

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_syntax::SyntaxNode;
-use asterion_syntax::ast::{AstNode, DerivingClause, Impl, Import, ImportList, Trait, TypeDecl};
+use asterion_syntax::ast::{AstNode, Impl, Import, ImportList, Trait, TypeDecl};
 
 use crate::modules;
 
@@ -15,6 +15,8 @@ pub(crate) struct Traits {
     order: Vec<String>,
     /// The traits that a type implements, derived or written anywhere in the library.
     of_type: BTreeMap<String, BTreeSet<String>>,
+    /// The names in each name for several traits (TYP-101).
+    several: BTreeMap<String, Vec<String>>,
 }
 
 impl Traits {
@@ -43,11 +45,29 @@ impl Traits {
         self.order.iter().filter(is_found).cloned().collect()
     }
 
-    /// The types that implement a trait.
+    /// The types that implement a trait, or all those that a name for several stands for.
     pub(crate) fn types_with(&self, name: &str) -> Vec<String> {
+        let wanted = self.parts(name);
         let with_it = self.of_type.iter();
-        let with_it = with_it.filter(|(_, traits)| traits.contains(name));
+        let with_it = with_it.filter(|(_, traits)| wanted.iter().all(|name| traits.contains(name)));
         with_it.map(|(of, _)| of.clone()).collect()
+    }
+
+    /// The traits that a name stands for: itself, or those of a name for several.
+    fn parts(&self, name: &str) -> Vec<String> {
+        let mut seen = BTreeSet::new();
+        let mut found = Vec::new();
+        let mut left = vec![name.to_owned()];
+        while let Some(name) = left.pop() {
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            match self.several.get(&name) {
+                Some(parts) => left.extend(parts.iter().rev().cloned()),
+                None => found.push(name),
+            }
+        }
+        found
     }
 
     fn add_trait(&mut self, node: &SyntaxNode) {
@@ -65,8 +85,17 @@ impl Traits {
             return;
         };
         let is_public = declared.visibility().is_some();
-        if let (true, Some(name)) = (is_public, declared.name()) {
-            self.add_to_order(name.text().to_owned());
+        let Some(name) = declared.name() else {
+            return;
+        };
+        let name = name.text().to_owned();
+        if let Some(parts) = declared.parts() {
+            // The name of a trait can have that of its module before it.
+            let parts = parts.names().map(|part| text(part.syntax()));
+            let parts = parts.map(|part| last(&part));
+            self.several.insert(name, parts.collect());
+        } else if is_public {
+            self.add_to_order(name);
         }
     }
 
@@ -80,8 +109,11 @@ impl Traits {
         if let Some(declared) = TypeDecl::cast(node.clone()) {
             let name = declared.name().map(|name| name.text().to_owned());
             if let (Some(name), Some(deriving)) = (name, declared.deriving()) {
-                for derived in derived_names(&deriving) {
-                    self.insert(&name, derived);
+                let derived = deriving.traits().filter_map(|derived| derived.name());
+                let parts = derived.flat_map(|of| self.parts(&last(&text(of.syntax()))));
+                let parts: Vec<_> = parts.collect();
+                for of in parts {
+                    self.insert(&name, of);
                 }
             }
         } else if let Some(written) = Impl::cast(node.clone()) {
@@ -99,21 +131,9 @@ impl Traits {
     }
 }
 
-/// The traits that a `deriving` clause names. `Codec` stands for `Encode` and `Decode` (TYP-39).
-fn derived_names(deriving: &DerivingClause) -> Vec<String> {
-    let mut names = Vec::new();
-    for derived in deriving.traits() {
-        let Some(name) = derived.name() else {
-            continue;
-        };
-        let name = text(name.syntax());
-        if name == "Codec" {
-            names.extend(["Encode".to_owned(), "Decode".to_owned()]);
-        } else {
-            names.push(name);
-        }
-    }
-    names
+/// `Encode` in `encoding.Encode`.
+fn last(name: &str) -> String {
+    name.rsplit('.').next().unwrap_or(name).to_owned()
 }
 
 /// The name of a type without its arguments: `Option` for `Option[T]`. A tuple has no name.
@@ -138,7 +158,7 @@ mod tests {
     #[test]
     fn written_and_derived_traits_are_listed_in_the_order_of_the_traits() {
         let prelude = "pub trait Eq {}\npub trait Debug {}\npub trait Display {}\ntrait Step {}\n";
-        let json = "pub trait Encode {}\npub trait Decode {}\n";
+        let json = "pub trait Encode {}\npub trait Decode {}\npub trait Codec = Encode + Decode\n";
         let module = "pub type Kind = | Get deriving (Debug, Eq, Codec)\n\
                       impl Display for Kind { fn display(self) -> String { \"\" } }\n\
                       impl Step for Kind {}\n\
@@ -149,5 +169,6 @@ mod tests {
         assert_eq!(traits.of("Box"), ["Eq"]);
         assert!(traits.of("Other").is_empty());
         assert_eq!(traits.types_with("Eq"), ["Box", "Kind"]);
+        assert_eq!(traits.types_with("Codec"), ["Kind"]);
     }
 }

@@ -8,6 +8,7 @@ use asterion_core::Program;
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
     Item, ItemTree, Layer, Mentions, Modules, Offer, PackageId, PackageTargets, SignatureKind,
+    TraitNames,
 };
 use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable, UnorderedSet};
 
@@ -305,12 +306,14 @@ impl Project<'_> {
         modules: &'program Modules,
         trees: &'program dyn Fn(FileId) -> &'program ItemTree,
         mentions: &'program Mentions<'program>,
+        trait_names: &'program TraitNames,
     ) -> asterion_resolve::Program<'program> {
         asterion_resolve::Program {
             symbols: self.symbols,
             modules,
             trees,
             mentions,
+            trait_names,
         }
     }
 

@@ -302,13 +302,109 @@ fn a_name_for_the_outside_has_one_place_and_quotes() {
             format!("1:22 TYP-67 {late} `Paid as \"paid\" (i32)`\n"),
         ),
         (
-            "type A = { b: u32 } as \"camelCase\" deriving (Codec)",
-            format!("1:21 TYP-67 {late} `type User as \"camelCase\" = ...`\n"),
-        ),
-        (
             "type A = { user_id as userId: u32 }",
             "1:23 TYP-67 a name for the outside is a text in quotes, as in `user_id as \
              \"userId\": u32`\n"
+                .to_owned(),
+        ),
+    ] {
+        assert_eq!(errors(Entry::File, code), shown, "{code}");
+    }
+}
+
+// [TYP-67], [MOD-21]
+#[test]
+fn how_names_are_written_stands_after_the_function_of_a_derived_trait() {
+    for derived in [
+        "Codec(names: \"camelCase\")",
+        "Decode(parse, names: \"camelCase\")",
+        "Decode(names, names: \"camelCase\")",
+        "Decode(names)",
+        "Eq, encoding.Encode(\n    names: \"camelCase\"\n  ), Debug",
+    ] {
+        let code = format!("type A = {{ b: u32 }}\n  deriving ({derived})");
+        assert_eq!(errors(Entry::File, &code), "", "{code}");
+    }
+    for (derived, shown) in [
+        (
+            "Codec(names: camelCase)",
+            "2:26 TYP-67 how names are written is a text in quotes, as in `names: \"camelCase\"`\n",
+        ),
+        (
+            "Codec(\"camelCase\")",
+            "2:19 TYP-67 how names are written outside has `names` before it, as in \
+             `Codec(names: \"camelCase\")`\n",
+        ),
+        (
+            "Codec(style: \"camelCase\")",
+            "2:19 TYP-67 `style` means nothing here; how a trait writes names outside is \
+             `names: \"camelCase\"`\n",
+        ),
+        (
+            "Codec(names: \"camelCase\", parse)",
+            "2:37 TYP-67 `names` comes last, after the function that checks the values, as in \
+             `Codec(checked, names: \"camelCase\")`\n",
+        ),
+        (
+            "Codec(names: \"camelCase\",)",
+            "2:37 GRM-21 expected `)`, found `,`\n",
+        ),
+        (
+            "Codec()",
+            "2:19 GRM-21 expected a lowercase name, found `)`\n",
+        ),
+        (
+            "Codec(names: \"${a}\")",
+            "2:26 GRM-21 this text has to be fixed, without `${ }`\n",
+        ),
+    ] {
+        let code = format!("type A = {{ b: u32 }}\n  deriving ({derived})\n\nlet c: i32 = 1");
+        assert_eq!(errors(Entry::File, &code), shown, "{code}");
+    }
+    // The operations of an effect have no such names.
+    let code = "effect A { fn b() -> u8 } deriving (Remote(names: \"camelCase\"))";
+    assert_eq!(
+        errors(Entry::File, code),
+        "1:49 GRM-21 expected `,` or `)`, found `:`\n"
+    );
+}
+
+// [TYP-101]
+#[test]
+fn a_name_for_several_traits_has_only_their_names() {
+    for code in [
+        "trait A = B + C",
+        "pub trait A = b.B + C + D\n\ntrait E {}",
+        "pub(pkg) trait A =\n  B\n  + C",
+    ] {
+        assert_eq!(errors(Entry::File, code), "", "{code}");
+    }
+    let two =
+        "a name for several traits stands for two or more, as in `trait Codec = Encode + Decode`";
+    let functions = "a name for several traits has no functions; a trait that requires others is \
+                     written `trait Name: A + B { ... }`";
+    for (code, shown) in [
+        (
+            "trait A = B\n\nfn c() -> Unit {}",
+            format!("1:12 TYP-101 {two}\n"),
+        ),
+        (
+            "trait A = B + C { fn d() -> u8 }",
+            format!("1:17 TYP-101 {functions}\n"),
+        ),
+        (
+            "trait A: B = C + D",
+            "1:12 TYP-101 a name for several traits has no `:`; write all of them after the `=`\n"
+                .to_owned(),
+        ),
+        (
+            "trait A[T] = B + C",
+            "1:8 TYP-38 traits cannot have type parameters; use an associated type\n".to_owned(),
+        ),
+        (
+            "trait A = B[Item = u8] + C\n\ntrait D = E + F",
+            "1:12 TYP-101 a name for several traits fixes no associated type; write it at the \
+             bound, as in `T: Name + Iter[Item = i32]`\n"
                 .to_owned(),
         ),
     ] {

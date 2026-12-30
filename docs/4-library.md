@@ -5672,7 +5672,7 @@ fn increment(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
 /// ```
 ///
 /// Also known as `remember`, `fetch`, `memoize`.
-fn cached[T: Encode + Decode, E](
+fn cached[T: Codec, E](
   key: String,
   expires: Expiry,
   make: fn() -> T does E,
@@ -6549,6 +6549,11 @@ pub type Value =
   | Object(Array[(String, Value)])
   deriving (Eq)
 // Traits: Eq, Debug, FromColumn, ToSql, FromRow, Encode, Decode, Shaped
+
+/// Types that can be written and read.
+///
+/// Also known as `Serde`, `Codable`.
+pub trait Codec = Encode + Decode
 
 /// Types whose values can be written in every format (TYP-26).
 ///
@@ -15866,7 +15871,7 @@ Works only in native programs.
 ///
 /// Of two requests at the same time, the answer that comes last says what is in the session. Where that loses
 /// something, as with a basket in two tabs, `in_store` is right.
-fn in_cookie[T: Encode + Decode, E](
+fn in_cookie[T: Codec, E](
   settings: SessionSettings,
   request: Request,
   since: Option[fn(String) -> Option[Time] does E] = None,
@@ -15883,7 +15888,7 @@ fn in_cookie[T: Encode + Decode, E](
 ///
 /// With `in_database`, code in `Database.transaction` does nothing with `Session`: the store needs a connection of its own,
 /// and in SQLite it waits for the end of that transaction, which waits for it, until the request gets 503.
-fn in_store[T: Encode + Decode, E](
+fn in_store[T: Codec, E](
   settings: SessionSettings,
   request: Request,
   body: fn() -> Response does (Session[T], E),

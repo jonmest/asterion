@@ -16,6 +16,7 @@ use crate::derive::declarations;
 use crate::derive::remote::rules::{self, Operation};
 use crate::derive::remote::short::ApiFunction;
 use crate::derive::remote::streams::Answer;
+use crate::derive::signature::AfterDeriving;
 use crate::source_map::{self, Declaration, Ids, Parent};
 
 /// The module of the library that `name` stands for in the written code.
@@ -119,7 +120,8 @@ pub(crate) fn declarations(
             found.extend(source_map::with_functions(item, &parent, ids));
             continue;
         }
-        let derived = declarations::derived(&item, id, ids);
+        // The written code has no name for several traits.
+        let derived = declarations::derived(&item, id, ids, &AfterDeriving::default());
         found.push(Declaration {
             id,
             syntax: item,
@@ -256,7 +258,7 @@ impl Writer {
             });
             self.push("\n");
         }
-        self.push("  deriving (Eq, Debug, Codec)\n\n");
+        self.push("  deriving (Eq, Debug, Encode, Decode)\n\n");
     }
 
     /// The implementation of `calling.Call`, which says which calls give a stream (PRG-24), so that

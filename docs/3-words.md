@@ -17,6 +17,8 @@ Every technical word we use, sorted by where you meet it.
 | **Trait** | A list of functions that a type has to offer, such as "can be compared". Called an interface elsewhere |
 | **Implementation** | The functions of a trait for one type: `impl Show for Order { ... }` |
 | **Bound** | What a type parameter has to offer: the `Show` in `[T: Show]` |
+| **Name for several traits** | A short name for traits that are often needed together: `trait Codec = Encode + Decode` |
+| **Name for the outside** | What a field or a variant is called in JSON, a database, and everywhere else outside of the program: `"userId"` in `user_id as "userId"` |
 | **Closure** | A function without a name, written where it is needed: `fn(x) x + 1` |
 | **Range** | Whole numbers in a row: `0..3` is 0, 1, and 2 |
 | **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.run { ... }` |

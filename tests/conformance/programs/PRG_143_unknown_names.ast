@@ -10,14 +10,14 @@ type Limits = { memory: Option[String], cpus: Option[f64] } deriving (Eq, Debug,
 
 type Mode = Plain | Tuned { level: i32 } deriving (Eq, Debug, Codec)
 
-type Service as "camelCase" = {
+type Service = {
   port: u16,
   log_file: Option[String],
   limits: Option[Limits],
   modes: Array[Mode],
   labels: Option[Map[String, String]],
   more: Value,
-} deriving (Eq, Debug, Codec)
+} deriving (Eq, Debug, Codec(names: "camelCase"))
 
 fn told(read: Result[Service, DecodeError]) -> Array[String] {
   match read {

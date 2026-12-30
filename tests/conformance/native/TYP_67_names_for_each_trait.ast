@@ -1,0 +1,85 @@
+// One type is a row with some names, JSON with others, and an option with the words of a third kind.
+
+import std/database with Database, FromRow, ToRow, sql
+import std/database/driver with ColumnValue, rows
+import std/encoding/json
+import std/system/args with Program
+
+type User = {
+  user_id: i64,
+  first_name: String,
+  home_page as "homepageURL": Option[String],
+} deriving (Eq, Debug, FromRow, ToRow, Codec(names: "camelCase"))
+
+type State =
+  | Open
+  | InProgress
+  | Closed as "done"
+  deriving (
+    Eq,
+    Debug,
+    Encode(names: "camelCase"),
+    ToSql(names: "UPPER_CASE"),
+    FromColumn(names: "UPPER_CASE"),
+    FromRow,
+    Arguments,
+  )
+
+/// The names of a database can be written in another way as well.
+type Visit = {
+  visit_id: i64,
+  last_page: String,
+} deriving (Eq, Debug, FromRow(names: "PascalCase"), ToRow(names: "PascalCase"), Encode)
+
+trait Row = FromRow + ToRow
+
+type Sale = { sale_id: i64 } deriving (Eq, Debug, Row(names: "camelCase"), Encode)
+
+type Options = { log_file: String, first_state: State } deriving (Eq, Debug, Arguments, Encode)
+
+fn columns[T: ToRow](value: T) -> Array[String] {
+  value.to_row().map(fn(column) column.0)
+}
+
+fn read[T: FromRow](names: Array[String], values: Array[ColumnValue]) -> T {
+  driver.answered(fn(_) rows(names, [values])) { Database.query_one(sql"")? }.expect("a row")
+}
+
+test "a row and JSON have names of their own" {
+  let user = User { user_id: 7, first_name: "Ada", home_page: None }
+  assert(columns(user) == ["user_id", "first_name", "homepageURL"])
+  assert(json.encode(user) == "{\"userId\":7,\"firstName\":\"Ada\",\"homepageURL\":null}")
+  assert(json.decode("{\"userId\":7,\"firstName\":\"Ada\"}")? == user)
+  let names = ["user_id", "first_name", "homepageURL"]
+  assert(
+    read(names, [Integer(7), Text("Ada"), Text("a.b")]) == { user with home_page: Some("a.b") },
+  )
+}
+
+test "a row can have the other names" {
+  let visit = Visit { visit_id: 1, last_page: "/" }
+  assert(columns(visit) == ["VisitId", "LastPage"])
+  assert(json.encode(visit) == "{\"visit_id\":1,\"last_page\":\"/\"}")
+  assert(read(["VisitId", "LastPage"], [Integer(1), Text("/")]) == visit)
+}
+
+// [TYP-101]
+test "a name for several traits gives each of them its `names`" {
+  let sale = Sale { sale_id: 3 }
+  assert(columns(sale) == ["saleId"])
+  assert(json.encode(sale) == "{\"sale_id\":3}")
+  assert(read(["saleId"], [Integer(3)]) == sale)
+}
+
+test "a column and JSON have names of their own" {
+  assert(json.encode([Open, InProgress, Closed]) == "[\"open\",\"inProgress\",\"done\"]")
+  assert(read(["state"], [Text("IN_PROGRESS")]) == InProgress)
+  assert(read(["state"], [Text("done")]) == Closed)
+}
+
+test "options are the words of the names in the code" {
+  let given = ["--log-file", "a", "--first-state", "in-progress"]
+  let options = Options { log_file: "a", first_state: InProgress }
+  assert(args.parse(Program.new("shop"), given) == Ok(options))
+  assert(json.encode(options) == "{\"log_file\":\"a\",\"first_state\":\"inProgress\"}")
+}

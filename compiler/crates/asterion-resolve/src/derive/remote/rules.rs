@@ -257,19 +257,22 @@ pub(crate) fn effect_operations(
     operations
 }
 
-/// The trait after `deriving` as it is written, without comments or spaces, such as `Codec` or
-/// `Decode(parse)`.
+/// The trait after `deriving` as it is written, without comments, such as `Encode` or
+/// `Decode(parse, names: "camelCase")`.
 pub(crate) fn written_derived(derived: &ast::DerivedTrait) -> String {
     let name = derived.name().map_or_else(String::new, |name| {
         let tokens = asterion_syntax::descendant_tokens(name.syntax());
         let tokens = tokens.filter(|token| !token.kind().is_trivia());
         tokens.map(|token| token.text().to_owned()).collect()
     });
-    let names: Vec<_> = derived.names().map(|name| name.text().to_owned()).collect();
-    if names.is_empty() {
+    let names = derived.names().map(|name| name.text().to_owned());
+    let style = derived.style().and_then(|style| style.text());
+    let style = style.map(|text| format!("names: {}", text.syntax()));
+    let inside: Vec<_> = names.chain(style).collect();
+    if inside.is_empty() {
         name
     } else {
-        format!("{name}({})", names.join(", "))
+        format!("{name}({})", inside.join(", "))
     }
 }
 

@@ -5,7 +5,8 @@ use std::ops::Range;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Severity};
 use asterion_resolve::{
-    Body, ItemTree, ModuleScope, Modules, Names, Program, Signature, SourceMap,
+    AfterDeriving, Body, Declaration, Declared, ItemTree, ModuleScope, Modules, Names, Program,
+    Signature, SourceMap, TraitNames,
 };
 use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
@@ -32,6 +33,7 @@ pub(crate) struct File {
     pub(crate) id: FileId,
     path: String,
     source: SourceFile,
+    declarations: Vec<Declaration>,
     map: SourceMap,
     syntax_error: Option<ErrorReported>,
     pub(crate) tree: ItemTree,
@@ -92,49 +94,99 @@ impl Project {
         if path != "prelude" {
             self.modules.insert(path, id);
         }
+        let declarations = asterion_resolve::declarations(&source, id, &self.symbols);
         self.files.push(File {
             id,
             path: path.to_owned(),
-            map: SourceMap::new(&source, id, &self.symbols),
+            map: SourceMap::new(&source, &declarations, id, &self.symbols),
             tree: asterion_resolve::item_tree(&source, id, &self.symbols),
             source,
+            declarations,
             syntax_error,
         });
     }
 
-    fn resolve(&mut self) {
+    /// Finds the names of all files, and adds what the names for several traits stand for.
+    fn read_names(&mut self, found: &mut Vec<Diagnostics>) -> TraitNames {
         let files = &self.files;
         let find = |id| &files.iter().find(|file| file.id == id).unwrap().tree;
         self.modules.pass_on(&find, &self.symbols);
+        let none = TraitNames::default();
         let program = Program {
             symbols: &self.symbols,
             modules: &self.modules,
             trees: &find,
             mentions: &|_, _| true,
+            trait_names: &none,
         };
-        let mut found = vec![asterion_resolve::import_cycles(&program)];
+        found.push(asterion_resolve::import_cycles(&program));
         for file in files {
             let (scope, diagnostics) = asterion_resolve::module_scope(file.id, &program);
             found.push(diagnostics);
+            self.scopes.push(scope);
+        }
+        let scopes = &self.scopes;
+        let names = |program, position: usize| Names {
+            program,
+            own: &scopes[position],
+            prelude: (position > 0).then(|| &scopes[0]),
+        };
+        let declared = files.iter().enumerate().flat_map(|(position, file)| {
+            file.declarations.iter().map(move |declaration| Declared {
+                declaration,
+                names: names(program, position),
+                syntax_error: file.syntax_error,
+            })
+        });
+        let trait_names = none.with(declared);
+        let program = Program {
+            trait_names: &trait_names,
+            ..program
+        };
+        let several = files.iter().enumerate().map(|(position, file)| {
+            let names = names(program, position);
+            AfterDeriving::of(&file.declarations, &names, file.syntax_error)
+        });
+        let several: Vec<_> = several.collect();
+        for (file, several) in self.files.iter_mut().zip(several) {
+            let (source, id, symbols) = (&file.source, file.id, &self.symbols);
+            let several = several.unwrap_or_default();
+            let declared = asterion_resolve::declarations_with(source, id, symbols, &several);
+            file.map = SourceMap::new(source, &declared, id, symbols);
+            file.tree = asterion_resolve::item_tree_with(source, &declared, id, symbols);
+            file.declarations = declared;
+        }
+        trait_names
+    }
+
+    fn resolve(&mut self) {
+        let mut found = Vec::new();
+        let trait_names = self.read_names(&mut found);
+        let files = &self.files;
+        let find = |id| &files.iter().find(|file| file.id == id).unwrap().tree;
+        let program = Program {
+            symbols: &self.symbols,
+            modules: &self.modules,
+            trees: &find,
+            mentions: &|_, _| true,
+            trait_names: &trait_names,
+        };
+        for (file, own) in files.iter().zip(&self.scopes) {
             found.push(asterion_resolve::unused_imports(
                 &file.source,
                 &file.tree,
-                &scope,
+                own,
                 &program,
             ));
-            self.scopes.push(scope);
-        }
-        for (file, own) in files.iter().zip(&self.scopes) {
             let names = Names {
                 program,
                 own,
                 prelude: (file.path != "prelude").then(|| &self.scopes[0]),
             };
-            let declarations = asterion_resolve::declarations(&file.source, file.id, &self.symbols);
-            for declaration in declarations {
+            for declaration in &file.declarations {
                 let (signature, problems) =
-                    asterion_resolve::signature(&declaration, &names, file.syntax_error);
-                let (body, more) = asterion_resolve::body(&declaration, &names, file.syntax_error);
+                    asterion_resolve::signature(declaration, &names, file.syntax_error);
+                let (body, more) = asterion_resolve::body(declaration, &names, file.syntax_error);
                 found.extend([problems, more]);
                 self.results.push(Resolved {
                     id: declaration.id,

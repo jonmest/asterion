@@ -7,20 +7,7 @@ use asterion_resolve::{
     EffectRef, FunctionType, Located, ParamId, Row, Signature, SignatureKind, Takes, Target,
     TypeDefinition, TypeId, TypeRef, Variant,
 };
-use asterion_span::{ItemId, NodeId, Symbol};
-
-use crate::project::Project;
-
-/// The name of a field or a variant, with that for the outside if it is another one: a change of it
-/// changes the JSON (TYP-67).
-pub(crate) fn with_outside(project: &Project<'_>, name: Symbol, outside: Symbol) -> String {
-    let written = project.text(name);
-    if name == outside {
-        written
-    } else {
-        format!("{written} as \"{}\"", project.text(outside))
-    }
-}
+use asterion_span::{ItemId, NodeId};
 
 /// A variant as it is `written`, with `as _` if it takes all other names (TYP-80).
 pub(crate) fn with_other_names(variant: &Variant, written: String) -> String {

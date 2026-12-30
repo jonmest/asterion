@@ -1,14 +1,21 @@
 //! The implementations that stand after `deriving`, as declarations of the file.
 
 use asterion_span::ItemId;
+use asterion_syntax::SyntaxToken;
 use asterion_syntax::ast::{self, AstNode, Item};
 
 use crate::derive::form;
-use crate::derive::signature::{self, Derivable, DerivedFunction};
+use crate::derive::signature::{AfterDeriving, Derivable, DerivedFunction};
 use crate::source_map::{self, Declaration, Derivation, Ids, Member, Parent};
 
-/// The implementations after `deriving`, each with its functions if it has some.
-pub(crate) fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declaration> {
+/// The implementations after `deriving`, each with its functions if it has some. `several` is what the
+/// names for several traits stand for.
+pub(crate) fn derived(
+    item: &Item,
+    ty: ItemId,
+    ids: &mut Ids<'_>,
+    several: &AfterDeriving,
+) -> Vec<Declaration> {
     let Item::TypeDecl(declared) = item else {
         return Vec::new();
     };
@@ -20,12 +27,17 @@ pub(crate) fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declara
     for syntax in traits {
         let Some(name) = syntax.name() else { continue };
         let name = source_map::without_spaces(name.syntax());
-        for part in signature::parts(&name) {
-            let name = match part {
-                Some(part) => part.name(),
-                None => name.as_str(),
-            };
-            let of = match source(name, &syntax, declared) {
+        let parts: Vec<_> = match several.parts(&syntax) {
+            Some(parts) => {
+                let names = parts.iter().map(|part| ids.symbols.text(part.name));
+                names.zip(parts.iter().copied().map(Some)).collect()
+            }
+            None => vec![(name, None)],
+        };
+        for (name, part) in &parts {
+            // The function in `Codec(parse)` is that of `Decode`, and says nothing about `Encode`.
+            let function = syntax.function().filter(|_| part.is_none());
+            let of = match source(name, function.as_ref(), declared) {
                 Source::Written(of) => Some(of),
                 Source::PassedOn => None,
                 Source::Nobody => continue,
@@ -67,16 +79,10 @@ enum Source {
     Nobody,
 }
 
-/// Who provides the functions of the trait `name` after `deriving`.
-fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> Source {
-    let is_wrapper = form::is_wrapper(declared);
-    // `Decode(parse)` is written also for a type that wraps another (MOD-21). `Codec(parse)` gives
-    // the function to `Decode`.
-    let stated = syntax
-        .name()
-        .map(|stated| source_map::without_spaces(stated.syntax()));
-    let is_half = stated.is_some_and(|stated| stated != name);
-    let has_function = syntax.function().is_some() && !is_half;
+/// Who provides the functions of the trait `name` after `deriving`, which may have a function of its own
+/// in `( )`. `Decode(parse)` is written also for a type that wraps another (MOD-21).
+fn source(name: &str, function: Option<&SyntaxToken>, declared: &ast::TypeDecl) -> Source {
+    let (is_wrapper, has_function) = (form::is_wrapper(declared), function.is_some());
     let of = Derivable::named(name).filter(|of| match of {
         // Without a function, an `opaque` type gets a message that asks for one.
         Derivable::Decode | Derivable::FromColumn => true,

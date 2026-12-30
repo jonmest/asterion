@@ -3,18 +3,18 @@
 use std::collections::BTreeMap;
 
 use asterion_resolve::{
-    Item, Operation, PackageId, Payload as Contents, Sent, Signature, SignatureKind, Takes,
-    TypeDefinition, TypeId, TypeRef,
+    Item, NameStyle, Operation, PackageId, Payload as Contents, Sent, Signature, SignatureKind,
+    Takes, TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::ItemId;
-use asterion_spec::library::names;
+use asterion_spec::library;
 
 use crate::project::Resolved;
 use crate::surface::public::View;
-use crate::surface::sources;
 use crate::surface::wire::{
     Answer, Api, Apis, Call, Checked, Declared, Field, Payload, Shape, Ty, Variant,
 };
+use crate::surface::{names, sources};
 
 /// The names of the types of the standard library whose JSON can be `null`, so that a field of
 /// one of them may be missing (TYP-39).
@@ -82,7 +82,7 @@ fn by_hand(view: View<'_>, declarations: &[Resolved<'_>]) -> Vec<Hand> {
             continue;
         };
         let is = |known| view.modules.is(of, known, view.project.symbols);
-        let is_json = is(names::ENCODE) || is(names::DECODE);
+        let is_json = is(library::names::ENCODE) || is(library::names::DECODE);
         let target = &declaration.signature.types[implementation.target].content;
         if let TypeRef::Named(target, _) = target
             && is_json
@@ -205,8 +205,9 @@ impl Describer<'_, '_> {
         let hand = self.by_hand.iter().filter(|hand| hand.target == item);
         let hand: Vec<_> = hand.map(|hand| hand.implementation).collect();
         let shape = if hand.is_empty() {
-            let inner = self.definition(signature, definition);
-            match derived.iter().find_map(|derived| derived.function) {
+            let json = names::of_json(view, derived);
+            let inner = self.definition(signature, definition, json.style);
+            match json.function {
                 Some(function) => {
                     let function = view.project.text(function);
                     let found = sources::function_named(view, item.file, &function);
@@ -228,15 +229,21 @@ impl Describer<'_, '_> {
         self.api.types.insert(name, Declared { generics, shape });
     }
 
-    fn definition(&mut self, signature: &Signature, definition: &TypeDefinition) -> Shape {
+    fn definition(
+        &mut self,
+        signature: &Signature,
+        definition: &TypeDefinition,
+        style: Option<NameStyle>,
+    ) -> Shape {
+        let (project, symbols) = (self.view.project, self.view.project.symbols);
         match definition {
-            TypeDefinition::Record(fields) => Shape::Record(self.fields(signature, fields)),
+            TypeDefinition::Record(fields) => Shape::Record(self.fields(signature, fields, style)),
             TypeDefinition::Sum(variants) => {
                 let (named, others): (Vec<_>, Vec<_>) = variants
                     .iter()
                     .partition(|it| it.takes != Ok(Takes::AllOthers));
                 let named = named.into_iter().map(|variant| Variant {
-                    name: self.view.project.text(variant.outside),
+                    name: project.text(variant.outside(style, symbols)),
                     payload: match &variant.payload {
                         Contents::Nothing => Payload::Nothing,
                         Contents::Positional(types) => {
@@ -244,7 +251,7 @@ impl Describer<'_, '_> {
                             Payload::Positional(types.collect())
                         }
                         Contents::Labeled(fields) => {
-                            Payload::Labeled(self.fields(signature, fields))
+                            Payload::Labeled(self.fields(signature, fields, style))
                         }
                     },
                 });
@@ -263,9 +270,15 @@ impl Describer<'_, '_> {
     }
 
     /// Fields sorted by their names for the outside, because JSON finds a field by its name.
-    fn fields(&mut self, signature: &Signature, fields: &[asterion_resolve::Field]) -> Vec<Field> {
+    fn fields(
+        &mut self,
+        signature: &Signature,
+        fields: &[asterion_resolve::Field],
+        style: Option<NameStyle>,
+    ) -> Vec<Field> {
+        let project = self.view.project;
         let fields = fields.iter().map(|field| Field {
-            name: self.view.project.text(field.outside),
+            name: project.text(field.outside(style, project.symbols)),
             ty: self.ty(signature, field.ty),
             may_be_missing: false,
         });

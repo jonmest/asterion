@@ -490,7 +490,7 @@ test "an order moves to somebody else" {
 - `Database.query` gives all rows, `query_one` one, and `query_optional` perhaps one. What a row is read as stands at the left: `let count: i64 = Database.query_one(sql"select count(*) from orders")?`, or a tuple, or a record with `deriving (FromRow)`, whose fields are the columns with their names. For a column called `end`, write `ends_at as "end": Time`.
 - All rows are in memory, up to 256 MiB, so a table that grows needs a `limit`. `Database.query_stream` gives any number, one after the other, as below.
 - An array of values is `where id in (${Query.list(ids)})`. Conditions that come and go are an array of queries and `Query.join(conditions, sql" and ")`.
-- `type Status as "snake_case" = Open | InProgress deriving (ToSql, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL. A page can use such a type too, so write it once, in a package for both targets.
+- `type Status = Open | InProgress deriving (ToSql(names: "snake_case"), FromColumn(names: "snake_case"))` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL. A page can use such a type too, so write it once, in a package for both targets.
 
 ```ml
 import std/database with Database, DatabaseError, sql

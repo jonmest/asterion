@@ -212,8 +212,11 @@ fn collect_effects(
                 collect_bindings(project, context, other, types, &mut found);
             }
         }
-        // The functions that use the name have its effects in their own rows.
-        SignatureKind::Test | SignatureKind::EffectName(_) | SignatureKind::Unsupported => {}
+        // The functions that use the name of several effects have these in their own rows.
+        SignatureKind::Test
+        | SignatureKind::EffectName(_)
+        | SignatureKind::TraitName(_)
+        | SignatureKind::Unsupported => {}
     }
     found.effects
 }

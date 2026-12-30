@@ -1,7 +1,10 @@
 //! The names of each file, and its declarations with all names resolved.
 
 use asterion_diag::Diagnostics;
-use asterion_resolve::{Body, EffectNames, ModuleScope, Names, Signature, SignatureKind};
+use asterion_resolve::{
+    AfterDeriving, Body, EffectNames, ItemKind, ModuleScope, Names, Signature, SignatureKind,
+    TraitNames,
+};
 use asterion_span::{FileId, ItemId};
 
 use crate::files::File;
@@ -99,33 +102,29 @@ impl Resolution {
 }
 
 impl Project<'_> {
-    /// Resolves the declarations of `files`, whose names are `scopes`. `prelude` are the names of
-    /// the prelude, unless the prelude is the first of the files. Returns the problems with them.
-    pub(crate) fn resolve<'file, 'names>(
+    /// Resolves the declarations of the files outside of the standard library, which are with their
+    /// names in `files`. Returns the problems with them.
+    pub(crate) fn resolve<'names>(
         &self,
-        files: impl Iterator<Item = &'file File>,
-        scopes: &'names [ModuleScope],
-        prelude: Option<&'names ModuleScope>,
-        program: asterion_resolve::Program<'names>,
+        files: impl Iterator<Item = (&'names File, Names<'names>)>,
     ) -> (Resolution, Vec<Diagnostics>) {
         let mut found = Vec::new();
-        let mut declared = Vec::new();
-        let prelude = prelude.or(scopes.first());
-        for (file, own) in files.zip(scopes) {
-            let prelude = prelude.filter(|_| file.id != self.library.prelude.id);
-            let names = Names {
-                program,
-                own,
-                prelude,
-            };
-            declared.push(declarations_of(file, &names, &mut found));
-        }
+        let declared = files.map(|(file, names)| {
+            // The prelude imports names for all other modules.
+            if file.id != self.library.prelude.id {
+                let (syntax, program) = (file.syntax(), &names.program);
+                let unused =
+                    asterion_resolve::unused_imports(syntax, &file.tree, names.own, program);
+                found.push(unused);
+            }
+            declarations_of(file, &names, &mut found)
+        });
+        let declared = declared.collect();
         (Resolution { declared }, found)
     }
 
     /// The names that each file declares and imports, in the order of the files.
     pub(crate) fn scopes<'file>(
-        &self,
         files: impl Iterator<Item = &'file File>,
         program: asterion_resolve::Program<'_>,
         found: &mut Vec<Diagnostics>,
@@ -134,16 +133,36 @@ impl Project<'_> {
         for file in files {
             let (scope, problems) = asterion_resolve::module_scope(file.id, &program);
             found.push(problems);
-            // The prelude imports names for all other modules.
-            if file.id != self.library.prelude.id {
-                let unused =
-                    asterion_resolve::unused_imports(file.syntax(), &file.tree, &scope, &program);
-                found.push(unused);
-            }
             scopes.push(scope);
         }
         scopes
     }
+}
+
+/// The names for several traits in some files, and those in `known` (TYP-101).
+pub(crate) fn trait_names<'names>(
+    files: impl Iterator<Item = (&'names File, Names<'names>)>,
+    known: &TraitNames,
+) -> TraitNames {
+    let declared = files.flat_map(|(file, names)| {
+        let items = file.tree.items.iter().zip(file.declarations());
+        let named = items.filter(|(item, _)| item.kind == ItemKind::TraitAlias);
+        named.map(move |(_, declaration)| asterion_resolve::Declared {
+            declaration,
+            names,
+            syntax_error: file.syntax_error,
+        })
+    });
+    known.with(declared)
+}
+
+/// What the names for several traits after `deriving` stand for in each of some files.
+pub(crate) fn after_deriving<'names>(
+    files: impl Iterator<Item = (&'names File, Names<'names>)>,
+) -> Vec<Option<AfterDeriving>> {
+    let found = files
+        .map(|(file, names)| AfterDeriving::of(file.declarations(), &names, file.syntax_error));
+    found.collect()
 }
 
 /// Resolves the declarations of a file.

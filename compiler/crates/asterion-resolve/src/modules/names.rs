@@ -10,6 +10,7 @@ use asterion_spec::{SpecRule, library};
 use crate::modules::item_tree::{Item, ItemTree, Visibility};
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::packages::Modules;
+use crate::types::TraitNames;
 
 /// Whether a name occurs in a file.
 pub type Mentions<'program> = dyn Fn(FileId, &str) -> bool + 'program;
@@ -26,6 +27,8 @@ pub struct Program<'program> {
     /// Whether a name occurs in a file. This is asked before its declarations, because those of a
     /// module that the program does not reach are only read when a message needs them.
     pub mentions: &'program Mentions<'program>,
+    /// What the names for several traits stand for (TYP-101).
+    pub trait_names: &'program TraitNames,
 }
 
 impl<'program> Program<'program> {
@@ -75,7 +78,7 @@ pub enum Definition {
     Const(ItemId),
     /// A type.
     Type(ItemId),
-    /// A trait.
+    /// A trait or a name for several.
     Trait(ItemId),
     /// An effect or an alias for several.
     Effect(ItemId),
@@ -270,8 +273,8 @@ impl Names<'_> {
     }
 
     /// Whether the module `from` can write the name of the trait `of` (EXP-39): it declares or
-    /// imports it, it is in the prelude, also if something else hides its name, or an imported
-    /// module makes a qualified name possible.
+    /// imports it or a name for several traits that stands for it, it is in the prelude, also if
+    /// something else hides its name, or an imported module makes a qualified name possible.
     #[must_use]
     pub fn can_name_trait(&self, of: ItemId, from: FileId) -> bool {
         let Some(item) = self.program.item(of) else {
@@ -282,6 +285,11 @@ impl Names<'_> {
         let in_prelude =
             || item.visibility != Visibility::Private && is_it(self.find_in_prelude(item.id.name));
         if is_it(self.find(item.id.name)) || in_prelude() {
+            return true;
+        }
+        // A name for several traits names each of them (TYP-101).
+        let mut several = self.program.trait_names.with_part(of);
+        if several.any(|name| self.can_name_trait(name, from)) {
             return true;
         }
         let modules = self.program.modules;

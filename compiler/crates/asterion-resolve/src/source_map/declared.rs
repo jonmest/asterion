@@ -9,7 +9,7 @@ use asterion_syntax::ast::{self, AstNode, Item};
 use crate::derive::declarations;
 use crate::derive::remote::short::ApiFunction;
 use crate::derive::remote::{self, Origin};
-use crate::derive::signature::{Derivable, DerivedFunction};
+use crate::derive::signature::{AfterDeriving, Derivable, DerivedFunction};
 
 /// What a declaration is written in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,8 +39,8 @@ pub(crate) struct Derivation {
     /// The trait whose functions the compiler writes. An `opaque` type that wraps another has none,
     /// because it passes on the functions of the type inside, whatever the trait is (MOD-17).
     pub(crate) of: Option<Derivable>,
-    /// The half of `Codec` that this is, if `Codec` is what the code says.
-    pub(crate) part: Option<Derivable>,
+    /// The trait, if the code has a name for several traits, of which this is one (TYP-101).
+    pub(crate) part: Option<ItemId>,
     /// The type.
     pub(crate) ty: ItemId,
     /// The implementation, if this is a function in it.
@@ -92,11 +92,22 @@ impl Declaration {
     }
 }
 
-/// All declarations of a file, in the order of the text.
+/// All declarations of a file, in the order of the text. Those of the names for several traits after
+/// `deriving` are not among them, because only the names of all modules say what these stand for.
 pub fn declarations(
     source: &ast::SourceFile,
     file: FileId,
     symbols: &SymbolTable,
+) -> Vec<Declaration> {
+    declarations_with(source, file, symbols, &AfterDeriving::default())
+}
+
+/// The same with the implementations that `several` stands for.
+pub fn declarations_with(
+    source: &ast::SourceFile,
+    file: FileId,
+    symbols: &SymbolTable,
+    several: &AfterDeriving,
 ) -> Vec<Declaration> {
     let mut ids = Ids {
         file,
@@ -112,7 +123,7 @@ pub fn declarations(
             Item::Impl(block) => Parent::Impl(ids.next(&identity(&item)), block.clone()),
             Item::Fn(_) | Item::TypeDecl(_) | Item::Effect(_) | Item::Const(_) | Item::Test(_) => {
                 let id = ids.next(&identity(&item));
-                let derived = declarations::derived(&item, id, &mut ids);
+                let derived = declarations::derived(&item, id, &mut ids, several);
                 let written = remote::declarations(&item, id, api, &mut ids);
                 found.push(Declaration {
                     id,

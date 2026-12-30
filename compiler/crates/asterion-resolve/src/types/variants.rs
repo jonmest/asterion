@@ -9,7 +9,7 @@ use crate::lowering::Lowering;
 use crate::modules::names::Primitive;
 use crate::signature::{Payload, Takes, TypeDefinition, Variant};
 use crate::types::TypeRef;
-use crate::types::outside::{self, Named, Style};
+use crate::types::outside::{self, NameStyle, Named};
 
 /// The proof that a mistake with `as _` was reported, if the type has one.
 pub(crate) fn mistake(definition: &TypeDefinition) -> Option<ErrorReported> {
@@ -24,20 +24,20 @@ impl Lowering<'_> {
     pub(crate) fn variants(
         &mut self,
         variants: &[ast::Variant],
-        style: Option<Style>,
+        styles: &[Option<NameStyle>],
     ) -> Vec<Variant> {
         self.check_unique("variants", variants.iter().filter_map(ast::Variant::name));
         // The one for all other names has none itself.
         let named = variants.iter().filter(|it| it.other_names().is_none());
         let named = named.filter_map(|variant| {
             let name = variant.name()?;
-            let outside = outside::name(style, &name, variant.outside().as_ref());
-            Some(Named { name, outside })
+            let own = outside::own_name(variant.outside().as_ref());
+            Some(Named { name, own })
         });
-        self.check_outside("variants", &named.collect::<Vec<_>>());
+        self.check_outside("variants", &named.collect::<Vec<_>>(), styles);
         let mut lowered = Vec::new();
         for (position, variant) in variants.iter().enumerate() {
-            let Some(mut one) = self.variant(variant, style) else {
+            let Some(mut one) = self.variant(variant, styles) else {
                 continue;
             };
             if one.takes == Ok(Takes::AllOthers) && position + 1 < variants.len() {
@@ -52,20 +52,20 @@ impl Lowering<'_> {
         lowered
     }
 
-    fn variant(&mut self, variant: &ast::Variant, style: Option<Style>) -> Option<Variant> {
+    fn variant(&mut self, variant: &ast::Variant, styles: &[Option<NameStyle>]) -> Option<Variant> {
         let payload = if let Some(fields) = variant.fields() {
-            Payload::Labeled(self.fields(&fields, style))
+            Payload::Labeled(self.fields(&fields, styles))
         } else if let Some(payload) = variant.payload() {
             Payload::Positional(payload.elements().map(|ty| self.ty(&ty)).collect())
         } else {
             Payload::Nothing
         };
         let name = variant.name()?;
-        let outside = outside::name(style, &name, variant.outside().as_ref());
+        let own = outside::own_name(variant.outside().as_ref());
         let takes = self.takes(variant, &payload);
         Some(Variant {
             name: self.symbol(&name),
-            outside: self.names.program.symbols.intern(&outside),
+            own_name: own.map(|own| self.names.program.symbols.intern(&own)),
             takes,
             payload,
             node: self.node(name),

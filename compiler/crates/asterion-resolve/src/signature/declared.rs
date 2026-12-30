@@ -9,13 +9,14 @@ use asterion_syntax::ast::{self, AstNode};
 use crate::code::tree::Located;
 use crate::defaults::ParameterDefault;
 use crate::derive;
+use crate::derive::signature::Derivable;
 use crate::lowering::Lowering;
 use crate::modules::item_tree::Visibility;
 use crate::modules::names::Names;
 use crate::operations::Operation;
 use crate::source_map::{Declaration, Member, Parent, Read};
-use crate::types::outside::{self, Named, Style};
-use crate::types::{self, Row, TypeId, TypeRef};
+use crate::types::outside::{self, NameStyle, Named};
+use crate::types::{self, Row, TypeId, TypeRef, styles};
 
 /// A declaration without its code.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +55,8 @@ pub enum SignatureKind {
     Effect(Vec<Operation>),
     /// `trait`
     Trait(Trait),
+    /// `trait Codec = Encode + Decode`: a name for these traits (TYP-101).
+    TraitName(Vec<Result<ItemId, ErrorReported>>),
     /// `impl`
     Impl(Implementation),
     /// `effect App = Db, Log`: a name for several effects (EFF-37).
@@ -178,8 +181,8 @@ pub enum TypeDefinition {
 pub struct Field {
     /// Its name.
     pub name: Symbol,
-    /// Its name for the outside, which is the same if the code says no other (TYP-67).
-    pub outside: Symbol,
+    /// The name for the outside that the code gives it with `as` (TYP-67).
+    pub own_name: Option<Symbol>,
     /// Its type.
     pub ty: TypeId,
     /// Its place.
@@ -191,8 +194,8 @@ pub struct Field {
 pub struct Variant {
     /// Its name.
     pub name: Symbol,
-    /// Its name for the outside, which is the same if the code says no other (TYP-67).
-    pub outside: Symbol,
+    /// The name for the outside that the code gives it with `as` (TYP-67).
+    pub own_name: Option<Symbol>,
     /// Which names it is read from, or the proof that a mistake in that was reported.
     pub takes: Result<Takes, ErrorReported>,
     /// What it contains.
@@ -221,17 +224,26 @@ pub enum Payload {
     Labeled(Vec<Field>),
 }
 
-/// `Decode(parse)` after `deriving`.
+/// `Decode(parse, names: "camelCase")` after `deriving`. A name for several traits is one of these for
+/// each of them (TYP-101).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Derived {
     /// The trait.
     pub of: Result<ItemId, ErrorReported>,
+    /// The name that the code has instead, which stands for several traits.
+    pub name: Option<Symbol>,
     /// The function that checks the value.
     pub function: Option<Symbol>,
+    /// How it writes the names in the type.
+    pub style: Option<NameStyle>,
+    /// Whether it reads or writes the names in the type with those for the outside (TYP-67).
+    pub uses_names: bool,
     /// Its place.
     pub node: NodeId,
-    /// The trait as it is written, such as `Codec` or `Decode(parse)`, for advice.
+    /// The trait as it is written, such as `Decode(parse)`, for advice.
     pub written: Symbol,
+    /// The trait, if the compiler can write it.
+    pub(crate) writes: Option<Derivable>,
 }
 
 /// Resolves the signature of a declaration. `syntax_error` is the proof that the parser reported
@@ -266,12 +278,11 @@ pub fn signature(
             item,
         )),
         ast::Item::Trait(item) => {
-            lowering.check_members(item.members());
-            SignatureKind::Trait(Trait {
-                required: item.bounds().map(|bound| lowering.bound(&bound)).collect(),
-                types: lowering.associated_types(item.members().as_ref()),
-                members: declaration.members.clone(),
-            })
+            if let Some(parts) = item.parts() {
+                SignatureKind::TraitName(lowering.traits_of_name(&parts))
+            } else {
+                SignatureKind::Trait(lowering.trait_declaration(item, declaration))
+            }
         }
         ast::Item::Impl(item) => SignatureKind::Impl(lowering.implementation(item, declaration)),
         ast::Item::Extern(_) => SignatureKind::Unsupported,
@@ -301,51 +312,11 @@ impl Lowering<'_> {
             generics.push(Generic {
                 name: self.symbol(&name),
                 is_once: param.once().is_some(),
-                bounds: param.bounds().map(|bound| self.bound(&bound)).collect(),
+                bounds: self.bounds(param.bounds()),
                 node: self.node(name),
             });
         }
         generics
-    }
-
-    fn implementation(&mut self, item: &ast::Impl, declaration: &Declaration) -> Implementation {
-        self.check_members(item.members());
-        let target = self.optional_type(item.target().as_ref(), NodeId::ROOT);
-        self.self_type = Some(target);
-        self.implementation = Some(self.item);
-        let name = item.trait_name();
-        let node = name.as_ref().map(|name| self.node(name.syntax().clone()));
-        Implementation {
-            node: node.unwrap_or(NodeId::ROOT),
-            of: match name {
-                Some(name) => self.trait_name(&name),
-                None => Err(self.missing(NodeId::ROOT)),
-            },
-            target,
-            inside: None,
-            types: self.chosen_types(item.members().as_ref()),
-            members: declaration.members.clone(),
-        }
-    }
-
-    fn bound(&mut self, bound: &ast::Bound) -> Bound {
-        let node = self.node(bound.syntax().clone());
-        let of = match bound.name() {
-            Some(name) => self.trait_name(&name),
-            None => Err(self.missing(node)),
-        };
-        let mut bindings = Vec::new();
-        for binding in bound.bindings() {
-            let value = self.optional_type(binding.value().as_ref(), node);
-            if let Some(name) = binding.name() {
-                bindings.push(Binding {
-                    name: self.symbol(&name),
-                    ty: value,
-                    node: self.node(name),
-                });
-            }
-        }
-        Bound { of, bindings, node }
     }
 
     pub(crate) fn function(&mut self, function: &ast::Fn, parent: &Parent) -> FunctionSignature {
@@ -383,29 +354,35 @@ impl Lowering<'_> {
     }
 
     pub(crate) fn type_declaration(&mut self, item: &ast::TypeDecl) -> SignatureKind {
-        let is_opaque = item.opaque().is_some();
-        if is_opaque {
+        if item.opaque().is_some() {
             // What it consists of is nobody else's business (MOD-14).
             self.audience = Visibility::Private;
         }
-        self.check_outside_of(item);
-        let style = Style::of(item);
-        let variants: Vec<_> = item.variants().collect();
-        let definition = if !variants.is_empty() {
-            TypeDefinition::Sum(self.variants(&variants, style))
-        } else if let Some(fields) = item.fields() {
-            TypeDefinition::Record(self.fields(&fields, style))
-        } else {
-            let ty = self.alias_target(item);
-            if is_opaque {
-                TypeDefinition::Wrapper(ty)
-            } else {
-                TypeDefinition::Alias(ty)
-            }
-        };
-        let deriving = item.deriving().into_iter().flat_map(|list| list.traits());
-        let derived = deriving.map(|derived| self.derived(&derived)).collect();
+        let derived = self.all_derived(item);
+        self.check_names_of(item, &derived);
+        let definition = self.type_definition(item, &styles::used(&derived));
         SignatureKind::Type(definition, derived)
+    }
+
+    /// What a type consists of. `styles` are the ways in which derived traits write its names.
+    pub(crate) fn type_definition(
+        &mut self,
+        item: &ast::TypeDecl,
+        styles: &[Option<NameStyle>],
+    ) -> TypeDefinition {
+        let variants: Vec<_> = item.variants().collect();
+        if !variants.is_empty() {
+            return TypeDefinition::Sum(self.variants(&variants, styles));
+        }
+        if let Some(fields) = item.fields() {
+            return TypeDefinition::Record(self.fields(&fields, styles));
+        }
+        let ty = self.alias_target(item);
+        if item.opaque().is_some() {
+            TypeDefinition::Wrapper(ty)
+        } else {
+            TypeDefinition::Alias(ty)
+        }
     }
 
     /// The type that `item` is another name for. If it is a name that does not exist, the report
@@ -427,7 +404,13 @@ impl Lowering<'_> {
         self.optional_type(alias.as_ref(), NodeId::ROOT)
     }
 
-    pub(crate) fn fields(&mut self, list: &ast::FieldList, style: Option<Style>) -> Vec<Field> {
+    /// The fields of a record or a variant. `styles` are the ways in which derived traits write their
+    /// names.
+    pub(crate) fn fields(
+        &mut self,
+        list: &ast::FieldList,
+        styles: &[Option<NameStyle>],
+    ) -> Vec<Field> {
         self.check_unique("fields", list.fields().filter_map(|field| field.name()));
         let mut fields = Vec::new();
         let mut named = Vec::new();
@@ -435,31 +418,18 @@ impl Lowering<'_> {
             let node = self.node(field.syntax().clone());
             let ty = self.optional_type(field.annotation().as_ref(), node);
             if let Some(name) = field.name() {
-                let outside = outside::name(style, &name, field.outside().as_ref());
+                let own = outside::own_name(field.outside().as_ref());
+                let symbols = self.names.program.symbols;
                 fields.push(Field {
                     name: self.symbol(&name),
-                    outside: self.names.program.symbols.intern(&outside),
+                    own_name: own.as_ref().map(|own| symbols.intern(own)),
                     ty,
                     node: self.node(name.clone()),
                 });
-                named.push(Named { name, outside });
+                named.push(Named { name, own });
             }
         }
-        self.check_outside("fields", &named);
+        self.check_outside("fields", &named, styles);
         fields
-    }
-
-    fn derived(&mut self, derived: &ast::DerivedTrait) -> Derived {
-        let node = self.node(derived.syntax().clone());
-        let symbols = self.names.program.symbols;
-        Derived {
-            of: match derived.name() {
-                Some(name) => self.trait_after_deriving(&name, None),
-                None => Err(self.missing(node)),
-            },
-            function: derived.function().map(|name| self.symbol(&name)),
-            node,
-            written: symbols.intern(&derive::remote::rules::written_derived(derived)),
-        }
     }
 }

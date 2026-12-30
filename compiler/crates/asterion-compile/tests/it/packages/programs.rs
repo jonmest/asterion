@@ -243,6 +243,42 @@ fn a_name_for_several_effects_of_another_package_stands_for_them() {
     );
 }
 
+// [TYP-101]
+#[test]
+fn a_name_for_several_traits_of_another_package_stands_for_them() {
+    let base = "//! package: base\n//! file: lib\npub import kept with Kept\n\
+                pub import size with Sized\n\
+                //! file: kept\nimport std/encoding with Codec\n\
+                pub(pkg) trait Kept = Codec + Eq\n\
+                //! file: size\npub(pkg) trait Sized { fn size(self) -> i32 }\n\
+                pub trait Inner = Sized + Eq\n";
+    let good = "//! package: shop -> base\n//! file: main\nimport base with Kept\n\
+                type Order = { order_id: i32 } deriving (Kept(names: \"camelCase\"))\n\
+                type Other = { order_id: i32 } deriving (base.Kept)\n\
+                fn same[T: base.Kept](one: T) -> Bool { one == one }\n\
+                fn f() -> Bool { same(Order { order_id: 1 }) && same(Other { order_id: 1 }) }\n\
+                fn text[T: Kept](one: T) -> String { one.encode().debug() }\n\
+                fn g() -> String { text(Order { order_id: 1 }) }\n";
+    let compilation = compile(&format!("{good}{base}"));
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    let bad = "//! package: shop -> base\n//! file: main\nimport base with Inner, Kept\n\
+               type Order = { order_id: i32 } deriving (Eq)\n\
+               fn same[T: Kept](one: T) -> Bool { one == one }\n\
+               fn f() -> Bool { same(Order { order_id: 1 }) }\n\
+               impl Kept for Order {}\n";
+    assert_eq!(
+        problems(&format!("{bad}{base}")),
+        [
+            "shop/main.ast:1 error[MOD-08] `base` does not declare `Inner`",
+            "shop/main.ast:4 error[TYP-20] `Order` does not implement `Encode`",
+            "shop/main.ast:4 error[TYP-20] `Order` does not implement `Decode`",
+            "shop/main.ast:5 error[TYP-101] `Kept` is a name for several traits, and a type \
+             implements each of them: write `impl Encode for Order`, `impl Decode for Order`, and \
+             `impl Eq for Order`",
+        ]
+    );
+}
+
 // [PKG-06]
 #[test]
 fn a_dependency_of_a_dependency_cannot_be_imported() {

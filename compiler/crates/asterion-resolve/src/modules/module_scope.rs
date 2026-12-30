@@ -441,7 +441,7 @@ pub(crate) fn definition(item: &Item) -> Definition {
     let id = item.id;
     match item.kind {
         ItemKind::Type(..) => Definition::Type(id),
-        ItemKind::Trait => Definition::Trait(id),
+        ItemKind::Trait | ItemKind::TraitAlias => Definition::Trait(id),
         ItemKind::Effect(_) | ItemKind::EffectAlias => Definition::Effect(id),
         ItemKind::Const => Definition::Const(id),
         ItemKind::Function

@@ -42,7 +42,9 @@ impl Lowering<'_> {
             generics.push(self.self_generic(parent));
         }
         // The types that the traits after the colon fix can contain `Self` (TYP-36).
-        if let ast::Item::Trait(_) = declaration.syntax {
+        if let ast::Item::Trait(item) = &declaration.syntax
+            && item.parts().is_none()
+        {
             generics.push(self.self_generic(declaration.id));
         }
         generics.extend(self.generics(own.as_ref()));

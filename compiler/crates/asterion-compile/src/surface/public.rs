@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
+use asterion_diag::ErrorReported;
 use asterion_resolve::{
     Abstraction, Bound, Field, FunctionSignature, Generic, Implementation, ItemKind, Mode, Modules,
     Operation, PackageId, PackageTarget, ParamId, Payload, Row, Signature, SignatureKind, Trait,
@@ -12,7 +13,7 @@ use asterion_resolve::{
 use asterion_span::{FileId, ItemId};
 
 use crate::project::Project;
-use crate::surface::{defaults, shapes};
+use crate::surface::{defaults, names, shapes};
 
 /// The public declarations of a package. Names of type parameters and the order of effects are
 /// left out, because they do not matter to code that uses the package.
@@ -106,7 +107,9 @@ impl View<'_> {
                 surface.required_trait_functions.extend(required);
                 format!("trait{generics}{}", writer.declared_trait(declared))
             }
-            // Others write the name in their rows, so what it stands for is part of it.
+            // Others write the name in their bounds, so what it stands for is part of it.
+            SignatureKind::TraitName(parts) => self.trait_name(parts),
+            // The same holds for one in their rows.
             SignatureKind::EffectName(row) => {
                 format!("effect ={}", writer.row(row).replacen(" does", "", 1))
             }
@@ -134,6 +137,13 @@ impl View<'_> {
             Some(module) => format!("{module}.{name}"),
             None => name,
         }
+    }
+
+    /// What a name for several traits stands for, in one order.
+    fn trait_name(&self, parts: &[Result<ItemId, ErrorReported>]) -> String {
+        let parts = parts.iter().filter_map(|part| part.ok());
+        let parts = sorted(parts.map(|part| self.name(part)));
+        format!("trait = {}", parts.join(" + "))
     }
 
     /// Whether other packages can name the declaration.
@@ -328,8 +338,8 @@ impl Writer<'_, '_> {
     }
 
     fn definition(&self, definition: &TypeDefinition) -> String {
-        let named = |name, outside| shapes::with_outside(self.view.project, name, outside);
-        let field = |one: &Field| format!("{}: {}", named(one.name, one.outside), self.ty(one.ty));
+        let text = |name| self.view.project.text(name);
+        let field = |one: &Field| format!("{}: {}", text(one.name), self.ty(one.ty));
         match definition {
             TypeDefinition::Record(fields) => {
                 let fields: Vec<_> = fields.iter().map(field).collect();
@@ -337,7 +347,7 @@ impl Writer<'_, '_> {
             }
             TypeDefinition::Sum(variants) => {
                 let variants = variants.iter().map(|variant| {
-                    let name = named(variant.name, variant.outside);
+                    let name = text(variant.name);
                     let written = match &variant.payload {
                         Payload::Nothing => name,
                         Payload::Positional(types) => format!("{name}({})", self.types(types)),
@@ -427,6 +437,11 @@ impl Writer<'_, '_> {
         if !self.view.is_public(of) || !target_is_public {
             return None;
         }
+        let named = if let TypeRef::Named(ty, _) = signature.types[target].content {
+            names::of_implementation(self.view, of, ty)
+        } else {
+            Vec::new()
+        };
         let name_of = |id| self.view.name(id);
         let write = |order: &Vec<ParamId>| {
             let writer = Writer {
@@ -444,7 +459,7 @@ impl Writer<'_, '_> {
                 .filter_map(|old| signature.generics.get(old.position()).cloned())
                 .collect();
             let generics = writer.generics(&generics);
-            let types = sorted(types).join("; ");
+            let types = [sorted(types), named.clone()].concat().join("; ");
             (name, format!("impl{generics} {{ {types} }}"))
         };
         // Of the orders that mean the same, the one with the first text is taken.

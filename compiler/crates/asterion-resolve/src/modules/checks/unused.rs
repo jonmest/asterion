@@ -1,7 +1,7 @@
 //! Imports that nothing uses (ARC-21).
 
 use asterion_diag::{Diagnostics, Edit, Fix, Location, Report};
-use asterion_span::{FileId, NodeId, Symbol, UnorderedSet};
+use asterion_span::{FileId, ItemId, NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
 use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
@@ -103,6 +103,22 @@ fn is_trait_in_use(
     } else {
         format!("{}.", program.text(name))
     };
+    // A name for several traits brings the functions of all of them (TYP-101).
+    let given = program.given(file, name);
+    let parts = given.and_then(|given| program.trait_names.parts(given.item.id));
+    let mut parts = parts.into_iter().flatten().filter_map(|part| part.ok());
+    let is_called = |part: ItemId| {
+        let start = format!("{}.", program.text(part.name));
+        let functions = (program.trees)(part.file).items.iter();
+        let mut functions = functions.map(|item| program.text(item.id.name));
+        functions.any(|function| {
+            let function = function.strip_prefix(&start);
+            function.is_some_and(|name| used.contains(&program.symbols.intern(name)))
+        })
+    };
+    if parts.any(is_called) {
+        return true;
+    }
     program.all_given(file).iter().any(|given| {
         let whole = program.text(given.item.id.name);
         matches!(given.item.kind, ItemKind::TraitFunction { .. })

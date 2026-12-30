@@ -449,19 +449,19 @@ fn problem(message: String) -> Unit does View
 /// It is found again by where the call is written (`at`, which the compiler fills in). So a state
 /// inside of an `if` is its own, and one that a draw does not make is gone, and comes back with
 /// `first`. The items of a list are drawn with `each`, which gives each item states of its own.
-fn state[T: Encode + Decode](first: T, at: String = caller) -> State[T] does View
+fn state[T: Codec](first: T, at: String = caller) -> State[T] does View
 
 /// A state that is kept in the address, as `?name=value`, so that it is there after a reload and for
 /// whoever gets the link: `let show = query("show", All)`. While it has its first value, the address
 /// does not name it. A change makes no new entry in the history of the browser; `go` and `link` do.
 /// The same name is the same state everywhere on the page.
-fn query[T: Encode + Decode](name: String, first: T) -> State[T] does View
+fn query[T: Codec](name: String, first: T) -> State[T] does View
 
 /// A state that the browser keeps for the next visit, and for the other tabs with a page of the same
 /// server: `let me = stored("me", "")`. The same name is the same state everywhere on the page. The
 /// first page of a service has its first value. A browser may keep nothing, as when a person forbids
 /// it; the state is then as one of `state`. Panics if the page has the name with another first value as well.
-fn stored[T: Encode + Decode](name: String, first: T) -> State[T] does View
+fn stored[T: Codec](name: String, first: T) -> State[T] does View
 
 /// Draws `body` for each of `items`, with states of its own for each. `key` says which item it is,
 /// such as the id of a note, so that a row keeps its states, its focus, and what people typed when
@@ -536,14 +536,11 @@ fn keyed[E](
 ///
 /// The functions that check the fields, such as `title`, are those that a service runs when it reads
 /// the same type. So the page and the service cannot disagree.
-fn draft[T: Encode + Decode](at: String = caller) -> Draft[T] does View
+fn draft[T: Codec](at: String = caller) -> Draft[T] does View
 
 /// A draft of a `T` whose fields begin with those of `value` that have the same names, as for the
 /// change of a note that is there.
-fn draft_from[T: Encode + Decode, V: Encode](
-  value: V,
-  at: String = caller,
-) -> Draft[T] does View
+fn draft_from[T: Codec, V: Encode](value: V, at: String = caller) -> Draft[T] does View
 ```
 
 ### Data of a service
@@ -574,7 +571,7 @@ pub type Streams[C, R] = fn(
 /// The data that `call` asks the service of an API for, loaded when the part appears and whenever
 /// the request changes: `let stats = load(Notes.exchange) { Notes.stats() }`. What a call depends on
 /// is read before it, as in `let searched = search.get()`. `show` draws it.
-fn load[T: Encode + Decode, R](
+fn load[T: Codec, R](
   api: Calls[T, Never, R],
   at: String = caller,
   call: kept fn() -> T does (Fail[Never], R),
@@ -608,7 +605,7 @@ fn load[T: Encode + Decode, R](
 ///   })
 /// }
 /// ```
-fn live[T: Encode + Decode, C: Encode + Decode, R](
+fn live[T: Codec, C: Codec, R](
   api: Calls[Versioned[T], Never, R],
   changes: Changes[C],
   apply: kept fn(T, C) -> Option[T],
@@ -630,10 +627,7 @@ fn show[T: Decode](
 ) -> Unit does View
 
 /// The JSON that another service answers `request` with, as `load` gives it.
-fn load_from[T: Encode + Decode](
-  request: Request,
-  at: String = caller,
-) -> Data[T] does View
+fn load_from[T: Codec](request: Request, at: String = caller) -> Data[T] does View
 
 /// The stream of an operation of an API that gives a `Feed`:
 /// `changes(Notes.listen) { Notes.changes() }`.
@@ -957,7 +951,7 @@ fn piece[T, P](state: State[T], get: kept fn(T) -> P, set: kept fn(T, P) -> T) -
 /// The field `name` of the record as a state. The reason why its value is refused stands beside the
 /// `field` that shows it. What people type into it stays as it is, also if it is no number where one
 /// is needed.
-fn field[T: Decode, V: Encode + Decode](draft: Draft[T], name: String) -> State[V]
+fn field[T: Decode, V: Codec](draft: Draft[T], name: String) -> State[V]
 
 /// The record that the draft holds. `None` if a field is wrong: then the reasons stand beside the
 /// fields, and the focus is on the first of them.

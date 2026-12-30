@@ -8,13 +8,14 @@ use asterion_syntax::ast::{self, AstNode};
 
 use crate::derive::form;
 use crate::derive::functions::Place;
-use crate::derive::signature::derivable::{CODEC, REMOTE};
+use crate::derive::signature::derivable::REMOTE;
 use crate::derive::signature::{Derivable, DerivedFunction};
 use crate::lowering::Lowering;
+use crate::modules::item_tree::{ItemKind, Visibility};
 use crate::modules::names::{Definition, Names};
 use crate::signature::{Bound, Enclosing, Implementation, Signature, SignatureKind};
-use crate::source_map::{Declaration, Derivation};
-use crate::types::{ParamId, TypeId, TypeRef};
+use crate::source_map::{self, Declaration, Derivation};
+use crate::types::{NameStyle, ParamId, TypeId, TypeRef};
 
 /// A type or trait of the prelude, even if the module hides it.
 pub(crate) fn in_prelude(names: &Names<'_>, name: &str) -> Option<ItemId> {
@@ -51,6 +52,53 @@ pub(crate) fn home(names: &Names<'_>, of: Derivable) -> Option<ItemId> {
         }
         None => in_prelude(names, of.name()),
     }
+}
+
+impl Names<'_> {
+    /// What `name` means after `deriving` in a module that has no such name: a trait of the library that
+    /// the compiler writes, or a name for several traits from the module of one of these.
+    #[must_use]
+    pub fn after_deriving(&self, name: &str) -> Option<ItemId> {
+        if let Some(of) = Derivable::named(name) {
+            return of.module().and_then(|_| home(self, of));
+        }
+        let program = &self.program;
+        let symbol = program.symbols.intern(name);
+        let modules = Derivable::ALL.iter().filter_map(|of| of.module());
+        let mut found = modules.filter_map(|module| {
+            let given = program.given(program.modules.find(module)?, symbol)?;
+            let is_for_all = given.visibility == Visibility::Public;
+            (is_for_all && given.item.kind == ItemKind::TraitAlias).then_some(given.item.id)
+        });
+        found.next()
+    }
+
+    /// All that the library has for `deriving` without an import, apart from the traits of the
+    /// prelude. Those that the compiler writes are first.
+    #[must_use]
+    pub fn all_after_deriving(&self) -> Vec<ItemId> {
+        let program = &self.program;
+        let own = Derivable::ALL.iter().filter(|of| of.module().is_some());
+        let mut found: Vec<_> = own.filter_map(|of| home(self, *of)).collect();
+        for of in Derivable::ALL {
+            let file = of.module().and_then(|module| program.modules.find(module));
+            let given = file.map_or_else(Vec::new, |file| program.all_given(file));
+            for given in given {
+                let is_for_all = given.visibility == Visibility::Public;
+                let is_several = given.item.kind == ItemKind::TraitAlias;
+                if is_for_all && is_several && !found.contains(&given.item.id) {
+                    found.push(given.item.id);
+                }
+            }
+        }
+        found
+    }
+}
+
+/// What the compiler writes for the trait `of` after `deriving`, if it can write it.
+pub(crate) fn derivable(names: &Names<'_>, of: ItemId) -> Option<Derivable> {
+    let written = Derivable::named(&names.program.text(of.name))?;
+    (home(names, written) == Some(of)).then_some(written)
 }
 
 /// The signature of a derived implementation, or of the function in it.
@@ -121,11 +169,15 @@ impl Lowering<'_> {
         derivation: &Derivation,
         node: NodeId,
     ) -> Result<ItemId, ErrorReported> {
-        let name = derivation.syntax.name();
-        let of = self.reported_elsewhere(|lowering| match name {
-            Some(name) => lowering.trait_after_deriving(&name, derivation.part),
-            None => Err(lowering.missing(node)),
-        })?;
+        let of = match (derivation.part, derivation.syntax.name()) {
+            (Some(part), _) => part,
+            (None, Some(name)) => {
+                self.reported_elsewhere(|lowering| lowering.trait_after_deriving(&name))?
+            }
+            (None, None) => {
+                return Err(self.reported_elsewhere(|lowering| lowering.missing(node)));
+            }
+        };
         // An `opaque` type can pass on every trait (MOD-17).
         let Some(written) = derivation.of else {
             return Ok(of);
@@ -159,7 +211,8 @@ impl Lowering<'_> {
             "values that are made up could break what an `opaque` type promises, so write \
              `impl Arbitrary for ...`"
                 .to_owned()
-        } else if let Some(variant) = form::variant_with_type(&declaration.syntax)
+        } else if let Some(variant) =
+            form::variant_with_type(&declaration.syntax, NameStyle::of(&derivation.syntax))
             && written.is_tagged()
         {
             format!(
@@ -189,16 +242,14 @@ impl Lowering<'_> {
         error
     }
 
-    /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
-    /// traits of `std/encoding`, `FromRow`, `ToRow`, `FromColumn`, and `ToSql` those of
+    /// The trait that a name after `deriving` means, or the name for several traits. `Encode` and
+    /// `Decode` mean the traits of `std/encoding`, `FromRow`, `ToRow`, `FromColumn`, and `ToSql` those of
     /// `std/database`, `Arguments` that of `std/system/args`, and `Arbitrary` that of `std/testing`, if the
-    /// module has no such name of its own (TYP-39, PRG-28, PRG-52, MOD-25).
-    /// `part` is the half of `Codec` that is asked for. Without it, `Codec` gives `Decode`, which is
-    /// the half that can have a function.
+    /// module has no such name of its own (TYP-39, PRG-28, PRG-52, MOD-25). A name for several traits
+    /// that one of these modules has beside them, as `Codec`, needs no import either.
     pub(crate) fn trait_after_deriving(
         &mut self,
         name: &ast::TypeName,
-        part: Option<Derivable>,
     ) -> Result<ItemId, ErrorReported> {
         let tokens = asterion_syntax::descendant_tokens(name.syntax());
         let words: Vec<_> = tokens.filter(|token| !token.kind().is_trivia()).collect();
@@ -206,20 +257,21 @@ impl Lowering<'_> {
             [word] => word.text(),
             _ => return self.trait_name(name),
         };
-        let stated = if text == CODEC {
-            part.or(Some(Derivable::Decode))
-        } else {
-            Derivable::named(text).filter(|of| of.module().is_some())
-        };
-        let own = self.names.find(self.names.program.symbols.intern(text));
-        if text == REMOTE && own.is_none() {
+        if self
+            .names
+            .find(self.names.program.symbols.intern(text))
+            .is_some()
+        {
+            return self.trait_name(name);
+        }
+        if text == REMOTE {
             let message = "`Remote` can be derived only for an effect, for which it writes the \
                            calls between two programs";
             return Err(self.error(SpecRule::TYP_24, self.node(name.syntax().clone()), message));
         }
-        match stated.and_then(|of| home(&self.names, of)) {
-            Some(found) if own.is_none() => Ok(found),
-            _ => self.trait_name(name),
+        match self.names.after_deriving(text) {
+            Some(found) => Ok(found),
+            None => self.trait_name(name),
         }
     }
 
@@ -234,10 +286,11 @@ impl Lowering<'_> {
         let ast::Item::TypeDecl(item) = &declaration.syntax else {
             return Ok(None);
         };
-        let Some(of) = derivation.of.filter(|of| of.is_checked()) else {
+        if !derivation.of.is_some_and(Derivable::is_checked) {
             return Ok(None);
-        };
-        let of = of.name();
+        }
+        let of = derivation.syntax.name();
+        let of = of.map_or_else(String::new, |of| source_map::without_spaces(of.syntax()));
         let is_opaque = item.opaque().is_some();
         let function = derivation.syntax.function();
         let problem = match (&function, is_opaque) {

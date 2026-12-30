@@ -17,13 +17,31 @@ fn messy_code_becomes_tidy() {
 fn names_for_the_outside_stay_beside_the_names_in_the_code() {
     let tidy = |code: &str| asterion_fmt::format(code).unwrap();
     assert_eq!(
-        tidy("type A  as\"camelCase\"={user_id   as  \"id\" :u32,b:u8}deriving(Codec)\n"),
-        "type A as \"camelCase\" = { user_id as \"id\": u32, b: u8 } deriving (Codec)\n"
+        tidy("type A={user_id   as  \"id\" :u32,b:u8}deriving(Eq,Codec( names :\"camelCase\" ))\n"),
+        "type A = { user_id as \"id\": u32, b: u8 } deriving (Eq, Codec(names: \"camelCase\"))\n"
+    );
+    assert_eq!(
+        tidy("opaque type A={b:u8}deriving(Decode(a,\n  names:\n\"camelCase\"),Encode)\n"),
+        "opaque type A = { b: u8 } deriving (Decode(a, names: \"camelCase\"), Encode)\n"
     );
     assert_eq!(
         tidy("type A=|B  as \"b\"|C as\"c\"(i32)|D as \"d\"{at:u8}\n"),
         "type A = B as \"b\" | C as \"c\" (i32) | D as \"d\" { at: u8 }\n"
     );
+}
+
+// [TYP-101]
+#[test]
+fn a_name_for_several_traits_is_on_one_line() {
+    let tidy = |code: &str| asterion_fmt::format(code).unwrap();
+    let line = "/// Both.\npub trait Codec = Encode + b.Decode + Eq\n";
+    assert_eq!(
+        tidy("/// Both.\npub  trait Codec=Encode+b . Decode\n   +Eq\n"),
+        line
+    );
+    assert_eq!(tidy(line), line);
+    let with_comment = "trait Codec = Encode + // one\n  Decode\n";
+    assert_eq!(tidy(with_comment), with_comment);
 }
 
 // [TYP-80]

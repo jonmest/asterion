@@ -313,7 +313,7 @@ fn run_with(
         )
     });
     let mut found = vec![syntax];
-    if let Some((prepared, Ok(project))) = parsed {
+    if let Some((prepared, Ok(mut project))) = parsed {
         if project.imports_left_out() {
             return None;
         }

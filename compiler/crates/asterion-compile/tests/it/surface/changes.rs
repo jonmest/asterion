@@ -66,7 +66,11 @@ fn removing_or_changing_a_public_declaration_needs_the_first_number() {
             ),
             (
                 "pub type A = B | C deriving (Codec)",
-                "pub type A as \"snake_case\" = B | C deriving (Codec)",
+                "pub type A = B | C deriving (Codec(names: \"snake_case\"))",
+            ),
+            (
+                "pub type A = B { c_d: u8 } | E deriving (Encode)",
+                "pub type A = B { c_d: u8 } | E deriving (Encode(names: \"camelCase\"))",
             ),
             (
                 "pub type A = B | C(String) deriving (Decode)",
@@ -344,6 +348,70 @@ fn a_public_name_for_several_effects_is_compared_by_its_effects() {
     let gone = with("pub fn run() -> i32 does Log, Tick { Tick.now() }\n");
     assert_eq!(changes(&named, &gone).0, Number::First);
     assert_eq!(changes(&gone, &named).0, Number::Second);
+}
+
+// [TYP-67], [PKG-14]
+#[test]
+fn the_names_for_the_outside_belong_to_each_trait() {
+    let plain = "pub type A = { b_c: u8 } deriving (Codec)";
+    let styled = "pub type A = { b_c: u8 } deriving (Codec(names: \"camelCase\"))";
+    let (number, reasons) = changes(plain, styled);
+    assert_eq!(number, Number::First);
+    assert_eq!(
+        reasons,
+        [
+            "`impl @std/encoding.Decode for main.A` changed\n    before: impl {  }\n    now:    \
+             impl { b_c as \"bC\" }",
+            "`impl @std/encoding.Encode for main.A` changed\n    before: impl {  }\n    now:    \
+             impl { b_c as \"bC\" }",
+        ]
+    );
+    // What is outside is the same.
+    let own = "pub type A = { b_c as \"bC\": u8 } deriving (Codec)";
+    assert_eq!(changes(styled, own), (Number::Third, Vec::new()));
+    // Another trait with other names is new, and changes none of those that were there.
+    let more = "pub type A = { b_c: u8 } deriving (Codec, FromRow(names: \"camelCase\"))";
+    assert_eq!(changes(plain, more).0, Number::Second);
+    let variants = |style: &str| {
+        format!("pub type A = B {{ c_d: u8 }} | EF deriving (Encode(names: \"{style}\"))")
+    };
+    let (_, reasons) = changes(&variants("snake_case"), &variants("kebab-case"));
+    assert_eq!(
+        reasons,
+        [
+            "`impl @std/encoding.Encode for main.A` changed\n    before: impl { B as \"b\"; EF as \
+             \"ef\" }\n    now:    impl { B as \"b\"; B.c_d as \"c-d\"; EF as \"ef\" }"
+        ]
+    );
+}
+
+// [TYP-101], [PKG-14]
+#[test]
+fn a_public_name_for_several_traits_is_compared_by_its_traits() {
+    let base = "pub trait Show { fn show(self) -> i32 }\npub trait Hide { fn hide(self) -> i32 }\n";
+    let with = |rest: &str| format!("{base}{rest}");
+    let named = with("pub trait Both = Show + Hide\npub fn f[T: Both](a: T) -> i32 { a.show() }\n");
+    // A function says the same with the name and with its traits, in any order.
+    let plain =
+        with("pub trait Both = Hide + Show\npub fn f[T: Hide + Show](a: T) -> i32 { a.show() }\n");
+    assert_eq!(changes(&named, &plain), (Number::Third, Vec::new()));
+    // Another trait in the name changes everything that uses it.
+    let more =
+        with("pub trait Both = Show + Hide + Eq\npub fn f[T: Both](a: T) -> i32 { a.show() }\n");
+    let (number, reasons) = changes(&named, &more);
+    assert_eq!(number, Number::First);
+    assert_eq!(reasons.len(), 2, "{reasons:?}");
+    let gone = with("pub fn f[T: Show + Hide](a: T) -> i32 { a.show() }\n");
+    assert_eq!(changes(&named, &gone).0, Number::First);
+    assert_eq!(changes(&gone, &named).0, Number::Second);
+    // The same for what a type derives, and what a trait requires.
+    let derived = |traits: &str| format!("pub type A = {{ b: u8 }} deriving ({traits})");
+    let same = changes(&derived("Codec"), &derived("Encode, Decode"));
+    assert_eq!(same, (Number::Third, Vec::new()));
+    let own = "pub trait Page: Show + Hide { fn path(self) -> i32 }\n";
+    let short = "pub trait Page: Both { fn path(self) -> i32 }\ntrait Both = Show + Hide\n";
+    let same = changes(&with(own), &with(&short.replace("\ntrait", "\npub trait")));
+    assert_eq!(same.0, Number::Second);
 }
 
 // [PKG-14]

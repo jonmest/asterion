@@ -794,19 +794,20 @@ fn a_name_for_the_outside_is_one_that_something_uses() {
     let nothing = "nothing reads or writes values of this type with its names for the outside; add \
                    what does, such as `deriving (Codec)`";
     for (code, message) in [
-        ("type A as \"aB\" = { b: u8 } deriving (Codec)", styles),
+        ("type A = { b: u8 } deriving (Codec(names: \"aB\"))", styles),
         (
-            "type A as \"camelCase\" = u8",
+            "opaque type A = u8 deriving (Decode(a, names: \"camelCase\"))\n\
+             fn a(b: u8) -> A does Fail[String] { A(b) }",
             "this type has no fields or variants",
         ),
         ("type A = { b as \"c\": u8 } deriving (Eq, Debug)", nothing),
-        ("type A as \"camelCase\" = B | C", nothing),
+        ("type A = B as \"b\" | C", nothing),
         (
             "type A = { b as \"c\": u8, c: u8 } deriving (Codec)",
             "two fields are called `c` outside",
         ),
         (
-            "type A as \"snake_case\" = B as \"new_one\" | NewOne deriving (Codec)",
+            "type A = B as \"new_one\" | NewOne deriving (Codec(names: \"snake_case\"))",
             "two variants are called `new_one` outside",
         ),
         (

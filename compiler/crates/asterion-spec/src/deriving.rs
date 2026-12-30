@@ -12,9 +12,7 @@ pub const DERIVED: &[Known] = &[
     names::FROM_ROW,
     names::TO_ROW,
     names::TO_SQL,
-    // The names that stand for several declarations.
-    derived("Codec", paths::ENCODING),
-    derived("Codec", paths::ENCODING_DERIVED),
+    // What the written code needs besides the trait.
     derived("Decode", paths::ENCODING_DERIVED),
     derived("Encode", paths::ENCODING_DERIVED),
     derived("Remote", paths::ASYNC),

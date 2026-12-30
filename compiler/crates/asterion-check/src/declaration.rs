@@ -57,6 +57,7 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
             implementations::check(item, signature, implementation, context, &mut diagnostics);
         }
         SignatureKind::EffectName(_)
+        | SignatureKind::TraitName(_)
         | SignatureKind::Type(..)
         | SignatureKind::Const(_)
         | SignatureKind::Test
@@ -99,6 +100,7 @@ fn check_written(
             written.row(row, source, NodeId::ROOT);
         }
         SignatureKind::Trait(_)
+        | SignatureKind::TraitName(_)
         | SignatureKind::Impl(_)
         | SignatureKind::Type(..)
         | SignatureKind::Const(_)
@@ -232,6 +234,7 @@ fn not_allowed(item: ItemId, signature: &Signature, context: &Context<'_>) -> Op
         | ItemKind::TraitFunction { .. }
         | ItemKind::ImplFunction
         | ItemKind::Trait
+        | ItemKind::TraitAlias
         | ItemKind::Impl
         | ItemKind::Effect(_)
         | ItemKind::Const
@@ -280,7 +283,16 @@ fn problem_of_derived(
         let note = "`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, \
                     `FromColumn`, `ToRow`, `ToSql`, `Arguments`, and `Arbitrary`, and an `opaque` type around another type \
                     passes on the other traits of that type";
-        (format!("`{name}` cannot be derived"), note)
+        let message = match derived.name {
+            Some(several) => {
+                let several = context.text(several);
+                format!(
+                    "`{name}`, one of the traits that `{several}` stands for, cannot be derived"
+                )
+            }
+            None => format!("`{name}` cannot be derived"),
+        };
+        (message, note)
     };
     Some((message, note))
 }
@@ -376,6 +388,7 @@ pub(crate) fn types_in(kind: &SignatureKind) -> Vec<TypeId> {
             chosen.map(|chosen| chosen.ty).collect()
         }
         SignatureKind::Trait(_)
+        | SignatureKind::TraitName(_)
         | SignatureKind::Test
         | SignatureKind::EffectName(_)
         | SignatureKind::Unsupported => Vec::new(),
@@ -406,6 +419,7 @@ fn parameters_in(kind: &SignatureKind) -> Vec<TypeId> {
         | SignatureKind::Const(_)
         | SignatureKind::Impl(_)
         | SignatureKind::Trait(_)
+        | SignatureKind::TraitName(_)
         | SignatureKind::Test
         | SignatureKind::EffectName(_)
         | SignatureKind::Unsupported => Vec::new(),

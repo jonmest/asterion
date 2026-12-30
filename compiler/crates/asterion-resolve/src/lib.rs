@@ -30,6 +30,7 @@ pub use code::tree::{
 };
 pub use constructors::unknown_variant;
 pub use defaults::{DefaultValue, ParameterDefault};
+pub use derive::signature::AfterDeriving;
 pub use modules::checks::cycles::import_cycles;
 pub use modules::checks::unused::unused_imports;
 pub use modules::elsewhere::{importable_paths, usable_modules};
@@ -52,8 +53,10 @@ pub use signature::{
     Implementation, Parameter, Payload, Signature, SignatureKind, Takes, Trait, TypeDefinition,
     Variant, signature,
 };
-pub use source_map::{Author, Declaration, Member, SourceMap, declarations, places_of_imports};
+pub use source_map::{
+    Author, Declaration, Member, SourceMap, declarations, declarations_with, places_of_imports,
+};
 pub use types::{
-    EffectNames, EffectRef, FunctionType, MAIN, Mode, PUBLIC_MAIN, ParamId, Row, Target, TypeId,
-    TypeRef, copy_effect, copy_row, copy_type, stands_for_itself,
+    Declared, EffectNames, EffectRef, FunctionType, MAIN, Mode, NameStyle, PUBLIC_MAIN, ParamId,
+    Row, Target, TraitNames, TypeId, TypeRef, copy_effect, copy_row, copy_type, stands_for_itself,
 };

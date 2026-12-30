@@ -4,7 +4,7 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast;
 
 use crate::derive::signature::Derivable;
-use crate::types::outside::{self, Style};
+use crate::types::outside::{self, NameStyle};
 
 /// Whether the type wraps another: `opaque type A = B`
 pub(crate) fn is_wrapper(item: &ast::TypeDecl) -> bool {
@@ -29,18 +29,19 @@ pub(super) fn is_open_record(syntax: &ast::Item) -> bool {
     item.opaque().is_none() && item.fields().is_some()
 }
 
-/// A variant with a field `type`, where JSON has the name of the variant (TYP-26).
-pub(super) fn variant_with_type(syntax: &ast::Item) -> Option<String> {
+/// A variant with a field `type`, where JSON has the name of the variant (TYP-26), if the names are
+/// written as `style` says.
+pub(super) fn variant_with_type(syntax: &ast::Item, style: Option<NameStyle>) -> Option<String> {
     let ast::Item::TypeDecl(item) = syntax else {
         return None;
     };
-    let style = Style::of(item);
     let has_type = |variant: &ast::Variant| {
         let fields = variant.fields();
         let mut fields = fields.iter().flat_map(ast::FieldList::fields);
         fields.any(|field| {
+            let own = outside::own_name(field.outside().as_ref());
             let name = field.name();
-            name.is_some_and(|name| outside::name(style, &name, field.outside().as_ref()) == "type")
+            name.is_some_and(|name| outside::name(style, name.text(), own.as_deref()) == "type")
         })
     };
     let variant = item.variants().find(has_type)?;

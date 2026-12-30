@@ -61,6 +61,7 @@ impl<'code, 'program> Code<'code, 'program> {
             | SignatureKind::Impl(_)
             | SignatureKind::Test
             | SignatureKind::EffectName(_)
+            | SignatureKind::TraitName(_)
             | SignatureKind::Unsupported => None,
         }
     }

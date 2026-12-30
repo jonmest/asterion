@@ -135,6 +135,8 @@ pub enum ItemKind {
     Type(TypeShape, Abstraction),
     /// `trait`
     Trait,
+    /// `trait Name = A + B`
+    TraitAlias,
     /// `effect` with the names of its operations.
     Effect(Vec<Symbol>),
     /// `effect Name = { ... }`
@@ -275,6 +277,7 @@ impl Item {
             | ItemKind::Const
             | ItemKind::Type(..)
             | ItemKind::Trait
+            | ItemKind::TraitAlias
             | ItemKind::Effect(_)
             | ItemKind::EffectAlias => true,
         }
@@ -436,6 +439,7 @@ fn kind(declaration: &Declaration, symbols: &SymbolTable) -> ItemKind {
         ast::Item::Extern(_) => ItemKind::Function,
         ast::Item::Const(_) => ItemKind::Const,
         ast::Item::TypeDecl(item) => type_kind(item, symbols),
+        ast::Item::Trait(item) if item.parts().is_some() => ItemKind::TraitAlias,
         ast::Item::Trait(_) => ItemKind::Trait,
         ast::Item::Effect(effect) if effect.alias().is_some() => ItemKind::EffectAlias,
         ast::Item::Effect(effect) => {

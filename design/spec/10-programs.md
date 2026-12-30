@@ -2203,8 +2203,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | `Session.flash`, `take_flash` | `fn(String) -> Unit`, `fn() -> Array[String]` |
   | `Session.form_token`, `is_form_token` | `fn() -> String`, `fn(String) -> Bool` |
   | `SessionSettings.new` | `fn(Key, name: String = "session", idle: Duration = duration"7d", longest: Duration = duration"30d", https_only: Bool = true, same_site: SameSite = Lax) -> SessionSettings` |
-  | `in_cookie[T: Encode + Decode, E]` | `fn(SessionSettings, Request, since: Option[fn(String) -> Option[Time] does E] = None, fn() -> Response does (Session[T], E)) -> Response does (Clock, Random, E)` |
-  | `in_store[T: Encode + Decode, E]` | The same without `since`, and with `SessionStore` in its effects |
+  | `in_cookie[T: Codec, E]` | `fn(SessionSettings, Request, since: Option[fn(String) -> Option[Time] does E] = None, fn() -> Response does (Session[T], E)) -> Response does (Clock, Random, E)` |
+  | `in_store[T: Codec, E]` | The same without `since`, and with `SessionStore` in its effects |
   | `in_memory[T, E]` | `fn(most: usize = 10000, fn() -> T does (SessionStore, E)) -> T does E` |
   | `in_database[T, E]`, `in_redis[T, E]` | `fn(fn() -> T does (SessionStore, E)) -> T does (Database, E)`, and with `Redis` |
   | `migration` | `fn() -> Migration`, the table of `in_database` |

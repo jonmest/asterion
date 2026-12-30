@@ -31,14 +31,17 @@ generics    = "[" list([ "once" ] Upper [ ":" bounds ]) "]" ;
 bounds      = bound { "+" bound } ;
 bound       = type_name [ "[" list(Upper "=" type) "]" ] ;
 
-type_decl   = [ "opaque" ] "type" Upper [ generics ] [ outside ] "="
-              ( fields | variant { variant } | [ "kept" ] type ) [ "deriving" "(" list(type_name [ "(" lower ")" ]) ")" ] ;
+type_decl   = [ "opaque" ] "type" Upper [ generics ] "="
+              ( fields | variant { variant } | [ "kept" ] type ) [ "deriving" "(" list(derived) ")" ] ;
+derived     = type_name [ "(" ( lower [ "," names ] | names ) ")" ] ;
+names       = "names" ":" string ;
 variant     = "|" Upper ( [ outside ] [ "(" list(type) ")" | fields ]
               | [ "(" type ")" ] "as" "_" ) ;
 fields      = "{" list(lower [ outside ] ":" type) "}" ;
 outside     = "as" string ;
 
-trait       = "trait" Upper [ ":" bounds ] "{" { "type" Upper | signature [ block | "=" expr ] } "}" ;
+trait       = "trait" Upper [ ":" bounds ] "{" { "type" Upper | signature [ block | "=" expr ] } "}"
+            | "trait" Upper "=" type_name "+" type_name { "+" type_name } ;
 impl        = "impl" [ generics ] type_name "for" type "{" { "type" Upper "=" type | function } "}" ;
 effect      = "effect" Upper "=" row
             | "effect" Upper [ generics ] "{" { signature } "}"

@@ -2,6 +2,7 @@
 
 mod asked;
 mod declared;
+mod traits;
 
 pub use declared::{
     AssociatedType, Binding, Bound, Derived, Enclosing, Field, FunctionSignature, Generic,

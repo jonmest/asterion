@@ -33,6 +33,10 @@ impl LibraryFiles {
         iter::once(&self.prelude).chain(&self.modules)
     }
 
+    pub(super) fn iter_mut(&mut self) -> impl Iterator<Item = &mut File> {
+        iter::once(&mut self.prelude).chain(&mut self.modules)
+    }
+
     /// The file with this number, if it is one of the library.
     pub(crate) fn find(&self, id: FileId) -> Option<&File> {
         if id == self.prelude.id {

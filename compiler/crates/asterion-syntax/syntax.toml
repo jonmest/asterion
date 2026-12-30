@@ -100,8 +100,10 @@ Field = { name = "LowerIdent", outside = "OutsideName", annotation = "Type" }
 OutsideName = { text = "StringLit" }
 OtherNames = {}
 DerivingClause = { traits = "DerivedTrait*" }
-DerivedTrait = { name = "TypeName", function = "LowerIdent" }
-Trait = { visibility = "Visibility", name = "UpperIdent", bounds = "Bound*", members = "MemberList" }
+DerivedTrait = { name = "TypeName", function = "LowerIdent", style = "NameStyle" }
+NameStyle = { text = "StringLit" }
+Trait = { visibility = "Visibility", name = "UpperIdent", bounds = "Bound*", parts = "TraitParts", members = "MemberList" }
+TraitParts = { names = "TypeName*" }
 Impl = { generics = "GenericParams", trait_name = "TypeName", target = "Type", members = "MemberList" }
 Effect = { visibility = "Visibility", name = "UpperIdent", generics = "GenericParams", alias = "Row", members = "MemberList", deriving = "DerivingClause" }
 Extern = { target = "StringLit", source = "StringLit#2", members = "MemberList" }
