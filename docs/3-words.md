@@ -22,6 +22,7 @@ Every technical word we use, sorted by where you meet it.
 | **Tag of a variant** | The field that has the name of the variant where a value is an object outside of the program: `"kind"` in `{"kind": "Paid", "amount": 5}`, for a type with `Codec(tag: "kind")` |
 | **Closure** | A function without a name, written where it is needed: `fn(x) x + 1` |
 | **Gap** | The `_` in a call such as `f(_, 5)`, which makes a function that waits for this argument |
+| **Field by its name** | `.total` with nothing before the dot: the field `total` of a record as a value, which a function can take. Its type is `FieldOf[Order, i32]`, a field of an `Order` with an `i32` in it. `.pool.size` is a **path** |
 | **Pipeline** | Steps from left to right with `\|>`: `text \|> parse \|> check` is `check(parse(text))` |
 | **Range** | Whole numbers in a row: `0..3` is 0, 1, and 2 |
 | **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.run { ... }` |

@@ -305,6 +305,8 @@ pub enum SyntaxKind {
     /// A node.
     NameExpr,
     /// A node.
+    NamedFieldExpr,
+    /// A node.
     OrPat,
     /// A node.
     OtherNames,
@@ -542,6 +544,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::MemberList, "code"),
     (SyntaxKind::ModeType, "code"),
     (SyntaxKind::NameExpr, "code"),
+    (SyntaxKind::NamedFieldExpr, "code"),
     (SyntaxKind::OrPat, "code"),
     (SyntaxKind::OtherNames, "code"),
     (SyntaxKind::OutsideName, "code"),

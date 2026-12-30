@@ -175,3 +175,19 @@ state.count += 1
 match n { 0 => counts[i + 1].size -= 2 * n, _ => total /= 3 }
 ----
 let add = fn(n) total %= n
+----
+f(.title)
+----
+f(a, .pool.size, by: .total)
+----
+let title: FieldOf[Order, String] = .title
+----
+let size =
+  .pool
+  .size
+----
+[.a, .b]
+----
+if .a == .b { .c } else { .d }
+----
+match .a { b => .from }

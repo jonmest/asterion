@@ -56,6 +56,7 @@ impl BodyLowering<'_> {
             ast::Expr::NameExpr(_) | ast::Expr::FieldExpr(_) => {
                 return self.name_or_field(expr, node);
             }
+            ast::Expr::NamedFieldExpr(named) => return self.named_field(named, node),
             ast::Expr::Literal(literal) => self.literal_token(literal, node),
             ast::Expr::StringLit(text) => self.string(text),
             ast::Expr::TemplateExpr(template) => self.template(template, node),
@@ -164,6 +165,9 @@ impl BodyLowering<'_> {
     }
 
     fn call(&mut self, call: &ast::CallExpr, node: NodeId) -> ExprId {
+        if let Some(ast::Expr::NamedFieldExpr(named)) = call.function() {
+            return self.call_of_named_field(&named, call, node);
+        }
         if gaps::gaps(call).next().is_some() {
             return self.call_with_gap(call, node);
         }

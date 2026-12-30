@@ -79,7 +79,7 @@ impl Checker<'_, '_> {
     /// Adds the type to write, and where, so that the unknown type `ty` of the code at `node` is
     /// known. If its fields are used and only one record of the module has them all, that is the
     /// type to write.
-    pub(super) fn with_annotation(&mut self, report: Report, node: NodeId, ty: TyId) -> Report {
+    pub(crate) fn with_annotation(&mut self, report: Report, node: NodeId, ty: TyId) -> Report {
         let items = self.items_of_loop(node);
         let found = self.unwritten_loop(ty);
         let found = found.or_else(|| self.unwritten(items.unwrap_or(ty)));
@@ -243,6 +243,11 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Whether a type at a `let` or a `for` would say what the unknown type `ty` is.
+    pub(crate) fn has_unwritten(&self, ty: TyId) -> bool {
+        self.unwritten_loop(ty).is_some() || self.unwritten(ty).is_some()
+    }
+
     fn contains(&self, whole: TyId, ty: TyId) -> bool {
         let ty = self.unifier.resolve(ty);
         self.unifier.variables_in(whole).contains(&ty)
@@ -343,7 +348,7 @@ impl Checker<'_, '_> {
         (first, certainty)
     }
 
-    fn records_with(&mut self, fields: &[Symbol]) -> Vec<TyId> {
+    pub(crate) fn records_with(&mut self, fields: &[Symbol]) -> Vec<TyId> {
         if fields.is_empty() {
             return Vec::new();
         }
@@ -436,6 +441,9 @@ impl Checker<'_, '_> {
             && let Pattern::Record { fields, .. } = &pattern.content
         {
             return fields.iter().map(|field| field.name).collect();
+        }
+        if let Some(name) = self.first_named_at(node) {
+            return vec![name];
         }
         let expressions = || self.body.expressions.iter().map(|(_, expr)| expr);
         let local = self.local_at(node);

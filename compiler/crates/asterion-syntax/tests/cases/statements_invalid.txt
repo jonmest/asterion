@@ -117,3 +117,19 @@ let Some(a) = b else if c { return }
 let mut Some(a) = b else { return }
 ----
 a = b else { return }
+----
+f(.)
+----
+f(.Paid)
+----
+f(.pool.Size)
+----
+f(.5)
+----
+f(.0)
+----
+f(.a.)
+----
+f(..title)
+----
+.a b

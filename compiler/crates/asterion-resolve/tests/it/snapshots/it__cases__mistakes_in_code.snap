@@ -80,3 +80,11 @@ type P = { x: i32 }
 fn f(p: P) -> P { let _ = P { x: 1, x: 2 }; { ..p, x: 1, x: 2 } }
 => main:2 error[MOD-29] `x`: there are two fields called `x` [main:2: the first one]
 => main:2 error[MOD-29] `x`: there are two fields called `x` [main:2: the first one]
+
+import std/core/record (FieldOf)
+type P = { x: i32 }
+fn f(p: P) -> i32 { .x.abs() }
+fn g(p: P) -> i32 { .x() }
+=> main:1 error[MOD-08] `import std/core/record (FieldOf)`: there is no module `std/core/record` (the first part of an import names a module of this package, a dependency listed under `[dependencies]` in `asterion.toml`, or `std`)
+=> main:3 error[EXP-67] `.x.abs()`: `.x.abs` names a field, and there is no value before its first dot on which something could be called; a function that does it is `fn(value) value.x.abs()`
+=> main:4 error[EXP-67] `.x()`: `.x` names a field, and there is no value before its first dot on which something could be called; a function that does it is `fn(value) value.x()`

@@ -1,6 +1,8 @@
 //! What is inside what in the code of a declaration, and where each variable gets its value.
 
-use asterion_resolve::{Body, Expr, ExprId, LocalId, Pattern, PatternId, Statement, TextPart};
+use asterion_resolve::{
+    Body, Expr, ExprId, LocalId, NamedField, Pattern, PatternId, Statement, TextPart,
+};
 use asterion_span::UnorderedMap;
 
 /// Where a variable gets its value.
@@ -198,9 +200,13 @@ pub(in crate::code::effects) fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
         | E::Current(_)
         | E::Break
         | E::Continue
+        | E::NamedField(NamedField { value: None, .. })
         | E::Return(None) => Vec::new(),
         E::Display(value)
         | E::Embedded(value)
+        | E::NamedField(NamedField {
+            value: Some(value), ..
+        })
         | E::Question(value)
         | E::Return(Some(value))
         | E::Unary { operand: value, .. }

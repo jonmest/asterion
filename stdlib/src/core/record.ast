@@ -1,0 +1,61 @@
+/// The fields of records as values: `.title` names the field `title`, and any function can take it.
+///
+/// ```ml
+/// import std/core/record (FieldOf)
+///
+/// type Order = { title: String, total: i32 } deriving (Debug, Eq)
+///
+/// fn doubled[R](record: R, number: FieldOf[R, i32]) -> R {
+///   number.set(record, number.get(record) * 2)
+/// }
+///
+/// let order = Order { title: "Cake", total: 5 }
+/// assert(doubled(order, .total) == Order { title: "Cake", total: 10 })
+/// ```
+///
+/// The compiler knows the fields of the record, so `.totl` is a mistake that it finds, and
+/// `doubled(order, .title)` is one as well, because a title is no number.
+
+/// A field with a value of the type `V` in the record `R`, or in a record inside of it, as in
+/// `.pool.size`. Only its name after a dot makes one, so the name, `get`, and `set` belong together.
+/// also: lens, key path, property
+pub opaque type FieldOf[R, V] = {
+  path: String,
+  read: fn(R) -> V,
+  replace: fn(R, V) -> R,
+}
+
+/// The field for `.pool.size`, for the compiler, which gives these values to the fields in their order.
+pub(pkg) fn made[R, V](
+  path: String,
+  read: kept fn(R) -> V,
+  replace: kept fn(R, V) -> R,
+) -> FieldOf[R, V] {
+  FieldOf { path, read, replace }
+}
+
+/// The names in the code, from the outside in: `["pool", "size"]` for `.pool.size`. What other
+/// programs see of the record can have other names.
+pub fn names[R, V](field: local FieldOf[R, V]) -> Array[String] {
+  field.path.split(".")
+}
+
+/// The value of the field in a record. As a function, with a gap: `records.map(field.get(_))`.
+pub fn get[R, V](field: FieldOf[R, V], whole: R) -> V {
+  (field.read)(whole)
+}
+
+/// The record with another value in the field.
+pub fn set[R, V](field: FieldOf[R, V], whole: R, value: V) -> R {
+  (field.replace)(whole, value)
+}
+
+/// `pool.size`, for messages.
+impl[R, V] Display for FieldOf[R, V] {
+  fn display(self) -> String { self.path }
+}
+
+/// `.pool.size`, as in the code.
+impl[R, V] Debug for FieldOf[R, V] {
+  fn debug(self) -> String { ".${self.path}" }
+}

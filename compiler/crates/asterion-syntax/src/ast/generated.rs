@@ -1753,6 +1753,29 @@ impl AstNode for NameExpr {
     }
 }
 
+/// A `NamedFieldExpr` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct NamedFieldExpr {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for NamedFieldExpr {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::NamedFieldExpr).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl NamedFieldExpr {
+    /// The names, if present.
+    pub fn names(&self) -> impl Iterator<Item = SyntaxToken> + use<> {
+        support::tokens(&self.syntax, SyntaxKind::LowerIdent)
+    }
+}
+
 /// A `OrPat` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OrPat {
@@ -2979,6 +3002,8 @@ pub enum Expr {
     UnaryExpr(UnaryExpr),
     /// A `FieldExpr` node.
     FieldExpr(FieldExpr),
+    /// A `NamedFieldExpr` node.
+    NamedFieldExpr(NamedFieldExpr),
     /// A `CallExpr` node.
     CallExpr(CallExpr),
     /// A `IndexExpr` node.
@@ -3014,6 +3039,7 @@ impl AstNode for Expr {
             .or_else(|| BinaryExpr::cast(syntax.clone()).map(Self::BinaryExpr))
             .or_else(|| UnaryExpr::cast(syntax.clone()).map(Self::UnaryExpr))
             .or_else(|| FieldExpr::cast(syntax.clone()).map(Self::FieldExpr))
+            .or_else(|| NamedFieldExpr::cast(syntax.clone()).map(Self::NamedFieldExpr))
             .or_else(|| CallExpr::cast(syntax.clone()).map(Self::CallExpr))
             .or_else(|| IndexExpr::cast(syntax.clone()).map(Self::IndexExpr))
             .or_else(|| QuestionExpr::cast(syntax.clone()).map(Self::QuestionExpr))
@@ -3045,6 +3071,7 @@ impl AstNode for Expr {
             Self::BinaryExpr(node) => node.syntax(),
             Self::UnaryExpr(node) => node.syntax(),
             Self::FieldExpr(node) => node.syntax(),
+            Self::NamedFieldExpr(node) => node.syntax(),
             Self::CallExpr(node) => node.syntax(),
             Self::IndexExpr(node) => node.syntax(),
             Self::QuestionExpr(node) => node.syntax(),

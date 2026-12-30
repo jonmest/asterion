@@ -13,13 +13,13 @@ pub use generated::{
     Effect, EffectRef, Error, Expr, ExprStmt, Extern, Field, FieldExpr, FieldList, Fn, FnType,
     ForExpr, GenericParam, GenericParams, Guard, HandleExpr, HoleExpr, IfExpr, Impl, Import,
     ImportList, ImportName, IndexExpr, Interpolation, Item, LetCondition, LetStmt, ListPat,
-    Literal, LiteralPat, MatchArm, MatchArmList, MatchExpr, MemberList, ModeType, NameExpr, OrPat,
-    OutsideName, Param, ParamList, ParenExpr, PathType, Pattern, PatternList, PipeExpr,
-    QuestionExpr, RecordExpr, RecordExprField, RecordExprFields, RecordPat, RecordPatField,
-    RestExpr, RestPat, ReturnClause, ReturnExpr, Row, SelfParam, SourceFile, Statement, StringLit,
-    TemplateExpr, Test, Trait, TraitParts, TupleExpr, TuplePat, TupleType, Type, TypeArgs,
-    TypeDecl, TypeName, UnaryExpr, UpdateExpr, ValuesFrom, Variant, VariantPat, Visibility,
-    WhileExpr, WildcardPat, WithStmt,
+    Literal, LiteralPat, MatchArm, MatchArmList, MatchExpr, MemberList, ModeType, NameExpr,
+    NamedFieldExpr, OrPat, OutsideName, Param, ParamList, ParenExpr, PathType, Pattern,
+    PatternList, PipeExpr, QuestionExpr, RecordExpr, RecordExprField, RecordExprFields, RecordPat,
+    RecordPatField, RestExpr, RestPat, ReturnClause, ReturnExpr, Row, SelfParam, SourceFile,
+    Statement, StringLit, TemplateExpr, Test, Trait, TraitParts, TupleExpr, TuplePat, TupleType,
+    Type, TypeArgs, TypeDecl, TypeName, UnaryExpr, UpdateExpr, ValuesFrom, Variant, VariantPat,
+    Visibility, WhileExpr, WildcardPat, WithStmt,
 };
 pub use node::AstNode;
 pub use support::Children;

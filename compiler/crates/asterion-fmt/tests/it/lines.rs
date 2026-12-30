@@ -158,6 +158,15 @@ fn the_steps_of_a_pipeline_stand_under_its_start() {
     assert_eq!(tidy(&long), long_lines);
 }
 
+// [ARC-24], [EXP-67]
+#[test]
+fn the_names_of_a_field_stay_together() {
+    let code = "let size: FieldOf[Order, u32] =\n  .pool\n  .size\nlet all = f( .title,by:.pool . size )\n";
+    let lines = "let size: FieldOf[Order, u32] = .pool.size\nlet all = f(.title, by: .pool.size)\n";
+    assert_eq!(tidy(code), lines);
+    stays("let all = f(\n  // why\n  .title,\n)\n");
+}
+
 // [ARC-24]
 #[test]
 fn a_call_after_a_closing_bracket_stands_under_it() {

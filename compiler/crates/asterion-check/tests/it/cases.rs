@@ -578,6 +578,12 @@ fn calls_with_a_gap_and_pipelines() {
     assert_snapshot!(report(include_str!("../cases/gaps.txt")));
 }
 
+// [EXP-67]
+#[test]
+fn fields_by_their_names() {
+    assert_snapshot!(report(include_str!("../cases/named_fields.txt")));
+}
+
 // [EXP-51]
 #[test]
 fn with_statements() {

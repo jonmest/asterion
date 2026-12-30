@@ -84,7 +84,10 @@ impl Lowering<'_, '_> {
                 ty,
                 variant,
                 fields,
-            } => self.create(ty, variant.as_deref(), fields),
+            } => match self.constant_functions(id)? {
+                Some(constant) => Ok(constant),
+                None => self.create(ty, variant.as_deref(), fields),
+            },
             Expr::Array { ty, elements } => self.array(ty, elements),
             Expr::Wrap { ty, value } => self.wrap(ty, *value),
             Expr::Element { value, position } => self.element(*value, *position),

@@ -11,7 +11,7 @@ use crate::code::function::{Lowering, Valued};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{TypeScope, TypeText};
 use asterion_mir::Value;
-use asterion_mir::{Class, LocalId, Statement};
+use asterion_mir::{Class, FunctionId, LocalId, Statement};
 
 impl Lowering<'_, '_> {
     /// A function of the program as a value.
@@ -56,6 +56,17 @@ impl Lowering<'_, '_> {
         effects: &Ty,
         value: ExprId,
     ) -> Lowered<Valued> {
+        let made = self.closure_code(parameters, effects, value)?;
+        self.assign("closure", made.ty, Value::Closure(made.code, made.captured))
+    }
+
+    /// The function for a closure, before there is a value of it.
+    pub(super) fn closure_code(
+        &mut self,
+        parameters: &[VariableId],
+        effects: &Ty,
+        value: ExprId,
+    ) -> Lowered<MadeClosure> {
         let free = self.free_variables(parameters, value)?;
         let mut captured = self.scope.captured();
         captured.extend(self.evidence.iter().copied());
@@ -88,7 +99,11 @@ impl Lowering<'_, '_> {
             result: Box::new(result),
             effects: Box::new(effects.clone()),
         };
-        self.assign("closure", ty, Value::Closure(id, captured))
+        Ok(MadeClosure {
+            code: id,
+            captured,
+            ty,
+        })
     }
 
     /// Lowers the code of a closure in a new function, and gives back its parameters and the
@@ -205,6 +220,14 @@ impl Lowering<'_, '_> {
         }
         Ok(free)
     }
+}
+
+/// A closure whose code is lowered.
+pub(super) struct MadeClosure {
+    pub(super) code: FunctionId,
+    /// What it gets from outside.
+    captured: Vec<LocalId>,
+    pub(super) ty: Ty,
 }
 
 /// The code of a closure: the variables from outside that it uses, its parameters, and its result.

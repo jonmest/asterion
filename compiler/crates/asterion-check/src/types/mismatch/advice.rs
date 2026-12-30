@@ -126,6 +126,14 @@ impl Checker<'_, '_> {
         {
             return Some("this is a function; add `(...)` to call it".to_owned());
         }
+        if let (Ty::Named(item, _), Ty::Function(_)) =
+            (self.unifier.get(found), self.unifier.get(want))
+            && self.context.module_type(names::FIELD) == Some(*item)
+        {
+            let advice = "this is a field and no function: the function that reads it is \
+                          `field.get(_)`";
+            return Some(advice.to_owned());
+        }
         if let Ty::Function(function) = self.unifier.get(want)
             && let [_] = function.parameters[..]
             && same(function.result, found)

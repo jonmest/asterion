@@ -25,7 +25,8 @@ The work is split into rounds so that an edit repeats as little as possible (PAT
 3. **Resolve declarations and bodies.** `signature.rs` resolves types, bounds, and effects in a
    declaration. `code/` resolves the body into arenas with `ExprId`, `PatternId`, and `LocalId`.
    Type-independent shorthand is written out here: pipelines become calls, a call with a gap becomes a closure after
-   what is worked out before it (`code/gaps.rs`), grouping parentheses
+   what is worked out before it (`code/gaps.rs`), `.title` becomes a call with the two functions that read and
+   replace the field (`code/paths/named.rs`), grouping parentheses
    disappear, labeled arguments get their values, and patterns get a canonical tree.
 4. **Write derived declarations.** `derive/` creates the implementations and declarations that
    `deriving` asks for, such as `Eq`, `Ord`, `Debug`, and remote effect support. What it writes for

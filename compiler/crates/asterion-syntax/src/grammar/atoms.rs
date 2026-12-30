@@ -20,6 +20,7 @@ const ATOMS: &[(SyntaxKind, Atom)] = &[
     (SyntaxKind::RawQuote, string),
     (SyntaxKind::SelfKw, name),
     (SyntaxKind::Question, hole),
+    (SyntaxKind::Dot, named_field),
     (SyntaxKind::LParen, parentheses),
     (SyntaxKind::LBracket, array),
     (SyntaxKind::LBrace, records::block_or_update),
@@ -160,6 +161,45 @@ fn hole(p: &mut Parser<'_>) -> Completed {
         p.eat(SyntaxKind::LowerIdent);
     }
     hole.complete(p, SyntaxKind::HoleExpr)
+}
+
+/// Reads `.title` or `.pool.size`, which names a field of a record (EXP-67).
+fn named_field(p: &mut Parser<'_>) -> Completed {
+    let named = p.start();
+    let mut upper = "a variant is written without a dot before it, and the name of a field starts with a \
+                     lowercase letter";
+    loop {
+        if let Some(message) = wrong_name(p.nth(1), upper) {
+            p.error(SpecRule::EXP_67, message);
+            p.bump();
+            p.bump();
+            return named.complete(p, SyntaxKind::Error);
+        }
+        upper = "the names of fields start with a lowercase letter";
+        p.bump();
+        let is_away = p.spacing(0) == Spacing::NewLine;
+        if is_away || !p.keyword_name(NameCase::Lower) && !p.eat(SyntaxKind::LowerIdent) {
+            p.expected("the name of a field");
+            break;
+        }
+        if !p.at(SyntaxKind::Dot) {
+            break;
+        }
+    }
+    named.complete(p, SyntaxKind::NamedFieldExpr)
+}
+
+/// Why `after` cannot follow the dot of a field by its name, if it is something else that has a dot.
+/// `upper` is what to say about an upper-case name.
+fn wrong_name(after: SyntaxKind, upper: &'static str) -> Option<&'static str> {
+    if after == SyntaxKind::UpperIdent {
+        return Some(upper);
+    }
+    let is_number = matches!(after, SyntaxKind::Integer | SyntaxKind::Float);
+    is_number.then_some(
+        "after this dot stands the name of a field; a number has a digit before its dot, as in \
+         `0.5`",
+    )
 }
 
 /// `(a)` is grouping, and `()` and `(a, b)` are tuples (GRM-18).

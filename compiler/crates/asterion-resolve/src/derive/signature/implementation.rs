@@ -37,7 +37,8 @@ pub(crate) fn in_library(names: &Names<'_>, module: &str, name: &str) -> Option<
     declared_in(names, deriving::written(module, name)?)
 }
 
-fn declared_in(names: &Names<'_>, known: Known) -> Option<ItemId> {
+/// A declaration of the library, if the program was compiled with its module.
+pub(crate) fn declared_in(names: &Names<'_>, known: Known) -> Option<ItemId> {
     let file = names.program.modules.find(known.module)?;
     let name = names.program.symbols.intern(known.name);
     Some(names.program.given(file, name)?.item.id)

@@ -26,6 +26,26 @@ fn shout(name: String) -> String { "${name.to_upper()}!" }
 
 A function in a field needs parentheses: `(shape.area)()`.
 
+## EXP-67: Which Field Is Meant
+Wrong:
+
+<!-- wrong: EXP-67 -->
+```ml
+type Order = { id: i32, total: i32 }
+
+fn totals(orders: Array[Order]) -> Array[i32] { orders.map(.total) }
+```
+
+`.total` is a field, for functions that take one, such as `default(.port, 8080)` of `std/system/settings`. It is no function. What gives the total of an order is one:
+
+```ml
+type Order = { id: i32, total: i32 }
+
+fn totals(orders: Array[Order]) -> Array[i32] { orders.map(fn(order) order.total) }
+```
+
+Where nothing says which record has the field, write its type: `let total: FieldOf[Order, i32] = .total`.
+
 ## EFF-06: The Type Does Not Say What the Function Does
 Wrong:
 

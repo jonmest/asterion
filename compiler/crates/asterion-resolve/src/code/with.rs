@@ -121,6 +121,7 @@ impl BodyLowering<'_> {
             | ast::Expr::PipeExpr(_)
             | ast::Expr::BinaryExpr(_)
             | ast::Expr::UnaryExpr(_)
+            | ast::Expr::NamedFieldExpr(_)
             | ast::Expr::IndexExpr(_)
             | ast::Expr::QuestionExpr(_) => {
                 "`with` takes a call or the name of a function, as in `with f(a)` or `with f`"

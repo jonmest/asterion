@@ -320,6 +320,9 @@ impl Checker<'_, '_> {
         if let (Ty::Function(_), Some(note)) = (self.unifier.get(found), self.gap_note(node)) {
             return report.note(note);
         }
+        if let Some(report) = self.with_field_for_text(&report, want.ty, node) {
+            return report;
+        }
         if let Some(advice) = self.advice_for_answer(found, want.ty) {
             return report.note(advice);
         }

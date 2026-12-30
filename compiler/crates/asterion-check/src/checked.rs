@@ -41,6 +41,9 @@ pub struct Checked {
     /// Functions whose effects contain a type parameter, where other effects are allowed as well:
     /// the type that is expected there.
     pub widened: UnorderedMap<ExprId, TyId>,
+    /// For each field such as `.pool.size`, the record of each of its names, and the type of the last
+    /// one, as far as there are such fields (EXP-67).
+    pub records: UnorderedMap<ExprId, Box<[TyId]>>,
     /// For each operation with type parameters of its own, by the name such as `Store.put`.
     pub performed: UnorderedMap<ExprId, Performed>,
     /// The type parameters of the clauses for such operations. Their positions come after those of

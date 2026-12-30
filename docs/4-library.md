@@ -3464,6 +3464,39 @@ fn push[T](items: Queue[T], item: T) -> Queue[T]
 fn pop[T](items: Queue[T]) -> Option[(T, Queue[T])]
 ```
 
+## `std/core/record`
+The fields of records as values: `.title` names the field `title`, and any function can take it.
+
+```ml
+import std/core/record (FieldOf)
+
+type Order = { title: String, total: i32 } deriving (Debug, Eq)
+
+fn doubled[R](record: R, number: FieldOf[R, i32]) -> R {
+  number.set(record, number.get(record) * 2)
+}
+
+let order = Order { title: "Cake", total: 5 }
+assert(doubled(order, .total) == Order { title: "Cake", total: 10 })
+```
+
+The compiler knows the fields of the record, so `.totl` is a mistake that it finds, and
+`doubled(order, .title)` is one as well, because a title is no number.
+
+- `FieldOf[R, V]`, an opaque type. A field with a value of the type `V` in the record `R`, or in a record inside of it, as in `.pool.size`. Only its name after a dot makes one, so the name, `get`, and `set` belong together. also: lens, key path, property Traits: `Display`, `Debug`.
+
+```ml
+/// The names in the code, from the outside in: `["pool", "size"]` for `.pool.size`. What other
+/// programs see of the record can have other names.
+fn names[R, V](field: local FieldOf[R, V]) -> Array[String]
+
+/// The value of the field in a record. As a function, with a gap: `records.map(field.get(_))`.
+fn get[R, V](field: FieldOf[R, V], whole: R) -> V
+
+/// The record with another value in the field.
+fn set[R, V](field: FieldOf[R, V], whole: R, value: V) -> R
+```
+
 ## `std/core/secret`
 Values that nobody sees by accident, such as a password or a key.
 
@@ -6718,7 +6751,13 @@ pub type Shape =
 
   /// A record, with the names of its fields, and whether it takes no notice of others, as with
   /// `Decode(unknown: Ignored)`.
-  | Fields { fields: fn() -> Array[(String, Shape)], ignores_unknown: Bool }
+  | Fields {
+    fields: fn() -> Array[(String, Shape)],
+
+    /// The names that the same fields have in the code, for `outside_names`.
+    in_code: fn() -> Array[String],
+    ignores_unknown: Bool,
+  }
 
   /// A text that is one of these names: a sum type whose variants all hold nothing. `takes_others` is
   /// whether it takes every other name too, as with `Other as _`.
@@ -6742,6 +6781,11 @@ pub type Shape =
 /// Fails because the value is not what a type needs, for a `Decode` that is written by hand:
 /// `expected("a color", found)` is the failure `expected a color, found a number`.
 fn expected(what: local String, found: local Value) -> Never does Fail[DecodeError]
+
+/// The names that other programs know a field by, from the outside in: `["pool", "maxSize"]` for
+/// `.pool.max_size` in a type with `Codec(names: "camelCase")`. `None` if the shape of the type has no
+/// such field, which is only so if it was written by hand.
+fn outside_names[T: Shaped, V](field: FieldOf[T, V]) -> Option[Array[String]]
 ```
 
 ### Mistakes

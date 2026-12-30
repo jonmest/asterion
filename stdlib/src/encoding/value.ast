@@ -1,6 +1,7 @@
 /// The type `Value` of `std/encoding`, into which every format is read, and the traits `Encode` and
 /// `Decode`, which go from the types of a program to it and back.
 
+import std/core/record (FieldOf)
 import std/debug (DebugParts)
 import std/encoding/error (
   DecodeError,
@@ -82,6 +83,22 @@ pub(pkg) trait Shaped {
 
   /// The shape of an array of values of this type. Only bytes have one of their own.
   fn shape_of_many() -> Shape { Elements(fn() Self.shape()) }
+}
+
+/// The names that other programs know a field by, from the outside in: `["pool", "maxSize"]` for
+/// `.pool.max_size` in a type with `Codec(names: "camelCase")`. `None` if the shape of the type has no
+/// such field, which is only so if it was written by hand.
+pub(pkg) fn outside_names[T: Shaped, V](field: FieldOf[T, V]) -> Option[Array[String]] {
+  let mut shape = T.shape()
+  let mut names: Array[String] = []
+  for name in field.names() {
+    let Fields { fields, in_code, .. } = shape else { return None }
+    let Some(position) = in_code().position(fn(one) one == name) else { return None }
+    let (outside, inside) = fields()[position]
+    names = names.push(outside)
+    shape = inside
+  }
+  Some(names)
 }
 
 /// Types whose values can be written in every format. Each type has one form, which `Encode` writes and which is

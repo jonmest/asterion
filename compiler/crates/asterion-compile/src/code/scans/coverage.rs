@@ -20,7 +20,28 @@ pub(crate) fn pieces(body: &Body) -> UnorderedSet<ExprId> {
             pieces.insert(piece);
         }
     }
+    for piece in of_named_fields(body) {
+        pieces.remove(&piece);
+    }
     pieces
+}
+
+/// The code of the functions that a field by its name stands for, which nobody wrote (EXP-67).
+fn of_named_fields(body: &Body) -> Vec<ExprId> {
+    let mut functions = Vec::new();
+    for (_, expression) in body.expressions.iter() {
+        if let Expr::NamedField(named) = &expression.content
+            && let Some(call) = named.value
+            && let Expr::Call { arguments, .. } = &body.expressions[call].content
+        {
+            for argument in arguments {
+                if let Expr::Closure(closure) = &body.expressions[argument.value].content {
+                    functions.push(closure.value);
+                }
+            }
+        }
+    }
+    functions
 }
 
 /// The code directly in an expression that runs on its own.
@@ -76,6 +97,7 @@ fn directly_in(expression: &Expr) -> Vec<ExprId> {
         | Expr::Binary { .. }
         | Expr::Unary { .. }
         | Expr::Field { .. }
+        | Expr::NamedField(_)
         | Expr::Element { .. }
         | Expr::Call { .. }
         | Expr::MethodCall { .. }

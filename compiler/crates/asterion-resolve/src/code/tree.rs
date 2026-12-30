@@ -276,6 +276,8 @@ pub enum Expr {
         /// The name of the field.
         name: Symbol,
     },
+    /// `.pool.size` (EXP-67)
+    NamedField(NamedField),
     /// `a.0`
     Element {
         /// The tuple.
@@ -319,6 +321,27 @@ pub enum Expr {
         /// The new value.
         value: ExprId,
     },
+}
+
+/// The names in `.pool.size`, and the value that they stand for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedField {
+    /// The names, from the outside in.
+    pub parts: Box<[NamedPart]>,
+    /// Whether the name after the last dot is missing. Otherwise there is at least one.
+    pub missing: Option<ErrorReported>,
+    /// The value, which reads and replaces the field. There is none in a program in which nothing takes
+    /// a field: then the module of the type is not a part of it.
+    pub value: Option<ExprId>,
+}
+
+/// A name in `.pool.size`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NamedPart {
+    /// The name.
+    pub name: Symbol,
+    /// Its place.
+    pub node: NodeId,
 }
 
 /// A value that is written out in the code.

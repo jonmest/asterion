@@ -1,0 +1,118 @@
+// `.title` is a field of a record as a value. The place says which record is meant.
+
+import std/core/record (FieldOf)
+import std/encoding (outside_names)
+
+type Pool = { max_size: u32, name: String } deriving (Eq, Debug, Codec(names: "camelCase"))
+
+type Order = {
+  title: String,
+  total: i32,
+  pool: Pool,
+  spare as "other": Pool,
+  note: Option[String],
+} deriving (Eq, Debug, Codec)
+
+type Page[T] = { items: Array[T], next: Option[i32] } deriving (Eq, Debug)
+
+fn order() -> Order {
+  Order {
+    title: "Cake",
+    total: 5,
+    pool: Pool { max_size: 1, name: "a" },
+    spare: Pool { max_size: 2, name: "b" },
+    note: None,
+  }
+}
+
+fn doubled[R](record: R, number: FieldOf[R, i32]) -> R {
+  number.set(record, number.get(record) * 2)
+}
+
+fn values[R, V](records: Array[R], field: FieldOf[R, V]) -> Array[V] {
+  records.map(field.get(_))
+}
+
+/// Records in the order of one of their fields.
+fn sorted[R, V: Ord](records: Array[R], by: FieldOf[R, V]) -> Array[R] {
+  records.sort_by(by.get(_))
+}
+
+test "a field reads and replaces its value" {
+  let title: FieldOf[Order, String] = .title
+  assert(title.get(order()) == "Cake")
+  assert(title.set(order(), "Tea") == { ..order(), title: "Tea" })
+  assert(doubled(order(), .total).total == 10)
+}
+
+test "a path leads into a record inside, and changes nothing beside it" {
+  let size: FieldOf[Order, u32] = .pool.max_size
+  assert(size.get(order()) == 1)
+  let changed = size.set(order(), 8)
+  assert(changed == { ..order(), pool: Pool { max_size: 8, name: "a" } })
+}
+
+test "a field knows its names" {
+  let size: FieldOf[Order, u32] = .spare.max_size
+  assert(size.names() == ["spare", "max_size"])
+  assert("${size}" == "spare.max_size" && size.debug() == ".spare.max_size")
+}
+
+test "any function can take a field, with a name too, and in a list" {
+  let orders = [order(), { ..order(), total: 3 }]
+  assert(values(orders, .total) == [5, 3])
+  assert(sorted(orders, by: .total).map(fn(one) one.total) == [3, 5])
+  let texts: Array[FieldOf[Order, String]] = [.title, .pool.name, .spare.name]
+  assert(texts.map(fn(one) one.get(order())) == ["Cake", "a", "b"])
+}
+
+test "a record with a type parameter" {
+  let page = Page { items: ["a"], next: None }
+  assert(values([page], .items) == [["a"]])
+  let next: FieldOf[Page[Bool], Option[i32]] = .next
+  assert(next.set(Page { items: [true], next: None }, Some(2)).next == Some(2))
+}
+
+fn first_of[T](_like: T) -> FieldOf[Page[T], Array[T]] { .items }
+
+test "a field in a function that has a type parameter" {
+  assert(first_of(1).get(Page { items: [1, 2], next: None }) == [1, 2])
+}
+
+type Rules[R] = { total: Option[FieldOf[R, i32]] }
+
+fn no_rules[R]() -> Rules[R] { Rules { total: None } }
+
+fn with_total[R](_rules: Rules[R], field: FieldOf[R, i32]) -> Rules[R] {
+  Rules { total: Some(field) }
+}
+
+fn sum[R](rules: Rules[R], records: Array[R]) -> i32 {
+  records.map(fn(one) rules.total.map(fn(field) field.get(one)).unwrap_or(0)).sum()
+}
+
+// [TYP-41]
+test "code after a field says of which record it is" {
+  let rules = no_rules().with_total(.total)
+  assert(sum(rules, [order(), order()]) == 10)
+}
+
+test "a line that begins with a dot goes on with the line before it" {
+  let title = order().title
+  assert(title == "Cake")
+  let total: FieldOf[Order, i32] = .total
+  assert(total.get(order()) == 5)
+}
+
+opaque type Account = { owner: String, cents: i64 }
+
+test "the module of an opaque type sees its fields" {
+  let owner: FieldOf[Account, String] = .owner
+  assert(owner.get(Account { owner: "Ada", cents: 0 }) == "Ada")
+}
+
+// [TYP-56], [TYP-67]
+test "the names outside are those of the traits, and the names in the code stay" {
+  let size: FieldOf[Order, u32] = .spare.max_size
+  assert(outside_names(size) == Some(["other", "maxSize"]))
+}

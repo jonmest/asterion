@@ -357,6 +357,19 @@ impl Checker<'_, '_> {
         self.unknown_field(&owner, name, &record.fields, node)
     }
 
+    /// What is inside of the type `ty`, if it is a record whose fields can be used here.
+    pub(crate) fn open_record(&mut self, ty: TyId, node: NodeId) -> Option<Record> {
+        let Ty::Named(item, arguments) = self.unifier.get(ty).clone() else {
+            return None;
+        };
+        let creator = Creator {
+            item,
+            variant: None,
+        };
+        let content = self.content(creator, &arguments, node);
+        content.and_then(|content| Record::from_content(item.name, content))
+    }
+
     /// What is inside of a value of the type `ty`. Returns the type of an error if it is not a
     /// record.
     pub(crate) fn record_of(&mut self, ty: TyId, node: NodeId) -> Result<Record, TyId> {

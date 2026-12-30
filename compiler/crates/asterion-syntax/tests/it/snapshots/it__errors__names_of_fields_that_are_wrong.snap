@@ -1,0 +1,37 @@
+---
+source: crates/asterion-syntax/tests/it/errors.rs
+expression: shown
+---
+f(.)
+>>> 1:4 GRM-21 expected the name of a field, found `)`
+
+f(.Paid)
+>>> 1:3 EXP-67 a variant is written without a dot before it, and the name of a field starts with a lowercase letter
+
+f(.pool.Size)
+>>> 1:8 EXP-67 the names of fields start with a lowercase letter
+
+f(.5)
+>>> 1:3 EXP-67 after this dot stands the name of a field; a number has a digit before its dot, as in `0.5`
+
+f(.0)
+>>> 1:3 EXP-67 after this dot stands the name of a field; a number has a digit before its dot, as in `0.5`
+
+f(.a.)
+>>> 1:6 GRM-21 expected the name of a field, found `)`
+
+f(.type_, .match)
+>>> 1:12 LEX-11 `match` is a word of the language and cannot be a name: choose another name, such as `match_value`
+
+f(.
+  submit(a))
+>>> 2:3 GRM-21 expected the name of a field, found `submit`
+
+.a b
+>>> 1:4 GRM-01 expected a new line or `;` before `b`
+
+f(.a, b: .c.d)
+>>> 
+a
+  .b
+>>>

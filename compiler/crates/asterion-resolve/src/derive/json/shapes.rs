@@ -43,13 +43,7 @@ impl Writer<'_> {
             TypeDefinition::Alias(inside) | TypeDefinition::Wrapper(inside) => {
                 self.shape_of(*inside, &json)
             }
-            TypeDefinition::Record(fields) => {
-                let parts = self.shapes_of(fields, symbols, &json);
-                let parts = self.function_of(Vec::new(), parts);
-                let ignores_unknown = self.literal(Literal::Bool(ignores_unknown));
-                let parts = [("fields", parts), ("ignores_unknown", ignores_unknown)];
-                self.shape_named("Fields", &parts, &json)
-            }
+            TypeDefinition::Record(fields) => self.shape_of_record(fields, symbols, &json),
             TypeDefinition::Sum(variants) => {
                 let (others, declared): (Vec<_>, Vec<_>) = variants
                     .iter()
@@ -91,6 +85,28 @@ impl Writer<'_> {
                 self.shape_named("Variants", &parts, &json)
             }
         })
+    }
+
+    /// `Shape.Fields { fields: fn() [("userId", ..)], in_code: fn() ["user_id"], ignores_unknown: false }`
+    fn shape_of_record(
+        &mut self,
+        fields: &[Field],
+        symbols: &SymbolTable,
+        json: &Shapes<'_>,
+    ) -> ExprId {
+        let parts = self.shapes_of(fields, symbols, json);
+        let parts = self.function_of(Vec::new(), parts);
+        let names = fields.iter().map(|field| symbols.text(field.name));
+        let names = names.map(|name| self.string(&name)).collect();
+        let names = self.array(names);
+        let names = self.function_of(Vec::new(), names);
+        let ignores_unknown = self.literal(Literal::Bool(self.outside.ignores_unknown));
+        let parts = [
+            ("fields", parts),
+            ("in_code", names),
+            ("ignores_unknown", ignores_unknown),
+        ];
+        self.shape_named("Fields", &parts, json)
     }
 
     /// `[("id", json.shape_of(fn(id: i32) ()))]`

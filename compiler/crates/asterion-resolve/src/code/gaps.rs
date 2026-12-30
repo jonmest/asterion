@@ -268,7 +268,8 @@ impl BodyLowering<'_> {
             | Expr::Constructor(_)
             | Expr::Operation { .. }
             | Expr::FunctionOf { .. }
-            | Expr::Closure(_) => true,
+            | Expr::Closure(_)
+            | Expr::NamedField(_) => true,
             Expr::Text(_)
             | Expr::Display(_)
             | Expr::Template { .. }
@@ -329,7 +330,7 @@ impl BodyLowering<'_> {
     }
 
     /// A variable that the code does not write.
-    fn unnamed(&mut self, node: NodeId) -> LocalId {
+    pub(crate) fn unnamed(&mut self, node: NodeId) -> LocalId {
         self.locals.alloc(Local {
             name: self.base.names.program.symbols.intern("_"),
             mutability: Mutability::Fixed,

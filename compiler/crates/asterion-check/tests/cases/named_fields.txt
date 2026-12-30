@@ -1,0 +1,49 @@
+import std/core/record (FieldOf)
+type Pool = { size: u32, name: String }
+type Order = { title: String, total: i32, pool: Pool, more: Option[Pool] }
+fn read[R, V](record: R, field: FieldOf[R, V]) -> V { field.get(record) }
+fn a(order: Order) -> String { read(order, .titles) }
+fn b(order: Order) -> u32 { read(order, .pool.sizes) }
+fn c(order: Order) -> u32 { read(order, .more.size) }
+fn d(order: Order) -> u32 { read(order, .total.size) }
+fn e(order: Order) -> String { read(order, "title") }
+fn f(order: Order) -> u32 { read(order, "poolSize") }
+fn g(order: Order) -> u32 { read(order, "pool.size") }
+fn h(order: Order) -> u32 { read(order, "the size") }
+fn i[T](order: T) -> String { read(order, .title) }
+fn j(order: Order) -> i32 { read(order, .title) }
+----
+import std/core/record (FieldOf)
+import std/core/secret (Secret)
+fn read[R, V](record: R, field: FieldOf[R, V]) -> V { field.get(record) }
+fn a(secret: Secret[String]) -> String { read(secret, .hidden) }
+----
+import std/core/record (FieldOf)
+type Order = { title: String, total: i32 }
+type Kind = Paid | Open
+fn number[R](field: FieldOf[R, i32]) -> String { "${field}" }
+fn text(text: String) -> String { text }
+fn kind(kind: Kind) -> Kind { kind }
+fn a() -> String { let title = .title; "${title}" }
+fn b() -> String { number(.total) }
+fn c() -> FieldOf[Order, i32] { .title }
+fn d(orders: Array[Order]) -> Array[i32] { orders.map(.total) }
+fn e() -> String { text(.title) }
+fn f(orders: Array[Order], total: FieldOf[Order, i32]) -> Array[i32] { orders.map(total) }
+fn g() -> Kind { kind(.paid) }
+fn h() -> i32 { .total }
+----
+import std/core/record (FieldOf)
+type Order = { title: String, total: i32 }
+type Rules[R] = { names: Array[String], first: Option[R] }
+fn rules[R]() -> Rules[R] { Rules { names: [], first: None } }
+fn needed[R, V](rules: Rules[R], field: FieldOf[R, V]) -> Rules[R] {
+  { ..rules, names: rules.names.push("${field}") }
+}
+fn a() -> usize { let all = rules().needed(.title); all.names.len() }
+fn b() -> usize { let all: Rules[Order] = rules().needed(.titles); all.names.len() }
+----
+import std/core/record (FieldOf)
+type Order = { title: String }
+fn a() -> FieldOf[Order, String] { FieldOf { path: "title", read: fn(order) order.title, replace: fn(order, _) order } }
+fn b() -> FieldOf[Order, String] { record.made("title", fn(order) order.title, fn(order, _) order) }

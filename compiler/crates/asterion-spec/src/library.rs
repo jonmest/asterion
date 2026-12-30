@@ -123,6 +123,7 @@ pub mod paths {
         PROTO_WELL_KNOWN_WRAPPERS = "std/encoding/proto/well_known/wrappers";
         RANDOM = "std/system/random";
         RANGE = "std/core/range";
+        RECORD = "std/core/record";
         REDIS = "std/database/redis";
         REGEX = "std/text/regex";
         REMOTE = "std/net/remote";
@@ -181,6 +182,8 @@ pub mod names {
         ENV = ENV "Env";
         ENV_IN_MEMORY = ENV "in_memory";
         FEED = REMOTE "Feed";
+        FIELD = RECORD "FieldOf";
+        FIELD_MADE = RECORD "made";
         FILES = FILES "Files";
         FILES_IN_MEMORY = FILES "in_memory";
         FORALL = TESTING "forall";

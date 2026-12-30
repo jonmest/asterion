@@ -94,6 +94,7 @@ impl<'program, 'body> Code<'program, 'body> {
             within: Vec::new(),
             later: Vec::new(),
             held: Vec::new(),
+            without_record: Vec::new(),
             rounds,
             makes_values: None,
         }
@@ -186,6 +187,16 @@ impl Checker<'_, '_> {
         self.unifier.unify(ty, array).is_ok().then_some(element)
     }
 
+    /// Notes that the type `ty` of the code at `node` is needed and not known, unless this is the last
+    /// round, in which that is reported.
+    pub(crate) fn is_noted(&mut self, node: NodeId, ty: TyId) -> bool {
+        let is_noted = self.rounds.round != Round::Last;
+        if is_noted {
+            self.rounds.needed.push(Place { node, ty });
+        }
+        is_noted
+    }
+
     /// Says that the type `ty` of the code at `node` is not known, where `need` says why it has to
     /// be, as in ` before it is called`. Returns a type for the code to go on with.
     pub(crate) fn needs_type(
@@ -195,8 +206,7 @@ impl Checker<'_, '_> {
         ty: TyId,
         need: &str,
     ) -> TyId {
-        if self.rounds.round != Round::Last {
-            self.rounds.needed.push(Place { node, ty });
+        if self.is_noted(node, ty) {
             return self
                 .unifier
                 .variable(VariableKind::Any, Origin::Element, node);

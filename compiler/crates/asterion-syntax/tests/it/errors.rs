@@ -873,3 +873,27 @@ fn text_from_right_to_left_needs_no_such_sign() {
                 let a: String = \"\u{5e9}\u{5dc}\u{5d5}\u{5dd} C++\u{200e} \u{61c}(1) \\u{202e}\"\n";
     assert_eq!(errors(Entry::File, code), "");
 }
+
+// [EXP-67], [GRM-01]
+#[test]
+fn names_of_fields_that_are_wrong() {
+    let mistakes = [
+        "f(.)",
+        "f(.Paid)",
+        "f(.pool.Size)",
+        "f(.5)",
+        "f(.0)",
+        "f(.a.)",
+        "f(.type_, .match)",
+        "f(.\n  submit(a))",
+        ".a b",
+        // These are right.
+        "f(.a, b: .c.d)",
+        "a\n  .b",
+    ];
+    let mut shown = String::new();
+    for code in mistakes {
+        writeln!(shown, "{code}\n>>> {}", errors(Entry::Fragment, code)).unwrap();
+    }
+    insta::assert_snapshot!(shown);
+}

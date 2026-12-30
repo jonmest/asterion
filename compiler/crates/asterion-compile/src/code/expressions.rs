@@ -172,6 +172,9 @@ impl Lowering<'_, '_> {
                 name: self.code.project.text(*name),
             });
         }
+        if let asterion_resolve::Expr::NamedField(named) = content {
+            return self.named_field(id, named);
+        }
         if let asterion_resolve::Expr::Element { value, position } = content {
             return self.element(*value, *position);
         }

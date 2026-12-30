@@ -118,7 +118,8 @@ primary     = literal | template | name | "self" | "Self" | "resume" | hole
             | "[" list(expr | ".." expr) "]"
             | type_name "{" list(lower [ ":" expr ]) "}"
             | "{" ".." expr "," list(lower [ ":" expr ]) "}"
-            | block | if | match | handle | for | while ;
+            | named_field | block | if | match | handle | for | while ;
+named_field = "." lower { "." lower } ;
 hole        = "?" [ lower ] ;
 template    = lower string ;
 

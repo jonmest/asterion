@@ -232,6 +232,7 @@ impl Values<'_> {
             E::Text(_)
             | E::Display(_)
             | E::Embedded(_)
+            | E::NamedField(_)
             | E::Tuple(_)
             | E::List { .. }
             | E::Record { .. }

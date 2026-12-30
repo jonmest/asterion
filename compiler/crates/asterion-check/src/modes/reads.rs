@@ -19,6 +19,9 @@ impl Values<'_> {
             // The text is a new value, which cannot hold the one that it shows.
             self.value(*value);
         }
+        if let Expr::NamedField(named) = content {
+            self.keep_all(named.value.as_slice(), Use::Stored);
+        }
         if let Expr::Embedded(value) = content {
             // The function of a trait can take a `local` value. Without one, the value itself goes
             // into the array.

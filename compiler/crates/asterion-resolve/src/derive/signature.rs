@@ -5,5 +5,5 @@ mod implementation;
 mod several;
 
 pub(crate) use derivable::{Derivable, DerivedFunction, parameters};
-pub(crate) use implementation::{derivable, home, in_library, in_prelude, signature};
+pub(crate) use implementation::{declared_in, derivable, home, in_library, in_prelude, signature};
 pub use several::AfterDeriving;

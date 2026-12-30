@@ -166,6 +166,7 @@ PipeExpr = { value = "Expr", function = "Expr#2" }
 BinaryExpr = { left = "Expr", right = "Expr#2" }
 UnaryExpr = { operand = "Expr" }
 FieldExpr = { value = "Expr" }
+NamedFieldExpr = { names = "LowerIdent*" }
 CallExpr = { function = "Expr", arguments = "ArgList", block = "BlockArg" }
 BlockArg = { body = "Block" }
 ArgList = { arguments = "Arg*" }
@@ -194,6 +195,6 @@ Expr = [
   "Literal", "StringLit", "TemplateExpr", "NameExpr", "HoleExpr", "ParenExpr", "TupleExpr",
   "ArrayExpr", "RecordExpr", "UpdateExpr", "Block", "IfExpr", "MatchExpr", "HandleExpr", "ForExpr",
   "WhileExpr", "ClosureExpr", "ReturnExpr", "BreakExpr", "ContinueExpr", "PipeExpr", "BinaryExpr",
-  "UnaryExpr", "FieldExpr", "CallExpr", "IndexExpr", "QuestionExpr",
+  "UnaryExpr", "FieldExpr", "NamedFieldExpr", "CallExpr", "IndexExpr", "QuestionExpr",
 ]
 Pattern = ["OrPat", "WildcardPat", "LiteralPat", "BindPat", "VariantPat", "RecordPat", "TuplePat", "ListPat"]

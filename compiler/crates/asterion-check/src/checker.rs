@@ -17,6 +17,7 @@ use crate::code::effects::operations::Within;
 use crate::code::effects::resume::Resume;
 use crate::code::effects::scopes::{Allowed, Limit, Need, Performed, Scope};
 use crate::code::literals::{Number, ZeroDivision};
+use crate::code::methods::named_fields::WithoutRecord;
 use crate::code::operators::Demand;
 use crate::context::Context;
 use crate::found::Found;
@@ -82,6 +83,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) later: Vec<Option<Later>>,
     /// The values before closures with a gap that were not used yet (EXP-11).
     pub(crate) held: Vec<Held>,
+    /// The fields such as `.title` of which nothing said to which record they belong (EXP-67).
+    pub(crate) without_record: Vec<WithoutRecord>,
     /// Types that code needs before the code after it says what they are.
     pub(crate) rounds: Rounds,
     /// The function that makes the values of the template which is being checked (EXP-29).
@@ -371,6 +374,7 @@ impl<'program> Checker<'program, '_> {
     /// Reports what is left to report, and returns what was found out.
     pub(crate) fn finish(&mut self) -> Checked {
         self.report_missing_from_signature();
+        self.report_fields_without_record();
         self.report_unknown();
         self.check_demands();
         self.check_numbers();

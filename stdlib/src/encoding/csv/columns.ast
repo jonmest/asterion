@@ -95,7 +95,7 @@ pub(pkg) fn check_header(shape: Shape, header: Header) -> Unit does Fail[DecodeE
 
   let mut mistakes: Array[Mistake] = []
   let (wanted, ignores_unknown) = match shape {
-    Fields { fields, ignores_unknown } => (fields(), ignores_unknown)
+    Fields { fields, ignores_unknown, .. } => (fields(), ignores_unknown)
     // A row needs only the fields of its own variant.
     Variants { tag, variants, ignores_unknown, .. } => {
       let fields = variants().flat_map(fn(variant) variant.1)

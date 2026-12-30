@@ -5,6 +5,7 @@ mod beside;
 mod fields;
 mod foreign;
 pub(crate) mod found;
+pub(crate) mod named_fields;
 mod of_traits;
 mod on_value;
 mod related;

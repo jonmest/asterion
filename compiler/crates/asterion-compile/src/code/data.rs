@@ -3,7 +3,7 @@
 use asterion_check::Creator;
 use asterion_core::{BuiltIn, Effects, Expr, Field, Step, VariableId};
 use asterion_diag::ErrorReported;
-use asterion_resolve::{ExprId, FieldValue, TypeDefinition};
+use asterion_resolve::{ExprId, FieldValue, NamedField, TypeDefinition};
 use asterion_span::NodeId;
 
 use crate::code::lowering::Lowering;
@@ -53,6 +53,45 @@ impl Lowering<'_, '_> {
             ty: self.ty_of(id)?,
             variant: creator.variant.map(|name| self.code.project.text(name)),
             fields: self.fields(values)?.into(),
+        })
+    }
+
+    /// `.title`: the record that the called function makes of its arguments. So
+    /// it can be a part of the program that is there from the start, as a text is.
+    // [EXP-67]
+    pub(crate) fn named_field(
+        &mut self,
+        id: ExprId,
+        named: &NamedField,
+    ) -> Result<Expr, ErrorReported> {
+        let node = self.node(id);
+        let Some(call) = named.value else {
+            return Err(self.broken(node, "nothing says what a field by its name is"));
+        };
+        let ty = self.ty_of(call)?;
+        let definition = if let asterion_core::Ty::Named { id, .. } = ty {
+            self.code.definition(id)
+        } else {
+            None
+        };
+        let (
+            Some(TypeDefinition::Record(declared)),
+            asterion_resolve::Expr::Call { arguments, .. },
+        ) = (definition, &self.code.body.expressions[call].content)
+        else {
+            return Err(self.broken(node, "a field by its name is no record"));
+        };
+        let mut fields = Vec::new();
+        for (field, argument) in declared.iter().zip(arguments) {
+            fields.push(Field {
+                name: self.code.project.text(field.name),
+                value: self.expr(argument.value)?,
+            });
+        }
+        Ok(Expr::Create {
+            ty,
+            variant: None,
+            fields: fields.into(),
         })
     }
 

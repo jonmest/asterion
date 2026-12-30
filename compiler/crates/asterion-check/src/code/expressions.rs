@@ -133,6 +133,7 @@ impl Checker<'_, '_> {
             } => self.record(id, *constructor, fields, want),
             E::Update { base, fields } => self.update(*base, fields),
             E::Field { value, name } => self.field(*value, *name, n),
+            E::NamedField(named) => self.named_field(id, named, want),
             E::Element { value, position } => self.element(*value, *position, n),
             E::Block { statements, value } => self.block(statements, *value, n, want),
             E::If { .. } | E::IfLet { .. } => self.any_if(id, n, want),

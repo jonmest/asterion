@@ -45,3 +45,8 @@ fn f() -> i32 { let pair = (1, 2); pair.99999999999 + pair.Name }
 ----
 type P = { x: i32 }
 fn f(p: P) -> P { let _ = P { x: 1, x: 2 }; { ..p, x: 1, x: 2 } }
+----
+import std/core/record (FieldOf)
+type P = { x: i32 }
+fn f(p: P) -> i32 { .x.abs() }
+fn g(p: P) -> i32 { .x() }

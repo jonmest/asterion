@@ -128,6 +128,7 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::Record { .. }
         | Expr::Update { .. }
         | Expr::Field { .. }
+        | Expr::NamedField(_)
         | Expr::Block { .. }
         | Expr::If { .. }
         | Expr::IfLet { .. }

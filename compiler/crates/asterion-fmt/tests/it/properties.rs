@@ -30,6 +30,8 @@ fn expression() -> impl Strategy<Value = String> {
         "a_rather_long_name_for_a_value",
         "true",
         "?hole",
+        ".title",
+        ".pool.size",
     ]);
     leaf.prop_map(str::to_owned)
         .prop_recursive(6, 60, 4, |inner| {

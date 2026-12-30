@@ -155,6 +155,8 @@ pub(crate) struct Found {
     pub(crate) open_calls: Vec<OpenCall>,
     /// Functions, and the types that are expected of them.
     pub(crate) wanted: Vec<TypeAt>,
+    /// The fields such as `.pool.size`, with the record of each name in them (EXP-67).
+    pub(crate) records: Vec<TypesAt>,
     /// The effects of the declaration.
     pub(crate) row: Option<TyId>,
     pub(crate) passed: Passed,
@@ -405,6 +407,14 @@ impl Checker<'_, '_> {
                 *ty = self.finish_type(*ty, &mut checked.types, done, node);
             }
             checked.handled.insert(*id, types);
+        }
+        for TypesAt { id, types } in &found.records {
+            let node = self.node(*id);
+            let mut types = types.clone();
+            for ty in &mut types {
+                *ty = self.finish_type(*ty, &mut checked.types, done, node);
+            }
+            checked.records.insert(*id, types);
         }
         for TypeAt { id, ty: wanted } in &found.wanted {
             let node = self.node(*id);

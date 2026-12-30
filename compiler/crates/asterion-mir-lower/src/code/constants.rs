@@ -4,7 +4,7 @@
 //! are, because the code around it often needs only its fields, as a loop does those of `0..10`.
 
 use asterion_abi::Kind;
-use asterion_core::{Expr, ExprId, Field, Float, Literal, Ty};
+use asterion_core::{Expr, ExprId, Field, Float, Literal, Ty, VariableId};
 use asterion_mir::{Static, StaticField, StaticId, Value};
 
 use crate::code::function::{Lowering, Valued};
@@ -32,9 +32,35 @@ impl Lowering<'_, '_> {
             parts.iter().all(|part| self.is_constant(*part))
         } else if let Expr::Wrap { value, .. } = expression {
             self.is_constant(*value)
+        } else if let Expr::Closure {
+            parameters, value, ..
+        } = expression
+        {
+            self.is_alone(parameters, *value)
         } else {
             matches!(expression, Expr::Literal(_))
         }
+    }
+
+    /// Whether the code of a closure uses nothing from outside.
+    fn is_alone(&self, parameters: &[VariableId], value: ExprId) -> bool {
+        self.scope.captured().is_empty()
+            && self.evidence.is_empty()
+            && (self.free_variables(parameters, value)).is_ok_and(|free| free.is_empty())
+    }
+
+    /// The static object for a record with functions, if everything in it is written in the program,
+    /// such as the field `.title` (EXP-67), or `None` for all others.
+    pub(crate) fn constant_functions(&mut self, id: ExprId) -> Lowered<Option<Valued>> {
+        let Expr::Create { fields, .. } = &self.body.expressions[id] else {
+            return Ok(None);
+        };
+        let is_function =
+            |field: &Field| matches!(self.body.expressions[field.value], Expr::Closure { .. });
+        if !fields.iter().any(is_function) {
+            return Ok(None);
+        }
+        self.constant_object(id)
     }
 
     fn constant(&mut self, id: ExprId) -> Lowered<(StaticField, Ty)> {
@@ -56,6 +82,15 @@ impl Lowering<'_, '_> {
             Ok((StaticField::Static(object), Ty::Tuple(types.into())))
         } else if let Expr::Wrap { ty, value } = expression {
             Ok((self.constant(*value)?.0, ty.clone()))
+        } else if let Expr::Closure {
+            parameters,
+            effects,
+            value,
+        } = expression
+        {
+            let made = self.closure_code(parameters, effects, *value)?;
+            let object = self.context.static_closure(made.code)?;
+            Ok((StaticField::Static(object), made.ty))
         } else if let Expr::Literal(Literal::String(text)) = expression {
             let text = self.context.text(text)?;
             Ok((StaticField::Static(text), Ty::String))

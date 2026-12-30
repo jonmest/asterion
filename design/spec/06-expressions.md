@@ -182,6 +182,23 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   - `base` is any expression. There is one, and it comes first, before the fields that take the place of its own. The message for another place, for a second one, for `...` in place of `..`, and for the name of a type before the `{` SHALL show how it is written.
   - There SHALL be at least one field. `{ ..base }` alone says the same as `base`.
 - **[EXP-25]** Tuple elements are accessed by zero-based index (`pair.0`, `pair.1`).
+- **[EXP-67]** **A field by its name:** `.title` names the field `title` of a record. It is a value of the type `FieldOf[R, V]` of `std/core/record`, where `R` is the record and `V` the type of the field. Any function can take one:
+  ```ml
+  fn doubled[R](record: R, number: FieldOf[R, i32]) -> R {
+    number.set(record, number.get(record) * 2)
+  }
+
+  doubled(order, .total)               // `FieldOf[Order, i32]`
+  settings.default(.pool.size, 5)      // `FieldOf[Config, u32]`
+  let title: FieldOf[Order, String] = .title
+  ```
+  - **What it has:** `field.get(record)` is the value of the field in a record, `field.set(record, value)` the record with another value in it, and `field.names()` the names of the code, from the outside in. `"${field}"` is these names with a `.` between them. The three belong together, because only `.title` makes a `Field`.
+  - **A path:** `.pool.size` is the field `size` of the record in the field `pool`. Every name but the last one is that of a field that always holds a record. What is in an `Option`, an array, or a variant has no path, because it may not be there.
+  - **Which record is meant** follows from the place alone: the parameter, the type after the name of a `let`, or the type of the field or the result that it is a value for. The code after it counts as well (`[TYP-41]`). If nothing says it, the message SHALL say to write the type at a `let`. There is no other form with the type in it.
+  - The record SHALL have the field, and the code SHALL see it: outside of its module, an `opaque` type has no fields (`[MOD-14]`), and a type parameter has none anywhere. The message for a name that the record does not have names the one that is most like it. Where a text stands and a `Field` is needed, the message shows the field.
+  - **It is no function.** `orders.map(.total)` is a compile-time error, whose message shows `fn(order) order.total`. Nothing turns the one into the other by itself. A function that got a `Field` makes one with a gap (`[EXP-11]`): `records.map(field.get(_))`.
+  - It is neither a value with a name before the dot nor a call. `.title.trim()` is a compile-time error, whose message shows the closure, and so is `.Paid`, because a variant is written without a dot.
+  - A line that begins with `.` goes on with the line before it (`[GRM-01]`). So `.title` never begins a statement.
 
 ## 7. Closures
 - **[EXP-26]** A closure is written with `fn`, as the type of a function is: `fn(x, y) x + y`, `fn() 0`, or `fn(x: i32) -> i32 { ... }`. Its body is one expression or a block. With a result type, it is a block. A declaration has a name after `fn`, and a closure has `(`. The body of a declaration is a block, or `=` and one expression, which means the same as a block with only that expression: `fn double(x: i32) -> i32 = x * 2` is `fn double(x: i32) -> i32 { x * 2 }`. The expression may start on the line after `=` and ends where the value of a `let` would (`[GRM-01]`). The result type is still written (`[TYP-16]`). A `test` has a block, and a function without a body, in an `effect` or an `extern` block, has no `=`.
