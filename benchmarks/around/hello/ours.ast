@@ -1,0 +1,6 @@
+/// The smallest program: it says something, and ends when nobody listens any more.
+
+fn main() {
+  print_line("hello")
+  let _ = Console.read_line()
+}
