@@ -34,14 +34,10 @@ impl Checker<'_, '_> {
         })
     }
 
-    /// The names of these functions, and of those beside the traits (TYP-83).
+    /// The names of these functions.
     pub(super) fn names_from_traits(&self, ty: TyId) -> Vec<String> {
         let members = self.trait_functions(ty).into_iter();
-        let members = members.map(|member| member.name);
-        let beside = self.traits_of(ty).into_iter();
-        let beside = beside.flat_map(|of| self.all_beside(of));
-        let names = members.chain(beside.map(|function| function.name));
-        names.map(|name| self.text(name)).collect()
+        members.map(|member| self.text(member.name)).collect()
     }
 
     /// What these functions are called that people may call `written`.

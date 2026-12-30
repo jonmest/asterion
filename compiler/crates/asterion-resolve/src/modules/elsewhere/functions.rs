@@ -6,7 +6,7 @@ use asterion_spec::library;
 
 use crate::modules::checks::indexes;
 use crate::modules::elsewhere::missing::{Advice, Missing, OPERATION, Role};
-use crate::modules::item_tree::{Item, ItemKind, Visibility};
+use crate::modules::item_tree::{Item, ItemKind};
 use crate::modules::names::Primitive;
 use crate::modules::suggest;
 
@@ -96,8 +96,7 @@ impl Missing<'_> {
         ))
     }
 
-    /// The trait that every module knows and that has a function with this name, or one beside it
-    /// (TYP-83).
+    /// The trait that every module knows and that has a function with this name.
     fn trait_with_it(&self) -> Option<OfTrait> {
         let program = self.program;
         let name = program.text(self.name);
@@ -106,11 +105,7 @@ impl Missing<'_> {
         let mut found = traits.filter_map(|given| {
             let of = program.text(given.item.id.name);
             let tree = (program.trees)(given.item.id.file);
-            let own = tree.named(program.symbols.intern(&format!("{of}.{name}")));
-            let is_public = |item: &&Item| {
-                item.kind == ItemKind::Function && item.visibility == Visibility::Public
-            };
-            let function = own.or_else(|| tree.named(self.name).filter(is_public))?;
+            let function = tree.named(program.symbols.intern(&format!("{of}.{name}")))?;
             let is_static = function.kind == ItemKind::TraitFunction { takes_self: false };
             Some(OfTrait {
                 of,

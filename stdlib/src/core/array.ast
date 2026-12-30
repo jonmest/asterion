@@ -337,6 +337,12 @@ pub fn sort_with[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Arr
   array_sort_by(items, compare)
 }
 
+/// The smallest element, as `Iter` finds it. `Ord.min(one, other)` is the smaller one of two arrays.
+pub fn min[T: Ord](items: local Array[T]) -> Option[T] { Iter.min(items) }
+
+/// The largest element, as `Iter` finds it. `Ord.max(one, other)` is the larger one of two arrays.
+pub fn max[T: Ord](items: local Array[T]) -> Option[T] { Iter.max(items) }
+
 /// The element for which `key` gives the least, the first one of several, or `None` if there is none.
 pub fn min_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Option[T] does E {
   best(items, items.map(key), fn(order) order == Ordering.Less)

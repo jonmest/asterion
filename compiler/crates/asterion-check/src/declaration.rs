@@ -4,8 +4,8 @@ use std::mem;
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{
-    Binding, Bound, Derived, Enclosing, FunctionSignature, Generic, Item, ItemKind, ParamId,
-    Payload, Signature, SignatureKind, TypeDefinition, TypeId,
+    Bound, Derived, Enclosing, FunctionSignature, Generic, Item, ItemKind, ParamId, Payload,
+    Signature, SignatureKind, TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
@@ -79,8 +79,8 @@ fn check_written(
     let all = generics::all_generics(signature);
     let source = generics::source(signature, &all, &arguments);
     let mut written = Written::new(*context, item, &mut unifier.types, diagnostics);
-    for binding in own_bindings(signature) {
-        written.ty(binding.ty, source);
+    for ty in types_of_bounds(signature) {
+        written.ty(ty, source);
     }
     if let SignatureKind::Type(TypeDefinition::Alias(target), _) = &signature.kind {
         written.alias(*target, source);
@@ -118,19 +118,21 @@ fn check_written(
     }
 }
 
-/// The types that the bounds of a declaration fix, as in `Iter[Item = i32]`. The trait or
-/// implementation around a function checks its own bounds.
-fn own_bindings(signature: &Signature) -> Vec<&Binding> {
+/// The types that the bounds of a declaration fix, as in `Iter[Item = i32]`, and the `Self.Item` that
+/// they are for (TYP-104). The trait or implementation around a function checks its own bounds.
+fn types_of_bounds(signature: &Signature) -> Vec<TypeId> {
     let outer = signature
         .enclosing
         .map_or(0, |enclosing| enclosing.generics);
     let generics = signature.generics.iter().skip(outer);
+    let of_self = generics.clone().filter_map(|generic| generic.stands_for);
     let mut bounds: Vec<&Bound> = generics.flat_map(|generic| &generic.bounds).collect();
     // The traits after the colon of a trait (TYP-36).
     if let SignatureKind::Trait(declared) = &signature.kind {
         bounds.extend(&declared.required);
     }
-    bounds.iter().flat_map(|bound| &bound.bindings).collect()
+    let bindings = bounds.iter().flat_map(|bound| &bound.bindings);
+    of_self.chain(bindings.map(|binding| binding.ty)).collect()
 }
 
 /// The type parameters of a declaration as seen from inside, also those of the operations of an

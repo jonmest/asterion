@@ -158,7 +158,22 @@ pub(pkg) trait Float: Numeric + Neg {
   /// `pi`.
   fn atan2(self, x: Self) -> Self { number_atan2(self, x) }
 
-  fn _nearest(self) -> Self { number_round(self) }
+  /// The nearest whole number, or the nearest one with at most `places` digits after the `.`, as
+  /// `to_fixed` finds it. In the middle between two, it is the one that is further from 0.
+  ///
+  /// ```ml
+  /// assert(2.5.round() == 3.0 && (-2.5).round() == -3.0)
+  /// assert(1.005.round(places: 2) == 1.01)
+  /// ```
+  fn round(self, places: usize = 0) -> Self {
+    if places == 0 || !self.is_finite() {
+      number_round(self)
+    } else if places > most_places {
+      self
+    } else {
+      Self.parse(self.to_fixed(places)).unwrap_or(self)
+    }
+  }
 
   /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
   /// spaces. The result is the nearest number of the type.
@@ -179,23 +194,6 @@ pub(pkg) trait Float: Numeric + Neg {
 impl Float for f32 { type Bits = u32 }
 
 impl Float for f64 { type Bits = u64 }
-
-/// The nearest whole number, or the nearest one with at most `places` digits after the `.`, as
-/// `to_fixed` finds it. In the middle between two, it is the one that is further from 0.
-///
-/// ```ml
-/// assert(2.5.round() == 3.0 && (-2.5).round() == -3.0)
-/// assert(1.005.round(places: 2) == 1.01)
-/// ```
-pub fn round[F: Float](number: F, places: usize = 0) -> F {
-  if places == 0 || !number.is_finite() {
-    number._nearest()
-  } else if places > most_places {
-    number
-  } else {
-    F.parse(number.to_fixed(places)).unwrap_or(number)
-  }
-}
 
 /// No number shows more digits after the `.`: the last digit of the smallest one, `5e-324`, is the
 /// 324th.

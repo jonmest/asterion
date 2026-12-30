@@ -4,7 +4,6 @@ use asterion_spec::library;
 use asterion_syntax::ast::{AstNode, Import, ImportList};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
-use crate::members;
 use crate::modules::{self, Item, Kind, Module, ModuleText, PassedOn, Role};
 use crate::names::Names;
 use crate::traits::Traits;
@@ -112,11 +111,6 @@ fn parts(module: &ModuleText<'_>, traits: &Traits) -> Read {
         let mut item = modules::item(&node, module.text, of_type.unwrap_or_default())?;
         if item.kind == Kind::Trait {
             item.types = traits.types_with(&item.name);
-            // Nobody can import those of the core on their own.
-            if module.path.starts_with("std/core/") {
-                let beside = members::beside(&file, module.text, &item.name);
-                item.members.extend(beside);
-            }
         }
         Some((audience(&node)?, item))
     });

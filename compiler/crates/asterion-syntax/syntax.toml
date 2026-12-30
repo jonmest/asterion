@@ -85,8 +85,9 @@ ImportName = { lower = "LowerIdent", upper = "UpperIdent" }
 Visibility = {}
 
 Fn = { visibility = "Visibility", name = "LowerIdent", generics = "GenericParams", params = "ParamList", return_type = "Type", effects = "Row", body = "Block" }
-GenericParams = { params = "GenericParam*" }
+GenericParams = { params = "GenericParam*", of_self = "SelfBound*" }
 GenericParam = { once = "OnceKw", name = "UpperIdent", bounds = "Bound*" }
+SelfBound = { of = "Type", bounds = "Bound*" }
 Bound = { name = "TypeName", bindings = "AssocBinding*" }
 AssocBinding = { name = "UpperIdent", value = "Type" }
 ParamList = { self_param = "SelfParam", params = "Param*" }

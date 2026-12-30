@@ -715,6 +715,15 @@ pub trait Float: Numeric + Neg {
   /// `pi`.
   fn atan2(self, x: Self) -> Self
 
+  /// The nearest whole number, or the nearest one with at most `places` digits after the `.`, as
+  /// `to_fixed` finds it. In the middle between two, it is the one that is further from 0.
+  ///
+  /// ```ml
+  /// assert(2.5.round() == 3.0 && (-2.5).round() == -3.0)
+  /// assert(1.005.round(places: 2) == 1.01)
+  /// ```
+  fn round(self, places: usize = 0) -> Self
+
   /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
   /// spaces. The result is the nearest number of the type.
   /// also: from_string, from_str, value_of
@@ -953,6 +962,38 @@ pub trait Iter {
 
   /// How many elements make `condition` true.
   fn count[E](local self, condition: fn(Self.Item) -> Bool does E) -> usize does E
+
+  /// The sum of the elements, which is 0 if there are none. Panics if it does not fit.
+  /// also: total
+  ///
+  /// ```ml
+  /// assert([1, 2, 3].sum() == 6)
+  /// assert((1..=100).sum() == 5050)
+  /// ```
+  fn sum[Self.Item: Zero](local self) -> Self.Item
+
+  /// The product of the elements, which is 1 if there are none. Panics if it does not fit.
+  ///
+  /// ```ml
+  /// assert((1..=5).product() == 120)
+  /// ```
+  fn product[Self.Item: One](local self) -> Self.Item
+
+  /// The smallest element, or `None` if there are none. The first one of several that are equal.
+  /// also: minimum
+  ///
+  /// ```ml
+  /// assert([3, 1, 2].min() == Some(1))
+  /// ```
+  fn min[Self.Item: Ord](local self) -> Option[Self.Item]
+
+  /// The largest element, or `None` if there are none. The first one of several that are equal.
+  /// also: maximum
+  ///
+  /// ```ml
+  /// assert(["b", "c", "a"].max() == Some("c"))
+  /// ```
+  fn max[Self.Item: Ord](local self) -> Option[Self.Item]
 }
 
 /// Why a text could not be read as a number.
@@ -2991,6 +3032,12 @@ fn sort_by[T, K: Ord, E](
 /// Also known as `sort_by`, `sorted_with`.
 fn sort_with[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T]
 
+/// The smallest element, as `Iter` finds it. `Ord.min(one, other)` is the smaller one of two arrays.
+fn min[T: Ord](items: local Array[T]) -> Option[T]
+
+/// The largest element, as `Iter` finds it. `Ord.max(one, other)` is the larger one of two arrays.
+fn max[T: Ord](items: local Array[T]) -> Option[T]
+
 /// The element for which `key` gives the least, the first one of several, or `None` if there is none.
 fn min_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Option[T] does E
 
@@ -3298,6 +3345,12 @@ fn rest[T](list: local List[T]) -> List[T]
 
 /// The elements from the last one to the first.
 fn reverse[T](list: local List[T]) -> List[T]
+
+/// The smallest element, as `Iter` finds it. `Ord.min(one, other)` is the smaller one of two lists.
+fn min[T: Ord](list: local List[T]) -> Option[T]
+
+/// The largest element, as `Iter` finds it. `Ord.max(one, other)` is the larger one of two lists.
+fn max[T: Ord](list: local List[T]) -> Option[T]
 ```
 
 ## `std/core/output`

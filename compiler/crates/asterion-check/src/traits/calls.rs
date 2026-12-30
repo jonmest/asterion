@@ -304,9 +304,6 @@ impl Checker<'_, '_> {
             return Err(self.poison(error));
         }
         let ty = self.unifier.types.add(Ty::Param(of));
-        if let Some(found) = self.type_function_beside(id, ty, name, node) {
-            return found;
-        }
         if let Some(found) = self.function_on(id, ty, name, node) {
             return found;
         }
@@ -340,9 +337,6 @@ impl Checker<'_, '_> {
             self.unifier.discard(&open);
             return self.function(id, found, node);
         }
-        if let Some(found) = self.type_function_beside(id, ty, name, node) {
-            return found;
-        }
         if let Some(found) = self.function_on(id, ty, name, node) {
             return found;
         }
@@ -353,24 +347,6 @@ impl Checker<'_, '_> {
         let report = self.no_such_function(ty, name, Form::Type, node);
         let error = self.report(report);
         Err(self.poison(error))
-    }
-
-    /// A function beside a trait that is called on a type, such as `i32.parse`. Returns `None` if there
-    /// is none.
-    // [TYP-83]
-    fn type_function_beside(
-        &mut self,
-        id: ExprId,
-        ty: TyId,
-        name: Symbol,
-        node: NodeId,
-    ) -> Option<Result<Callable, TyId>> {
-        let found = self.beside_trait(ty, name, Form::Type, node)?;
-        Some(found.and_then(|beside| {
-            let callable = self.function(id, beside.function, node)?;
-            self.stands_for(beside, ty);
-            Ok(callable)
-        }))
     }
 
     /// A function of a trait that is called on a type. Returns `None` if no trait has it.

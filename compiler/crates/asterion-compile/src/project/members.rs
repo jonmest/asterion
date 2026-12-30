@@ -393,8 +393,7 @@ fn all_implemented(asked: &Asked<'_>, owner: Owner) -> Vec<ItemId> {
     traits
 }
 
-/// The functions of a trait, and those beside it: those that take `self` for a value, or all of them
-/// for a type.
+/// The functions of a trait: those that take `self` for a value, or all of them for a type.
 fn trait_functions(asked: &Asked<'_>, of: ItemId, form: Form) -> Vec<Candidate> {
     let Some(SignatureKind::Trait(declared)) = asked.signature(of).map(|it| &it.kind) else {
         return Vec::new();
@@ -416,23 +415,5 @@ fn trait_functions(asked: &Asked<'_>, of: ItemId, form: Form) -> Vec<Candidate> 
         candidate.label = asked.text_of(member.name);
         Some(candidate)
     });
-    candidates.chain(beside(asked, of)).collect()
-}
-
-/// The functions beside a trait, whose first parameter is a value of any type with it (TYP-83).
-fn beside(asked: &Asked<'_>, of: ItemId) -> Vec<Candidate> {
-    let functions = asked.given_by(of.file).into_iter().filter(|item| {
-        let signature = asked.signature(item.id);
-        signature.is_some_and(|signature| is_beside(signature, of))
-    });
-    let candidates = functions.map(|item| asked.candidate(item.id, None, CandidateKind::Function));
-    candidates.flatten().collect()
-}
-
-fn is_beside(signature: &Signature, of: ItemId) -> bool {
-    let SignatureKind::Function(function) = &signature.kind else {
-        return false;
-    };
-    let first = function.parameters.first();
-    first.is_some_and(|first| signature.bounds_of(first.ty).any(|bound| bound == of))
+    candidates.collect()
 }

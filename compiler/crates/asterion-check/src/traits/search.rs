@@ -118,6 +118,8 @@ pub(crate) struct Search<'program, 'state> {
     pub(super) unifier: &'state mut Unifier,
     /// What is being looked for, from the outside to the inside.
     open: Vec<(TyId, ItemId)>,
+    /// Whether it finds out what a type stands for that the declaration needs a trait of (TYP-104).
+    pub(super) is_in_need: bool,
 }
 
 impl<'program, 'state> Search<'program, 'state> {
@@ -131,6 +133,7 @@ impl<'program, 'state> Search<'program, 'state> {
             signature,
             unifier,
             open: Vec::new(),
+            is_in_need: false,
         }
     }
 
@@ -154,6 +157,9 @@ impl<'program, 'state> Search<'program, 'state> {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..) => {}
+        }
+        if let Some(evidence) = self.need_of_self(ty, of) {
+            return Ok(evidence);
         }
         // Two implementations for all types can ask for each other without end.
         if self.open.contains(&(ty, of)) || self.has_no_form(ty, of) {
@@ -234,6 +240,9 @@ impl<'program, 'state> Search<'program, 'state> {
         {
             return Ok(true);
         }
+        if self.need_of_self(ty, of).is_some() {
+            return Ok(true);
+        }
         if self.open.contains(&(ty, of)) || self.has_no_form(ty, of) {
             return Ok(false);
         }
@@ -297,7 +306,7 @@ impl<'program, 'state> Search<'program, 'state> {
     }
 
     /// The traits that lead from a bound of a type parameter to the trait `of` (TYP-36).
-    fn path(&self, parameter: ParamId, of: ItemId) -> Option<Box<[ItemId]>> {
+    pub(super) fn path(&self, parameter: ParamId, of: ItemId) -> Option<Box<[ItemId]>> {
         let generic = self.signature.generics.get(parameter.position())?;
         let bounds = generic.bounds.iter().filter_map(|bound| bound.of.ok());
         path(bounds.collect(), of, &self.context)

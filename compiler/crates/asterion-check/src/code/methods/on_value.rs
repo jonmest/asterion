@@ -38,26 +38,23 @@ impl Checker<'_, '_> {
         is_open || self.is_same_type(*first, ty)
     }
 
-    /// Whether the first parameter of a function is for a value of any type with a trait that the type `ty`
-    /// does not have, as that of `http.json` for a `Response`.
-    pub(super) fn lacks_a_trait(&mut self, function: ItemId, ty: TyId) -> bool {
-        let Some(signature) = (self.context.signatures)(function) else {
-            return false;
-        };
+    /// The trait that the type `ty` does not have, if the first parameter of a function is for a value of
+    /// any type with it, as that of `http.json` for a `Response`.
+    pub(super) fn lacks_a_trait(&mut self, function: ItemId, ty: TyId) -> Option<ItemId> {
+        let signature = (self.context.signatures)(function)?;
         let SignatureKind::Function(declared) = &signature.kind else {
-            return false;
+            return None;
         };
-        let Some(first) = declared.parameters.first() else {
-            return false;
-        };
+        let first = declared.parameters.first()?;
         let TypeRef::Param(parameter) = without_modes(signature, first.ty) else {
-            return false;
+            return None;
         };
         let generic = signature.generics.get(parameter.position());
         let bounds = generic.map_or(&[][..], |generic| &generic.bounds);
-        bounds.iter().filter_map(|bound| bound.of.ok()).any(|of| {
+        let mut traits = bounds.iter().filter_map(|bound| bound.of.ok());
+        traits.find(|of| {
             let mut search = Search::new(self.context, self.signature, &mut self.unifier);
-            matches!(search.is_possible(ty, of), Ok(false))
+            matches!(search.is_possible(ty, *of), Ok(false))
         })
     }
 

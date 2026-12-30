@@ -215,6 +215,15 @@ pub(super) fn generics(p: &mut Parser<'_>) {
     p.bump();
     p.list(close, |p| {
         let param = p.start();
+        // `Self.Item: Zero`: what a function of a trait needs of a type that is chosen (TYP-104).
+        if p.at(SyntaxKind::SelfTypeKw) {
+            types::ty(p);
+            if p.expect(SyntaxKind::Colon) {
+                bounds(p);
+            }
+            param.complete(p, SyntaxKind::SelfBound);
+            return;
+        }
         if p.nth(1) == SyntaxKind::UpperIdent {
             p.eat_keyword(SyntaxKind::OnceKw);
         }

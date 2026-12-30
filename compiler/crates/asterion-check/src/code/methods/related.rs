@@ -398,21 +398,16 @@ impl Checker<'_, '_> {
     /// Says how to call a function `name` that is not in the module of the type `ty`, but in this
     /// module or in one that it imports.
     // [EXP-39]
-    pub(super) fn function_beside(&self, call: MethodCall<'_>, ty: TyId) -> Option<String> {
+    pub(super) fn function_beside(&mut self, call: MethodCall<'_>, ty: TyId) -> Option<String> {
         let names = self.context.names;
-        let program = self.context.program();
-        let fits = |item: &ItemId| {
-            let found = program.item(*item);
-            found.is_some_and(|found| found.visible_to(self.item.file, program.modules))
-                && self.takes_first(*item, ty)
-        };
         let direct = match names.find(call.name) {
-            Some(Definition::Function(item)) => Some(item).filter(fits),
+            Some(Definition::Function(item)) => {
+                Some(item).filter(|item| self.can_be_called_with(*item, ty))
+            }
             _ => None,
         };
         let text = self.text(call.name);
-        // [TYP-83]
-        if let Some(of) = direct.and_then(|item| self.trait_of(item)) {
+        if let Some(of) = direct.and_then(|item| self.lacks_a_trait(item, ty)) {
             let of = self.text(of.name);
             let ty = self.writer().text(ty);
             return Some(format!(
@@ -426,7 +421,8 @@ impl Checker<'_, '_> {
                     return None;
                 };
                 let item = self.function_of_module(file, call.name)?;
-                fits(&item.id).then(|| format!("{}.{text}", self.text(*name)))
+                self.can_be_called_with(item.id, ty)
+                    .then(|| format!("{}.{text}", self.text(*name)))
             })
         })?;
         let value = self.receiver_text(call.receiver);
@@ -439,6 +435,14 @@ impl Checker<'_, '_> {
             "only functions of the module of `{}` are called with a dot: write `{path}({value}{more})`",
             self.name_of_type(ty)
         ))
+    }
+
+    /// Whether code in this file can call a function with a value of the type `ty`.
+    fn can_be_called_with(&self, function: ItemId, ty: TyId) -> bool {
+        let program = self.context.program();
+        let found = program.item(function);
+        found.is_some_and(|found| found.visible_to(self.item.file, program.modules))
+            && self.takes_first(function, ty)
     }
 
     /// The name of a variable, or a word for any other code.

@@ -103,12 +103,12 @@ fn a_dot_after_a_value_offers_its_fields_and_functions() {
     assert_eq!(item(&answer, "x")["kind"], 5);
 }
 
-// [PKG-24], [TYP-83]
+// [PKG-24], [TYP-104]
 #[test]
-fn a_dot_offers_functions_beside_traits_but_none_that_are_for_the_module_only() {
+fn a_dot_offers_functions_of_traits_but_none_that_are_for_the_module_only() {
     let answer = complete_at_end("  let items = [1, 2]; items.");
     let sum = item(&answer, "sum");
-    let detail = "pub fn sum[I: Iter[Item = T], T: Zero](items: local I) -> T";
+    let detail = "fn sum[Self.Item: Zero](local self) -> Self.Item";
     assert_eq!(sum["detail"], detail);
     let answer = complete_at_end("  point.x.");
     let labels = labels(&answer);

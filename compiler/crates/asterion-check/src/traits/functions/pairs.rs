@@ -261,6 +261,8 @@ impl<'program> Pair<'program, '_> {
         } else if count(own) != count(wanted) {
             self.report_count(around, target);
             return false;
+        } else if let Some(message) = self.problem_of_needs() {
+            Some(message)
         } else if own.generics().len() != wanted.generics().len() {
             let (wanted, own) = (wanted.generics().len(), own.generics().len());
             Some(wrong_count(wanted, own, "type parameter"))

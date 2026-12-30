@@ -347,6 +347,8 @@ pub enum SyntaxKind {
     /// A node.
     Row,
     /// A node.
+    SelfBound,
+    /// A node.
     SelfParam,
     /// A node.
     SourceFile,
@@ -565,6 +567,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::ReturnClause, "code"),
     (SyntaxKind::ReturnExpr, "code"),
     (SyntaxKind::Row, "code"),
+    (SyntaxKind::SelfBound, "code"),
     (SyntaxKind::SelfParam, "code"),
     (SyntaxKind::SourceFile, "code"),
     (SyntaxKind::StringLit, "code"),

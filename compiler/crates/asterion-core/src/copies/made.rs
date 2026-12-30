@@ -201,7 +201,11 @@ impl Copies<'_> {
     fn used(&mut self, used: &Used) -> Option<Used> {
         let mut found: Option<Used> = None;
         for _ in 0..STEPS {
-            let Some(next) = self.next(found.as_ref().unwrap_or(used)) else {
+            let current = found.as_ref().unwrap_or(used);
+            if let Some(for_numbers) = self.for_numbers(current) {
+                return Some(for_numbers);
+            }
+            let Some(next) = self.next(current) else {
                 break;
             };
             let is_known = next.member.is_none();

@@ -3,7 +3,7 @@
 
 use asterion_diag::Report;
 use asterion_resolve::TypeId;
-use asterion_span::NodeId;
+use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use super::pairs::{Pair, Side};
@@ -86,6 +86,29 @@ impl Pair<'_, '_> {
         let (expected, found) = whole(&mut unifier, &both);
         let compared = headline::compare(&self.writer(&unifier), expected, found);
         self.add(report.difference(compared));
+    }
+
+    /// The bounds for types of `Self` have to be for those that the function of the trait has them for.
+    // [TYP-104]
+    pub(super) fn problem_of_needs(&self) -> Option<String> {
+        let names = |side: Side<'_>| -> Vec<Symbol> {
+            let needs = side.generics().iter();
+            let needs = needs.filter(|generic| generic.stands_for.is_some());
+            needs.map(|generic| generic.name).collect()
+        };
+        let (own, wanted) = (names(self.own), names(self.wanted));
+        if own == wanted {
+            return None;
+        }
+        let wanted: Vec<_> = wanted.iter().map(|name| self.context.text(*name)).collect();
+        Some(if wanted.is_empty() {
+            "in the trait, this function has no bound for a type of `Self`".to_owned()
+        } else {
+            format!(
+                "in the trait, this function has a bound for `{}`: write the same here",
+                wanted.join("` and `")
+            )
+        })
     }
 
     /// Reports that several types of the function differ from those of the trait.

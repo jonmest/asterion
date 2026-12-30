@@ -93,19 +93,15 @@ fn a_name_is_shown_with_its_code_and_its_comment() {
     assert!(several.starts_with("Iter.map") && several.contains("\nOption.map"));
 }
 
-// [CMD-06], [TYP-73], [TYP-83]
+// [CMD-06], [TYP-73], [TYP-104]
 #[test]
-fn functions_of_numbers_and_beside_traits_are_found() {
+fn functions_of_numbers_and_of_traits_are_found() {
     let folder = workspace("doc_numbers");
     let round = doc(&folder, &["f64.round"]).output;
-    let expected =
-        "prelude, trait Float\n\npub fn round[F: Float](number: F, places: usize = 0) -> F\n";
+    let expected = "prelude, trait Float\n\nfn round(self, places: usize = 0) -> Self\n";
     assert!(round.starts_with(expected), "{round}");
     let sum = doc(&folder, &["Array.sum"]).output;
-    assert!(
-        sum.starts_with("prelude, trait Iter\n\npub fn sum["),
-        "{sum}"
-    );
+    assert!(sum.starts_with("prelude, trait Iter\n\nfn sum["), "{sum}");
     // A type of numbers has no module of its own.
     let whole = doc(&folder, &["i32"]).output;
     assert!(

@@ -40,7 +40,6 @@ trait Shown {
   fn shown(self, wide: Bool = false) -> String
 }
 => main:2 error[EXP-08] `""`: an operation of an effect has no default values, because its handlers get every argument
-=> main:5 error[EXP-08] `false`: a function of a trait or an implementation has no default values, because every implementation would have to give the same ones
 
 import std/time (Duration, date, duration)
 type Limits = { most: i32 }

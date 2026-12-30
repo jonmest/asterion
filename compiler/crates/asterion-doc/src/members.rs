@@ -1,5 +1,4 @@
-//! What a trait or an effect has: its functions or operations, and the functions beside a trait, which
-//! every type with the trait has. `items.sum()` is one of the module of `Iter` (TYP-83).
+//! What a trait or an effect has: its functions or its operations.
 
 use asterion_syntax::ast::{AstNode, Fn, TypeDecl};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
@@ -26,7 +25,7 @@ pub(crate) fn variants(node: &SyntaxNode) -> Vec<String> {
     names.collect()
 }
 
-/// A function of a trait or beside one, or an operation.
+/// A function of a trait, or an operation.
 fn member(node: &SyntaxNode, text: &str) -> Option<Member> {
     let code = modules::shown(node, text)?;
     Some(Member {
@@ -90,36 +89,4 @@ fn without_indent(code: &str, indent: usize) -> String {
         _ => line.get(indent..).unwrap_or_default(),
     });
     lines.collect::<Vec<_>>().join("\n")
-}
-
-/// The public functions of a file whose first parameter has a type parameter with the trait `of` as
-/// its type.
-pub(crate) fn beside(file: &SyntaxNode, text: &str, of: &str) -> Vec<Member> {
-    let functions = file.children().filter_map(Fn::cast);
-    let beside = functions.filter(|function| is_beside(function.syntax(), of));
-    let members = beside.filter_map(|function| member(function.syntax(), text));
-    members.collect()
-}
-
-fn is_beside(function: &SyntaxNode, of: &str) -> bool {
-    let part = |node: &SyntaxNode, kind| node.children().find(|child| child.kind() == kind);
-    let is_public = part(function, SyntaxKind::Visibility).is_some();
-    let (true, Some(parameters), Some(generics)) = (
-        is_public,
-        part(function, SyntaxKind::ParamList),
-        part(function, SyntaxKind::GenericParams),
-    ) else {
-        return false;
-    };
-    let mut generics = generics.children();
-    let with_bound = generics.find(|generic| {
-        let bounds = asterion_syntax::descendant_tokens(generic);
-        bounds.skip(1).any(|token| token.text() == of)
-    });
-    let first = parameters.children().next();
-    let (Some(name), Some(first)) = (with_bound.and_then(|it| modules::name(&it)), first) else {
-        return false;
-    };
-    let mut words = asterion_syntax::descendant_tokens(&first);
-    words.any(|word| word.text() == name)
 }

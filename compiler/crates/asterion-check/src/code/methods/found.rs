@@ -137,16 +137,13 @@ impl<'program> Checker<'program, '_> {
             return Err(self.needs_type(SpecRule::EXP_39, self.node(receiver), ty, &need));
         }
         if let Some(found) = self.function_on_value(ty, name) {
-            if self.lacks_a_trait(found, ty)
+            if self.lacks_a_trait(found, ty).is_some()
                 && let Some(report) = self.report_own_name(ty, name, node)
             {
                 let error = self.report(report);
                 return Err(self.poison(error));
             }
             return Ok(found);
-        }
-        if let Some(found) = self.beside_trait(ty, name, Form::Value, node) {
-            return found.map(|beside| beside.function);
         }
         if let Some(found) = self.trait_function(ty, name, Form::Value, node) {
             return found;

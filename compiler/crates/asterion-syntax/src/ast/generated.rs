@@ -1120,6 +1120,11 @@ impl AstNode for GenericParams {
 }
 
 impl GenericParams {
+    /// The of self, if present.
+    #[must_use]
+    pub fn of_self(&self) -> Children<SelfBound> {
+        support::children(&self.syntax)
+    }
     /// The params, if present.
     #[must_use]
     pub fn params(&self) -> Children<GenericParam> {
@@ -2320,6 +2325,35 @@ impl Row {
     #[must_use]
     pub fn effects(&self) -> Children<EffectRef> {
         support::children(&self.syntax)
+    }
+}
+
+/// A `SelfBound` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SelfBound {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for SelfBound {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::SelfBound).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl SelfBound {
+    /// The bounds, if present.
+    #[must_use]
+    pub fn bounds(&self) -> Children<Bound> {
+        support::children(&self.syntax)
+    }
+    /// The of, if present.
+    #[must_use]
+    pub fn of(&self) -> Option<Type> {
+        support::child(&self.syntax, 0)
     }
 }
 

@@ -274,10 +274,19 @@ impl Checker<'_, '_> {
         if self.context.is_hidden(of) {
             return Some(self.hidden(of));
         }
+        let generic = signature.generics.get(need.parameter)?;
+        // [TYP-104]
+        if generic.stands_for.is_some() {
+            let (function, chosen) = (self.text(function.name), self.text(generic.name));
+            let (of, function) = function.rsplit_once('.').unwrap_or(("", &function));
+            let chosen = chosen.rsplit('.').next().unwrap_or(&chosen);
+            return Some(format!(
+                "`{function}` needs this for the `{chosen}` of `{of}`"
+            ));
+        }
         if signature.enclosing.is_some() {
             return None;
         }
-        let generic = signature.generics.get(need.parameter)?;
         let (function, parameter) = (self.text(function.name), self.text(generic.name));
         Some(format!(
             "`{function}` needs this for its type parameter `{parameter}`"
@@ -344,7 +353,14 @@ impl Checker<'_, '_> {
             .enclosing
             .map_or(0, |enclosing| enclosing.generics);
         if parameter.position() < outer {
-            return None;
+            // [TYP-104]
+            let around = self.signature.enclosing?.item;
+            let is_in_trait = self.context.declared_trait(around).is_some();
+            return is_in_trait.then(|| {
+                let function = self.text(self.item.name);
+                let function = function.rsplit('.').next().unwrap_or(&function);
+                format!("write `fn {function}[{name}.{item}: {of}]`, so that a call needs it")
+            });
         }
         // A name for the new type parameter that the declaration does not have yet.
         let taken: Vec<_> = self

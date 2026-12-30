@@ -160,7 +160,7 @@ fn the_import_that_a_message_shows_has_only_what_the_index_gives() {
     );
 }
 
-// [TYP-37], [TYP-73], [TYP-83]
+// [TYP-37], [TYP-73], [TYP-104]
 #[test]
 fn a_function_of_a_trait_without_a_value_is_called_on_its_type() {
     assert_eq!(

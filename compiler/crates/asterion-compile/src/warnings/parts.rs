@@ -52,7 +52,7 @@ pub(crate) fn warnings(
 }
 
 /// Whether others find a function by a type or an effect that they can use, whose functions are in
-/// the module of the function (EXP-39, EXP-40), or by a trait that it stands beside (TYP-83).
+/// the module of the function (EXP-39, EXP-40).
 fn is_found(project: &Project<'_>, modules: &Modules, declaration: &Resolved<'_>) -> bool {
     let SignatureKind::Function(function) = &declaration.signature.kind else {
         return false;
@@ -66,15 +66,11 @@ fn is_found(project: &Project<'_>, modules: &Modules, declaration: &Resolved<'_>
             .is_some_and(|of| of.audience(modules) == Visibility::Public);
         is_for_others && (of.file == file || own.any(|own| own == file))
     };
-    let first = function.parameters.first().map(|first| first.ty);
-    let of_the_call = first.into_iter().chain([function.result]);
-    let mut traits = of_the_call.flat_map(|ty| declaration.signature.bounds_of(ty));
     let mut effects = function.effects.effects.iter();
     let mut types = declaration.signature.named();
     let mut of_types = declaration.signature.effects_of_types();
     types.any(has_functions_here)
         || of_types.any(has_functions_here)
-        || traits.any(has_functions_here)
         || effects.any(|used| has_functions_here(used.effect))
         || function.effects.error.is_some()
 }

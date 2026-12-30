@@ -5615,6 +5615,8 @@ fn sort[T: Ord](#0 items: Array[T], #1 descending: Bool) match #1 {
 }
 fn sort_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, K, E](#0, #1), compare[K] by {#0}, #2), fn(#3 place: usize) array_element(#0, #3))
 fn sort_with[T](#0 items: Array[T], #1 compare: fn(T, T) -> Ordering) array_sort_by(#0, #1)
+fn min[T: Ord](#0 items: Array[T]) impl Iter for Array[T].min[T, T] by {#0}(#0)
+fn max[T: Ord](#0 items: Array[T]) impl Iter for Array[T].max[T, T] by {#0}(#0)
 fn min_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E best[T, K] by {#0}(#0, impl Iter for Array[T].map[T, K, E](#0, #1), fn(#2 order: Ordering) impl Eq for Ordering.eq(#2, Ordering.Less { }))
 fn max_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E best[T, K] by {#0}(#0, impl Iter for Array[T].map[T, K, E](#0, #1), fn(#2 order: Ordering) impl Eq for Ordering.eq(#2, Ordering.Greater { }))
 fn best[T, K: Ord](#0 items: Array[T], #1 keys: Array[K], #2 is_better: fn(Ordering) -> Bool) {
@@ -6795,7 +6797,16 @@ fn Float.asin[Self: Float](#0 self: Self) number_asin(#0)
 fn Float.acos[Self: Float](#0 self: Self) number_acos(#0)
 fn Float.atan[Self: Float](#0 self: Self) number_atan(#0)
 fn Float.atan2[Self: Float](#0 self: Self, #1 x: Self) number_atan2(#0, #1)
-fn Float._nearest[Self: Float](#0 self: Self) number_round(#0)
+fn Float.round[Self: Float](#0 self: Self, #1 places: usize) match match usize.equal(#1, 0usize) {
+  true => true
+  false => not(is_finite[Self] by {#0}(#0))
+} {
+  true => number_round(#0)
+  false => match usize.greater(#1, most_places) {
+    true => #0
+    false => unwrap_or[Self, NumberError](try #2 handler: Fail[NumberError] parse[Self] by {#0}(to_fixed[Self] by {#0}(#0, #1)) with #2, #0)
+  }
+}
 fn Float.parse[Self: Float](#0 text: String) does Fail[NumberError] {
   match not(is_decimal_number(#0)) {
     true => perform Fail[NumberError].raise(NumberError.NotANumber { })
@@ -6807,16 +6818,6 @@ fn Float.parse[Self: Float](#0 text: String) does Fail[NumberError] {
     false => ()
   }
   #1
-}
-fn round[F: Float](#0 number: F, #1 places: usize) match match usize.equal(#1, 0usize) {
-  true => true
-  false => not(is_finite[F] by {#0}(#0))
-} {
-  true => _nearest[F] by {#0}(#0)
-  false => match usize.greater(#1, most_places) {
-    true => #0
-    false => unwrap_or[F, NumberError](try #2 handler: Fail[NumberError] parse[F] by {#0}(to_fixed[F] by {#0}(#0, #1)) with #2, #0)
-  }
 }
 fn most_places() 324usize
 fn Integer.abs[Self: Integer](#0 self: Self) match match compare[Self] by {#0.Numeric.Ord}(#0, from_u64[Self] by {#0.Numeric}(0u64)) {
@@ -7378,21 +7379,16 @@ fn Iter.count[Self: Iter, E](#0 self: Self, #1 condition: fn(Self.Item) -> Bool 
   }
   #2
 }
-fn impl Iter for Array[T].start[T](#0 self: Array[T]) 0usize
-fn impl Iter for Array[T].next[T](#0 self: Array[T], #1 state: usize) match usize.less(#1, len[T](#0)) {
-  true => Option[(T, usize)].Some { _0: (array_element(#0, #1), usize.add(#1, 1usize)) }
-  false => Option[(T, usize)].None { }
-}
-fn sum[I: Iter, T: Zero](#0 items: I) {
-  let mut #1 sum: T = zero[T] by {#1}()
+fn Iter.sum[Self: Iter, Self.Item: Zero](#0 self: Self) {
+  let mut #1 sum: Self.Item = zero[Self.Item] by {#1}()
   {
-    let #2 items: I = #0
-    let mut #3 state: I.State = start[I] by {#0}(#2)
-    loop0 match next[I] by {#0}(#2, #3) {
-      Some{_0: (#5 item: T, #4 next: I.State)} => {
+    let #2 items: Self = #0
+    let mut #3 state: Self.State = start[Self] by {#0}(#2)
+    loop0 match next[Self] by {#0}(#2, #3) {
+      Some{_0: (#5 item: Self.Item, #4 next: Self.State)} => {
         #3 = #4
         {
-          #1 = add[T] by {#1.Add}(#1, #5)
+          #1 = add[Self.Item] by {#1.Add}(#1, #5)
           ()
         }
       }
@@ -7401,16 +7397,16 @@ fn sum[I: Iter, T: Zero](#0 items: I) {
   }
   #1
 }
-fn product[I: Iter, T: One](#0 items: I) {
-  let mut #1 product: T = one[T] by {#1}()
+fn Iter.product[Self: Iter, Self.Item: One](#0 self: Self) {
+  let mut #1 product: Self.Item = one[Self.Item] by {#1}()
   {
-    let #2 items: I = #0
-    let mut #3 state: I.State = start[I] by {#0}(#2)
-    loop0 match next[I] by {#0}(#2, #3) {
-      Some{_0: (#5 item: T, #4 next: I.State)} => {
+    let #2 items: Self = #0
+    let mut #3 state: Self.State = start[Self] by {#0}(#2)
+    loop0 match next[Self] by {#0}(#2, #3) {
+      Some{_0: (#5 item: Self.Item, #4 next: Self.State)} => {
         #3 = #4
         {
-          #1 = mul[T] by {#1.Mul}(#1, #5)
+          #1 = mul[Self.Item] by {#1.Mul}(#1, #5)
           ()
         }
       }
@@ -7419,17 +7415,17 @@ fn product[I: Iter, T: One](#0 items: I) {
   }
   #1
 }
-fn min[I: Iter, T: Ord](#0 items: I) {
-  let mut #1 smallest: Option[T] = Option[T].None { }
+fn Iter.min[Self: Iter, Self.Item: Ord](#0 self: Self) {
+  let mut #1 smallest: Option[Self.Item] = Option[Self.Item].None { }
   {
-    let #2 items: I = #0
-    let mut #3 state: I.State = start[I] by {#0}(#2)
-    loop0 match next[I] by {#0}(#2, #3) {
-      Some{_0: (#5 item: T, #4 next: I.State)} => {
+    let #2 items: Self = #0
+    let mut #3 state: Self.State = start[Self] by {#0}(#2)
+    loop0 match next[Self] by {#0}(#2, #3) {
+      Some{_0: (#5 item: Self.Item, #4 next: Self.State)} => {
         #3 = #4
         {
           let #7 is_better: Bool = match #1 {
-            Some{_0: #6 found: T} => match compare[T] by {#1}(#5, #6) {
+            Some{_0: #6 found: Self.Item} => match compare[Self.Item] by {#1}(#5, #6) {
               Less{} => true
               _ => false
             }
@@ -7437,7 +7433,7 @@ fn min[I: Iter, T: Ord](#0 items: I) {
           }
           match #7 {
             true => {
-              #1 = Option[T].Some { _0: #5 }
+              #1 = Option[Self.Item].Some { _0: #5 }
               ()
             }
             false => ()
@@ -7449,17 +7445,17 @@ fn min[I: Iter, T: Ord](#0 items: I) {
   }
   #1
 }
-fn max[I: Iter, T: Ord](#0 items: I) {
-  let mut #1 largest: Option[T] = Option[T].None { }
+fn Iter.max[Self: Iter, Self.Item: Ord](#0 self: Self) {
+  let mut #1 largest: Option[Self.Item] = Option[Self.Item].None { }
   {
-    let #2 items: I = #0
-    let mut #3 state: I.State = start[I] by {#0}(#2)
-    loop0 match next[I] by {#0}(#2, #3) {
-      Some{_0: (#5 item: T, #4 next: I.State)} => {
+    let #2 items: Self = #0
+    let mut #3 state: Self.State = start[Self] by {#0}(#2)
+    loop0 match next[Self] by {#0}(#2, #3) {
+      Some{_0: (#5 item: Self.Item, #4 next: Self.State)} => {
         #3 = #4
         {
           let #7 is_better: Bool = match #1 {
-            Some{_0: #6 found: T} => match compare[T] by {#1}(#5, #6) {
+            Some{_0: #6 found: Self.Item} => match compare[Self.Item] by {#1}(#5, #6) {
               Greater{} => true
               _ => false
             }
@@ -7467,7 +7463,7 @@ fn max[I: Iter, T: Ord](#0 items: I) {
           }
           match #7 {
             true => {
-              #1 = Option[T].Some { _0: #5 }
+              #1 = Option[Self.Item].Some { _0: #5 }
               ()
             }
             false => ()
@@ -7478,6 +7474,11 @@ fn max[I: Iter, T: Ord](#0 items: I) {
     }
   }
   #1
+}
+fn impl Iter for Array[T].start[T](#0 self: Array[T]) 0usize
+fn impl Iter for Array[T].next[T](#0 self: Array[T], #1 state: usize) match usize.less(#1, len[T](#0)) {
+  true => Option[(T, usize)].Some { _0: (array_element(#0, #1), usize.add(#1, 1usize)) }
+  false => Option[(T, usize)].None { }
 }
 fn from_array[T](#0 items: Array[T]) {
   let mut #1 list: List[T] = List[T].of()
@@ -7506,6 +7507,8 @@ fn rest[T](#0 list: List[T]) match #0 {
   Link{_0: _, _1: #1 rest: List[T]} => #1
 }
 fn reverse[T](#0 list: List[T]) impl Iter for List[T].fold[T, List[T], ()](#0, from_array[T](Array[T].of()), fn(#1 result: List[T], #2 item: T) List[T].of(#2).before(#1))
+fn min[T: Ord](#0 list: List[T]) impl Iter for List[T].min[T, T] by {#0}(#0)
+fn max[T: Ord](#0 list: List[T]) impl Iter for List[T].max[T, T] by {#0}(#0)
 fn impl Iter for List[T].start[T](#0 self: List[T]) match #0 {
   Empty{} => List[T].of()
   Link{_0: #1 first: T, _1: #2 rest: List[T]} => List[T].of(#1).before(#2)
@@ -16523,7 +16526,7 @@ fn pending(#0 call: Call, #1 key: Array[u8], #2 name: Array[u8], #3 options: Arr
   let (_, #4 group: Group) = group_of(#1, #2, "")
   let #6 ids: Array[Id] = impl Iter for Array[T].map[Pending, Id, ()](#4.pending, fn(#5 one: Pending) #5.id)
   match #3 {
-    [] => match (min(#6), max(#6)) {
+    [] => match (min[Id] by {impl Ord for Id}(#6), max[Id] by {impl Ord for Id}(#6)) {
       (Some{_0: #7 first: Id}, Some{_0: #8 last: Id}) => {
         let #11 by_member: Map[Array[u8], i64] = {
           let #27 self: Array[Pending] = #4.pending
@@ -58301,6 +58304,66 @@ fn impl Iter for Range[usize].map[B, E](#0 self: Range[usize], #1 change: fn(usi
   }
   #2
 }
+fn impl Iter for Array[T].min[T, Self.Item: Ord](#0 self: Array[T]) {
+  let mut #1 smallest: Option[T] = Option[T].None { }
+  {
+    let #2 items: Array[T] = #0
+    let mut #3 state: usize = impl Iter for Array[T].start[T](#2)
+    loop0 match impl Iter for Array[T].next[T](#2, #3) {
+      Some{_0: (#5 item: T, #4 next: usize)} => {
+        #3 = #4
+        {
+          let #7 is_better: Bool = match #1 {
+            Some{_0: #6 found: T} => match compare[T] by {#0}(#5, #6) {
+              Less{} => true
+              _ => false
+            }
+            None{} => true
+          }
+          match #7 {
+            true => {
+              #1 = Option[T].Some { _0: #5 }
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
+}
+fn impl Iter for Array[T].max[T, Self.Item: Ord](#0 self: Array[T]) {
+  let mut #1 largest: Option[T] = Option[T].None { }
+  {
+    let #2 items: Array[T] = #0
+    let mut #3 state: usize = impl Iter for Array[T].start[T](#2)
+    loop0 match impl Iter for Array[T].next[T](#2, #3) {
+      Some{_0: (#5 item: T, #4 next: usize)} => {
+        #3 = #4
+        {
+          let #7 is_better: Bool = match #1 {
+            Some{_0: #6 found: T} => match compare[T] by {#0}(#5, #6) {
+              Greater{} => true
+              _ => false
+            }
+            None{} => true
+          }
+          match #7 {
+            true => {
+              #1 = Option[T].Some { _0: #5 }
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
+}
 fn impl Eq for Array[T].eq(#0 self: Array[usize], #1 other: Array[usize]) {
   match usize.not_equal(len[usize](#0), len[usize](#1)) {
     true => return false
@@ -58383,6 +58446,66 @@ fn impl Iter for List[T].fold[T, R, E](#0 self: List[T], #1 start: R, #2 combine
     }
   }
   #3
+}
+fn impl Iter for List[T].min[T, Self.Item: Ord](#0 self: List[T]) {
+  let mut #1 smallest: Option[T] = Option[T].None { }
+  {
+    let #2 items: List[T] = #0
+    let mut #3 state: List[T] = impl Iter for List[T].start[T](#2)
+    loop0 match impl Iter for List[T].next[T](#2, #3) {
+      Some{_0: (#5 item: T, #4 next: List[T])} => {
+        #3 = #4
+        {
+          let #7 is_better: Bool = match #1 {
+            Some{_0: #6 found: T} => match compare[T] by {#0}(#5, #6) {
+              Less{} => true
+              _ => false
+            }
+            None{} => true
+          }
+          match #7 {
+            true => {
+              #1 = Option[T].Some { _0: #5 }
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
+}
+fn impl Iter for List[T].max[T, Self.Item: Ord](#0 self: List[T]) {
+  let mut #1 largest: Option[T] = Option[T].None { }
+  {
+    let #2 items: List[T] = #0
+    let mut #3 state: List[T] = impl Iter for List[T].start[T](#2)
+    loop0 match impl Iter for List[T].next[T](#2, #3) {
+      Some{_0: (#5 item: T, #4 next: List[T])} => {
+        #3 = #4
+        {
+          let #7 is_better: Bool = match #1 {
+            Some{_0: #6 found: T} => match compare[T] by {#0}(#5, #6) {
+              Greater{} => true
+              _ => false
+            }
+            None{} => true
+          }
+          match #7 {
+            true => {
+              #1 = Option[T].Some { _0: #5 }
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
 }
 fn step_by(#0 range: Range[usize], #1 count: usize) step_by_at("", #0, #1)
 fn impl Iter for Map[K,V].map[K, V, B, E](#0 self: Map[K, V], #1 change: fn((K, V)) -> B does E) does E {
@@ -58954,66 +59077,6 @@ fn impl Ord for i64.min(#0 self: i64, #1 other: i64) match i64.less(#0, #1) {
   true => #0
   false => #1
 }
-fn min(#0 items: Array[Id]) {
-  let mut #1 smallest: Option[Id] = Option[Id].None { }
-  {
-    let #2 items: Array[Id] = #0
-    let mut #3 state: usize = impl Iter for Array[T].start[Id](#2)
-    loop0 match impl Iter for Array[T].next[Id](#2, #3) {
-      Some{_0: (#5 item: Id, #4 next: usize)} => {
-        #3 = #4
-        {
-          let #7 is_better: Bool = match #1 {
-            Some{_0: #6 found: Id} => match impl Ord for Id.compare(#5, #6) {
-              Less{} => true
-              _ => false
-            }
-            None{} => true
-          }
-          match #7 {
-            true => {
-              #1 = Option[Id].Some { _0: #5 }
-              ()
-            }
-            false => ()
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  #1
-}
-fn max(#0 items: Array[Id]) {
-  let mut #1 largest: Option[Id] = Option[Id].None { }
-  {
-    let #2 items: Array[Id] = #0
-    let mut #3 state: usize = impl Iter for Array[T].start[Id](#2)
-    loop0 match impl Iter for Array[T].next[Id](#2, #3) {
-      Some{_0: (#5 item: Id, #4 next: usize)} => {
-        #3 = #4
-        {
-          let #7 is_better: Bool = match #1 {
-            Some{_0: #6 found: Id} => match impl Ord for Id.compare(#5, #6) {
-              Greater{} => true
-              _ => false
-            }
-            None{} => true
-          }
-          match #7 {
-            true => {
-              #1 = Option[Id].Some { _0: #5 }
-              ()
-            }
-            false => ()
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  #1
-}
 fn impl Ord for f64.min(#0 self: f64, #1 other: f64) match f64.less(#0, #1) {
   true => #0
   false => #1
@@ -59445,33 +59508,7 @@ fn impl Eq for Array[T].eq(#0 self: Array[f64], #1 other: Array[f64]) {
   }
   true
 }
-fn max(#0 items: Array[usize]) {
-  let mut #1 largest: Option[usize] = Option[usize].None { }
-  {
-    let #2 items: Array[usize] = #0
-    let mut #3 state: usize = impl Iter for Array[T].start[usize](#2)
-    loop0 match impl Iter for Array[T].next[usize](#2, #3) {
-      Some{_0: (#5 item: usize, #4 next: usize)} => {
-        #3 = #4
-        {
-          let #7 is_better: Bool = match #1 {
-            Some{_0: #6 found: usize} => usize.greater(#5, #6)
-            None{} => true
-          }
-          match #7 {
-            true => {
-              #1 = Option[usize].Some { _0: #5 }
-              ()
-            }
-            false => ()
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  #1
-}
+fn max(#0 items: Array[usize]) Iter.max(#0)
 fn impl Integer for i8.parse(#0 text: String) does Fail[NumberError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[NumberError].raise(NumberError.NotANumber { })
@@ -59729,33 +59766,7 @@ fn impl Ord for (A,B).compare(#0 self: (Bool, usize), #1 other: (Bool, usize)) m
   Equal{} => impl Ord for usize.compare(#0.1, #1.1)
   #2 result: Ordering => #2
 }
-fn min(#0 items: Array[usize]) {
-  let mut #1 smallest: Option[usize] = Option[usize].None { }
-  {
-    let #2 items: Array[usize] = #0
-    let mut #3 state: usize = impl Iter for Array[T].start[usize](#2)
-    loop0 match impl Iter for Array[T].next[usize](#2, #3) {
-      Some{_0: (#5 item: usize, #4 next: usize)} => {
-        #3 = #4
-        {
-          let #7 is_better: Bool = match #1 {
-            Some{_0: #6 found: usize} => usize.less(#5, #6)
-            None{} => true
-          }
-          match #7 {
-            true => {
-              #1 = Option[usize].Some { _0: #5 }
-              ()
-            }
-            false => ()
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  #1
-}
+fn min(#0 items: Array[usize]) Iter.min(#0)
 fn impl Numeric for usize.try_to_i32(#0 self: usize) match usize.less_or_equal(#0, 2147483647usize) {
   true => Option[i32].Some { _0: narrow_usize_to_i32(#0) }
   false => Option[i32].None { }
@@ -59805,9 +59816,7 @@ fn impl Numeric for i32.try_to_usize(#0 self: i32) match i32.greater_or_equal(#0
   false => Option[usize].None { }
 }
 fn impl Float for f32.from_f64(#0 number: f64) convert_f64_to_f32(#0)
-fn impl Float for f32._nearest(#0 self: f32) round_f32(#0)
 fn impl Float for f64.from_f64(#0 number: f64) #0
-fn impl Float for f64._nearest(#0 self: f64) round_f64(#0)
 fn impl Integer for i8.shift_left(#0 self: i8, #1 count: usize) shift_left_i8(#0, #1)
 fn impl Integer for i8.shift_right(#0 self: i8, #1 count: usize) shift_right_i8(#0, #1)
 fn impl Integer for i8.leading_zeros(#0 self: i8) leading_zeros_i8(#0)
@@ -60388,6 +60397,33 @@ fn impl Integer for usize.try_add(#0 self: usize, #1 other: usize) {
     false => Option[usize].None { }
   }
 }
+fn Iter.max(#0 self: Array[usize]) {
+  let mut #1 largest: Option[usize] = Option[usize].None { }
+  {
+    let #2 items: Array[usize] = #0
+    let mut #3 state: usize = impl Iter for Array[T].start[usize](#2)
+    loop0 match impl Iter for Array[T].next[usize](#2, #3) {
+      Some{_0: (#5 item: usize, #4 next: usize)} => {
+        #3 = #4
+        {
+          let #7 is_better: Bool = match #1 {
+            Some{_0: #6 found: usize} => usize.greater(#5, #6)
+            None{} => true
+          }
+          match #7 {
+            true => {
+              #1 = Option[usize].Some { _0: #5 }
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
+}
 fn impl Integer for usize.try_mul(#0 self: usize, #1 other: usize) {
   match match usize.equal(#0, 0usize) {
     true => true
@@ -60414,6 +60450,33 @@ fn impl Integer for usize.try_mul(#0 self: usize, #1 other: usize) {
 fn distinct_by[T, E](#0 items: Array[T], #1 key: fn(T) -> usize does E) does E {
   let #3 firsts: Array[usize] = sort(values[usize, usize](runs[usize](impl Iter for Array[T].map[T, usize, E](#0, #1), fn(#2 places: Array[usize]) array_element(#2, 0usize))), false)
   impl Iter for Array[T].map[usize, T, ()](#3, fn(#4 place: usize) array_element(#0, #4))
+}
+fn Iter.min(#0 self: Array[usize]) {
+  let mut #1 smallest: Option[usize] = Option[usize].None { }
+  {
+    let #2 items: Array[usize] = #0
+    let mut #3 state: usize = impl Iter for Array[T].start[usize](#2)
+    loop0 match impl Iter for Array[T].next[usize](#2, #3) {
+      Some{_0: (#5 item: usize, #4 next: usize)} => {
+        #3 = #4
+        {
+          let #7 is_better: Bool = match #1 {
+            Some{_0: #6 found: usize} => usize.less(#5, #6)
+            None{} => true
+          }
+          match #7 {
+            true => {
+              #1 = Option[usize].Some { _0: #5 }
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
 }
 fn between_at(#0 place: String, #1 low: i32, #2 high: i32) does Random {
   match i32.greater(#1, #2) {
@@ -61635,7 +61698,7 @@ impl Float for f32 {
   acos = Float.acos[f32] by {own}
   atan = Float.atan[f32] by {own}
   atan2 = Float.atan2[f32] by {own}
-  _nearest = impl Float for f32._nearest
+  round = Float.round[f32] by {own}
   parse = impl Float for f32.parse
   Numeric = impl Numeric for f32
   Neg = impl Neg for f32
@@ -61669,7 +61732,7 @@ impl Float for f64 {
   acos = Float.acos[f64] by {own}
   atan = Float.atan[f64] by {own}
   atan2 = Float.atan2[f64] by {own}
-  _nearest = impl Float for f64._nearest
+  round = Float.round[f64] by {own}
   parse = impl Float for f64.parse
   Numeric = impl Numeric for f64
   Neg = impl Neg for f64
@@ -61987,6 +62050,10 @@ impl Iter for Array[T][T] {
   any = Iter.any[Array[T]] by {own}
   all = Iter.all[Array[T]] by {own}
   count = Iter.count[Array[T]] by {own}
+  sum = Iter.sum[Array[T]] by {own}
+  product = Iter.product[Array[T]] by {own}
+  min = Iter.min[Array[T]] by {own}
+  max = Iter.max[Array[T]] by {own}
 }
 impl Iter for List[T][T] {
   type Item = T
@@ -62004,6 +62071,10 @@ impl Iter for List[T][T] {
   any = Iter.any[List[T]] by {own}
   all = Iter.all[List[T]] by {own}
   count = Iter.count[List[T]] by {own}
+  sum = Iter.sum[List[T]] by {own}
+  product = Iter.product[List[T]] by {own}
+  min = Iter.min[List[T]] by {own}
+  max = Iter.max[List[T]] by {own}
 }
 impl Eq for List[T][T: Eq] {
   eq = impl Eq for List[T].eq[T] by {#0}
@@ -62051,6 +62122,10 @@ impl Iter for Map[K,V][K, V] {
   any = Iter.any[Map[K, V]] by {own}
   all = Iter.all[Map[K, V]] by {own}
   count = Iter.count[Map[K, V]] by {own}
+  sum = Iter.sum[Map[K, V]] by {own}
+  product = Iter.product[Map[K, V]] by {own}
+  min = Iter.min[Map[K, V]] by {own}
+  max = Iter.max[Map[K, V]] by {own}
 }
 impl Eq for NumberError {
   eq = impl Eq for NumberError.eq
@@ -62868,6 +62943,10 @@ impl Iter for Queue[T][T] {
   any = Iter.any[Queue[T]] by {own}
   all = Iter.all[Queue[T]] by {own}
   count = Iter.count[Queue[T]] by {own}
+  sum = Iter.sum[Queue[T]] by {own}
+  product = Iter.product[Queue[T]] by {own}
+  min = Iter.min[Queue[T]] by {own}
+  max = Iter.max[Queue[T]] by {own}
 }
 impl Iter for Range[T][T: Step] {
   type Item = T
@@ -62885,6 +62964,10 @@ impl Iter for Range[T][T: Step] {
   any = Iter.any[Range[T]] by {own}
   all = Iter.all[Range[T]] by {own}
   count = Iter.count[Range[T]] by {own}
+  sum = Iter.sum[Range[T]] by {own}
+  product = Iter.product[Range[T]] by {own}
+  min = Iter.min[Range[T]] by {own}
+  max = Iter.max[Range[T]] by {own}
 }
 impl Eq for Range[T][T: Eq] {
   eq = impl Eq for Range[T].eq[T] by {#0}
@@ -62990,6 +63073,10 @@ impl Iter for Set[T][T] {
   any = Iter.any[Set[T]] by {own}
   all = Iter.all[Set[T]] by {own}
   count = Iter.count[Set[T]] by {own}
+  sum = Iter.sum[Set[T]] by {own}
+  product = Iter.product[Set[T]] by {own}
+  min = Iter.min[Set[T]] by {own}
+  max = Iter.max[Set[T]] by {own}
 }
 impl Debug for Stream[T,E][T, E] {
   debug = impl Debug for Stream[T,E].debug[T, E]

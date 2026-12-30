@@ -102,6 +102,9 @@ pub struct Generic {
     pub name: Symbol,
     /// Whether it can stand for types with `once` values.
     pub is_once: bool,
+    /// The `Self.Item` of `[Self.Item: Zero]`, which is what it always stands for (TYP-104). No code can
+    /// name such a type parameter.
+    pub stands_for: Option<TypeId>,
     /// The traits that the type has to implement.
     pub bounds: Vec<Bound>,
     /// Its place.
@@ -324,6 +327,7 @@ impl Lowering<'_> {
             generics.push(Generic {
                 name: self.symbol(&name),
                 is_once: param.once().is_some(),
+                stands_for: None,
                 bounds: self.bounds(param.bounds()),
                 node: self.node(name),
             });
