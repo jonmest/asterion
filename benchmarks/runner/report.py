@@ -103,31 +103,26 @@ def against(programs_of_groups):
     return {other: statistics.geometric_mean(found) for other, found in ratios.items()}
 
 
-def changes(group, numbers, now):
-    """Prints what became slower or faster than in the kept numbers by more than the noise, and what makes other
-    objects. Gives how each of our numbers changed: 2 is twice as much as before."""
+def changes(group, numbers):
+    """Prints what became slower or faster than in the kept numbers by more than the noise, beside how the other
+    languages did, and what makes other objects. Gives how each of our numbers changed: 2 is twice as much as before."""
     kept = json.loads(KEPT.read_text()).get(group) if KEPT.exists() else None
     if kept is None:
         print("There are no kept numbers of this group: `--keep` keeps these.")
         return {}
-    same_machine = kept["machine"] == now["machine"]
-    if not same_machine:
-        print("The kept numbers are from another machine, so what is compared is how we stand against Go.")
     changed = {}
     for name, by_language in numbers.items():
         before = kept["programs"].get(name)
         if before is None:
             continue
         ours, old = by_language["ours"], before["ours"]
-        times = ours["best_us"] / old["best_us"]
-        if not same_machine:
-            times *= before["go"]["best_us"] / by_language["go"]["best_us"]
+        times = ours["best_us"] / old["best_us"] / slowness(by_language, before)
         changed[name] = {"time": times, **{
             part: ours[key] / old[key]
             for part, key in [("memory", "memory_kb"), ("file", "file_kb"), ("time to build", "build_ms")]
             if ours.get(key) and old.get(key)
         }}
-        noise = max(NOISE, *[one["middle_us"] / one["best_us"] - 1 for one in (ours, old)])
+        noise = max(NOISE, *[one["middle_us"] / one["best_us"] - 1 for one in [*by_language.values(), old]])
         if times > 1 + noise:
             print(f"  SLOWER  {name}: {times:.2f} times the time of {kept['commit'][:9]}")
         elif times < 1 / (1 + noise):
@@ -136,6 +131,14 @@ def changes(group, numbers, now):
         if abs(ours.get("objects", 0) - old.get("objects", 0)) > old.get("objects", 0) / 100:
             print(f"  objects {name}: {old.get('objects')} before, {ours.get('objects')} now")
     return changed
+
+
+def slowness(by_language, before):
+    """How many times slower the other languages are than in the kept numbers. Their programs are the same, so it is
+    the machine: another one, or one that is busy."""
+    others = [other for other in by_language if other != "ours" and other in before]
+    ratios = [by_language[other]["best_us"] / before[other]["best_us"] for other in others]
+    return statistics.geometric_mean(ratios) if ratios else 1
 
 
 def summary(numbers, changed):
@@ -162,4 +165,15 @@ def save(path, group, numbers, now):
     """Puts the numbers of a group into a file, beside those of the other groups."""
     all_groups = json.loads(path.read_text()) if path.exists() else {}
     all_groups[group] = {**now, "programs": numbers}
-    path.write_text(json.dumps(all_groups, indent=1) + "\n")
+    path.write_text(written(all_groups))
+
+
+def written(all_groups):
+    """JSON with a line for each program, so that a change of the file can be read."""
+    groups = []
+    for group, found in all_groups.items():
+        parts = [f"  {json.dumps(name)}: {json.dumps(part)}" for name, part in found.items() if name != "programs"]
+        lines = [f"   {json.dumps(name)}: {json.dumps(one)}" for name, one in found["programs"].items()]
+        parts.append("  \"programs\": {\n" + ",\n".join(lines) + "\n  }")
+        groups.append(f" {json.dumps(group)}: {{\n" + ",\n".join(parts) + "\n }")
+    return "{\n" + ",\n".join(groups) + "\n}\n"

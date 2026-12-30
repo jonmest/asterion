@@ -78,7 +78,7 @@ def measure_group(group, members, cores, keep, now):
         }
     numbers = report.of_group(times, more)
     report.show(group, numbers)
-    changed = report.changes(group, numbers, now)
+    changed = report.changes(group, numbers)
     report.save(report.LAST, group, numbers, now)
     if keep:
         report.save(report.KEPT, group, numbers, now)

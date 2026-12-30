@@ -50,4 +50,6 @@ In `services`, four threads of the processor are for the service, two for `wrk`,
 Whoever works on the speed of the compiler, the runtime library, or the standard library **does not read and does not run the programs in `held-back/`**. They are ordinary programs by somebody who does not think of speed, in Asterion and Go. When a piece of that work is done, somebody else runs them. If they gained as well, the work was good for all programs, and not only for those that everybody looked at.
 
 ## Keeping numbers
+A run says what became slower or faster than in `results.json`. It takes out how much slower or faster the other languages became, whose programs are the same: so a busy machine, or another one, changes little. What the services did is compared as it is.
+
 `--keep` belongs to a quiet machine and to a commit without changes. `results.json` has for each group the commit, the versions, and the kind of machine, without names. The last run is always in `compiler/target/bench/last.json`.

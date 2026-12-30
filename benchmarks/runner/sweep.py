@@ -1,6 +1,7 @@
 """The group `sweep`: every function of the basic types with a few items and with many."""
 
 import json
+import statistics
 import subprocess
 
 from runner import measure, programs, report
@@ -26,7 +27,7 @@ def run(cores, keep, now):
     print(f"\nsweep: {len(ours)} cases, {len(go)} of them in Go too")
     show_growth(ours)
     show_against_go(ours, go)
-    show_changes(ours, now)
+    show_changes(ours, go)
     numbers = {name: {"us": times, "go_us": go.get(name)} for name, times in ours.items()}
     report.save(report.LAST, "sweep", numbers, now)
     if keep:
@@ -85,17 +86,20 @@ def against(ours, go):
                 yield times[-1] / other, name, times, other
 
 
-def show_changes(ours, now):
+def show_changes(ours, go):
     """What became slower than in the kept numbers. Single cases are short, so only large changes count."""
     kept = json.loads(report.KEPT.read_text()).get("sweep") if report.KEPT.exists() else None
-    if kept is None or kept["machine"] != now["machine"]:
-        print("There are no kept numbers of this machine to compare with.")
+    if kept is None:
+        print("There are no kept numbers of this group: `--keep` keeps these.")
         return
+    # The cases of Go are the same as before, so what they need more is the machine.
+    pairs = [(times[-1], (kept["programs"].get(name) or {}).get("go_us")) for name, times in go.items()]
+    slowness = statistics.median([time / old[-1] for time, old in pairs if old and old[-1] >= SHORTEST] or [1])
     for name, times in ours.items():
         old = kept["programs"].get(name)
         if old is None or len(old["us"]) != len(times) or max(times[-1], old["us"][-1]) < SHORTEST:
             continue
-        ratio = times[-1] / max(old["us"][-1], 1)
+        ratio = times[-1] / max(old["us"][-1], 1) / slowness
         if ratio > 1.5:
             print(f"  SLOWER  {name}: {ratio:.1f} times the time of {kept['commit'][:9]}")
         elif ratio < 1 / 1.5:

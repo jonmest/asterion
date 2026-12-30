@@ -29,7 +29,7 @@ def run(cores, keep, now):
     sizes = [f"{report.NAMES[name]} {one['file_kb'] / 1024:.1f} MB" for name, one in numbers["start"].items() if "file_kb" in one]
     print("The file of `hello`: " + ", ".join(sizes))
     print("`large` has %d modules with about 100 lines each. `change`: one of them is different." % COPIES)
-    report.changes("around", numbers, now)
+    report.changes("around", numbers)
     report.save(report.LAST, "around", numbers, now)
     if keep:
         report.save(report.KEPT, "around", numbers, now)
