@@ -7,11 +7,12 @@ use asterion_core::Program;
 use asterion_diag::{Diagnostic, Diagnostics, Edit, ErrorReported, Location, Severity};
 use asterion_resolve::PackageId;
 use asterion_span::{
-    Anchor, FileId, ItemId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap, UnorderedSet,
+    Anchor, Cores, FileId, ItemId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap,
+    UnorderedSet,
 };
 
 use crate::code::text::packed::{PackedError, ReadPacked};
-use crate::files::{Added, File, Package, Parsed, Source};
+use crate::files::{Added, File, Package, Parsed, Read, Source};
 use crate::library::{Library, Part};
 use crate::project::{Index, Link, LookedAt, Prepared, Project};
 use crate::surface::{Apis, Surface};
@@ -282,7 +283,7 @@ fn run(
     let part = library
         .part_for(&packages)
         .filter(|_| wanted != Wanted::Index);
-    let run = |part, packages| run_with(part, library.files(), packages, packed, wanted);
+    let run = |part, packages| run_with(library, part, packages, packed, wanted);
     let compilation = part.and_then(|part| run(part, packages.clone()));
     let with_all = || run(library.whole(), packages);
     compilation.or_else(with_all).unwrap_or_default()
@@ -291,13 +292,13 @@ fn run(
 /// Compiles a program with a part of the standard library. `None` if the program imports a module
 /// that the part leaves out.
 fn run_with(
-    library: &Part,
-    files: &SourceFiles,
+    library: &Library,
+    part: &Part,
     packages: Vec<Package>,
     packed: &ReadPacked<'_>,
     wanted: Wanted,
 ) -> Option<Compilation> {
-    let symbols = &library.symbols;
+    let (symbols, files) = (&part.symbols, library.files());
     let mut compilation = Compilation {
         files: files.clone(),
         ..Compilation::default()
@@ -305,10 +306,10 @@ fn run_with(
     for (file, _) in files.iter() {
         compilation.library_files.insert(file);
     }
-    let mut syntax = library.syntax.clone();
-    let parsed = library.prepared.as_ref().map(|prepared| {
+    let mut syntax = part.syntax.clone();
+    let parsed = part.prepared.as_ref().map(|prepared| {
         let project = parse(
-            packages,
+            read(packages, library.cores()),
             symbols,
             prepared,
             &mut compilation.files,
@@ -319,7 +320,7 @@ fn run_with(
             project.map(|project| Project {
                 packed,
                 wanted,
-                left_out: &library.left_out,
+                left_out: &part.left_out,
                 ..project
             }),
         )
@@ -382,9 +383,26 @@ impl Compilation {
     }
 }
 
-/// Parses the files of the packages, which come after those of the standard library.
+/// A package, and its files after parsing.
+struct ReadPackage {
+    /// The package, whose files are taken out.
+    package: Package,
+    files: Vec<Read>,
+}
+
+/// Parses the files of the packages. The examples in the comments of one come after its other files.
+fn read(packages: Vec<Package>, cores: Cores) -> Vec<ReadPackage> {
+    let read = |mut package: Package| {
+        let mut files = cores.map(mem::take(&mut package.sources), Read::file);
+        files.extend(cores.map(mem::take(&mut package.excerpts), Read::excerpt));
+        ReadPackage { package, files }
+    };
+    packages.into_iter().map(read).collect()
+}
+
+/// Finds out what the files of the packages declare. They come after those of the standard library.
 fn parse<'program>(
-    packages: Vec<Package>,
+    packages: Vec<ReadPackage>,
     symbols: &'program SymbolTable,
     library: &'program Prepared,
     files: &mut SourceFiles,
@@ -392,20 +410,12 @@ fn parse<'program>(
 ) -> Result<Project<'program>, ErrorReported> {
     let mut others = Vec::new();
     let mut links = Vec::new();
-    for (index, package) in packages.into_iter().enumerate() {
+    for (index, read) in packages.into_iter().enumerate() {
         let id = PackageId::at(index);
-        for source in package.sources {
-            others.push(File::parse(source, id, files, symbols, diagnostics)?);
+        for file in read.files {
+            others.push(File::new(file, id, files, symbols, diagnostics)?);
         }
-        for excerpt in package.excerpts {
-            others.push(File::parse_excerpt(
-                excerpt,
-                id,
-                files,
-                symbols,
-                diagnostics,
-            )?);
-        }
+        let package = read.package;
         links.push(Link {
             package: id,
             name: package.name,

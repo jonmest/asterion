@@ -238,7 +238,7 @@ fn dev(arguments: &ArgMatches) -> io::Result<ExitCode> {
 /// Runs `asterion lsp`: the language server, which speaks with an editor over the standard input
 /// and output until the editor ends it (PKG-24).
 fn lsp() -> io::Result<ExitCode> {
-    let library = Library::for_few();
+    let library = Library::for_few().on(disk::cores());
     let input = io::stdin().lock();
     let output = &mut io::stdout().lock();
     match asterion_lsp::serve(input, output, &mut editor::Disk::default(), &library)? {

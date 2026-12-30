@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 use asterion_core::InPlace;
 use asterion_diag::Diagnostics;
 use asterion_resolve::{Import, ItemKind, PackageId};
-use asterion_span::{FileId, SourceFile, SourceFiles, SymbolTable};
+use asterion_span::{Cores, FileId, SourceFile, SourceFiles, SymbolTable};
 
 use crate::files::{File, Origin, Package, Read, Source, module_path};
 use crate::library::indexes::{self, PassedOn};
@@ -36,6 +36,8 @@ pub struct Library {
     first: OnceLock<(BTreeSet<&'static str>, Part)>,
     /// What its indexes pass on, once somebody asked for the place of a name.
     indexes: OnceLock<PassedOn>,
+    /// The processors that compilations with it use.
+    cores: Cores,
 }
 
 /// Some modules of the standard library after the steps.
@@ -78,7 +80,18 @@ impl Library {
             expected: reached::reached(texts),
             first: OnceLock::new(),
             indexes: OnceLock::new(),
+            cores: Cores::ONE,
         }
+    }
+
+    /// The same for compilations that use so many processors. A new library uses one.
+    #[must_use]
+    pub fn on(self, cores: Cores) -> Self {
+        Self { cores, ..self }
+    }
+
+    pub(crate) fn cores(&self) -> Cores {
+        self.cores
     }
 
     /// The library in other files than those that the compiler brings: one that is being changed, or
@@ -98,6 +111,7 @@ impl Library {
             expected: BTreeSet::new(),
             first: OnceLock::new(),
             indexes: OnceLock::new(),
+            cores: Cores::ONE,
         };
         library.whole();
         library
@@ -145,19 +159,18 @@ impl Library {
         let left_out = left_out.map(|(id, (module, text))| LeftOut::new(id, module, text));
         let modules = self.files.iter();
         let modules = modules.filter(|(_, file)| is_wanted(module_in(file)));
-        let parsed = modules.map(|(id, file)| {
+        let read = self.cores.map(modules.collect(), |(id, file)| {
             let source = Source {
                 path: file.path().to_owned(),
                 module: module_in(file).to_owned(),
                 text: file.text().to_owned(),
                 origin: Origin::Source,
             };
-            let read = Read {
-                source,
-                added: None,
-            };
-            File::parse_added(read, PackageId::LIBRARY, id, &symbols, &mut syntax)
+            (id, Read::file(source))
         });
+        let read = read.into_iter();
+        let parsed =
+            read.map(|(id, read)| File::added(read, PackageId::LIBRARY, id, &symbols, &mut syntax));
         let parsed: Option<Vec<File>> = parsed.map(Result::ok).collect();
         let prepared = parsed.and_then(|files| {
             let mut files = files.into_iter();

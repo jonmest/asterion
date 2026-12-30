@@ -14,6 +14,8 @@ program. The command line supplies the files; targets receive the Core `Program`
   declaration is read when somebody asks for it, and its code is checked and turned into Core when a
   program reaches it (`project/library/`). A `Library` can be passed to many compilations and never
   changes what a later compilation produces (STD-14).
+- `Library::on(cores)` lets the compilations with it use several processors, for reading files. What they
+  give is the same.
 - `compile(library, sources)` compiles a single package from `Source` values.
 - `compile_packages(library, packages)` compiles a program and its dependencies from `Package`
   values, with names, layers, and visibility between them.

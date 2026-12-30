@@ -2,10 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
+use std::num::NonZeroUsize;
 use std::thread;
 
 use asterion_compile::{Compilation, Indexed, Library, LibraryChange, Origin, Source};
 use asterion_diag::Location;
+use asterion_span::Cores;
 use asterion_spec::deriving;
 use asterion_spec::library::{self, Known};
 
@@ -102,6 +104,19 @@ fn is_the_same_after(wanted: usize, others: impl Iterator<Item = usize> + Send) 
         (alone.join().unwrap(), after)
     });
     assert_eq!(after, alone);
+}
+
+// [ARC-25]
+#[test]
+fn programs_are_the_same_with_many_processors() {
+    let many = Cores::new(NonZeroUsize::new(6).unwrap());
+    for program in PROGRAMS {
+        let one = everything(&compile(&Library::for_few(), program));
+        assert_eq!(
+            everything(&compile(&Library::for_few().on(many), program)),
+            one
+        );
+    }
 }
 
 /// The tests for one of the programs: after the others in their order, in the other one, and after
