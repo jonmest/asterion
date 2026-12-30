@@ -31,6 +31,9 @@ pub(crate) fn report(warning: &Warning, program: Program<'_>) -> Report {
                 name(through.caller)
             )),
     };
+    if warning.is_compared {
+        report = report.note("no comparison on the way here excludes that");
+    }
     report.note(match &sink.safe {
         Some(safe) => format!("`{safe}` gives `None` instead"),
         None => first(sink.danger).to_owned(),
@@ -40,7 +43,7 @@ pub(crate) fn report(warning: &Warning, program: Program<'_>) -> Report {
 /// How the program looks at the value first, where no other function does.
 fn first(danger: Danger) -> &'static str {
     match danger {
-        Danger::Position => "compare it with `len()` first",
+        Danger::Position | Danger::End => "compare it with `len()` first",
         Danger::Empty => "ask `is_empty()` first",
         Danger::Zero | Danger::Large | Danger::Low | Danger::High | Danger::Width | Danger::Fit => {
             "compare it with a limit first"
@@ -85,7 +88,7 @@ fn from(source: Source) -> &'static str {
 fn can(danger: Danger) -> &'static str {
     match danger {
         Danger::Zero => "can be 0",
-        Danger::Position => "can be outside the array",
+        Danger::Position | Danger::End => "can be outside the array",
         Danger::Empty => "can be empty",
         Danger::Large => "can be so large that the text is too long",
         Danger::Low => "can be larger than `high`",
@@ -101,6 +104,7 @@ fn noun(danger: Danger) -> &'static str {
         Danger::Empty => "this text",
         Danger::Zero
         | Danger::Position
+        | Danger::End
         | Danger::Large
         | Danger::Low
         | Danger::High

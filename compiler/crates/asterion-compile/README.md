@@ -83,7 +83,8 @@ All return a `Compilation`:
    and inlay hints.
    Before that, if checking found no error, `warnings/outside/` follows values from outside the
    program through its functions, each after those it calls, and warns where one reaches an
-   operation that can panic without a check (TYP-65).
+   operation that can panic for a value that it can have there (TYP-65). `outside/walk/` goes through
+   the ways of the code, and `outside/possible/` has the numbers that a value can be on each.
 
 If an error was reported, `program` is `None`. Warnings alone do not prevent Core.
 

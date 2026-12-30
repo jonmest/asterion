@@ -3,16 +3,18 @@
 
 use asterion_check::Checked;
 use asterion_diag::Diagnostics;
-use asterion_resolve::{Expr, ItemKind, PackageId, Program, SignatureKind};
+use asterion_resolve::{
+    Author, Expr, ItemKind, Literal, PackageId, Program, SignatureKind, UnaryOperator,
+};
 use asterion_span::{ItemId, NodeId, UnorderedMap, UnorderedSet};
+use asterion_spec::library::paths;
 
 use crate::project::{Project, Resolved};
-use crate::warnings::outside::calls;
 use crate::warnings::outside::found::{Known, Warning};
 use crate::warnings::outside::order::{self, Circle};
 use crate::warnings::outside::report;
 use crate::warnings::outside::table::{Does, Key, Table};
-use crate::warnings::outside::walk::{Code, Walk};
+use crate::warnings::outside::walk::{self, Code, Walk};
 
 /// The warnings for the functions of the program itself. Tests, test files, and other packages
 /// get none, and are not followed.
@@ -29,6 +31,8 @@ pub(crate) fn warnings<'code>(
         summaries: UnorderedMap::default(),
         requests: UnorderedMap::default(),
         handlers: UnorderedMap::default(),
+        constants: constants(own),
+        wrappers: wrappers(program),
     };
     for code in &codes {
         entries(*code, &mut known);
@@ -42,6 +46,44 @@ pub(crate) fn warnings<'code>(
         }
     }
     diagnostics
+}
+
+/// The values outside of functions whose code is a whole number, such as `let most: i32 = 10`.
+fn constants(own: &[Resolved<'_>]) -> UnorderedMap<ItemId, i128> {
+    let mut constants = UnorderedMap::default();
+    for declaration in own {
+        let is_const = matches!(declaration.signature.kind, SignatureKind::Const(_));
+        let Some(body) = declaration.body.filter(|_| is_const) else {
+            continue;
+        };
+        let mut value = &body.expressions[body.value].content;
+        let mut is_negative = false;
+        if let Expr::Unary {
+            operator: UnaryOperator::Negate,
+            operand,
+        } = value
+        {
+            value = &body.expressions[*operand].content;
+            is_negative = true;
+        }
+        if let Expr::Literal(Literal::Integer { value, .. }) = value {
+            let value = i128::from(*value);
+            let negated = 0_i128.saturating_sub(value);
+            constants.insert(declaration.item, if is_negative { negated } else { value });
+        }
+    }
+    constants
+}
+
+/// The types `Result` and `Option`.
+fn wrappers(program: Program<'_>) -> Vec<ItemId> {
+    let named = [(paths::RESULT, "Result"), (paths::OPTION, "Option")];
+    let found = named.into_iter().filter_map(|(module, name)| {
+        let file = program.modules.find(module)?;
+        let given = program.given(file, program.symbols.find(name)?)?;
+        Some(given.item.id)
+    });
+    found.collect()
 }
 
 /// Finds what the checker found out about a declaration.
@@ -66,6 +108,10 @@ fn codes<'code>(
         let (Some(body), Some(checked)) = (declaration.body, checked(item)) else {
             continue;
         };
+        // Nothing in what `deriving` writes divides or takes a position, and it can be long.
+        if body.author == Author::Deriving {
+            continue;
+        }
         let mut expressions = body.expressions.iter();
         if expressions.any(|(_, expr)| matches!(expr.content, Expr::Error(_))) {
             continue;
@@ -94,7 +140,7 @@ fn entries(code: Code<'_>, known: &mut Known<'_>) {
         let Some(callee) = code.checked.functions.get(function).map(|used| used.item) else {
             continue;
         };
-        let passed = calls::passed(code, id, None, arguments);
+        let passed = walk::passed(code, id, None, arguments);
         let given = |parameter: usize| {
             let found = passed.iter().find(|passed| passed.parameter == parameter)?;
             let value = &code.body.expressions[found.value].content;

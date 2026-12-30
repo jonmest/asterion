@@ -61,6 +61,31 @@ fn a_value_from_outside_that_reaches_an_operation_that_can_panic_is_a_warning() 
 
 // [TYP-65]
 #[test]
+fn long_code_and_many_calls_take_no_longer_than_they_should() {
+    let read = "import std/system/env (Env)\n\nfn read() -> i32 does Env {\n  \
+                i32.parse(Env.arguments().first().unwrap_or(\"1\")).unwrap_or(1)\n}\n\n";
+    // Without care, each of these takes twice as long for each step more.
+    let doubled = "  n = n + n\n".repeat(100);
+    let calls = |count: usize| {
+        let functions = (0..count).map(|at| {
+            let next = at + 1;
+            format!("fn f{at}(n: i32) -> i32 {{ f{next}(n) + f{next}(n) }}\n")
+        });
+        functions.collect::<String>()
+    };
+    let code = format!(
+        "{read}{}fn f60(n: i32) -> i32 {{ 100 / n }}\n\n\
+         fn main() {{\n  let mut n = read()\n{doubled}  if n > 3 {{ print_line(100 / n) }}\n  \
+         print_line(f0(read()))\n}}\n",
+        calls(60)
+    );
+    let found = diagnostics(&code);
+    assert_eq!(found.len(), 1, "{}", found.join("\n"));
+    assert!(found[0].contains("`100 / n`"), "{}", found[0]);
+}
+
+// [TYP-65]
+#[test]
 fn a_checked_value_or_one_that_the_program_made_has_no_warning() {
     for case in split(include_str!("../cases/outside_values_quiet.txt")) {
         let found = diagnostics(case);
