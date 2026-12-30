@@ -9,7 +9,7 @@ import std/core/list (List)
 import std/net/http (HttpError, HttpServer, Method, Refusal, Request, Response, Route)
 
 /// A URL that a link may lead to, checked when the JSON is read.
-pub opaque type Target = String deriving (Eq, Debug, Encode, Decode(target))
+pub opaque type Target = String deriving (Eq, Debug, Codec(target))
 
 /// Reads a target: a URL with `http` or `https` and at most 2,000 characters.
 pub fn target(url: String) -> Target does Fail[String] {

@@ -17,10 +17,10 @@ import std/text/html (Html)
 import std/time (Clock, Duration)
 
 /// What a page says about a photo before it sends it.
-type Photo = { kind: String, size: u64 } deriving (Encode, Decode)
+type Photo = { kind: String, size: u64 } deriving (Codec)
 
 /// Where the page sends the photo, and with which headers.
-type Place = { url: String, headers: Array[(String, String)] } deriving (Encode, Decode)
+type Place = { url: String, headers: Array[(String, String)] } deriving (Codec)
 
 /// 10 MiB.
 let most: u64 = 10485760

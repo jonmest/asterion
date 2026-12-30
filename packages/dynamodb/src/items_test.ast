@@ -14,7 +14,7 @@ import searching (Page, count, page, stream)
 import write (Write, only_if, put) as writes
 import writing (write)
 
-opaque type Code = String deriving (Eq, Debug, Encode, Decode(code))
+opaque type Code = String deriving (Eq, Debug, Codec(code))
 
 fn code(text: String) -> Code does Fail[String] {
   if text.is_empty() { Fail.raise("a code has letters") }
