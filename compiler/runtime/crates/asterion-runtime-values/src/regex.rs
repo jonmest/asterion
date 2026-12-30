@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::mem;
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{PoisonError, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use asterion_abi::Kind;
 use asterion_runtime_objects::objects;
@@ -25,7 +25,7 @@ const SMALL: usize = 1 << 20;
 /// A compiled pattern, whether it was used since the last time that there were too many, and whether it
 /// has more than [`SMALL`] bytes.
 struct Compiled {
-    regex: Regex,
+    regex: Arc<Regex>,
     is_used: AtomicBool,
     is_large: bool,
 }
@@ -38,7 +38,7 @@ impl Compiled {
             small => (small?, false),
         };
         Ok(Self {
-            regex,
+            regex: Arc::new(regex),
             is_used: AtomicBool::new(false),
             is_large,
         })
@@ -66,19 +66,20 @@ fn make_room(kept: &mut BTreeMap<String, Compiled>, new: &Compiled) {
 static COMPILED: RwLock<BTreeMap<String, Compiled>> = RwLock::new(BTreeMap::new());
 
 /// The compiled pattern. It is found again without compiling it, unless the program uses too many
-/// others meanwhile.
-fn compiled(pattern: &str) -> Result<Regex, regex::Error> {
+/// others meanwhile. All uses share one: a clone of a `Regex` has empty tables, which each match would
+/// then fill anew.
+fn compiled(pattern: &str) -> Result<Arc<Regex>, regex::Error> {
     let kept = COMPILED.read().unwrap_or_else(PoisonError::into_inner);
     if let Some(known) = kept.get(pattern) {
         // Threads that only read the same word do not wait for each other.
         if !known.is_used.load(Ordering::Relaxed) {
             known.is_used.store(true, Ordering::Relaxed);
         }
-        return Ok(known.regex.clone());
+        return Ok(Arc::clone(&known.regex));
     }
     drop(kept);
     let new = Compiled::new(pattern)?;
-    let regex = new.regex.clone();
+    let regex = Arc::clone(&new.regex);
     let mut kept = COMPILED.write().unwrap_or_else(PoisonError::into_inner);
     make_room(&mut kept, &new);
     kept.insert(pattern.to_owned(), new);
@@ -237,6 +238,9 @@ mod tests {
             assert!(COMPILED.read().unwrap().len() <= KEPT);
         }
         assert!(is_kept("^often$") && !is_kept("^a{1}$"));
+        // Each use gets the same one, with the tables that the uses before it have filled.
+        let (first, second) = (compiled("^often$").unwrap(), compiled("^often$").unwrap());
+        assert!(Arc::ptr_eq(&first, &second));
         assert!(compiled("(").is_err() && !is_kept("("));
         // More patterns than are kept, all of them in use.
         for _ in 0..3 {
