@@ -46,6 +46,12 @@ impl NewLibrary {
         library
     }
 
+    /// Whether every module knows a name of the library, such as `Array`.
+    pub(crate) fn is_known(&self, name: &str) -> bool {
+        let known = self.modules.get(PRELUDE);
+        known.is_some_and(|names| names.contains_key(name))
+    }
+
     /// Whether programs can import a module.
     pub(crate) fn has(&self, module: &str) -> bool {
         self.modules.contains_key(module)

@@ -24,6 +24,8 @@ pub(crate) enum Danger {
     Zero,
     /// A position: it can be outside the array.
     Position,
+    /// A position that can also be the one behind the last element.
+    End,
     /// A text: it can be empty.
     Empty,
     /// A count of characters: it can make a text that is too long.
@@ -57,6 +59,14 @@ pub(crate) enum Does {
     Refuses(usize, Danger),
     /// It calls the function at this position with a value from outside.
     Calls(usize, Source),
+    /// It gives the smaller one of its first two parameters.
+    Least,
+    /// It gives the larger one of its first two parameters.
+    Most,
+    /// It gives the first parameter, or the nearest one between the other two.
+    Clamps,
+    /// It says whether the length of its parameter is 0.
+    IsEmpty,
 }
 
 /// One function of the standard library: its modules, its name, and what it does.
@@ -214,10 +224,10 @@ const ROWS: &[Row] = &[
     row(ARRAY, "last", Does::Takes(0)),
     row(ARRAY, "get", Does::Takes(0)),
     row(ARRAY, "len", Does::Measures(0)),
-    row(ARRAY, "slice", Does::Refuses(1, Danger::Position)),
-    row(ARRAY, "slice", Does::Refuses(2, Danger::Position)),
+    row(ARRAY, "slice", Does::Refuses(1, Danger::End)),
+    row(ARRAY, "slice", Does::Refuses(2, Danger::End)),
     row(ARRAY, "set", Does::Refuses(1, Danger::Position)),
-    row(ARRAY, "insert", Does::Refuses(1, Danger::Position)),
+    row(ARRAY, "insert", Does::Refuses(1, Danger::End)),
     row(ARRAY, "remove", Does::Refuses(1, Danger::Position)),
     row(STRING, "split_last", Does::Refuses(1, Danger::Empty)),
     row(STRING, "split", Does::Refuses(1, Danger::Empty)),
@@ -226,6 +236,11 @@ const ROWS: &[Row] = &[
     row(STRING, "repeat", Does::Refuses(1, Danger::Large)),
     row(STRING, "pad_start", Does::Refuses(1, Danger::Large)),
     row(STRING, "pad_end", Does::Refuses(1, Danger::Large)),
+    row(ARRAY, "is_empty", Does::IsEmpty),
+    row(STRING, "is_empty", Does::IsEmpty),
+    row(COMPARE, "Ord.min", Does::Least),
+    row(COMPARE, "Ord.max", Does::Most),
+    row(COMPARE, "Ord.clamp", Does::Clamps),
     row(COMPARE, "Ord.clamp", Does::Stops(1, Danger::Low)),
     row(COMPARE, "Ord.clamp", Does::Stops(2, Danger::High)),
     row(RANDOM, "between", Does::Refuses(0, Danger::Low)),
@@ -249,6 +264,8 @@ pub(crate) enum Key {
 /// The rows, found by the declaration that they are about.
 pub(crate) struct Table {
     rows: UnorderedMap<Key, Vec<Does>>,
+    /// The functions of each module that give a length.
+    lengths: UnorderedMap<FileId, Vec<ItemId>>,
 }
 
 impl Table {
@@ -256,6 +273,7 @@ impl Table {
     /// has. A row whose module or name is not there is left out.
     pub(crate) fn new(program: Program<'_>) -> Self {
         let mut rows: UnorderedMap<Key, Vec<Does>> = UnorderedMap::default();
+        let mut lengths: UnorderedMap<FileId, Vec<ItemId>> = UnorderedMap::default();
         for row in ROWS {
             for module in row.modules {
                 let Some(file) = program.modules.find(module) else {
@@ -264,9 +282,20 @@ impl Table {
                 if let Some(key) = key(program, file, row.name) {
                     rows.or_default(key).push(row.does);
                 }
+                if let Does::Measures(_) = row.does
+                    && let Some(name) = program.symbols.find(row.name)
+                    && let Some(given) = program.given(file, name)
+                {
+                    lengths.or_default(given.item.id.file).push(given.item.id);
+                }
             }
         }
-        Self { rows }
+        Self { rows, lengths }
+    }
+
+    /// The functions that give a length, in the module of this one.
+    pub(crate) fn lengths_beside(&self, item: ItemId) -> &[ItemId] {
+        self.lengths.get(&item.file).map_or(&[], Vec::as_slice)
     }
 
     /// What the function or operation does, in the order of the rows.

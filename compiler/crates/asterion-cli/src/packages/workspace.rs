@@ -101,7 +101,10 @@ impl Problem {
             rule: SpecRule::PKG_04,
             at,
             message: self.to_string(),
-            note: meant.map(|key| format!("did you mean `{key}`?")),
+            notes: meant
+                .map(|key| format!("did you mean `{key}`?"))
+                .into_iter()
+                .collect(),
         };
         WorkspaceError::Mistake(mistake.in_file(file))
     }

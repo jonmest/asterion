@@ -46,7 +46,7 @@ numbers.
 
 | Path | What is in it |
 |---|---|
-| `src/modules/` | Imports, item trees, module scopes, packages, layers, cycles, indexes, suggestions, and the other names in comments (`other_names.rs`) |
+| `src/modules/` | Imports, item trees, module scopes, packages, layers, cycles, indexes, suggestions, the other names in comments (`other_names.rs`), and what a dot finds for a type (`of_types.rs`) |
 | `src/signature.rs` | Declarations without their bodies |
 | `src/code/` | Bodies and patterns with every name bound |
 | `src/derive/` | Implementations and declarations written by the compiler |

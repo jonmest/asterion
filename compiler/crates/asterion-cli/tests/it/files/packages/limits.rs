@@ -1,5 +1,6 @@
-//! What a package may use: its layers, the packages that it trusts, and its targets.
+//! What a package may use: its layers, what its dependencies may do, and its targets.
 
+mod allows;
+mod effects;
 mod layers;
 mod targets;
-mod trust;

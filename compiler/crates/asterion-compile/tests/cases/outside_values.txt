@@ -100,7 +100,7 @@ type Page = { size: usize, number: usize }
 
 fn answer(request: Request) -> Response {
   let size = usize.parse(request.query("size").unwrap_or("10")).unwrap_or(10)
-  let page = Page { size: size + 1, number: 1 }
+  let page = Page { size: size * 2, number: 1 }
   let (first, _) = (page, 0)
   http.text("${1000 / first.size} ${1000 / page.number} ${7 / request.body.len()}")
 }
@@ -166,4 +166,113 @@ fn answer(request: Request) -> Response does Fail[Refusal] {
 fn main() {
   with log.to_standard_error
   HttpServer.serve("127.0.0.1:8080", [Route.post("/:count", answer)])?
+}
+----
+import std/system/env (Env)
+
+fn main() -> Unit does Console, Env {
+  let libraries = i32.parse(Env.arguments().first().unwrap_or("1")).unwrap_or(1)
+  if libraries == 1 { return print_line("one library") }
+  print_line("${1000 / libraries}")
+  if libraries >= 0 { print_line("${1001 / libraries}") }
+  if libraries < 100 && libraries != 7 { print_line("${1002 / libraries}") }
+  if libraries == 0 { print_line("${1003 / libraries}") }
+  if libraries > 0 { print_line("some") } else { print_line("${1004 / libraries}") }
+}
+----
+import std/system/env (Env)
+
+fn main() -> Unit does Console, Env {
+  let count = i32.parse(Env.arguments().first().unwrap_or("1")).unwrap_or(1)
+  if count > 0 { print_line("${100 / (count - 1)} ${200 / (count / 2)} ${300 / count.min(0)}") }
+  let is_many = count > 100
+  if !is_many { print_line("${400 / count}") }
+  match count {
+    1 => print_line("one")
+    2 | 3 => print_line("few")
+    other => print_line("${500 / other}")
+  }
+  let mut divisor = count
+  if divisor == 1 { divisor = 2 }
+  print_line("${600 / divisor}")
+  let show = fn() { print_line("${700 / count}") }
+  show()
+}
+----
+import std/system/env (Env)
+
+fn is_even(count: i32) -> Bool { count % 2 == 0 }
+
+fn check(count: i32) -> Unit does Fail[String] {
+  if count == 1 { Fail.raise("only one") }
+}
+
+fn checked(count: i32) -> i32 does Fail[String] {
+  if count < 0 { Fail.raise("too few") }
+  count
+}
+
+fn share(count: i32) -> i32 { if count == 1 { 100 } else { 100 / count } }
+
+fn read_count() -> i32 does Env { i32.parse(Env.arguments().first().unwrap_or("1")).unwrap_or(1) }
+
+fn main() -> Unit does Console, Env, Fail[String] {
+  let one = read_count()
+  if is_even(one) { print_line("${100 / one}") }
+  let two = read_count()
+  check(two)?
+  print_line("${200 / two}")
+  let three = checked(read_count())?
+  print_line("${300 / three}")
+  let four = read_count()
+  if four < 100 { print_line("${share(four)}") }
+}
+----
+import std/system/env (Env)
+
+fn main() -> Unit does Console, Env {
+  let items = Env.arguments().map(fn(text) text.trim())
+  let position = usize.parse(Env.arguments().first().unwrap_or("0")).unwrap_or(0)
+  if position == 7 { return print_line("not this one") }
+  print_line(items[position])
+  if position > 0 { print_line(items[position]) }
+  if position <= items.len() { print_line(items[position]) }
+  if position != items.len() { print_line(items[position]) }
+  if position < items.len() { print_line("there") } else { print_line(items[position]) }
+  let three = [1, 2, 3]
+  if position < 5 { print_line("${three[position]}") }
+  if position <= three.len() { print_line("${three[position]}") }
+}
+----
+import std/system/env (Env)
+
+fn main() -> Unit does Console, Env {
+  let number = i64.parse(Env.arguments().first().unwrap_or("0")).unwrap_or(0)
+  if number < 256 { print_line("${number.to_u8()}") }
+  if number >= 0 && number <= 32 { print_line("${1.shift_left(number.to_usize())}") }
+  let times = usize.parse(Env.arguments().last().unwrap_or("1")).unwrap_or(1)
+  if times > 0 { print_line("ab".repeat(times)) }
+  let text = Env.arguments().last().unwrap_or("1")
+  if text.is_empty() || text == "0" { return print_line("nothing") }
+  print_line("${100 / i32.parse(text).unwrap_or(1)}")
+}
+----
+import std/observe/log
+import std/system/env (Env)
+
+fn main() {
+  with log.to_standard_error
+  let count = i32.parse(Env.arguments().first().unwrap_or("1")).unwrap_or(1)
+  if count == 1 { print_line("one") } else {
+    let shares = [10, 20].map(fn(item) item / count)
+    print_line("${shares.debug()} ${100 / count}")
+  }
+}
+----
+import std/system/env (Env)
+
+fn main() {
+  let arguments = Env.arguments()
+  print_line(arguments[arguments.len() - 1])
+  if arguments.len() > 1 { print_line(arguments[arguments.len() - 3]) }
 }

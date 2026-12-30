@@ -98,6 +98,7 @@ impl Lowering<'_> {
                 self.diagnostics.error(report);
             }
         }
+        self.refuse_needs_of_self(list.as_ref());
         self.add_type_params(list.as_ref());
         self.generics(list.as_ref())
     }

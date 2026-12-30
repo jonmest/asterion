@@ -20,7 +20,7 @@ files, look at the environment or clock, and print (STD-12, STD-13).
   tests, as `Excerpt`s (`program/sources.rs`). For the ID of a rule, it prints the rule, after a wrong and a right program for it if `docs/9-mistakes.md` has them.
 - **`new`** creates a new program, library, page, or app. **`fmt`** formats files or
   checks them. **`audit`** reports what dependencies
-  can do and where the program reaches their foreign code.
+  can do, where the program reaches it, and what `asterion.toml` allows.
 - **`build`, `run`, `test`** compile the package in a folder. `packages/search/targets.rs` says for
   which target, from `asterion.toml` and `--target` (PKG-03); `linux-x64` or `linux-arm64` names
   another machine.
@@ -46,7 +46,7 @@ files, look at the environment or clock, and print (STD-12, STD-13).
    `search/choices.rs` chooses one version of each package that is asked for by version.
 2. **Compile to Core.** `program.rs` collects `Source` values and calls
    `asterion_compile::compile_packages` (including test files when compiling tests), then prints
-   diagnostics with `asterion-render`. It records foreign folders, packages, trust checks, and
+   diagnostics with `asterion-render`. It records foreign folders, packages, what they may do, and
    build hashes.
 3. **Choose a target.**
    - **For the browser:** `asterion_js::start` or `tests` produces a module. `run` and `test` send it
@@ -87,7 +87,7 @@ and the native runner start external programs.
 | `src/packages/manifest/` | Reading `asterion.toml`, and messages with the line of what is wrong in it (`mistake.rs`) |
 | `src/packages/` | Manifest, lock file, workspaces, Git fetching, search, layers, versions, new packages |
 | `src/changes/` | API and public-surface comparison for `api`, `publish`, and `update`, and modules from `.proto` files for `proto` |
-| `src/audit.rs` | Foreign-code reachability and trust checks |
+| `src/audit/` | Which system effects the program needs of its dependencies (`needs.rs`), and whether their lines allow them (`lines.rs`) |
 | `src/disk.rs`, `src/text.rs` | File access and small terminal message helpers |
 
 ## Heads-up when changing it

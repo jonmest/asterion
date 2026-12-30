@@ -5,9 +5,12 @@ import std/core/output (Console, print, print_line)
 import std/debug
 import std/testing/compared (differences)
 
+pub import std/core/array (Array)
+pub import std/core/bool (Bool, Never, Unit)
+pub import std/core/char (Char)
 pub import std/core/compare (Eq, Ord, Ordering)
-pub import std/core/float (Float)
-pub import std/core/integer (Integer)
+pub import std/core/float (Float, f32, f64)
+pub import std/core/integer (Integer, i8, i16, i32, i64, u8, u16, u32, u64, usize)
 pub import std/core/iter (Iter)
 pub import std/core/map (Map)
 pub import std/core/number_error (NumberError)
@@ -17,6 +20,7 @@ pub import std/core/option (Option)
 pub import std/core/range (Range, Step)
 pub import std/core/result (Result)
 pub import std/core/set (Set)
+pub import std/core/string (String)
 
 /// The code a program ends with, from 0 to 255. `main` may return it.
 pub opaque type ExitCode = i32 deriving (Eq)

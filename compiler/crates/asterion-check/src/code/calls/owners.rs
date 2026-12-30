@@ -2,8 +2,8 @@
 //! as in `Duration.seconds(5)` and `Files.read_text(path)` (EXP-40).
 
 use asterion_diag::{ErrorReported, Report};
-use asterion_resolve::{ExprId, FunctionSignature, SignatureKind};
-use asterion_span::{ItemId, NodeId, UnorderedSet};
+use asterion_resolve::{CalledOn, ExprId, FunctionSignature, Given, OfType, SignatureKind};
+use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::checker::{self, Checker};
@@ -18,8 +18,9 @@ use crate::types::written::{FunctionTypes, Source, Written};
 const LISTED: usize = 6;
 
 impl Checker<'_, '_> {
-    /// `Files.read_text`, where `function` is in the module that declares `effect` and is no
-    /// operation of it: it has to use the effect.
+    /// `Files.read_text`, where the module of `effect` has `function`, which is no operation of it: one
+    /// function with this name there has to use the effect.
+    // [EXP-40], [EXP-62]
     pub(crate) fn function_of_effect(
         &mut self,
         id: ExprId,
@@ -27,8 +28,14 @@ impl Checker<'_, '_> {
         function: ItemId,
         node: NodeId,
     ) -> Result<Callable, TyId> {
-        if self.uses(function, effect) || self.gives_effect(function, effect) {
-            return self.function(id, function, node);
+        let all = self.context.signatures;
+        let program = self.context.program();
+        let found = program.functions_named(effect, function.name, self.item.file);
+        let mut found = found.into_iter().filter(|function| {
+            all(function.id).is_none_or(|signature| signature.has_effect(effect, all))
+        });
+        if let Some(function) = found.next() {
+            return self.function(id, function.id, node);
         }
         let (owner, name) = (self.text(effect.name), self.text(function.name));
         let message = format!(
@@ -70,41 +77,6 @@ impl Checker<'_, '_> {
         Err(self.poison(error))
     }
 
-    /// Whether a function of a module takes or gives a value of the type `ty`, also inside of
-    /// another type, as `parse(text: String) -> Option[Duration]` does for `Duration`.
-    pub(crate) fn takes_or_gives(&mut self, function: ItemId, ty: TyId) -> bool {
-        let Some(types) = self.types_of(function) else {
-            // What is wrong with the function is reported where it is declared.
-            return true;
-        };
-        let mut left = types;
-        let mut seen = UnorderedSet::default();
-        while let Some(part) = left.pop() {
-            if !seen.insert(part) {
-                continue;
-            }
-            let content = self.unifier.get(part);
-            if self.is_same_type(part, ty) {
-                return true;
-            }
-            match content {
-                // What a function can do is not what it takes or gives.
-                Ty::Row(_) => {}
-                Ty::Error(_) => return true,
-                Ty::Primitive(_)
-                | Ty::Array(_)
-                | Ty::Named(..)
-                | Ty::Param(_)
-                | Ty::Associated(_)
-                | Ty::Tuple(_)
-                | Ty::Function(_)
-                | Ty::Effect(..)
-                | Ty::Variable(_) => left.extend(content.parts()),
-            }
-        }
-        false
-    }
-
     /// The report for `Duration.parse`, where the function `parse` is about another type.
     pub(crate) fn function_of_other_type(
         &mut self,
@@ -119,7 +91,10 @@ impl Checker<'_, '_> {
             .types_of(function)
             .and_then(|types| types.last().copied());
         let result = result.filter(|ty| matches!(self.unifier.get(*ty), Ty::Named(..)));
-        let result = result.filter(|ty| self.homes(*ty).contains(&function.file));
+        let result = result.filter(|ty| {
+            let found = self.function_of(*ty, function.name, CalledOn::Type);
+            matches!(found, OfType::Function(found) if found.id == function)
+        });
         let result = result.map(|ty| self.head(ty));
         let what = match &result {
             Some(result) => format!("gives `{result}`"),
@@ -145,53 +120,20 @@ impl Checker<'_, '_> {
 
     /// A function of the same module about the type `ty` whose name says that it does the same,
     /// as `parse_duration` for `parse`.
-    fn alike_for(&mut self, function: ItemId, ty: TyId) -> Option<ItemId> {
-        let name = self.text(function.name);
-        let modules = self.context.program().modules;
-        let given = self.context.program().all_given(modules.place_of(function));
-        let alike: Vec<ItemId> = given
-            .iter()
-            .filter(|given| {
-                methods::is_function(&given.item.kind) && given.is_for(self.item.file, modules)
-            })
-            .map(|given| given.item.id)
-            .filter(|item| {
-                let other = self.text(item.name);
-                other
-                    .strip_prefix(&name)
-                    .is_some_and(|rest| rest.starts_with('_'))
-            })
-            .collect();
-        let mut fitting = alike.into_iter();
-        fitting.find(|item| self.takes_or_gives(*item, ty))
-    }
-
-    /// Whether the signature of a function lists an effect.
-    fn uses(&self, function: ItemId, effect: ItemId) -> bool {
-        let Some(function) = self.signature_of(function) else {
-            return true;
+    fn alike_for(&self, function: ItemId, ty: TyId) -> Option<ItemId> {
+        let owner = self.owner_of_type(ty)?;
+        let (program, all) = (self.context.program(), self.context.signatures);
+        let place = program.modules.place_of(function);
+        let is_alike = |given: &Given<'_>| {
+            let other = self.text(given.item.id.name);
+            let rest = other.strip_prefix(&self.text(function.name));
+            rest.is_some_and(|rest| rest.starts_with('_'))
+                && methods::is_function(&given.item.kind)
+                && given.is_for(self.item.file, program.modules)
+                && all(given.item.id).is_none_or(|signature| signature.takes_or_gives(owner, all))
         };
-        let row = &function.effects;
-        row.error.is_some() || row.effects.iter().any(|used| used.effect == effect)
-    }
-
-    /// Whether what a function gives has an effect in its type, as the `Stream` of `Files.lines` has
-    /// `Files`: whoever uses it needs the effect then.
-    // [EXP-62]
-    fn gives_effect(&mut self, function: ItemId, effect: ItemId) -> bool {
-        let types = self.types_of(function);
-        let mut left: Vec<TyId> = types
-            .and_then(|types| types.last().copied())
-            .into_iter()
-            .collect();
-        while let Some(part) = left.pop() {
-            let content = self.unifier.get(part);
-            if matches!(content, Ty::Effect(found, _) if *found == effect) {
-                return true;
-            }
-            left.extend(content.parts());
-        }
-        false
+        let given = program.all_given(place).into_iter();
+        given.filter(is_alike).map(|given| given.item.id).next()
     }
 
     fn signature_of(&self, function: ItemId) -> Option<&FunctionSignature> {
@@ -228,18 +170,8 @@ impl Checker<'_, '_> {
         }))
     }
 
-    /// Whether two types are the same without what is in their brackets.
-    pub(crate) fn is_same_type(&self, one: TyId, other: TyId) -> bool {
-        match (self.unifier.get(one), self.unifier.get(other)) {
-            (Ty::Named(one, _), Ty::Named(other, _)) => one == other,
-            (Ty::Primitive(one), Ty::Primitive(other)) => one == other,
-            (Ty::Array(_), Ty::Array(_)) => true,
-            (_, _) => false,
-        }
-    }
-
     /// The name of a type without what is in its brackets.
-    fn head(&self, ty: TyId) -> String {
+    pub(crate) fn head(&self, ty: TyId) -> String {
         if let Ty::Named(item, _) = self.unifier.get(ty) {
             return self.text(item.name);
         }

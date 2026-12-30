@@ -1,0 +1,78 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/needs_of_self.txt\"))"
+---
+trait Bag {
+  type Item
+  fn first(self) -> Self.Item
+  fn total[Self.Item: Zero](self) -> Self.Item { self.first() + Zero.zero() }
+  fn shown(self) -> String { "${self.first()}" }
+  fn twice[Self.Item: Ord](self) -> Self.Item { self.total() }
+}
+type Name = { text: String }
+impl Bag for Name {
+  type Item = String
+  fn first(self) -> String { self.text }
+}
+fn a(name: Name) -> String { name.total() }
+fn b(name: Name) -> String { name.twice() }
+fn c[B: Bag](bag: B) -> B.Item { bag.total() }
+fn d[B: Bag[Item = T], T: Zero](bag: B) -> T { bag.total() }
+=> main:5 error[EXP-28] `self.first()`: `Self.Item` does not implement `Display` (write `fn shown[Self.Item: Display]`, so that a call needs it)
+=> main:6 error[TYP-20] `self.total()`: `Self.Item` does not implement `Zero` (write `fn twice[Self.Item: Zero]`, so that a call needs it)
+=> main:13 error[TYP-20] `name.total()`: `String` does not implement `Zero` (`total` needs this for the `Item` of `Bag`)
+=> main:15 error[TYP-20] `bag.total()`: `B.Item` does not implement `Zero` (write `T: Zero` and `B: Bag[Item = T]` where `B` is declared)
+
+trait Bag {
+  type Item
+  fn first(self) -> Self.Item
+  fn total[Self.Item: Zero](self) -> Self.Item { self.first() }
+  fn plain(self) -> Self.Item { self.first() }
+}
+type Name = { text: String }
+impl Bag for Name {
+  type Item = String
+  fn first(self) -> String { self.text }
+  fn total(self) -> String { self.text }
+  fn plain[Self.Item: Eq](self) -> String { self.text }
+}
+type Word = { text: String }
+impl Bag for Word {
+  type Item = String
+  fn first(self) -> String { self.text }
+  fn total[Self.Item: Ord](self) -> String { self.text }
+}
+=> main:11 error[TYP-19] `total`: in the trait, this function has a bound for `Self.Item`: write the same here [line 4: the function in the trait `Bag`]
+=> main:12 error[TYP-19] `plain`: in the trait, this function has no bound for a type of `Self` [line 5: the function in the trait `Bag`]
+=> main:18 error[TYP-20] `Self.Item: Ord`: the trait does not ask for `Ord` here [line 4: the function in the trait `Bag`]
+
+fn a[Self.Item: Zero](x: i32) -> i32 { x }
+type Pair[Self.Item: Eq] = { one: i32 }
+effect Log {
+  fn write[Self.Item: Eq](text: String) -> Unit
+}
+trait Bag {
+  type Item
+  fn first[Self: Eq](self) -> Self.Item
+  fn second[Self.Item: Eq, Self.Item: Ord](self) -> Self.Item
+  fn third[Self.Thing: Eq](self) -> Self.Item
+}
+=> main:1 error[TYP-104] `Self.Item: Zero`: only a function of a trait or an implementation can have a bound for a type of `Self`; anywhere else, a type parameter has it, as in `fn total[I: Iter[Item = T], T: Zero](items: I) -> T`
+=> main:2 error[TYP-104] `Self.Item: Eq`: only a function of a trait or an implementation can have a bound for a type of `Self`; anywhere else, a type parameter has it, as in `fn total[I: Iter[Item = T], T: Zero](items: I) -> T`
+=> main:4 error[TYP-104] `Self.Item: Eq`: only a function of a trait or an implementation can have a bound for a type of `Self`; anywhere else, a type parameter has it, as in `fn total[I: Iter[Item = T], T: Zero](items: I) -> T`
+=> main:8 error[TYP-104] `Self: Eq`: only a type that the implementations choose can have a bound here, as in `fn sum[Self.Item: Zero](local self) -> Self.Item`
+=> main:9 error[MOD-29] `Item`: there are two bounds for a type of `Self` called `Item` [line 9: the first one]
+=> main:10 error[TYP-34] `Self.Thing`: `Self.Thing` does not exist, because the trait has no `type Thing`, and neither have the traits that it requires
+
+trait Shown {
+  fn shown(self, wide: Bool = false) -> String
+}
+impl Shown for i32 {
+  fn shown(self, wide: Bool = true) -> String { "${self} ${wide}" }
+}
+fn a() -> String { 1.shown(true) }
+fn b() -> fn(i32, Bool) -> String { Shown.shown }
+fn c[T: Shown](value: T) -> String { value.shown() }
+=> main:5 error[EXP-08] `true`: the function of the trait has the default value, for all types, so an implementation does not write one
+=> main:7 error[EXP-08] `true`: `shown` needs no arguments besides the value before the dot, but gets 1 (a parameter with a default value is given by its name, as in `wide: ...`)
+=> main:8 error[EXP-08] `Shown.shown`: a function with default values can only be called, because a value of it would need every argument; write a closure that calls it, as in `fn(x) f(x)`

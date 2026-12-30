@@ -3,7 +3,6 @@
 
 use asterion_compile::Use;
 use asterion_span::Span;
-use asterion_spec::library;
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::declared::{self, Declared, What};
@@ -314,7 +313,7 @@ impl File<'_> {
         let line = self.renaming.table.name(module, name);
         let target = line.and_then(|line| line.target);
         target.unwrap_or_else(|| Target {
-            module: if is_known(name) {
+            module: if self.renaming.new.is_known(name) {
                 "prelude".to_owned()
             } else {
                 module.to_owned()
@@ -377,9 +376,4 @@ impl File<'_> {
 fn is_in_import(token: &SyntaxToken) -> bool {
     let mut around = token.parent_ancestors();
     around.any(|node| node.kind() == SyntaxKind::Import)
-}
-
-/// Whether every module knows a type of the library, such as `Array`.
-fn is_known(name: &str) -> bool {
-    library::FUNCTIONS_OF.iter().any(|known| known.name == name)
 }

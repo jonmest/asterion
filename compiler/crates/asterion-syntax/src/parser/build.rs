@@ -96,6 +96,7 @@ const DOCUMENTED: &[SyntaxKind] = &[
     SyntaxKind::Variant,
     SyntaxKind::Field,
     SyntaxKind::AssocType,
+    SyntaxKind::BuiltInType,
 ];
 
 impl Builder<'_> {

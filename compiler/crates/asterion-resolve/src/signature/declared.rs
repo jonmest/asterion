@@ -62,7 +62,8 @@ pub enum SignatureKind {
     Impl(Implementation),
     /// `effect App = Db, Log`: a name for several effects (EFF-37).
     EffectName(Row),
-    /// An `extern` block, which declares nothing itself.
+    /// An `extern` block, which declares nothing itself, or a type that is built into the language, of
+    /// which its declaration says only where it is (TYP-105).
     Unsupported,
 }
 
@@ -102,6 +103,9 @@ pub struct Generic {
     pub name: Symbol,
     /// Whether it can stand for types with `once` values.
     pub is_once: bool,
+    /// The `Self.Item` of `[Self.Item: Zero]`, which is what it always stands for (TYP-104). No code can
+    /// name such a type parameter.
+    pub stands_for: Option<TypeId>,
     /// The traits that the type has to implement.
     pub bounds: Vec<Bound>,
     /// Its place.
@@ -297,7 +301,7 @@ pub fn signature(
             }
         }
         ast::Item::Impl(item) => SignatureKind::Impl(lowering.implementation(item, declaration)),
-        ast::Item::Extern(_) => SignatureKind::Unsupported,
+        ast::Item::Extern(_) | ast::Item::BuiltInType(_) => SignatureKind::Unsupported,
     };
     let enclosing = match declaration.parent {
         Parent::Trait(item, _) | Parent::Impl(item, _) => Some(Enclosing {
@@ -324,6 +328,7 @@ impl Lowering<'_> {
             generics.push(Generic {
                 name: self.symbol(&name),
                 is_once: param.once().is_some(),
+                stands_for: None,
                 bounds: self.bounds(param.bounds()),
                 node: self.node(name),
             });

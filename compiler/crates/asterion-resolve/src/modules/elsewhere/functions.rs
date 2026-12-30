@@ -6,7 +6,7 @@ use asterion_spec::library;
 
 use crate::modules::checks::indexes;
 use crate::modules::elsewhere::missing::{Advice, Missing, OPERATION, Role};
-use crate::modules::item_tree::{Item, ItemKind, Visibility};
+use crate::modules::item_tree::{Item, ItemKind};
 use crate::modules::names::Primitive;
 use crate::modules::suggest;
 
@@ -66,11 +66,14 @@ impl Missing<'_> {
     }
 
     /// Says that the name is a function of a trait that every module knows, such as `map` of `Iter`,
-    /// if the module `file` has the functions of a type that every module knows.
+    /// if the module `file` is of another package and declares a type, which can have it from the trait.
     pub(crate) fn function_of_a_trait(&self, file: FileId) -> Option<Advice> {
         let modules = self.program.modules;
-        let mut types = library::FUNCTIONS_OF.iter();
-        types.find(|known| modules.find_in_library(known.module) == Some(file))?;
+        let is_type = |item: &Item| matches!(item.kind, ItemKind::Type(..) | ItemKind::BuiltIn(_));
+        let is_of_others = modules.package_of(file) != modules.package_of(self.from);
+        if !is_of_others || !(self.program.trees)(file).items.iter().any(is_type) {
+            return None;
+        }
         self.as_a_function_of_a_trait().map(Advice::Note)
     }
 
@@ -96,8 +99,7 @@ impl Missing<'_> {
         ))
     }
 
-    /// The trait that every module knows and that has a function with this name, or one beside it
-    /// (TYP-83).
+    /// The trait that every module knows and that has a function with this name.
     fn trait_with_it(&self) -> Option<OfTrait> {
         let program = self.program;
         let name = program.text(self.name);
@@ -106,11 +108,7 @@ impl Missing<'_> {
         let mut found = traits.filter_map(|given| {
             let of = program.text(given.item.id.name);
             let tree = (program.trees)(given.item.id.file);
-            let own = tree.named(program.symbols.intern(&format!("{of}.{name}")));
-            let is_public = |item: &&Item| {
-                item.kind == ItemKind::Function && item.visibility == Visibility::Public
-            };
-            let function = own.or_else(|| tree.named(self.name).filter(is_public))?;
+            let function = tree.named(program.symbols.intern(&format!("{of}.{name}")))?;
             let is_static = function.kind == ItemKind::TraitFunction { takes_self: false };
             Some(OfTrait {
                 of,
@@ -129,15 +127,13 @@ impl Missing<'_> {
             return None;
         }
         let name = self.program.text(self.name);
-        let modules = self.program.modules;
-        let has = |path: &str| {
-            let role = modules.find(path).and_then(|file| self.role_in(file));
-            role == Some(Role::Declared)
-        };
         // [MOD-19]
-        let found = library::FUNCTIONS_OF.iter();
-        let found = found.filter(|known| has(known.module));
-        let types: Vec<_> = found.map(|known| known.name).collect();
+        let mut found = self.program.types_of_prelude();
+        found.retain(|ty| self.role_in(ty.id.file) == Some(Role::Declared));
+        let types: Vec<_> = found
+            .iter()
+            .map(|ty| self.program.text(ty.id.name))
+            .collect();
         if types.is_empty() {
             return self.as_a_function_of_a_trait();
         }

@@ -4,8 +4,8 @@ use std::ops::RangeInclusive;
 
 use asterion_diag::{Edge, Edit, ErrorReported, Fix, Location, Report};
 use asterion_span::{FileId, ItemId, NodeId, Symbol, SymbolTable};
+use asterion_spec::SpecRule;
 use asterion_spec::library::Known;
-use asterion_spec::{SpecRule, library};
 
 use crate::modules::item_tree::{Item, ItemTree, Visibility};
 use crate::modules::module_scope::ModuleScope;
@@ -195,12 +195,6 @@ impl Primitive {
         }
     }
 
-    /// The module with the functions of the type, such as `std/core/string`, if it has some (MOD-19).
-    #[must_use]
-    pub fn module(self) -> Option<&'static str> {
-        library::module_with_functions_of(self.name())
-    }
-
     /// Whether it is `f32` or `f64`.
     #[must_use]
     pub fn is_float(self) -> bool {
@@ -246,6 +240,42 @@ impl Primitive {
     }
 }
 
+/// A type that is built into the language, as the library declares it (TYP-105).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BuiltIn {
+    /// One without type parameters.
+    Primitive(Primitive),
+    /// `Array[T]`
+    Array,
+}
+
+impl BuiltIn {
+    /// The type with this name.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        if name == "Array" {
+            return Some(Self::Array);
+        }
+        Primitive::named(name).map(Self::Primitive)
+    }
+
+    /// Its name in code.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Primitive(primitive) => primitive.name(),
+            Self::Array => "Array",
+        }
+    }
+
+    pub(crate) fn definition(self) -> Definition {
+        match self {
+            Self::Primitive(primitive) => Definition::Primitive(primitive),
+            Self::Array => Definition::Array,
+        }
+    }
+}
+
 impl Names<'_> {
     /// What `name` stands for, apart from local variables and type parameters.
     #[must_use]
@@ -265,10 +295,7 @@ impl Names<'_> {
             };
             (item.visibility != Visibility::Private).then_some(found)
         };
-        let built_in = || match &*self.program.text(name) {
-            "Array" => Some(Definition::Array),
-            name => Primitive::named(name).map(Definition::Primitive),
-        };
+        let built_in = || BuiltIn::named(&self.program.text(name)).map(BuiltIn::definition);
         (self.own.find(name)).or_else(in_prelude).or_else(built_in)
     }
 

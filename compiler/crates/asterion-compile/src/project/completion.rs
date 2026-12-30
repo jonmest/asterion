@@ -8,7 +8,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use asterion_resolve::{
-    Definition, Item, ItemKind, ItemTree, ModuleScope, Modules, Names, Primitive, Signature,
+    Definition, Item, ItemKind, ItemTree, ModuleScope, Modules, Names, Owner, Signature,
     TraitNames, Visibility,
 };
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable, TextRange, TextSize, UnorderedSet};
@@ -24,15 +24,6 @@ use crate::project::editor::candidate::{Candidate, CandidateKind, Found};
 use crate::project::editor::importing;
 use crate::project::index::Spot;
 use crate::project::{Prepared, members, places};
-
-/// What completion needs to know of the type of some code: the declaration or built-in type
-/// whose module has its functions (EXP-39).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Owner {
-    Named(ItemId),
-    Primitive(Primitive),
-    Array,
-}
 
 /// What an analysis keeps of the program for completion. The standard library is in [`Library`].
 pub(crate) struct Kept {
@@ -170,7 +161,7 @@ impl Compilation {
             })
             .filter_map(|spot| match spot.owner? {
                 Owner::Named(item) => Some((spot.range.len(), item)),
-                Owner::Primitive(_) | Owner::Array => None,
+                Owner::BuiltIn(_) => None,
             })
             .collect();
         owners.sort_by_key(|(len, _)| *len);
@@ -486,7 +477,7 @@ pub(crate) fn item_kind(kind: &ItemKind) -> Option<CandidateKind> {
     match kind {
         ItemKind::Function | ItemKind::ExternFunction(_) => Some(CandidateKind::Function),
         ItemKind::Const => Some(CandidateKind::Value),
-        ItemKind::Type(..) => Some(CandidateKind::Type),
+        ItemKind::Type(..) | ItemKind::BuiltIn(_) => Some(CandidateKind::Type),
         ItemKind::Trait | ItemKind::TraitAlias => Some(CandidateKind::Trait),
         ItemKind::Effect(_) | ItemKind::EffectAlias => Some(CandidateKind::Effect),
         ItemKind::TraitFunction { .. }

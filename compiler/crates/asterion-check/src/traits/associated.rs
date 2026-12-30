@@ -154,8 +154,20 @@ impl Search<'_, '_> {
         else {
             return Answer::Open;
         };
-        let positions = (0..signature.generics.len()).map(ParamId::new);
+        let parameters = self.own_parameters();
         let types = &mut self.unifier.types;
+        let source = Source::new(signature, &parameters);
+        let of = types.add(Ty::Param(parameter));
+        Answer::Is(Written::silent(self.context, wanted.by, types, |written| {
+            written.fixed(fixed, of, source, NodeId::ROOT)
+        }))
+    }
+
+    /// The type parameters of the declaration, as they are used in it.
+    pub(super) fn own_parameters(&mut self) -> Vec<TyId> {
+        let signature = self.signature;
+        let types = &mut self.unifier.types;
+        let positions = (0..signature.generics.len()).map(ParamId::new);
         let parameters = positions.map(|id| {
             let parameter = types.add(Ty::Param(id));
             // A type parameter for effects stands for a row of them.
@@ -165,12 +177,7 @@ impl Search<'_, '_> {
                 parameter
             }
         });
-        let parameters: Vec<_> = parameters.collect();
-        let source = Source::new(signature, &parameters);
-        let of = types.add(Ty::Param(parameter));
-        Answer::Is(Written::silent(self.context, wanted.by, types, |written| {
-            written.fixed(fixed, of, source, NodeId::ROOT)
-        }))
+        parameters.collect()
     }
 
     fn of_type(&mut self, of: TyId, wanted: Associated) -> Result<Answer, Missing> {
@@ -245,7 +252,7 @@ impl Search<'_, '_> {
     }
 
     /// A type that is written in a signature. Its mistakes are reported there.
-    fn written(
+    pub(super) fn written(
         &mut self,
         of: ItemId,
         ty: TypeId,

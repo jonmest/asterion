@@ -1,4 +1,4 @@
-//! Test files, trust, and names that modules cannot use.
+//! Test files, dependencies for tests, and names that modules cannot use.
 
 use std::fs;
 use std::path::PathBuf;
@@ -51,14 +51,14 @@ fn a_package_cannot_have_tests_both_beside_and_inside_src() {
 
 // [PKG-11], [PKG-12]
 #[test]
-fn audit_lists_an_untrusted_foreign_dependency_and_then_fails() {
+fn audit_lists_a_foreign_dependency_that_is_not_allowed_and_then_fails() {
     let ui = "import std/foreign (IO)\n\n\
               extern \"js\" from \"./page.js\" { fn draw(text: String) -> Unit does IO }\n\n\
               pub fn show(text: String) -> Unit does IO { draw(text) }\n";
     let main = "import std/foreign (IO)\nimport ui\n\n\
                 fn main() -> Unit does IO { ui.show(\"hi\") }\n";
     let folder = packages::helpers::folder_with(
-        "test_files_audit_untrusted",
+        "test_files_audit_not_allowed",
         &[
             (
                 "shop/asterion.toml",
@@ -79,12 +79,12 @@ fn audit_lists_an_untrusted_foreign_dependency_and_then_fails() {
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert!(
         stdout.contains("ui")
-            && stdout.contains("has `extern` declarations")
-            && stdout.contains("not trusted"),
+            && stdout.contains("`extern` declarations")
+            && stdout.contains("not allowed"),
         "{stdout}"
     );
     let stderr = String::from_utf8(output.stderr).unwrap();
-    let wanted = "shop/asterion.toml: the dependency `ui` has `extern` declarations";
+    let wanted = "error[PKG-11]: `ui` uses `IO`, which its line does not allow";
     assert!(stderr.contains(wanted), "{stderr}");
 }
 
@@ -118,8 +118,8 @@ fn with_foreign_dev_dependency(name: &str) -> PathBuf {
 
 // [PKG-11], [PKG-18]
 #[test]
-fn a_dependency_for_tests_needs_trust_only_in_tests() {
-    let folder = with_foreign_dev_dependency("test_files_dev_trust");
+fn a_dependency_for_tests_has_to_be_allowed_only_in_tests() {
+    let folder = with_foreign_dev_dependency("test_files_dev_allows");
     let shop = folder.join("shop");
     let outcome = run(&shop);
     assert_eq!(outcome.errors, "");
@@ -131,11 +131,11 @@ fn a_dependency_for_tests_needs_trust_only_in_tests() {
     let tested = program::asterion(&["test", shop.to_str().unwrap()]);
     assert_eq!(tested.status.code(), Some(1));
     let errors = String::from_utf8(tested.stderr).unwrap();
-    let wanted = "the dependency `fake` has `extern` declarations";
+    let wanted = "`fake` uses `IO`, which its line does not allow";
     assert!(errors.contains(wanted), "{errors}");
     fs::write(
         shop.join("asterion.toml"),
-        format!("{DEV_TOML}\n[trust]\nforeign = [\"fake\"]\n"),
+        packages::helpers::allowing(DEV_TOML, "fake", &["IO"]),
     )
     .unwrap();
     let tested = program::asterion(&["test", shop.to_str().unwrap()]);
@@ -159,7 +159,7 @@ fn audit_marks_dependencies_for_tests() {
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert!(
         stdout.contains("fake")
-            && stdout.contains("has `extern` declarations")
+            && stdout.contains("`extern` declarations")
             && stdout.contains("used only by tests"),
         "{stdout}"
     );

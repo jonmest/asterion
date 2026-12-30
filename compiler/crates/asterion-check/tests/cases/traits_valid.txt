@@ -178,3 +178,9 @@ type Square = { side: i32 }
 fn count() -> Bool { true }
 impl Shape for Square {}
 fn one() -> i32 { Square.count() }
+----
+trait Shape { fn count(self) -> i32 { 1 } }
+type Square = { side: i32 }
+fn count(all: String) -> i32 { if all.is_empty() { 0 } else { 1 } }
+impl Shape for Square {}
+fn one(square: Square) -> i32 { square.count() + count("a") }

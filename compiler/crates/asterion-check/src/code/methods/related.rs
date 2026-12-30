@@ -2,17 +2,17 @@
 
 use asterion_diag::Report;
 use asterion_resolve::{
-    Definition, Expr, ExprId, Item, Listing, Primitive, Signature, SignatureKind, TypeDefinition,
-    TypeId, TypeRef, Visibility,
+    CalledOn, Definition, Expr, ExprId, Item, Listing, OfType, Primitive, Signature, SignatureKind,
+    TypeDefinition, TypeId, TypeRef, Visibility,
 };
-use asterion_span::{FileId, ItemId, NodeId, Symbol};
+use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use super::MethodCall;
 use super::foreign;
 use super::found::conversion;
 use crate::checker::Checker;
-use crate::traits::calls::Form;
+use crate::traits::calls;
 use crate::traits::functions;
 use crate::traits::search::Search;
 use crate::types::ty::{Ty, TyId};
@@ -28,16 +28,15 @@ impl Checker<'_, '_> {
         &mut self,
         ty: TyId,
         name: Symbol,
-        form: Form,
+        called: CalledOn,
         node: NodeId,
     ) -> Report {
         let (text, type_name) = (self.text(name), self.name_of_type(ty));
-        // One that can be used here takes something else first (EXP-64).
-        let homes = self.homes(ty).into_iter();
-        let mut homes = homes.filter(|home| self.usable_function(*home, name).is_none());
-        let hidden = homes.find_map(|module| self.function_of_module(module, name));
-        let hidden =
-            hidden.filter(|item| !self.context.program().is_internal(item, self.item.file));
+        let (program, from) = (self.context.program(), self.item.file);
+        let hidden = self
+            .declaration_of_type(ty)
+            .and_then(|item| program.hidden_function(item, name, from));
+        let hidden = hidden.filter(|item| !program.is_internal(item, from));
         let message = match hidden.map(|item| item.visibility) {
             Some(Visibility::Package) => {
                 format!("`{text}` can only be used inside of the package of `{type_name}`")
@@ -47,11 +46,37 @@ impl Checker<'_, '_> {
             }
             None => self.no_function(ty, name),
         };
-        let report = Report::new(form.rule(), self.place(node), message);
+        let is_conversion = matches!(*self.unifier.get(ty), Ty::Primitive(from)
+            if conversion(from, &text).is_some());
+        let rule = if is_conversion {
+            SpecRule::TYP_46
+        } else {
+            calls::rule_of(called)
+        };
+        let report = Report::new(rule, self.place(node), message);
         if hidden.is_some() {
             return report;
         }
-        if form == Form::Value && self.has_field(ty, name) {
+        // Nothing is known of a type that the compiler still has to find.
+        let is_known = !matches!(self.unifier.get(ty), Ty::Variable(_) | Ty::Error(_));
+        let place = is_known.then(|| self.where_a_dot_looks(ty));
+        let report = self.with_what_was_meant(report, ty, name, called);
+        match place {
+            Some(place) => report.note(place),
+            None => report,
+        }
+    }
+
+    /// The report with what to write in place of a function that a type does not have.
+    fn with_what_was_meant(
+        &mut self,
+        report: Report,
+        ty: TyId,
+        name: Symbol,
+        form: CalledOn,
+    ) -> Report {
+        let text = self.text(name);
+        if form == CalledOn::Value && self.has_field(ty, name) {
             let report = report.note(self.advice_for_called_field(ty, name));
             let names = self.own_names(ty, &text);
             let called: Vec<_> = names
@@ -66,14 +91,13 @@ impl Checker<'_, '_> {
         if let Ty::Primitive(from) = *self.unifier.get(ty)
             && let Some(note) = conversion(from, &text)
         {
-            let report = Report::new(SpecRule::TYP_46, self.place(node), report.message());
             return report.note(note);
         }
         if let Some(advice) = self.advice_for_function(ty, &text) {
             let others = self.other_names(ty, &text);
             return asterion_resolve::with_names(report.note(advice), &text, &others);
         }
-        if form == Form::Value
+        if form == CalledOn::Value
             && let Some(advice) = self.advice_from_elements(ty, name)
         {
             return report.note(advice);
@@ -97,17 +121,12 @@ impl Checker<'_, '_> {
         report: &Report,
         ty: TyId,
         name: Symbol,
-        form: Form,
+        form: CalledOn,
     ) -> Option<Report> {
         let modules = self.context.program().modules;
-        let is_built_in = matches!(
-            self.unifier.get(ty),
-            Ty::Primitive(_) | Ty::Tuple(_) | Ty::Function(_)
-        );
-        let is_changeable = !is_built_in
-            && self
-                .home(ty)
-                .is_none_or(|file| !modules.is_in_library(file));
+        let is_built_in = matches!(self.unifier.get(ty), Ty::Tuple(_) | Ty::Function(_));
+        let is_changeable =
+            !is_built_in && (self.owner_of_type(ty).is_none() || !self.is_of_library(ty));
         let traits = self.traits_with(name, form);
         let first = *traits.first()?;
         if is_changeable || !traits.iter().all(|of| modules.is_in_library(of.file)) {
@@ -168,11 +187,9 @@ impl Checker<'_, '_> {
             _ => called,
         });
         // A type of the program can have the name of one of the library.
-        let modules = self.context.program().modules;
-        let is_of_library = self.home(ty).is_none_or(|file| modules.is_in_library(file));
         called.or_else(|| {
             let advice = foreign::advice(&self.name_of_type(ty), written);
-            advice.filter(|_| is_of_library).map(str::to_owned)
+            advice.filter(|_| self.is_of_library(ty)).map(str::to_owned)
         })
     }
 
@@ -193,9 +210,8 @@ impl Checker<'_, '_> {
         };
         let array = self.unifier.types.add(Ty::Array(string));
         let text = self.text(name);
-        let mut modules = self.modules_of(array);
-        let is_there = modules.any(|module| self.function_of_module(module, name).is_some())
-            || self.trait_function_named(array, &text).is_some();
+        let is_there =
+            self.has_function_of(array, name) || self.trait_function_named(array, &text).is_some();
         let names = if is_there {
             vec![text]
         } else {
@@ -216,17 +232,10 @@ impl Checker<'_, '_> {
         matches!(search.is_possible(ty, of), Ok(true))
     }
 
-    /// The names of the functions in the modules of the type `ty` that take or give it.
+    /// The names of the functions that the module of the type `ty` has for it.
     fn functions_about(&self, ty: TyId) -> Vec<String> {
-        let mut names = Vec::new();
-        for module in self.modules_of(ty) {
-            let functions = self.functions_of_module(module).into_iter();
-            let about_it = functions.filter(|item| self.mentions(*item, ty));
-            let found = about_it.map(|item| self.text(item.name));
-            let found: Vec<_> = found.filter(|name| !names.contains(name)).collect();
-            names.extend(found);
-        }
-        names
+        let functions = self.functions_of(ty, CalledOn::Type).into_iter();
+        functions.map(|item| self.text(item.id.name)).collect()
     }
 
     /// Adds the names of functions of the type `ty` that are close to `written`.
@@ -241,7 +250,8 @@ impl Checker<'_, '_> {
             return close;
         }
         // Nobody has to be told what is in the same file.
-        let all = if self.home(ty) == Some(self.item.file) {
+        let declared = self.declaration_of_type(ty);
+        let all = if declared.is_some_and(|item| item.file == self.item.file) {
             Listing::Close
         } else {
             Listing::Few
@@ -253,9 +263,10 @@ impl Checker<'_, '_> {
     /// value of the type.
     pub(super) fn example_call(&self, ty: TyId, name: &str) -> String {
         let symbol = self.context.program().symbols.intern(name);
-        let mut modules = self.modules_of(ty);
-        let function = modules.find_map(|module| Some(self.function_of_module(module, symbol)?.id));
-        let function = function.or_else(|| self.trait_function_named(ty, name));
+        let function = match self.function_of(ty, symbol, CalledOn::Type) {
+            OfType::Function(function) => Some(function.id),
+            OfType::Other(_) | OfType::Nothing => self.trait_function_named(ty, name),
+        };
         let signature = function.and_then(|function| (self.context.signatures)(function));
         let mut parameters = Vec::new();
         if let Some(signature) = signature
@@ -271,9 +282,9 @@ impl Checker<'_, '_> {
                 }
             }));
         }
-        let first = function.and_then(|function| self.first_type(function));
-        let is_on_value = first.is_some_and(|first| self.is_head(first, ty))
-            || function.is_some_and(|function| functions::takes_self(function, &self.context));
+        let is_on_value = function.is_some_and(|function| {
+            self.is_first(function, ty) || functions::takes_self(function, &self.context)
+        });
         let (before, given) = match parameters.split_first() {
             Some((_, others)) if is_on_value => ("value".to_owned(), others),
             _ if matches!(self.unifier.get(ty), Ty::Array(_)) => {
@@ -299,16 +310,18 @@ impl Checker<'_, '_> {
     }
 
     /// What the functions of the type `ty` are called that people may call `written`.
-    pub(super) fn other_names(&self, ty: TyId, written: &str) -> Vec<String> {
+    pub(crate) fn other_names(&self, ty: TyId, written: &str) -> Vec<String> {
         let program = self.context.program();
         let mut names = Vec::new();
-        for module in self.modules_of(ty) {
+        let declared = self.declaration_of_type(ty).into_iter();
+        let files = declared.flat_map(|item| program.files_for(item));
+        for module in files {
             let others = program
                 .known_as(module, written, self.item.file)
                 .into_iter();
             let functions = others.filter(|other| {
-                let function = self.function_of_module(module, other.name);
-                function.is_some_and(|function| self.mentions(function.id, ty))
+                let found = self.function_of(ty, other.name, CalledOn::Type);
+                matches!(found, OfType::Function(_))
             });
             let found = functions.map(|other| self.text(other.name));
             let found: Vec<_> = found.filter(|name| !names.contains(name)).collect();
@@ -325,14 +338,6 @@ impl Checker<'_, '_> {
     pub(crate) fn calls_for(&self, ty: TyId, written: &str) -> Vec<String> {
         let names = self.other_names(ty, written).into_iter();
         names.map(|name| self.example_call(ty, &name)).collect()
-    }
-
-    /// The modules with the functions of a type.
-    pub(super) fn modules_of(&self, ty: TyId) -> impl Iterator<Item = FileId> {
-        let homes = self.homes(ty);
-        let mut own = self.own_modules(ty);
-        own.retain(|own| !homes.contains(own));
-        homes.into_iter().chain(own)
     }
 
     /// The name of a type, without what is in the brackets of a declared one.
@@ -356,8 +361,7 @@ impl Checker<'_, '_> {
     /// name for it.
     pub(crate) fn advice_for_field(&self, ty: TyId, name: Symbol) -> Option<String> {
         let text = self.text(name);
-        let mut modules = self.modules_of(ty);
-        if modules.any(|module| self.function_of_module(module, name).is_some()) {
+        if self.has_function_of(ty, name) {
             return Some(format!("`{text}` is a function, so write `.{text}()`"));
         }
         let others = self.other_names(ty, &text);
@@ -398,21 +402,16 @@ impl Checker<'_, '_> {
     /// Says how to call a function `name` that is not in the module of the type `ty`, but in this
     /// module or in one that it imports.
     // [EXP-39]
-    pub(super) fn function_beside(&self, call: MethodCall<'_>, ty: TyId) -> Option<String> {
+    pub(super) fn function_beside(&mut self, call: MethodCall<'_>, ty: TyId) -> Option<String> {
         let names = self.context.names;
-        let program = self.context.program();
-        let fits = |item: &ItemId| {
-            let found = program.item(*item);
-            found.is_some_and(|found| found.visible_to(self.item.file, program.modules))
-                && self.takes_first(*item, ty)
-        };
         let direct = match names.find(call.name) {
-            Some(Definition::Function(item)) => Some(item).filter(fits),
+            Some(Definition::Function(item)) => {
+                Some(item).filter(|item| self.can_be_called_with(*item, ty))
+            }
             _ => None,
         };
         let text = self.text(call.name);
-        // [TYP-83]
-        if let Some(of) = direct.and_then(|item| self.trait_of(item)) {
+        if let Some(of) = direct.and_then(|item| self.lacks_a_trait(item, ty)) {
             let of = self.text(of.name);
             let ty = self.writer().text(ty);
             return Some(format!(
@@ -425,8 +424,9 @@ impl Checker<'_, '_> {
                 let Some(Definition::Module(file)) = names.own.find(*name) else {
                     return None;
                 };
-                let item = self.function_of_module(file, call.name)?;
-                fits(&item.id).then(|| format!("{}.{text}", self.text(*name)))
+                let item = self.usable_function(file, call.name)?;
+                self.can_be_called_with(item, ty)
+                    .then(|| format!("{}.{text}", self.text(*name)))
             })
         })?;
         let value = self.receiver_text(call.receiver);
@@ -441,6 +441,14 @@ impl Checker<'_, '_> {
         ))
     }
 
+    /// Whether code in this file can call a function with a value of the type `ty`.
+    fn can_be_called_with(&self, function: ItemId, ty: TyId) -> bool {
+        let program = self.context.program();
+        let found = program.item(function);
+        found.is_some_and(|found| found.visible_to(self.item.file, program.modules))
+            && self.takes_first(function, ty)
+    }
+
     /// The name of a variable, or a word for any other code.
     fn receiver_text(&self, receiver: ExprId) -> String {
         let Expr::Local(local) = self.body.expressions[receiver].content else {
@@ -448,41 +456,6 @@ impl Checker<'_, '_> {
         };
         let name = self.written_name(local).map(|name| self.text(name));
         name.unwrap_or_else(|| "value".to_owned())
-    }
-
-    /// Whether the first parameter of a function takes values of the type `ty`, without a look at
-    /// what is in its brackets.
-    fn takes_first(&self, function: ItemId, ty: TyId) -> bool {
-        let first = self.first_type(function);
-        first.is_some_and(|first| matches!(first, TypeRef::Param(_)) || self.is_head(first, ty))
-    }
-
-    /// The type of the first parameter of a function.
-    pub(super) fn first_type(&self, function: ItemId) -> Option<&TypeRef> {
-        let signature = (self.context.signatures)(function)?;
-        let SignatureKind::Function(declared) = &signature.kind else {
-            return None;
-        };
-        Some(without_modes(signature, declared.parameters.first()?.ty))
-    }
-
-    /// Whether a type is somewhere in the signature of a function.
-    fn mentions(&self, function: ItemId, ty: TyId) -> bool {
-        let signature = (self.context.signatures)(function);
-        signature.is_none_or(|signature| {
-            let mut types = signature.types.iter();
-            types.any(|(_, written): (TypeId, _)| self.is_head(&written.content, ty))
-        })
-    }
-
-    /// Whether two types are the same without what is in their brackets.
-    pub(super) fn is_head(&self, written: &TypeRef, ty: TyId) -> bool {
-        match (written, self.unifier.get(ty)) {
-            (TypeRef::Named(one, _), Ty::Named(other, _)) => one == other,
-            (TypeRef::Primitive(one), Ty::Primitive(other)) => one == other,
-            (TypeRef::Array(_), Ty::Array(_)) => true,
-            _ => false,
-        }
     }
 }
 

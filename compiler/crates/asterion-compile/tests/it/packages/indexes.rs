@@ -75,9 +75,9 @@ pub fn go() -> i32 { 1 }
     );
 }
 
-// [MOD-40], [TYP-83]
+// [MOD-40], [EXP-39]
 #[test]
-fn a_function_beside_a_trait_that_the_index_passes_on_can_be_reached() {
+fn a_function_beside_a_trait_is_none_of_the_trait() {
     let text = "\
 //! package: shapes
 //! file: lib
@@ -100,7 +100,10 @@ pub fn hidden[H: Hidden](value: H) -> i32 { value.hide() }
         found,
         [
             "`Hidden` is `pub`, but no other package can use it",
+            "`doubled` is `pub`, but no other package can use it",
+            "`unit` is `pub`, but no other package can use it",
             "`count` is `pub`, but no other package can use it",
+            "`hidden` is `pub`, but no other package can use it",
         ]
     );
 }

@@ -1,0 +1,125 @@
+import std/core/decimal (Decimal)
+import std/core/list (List)
+
+/// A trait of this module. One of its functions has a default value, and others need more of the parts
+/// than the trait does.
+pub trait Shape {
+  type Part
+  fn parts(self) -> Array[Self.Part]
+  fn area(self) -> f64
+
+  fn doubled(self, times: i32 = 2) -> f64 {
+    self.area() * times.to_f64()
+  }
+
+  fn described[Self.Part: Display](self, between: String = ", ") -> String {
+    self.parts().map(fn(part) "${part}").join(between)
+  }
+
+  fn largest[Self.Part: Ord + Debug, B](self, other: B) -> (Option[Self.Part], B) {
+    (self.parts().max(), other)
+  }
+}
+
+type Square = { side: f64 }
+
+impl Shape for Square {
+  type Part = i32
+  fn parts(self) -> Array[i32] { [1, 2] }
+  fn area(self) -> f64 { self.side * self.side }
+}
+
+/// A shape whose parts cannot be shown. Only the functions that need it are not for this one.
+type Point = | Dot
+
+impl Shape for Point {
+  type Part = Point
+  fn parts(self) -> Array[Point] { [self] }
+  fn area(self) -> f64 { 0.0 }
+}
+
+/// A shape that writes these functions itself.
+type Line[T] = { ends: Array[T] }
+
+impl[T] Shape for Line[T] {
+  type Part = T
+  fn parts(self) -> Array[T] { self.ends }
+  fn area(self) -> f64 { 1.0 }
+  fn doubled(self, times: i32) -> f64 { times.to_f64() }
+
+  fn described[Self.Part: Display](self, between: String) -> String {
+    "from ${self.ends.map(fn(end) end.display()).join(between)}"
+  }
+}
+
+test "every type with the trait has the function" {
+  assert([1, 2, 3].sum() == 6 && List.from_array([1, 2, 3]).sum() == 6 && (1..4).sum() == 6)
+  assert(Set.from_array([3, 1, 3]).sum() == 4)
+  assert(Square { side: 3.0 }.doubled() == 18.0)
+}
+
+test "a default value can be given" {
+  assert(Square { side: 3.0 }.doubled(times: 3) == 27.0)
+  assert(2.345.round(places: 2) == 2.35 && 2.5.round() == 3.0)
+}
+
+test "it is called on the type too, and is a value" {
+  assert(Square.doubled(Square { side: 1.0 }) == 2.0 && f64.round(1.5) == 2.0)
+  assert([[1, 2], [3]].map(fn(items) items.sum()) == [3, 3])
+}
+
+test "what a function needs is asked of the type that uses it" {
+  assert(Square { side: 1.0 }.described() == "1, 2")
+  assert(Square { side: 1.0 }.described(between: "-") == "1-2")
+  assert(Square { side: 1.0 }.largest("a") == (Some(2), "a"))
+  assert(Point.Dot.area() == 0.0 && Point.Dot.parts().len() == 1)
+}
+
+test "an implementation can write such a function" {
+  let line = Line { ends: ["a", "b"] }
+  assert(line.described() == "from a, b" && line.described(between: "") == "from ab")
+  assert(line.doubled() == 2.0 && line.doubled(times: 5) == 5.0)
+  assert(line.largest(1) == (Some("b"), 1))
+}
+
+fn total[I: Iter[Item = Decimal]](prices: I) -> Decimal {
+  prices.sum()
+}
+
+fn shown[S: Shape[Part = i32]](shape: S) -> String {
+  shape.described()
+}
+
+fn shown_parts[P: Display, S: Shape[Part = P]](shape: S) -> String {
+  Shape.described(shape, between: "+")
+}
+
+test "a bound of a type parameter is enough" {
+  assert(total([decimal"0.1", decimal"0.2"]) == decimal"0.3")
+  assert(shown(Square { side: 1.0 }) == "1, 2" && shown(Line { ends: [7] }) == "from 7")
+  assert(shown_parts(Square { side: 1.0 }) == "1+2")
+}
+
+/// A type whose own module has a function of the same name.
+type Pile = { all: Array[i32] }
+
+impl Iter for Pile {
+  type Item = i32
+  type State = usize
+  fn start(local self) -> usize { 0 }
+  fn next(local self, state: usize) -> Option[(i32, usize)] {
+    self.all.get(state).map(fn(item) (item, state + 1))
+  }
+}
+
+fn sum(pile: Pile) -> String { "${pile.all.len()} numbers" }
+
+test "a function of the type itself comes first" {
+  assert(Pile { all: [1, 2] }.sum() == "2 numbers")
+  assert(Pile { all: [1, 2] }.product() == 2)
+}
+
+test "the largest element, and the larger one of two" {
+  assert([2, 3, 1].max() == Some(3) && List.from_array([2, 3, 1]).min() == Some(1))
+  assert(Ord.max([2, 3], [3]) == [3])
+}

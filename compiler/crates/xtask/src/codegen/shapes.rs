@@ -160,7 +160,12 @@ impl Module {
                     let names = Shape::of([functions.syntax().clone()]).names;
                     module.taken.extend(names);
                 }
-                Item::Fn(_) | Item::Trait(_) | Item::Impl(_) | Item::Const(_) | Item::Test(_) => {}
+                Item::Fn(_)
+                | Item::Trait(_)
+                | Item::Impl(_)
+                | Item::BuiltInType(_)
+                | Item::Const(_)
+                | Item::Test(_) => {}
             }
         }
         module

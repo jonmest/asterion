@@ -4,6 +4,7 @@ use std::fmt::{self, Display, Formatter};
 use std::ops::Range;
 
 use asterion_spec::SpecRule;
+use asterion_spec::library::SYSTEM_EFFECTS;
 
 use crate::packages::manifest::mistake::{At, Mistake};
 use crate::packages::manifest::read::{self, FILE};
@@ -58,6 +59,12 @@ pub(crate) enum ManifestError {
     Twice(String),
     /// A key whose value has the wrong type, with the keys of the tables around it.
     Value(String),
+    /// A name in `allows` of a dependency that is no system effect (PKG-11).
+    NoSystemEffect {
+        /// The keys of the tables around the list, such as `dependencies.titles`.
+        place: String,
+        name: String,
+    },
     /// A key of `[image]` with a wrong value (PKG-31).
     Image {
         key: &'static str,
@@ -135,6 +142,12 @@ impl Display for ManifestError {
             Self::Value(key) => {
                 let name = key.rsplit_once('.').map_or(&**key, |(_, name)| name);
                 write!(f, "`{name}` needs {}", needed(key))
+            }
+            Self::NoSystemEffect { name, .. } => {
+                write!(
+                    f,
+                    "`{name}` is not a system effect, so nothing has to allow it"
+                )
             }
             Self::Image { key, needs } => write!(f, "`{key}` of `[image]` needs {needs}"),
             Self::UnknownLayer { layer, uses } => unknown_layer(f, layer, uses),
@@ -262,10 +275,19 @@ fn needed(key: &str) -> &'static str {
         None => "a table, which starts with its name in `[` and `]`",
         Some(("layers", _)) => "a table, such as `{ modules = [\"domain\"], uses = [] }`",
         Some((_, "foreign")) if is_layer => "`true` or `false`",
-        Some((_, "foreign" | "folders" | "files" | "targets" | "browser_modules")) => LIST,
+        Some((_, read::ALLOWS)) => {
+            "a list of system effects, such as `[\"Http\"]`, or `[]` for none"
+        }
+        Some((_, "folders" | "files" | "targets" | "browser_modules")) => LIST,
         Some((_, "modules" | "uses" | "packages")) if is_layer => LIST,
         Some(_) => "text, which stands in quotes",
     }
+}
+
+/// Names between commas, each as code.
+fn listed<'text>(names: impl Iterator<Item = &'text str>) -> String {
+    let names: Vec<_> = names.map(|name| format!("`{name}`")).collect();
+    names.join(", ")
 }
 
 const LIST: &str = "a list of texts, such as `[\"one\", \"two\"]`";
@@ -277,7 +299,7 @@ impl ManifestError {
             rule: self.rule(),
             at: self.at(),
             message: self.to_string(),
-            note: self.note(),
+            notes: self.note().into_iter().collect(),
         }
     }
 
@@ -293,6 +315,7 @@ impl ManifestError {
             | Self::Commit(_)
             | Self::GitPath(_) => SpecRule::PKG_13,
             Self::Twice(_) => SpecRule::PKG_18,
+            Self::NoSystemEffect { .. } => SpecRule::PKG_11,
             Self::Image { .. } => SpecRule::PKG_31,
             Self::UnknownLayer { .. }
             | Self::NotDependency { .. }
@@ -327,6 +350,10 @@ impl ManifestError {
             | Self::GitPath(name)
             | Self::Asked { name, .. } => At::Dependency(name.clone()),
             Self::Twice(name) => value(&["dev_dependencies", name]),
+            Self::NoSystemEffect { place, name } => {
+                let around = place.split('.').chain([read::ALLOWS, name]);
+                At::Value(around.map(str::to_owned).collect())
+            }
             Self::Image { key, .. } => value(&["image", key]),
             Self::UnknownLayer { layer, uses } => value(&["layers", layer, "uses", uses]),
             Self::NotDependency { layer, package } => {
@@ -338,8 +365,16 @@ impl ManifestError {
         }
     }
 
-    /// What was meant by a key that does not exist.
+    /// What was meant by a name that does not exist.
     fn note(&self) -> Option<String> {
+        if let Self::NoSystemEffect { name, .. } = self {
+            let effects = SYSTEM_EFFECTS.iter().map(|effect| effect.name);
+            let meant = asterion_compile::similar(name, effects.clone().map(str::to_owned));
+            return Some(meant.map_or_else(
+                || format!("the system effects are {}", listed(effects)),
+                |meant| format!("did you mean `{meant}`?"),
+            ));
+        }
         if let Self::DependencyElsewhere(_) = self {
             return Some("a dependency belongs under `[dependencies]`".to_owned());
         }

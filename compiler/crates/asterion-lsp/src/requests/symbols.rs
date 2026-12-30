@@ -146,6 +146,7 @@ fn symbol_of(item: &Item) -> Option<(String, OutlineKind)> {
         Item::TypeDecl(declared) => (OutlineKind::Type, declared.name()?),
         Item::Trait(declared) => (OutlineKind::Trait, declared.name()?),
         Item::Effect(declared) => (OutlineKind::Effect, declared.name()?),
+        Item::BuiltInType(declared) => (OutlineKind::Type, declared.name()?),
         Item::Const(declared) => (OutlineKind::Value, declared.name()?),
         Item::Impl(_) | Item::Extern(_) | Item::Test(_) => return None,
     };

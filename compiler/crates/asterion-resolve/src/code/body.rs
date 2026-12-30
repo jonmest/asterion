@@ -54,6 +54,7 @@ pub fn body(
         | ast::Item::Trait(_)
         | ast::Item::Impl(_)
         | ast::Item::Effect(_)
+        | ast::Item::BuiltInType(_)
         | ast::Item::Extern(_) => return (None, Diagnostics::default()),
     };
     lowering.warn_about_unused(&parameters);

@@ -150,7 +150,7 @@ For a remainder, the note of `[TYP-64]` names `try_rem` instead. The warning for
 
 ## A value from outside
 
-A third warning, `[TYP-65]`, is about values that come from outside the program: a request, a command-line argument, an environment variable, a file, the network, the standard input, or the answer of another server. When such a value goes into a divisor, a position in an array, or an argument of a function in the table above, and the code did not compare it on the way, any user can stop the whole program, and any request gets an error instead of an answer. The compiler follows the value through variables, fields, arithmetic, and the functions of the program, and says nothing where it cannot be sure. A comparison of the value, such as `if count == 0`, `count > 0`, or a `match` with numbers, silences it, and so does the function that gives `None`. Here is a program that divides by its first argument, and the output of `asterion run main.ast -- 0`:
+A third warning, `[TYP-65]`, is about values that come from outside the program: a request, a command-line argument, an environment variable, a file, the network, the standard input, or the answer of another server. When such a value goes into a divisor, a position in an array, or an argument of a function in the table above, and can be one that panics there, any user can stop the whole program, and any request gets an error instead of an answer. The compiler follows the value through variables, fields, arithmetic, and the functions of the program, and works out which numbers it can still be. So a check helps only if it excludes the wrong ones: `if count != 0`, `count > 0`, `0 =>` in a `match`, and `count.max(1)` do for a divisor, and `if position < items.len()` for a position. The function that gives `None` always does. Here is a program that divides by its first argument, and the output of `asterion run main.ast -- 0`:
 
 ```ml
 import std/system/env (Env)
@@ -176,5 +176,33 @@ warning[TYP-65]: a command-line argument can stop the program here
 panic: division by zero
   main.ast:6
 ```
+
+A check that does not help is no check. This one divides by 0 as well, and the warning says so:
+
+```ml
+import std/system/env (Env)
+
+fn main() {
+  let text = Env.arguments().first().unwrap_or("1")
+  let libraries = i32.parse(text).unwrap_or(1)
+  if libraries == 1 { return print_line("one library") }
+  print_line("${1000 / libraries} programs for each library")
+}
+```
+
+```text
+warning[TYP-65]: a command-line argument can stop the program here
+ --> main.ast:7:17
+  |
+7 |   print_line("${1000 / libraries} programs for each library")
+  |                 ^^^^^^^^^^^^^^^^
+  |                        --------- `libraries` comes from a command-line argument and can be 0
+  |
+  = note: no comparison on the way here excludes that
+  = note: `try_div` gives `None` instead
+  = see: asterion doc TYP-65
+```
+
+If the program compares the value with something that is not written in the code, such as a setting, or asks a function that the compiler does not know, it says nothing, because nobody can tell what that means. The rule says which comparisons it judges: `asterion doc TYP-65`.
 
 When the operation is in another function, the warning is at the operation, and a note names the call that brought the value there, such as the call of `average` in `answer`. In an editor, this warning takes the place of the quiet hint at the operation, and offers the same quick fix, such as the change of `a / b` to `a.try_div(b)`.

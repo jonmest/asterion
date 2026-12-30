@@ -2,4 +2,4 @@
 name = "links_database"
 
 [dependencies]
-dynamodb = { path = "../../packages/dynamodb" }
+dynamodb = { path = "../../packages/dynamodb", allows = ["Async", "Clock", "Http", "Random"] }

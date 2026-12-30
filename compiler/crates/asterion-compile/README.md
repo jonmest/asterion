@@ -52,9 +52,10 @@ All return a `Compilation`:
 | `surface` | What other packages can see of the package |
 | `apis` | The APIs of effects that other programs can call over a boundary |
 | `audit` | What the dependencies can do, and whether they contain foreign code |
+| `given` | The system effects that each declaration of a dependency gives to whoever uses it |
 | `effects` | The system effects in the row of `main` |
 | `unfinished` | Where the program uses `echo` and `todo` outside of its tests, which a build refuses |
-| `public_functions` | The package's public functions |
+| `public` | The package's public functions, values, and implementations |
 | `index` | Types, definitions, outlines, completion data, and inlay hints, made by `analyze` |
 
 ## How a compilation runs
@@ -82,7 +83,8 @@ All return a `Compilation`:
    and inlay hints.
    Before that, if checking found no error, `warnings/outside/` follows values from outside the
    program through its functions, each after those it calls, and warns where one reaches an
-   operation that can panic without a check (TYP-65).
+   operation that can panic for a value that it can have there (TYP-65). `outside/walk/` goes through
+   the ways of the code, and `outside/possible/` has the numbers that a value can be on each.
 
 If an error was reported, `program` is `None`. Warnings alone do not prevent Core.
 
@@ -99,7 +101,7 @@ If an error was reported, `program` is `None`. Warnings alone do not prevent Cor
 | `src/files/excerpts.rs` | `Excerpt`: what is added to lines and examples, and the way back to the places in their text |
 | `src/start.rs` | Finding `main`, its failures, and lowering the program start |
 | `src/shapes.rs`, `src/clashes.rs` | Type parameter questions and package/module name clashes, and two files for one module |
-| `src/trust.rs` | Auditing effects and foreign code of dependencies |
+| `src/trust/` | The system effects that a declaration gives (`given.rs`), and those and the foreign code of each dependency (`audit.rs`) |
 | `src/surface/` | Public declarations, APIs, and comparisons between versions |
 | `src/warnings/` | Unused parameters and functions, array copies, and values from outside that reach an operation that can panic (`outside/`) |
 

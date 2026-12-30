@@ -912,3 +912,58 @@ fn f() -> Unit {
           (argument
             (named_field_expression
               (identifier))))))))
+
+================================================================================
+What the library says of built-in types and of what a function of a trait needs
+================================================================================
+
+pub import std/core/float (Float, f64)
+
+extern "intrinsic" {
+  pub(pkg) type Array[T]
+  type f64
+}
+
+trait Iter {
+  fn sum[Self.Item: Zero](local self) -> Self.Item
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (import_declaration
+    (visibility)
+    (module_path
+      (identifier)
+      (identifier)
+      (identifier))
+    (type_identifier)
+    (primitive_type))
+  (extern_declaration
+    (string_literal
+      (string_content))
+    (visibility)
+    (built_in_type
+      (type_identifier)
+      (type_parameters
+        (type_parameter
+          (type_identifier))))
+    (built_in_type
+      (primitive_type)))
+  (trait_declaration
+    (type_identifier)
+    (function_signature
+      (identifier)
+      (type_parameters
+        (self_bound
+          (type_identifier)
+          (trait_bounds
+            (trait_bound
+              (type_name
+                (type_identifier))))))
+      (parameters
+        (parameter
+          (mode_modifier)))
+      (type_name
+        (self_type)
+        (type_identifier)))))

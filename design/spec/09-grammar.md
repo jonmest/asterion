@@ -27,7 +27,7 @@ visibility  = "pub" [ "(" "pkg" ")" ] ;
 function    = signature ( block | "=" expr ) ;
 signature   = "fn" lower [ generics ] "(" list(param) ")" [ "->" type ] [ "does" row ] ;
 param       = [ "local" | "unique" | "once" ] "self" | [ "mut" ] lower ":" type [ "from" type_name ] [ "=" expr ] ;
-generics    = "[" list([ "once" ] Upper [ ":" bounds ]) "]" ;
+generics    = "[" list([ "once" ] Upper [ ":" bounds ] | "Self" "." Upper ":" bounds) "]" ;
 bounds      = bound { "+" bound } ;
 bound       = type_name [ "[" list(Upper "=" type) "]" ] ;
 
@@ -48,7 +48,7 @@ effect      = "effect" Upper "=" row
               [ "deriving" "(" "Remote" [ "(" list(lower) ")" ] ")" ] ;
 constant    = "let" lower ":" type "=" expr ;
 test        = "test" string block ;
-extern      = "extern" string [ "from" string ] "{" { [ visibility ] signature } "}" ;
+extern      = "extern" string [ "from" string ] "{" { [ visibility ] ( signature | "type" name [ generics ] ) } "}" ;
 ```
 Every function has a `->` with the type of its result, except a `main` that leaves it out (`[PRG-78]`).
 

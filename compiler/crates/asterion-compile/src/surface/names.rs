@@ -2,7 +2,7 @@
 //! to the type, because each trait can write them in another way.
 
 use asterion_resolve::{
-    Abstraction, Field, ItemKind, Outside, Payload, SignatureKind, TypeDefinition,
+    Abstraction, Field, ItemKind, Outside, PackageId, Payload, SignatureKind, TypeDefinition,
 };
 use asterion_span::{ItemId, Symbol};
 use asterion_spec::library::names;
@@ -96,4 +96,27 @@ pub(crate) fn of_implementation(view: View<'_>, of: ItemId, ty: ItemId) -> Vec<S
 /// The name of a field or a variant with that for the outside.
 fn with_outside(project: &Project<'_>, name: Symbol, outside: Symbol) -> String {
     format!("{} as \"{}\"", project.text(name), project.text(outside))
+}
+
+impl View<'_> {
+    /// The name of a declaration with its module, such as `domain/order.Order`. A declaration of
+    /// another package starts with `@`, so that its name cannot be confused with an own module.
+    pub(crate) fn name(&self, id: ItemId) -> String {
+        let name = self.project.text(id.name);
+        let package = self.modules.package_of(id.file);
+        self.named.borrow_mut().insert(package);
+        // Others cannot import it, and write the name of its type before it (MOD-45).
+        if self.modules.index_of(id.file).is_some() && self.modules.place_of(id) == id.file {
+            let beside = &self.project.file(id.file).tree.items;
+            let of = asterion_resolve::comes_with(id, beside, self.modules, self.signatures);
+            if let Some(of) = of.filter(|of| *of != id) {
+                return format!("{}.{name}", self.name(of));
+            }
+        }
+        match self.modules.path_to(id) {
+            Some(module) if package != PackageId::PROGRAM => format!("@{module}.{name}"),
+            Some(module) => format!("{module}.{name}"),
+            None => name,
+        }
+    }
 }

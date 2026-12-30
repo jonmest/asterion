@@ -1,6 +1,7 @@
 //! The functions of an implementation and those of the trait (TYP-19).
 
 mod compared;
+mod of_self;
 mod pairs;
 
 pub use pairs::needs;

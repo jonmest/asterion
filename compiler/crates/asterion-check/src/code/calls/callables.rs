@@ -239,6 +239,7 @@ impl Checker<'_, '_> {
             &self.unifier.types,
         );
         self.fix_types(signature, &arguments, node);
+        self.fill_needs_of_self(signature, &arguments, node);
         let used = Use {
             item,
             arguments,

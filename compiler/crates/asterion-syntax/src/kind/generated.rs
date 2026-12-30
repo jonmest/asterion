@@ -211,6 +211,8 @@ pub enum SyntaxKind {
     /// A node.
     BreakExpr,
     /// A node.
+    BuiltInType,
+    /// A node.
     CallExpr,
     /// A node.
     Clause,
@@ -346,6 +348,8 @@ pub enum SyntaxKind {
     ReturnExpr,
     /// A node.
     Row,
+    /// A node.
+    SelfBound,
     /// A node.
     SelfParam,
     /// A node.
@@ -497,6 +501,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::BlockArg, "code"),
     (SyntaxKind::Bound, "code"),
     (SyntaxKind::BreakExpr, "code"),
+    (SyntaxKind::BuiltInType, "code"),
     (SyntaxKind::CallExpr, "code"),
     (SyntaxKind::Clause, "code"),
     (SyntaxKind::ClauseList, "code"),
@@ -565,6 +570,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::ReturnClause, "code"),
     (SyntaxKind::ReturnExpr, "code"),
     (SyntaxKind::Row, "code"),
+    (SyntaxKind::SelfBound, "code"),
     (SyntaxKind::SelfParam, "code"),
     (SyntaxKind::SourceFile, "code"),
     (SyntaxKind::StringLit, "code"),

@@ -85,8 +85,9 @@ ImportName = { lower = "LowerIdent", upper = "UpperIdent" }
 Visibility = {}
 
 Fn = { visibility = "Visibility", name = "LowerIdent", generics = "GenericParams", params = "ParamList", return_type = "Type", effects = "Row", body = "Block" }
-GenericParams = { params = "GenericParam*" }
+GenericParams = { params = "GenericParam*", of_self = "SelfBound*" }
 GenericParam = { once = "OnceKw", name = "UpperIdent", bounds = "Bound*" }
+SelfBound = { of = "Type", bounds = "Bound*" }
 Bound = { name = "TypeName", bindings = "AssocBinding*" }
 AssocBinding = { name = "UpperIdent", value = "Type" }
 ParamList = { self_param = "SelfParam", params = "Param*" }
@@ -108,7 +109,8 @@ TraitParts = { names = "TypeName*" }
 Impl = { generics = "GenericParams", trait_name = "TypeName", target = "Type", members = "MemberList" }
 Effect = { visibility = "Visibility", name = "UpperIdent", generics = "GenericParams", alias = "Row", members = "MemberList", deriving = "DerivingClause" }
 Extern = { target = "StringLit", source = "StringLit#2", members = "MemberList" }
-MemberList = { types = "AssocType*", functions = "Fn*" }
+MemberList = { types = "AssocType*", functions = "Fn*", built_in = "BuiltInType*" }
+BuiltInType = { visibility = "Visibility", lower = "LowerIdent", upper = "UpperIdent", generics = "GenericParams" }
 AssocType = { name = "UpperIdent", value = "Type" }
 Const = { visibility = "Visibility", name = "LowerIdent", annotation = "Type", value = "Expr" }
 Test = { name = "StringLit", body = "Block" }
@@ -188,7 +190,7 @@ ListPat = { elements = "Pattern*", rest = "RestPat" }
 
 # Choices between nodes.
 [groups]
-Item = ["Fn", "TypeDecl", "Trait", "Impl", "Effect", "Extern", "Const", "Test"]
+Item = ["Fn", "TypeDecl", "Trait", "Impl", "Effect", "Extern", "BuiltInType", "Const", "Test"]
 Type = ["ModeType", "PathType", "TupleType", "FnType"]
 Statement = ["LetStmt", "DeferStmt", "WithStmt", "Assignment", "ExprStmt"]
 Expr = [

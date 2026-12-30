@@ -9,7 +9,7 @@ use crate::packages::lock::Mode;
 use crate::packages::manifest;
 use crate::packages::search::nearest;
 use crate::program::sources::{self, Files};
-use crate::program::{self, Code, Compiled, Request, Session, Target, Trust};
+use crate::program::{self, Allows, Code, Compiled, Request, Session, Target};
 use crate::{disk, text};
 
 /// What `asterion run` is given instead of a path.
@@ -27,7 +27,7 @@ pub(crate) fn compile_to_run(
     let request = Request {
         mode: Mode::Keep,
         files: Files::Program,
-        trust: Trust::Checked,
+        allows: Allows::Checked,
         target: Some(target),
         code,
         library,

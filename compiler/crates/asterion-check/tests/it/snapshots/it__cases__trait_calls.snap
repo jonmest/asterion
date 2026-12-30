@@ -11,14 +11,14 @@ fn four[T: Show](x: T) -> T { let _ = x.size(); x.empty() }
 fn five(x: i32) -> String { let _ = x.show(); let _ = x.size(); let _ = (x, x).show(); Show.sow(x) }
 fn six(x: Item) -> String { Show.show(x) }
 fn seven[T: Show](x: T) -> i32 { T.show(x) }
-=> main:3 error[EXP-39] `x.show()`: there is no function `show` for the type `Item` (`Item` does not implement `Show`) [line 1: `Show` has this function]
-=> main:4 error[EXP-39] `x.show()`: there is no function `show` for the type `T` (write `T: Show` where `T` is declared) [line 1: `Show` has this function]
+=> main:3 error[EXP-39] `x.show()`: there is no function `show` for the type `Item` (`Item` does not implement `Show`) (a dot looks in this file, the module of `Item`, and then in the traits that this file can name) [line 1: `Show` has this function]
+=> main:4 error[EXP-39] `x.show()`: there is no function `show` for the type `T` (write `T: Show` where `T` is declared) (`T` has no module, so a dot looks only in the traits that this file can name) [line 1: `Show` has this function]
 => main:5 error[TYP-37] `T.empty`: there is no function `empty` for the type `T` (write `T: Show` where `T` is declared) [line 1: `Show` has this function]
-=> main:6 error[EXP-39] `x.size()`: there is no function `size` for the type `T`
-=> main:6 error[EXP-39] `x.empty()`: there is no function `empty` for the type `T` (the function `Show.empty` has no `self`, so it is called on a type)
-=> main:7 error[EXP-39] `x.show()`: there is no function `show` for the type `i32` (`i32` does not implement `Show`) [line 1: `Show` has this function]
-=> main:7 error[EXP-39] `x.size()`: there is no function `size` for the type `i32`
-=> main:7 error[EXP-39] `(x, x).show()`: there is no function `show` for the type `(i32, i32)` (`(i32, i32)` does not implement `Show`) [line 1: `Show` has this function]
+=> main:6 error[EXP-39] `x.size()`: there is no function `size` for the type `T` (`T` has no module, so a dot looks only in the traits that this file can name)
+=> main:6 error[EXP-39] `x.empty()`: there is no function `empty` for the type `T` (the function `Show.empty` has no `self`, so it is called on a type) (`T` has no module, so a dot looks only in the traits that this file can name)
+=> main:7 error[EXP-39] `x.show()`: there is no function `show` for the type `i32` (`i32` does not implement `Show`) (a dot looks in `std/core/integer`, the module of `i32`, and then in the traits that this file can name) [line 1: `Show` has this function]
+=> main:7 error[EXP-39] `x.size()`: there is no function `size` for the type `i32` (a dot looks in `std/core/integer`, the module of `i32`, and then in the traits that this file can name)
+=> main:7 error[EXP-39] `(x, x).show()`: there is no function `show` for the type `(i32, i32)` (`(i32, i32)` does not implement `Show`) (`(i32, i32)` has no module, so a dot looks only in the traits that this file can name) [line 1: `Show` has this function]
 => main:7 error[EXP-39] `Show.sow`: the trait `Show` has no function called `sow` (did you mean `show`?)
 => main:8 error[TYP-20] `Show.show`: `Item` does not implement `Show`
 => main:9 error[TYP-15] `T.show(x)`: this should be `i32`, but is `String` [line 9: the type of the result]
@@ -38,7 +38,7 @@ trait Shape { fn area(self) -> i32 { "" }; fn twice(self) -> i32 { self.size() }
 impl Shape for i32 { fn area(self) -> i32 { true }; fn twice(self) -> i32 { let x: Self = ""; x } }
 impl Shape for Option { fn area(self) -> i32 { true } }
 => main:1 error[TYP-15] `""`: this should be `i32`, but is `String` [line 1: the type of the result]
-=> main:1 error[EXP-39] `self.size()`: there is no function `size` for the type `Self`
+=> main:1 error[EXP-39] `self.size()`: there is no function `size` for the type `Self` (`Self` has no module, so a dot looks only in the traits that this file can name)
 => main:2 error[TYP-15] `true`: this should be `i32`, but is `Bool` [line 2: the type of the result]
 => main:2 error[TYP-15] `""`: this should be `i32`, but is `String` [line 2: because of this type]
 => main:3 error[TYP-14] `Option`: `Option` needs a type argument, as in `Option[i32]`
@@ -49,7 +49,7 @@ impl Shape for i32 { fn area(self) -> i32 { 1 } }
 //! file: main
 import shapes
 fn f(x: i32) -> i32 { x.area() }
-=> main:2 error[EXP-39] `x.area()`: there is no function `area` for the type `i32`
+=> main:2 error[EXP-39] `x.area()`: there is no function `area` for the type `i32` (a dot looks in `std/core/integer`, the module of `i32`, and then in the traits that this file can name)
 
 trait Shape { fn unit() -> Self }
 impl Shape for i32 { fn unit() -> i32 { 1 } }
@@ -104,7 +104,7 @@ fn four() -> i32 { three(fn() 1) }
 trait Shape { fn debug(self) -> Unit { let _ = self.show(); let _ = one(self) } }
 => main:4 error[TYP-41] `None`: the code does not say what the type `T` of `None` is here (give it a name with its type first, as in `let value: Option[_] = ...` with the right type in place of `_`)
 => main:5 error[TYP-20] `Show`: `Show` is only for types, but `E` stands for effects
-=> main:7 error[EXP-39] `self.show()`: there is no function `show` for the type `Self` (to ask for this in all implementations, write `trait Shape: Show`) [line 1: `Show` has this function]
+=> main:7 error[EXP-39] `self.show()`: there is no function `show` for the type `Self` (to ask for this in all implementations, write `trait Shape: Show`) (`Self` has no module, so a dot looks only in the traits that this file can name) [line 1: `Show` has this function]
 => main:7 error[TYP-20] `one`: `Self` does not implement `Show` (to ask for this in all implementations, write `trait Shape: Show`)
 
 //! file: shapes
@@ -112,7 +112,7 @@ trait Shape { fn perimeter(self) -> i32 }
 //! file: main
 import shapes
 fn one(x: i32) -> i32 { x.perimeter() }
-=> main:2 error[EXP-39] `x.perimeter()`: there is no function `perimeter` for the type `i32`
+=> main:2 error[EXP-39] `x.perimeter()`: there is no function `perimeter` for the type `i32` (a dot looks in `std/core/integer`, the module of `i32`, and then in the traits that this file can name)
 
 type Num = i32
 type Maybe = Option[i32]
@@ -147,14 +147,14 @@ impl Shape for (i32, i32) { fn unit() -> Self { Self.new() }; fn area(self) -> i
 fn circle() -> Circle { Circle { radius: 1 } }
 fn one() -> Unit { let _ = Circle.unit(); let _ = Square.hidden(); let _ = List.size(); let _ = Circle.crcle() }
 fn two() -> Unit { let _ = i32.parse("1")?; let _ = Circle.radius(); let _: Bool = i32.unit() }
-=> main:6 error[EXP-40] `Self.new`: there is no function `new` for the type `(i32, i32)`
+=> main:6 error[EXP-40] `Self.new`: there is no function `new` for the type `(i32, i32)` (`(i32, i32)` has no module, so a dot looks only in the traits that this file can name)
 => main:6 error[TYP-15] `Self.unit()`: this should be `i32`, but is `(i32, i32)` [line 6: the type of the result]
-=> main:8 error[EXP-40] `Circle.unit`: there is no function `unit` for the type `Circle` (`Circle` does not implement `Shape`) [line 3: `Shape` has this function]
+=> main:8 error[EXP-40] `Circle.unit`: there is no function `unit` for the type `Circle` (`Circle` does not implement `Shape`) (a dot looks in this file, the module of `Circle`, and then in the traits that this file can name) [line 3: `Shape` has this function]
 => main:8 error[EXP-40] `Square.hidden`: `hidden` is private to the module of `Square`
-=> main:8 error[EXP-40] `List.size`: there is no function `size` for the type `List` (`size` is called `len` here, as in `value.len()`)
-=> main:8 error[EXP-40] `Circle.crcle`: there is no function `crcle` for the type `Circle` (did you mean `circle`?)
+=> main:8 error[EXP-40] `List.size`: there is no function `size` for the type `List` (`size` is called `len` here, as in `value.len()`) (a dot looks in `std/core/list`, the module of `List`, and then in the traits that this file can name)
+=> main:8 error[EXP-40] `Circle.crcle`: there is no function `crcle` for the type `Circle` (did you mean `circle`?) (a dot looks in this file, the module of `Circle`, and then in the traits that this file can name)
 => main:9 error[EFF-06] `i32.parse("1")`: `Integer.parse` can fail with `NumberError`, but the type of `two` does not say so (write `does Fail[NumberError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call)
-=> main:9 error[EXP-40] `Circle.radius`: there is no function `radius` for the type `Circle`
+=> main:9 error[EXP-40] `Circle.radius`: there is no function `radius` for the type `Circle` (a dot looks in this file, the module of `Circle`, and then in the traits that this file can name)
 => main:9 error[TYP-15] `i32.unit()`: this should be `Bool`, but is `i32` [line 9: because of this type]
 
 trait Empty { fn empty() -> Self }
@@ -174,15 +174,15 @@ fn two() -> Unit { let _ = i32.unit(); let _ = Id.missing(); let _ = Number.firs
 => main:5 error[TYP-40] `Self`: this type has no variants
 => main:9 error[EXP-40] `i32.unit`: several traits have a function `unit` for this type: `A`, `B` (say which one is meant, as in `A.unit` or `B.unit`)
 => main:9 error[EXP-40] `Id.missing`: there is no function `missing` for the type `_`
-=> main:9 error[EXP-40] `Number.first`: there is no function `first` for the type `i32`
+=> main:9 error[EXP-40] `Number.first`: there is no function `first` for the type `i32` (a dot looks in `std/core/integer`, the module of `i32`, and then in the traits that this file can name)
 
 fn one(x: String) -> usize { x.byte_length() }
 fn two(x: String) -> usize { x.byte_lne() }
 fn three() -> usize { String.missing("") }
 fn four(x: String) -> i32 { x.byte_len() }
-=> main:1 error[EXP-39] `x.byte_length()`: there is no function `byte_length` for the type `String` (`byte_length` is called `byte_len` here, as in `value.byte_len()`)
-=> main:2 error[EXP-39] `x.byte_lne()`: there is no function `byte_lne` for the type `String` (did you mean `byte_len`?)
-=> main:3 error[EXP-40] `String.missing`: there is no function `missing` for the type `String`
+=> main:1 error[EXP-39] `x.byte_length()`: there is no function `byte_length` for the type `String` (`byte_length` is called `byte_len` here, as in `value.byte_len()`) (a dot looks in `std/core/string`, the module of `String`, and then in the traits that this file can name)
+=> main:2 error[EXP-39] `x.byte_lne()`: there is no function `byte_lne` for the type `String` (did you mean `byte_len`?) (a dot looks in `std/core/string`, the module of `String`, and then in the traits that this file can name)
+=> main:3 error[EXP-40] `String.missing`: there is no function `missing` for the type `String` (a dot looks in `std/core/string`, the module of `String`, and then in the traits that this file can name)
 => main:4 error[TYP-17] `x.byte_len()`: this should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there) [line 4: the type of the result]
 
 pub trait Cmp { fn compare(self, other: Self) -> i32 }
@@ -196,4 +196,4 @@ pub trait Area { fn area(self) -> i32 }
 impl Area for i32 { fn area(self) -> i32 { self } }
 //! file: main
 fn one(x: i32) -> i32 { x.area() }
-=> main:1 error[EXP-39] `x.area()`: there is no function `area` for the type `i32` (hint: the trait `Area` of `shapes` has this function, and this module does not import it: write `import shapes (Area)`) [line 1: `Area` has this function]
+=> main:1 error[EXP-39] `x.area()`: there is no function `area` for the type `i32` (a dot looks in `std/core/integer`, the module of `i32`, and then in the traits that this file can name) (hint: the trait `Area` of `shapes` has this function, and this module does not import it: write `import shapes (Area)`) [line 1: `Area` has this function]

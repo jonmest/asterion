@@ -107,6 +107,8 @@ fn has_room(count: usize) -> Bool = names.len() + count <= most
 
 `import std/system/files (Files)` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
 
+**Where a dot looks.** Every type has one module: the one that you import it from. A function belongs to the type of its first parameter. `value.name()` calls the function `name` of the type in its module. If the type has none there, it is a function of a trait that the type implements and that your file can name. Nothing else is looked at. The library follows the same rule: the module of `Array` is `std/core/array`. So a function that you write for a type of somebody else has no dot: `shout(name)`, or `name |> shout`.
+
 `value |> f` means `f(value)`, so steps read from left to right, also for a function that has no dot. For a function with more arguments, `_` says where the value goes, and other code stands in parentheses:
 
 ```ml
@@ -1959,7 +1961,7 @@ pub import std/encoding/yaml/read (decode, parse, parse_all)
 pub import std/encoding/yaml/write (encode)
 ```
 
-Others write `yaml.parse(text)`, and `value.f()` finds the functions of a type in whatever file they are. In the parts, the declarations have `pub(pkg)`, so that other packages can import them from the index only. The parts import each other, and never the index. `asterion doc yaml` shows the groups as they are here.
+Others write `yaml.parse(text)`. In the parts, the declarations have `pub(pkg)`, so that other packages can import them from the index only. A type brings the functions for it in its own file, which are `pub` there. The index passes on each function for it from another file by name, as `encode` here, and then a dot finds it, too. The parts import each other, and never the index. `asterion doc yaml` shows the groups as they are here.
 
 `asterion.toml` names the package and what it uses:
 
@@ -1971,19 +1973,16 @@ asterion = "0.1"
 
 [dependencies]
 shop_api = { path = "../shop_api" }
-json_extra = { git = "https://example.com/json_extra.git", version = "2.1" }
+rates = { git = "https://example.com/rates.git", version = "2.1", allows = ["Clock", "Http"] }
 
 [dev_dependencies]
 fixtures = { path = "../fixtures" }
-
-[trust]
-foreign = ["json_extra"]
 ```
 
 - **`asterion`** is the version of the language that the package is for: 0.1.0 or a later one before 0.2.0. Another version says so and compiles nothing, so what changed in the language does not look like your mistake. `description` and `license` can stand there as well, for people.
-- **Dependencies** are folders or come from Git. `version = "2.1"` is the newest version with the Git tag `v2.1.0` or a later one before `v3.0.0`, and `commit = "..."` one commit. `asterion.lock` keeps what was chosen, so later builds use the same. `asterion update` moves to newer versions, and `asterion update json_extra@3` to one that may break the program.
+- **Dependencies** are folders or come from Git. `version = "2.1"` is the newest version with the Git tag `v2.1.0` or a later one before `v3.0.0`, and `commit = "..."` one commit. `asterion.lock` keeps what was chosen, so later builds use the same. `asterion update` moves to newer versions, and `asterion update rates@3` to one that may break the program.
 - **`[dev_dependencies]`** are only for tests: files whose names end in `_test`, and those in `tests/` beside `src/`.
-- **`[trust]`** names the packages whose foreign code the program may run. A package with `extern` declarations can do what its types do not show. `asterion audit` lists each package with what it can do.
+- **`allows`** says what a package may do besides calculating, by its system effects. `shop_api` above may do nothing else: if a function of it that the program reaches reads a file, `asterion check` stops, says which function that is and how the program gets there, and shows the line that would allow it. So does `asterion update` when a new version wants more. What a package does through others that it needs counts as its own. `IO` allows foreign code, which can do everything, whatever its types say. `asterion audit` lists each package with what it can do, what it does here, and what is allowed without need.
 - **A workspace** is a folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]`. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of all. `asterion new` in it adds a package to the list.
 - Nothing from a package runs when it is fetched or built.
 

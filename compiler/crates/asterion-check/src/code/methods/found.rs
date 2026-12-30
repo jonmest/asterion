@@ -3,15 +3,13 @@
 use std::mem;
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, Expr, ExprId, Item, ItemKind, Primitive};
+use asterion_resolve::{Argument, CalledOn, Expr, ExprId, ItemKind, OfType, Primitive};
 use asterion_span::{FileId, ItemId, Symbol};
 use asterion_spec::SpecRule;
-use asterion_spec::library::paths;
 
 use crate::checked::Evidence;
 use crate::checker::Checker;
 use crate::code::calls::{Call, Callable};
-use crate::traits::calls::Form;
 use crate::traits::search::Search;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
@@ -57,7 +55,7 @@ fn likely_positions(callable: &Callable, arguments: &[Argument]) -> Vec<usize> {
     arguments.iter().map(position).collect()
 }
 
-impl<'program> Checker<'program, '_> {
+impl Checker<'_, '_> {
     // [EXP-39]
     pub(crate) fn method_call(&mut self, call: MethodCall<'_>, want: Option<Want>) -> TyId {
         let MethodCall {
@@ -121,8 +119,9 @@ impl<'program> Checker<'program, '_> {
         self.finish_call(call, &callable)
     }
 
-    /// Finds the function `name` in the module that declares the type of the receiver, or in the
-    /// traits that the type implements.
+    /// Finds the function `name` in the module of the type of the receiver, or in the traits that the
+    /// type implements.
+    // [EXP-39]
     fn method(&mut self, ty: TyId, call: MethodCall<'_>) -> Result<ItemId, TyId> {
         let MethodCall { receiver, name, .. } = call;
         let node = self.node(call.id);
@@ -136,19 +135,17 @@ impl<'program> Checker<'program, '_> {
             let need = format!(" before `.{text}()`");
             return Err(self.needs_type(SpecRule::EXP_39, self.node(receiver), ty, &need));
         }
-        if let Some(found) = self.function_on_value(ty, name) {
-            if self.lacks_a_trait(found, ty)
+        let of_type = self.function_of(ty, name, CalledOn::Value);
+        if let OfType::Function(found) = of_type {
+            if self.lacks_a_trait(found.id, ty).is_some()
                 && let Some(report) = self.report_own_name(ty, name, node)
             {
                 let error = self.report(report);
                 return Err(self.poison(error));
             }
-            return Ok(found);
+            return Ok(found.id);
         }
-        if let Some(found) = self.beside_trait(ty, name, Form::Value, node) {
-            return found.map(|beside| beside.function);
-        }
-        if let Some(found) = self.trait_function(ty, name, Form::Value, node) {
+        if let Some(found) = self.trait_function(ty, name, CalledOn::Value, node) {
             return found;
         }
         if let Some(error) = self.trait_of_failed_import(name) {
@@ -157,13 +154,17 @@ impl<'program> Checker<'program, '_> {
         let has_field = self.has_field(ty, name);
         let report = if let Some(report) = self.hidden_module(call) {
             report
-        } else if !has_field && let Some(report) = self.report_other_first(ty, name, node) {
-            self.report_own_name(ty, name, node).unwrap_or(report)
+        // [EXP-64]
+        } else if !has_field && let OfType::Other(other) = of_type {
+            let own = self.report_own_name(ty, name, node);
+            own.unwrap_or_else(|| self.report_other_first(ty, other.id, node))
         } else if !has_field && let Some(beside) = self.function_beside(call, ty) {
             let message = self.no_function(ty, name);
-            Report::new(SpecRule::EXP_39, self.place(node), message).note(beside)
+            Report::new(SpecRule::EXP_39, self.place(node), message)
+                .note(beside)
+                .note(self.where_a_dot_looks(ty))
         } else {
-            self.no_such_function(ty, name, Form::Value, node)
+            self.no_such_function(ty, name, CalledOn::Value, node)
         };
         let error = self.report(report);
         Err(self.poison(error))
@@ -260,22 +261,6 @@ impl<'program> Checker<'program, '_> {
         ty
     }
 
-    /// The function `name` in the module that declares a type, if code in this file can use it.
-    pub(crate) fn module_function(&self, ty: TyId, name: Symbol) -> Option<ItemId> {
-        self.module_functions(ty, name).first().copied()
-    }
-
-    /// The functions `name` of the modules of a type that code in this file can use. The first one
-    /// counts, and an index that passes the type on comes after its own module.
-    pub(super) fn module_functions(&self, ty: TyId, name: Symbol) -> Vec<ItemId> {
-        let homes = self.homes(ty).into_iter();
-        let found = homes.filter_map(|home| self.usable_function(home, name));
-        self.own_function(ty, name)
-            .into_iter()
-            .chain(found)
-            .collect()
-    }
-
     /// The function `name` that a module has, if code in this file can use it from there.
     pub(super) fn usable_function(&self, module: FileId, name: Symbol) -> Option<ItemId> {
         let program = self.context.program();
@@ -283,22 +268,6 @@ impl<'program> Checker<'program, '_> {
         let is_usable =
             is_function(&given.item.kind) && given.is_for(self.item.file, program.modules);
         is_usable.then_some(given.item.id)
-    }
-
-    /// The function `name` in the module of its own of a type. That module can have the name of the
-    /// type by chance, as `std/system/settings` for the `Settings` of a program, so the function has to
-    /// be about the type.
-    // [MOD-19]
-    fn own_function(&self, ty: TyId, name: Symbol) -> Option<ItemId> {
-        let Ty::Named(owner, _) = *self.unifier.get(ty) else {
-            return None;
-        };
-        let is_about = |found: &ItemId| {
-            let signature = (self.context.signatures)(*found);
-            signature.is_some_and(|signature| signature.names(owner))
-        };
-        let mut own = self.own_modules(ty).into_iter();
-        own.find_map(|module| self.usable_function(module, name).filter(is_about))
     }
 
     /// The function that turns a number of one type into another, when both are known types.
@@ -359,65 +328,6 @@ impl<'program> Checker<'program, '_> {
         // Nobody asks for the types that the search tried out.
         self.unifier.discard_from(before);
         found.is_ok_and(|found| found != Evidence::Error)
-    }
-
-    /// The module with the functions of a type. Types that are built into the language have one in
-    /// the standard library (MOD-19).
-    pub(crate) fn home(&self, ty: TyId) -> Option<FileId> {
-        match *self.unifier.get(ty) {
-            Ty::Named(owner, _) => Some(owner.file),
-            Ty::Primitive(primitive) => self.context.program().modules.find(primitive.module()?),
-            Ty::Array(_) => self.context.program().modules.find(paths::ARRAY),
-            Ty::Param(_)
-            | Ty::Associated(_)
-            | Ty::Tuple(_)
-            | Ty::Function(_)
-            | Ty::Row(_)
-            | Ty::Effect(..)
-            | Ty::Error(_)
-            | Ty::Variable(_) => None,
-        }
-    }
-
-    /// The modules with the functions of a type: the one that declares it, and then the indexes that
-    /// pass it on.
-    // [EXP-39]
-    pub(crate) fn homes(&self, ty: TyId) -> Vec<FileId> {
-        if let Ty::Named(owner, _) = *self.unifier.get(ty) {
-            return self.context.program().modules.homes(owner).collect();
-        }
-        self.home(ty).into_iter().collect()
-    }
-
-    /// The functions of a module that code in this file can use from there.
-    pub(crate) fn functions_of_module(&self, module: FileId) -> Vec<ItemId> {
-        let program = self.context.program();
-        let given = program.all_given(module).into_iter();
-        let functions = given.filter(|given| {
-            is_function(&given.item.kind) && given.is_for(self.item.file, program.modules)
-        });
-        functions.map(|given| given.item.id).collect()
-    }
-
-    /// The modules of its own that a type of the standard library has for its functions, such as
-    /// `std/core/option`. One module cannot have two functions `map`, for `Option` and for `Result`
-    /// (MOD-41).
-    pub(super) fn own_modules(&self, ty: TyId) -> Vec<FileId> {
-        let Ty::Named(owner, _) = *self.unifier.get(ty) else {
-            return Vec::new();
-        };
-        let modules = self.context.program().modules;
-        let name = self.text(owner.name);
-        modules.of_library_type(owner.file, &name).collect()
-    }
-
-    pub(crate) fn function_of_module(
-        &self,
-        module: FileId,
-        name: Symbol,
-    ) -> Option<&'program Item> {
-        let given = self.context.program().given(module, name)?;
-        Some(given.item).filter(|item| is_function(&item.kind))
     }
 }
 
