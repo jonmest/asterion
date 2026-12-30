@@ -154,6 +154,13 @@ const changed = tokenize("{ ..order, total: 5 }");
 assertScope(changed, "..", "keyword.operator.range.asterion");
 assertScope(changed, "order", "variable.other.asterion");
 
+// Fields by their names (EXP-67), and a call that goes on in the next line.
+const fields = tokenize("show(.title, by: .pool.size)\n  .default(1)\n[.first]");
+assertScope(fields, "title", "variable.other.member.asterion");
+assertScope(fields, ".pool.size".slice(1), "variable.other.member.asterion");
+assertScope(fields, "first", "variable.other.member.asterion");
+assertScope(fields, "default", "entity.name.function.call.asterion");
+
 // In a tagged template, a backslash that begins no escape is text; elsewhere it is a mistake.
 const escapes = tokenize('let p = regex"\\w+\\.\\n"\nlet s = "\\w"');
 assertScope(escapes, "\\w+\\.", "string.quoted.double.tagged.asterion");

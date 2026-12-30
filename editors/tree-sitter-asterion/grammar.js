@@ -590,6 +590,11 @@ module.exports = grammar({
         ),
       ),
 
+    // `.title` or `.pool.size` with nothing before the first dot (EXP-67).
+    named_field_expression: ($) =>
+      // The next name belongs to the path, and is no field of what stands before it.
+      prec.right(repeat1(seq('.', field('field', $.identifier)))),
+
     tuple_index_expression: ($) =>
       prec.left(
         PREC.POSTFIX,
@@ -648,6 +653,7 @@ module.exports = grammar({
 
     _primary_expression: ($) =>
       choice(
+        $.named_field_expression,
         $.integer_literal,
         $.float_literal,
         $.char_literal,

@@ -81,6 +81,7 @@
 (record_field name: (identifier) @variable.member)
 (record_field_init name: (identifier) @variable.member)
 (field_expression field: (identifier) @variable.member)
+(named_field_expression field: (identifier) @variable.member)
 (field_pattern name: (identifier) @variable.member)
 (argument name: (identifier) @variable.parameter)
 

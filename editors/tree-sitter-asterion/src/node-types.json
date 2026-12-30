@@ -118,6 +118,10 @@
         "named": true
       },
       {
+        "type": "named_field_expression",
+        "named": true
+      },
+      {
         "type": "parenthesized_expression",
         "named": true
       },
@@ -1927,6 +1931,22 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "named_field_expression",
+    "named": true,
+    "fields": {
+      "field": {
+        "multiple": true,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {

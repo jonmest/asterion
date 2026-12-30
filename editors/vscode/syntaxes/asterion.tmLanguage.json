@@ -11,6 +11,7 @@
     { "include": "#keywords" },
     { "include": "#types" },
     { "include": "#holes" },
+    { "include": "#named-fields" },
     { "include": "#functions" },
     { "include": "#operators" },
     { "include": "#punctuation" },
@@ -347,6 +348,17 @@
         {
           "name": "variable.other.hole.asterion",
           "match": "\\?[a-z_][a-zA-Z0-9_]*"
+        }
+      ]
+    },
+    "named-fields": {
+      "patterns": [
+        {
+          "match": "(?<=[(\\[,=:>]|[(\\[,=:>] )(\\.)([a-z_][a-zA-Z0-9_]*)(?:(\\.)([a-z_][a-zA-Z0-9_]*))*(?!\\s*\\()",
+          "name": "variable.other.member.asterion",
+          "captures": {
+            "1": { "name": "punctuation.accessor.dot.asterion" }
+          }
         }
       ]
     },

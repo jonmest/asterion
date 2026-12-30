@@ -119,3 +119,10 @@ fn changed(type: i32, items: local Items) -> Unit does Log {
 type Status = Open | Other(String) as _
 //                                 ^ keyword
 //                                    ^ variable.builtin
+
+fn fields() -> Unit {
+  show(.title, by: .pool.size)
+  //    ^ variable.member
+  //                ^ variable.member
+  //                     ^ variable.member
+}

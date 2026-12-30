@@ -859,3 +859,56 @@ fn sql(text: Array[String], values: Array[Part] from query.ToSql) -> Query { fro
             (identifier))
           (argument
             (identifier)))))))
+
+==================
+Fields by their names
+==================
+
+fn f() -> Unit {
+  let total: FieldOf[Order, i32] = .total
+  g(.title, by: .pool.size)
+  order
+    .send(.a)
+}
+
+---
+
+(source_file
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters)
+      (type_name
+        (type_identifier)))
+    (block
+      (let_statement
+        (identifier)
+        (generic_type
+          (type_name
+            (type_identifier))
+          (type_arguments
+            (type_name
+              (type_identifier))
+            (type_name
+              (primitive_type))))
+        (named_field_expression
+          (identifier)))
+      (call_expression
+        (identifier)
+        (arguments
+          (argument
+            (named_field_expression
+              (identifier)))
+          (argument
+            (identifier)
+            (named_field_expression
+              (identifier)
+              (identifier)))))
+      (call_expression
+        (field_expression
+          (identifier)
+          (identifier))
+        (arguments
+          (argument
+            (named_field_expression
+              (identifier))))))))
