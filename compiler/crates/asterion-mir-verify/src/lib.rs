@@ -1,8 +1,8 @@
 //! The check of MIR (ARC-19).
 
+mod cells;
 mod changes;
 mod check;
-mod guards;
 mod mistake;
 mod owners;
 mod state;

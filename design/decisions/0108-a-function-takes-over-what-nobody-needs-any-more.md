@@ -1,0 +1,32 @@
+# 0108 — A Function Takes Over What Nobody Needs Any More
+
+**Date:** 2026-12-30
+
+**Status:** decided. It is how the native target follows `[ARC-14]` and `[EXP-07]`. It takes the place of the passes that decision 0022 describes for this target.
+
+## Context
+An array, a map, or a text changes in place if nobody else has it. In `bag = bag.added(item)`, nobody else needs the old `bag`, but the compiler copied all of its items in each round: a function only borrowed its parameters, so its caller always kept a reference. 100,000 rounds took 23 s, and 4 ms if the same code stood in the loop. People should not have to give up a function to be fast.
+
+The counts came from six passes. The first one gave each value more references than it needed, and the others took some of them away again, each with rules of its own.
+
+## Choice
+**One pass goes through each function from its end to its start** (`asterion-mir-counts/src/counts.rs`). So it knows at each place which values are still needed. What needs a value last takes over its reference, and only who comes before that adds one.
+
+- **Parameters.** A function takes over what it hands on or changes, and borrows what it only looks at. The pass finds this for all functions together, also through several of them. A call says which arguments it gives away, and the check of MIR (`[ARC-19]`) compares both sides.
+- **Changes in place.** The functions of the runtime library that change an array, a map, or a text take over their first argument. They look at the count: with one reference they change the object, with more they make a new one. There is no second set of functions that always copies.
+- **Reading borrows.** A part of an object needs no count while the object is there. A cell, which other code can change, is the exception as soon as such code can run. The lowering marks cells (`Holds::Cell`), and no pass guesses them.
+- **A function that is used as a value borrows all of its parameters**, because its callers do not know which one it is. Most of them are known after decision 0109, and then this rule is not needed.
+
+## What we looked at
+- **A second copy of each function that owns its arguments.** It helps function values too, but each function would be there twice.
+- **Marks that people write**, as `move` in other languages. The compiler can find this itself, so nobody should have to learn it.
+
+## What this changes for a program
+- A value goes away right after its last use, and not at the end of its block. The memory is free earlier. A time that a program takes around a call can now include letting go of its arguments.
+- A channel of a subscriber that nobody has any more stays with its publisher until it is full or closed, as it did before (`[EFF-48]`). Until now this held because the variable lived on, and now the runtime library sees to it.
+- A program for a debugger still shows each variable until its block ends (`[PRG-76]`).
+
+## What it does not do
+- JavaScript has no counts. There, `bag = bag.added(item)` still copies, and the warning of `[EXP-07]` stays because of it.
+- `map.update(key, change)` copies an array that is the value, because the map still has it while `change` runs. This needs a place in the map that is empty for that long, also when `change` fails.
+- The memory of an old object is no longer used for a new one. The pass that did this worked only outside of loops, and no program that we measured got slower without it.

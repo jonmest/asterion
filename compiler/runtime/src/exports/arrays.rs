@@ -18,24 +18,12 @@ pub(crate) extern "C" fn ast_array_from_list(list: u64, link: u64, objects: u64)
     lists::to_array(list, link, objects)
 }
 
-pub(crate) extern "C" fn ast_array_push(array: u64, item: u64, objects: u64) -> u64 {
-    arrays::push(array, item, objects)
-}
-
 pub(crate) extern "C" fn ast_array_push_owned(array: u64, item: u64, objects: u64) -> u64 {
     arrays::push_owned(array, item, objects)
 }
 
-pub(crate) extern "C" fn ast_array_concat(array: u64, others: u64, objects: u64) -> u64 {
-    arrays::concat(array, others, objects)
-}
-
 pub(crate) extern "C" fn ast_array_concat_owned(array: u64, others: u64, objects: u64) -> u64 {
     arrays::concat_owned(array, others, objects)
-}
-
-pub(crate) extern "C" fn ast_array_with(array: u64, position: u64, item: u64) -> u64 {
-    arrays::with(array, position, item)
 }
 
 pub(crate) extern "C" fn ast_array_with_owned(array: u64, position: u64, item: u64) -> u64 {
@@ -50,21 +38,8 @@ pub(crate) extern "C" fn ast_array_slice(array: u64, from: u64, to: u64) -> u64 
     arrays::slice(array, from, to)
 }
 
-pub(crate) extern "C" fn ast_array_take(array: u64, count: u64) -> u64 {
-    arrays::take(array, count)
-}
-
 pub(crate) extern "C" fn ast_array_take_owned(array: u64, count: u64) -> u64 {
     arrays::take_owned(array, count)
-}
-
-pub(crate) extern "C" fn ast_array_insert(
-    array: u64,
-    position: u64,
-    item: u64,
-    objects: u64,
-) -> u64 {
-    arrays::insert(array, position, item, objects)
 }
 
 pub(crate) extern "C" fn ast_array_insert_owned(
@@ -74,10 +49,6 @@ pub(crate) extern "C" fn ast_array_insert_owned(
     objects: u64,
 ) -> u64 {
     arrays::insert_owned(array, position, item, objects)
-}
-
-pub(crate) extern "C" fn ast_array_remove(array: u64, position: u64) -> u64 {
-    arrays::remove(array, position)
 }
 
 pub(crate) extern "C" fn ast_array_remove_owned(array: u64, position: u64) -> u64 {
@@ -109,16 +80,6 @@ pub(crate) extern "C" fn ast_map_value(map: u64, place: u64, objects: u64) -> u6
     maps::value(map, place, objects)
 }
 
-pub(crate) extern "C" fn ast_map_put(
-    map: u64,
-    place: u64,
-    key: u64,
-    value: u64,
-    kinds: u64,
-) -> u64 {
-    maps::put(map, place, key, value, kinds)
-}
-
 pub(crate) extern "C" fn ast_map_put_owned(
     map: u64,
     place: u64,
@@ -127,10 +88,6 @@ pub(crate) extern "C" fn ast_map_put_owned(
     kinds: u64,
 ) -> u64 {
     maps::put_owned(map, place, key, value, kinds)
-}
-
-pub(crate) extern "C" fn ast_map_without(map: u64, place: u64) -> u64 {
-    maps::without(map, place)
 }
 
 pub(crate) extern "C" fn ast_map_without_owned(map: u64, place: u64) -> u64 {

@@ -5,6 +5,7 @@
 
 use asterion_abi::{FAILED, RuntimeFunction};
 use asterion_core::{Body, Failure, Ty, Used};
+use asterion_mir::Taken;
 
 use crate::code::function::Lowering;
 use crate::context::Context;
@@ -47,7 +48,11 @@ impl Lowering<'_, '_> {
         }
         let mut all = self.hidden_arguments(used, &code.type_parameters)?;
         all.push(value);
-        Ok(Value::Call(self.context.function(used.function)?, all))
+        Ok(Value::Call(
+            self.context.function(used.function)?,
+            all,
+            Taken::NOTHING,
+        ))
     }
 }
 

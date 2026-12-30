@@ -82,7 +82,8 @@ fn a_release_too_many_is_found_before_the_program_runs_and_when_the_object_is_fr
         ("ASTERION_CHECK_OBJECTS", "2"),
     ];
     let ran = run("joined", &unchecked);
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "hello world\n");
+    // The first release is that of a part, right after the whole text was made.
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
     assert_eq!(
         errors(&ran),
         "panic: the compiler made a mistake: the reference count of an object changed after it \

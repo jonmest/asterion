@@ -3,6 +3,7 @@
 
 use asterion_abi::{Kind, Order, Returns, RuntimeFunction};
 use asterion_core::{Body, Float, Integer, OperationType, Ty};
+use asterion_mir::{Holds, Taken};
 use asterion_span::ItemId;
 
 use crate::built_in;
@@ -36,17 +37,14 @@ impl<'core> Context<'core> {
                 name: name.to_owned(),
                 class: Class::Number,
                 site: None,
+                holds: Holds::Value,
             });
             id
         };
         let itself = local("closure");
         let handlers = local("handlers");
-        let parameters: Vec<_> = code
-            .body
-            .parameters
-            .iter()
-            .map(|_| local("parameter"))
-            .collect();
+        let parameters = code.body.parameters.iter();
+        let parameters: Vec<_> = parameters.map(|_| local("parameter")).collect();
         let mut statements = Vec::new();
         let mut arguments = Vec::new();
         for field in 1..=hidden {
@@ -60,7 +58,8 @@ impl<'core> Context<'core> {
         }
         arguments.extend(parameters.iter().copied());
         let result = local("result");
-        statements.push(Statement::Let(result, Value::Call(function, arguments)));
+        let called = Value::Call(function, arguments, Taken::NOTHING);
+        statements.push(Statement::Let(result, called));
         if !types::effects_of(&code.body.effects)?.is_empty() {
             statements.push(effects::passed_on(local("stopped"), local("signal")));
         }
@@ -75,6 +74,7 @@ impl<'core> Context<'core> {
                 name: format!("{} as a value", code.name),
                 convention: Convention::Code,
                 parameters: all,
+                taken: Taken::NOTHING,
                 locals,
                 body: Block(statements),
             },
@@ -207,7 +207,7 @@ impl<'core> Context<'core> {
             let kept = add_local(&mut locals, "message", Class::Object)?;
             vec![
                 Statement::Let(kept, Value::Static(message)),
-                Statement::Panic(kept),
+                Statement::Panic(kept, None),
             ]
         };
         let id = self.reserve()?;
@@ -217,6 +217,7 @@ impl<'core> Context<'core> {
                 name: format!("{effect}.{}", operation.name),
                 convention: Convention::Code,
                 parameters,
+                taken: Taken::NOTHING,
                 locals,
                 body: Block(statements),
             },
@@ -314,6 +315,7 @@ fn add_local(locals: &mut Vec<Local>, name: &str, class: Class) -> Lowered<Local
         name: name.to_owned(),
         class,
         site: None,
+        holds: Holds::Value,
     });
     Ok(id)
 }

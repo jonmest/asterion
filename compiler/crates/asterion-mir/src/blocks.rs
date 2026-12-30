@@ -36,7 +36,7 @@ pub fn inner_blocks(statement: &Statement) -> Vec<&Block> {
         | Statement::Break(_)
         | Statement::Continue(_)
         | Statement::Return(_)
-        | Statement::Panic(_)
+        | Statement::Panic(..)
         | Statement::Dup(_)
         | Statement::Drop(_) => Vec::new(),
     }
@@ -73,7 +73,7 @@ pub fn locals_of(statement: &Statement) -> Vec<LocalId> {
         }
         | Statement::Switch { value: local, .. }
         | Statement::Return(local)
-        | Statement::Panic(local)
+        | Statement::Panic(local, _)
         | Statement::Dup(local)
         | Statement::Drop(local) => vec![*local],
         Statement::Loop(..)
@@ -95,17 +95,12 @@ pub fn locals_read(value: &Value) -> Vec<LocalId> {
         | Value::Field(local, _)
         | Value::Tag(local)
         | Value::Length(local) => vec![*local],
-        Value::Reusable { object, fields, .. } => {
-            let mut locals = vec![*object];
-            locals.extend(fields.iter().copied());
-            locals
-        }
         Value::Arithmetic { left, right, .. }
         | Value::Compare { left, right, .. }
         | Value::Wrapping { left, right, .. }
         | Value::Bits { left, right, .. }
         | Value::Element(left, right) => vec![*left, *right],
-        Value::Call(_, arguments)
+        Value::Call(_, arguments, _)
         | Value::Runtime(_, arguments)
         | Value::New {
             fields: arguments, ..

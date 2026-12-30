@@ -9,6 +9,7 @@
 //! parameters.
 
 use asterion_core::{Effects, ExprId, Ty, Used};
+use asterion_mir::Taken;
 use asterion_span::ItemId;
 
 use crate::code::function::{Lowering, Valued};
@@ -43,7 +44,7 @@ impl Lowering<'_, '_> {
         }
         let function = self.context.function(used.function)?;
         let ty = self.result_type(used)?;
-        let called = self.assign("called", ty, Value::Call(function, all))?;
+        let called = self.assign("called", ty, Value::Call(function, all, Taken::NOTHING))?;
         if has_effects {
             self.check_stop()?;
         }

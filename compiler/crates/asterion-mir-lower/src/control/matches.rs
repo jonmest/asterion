@@ -45,7 +45,7 @@ impl Lowering<'_, '_> {
             }
             let message = this.context.text("no arm of a match fits")?;
             let message = this.assign("message", Ty::String, Value::Static(message))?;
-            this.emit(Statement::Panic(message.local));
+            this.emit(Statement::Panic(message.local, this.at));
             Ok(())
         })?;
         self.emit(Statement::Labeled(end, all));
@@ -310,7 +310,7 @@ impl Lowering<'_, '_> {
         }
         let message = self.context.text("no alternative of a pattern fits")?;
         let message = self.assign("message", Ty::String, Value::Static(message))?;
-        self.emit(Statement::Panic(message.local));
+        self.emit(Statement::Panic(message.local, self.at));
         Ok(())
     }
 

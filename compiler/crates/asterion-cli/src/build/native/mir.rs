@@ -29,14 +29,10 @@ pub(super) fn of(
     if let Some(slip) = slip() {
         asterion_mir_counts::make_slip(&mut mir, slip);
     }
-    let mir = asterion_mir_counts::release_early(mir);
-    let mir = asterion_mir_counts::remove_copies(mir);
-    let mir = asterion_mir_counts::remove_borrowed_counts(mir);
-    let mir = asterion_mir_counts::reuse_in_place(mir);
     counted(mir, err)
 }
 
-/// MIR for a debugger (PRG-76), as `of` gives it. The passes that would take a value away from a variable before its block ends are left out.
+/// MIR for a debugger (PRG-76), as `of` gives it. Its variables keep their values until their blocks end.
 pub(super) fn for_debugger(
     program: &Program,
     standard: &UnorderedSet<FileId>,
@@ -50,8 +46,7 @@ pub(super) fn for_debugger(
     if !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);
     }
-    let mir = asterion_mir_counts::release_early(asterion_mir_counts::add_counts(mir));
-    counted(mir, err)
+    counted(asterion_mir_counts::add_counts(mir), err)
 }
 
 /// The program, or `None` after its problem was shown.

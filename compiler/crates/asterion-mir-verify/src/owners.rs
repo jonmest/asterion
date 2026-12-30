@@ -41,25 +41,6 @@ impl Walker<'_, '_> {
         let Some(slot) = self.known(local) else {
             return;
         };
-        if slot.in_place {
-            self.reporter
-                .about(Some(local), Some(place), What::UsedAfterInPlaceChange);
-            return;
-        }
-        self.use_local_held(local, place);
-    }
-
-    /// Reads a local for a count or a write of its object, which does not read its value.
-    pub(super) fn use_local_for_count(&mut self, local: LocalId, place: Place) {
-        if self.known(local).is_some() {
-            self.use_local_held(local, place);
-        }
-    }
-
-    fn use_local_held(&mut self, local: LocalId, place: Place) {
-        let Some(slot) = self.known(local) else {
-            return;
-        };
         let what = match slot.held {
             Held::Borrowed | Held::Owned(_) => return,
             Held::Nothing => What::NoValue,
@@ -87,13 +68,12 @@ impl Walker<'_, '_> {
             return;
         }
         self.use_types(local, place);
-        let left = self.left_after(local);
         let Some(slot) = self.slot(local) else {
             return;
         };
         let what = match slot.held {
             Held::Owned(count) => {
-                *slot = Slot::at(fewer(count, left), place);
+                *slot = slot.owning(count.saturating_sub(1), place);
                 None
             }
             Held::Borrowed => Some(What::HandOverNotOwned(slot.since)),
@@ -107,7 +87,16 @@ impl Walker<'_, '_> {
         };
         match what {
             Some(what) => self.reporter.about(Some(local), Some(place), what),
-            None => self.invalidate(local, place),
+            None => self.invalidate_if_gone(local, place),
+        }
+    }
+
+    /// Marks what was read through a local as invalidated, if the local has no value any more. As long as it has
+    /// a reference, or whoever it borrows from, nobody changes or frees the object.
+    pub(super) fn invalidate_if_gone(&mut self, local: LocalId, place: Place) {
+        let held = self.known(local).map(|slot| slot.held);
+        if !matches!(held, Some(Held::Owned(_) | Held::Borrowed)) {
+            self.invalidate(local, place);
         }
     }
 
@@ -115,13 +104,13 @@ impl Walker<'_, '_> {
         if !self.may_count(local, place) {
             return;
         }
-        self.use_local_for_count(local, place);
+        self.use_local(local, place);
         let Some(slot) = self.slot(local) else {
             return;
         };
         match slot.held {
-            Held::Borrowed => *slot = Slot::at(Held::Owned(1), place),
-            Held::Owned(count) => *slot = Slot::at(Held::Owned(count.saturating_add(1)), place),
+            Held::Borrowed => *slot = slot.owning(1, place),
+            Held::Owned(count) => *slot = slot.owning(count.saturating_add(1), place),
             Held::Nothing | Held::Mixed | Held::Released | Held::Invalidated(_) => {}
         }
     }
@@ -130,13 +119,12 @@ impl Walker<'_, '_> {
         if !self.may_count(local, place) {
             return;
         }
-        let left = self.left_after(local);
         let Some(slot) = self.slot(local) else {
             return;
         };
         let what = match slot.held {
             Held::Owned(count) => {
-                *slot = Slot::at(fewer(count, left), place);
+                *slot = slot.owning(count.saturating_sub(1), place);
                 return;
             }
             Held::Borrowed | Held::Released => What::ReleaseNotOwned(slot.since),
@@ -214,16 +202,6 @@ impl Walker<'_, '_> {
         self.flow.as_mut()?.get_mut(position)
     }
 
-    /// What a local holds once it owns no references any more: a parameter is still borrowed from
-    /// the caller, and the value of another local is gone.
-    pub(super) fn left_after(&self, local: LocalId) -> Held {
-        if self.reporter.code.parameters.contains(&local) {
-            Held::Borrowed
-        } else {
-            Held::Released
-        }
-    }
-
     /// Remembers the local whose field a borrowed local was read from.
     pub(super) fn set_base(&mut self, local: LocalId, base: LocalId) {
         if let Some(slot) = self.slot(local)
@@ -251,15 +229,21 @@ impl Walker<'_, '_> {
         let mut found = Vec::new();
         // Only these can have it as their base here, and there are few of them.
         for local in self.read_from.get(&base).cloned().unwrap_or_default() {
-            let is_from_base = self
-                .known(local)
-                .is_some_and(|slot| slot.held == Held::Borrowed && slot.base == Some(base));
+            let known = self.known(local).filter(|slot| slot.base == Some(base));
+            let is_owner = known.is_some_and(|slot| slot.held.owned() > 0);
+            if is_owner && let Some(slot) = self.slot(local) {
+                // It has a reference of its own, and only that from now on.
+                slot.base = None;
+                slot.is_lent = false;
+                continue;
+            }
+            let is_from_base = known.is_some_and(|slot| slot.held == Held::Borrowed);
             if is_from_base && let Some(slot) = self.slot(local) {
                 *slot = Slot {
                     held: Held::Invalidated(base),
                     since: Since(Some(place)),
                     base: None,
-                    in_place: slot.in_place,
+                    is_lent: false,
                 };
                 found.push(local);
             }
@@ -270,15 +254,6 @@ impl Walker<'_, '_> {
     /// Whether the check counts the references of a local.
     pub(super) fn is_counted(&self, local: LocalId) -> bool {
         self.stage == Stage::Counted && self.reporter.class(local).is_some_and(Class::is_counted)
-    }
-}
-
-/// What a local holds after it let go of one of `count` references, where `left` is what it holds
-/// once it owns none.
-fn fewer(count: u32, left: Held) -> Held {
-    match count.saturating_sub(1) {
-        0 => left,
-        more => Held::Owned(more),
     }
 }
 

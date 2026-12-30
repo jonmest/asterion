@@ -6,6 +6,7 @@ use crate::evidence::objects;
 use crate::problem::Lowered;
 use asterion_mir::Value;
 use asterion_mir::{Block, Class, Convention, Function, FunctionId, Local, LocalId, Statement};
+use asterion_mir::{Holds, Taken};
 
 /// What adds locals and statements to a function: the lowering of Core code, or [`Code`].
 pub(crate) trait Builder<'core> {
@@ -56,6 +57,7 @@ impl<'core> Builder<'core> for Code<'_, 'core> {
             name: name.to_owned(),
             class,
             site: None,
+            holds: Holds::Value,
         });
         Ok(id)
     }
@@ -88,6 +90,7 @@ impl<'context, 'core> Code<'context, 'core> {
                 name,
                 convention: Convention::Code,
                 parameters,
+                taken: Taken::NOTHING,
                 locals: self.locals,
                 body: Block(self.statements),
             },

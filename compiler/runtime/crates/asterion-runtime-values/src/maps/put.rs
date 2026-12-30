@@ -36,17 +36,18 @@ pub fn put(map: u64, place: u64, key: u64, value: u64, kinds: u64) -> u64 {
     values::fields(0, &[root, count], 0b01)
 }
 
-/// `put`, but in place if nothing else refers to the map.
+/// `put`, which takes the reference to the map, and changes the map itself if that was the only one.
 #[must_use]
 pub fn put_owned(map: u64, place: u64, key: u64, value: u64, kinds: u64) -> u64 {
     if !objects::is_only(map) {
-        return put(map, place, key, value, kinds);
+        let changed = put(map, place, key, value, kinds);
+        objects::release(map);
+        return changed;
     }
     let entry = Entry::new(place, key, value, kinds);
     let count = count_after(map, &entry);
     let root = put_in_root(objects::field(map, ROOT), Reach::Alone, &entry);
     write_root(map, root, count);
-    objects::retain(map);
     map
 }
 
