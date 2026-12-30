@@ -67,7 +67,7 @@ test "everybody has their own orders" {
   with pretend.in_memory([there])
   with sqlite.in_memory
 
-  Database.execute(sql"create table orders (id integer primary key, owner text, item text)")?
+  Database.execute(sql"create table orders (id integer primary key, owner text, item text) strict")?
 
   let ask = fn(request: Request, who: String, scopes: Array[String]) -> Response {
     let token = pretend.token_for(there, who, name, scopes)

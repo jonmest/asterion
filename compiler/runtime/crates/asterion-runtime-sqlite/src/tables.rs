@@ -12,13 +12,8 @@ const LOOSE: &str = "select schema || '.' || name from pragma_table_list
                      where type = 'table' and not strict and name not like 'sqlite\\_%' escape '\\'
                      order by 1";
 
-/// A part of a statement that means something: a word, a name or a text in quotes, or a sign.
-struct Part<'text> {
-    start: usize,
-    text: &'text str,
-}
-
-/// The parts of a statement. Space and comments are none.
+/// The parts of a statement that mean something: a word, a name or a text in quotes, or a sign. Space and
+/// comments are none.
 struct Parts<'text> {
     text: &'text str,
     at: usize,
@@ -44,7 +39,7 @@ fn length(rest: &str) -> usize {
 }
 
 impl<'text> Iterator for Parts<'text> {
-    type Item = Part<'text>;
+    type Item = &'text str;
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
@@ -67,7 +62,7 @@ impl<'text> Iterator for Parts<'text> {
         let rest = self.text.get(start..).filter(|rest| !rest.is_empty())?;
         let part = rest.get(..length(rest))?;
         self.at += part.len();
-        Some(Part { start, text: part })
+        Some(part)
     }
 }
 
@@ -153,7 +148,7 @@ pub(crate) fn of_one_connection(text: &str) -> Option<String> {
     if first != "pragma" {
         return None;
     }
-    let all: Vec<&str> = parts(text).map(|part| part.text).take(5).collect();
+    let all: Vec<&str> = parts(text).take(5).collect();
     let (name, mark) = match all.as_slice() {
         [_, _, ".", name, mark, ..] | [_, name, mark, ..] => (name.to_ascii_lowercase(), *mark),
         _ => return None,
@@ -164,7 +159,7 @@ pub(crate) fn of_one_connection(text: &str) -> Option<String> {
 
 /// Whether a statement makes a table.
 pub(crate) fn makes_one(text: &str) -> bool {
-    let mut parts = parts(text).map(|part| part.text.to_ascii_lowercase());
+    let mut parts = parts(text).map(str::to_ascii_lowercase);
     parts.next().is_some_and(|first| first == "create")
         && parts
             .find(|part| part != "temp" && part != "temporary")
@@ -173,8 +168,7 @@ pub(crate) fn makes_one(text: &str) -> bool {
 
 /// Whether a statement that makes a table fills it with the rows of a query, as `create table a as select ..`.
 fn is_copy(text: &str) -> bool {
-    let mut parts = parts(text).map(|part| part.text);
-    parts
+    parts(text)
         .find(|part| *part == "(" || part.eq_ignore_ascii_case("as"))
         .is_some_and(|part| part != "(")
 }
@@ -184,13 +178,13 @@ fn loose(connection: &Connection) -> rusqlite::Result<Vec<String>> {
     statement.query_map([], |row| row.get(0))?.collect()
 }
 
-/// Runs `text`, which makes a table, so that its columns take only values of their types: if it
-/// does not say `strict` itself, it runs once more with it.
+/// Runs `text`, which makes a table, and refuses it if the columns would take values of every type. The
+/// statement itself is never changed: the message says what to write.
 pub(crate) fn strictly<T>(
     connection: &Connection,
     settings: &Settings,
     text: &str,
-    run: impl Fn(&str) -> Result<T, Problem>,
+    run: impl FnOnce(&str) -> Result<T, Problem>,
 ) -> Result<T, Problem> {
     if is_copy(text) {
         return Err(problems::refused(
@@ -204,9 +198,11 @@ pub(crate) fn strictly<T>(
     command("savepoint asterion_table")?;
     let mut made = run(text);
     let after = loose(connection).map_err(failed)?;
-    if made.is_ok() && after.iter().any(|name| !before.contains(name)) {
-        command("rollback to savepoint asterion_table")?;
-        made = run(&with_strict(text));
+    let is_new = |name: &&String| !before.contains(name);
+    if made.is_ok()
+        && let Some(name) = after.iter().find(is_new)
+    {
+        made = Err(not_strict(name, text));
     }
     if made.is_err() {
         command("rollback to savepoint asterion_table")?;
@@ -215,22 +211,20 @@ pub(crate) fn strictly<T>(
     made
 }
 
-/// The text of a statement that makes a table, with `strict` at its end.
-fn with_strict(text: &str) -> String {
-    // Behind it can be a `;` and comments.
-    let last = parts(text).filter(|part| part.text != ";").last();
-    let Some(Part { start, text: last }) = last else {
-        return text.to_owned();
-    };
-    let (table, rest) = text
-        .split_at_checked(start + last.len())
-        .unwrap_or((text, ""));
-    let comma = if last.eq_ignore_ascii_case("rowid") {
-        ","
+/// The problem of a table that is not strict, with the end that its statement needs.
+fn not_strict(name: &str, text: &str) -> Problem {
+    let last = parts(text).filter(|part| *part != ";").last();
+    let has_no_row_id = last.is_some_and(|last| last.eq_ignore_ascii_case("rowid"));
+    let end = if has_no_row_id {
+        "`) without rowid, strict`"
     } else {
-        ""
+        "`) strict`"
     };
-    format!("{table}{comma} strict{rest}")
+    let name = name.split_once('.').map_or(name, |(_, name)| name);
+    problems::refused(&format!(
+        "each column of the table `{name}` would take values of every type, whatever type stands there: \
+         end the statement with {end}"
+    ))
 }
 
 /// A key that leads nowhere, after the tables were changed.
@@ -251,7 +245,7 @@ pub(crate) fn broken_key(connection: &Connection) -> rusqlite::Result<Option<Pro
 
 #[cfg(test)]
 mod tests {
-    use super::{first_word, is_copy, makes_one, may_read, of_one_connection, with_strict};
+    use super::{first_word, is_copy, makes_one, may_read, not_strict, of_one_connection};
 
     // [PRG-70]
     #[test]
@@ -260,11 +254,6 @@ mod tests {
         assert!(makes_one("create table if not exists a (b int)"));
         assert!(!makes_one("create virtual table a using fts5(b)"));
         assert!(!makes_one("create unique index a on table_b (c)"));
-        assert_eq!(
-            with_strict("create table a (b int);\n"),
-            "create table a (b int) strict;\n"
-        );
-        assert!(with_strict("create table a (b) without rowid").ends_with("rowid, strict"));
         assert!(may_read("(select 1)"));
         assert!(may_read(
             "with a as (select 1) insert into b select * from a"
@@ -286,14 +275,6 @@ mod tests {
         ] {
             assert!(makes_one(text) && !is_copy(text), "{text}");
         }
-        assert_eq!(
-            with_strict("create table a (b int); -- done"),
-            "create table a (b int) strict; -- done"
-        );
-        assert_eq!(
-            with_strict("create table a (b int) without rowid -- it's one"),
-            "create table a (b int) without rowid, strict -- it's one"
-        );
         for text in [
             "create table a as select 1",
             "create table a as select (1)",
@@ -302,6 +283,28 @@ mod tests {
             assert!(makes_one(text) && is_copy(text), "{text}");
         }
         assert!(makes_one("create table") && !is_copy("create table"));
+    }
+
+    // [PRG-70]
+    #[test]
+    fn a_table_that_is_not_strict_says_what_its_statement_needs() {
+        for (text, end) in [
+            (
+                "create table a (b int);\n",
+                "end the statement with `) strict`",
+            ),
+            ("create table a (b int); -- done", "with `) strict`"),
+            (
+                "create table a (b int) without rowid -- it's one",
+                "with `) without rowid, strict`",
+            ),
+        ] {
+            let said = format!("{:?}", not_strict("main.a", text));
+            assert!(
+                said.contains(end) && said.contains("the table `a`"),
+                "{said}"
+            );
+        }
     }
 
     // [PRG-70]

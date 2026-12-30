@@ -14,7 +14,7 @@ fn found(id: i64) -> usize does Database, Fail[DatabaseError] {
 
 test "what the program wrote, what `current_timestamp` wrote, and parts of a second" {
   with sqlite.in_memory
-  Database.execute(sql"create table notes (id integer primary key, changed text not null)")?
+  Database.execute(sql"create table notes (id integer primary key, changed text not null) strict")?
 
   let whole = Time.from_unix_seconds(1800000000)
   for (id, changed) in [

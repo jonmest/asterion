@@ -4565,8 +4565,8 @@ fn keep(text: String) -> Note does Database, Fail[DatabaseError] {
 
 test "a note gets a number" {
   with sqlite.in_memory
-  let sql = "create table notes (id integer primary key, text text not null)"
-  Database.migrate([Migration { name: "1-notes", sql }])?
+  let sql = "create table notes (id integer primary key, text text not null) strict"
+  Database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
   assert(keep("'; drop table notes; --")? == Note { id: 1, text: "'; drop table notes; --" })
   assert(Database.query_one(sql"select count(*) from notes") == Ok(1))
 }
@@ -4693,18 +4693,23 @@ fn kind(cell: local ColumnCell) -> String
 
 ```ml
 /// The migrations in the `.sql` files of a folder, in the order of the number that each name begins with,
-/// such as `0007-shops-by-name.sql`. Other files do not count. Fails with `BadMigration` if a name has no
-/// number, two have the same, or a file is no text.
+/// such as `0007-shops-by-name.sql`. Other files do not count. Each is a transaction, but for those whose
+/// names stand in `one_by_one`, without `.sql`. Fails with `BadMigration` if a name has no number, two have
+/// the same, a file is no text, or a name in `one_by_one` is none of them.
 ///
 /// ```ml
 /// import std/database (Migration)
 ///
 /// let files = [("10-index.sql", "create index names on shops (name)".to_bytes()),
 ///   ("2-shops.sql", "create table shops (name text not null)".to_bytes())]
-/// let names = Migration.from_files(files)?.map(fn(migration) migration.name)
-/// assert(names == ["2-shops", "10-index"])
+/// let all = Migration.from_files(files, one_by_one: ["10-index"])?
+/// assert(all.map(fn(one) one.name) == ["2-shops", "10-index"])
+/// assert(all.map(fn(one) one.runs) == [InTransaction, OneByOne])
 /// ```
-fn from_files(files: Array[(String, Array[u8])]) -> Array[Migration] does Fail[DatabaseError]
+fn from_files(
+  files: Array[(String, Array[u8])],
+  one_by_one: Array[String] = [],
+) -> Array[Migration] does Fail[DatabaseError]
 ```
 
 ### Functions of `Query`
@@ -4943,11 +4948,19 @@ pub type DatabaseError =
 
 /// A change of the tables. `sql` has any number of statements, as a file has them, and `name` is one
 /// that no other has.
-///
-/// With `-- no transaction` in the first line, the statements run one by one and each is kept at once,
-/// as `create index concurrently` of Postgres needs it, which does not stop those who write. If the
-/// second one fails, the first one stays, so they have to be such that all of them can run again.
-pub type Migration = { name: String, sql: String } deriving (Eq, Debug)
+pub type Migration = { name: String, sql: String, runs: MigrationRun } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How the statements of a migration run.
+pub type MigrationRun =
+  /// All of them are one transaction, so a migration that fails leaves nothing.
+  | InTransaction
+
+  /// One after the other, and each is kept at once, as `create index concurrently` of Postgres needs it, which
+  /// does not stop those who write, and `vacuum`. If the second one fails, the first one stays, so they have to
+  /// be such that all of them can run again.
+  | OneByOne
+  deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Types whose values can be added to a table as a row. `deriving (ToRow)` writes it for a record: each
@@ -5480,7 +5493,7 @@ fn listen[E](
 ///
 /// test "two orders cannot take the last cup" {
 ///   let stock = "create table stock (item text primary key, cups int check (cups >= 0))"
-///   with postgres.in_test([Migration { name: "1-stock", sql: stock }])
+///   with postgres.in_test([Migration { name: "1-stock", sql: stock, runs: InTransaction }])
 ///   Database.execute(sql"insert into stock values ('cup', 1)")?
 ///   // ... `async.map` with two orders at the same time
 /// }
@@ -6368,8 +6381,8 @@ import std/database/sqlite
 
 fn main() {
   with sqlite.connect("notes.db")?
-  let sql = "create table notes (id integer primary key, text text not null)"
-  Database.migrate([Migration { name: "1-notes", sql }])?
+  let sql = "create table notes (id integer primary key, text text not null) strict"
+  Database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
   let count: i64 = Database.query_one(sql"select count(*) from notes")?
   print_line("${count} notes")
 }
@@ -15928,7 +15941,7 @@ fn service(key: Key) -> Array[Route[(Clock, Random)]] {
 
 | In `main` | Where they are |
 |---|---|
-| `with sessions.in_database` | A table, which `sessions.migration()` makes |
+| `with sessions.in_database` | A table, which `sessions.postgres_migration()` or `sessions.sqlite_migration()` makes |
 | `with sessions.in_redis` | Redis or Valkey |
 | `with sessions.in_memory` | This process, for a test and for a service with one machine |
 
@@ -16110,17 +16123,20 @@ pub type StoredSession = {
 /// fn ready(service: fn() -> Unit does (SessionStore, Database)) -> Unit
 ///   does (Database, Fail[DatabaseError])
 /// {
-///   Database.migrate([sessions.migration()])?
+///   Database.migrate([sessions.postgres_migration()])?
 ///   with sessions.in_database
 ///   service()
 /// }
 /// ```
 fn in_database[T, E](body: fn() -> T does (SessionStore, E)) -> T does Database, E
 
-/// The migration that makes the table of `in_database`, for Postgres and for SQLite. It goes into the list of the
-/// program, as in `Database.migrate([sessions.migration(), ..own])?`, and stays at its place there. Its times are
-/// texts such as `2027-01-15T08:10:00.000000Z`, because the two databases have no type for a time in common.
-fn migration() -> Migration
+/// The migration that makes the table of `in_database` in Postgres. It goes into the list of the program, as in
+/// `Database.migrate([sessions.postgres_migration(), ..own])?`, and stays at its place there. Its times are texts
+/// such as `2027-01-15T08:10:00.000000Z`, because the two databases have no type for a time in common.
+fn postgres_migration() -> Migration
+
+/// The same for SQLite.
+fn sqlite_migration() -> Migration
 
 /// Handles `SessionStore` with Redis, so that every machine of a service knows who is signed in. A session is
 /// gone by itself when it ends.

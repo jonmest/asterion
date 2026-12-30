@@ -14,7 +14,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::text;
 
-use crate::migrations::Migration;
+use crate::migrations::{Migration, Runs};
 use crate::opened::Opened;
 use crate::problems::Problem;
 use crate::sessions::Isolation;
@@ -312,6 +312,10 @@ pub fn migrations(migrations: u64) -> Vec<Migration> {
     all.map(|migration| Migration {
         name: text::string(objects::field(migration, 0)),
         sql: text::string(objects::field(migration, 1)),
+        runs: match values::tag(objects::field(migration, 2)) {
+            0 => Runs::InTransaction,
+            _ => Runs::OneByOne,
+        },
     })
     .collect()
 }

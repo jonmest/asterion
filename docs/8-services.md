@@ -455,8 +455,8 @@ import std/database/sqlite
 type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
 
 fn tables() -> Array[Migration] {
-  let orders = "create table orders (id integer primary key, customer text not null, note text)"
-  [Migration { name: "1-orders", sql: orders }]
+  let orders = "create table orders (id integer primary key, customer text not null, note text) strict"
+  [Migration { name: "1-orders", sql: orders, runs: InTransaction }]
 }
 
 fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
@@ -510,7 +510,7 @@ fn total() -> i64 does Database, Fail[DatabaseError] {
 **Changing.** `Database.execute` runs a statement, and `execute_count` also says how many rows it changed. `Database.insert_all("sales", sales)` adds any number of records with `deriving (ToRow)`, all or none.
 - `database.transaction` keeps all changes at its end, or takes them back if the block fails or is stopped. A broken rule of a table is `Violated`, with the name of the constraint. A value that the database cannot keep, such as a text that is too long, is `BadInput`. It often comes from whoever asked, so a service answers both with 409 or 400, and not with 503 as when the database is away.
 - A failure says whether something was kept: nothing after `NotConnected`, `Conflict`, and `TimedOut`, and after `ConnectionLost` nobody knows. After `NotConnected` and `Conflict`, `async.retry { database.transaction { ... }? }?` does the whole transaction again. If a machine loses its network in the middle of a transaction, the server takes it back after about a minute, and its locks are free. A program that tries again after `ConnectionLost` needs a key that makes the second time harmless, as `on conflict do nothing` does.
-- `Database.migrate` applies each migration once, and `Migration.from_files` makes them of `.sql` files such as `0007-shops-by-name.sql`. The program from before can still be running, or be started again, so a migration only adds. What nobody uses any more goes in a later one.
+- `Database.migrate` applies each migration once, and `Migration.from_files` makes them of `.sql` files such as `0007-shops-by-name.sql`. Each is a transaction. For a statement that cannot be in one, such as `create index concurrently`, the code says so: `runs: OneByOne` in a `Migration`, or `Migration.from_files(files, one_by_one: ["0007-shops-by-name"])`. A table of SQLite ends with `strict`, so that a column takes only values of its type. The program from before can still be running, or be started again, so a migration only adds. What nobody uses any more goes in a later one.
 
 For **PostgreSQL**, `main` is different: `with postgres.connect(Env.variable("DATABASE_URL")?)?` of `std/database/postgres`, with an address such as `postgres://user:password@host:5432/name`. It uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. The addresses that hosts such as Neon, Supabase, RDS, and Render show can be used as they are; for a server whose certificate the system does not know, `sslrootcert=<file>` in the address names the file with its authority. `connections: 20` in the call allows more than ten.
 
@@ -736,7 +736,7 @@ fn service(key: Key) -> Array[Route[(Clock, Random)]] {
 
 | In `main` | Where they are |
 |---|---|
-| `with sessions.in_database` | A table, which `sessions.migration()` makes |
+| `with sessions.in_database` | A table, which `sessions.postgres_migration()` or `sessions.sqlite_migration()` makes |
 | `with sessions.in_redis` | Redis or Valkey |
 | `with sessions.in_memory` | This process, for a test and for a service with one machine |
 

@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-23
 
+**Changed later:** a first argument needs its name like every other one if its parameter has a default value (0101).
+
 **Status:** Accepted. It adds to decisions 0071 and 0024.
 
 The new form of the library needs a few things from the language: functions of a module that do not get in the way after a dot, default values such as five seconds, and routes that can fail in several ways. Decision 0071 left one place that nobody could read at first sight.

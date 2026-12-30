@@ -12278,39 +12278,64 @@ fn measured[T, E](#0 body: fn() -> T does (E, Database)) does (E, Clock, Databas
     }
 })
 fn impl Eq for Migration.eq(#0 self: Migration, #1 other: Migration) match String.equal(#0.name, #1.name) {
-  true => String.equal(#0.sql, #1.sql)
+  true => match String.equal(#0.sql, #1.sql) {
+    true => impl Eq for MigrationRun.eq(#0.runs, #1.runs)
+    false => false
+  }
   false => false
 }
-fn impl Debug for Migration.debug(#0 self: Migration) join("Migration { name: ", impl Debug for String.debug(#0.name), ", sql: ", impl Debug for String.debug(#0.sql), " }")
-fn impl Debug for Migration.debug_parts(#0 self: Migration) DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#0.name)), ("sql", impl Debug for String.debug_parts(#0.sql))) }
-fn from_files(#0 files: Array[(String, Array[u8])]) does Fail[DatabaseError] {
-  let mut #1 found: Array[(i64, Migration)] = Array[(i64, Migration)].of()
+fn impl Debug for Migration.debug(#0 self: Migration) join("Migration { name: ", impl Debug for String.debug(#0.name), ", sql: ", impl Debug for String.debug(#0.sql), ", runs: ", impl Debug for MigrationRun.debug(#0.runs), " }")
+fn impl Debug for Migration.debug_parts(#0 self: Migration) DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#0.name)), ("sql", impl Debug for String.debug_parts(#0.sql)), ("runs", impl Debug for MigrationRun.debug_parts(#0.runs))) }
+fn impl Eq for MigrationRun.eq(#0 self: MigrationRun, #1 other: MigrationRun) match #0 {
+  InTransaction{} => match #1 {
+    InTransaction{} => true
+    _ => false
+  }
+  OneByOne{} => match #1 {
+    OneByOne{} => true
+    _ => false
+  }
+}
+fn impl Debug for MigrationRun.debug(#0 self: MigrationRun) match #0 {
+  InTransaction{} => join("InTransaction")
+  OneByOne{} => join("OneByOne")
+}
+fn impl Debug for MigrationRun.debug_parts(#0 self: MigrationRun) match #0 {
+  InTransaction{} => DebugParts.Text { _0: "InTransaction" }
+  OneByOne{} => DebugParts.Text { _0: "OneByOne" }
+}
+fn from_files(#0 files: Array[(String, Array[u8])], #1 one_by_one: Array[String]) does Fail[DatabaseError] {
+  let mut #2 found: Array[(i64, Migration)] = Array[(i64, Migration)].of()
   {
-    let #2 items: Array[(String, Array[u8])] = #0
-    let mut #3 state: usize = impl Iter for Array[T].start[(String, Array[u8])](#2)
-    loop0 match impl Iter for Array[T].next[(String, Array[u8])](#2, #3) {
-      Some{_0: ((#5 path: String, #6 bytes: Array[u8]), #4 next: usize)} => {
-        #3 = #4
+    let #3 items: Array[(String, Array[u8])] = #0
+    let mut #4 state: usize = impl Iter for Array[T].start[(String, Array[u8])](#3)
+    loop0 match impl Iter for Array[T].next[(String, Array[u8])](#3, #4) {
+      Some{_0: ((#6 path: String, #7 bytes: Array[u8]), #5 next: usize)} => {
+        #4 = #5
         {
-          let #7 file: String = unwrap_or[String](last[String](split(#5, "/")), #5)
-          match strip_suffix(#7, ".sql") {
-            Some{_0: #8 name: String} => {
-              let #10 digits: Array[Char] = take_while[Char, ()](chars(#8), fn(#9 character: Char) is_digit(#9))
-              match try #11 handler: Fail[NumberError] impl Integer for i64.parse(from_chars(#10)) with #11 {
-                Ok{_0: #12 number: i64} => match from_bytes(#6) {
-                  Some{_0: #13 text: String} => {
-                    let #14 sql: String = unwrap_or[String](strip_prefix(#13, "\u{feff}"), #13)
-                    match impl Iter for Array[T].find[(i64, Migration), ()](#1, fn(#15 one: (i64, Migration)) i64.equal(#15.0, #12)) {
-                      Some{_0: (_, #16 other: Migration)} => fail(#8, join("has the same number as `", #16.name, "`"))
+          let #8 file: String = unwrap_or[String](last[String](split(#6, "/")), #6)
+          match strip_suffix(#8, ".sql") {
+            Some{_0: #9 name: String} => {
+              let #11 digits: Array[Char] = take_while[Char, ()](chars(#9), fn(#10 character: Char) is_digit(#10))
+              match try #12 handler: Fail[NumberError] impl Integer for i64.parse(from_chars(#11)) with #12 {
+                Ok{_0: #13 number: i64} => match from_bytes(#7) {
+                  Some{_0: #14 text: String} => {
+                    let #15 sql: String = unwrap_or[String](strip_prefix(#14, "\u{feff}"), #14)
+                    match impl Iter for Array[T].find[(i64, Migration), ()](#2, fn(#16 one: (i64, Migration)) i64.equal(#16.0, #13)) {
+                      Some{_0: (_, #17 other: Migration)} => fail(#9, join("has the same number as `", #17.name, "`"))
                       _ => ()
                     }
-                    let #19 item: (i64, Migration) = (#12, Migration { name: #8, sql: #14 })
-                    #1 = array_push_owned(#1, #19)
+                    let #18 runs: MigrationRun = match contains[String] by {impl Eq for String}(#1, #9) {
+                      true => MigrationRun.OneByOne { }
+                      false => MigrationRun.InTransaction { }
+                    }
+                    let #26 item: (i64, Migration) = (#13, Migration { name: #9, sql: #15, runs: #18 })
+                    #2 = array_push_owned(#2, #26)
                     ()
                   }
-                  _ => fail(#8, "is not text in UTF-8")
+                  _ => fail(#9, "is not text in UTF-8")
                 }
-                _ => fail(#8, "has no number at its start, as `0007-shops.sql` has one")
+                _ => fail(#9, "has no number at its start, as `0007-shops.sql` has one")
               }
             }
             _ => continue loop0
@@ -12320,7 +12345,21 @@ fn from_files(#0 files: Array[(String, Array[u8])]) does Fail[DatabaseError] {
       _ => break loop0
     }
   }
-  impl Iter for Array[T].map[(i64, Migration), Migration, ()](sort_by[(i64, Migration), ()](#1, fn(#17 one: (i64, Migration)) #17.0, false), fn(#18 one: (i64, Migration)) #18.1)
+  {
+    let #19 items: Array[String] = #1
+    let mut #20 state: usize = impl Iter for Array[T].start[String](#19)
+    loop1 match impl Iter for Array[T].next[String](#19, #20) {
+      Some{_0: (#22 name: String, #21 next: usize)} => {
+        #20 = #21
+        match not(impl Iter for Array[T].any[(i64, Migration), ()](#2, fn(#23 one: (i64, Migration)) String.equal(#23.1.name, #22))) {
+          true => fail(#22, "is to run one by one, but no file has this name")
+          false => ()
+        }
+      }
+      _ => break loop1
+    }
+  }
+  impl Iter for Array[T].map[(i64, Migration), Migration, ()](sort_by[(i64, Migration), ()](#2, fn(#24 one: (i64, Migration)) #24.0, false), fn(#25 one: (i64, Migration)) #25.1)
 }
 fn fail(#0 name: String, #1 problem: String) does Fail[DatabaseError] perform Fail[DatabaseError].raise(DatabaseError.BadMigration { name: #0, problem: #1 })
 fn connect[T, E](#0 url: String, #1 connections: usize, #2 wait: Duration, #3 within: Duration, #4 body: fn() -> T does (Database, E)) does (Postgres, Fail[DatabaseError], E) {
@@ -56384,7 +56423,9 @@ fn focused(#0 page: Visit) {
 fn stored(#0 page: Visit, #1 name: String) get[String, String] by {impl Ord for String}(#0.page.now.stored, #1)
 fn copied(#0 page: Visit) #0.copied
 fn downloads(#0 page: Visit) #0.downloads
-fn migration() Migration { name: "asterion-web-sessions-1", sql: "create table web_sessions (\n  id text primary key,\n  person text,\n  value text not null,\n  started text not null,\n  used text not null,\n  ends text not null\n);\ncreate index web_sessions_person on web_sessions (person);\ncreate index web_sessions_ends on web_sessions (ends);" }
+fn postgres_migration() migration("")
+fn sqlite_migration() migration(" strict")
+fn migration(#0 end: String) Migration { name: "asterion-web-sessions-1", sql: join("create table web_sessions (\n  id text primary key,\n  person text,\n  value text not null,\n  started text not null,\n  used text not null,\n  ends text not null\n)", #0, ";\ncreate index web_sessions_person on web_sessions (person);\ncreate index web_sessions_ends on web_sessions (ends);"), runs: MigrationRun.InTransaction { } }
 fn impl FromRow for SessionRow.from_row(#0 row: Row) does Fail[DatabaseError] SessionRow { person: column[Option[String]] by {impl FromColumn for Option[T][String] by {impl FromColumn for String}}(#0, "person"), value: column[String] by {impl FromColumn for String}(#0, "value"), started: column[String] by {impl FromColumn for String}(#0, "started"), used: column[String] by {impl FromColumn for String}(#0, "used"), ends: column[String] by {impl FromColumn for String}(#0, "ends") }
 fn stored(#0 row: SessionRow) {
   let {person: #1 person: Option[String], value: #2 value: String} = #0
@@ -62474,6 +62515,13 @@ impl Eq for Migration {
 impl Debug for Migration {
   debug = impl Debug for Migration.debug
   debug_parts = impl Debug for Migration.debug_parts
+}
+impl Eq for MigrationRun {
+  eq = impl Eq for MigrationRun.eq
+}
+impl Debug for MigrationRun {
+  debug = impl Debug for MigrationRun.debug
+  debug_parts = impl Debug for MigrationRun.debug_parts
 }
 impl Eq for Query {
   eq = impl Eq for Query.eq

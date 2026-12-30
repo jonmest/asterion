@@ -82,8 +82,8 @@ test "somebody joins two accounts, and nobody else gets in with the same address
   ])
 
   with sqlite.in_memory
-  Database.execute(sql"create table accounts (id integer primary key, name text)")?
-  Database.execute(sql"create table doors (key text primary key, account integer not null)")?
+  Database.execute(sql"create table accounts (id integer primary key, name text) strict")?
+  Database.execute(sql"create table doors (key text primary key, account integer not null) strict")?
 
   let serve = fn(request: Request) {
     http.answer(service(browser.key()), request).expect("no failure")

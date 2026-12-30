@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use asterion_runtime_database::{Applied, Migration, Problem, Statement, Value};
+use asterion_runtime_database::{Applied, Migration, Problem, Runs, Statement, Value};
 use tokio::time::{self, Instant};
 
 use crate::connection::{Ask, Command};
@@ -95,10 +95,9 @@ pub(crate) async fn apply(
             migration,
             script,
         };
-        if script.is_transaction {
-            step.apply(pool, turn, within).await?;
-        } else {
-            step.apply_alone(pool, turn).await?;
+        match migration.runs {
+            Runs::InTransaction => step.apply(pool, turn, within).await?,
+            Runs::OneByOne => step.apply_alone(pool, turn).await?,
         }
     }
 }

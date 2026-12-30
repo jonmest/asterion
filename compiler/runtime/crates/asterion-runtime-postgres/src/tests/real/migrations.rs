@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use asterion_runtime_database::{Database, Isolation, Migration, Problem, Value};
+use asterion_runtime_database::{Database, Isolation, Migration, Problem, Runs, Value};
 use tokio::time;
 
 use super::database::{Schema, seconds, statement, text, wait, with_schema};
@@ -13,6 +13,15 @@ fn migration(name: &str, sql: &str) -> Migration {
     Migration {
         name: name.to_owned(),
         sql: sql.to_owned(),
+        runs: Runs::InTransaction,
+    }
+}
+
+/// One whose statements run one after the other.
+fn one_by_one(name: &str, sql: &str) -> Migration {
+    Migration {
+        runs: Runs::OneByOne,
+        ..migration(name, sql)
     }
 }
 
@@ -28,9 +37,9 @@ fn shops() -> Vec<Migration> {
              insert into shops select g, 'shop ' || g from generate_series(1, 1000) g;\n\
              create function f() returns int language sql as $$ select 1; $$;\n",
         ),
-        migration(
+        one_by_one(
             "0002-name.sql",
-            "-- no transaction\ndrop index concurrently if exists shops_by_name;\n\
+            "drop index concurrently if exists shops_by_name;\n\
              create index concurrently shops_by_name on shops (name);\n",
         ),
     ]
@@ -143,7 +152,7 @@ fn an_index_that_was_not_finished_is_a_failure() {
     with_schema("broken", |schema| {
         schema.run("create table shops (name text)");
         schema.run("insert into shops values ('a'), ('a')");
-        let unique = |sql: &str| [migration("index", &format!("-- no transaction\n{sql}"))];
+        let unique = |sql: &str| [one_by_one("index", sql)];
         let first = "create unique index concurrently shops_name on shops (name)";
         let problem = wrong(migrate(schema, &unique(first), seconds(60)));
         assert!(

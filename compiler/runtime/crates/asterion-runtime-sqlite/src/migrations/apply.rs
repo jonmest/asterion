@@ -5,7 +5,7 @@
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use asterion_runtime_database::{Applied, Migration, Problem};
+use asterion_runtime_database::{Applied, Migration, Problem, Runs};
 use rusqlite::fallible_iterator::FallibleIterator;
 use rusqlite::{Batch, params};
 
@@ -80,7 +80,7 @@ impl Desk<'_> {
         self.link
             .is_spent
             .store(self.settings.path.is_some(), Ordering::Release);
-        if migration.is_alone() {
+        if migration.runs == Runs::OneByOne {
             self.commit()?;
             // Until the end of this function, no other program runs statements without a transaction.
             let path = self.settings.path.as_deref();

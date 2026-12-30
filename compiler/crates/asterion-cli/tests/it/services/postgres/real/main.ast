@@ -46,8 +46,8 @@ fn migrations(last: String) -> Array[Migration] {
 
   let links = "create table links (thing varchar not null references things (name))"
   [
-    Migration { name: "create things", sql: create },
-    Migration { name: last, sql: links },
+    Migration { name: "create things", sql: create, runs: InTransaction },
+    Migration { name: last, sql: links, runs: InTransaction },
   ]
 }
 

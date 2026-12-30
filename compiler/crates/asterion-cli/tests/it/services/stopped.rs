@@ -29,7 +29,7 @@ import std/database/sqlite
 
 fn main() {
   with sqlite.connect("work/data.db")?
-  Database.execute(sql"create table notes (text text)")?
+  Database.execute(sql"create table notes (text text) strict")?
   async.scope(fn(scope) {
     scope.spawn {
       while true { Database.execute(sql"insert into notes values ('one')")? }

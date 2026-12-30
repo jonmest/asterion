@@ -2,8 +2,8 @@ import std/database (Constraint, Database, DatabaseError, sql)
 import std/database/sqlite
 
 fn tables() -> Unit does Database, Fail[DatabaseError] {
-  Database.execute(sql"create table shops (id integer primary key, name text not null, city text unique, size integer constraint not_small check (size > 1))")?
-  Database.execute(sql"create table orders (shop integer not null references shops (id))")?
+  Database.execute(sql"create table shops (id integer primary key, name text not null, city text unique, size integer constraint not_small check (size > 1)) strict")?
+  Database.execute(sql"create table orders (shop integer not null references shops (id)) strict")?
 }
 
 /// The rule that a statement breaks, with its name and its table.
@@ -76,8 +76,8 @@ test "a failure is a sentence for a person" {
 
 test "a reference that is restricted is a broken rule as every other one" {
   with sqlite.in_memory
-  Database.execute(sql"create table shops (id integer primary key)")?
-  Database.execute(sql"create table orders (shop integer references shops (id) on delete restrict on update restrict)")?
+  Database.execute(sql"create table shops (id integer primary key) strict")?
+  Database.execute(sql"create table orders (shop integer references shops (id) on delete restrict on update restrict) strict")?
   Database.execute(sql"create trigger no_seven before insert on shops when new.id = 7 begin select raise(abort, 'not seven'); end")?
   Database.execute(sql"insert into shops values (1)")?
   Database.execute(sql"insert into orders values (1)")?

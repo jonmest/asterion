@@ -25,10 +25,12 @@ pub fn migrations() -> Array[Migration] {
           primary key (order_id, item)
         )
         """,
+      runs: InTransaction,
     },
     Migration {
       name: "first stock",
       sql: "insert into stock (item, available) values ('tea', 10), ('cups', 2)",
+      runs: InTransaction,
     },
   ]
 }

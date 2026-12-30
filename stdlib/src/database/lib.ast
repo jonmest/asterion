@@ -13,8 +13,8 @@
 ///
 /// test "a note gets a number" {
 ///   with sqlite.in_memory
-///   let sql = "create table notes (id integer primary key, text text not null)"
-///   Database.migrate([Migration { name: "1-notes", sql }])?
+///   let sql = "create table notes (id integer primary key, text text not null) strict"
+///   Database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
 ///   assert(keep("'; drop table notes; --")? == Note { id: 1, text: "'; drop table notes; --" })
 ///   assert(Database.query_one(sql"select count(*) from notes") == Ok(1))
 /// }
@@ -38,7 +38,7 @@ pub import std/database/column (FromColumn)
 
 pub import std/database/error (Constraint, DatabaseError)
 
-pub import std/database/migration (Migration)
+pub import std/database/migration (Migration, MigrationRun)
 
 pub import std/database/query (Query, SqlPart, ToRow, ToSql, sql)
 

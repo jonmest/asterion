@@ -8,8 +8,8 @@ import std/system/files (FileError, Files)
 import std/time (Clock, Duration)
 
 fn migrations() -> Array[Migration] {
-  let things = "create table things (id integer primary key, name text not null unique)"
-  [Migration { name: "make things", sql: things }]
+  let things = "create table things (id integer primary key, name text not null unique) strict"
+  [Migration { name: "make things", sql: things, runs: InTransaction }]
 }
 
 fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
@@ -128,11 +128,12 @@ fn after_a_migration() -> Unit does Database, Console, Fail[DatabaseError] {
   let hiding = Migration {
     name: "hiding",
     sql: """
-      create table notes (text text check (text <> 'bad'));
-      create temporary table notes (text text);
+      create table notes (text text check (text <> 'bad')) strict;
+      create temporary table notes (text text) strict;
       create temporary trigger silent before insert on main.notes begin select raise(ignore); end;
       pragma ignore_check_constraints = on;
       """,
+    runs: InTransaction,
   }
   Database.migrate([hiding])?
 

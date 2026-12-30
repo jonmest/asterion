@@ -86,8 +86,8 @@ OTHERS = {
     "Event": ['Event.text("")', '{ ..Event.text("a\\r\\nb\\rc"), id: Some("\\n"), name: Some("") }'],
     "Command": ['Command.new("", [])', 'Command.new("a", ["", "\\u{0}"], variables: [("", "")])'],
     "Query": ['Query.from_text("")', 'Query.from_text("select 1")', 'Query.from_text("select $1")', 'Query.from_text("select 1; select 2")', 'Query.from_text("\\u{0}")', "Query.from_text(\"select 'a\")", 'Query.list([1, 2])', "Query.list(empty_i32())"],
-    "Migration": ['Migration { name: "", sql: "" }', 'Migration { name: "a", sql: "create table a (b int)" }', 'Migration { name: "b", sql: "\\u{0}" }'],
-    "Array[Migration]": ["empty_migration()", '[Migration { name: "", sql: "create table a (b int)" }]', '[Migration { name: "a", sql: "" }, Migration { name: "a", sql: "select 1" }]', '[Migration { name: "b", sql: "\\u{0}" }]'],
+    "Migration": ['Migration { name: "", sql: "", runs: InTransaction }', 'Migration { name: "a", sql: "create table a (b int) strict", runs: InTransaction }', 'Migration { name: "b", sql: "\\u{0}", runs: OneByOne }'],
+    "Array[Migration]": ["empty_migration()", '[Migration { name: "", sql: "create table a (b int) strict", runs: InTransaction }]', '[Migration { name: "a", sql: "", runs: InTransaction }, Migration { name: "a", sql: "select 1", runs: InTransaction }]', '[Migration { name: "b", sql: "\\u{0}", runs: OneByOne }]'],
     "SpanContext": ['SpanContext { trace: "", span: "", is_kept: true, state: "" }'],
     "Program": ['Program.new("")', 'Program.new("a\\u{1b}[31m")'],
 }
@@ -195,7 +195,7 @@ HANDLERS = {
     "Http": "with http.answered(fn(request) http.bytes(request.body, \"text/plain\").with_header(\"x-url\", request.url))",
 }
 NATIVE_HANDLERS = {
-    "Files": "with files.in_memory([(\"a\", \"text\"), (\"/b/c.txt\", \"\")])", "Env": "with env.in_memory", "Redis": "with redis.in_memory", "Storage": "with storage.in_memory",
+    "Files": "with files.in_memory(contents: [(\"a\", \"text\"), (\"/b/c.txt\", \"\")])", "Env": "with env.in_memory", "Redis": "with redis.in_memory", "Storage": "with storage.in_memory",
     "Database": "with sqlite.in_memory", "HttpStream": "with http.without_server", "Processes": "with processes.answered(fn(command) Ok(processes.prints(command.program())))",
     "Tcp": "with tcp.answered(fn(connection) { connection.write_text(\"a\\nb\")? })",
 }

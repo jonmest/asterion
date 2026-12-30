@@ -15,7 +15,7 @@ settings in `compiler/runtime/.cargo/config.toml`.
 - **`link.rs`.** One connection: its settings, the time limit, running a statement, and beginning and
   ending a transaction. Before a connection is used again, what is left of a transaction is taken
   back.
-- **`tables.rs`.** Which statements may read or make a table, `strict` for new tables, and the
+- **`tables.rs`.** Which statements may read or make a table, that a new table is `strict`, and the
   references that lead nowhere after a migration.
 - **`values.rs`.** The values of `std/database` in the five types of SQLite.
 - **`problems.rs`, `failures.rs`.** The variants of `DatabaseError` for the codes of SQLite, and the

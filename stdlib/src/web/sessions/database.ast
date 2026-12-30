@@ -4,10 +4,15 @@ import std/database (Database, DatabaseError, Migration, sql)
 import std/time (Time)
 import std/web/sessions/store (SessionError, SessionStore, StoredSession)
 
-/// The migration that makes the table of `in_database`, for Postgres and for SQLite. It goes into the list of the
-/// program, as in `Database.migrate([sessions.migration(), ..own])?`, and stays at its place there. Its times are
-/// texts such as `2027-01-15T08:10:00.000000Z`, because the two databases have no type for a time in common.
-pub(pkg) fn migration() -> Migration {
+/// The migration that makes the table of `in_database` in Postgres. It goes into the list of the program, as in
+/// `Database.migrate([sessions.postgres_migration(), ..own])?`, and stays at its place there. Its times are texts
+/// such as `2027-01-15T08:10:00.000000Z`, because the two databases have no type for a time in common.
+pub(pkg) fn postgres_migration() -> Migration { migration("") }
+
+/// The same for SQLite.
+pub(pkg) fn sqlite_migration() -> Migration { migration(" strict") }
+
+fn migration(end: String) -> Migration {
   Migration {
     name: "asterion-web-sessions-1",
     sql: """
@@ -18,10 +23,11 @@ pub(pkg) fn migration() -> Migration {
         started text not null,
         used text not null,
         ends text not null
-      );
+      )${end};
       create index web_sessions_person on web_sessions (person);
       create index web_sessions_ends on web_sessions (ends);
       """,
+    runs: InTransaction,
   }
 }
 
@@ -57,7 +63,7 @@ let most_swept: i32 = 100
 /// fn ready(service: fn() -> Unit does (SessionStore, Database)) -> Unit
 ///   does (Database, Fail[DatabaseError])
 /// {
-///   Database.migrate([sessions.migration()])?
+///   Database.migrate([sessions.postgres_migration()])?
 ///   with sessions.in_database
 ///   service()
 /// }

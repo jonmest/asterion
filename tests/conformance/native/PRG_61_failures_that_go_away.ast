@@ -89,7 +89,7 @@ test "the log has the status and the reason" {
 
 test "what a transaction around the routes began is taken back" {
   with sqlite.in_memory
-  let _ = Database.execute(sql"create table seen (id integer)")?
+  let _ = Database.execute(sql"create table seen (id integer) strict")?
 
   let write = Route.get("/write", fn(_) {
     let _ = Database.execute(sql"insert into seen values (1)")?

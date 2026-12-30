@@ -4,25 +4,37 @@ import std/database/error (DatabaseError)
 
 /// A change of the tables. `sql` has any number of statements, as a file has them, and `name` is one
 /// that no other has.
-///
-/// With `-- no transaction` in the first line, the statements run one by one and each is kept at once,
-/// as `create index concurrently` of Postgres needs it, which does not stop those who write. If the
-/// second one fails, the first one stays, so they have to be such that all of them can run again.
-pub(pkg) type Migration = { name: String, sql: String } deriving (Eq, Debug)
+pub(pkg) type Migration = { name: String, sql: String, runs: MigrationRun } deriving (Eq, Debug)
+
+/// How the statements of a migration run.
+pub(pkg) type MigrationRun =
+  /// All of them are one transaction, so a migration that fails leaves nothing.
+  | InTransaction
+
+  /// One after the other, and each is kept at once, as `create index concurrently` of Postgres needs it, which
+  /// does not stop those who write, and `vacuum`. If the second one fails, the first one stays, so they have to
+  /// be such that all of them can run again.
+  | OneByOne
+  deriving (Eq, Debug)
 
 /// The migrations in the `.sql` files of a folder, in the order of the number that each name begins with,
-/// such as `0007-shops-by-name.sql`. Other files do not count. Fails with `BadMigration` if a name has no
-/// number, two have the same, or a file is no text.
+/// such as `0007-shops-by-name.sql`. Other files do not count. Each is a transaction, but for those whose
+/// names stand in `one_by_one`, without `.sql`. Fails with `BadMigration` if a name has no number, two have
+/// the same, a file is no text, or a name in `one_by_one` is none of them.
 ///
 /// ```ml
 /// import std/database (Migration)
 ///
 /// let files = [("10-index.sql", "create index names on shops (name)".to_bytes()),
 ///   ("2-shops.sql", "create table shops (name text not null)".to_bytes())]
-/// let names = Migration.from_files(files)?.map(fn(migration) migration.name)
-/// assert(names == ["2-shops", "10-index"])
+/// let all = Migration.from_files(files, one_by_one: ["10-index"])?
+/// assert(all.map(fn(one) one.name) == ["2-shops", "10-index"])
+/// assert(all.map(fn(one) one.runs) == [InTransaction, OneByOne])
 /// ```
-pub fn from_files(files: Array[(String, Array[u8])]) -> Array[Migration] does Fail[DatabaseError] {
+pub fn from_files(
+  files: Array[(String, Array[u8])],
+  one_by_one: Array[String] = [],
+) -> Array[Migration] does Fail[DatabaseError] {
   let mut found: Array[(i64, Migration)] = []
   for (path, bytes) in files {
     let file = path.split("/").last().unwrap_or(path)
@@ -41,7 +53,14 @@ pub fn from_files(files: Array[(String, Array[u8])]) -> Array[Migration] does Fa
       fail(name, "has the same number as `${other.name}`")
     }
 
-    found = found.push((number, Migration { name, sql }))
+    let runs = if one_by_one.contains(name) { OneByOne } else { InTransaction }
+    found = found.push((number, Migration { name, sql, runs }))
+  }
+
+  for name in one_by_one {
+    if !found.any(fn(one) one.1.name == name) {
+      fail(name, "is to run one by one, but no file has this name")
+    }
   }
 
   found.sort_by(fn(one) one.0).map(fn(one) one.1)

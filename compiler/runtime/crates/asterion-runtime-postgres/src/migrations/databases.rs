@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use asterion_runtime_database as database;
-use asterion_runtime_database::{Database, Migration, Problem, Value, Waiting};
+use asterion_runtime_database::{Database, Migration, Problem, Runs, Value, Waiting};
 use asterion_runtime_io::reactor::{self, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
@@ -231,8 +231,12 @@ async fn created(migrations: &[Migration]) -> Result<String, Problem> {
 /// The name of the template with these migrations.
 fn template_name(migrations: &[Migration]) -> String {
     let mut all = digest::Context::new(&digest::SHA256);
-    for Migration { name, sql } in migrations {
-        for text in [name, sql] {
+    for Migration { name, sql, runs } in migrations {
+        let runs = match runs {
+            Runs::InTransaction => "in a transaction",
+            Runs::OneByOne => "one by one",
+        };
+        for text in [name, sql, runs] {
             all.update(&text.len().to_be_bytes());
             all.update(text.as_bytes());
         }
@@ -279,7 +283,7 @@ async fn make(server: &Server, template: &str, all: &[Migration]) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
-    use asterion_runtime_database::Migration;
+    use asterion_runtime_database::{Migration, Runs};
 
     use super::template_name;
 
@@ -289,11 +293,17 @@ mod tests {
         let migration = |name: &str, sql: &str| Migration {
             name: name.to_owned(),
             sql: sql.to_owned(),
+            runs: Runs::InTransaction,
         };
         let one = template_name(&[migration("a", "b")]);
         assert_eq!(one.len(), "asterion_template_".len() + 24);
         assert_eq!(one, template_name(&[migration("a", "b")]));
         assert_ne!(one, template_name(&[migration("ab", "")]));
         assert_ne!(one, template_name(&[]));
+        let alone = Migration {
+            runs: Runs::OneByOne,
+            ..migration("a", "b")
+        };
+        assert_ne!(one, template_name(&[alone]));
     }
 }

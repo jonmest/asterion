@@ -7,7 +7,7 @@ type Rows[T] = Stream[T, (Database, Fail[DatabaseError])]
 
 /// Makes a table with the numbers from 1 to `count`.
 fn numbers(count: i64) -> Unit does Database, Fail[DatabaseError] {
-  Database.execute(sql"create table numbers (n integer primary key, is_even integer not null)")?
+  Database.execute(sql"create table numbers (n integer primary key, is_even integer not null) strict")?
   Database.execute(sql"with recursive a (n) as (select 1 union all select n + 1 from a where n < ${count}) insert into numbers select n, n % 2 = 0 from a")?
 }
 
@@ -113,7 +113,7 @@ test "a function that answers can answer a stream" {
 
 test "the connection of a database in memory is free as soon as an answer or a last row is there" {
   with sqlite.in_memory
-  Database.execute(sql"create table numbers (n integer not null)")?
+  Database.execute(sql"create table numbers (n integer not null) strict")?
   for number in 0..1500 {
     Database.execute(sql"insert into numbers values (${number})")?
     let rows: Stream[i64, (Database, Fail[DatabaseError])] =

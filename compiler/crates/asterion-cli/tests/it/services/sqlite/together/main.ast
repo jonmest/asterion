@@ -10,16 +10,24 @@ import std/system/env (Env)
 /// makes the table, which only the first one can.
 fn migrations() -> Array[Migration] {
   [
-    Migration { name: "1-shops", sql: "create table shops (name text)" },
+    Migration {
+      name: "1-shops",
+      sql: "create table shops (name text) strict",
+      runs: InTransaction,
+    },
     Migration {
       name: "2-alone",
       sql: """
-        -- no transaction
         select count(*) from (with recursive n (i) as (select 1 union all select i + 1 from n where i < 400000) select i from n);
-        create table made (number integer);
+        create table made (number integer) strict;
         """,
+      runs: OneByOne,
     },
-    Migration { name: "3-after", sql: "insert into made values (1)" },
+    Migration {
+      name: "3-after",
+      sql: "insert into made values (1)",
+      runs: InTransaction,
+    },
   ]
 }
 

@@ -28,7 +28,7 @@
 ///
 /// | In `main` | Where they are |
 /// |---|---|
-/// | `with sessions.in_database` | A table, which `sessions.migration()` makes |
+/// | `with sessions.in_database` | A table, which `sessions.postgres_migration()` or `sessions.sqlite_migration()` makes |
 /// | `with sessions.in_redis` | Redis or Valkey |
 /// | `with sessions.in_memory` | This process, for a test and for a service with one machine |
 ///
@@ -50,7 +50,7 @@ pub import std/web/sessions/settings (SessionSettings)
 pub import std/web/sessions/session (Session, SignedIn, check_form)
 
 /// Where `in_store` keeps them
-pub import std/web/sessions/database (in_database, migration)
+pub import std/web/sessions/database (in_database, postgres_migration, sqlite_migration)
 
 pub import std/web/sessions/redis (in_redis)
 

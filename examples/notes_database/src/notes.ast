@@ -27,7 +27,7 @@ pub fn migrations() -> Array[Migration] {
           text text not null,
           tags text not null,
           changed_at text not null
-        );
+        ) strict;
         create virtual table search using fts5 (title, text, content = notes, content_rowid = id);
         create trigger note_added after insert on notes begin
           insert into search (rowid, title, text) values (new.id, new.title, new.text);
@@ -36,6 +36,7 @@ pub fn migrations() -> Array[Migration] {
           insert into search (search, rowid, title, text) values ('delete', old.id, old.title, old.text);
         end
         """,
+    runs: InTransaction,
   }]
 }
 

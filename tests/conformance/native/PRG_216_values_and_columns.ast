@@ -151,7 +151,7 @@ test "a value of each type comes back from SQLite as it was" {
       small integer, byte integer, whole integer, large integer, half real, double real,
       is_open integer, price text, name text, letter text, bytes blob, at text, day text,
       opens text, shown text, length integer, zone text, id text, extra text, missing text
-    )
+    ) strict
     """)?
 
   Database.insert_all("everything", [all, all])?
@@ -219,7 +219,7 @@ test "a whole number above the largest i64 is one that SQLite cannot keep, where
 
   with sqlite.in_memory
   assert(
-    Database.execute(sql"create table t (id integer primary key, n integer, name text, f real)")
+    Database.execute(sql"create table t (id integer primary key, n integer, name text, f real) strict")
       == Ok(()),
   )
 

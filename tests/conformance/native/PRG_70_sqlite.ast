@@ -11,9 +11,10 @@ fn tables() -> Array[Migration] {
   [Migration {
     name: "make notes",
     sql: """
-      create table notes (id integer primary key, title text not null unique, body text);
-      create table tags (note integer not null references notes (id) on delete cascade, tag text not null check (tag <> ''))
+      create table notes (id integer primary key, title text not null unique, body text) strict;
+      create table tags (note integer not null references notes (id) on delete cascade, tag text not null check (tag <> '')) strict
       """,
+    runs: InTransaction,
   }]
 }
 
@@ -96,7 +97,7 @@ test "a value of each type comes back as it was" {
       create table things (
         small integer, whole integer, big integer, half real, double real, flag integer,
         missing text, price text, at text, id text, data text, raw blob, tags text, numbers text
-      )
+      ) strict
       """)?
 
     let row = [
@@ -234,31 +235,44 @@ test "values go only where their types fit" {
   assert(says(sql"nonsense 1") == "near \"nonsense\": syntax error (SQLITE_ERROR)")
   assert(says(sql"select \"nobody\"").contains("no such column"))
   assert(says(sql"select 1; select 2") == "only one statement can run at a time (SQLITE_MISUSE)")
-  assert(says(sql"create table loose (id bigint)").contains("unknown datatype"))
+  assert(says(sql"create table loose (id bigint) strict").contains("unknown datatype"))
   assert(says(sql"create table copy as select 1 as a").contains("`insert into .. select ..`"))
   assert(says(sql"begin").contains("`database.transaction`"))
 }
 
-test "a table is strict whatever stands around the statement" {
+test "a table that is not strict is refused, whatever stands around the statement" {
   with_notes {
-    for (number, end) in [
-      "",
-      ";",
-      "; -- done",
-      " -- done",
-      " /* a */ ; -- b",
-      " strict; -- c",
-    ].enumerate() {
-      Database.execute(
-        Query.from_text("create table t${number} (id integer primary key, n integer)${end}"),
-      )?
-      Database.execute(
-        Query.from_text("create table u${number} (id text primary key) without rowid${end.replace(" strict", ", strict")}"),
-      )?
+    for (number, end) in ["", ";", "; -- done", " -- done", " /* a */ ; -- b"].enumerate() {
+      let (table, without) = (
+        "create table t${number} (id integer primary key, n integer)",
+        "create table u${number} (id text primary key) without rowid",
+      )
+
+      for (text, needs) in [(table, "`) strict`"), (without, "`) without rowid, strict`")] {
+        match Database.execute(Query.from_text("${text}${end}")) {
+          Err(Rejected { code, message }) =>
+            assert(code == "SQLITE_MISUSE" && message.ends_with("end the statement with ${needs}"))
+          other => panic(other.debug())
+        }
+      }
+
+      Database.execute(Query.from_text("${table} strict${end}"))?
+      Database.execute(Query.from_text("${without}, strict${end}"))?
     }
 
-    let loose: i64 = Database.query_one(sql"select count(*) from pragma_table_list where strict = 0 and name like '_%' and length(name) = 2")?
-    assert(loose == 0)
+    let made: i64 = Database.query_one(sql"select count(*) from pragma_table_list where strict = 1 and length(name) = 2")?
+    assert(made == 10)
+  }
+}
+
+test "a statement is never changed" {
+  with_notes {
+    let text = "create table as_it_is (id integer primary key) strict /* kept */"
+    Database.execute(Query.from_text(text))?
+    let kept: String =
+      Database.query_one(sql"select sql from sqlite_schema where name = 'as_it_is'")?
+    // SQLite writes only the first words in its own way.
+    assert(kept.to_lower() == text)
   }
 }
 
@@ -352,11 +366,12 @@ test "migrations are applied once, and can make a table anew" {
     let anew = Migration {
       name: "titles in small letters",
       sql: """
-        create table new_notes (id integer primary key, title text not null check (title = lower(title)));
+        create table new_notes (id integer primary key, title text not null check (title = lower(title))) strict;
         insert into new_notes select id, lower(title) from notes;
         drop table notes;
         alter table new_notes rename to notes
         """,
+      runs: InTransaction,
     }
 
     Database.migrate(tables().push(anew))?
@@ -370,7 +385,7 @@ test "migrations are applied once, and can make a table anew" {
     let tags: Array[String] = Database.query(sql"select tag from tags join notes on id = note")?
     assert(tags == ["green"])
 
-    let gone = Migration { name: "no notes", sql: "delete from notes" }
+    let gone = Migration { name: "no notes", sql: "delete from notes", runs: InTransaction }
     match Database.migrate(tables().push(anew).push(gone)) {
       Err(BadMigration { name, problem }) => assert(
         name == "no notes"

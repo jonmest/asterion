@@ -8,8 +8,7 @@ use super::lexer::{self, Piece};
 pub(crate) struct Script<'text> {
     /// Each without the `;` after it.
     pub(crate) statements: Vec<&'text str>,
-    /// The first line is not `-- no transaction`.
-    pub(crate) is_transaction: bool,
+
     /// A statement that would end the transaction of the migration, such as `commit`.
     pub(crate) breaks: Option<&'text str>,
 }
@@ -31,10 +30,8 @@ const FIRST: usize = 4;
 
 /// Divides a file into its statements.
 pub(crate) fn script(text: &str) -> Script<'_> {
-    let first = text.trim_start().lines().next().unwrap_or("");
     let mut script = Script {
         statements: Vec::new(),
-        is_transaction: !first.trim_end().eq_ignore_ascii_case("-- no transaction"),
         breaks: None,
     };
     let mut start = 0;
@@ -150,19 +147,16 @@ mod tests {
             "select 'it''",
         ];
         assert_eq!(starts, expected);
-        assert!(found.is_transaction);
         assert_eq!(found.breaks, None);
         assert_eq!(script(" ; -- nothing\n").statements, Vec::<&str>::new());
     }
 
     // [PRG-129]
     #[test]
-    fn the_first_line_says_that_there_is_no_transaction() {
+    fn a_statement_that_would_end_the_transaction_is_found() {
         let found =
-            script("-- No transaction\r\ndrop index a;\ncreate index concurrently a on b (c);\n");
-        assert!(!found.is_transaction);
+            script("-- The names\r\ndrop index a;\ncreate index concurrently a on b (c);\n");
         assert_eq!(found.statements.len(), 2);
-        assert!(script("select 1; -- no transaction").is_transaction);
         assert_eq!(script("select 1; COMMIT; end").breaks, Some("COMMIT"));
         let handed = "Prepare /* a */ transaction 'a'; select 1";
         assert_eq!(script(handed).breaks, Some("Prepare"));

@@ -107,7 +107,7 @@ test "a calendar is read hours after somebody signed in, by five tasks at once" 
   )
 
   with sqlite.in_memory
-  Database.execute(sql"create table tokens (person text primary key, sealed text not null)")?
+  Database.execute(sql"create table tokens (person text primary key, sealed text not null) strict")?
 
   let key = browser.key()
   let serve = fn(request: Request) http.answer(routes(app, key), request).expect("no failure")

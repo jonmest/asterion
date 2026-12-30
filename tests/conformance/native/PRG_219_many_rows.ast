@@ -5,7 +5,7 @@ import std/database/sqlite
 type Line = { item: String, quantity as "count": i64 } deriving (Eq, Debug, FromRow, ToRow)
 
 fn table() -> Unit does Database, Fail[DatabaseError] {
-  Database.execute(sql"create table lines (id integer primary key, item text not null unique, count integer not null check (count > 0), added text not null default 'today')")?
+  Database.execute(sql"create table lines (id integer primary key, item text not null unique, count integer not null check (count > 0), added text not null default 'today') strict")?
 }
 
 fn lines(count: i64) -> Array[Line] {
@@ -48,7 +48,7 @@ type Number = { count: f64 } deriving (ToRow)
 
 test "a value that the database cannot keep names its column and its row" {
   with sqlite.in_memory
-  Database.execute(sql"create table numbers (count real)")?
+  Database.execute(sql"create table numbers (count real) strict")?
   let added = Database.insert_all("numbers", [Number { count: 1.0 }, Number { count: 0.0 / 0.0 }])
   assert(added == Err(BadInput("the value for `count` in row 2 is not a number")))
 }
@@ -58,7 +58,7 @@ test "no rows do nothing, also for a table that is not there" {
   let none: Array[Line] = []
   assert(Database.insert_all("nowhere", none) == Ok(()))
   assert(Database.insert_all("nowhere", lines(1)).is_err())
-  Database.execute(sql"create table \"odd \"\"name\"\"\" (item text, count integer)")?
+  Database.execute(sql"create table \"odd \"\"name\"\"\" (item text, count integer) strict")?
   Database.insert_all("main.odd \"name\"", lines(2))?
   assert(Database.query_one(sql"select count(*) from \"odd \"\"name\"\"\"") == Ok(2_i64))
 }
@@ -95,7 +95,7 @@ impl ToRow for Pairs {
 
 test "a row that names a column twice is refused, and no value of it is lost" {
   with sqlite.in_memory
-  Database.execute(sql"create table pairs (a integer, b integer)")?
+  Database.execute(sql"create table pairs (a integer, b integer) strict")?
   let row = Pairs { cells: [("a", 1.to_sql()), ("b", 2.to_sql()), ("a", 3.to_sql())] }
   let wrong: Result[Unit, DatabaseError] = Err(BadValue("a row has the column `a` twice"))
   assert(Database.insert_all("pairs", [row]) == wrong)

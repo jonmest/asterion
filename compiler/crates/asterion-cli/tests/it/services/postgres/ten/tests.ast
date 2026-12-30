@@ -52,12 +52,12 @@ fn tables() -> Array[Migration] {
     ),
     (
       "7-shops-by-name.sql",
-      "-- no transaction\ndrop index concurrently if exists shops_by_name;\ncreate index concurrently shops_by_name on shops (name);\n",
+      "drop index concurrently if exists shops_by_name;\ncreate index concurrently shops_by_name on shops (name);\n",
     ),
   ]
 
   let files = files.map(fn(file) (file.0, file.1.to_bytes()))
-  Migration.from_files(files).expect("the names have numbers")
+  Migration.from_files(files, one_by_one: ["7-shops-by-name"]).expect("the names have numbers")
 }
 
 // 2: an order. Several changes or none, asked twice, kept once.
@@ -424,7 +424,7 @@ fn count_up(id: String) -> Unit does SessionStore, Fail[SessionError] {
 }
 
 test "sessions in a table are found by all machines, lose nothing, and go when they are over" {
-  with postgres.in_test([sessions.migration()])
+  with postgres.in_test([sessions.postgres_migration()])
   with sessions.in_database
 
   let now = Clock.now()

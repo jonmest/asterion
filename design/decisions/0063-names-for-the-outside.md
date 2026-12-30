@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-22
 
-**Changed later:** how all names of a type are written stands after each trait in `deriving`, and no longer after the name of the type (0098).
+**Changed later:** how all names of a type are written stands after each trait in `deriving`, and no longer after the name of the type (0098). A variant that holds something has its name in a field that the type names, a variant without fields has one form and not two, and what was `"values"` or a list of pairs is gone (0100).
 
 ## Context
 Three of seven people who built programs with the language wrote an `Encode` and a `Decode` by hand to talk to somebody else's service. A status was `{"type":"Open"}` and not `"Open"`, and a field `userId`, `type`, or `$ref` could not be read by `deriving` at all. Options of a command and queries read such a type as text already, so the library did not agree with itself.

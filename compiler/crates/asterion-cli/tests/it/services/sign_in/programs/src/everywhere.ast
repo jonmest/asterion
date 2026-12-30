@@ -62,8 +62,8 @@ test "a new password signs somebody out on all other machines" {
   with browser.world
   with sqlite.in_memory
 
-  Database.migrate([sessions.migration()])?
-  Database.execute(sql"create table accounts (name text primary key, hash text not null)")?
+  Database.migrate([sessions.sqlite_migration()])?
+  Database.execute(sql"create table accounts (name text primary key, hash text not null) strict")?
   Database.execute(sql"insert into accounts values ('ada', ${passwords.hash("old")})")?
 
   with sessions.in_database

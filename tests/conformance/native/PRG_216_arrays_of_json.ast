@@ -8,7 +8,7 @@ import std/encoding/json
 /// What an array is after it was in the database.
 fn back[T: ToSql + FromColumn](items: Array[T]) -> Array[T] {
   with sqlite.in_memory
-  Database.execute(sql"create table arrays (items text not null)").expect("a table")
+  Database.execute(sql"create table arrays (items text not null) strict").expect("a table")
   Database.execute(sql"insert into arrays values (${Query.array(items)})").expect("a row")
   Database.query_one(sql"select items from arrays").expect("the array")
 }
@@ -60,7 +60,7 @@ test "text that is not UTF-8 is told as that" {
 
 test "a text for a key that is a whole number is a value that does not fit" {
   with sqlite.in_memory
-  Database.execute(sql"create table keys (id integer primary key, size integer)")?
+  Database.execute(sql"create table keys (id integer primary key, size integer) strict")?
 
   let kinds = [
     sql"insert into keys (id) values (${"x"})",

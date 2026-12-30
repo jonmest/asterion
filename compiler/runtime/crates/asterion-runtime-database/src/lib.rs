@@ -12,7 +12,7 @@ mod times;
 mod usage;
 mod values;
 
-pub use migrations::{Applied, Migration};
+pub use migrations::{Applied, Migration, Runs};
 pub use opened::Opened;
 pub use operations::{
     Database, Rows, Transaction, Wait, Waiting, apply, begin, close, close_rows, commit, copy_rows,

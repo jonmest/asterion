@@ -2,7 +2,7 @@ import std/database (Database, DatabaseError, sql)
 import std/database/sqlite
 
 fn table() -> Unit does Database, Fail[DatabaseError] {
-  Database.execute(sql"create table names (name text not null unique)")?
+  Database.execute(sql"create table names (name text not null unique) strict")?
 }
 
 fn add(name: String) -> Unit does Database, Fail[DatabaseError] {
@@ -87,7 +87,7 @@ test "migrations do not run inside of a transaction" {
 
 test "a statement cannot end the transaction around it" {
   with sqlite.in_memory
-  Database.execute(sql"create table notes (text text not null)")?
+  Database.execute(sql"create table notes (text text not null) strict")?
 
   for wrong in [sql"commit", sql"-- a comment\nEND", sql"rollback", sql"release s1"] {
     let ended = database.transaction {

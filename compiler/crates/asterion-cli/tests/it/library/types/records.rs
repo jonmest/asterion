@@ -101,7 +101,7 @@ const RECORDS: [Made; 47] = [
     made(
         "database/migration",
         "Migration",
-        &["name", "sql"],
+        &["name", "sql", "runs"],
         "database/operations.rs, which reads it",
     ),
     made(

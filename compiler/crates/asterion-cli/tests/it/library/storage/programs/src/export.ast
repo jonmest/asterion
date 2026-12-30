@@ -28,7 +28,7 @@ fn total(key: String) -> i64 does Storage, Fail[StorageError], Fail[DecodeError]
 
 pub fn run() -> Unit does Storage, Async, Console, Fail[StorageError], Fail[DatabaseError], Fail[DecodeError] {
   with sqlite.in_memory
-  Database.execute(sql"create table sales (id integer primary key, item text, price integer)")?
+  Database.execute(sql"create table sales (id integer primary key, item text, price integer) strict")?
   let sales = (0..20000).map(fn(id: i64) Sale { id, item: "tea, \"green\"", price: id % 100 })
   Database.insert_all("sales", sales)?
   export("ten/sales.csv")?

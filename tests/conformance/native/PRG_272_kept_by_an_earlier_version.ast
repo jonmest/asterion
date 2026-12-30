@@ -86,7 +86,7 @@ test "sealed values, passwords, and tokens" {
 
 test "the table of sessions is made by the same text" {
   // A database keeps the text of each migration, and refuses one that changed.
-  let made = sessions.migration()
+  let made = sessions.postgres_migration()
   let digest = crypto.digest(Sha256, made.sql.to_bytes()).take(8)
   assert(made.name == "asterion-web-sessions-1" && digest == [14, 215, 197, 7, 37, 127, 168, 47])
 }

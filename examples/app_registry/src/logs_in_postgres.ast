@@ -32,7 +32,7 @@ pub fn migrations() -> Array[Migration] {
     );
     """
 
-  [Migration { name: "1-logs", sql: tables }]
+  [Migration { name: "1-logs", sql: tables, runs: InTransaction }]
 }
 
 type NameRow = { app: AppId, name: String, at: Time } deriving (ToRow, FromRow)

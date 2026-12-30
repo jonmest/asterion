@@ -22,7 +22,7 @@ fn sizes[E](path: String) -> Stream[usize, (Files, Fail[FileError], E)] {
 test "a file and a table are one stream" {
   with files.in_memory(contents: [("names.txt", "Bo\nAda\n")])
   with sqlite.in_memory
-  Database.execute(sql"create table names (name text)")?
+  Database.execute(sql"create table names (name text) strict")?
   Database.execute(sql"insert into names values ('Cy'), ('Di')")?
   assert(names("names.txt").to_array()? == Some(["Bo", "Ada", "Cy", "Di"]))
   let missing = names("none.txt").to_array()

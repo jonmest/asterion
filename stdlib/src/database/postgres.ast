@@ -202,7 +202,7 @@ pub fn listen[E](
 ///
 /// test "two orders cannot take the last cup" {
 ///   let stock = "create table stock (item text primary key, cups int check (cups >= 0))"
-///   with postgres.in_test([Migration { name: "1-stock", sql: stock }])
+///   with postgres.in_test([Migration { name: "1-stock", sql: stock, runs: InTransaction }])
 ///   Database.execute(sql"insert into stock values ('cup', 1)")?
 ///   // ... `async.map` with two orders at the same time
 /// }

@@ -63,7 +63,7 @@ test "a store in memory, in a table, and in Redis do the same" {
   sessions.in_memory { check_store()? }?
 
   sqlite.in_memory {
-    Database.migrate([sessions.migration()])?
+    Database.migrate([sessions.sqlite_migration()])?
     with sessions.in_database
     check_store()?
   }?
@@ -76,7 +76,7 @@ test "a store in memory, in a table, and in Redis do the same" {
 
 test "a table does not grow for ever" {
   with sqlite.in_memory
-  Database.migrate([sessions.migration()])?
+  Database.migrate([sessions.sqlite_migration()])?
 
   with sessions.in_database
 

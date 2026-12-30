@@ -94,7 +94,7 @@ test "rows bring their columns, and no rows add nothing" {
   assert(query.values() == [Integer(1), Text("a"), Integer(2), Null])
 
   let counts = sqlite.in_memory {
-    Database.execute(sql"create table events (id integer primary key, text text)")?
+    Database.execute(sql"create table events (id integer primary key, text text) strict")?
     let none: Array[Event] = []
     (
       Database.execute_count(sql"insert into events ${Query.rows(none)} on conflict do nothing")?,

@@ -9,6 +9,17 @@ pub struct Migration {
     pub name: String,
     /// The statements, as they stand in a file.
     pub sql: String,
+    /// How they run.
+    pub runs: Runs,
+}
+
+/// How the statements of a migration run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Runs {
+    /// All of them are one transaction.
+    InTransaction,
+    /// One after the other, and each is kept at once.
+    OneByOne,
 }
 
 /// A migration that the database has.
@@ -54,14 +65,6 @@ impl Migration {
         lines.join("\n").trim().to_owned()
     }
 
-    /// Whether its first line says that its statements are not one transaction.
-    #[must_use]
-    pub fn is_alone(&self) -> bool {
-        let first = self.sql.lines().find(|line| !line.trim().is_empty());
-        let words = first.and_then(|line| line.trim().strip_prefix("--"));
-        words.is_some_and(|words| words.trim().eq_ignore_ascii_case("no transaction"))
-    }
-
     /// The problem of this migration.
     #[must_use]
     pub fn failed(&self, problem: String) -> Problem {
@@ -80,6 +83,14 @@ impl Migration {
             format!(" at its statement {}", number + 1)
         };
         let message = match &problem {
+            Problem::Rejected { code, message }
+                if self.runs == Runs::InTransaction && needs_to_be_alone(code, message) =>
+            {
+                format!(
+                    "{message} ({code}): this statement cannot be in a transaction, so the migration \
+                     needs `runs: OneByOne`"
+                )
+            }
             Problem::Rejected { code, message } => format!("{message} ({code})"),
             Problem::Violated { message, .. }
             | Problem::BadValue(message)
@@ -100,7 +111,7 @@ impl Migration {
     pub fn breaks(&self, word: &str) -> Problem {
         self.failed(format!(
             "has the statement `{word}`: a migration is one transaction already, or none with \
-             `-- no transaction` in its first line"
+             `runs: OneByOne`"
         ))
     }
 
@@ -155,15 +166,45 @@ impl Migration {
     }
 }
 
+/// Whether a database refused a statement only because it was in a transaction: `vacuum`, or
+/// `create index concurrently` of Postgres.
+fn needs_to_be_alone(code: &str, message: &str) -> bool {
+    code == "25001" || message == "cannot VACUUM from within a transaction"
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Applied, Migration};
+    use super::{Applied, Migration, Runs};
+    use crate::problems::Problem;
 
     fn migration(name: &str, sql: &str) -> Migration {
         Migration {
             name: name.to_owned(),
             sql: sql.to_owned(),
+            runs: Runs::InTransaction,
         }
+    }
+
+    // [PRG-222]
+    #[test]
+    fn a_statement_that_has_to_be_alone_says_how() {
+        let refused = |runs, code: &str, message: &str| {
+            let of = Migration {
+                runs,
+                ..migration("a", "vacuum")
+            };
+            let problem = Problem::Rejected {
+                code: code.to_owned(),
+                message: message.to_owned(),
+            };
+            format!("{:?}", of.failed_at(0, 1, problem))
+        };
+        let vacuum = "cannot VACUUM from within a transaction";
+        let how = "needs `runs: OneByOne`";
+        assert!(refused(Runs::InTransaction, "SQLITE_ERROR", vacuum).contains(how));
+        assert!(refused(Runs::InTransaction, "25001", "not in a block").contains(how));
+        assert!(!refused(Runs::InTransaction, "42601", "syntax").contains(how));
+        assert!(!refused(Runs::OneByOne, "25001", "not in a block").contains(how));
     }
 
     // [PRG-222]
@@ -171,8 +212,6 @@ mod tests {
     fn how_lines_end_does_not_count() {
         assert_eq!(migration("a", "\na;  \r\n\tb;\r\n\n").text(), "a;\n\tb;");
         assert_ne!(migration("a", "a  b").text(), migration("a", "a b").text());
-        assert!(migration("a", "\n-- No transaction \nvacuum").is_alone());
-        assert!(!migration("a", "vacuum -- no transaction").is_alone());
     }
 
     // [PRG-222]
