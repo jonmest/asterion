@@ -126,3 +126,9 @@ fn fields() -> Unit {
   //                ^ variable.member
   //                     ^ variable.member
 }
+
+extern "intrinsic" {
+  type f64
+  // <- keyword
+  //   ^ type.builtin
+}

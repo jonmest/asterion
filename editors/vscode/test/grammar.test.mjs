@@ -140,6 +140,13 @@ for (const source of [
   assertScope(named, "safe", "entity.name.namespace.asterion");
 }
 
+// The built-in types that the library declares (TYP-105), and what a function of a trait needs (TYP-104).
+const builtIn = tokenize('extern "intrinsic" {\n  pub(pkg) type f64\n}\nfn sum[Self.Item: Zero](self) -> Self.Item');
+assertScope(builtIn, "type", "keyword.declaration.asterion");
+assertScope(builtIn, "f64", "support.type.primitive.asterion");
+assertScope(builtIn, "Item", "entity.name.type.asterion");
+assertScope(builtIn, "Zero", "entity.name.type.asterion");
+
 // Functions after a pipeline, and a gap (EXP-10, EXP-11).
 const piped = tokenize("text |> json.parse? |> Order.new |> clamp(_, max: 9) |> (fn(n) n)");
 for (const name of ["parse", "new", "clamp"]) {
