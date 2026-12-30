@@ -40,7 +40,7 @@ pub import std/database/error with Constraint, DatabaseError
 
 pub import std/database/migration with Migration
 
-pub import std/database/query with Query, SqlPart, ToRow, ToSql, embed, sql
+pub import std/database/query with Query, SqlPart, ToRow, ToSql, sql
 
 pub import std/database/row with FromRow, Row
 

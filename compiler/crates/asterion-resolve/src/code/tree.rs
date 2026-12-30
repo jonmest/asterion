@@ -111,8 +111,8 @@ pub enum Expr {
         /// The pieces of text, and the values between them.
         arguments: Box<[Argument]>,
     },
-    /// A value in `sql"${id}"`. If the type that the function takes has a function `embed`, the
-    /// value goes through it (EXP-29).
+    /// A value in `sql"${id}"`. If the function names a trait for its values, the value goes through
+    /// that of the trait (EXP-29).
     Embedded(ExprId),
     /// A local variable or parameter.
     Local(LocalId),

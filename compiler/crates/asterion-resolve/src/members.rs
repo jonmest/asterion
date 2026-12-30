@@ -98,6 +98,7 @@ impl Lowering<'_> {
             name: self.names.program.symbols.intern("self"),
             ty,
             default: None,
+            values_from: None,
         })
     }
 

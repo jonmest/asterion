@@ -381,9 +381,10 @@ fn advised(f: fn() -> i32) -> fn() -> i32 { f }
 ----
 type Tx = { id: i32 }
 type Value = | Number(i32) | Whole(Tx)
-fn embed(tx: Tx) -> Value { Whole(tx) }
-fn sql(text: Array[String], values: local Array[Value]) -> usize { 0 }
-fn kept_by_embed(tx: local Tx) -> usize { sql"x = ${tx}" }
+trait ToValue { fn to_value(self) -> Value }
+impl ToValue for Tx { fn to_value(self) -> Value { Whole(self) } }
+fn sql(text: Array[String], values: local Array[Value] from ToValue) -> usize { 0 }
+fn kept_by_the_trait(tx: local Tx) -> usize { sql"x = ${tx}" }
 fn fine(tx: Tx) -> usize { sql"x = ${tx}" }
 ----
 type Tx = { id: i32 }

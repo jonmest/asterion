@@ -82,6 +82,24 @@ fn removing_or_changing_a_public_declaration_needs_the_first_number() {
     );
 }
 
+// [PKG-14], [EXP-29]
+#[test]
+fn another_trait_for_the_values_of_a_tag_needs_the_first_number() {
+    let with = |from: &str| {
+        format!(
+            "pub trait A {{ fn a(self) -> i32 }}\npub trait B {{ fn b(self) -> i32 }}\n\
+             pub fn t(_text: Array[String], values: Array[i32]{from}) -> usize {{ values.len() }}"
+        )
+    };
+    let (number, reasons) = changes(&with(" from A"), &with(" from B"));
+    assert_eq!(number, Number::First);
+    assert!(
+        reasons[0].contains("values: Array[i32] from main.A"),
+        "{reasons:?}"
+    );
+    assert_eq!(changes(&with(""), &with(" from A")).0, Number::First);
+}
+
 // [PKG-14], [TYP-67], [TYP-102], [TYP-103]
 #[test]
 fn another_form_outside_needs_the_first_number() {

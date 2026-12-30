@@ -22,11 +22,9 @@ impl ToSql for Bool {
   fn to_sql(self) -> SqlValue { Flag(self) }
 }
 
-fn embed[T: ToSql](value: T) -> SqlValue { value.to_sql() }
-
 type Query = { text: Array[String], values: Array[SqlValue] } deriving (Eq, Debug)
 
-fn sql(text: Array[String], values: Array[SqlValue]) -> Query {
+fn sql(text: Array[String], values: Array[SqlValue] from ToSql) -> Query {
   Query { text, values }
 }
 
@@ -34,7 +32,10 @@ fn capture(text: Array[String], values: Array[i32]) -> (Array[String], Array[i32
   (text, values)
 }
 
-fn logged(text: Array[String], values: Array[template_log.Logged]) -> (Array[String], Array[i32]) {
+fn logged(
+  text: Array[String],
+  values: Array[template_log.Logged] from template_log.ToLogged,
+) -> (Array[String], Array[i32]) {
   (text, values.map(fn(value) template_log.value(value)))
 }
 
@@ -69,13 +70,13 @@ test "a template without values is one piece of text" {
   assert(empty.text == [""] && empty.values == [])
 }
 
-test "values of different types are embedded through the type they become" {
+test "values of different types go through the trait of the parameter" {
   let query = sql"id ${7} name ${"Anna"} ok ${true}"
   assert(query.text == ["id ", " name ", " ok ", ""])
   assert(query.values == [Number(7), Text("Anna"), Flag(true)])
 }
 
-test "the embed function of a template value can have an effect" {
+test "the function of the trait can have an effect" {
   let (result, written) = console.collected { logged"a${1}b${2}c" }
   assert(result.0 == ["a", "b", "c"] && result.1 == [1, 2])
   assert(written.output == "1\n2\n")

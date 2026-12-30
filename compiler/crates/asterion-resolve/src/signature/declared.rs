@@ -162,6 +162,17 @@ pub struct Parameter {
     pub ty: TypeId,
     /// The value that a call which leaves the parameter out gives it (EXP-08).
     pub default: Option<ParameterDefault>,
+    /// The trait that makes the values of a template, in the parameter that gets them (EXP-29).
+    pub values_from: Option<ValuesFrom>,
+}
+
+/// `from ToSql`
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ValuesFrom {
+    /// The trait.
+    pub of: Result<ItemId, ErrorReported>,
+    /// Its place.
+    pub node: NodeId,
 }
 
 /// What a type consists of.
@@ -320,6 +331,25 @@ impl Lowering<'_> {
         generics
     }
 
+    fn values_from(&mut self, from: &ast::ValuesFrom) -> ValuesFrom {
+        let node = self.node(from.syntax().clone());
+        let of = match from.of() {
+            Some(name) => self.trait_name(&name),
+            None => Err(self.missing(node)),
+        };
+        ValuesFrom { of, node }
+    }
+
+    // [EXP-29]
+    fn misplaced_from(&mut self, from: &ast::ValuesFrom) -> ValuesFrom {
+        let node = self.node(from.syntax().clone());
+        let message = "`from` says which trait makes the values of a text with a tag, so it stands after \
+                       the second of the two parameters of a function, as in `fn sql(text: \
+                       Array[String], values: Array[SqlPart] from ToSql)`";
+        let of = Err(self.error(SpecRule::EXP_29, node, message));
+        ValuesFrom { of, node }
+    }
+
     pub(crate) fn function(&mut self, function: &ast::Fn, parent: &Parent) -> FunctionSignature {
         let list = function.params();
         let params = || list.iter().flat_map(ast::ParamList::params);
@@ -332,12 +362,26 @@ impl Lowering<'_> {
         for param in params() {
             let node = self.node(param.syntax().clone());
             let ty = self.optional_type(param.annotation().as_ref(), node);
+            let is_second_of_two = parameters.len() == 1 && params().count() == 2;
+            let can_have = is_second_of_two && matches!(parent, Parent::File);
+            let values_from = param.values_from().map(|from| {
+                if can_have {
+                    self.values_from(&from)
+                } else {
+                    self.misplaced_from(&from)
+                }
+            });
             let default = param
                 .default()
                 .map(|value| self.default_value(&value, parent));
             if let Some(name) = param.name() {
                 let name = self.symbol(&name);
-                parameters.push(Parameter { name, ty, default });
+                parameters.push(Parameter {
+                    name,
+                    ty,
+                    default,
+                    values_from,
+                });
             }
         }
         if matches!(parent, Parent::ExternBlock(_)) && function.effects().is_none() {

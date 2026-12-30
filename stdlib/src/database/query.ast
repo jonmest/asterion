@@ -58,13 +58,13 @@ pub(pkg) trait ToSql {
   fn to_sql(self) -> SqlPart
 }
 
-/// Makes a part of what stands in a `${}` of `sql`.
-pub(pkg) fn embed[T: ToSql](value: T) -> SqlPart { value.to_sql() }
+/// The value of a column, which the code of `deriving (ToRow)` calls.
+pub(pkg) fn part_of[T: ToSql](value: T) -> SqlPart { value.to_sql() }
 
 /// Makes a query, as in `sql"select name from users where id = ${id}"`. A value goes to the database apart
 /// from the text, whatever is in it, so it can never become a part of the statement. A `Query` in a `${}`
 /// becomes a piece of the new one, with its own values.
-pub(pkg) fn sql(text: Array[String], parts: Array[SqlPart]) -> Query {
+pub(pkg) fn sql(text: Array[String], parts: Array[SqlPart] from ToSql) -> Query {
   Query { text, parts }
 }
 

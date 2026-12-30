@@ -295,9 +295,12 @@ impl Writer<'_, '_> {
             let default = parameter.default;
             let default = default
                 .map(|default| format!(" = {}", defaults::text(self.view.project, default.value)));
+            let from = parameter.values_from.and_then(|from| from.of.ok());
+            let from = from.map(|of| format!(" from {}", self.view.name(of)));
             format!(
-                "{name}: {}{}",
+                "{name}: {}{}{}",
                 self.ty(parameter.ty),
+                from.unwrap_or_default(),
                 default.unwrap_or_default()
             )
         });

@@ -44,7 +44,7 @@ pub import std/database/redis/driver with Topic, TopicEvent
 /// Every other command
 pub import std/database/redis/asking with ask, ask_all, transaction, script
 
-pub import std/database/redis/command with cmd, embed, RedisCommand, CommandParts, ToParts
+pub import std/database/redis/command with cmd, RedisCommand, ToParts
 
 pub import std/database/redis/reply with Reply, FromReply
 

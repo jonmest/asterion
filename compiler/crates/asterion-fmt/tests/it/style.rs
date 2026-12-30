@@ -99,6 +99,15 @@ fn a_main_without_a_result_has_one_space_before_its_body() {
 
 // [EXP-29]
 #[test]
+fn the_trait_for_the_values_of_a_template_stays_beside_their_type() {
+    assert_eq!(
+        tidy("fn sql(text:Array[String],values:Array[Part]from   q.ToSql)->Query{a}\n"),
+        "fn sql(text: Array[String], values: Array[Part] from q.ToSql) -> Query {\n  a\n}\n"
+    );
+}
+
+// [EXP-29]
+#[test]
 fn the_text_of_a_template_stays_as_it_is() {
     let code = "let  pattern=regex\"\\w+@\\w+\\.com  \\\\ \\n${ a+b }\\d\"\n";
     let tidy = "let pattern = regex\"\\w+@\\w+\\.com  \\\\ \\n${ a+b }\\d\"\n";

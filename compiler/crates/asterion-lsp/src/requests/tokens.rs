@@ -128,6 +128,9 @@ fn declaration_class(token: &SyntaxToken) -> Option<Class> {
     let upper = token.kind() == SyntaxKind::UpperIdent;
     if kind == SyntaxKind::Fn && lower {
         Some(Class::Function)
+    } else if kind == SyntaxKind::ValuesFrom && lower {
+        // The word `from` (EXP-29).
+        Some(Class::Keyword)
     } else if lower && is_parameter(token, kind) {
         Some(Class::Parameter)
     } else if matches!(kind, SyntaxKind::BindPat | SyntaxKind::RestPat) && lower {

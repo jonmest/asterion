@@ -253,6 +253,14 @@ fn param(p: &mut Parser<'_>) {
             let message = format!("the parameter `{name}` needs a type, as in `{name}: i32`");
             p.error(SpecRule::TYP_16, message);
         }
+        // The trait that makes the values of a template (EXP-29). Where it may stand is checked when
+        // names are resolved.
+        if p.at_word("from") {
+            let from = p.start();
+            p.bump();
+            types::type_name(p);
+            from.complete(p, SyntaxKind::ValuesFrom);
+        }
         // A default value (EXP-08). Which values may be one is checked when names are resolved.
         if p.continues_with(SyntaxKind::Eq) {
             p.bump();

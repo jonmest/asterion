@@ -9,5 +9,6 @@ mod of_traits;
 mod on_value;
 mod related;
 mod tags;
+mod values_from;
 
 pub(crate) use found::{MethodCall, is_function};

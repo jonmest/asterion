@@ -15,13 +15,10 @@ impl Debug for RedisCommand {
   fn debug(local self) -> String { "cmd\"${text(self)}\"" }
 }
 
-/// What a `${}` of `cmd` stands for: one part, or several.
-pub(pkg) opaque type CommandParts = Array[Array[u8]]
-
 /// The tag of a command, such as `cmd"set ${key} ${value} ex ${60}"`. Its words are the parts, and
 /// each `${}` is one part, or a piece of one, whatever is in it. An array is as many parts as it has
 /// elements.
-pub(pkg) fn cmd(text: Array[String], values: Array[CommandParts]) -> RedisCommand {
+pub(pkg) fn cmd(text: Array[String], values: Array[Array[Array[u8]]] from ToParts) -> RedisCommand {
   let mut parts: Array[Array[u8]] = []
 
   // The part that has begun: a value can come right after a word, as in `user:${id}`.
@@ -37,7 +34,7 @@ pub(pkg) fn cmd(text: Array[String], values: Array[CommandParts]) -> RedisComman
       }
     }
 
-    if let Some(CommandParts(value)) = values.get(index) {
+    if let Some(value) = values.get(index) {
       match (open, value) {
         (_, [only]) => open = Some(open.unwrap_or([]).concat(only))
         (None, _) => parts = parts.concat(value)
@@ -52,11 +49,6 @@ pub(pkg) fn cmd(text: Array[String], values: Array[CommandParts]) -> RedisComman
   }
 
   RedisCommand { parts, template: text }
-}
-
-/// Makes the parts of what stands in a `${}` of `cmd`.
-pub(pkg) fn embed[T: ToParts](value: T) -> CommandParts {
-  CommandParts(value.to_parts())
 }
 
 /// The command as text for a log, with `$1` where a value is.
@@ -78,7 +70,7 @@ pub(pkg) fn parts(command: local RedisCommand) -> Array[Array[u8]] {
   command.parts
 }
 
-/// Types whose values can stand in a `${}` of `cmd`.
+/// Types whose values can stand in a `${}` of `cmd`, each for one part or for several.
 pub(pkg) trait ToParts {
   /// The parts that `self` stands for.
   fn to_parts(self) -> Array[Array[u8]]

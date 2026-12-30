@@ -377,6 +377,8 @@ pub enum SyntaxKind {
     /// A node.
     UpdateExpr,
     /// A node.
+    ValuesFrom,
+    /// A node.
     Variant,
     /// A node.
     VariantPat,
@@ -578,6 +580,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::TypeName, "code"),
     (SyntaxKind::UnaryExpr, "code"),
     (SyntaxKind::UpdateExpr, "code"),
+    (SyntaxKind::ValuesFrom, "code"),
     (SyntaxKind::Variant, "code"),
     (SyntaxKind::VariantPat, "code"),
     (SyntaxKind::Visibility, "code"),

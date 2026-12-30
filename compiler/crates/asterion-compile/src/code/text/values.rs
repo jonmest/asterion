@@ -22,8 +22,7 @@ impl Lowering<'_, '_> {
         Ok(Expr::Join(all.into()))
     }
 
-    /// The text of a value. Types that are not built in have a function for it.
-    /// A value in `sql"${id}"`, which goes through `embed` if the checker found one.
+    /// A value in `sql"${id}"`, which goes through the function of a trait if the tag says so.
     // [EXP-29]
     pub(crate) fn embedded(&mut self, id: ExprId, value: ExprId) -> Result<Expr, ErrorReported> {
         let value = self.expr(value)?;
@@ -37,6 +36,7 @@ impl Lowering<'_, '_> {
         })
     }
 
+    /// The text of a value. Types that are not built in have a function for it.
     pub(crate) fn display(&mut self, id: ExprId, value: ExprId) -> Result<Expr, ErrorReported> {
         let ty = self.ty_of(value)?;
         let value = self.expr(value)?;

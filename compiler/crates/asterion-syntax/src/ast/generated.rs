@@ -1854,6 +1854,11 @@ impl Param {
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
+    /// The values from, if present.
+    #[must_use]
+    pub fn values_from(&self) -> Option<ValuesFrom> {
+        support::child(&self.syntax, 0)
+    }
 }
 
 /// A `ParamList` node.
@@ -2752,6 +2757,30 @@ impl UpdateExpr {
     #[must_use]
     pub fn fields(&self) -> Children<RecordExprField> {
         support::children(&self.syntax)
+    }
+}
+
+/// A `ValuesFrom` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ValuesFrom {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for ValuesFrom {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::ValuesFrom).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl ValuesFrom {
+    /// The of, if present.
+    #[must_use]
+    pub fn of(&self) -> Option<TypeName> {
+        support::child(&self.syntax, 0)
     }
 }
 

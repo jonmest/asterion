@@ -181,18 +181,21 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 
 ## 8. String Interpolation & Tagged Templates
 - **[EXP-28]** Plain interpolated strings (`"Hello, ${name}!"`) require each interpolated expression to implement `Display`, and evaluate to `String`. `value.display()` gives the same text as `"${value}"`. There is no third way, such as `to_string()`, and the message for a call of `to_string` that does not exist names these two.
-- **[EXP-29]** A tagged template calls the function named by its tag with two arguments: an `Array[String]` of the static fragments and an `Array[V]` of the interpolated values, where the function's second parameter determines `V`. If the module that defines `V` has a function `embed`, each value is passed through `V.embed` first, so values of different types can be mixed. There is always one more fragment than there are values. The two SHALL NOT be joined before the call.
+- **[EXP-29]** A tagged template calls the function named by its tag with two arguments: an `Array[String]` of the static fragments and an `Array[V]` of the interpolated values, where the function's second parameter determines `V`. There is always one more fragment than there are values. The two SHALL NOT be joined before the call.
   - A tag that is the name of an imported module calls the function of that name in the module, so `import std/text/regex` is enough for `regex"[0-9]+"`.
   - A tag is a function of the file or an import, also where a variable has the same name: `time < time"2027-01-31T08:30:00Z"` compares the variable with the moment in the text. Only if there is neither, the tag is a variable with a function in it.
   - Between `"`, a `\` that begins none of the escapes of `[LEX-16]` stays as it is, together with the character after it, because it can mean something to the tag: `regex"\w+@\w+\.com"` has the fragment `\w+@\w+\.com`. `\u` begins an escape only before a `{`.
   - The escapes mean what they mean in every string. So `\\` is one `\`, and `regex"\\$"` is the pattern `\$`, which matches a dollar sign, while `regex"\$"` is the pattern `$`, which matches the end of the text.
+  - **Values of several types:** Without more, every value has the type `V`. `from` and a trait after the type of the second parameter say that each value has a type with this trait, whose function makes the `V` of it. So the signature says what can stand in a `${}`:
   ```ml
-  sql"select * from users where id = ${id}"
-  // calls sql(["select * from users where id = ", ""], [SqlValue.embed(id)])
+  trait ToSql { fn to_sql(self) -> SqlPart }
 
-  // in the module that defines SqlValue
-  pub fn embed[T: ToSql](value: T) -> SqlValue { value.to_sql() }
+  fn sql(text: Array[String], values: Array[SqlPart] from ToSql) -> Query { Query { text, values } }
+
+  sql"select * from users where id = ${id}"
+  // calls sql(["select * from users where id = ", ""], [id.to_sql()])
   ```
+  - The trait has one function without a body, which takes `self` alone and has the result `V`. It MAY have effects, which the template then has. `from` stands only after the second of two parameters, whose type is an array, and not in a trait, an implementation, or a closure. It is a part of the signature (`[PKG-14]`). A call of the function with `( )` gives it an array of `V`, as if `from` were not there.
 
 ## 9. Tail-Call Optimization
 - **[EXP-30]** **Self-Tail-Calls:** Direct self-recursive calls in tail position SHALL execute in constant stack space. If they pass the types that the function got, the parameters are the variables of a loop, so `collect(rest, all.push(item))` changes the array in place where that loop does (`[EXP-07]`), except in a parameter that a closure keeps. That is also so if the new value has a name before the call, as in `let more = all.push(item)` and then `collect(rest, more)`, and nobody needs the old one after that.

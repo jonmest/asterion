@@ -82,6 +82,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) later: Vec<Option<Later>>,
     /// Types that code needs before the code after it says what they are.
     pub(crate) rounds: Rounds,
+    /// The function that makes the values of the template which is being checked (EXP-29).
+    pub(crate) makes_values: Option<ItemId>,
 }
 
 /// `?name`
@@ -108,9 +110,7 @@ impl<'program> Checker<'program, '_> {
                 let parameters = self.body.parameters.iter().zip(&function.parameters);
                 for (position, (local, parameter)) in parameters.enumerate() {
                     let Parameter { ty, is_local } = self.own_parameter(parameter.ty);
-                    if let Some(default) = parameter.default {
-                        self.check_default(default, ty);
-                    }
+                    self.check_beside_type(parameter, ty);
                     self.found.locals.insert(*local, ty);
                     let is_from_trait = from_trait.get(position) == Some(&true)
                         && !modes::is_copied(self.unifier.get(ty));

@@ -1,5 +1,7 @@
 //! Calls with a dot, such as `order.total()` (section 11 of the expressions chapter).
 
+use std::mem;
+
 use asterion_diag::Report;
 use asterion_resolve::{Argument, Expr, ExprId, Item, ItemKind, Primitive};
 use asterion_span::{FileId, ItemId, Symbol};
@@ -248,36 +250,11 @@ impl<'program> Checker<'program, '_> {
             want,
             taken: 0,
         };
-        self.finish_call(call, &callable)
-    }
-
-    /// A value in `sql"${id}"`. It goes through the function `embed` of the type that is wanted, if
-    /// the module of that type has one.
-    // [EXP-29]
-    pub(crate) fn embedded(&mut self, id: ExprId, value: ExprId, want: Option<Want>) -> TyId {
-        let name = self.context.program().symbols.intern("embed");
-        let embed = want.and_then(|want| self.module_function(want.ty, name));
-        let Some(embed) = embed else {
-            self.found.passed.stored.insert(value);
-            return self.expr(value, want);
-        };
-        let node = self.node(id);
-        let callable = match self.function(id, embed, node) {
-            Ok(callable) => callable,
-            Err(error) => {
-                self.expr(value, None);
-                return error;
-            }
-        };
-        let label = None;
-        let arguments = [Argument { label, value, node }];
-        let call = Call {
-            id,
-            arguments: &arguments,
-            want,
-            taken: 0,
-        };
-        self.finish_call(call, &callable)
+        let makes_values = callable.item.and_then(|tag| self.makes_values(tag));
+        let around = mem::replace(&mut self.makes_values, makes_values);
+        let ty = self.finish_call(call, &callable);
+        self.makes_values = around;
+        ty
     }
 
     /// The function `name` in the module that declares a type, if code in this file can use it.

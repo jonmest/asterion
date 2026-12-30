@@ -38,9 +38,11 @@ pub type Tx = { id: i32 }
 
 pub type Param = { value: i32 }
 
-pub fn embed(tx: local Tx) -> Param { Param { value: tx.id } }
+trait ToParam { fn to_param(local self) -> Param }
 
-fn sql(text: Array[String], values: Array[Param]) -> i32 {
+impl ToParam for Tx { fn to_param(local self) -> Param { Param { value: self.id } } }
+
+fn sql(text: Array[String], values: Array[Param] from ToParam) -> i32 {
   let mut total = if text.len() == 3 { 3 } else { 0 }
   for value in values {
     total = total + value.value
@@ -51,6 +53,6 @@ fn sql(text: Array[String], values: Array[Param]) -> i32 {
 fn query(tx: local Tx) -> i32 { sql"id = ${tx} or ${tx}" }
 
 // [EXP-29]
-test "the function `embed` of a template can take a `local` value" {
+test "the trait for the values of a template can take a `local` value" {
   assert(query(Tx { id: 5 }) == 13)
 }

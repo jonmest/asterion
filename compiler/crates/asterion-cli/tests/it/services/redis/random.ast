@@ -66,12 +66,12 @@ fn times[T](most: i64, make: fn() -> T does Chance) -> Array[T] does Chance {
 }
 
 /// A command as its parts: words, and in a `${}` one part or several.
-fn line(text: Array[String], values: Array[Piece]) -> Array[String] {
+fn line(text: Array[String], values: Array[Array[String]] from Words) -> Array[String] {
   text.enumerate().flat_map(fn(piece) {
     let (index, text) = piece
     let words = text.split(" ").filter(fn(word) !word.is_empty())
     match values.get(index) {
-      Some(Piece(more)) => words.concat(more)
+      Some(more) => words.concat(more)
       None => words
     }
   })
@@ -82,10 +82,6 @@ trait Words { fn words(self) -> Array[String] }
 impl Words for String { fn words(self) -> Array[String] { [self] } }
 
 impl Words for Array[String] { fn words(self) -> Array[String] { self } }
-
-type Piece = | Piece(Array[String])
-
-fn embed[T: Words](value: T) -> Piece { Piece(value.words()) }
 
 fn text_command() -> Array[String] does Chance {
   let key = key()

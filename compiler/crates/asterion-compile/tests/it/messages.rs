@@ -4,3 +4,4 @@ mod deriving;
 mod names;
 mod outside;
 mod tasks;
+mod templates;

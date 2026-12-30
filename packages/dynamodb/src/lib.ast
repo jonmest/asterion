@@ -42,7 +42,7 @@ pub import search with Search, query, scan
 pub import searching with Page, count, page, stream
 
 /// Conditions and changes
-pub import expression with Expression, ToExpression, embed, expr, join, name, value
+pub import expression with Expression, ToExpression, expr, join, name, value
 
 /// Tables
 pub import table with KeyShape, KeyType, Table

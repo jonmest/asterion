@@ -20,7 +20,7 @@ impl Values<'_> {
             self.value(*value);
         }
         if let Expr::Embedded(value) = content {
-            // The function `embed` can take a `local` value. Without one, the value itself goes
+            // The function of a trait can take a `local` value. Without one, the value itself goes
             // into the array.
             if self.passed.stored.contains(value) {
                 self.keep(*value, Use::Stored);

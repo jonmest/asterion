@@ -8,6 +8,8 @@ pub type Event =
   | Cancelled
   deriving (Eq, Codec)
 type Name = String
+type Sent = Mail { to: Email } | Lost deriving (Encode(tag: "kind"), Decode(tag: "kind", unknown: Ignored))
+fn sql(text: Array[String], values: Array[SqlPart] from query.ToSql) -> Query { from(text, values) }
 trait Eq { fn eq(self, other: Self) -> Bool }
 impl Eq for Email { fn eq(self, other: Self) -> Bool { self == other } }
 impl[T: Eq + Hash] Eq for List[T] { fn eq(self, other: Self) -> Bool { true } }

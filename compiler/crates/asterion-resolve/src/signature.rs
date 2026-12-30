@@ -7,5 +7,5 @@ mod traits;
 pub use declared::{
     AssociatedType, Binding, Bound, Derived, Enclosing, Field, FunctionSignature, Generic,
     Implementation, Parameter, Payload, Signature, SignatureKind, Takes, Trait, TypeDefinition,
-    Variant, signature,
+    ValuesFrom, Variant, signature,
 };

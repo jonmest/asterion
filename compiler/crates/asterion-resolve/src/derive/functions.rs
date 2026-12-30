@@ -62,6 +62,7 @@ impl Lowering<'_> {
                     name,
                     ty: taken,
                     default: None,
+                    values_from: None,
                 })
                 .collect(),
             result,
@@ -92,6 +93,7 @@ impl Lowering<'_> {
                 name,
                 ty: place.target,
                 default: None,
+                values_from: None,
             }],
             result: self.library_type(DEBUG, "DebugParts", place),
             effects: Row::default(),

@@ -94,6 +94,7 @@ impl<'program, 'body> Code<'program, 'body> {
             within: Vec::new(),
             later: Vec::new(),
             rounds,
+            makes_values: None,
         }
     }
 }

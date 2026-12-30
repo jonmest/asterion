@@ -91,7 +91,8 @@ Bound = { name = "TypeName", bindings = "AssocBinding*" }
 AssocBinding = { name = "UpperIdent", value = "Type" }
 ParamList = { self_param = "SelfParam", params = "Param*" }
 SelfParam = {}
-Param = { mutable = "MutKw", name = "LowerIdent", annotation = "Type", default = "Expr" }
+Param = { mutable = "MutKw", name = "LowerIdent", annotation = "Type", values_from = "ValuesFrom", default = "Expr" }
+ValuesFrom = { of = "TypeName" }
 
 TypeDecl = { visibility = "Visibility", opaque = "OpaqueKw", name = "UpperIdent", generics = "GenericParams", outside = "OutsideName", variants = "Variant*", fields = "FieldList", alias = "Type", deriving = "DerivingClause" }
 Variant = { name = "UpperIdent", outside = "OutsideName", payload = "TupleType", fields = "FieldList", other_names = "OtherNames" }

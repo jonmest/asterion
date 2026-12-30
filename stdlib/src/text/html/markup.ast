@@ -155,9 +155,6 @@ pub(pkg) fn trusted(text: String) -> Html {
   followed(Html { parts: [] }, text)
 }
 
-/// Makes a part of what stands in a `${}` of `html"..."`.
-pub(pkg) fn embed[T: ToHtml](value: T) -> HtmlPart { value.to_html() }
-
 /// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
 /// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
 /// language of the page, so the template is a panic there, whatever the value is: in a tag, in an
@@ -170,7 +167,7 @@ pub(pkg) fn embed[T: ToHtml](value: T) -> HtmlPart { value.to_html() }
 /// `;` or `(`, could add a rule, and becomes `invalid`.
 ///
 /// A template ends where text can go on, so that it can stand in another one.
-pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html {
+pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart] from ToHtml) -> Html {
   let mut before = Html { parts: [] }
   let mut texts: Array[String] = []
   let mut at = places.start()

@@ -41,8 +41,8 @@ impl Writer<'_> {
                 Some(self.call(&[name], self.node))
             }
             Derivable::ToRow => {
-                let embed = find(DATABASE_QUERY, "embed")?;
-                Some(self.written_row(definition?, value, embed))
+                let part_of = find(DATABASE_QUERY, "part_of")?;
+                Some(self.written_row(definition?, value, part_of))
             }
             Derivable::FromRow if definition.is_none() || choices.is_some() => {
                 let row = self.read(value);
@@ -74,8 +74,8 @@ impl Writer<'_> {
         self.record(constructor, fields.iter().copied(), row, column)
     }
 
-    /// The columns of a record with their values: `[("id", embed(self.id))]`.
-    fn written_row(&mut self, definition: &Definition, value: LocalId, embed: ItemId) -> ExprId {
+    /// The columns of a record with their values: `[("id", part_of(self.id))]`.
+    fn written_row(&mut self, definition: &Definition, value: LocalId, part_of: ItemId) -> ExprId {
         let fields = match definition {
             Definition::Record(fields) => fields.as_slice(),
             Definition::Variants(_) => &[],
@@ -84,7 +84,7 @@ impl Writer<'_> {
         for field in fields {
             let held = self.field(value, field.name, field.node);
             // At the field, so that a type without `ToSql` is reported there.
-            let function = self.add(Expr::Function(embed), field.node);
+            let function = self.add(Expr::Function(part_of), field.node);
             let part = self.apply(function, &[held], field.node);
             entries.push(self.entry(&self.symbols.text(field.outside), part));
         }

@@ -51,7 +51,7 @@ pub use operations::{Operation, Sent};
 pub use signature::{
     AssociatedType, Binding, Bound, Derived, Enclosing, Field, FunctionSignature, Generic,
     Implementation, Parameter, Payload, Signature, SignatureKind, Takes, Trait, TypeDefinition,
-    Variant, signature,
+    ValuesFrom, Variant, signature,
 };
 pub use source_map::{
     Author, Declaration, Member, SourceMap, declarations, declarations_with, places_of_imports,

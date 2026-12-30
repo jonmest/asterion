@@ -120,9 +120,6 @@ impl ToRegex for Regex {
   }
 }
 
-/// Makes the value of a `${}`. Every `regex"..."` calls it.
-pub fn embed[T: ToRegex](value: T) -> RegexPart { value.to_regex() }
-
 /// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
 /// `\\$` is a dollar sign, because `\$` is only `$`. A text in `${}` stands for itself, whatever
 /// is in it, and a pattern in `${}` stays a pattern. The compiler checks a pattern without `${}`;
@@ -136,7 +133,7 @@ pub fn embed[T: ToRegex](value: T) -> RegexPart { value.to_regex() }
 /// assert(regex"^${name}:${number}$".is_match("a.b:42"))
 /// assert(!regex"^${name}:${number}$".is_match("axb:42"))
 /// ```
-pub fn regex(fragments: Array[String], values: Array[RegexPart]) -> Regex {
+pub fn regex(fragments: Array[String], values: Array[RegexPart] from ToRegex) -> Regex {
   let mut pattern = ""
   for (index, fragment) in fragments.enumerate() {
     pattern = "${pattern}${fragment}"

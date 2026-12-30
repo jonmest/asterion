@@ -21,7 +21,7 @@ pub(pkg) opaque type Expression = { fragments: Array[Fragment] } deriving (Eq, D
 /// Makes an expression of a template such as `expr"set visits = visits + ${1}"`. Every word that is not a keyword or a
 /// function is the name of an attribute, so none can be a word that DynamoDB reserves. A value in a `${}` never becomes
 /// a part of the text, and an expression there becomes a piece of the new one.
-pub(pkg) fn expr(text: Array[String], values: Array[Expression]) -> Expression {
+pub(pkg) fn expr(text: Array[String], values: Array[Expression] from ToExpression) -> Expression {
   let mut parts: Array[Array[Fragment]] = []
   for (index, piece) in text.enumerate() {
     parts = parts.push(names_in(piece))
@@ -30,11 +30,6 @@ pub(pkg) fn expr(text: Array[String], values: Array[Expression]) -> Expression {
     }
   }
   Expression { fragments: together(parts) }
-}
-
-/// Makes a piece of an expression of what stands in a `${}` of `expr`.
-pub(pkg) fn embed[T: ToExpression](value: T) -> Expression {
-  value.to_expression()
 }
 
 /// What can stand in a `${}` of `expr`. For a type of your own, write `${dynamodb.value(money)}`, or make it one:

@@ -5004,13 +5004,10 @@ pub trait FromRow {
 ```
 
 ```ml
-/// Makes a part of what stands in a `${}` of `sql`.
-fn embed[T: ToSql](value: T) -> SqlPart
-
 /// Makes a query, as in `sql"select name from users where id = ${id}"`. A value goes to the database apart
 /// from the text, whatever is in it, so it can never become a part of the statement. A `Query` in a `${}`
 /// becomes a piece of the new one, with its own values.
-fn sql(text: Array[String], parts: Array[SqlPart]) -> Query
+fn sql(text: Array[String], parts: Array[SqlPart] from ToSql) -> Query
 
 /// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if it
 /// fails, panics, or is cancelled. Everything that asks the database in `body` belongs to it.
@@ -5792,10 +5789,9 @@ fn listen[E](
 ### Every other command
 
 - `RedisCommand`, an opaque type. A command as a list of parts, which go to the server apart from each other. `cmd` makes one. Its `Debug` text has `$1` where a value is. Traits: `Eq`, `Debug`, `ToParts`.
-- `CommandParts`, an opaque type. What a `${}` of `cmd` stands for: one part, or several.
 
 ```ml
-/// Types whose values can stand in a `${}` of `cmd`.
+/// Types whose values can stand in a `${}` of `cmd`, each for one part or for several.
 pub trait ToParts {
   /// The parts that `self` stands for.
   fn to_parts(self) -> Array[Array[u8]]
@@ -5877,10 +5873,7 @@ fn script[T: FromReply](
 /// The tag of a command, such as `cmd"set ${key} ${value} ex ${60}"`. Its words are the parts, and
 /// each `${}` is one part, or a piece of one, whatever is in it. An array is as many parts as it has
 /// elements.
-fn cmd(text: Array[String], values: Array[CommandParts]) -> RedisCommand
-
-/// Makes the parts of what stands in a `${}` of `cmd`.
-fn embed[T: ToParts](value: T) -> CommandParts
+fn cmd(text: Array[String], values: Array[Array[Array[u8]]] from ToParts) -> RedisCommand
 ```
 
 ### Seeing what happens
@@ -14256,9 +14249,6 @@ pub trait ToHtml {
 ```
 
 ```ml
-/// Makes a part of what stands in a `${}` of `html"..."`.
-fn embed[T: ToHtml](value: T) -> HtmlPart
-
 /// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
 /// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
 /// language of the page, so the template is a panic there, whatever the value is: in a tag, in an
@@ -14271,7 +14261,7 @@ fn embed[T: ToHtml](value: T) -> HtmlPart
 /// `;` or `(`, could add a rule, and becomes `invalid`.
 ///
 /// A template ends where text can go on, so that it can stand in another one.
-fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html
+fn html(fragments: Array[String], values: Array[HtmlPart] from ToHtml) -> Html
 
 /// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
 /// must not have anything in it that somebody else could write.
@@ -14332,9 +14322,6 @@ pub trait ToRegex {
 /// Also known as `compile`, `new`.
 fn parse(pattern: String) -> Regex does Fail[RegexError]
 
-/// Makes the value of a `${}`. Every `regex"..."` calls it.
-fn embed[T: ToRegex](value: T) -> RegexPart
-
 /// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
 /// `\\$` is a dollar sign, because `\$` is only `$`. A text in `${}` stands for itself, whatever
 /// is in it, and a pattern in `${}` stays a pattern. The compiler checks a pattern without `${}`;
@@ -14348,7 +14335,7 @@ fn embed[T: ToRegex](value: T) -> RegexPart
 /// assert(regex"^${name}:${number}$".is_match("a.b:42"))
 /// assert(!regex"^${name}:${number}$".is_match("axb:42"))
 /// ```
-fn regex(fragments: Array[String], values: Array[RegexPart]) -> Regex
+fn regex(fragments: Array[String], values: Array[RegexPart] from ToRegex) -> Regex
 
 /// The part of the text.
 fn text(found: local Match) -> String

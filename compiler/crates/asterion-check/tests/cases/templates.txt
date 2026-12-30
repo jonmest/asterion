@@ -3,8 +3,7 @@ import std/core/list with List
 type Sql = | Number(i32) deriving (Eq)
 trait ToSql { fn to_sql(self) -> Sql }
 impl ToSql for i32 { fn to_sql(self) -> Sql { Number(self) } }
-fn embed[T: ToSql](value: T) -> Sql { value.to_sql() }
-fn sql(text: Array[String], values: Array[Sql]) -> i32 { 1 }
+fn sql(text: Array[String], values: Array[Sql] from ToSql) -> i32 { 1 }
 fn numbers(text: Array[String], values: Array[i32]) -> i32 { 1 }
 fn one(text: Array[String]) -> i32 { 1 }
 fn lists(text: List[String], values: Array[i32]) -> i32 { 1 }

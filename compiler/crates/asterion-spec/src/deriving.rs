@@ -57,7 +57,7 @@ pub const WRITTEN: &[Written] = &[
     },
     Written {
         module: paths::DATABASE_QUERY,
-        names: &["SqlPart", "WrittenRow", "embed"],
+        names: &["SqlPart", "WrittenRow", "part_of"],
     },
     Written {
         module: paths::DATABASE_ROW,
