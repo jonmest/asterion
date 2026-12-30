@@ -1,0 +1,17 @@
+/// Sorting records by two of their fields, a number and a text.
+
+import rounds
+
+type Person = { id: i64, name: String, age: i64 }
+
+fn person(id: i64) -> Person {
+  Person { id, name: "name ${id % 1000}", age: id % 80 }
+}
+
+fn main() {
+  let people = rounds.numbers(rounds.size(), 1000000).map(person)
+  rounds.run(fn() {
+    let sorted = people.sort_by(fn(person) (person.age, person.name))
+    "${sorted.fold(0, fn(sum, person) (sum * 31 + person.age + person.name.byte_len().to_i64()) % 1000003)}"
+  })
+}

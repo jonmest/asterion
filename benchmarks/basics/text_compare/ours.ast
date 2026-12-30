@@ -1,0 +1,22 @@
+/// Comparing texts, and looking for one at the start, at the end, and in the middle of another.
+
+import rounds
+
+fn matching(names: local Array[String], wanted: String) -> i64 {
+  let mut sum: i64 = 0
+  for name in names {
+    if name == wanted { sum += 1 }
+    if name < wanted { sum += 2 }
+    if name.starts_with("image 1") { sum += 3 }
+    if name.ends_with(".png") { sum += 4 }
+    if name.contains("77") { sum += 5 }
+  }
+  sum
+}
+
+fn main() {
+  let names = rounds.numbers(rounds.size(), 10000).map(fn(number) {
+    "image ${number}.${if number % 3 == 0 { "png" } else { "jpeg" }}"
+  })
+  rounds.run(fn() "${matching(names, "image 4242.png")}")
+}

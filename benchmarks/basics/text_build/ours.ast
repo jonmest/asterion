@@ -1,0 +1,20 @@
+/// Putting text together: a line for each order, and all lines into one text.
+
+import rounds
+
+type Order = { id: i64, customer: String, total: i64 }
+
+fn line(order: local Order) -> String {
+  "order ${order.id} of ${order.customer}: ${order.total / 100}.${"${order.total % 100}".pad_start(2, fill: '0')} EUR"
+}
+
+fn main() {
+  let orders = rounds.numbers(rounds.size(), 100000).map(fn(number) {
+    Order {
+      id: number,
+      customer: "customer ${number % 100}",
+      total: number * 7,
+    }
+  })
+  rounds.run(fn() "${orders.map(line).join("\n").byte_len()}")
+}

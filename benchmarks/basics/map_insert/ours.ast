@@ -1,0 +1,17 @@
+/// A map that grows, with texts as keys, some of which come twice.
+
+import rounds
+
+fn counted(words: Array[String]) -> Map[String, i64] {
+  let mut counts: Map[String, i64] = Map.new()
+  for word in words {
+    counts = counts.insert_with(word, 1, fn(old, new) old + new)
+  }
+  counts
+}
+
+fn main() {
+  let size = rounds.size()
+  let words = rounds.numbers(size, size.to_i64() * 2).map(fn(number) "key ${number}")
+  rounds.run(fn() "${counted(words).len()}")
+}
