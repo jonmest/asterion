@@ -10,6 +10,7 @@ use crate::hints;
 use crate::host::{self, Host, Role};
 use crate::reply;
 use crate::text::{self, Encoding, Position, Range};
+use crate::typing::derived;
 use crate::uri;
 use crate::workspace::{Analyzed, Around, Workspace};
 
@@ -21,6 +22,10 @@ pub(crate) fn hover(
     around: &Around<'_, impl Host>,
 ) -> Value {
     let compilation = analyzed.compilation;
+    let source = compilation.files[analyzed.file].text();
+    if let Some((range, meaning)) = derived::meaning_at(source, offset) {
+        return hovered(meaning, text::range(source, range, around.encoding));
+    }
     let spot = compilation.index.at(analyzed.file, offset);
     let own = own_name(analyzed, offset, analyzed.library(around.library), spot);
     let (range, shown, referred) = match (own, spot) {
@@ -43,10 +48,13 @@ pub(crate) fn hover(
     if parts.is_empty() {
         return Value::Null;
     }
-    let source = compilation.files[analyzed.file].text();
     let range = text::range(source, range, around.encoding);
+    hovered(&parts.join("\n\n---\n\n"), range)
+}
+
+fn hovered(shown: &str, range: Range) -> Value {
     json!({
-        "contents": { "kind": "markdown", "value": parts.join("\n\n---\n\n") },
+        "contents": { "kind": "markdown", "value": shown },
         "range": reply::range(range),
     })
 }

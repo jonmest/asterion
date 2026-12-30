@@ -276,6 +276,13 @@
             "3": { "name": "keyword.control.from.asterion" },
             "4": { "name": "string.quoted.double.asterion" }
           }
+        },
+        {
+          "comment": "The trait that makes the values of a text with a tag: `values: Array[SqlPart] from ToSql`",
+          "match": "(?<=\\])\\s+(from)\\s+(?=(?:[a-z_][a-zA-Z0-9_]*\\.)?[A-Z])",
+          "captures": {
+            "1": { "name": "keyword.control.from.asterion" }
+          }
         }
       ]
     },

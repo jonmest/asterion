@@ -190,6 +190,17 @@ assertScope(derived, "deriving", "keyword.declaration.asterion");
 assertScope(derived, "Codec", "entity.name.type.asterion");
 assertScope(derived, "names", "variable.other.asterion");
 assertScope(derived, "camelCase", "string.quoted.double.asterion");
+const outside = tokenize('type A = B { tag: u8 } deriving (Codec(tag: "kind", unknown: Ignored))');
+assertScope(outside, "tag", "variable.other.asterion");
+assertScope(outside, "unknown", "variable.other.asterion");
+assertScope(outside, "Ignored", "entity.name.type.asterion");
+assertScope(outside, "kind", "string.quoted.double.asterion");
+// The trait that makes the values of a text with a tag (EXP-29).
+const tagged = tokenize("fn sql(text: Array[String], values: Array[Part] from query.ToSql) -> Query { from(text) }");
+assert.deepEqual(
+  tagged.lines[0].filter((token) => token.text === "from").map((token) => token.scopes.at(-1)),
+  ["keyword.control.from.asterion", "entity.name.function.call.asterion"],
+);
 const several = tokenize("pub trait Codec = Encode + Decode");
 assertScope(several, "pub", "storage.modifier.asterion");
 assertScope(several, "trait", "keyword.declaration.type.asterion");

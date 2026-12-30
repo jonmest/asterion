@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::hints::Imports;
 use crate::reply;
 use crate::text::{self, Encoding, Position};
-use crate::typing::derived;
+use crate::typing::derived::{self, Setting};
 use crate::workspace::Analyzed;
 
 /// The keywords that start a statement in code.
@@ -62,6 +62,8 @@ pub(crate) struct Question {
     asked: Asked,
     /// What was typed of the name at the place.
     word: String,
+    /// What a trait after `deriving` can have to know there.
+    settings: Vec<&'static Setting>,
 }
 
 impl Question {
@@ -71,6 +73,7 @@ impl Question {
         Self {
             asked: asked(source, offset),
             word: last_word(before).to_owned(),
+            settings: derived::settings_at(source, offset),
         }
     }
 
@@ -190,6 +193,7 @@ impl Question {
             };
             items.extend(words.iter().map(|word| keyword(word)));
         }
+        items.extend(self.settings.iter().map(|setting| derived::item(setting)));
         // A variable hides a module, so what the module has cannot be written there.
         let is_hidden = |other: &&Candidate| {
             let name = other.written.as_ref().unwrap_or(&other.label);

@@ -140,10 +140,14 @@ module.exports = grammar({
           field('name', $.identifier),
           ':',
           field('type', $._type),
+          optional(field('values_from', $.values_from)),
           // A default value (EXP-08).
           optional(seq('=', field('default', $._expression))),
         ),
       ),
+
+    // The trait that makes the values of a text with a tag: `values: Array[SqlPart] from ToSql`.
+    values_from: ($) => seq('from', $.type_name),
 
     type_parameters: ($) => seq('[', commaSep1($.type_parameter), ']'),
 
@@ -220,12 +224,17 @@ module.exports = grammar({
       seq(
         field('trait', $.type_name),
         optional(
-          seq('(', commaSep(choice(field('arg', $.identifier), $.name_style)), ')'),
+          seq('(', commaSep(choice(field('arg', $.identifier), $.derived_setting)), ')'),
         ),
       ),
 
-    // How the trait writes names for other programs: `Codec(names: "camelCase")`.
-    name_style: ($) => seq('names', ':', field('style', $.string_literal)),
+    // What the trait has to know of the form for other programs:
+    // `Codec(tag: "kind", names: "camelCase", unknown: Ignored)`.
+    derived_setting: ($) =>
+      choice(
+        seq(choice('tag', 'names'), ':', field('text', $.string_literal)),
+        seq('unknown', ':', field('word', $.type_identifier)),
+      ),
 
     trait_declaration: ($) =>
       seq(
@@ -991,6 +1000,8 @@ module.exports = grammar({
         'once',
         'handle',
         'names',
+        'tag',
+        'unknown',
       ),
     type_identifier: (_) => /[A-Z][a-zA-Z0-9_]*/,
   },

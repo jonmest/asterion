@@ -723,7 +723,7 @@ type Size = Small | Other as _ deriving (Decode)
       (deriving_item
         (type_name
           (type_identifier))
-        (name_style
+        (derived_setting
           (string_literal
             (string_content))))))
   (type_declaration
@@ -747,7 +747,7 @@ type Size = Small | Other as _ deriving (Decode)
         (type_name
           (type_identifier))
         (identifier)
-        (name_style
+        (derived_setting
           (string_literal
             (string_content))))))
   (type_declaration
@@ -787,3 +787,75 @@ type Size = Small | Other as _ deriving (Decode)
       (deriving_item
         (type_name
           (type_identifier))))))
+
+==================
+What a trait has to know, and the trait for the values of a tag
+==================
+
+type Event = Sent { tag: u8 } | Gone
+  deriving (Decode(check, tag: "kind", names: "camelCase", unknown: Ignored))
+
+fn sql(text: Array[String], values: Array[Part] from query.ToSql) -> Query { from(tag, unknown) }
+
+---
+
+(source_file
+  (type_declaration
+    (type_identifier)
+    (sum_variants
+      (variant
+        (type_identifier)
+        (record_fields
+          (record_field
+            (identifier)
+            (type_name
+              (primitive_type)))))
+      (variant
+        (type_identifier)))
+    (deriving_clause
+      (deriving_item
+        (type_name
+          (type_identifier))
+        (identifier)
+        (derived_setting
+          (string_literal
+            (string_content)))
+        (derived_setting
+          (string_literal
+            (string_content)))
+        (derived_setting
+          (type_identifier)))))
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (generic_type
+            (type_name
+              (type_identifier))
+            (type_arguments
+              (type_name
+                (type_identifier)))))
+        (parameter
+          (identifier)
+          (generic_type
+            (type_name
+              (type_identifier))
+            (type_arguments
+              (type_name
+                (type_identifier))))
+          (values_from
+            (type_name
+              (identifier)
+              (type_identifier)))))
+      (type_name
+        (type_identifier)))
+    (block
+      (call_expression
+        (identifier)
+        (arguments
+          (argument
+            (identifier))
+          (argument
+            (identifier)))))))

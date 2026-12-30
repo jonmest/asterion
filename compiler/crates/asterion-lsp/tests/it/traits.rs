@@ -176,3 +176,54 @@ fn completion_offers_codec_as_a_bound_and_after_deriving() {
         assert!(derived.contains(&encode), "{text}: {derived:?}");
     }
 }
+
+// [TYP-102], [TYP-103], [TYP-67]
+#[test]
+fn completion_offers_what_a_trait_after_deriving_has_to_know() {
+    let all = ["tag: \"type\"", "names: \"camelCase\"", "unknown: Ignored"];
+    let of = |code: &str| -> Vec<String> {
+        let offered = offered(&format!("fn main() -> Unit {{}}\n\n{code}"));
+        let labels = offered.into_iter().map(|(label, _)| label);
+        labels
+            .filter(|label| all.contains(&label.as_str()))
+            .collect()
+    };
+    let start = "type A = { b: u8 }\n  deriving (Eq, ";
+    assert_eq!(of(&format!("{start}Codec(")), all);
+    assert_eq!(of(&format!("{start}Codec(t")), all);
+    // Each once, and after the function of an opaque type as well.
+    let names = "names: \"snake_case\"";
+    assert_eq!(of(&format!("{start}Codec({names}, u")), [all[0], all[2]]);
+    assert_eq!(of(&format!("{start}Decode(check, ")), all);
+    let nothing = Vec::<String>::new();
+    for other in ["", "Cod", "Codec(unknown: ", "Codec(tag: \"", "Codec(), "] {
+        assert_eq!(of(&format!("{start}{other}")), nothing, "{other}");
+    }
+    assert_eq!(of("effect A { fn b() -> u8 } deriving (Remote("), nothing);
+}
+
+// [TYP-102], [TYP-103], [TYP-67]
+#[test]
+fn a_word_after_a_derived_trait_shows_what_it_means() {
+    let text =
+        "type A = B | C deriving (Codec(tag: \"kind\", names: \"camelCase\", unknown: Ignored))\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", text),
+        memory::at(1, "textDocument/hover", "src/main.ast", 0, 32),
+        memory::at(2, "textDocument/hover", "src/main.ast", 0, 46),
+        memory::at(3, "textDocument/hover", "src/main.ast", 0, 66),
+        memory::at(4, "textDocument/hover", "src/main.ast", 0, 77),
+    ];
+    let mut package = Memory::new(&[("src/main.ast", text)]);
+    let (found, _) = memory::session(&mut package, &messages);
+    for (id, wanted) in [
+        (1, "the name of the variant"),
+        (2, "UPPER_CASE"),
+        (3, "Takes no notice"),
+        (4, "Takes no notice"),
+    ] {
+        let hover = memory::answer(&found, id)["result"]["contents"]["value"].to_string();
+        assert!(hover.contains(wanted), "{id}: {hover}");
+    }
+}

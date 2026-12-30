@@ -83,6 +83,18 @@ type User = { user_id as "id": u32 } deriving (Encode(names: "camelCase"))
 //                                                    ^ variable.parameter
 //                                                           ^ string
 
+type Tagged = A { tag: u8 } | B deriving (Codec(tag: "kind", unknown: Ignored))
+//                ^ variable.member
+//                                              ^ variable.parameter
+//                                                   ^ string
+//                                                           ^ variable.parameter
+//                                                                    ^ type
+
+fn sql(text: Array[String], values: Array[Part] from ToSql) -> Query { from(text) }
+//                                              ^ keyword
+//                                                   ^ type
+//                                                                     ^ function.call
+
 type Named = { names: String } deriving (Decode(names))
 //             ^ variable.member
 
