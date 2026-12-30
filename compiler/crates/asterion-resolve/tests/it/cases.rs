@@ -243,6 +243,12 @@ pub let m = 3
     assert!(problems.is_empty(), "{problems:#?}");
 }
 
+// [GRM-17]
+#[test]
+fn a_minus_before_a_number_with_a_dot() {
+    assert_snapshot!(report(include_str!("../cases/negative_numbers.txt")));
+}
+
 // [TYP-16]
 #[test]
 fn a_top_level_let_that_is_not_one_literal_needs_a_type() {

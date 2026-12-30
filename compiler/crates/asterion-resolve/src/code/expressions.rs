@@ -276,6 +276,9 @@ impl BodyLowering<'_> {
     }
 
     fn unary(&mut self, unary: &ast::UnaryExpr, node: NodeId) -> Expr {
+        if let Some(error) = self.negative_number(unary, node) {
+            return Expr::Error(error);
+        }
         let operand = self.optional_expr(unary.operand().as_ref(), node);
         match operator(unary, UNARY) {
             Some(operator) => Expr::Unary { operator, operand },
