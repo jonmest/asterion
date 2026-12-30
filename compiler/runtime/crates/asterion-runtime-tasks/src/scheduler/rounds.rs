@@ -134,6 +134,11 @@ fn round() -> After {
     let queue = queues::own().map(|(_, queue)| queue);
     watcher::begins(queue);
     RUNS.set(true);
+    if queue.is_some_and(|queue| queue.waiting() > 1) {
+        // Several came at once, as when several connections had something to read. One other thread is woken for
+        // all of them. What comes during the round is mostly the next step of what runs now, and wakes nobody.
+        call_one_if_free();
+    }
     let mut after = After::MoreIsReady;
     for _ in 0..MOST_IN_A_ROUND {
         // Tokio lets a piece of work read and write only so often before it has to give way.

@@ -86,7 +86,8 @@ enum Found {
     /// No thread runs a round.
     Rest,
     Work,
-    /// Somebody was held up.
+    /// A long task holds up others. Lines in which somebody waits while the thread works through them are none: they are
+    /// there all the time under load, and to look more often would not help.
     HeldUp,
 }
 
@@ -144,6 +145,7 @@ fn is_at_rest() -> bool {
 /// Looks at all threads, and wakes one if somebody waits for longer than from one look to the next.
 fn look(seen: &mut [Seen]) -> Found {
     let mut calls = false;
+    let mut is_held_up = false;
     let Some((for_all, seen)) = seen.split_first_mut() else {
         return Found::Rest;
     };
@@ -160,6 +162,7 @@ fn look(seen: &mut [Seen]) -> Found {
             // It may be the one that waited for connections and timers.
             seen.called_for = turns;
             calls = true;
+            is_held_up = true;
         }
         calls |= waits && seen.waited;
         seen.turns = turns;
@@ -168,7 +171,7 @@ fn look(seen: &mut [Seen]) -> Found {
     let waits = FOR_ALL.waiting() > 0;
     calls |= waits && for_all.waited;
     for_all.waited = waits;
-    if calls && rounds::call_one_if_free() {
+    if calls && rounds::call_one_if_free() && is_held_up {
         return Found::HeldUp;
     }
     if is_at_rest() {
