@@ -7,7 +7,7 @@ use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_panics::failure;
 
 use super::super::{Id, World, registry};
-use super::channels::{Channel, SCOPE_ENDED, close, make};
+use super::channels::{self, Channel, SCOPE_ENDED, close, make};
 
 /// A publisher.
 pub(crate) struct Publisher {
@@ -74,7 +74,18 @@ pub(crate) fn subscribers(world: &World, publisher: Id) -> u64 {
 }
 
 /// The object of a publisher was freed, so nothing is published any more. The channels of its
-/// subscribers are closed with their scope, as others are.
+/// subscribers are closed with their scope, as others are. Those that only the publisher referred to go now.
 pub(crate) fn let_go_publisher(world: &mut World, publisher: Id) {
-    world.publishers.remove(&publisher);
+    let Some(gone) = world.publishers.remove(&publisher) else {
+        return;
+    };
+    for channel in gone.subscribers {
+        let is_left = world
+            .channels
+            .get(&channel)
+            .is_some_and(|found| found.is_left());
+        if is_left {
+            channels::let_go(world, channel);
+        }
+    }
 }

@@ -178,8 +178,8 @@ macro_rules! with_runtime_functions {
             fn ast_no_element(position, length, place) -> Panic = NoElement;
             /// Two texts after each other, as new text.
             fn ast_text_join(left, right) -> Word = TextJoin;
-            /// `ast_text_join`, but in place if nothing else refers to the first text (TYP-92). It may give
-            /// back the same object, with one more reference.
+            /// `ast_text_join`, but in place if nothing else refers to the first text (TYP-92). Takes the first
+            /// text, and may give back the same object.
             fn ast_text_append_owned(text, more) -> Word = TextAppendOwned;
             /// Three texts after each other, as new text: a template of more parts needs fewer
             /// steps between, which each copy what came before.
@@ -281,35 +281,26 @@ macro_rules! with_runtime_functions {
             /// An array with the elements of a list, whose links are the variant at position
             /// `link`. `objects` is one if the elements are objects.
             fn ast_array_from_list(list, link, objects) -> Word = ArrayFromList;
-            /// A copy of an array with an element added at the end.
-            fn ast_array_push(array, item, objects) -> Word = ArrayPush;
-            /// The same, but if nothing else refers to the array, the array itself changes, or moves
-            /// its elements to a larger one and keeps none. The caller then only lets go of it.
+            /// An array with an element added at the end. Takes the array: if nothing else refers to it, the
+            /// array itself changes, or moves its elements to a larger one. Otherwise, the result is a copy.
             fn ast_array_push_owned(array, item, objects) -> Word = ArrayPushOwned;
-            /// The elements of one array, and then those of another, as a new array.
-            fn ast_array_concat(array, others, objects) -> Word = ArrayConcat;
-            /// The same, in place, as `ast_array_push_owned`.
+            /// The elements of one array, and then those of another. Takes the first array, as
+            /// `ast_array_push_owned`.
             fn ast_array_concat_owned(array, others, objects) -> Word = ArrayConcatOwned;
-            /// A copy of an array with another element at a position, which the caller checked.
-            fn ast_array_with(array, position, item) -> Word = ArrayWith;
-            /// The same, in place, as `ast_array_push_owned`.
+            /// An array with another element at a position, which the caller checked. Takes the array, as
+            /// `ast_array_push_owned`.
             fn ast_array_with_owned(array, position, item) -> Word = ArrayWithOwned;
             /// A copy of an array with its elements in the opposite order.
             fn ast_array_reverse(array) -> Word = ArrayReverse;
             /// The elements from `from` up to, but not including, `to`, as a new array.
             fn ast_array_slice(array, from, to) -> Word = ArraySlice;
-            /// The first `count` elements, or all if there are fewer, as a new array.
-            fn ast_array_take(array, count) -> Word = ArrayTake;
-            /// The same, in place, as `ast_array_push_owned`.
+            /// The first `count` elements, or all if there are fewer. Takes the array, as `ast_array_push_owned`.
             fn ast_array_take_owned(array, count) -> Word = ArrayTakeOwned;
-            /// A copy of an array with an element before the one at a position, which is at most the length
-            /// (TYP-90). `objects` is 1 if elements are objects.
-            fn ast_array_insert(array, position, item, objects) -> Word = ArrayInsert;
-            /// The same in place if nothing else refers to the array.
+            /// An array with an element before the one at a position, which is at most the length (TYP-90).
+            /// `objects` is 1 if elements are objects. Takes the array, as `ast_array_push_owned`.
             fn ast_array_insert_owned(array, position, item, objects) -> Word = ArrayInsertOwned;
-            /// A copy of an array without the element at a position, which it has.
-            fn ast_array_remove(array, position) -> Word = ArrayRemove;
-            /// The same in place if nothing else refers to the array.
+            /// An array without the element at a position, which it has. Takes the array, as
+            /// `ast_array_push_owned`.
             fn ast_array_remove_owned(array, position) -> Word = ArrayRemoveOwned;
             /// The positions of the elements in the order of a closure, or the other way round if
             /// `descending` is 1. `compare` and `how` are as for `ast_array_sort_by`.
@@ -320,13 +311,11 @@ macro_rules! with_runtime_functions {
             /// The value at a place where a key is. `objects` is 1 if values are objects.
             fn ast_map_value(map, place, objects) -> Word = MapValue;
             /// The map with a value at the place that `ast_map_find` gave for the key. Bit 0 of `kinds` says
-            /// whether keys are objects, and bit 1 whether values are.
-            fn ast_map_put(map, place, key, value, kinds) -> Word = MapPut;
-            /// The same in place if nothing else refers to the map. It cannot fail.
+            /// whether keys are objects, and bit 1 whether values are. Takes the map, and changes the map itself
+            /// if nothing else refers to it. It cannot fail.
             fn ast_map_put_owned(map, place, key, value, kinds) -> Word = MapPutOwned;
-            /// The map without what is at a place, or the same map if nothing is there.
-            fn ast_map_without(map, place) -> Word = MapWithout;
-            /// The same in place if nothing else refers to the map. It cannot fail.
+            /// The map without what is at a place, or the same map if nothing is there. Takes the map, as
+            /// `ast_map_put_owned`. It cannot fail.
             fn ast_map_without_owned(map, place) -> Word = MapWithoutOwned;
             /// The leaf that a place is in.
             fn ast_map_leaf(map, place) -> Word = MapLeaf;

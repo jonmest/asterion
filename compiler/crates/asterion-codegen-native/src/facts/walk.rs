@@ -58,7 +58,9 @@ struct LabelScope {
 impl Analysis {
     fn block(&mut self, block: &Block) -> Flow {
         self.around.push(Home {
-            locals: self.homes.in_block(block).to_vec(),
+            locals: (self.homes.in_block(block).iter())
+                .map(|stay| stay.local)
+                .collect(),
             start: self.facts.clone(),
         });
         let stops = |statement| self.statement(statement) == Flow::Stops;
@@ -114,7 +116,7 @@ impl Analysis {
             Statement::Continue(_)
             | Statement::Return(_)
             | Statement::Unwind { .. }
-            | Statement::Panic(_) => return Flow::Stops,
+            | Statement::Panic(..) => return Flow::Stops,
             Statement::SetGlobal(..)
             | Statement::SetField { .. }
             | Statement::Dup(_)
@@ -356,7 +358,6 @@ impl Analysis {
             | Value::Call(..)
             | Value::CallClosure(..)
             | Value::New { .. }
-            | Value::Reusable { .. }
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)
@@ -428,6 +429,7 @@ mod tests {
         BitOperator, Block, Class, Compared, Comparison, Convention, Function, Local, LocalId,
         Operator, Statement, Value,
     };
+    use asterion_mir::{Holds, Taken};
 
     const I64: NumberType = NumberType::I64;
 
@@ -436,6 +438,7 @@ mod tests {
             name: name.to_owned(),
             class: Class::Number,
             site: None,
+            holds: Holds::Value,
         }
     }
 
@@ -459,6 +462,7 @@ mod tests {
             name: "test".to_owned(),
             convention: Convention::Code,
             parameters: Vec::new(),
+            taken: Taken::NOTHING,
             locals: (0..locals)
                 .map(|position| local(&format!("l{position}")))
                 .collect(),
@@ -503,6 +507,7 @@ mod tests {
             name: "long".to_owned(),
             convention: Convention::Code,
             parameters: Vec::new(),
+            taken: Taken::NOTHING,
             locals,
             body: Block(statements),
         };

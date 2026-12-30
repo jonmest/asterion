@@ -1,0 +1,30 @@
+/// Two tasks that send a number to each other, and always wait for the answer.
+
+import std/async (Async, Channel, Closed)
+
+import rounds
+
+fn answer(questions: Channel[i64], answers: Channel[i64]) -> Unit does Async, Fail[Closed] {
+  for number in questions { answers.send(number * 3 % 1000003 + 1)? }
+}
+
+fn last_answer(count: i32) -> i64 does Async, Fail[Closed] {
+  with scope = async.scope
+  let questions: Channel[i64] = scope.channel(1)
+  let answers: Channel[i64] = scope.channel(1)
+  scope.spawn { answer(questions, answers)? }
+
+  let mut number: i64 = 1
+  for _ in 0..count {
+    questions.send(number)?
+    number = answers.receive().ok_or(Closed)?
+  }
+
+  questions.close()
+  number
+}
+
+fn main() {
+  let size = rounds.size()
+  rounds.run(fn() "${last_answer(size).expect("nobody closes a channel too early")}")
+}

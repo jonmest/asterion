@@ -278,8 +278,14 @@ impl<'program, 'builder> Translator<'program, 'builder> {
                 self.locate(self.location);
             }
             if !matches!(statement, Statement::Let(..)) {
-                // The code after a branch or a loop does not belong to the last code inside of it.
-                self.locate(location);
+                // The code after a branch or a loop does not belong to the last code inside of it. Where nothing
+                // before it has a place, it says at least that it comes after that code.
+                let inside = self.location;
+                self.locate(if location.is_default() {
+                    locations::after(inside)
+                } else {
+                    location
+                });
             }
         }
         if let (Some(watch), Some(scope)) = (&mut self.watch, scope) {
@@ -345,7 +351,12 @@ impl<'program, 'builder> Translator<'program, 'builder> {
                 field,
                 value,
             } => self.set_field(*object, *field, *value),
-            Statement::Panic(message) => self.panic(*message),
+            Statement::Panic(message, site) => {
+                if let Some(site) = site {
+                    self.locate(locations::of_value(*site));
+                }
+                self.panic(*message)
+            }
             Statement::Dup(local) => self.dup(*local),
             Statement::Drop(local) => self.drop_local(*local),
         }

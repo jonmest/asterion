@@ -1,32 +1,17 @@
 //! Changes to fields, calls, and array functions that can free or change a borrowed value.
 
-use crate::mistake::{Place, Since};
+use crate::mistake::Place;
 use crate::walk::Walker;
 use asterion_mir::LocalId;
 use asterion_mir::Value;
 use asterion_mir::ownership;
 
 impl Walker<'_, '_> {
-    /// Remembers that a field of `object` changed in place under a reuse check, so that reading
-    /// the object later as its old value is a mistake.
-    pub(crate) fn mark_in_place(&mut self, object: LocalId, place: Place) {
-        let since = Since(Some(place));
-        if let Some(slot) = self.slot(object) {
-            slot.in_place = true;
-            slot.since = since;
-        }
-        for active in &mut self.active {
-            if active.guard.object == object {
-                active.since = since;
-            }
-        }
-    }
-
     /// Records that values that can keep or change an object have used a local.
     pub(crate) fn note_escapes(&mut self, value: &Value, place: Place) {
         match value {
             Value::Copy(source) => self.touch(*source, place),
-            Value::Call(_, arguments) | Value::Runtime(_, arguments) => {
+            Value::Call(_, arguments, _) | Value::Runtime(_, arguments) => {
                 for argument in arguments {
                     self.touch(*argument, place);
                 }
@@ -49,7 +34,6 @@ impl Walker<'_, '_> {
             | Value::Bits { .. }
             | Value::Float { .. }
             | Value::New { .. }
-            | Value::Reusable { .. }
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)
@@ -65,10 +49,13 @@ impl Walker<'_, '_> {
     pub(crate) fn invalidate_changed(&mut self, value: &Value, place: Place) {
         match value {
             value @ Value::Runtime(..) => {
-                if let Some(first) = ownership::changes_argument(value) {
+                // An array that is taken over changes only if this was its last reference, and then it is gone here.
+                if let Some(first) = ownership::changes_argument(value)
+                    && ownership::taken_over(value).is_empty()
+                {
                     self.invalidate(first, place);
                 }
-                if ownership::calls_closure(value) {
+                if ownership::runs_code(value) {
                     self.invalidate_cells(place);
                 }
             }
@@ -86,7 +73,6 @@ impl Walker<'_, '_> {
             | Value::Bits { .. }
             | Value::Float { .. }
             | Value::New { .. }
-            | Value::Reusable { .. }
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)
@@ -126,7 +112,6 @@ pub(crate) fn remember_base(walker: &mut Walker<'_, '_>, local: LocalId, value: 
         | Value::CallClosure(..)
         | Value::Runtime(..)
         | Value::New { .. }
-        | Value::Reusable { .. }
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Tag(_)

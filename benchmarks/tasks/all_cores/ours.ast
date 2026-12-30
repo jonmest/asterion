@@ -1,0 +1,31 @@
+/// A calculation that is cut into 64 parts, for all cores together.
+
+import std/async (Async)
+
+import rounds
+
+fn steps(start: i64) -> i64 {
+  let mut number = start
+  let mut steps: i64 = 0
+  while number != 1 {
+    number = if number % 2 == 0 { number / 2 } else { 3 * number + 1 }
+    steps += 1
+  }
+  steps
+}
+
+fn part(from: i64, size: i64) -> i64 {
+  let mut sum: i64 = 0
+  for start in from..from + size { sum += steps(start) }
+  sum
+}
+
+fn all(size: i64) -> i64 does Async {
+  let starts = (0..64).map(fn(number: i64) number * size + 1)
+  async.map(starts, at_once: 64, change: fn(from) part(from, size)).sum()
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() "${all(size)}")
+}

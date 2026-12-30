@@ -1,0 +1,19 @@
+/// An array that grows in a loop, which is how most lists are made.
+
+import rounds
+
+fn collected(size: i64) -> Array[i64] {
+  let mut found: Array[i64] = []
+  for number in 0..size {
+    if number % 3 != 0 { found = found.push(number * number % 1000) }
+  }
+  found
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() {
+    let found = collected(size)
+    "${found.len()}/${found[found.len() / 2]}"
+  })
+}

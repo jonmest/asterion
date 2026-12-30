@@ -1,0 +1,51 @@
+/// A report over the log of a web server, as in `examples/log_report`: the busiest paths, how often each
+/// status came, and how long half and nearly all of the answers took. Lines that are no requests are left out.
+
+import rounds
+
+type Entry = { path: String, status: u16, milliseconds: i64 }
+
+fn read_line(line: String) -> Option[Entry] {
+  let [_, _, path, status, time] = line.split(" ") else { return None }
+  let Ok(status) = u16.parse(status) else { return None }
+  let Some(time) = time.strip_suffix("ms") else { return None }
+  let Ok(milliseconds) = i64.parse(time) else { return None }
+  let path = path.split_once("?").map(fn((path, _)) path).unwrap_or(path)
+  Some(Entry { path, status, milliseconds })
+}
+
+/// The time that so many of a hundred requests did not take longer than. The times are sorted.
+fn percentile(times: Array[i64], percent: usize) -> i64 {
+  times.get((times.len() * percent).max(1) / 100).unwrap_or(0)
+}
+
+fn report(log: String) -> Array[String] {
+  let entries = log.lines().filter_map(read_line)
+  let busiest = entries
+    .count_by(fn(entry) entry.path)
+    .to_array()
+    .sort_by(fn((_, count)) count, descending: true)
+    .take(3)
+
+  let statuses = entries.count_by(fn(entry) entry.status)
+  let times = entries.map(fn(entry) entry.milliseconds).sort()
+
+  busiest
+    .map(fn((path, count)) "${path}=${count}")
+    .concat(statuses.map(fn((status, count)) "${status}=${count}"))
+    .concat(["p50=${percentile(times, 50)}", "p99=${percentile(times, 99)}"])
+}
+
+fn line(number: i64) -> String {
+  if number % 50 == 0 { return "the server was started again" }
+  let method = if number % 3 == 0 { "POST" } else { "GET" }
+  let path = "/books/${number % 1000 * (number % 1000) / 5000}"
+  let query = if number % 4 == 0 { "?page=${number % 9}" } else { "" }
+  let status = if number % 37 == 0 { 500 } else { 200 + number % 2 * 104 }
+  "2026-12-01T10:00:00Z ${method} ${path}${query} ${status} ${number % 300}ms"
+}
+
+fn main() {
+  let log = rounds.numbers(rounds.size(), 1000000).map(line).join("\n")
+  rounds.run(fn() report(log).join(","))
+}

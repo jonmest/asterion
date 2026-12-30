@@ -1,0 +1,27 @@
+/// Code that gives out one value after the other, and somebody outside who puts them together.
+
+import rounds
+
+effect Emit {
+  fn value(number: i64) -> Unit
+}
+
+fn emit_all(count: i64) -> Unit does Emit {
+  for number in 0..count { Emit.value(number) }
+}
+
+fn sum(count: i64) -> i64 {
+  let mut sum: i64 = 0
+  handle emit_all(count) {
+    Emit.value(number) => {
+      sum = (sum * 31 + number) % 1000003
+      resume(())
+    }
+  }
+  sum
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() "${sum(size)}")
+}

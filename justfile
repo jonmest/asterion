@@ -13,12 +13,13 @@ check: quick lint test
 quick:
     cargo fmt --check
     cd runtime && cargo fmt --all --check
+    cargo fmt --manifest-path ../benchmarks/Cargo.toml --check
     ast-grep test --skip-snapshot-tests
     ast-grep scan
     typos
     cargo xtask check
     python3 ../design/tools/spec_check/check.py
-    cargo run --quiet --package asterion-cli -- fmt --check ../design/examples ../examples ../packages ../tests ../stdlib/src
+    cargo run --quiet --package asterion-cli -- fmt --check ../design/examples ../examples ../packages ../tests ../benchmarks ../stdlib/src
     cargo run --quiet --package asterion-cli -- check ../stdlib/src
 
 # The client of Kafka is left out here and in `test`: it has `check-kafka`.
@@ -56,6 +57,7 @@ test: runtime
 fmt:
     cargo fmt
     cd runtime && cargo fmt --all
+    cargo fmt --manifest-path ../benchmarks/Cargo.toml
 
 # The runtime library of the native target, next to `asterion` in `target/debug` and `target/release`
 # (decision 0029). Needs the target `musl`, which `rust-toolchain.toml` lists.
@@ -279,6 +281,12 @@ suites:
     @echo '| Suite | Target | Cases | Right | Wrong | Refused on purpose |'
     @echo '|---|---|---|---|---|---|'
     @cat target/tmp/suite_*/dist/result.txt
+
+# Measures how fast programs in Asterion are, against Rust, Go, and Node: everything, or the groups and programs
+# that are named (`benchmarks/README.md`). Nothing depends on its numbers.
+bench *which: runtime
+    cargo build --quiet --release --locked --package asterion-cli
+    python3 -u ../benchmarks/run.py {{which}}
 
 # Runs h2spec against a server of HTTP/2 (`web/http2.rs` of the suites). It is a program of others, version
 # 2.6.0, which is loaded once into `target/tools` and has to have this digest.

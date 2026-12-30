@@ -25,15 +25,19 @@ pub fn without(map: u64, place: u64) -> u64 {
     values::fields(0, &[root, count_after(map)], 0b01)
 }
 
-/// `without`, but in place if nothing else refers to the map.
+/// `without`, which takes the reference to the map, and changes the map itself if that was the only one.
 #[must_use]
 pub fn without_owned(map: u64, place: u64) -> u64 {
-    if !objects::is_only(map) || !Place::new(place).is_there() {
-        return without(map, place);
+    if !Place::new(place).is_there() {
+        return map;
+    }
+    if !objects::is_only(map) {
+        let changed = without(map, place);
+        objects::release(map);
+        return changed;
     }
     let root = remove_from_root(objects::field(map, ROOT), Reach::Alone, Place::new(place));
     put::write_root(map, root, count_after(map));
-    objects::retain(map);
     map
 }
 

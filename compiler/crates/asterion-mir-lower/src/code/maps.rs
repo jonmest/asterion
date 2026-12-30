@@ -1,9 +1,8 @@
 //! Lowers the changes of arrays, maps, and texts, and what the trees of maps and sets have at a place
 //! (TYP-91, decision 0079).
 //!
-//! A change in place needs what one of an array needs (`arrays.rs`): the map comes straight from the
-//! variable, and one inside of a variable is taken out of its place first. Finding a key can run code of the
-//! program, so it is a function of its own that runs before.
+//! The runtime library changes the map itself if nothing else has it, as an array (`arrays.rs`). Finding a key can
+//! run code of the program, so it is a function of its own that runs before.
 
 use asterion_abi::RuntimeFunction;
 use asterion_core::{CollectionOperation, ExprId, Integer, Ty};
@@ -25,18 +24,18 @@ impl Lowering<'_, '_> {
         use Reached::{Owned, Shared};
         use RuntimeFunction as Runtime;
         let (runtime, reached, extra) = match operation {
-            Operation::ArrayInsert => (Runtime::ArrayInsert, Shared, Objects),
+            Operation::ArrayInsert => (Runtime::ArrayInsertOwned, Shared, Objects),
             Operation::ArrayInsertOwned => (Runtime::ArrayInsertOwned, Owned, Objects),
-            Operation::ArrayRemove => (Runtime::ArrayRemove, Shared, Nothing),
+            Operation::ArrayRemove => (Runtime::ArrayRemoveOwned, Shared, Nothing),
             Operation::ArrayRemoveOwned => (Runtime::ArrayRemoveOwned, Owned, Nothing),
             Operation::TextAppend => (Runtime::TextJoin, Shared, Nothing),
             Operation::TextAppendOwned => (Runtime::TextAppendOwned, Owned, Nothing),
-            Operation::MapPut => return self.changed_map(Runtime::MapPut, Shared, arguments),
+            Operation::MapPut => return self.changed_map(Runtime::MapPutOwned, Shared, arguments),
             Operation::MapPutOwned => {
                 return self.changed_map(Runtime::MapPutOwned, Owned, arguments);
             }
             Operation::MapWithout => {
-                return self.changed_map(Runtime::MapWithout, Shared, arguments);
+                return self.changed_map(Runtime::MapWithoutOwned, Shared, arguments);
             }
             Operation::MapWithoutOwned => {
                 return self.changed_map(Runtime::MapWithoutOwned, Owned, arguments);

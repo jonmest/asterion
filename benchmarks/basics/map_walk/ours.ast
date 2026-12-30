@@ -1,0 +1,17 @@
+/// Going through all entries of a map.
+
+import rounds
+
+fn sum(prices: local Map[i64, i64]) -> i64 {
+  let mut sum: i64 = 0
+  for (item, price) in prices {
+    if item % 3 == 0 { sum += price }
+  }
+  sum
+}
+
+fn main() {
+  let numbers = rounds.numbers(rounds.size(), 1000000000)
+  let prices = Map.from_array(numbers.map(fn(number) (number, number % 100)))
+  rounds.run(fn() "${sum(prices)}")
+}

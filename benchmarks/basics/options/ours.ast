@@ -1,0 +1,22 @@
+/// Values that may be missing: a function gives one or none, and another one goes on with it.
+
+import rounds
+
+fn half(number: i64) -> Option[i64] {
+  if number % 2 == 0 { Some(number / 2) } else { None }
+}
+
+fn quarter(number: i64) -> Option[i64] {
+  half(number).and_then(half)
+}
+
+fn sum(size: i64) -> i64 {
+  let mut sum: i64 = 0
+  for number in 0..size { sum += quarter(number).unwrap_or(1) }
+  sum
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() "${sum(size)}")
+}

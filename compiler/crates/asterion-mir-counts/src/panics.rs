@@ -24,6 +24,7 @@
 //! way: where some is, the lowering made the check, which stays as it is. In every other program,
 //! no panic comes back, so the pass adds nothing there, and its calls cost no check at all.
 
+use asterion_mir::Holds;
 use std::mem;
 
 use asterion_abi::{PANICKED, RuntimeFunction};
@@ -124,7 +125,7 @@ impl Exits<'_> {
             | Statement::Return(_)
             | Statement::Unwind { .. }
             | Statement::SetField { .. }
-            | Statement::Panic(_)
+            | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_)) => other,
         }
@@ -182,6 +183,7 @@ impl Exits<'_> {
             name: name.to_owned(),
             class: Class::Number,
             site: None,
+            holds: Holds::Value,
         });
         Some(id)
     }
@@ -226,7 +228,7 @@ fn is_unchecked(statements: &[Statement], position: usize) -> bool {
             | Statement::Return(_)
             | Statement::Unwind { .. }
             | Statement::SetField { .. }
-            | Statement::Panic(_) => return true,
+            | Statement::Panic(..) => return true,
         }
     }
     true

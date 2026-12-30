@@ -29,11 +29,11 @@ pub fn insert(array: u64, position: u64, item: u64, objects: u64) -> u64 {
     result
 }
 
-/// `insert`, but in place if nothing else refers to the array.
+/// `insert`, which takes the reference to the array, and changes the array itself if that was the only one.
 #[must_use]
 pub fn insert_owned(array: u64, position: u64, item: u64, objects: u64) -> u64 {
     if !objects::is_only(array) {
-        return insert(array, position, item, objects);
+        return base::copied(array, |array| insert(array, position, item, objects));
     }
     let length = base::length(array);
     let kind = base::kind_for(array, objects);
@@ -70,11 +70,11 @@ pub fn remove(array: u64, position: u64) -> u64 {
     result
 }
 
-/// `remove`, but in place if nothing else refers to the array.
+/// `remove`, which takes the reference to the array, and changes the array itself if that was the only one.
 #[must_use]
 pub fn remove_owned(array: u64, position: u64) -> u64 {
     if !objects::is_only(array) {
-        return remove(array, position);
+        return base::copied(array, |array| remove(array, position));
     }
     let length = base::length(array);
     let after = position.saturating_add(1);
@@ -84,7 +84,6 @@ pub fn remove_owned(array: u64, position: u64) -> u64 {
     if base::kind(array) == Kind::Objects {
         objects::release(removed);
     }
-    objects::retain(array);
     array
 }
 
@@ -113,13 +112,13 @@ mod tests {
         assert_eq!(base::elements(array), [1, 2, 4]);
         let same = insert_owned(longer, 4, 5, 0);
         assert_eq!(base::elements(same), [1, 2, 3, 4, 5]);
-        objects::release(longer);
         let shorter = remove_owned(same, 0);
         assert_eq!((same, base::elements(shorter)), (shorter, vec![2, 3, 4, 5]));
+        objects::retain(same);
         let copied = remove_owned(same, 3);
         assert_ne!(copied, same);
         assert_eq!(base::elements(copied), [2, 3, 4]);
-        for object in [array, same, shorter, copied] {
+        for object in [array, shorter, copied] {
             objects::release(object);
         }
     }
@@ -132,9 +131,7 @@ mod tests {
             let mut model = Vec::new();
             for (position, item) in (0..length).zip(100..) {
                 let position = position / 3;
-                let longer = insert_owned(array, position, item, 0);
-                objects::release(array);
-                array = longer;
+                array = insert_owned(array, position, item, 0);
                 model.insert(usize::try_from(position).unwrap(), item);
             }
             assert_eq!(base::elements(array), model);

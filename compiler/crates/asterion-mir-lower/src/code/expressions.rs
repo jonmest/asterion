@@ -171,7 +171,10 @@ impl Lowering<'_, '_> {
                 self.leave_deferred(Target::Function)?;
                 Statement::Return(value)
             }
-            Leaving::Panic(message) => Statement::Panic(self.expression(message)?.local),
+            Leaving::Panic(message) => {
+                let message = self.expression(message)?.local;
+                Statement::Panic(message, self.at)
+            }
         };
         self.emit(statement);
         self.never()

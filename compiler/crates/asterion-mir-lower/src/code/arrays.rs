@@ -128,18 +128,18 @@ impl Lowering<'_, '_> {
         use Reached::{Held, Owned, Shared};
         use RuntimeFunction as Runtime;
         let (runtime, reached, extra) = match (function, arguments) {
-            (BuiltIn::ArrayPush, _) => (Runtime::ArrayPush, Shared, Objects),
+            (BuiltIn::ArrayPush, _) => (Runtime::ArrayPushOwned, Shared, Objects),
             (BuiltIn::ArrayGrow | BuiltIn::ArrayPushOwned, _) => {
                 (Runtime::ArrayPushOwned, Owned, Objects)
             }
             (BuiltIn::ArrayPushHeld, _) => (Runtime::ArrayPushOwned, Held, Objects),
-            (BuiltIn::ArrayConcat, _) => (Runtime::ArrayConcat, Shared, Objects),
+            (BuiltIn::ArrayConcat, _) => (Runtime::ArrayConcatOwned, Shared, Objects),
             (BuiltIn::ArrayConcatOwned, _) => (Runtime::ArrayConcatOwned, Owned, Objects),
             (BuiltIn::ArrayConcatHeld, _) => (Runtime::ArrayConcatOwned, Held, Objects),
-            (BuiltIn::ArrayWith, _) => (Runtime::ArrayWith, Shared, Position),
+            (BuiltIn::ArrayWith, _) => (Runtime::ArrayWithOwned, Shared, Position),
             (BuiltIn::ArrayWithOwned, _) => (Runtime::ArrayWithOwned, Owned, Position),
             (BuiltIn::ArrayWithHeld, _) => (Runtime::ArrayWithOwned, Held, Position),
-            (BuiltIn::ArrayTake, _) => (Runtime::ArrayTake, Shared, Nothing),
+            (BuiltIn::ArrayTake, _) => (Runtime::ArrayTakeOwned, Shared, Nothing),
             (BuiltIn::ArrayTakeOwned, _) => (Runtime::ArrayTakeOwned, Owned, Nothing),
             (BuiltIn::ArrayReverse, _) => (Runtime::ArrayReverse, Shared, Nothing),
             (BuiltIn::ArraySlice, _) => (Runtime::ArraySlice, Shared, Nothing),
@@ -160,7 +160,8 @@ impl Lowering<'_, '_> {
         Some(self.changed_array(change, arguments))
     }
 
-    /// A new array from another, with a function of the runtime library.
+    /// A new array from another, with a function of the runtime library. One that changes the array takes it over,
+    /// and changes the array itself if nothing else refers to it then.
     pub(crate) fn changed_array(
         &mut self,
         change: Change,

@@ -13,8 +13,10 @@ use crate::effects::{self, Exit, Left, Resumed};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::TypeScope;
 use asterion_mir::Value;
-use asterion_mir::{Block, Class, Convention, Function, FunctionId, LabelId, Local, LocalId};
-use asterion_mir::{SiteId, Statement, StaticId};
+use asterion_mir::{
+    Block, Class, Convention, Function, FunctionId, Holds, LabelId, Local, LocalId,
+};
+use asterion_mir::{SiteId, Statement, StaticId, Taken};
 
 /// Whether a chain of handlers has a mark of the function's own row variable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,6 +195,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             name: name.to_owned(),
             class,
             site: self.at,
+            holds: Holds::Value,
         });
         Ok(id)
     }
@@ -238,17 +241,15 @@ impl<'context, 'core> Lowering<'context, 'core> {
         self.number(Ty::Never, 0)
     }
 
-    /// After a call and the check of its stop signal: if its result is of type `Never`, the call
-    /// only ends by stopping, so the code goes no further. The `Panic` says so to the passes after
-    /// the lowering, such as the counts, which must not let go of a value that only the code
-    /// after a normal end would have given.
+    /// After a call and the check of its stop signal: a call of type `Never` ends only by stopping, so the
+    /// code goes no further. The `Panic` says so to the passes after the lowering, which must not let go of what
+    /// only a normal end would have given.
     pub(crate) fn came_back(&mut self, called: Valued) -> Lowered<Valued> {
         if called.ty == Ty::Never {
-            let message = self
-                .context
-                .text("a call that never comes back came back")?;
+            let message = "a call that never comes back came back";
+            let message = self.context.text(message)?;
             let message = self.assign("message", Ty::String, Value::Static(message))?;
-            self.push(Statement::Panic(message.local));
+            self.push(Statement::Panic(message.local, self.at));
         }
         Ok(called)
     }
@@ -307,8 +308,11 @@ impl<'context, 'core> Lowering<'context, 'core> {
         self.continue_blocks.pop();
     }
 
-    /// Remembers the local of a Core variable.
+    /// Remembers the local of a Core variable, which holds its cell if it is in one.
     pub(crate) fn bind(&mut self, variable: VariableId, local: LocalId) {
+        if self.is_cell(variable) {
+            self.mark_cell(local);
+        }
         self.variables.insert(variable, local);
         self.note_variable(variable, local);
     }
@@ -483,6 +487,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             name,
             convention: Convention::Code,
             parameters,
+            taken: Taken::NOTHING,
             locals: self.locals,
             body: Block(statements),
         };

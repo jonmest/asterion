@@ -3,6 +3,7 @@
 
 use asterion_abi::{Kind, RuntimeFunction, SYSTEM_ASYNC};
 use asterion_core::{AsyncOperation, Effects, ExprId, Integer, Ty};
+use asterion_mir::{Holds, Taken};
 
 use crate::code::function::{Lowering, Valued};
 use crate::context::Context;
@@ -296,6 +297,7 @@ impl Context<'_> {
                 name: name.to_owned(),
                 class: Class::Number,
                 site: None,
+                holds: Holds::Value,
             });
             id
         };
@@ -318,6 +320,7 @@ impl Context<'_> {
                 name: "Async.sleep".to_owned(),
                 convention: Convention::Code,
                 parameters: vec![closure, handlers, micros],
+                taken: Taken::NOTHING,
                 locals,
                 body: Block(statements),
             },

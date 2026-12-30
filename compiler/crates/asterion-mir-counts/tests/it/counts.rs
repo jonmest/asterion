@@ -38,23 +38,16 @@ fn a_value_is_let_go_of_on_both_branches_and_handed_over_on_one() {
         "\
 main(l0)
   locals: l0 flag (number), l1 s (object), l2 joined (object), l3 pair (object)
- 0  l1 = static s0
- 1  l2 = runtime ast_text_join(l1, l1)
- 2  if l0 {
- 3    dup l2
- 4    dup l2
- 5    l3 = new 0 {l2, l2}
- 6    dup l3
- 7    drop l3
- 8    drop l2
- 9    drop l1
-10    return l3
-    } else {
-    }
-11  dup l2
-12  drop l2
-13  drop l1
-14  return l2
+0  l1 = static s0
+1  l2 = runtime ast_text_join(l1, l1)
+2  drop l1
+3  if l0 {
+4    dup l2
+5    l3 = new 0 {l2, l2}
+6    return l3
+   } else {
+   }
+7  return l2
 "
     );
 }
@@ -93,22 +86,20 @@ main(l0)
  3    l3 = not l0
  4    if l3 {
  5      drop l2
- 6      break '1
+ 6      drop l1
+ 7      break '1
       } else {
       }
- 7    l4 = runtime ast_text_join(l2, l2)
- 8    if l3 {
- 9      drop l4
-10      drop l2
-11      continue '1
+ 8    l4 = runtime ast_text_join(l2, l2)
+ 9    drop l4
+10    drop l2
+11    if l3 {
+12      continue '1
       } else {
       }
-12    drop l4
-13    drop l2
     }
-14  l5 = number 0
-15  drop l1
-16  return l5
+13  l5 = number 0
+14  return l5
 "
     );
 }
@@ -160,27 +151,21 @@ main(l0)
  3  block '1 {
  4    block '2 {
  5      if l0 {
+ 6        drop l1
         } else {
- 6        break '2
+ 7        break '2
         }
- 7      l4 = runtime ast_text_join(l2, l2)
- 8      dup l4
- 9      set l3 = l4
-10      drop l4
+ 8      l4 = runtime ast_text_join(l2, l2)
+ 9      drop l2
+10      set l3 = l4
 11      break '1
       }
 12    l5 = runtime ast_text_join(l2, l1)
-13    dup l5
-14    drop l5
-15    drop l2
-16    drop l1
-17    return l5
+13    drop l2
+14    drop l1
+15    return l5
     }
-18  dup l3
-19  drop l3
-20  drop l2
-21  drop l1
-22  return l3
+16  return l3
 "
     );
 }
@@ -248,21 +233,15 @@ first(l0)
         }
  8      l4 = field l0.0
  9      dup l4
-10      dup l4
-11      set l5 = l4
-12      drop l4
-13      break '1
+10      set l5 = l4
+11      break '1
       }
-14    l6 = field l0.1
-15    dup l6
-16    dup l6
-17    set l5 = l6
-18    drop l6
-19    break '1
+12    l6 = field l0.1
+13    dup l6
+14    set l5 = l6
+15    break '1
     }
-20  dup l5
-21  drop l5
-22  return l5
+16  return l5
 "
     );
 }
@@ -301,29 +280,21 @@ fn a_closure_owns_what_it_captures_and_borrows_it_when_it_runs() {
         "\
 main()
   locals: l0 s (object), l1 t (object), l2 closure (object), l3 result (object)
- 0  l0 = static s0
- 1  l1 = runtime ast_text_join(l0, l0)
- 2  dup l1
- 3  l2 = closure f1 {l1}
- 4  l3 = call closure l2(l0)
- 5  dup l3
- 6  drop l3
- 7  drop l2
- 8  drop l1
- 9  drop l0
-10  return l3
+0  l0 = static s0
+1  l1 = runtime ast_text_join(l0, l0)
+2  l2 = closure f1 {l1}
+3  l3 = call closure l2(l0)
+4  drop l2
+5  drop l0
+6  return l3
 "
     );
     assert_eq!(mir::counted(program, 1), "\
 closure(l0, l1, l2)
   locals: l0 closure (object), l1 handlers (number), l2 x (object), l3 t (object), l4 result (object)
 0  l3 = field l0.1
-1  dup l3
-2  l4 = runtime ast_text_join(l3, l2)
-3  dup l4
-4  drop l4
-5  drop l3
-6  return l4
+1  l4 = runtime ast_text_join(l3, l2)
+2  return l4
 ");
 }
 
@@ -376,25 +347,21 @@ main()
   locals: l0 s (object), l1 t (object), l2 kept (object), l3 length (number)
 0  l0 = static s0
 1  l1 = runtime ast_text_join(l0, l0)
-2  l2 = call f1(l1)
-3  l3 = call f2(l1)
-4  dup l2
-5  drop l2
+2  drop l0
+3  dup l1
+4  l2 = call f1(take l1)
+5  l3 = call f2(l1)
 6  drop l1
-7  drop l0
-8  return l2
+7  return l2
 "
     );
     assert_eq!(
         mir::counted(program.clone(), 1),
         "\
-keep(l0)
+keep(take l0)
   locals: l0 x (object), l1 box (object)
-0  dup l0
-1  l1 = new 0 {l0}
-2  dup l1
-3  drop l1
-4  return l1
+0  l1 = new 0 {l0}
+1  return l1
 "
     );
     assert_eq!(
@@ -431,21 +398,16 @@ fn set_lets_go_of_the_old_value_of_a_variable() {
         "\
 main(l0)
   locals: l0 flag (number), l1 s (object), l2 v (object), l3 t (object)
- 0  l1 = static s0
- 1  l2 = copy l1
- 2  dup l2
- 3  if l0 {
- 4    l3 = runtime ast_text_join(l2, l2)
- 5    dup l3
- 6    drop l2
- 7    set l2 = l3
- 8    drop l3
-    } else {
-    }
- 9  dup l2
-10  drop l2
-11  drop l1
-12  return l2
+0  l1 = static s0
+1  declare l2
+2  set l2 = l1
+3  if l0 {
+4    l3 = runtime ast_text_join(l2, l2)
+5    drop l2
+6    set l2 = l3
+   } else {
+   }
+7  return l2
 "
     );
 }
@@ -503,19 +465,15 @@ main(l0)
  2  block '1 {
  3    if l0 {
  4      l3 = runtime ast_text_join(l1, l1)
- 5      dup l3
+ 5      drop l1
  6      set l2 = l3
- 7      drop l3
- 8      break '1
+ 7      break '1
       } else {
       }
- 9    l4 = call f1(l1)
-10    break '1
+ 8    l4 = call f1(l1)
+ 9    break '1
     }
-11  dup l2
-12  drop l2
-13  drop l1
-14  return l2
+10  return l2
 "
     );
 }
@@ -570,25 +528,19 @@ main(l0)
  2    loop '2 {
  3      if l0 {
  4        l2 = static s0
- 5        dup l2
- 6        set l1 = l2
- 7        drop l2
- 8        break '1
+ 5        set l1 = l2
+ 6        break '1
         } else {
         }
- 9      if l0 {
-10        break '2
+ 7      if l0 {
+ 8        break '2
         } else {
         }
       }
-11    l3 = static s0
-12    dup l3
-13    set l1 = l3
-14    drop l3
+ 9    l3 = static s0
+10    set l1 = l3
     }
-15  dup l1
-16  drop l1
-17  return l1
+11  return l1
 "
     );
 }

@@ -46,7 +46,7 @@ impl Translator<'_, '_> {
             | MirValue::Wrapping { .. }
             | MirValue::Bits { .. }
             | MirValue::Float { .. } => self.number_value(value),
-            MirValue::Call(function, arguments) => self.call(local, *function, arguments),
+            MirValue::Call(function, arguments, _) => self.call(local, *function, arguments),
             MirValue::CallClosure(closure, arguments) => {
                 self.call_closure(local, *closure, arguments)
             }
@@ -54,11 +54,6 @@ impl Translator<'_, '_> {
                 self.runtime_value(local, *function, arguments)
             }
             MirValue::New { tag, fields } => self.new_object(*tag, fields),
-            MirValue::Reusable {
-                object,
-                tag,
-                fields,
-            } => self.reusable(*object, *tag, fields),
             MirValue::Closure(function, captured) => self.new_closure(*function, captured),
             MirValue::Array(elements) => self.new_array(local, elements),
             MirValue::Field(object, field) => self.field(*object, *field),
@@ -333,7 +328,7 @@ pub(crate) fn field_offset(field: u32) -> Made<i32> {
 pub(crate) fn rare_from(statements: &[Statement]) -> Option<usize> {
     if !matches!(
         statements.last(),
-        Some(Statement::Panic(_) | Statement::Unwind { .. })
+        Some(Statement::Panic(..) | Statement::Unwind { .. })
     ) {
         return None;
     }

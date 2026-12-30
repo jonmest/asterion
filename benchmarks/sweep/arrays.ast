@@ -1,0 +1,121 @@
+/// Arrays, and what `Iter` gives to everything that `for` goes through.
+
+import cases (Case, each, numbers, once, points, size, words)
+
+pub fn all() -> Array[Case] {
+  [
+    once("array.repeat", size, fn(n) Array.repeat(1, n.to_usize())),
+    once("array.len", numbers, fn(items) {
+      let mut sum: usize = 0
+      for _ in items { sum += items.len() }
+      sum
+    }),
+    each("array.is_empty", fn(item) [item].is_empty()),
+    once("array.get", numbers, fn(items) {
+      let mut sum: i64 = 0
+      for at in 0..items.len() { sum += items.get(at).unwrap_or(0) }
+      sum
+    }),
+    once("array.get as items[at]", numbers, fn(items) {
+      let mut sum: i64 = 0
+      for at in 0..items.len() { sum += items[at] }
+      sum
+    }),
+    once("array.first", numbers, fn(items) {
+      let mut sum: i64 = 0
+      for _ in items { sum += items.first().unwrap_or(0) }
+      sum
+    }),
+    once("array.last", numbers, fn(items) {
+      let mut sum: i64 = 0
+      for _ in items { sum += items.last().unwrap_or(0) }
+      sum
+    }),
+    once("array.contains", numbers, fn(items) items.contains(-1)),
+    once("array.position", numbers, fn(items) items.position(fn(item) item < 0)),
+    once("array.push", size, fn(n) {
+      let mut items: Array[i64] = []
+      for at in 0..n { items = items.push(at) }
+      items
+    }),
+    once("array.set", numbers, fn(items) {
+      let mut items = items
+      for at in 0..items.len() { items = items.set(at, 7) }
+      items
+    }),
+    once("array.set as items[at] = item", numbers, fn(items) {
+      let mut items = items
+      for at in 0..items.len() { items[at] = 7 }
+      items
+    }),
+    once("array.insert", numbers, fn(items) items.insert(0, 1)),
+    once("array.remove", numbers, fn(items) items.remove(0)),
+    once("array.concat", numbers, fn(items) items.concat(items)),
+    once("array.flatten", fn(n) numbers(n).chunks(10), fn(items) items.flatten()),
+    once("array.reverse", numbers, fn(items) items.reverse()),
+    once("array.take", numbers, fn(items) items.take(items.len() - 1)),
+    once("array.skip", numbers, fn(items) items.skip(1)),
+    once("array.take_last", numbers, fn(items) items.take_last(items.len() - 1)),
+    once("array.skip_last", numbers, fn(items) items.skip_last(1)),
+    once("array.take_while", numbers, fn(items) items.take_while(fn(item) item >= 0)),
+    once("array.skip_while", numbers, fn(items) items.skip_while(fn(item) item >= 0)),
+    once("array.slice", numbers, fn(items) items.slice(from: 1, to: items.len())),
+    once("array.zip", numbers, fn(items) items.zip(items)),
+    once("array.enumerate", numbers, fn(items) items.enumerate()),
+    once("array.partition", numbers, fn(items) items.partition(fn(item) item % 2 == 0)),
+    once("array.join", words, fn(items) items.join(", ")),
+    once("array.sort", numbers, fn(items) items.sort()),
+    once("array.sort descending", numbers, fn(items) items.sort(descending: true)),
+    once("array.sort of texts", words, fn(items) items.sort()),
+    once("array.sort_by", numbers, fn(items) items.sort_by(fn(item) item % 1000)),
+    once(
+      "array.sort_by a field with a text",
+      points,
+      fn(items) items.sort_by(fn(point) point.name),
+    ),
+    once("array.sort_with", numbers, fn(items) items.sort_with(fn(one, other) other.compare(one))),
+    once("array.min", numbers, fn(items) items.min()),
+    once("array.max", numbers, fn(items) items.max()),
+    once("array.min_by", numbers, fn(items) items.min_by(fn(item) item % 1000)),
+    once("array.max_by", numbers, fn(items) items.max_by(fn(item) item % 1000)),
+    once("array.group_by", numbers, fn(items) items.group_by(fn(item) item % 100)),
+    once("array.count_by", numbers, fn(items) items.count_by(fn(item) item % 100)),
+    once("array.index_by", numbers, fn(items) items.index_by(fn(item) item)),
+    once("array.distinct", numbers, fn(items) items.distinct()),
+    once("array.distinct_by", numbers, fn(items) items.distinct_by(fn(item) item % 100)),
+    once("array.chunks", numbers, fn(items) items.chunks(10)),
+    once("array.windows", numbers, fn(items) items.windows(3)),
+    once("array == other", numbers, fn(items) items == items.map(fn(item) item)),
+    once("array.debug", numbers, fn(items) items.debug()),
+
+    once("iter.start", numbers, fn(items) items.start()),
+    once("iter.next", numbers, fn(items) {
+      let mut state = items.start()
+      while let Some((_, next)) = items.next(state) { state = next }
+      state
+    }),
+    once("iter.to_array", numbers, fn(items) items.to_array()),
+    once("iter.map", numbers, fn(items) items.map(fn(item) item + 1)),
+    once("iter.filter", numbers, fn(items) items.filter(fn(item) item % 2 == 0)),
+    once("iter.filter_map", numbers, fn(items) {
+      items.filter_map(fn(item) if item % 2 == 0 { Some(item) } else { None })
+    }),
+    once("iter.flat_map", numbers, fn(items) items.flat_map(fn(item) [item, item])),
+    once("iter.fold", numbers, fn(items) items.fold(0, fn(sum, item) sum + item)),
+    once("iter.find", numbers, fn(items) items.find(fn(item) item < 0)),
+    once("iter.find_map", numbers, fn(items) {
+      items.find_map(fn(item) if item < 0 { Some(item) } else { None })
+    }),
+    once("iter.any", numbers, fn(items) items.any(fn(item) item < 0)),
+    once("iter.all", numbers, fn(items) items.all(fn(item) item >= 0)),
+    once("iter.count", numbers, fn(items) items.count(fn(item) item % 2 == 0)),
+    once("iter.sum", numbers, fn(items) items.sum()),
+    once(
+      "iter.product",
+      fn(n) numbers(n).map(fn(item) item % 2 * 2 - 1),
+      fn(items) items.product(),
+    ),
+    once("iter.min", size, fn(n) (0..n).min()),
+    once("iter.max", size, fn(n) (0..n).max()),
+  ]
+}

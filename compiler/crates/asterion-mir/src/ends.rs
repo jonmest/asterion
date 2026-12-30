@@ -60,7 +60,7 @@ impl Ends {
     #[must_use]
     pub fn never_returns(&self, value: &Value) -> bool {
         match value {
-            Value::Call(function, _) => self.never.contains(function),
+            Value::Call(function, _, _) => self.never.contains(function),
             Value::Runtime(function, _) => function.returns() == Returns::Panic,
             Value::Copy(_)
             | Value::Number(_)
@@ -76,7 +76,6 @@ impl Ends {
             | Value::Float { .. }
             | Value::CallClosure(..)
             | Value::New { .. }
-            | Value::Reusable { .. }
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)
@@ -155,7 +154,7 @@ impl Reach<'_> {
                 self.block(then);
                 true
             }
-            Statement::Continue(_) | Statement::Panic(_) | Statement::Unwind { .. } => false,
+            Statement::Continue(_) | Statement::Panic(..) | Statement::Unwind { .. } => false,
             Statement::Declare(_)
             | Statement::Set(..)
             | Statement::SetGlobal(..)

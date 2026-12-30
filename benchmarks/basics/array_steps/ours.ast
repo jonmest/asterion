@@ -1,0 +1,15 @@
+/// `map`, `filter`, and `fold` whose arrays are used again, so that each of them has to be made.
+
+import rounds
+
+fn work(numbers: local Array[i64]) -> i64 {
+  let tripled = numbers.map(fn(number) number * 3)
+  let even = tripled.filter(fn(number) number % 2 == 0)
+  let sum = even.fold(0, fn(sum, number) sum + number)
+  sum + tripled.len().to_i64() + even.len().to_i64()
+}
+
+fn main() {
+  let numbers = rounds.numbers(rounds.size(), 1000)
+  rounds.run(fn() "${work(numbers)}")
+}

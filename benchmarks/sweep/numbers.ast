@@ -1,0 +1,175 @@
+/// Numbers of all kinds, ranges, and how values are compared.
+
+import std/core/decimal (Decimal)
+
+import cases (Case, each, once, size)
+
+pub fn all() -> Array[Case] {
+  of_all_numbers()
+    .concat(of_integers())
+    .concat(of_floats())
+    .concat(of_decimals())
+    .concat(of_ranges())
+    .concat(of_comparing())
+}
+
+fn of_all_numbers() -> Array[Case] {
+  [
+    each("numeric.smallest", fn(number) number.max(i64.smallest())),
+    each("numeric.largest", fn(number) number.min(i64.largest())),
+    each("numeric.modulo", fn(number) (-number).modulo(7)),
+    each("numeric.from_u64", fn(_) i64.from_u64(7)),
+    each("numeric.to_i8", fn(number) (number % 100).to_i8()),
+    each("numeric.try_to_i8", fn(number) number.try_to_i8()),
+    each("numeric.to_i16", fn(number) (number % 100).to_i16()),
+    each("numeric.try_to_i16", fn(number) number.try_to_i16()),
+    each("numeric.to_i32", fn(number) number.to_i32()),
+    each("numeric.try_to_i32", fn(number) number.try_to_i32()),
+    each("numeric.to_i64", fn(number) number.to_f64().to_i64()),
+    each("numeric.try_to_i64", fn(number) number.to_f64().try_to_i64()),
+    each("numeric.to_u8", fn(number) (number % 100).to_u8()),
+    each("numeric.try_to_u8", fn(number) number.try_to_u8()),
+    each("numeric.to_u16", fn(number) (number % 100).to_u16()),
+    each("numeric.try_to_u16", fn(number) number.try_to_u16()),
+    each("numeric.to_u32", fn(number) number.to_u32()),
+    each("numeric.try_to_u32", fn(number) number.try_to_u32()),
+    each("numeric.to_u64", fn(number) number.to_u64()),
+    each("numeric.try_to_u64", fn(number) number.try_to_u64()),
+    each("numeric.to_usize", fn(number) number.to_usize()),
+    each("numeric.try_to_usize", fn(number) number.try_to_usize()),
+    each("numeric.to_f32", fn(number) number.to_f32()),
+    each("numeric.to_f64", fn(number) number.to_f64()),
+  ]
+}
+
+fn of_integers() -> Array[Case] {
+  [
+    each("integer.abs", fn(number) (-number).abs()),
+    each("integer.signum", fn(number) number.signum()),
+    each("integer.pow", fn(number) (number % 10).pow(3)),
+    each("integer.try_add", fn(number) number.try_add(1)),
+    each("integer.try_sub", fn(number) number.try_sub(1)),
+    each("integer.try_mul", fn(number) number.try_mul(3)),
+    each("integer.try_div", fn(number) number.try_div(3)),
+    each("integer.try_rem", fn(number) number.try_rem(3)),
+    each("integer.try_pow", fn(number) (number % 10).try_pow(3)),
+    each("integer.saturating_add", fn(number) number.saturating_add(1)),
+    each("integer.saturating_sub", fn(number) number.saturating_sub(1)),
+    each("integer.saturating_mul", fn(number) number.saturating_mul(3)),
+    each("integer.wrapping_add", fn(number) number.wrapping_add(1)),
+    each("integer.wrapping_sub", fn(number) number.wrapping_sub(1)),
+    each("integer.wrapping_mul", fn(number) number.wrapping_mul(3)),
+    each("integer.bit_and", fn(number) number.bit_and(255)),
+    each("integer.bit_or", fn(number) number.bit_or(255)),
+    each("integer.bit_xor", fn(number) number.bit_xor(255)),
+    each("integer.bit_not", fn(number) number.bit_not()),
+    each("integer.shift_left", fn(number) number.shift_left(3)),
+    each("integer.shift_right", fn(number) number.shift_right(3)),
+    each("integer.try_shift_left", fn(number) number.try_shift_left(3)),
+    each("integer.try_shift_right", fn(number) number.try_shift_right(3)),
+    each("integer.count_ones", fn(number) number.count_ones()),
+    each("integer.leading_zeros", fn(number) number.leading_zeros()),
+    each("integer.trailing_zeros", fn(number) number.trailing_zeros()),
+    each("integer.to_base", fn(number) number.to_base(16)),
+    each("integer.parse", fn(_) i64.parse("12345")),
+    each("integer.parse that fails", fn(_) i64.parse("x")),
+    each("integer.parse_base", fn(_) i64.parse_base("3039", 16)),
+    each("integer % 7", fn(number) number % 7),
+    each("integer as text", fn(number) "${number}"),
+  ]
+}
+
+fn of_floats() -> Array[Case] {
+  [
+    each("float.from_f64", fn(number) f32.from_f64(number.to_f64())),
+    each("float.infinity", fn(number) number.to_f64().min(f64.infinity())),
+    each("float.nan", fn(_) f64.nan()),
+    each("float.pi", fn(number) number.to_f64() * f64.pi()),
+    each("float.is_nan", fn(number) number.to_f64().is_nan()),
+    each("float.is_finite", fn(number) number.to_f64().is_finite()),
+    each("float.to_bits", fn(number) number.to_f64().to_bits()),
+    each("float.from_bits", fn(number) f64.from_bits(number.to_u64())),
+    each("float.abs", fn(number) number.to_f64().abs()),
+    each("float.floor", fn(number) (number.to_f64() / 7.0).floor()),
+    each("float.ceil", fn(number) (number.to_f64() / 7.0).ceil()),
+    each("float.trunc", fn(number) (number.to_f64() / 7.0).trunc()),
+    each("float.round", fn(number) (number.to_f64() / 7.0).round()),
+    each("float.round to two places", fn(number) (number.to_f64() / 7.0).round(places: 2)),
+    each("float.to_fixed", fn(number) (number.to_f64() / 7.0).to_fixed(2)),
+    each("float.sqrt", fn(number) number.to_f64().sqrt()),
+    each("float.pow", fn(number) number.to_f64().pow(1.5)),
+    each("float.exp", fn(number) (number % 10).to_f64().exp()),
+    each("float.ln", fn(number) number.to_f64().ln()),
+    each("float.log2", fn(number) number.to_f64().log2()),
+    each("float.log10", fn(number) number.to_f64().log10()),
+    each("float.hypot", fn(number) number.to_f64().hypot(3.0)),
+    each("float.sin", fn(number) number.to_f64().sin()),
+    each("float.cos", fn(number) number.to_f64().cos()),
+    each("float.tan", fn(number) number.to_f64().tan()),
+    each("float.asin", fn(number) (number.to_f64() / 1000003.0).asin()),
+    each("float.acos", fn(number) (number.to_f64() / 1000003.0).acos()),
+    each("float.atan", fn(number) number.to_f64().atan()),
+    each("float.atan2", fn(number) number.to_f64().atan2(3.0)),
+    each("float.parse", fn(_) f64.parse("3.14")),
+    each("float as text", fn(number) "${number.to_f64() / 7.0}"),
+  ]
+}
+
+fn of_decimals() -> Array[Case] {
+  [
+    each("decimal.new", fn(number) Decimal.new(number)),
+    each("decimal.from_f64", fn(number) Decimal.from_f64(number.to_f64() / 8.0)),
+    each("decimal.parse", fn(_) Decimal.parse("84.50")),
+    each("decimal.to_f64", fn(_) decimal"84.5".to_f64()),
+    each("decimal.try_to_i64", fn(_) decimal"84".try_to_i64()),
+    each("decimal.places", fn(_) decimal"84.5".places()),
+    each("decimal.to_fixed", fn(_) decimal"84.5".to_fixed(2)),
+    each("decimal.abs", fn(_) decimal"-84.5".abs()),
+    each("decimal.round", fn(_) decimal"84.555".round(places: 2)),
+    each("decimal.divide", fn(_) decimal"84.5".divide(decimal"3", 2)),
+    each("decimal * other + third", fn(_) decimal"7.1" * decimal"1.25" + decimal"0.5"),
+    each("decimal as text", fn(_) "${decimal"84.5"}"),
+  ]
+}
+
+fn of_ranges() -> Array[Case] {
+  [
+    each("range.len", fn(number) (0..number).len()),
+    each("range.is_empty", fn(number) (0..number).is_empty()),
+    each("range.first", fn(number) (0..number).first()),
+    each("range.last", fn(number) (0..number).last()),
+    each("range.get", fn(number) (0..number).get(3)),
+    each("range.contains", fn(number) (0..number).contains(3)),
+    each("range.place_of_number", fn(number) number.place_of_number()),
+    each("range.number_at", fn(number) i64.number_at(number.place_of_number())),
+    once("range.reverse", size, fn(n) {
+      let mut sum: i64 = 0
+      for number in (0..n).reverse() { sum += number }
+      sum
+    }),
+    once("range.step_by", size, fn(n) {
+      let mut sum: i64 = 0
+      for number in (0..n * 3).step_by(3) { sum += number }
+      sum
+    }),
+    once("range in a loop", size, fn(n) {
+      let mut sum: i64 = 0
+      for number in 0..n { sum += number }
+      sum
+    }),
+    once("range as an array", size, fn(n) (0..n).to_array()),
+  ]
+}
+
+fn of_comparing() -> Array[Case] {
+  [
+    each("compare.eq", fn(number) number.eq(5)),
+    each("compare.compare", fn(number) number.compare(5)),
+    each("compare.max", fn(number) number.max(5)),
+    each("compare.min", fn(number) number.min(5)),
+    each("compare.clamp", fn(number) number.clamp(low: 1, high: 50)),
+    each("compare.try_clamp", fn(number) number.try_clamp(low: 1, high: 50)),
+    each("compare.then", fn(number) number.compare(5).then(Less)),
+    each("compare.reverse", fn(number) number.compare(5).reverse()),
+  ]
+}

@@ -1,0 +1,11 @@
+/// Sorting whole numbers. The array that was there stays as it is.
+
+import rounds
+
+fn main() {
+  let numbers = rounds.numbers(rounds.size(), 1000000)
+  rounds.run(fn() {
+    let sorted = numbers.sort()
+    "${sorted[0]}/${sorted[sorted.len() / 2]}/${sorted[sorted.len() - 1]}"
+  })
+}

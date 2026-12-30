@@ -1,5 +1,6 @@
 //! The commands for everyday work.
 
+mod benchmarks;
 mod check;
 mod completions;
 mod coverage;

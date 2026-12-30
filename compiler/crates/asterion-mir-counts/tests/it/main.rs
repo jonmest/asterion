@@ -14,10 +14,10 @@ mod panics;
 #[cfg(test)]
 mod release;
 #[cfg(test)]
-mod reuse;
-#[cfg(test)]
 mod simplify;
 #[cfg(test)]
 mod stops;
+#[cfg(test)]
+mod takes;
 #[cfg(test)]
 mod verify;

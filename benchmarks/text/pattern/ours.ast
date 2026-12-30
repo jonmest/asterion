@@ -1,0 +1,30 @@
+/// A regular expression with groups that goes over a log.
+
+import std/text/regex
+
+import rounds
+
+fn slow_time(log: String) -> (i64, i64) {
+  let mut count: i64 = 0
+  let mut time: i64 = 0
+  for found in regex"(GET|POST) (/[a-z]+)/\d+ (\d{3}) (\d+)ms".find_all(log) {
+    let (Some(status), Some(milliseconds)) = (found.group(3), found.group(4)) else { continue }
+    if status == "500" { count += 1 }
+    time += i64.parse(milliseconds).unwrap_or(0)
+  }
+  (count, time)
+}
+
+fn line(number: i64) -> String {
+  let method = if number % 3 == 0 { "POST" } else { "GET" }
+  let status = if number % 11 == 0 { 500 } else { 200 }
+  "2026-12-01T10:00:00Z info ${method} /books/${number} ${status} ${number % 300}ms from 10.0.0.${number % 250}"
+}
+
+fn main() {
+  let log = rounds.numbers(rounds.size(), 100000).map(line).join("\n")
+  rounds.run(fn() {
+    let (count, time) = slow_time(log)
+    "${count}/${time}"
+  })
+}

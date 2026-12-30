@@ -35,11 +35,18 @@ pub fn push(array: u64, item: u64, objects: u64) -> u64 {
     result
 }
 
-/// `push`, but in place if nothing else refers to the array.
+/// What a function makes of a copy of an array that others have as well, whose reference this lets go of.
+pub(super) fn copied(array: u64, change: impl FnOnce(u64) -> u64) -> u64 {
+    let changed = change(array);
+    objects::release(array);
+    changed
+}
+
+/// `push`, which takes the reference to the array, and changes the array itself if that was the only one.
 #[must_use]
 pub fn push_owned(array: u64, item: u64, objects: u64) -> u64 {
     if !objects::is_only(array) {
-        return push(array, item, objects);
+        return copied(array, |array| push(array, item, objects));
     }
     let current = shape(array);
     let kind = if objects != 0 || current.is_some_and(|shape| shape.kind == Kind::Objects) {
@@ -61,7 +68,6 @@ pub fn push_owned(array: u64, item: u64, objects: u64) -> u64 {
     if current.is_some_and(|shape| shape.kind != kind) {
         set_kind(array, kind);
     }
-    objects::retain(array);
     if kind == Kind::Objects {
         objects::retain(item);
     }
@@ -88,17 +94,14 @@ pub fn concat(array: u64, others: u64, objects: u64) -> u64 {
     result
 }
 
-/// `concat`, but in place if nothing else refers to the first array.
+/// `concat`, which takes the reference to the first array, and changes that itself if that was the only one.
 #[must_use]
 pub fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
     if !objects::is_only(array) {
-        return concat(array, others, objects);
+        return copied(array, |array| concat(array, others, objects));
     }
     let kind = kind_for(array, objects.max(u64::from(holds_objects(others))));
-    if others == array {
-        return double(array, kind);
-    }
-    // `others` is distinct and stays as it is while `array` moves to a new place.
+    // `others` is another array, because the caller has a reference to that as well.
     let left = length(array);
     let added = length(others);
     let total = left.saturating_add(added);
@@ -109,19 +112,6 @@ pub fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
     copy_elements(changed, left, others, 0, added);
     memory::write(changed, LENGTH, total);
     share_added(changed, left, added);
-    changed
-}
-
-/// The array after itself, in place if nothing else refers to it.
-fn double(array: u64, kind: Kind) -> u64 {
-    let length = length(array);
-    let total = length.saturating_add(length);
-    let changed = with_room(array, total, kind);
-    if kind == Kind::Objects {
-        retain_range(changed, 0, length);
-    }
-    copy_elements(changed, length, changed, 0, length);
-    memory::write(changed, LENGTH, total);
     changed
 }
 
@@ -159,20 +149,21 @@ fn retain_for_with(array: u64, length: u64, place: Option<u64>) {
     }
 }
 
-/// `with`, but in place if nothing else refers to the array.
+/// `with`, which takes the reference to the array, and changes the array itself if that was the only one.
 #[must_use]
 pub fn with_owned(array: u64, position: u64, item: u64) -> u64 {
     if !objects::is_only(array) || position >= length(array) {
-        return with(array, position, item);
+        return copied(array, |array| with(array, position, item));
     }
-    let old = element(array, position);
     if kind(array) == Kind::Objects {
+        let old = element(array, position);
         objects::retain(item);
+        set(array, position, item);
+        share_added(array, position, 1);
         objects::release(old);
+    } else {
+        set(array, position, item);
     }
-    set(array, position, item);
-    share_added(array, position, 1);
-    objects::retain(array);
     array
 }
 
@@ -215,11 +206,11 @@ pub fn take(array: u64, count: u64) -> u64 {
     slice(array, 0, count)
 }
 
-/// `take`, but in place if nothing else refers to the array.
+/// `take`, which takes the reference to the array, and changes the array itself if that was the only one.
 #[must_use]
 pub fn take_owned(array: u64, count: u64) -> u64 {
     if !objects::is_only(array) {
-        return take(array, count);
+        return copied(array, |array| take(array, count));
     }
     let length = length(array);
     if count < length {
@@ -230,7 +221,6 @@ pub fn take_owned(array: u64, count: u64) -> u64 {
         }
         memory::write(array, LENGTH, count);
     }
-    objects::retain(array);
     array
 }
 
@@ -244,13 +234,12 @@ pub(super) fn share_added(array: u64, from: u64, count: u64) {
     }
 }
 
-/// The array to change in place, with room for `length` elements and of the kind `kind`, as a new
-/// reference: the array itself if it has the room, or else a new one with more room, to which its
-/// elements move, so that the old one keeps none.
+/// The array to change in place, with room for `length` elements and of the kind `kind`: the array itself
+/// if it has the room, or else a new one with more room, to which its elements move. It takes the only
+/// reference to the array.
 pub(super) fn with_room(array: u64, length: u64, kind: Kind) -> u64 {
     if length <= room(array) {
         set_kind(array, kind);
-        objects::retain(array);
         return array;
     }
     let old = self::length(array);
@@ -259,6 +248,7 @@ pub(super) fn with_room(array: u64, length: u64, kind: Kind) -> u64 {
     let moved = allocate(room, old, kind);
     copy_elements(moved, 0, array, 0, old);
     memory::write(array, LENGTH, 0);
+    objects::release(array);
     moved
 }
 
@@ -371,7 +361,7 @@ mod tests {
     use asterion_abi::{COUNT, Kind};
     use asterion_runtime_objects::{memory, objects};
 
-    use super::{concat_owned, elements, length, new, push, push_owned, slice, take_owned};
+    use super::{concat_owned, elements, new, push, push_owned, slice, take_owned, with_owned};
 
     fn numbers(elements: &[u64]) -> u64 {
         new(elements, Kind::Numbers)
@@ -383,19 +373,19 @@ mod tests {
         let array = numbers(&[1, 2, 3, 4]);
         let first = push_owned(array, 5, 0);
         assert_ne!(first, array);
-        assert_eq!(length(array), 0);
-        objects::release(array);
         let second = push_owned(first, 6, 0);
         assert_eq!(second, first);
-        assert_eq!(memory::read(second, COUNT), 2);
-        objects::release(first);
+        assert_eq!(memory::read(second, COUNT), 1);
         assert_eq!(elements(second), [1, 2, 3, 4, 5, 6]);
-        let taken = take_owned(second, 2);
-        objects::release(second);
-        assert_eq!(elements(taken), [1, 2]);
+        let changed = with_owned(second, 1, 9);
+        assert_eq!((changed, memory::read(changed, COUNT)), (second, 1));
+        let taken = take_owned(changed, 2);
+        assert_eq!((taken, elements(taken)), (changed, vec![1, 9]));
+        // Whoever puts an array after itself needs a second reference to it.
+        objects::retain(taken);
         let doubled = concat_owned(taken, taken, 0);
         objects::release(taken);
-        assert_eq!(elements(doubled), [1, 2, 1, 2]);
+        assert_eq!(elements(doubled), [1, 9, 1, 9]);
         objects::release(doubled);
     }
 
@@ -412,7 +402,7 @@ mod tests {
         assert_eq!(elements(copy), [1, 2, 4]);
         let sliced = slice(array, 1, 9);
         assert_eq!(elements(sliced), [2]);
-        for object in [pushed, copy, sliced, array, array] {
+        for object in [pushed, copy, sliced, array] {
             objects::release(object);
         }
     }

@@ -89,7 +89,7 @@ impl Scan {
                 | Statement::Return(_)
                 | Statement::Unwind { .. }
                 | Statement::SetField { .. }
-                | Statement::Panic(_)
+                | Statement::Panic(..)
                 | Statement::Dup(_)
                 | Statement::Drop(_) => {}
             }

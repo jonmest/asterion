@@ -56,7 +56,7 @@ impl Lowering<'_, '_> {
         if !self.context.answers_requests() || !self.has_deferred() {
             return self.push(statement);
         }
-        if let Statement::Panic(message) = statement {
+        if let Statement::Panic(message, _) = statement {
             let raised = self.raise(message, self.exits.len());
             self.keep_problem(raised);
             return;
@@ -214,7 +214,8 @@ impl Lowering<'_, '_> {
         if self.context.answers_requests() {
             return self.raise(message, position + 1);
         }
-        self.push(Statement::Panic(message));
+        // No line of the program panics here, only the `defer` around all of them.
+        self.push(Statement::Panic(message, None));
         Ok(())
     }
 
@@ -225,7 +226,7 @@ impl Lowering<'_, '_> {
         self.push(Statement::Let(raised, value));
         self.leave_after_panic(around)?;
         // It says to the passes after the lowering that the code goes no further.
-        self.push(Statement::Panic(message));
+        self.push(Statement::Panic(message, self.at));
         Ok(())
     }
 

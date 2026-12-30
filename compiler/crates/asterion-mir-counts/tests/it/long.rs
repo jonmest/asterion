@@ -50,10 +50,6 @@ fn choosing(count: u32) -> Program {
 /// Does everything between the lowering and the machine code.
 fn run_all(program: Program) {
     let program = asterion_mir_counts::add_counts(program);
-    let program = asterion_mir_counts::release_early(program);
-    let program = asterion_mir_counts::remove_copies(program);
-    let program = asterion_mir_counts::remove_borrowed_counts(program);
-    let program = asterion_mir_counts::reuse_in_place(program);
     let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
     assert!(mistakes.is_empty(), "{}", mir::lines(&mistakes));
 }

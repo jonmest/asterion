@@ -1,6 +1,7 @@
 //! The printed form of MIR, whose numbers of statements the messages of the check use.
 
 use asterion_abi::RuntimeFunction;
+use asterion_mir::Holds;
 use asterion_mir::{
     Block, Class, Convention, Function, FunctionId, LabelId, Local, LocalId, Program, Statement,
     Static, StaticId, Value,
@@ -13,6 +14,7 @@ fn everything() -> Function {
         name: name.to_owned(),
         class,
         site: None,
+        holds: Holds::Value,
     };
     let body = vec![
         Statement::Let(l(1), Value::Static(StaticId(0))),
@@ -29,7 +31,7 @@ fn everything() -> Function {
             value: l(0),
             cases: vec![
                 Block(vec![Statement::Set(l(2), l(1))]),
-                Block(vec![Statement::Panic(l(1))]),
+                Block(vec![Statement::Panic(l(1), None)]),
             ],
         },
         Statement::Labeled(LabelId(2), Block(vec![Statement::Dup(l(2))])),
@@ -44,6 +46,7 @@ fn everything() -> Function {
         name: "everything".to_owned(),
         convention: Convention::Code,
         parameters: vec![l(0)],
+        taken: asterion_mir::Taken::NOTHING,
         locals: vec![
             local("flag", Class::Number),
             local("s", Class::Object),

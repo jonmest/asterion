@@ -1,0 +1,37 @@
+/// Failures that go up through two functions until somebody looks at them. One call of a hundred fails.
+
+import rounds
+
+type Problem = SoldOut { item: i64 } | TooMany
+
+fn in_stock(item: i64) -> i64 does Fail[Problem] {
+  if item % 100 == 99 { Fail.raise(SoldOut { item }) }
+  item % 7
+}
+
+fn price(item: i64) -> i64 does Fail[Problem] {
+  let count = in_stock(item)?
+  if count > 6 { Fail.raise(TooMany) }
+  count * 3 + 1
+}
+
+fn sum(size: i64) -> (i64, i64) {
+  let mut sum: i64 = 0
+  let mut missing: i64 = 0
+  for item in 0..size {
+    match price(item) {
+      Ok(price) => sum += price
+      Err(SoldOut { item }) => missing += item % 10
+      Err(TooMany) => missing += 1
+    }
+  }
+  (sum, missing)
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() {
+    let (sum, missing) = sum(size)
+    "${sum}/${missing}"
+  })
+}

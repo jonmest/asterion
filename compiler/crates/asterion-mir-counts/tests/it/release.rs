@@ -26,7 +26,7 @@ fn drops(Block(statements): &Block) -> usize {
             | Statement::Continue(_)
             | Statement::Return(_)
             | Statement::Unwind { .. }
-            | Statement::Panic(_)
+            | Statement::Panic(..)
             | Statement::Dup(_) => 0,
         })
         .sum()
@@ -71,20 +71,16 @@ fn a_value_is_let_go_of_after_its_last_use() {
         "\
 main(l0)
   locals: l0 flag (number), l1 s (object), l2 joined (object), l3 last (object)
- 0  l1 = static s0
- 1  l2 = runtime ast_text_join(l1, l1)
- 2  drop l1
- 3  if l0 {
- 4    dup l2
- 5    drop l2
- 6    return l2
-    } else {
-    }
- 7  drop l2
- 8  l3 = static s0
- 9  dup l3
-10  drop l3
-11  return l3
+0  l1 = static s0
+1  l2 = runtime ast_text_join(l1, l1)
+2  drop l1
+3  if l0 {
+4    return l2
+   } else {
+5    drop l2
+   }
+6  l3 = static s0
+7  return l3
 "
     );
 }
@@ -130,14 +126,6 @@ fn the_drops_at_the_ways_out_grow_with_the_length_of_the_function_not_its_square
     assert!(
         sixteen <= 2 * eight + 2,
         "8 checks have {eight} drops, 16 have {sixteen}"
-    );
-    let plain = |count| {
-        let program = asterion_mir_counts::add_counts(checked(count));
-        drops(&program.functions.first().unwrap().body)
-    };
-    assert!(
-        plain(16) > 3 * plain(8),
-        "without the pass, the drops grow with the square"
     );
 }
 
@@ -226,26 +214,20 @@ main(l0)
   locals: l0 flag (number), l1 all (object), l2 first (object), l3 made (object), l4 again (object)
  0  declare l1
  1  l2 = static s0
- 2  dup l2
- 3  set l1 = l2
- 4  loop '0 {
- 5    l3 = runtime ast_text_join(l1, l1)
- 6    dup l3
- 7    drop l1
- 8    set l1 = l3
- 9    drop l3
-10    if l0 {
-11      continue '0
+ 2  set l1 = l2
+ 3  loop '0 {
+ 4    l3 = runtime ast_text_join(l1, l1)
+ 5    drop l1
+ 6    set l1 = l3
+ 7    if l0 {
+ 8      continue '0
       } else {
-12      l4 = runtime ast_text_join(l1, l1)
-13      dup l4
-14      drop l1
-15      set l1 = l4
-16      drop l4
-17      continue '0
+ 9      l4 = runtime ast_text_join(l1, l1)
+10      drop l1
+11      set l1 = l4
+12      continue '0
       }
-18    dup l1
-19    return l1
+13    return l1
     }
 "
     );

@@ -1,0 +1,79 @@
+/// Every order of a few numbers, and how often its first ones have to be turned around until a 0 is in
+/// front (fannkuch).
+
+import rounds
+
+/// The first `count` elements the other way round.
+fn turned(items: Array[usize], count: usize) -> Array[usize] {
+  let mut items = items
+  let mut low: usize = 0
+  let mut high = count - 1
+
+  while low < high {
+    let item = items[low]
+    items[low] = items[high]
+    items[high] = item
+    low += 1
+    high -= 1
+  }
+
+  items
+}
+
+/// How many turns an order needs.
+fn turns(order: Array[usize]) -> i64 {
+  let mut order = order
+  let mut turns: i64 = 0
+  while order[0] != 0 {
+    order = turned(order, order[0] + 1)
+    turns += 1
+  }
+  turns
+}
+
+/// The next order: the first `place + 1` elements move by one, for the smallest place that has moves left.
+fn next(order: Array[usize], left: Array[usize]) -> Option[(Array[usize], Array[usize])] {
+  let mut order = order
+  let mut left = left
+
+  for place in 1..order.len() {
+    let first = order[0]
+    for at in 0..place { order[at] = order[at + 1] }
+    order[place] = first
+    if left[place] > 0 {
+      left[place] -= 1
+      return Some((order, left))
+    }
+    left[place] = place
+  }
+
+  None
+}
+
+fn most_turns(size: usize) -> (i64, i64) {
+  let mut order = (0..size).to_array()
+  let mut left = order
+  let mut most: i64 = 0
+  let mut sum: i64 = 0
+  let mut sign: i64 = 1
+
+  while true {
+    let count = turns(order)
+    most = most.max(count)
+    sum += sign * count
+    sign = -sign
+    let Some((new_order, new_left)) = next(order, left) else { break }
+    order = new_order
+    left = new_left
+  }
+
+  (sum, most)
+}
+
+fn main() {
+  let size = rounds.size().to_usize()
+  rounds.run(fn() {
+    let (sum, most) = most_turns(size)
+    "${sum}/${most}"
+  })
+}

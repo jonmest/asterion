@@ -9,9 +9,6 @@ use crate::mir;
 
 fn simplified(program: asterion_mir::Program, id: usize) -> String {
     let program = asterion_mir_counts::add_counts(program);
-    let program = asterion_mir_counts::release_early(program);
-    let program = asterion_mir_counts::remove_copies(program);
-    let program = asterion_mir_counts::remove_borrowed_counts(program);
     let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
     assert!(mistakes.is_empty(), "{}\n{program}", mir::lines(&mistakes));
     program
@@ -19,6 +16,15 @@ fn simplified(program: asterion_mir::Program, id: usize) -> String {
         .get(id)
         .map(ToString::to_string)
         .unwrap_or_default()
+}
+
+/// Whether `local` still has its reference where the first line with `read` is.
+fn kept_until(text: &str, local: &str, read: &str) -> bool {
+    let read = text.find(read);
+    let gone = text
+        .find(&format!("drop {local}\n"))
+        .or_else(|| text.find("l5 = "));
+    read.zip(gone).is_some_and(|(read, gone)| read < gone)
 }
 
 // [ARC-14]
@@ -50,8 +56,7 @@ fn a_copy_read_before_the_variable_changes_needs_no_count() {
         ],
     );
     let text = simplified(mir::program(vec![main]), 0);
-    assert!(!text.contains("copy l1"), "{text}");
-    assert!(!text.contains("dup l2"), "{text}");
+    assert!(!text.contains("dup"), "{text}");
 }
 
 // [ARC-14]
@@ -93,14 +98,11 @@ fn a_borrowed_read_from_a_closure_cell_keeps_its_count() {
     let main = mir::function(
         "main",
         1,
-        "closure* box* value* text_len* length",
+        "closure* box^ called read* length",
         vec![
             mir::define(1, Value::Field(mir::l(0), 0)),
-            mir::define(
-                2,
-                Value::Runtime(RuntimeFunction::TextJoin, vec![mir::l(1), mir::l(1)]),
-            ),
             mir::define(3, Value::Field(mir::l(1), 0)),
+            mir::define(2, Value::CallClosure(mir::l(0), vec![])),
             mir::define(4, Value::Length(mir::l(3))),
             mir::ret(4),
         ],
@@ -191,7 +193,7 @@ fn a_change_in_a_stopped_block_that_falls_through_keeps_the_count() {
 
 // [ARC-14]
 #[test]
-fn an_argument_of_a_call_keeps_its_count() {
+fn an_argument_of_a_call_borrows_from_an_object_that_is_kept() {
     let dummy = mir::function(
         "dummy",
         0,
@@ -224,12 +226,13 @@ fn an_argument_of_a_call_keeps_its_count() {
         ],
     );
     let text = simplified(mir::program(vec![main, dummy]), 0);
-    assert!(text.contains("dup l2"), "{text}");
+    assert!(!text.contains("dup l2"), "{text}");
+    assert!(kept_until(&text, "l1", "length l2"), "{text}");
 }
 
 // [ARC-14]
 #[test]
-fn an_argument_of_a_closure_call_keeps_its_count() {
+fn an_argument_of_a_closure_call_borrows_from_an_object_that_is_kept() {
     let body = mir::function(
         "body",
         0,
@@ -263,7 +266,8 @@ fn an_argument_of_a_closure_call_keeps_its_count() {
         ],
     );
     let text = simplified(mir::program(vec![main, body]), 0);
-    assert!(text.contains("dup l2"), "{text}");
+    assert!(!text.contains("dup l2"), "{text}");
+    assert!(kept_until(&text, "l1", "length l2"), "{text}");
 }
 
 // [ARC-14]
@@ -293,14 +297,24 @@ fn an_alias_made_through_set_keeps_the_count() {
 
 // [ARC-14]
 #[test]
-fn aliased_parameters_change_each_other() {
-    let main = mir::function(
+fn a_function_never_changes_an_argument_that_it_got_twice() {
+    let caller = mir::function(
         "main",
-        2,
-        "one* two* read* zero taken length",
+        0,
+        "items* length",
         vec![
-            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(0, Value::Array(vec![])),
+            mir::define(1, mir::call(1, &[0, 0])),
+            mir::ret(1),
+        ],
+    );
+    let work = mir::function(
+        "work",
+        2,
+        "one* two* read* zero taken* length",
+        vec![
             mir::define(3, Value::Number(0)),
+            mir::define(2, Value::Element(mir::l(1), mir::l(3))),
             mir::define(
                 4,
                 Value::Runtime(RuntimeFunction::ArrayTakeOwned, vec![mir::l(0), mir::l(3)]),
@@ -309,13 +323,17 @@ fn aliased_parameters_change_each_other() {
             mir::ret(5),
         ],
     );
-    let text = simplified(mir::program(vec![main]), 0);
-    assert!(text.contains("dup l2"), "{text}");
+    let program = mir::program(vec![caller, work]);
+    let text = simplified(program.clone(), 0);
+    // The array has two references while the function runs, so it changes a copy.
+    let call = text.find("call f1(take l0, l0)").unwrap();
+    assert!(text.find("dup l0").is_some_and(|dup| dup < call), "{text}");
+    assert!(!simplified(program, 1).contains("dup"));
 }
 
 // [ARC-14]
 #[test]
-fn a_field_read_from_an_object_parameter_keeps_its_count() {
+fn a_field_read_from_an_object_parameter_borrows_from_it() {
     let main = mir::function(
         "main",
         1,
@@ -328,12 +346,12 @@ fn a_field_read_from_an_object_parameter_keeps_its_count() {
         ],
     );
     let text = simplified(mir::program(vec![main]), 0);
-    assert!(text.contains("dup l2"), "{text}");
+    assert!(!text.contains("dup"), "{text}");
 }
 
 // [ARC-14]
 #[test]
-fn a_field_that_is_read_after_its_object_went_into_another_one_keeps_its_count() {
+fn an_object_that_went_into_another_one_is_kept_while_its_field_is_read() {
     let object = |fields: &[u32]| Value::New {
         tag: 0,
         fields: fields.iter().map(|field| mir::l(*field)).collect(),
@@ -355,6 +373,6 @@ fn a_field_that_is_read_after_its_object_went_into_another_one_keeps_its_count()
             ],
         );
         let text = simplified(mir::program(vec![main]), 0);
-        assert!(text.contains("dup l2"), "{text}");
+        assert!(kept_until(&text, "l1", "length l2"), "{text}");
     }
 }

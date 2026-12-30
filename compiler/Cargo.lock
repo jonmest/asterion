@@ -53,6 +53,7 @@ dependencies = [
  "asterion-mir",
  "asterion-mir-counts",
  "asterion-mir-lower",
+ "asterion-mir-simplify",
  "asterion-mir-verify",
  "asterion-proto",
  "asterion-render",
@@ -169,6 +170,15 @@ dependencies = [
  "asterion-mir",
  "asterion-span",
  "asterion-spec",
+]
+
+[[package]]
+name = "asterion-mir-simplify"
+version = "0.1.0"
+dependencies = [
+ "asterion-abi",
+ "asterion-mir",
+ "asterion-mir-verify",
 ]
 
 [[package]]

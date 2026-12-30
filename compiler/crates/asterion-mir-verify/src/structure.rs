@@ -11,7 +11,7 @@ use crate::mistake::{Place, What};
 use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ownership;
-use asterion_mir::{Block, Class, LabelId, LocalId, Statement, StaticId};
+use asterion_mir::{Block, Class, FunctionId, LabelId, LocalId, Statement, StaticId, Taken};
 
 /// Checks the names in a function.
 pub(crate) fn check(reporter: &mut Reporter<'_>, unchecked: Unchecked) {
@@ -31,6 +31,7 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, unchecked: Unchecked) {
         around: Vec::new(),
         next: 0,
         unchecked,
+        lent: BTreeSet::new(),
     };
     names.block(&code.body);
 }
@@ -48,6 +49,8 @@ struct Names<'reporter, 'program> {
     next: u32,
     /// Whether a value that gives a stop signal needs a `Stopped`.
     unchecked: Unchecked,
+    /// The locals without counts that are a copy of an object, whose reference stays where it was.
+    lent: BTreeSet<LocalId>,
 }
 
 /// A loop or block around a statement.
@@ -113,6 +116,18 @@ impl Names<'_, '_> {
                     self.reporter
                         .about(Some(*local), Some(place), What::NumberAsObject);
                 }
+                if let Value::Copy(from) = value
+                    && !counted
+                    && self.reporter.class(*from).is_some_and(Class::is_counted)
+                {
+                    self.lent.insert(*local);
+                }
+            }
+            Statement::Set(local, value) if self.lent.contains(value) => {
+                if self.reporter.class(*local).is_some_and(Class::is_counted) {
+                    self.reporter
+                        .about(Some(*value), Some(place), What::LentAsObject);
+                }
             }
             Statement::Declare(local) => self.define(*local, place),
             Statement::SetGlobal(global, _) => self.reporter.global(*global, place),
@@ -144,7 +159,7 @@ impl Names<'_, '_> {
             | Statement::SetField { .. }
             | Statement::Unwind { .. }
             | Statement::Return(_)
-            | Statement::Panic(_)
+            | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_) => {}
         }
@@ -160,8 +175,13 @@ impl Names<'_, '_> {
                 self.reporter.global(*global, place);
                 Vec::new()
             }
-            Value::Call(function, _) | Value::Closure(function, _) => {
-                self.reporter.function(*function, place);
+            Value::Call(function, _, taken) => {
+                self.calls(*function, *taken, place);
+                Vec::new()
+            }
+            Value::Closure(function, _) => {
+                // Whoever calls a closure cannot know what it takes over.
+                self.calls(*function, Taken::NOTHING, place);
                 Vec::new()
             }
             Value::Copy(_)
@@ -175,7 +195,6 @@ impl Names<'_, '_> {
             | Value::CallClosure(..)
             | Value::Runtime(..)
             | Value::New { .. }
-            | Value::Reusable { .. }
             | Value::Array(_)
             | Value::Field(..)
             | Value::Tag(_)
@@ -186,6 +205,17 @@ impl Names<'_, '_> {
         };
         for id in statics {
             self.reporter.static_object(id, place);
+        }
+    }
+
+    /// A call of a function, or its address: both have to agree with it about what it takes over.
+    fn calls(&mut self, function: FunctionId, taken: Taken, place: Place) {
+        self.reporter.function(function, place);
+        let position = usize::try_from(function.0).ok();
+        let called = position.and_then(|position| self.reporter.program.functions.get(position));
+        if called.is_some_and(|called| called.taken != taken) {
+            self.reporter
+                .about(None, Some(place), What::TakesSomethingElse(function));
         }
     }
 
@@ -258,6 +288,6 @@ fn signal_after(statement: &Statement) -> Signal {
         | Statement::Return(_)
         | Statement::Stopped { .. }
         | Statement::Unwind { .. }
-        | Statement::Panic(_) => Signal::Gone,
+        | Statement::Panic(..) => Signal::Gone,
     }
 }

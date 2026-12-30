@@ -1,0 +1,41 @@
+/// The spectral norm of a matrix without an end, of which each number is calculated when it is needed.
+
+import rounds
+
+fn cell(row: i32, column: i32) -> f64 {
+  1.0 / ((row + column) * (row + column + 1) / 2 + row + 1).to_f64()
+}
+
+fn times(vector: local Array[f64], cell: fn(i32, i32) -> f64) -> Array[f64] {
+  let size = vector.len().to_i32()
+  (0..size).map(fn(row) {
+    let mut sum = 0.0
+    for column in 0..size {
+      sum += cell(row, column) * vector[column.to_usize()]
+    }
+    sum
+  })
+}
+
+fn times_both(vector: local Array[f64]) -> Array[f64] {
+  times(times(vector, cell), fn(row, column) cell(column, row))
+}
+
+fn product(one: local Array[f64], other: local Array[f64]) -> f64 {
+  one.zip(other).map(fn((a, b)) a * b).sum()
+}
+
+fn norm(size: usize) -> f64 {
+  let mut first = Array.repeat(1.0, size)
+  let mut second: Array[f64] = []
+  for _ in 0..10 {
+    second = times_both(first)
+    first = times_both(second)
+  }
+  (product(first, second) / product(second, second)).sqrt()
+}
+
+fn main() {
+  let size = rounds.size().to_usize()
+  rounds.run(fn() norm(size).to_fixed(9))
+}

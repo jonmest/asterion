@@ -1,0 +1,144 @@
+/// What programs do every day with more than one value: state that goes through functions, arrays inside of
+/// other values, and state that a handler keeps. Each has to take a time that grows with its size.
+
+import cases (Case, Point, numbers, once, points, size)
+
+type Bag = { items: Array[i64], count: i64 }
+
+fn added(bag: Bag, item: i64) -> Bag {
+  { ..bag, items: bag.items.push(item), count: bag.count + 1 }
+}
+
+fn pushed(items: Array[i64], item: i64) -> Array[i64] {
+  items.push(item)
+}
+
+fn inserted(map: Map[i64, i64], item: i64) -> Map[i64, i64] {
+  map.insert(item, item)
+}
+
+effect Counter {
+  fn add(number: i64) -> Unit
+}
+
+fn count_all(items: Array[i64]) -> Unit does Counter {
+  for item in items { Counter.add(item) }
+}
+
+pub fn all() -> Array[Case] {
+  of_state().concat(of_nested_values()).concat(of_handlers())
+}
+
+fn of_state() -> Array[Case] {
+  [
+    once("pattern: a record with an array that grows", size, fn(n) {
+      let mut bag = Bag { items: [], count: 0 }
+      for number in 0..n {
+        bag = { ..bag, items: bag.items.push(number), count: bag.count + 1 }
+      }
+      bag
+    }),
+    once("pattern: the same through a function", size, fn(n) {
+      let mut bag = Bag { items: [], count: 0 }
+      for number in 0..n { bag = bag.added(number) }
+      bag
+    }),
+    once("pattern: an array that grows through a function", size, fn(n) {
+      let mut items: Array[i64] = []
+      for number in 0..n { items = pushed(items, number) }
+      items
+    }),
+    once("pattern: a map that grows through a function", numbers, fn(items) {
+      let mut map: Map[i64, i64] = Map.new()
+      for item in items { map = inserted(map, item) }
+      map
+    }),
+    once(
+      "pattern: fold with a record",
+      numbers,
+      fn(items) items.fold(Bag { items: [], count: 0 }, added),
+    ),
+    once("pattern: fold with an array", numbers, fn(items) {
+      let none: Array[i64] = []
+      items.fold(none, fn(all, item) all.push(item))
+    }),
+    once("pattern: fold with a map", numbers, fn(items) {
+      let none: Map[i64, i64] = Map.new()
+      items.fold(none, fn(map, item) map.insert(item, item))
+    }),
+  ]
+}
+
+fn of_nested_values() -> Array[Case] {
+  [
+    once("pattern: grid[y][x] = value", size, fn(n) {
+      let mut grid = Array.repeat(Array.repeat(0, 100), n.to_usize() / 100)
+      for y in 0..grid.len() {
+        for x in 0..100 { grid[y][x] = 1 }
+      }
+      grid
+    }),
+    once("pattern: a map of arrays that grow", numbers, fn(items) {
+      let mut map: Map[i64, Array[i64]] = Map.new()
+      for item in items {
+        map = map.update(item % 4, fn(old) old.unwrap_or([]).push(item))
+      }
+      map
+    }),
+    once("pattern: a record in an array", points, fn(items) {
+      let mut items = items
+      for at in 0..items.len() { items[at] = { ..items[at], x: 5 } }
+      items
+    }),
+    once("pattern: a field of a record in an array", points, fn(items) {
+      let mut items: Array[Point] = items
+      for at in 0..items.len() { items[at].x += 5 }
+      items
+    }),
+    once("pattern: a short array as a queue", size, fn(n) {
+      let mut queue: Array[i64] = [1, 2, 3]
+      for number in 0..n { queue = queue.push(number).remove(0) }
+      queue
+    }),
+    once("pattern: a long array as a queue", numbers, fn(items) {
+      let mut queue = items
+      while !queue.is_empty() { queue = queue.skip(1) }
+      queue
+    }),
+  ]
+}
+
+fn of_handlers() -> Array[Case] {
+  [
+    once("pattern: a number in a handler", numbers, fn(items) {
+      let mut sum: i64 = 0
+      handle count_all(items) {
+        Counter.add(number) => {
+          sum += number
+          resume(())
+        }
+      }
+      sum
+    }),
+    once("pattern: an array in a handler", numbers, fn(items) {
+      let mut all: Array[i64] = []
+      handle count_all(items) {
+        Counter.add(number) => {
+          all = all.push(number)
+          resume(())
+        }
+      }
+      all
+    }),
+    once("pattern: a map in a handler", numbers, fn(items) {
+      let mut all: Map[i64, i64] = Map.new()
+      handle count_all(items) {
+        Counter.add(number) => {
+          all = all.insert(number, number)
+          resume(())
+        }
+      }
+      all
+    }),
+  ]
+}
