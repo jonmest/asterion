@@ -65,7 +65,7 @@ extern "intrinsic" {
 The prelude passes them on, so they are types of `std/core/array` as `Option` is one of `std/core/option`. `asterion doc` shows them with their comments, and its page of the prelude has their functions.
 
 ## One place in the compiler
-`asterion-resolve/src/modules/of_types.rs` answers what a module has for a type. The checker, the messages, completion, the warning about a `pub` that nobody can reach, and the comparison of versions ask there. Before, each of them had its own version, and completion did not offer `Console.input`, which could be called.
+`asterion-resolve/src/modules/of_types.rs` answers what a module has for a type. The checker, the messages, completion, the warning about a `pub` that nobody can reach, and the comparison of versions ask there. Before, each of them had its own version, and completion did not offer `Console.input`, which could be called. `asterion check` takes as long as it did, within two percent, for `log_report`, `orders_api`, `notes_api`, and the library.
 
 `asterion doc` reads the text of the modules and not the result of the compiler, so that it also shows a program that does not compile. It goes by the same files, but finds the type of a function by the words of its declaration. It is the one place that is not shared.
 
