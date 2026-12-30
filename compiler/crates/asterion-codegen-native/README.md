@@ -82,6 +82,9 @@ the result.
   reported as values so the caller can show a compiler bug instead of crashing.
 - **Keep code generation deterministic.** Functions, static objects, tests, and fixups follow
   the order of the MIR program and stable symbol order.
+- **Cranelift checks what it gets, in every build.** The code of a function is checked once before
+  Cranelift changes it, because a mistake there is one of ours. A debug build of the compiler has it
+  checked again after steps of Cranelift (decision 0113). Our tests use a debug build.
 - **Functions are compiled on several processors.** The code of one depends only on the program and
   not on other machine code, and the image puts them in the order of the program. Whoever adds
   something that all functions share, such as a table that grows, would make the image depend on
