@@ -25,13 +25,13 @@ Both sweeps of `review/speed`, with 142 and 40 operations, on one core, the best
 
 | | before | after |
 |---|---|---|
-| The middle of all operations, first sweep | 1 | 0.93 |
+| The middle of all operations, first sweep | 1 | 0.87 |
 | The middle of all operations, second sweep (`Codec`, dates, streams, tasks) | 1 | 0.80 |
 | Objects in 16 everyday operations | 12,972,980 | 1,772,956 |
-| The executable of the first sweep | 4,808,736 bytes | 4,763,680 bytes |
-| The executable of the second sweep | 13,041,696 bytes | 12,505,120 bytes |
-| The time to build the second sweep | 1.63 s | 1.28 s |
+| The executable of the first sweep | 4,808,736 bytes | 4,759,584 bytes |
+| The executable of the second sweep | 13,041,696 bytes | 12,492,832 bytes |
+| The time to build the second sweep | 1.77 s | 1.47 s |
 
-The largest gains are where nothing is left to do: `Option`, `?`, and changes of records take 2 to 10 % of the time. The largest loss in the sweeps is the search for an item in an array of numbers, which took 0.6 ns for each and now takes up to 1.2 ns.
+The largest gains are where nothing is left to do: `Option`, `?`, and changes of records take 2 to 10 % of the time. The losses that came back in each run are loops over a map and `contains` of a set, which take about a fifth longer. We do not know why: what is left of their loops in MIR is less than before.
 
-A `match` with thousands of arms takes longer to build than before, but not longer for each arm. For this, the walks of the check of MIR forget a local after the last statement that names it.
+A `match` with 1,800 arms takes 1.4 s to build in place of 0.6 s. The time still grows with the number of arms and not with its square. For this, the walks of the check of MIR forget a local after the last statement that names it.
