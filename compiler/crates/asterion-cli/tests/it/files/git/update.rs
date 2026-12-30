@@ -56,6 +56,61 @@ fn update_stops_at_a_package_that_changed_more_than_its_version_says() {
     assert!(world.lock().contains(&right));
 }
 
+// [PKG-17], [PKG-11]
+#[test]
+fn update_stops_when_a_new_version_does_more_than_its_line_allows() {
+    let world = World::new("git_update_allows");
+    let native = |version: &str| format!("version = \"{version}\"\ntargets = [\"native\"]\n");
+    let first = setup::commit_of(
+        &world.repository,
+        &native("1.0.1"),
+        "pub fn answer() -> i32 { 1 }\n",
+    );
+    let more = "import std/system/files (Files)\n\n\
+                pub fn answer() -> i32 { 2 }\n\
+                pub fn load() -> Bool does Files { Files.read_text(\"more\").is_ok() }\n";
+    let harmless = setup::commit_of(&world.repository, &native("1.1.0"), more);
+    let hidden = "import std/system/files (Files)\n\n\
+                  pub fn answer() -> i32 does Files { if Files.read_text(\"more\").is_ok() { 3 } else { 4 } }\n";
+    let greedy = setup::commit_of(&world.repository, &native("2.0.0"), hidden);
+    world.depend_on(&first);
+    assert_eq!(world.run(), "1\n");
+
+    // The program does not use the function that reads files.
+    world.depend_on(&harmless);
+    let update = world.asterion("update");
+    assert_eq!(String::from_utf8(update.stderr).unwrap(), "");
+    let said = String::from_utf8(update.stdout).unwrap();
+    let first_time = "  second number: the public functions use `Files` for the first time\n";
+    assert!(said.contains(first_time), "{said}");
+    let lock = world.lock();
+
+    let main = "import json\n\nfn main() { print_line(json.answer()) }\n";
+    fs::write(world.folder.join("shop/src/main.ast"), main).unwrap();
+    world.depend_on(&greedy);
+    let update = world.asterion_with("update", &["--accept", "json"]);
+    assert_eq!(update.status.code(), Some(1));
+    let errors = String::from_utf8(update.stderr).unwrap();
+    assert!(
+        errors.starts_with("error[PKG-11]: `json` uses `Files`, which its line does not allow\n")
+            && errors.contains(", allows = [\"Files\"] }`\n")
+            && errors.ends_with(
+                "\nnothing was updated. If this is right, change `asterion.toml` as it says, and \
+                 run `asterion update` again\n"
+            ),
+        "{errors}"
+    );
+    assert_eq!(world.lock(), lock, "nothing was updated");
+
+    let file = world.folder.join("shop/asterion.toml");
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(&file, text.replace("\" }", "\", allows = [\"Files\"] }")).unwrap();
+    let update = world.asterion("update");
+    assert_eq!(String::from_utf8(update.stderr).unwrap(), "");
+    assert!(world.lock().contains(&greedy));
+    assert_eq!(world.run(), "4\n");
+}
+
 // [PKG-17]
 #[test]
 fn update_between_equal_versions_checks_an_added_declaration() {

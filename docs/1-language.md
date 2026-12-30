@@ -1971,19 +1971,16 @@ asterion = "0.1"
 
 [dependencies]
 shop_api = { path = "../shop_api" }
-json_extra = { git = "https://example.com/json_extra.git", version = "2.1" }
+rates = { git = "https://example.com/rates.git", version = "2.1", allows = ["Clock", "Http"] }
 
 [dev_dependencies]
 fixtures = { path = "../fixtures" }
-
-[trust]
-foreign = ["json_extra"]
 ```
 
 - **`asterion`** is the version of the language that the package is for: 0.1.0 or a later one before 0.2.0. Another version says so and compiles nothing, so what changed in the language does not look like your mistake. `description` and `license` can stand there as well, for people.
-- **Dependencies** are folders or come from Git. `version = "2.1"` is the newest version with the Git tag `v2.1.0` or a later one before `v3.0.0`, and `commit = "..."` one commit. `asterion.lock` keeps what was chosen, so later builds use the same. `asterion update` moves to newer versions, and `asterion update json_extra@3` to one that may break the program.
+- **Dependencies** are folders or come from Git. `version = "2.1"` is the newest version with the Git tag `v2.1.0` or a later one before `v3.0.0`, and `commit = "..."` one commit. `asterion.lock` keeps what was chosen, so later builds use the same. `asterion update` moves to newer versions, and `asterion update rates@3` to one that may break the program.
 - **`[dev_dependencies]`** are only for tests: files whose names end in `_test`, and those in `tests/` beside `src/`.
-- **`[trust]`** names the packages whose foreign code the program may run. A package with `extern` declarations can do what its types do not show. `asterion audit` lists each package with what it can do.
+- **`allows`** says what a package may do besides calculating, by its system effects. `shop_api` above may do nothing else: if a function of it that the program reaches reads a file, `asterion check` stops, says which function that is and how the program gets there, and shows the line that would allow it. So does `asterion update` when a new version wants more. What a package does through others that it needs counts as its own. `IO` allows foreign code, which can do everything, whatever its types say. `asterion audit` lists each package with what it can do, what it does here, and what is allowed without need.
 - **A workspace** is a folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]`. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of all. `asterion new` in it adds a package to the list.
 - Nothing from a package runs when it is fetched or built.
 

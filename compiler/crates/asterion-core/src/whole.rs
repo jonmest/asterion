@@ -3,6 +3,7 @@
 
 mod joined;
 mod known;
+mod links;
 mod loops;
 mod maps;
 mod parts;
@@ -14,7 +15,8 @@ mod used;
 mod values;
 
 pub use known::{Collection, Known, OrderOf, Walk, Walked};
+pub use links::{Beginning, Links, ReachedFrom, Ways};
 pub use loops::ForLoop;
 pub use tasks::{CodeOf, HandlerOf, SharedArguments, Unreachable, goes_on_after_resume};
 pub(crate) use used::Search;
-pub use used::{Entry, LibraryCode, Reach, ReachedFrom};
+pub use used::{LibraryCode, Reach};

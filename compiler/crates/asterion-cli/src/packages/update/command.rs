@@ -13,10 +13,12 @@ use crate::disk;
 use crate::packages::lock::{self, Entry, Fetched, Mode};
 use crate::packages::manifest::Commit;
 use crate::packages::search::{Choices, Keep, Newer, PackageError, Raised};
+use crate::packages::update::allowed::{self, Updated};
 use crate::packages::update::arguments::{Named, Wanted};
 use crate::packages::update::manifests::{self, Edit};
 use crate::packages::workspace::{self, WorkspaceError};
 use crate::packages::{git, manifest, search};
+use crate::program::Session;
 
 /// Writes the `asterion.lock` of the program anew. A package that moves to another commit is
 /// compared with what it was. If it changed more than its version says, nothing is written, unless
@@ -38,10 +40,56 @@ pub(crate) fn run(
             return Ok(ExitCode::FAILURE);
         }
     };
-    let Scope { lock, fetched } = &scope;
+    let Some(moves) = compare(wanted, &scope, &locked, out, err)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let Scope {
+        lock,
+        fetched,
+        programs,
+    } = scope;
+    let library = &Session::at(&wanted.folder);
+    if moves == Moves::Some && !allowed::are_enough(programs, &manifests, library, err)? {
+        writeln!(
+            err,
+            "nothing was updated. If this is right, change `{}` as it says, and run `asterion update` \
+             again",
+            manifest::FILE
+        )?;
+        return Ok(ExitCode::FAILURE);
+    }
+    if let Err(error) = lock::check(&lock, &fetched, Mode::Renew) {
+        writeln!(err, "{error}")?;
+        return Ok(ExitCode::FAILURE);
+    }
+    manifests::write(&manifests)?;
+    let newer = choices.newer();
+    if newer.is_empty() && fetched.iter().all(|package| is_locked(package, &locked)) {
+        writeln!(out, "{}", nothing_moves(wanted, &fetched))?;
+    }
+    mention(&newer, out)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Whether an update gives a package another commit.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Moves {
+    None,
+    Some,
+}
+
+/// Lists what changes in each package that moves. `None` if one of them changed more than its version
+/// says and may not, or cannot be compared, which is then said.
+fn compare(
+    wanted: &Wanted,
+    scope: &Scope,
+    locked: &[Entry],
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> io::Result<Option<Moves>> {
     let mut seen = BTreeSet::new();
     let mut refused = Vec::new();
-    for package in fetched {
+    for package in &scope.fetched {
         let is_moved =
             |entry: &&Entry| entry.name == package.name && entry.commit != package.commit;
         let Some(before) = locked.iter().find(is_moved) else {
@@ -53,9 +101,9 @@ pub(crate) fn run(
         let Some(Moved {
             comparison,
             too_low,
-        }) = moved(lock, package, before, err)?
+        }) = moved(&scope.lock, package, before, err)?
         else {
-            return Ok(ExitCode::FAILURE);
+            return Ok(None);
         };
         let earlier = before.version.as_deref().unwrap_or("an unknown version");
         writeln!(out, "{}: {earlier} -> {}", package.name, package.version)?;
@@ -68,19 +116,13 @@ pub(crate) fn run(
         refuse(name, too_low, err)?;
     }
     if !refused.is_empty() {
-        return Ok(ExitCode::FAILURE);
+        return Ok(None);
     }
-    if let Err(error) = lock::check(lock, fetched, Mode::Renew) {
-        writeln!(err, "{error}")?;
-        return Ok(ExitCode::FAILURE);
-    }
-    manifests::write(&manifests)?;
-    let newer = choices.newer();
-    if newer.is_empty() && fetched.iter().all(|package| is_locked(package, &locked)) {
-        writeln!(out, "{}", nothing_moves(wanted, fetched))?;
-    }
-    mention(&newer, out)?;
-    Ok(ExitCode::SUCCESS)
+    Ok(Some(if seen.is_empty() {
+        Moves::None
+    } else {
+        Moves::Some
+    }))
 }
 
 /// Why no package has another commit after an update.
@@ -209,6 +251,8 @@ struct Scope {
     lock: PathBuf,
     /// The packages from Git of every program that uses this file.
     fetched: Vec<Fetched>,
+    /// These programs, in their order.
+    programs: Vec<Updated>,
 }
 
 /// The problem of a workspace whose packages need two commits of one package, or versions of it
@@ -251,7 +295,15 @@ fn scope(
     choices: &mut Choices,
 ) -> Result<Scope, PackageError> {
     let mut fetched: Vec<Fetched> = Vec::new();
-    for packages in search::all(programs, &lock, choices)? {
+    let mut updated = Vec::new();
+    for (packages, path) in search::all(programs, &lock, choices)?
+        .into_iter()
+        .zip(programs)
+    {
+        updated.push(Updated {
+            path: path.clone(),
+            found: packages.found,
+        });
         for package in packages.fetched {
             let other = fetched.iter().find(|other| other.name == package.name);
             if let Some(other) = other.filter(|other| other.commit != package.commit) {
@@ -264,7 +316,11 @@ fn scope(
             fetched.push(package);
         }
     }
-    Ok(Scope { lock, fetched })
+    Ok(Scope {
+        lock,
+        fetched,
+        programs: updated,
+    })
 }
 
 /// Tells the user that a package changed more than its two versions say.

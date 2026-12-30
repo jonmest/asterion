@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::iter;
 
 use asterion_core::{
-    Body, Definition, EffectDeclaration, Entry, Expr, FieldType, FunctionType, Program,
+    Beginning, Body, Definition, EffectDeclaration, Expr, FieldType, FunctionType, Program,
     ReachedFrom, Ty, TypeDeclaration, Used,
 };
 use asterion_span::ItemId;
@@ -607,15 +607,23 @@ test \"a\" { longer() }
         }
         ReachedFrom::Test(index) => format!("test {index}"),
     };
-    let way = |entry: Entry, to: &str| {
-        let reach = program.reach(entry);
-        let way = reach.way_to(id(to));
+    let links = program.links(&|_| true);
+    let way = |beginning: Beginning<'_>, to: &str| {
+        let ways = links.ways(beginning, &|_, _| true);
+        let way = ways.way_to(id(to));
         way.iter().map(name).collect::<Vec<_>>().join(", ")
     };
-    assert_eq!(way(Entry::Main, "goal"), "main, short, goal");
-    assert_eq!(way(Entry::Main, "unused"), "");
-    assert_eq!(way(Entry::Tests, "goal"), "test 0, longer, goal");
-    assert_eq!(way(Entry::Tests, "short"), "");
+    assert_eq!(way(Beginning::Main, "goal"), "main, short, goal");
+    assert_eq!(way(Beginning::Main, "unused"), "");
+    assert_eq!(way(Beginning::Tests, "goal"), "test 0, longer, goal");
+    assert_eq!(way(Beginning::Tests, "short"), "");
+    let some = [id("unused"), id("long")];
+    assert_eq!(way(Beginning::Items(&some), "goal"), "unused, goal");
+    // A step that is not allowed is on no way.
+    let short = ReachedFrom::Item(id("short"));
+    let ways = links.ways(Beginning::Main, &|from, _| from != short);
+    let way: Vec<_> = ways.way_to(id("goal")).iter().map(name).collect();
+    assert_eq!(way.join(", "), "main, long, longer, goal");
 }
 
 // [MODE-03]

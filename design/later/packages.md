@@ -33,7 +33,7 @@ Until then it is an error, so that nobody takes it for something that works.
 `[PKG-09]` is in the specification.
 
 ## 4. Trust
-`[PKG-10]`, `[PKG-11]`, and `[PKG-12]` are in the specification: nothing from a package runs when it is fetched or built, a program lists the dependencies whose foreign code it trusts, and `asterion audit` shows what each dependency can do.
+`[PKG-10]`, `[PKG-11]`, and `[PKG-12]` are in the specification: nothing from a package runs when it is fetched or built, a program says what each dependency may do in it, and `asterion audit` shows what each one can do and does.
 
 ## 5. Sources
 - **The registry:** `[PKG-13]` is in the specification for directories and Git repositories, whose Git tags are versions. The package registry would be one more place for versions, with the same rules for choosing one. A published version SHALL never change. How the registry itself works is outside this specification, except for `[PKG-16]`.

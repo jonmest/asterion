@@ -150,7 +150,7 @@ fn of_dependency(from: &Path, name: &str, problem: &str) -> PackageError {
         rule: SpecRule::PKG_01,
         at: At::Dependency(name.to_owned()),
         message: format!("the dependency `{name}` {problem}"),
-        note: None,
+        notes: Vec::new(),
     };
     PackageError::Mistake(mistake.in_file(from))
 }

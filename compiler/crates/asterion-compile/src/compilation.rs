@@ -37,8 +37,12 @@ pub struct Compilation {
     pub apis: Apis,
     /// What each dependency of the program can do, unless the program has errors (PKG-12).
     pub audit: Vec<Audited>,
-    /// The public functions of the program itself, in declaration order.
-    pub public_functions: Vec<ItemId>,
+    /// The system effects that each function, value, and implementation of a dependency gives to
+    /// whoever uses it, sorted (PKG-11). Those that give none are left out.
+    pub given: UnorderedMap<ItemId, Vec<String>>,
+    /// The public functions, values, and implementations of the program itself, in the order of the
+    /// declarations.
+    pub public: Vec<ItemId>,
     /// The system effects in the row of `main`, sorted: everything that the program can do to the
     /// outside world (PRG-03). Empty if there is no `main`, or if the program has errors.
     pub effects: Vec<String>,
@@ -58,6 +62,8 @@ pub struct Compilation {
     modules: UnorderedMap<FileId, String>,
     /// The path of the module that others import a declaration from, if an index passes it on.
     passed_on: UnorderedMap<ItemId, String>,
+    /// The place of the package of each file in the list of all packages.
+    packages: UnorderedMap<FileId, usize>,
     /// The files of the standard library.
     library_files: UnorderedSet<FileId>,
 }
@@ -84,6 +90,13 @@ impl Compilation {
     #[must_use]
     pub fn library_module(&self, file: FileId) -> Option<&str> {
         self.module_of(file).filter(|_| self.is_library(file))
+    }
+
+    /// The place of the package of a file in the list of all packages, where the program itself comes
+    /// first. `None` for the standard library.
+    #[must_use]
+    pub fn package_of(&self, file: FileId) -> Option<usize> {
+        self.packages.get(&file).copied()
     }
 
     /// The path of the module in a file, such as `ui/page`, as other modules import it.
@@ -184,8 +197,7 @@ pub fn compile_with(
 }
 
 /// Finds the problems of a program as [`compile_with`] does, for whoever does not run it. Its
-/// [`Program`] has all of its own code, but not what it calls of the standard library, unless it has
-/// dependencies with foreign code: then somebody can ask whether it reaches that.
+/// [`Program`] has all of its own code, but not what it calls of the standard library.
 #[must_use]
 pub fn check_with(
     library: &Library,
@@ -324,7 +336,8 @@ fn run_with(
             compilation.surface = Some(compiled.surface);
             compilation.apis = compiled.apis;
             compilation.audit = compiled.audit;
-            compilation.public_functions = compiled.public_functions;
+            compilation.given = compiled.given;
+            compilation.public = compiled.public;
             compilation.effects = compiled.effects;
             compilation.unfinished = compiled.unfinished;
         }
@@ -343,6 +356,13 @@ impl Compilation {
     /// Says which module each file of the project is, and where its declarations are.
     pub(crate) fn add_files(&mut self, project: &Project<'_>) {
         let modules = project.modules();
+        for (index, link) in project.packages.iter().enumerate() {
+            let files = project.others.iter();
+            let files = files.filter(|file| file.package == link.package);
+            for file in files {
+                self.packages.insert(file.id, index);
+            }
+        }
         for file in project.files() {
             self.maps.insert(file.id, file.parsed.clone());
             if let Some(added) = file.added {

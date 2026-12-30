@@ -25,8 +25,8 @@ pub(crate) struct Found {
     /// The versions of `asterion` that it is for (PKG-33).
     pub(crate) asterion: Option<Requirement>,
     pub(crate) dependencies: Vec<Dependency>,
-    /// The packages that may contain foreign code (PKG-11).
-    pub(crate) trusted: Vec<String>,
+    /// The system effects that each of its dependencies may use, by its name (PKG-11).
+    pub(crate) allowed: BTreeMap<String, Vec<String>>,
     /// The layers of the package (PKG-09).
     pub(crate) layers: Vec<Layer>,
     /// What the package is compiled for (PKG-03).
@@ -174,7 +174,7 @@ impl<'choices> Search<'choices> {
         let file = shown.join(manifest::FILE);
         let manifest = read(&file)?;
         let name = manifest.as_ref().map(|manifest| manifest.name.clone());
-        let trusted = manifest.as_ref().map(|manifest| manifest.trusted.clone());
+        let allowed = manifest.as_ref().map(Manifest::allowed);
         let layers = manifest.as_ref().map(|manifest| manifest.layers.clone());
         let version = manifest
             .as_ref()
@@ -191,7 +191,7 @@ impl<'choices> Search<'choices> {
             version,
             asterion,
             dependencies: Vec::new(),
-            trusted: trusted.unwrap_or_default(),
+            allowed: allowed.unwrap_or_default(),
             layers: layers.unwrap_or_default(),
             targets: targets::of(manifest.as_ref(), shown),
             full: folder.to_owned(),

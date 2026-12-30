@@ -537,7 +537,73 @@ fn audit_finds_system_effects_inside_the_types_of_public_declarations() {
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
     assert_eq!(compilation.audit.len(), 1);
     assert_eq!(compilation.audit[0].name, "numbers");
-    assert_eq!(compilation.audit[0].effects, ["Files", "IO"]);
+    assert_eq!(compilation.audit[0].effects, ["Files"]);
+}
+
+// [PKG-11], [PKG-12]
+#[test]
+fn a_function_has_the_effects_that_it_gives_and_not_those_that_it_gets() {
+    let effects_of = |code: &str| {
+        let compilation = compile(&format!(
+            "//! package: shop -> numbers\n\
+             //! file: main\nfn main() -> Unit {{}}\n\
+             //! package: numbers\n\
+             //! file: lib\n\
+             import std/system/files (Files)\n\n\
+             pub type Read = fn() -> i32 does Files\n\
+             pub type Job = {{ run: Read }}\n\
+             pub type Later = Now(Job) | Never\n\
+             pub type Use[T] = {{ of: fn(T) -> i32 }}\n\
+             pub type Named[T] = {{ name: i32 }}\n\
+             pub type Chain[T] = Last | Next(T, Chain[T])\n\
+             pub opaque type Handle = {{ run: Read }}\n\
+             pub effect Ask {{ fn ask(job: Job) -> i32 }}\n\
+             pub effect Get {{ fn get() -> Job }}\n\
+             {code}\n"
+        ));
+        assert_eq!(
+            program::problems(&compilation),
+            Vec::<String>::new(),
+            "{code}"
+        );
+        compilation.audit[0].effects.join(", ")
+    };
+    let gives = [
+        "pub fn f(job: Job) -> Job { job }",
+        "pub fn f(job: Job) -> Later { Now(job) }",
+        "pub fn f(job: Job) -> Chain[Option[Job]] { Next(Some(job), Last) }",
+        // Whoever calls the function gets its result, and a callback gets its arguments.
+        "pub fn f(job: Job) -> fn() -> Job { fn() job }",
+        "pub fn f(_run: fn(Job) -> i32) -> i32 { 1 }",
+        "pub fn f(_use: Use[Job]) -> i32 { 1 }",
+        "pub fn f(_use: Use[Use[fn(Job) -> i32]]) -> i32 { 1 }",
+        // An operation gives its arguments to the handler, and its result comes from there.
+        "pub fn f(job: Job) -> i32 does Ask { Ask.ask(job) }",
+        "pub fn f(_body: fn() -> i32 does Get) -> i32 { 1 }",
+        "pub let f: Option[Job] = None",
+    ];
+    for code in gives {
+        assert_eq!(effects_of(code), "Files", "{code}");
+    }
+    let gets = [
+        "pub fn f(_job: Job) -> i32 { 1 }",
+        "pub fn f(_job: Later) -> i32 { 1 }",
+        "pub fn f(_body: Read) -> i32 { 1 }",
+        "pub fn f(_jobs: Chain[Option[Job]]) -> i32 { 1 }",
+        "pub fn f(_run: fn(fn(Job) -> i32) -> i32) -> i32 { 1 }",
+        "pub fn f() -> Use[Job] { Use { of: fn(_job) 1 } }",
+        "pub fn f(_body: fn() -> i32 does Ask) -> i32 { 1 }",
+        "pub fn f() -> i32 does Get { let _ = Get.get()\n 1 }",
+        // The type parameter is only a mark.
+        "pub fn f() -> Named[Job] { Named { name: 1 } }",
+        // Only functions of its module can call what is in an `opaque` type.
+        "pub fn f(run: kept Read) -> Handle { Handle { run: run } }",
+        // Nothing public gives one.
+        "fn f(job: Job) -> Job { job }\npub fn g() -> i32 { let _ = f\n 1 }",
+    ];
+    for code in gets {
+        assert_eq!(effects_of(code), "", "{code}");
+    }
 }
 
 // [PKG-12]
@@ -571,7 +637,7 @@ fn audit_includes_implementations_for_a_private_alias_of_a_public_type() {
         .iter()
         .find(|package| package.name == "numbers")
         .unwrap();
-    assert_eq!(numbers.effects, ["Files", "IO"]);
+    assert_eq!(numbers.effects, ["Files"]);
 }
 
 // [PKG-12]
@@ -727,5 +793,5 @@ fn audit_includes_functions_of_public_implementations() {
         .iter()
         .find(|package| package.name == "numbers")
         .unwrap();
-    assert_eq!(numbers.effects, ["Files", "IO"]);
+    assert_eq!(numbers.effects, ["Files"]);
 }

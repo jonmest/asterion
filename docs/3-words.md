@@ -35,7 +35,7 @@ Every technical word we use, sorted by where you meet it.
 | **Dependency** | A package that another package uses |
 | **Content hash** | A short text that is calculated from the content of files. If one byte changes, the text is different |
 | **Lock file** | The file `asterion.lock`, which records exactly which content each dependency has |
-| **Trust**, **`[trust]`** | The list in `asterion.toml` of dependencies whose foreign code a program may reach. A program needs it only for foreign code that its `main` or tests reach |
+| **`allows`** | The system effects that a dependency may use in a program, written in its line in `asterion.toml`. Without it, the package may only calculate |
 | **Layer** | A group of modules of a package. `asterion.toml` says which layers a layer may import from |
 | **Workspace** | A folder with several packages that share one `asterion.lock` |
 | **JSON** | A common text format for data, such as `{"name": "Tea", "count": 2}` |

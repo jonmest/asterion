@@ -1,4 +1,4 @@
-//! Trust for the foreign code that a program reaches, and only for that.
+//! What a program allows its dependencies: foreign code, and system effects that types show.
 
 use std::fs;
 use std::path::PathBuf;
@@ -40,7 +40,7 @@ export const draw = (text) => console.log(\"ui:\", text);
 export const measure = (text) => text.length;
 ";
 
-/// The program `shop` with `main`, which depends on `ui`, and trusts nothing. `main` is the code
+/// The program `shop` with `main`, which depends on `ui`, and allows it nothing. `main` is the code
 /// after the imports, and imports `Console` if it starts with `fn main() -> Unit does Console`, and
 /// `IO` otherwise.
 fn shop(name: &str, main: &str) -> PathBuf {
@@ -81,18 +81,42 @@ fn refused(name: &str, main: &str) -> String {
         .replace(&format!("{}/", folder.display()), "")
 }
 
-/// The message for foreign code of `ui` that `main` reaches through `way`.
+/// The message for foreign code that the program reaches on this `way`, such as ``` `main` reaches
+/// `ui.draw` through `ui.show` ```.
 fn wanted(way: &str) -> String {
+    wanted_of("ui", way)
+}
+
+/// The same with `dependency` as the only one of the program.
+fn wanted_of(dependency: &str, way: &str) -> String {
+    let (start, rest) = way.split_once(" reaches ").unwrap();
+    let (end, steps) = rest.split_once(" through ").unwrap_or((rest, ""));
+    let steps = if steps.is_empty() {
+        String::new()
+    } else {
+        format!(" through {steps}")
+    };
+    let marks = "^".repeat(dependency.len());
     format!(
-        "shop/asterion.toml: the dependency `ui` has `extern` declarations that the program \
-         uses, which can do what no effect shows: {way}. To allow that, add it to `foreign` under \
-         `[trust]`\n"
+        "error[PKG-11]: `{dependency}` uses `IO`, which its line does not allow
+ --> shop/asterion.toml:6:1
+  |
+6 | {dependency} = {{ path = \"../{dependency}\" }}
+  | {marks}
+  |
+  = note: {end} is foreign code, which can do everything, whatever its type says, and {start} \
+         reaches it{steps}
+  = note: if that is right, write `{dependency} = {{ path = \"../{dependency}\", allows = \
+         [\"IO\"] }}`
+  = see: asterion doc PKG-11
+
+"
     )
 }
 
 // [PKG-11], [PKG-19]
 #[test]
-fn foreign_code_that_the_program_does_not_reach_needs_no_trust() {
+fn foreign_code_that_the_program_does_not_reach_needs_no_word() {
     let folder = shop(
         "trust_not_reached",
         "fn main() -> Unit does Console { Console.print_line(ui.html(\"hi\")) }\n",
@@ -118,7 +142,7 @@ fn foreign_code_that_the_program_does_not_reach_needs_no_trust() {
 
 // [PKG-11]
 #[test]
-fn foreign_code_that_main_calls_needs_trust() {
+fn foreign_code_that_main_calls_has_to_be_allowed() {
     let main = "fn main() -> Unit does IO { ui.draw(\"x\") }\n";
     let message = refused("trust_direct", main);
     assert_eq!(message, wanted("`main` reaches `ui.draw`"));
@@ -126,7 +150,7 @@ fn foreign_code_that_main_calls_needs_trust() {
 
 // [PKG-11]
 #[test]
-fn foreign_code_behind_other_functions_needs_trust() {
+fn foreign_code_behind_other_functions_has_to_be_allowed() {
     let main = "fn main() -> Unit does IO { paint(\"x\") }\n\n\
                 fn paint(text: String) -> Unit does IO { ui.show(text) }\n";
     let message = refused("trust_behind_functions", main);
@@ -138,7 +162,7 @@ fn foreign_code_behind_other_functions_needs_trust() {
 
 // [PKG-11]
 #[test]
-fn foreign_code_in_an_implementation_needs_trust() {
+fn foreign_code_in_an_implementation_has_to_be_allowed() {
     let main = "fn main() -> Unit does Console { Console.print_line(\"${ui.widget(\"abc\")}\") }\n";
     let message = refused("trust_implementation", main);
     assert_eq!(
@@ -149,7 +173,7 @@ fn foreign_code_in_an_implementation_needs_trust() {
 
 // [PKG-11]
 #[test]
-fn foreign_code_in_a_closure_in_a_value_needs_trust() {
+fn foreign_code_in_a_closure_in_a_value_has_to_be_allowed() {
     let main = "fn main() -> Unit does IO {\n  let painter = ui.painter()\n  \
                 let paint = painter.paint\n  paint(\"x\")\n}\n";
     let message = refused("trust_closure", main);
@@ -161,7 +185,7 @@ fn foreign_code_in_a_closure_in_a_value_needs_trust() {
 
 // [PKG-11], [PRG-04]
 #[test]
-fn foreign_code_in_a_top_level_value_needs_trust() {
+fn foreign_code_in_a_top_level_value_has_to_be_allowed() {
     let main = "fn main() -> Unit does Console { Console.print_line(\"${ui.size}\") }\n";
     let message = refused("trust_value", main);
     assert_eq!(
@@ -172,7 +196,7 @@ fn foreign_code_in_a_top_level_value_needs_trust() {
 
 // [PKG-11], [MOD-03]
 #[test]
-fn foreign_code_that_only_a_test_reaches_needs_trust_only_for_tests() {
+fn foreign_code_that_only_a_test_reaches_has_to_be_allowed_only_for_tests() {
     let folder = shop(
         "trust_only_tests",
         "fn main() -> Unit does Console { Console.print_line(ui.html(\"hi\")) }\n",
@@ -191,11 +215,8 @@ fn foreign_code_that_only_a_test_reaches_needs_trust_only_for_tests() {
     let way = "the test \"measures\" in `main_test` reaches `ui.measure` through `impl Display for \
                Widget.display` in `ui`";
     assert_eq!(errors, wanted(way));
-    let trusting = format!(
-        "{}\n[trust]\nforeign = [\"ui\"]\n",
-        helpers::page_manifest("shop", &["ui"])
-    );
-    fs::write(shop.join("asterion.toml"), trusting).unwrap();
+    let allowing = helpers::allowing(&helpers::page_manifest("shop", &["ui"]), "ui", &["IO"]);
+    fs::write(shop.join("asterion.toml"), allowing).unwrap();
     let tested = program::asterion(&["test", shop.to_str().unwrap()]);
     assert_eq!(
         String::from_utf8(tested.stdout).unwrap(),
@@ -214,7 +235,7 @@ fn foreign_code_that_only_a_test_reaches_needs_trust_only_for_tests() {
 
 // [PKG-11]
 #[test]
-fn foreign_code_of_a_dependency_of_a_dependency_needs_trust_when_it_is_reached() {
+fn foreign_code_of_a_dependency_of_a_dependency_belongs_to_the_line_that_brings_it() {
     let pages = "import std/foreign (IO)\nimport ui\n\n\
                  pub fn first() -> Unit does IO { ui.show(\"first\") }\n\n\
                  pub fn plain() -> String { ui.html(\"plain\") }\n";
@@ -251,14 +272,17 @@ fn foreign_code_of_a_dependency_of_a_dependency_needs_trust_when_it_is_reached()
         .replace(&format!("{}/", folder.display()), "");
     assert_eq!(
         errors,
-        wanted("`main` reaches `ui.draw` through `pages.first`, then `ui.show`")
+        wanted_of(
+            "pages",
+            "`main` reaches `ui.draw` through `pages.first`, then `ui.show`"
+        )
     );
-    // The program lists it, not `pages`, which only passes it on.
-    let trusting = format!(
-        "{}\n[trust]\nforeign = [\"ui\"]\n",
-        helpers::page_manifest("shop", &["pages"])
+    let allowing = helpers::allowing(
+        &helpers::page_manifest("shop", &["pages"]),
+        "pages",
+        &["IO"],
     );
-    fs::write(folder.join("shop/asterion.toml"), trusting).unwrap();
+    fs::write(folder.join("shop/asterion.toml"), allowing).unwrap();
     let outcome = run(&folder.join("shop"));
     assert_eq!(outcome.errors, "");
     assert_eq!(outcome.output, "page.js loaded\nui: first\n");
@@ -287,8 +311,7 @@ fn audit_says_whether_main_reaches_foreign_code() {
     assert_eq!(
         output,
         "the program uses Console\n\
-         ui  uses IO, and has `extern` declarations, and is not trusted\n    \
-         `main` reaches none of them\n"
+         ui  has IO, and `extern` declarations\n"
     );
     let (code, output, errors) = audit(
         "trust_audit_used",
@@ -299,8 +322,8 @@ fn audit_says_whether_main_reaches_foreign_code() {
     assert_eq!(
         output,
         "the program uses IO\n\
-         ui  uses IO, and has `extern` declarations, and is not trusted\n    \
-         `main` reaches `ui.draw` through `ui.show`\n"
+         ui  has IO, and `extern` declarations\n      \
+         `IO` is not allowed: `main` reaches the foreign code `ui.draw` through `ui.show`\n"
     );
 }
 
@@ -311,10 +334,7 @@ fn audit_follows_a_library_without_main_from_every_public_function() {
     let page = "import std/foreign (IO)\nimport ui\n\n\
                 pub fn plain() -> String { ui.html(\"plain\") }\n\
                 pub fn page() -> Unit does IO { ui.show(\"page\") }\n";
-    let trusted = format!(
-        "{}\n[trust]\nforeign = [\"ui\"]\n",
-        helpers::page_manifest("shop", &["ui"])
-    );
+    let allowed = helpers::allowing(&helpers::page_manifest("shop", &["ui"]), "ui", &["IO"]);
     let folder = helpers::folder_with(
         "trust_audit_library",
         &[
@@ -334,12 +354,11 @@ fn audit_follows_a_library_without_main_from_every_public_function() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "ui  uses IO, and has `extern` declarations, and is not trusted\n    \
-         from every public function: none reaches them\n"
+        "ui  has IO, and `extern` declarations\n"
     );
     fs::write(shop.join("src/lib.ast"), page).unwrap();
     let output = program::asterion(&["audit", shop.to_str().unwrap()]);
-    let way = "from every public function: `lib.page` reaches `ui.draw` through `ui.show`";
+    let way = "`lib.page` reaches `ui.draw` through `ui.show`";
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         String::from_utf8(output.stderr)
@@ -349,17 +368,17 @@ fn audit_follows_a_library_without_main_from_every_public_function() {
     );
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "ui  uses IO, and has `extern` declarations, and is not trusted\n    \
-         from every public function: `lib.page` reaches `ui.draw` through `ui.show`\n"
+        "ui  has IO, and `extern` declarations\n      \
+         `IO` is not allowed: `lib.page` reaches the foreign code `ui.draw` through `ui.show`\n"
     );
-    fs::write(shop.join("asterion.toml"), trusted).unwrap();
+    fs::write(shop.join("asterion.toml"), allowed).unwrap();
     let output = program::asterion(&["audit", shop.to_str().unwrap()]);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "ui  uses IO, and has `extern` declarations\n    \
-         from every public function: `lib.page` reaches `ui.draw` through `ui.show`\n"
+        "ui  has IO, and `extern` declarations\n      \
+         `IO` is allowed: `lib.page` reaches the foreign code `ui.draw` through `ui.show`\n"
     );
 }
 
@@ -387,69 +406,72 @@ fn audit_with_tests_lists_what_only_tests_reach() {
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
         "the program uses Console\n\
-         ui  uses IO, and has `extern` declarations, and is not trusted\n    \
-         `main` reaches none of them\n    \
-         only tests reach:\n      \
-         the test \"measures\" in `main_test` reaches `ui.measure` through `impl Display for \
+         ui  has IO, and `extern` declarations\n      \
+         `IO` is not allowed: the test \"measures\" in `main_test` reaches the foreign code \
+         `ui.measure` through `impl Display for \
          Widget.display` in `ui`\n"
     );
     let main = "import std/foreign (IO)\nimport ui\n\n\
                 fn main() -> Unit does IO { ui.show(\"hi\") }\n";
     fs::write(shop.join("src/main.ast"), main).unwrap();
-    let trusting = format!(
-        "{}\n[trust]\nforeign = [\"ui\"]\n",
-        helpers::page_manifest("shop", &["ui"])
-    );
-    fs::write(shop.join("asterion.toml"), trusting).unwrap();
+    let allowing = helpers::allowing(&helpers::page_manifest("shop", &["ui"]), "ui", &["IO"]);
+    fs::write(shop.join("asterion.toml"), allowing).unwrap();
     let output = program::asterion(&["audit", "--tests", shop.to_str().unwrap()]);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
         "the program uses IO\n\
-         ui  uses IO, and has `extern` declarations\n    \
-         `main` reaches `ui.draw` through `ui.show`\n    \
-         only tests reach:\n      \
-         the test \"measures\" in `main_test` reaches `ui.measure` through `impl Display for \
-         Widget.display` in `ui`\n"
+         ui  has IO, and `extern` declarations\n      \
+         `IO` is allowed: `main` reaches the foreign code `ui.draw` through `ui.show`\n"
     );
 }
 
 // [PKG-11]
 #[test]
-fn a_library_without_main_counts_all_foreign_code() {
-    let lib = "import ui\n\npub fn page() -> String { ui.html(\"page\") }\n";
-    let test = "import lib\n\ntest \"writes\" { assert(lib.page() == \"<p>page</p>\") }\n";
+fn a_library_without_main_starts_at_everything_public() {
+    let lib = "import ui\n\npub fn page() -> String { ui.html(\"page\") }\n\
+               fn hidden() -> i32 { ui.size }\n";
     let folder = helpers::folder_with(
-        "trust_library",
+        "allows_library",
         &[
             (
                 "shop/asterion.toml",
                 &helpers::page_manifest("shop", &["ui"]),
             ),
             ("shop/src/lib.ast", lib),
-            ("shop/src/lib_test.ast", test),
             ("ui/asterion.toml", &helpers::page_manifest("ui", &[])),
             ("ui/src/lib.ast", UI),
             ("ui/src/page.js", PAGE),
         ],
     );
     let shop = folder.join("shop");
-    // Its tests do not reach the foreign code.
-    let tested = program::asterion(&["test", shop.to_str().unwrap()]);
-    assert_eq!(String::from_utf8(tested.stderr).unwrap(), "");
-    assert_eq!(
-        String::from_utf8(tested.stdout).unwrap(),
-        "ok lib_test: writes\n1 of 1 tests passed\n"
+    let errors_of = |code: &str| {
+        fs::write(shop.join("src/lib.ast"), code).unwrap();
+        let [checked, built] = ["check", "build"].map(|command| {
+            let output = program::asterion(&[command, shop.to_str().unwrap()]);
+            let errors = String::from_utf8(output.stderr).unwrap();
+            errors.replace(&format!("{}/", folder.display()), "")
+        });
+        let is_wrong = |errors: &str| errors.contains("error[PKG-11]");
+        assert_eq!(is_wrong(&checked), is_wrong(&built), "{built}");
+        checked
+    };
+    let checked = errors_of(lib);
+    assert!(
+        !checked.contains("PKG-11"),
+        "`hidden` is not public: {checked}"
     );
-    // Built on its own, it has nothing to start from.
-    let built = program::asterion(&["build", shop.to_str().unwrap()]);
-    assert_eq!(built.status.code(), Some(1));
-    let errors = String::from_utf8(built.stderr).unwrap();
-    let errors = errors.replace(&format!("{}/", folder.display()), "");
-    assert_eq!(
-        errors,
-        "shop/asterion.toml: the dependency `ui` has `extern` declarations (in `ui`), which can \
-         do what no effect shows. To allow that, add it to `foreign` under `[trust]`\n"
+    // A public value and a public implementation count as a function does.
+    let value = "import ui\n\npub let size: i32 = ui.size\n";
+    let way = "`lib.size` reaches `ui.measure` through `ui.size`";
+    let checked = errors_of(value);
+    assert!(checked.starts_with(&wanted(way)), "{checked}");
+    let shown = "import ui\n\npub type Page = { text: String }\n\
+                 impl Display for Page { fn display(self) -> String { \"${ui.size}\" } }\n";
+    let checked = errors_of(shown);
+    assert!(
+        checked.starts_with("error[PKG-11]: `ui` uses `IO`"),
+        "{checked}"
     );
 }

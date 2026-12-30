@@ -1,4 +1,4 @@
-//! Foreign code, trust, and what a dependency can do.
+//! Foreign code, and what a dependency can and may do.
 
 use std::fs;
 use std::path::PathBuf;
@@ -24,14 +24,12 @@ extern \"js\" from \"./parts/page.js\" { fn draw(text: String) -> Unit does IO }
 
 pub fn show(text: String) -> Unit does IO { draw(text) }
 ";
-    let trusting = format!(
-        "{}\n[trust]\nforeign = [\"ui\"]\n",
-        helpers::page_manifest("shop", &["ui"])
-    );
+    let allowing = helpers::page_manifest("shop", &["ui"]);
+    let allowing = helpers::allowing(&allowing, "ui", &["IO"]);
     helpers::folder_with(
         name,
         &[
-            ("shop/asterion.toml", &trusting),
+            ("shop/asterion.toml", &allowing),
             ("shop/src/main.ast", main),
             (
                 "shop/src/page.js",
@@ -87,15 +85,12 @@ fn a_built_program_has_the_foreign_code_of_its_dependencies() {
 
 // [PKG-11]
 #[test]
-fn a_dependency_with_foreign_code_has_to_be_trusted() {
-    let folder = with_foreign_code("packages_trust");
+fn a_line_allows_what_the_program_needs_and_no_more_than_the_package_has() {
+    let folder = with_foreign_code("packages_allows");
     let file = folder.join("shop/asterion.toml");
-    let problem = |trust: &str| {
-        fs::write(
-            &file,
-            format!("{}{trust}", helpers::page_manifest("shop", &["ui"])),
-        )
-        .unwrap();
+    let plain = helpers::page_manifest("shop", &["ui"]);
+    let problem = |manifest: &str| {
+        fs::write(&file, manifest).unwrap();
         let outcome = run(&folder.join("shop"));
         assert_eq!(outcome.code, Some(1));
         assert_eq!(outcome.output, "", "the program does not run");
@@ -104,22 +99,43 @@ fn a_dependency_with_foreign_code_has_to_be_trusted() {
             .replace(&format!("{}/", folder.display()), "")
     };
     assert_eq!(
-        problem(""),
-        "shop/asterion.toml: the dependency `ui` has `extern` declarations that the program uses, \
-         which can do what no effect shows: `main` reaches `ui.draw` through `ui.show`. To allow \
-         that, add it to `foreign` under `[trust]`\n"
+        problem(&plain),
+        "error[PKG-11]: `ui` uses `IO`, which its line does not allow
+ --> shop/asterion.toml:6:1
+  |
+6 | ui = { path = \"../ui\" }
+  | ^^
+  |
+  = note: `ui.draw` is foreign code, which can do everything, whatever its type says, and `main` \
+         reaches it through `ui.show`
+  = note: if that is right, write `ui = { path = \"../ui\", allows = [\"IO\"] }`
+  = see: asterion doc PKG-11
+
+"
     );
-    assert_eq!(problem("\n[trust]\nforeign = []\n"), problem(""));
+    let nothing = problem(&helpers::allowing(&plain, "ui", &[]));
+    assert!(
+        nothing.contains("`ui` uses `IO`, which its line does not allow"),
+        "{nothing}"
+    );
     assert_eq!(
-        problem("\n[trust]\nforeign = [\"ui\", \"numbers\"]\n"),
-        "shop/asterion.toml: `[trust]` lists `numbers`, which is not a dependency with \
-         `extern` declarations. Remove it, so that it is not trusted by mistake later\n"
+        problem(&helpers::allowing(&plain, "ui", &["IO", "Files"])),
+        "error[PKG-11]: nothing public in `ui` has `Files`, so its line allows too much
+ --> shop/asterion.toml:6:40
+  |
+6 | ui = { path = \"../ui\", allows = [\"IO\", \"Files\"] }
+  |                                        ^^^^^^^
+  |
+  = note: remove it, or a later version could use it without a word about it
+  = see: asterion doc PKG-11
+
+"
     );
 }
 
 // [PKG-11]
 #[test]
-fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_trusted_too() {
+fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_allowed_too() {
     let ui = "import std/foreign (IO)\n\nextern \"js\" from \"./page.js\" { fn draw() -> Unit does IO }\n\n\
               pub fn show() -> Unit does IO { draw() }\n";
     let files = [
@@ -142,23 +158,21 @@ fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_trusted_too() {
             "export const draw = () => console.log(\"drawn\");\n",
         ),
     ];
-    let folder = helpers::folder_with("packages_trust_indirect", &files);
+    let folder = helpers::folder_with("packages_allows_indirect", &files);
     let file = folder.join("shop/asterion.toml");
     fs::write(&file, helpers::page_manifest("shop", &["pages"])).unwrap();
     let outcome = run(&folder.join("shop"));
     assert!(
         outcome
             .errors
-            .contains("the dependency `ui` has `extern` declarations"),
+            .contains("`pages` uses `IO`, which its line does not allow"),
         "{}",
         outcome.errors
     );
     assert_eq!(outcome.code, Some(1));
-    let trusting = format!(
-        "{}\n[trust]\nforeign = [\"ui\"]\n",
-        helpers::page_manifest("shop", &["pages"])
-    );
-    fs::write(&file, trusting).unwrap();
+    let allowing = helpers::page_manifest("shop", &["pages"]);
+    let allowing = helpers::allowing(&allowing, "pages", &["IO"]);
+    fs::write(&file, allowing).unwrap();
     let outcome = run(&folder.join("shop"));
     assert_eq!(outcome.errors, "");
     assert_eq!(outcome.output, "drawn\n");
@@ -175,14 +189,12 @@ fn audit_lists_what_each_dependency_can_do() {
                 fn main() -> Unit does IO { ui.show(\"${numbers.one() + plain.two()}\") }\n";
     let ui = "import std/foreign (IO)\n\nextern \"js\" from \"./page.js\" { fn draw(text: String) -> Unit does IO }\n\n\
               pub fn show(text: String) -> Unit does IO { draw(text) }\n";
-    let trusting = format!(
-        "{}\n[trust]\nforeign = [\"ui\"]\n",
-        helpers::page_manifest("shop", &["numbers", "plain", "ui"])
-    );
+    let allowing = helpers::page_manifest("shop", &["numbers", "plain", "ui"]);
+    let allowing = helpers::allowing(&allowing, "ui", &["IO"]);
     let folder = helpers::folder_with(
         "packages_audit",
         &[
-            ("shop/asterion.toml", &trusting),
+            ("shop/asterion.toml", &allowing),
             ("shop/src/main.ast", main),
             (
                 "numbers/asterion.toml",
@@ -201,16 +213,16 @@ fn audit_lists_what_each_dependency_can_do() {
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
         "the program uses IO\n\
-         numbers  uses Clock, Console\n\
-         plain    uses no system effects\n\
-         ui       uses IO, and has `extern` declarations\n         \
-         `main` reaches `ui.draw` through `ui.show`\n"
+         numbers  has Clock, Console\n\
+         plain    has no system effects\n\
+         ui       has IO, and `extern` declarations\n           \
+         `IO` is allowed: `main` reaches the foreign code `ui.draw` through `ui.show`\n"
     );
 }
 
 // [FFI-01], [PKG-11], [PKG-06]
 #[test]
-fn a_foreign_function_can_be_public_and_the_package_still_needs_trust() {
+fn a_foreign_function_can_be_public_and_still_has_to_be_allowed() {
     let ui = "import std/foreign (IO)
 
 extern \"js\" from \"./page.js\" {
@@ -229,10 +241,8 @@ fn main() -> Unit does IO, Console { Console.print_line(\"${embedded()} ${total(
     let page = "export const embedded = () => \"page\";\n\
                 export const count = () => 1;\n\
                 export const hidden = () => 2;\n";
-    let trusting = format!(
-        "{}\n[trust]\nforeign = [\"ui\"]\n",
-        helpers::page_manifest("shop", &["ui"])
-    );
+    let allowing = helpers::page_manifest("shop", &["ui"]);
+    let allowing = helpers::allowing(&allowing, "ui", &["IO"]);
     let files = |toml: &str| {
         helpers::folder_with(
             "packages_foreign_pub",
@@ -245,17 +255,17 @@ fn main() -> Unit does IO, Console { Console.print_line(\"${embedded()} ${total(
             ],
         )
     };
-    let folder = files(&trusting);
+    let folder = files(&allowing);
     let outcome = run(&folder.join("shop"));
     assert_eq!(outcome.errors, "");
     assert_eq!(outcome.output, "page 3\n");
-    // Visibility does not weaken the trust that foreign code needs.
+    // Visibility changes nothing about what foreign code needs.
     let plain = helpers::page_manifest("shop", &["ui"]);
     let outcome = run(&files(&plain).join("shop"));
     assert!(
         outcome
             .errors
-            .contains("the dependency `ui` has `extern` declarations"),
+            .contains("`ui` uses `IO`, which its line does not allow"),
         "{}",
         outcome.errors
     );

@@ -514,7 +514,7 @@ fn system_effects_inside_the_types_of_public_declarations_are_noticed() {
         (
             "IO",
             "import std/foreign (IO)\n\npub fn f() -> i32 { 1 }\n\
-             pub fn g(run: fn() -> Unit does IO) -> Unit { () }",
+             pub fn g(run: fn(fn() -> Unit does IO) -> Unit) -> Unit { () }",
         ),
         (
             "Files",
@@ -524,10 +524,10 @@ fn system_effects_inside_the_types_of_public_declarations_are_noticed() {
         (
             "IO",
             "import std/foreign (IO)\n\npub fn f() -> i32 { 1 }\n\
-             pub trait Run { fn run(self, work: fn() -> Unit does IO) -> Unit }\n\
+             pub trait Run { fn run(self) -> fn() -> Unit does IO }\n\
              pub type A = { a: i32 }\n\
              impl Run for A {\n\
-               fn run(self, work: fn() -> Unit does IO) -> Unit { () }\n\
+               fn run(self) -> fn() -> Unit does IO { fn() () }\n\
              }",
         ),
     ];

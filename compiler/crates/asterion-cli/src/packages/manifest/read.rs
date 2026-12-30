@@ -1,9 +1,10 @@
 //! What `asterion.toml` says about a package (PKG-01).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
 
 use asterion_compile::{Layer, PackageTargets};
+use asterion_spec::library::SYSTEM_EFFECTS;
 use toml::de::Error;
 
 use crate::build::image::settings;
@@ -20,17 +21,19 @@ pub(crate) const FILE: &str = "asterion.toml";
 
 /// The keys of the file of a package. A file with `workspace`, and `app` next to it, describes a
 /// workspace (PKG-04), and has no other key.
-const KEYS: [&str; 9] = [
+const KEYS: [&str; 8] = [
     "package",
     "dependencies",
     "dev_dependencies",
-    "trust",
     "layers",
     "image",
     "proto",
     "workspace",
     "app",
 ];
+
+/// The key of a dependency with the system effects that it may use (PKG-11).
+pub(crate) const ALLOWS: &str = "allows";
 
 /// The keys of `[package]`. `license` and `description` are only for people (PKG-01).
 const PACKAGE: [&str; 7] = [
@@ -50,8 +53,7 @@ pub(super) fn known_keys(table: &str) -> &'static [&'static str] {
     match around {
         "" => &KEYS,
         "package" => &PACKAGE,
-        "dependencies" | "dev_dependencies" => &["path", "git", "version", "commit"],
-        "trust" => &["foreign"],
+        "dependencies" | "dev_dependencies" => &["path", "git", "version", "commit", ALLOWS],
         "layers" => &layers::KEYS,
         "image" => &settings::KEYS,
         "proto" => &proto::KEYS,
@@ -69,12 +71,20 @@ pub(crate) struct Manifest {
     pub(crate) dependencies: Vec<Dependency>,
     /// The dependencies that only test files may import (PKG-18).
     pub(crate) dev_dependencies: Vec<Dependency>,
-    /// The packages under `[trust]` that may contain foreign code (PKG-11).
-    pub(crate) trusted: Vec<String>,
     /// The layers of the package (PKG-09).
     pub(crate) layers: Vec<Layer>,
     /// What the package is compiled for, if the file says it (PKG-03).
     pub(crate) targets: Option<PackageTargets>,
+}
+
+impl Manifest {
+    /// The system effects that each dependency may use, by its name (PKG-11).
+    pub(crate) fn allowed(&self) -> BTreeMap<String, Vec<String>> {
+        let lines = self.dependencies.iter().chain(&self.dev_dependencies);
+        lines
+            .map(|line| (line.name.clone(), line.allows.clone()))
+            .collect()
+    }
 }
 
 /// A line of `[dependencies]`.
@@ -82,6 +92,8 @@ pub(crate) struct Manifest {
 pub(crate) struct Dependency {
     pub(crate) name: String,
     pub(crate) source: Source,
+    /// The system effects that it may use (PKG-11).
+    pub(crate) allows: Vec<String>,
 }
 
 /// Where a dependency comes from (PKG-13).
@@ -184,7 +196,6 @@ fn package(table: &Table, asterion: Option<Requirement>) -> Result<Manifest, Man
         asterion,
         dependencies,
         dev_dependencies,
-        trusted: trusted(table)?,
         layers,
         targets: targets::parse(package)?,
     })
@@ -204,28 +215,30 @@ fn listed(table: &Table, key: &str) -> Result<Vec<Dependency>, ManifestError> {
     let mut dependencies = Vec::new();
     for (name, value) in section(table, key)?.into_iter().flatten() {
         check_name(name)?;
+        let place = format!("{key}.{name}");
         dependencies.push(Dependency {
             name: name.clone(),
-            source: source(&format!("{key}.{name}"), name, value)?,
+            source: source(&place, name, value)?,
+            allows: allows(&place, value)?,
         });
     }
     Ok(dependencies)
 }
 
-/// The names after `foreign` under `[trust]`.
-fn trusted(table: &Table) -> Result<Vec<String>, ManifestError> {
-    let Some(trust) = section(table, "trust")? else {
-        return Ok(Vec::new());
-    };
-    only_keys(trust, "trust")?;
-    let wrong = || ManifestError::Value("trust.foreign".to_owned());
-    let names = match trust.get("foreign") {
+/// The system effects that the dependency at `place` may use. Without `allows`, it may use none.
+fn allows(place: &str, value: &Value) -> Result<Vec<String>, ManifestError> {
+    let wrong = || ManifestError::Value(format!("{place}.{ALLOWS}"));
+    let names = match value.get(ALLOWS) {
         Some(Value::Array(names)) => names,
         Some(_) => return Err(wrong()),
         None => return Ok(Vec::new()),
     };
     let names = names.iter().map(|name| match name {
-        Value::String(name) => Ok(name.clone()),
+        Value::String(name) if is_system_effect(name) => Ok(name.clone()),
+        Value::String(name) => Err(ManifestError::NoSystemEffect {
+            place: place.to_owned(),
+            name: name.clone(),
+        }),
         Value::Integer(_)
         | Value::Float(_)
         | Value::Boolean(_)
@@ -234,6 +247,12 @@ fn trusted(table: &Table) -> Result<Vec<String>, ManifestError> {
         | Value::Table(_) => Err(wrong()),
     });
     names.collect()
+}
+
+/// Whether the real handler of an effect with this name comes from the runtime (PRG-06).
+fn is_system_effect(name: &str) -> bool {
+    let mut effects = SYSTEM_EFFECTS.iter();
+    effects.any(|effect| effect.name == name)
 }
 
 /// The table `key`, if it is there.
@@ -395,9 +414,9 @@ mod tests {
             dependencies: vec![Dependency {
                 name: "shop_api".to_owned(),
                 source: Source::Path("../shop_api".to_owned()),
+                allows: Vec::new(),
             }],
             dev_dependencies: Vec::new(),
-            trusted: Vec::new(),
             layers: Vec::new(),
             targets: None,
         };
@@ -508,6 +527,7 @@ mod tests {
                     id: id.clone(),
                     folder: folder.map(str::to_owned),
                 }),
+                allows: Vec::new(),
             }])
         };
         let git = "git = \"https://example.com/json.git\"";
@@ -562,6 +582,7 @@ mod tests {
                     folder: folder.map(str::to_owned),
                     version: Requirement::parse("2.1").unwrap(),
                 }),
+                allows: Vec::new(),
             }])
         };
         assert_eq!(dependency("version = \"2.1\""), version(None));
@@ -612,25 +633,37 @@ mod tests {
 
     // [PKG-11]
     #[test]
-    fn the_packages_that_may_contain_foreign_code() {
-        let package = "[package]\nname = \"shop\"\n[trust]\n";
-        let trusted = |text: &str| parse(&format!("{package}{text}")).map(|file| file.trusted);
+    fn a_dependency_says_which_system_effects_it_may_use() {
+        let allows = |text: &str| {
+            let text = format!("[package]\nname = \"shop\"\n[dependencies]\nui = {{ {text} }}\n");
+            parse(&text).map(|file| file.dependencies.into_iter().flat_map(|one| one.allows))
+        };
+        let allows = |text: &str| allows(text).map(Iterator::collect::<Vec<_>>);
         assert_eq!(
-            trusted("foreign = [\"ui\", \"postgres\"]\n"),
-            Ok(vec!["ui".to_owned(), "postgres".to_owned()])
+            allows("path = \"../ui\", allows = [\"IO\", \"Http\"]"),
+            Ok(vec!["IO".to_owned(), "Http".to_owned()])
         );
-        assert_eq!(trusted(""), Ok(Vec::new()));
+        assert_eq!(allows("path = \"../ui\", allows = []"), Ok(Vec::new()));
+        assert_eq!(allows("path = \"../ui\""), Ok(Vec::new()));
+        for wrong in ["\"IO\"", "[1]", "true"] {
+            let text = format!("path = \"../ui\", allows = {wrong}");
+            let key = "dependencies.ui.allows".to_owned();
+            assert_eq!(allows(&text), Err(ManifestError::Value(key)), "{wrong}");
+        }
+        // `Fail` and the effects that packages declare do nothing outside of the program.
+        for name in ["Fail", "Test", "http", "Tasks"] {
+            let wrong = ManifestError::NoSystemEffect {
+                place: "dependencies.ui".to_owned(),
+                name: name.to_owned(),
+            };
+            let text = format!("path = \"../ui\", allows = [\"{name}\"]");
+            assert_eq!(allows(&text), Err(wrong));
+        }
+        // The list that named packages with foreign code is gone.
+        let trust = "[package]\nname = \"shop\"\n[trust]\nforeign = [\"ui\"]\n";
         assert_eq!(
-            trusted("foreign = \"ui\"\n"),
-            Err(ManifestError::Value("trust.foreign".to_owned()))
-        );
-        assert_eq!(
-            trusted("foreign = [1]\n"),
-            Err(ManifestError::Value("trust.foreign".to_owned()))
-        );
-        assert_eq!(
-            trusted("everything = true\n"),
-            Err(ManifestError::UnknownKey("trust.everything".to_owned()))
+            parse(trust),
+            Err(ManifestError::UnknownKey("trust".to_owned()))
         );
     }
 

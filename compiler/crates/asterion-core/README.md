@@ -34,6 +34,9 @@ does not parse, check, or generate code.
 - **Reachability and pruning (`used.rs`).** `Reach` finds what starts from `main` or from tests.
   `Program::for_main` and `Program::for_tests` keep only what is reachable, so a target does not
   compile the whole standard library.
+- **Ways through a program (`links.rs`).** `Program::links` has what each declaration leads to, and
+  `Links::ways` the shortest ways from `main`, the tests, or other places. Whoever asks says which
+  steps are allowed, such as those between packages (PKG-11).
 - **Functions of traits for each type (`copies.rs`).** `with_functions_for_types` copies a function
   with a body in a trait for each implementation that a call knows, so that it costs what code for
   this type costs (TYP-70). Functions with bounds for numbers or for `Iter` get copies as well

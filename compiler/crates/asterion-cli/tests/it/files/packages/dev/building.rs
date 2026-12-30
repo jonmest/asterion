@@ -90,8 +90,7 @@ fn a_change_to_a_dependency_or_to_its_foreign_code_is_built() {
     )
     .unwrap();
     let manifest = "[package]\nname = \"with_dependency\"\ntargets = [\"browser\"]\n\n\
-                    [dependencies]\nparts = { path = \"../parts\" }\n\n\
-                    [trust]\nforeign = [\"parts\"]\n";
+                    [dependencies]\nparts = { path = \"../parts\", allows = [\"IO\"] }\n";
     fs::write(folder.join("asterion.toml"), manifest).unwrap();
     let main = "import std/foreign (IO)\nimport parts\n\n\
                 fn main() -> Unit does Console, IO { Console.print_line(parts.said()) }\n";
