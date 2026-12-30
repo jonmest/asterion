@@ -42,6 +42,8 @@ Each program does its work again and again for 0.2 seconds, three times, in turn
 
 `objects` is how many objects our program made in one round and before it, as `ASTERION_CHECK_OBJECTS=1` counts them. It is nearly the same on every machine, so a change of it is never noise. A limit for it could stand in `compiler/ratchet.toml` one day. Counts of instructions need `perf`, which most systems allow only after `sudo sysctl kernel.perf_event_paranoid=2`. Then `perf stat -e instructions:u compiler/target/bench/ours/basics/calls/dist/main 32 0` counts one round.
 
+In `services`, four threads of the processor are for the service, two for `wrk`, and two for Postgres. The services take turns twice, and the better turn counts.
+
 `sweep` lists only what grows faster than its size, and what takes more than three times as long as in Go. A test fails if a public function of these modules has no case.
 
 ## The programs that are held back

@@ -54,6 +54,17 @@ class Cores:
 
     def quiet(self):
         """The core for the next program. Notes how busy all others were, for the note about the machine."""
+        busy = self.busy_since_last()
+        self.used = min([core for core in self.allowed if core != self.used] or self.allowed, key=busy.get)
+        return self.used
+
+    def quiet_ones(self, count):
+        """The cores that did the least, for programs that use several."""
+        busy = self.busy_since_last()
+        return sorted(self.allowed, key=busy.get)[:count]
+
+    def busy_since_last(self):
+        """How much each core did since the last look, where its twin counts half."""
         now = self.look()
         load = {}
         for core in self.allowed:
@@ -62,10 +73,8 @@ class Cores:
         self.before = now
         others = [share for core, share in load.items() if core != self.used]
         self.others.append(sum(others) / len(others))
-        twins = lambda core: max((load[other] for other in twins_of(core) if other in load), default=0)
-        choices = [core for core in self.allowed if core != self.used] or self.allowed
-        self.used = min(choices, key=lambda core: load[core] + twins(core) / 2)
-        return self.used
+        twins = {core: [load.get(other, 0) for other in twins_of(core)] for core in load}
+        return {core: load[core] + max(twins[core], default=0) / 2 for core in load}
 
     def busy(self):
         """The share of the machine that other programs had."""

@@ -13,7 +13,7 @@ import tempfile
 import time
 import urllib.request
 
-from runner import programs, report
+from runner import measure, programs, report
 
 FOLDER = programs.HERE / "services/web"
 # The kinds of requests, and the path of each.
@@ -22,11 +22,12 @@ KINDS = {
     "20 queries": "/many?count=20", "page": "/page", "20 updates": "/changed?count=20",
 }
 IMAGE = "postgres:18-alpine"
-# Who runs where, so that nobody takes the time of another one. The service has four threads of the machine.
-ALLOWED = sorted(os.sched_getaffinity(0))
-SERVICE, LOAD, DATABASE = ALLOWED[:4], ALLOWED[4:6], ALLOWED[6:8]
+# How many threads of the processor each one gets for itself, so that nobody takes the time of another one.
+SERVICE, LOAD, DATABASE = 4, 2, 2
 CONNECTIONS = 64
-SECONDS = 3
+SECONDS = 2
+# The services take turns, so that a busy moment does not hit only one of them.
+TURNS = 2
 PORT = 18231
 TABLES = """
 create table worlds (id bigint primary key, number bigint not null);
@@ -46,32 +47,42 @@ def run(cores, keep, now):
     for tool in ("docker", "wrk"):
         if shutil.which(tool) is None:
             sys.exit(f"the services need `{tool}`, which is not installed")
-    if len(ALLOWED) < 8:
-        sys.exit("the services need 8 threads of the processor: 4 for the service, and 4 for who asks and the database")
-    # How busy the machine is without us, for the note at the end.
+    # Those that did the least in a second without us.
     time.sleep(1)
-    cores.quiet()
+    chosen = cores.quiet_ones(SERVICE + LOAD + DATABASE)
+    if len(chosen) < SERVICE + LOAD + DATABASE:
+        sys.exit(f"the services need 8 threads of the processor for themselves, and only {len(chosen)} may be used here")
+    for_service, for_load, for_database = chosen[:SERVICE], chosen[SERVICE:-DATABASE], chosen[-DATABASE:]
     commands = build()
     found = {}
-    with postgres() as url:
+    with postgres(for_database) as url:
         expected = None
-        for language, command in commands.items():
-            kinds = kinds_of(language)
-            with service(command, url) as process:
+        kinds_of_each = {language: kinds_of(language) for language in commands}
+        for language, command in list(commands.items()) * TURNS:
+            kinds = kinds_of_each[language]
+            with service(command, url, for_service) as process:
                 answers = checked(language, kinds)
                 expected = expected or answers
                 if any(answers[kind] != expected[kind] for kind in answers):
                     sys.exit(f"the services do not answer the same: {expected}\n{language}: {answers}")
                 for kind in kinds:
                     # The first second is for starting: connections, and code that is not compiled yet.
-                    load(KINDS[kind], 1)
-                    numbers = {**load(KINDS[kind], SECONDS), "memory_kb": memory(process.pid)}
-                    found.setdefault(kind, {})[language] = numbers
+                    load(KINDS[kind], 1, for_load)
+                    numbers = {**load(KINDS[kind], SECONDS, for_load), "memory_kb": memory(process.pid)}
+                    keep_better(found.setdefault(kind, {}), language, numbers)
     show(found)
     show_changes(found, now)
     report.save(report.LAST, "services", found, now)
     if keep:
         report.save(report.KEPT, "services", found, now)
+
+
+def keep_better(by_language, language, numbers):
+    """Keeps the turn with more requests, and how many the worst one had."""
+    old = by_language.get(language)
+    worst = min(numbers["per_second"], old["worst_per_second"] if old else numbers["per_second"])
+    better = numbers if old is None or numbers["per_second"] > old["per_second"] else old
+    by_language[language] = {**better, "worst_per_second": worst}
 
 
 def build():
@@ -93,14 +104,14 @@ def kinds_of(language):
 
 
 @contextlib.contextmanager
-def postgres():
+def postgres(cores):
     """A server whose files are in memory, for as long as the block runs. No login of the user is read."""
     name = f"asterion-l-bench-postgres-{os.getpid()}"
     with tempfile.TemporaryDirectory() as empty:
         docker = lambda *words, **more: programs.call(["docker", *words], env={**os.environ, "DOCKER_CONFIG": empty}, **more)
         docker(
             "run", "--detach", "--rm", "--name", name, "--publish", "127.0.0.1::5432", "--memory", "1g",
-            "--shm-size", "256m", "--cpuset-cpus", ",".join(map(str, DATABASE)), "--tmpfs", "/var/lib/postgresql",
+            "--shm-size", "256m", "--cpuset-cpus", ",".join(map(str, cores)), "--tmpfs", "/var/lib/postgresql",
             "--env", "PGDATA=/var/lib/postgresql/pg", "--env", "POSTGRES_PASSWORD=pw", IMAGE,
             "-c", "max_connections=100", "-c", "synchronous_commit=off",
         )
@@ -115,12 +126,12 @@ def postgres():
 
 
 @contextlib.contextmanager
-def service(command, url):
+def service(command, url, cores):
     """A service that is ready to answer."""
     process = subprocess.Popen(
         [*map(str, command), str(PORT)],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        env=programs.environment(DATABASE_URL=url), preexec_fn=lambda: os.sched_setaffinity(0, SERVICE),
+        env=programs.environment(DATABASE_URL=url), preexec_fn=lambda: os.sched_setaffinity(0, cores),
     )
     try:
         wait(lambda: process.poll() is None and get("/text"))
@@ -154,10 +165,10 @@ def checked(language, kinds):
     return {kind: html.unescape(get(KINDS[kind])).strip() for kind in kinds if kind in ("text", "json", "page")}
 
 
-def load(path, seconds):
+def load(path, seconds, cores):
     """Requests in each second, the middle and the slowest hundredth of the answers in microseconds."""
     said = programs.call([
-        "taskset", "--cpu-list", ",".join(map(str, LOAD)), "wrk", "--threads", str(len(LOAD)), "--connections",
+        "taskset", "--cpu-list", ",".join(map(str, cores)), "wrk", "--threads", str(len(cores)), "--connections",
         str(CONNECTIONS), "--duration", f"{seconds}s", "--latency", f"http://127.0.0.1:{PORT}{path}",
     ])
     if "Non-2xx" in said or "Socket errors" in said:
@@ -176,13 +187,18 @@ def memory(process):
     return sum(int(re.search(r"^Pss:\s+(\d+)", part, re.MULTILINE)[1]) for part in parts)
 
 
+def is_noisy(one):
+    """Whether the turns differ by more than a tenth."""
+    return one["per_second"] > one["worst_per_second"] * (1 + measure.LARGE_SPREAD)
+
+
 def show(found):
     """What each language does in a second, how long the middle and the slowest hundredth of the answers take,
     and the memory."""
     languages = list(found["text"])
     rows = [["services", *[report.NAMES[language] for language in languages]]]
     parts = [
-        ("a second", lambda one: f"{one['per_second']:,}"),
+        ("a second", lambda one: f"{one['per_second']:,}" + "~" * is_noisy(one)),
         ("  middle, slowest ms", lambda one: f"{one['middle_us'] / 1000:.1f}, {one['slowest_us'] / 1000:.1f}"),
         ("  memory MB", lambda one: f"{one['memory_kb'] / 1024:.0f}"),
     ]
@@ -200,10 +216,11 @@ def show_changes(found, now):
         print("There are no kept numbers of this machine to compare with.")
         return
     for kind, by_language in found.items():
-        ratio = kept["programs"][kind]["ours"]["per_second"] / max(by_language["ours"]["per_second"], 1)
-        # The network and three programs at once make more noise than a calculation.
-        if ratio > 1.2:
+        old, ours = kept["programs"][kind]["ours"], by_language["ours"]
+        ratio = old["per_second"] / ours["per_second"]
+        noise = max(1.2, *[one["per_second"] / one["worst_per_second"] for one in (old, ours)])
+        if ratio > noise:
             print(f"  SLOWER  {kind}: {ratio:.2f} times the time of {kept['commit'][:9]}")
-        elif ratio < 1 / 1.2:
+        elif ratio < 1 / noise:
             print(f"  faster  {kind}: {1 / ratio:.2f} times as many as {kept['commit'][:9]}")
 
