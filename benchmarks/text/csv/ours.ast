@@ -1,0 +1,26 @@
+/// A table as CSV, whose rows become records. Some fields stand in quotes.
+
+import std/encoding/csv
+
+import rounds
+
+type Sale = { id: i64, item: String, count: i64, price: f64 } deriving (Codec)
+
+fn row(number: i64) -> String {
+  let item = if number % 5 == 0 {
+    "\"cake, ${number % 10} \"\"big\"\" ones\""
+  } else {
+    "tea ${number}"
+  }
+  "${number},${item},${number % 9},${number % 100}.5"
+}
+
+fn main() {
+  let rows = rounds.numbers(rounds.size(), 100000).map(row).join("\n")
+  let text = "id,item,count,price\n${rows}\n"
+  rounds.run(fn() {
+    let sales: Array[Sale] = csv.decode(text).expect("the table is right")
+    let length = sales.map(fn(sale) sale.item.byte_len()).sum()
+    "${length}/${sales.map(fn(sale) sale.count.to_f64() * sale.price).sum().to_fixed(1)}"
+  })
+}

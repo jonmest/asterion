@@ -1,0 +1,44 @@
+/// Records as JSON, as every answer of a service is written.
+
+import std/encoding/json
+
+import rounds
+
+type Line = { product: String, count: i64, price: f64 } deriving (Codec)
+
+type Order = {
+  id: i64,
+  customer: String,
+  note: Option[String],
+  is_paid: Bool,
+  lines: Array[Line],
+} deriving (Codec)
+
+fn order(number: i64) -> Order {
+  let note = if number % 4 == 0 {
+    Some("say \"please\" to customer ${number}")
+  } else {
+    None
+  }
+
+  let lines = (0..number % 3 + 1).map(fn(at) {
+    Line {
+      product: "product ${at}",
+      count: at + 1,
+      price: (number % 100).to_f64() + 0.25,
+    }
+  })
+
+  Order {
+    id: number,
+    customer: "customer ${number}",
+    note,
+    is_paid: number % 2 == 0,
+    lines,
+  }
+}
+
+fn main() {
+  let orders = rounds.numbers(rounds.size(), 100000).map(order)
+  rounds.run(fn() "${json.encode(orders).byte_len()}")
+}

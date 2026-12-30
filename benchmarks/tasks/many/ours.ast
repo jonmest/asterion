@@ -1,0 +1,16 @@
+/// Many small tasks at the same time, each of which gives back a number.
+
+import std/async (Async)
+
+import rounds
+
+fn sum(count: i64) -> i64 does Async {
+  with scope = async.scope
+  let tasks = (0..count).map(fn(number) scope.spawn { number * number % 1000 })
+  tasks.map(fn(task) task.wait()).sum()
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() "${sum(size)}")
+}

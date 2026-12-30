@@ -1,0 +1,14 @@
+/// Bytes as text in base64, and back.
+
+import std/encoding/base64
+
+import rounds
+
+fn main() {
+  let bytes = rounds.numbers(rounds.size(), 256).map(fn(number) number.to_u8())
+  rounds.run(fn() {
+    let text = base64.encode(bytes)
+    let back = base64.decode(text).expect("what was just written")
+    "${text.byte_len()}/${back.len()}/${back[back.len() / 2]}"
+  })
+}
