@@ -27,6 +27,63 @@ fn main() {
 }
 "#;
 
+/// Reads two messages with a log that takes a second for each entry, and prints both in the order in which they happen.
+const SLOW_LOG: &str = r#"import std/async (Async)
+import std/net/kafka (KafkaClient, KafkaError)
+import std/observe/log (Log)
+import std/system/env (Env)
+import std/system/random (Random)
+import std/time (Clock, duration)
+
+fn read(servers: String) -> Unit
+  does KafkaClient, Async, Clock, Console, Log, Random, Fail[KafkaError], Fail[String]
+{
+  with kafka.connect(servers)?
+  kafka.send_all([kafka.text("orders", "tea"), kafka.text("orders", "milk")])?
+  with received = kafka.consume("billing", ["orders"])?
+  print_line("read ${received.place}")
+  if received.place.offset == 1 { Fail.raise("stopped") }
+}
+
+fn main() {
+  let servers = Env.variable("KAFKA_SERVERS")?
+  handle {
+    let ended: Result[Result[Unit, String], KafkaError] = attempt { read(servers)? }
+    print_line("ended: ${ended.debug()}")
+  } {
+    Log.write(entry) => {
+      Async.sleep(duration"1s")
+      print_line("written ${entry.message}")
+      resume(())
+    }
+  }
+}
+"#;
+
+// [PRG-299], [PRG-130]
+#[test]
+fn a_slow_log_holds_up_no_message_and_gets_every_entry_before_the_end() {
+    if !has_client() {
+        return;
+    }
+    let program = built("kafka_slow_log", SLOW_LOG);
+    Server::during(Fault::None, |server| {
+        let output = Command::new(&program)
+            .env("KAFKA_SERVERS", server.servers())
+            .output()
+            .unwrap();
+        assert_eq!(text(&output.stderr), "");
+        assert_eq!(
+            text(&output.stdout),
+            "read orders/0/0\n\
+             read orders/0/1\n\
+             written kafka: a group has no place in a topic\n\
+             written kafka: `consume` ends, because a message failed\n\
+             ended: Ok(Err(\"stopped\"))\n"
+        );
+    });
+}
+
 // [PRG-233], [EFF-33]
 #[test]
 fn messages_that_somebody_counts_are_sent_at_the_same_time() {

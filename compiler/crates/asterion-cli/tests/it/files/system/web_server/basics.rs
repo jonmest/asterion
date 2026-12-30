@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStderr, ChildStdout, Command, Output, Stdio};
+use std::process::{Child, ChildStderr, ChildStdout, Command, ExitStatus, Output, Stdio};
 use std::sync::mpsc;
 use std::thread::{self, sleep};
 use std::time::Duration as Time;
@@ -117,6 +117,19 @@ impl Server {
             drop(stderr.read_to_string(&mut errors));
         }
         errors
+    }
+}
+
+impl Server {
+    /// Waits for the end of the program, and gives how it ended and what it wrote to the standard error.
+    pub(super) fn ended(mut self) -> (ExitStatus, String) {
+        let mut errors = String::new();
+        if let Some(mut stderr) = self.stderr.take() {
+            drop(stderr.read_to_string(&mut errors));
+        }
+        let status = self.child.wait().unwrap();
+        self.stopped = true;
+        (status, errors)
     }
 }
 

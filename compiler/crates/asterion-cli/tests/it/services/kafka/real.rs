@@ -141,6 +141,69 @@ fn another_member_gets_a_message_whose_function_does_not_end() {
     );
 }
 
+/// A group that is new reads a message that is wrong, and prints what the log has when the connection is closed.
+const SAID: &str = r#"import std/async (Async)
+import std/encoding (DecodeError)
+import std/net/kafka (KafkaClient, KafkaError)
+import std/observe/log (Field, Log)
+import std/system/env (Env)
+import std/system/random (Random)
+import std/time (Clock)
+
+fn read(servers: String, run: String) -> Unit
+  does KafkaClient, Async, Clock, Log, Random, Fail[KafkaError], Fail[DecodeError], Fail[String]
+{
+  with kafka.connect(servers)?
+  // The other tests read this topic too, so it is an order like theirs.
+  let order = "{\"run\":\"${run}\",\"customer\":0,\"number\":0}"
+  kafka.send(kafka.text("asterion-test", order))?
+  with received = kafka.consume("asterion-test-${run}", ["asterion-test"])?
+  if String.from_bytes(received.content()?) == Some(order) { Fail.raise("this is no order") }
+}
+
+fn main() {
+  let [run] = Env.arguments() else { panic("the name of a run") }
+  let servers = Env.variable("KAFKA_SERVERS")?
+  let (ended, entries) = log.collected(fn() {
+    let ended: Result[Unit, String] = read(servers, run)?
+    ended
+  })?
+  print_line("${ended.is_err()}")
+  for entry in entries {
+    let is_known = fn(field: Field) ["group", "topic", "reason"].contains(field.name())
+    let fields = entry.fields.filter(is_known).map(fn(field) "${field.debug()}")
+    print_line("${entry.level} ${entry.message} ${fields.join(" ")}")
+  }
+}
+"#;
+
+// [PRG-130], [PRG-232], [PRG-299]
+#[test]
+fn the_log_has_what_happened_with_a_real_server_until_the_connection_is_closed() {
+    let servers = env::var_os("ASTERION_TEST_KAFKA").filter(|_| has_client());
+    let Some(servers) = servers else {
+        return;
+    };
+    let run = format!("{}-said", process::id());
+    let output = Command::new(built("kafka_real_said", SAID))
+        .arg(&run)
+        .env("KAFKA_SERVERS", servers)
+        .output()
+        .unwrap();
+    assert_eq!(text(&output.stderr), "");
+    let group = format!("group=asterion-test-{run} topic=asterion-test");
+    let printed = text(&output.stdout);
+    for line in [
+        "true".to_owned(),
+        format!("warning kafka: a group has no place in a topic {group}"),
+        format!(
+            "error kafka: `consume` ends, because a message failed {group} reason=\"this is no order\""
+        ),
+    ] {
+        assert!(printed.lines().any(|printed| printed == line), "{printed}");
+    }
+}
+
 /// Runs a program with topics that nobody used before, and gives what it printed.
 fn printed(name: &str, source: &str, arguments: &[&str]) -> Option<String> {
     let servers = env::var_os("ASTERION_TEST_KAFKA").filter(|_| has_client())?;

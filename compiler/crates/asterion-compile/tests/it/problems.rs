@@ -1475,6 +1475,38 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
     ]);
 }
 
+// [PRG-299], [PRG-03]
+#[test]
+fn the_type_of_what_writes_into_the_log_says_so() {
+    let imports = "import std/database/postgres\nimport std/net/grpc\n\
+                   import std/net/http (HttpServer)\nimport std/net/kafka\nimport std/net/tcp\n";
+    for (name, call) in [
+        ("serve", "HttpServer.serve(\"a:1\", [])?"),
+        ("serve", "grpc.serve(\"a:1\", [])?"),
+        ("serve", "tcp.serve(\"a:1\", fn(_) ())?"),
+        ("connect", "with kafka.connect(\"a:1\")?; print_line(\"b\")"),
+        (
+            "connect",
+            "with postgres.connect(\"a\")?; print_line(\"b\")",
+        ),
+    ] {
+        let said = problems_with_advice(&format!("{imports}\nfn main() {{\n  {call}\n}}\n"));
+        let wanted = format!("`{name}` can use the effect `Log`, but nothing here handles it");
+        assert!(said.contains(&wanted), "{call}: {said}");
+        let line =
+            "write `with log.to_standard_error` at the start of `main`, or `with log.ignored`";
+        assert!(said.contains(line), "{call}: {said}");
+
+        // Either of the two is enough.
+        for handler in ["to_standard_error", "ignored"] {
+            let said = problems_with_advice(&format!(
+                "{imports}import std/observe/log\n\nfn main() {{\n  with log.{handler}\n  {call}\n}}\n"
+            ));
+            assert!(!said.contains("Log"), "{call}: {said}");
+        }
+    }
+}
+
 // [MOD-23]
 #[test]
 fn an_effect_of_a_service_in_a_test_names_what_the_library_has_for_it() {

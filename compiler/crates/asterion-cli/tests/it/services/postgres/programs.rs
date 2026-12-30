@@ -268,6 +268,39 @@ fn arrays_of_any_type_come_back_from_a_real_server_if_there_is_one() {
     );
 }
 
+/// Prints what the log has of connections to a server, first with an address that says that nobody checks who answers.
+const UNCHECKED: &str = r#"import std/database (Database, sql)
+import std/database/postgres
+import std/observe/log
+import std/system/env (Env)
+
+fn main() {
+  let url = Env.variable("DATABASE_URL")?
+  for url in [url.replace("sslmode=disable", "sslmode=no-verify"), url] {
+    let (_, entries) = log.collected {
+      with postgres.connect(url)?
+      let _: i32 = Database.query_one(sql"select 1")?
+    }?
+    print_line(entries.map(fn(entry) "${entry.level} ${entry.message} ${entry.fields[1].debug()}").debug())
+  }
+}
+"#;
+
+// [PRG-128], [PRG-299]
+#[test]
+fn a_server_that_nobody_checks_is_in_the_log_if_there_is_a_real_one() {
+    let Some(url) = real_server() else {
+        return;
+    };
+    assert!(url.contains("sslmode=disable"), "{url}");
+    let said = "warning postgres: nobody checks who answers as the server \
+                reason=\\\"its address says `sslmode=no-verify`\\\"";
+    assert_eq!(
+        ran("postgres_unchecked", UNCHECKED, &url),
+        format!("[\"{said}\"]\n[]\n")
+    );
+}
+
 /// The address of a real server, if there is one. `just test` prints the answer.
 pub(super) fn real_server() -> Option<String> {
     let url = env::var_os("ASTERION_TEST_POSTGRES").map(|url| url.into_string().unwrap());
