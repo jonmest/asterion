@@ -18,3 +18,8 @@ Now the second one is an error that asks for one of two forms: `orders.map(save)
 **Only if the function puts the value into something else.** `transaction(fn(tx) save(tx))` gives back what the closure gives, so its `Result` is as visible as that of `save(tx)`.
 
 **Also at the end of a block.** `fn(order) { log.info("saving"); save(order) }` loses a failure in the same way. This stops one more place, in a test.
+
+### A type and a trait with the same function
+A program has a trait `Priced` with a function `total`, and implements it for the `Order` of a package. `order.total()` calls it. Then a new version of the package gives `Order` a function `total` of its own. Before, the same line called that one from then on, and nothing said so if the types fit.
+
+Now this is an error that shows both calls, as it is for two traits (`[EXP-39]`). There is none if the package of the type implements the trait itself, because then the same people wrote both. The library needs that: `items.max()` is the function of `Array`, and arrays are `Ord`, whose function `max` is about two values.

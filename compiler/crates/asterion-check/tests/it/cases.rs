@@ -202,6 +202,12 @@ fn calls_with_several_failures() {
     assert_snapshot!(report(include_str!("../cases/several_failures.txt")));
 }
 
+// [EXP-39]
+#[test]
+fn a_type_and_a_trait_with_the_same_function() {
+    assert_snapshot!(report(include_str!("../cases/trait_beside_type.txt")));
+}
+
 // [EFF-60]
 #[test]
 fn a_closure_that_is_only_a_call_needs_its_question_mark() {

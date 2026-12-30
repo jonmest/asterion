@@ -107,7 +107,7 @@ fn has_room(count: usize) -> Bool = names.len() + count <= most
 
 `import std/system/files (Files)` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
 
-**Which function `value.name()` calls.** A function belongs to the type of its first parameter, and stands in the module of this type: `total(order: Order)` in the file of `Order` is `order.total()`. If the type has no function with this name, it can be one of a trait that the type implements and that your file can name. There are no other places, so a function that you write for a type of somebody else is called by its own name: `shout(name)`, or `name |> shout`.
+**Which function `value.name()` calls.** A function belongs to the type of its first parameter, and stands in the module of this type: `total(order: Order)` in the file of `Order` is `order.total()`. If the type has no function with this name, it can be one of a trait that the type implements and that your file can name. If your own trait and the type of somebody else both have it, the compiler asks which one you mean: `Order.total(order)` or `Priced.total(order)`. There are no other places, so a function that you write for a type of somebody else is called by its own name: `shout(name)`, or `name |> shout`.
 
 `value |> f` means `f(value)`, so steps read from left to right, also for such a function. For a function with more arguments, `_` says where the value goes, and other code stands in parentheses:
 
