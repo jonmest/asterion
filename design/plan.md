@@ -25,7 +25,7 @@ Whether this is reached is found out with programs, not with more rules.
 | Pages | A part of `std`: components that keep their own state and load their own data ([decision 0028](decisions/0028-components.md)), forms and keys, states in the address and in the browser ([decision 0062](decisions/0062-pages-in-the-library.md)), and a page with its service as one project |
 | Services that stay up | A panic in one request gives status 500, and the server goes on ([decision 0068](decisions/0068-a-panic-in-a-request.md)). A service that is asked to stop finishes the requests that still run. Values in HTML are escaped, as those in SQL are apart from it |
 | Running programs | Logs, measurements, traces, profiles, the list of tasks with what each waits for, and a debugger |
-| Packages | Dependencies by path and from Git with versions and a lock file, the version of Asterion that a package is for, publishing, workspaces, trust, and a comparison of public declarations |
+| Packages | Dependencies by path and from Git with versions and a lock file, the version of Asterion that a package is for, publishing, workspaces, what each package may do in a program, and a comparison of public declarations |
 | Tools | `asterion new`, `check`, `test` with coverage, `--watch`, `doc`, `fmt`, `audit`, `publish`, and `dev`, which builds a page, a service, or a command again after a change and starts it again |
 | Editors | A language server for all packages of a workspace, which writes the change that a message describes and the imports that are missing, and an extension for VS Code |
 | Speed | Arrays and maps that nobody else has are changed in place. Of the library, only what a program reaches is compiled ([decision 0093](decisions/0093-only-what-a-program-reaches.md)) |

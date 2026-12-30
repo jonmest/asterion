@@ -148,7 +148,6 @@ impl Build<'_> {
             name: String::new(),
             effects: Vec::new(),
             has_foreign_code: false,
-            foreign_modules: Vec::new(),
         };
         let audited = audited.unwrap_or(&nothing);
         let version = place.version.as_ref().map(ToString::to_string);

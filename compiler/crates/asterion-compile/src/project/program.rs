@@ -10,7 +10,7 @@ use asterion_resolve::{
     Item, ItemTree, Layer, Mentions, Modules, Offer, PackageId, PackageTargets, SignatureKind,
     TraitNames,
 };
-use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable, UnorderedSet};
+use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable, UnorderedMap, UnorderedSet};
 
 use crate::code::text::packed::ReadPacked;
 use crate::compilation::{Unfinished, Wanted};
@@ -77,8 +77,10 @@ pub(crate) struct Compiled {
     /// Its APIs, as other programs see them (PRG-25).
     pub(crate) apis: Apis,
     pub(crate) audit: Vec<Audited>,
-    /// The public functions of the program itself, in declaration order.
-    pub(crate) public_functions: Vec<ItemId>,
+    /// The system effects that each declaration of a dependency gives (PKG-11).
+    pub(crate) given: UnorderedMap<ItemId, Vec<String>>,
+    /// The public functions, values, and implementations of the program itself.
+    pub(crate) public: Vec<ItemId>,
     /// The system effects in the row of `main` (PRG-03).
     pub(crate) effects: Vec<String>,
     pub(crate) unfinished: Vec<Unfinished>,
@@ -123,7 +125,8 @@ impl Project<'_> {
         let Audit {
             own,
             packages,
-            public_functions,
+            public,
+            given,
         } = trust::audit(self, whole.modules, &context, all);
         surface.system_effects = own;
         let effects = main
@@ -138,7 +141,8 @@ impl Project<'_> {
             surface,
             apis,
             audit: packages,
-            public_functions,
+            given,
+            public,
             effects: effects.unwrap_or_default(),
             unfinished: self.unfinished(whole),
         })

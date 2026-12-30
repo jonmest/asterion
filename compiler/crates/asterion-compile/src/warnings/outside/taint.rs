@@ -1,7 +1,10 @@
 //! Values from outside, where they came in, and whether the code looked at them (TYP-65).
 
+use std::rc::Rc;
+
 use asterion_span::{ItemId, Symbol, UnorderedMap};
 
+use crate::warnings::outside::possible::{Condition, NumberId};
 use crate::warnings::outside::table::Source;
 
 /// One value from outside, counted from zero within one function.
@@ -35,6 +38,26 @@ enum Looked {
     No,
 }
 
+/// What a comparison of a value with something that is not known leaves in doubt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Doubt {
+    None,
+    /// Which numbers it can be: it was compared with a number that is not written in the code.
+    Numbers,
+    /// The same, and how large it can be: a function said something about it.
+    All,
+}
+
+/// The way from a value to one that was taken from it.
+pub(crate) type Path = Vec<Taken>;
+
+/// One step on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Taken {
+    step: Step,
+    edge: Edge,
+}
+
 /// How a value was made from the one it was taken from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Edge {
@@ -49,8 +72,9 @@ pub(crate) enum Edge {
 #[derive(Debug, Clone, Copy)]
 struct Origin {
     root: Root,
-    parent: Option<(OriginId, Edge)>,
+    parent: Option<(OriginId, Taken)>,
     looked: Looked,
+    doubt: Doubt,
 }
 
 /// The values from outside of one function.
@@ -66,6 +90,24 @@ pub(crate) struct Origins {
 pub(crate) struct Taint {
     origins: Vec<OriginId>,
     parts: Vec<PartTaint>,
+    /// If it is a whole number, or has one in a `Result` or an `Option`: it is one of these. Empty if
+    /// nobody asked yet, or if it is a number of the program that is not known.
+    pub(crate) numbers: Vec<NumberId>,
+    /// If it is a `Bool`, a `Result`, or an `Option`: what is known where it is `true`, `Ok`, or
+    /// `Some`, and where it is not.
+    pub(crate) condition: Option<Rc<Condition>>,
+    pub(crate) size: Size,
+}
+
+/// What is known about the length of an array.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Size {
+    #[default]
+    Unknown,
+    /// The value is an array with so many elements.
+    Elements(usize),
+    /// The value is the length of something.
+    IsLength,
 }
 
 #[derive(Debug, Clone)]
@@ -82,6 +124,7 @@ impl Origins {
             root,
             parent: None,
             looked: Looked::No,
+            doubt: Doubt::None,
         });
         Taint::of(id)
     }
@@ -95,7 +138,7 @@ impl Origins {
     /// is left out.
     pub(crate) fn measure(&mut self, taint: &Taint, step: Step) -> Taint {
         let mut pieces = taint.origins.iter().filter_map(|id| self.all.get(id.0));
-        if pieces.any(|origin| matches!(origin.parent, Some((_, Edge::Pieces)))) {
+        if pieces.any(|origin| origin.edge() == Some(Edge::Pieces)) {
             return Taint::default();
         }
         self.made(taint, step, Edge::Measure)
@@ -104,6 +147,32 @@ impl Origins {
     /// The pieces of the text `taint`.
     pub(crate) fn pieces(&mut self, taint: &Taint, step: Step) -> Taint {
         self.made(taint, step, Edge::Pieces)
+    }
+
+    /// What is at the end of `path` from `taint`.
+    pub(crate) fn follow(&mut self, taint: &Taint, path: &[Taken]) -> Taint {
+        let start = taint.clone();
+        path.iter()
+            .fold(start, |at, taken| self.made(&at, taken.step, taken.edge))
+    }
+
+    /// Where the value entered the function, and the way from there to it.
+    pub(crate) fn path(&self, id: OriginId) -> Option<(Root, Path)> {
+        let mut path = Vec::new();
+        let mut at = self.all.get(id.0)?;
+        while let Some((parent, taken)) = at.parent {
+            path.push(taken);
+            at = self.all.get(parent.0)?;
+        }
+        path.reverse();
+        Some((at.root, path))
+    }
+
+    /// The values that something about their numbers was left in doubt about.
+    pub(crate) fn doubted(&self) -> impl Iterator<Item = (OriginId, Doubt)> + '_ {
+        let all = self.all.iter().enumerate();
+        let doubted = all.filter(|(_, origin)| origin.doubt != Doubt::None);
+        doubted.map(|(index, origin)| (OriginId(index), origin.doubt))
     }
 
     fn made(&mut self, taint: &Taint, step: Step, edge: Edge) -> Taint {
@@ -130,8 +199,9 @@ impl Origins {
             .map_or(Root::Parameter(0), |origin| origin.root);
         self.all.push(Origin {
             root,
-            parent: Some((parent, edge)),
+            parent: Some((parent, Taken { step, edge })),
             looked: Looked::No,
+            doubt: Doubt::None,
         });
         self.children.insert((parent, step), id);
         id
@@ -147,11 +217,42 @@ impl Origins {
                 };
                 origin.looked = Looked::Yes;
                 next = match origin.parent {
-                    Some((parent, Edge::Measure)) => Some(parent),
-                    Some((_, Edge::Part | Edge::Pieces)) | None => None,
+                    Some((parent, taken)) if taken.edge == Edge::Measure => Some(parent),
+                    Some(_) | None => None,
                 };
             }
         }
+    }
+
+    /// Notes that a comparison of the value leaves something in doubt.
+    pub(crate) fn leave_in_doubt(&mut self, id: OriginId, doubt: Doubt) {
+        if let Some(origin) = self.all.get_mut(id.0) {
+            origin.doubt = origin.doubt.max(doubt);
+        }
+    }
+
+    /// The same for everything in `taint`.
+    pub(crate) fn leave_all_in_doubt(&mut self, taint: &Taint, doubt: Doubt) {
+        for id in taint.all() {
+            self.leave_in_doubt(id, doubt);
+        }
+    }
+
+    /// What is in doubt about the value, or about one that it was taken from.
+    pub(crate) fn doubt(&self, id: OriginId) -> Doubt {
+        let mut most = Doubt::None;
+        let mut next = Some(id);
+        while let Some(origin) = next.and_then(|id| self.all.get(id.0)) {
+            most = most.max(origin.doubt);
+            next = origin.parent.map(|(parent, _)| parent);
+        }
+        most
+    }
+
+    /// Whether the value is the length of another one.
+    pub(crate) fn is_length(&self, id: OriginId) -> bool {
+        let origin = self.all.get(id.0);
+        origin.is_some_and(|origin| origin.edge() == Some(Edge::Measure))
     }
 
     /// Whether the code compared the value or one that it was taken from.
@@ -169,13 +270,34 @@ impl Origins {
         false
     }
 
-    /// Where the value entered the function, if it is from outside and nobody looked at it.
-    pub(crate) fn unchecked(&self, taint: &Taint) -> Vec<Root> {
-        let ids: Vec<OriginId> = taint.all().collect();
-        if ids.iter().any(|id| self.is_looked_at(*id)) {
-            return Vec::new();
-        }
-        let origins = ids.iter().filter_map(|id| self.all.get(id.0));
+    /// Whether the code compared something in the value, or something that it was taken from.
+    pub(crate) fn is_compared(&self, taint: &Taint) -> bool {
+        taint.all().any(|id| self.is_looked_at(id))
+    }
+
+    /// The same, or something that was taken from it.
+    pub(crate) fn is_compared_somewhere(&self, taint: &Taint) -> bool {
+        let is_in = |id: OriginId| {
+            let mut next = Some(id);
+            while let Some(id) = next {
+                if taint.all().any(|other| other == id) {
+                    return true;
+                }
+                let origin = self.all.get(id.0);
+                next = origin
+                    .and_then(|origin| origin.parent)
+                    .map(|(parent, _)| parent);
+            }
+            false
+        };
+        let mut looked = self.all.iter().enumerate();
+        self.is_compared(taint)
+            || looked.any(|(index, origin)| origin.looked == Looked::Yes && is_in(OriginId(index)))
+    }
+
+    /// Where the value entered the function, if it is from outside.
+    pub(crate) fn roots(&self, taint: &Taint) -> Vec<Root> {
+        let origins = taint.all().filter_map(|id| self.all.get(id.0));
         let mut roots = Vec::new();
         for origin in origins {
             if !roots.contains(&origin.root) {
@@ -186,12 +308,51 @@ impl Origins {
     }
 }
 
+impl Origin {
+    fn edge(&self) -> Option<Edge> {
+        self.parent.map(|(_, taken)| taken.edge)
+    }
+}
+
 impl Taint {
     fn of(id: OriginId) -> Self {
         Self {
             origins: vec![id],
-            parts: Vec::new(),
+            ..Self::default()
         }
+    }
+
+    /// A number that is written in the code, or calculated from such ones.
+    pub(crate) fn number(number: NumberId) -> Self {
+        Self::default().with_number(number)
+    }
+
+    /// The same value, which is this number.
+    pub(crate) fn with_number(mut self, number: NumberId) -> Self {
+        self.numbers = vec![number];
+        self
+    }
+
+    /// A value of the program about which this is known.
+    pub(crate) fn condition(condition: Condition) -> Self {
+        Self::default().with_condition(condition)
+    }
+
+    /// The same value, about which this is known as well.
+    pub(crate) fn with_condition(mut self, condition: Condition) -> Self {
+        self.condition = Some(Rc::new(condition));
+        self
+    }
+
+    /// What is known where it is `true`, `Ok`, or `Some`, and where it is not.
+    pub(crate) fn known(&self) -> Condition {
+        let condition = self.condition.as_deref();
+        condition.cloned().unwrap_or_default()
+    }
+
+    /// The values from outside that it was made of, without those in its parts.
+    pub(crate) fn origins(&self) -> &[OriginId] {
+        &self.origins
     }
 
     /// A record or tuple that the code built from these parts.
@@ -199,9 +360,16 @@ impl Taint {
         let parts = parts.into_iter().filter(|(_, taint)| !taint.is_clean());
         let parts = parts.map(|(step, taint)| PartTaint { step, taint });
         Self {
-            origins: Vec::new(),
             parts: parts.collect(),
+            ..Self::default()
         }
+    }
+
+    /// The same number without where it is from.
+    pub(crate) fn without_origins(mut self) -> Self {
+        self.origins = Vec::new();
+        self.parts = Vec::new();
+        self
     }
 
     pub(crate) fn is_clean(&self) -> bool {
@@ -216,12 +384,30 @@ impl Taint {
         Self {
             origins,
             parts: Vec::new(),
+            numbers: self.numbers.clone(),
+            condition: None,
+            size: self.size,
         }
     }
 
     /// A value that is this one or `other`.
     #[must_use]
     pub(crate) fn with(mut self, other: &Self) -> Self {
+        if self.is_nothing() {
+            return other.clone();
+        }
+        if other.is_nothing() {
+            return self;
+        }
+        self.condition = None;
+        if self.size != other.size {
+            self.size = Size::Unknown;
+        }
+        for number in &other.numbers {
+            if !self.numbers.contains(number) {
+                self.numbers.push(*number);
+            }
+        }
         for id in &other.origins {
             if !self.origins.contains(id) {
                 self.origins.push(*id);
@@ -242,7 +428,15 @@ impl Taint {
         self
     }
 
-    fn all(&self) -> impl Iterator<Item = OriginId> + '_ {
+    /// Whether nothing is known about it at all.
+    fn is_nothing(&self) -> bool {
+        self.is_clean()
+            && self.numbers.is_empty()
+            && self.condition.is_none()
+            && self.size == Size::Unknown
+    }
+
+    pub(crate) fn all(&self) -> impl Iterator<Item = OriginId> + '_ {
         let parts = self
             .parts
             .iter()

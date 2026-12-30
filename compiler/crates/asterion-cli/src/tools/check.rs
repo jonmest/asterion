@@ -17,7 +17,7 @@ use crate::changes::api;
 use crate::packages::lock::Mode;
 use crate::packages::search::nearest::Place;
 use crate::packages::workspace;
-use crate::program::{self, Files, Request, Session, Target, Trust, library};
+use crate::program::{self, Allows, Files, Request, Session, Target, library};
 use crate::tools::watch;
 use crate::{command_line, disk, text};
 
@@ -112,7 +112,7 @@ impl Found {
         let request = Request {
             mode: Mode::Keep,
             files: Files::Everything,
-            trust: Trust::Checked,
+            allows: Allows::Checked,
             target: None,
             code: program::Code::Unused,
             library,
@@ -132,7 +132,7 @@ impl Found {
             file: &function.file,
             package: function.package,
         });
-        let is_complete = program::is_trusted(path, &compiled, request.files, err)?
+        let is_complete = program::is_allowed(path, &compiled, err)?
             && foreign::has_foreign_files(functions, &compiled.places, err)?;
         self.has_other |= !is_complete;
         api::warn(path, &compiled.compilation.apis, err)

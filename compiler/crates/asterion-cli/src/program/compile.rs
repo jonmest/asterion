@@ -33,12 +33,12 @@ pub(crate) struct Compiled {
     pub(crate) asterion: Option<Requirement>,
     /// What it is compiled for (PKG-03).
     pub(crate) targets: PackageTargets,
-    /// The packages that its `asterion.toml` trusts (PKG-11).
-    pub(crate) trusted: Vec<String>,
+    /// The dependencies that its `asterion.toml` names, with what they may use (PKG-11).
+    pub(crate) lines: Vec<audit::Line>,
     /// The packages that only its tests can reach (PKG-18).
     pub(crate) only_for_tests: Vec<String>,
-    /// What it reaches of the foreign code of its dependencies (PKG-11).
-    pub(crate) reached: audit::Reached,
+    /// The system effects that it needs of its dependencies (PKG-11).
+    pub(crate) needs: Vec<audit::Need>,
     /// The hash of the source files and the packed files that were read (PKG-19).
     pub(crate) read: String,
 }
@@ -78,7 +78,7 @@ pub(crate) fn compile(
     let request = Request {
         mode: Mode::Keep,
         files: Files::Program,
-        trust: Trust::Checked,
+        allows: Allows::Checked,
         target,
         code: Code::Plain,
         library,
@@ -97,7 +97,7 @@ pub(crate) fn compile_tests(
     let request = Request {
         mode: Mode::Keep,
         files: Files::WithTests,
-        trust: Trust::Checked,
+        allows: Allows::Checked,
         target: Some(target),
         code,
         library,
@@ -150,7 +150,7 @@ pub(crate) enum Code {
 pub(crate) struct Request<'library> {
     pub(crate) mode: Mode,
     pub(crate) files: Files,
-    pub(crate) trust: Trust,
+    pub(crate) allows: Allows,
     /// The target that a command was told to use, or uses (PKG-03).
     pub(crate) target: Option<PackageTarget>,
     pub(crate) code: Code,
@@ -158,17 +158,17 @@ pub(crate) struct Request<'library> {
     pub(crate) library: &'library Session,
 }
 
-/// Whether the list of trusted packages is checked (PKG-11).
+/// Whether it is checked what the dependencies may use (PKG-11).
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Trust {
-    /// Report the packages that are missing from `[trust]`.
+pub(crate) enum Allows {
+    /// Report what `allows` is missing, and what it has too much.
     Checked,
     /// Leave the check to the caller.
     Skipped,
 }
 
-/// Compiles the program at `path`. With `Mode::Leave`, its `asterion.lock` and its list of trusted
-/// packages are not looked at, which is for a package that is only compared and never runs.
+/// Compiles the program at `path`. With `Mode::Leave`, its `asterion.lock` and what its dependencies
+/// may use are not looked at, which is for a package that is only compared and never runs.
 pub(crate) fn compile_as(
     path: &Path,
     mode: Mode,
@@ -178,7 +178,7 @@ pub(crate) fn compile_as(
     let request = Request {
         mode,
         files: Files::Program,
-        trust: Trust::Checked,
+        allows: Allows::Checked,
         target: None,
         code: Code::Plain,
         library,
@@ -187,7 +187,7 @@ pub(crate) fn compile_as(
 }
 
 /// Compiles the package from Git in `folder`, which is inside `checkout`, with the lock file of
-/// the program in `lock`. With `Mode::Leave`, its list of trusted packages is not looked at.
+/// the program in `lock`. With `Mode::Leave`, what its dependencies may use is not looked at.
 pub(crate) fn compile_fetched(
     folder: &Path,
     checkout: &Path,
@@ -203,7 +203,7 @@ pub(crate) fn compile_fetched(
     let request = Request {
         mode,
         files: Files::Program,
-        trust: Trust::Checked,
+        allows: Allows::Checked,
         target: None,
         code: Code::Plain,
         library: &Session::new(),
@@ -221,8 +221,8 @@ fn files_of(wanted: Files, before: &[Package]) -> Files {
     }
 }
 
-/// Compiles a package, and shows its problems. `None` if its files cannot be read, or if it uses
-/// foreign code that it does not trust.
+/// Compiles a package, and shows its problems. `None` if its files cannot be read, or if a dependency
+/// uses what the package does not allow.
 pub(crate) fn compile_files(
     target: &Target<'_>,
     request: &Request<'_>,
@@ -245,27 +245,28 @@ pub(crate) fn compile_files(
         let folder = target.folder().display();
         writeln!(err, "{folder}: this uses a package with the errors above")?;
     }
-    let is_checked = request.mode != Mode::Leave && request.trust == Trust::Checked;
-    if is_checked && !is_trusted(target.folder(), &compiled, request.files, err)? {
+    let is_checked = request.mode != Mode::Leave && request.allows == Allows::Checked;
+    if is_checked && !is_allowed(target.folder(), &compiled, err)? {
         return Ok(None);
     }
     Ok(Some(compiled))
 }
 
-/// Whether the program trusts the foreign code that it uses (PKG-11). Says what it does not.
-pub(crate) fn is_trusted(
+/// Whether the `asterion.toml` in `folder` allows what the dependencies do in the program (PKG-11). Says
+/// what it does not.
+pub(crate) fn is_allowed(
     folder: &Path,
     compiled: &Compiled,
-    files: Files,
     err: &mut impl Write,
 ) -> io::Result<bool> {
-    if compiled.compilation.program.is_none() {
+    if compiled.compilation.program.is_none() || compiled.lines.is_empty() {
         return Ok(true);
     }
-    let problems = audit::problems(compiled, files);
     let file = folder.join(packages::manifest::FILE);
+    let text = String::from_utf8_lossy(&disk::read(&file)?).into_owned();
+    let problems = audit::problems(compiled, &text);
     for problem in &problems {
-        writeln!(err, "{}: {problem}", file.display())?;
+        writeln!(err, "{}\n", problem.shown(&file, &text))?;
     }
     Ok(problems.is_empty())
 }
@@ -277,12 +278,22 @@ pub(crate) fn compile_silently(
     request: &Request<'_>,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
-    let Some(found) = find(target, request.mode, err)? else {
-        return Ok(None);
-    };
+    match find(target, request.mode, err)? {
+        Some(found) => compile_found(target, request, found, err),
+        None => Ok(None),
+    }
+}
+
+/// The same with the packages that were `found` for `target`.
+pub(crate) fn compile_found(
+    target: &Target<'_>,
+    request: &Request<'_>,
+    found: Vec<Found>,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
     let mut packages = Vec::new();
     let mut places = Vec::new();
-    let trusted = found.first().map(|first| first.trusted.clone());
+    let lines = audit::lines(&found);
     let only_for_tests = only_for_tests(&found);
     for (offers, package) in offers::all(&found).into_iter().zip(found) {
         let files = files_of(request.files, &packages);
@@ -327,14 +338,14 @@ pub(crate) fn compile_silently(
     let files = own.map(|source| source.path.clone()).collect();
     let (compilation, read) = packed::compile(request, packages, &places);
     Ok(Some(Compiled {
-        reached: audit::reached(&compilation, &places, request.files),
+        needs: audit::needs(&compilation, &lines, request.files),
         version: places.first().and_then(|place| place.version.clone()),
         asterion: places.first().and_then(|place| place.asterion.clone()),
         compilation,
         files,
         places,
         targets: targets.unwrap_or_default(),
-        trusted: trusted.unwrap_or_default(),
+        lines,
         only_for_tests,
         read,
     }))
@@ -373,7 +384,10 @@ fn only_for_tests(found: &[Found]) -> Vec<String> {
 }
 
 /// The packages that can be reached from `starts` through their dependencies.
-fn reachable(found: &[Found], starts: impl IntoIterator<Item = usize>) -> BTreeSet<usize> {
+pub(crate) fn reachable(
+    found: &[Found],
+    starts: impl IntoIterator<Item = usize>,
+) -> BTreeSet<usize> {
     let mut seen = BTreeSet::new();
     let mut queue: Vec<usize> = starts.into_iter().collect();
     while let Some(index) = queue.pop() {

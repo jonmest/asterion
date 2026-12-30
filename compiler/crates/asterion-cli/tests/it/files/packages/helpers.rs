@@ -32,6 +32,22 @@ pub(crate) fn page_manifest(name: &str, dependencies: &[&str]) -> String {
     manifest(name, dependencies).replacen(&format!("name = \"{name}\"\n"), &targets, 1)
 }
 
+/// The `asterion.toml` in `text` whose line of `dependency`, which has only its folder, allows these
+/// system effects.
+pub(crate) fn allowing(text: &str, dependency: &str, effects: &[&str]) -> String {
+    let line = |allows: &str| format!("{dependency} = {{ path = \"../{dependency}\"{allows} }}\n");
+    let effects: Vec<_> = effects
+        .iter()
+        .map(|effect| format!("\"{effect}\""))
+        .collect();
+    let allowed = text.replace(
+        &line(""),
+        &line(&format!(", allows = [{}]", effects.join(", "))),
+    );
+    assert_ne!(allowed, text, "there is no such line");
+    allowed
+}
+
 /// What `asterion run` says about packages that cannot be used.
 pub(crate) fn problem(name: &str, files: &[(&str, &str)]) -> String {
     let folder = folder_with(name, files);

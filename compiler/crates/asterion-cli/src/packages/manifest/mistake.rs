@@ -18,8 +18,8 @@ pub(crate) struct Mistake {
     pub(crate) rule: SpecRule,
     pub(crate) at: At,
     pub(crate) message: String,
-    /// What was meant, or what to do.
-    pub(crate) note: Option<String>,
+    /// What was meant, what to do, or how it comes.
+    pub(crate) notes: Vec<String>,
 }
 
 /// Where something is in the file.
@@ -64,10 +64,9 @@ impl Mistake {
         text::shown(path, text, |file| {
             let location = Location::Text(Span { file, range });
             let report = Report::new(self.rule, location, &*self.message);
-            match &self.note {
-                Some(note) => report.note(&**note),
-                None => report,
-            }
+            self.notes
+                .iter()
+                .fold(report, |report, note| report.note(&**note))
         })
     }
 }

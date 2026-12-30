@@ -189,13 +189,12 @@ test "a task that was added is in the list" {
 }
 "#;
 
-/// The manifest of one package of the app.
-fn manifest(package: &str, dependency: Option<&str>) -> String {
-    let dependencies = match dependency {
-        Some(name) => format!("\n[dependencies]\n{name} = {{ path = \"../{name}\" }}\n"),
-        None => String::new(),
-    };
-    format!("{}{dependencies}", package_table(package))
+/// The manifest of a package of the app that uses its API, which may do what is in `allows`.
+fn manifest(package: &str, api: &str, allows: &str) -> String {
+    format!(
+        "{}\n[dependencies]\n{api} = {{ path = \"../{api}\", allows = [{allows}] }}\n",
+        package_table(package)
+    )
 }
 
 /// The files of the app `name`, in the order in which they are written.
@@ -220,7 +219,7 @@ pub(super) fn files(name: &str) -> Vec<File> {
         },
         File {
             path: format!("{api}/asterion.toml"),
-            text: manifest(&api, None),
+            text: package_table(&api),
         },
         File {
             path: format!("{api}/src/lib.ast"),
@@ -228,7 +227,7 @@ pub(super) fn files(name: &str) -> Vec<File> {
         },
         File {
             path: format!("{page}/asterion.toml"),
-            text: manifest(&page, Some(&api)),
+            text: manifest(&page, &api, "\"Async\""),
         },
         File {
             path: format!("{page}/index.html"),
@@ -248,7 +247,7 @@ pub(super) fn files(name: &str) -> Vec<File> {
         },
         File {
             path: format!("{service}/asterion.toml"),
-            text: manifest(&service, Some(&api)),
+            text: manifest(&service, &api, "\"Async\", \"Http\", \"HttpStream\""),
         },
         File {
             path: format!("{service}/src/main.ast"),

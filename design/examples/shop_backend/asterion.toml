@@ -6,13 +6,10 @@ targets = ["native"]
 
 [dependencies]
 shop_api = { path = "../shop_api" }
-postgres = "1.0"
-kafka = "1.0"
+postgres = { version = "1.0", allows = ["Async", "Clock", "Tcp"] }
+kafka = { version = "1.0", allows = ["Async", "Clock", "IO", "Tcp"] }
 
 [layers]
 domain = { modules = ["domain"], uses = [], packages = ["shop_api"] }
 app = { modules = ["app"], uses = ["domain"], packages = ["shop_api"] }
 adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
-
-[trust]
-foreign = ["kafka"]

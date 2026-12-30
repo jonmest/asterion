@@ -16,7 +16,7 @@ mod trust;
 mod warnings;
 
 pub use asterion_check::{Checked, Ty};
-pub use asterion_core::{Entry, Program, Reach, ReachedFrom};
+pub use asterion_core::{Beginning, Program, ReachedFrom, Ways};
 pub use asterion_resolve::{Argument, BinaryOperator, Body, Expr, ExprId, Literal, Offer};
 pub use asterion_resolve::{Layer, LayerForeign, PackageTarget, PackageTargets, similar};
 pub use asterion_syntax;

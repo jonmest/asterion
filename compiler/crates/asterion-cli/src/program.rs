@@ -7,8 +7,8 @@ mod session;
 mod sources;
 
 pub(crate) use compile::{
-    Code, Compiled, Place, Request, Target, Trust, compile, compile_as, compile_fetched,
-    compile_files, compile_silently, compile_tests, is_trusted,
+    Allows, Code, Compiled, Place, Request, Target, compile, compile_as, compile_fetched,
+    compile_files, compile_found, compile_silently, compile_tests, is_allowed, reachable,
 };
 pub(crate) use input::{INPUT, compile_to_run};
 pub(crate) use session::Session;

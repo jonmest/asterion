@@ -86,21 +86,20 @@ impl Project<'_> {
 
     /// The functions about which the steps on Core can say something, if nobody runs the program: those
     /// that can change an array again and again. Nobody then needs what the others call. `None` if
-    /// somebody needs all of it, also to ask which foreign code of its dependencies it reaches.
+    /// somebody needs all of it.
     fn needed_for_problems(
         &self,
         own: &Program,
         async_effect: Option<ItemId>,
         is_test_file: &dyn Fn(FileId) -> bool,
     ) -> Option<Vec<ItemId>> {
-        let has_foreign = own.foreign.iter().any(|foreign| foreign.package > 0);
         // What a task of the program uses can be known only with the functions that it calls.
         let tests = own.tests.iter().map(|test| &test.body);
         let mut bodies = own.functions.iter().map(|one| &one.body).chain(tests);
         let mut functions = own.functions.iter();
         let has_tasks_to_follow = bodies.any(Body::has_later_handler)
             || functions.any(|one| one.body.passes_shared_variables(async_effect));
-        if !self.wanted.is_only_read() || has_foreign || has_tasks_to_follow {
+        if !self.wanted.is_only_read() || has_tasks_to_follow {
             return None;
         }
         let functions = own.functions.iter();

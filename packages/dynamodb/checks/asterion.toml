@@ -3,4 +3,4 @@
 name = "checks"
 
 [dependencies]
-dynamodb = { path = ".." }
+dynamodb = { path = "..", allows = ["Async", "Clock", "Http", "Random"] }

@@ -6,33 +6,23 @@ use std::mem;
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::traits::{Evidence, Implementation, Used};
-use crate::tree::{Body, Expr, Function, Program};
+use crate::tree::{Body, Expr, Failure, Function, Program};
 
 /// Where a program starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Entry {
+enum Entry {
     /// At `main`, for a build (PKG-11).
     Main,
     /// At each test.
     Tests,
 }
 
-/// What reached an item first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReachedFrom {
-    /// A function, value, or implementation.
-    Item(ItemId),
-    /// The test at this place in the list of tests.
-    Test(usize),
-}
-
-/// Everything that a program can reach from where it starts, and the shortest way to each.
+/// Everything that a program can reach from where it starts.
 #[derive(Debug, Clone)]
 pub struct Reach {
     found: UnorderedSet<ItemId>,
     /// The functions of traits that something calls.
     called: UnorderedSet<ItemId>,
-    from: UnorderedMap<ItemId, ReachedFrom>,
 }
 
 impl Reach {
@@ -40,38 +30,6 @@ impl Reach {
     #[must_use]
     pub fn contains(&self, item: ItemId) -> bool {
         self.found.contains(&item)
-    }
-
-    /// The shortest way from where the program starts to `item`: `main` or a test first, and
-    /// `item` last. Empty if the program cannot reach it.
-    #[must_use]
-    pub fn way_to(&self, item: ItemId) -> Vec<ReachedFrom> {
-        if !self.contains(item) {
-            return Vec::new();
-        }
-        let mut way = vec![ReachedFrom::Item(item)];
-        let mut at = item;
-        // Each item is reached first from another one, so the way is never longer than this.
-        for _ in 0..self.found.len() {
-            match self.from.get(&at) {
-                // A way never comes back to an item, which `main` could do if code that it
-                // reaches before it is looked into calls it.
-                Some(ReachedFrom::Item(earlier)) if way.contains(&ReachedFrom::Item(*earlier)) => {
-                    break;
-                }
-                Some(ReachedFrom::Item(earlier)) => {
-                    way.push(ReachedFrom::Item(*earlier));
-                    at = *earlier;
-                }
-                Some(ReachedFrom::Test(test)) => {
-                    way.push(ReachedFrom::Test(*test));
-                    break;
-                }
-                None => break,
-            }
-        }
-        way.reverse();
-        way
     }
 }
 
@@ -97,42 +55,23 @@ impl Program {
     /// Everything that `main`, or each test, can reach: the functions that reached code calls or
     /// uses as a value, the values outside of functions that it uses, the implementations that its
     /// evidence chooses, and the functions of foreign code among them. A target needs nothing else.
-    #[must_use]
-    pub fn reach(&self, entry: Entry) -> Reach {
+    fn reach(&self, entry: Entry) -> Reach {
         let mut search = Search::new(self);
         match entry {
             Entry::Tests => {
-                for (index, test) in self.tests.iter().enumerate() {
-                    search.from = Some(ReachedFrom::Test(index));
+                for test in &self.tests {
                     search.body(&test.body);
-                    for failure in &test.failures {
-                        search.used(&failure.text);
-                    }
+                    search.failures(&test.failures);
                 }
             }
             Entry::Main => {
                 if let Some(start) = &self.main {
                     search.left.push_back(start.function);
-                    search.from = Some(ReachedFrom::Item(start.function));
-                    for failure in &start.failures {
-                        search.used(&failure.text);
-                    }
+                    search.failures(&start.failures);
                 }
             }
         }
-        search.finish_with_ways()
-    }
-
-    /// Everything that any of `starts` can reach, the same way as [`Program::reach`] follows a
-    /// program that starts at `main` or at its tests. A way starts at one of `starts`.
-    #[must_use]
-    pub fn reach_from(&self, starts: &[ItemId]) -> Reach {
-        let mut search = Search::new(self);
-        for start in starts {
-            search.roots.insert(*start);
-            search.left.push_back(*start);
-        }
-        search.finish_with_ways()
+        search.reach()
     }
 
     /// What this program can reach of `library`, which stands before it. All of its own code counts,
@@ -142,7 +81,7 @@ impl Program {
         let mut search = Search::new(self);
         search.library = Some(library);
         search.all_of(self);
-        search.finish_with_ways()
+        search.reach()
     }
 
     /// What only the functions `starts` of this program can reach, in it and in `library`.
@@ -151,7 +90,7 @@ impl Program {
         let mut search = Search::new(self);
         search.library = Some(library);
         search.left.extend(starts);
-        search.finish_with_ways()
+        search.reach()
     }
 
     /// This program with what it can reach of `library`. The declarations of the library stay as well:
@@ -265,12 +204,6 @@ impl LibraryCode for Made<'_> {
     }
 }
 
-/// A function of an implementation that nothing calls so far.
-struct Waiting<'program> {
-    implementation: ItemId,
-    used: &'program Used,
-}
-
 /// The search for everything that is used.
 pub(crate) struct Search<'program> {
     program: Made<'program>,
@@ -281,15 +214,9 @@ pub(crate) struct Search<'program> {
     called: UnorderedSet<ItemId>,
     /// The functions of implementations that were found, by the function of the trait, as long as
     /// nothing calls that.
-    waiting: UnorderedMap<ItemId, Vec<Waiting<'program>>>,
+    waiting: UnorderedMap<ItemId, Vec<&'program Used>>,
     /// What was found, but not looked into yet, in the order in which it was found.
     left: VecDeque<ItemId>,
-    /// What is being looked into.
-    from: Option<ReachedFrom>,
-    /// What reached each item first.
-    ways: UnorderedMap<ItemId, ReachedFrom>,
-    /// The items that the search starts at, which have no earlier item on their way.
-    roots: UnorderedSet<ItemId>,
 }
 
 impl<'program> Search<'program> {
@@ -301,9 +228,6 @@ impl<'program> Search<'program> {
             called: UnorderedSet::default(),
             waiting: UnorderedMap::default(),
             left: VecDeque::new(),
-            from: None,
-            ways: UnorderedMap::default(),
-            roots: UnorderedSet::default(),
         }
     }
 
@@ -325,28 +249,23 @@ impl<'program> Search<'program> {
         }
         for test in &program.tests {
             self.body(&test.body);
-            for failure in &test.failures {
-                self.used(&failure.text);
-            }
+            self.failures(&test.failures);
         }
-        let of_main = program.main.iter().flat_map(|start| &start.failures);
-        for failure in of_main {
-            self.used(&failure.text);
+        if let Some(start) = &program.main {
+            self.failures(&start.failures);
         }
     }
 
     pub(crate) fn finish(self) -> UnorderedSet<ItemId> {
-        self.finish_with_ways().found
+        self.reach().found
     }
 
-    /// Looks into everything that is left. Each item is looked into after everything that was
-    /// found before it, so the first item that reaches another one is on the shortest way to it.
-    fn finish_with_ways(mut self) -> Reach {
+    /// Looks into everything that is left.
+    fn reach(mut self) -> Reach {
         while let Some(item) = self.left.pop_front() {
             if !self.found.insert(item) {
                 continue;
             }
-            self.from = Some(ReachedFrom::Item(item));
             let library = self.library;
             let function = self.program.functions.get(&item).copied();
             if let Some(function) = function.or_else(|| library?.function(item)) {
@@ -361,19 +280,14 @@ impl<'program> Search<'program> {
         Reach {
             found: self.found,
             called: self.called,
-            from: self.ways,
         }
     }
 
-    /// Adds an item to look into.
-    fn push(&mut self, item: ItemId) {
-        let is_new = !self.found.contains(&item)
-            && self.ways.get(&item).is_none()
-            && !self.roots.contains(&item);
-        if let Some(from) = self.from.filter(|_| is_new) {
-            self.ways.insert(item, from);
-        }
-        self.left.push_back(item);
+    /// Takes out what was found and not looked into, each once.
+    pub(crate) fn take_found(&mut self) -> Vec<ItemId> {
+        let mut seen = UnorderedSet::default();
+        let found = mem::take(&mut self.left).into_iter();
+        found.filter(|item| seen.insert(*item)).collect()
     }
 
     pub(crate) fn body(&mut self, body: &Body) {
@@ -382,7 +296,7 @@ impl<'program> Search<'program> {
                 self.used(used);
             }
             if let Expr::Value(value) = expr {
-                self.push(*value);
+                self.left.push_back(*value);
             }
             if let Expr::Perform { evidence, .. } = expr {
                 for evidence in evidence {
@@ -399,11 +313,7 @@ impl<'program> Search<'program> {
             if self.called.contains(&member.wanted) {
                 self.used(&member.used);
             } else {
-                let waiting = self.waiting.or_default(member.wanted);
-                waiting.push(Waiting {
-                    implementation: implementation.id,
-                    used: &member.used,
-                });
+                self.waiting.or_default(member.wanted).push(&member.used);
             }
         }
         for required in &implementation.required {
@@ -411,11 +321,28 @@ impl<'program> Search<'program> {
         }
     }
 
+    /// The same, as if something called each of its functions.
+    pub(crate) fn whole_implementation(&mut self, implementation: &Implementation) {
+        for member in &implementation.functions {
+            self.used(&member.used);
+        }
+        for required in &implementation.required {
+            self.evidence(&required.evidence);
+        }
+    }
+
+    /// The functions that write failures as text.
+    pub(crate) fn failures(&mut self, failures: &[Failure]) {
+        for failure in failures {
+            self.used(&failure.text);
+        }
+    }
+
     fn used(&mut self, used: &Used) {
         // Otherwise, the function comes from an implementation, which is found where the evidence
         // for it is created.
         if used.member.is_none() {
-            self.push(used.function);
+            self.left.push_back(used.function);
         } else {
             self.call(used.function);
         }
@@ -429,21 +356,14 @@ impl<'program> Search<'program> {
         if !self.called.insert(wanted) {
             return;
         }
-        let from = self.from;
-        for Waiting {
-            implementation,
-            used,
-        } in mem::take(self.waiting.or_default(wanted))
-        {
-            self.from = Some(ReachedFrom::Item(implementation));
+        for used in mem::take(self.waiting.or_default(wanted)) {
             self.used(used);
         }
-        self.from = from;
     }
 
     fn evidence(&mut self, evidence: &Evidence) {
         if let Evidence::Implementation { id, evidence, .. } = evidence {
-            self.push(*id);
+            self.left.push_back(*id);
             for evidence in evidence {
                 self.evidence(evidence);
             }
