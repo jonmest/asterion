@@ -3,7 +3,7 @@
 mod declared;
 mod numbers;
 
-pub use declared::{Author, Declaration, Member, declarations};
+pub use declared::{Author, Declaration, Member, declarations, declarations_with};
 pub(crate) use declared::{
     Derivation, Ids, Parent, identity, imports_id, with_functions, without_spaces,
 };

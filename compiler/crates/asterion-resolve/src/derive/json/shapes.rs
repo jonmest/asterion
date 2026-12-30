@@ -9,8 +9,8 @@ use crate::derive::code::Writer;
 use crate::derive::signature;
 use crate::lowering::Lowering;
 use crate::modules::names::Constructor;
-use crate::signature::{Payload, Takes, TypeDefinition};
-use crate::types::{TypeId, TypeRef};
+use crate::signature::{Field, Payload, Takes, TypeDefinition};
+use crate::types::{NameStyle, TypeId, TypeRef};
 
 /// What the code of `shape` uses of `std/encoding`.
 struct Shapes<'types> {
@@ -29,8 +29,11 @@ impl Writer<'_> {
     pub(in crate::derive) fn shape(
         &mut self,
         definition: &TypeDefinition,
+        style: Option<NameStyle>,
         lowering: &Lowering<'_>,
     ) -> Option<ExprId> {
+        let symbols = lowering.names.program.symbols;
+        let outside = |field: &Field| (field.outside(style, symbols), field.ty);
         let json = Shapes {
             ty: signature::in_library(&lowering.names, ENCODING, "Shape")?,
             shape_of: signature::in_library(&lowering.names, ENCODING_DERIVED, "shape_of")?,
@@ -41,8 +44,7 @@ impl Writer<'_> {
                 self.shape_of(*inside, &json)
             }
             TypeDefinition::Record(fields) => {
-                let fields = fields.iter().map(|field| (field.outside, field.ty));
-                let parts = self.shapes_of(fields, &json);
+                let parts = self.shapes_of(fields.iter().map(outside), &json);
                 self.shape_with("Fields", parts, &json)
             }
             TypeDefinition::Sum(variants) => {
@@ -54,8 +56,7 @@ impl Writer<'_> {
                     let parts = match &variant.payload {
                         Payload::Nothing => self.array(Vec::new()),
                         Payload::Labeled(fields) => {
-                            let fields = fields.iter().map(|field| (field.outside, field.ty));
-                            self.shapes_of(fields, &json)
+                            self.shapes_of(fields.iter().map(outside), &json)
                         }
                         Payload::Positional(types) => {
                             let types = types.iter();
@@ -66,7 +67,8 @@ impl Writer<'_> {
                             self.array(vec![values])
                         }
                     };
-                    choices.push(self.entry(&self.symbols.text(variant.outside), parts));
+                    let name = symbols.text(variant.outside(style, symbols));
+                    choices.push(self.entry(&name, parts));
                 }
                 let choices = self.array(choices);
                 let choices = self.function_of(Vec::new(), choices);

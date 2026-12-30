@@ -19,9 +19,9 @@ use crate::derive::json::Json;
 use crate::derive::signature::{self, Derivable, DerivedFunction};
 use crate::lowering::Lowering;
 use crate::modules::names::{Constructor, Names};
-use crate::signature::{Field, Payload, SignatureKind, Takes, TypeDefinition, Variant};
+use crate::signature::{Field, Payload, Takes, TypeDefinition, Variant};
 use crate::source_map::{Author, Declaration, Derivation};
-use crate::types::{TypeId, variants};
+use crate::types::{NameStyle, TypeId, variants};
 
 /// The code of a derived function. Returns `None` for the implementation around it.
 pub(crate) fn body(
@@ -38,20 +38,23 @@ pub(crate) fn body(
     lowering.derived_trait(declaration, derivation, node).ok()?;
     let check = lowering.checking_function(declaration, derivation, node);
     let check = check.ok()?;
-    let SignatureKind::Type(definition, _) = lowering.type_declaration(item) else {
-        return None;
-    };
-    let is_wrapper = matches!(definition, TypeDefinition::Wrapper(_));
     let of = derivation.of?;
+    // How the trait writes the names in the type (TYP-67).
+    let style = NameStyle::of(&derivation.syntax);
+    let definition = lowering.type_definition(item, &[style]);
+    let is_wrapper = matches!(definition, TypeDefinition::Wrapper(_));
     let mut writer = Writer::new(&lowering.names, derivation, of, node)?;
     if let Some(error) = variants::mistake(&definition) {
         return Some(writer.wrong(lowering, error));
     }
     if of == Derivable::Shaped {
-        let shape = writer.shape(&definition, &lowering)?;
+        let shape = writer.shape(&definition, style, &lowering)?;
         return Some(writer.finish(lowering, Vec::new(), shape));
     }
-    let definition = Definition::for_trait(of, &definition, derivation.ty, &lowering);
+    let mut definition = Definition::new(&definition, derivation.ty, style, &lowering);
+    if !of.is_for_the_outside() {
+        definition.keep_names_of_the_code();
+    }
     let parameters = writer.parameters();
     let value = match (of, &parameters[..]) {
         (Derivable::Eq | Derivable::Ord, [left, right]) => {
@@ -93,12 +96,19 @@ pub(super) enum Definition {
 }
 
 impl Definition {
-    fn new(definition: &TypeDefinition, ty: ItemId, lowering: &Lowering<'_>) -> Self {
+    /// The parts of the type, with their names for the outside as `style` says (TYP-67).
+    fn new(
+        definition: &TypeDefinition,
+        ty: ItemId,
+        style: Option<NameStyle>,
+        lowering: &Lowering<'_>,
+    ) -> Self {
+        let symbols = lowering.names.program.symbols;
         match definition {
             TypeDefinition::Record(fields) => {
                 let fields = fields.iter().map(|field| RecordField {
                     name: field.name,
-                    outside: field.outside,
+                    outside: field.outside(style, symbols),
                     node: field.node,
                 });
                 Self::Record(fields.collect())
@@ -106,7 +116,7 @@ impl Definition {
             TypeDefinition::Sum(variants) => {
                 let parts = variants
                     .iter()
-                    .map(|variant| Parts::new(variant, ty, lowering));
+                    .map(|variant| Parts::new(variant, ty, style, lowering));
                 let mut all: Vec<Parts> = Vec::new();
                 for mut parts in parts {
                     // So are two with the same name for the outside (TYP-67).
@@ -127,20 +137,6 @@ impl Definition {
 }
 
 impl Definition {
-    /// The parts of the type, with their names for the outside if the trait uses them (TYP-67).
-    fn for_trait(
-        of: Derivable,
-        definition: &TypeDefinition,
-        ty: ItemId,
-        lowering: &Lowering<'_>,
-    ) -> Self {
-        let mut definition = Self::new(definition, ty, lowering);
-        if !of.is_for_the_outside() {
-            definition.keep_names_of_the_code();
-        }
-        definition
-    }
-
     /// Takes the names in the code for the outside too, as for `Debug`, which is for developers.
     fn keep_names_of_the_code(&mut self) {
         match self {
@@ -196,16 +192,22 @@ pub(super) struct Parts {
 }
 
 impl Label {
-    fn of(field: &Field) -> Self {
+    fn of(field: &Field, style: Option<NameStyle>, symbols: &SymbolTable) -> Self {
         Self {
             name: field.name,
-            outside: field.outside,
+            outside: field.outside(style, symbols),
         }
     }
 }
 
 impl Parts {
-    fn new(variant: &Variant, ty: ItemId, lowering: &Lowering<'_>) -> Self {
+    fn new(
+        variant: &Variant,
+        ty: ItemId,
+        style: Option<NameStyle>,
+        lowering: &Lowering<'_>,
+    ) -> Self {
+        let symbols = lowering.names.program.symbols;
         let inside: Vec<TypeId> = match &variant.payload {
             Payload::Nothing => Vec::new(),
             Payload::Positional(types) => types.clone(),
@@ -218,13 +220,17 @@ impl Parts {
                 (None, nodes.collect())
             }
             Payload::Labeled(fields) => (
-                Some(fields.iter().map(Label::of).collect()),
+                {
+                    let labels = fields.iter();
+                    let labels = labels.map(|field| Label::of(field, style, symbols));
+                    Some(labels.collect())
+                },
                 fields.iter().map(|field| field.node).collect(),
             ),
         };
         Self {
             variant: variant.name,
-            outside: variant.outside,
+            outside: variant.outside(style, symbols),
             labels,
             nodes,
             takes: variant.takes.unwrap_or(Takes::OneName),

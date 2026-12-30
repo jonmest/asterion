@@ -360,9 +360,9 @@ fn only_the_name_for_the_outside_reaches_the_other_program() {
         outcomes((INPUT, ADD), (outside, ADD)),
         [gets("Refused"), gets("Refused")]
     );
-    let odd = "pub type Input as \"camelCase\" =\n  \
+    let odd = "pub type Input =\n  \
         | NoTitle | Named { first_name: String, other as \"a \\\"b\\\"\": String }\n  \
-        deriving (Eq, Debug, Codec)";
+        deriving (Eq, Debug, Codec(names: \"camelCase\"))";
     let described = apis(&package(odd, ADD));
     let text = described.to_string();
     let shape = "= | named { \"a \\\"b\\\"\": String, firstName: String } | noTitle\n";

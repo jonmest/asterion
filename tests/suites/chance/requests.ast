@@ -19,7 +19,7 @@ import std/net/http (
 import std/system/env (Env)
 import std/system/files (Files)
 
-type Said as "camelCase" = { name: String, value: String } deriving (Codec)
+type Said = { name: String, value: String } deriving (Codec)
 
 /// What the client sends, and what the server answers with.
 type Case = {

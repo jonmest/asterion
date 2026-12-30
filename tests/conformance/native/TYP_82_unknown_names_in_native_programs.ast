@@ -6,11 +6,17 @@ import std/database/driver (ColumnValue, rows)
 import std/system/env
 import std/system/settings (Settings, SettingsError)
 
-type Status as "snake_case" =
+type Status =
   | Open
   | InProgress
   | Other(String) as _
-  deriving (Eq, Debug, Codec, ToSql, FromColumn)
+  deriving (
+    Eq,
+    Debug,
+    Codec(names: "snake_case"),
+    ToSql(names: "snake_case"),
+    FromColumn(names: "snake_case"),
+  )
 
 type Shape =
   | Round { size: u32 }

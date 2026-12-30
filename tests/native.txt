@@ -497,6 +497,7 @@ types/TYP_67_names_for_the_outside.ast
 types/TYP_80_a_variant_for_everything_else.ast
 types/TYP_81_writing_an_unknown_name.ast
 types/TYP_100_ranges_of_days.ast
+types/TYP_101_names_for_several_traits.ast
 types/TYP_83_functions_beside_a_trait.ast
 types/TYP_84_closures_at_the_call.ast
 types/TYP_85_numbers_in_generic_code.ast

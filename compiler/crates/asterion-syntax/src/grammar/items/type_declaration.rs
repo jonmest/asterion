@@ -15,6 +15,8 @@ pub(super) fn type_declaration(p: &mut Parser<'_>, item: Marker) {
     }
     p.expect(SyntaxKind::UpperIdent);
     generics(p);
+    // A type has no name outside. It is read, so that the message can show this type with `names` after
+    // its traits (TYP-67).
     outside_name(p);
     if p.expect(SyntaxKind::Eq) {
         if p.at(SyntaxKind::Pipe) || types::starts_variants(p) {
@@ -32,7 +34,7 @@ pub(super) fn type_declaration(p: &mut Parser<'_>, item: Marker) {
             types::ty(p);
         }
     }
-    late_outside_name(p, "`type User as \"camelCase\" = ...`");
+    outside_name(p);
     deriving::deriving(p, Named::One);
     item.complete(p, SyntaxKind::TypeDecl);
 }
@@ -105,7 +107,7 @@ fn other_names(p: &mut Parser<'_>) -> bool {
     true
 }
 
-/// Reads `as "userId"` after the name of a field, a variant, or a type (TYP-67).
+/// Reads `as "userId"` after the name of a field or a variant (TYP-67).
 fn outside_name(p: &mut Parser<'_>) {
     if !p.at_word("as") || p.at_new_statement() {
         return;

@@ -57,7 +57,7 @@ fn away_at_first[T, E](body: fn() -> T does (Logs, E)) -> T does Logs, E {
       })
     }
 
-    Logs.read(log) => resume(Logs.read(log))
+    Logs.read(logs) => resume(Logs.read(logs))
   }
 }
 

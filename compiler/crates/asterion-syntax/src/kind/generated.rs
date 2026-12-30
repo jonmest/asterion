@@ -303,6 +303,8 @@ pub enum SyntaxKind {
     /// A node.
     NameExpr,
     /// A node.
+    NameStyle,
+    /// A node.
     OrPat,
     /// A node.
     OtherNames,
@@ -354,6 +356,8 @@ pub enum SyntaxKind {
     Test,
     /// A node.
     Trait,
+    /// A node.
+    TraitParts,
     /// A node.
     TupleExpr,
     /// A node.
@@ -535,6 +539,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::MemberList, "code"),
     (SyntaxKind::ModeType, "code"),
     (SyntaxKind::NameExpr, "code"),
+    (SyntaxKind::NameStyle, "code"),
     (SyntaxKind::OrPat, "code"),
     (SyntaxKind::OtherNames, "code"),
     (SyntaxKind::OutsideName, "code"),
@@ -561,6 +566,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::TemplateExpr, "code"),
     (SyntaxKind::Test, "code"),
     (SyntaxKind::Trait, "code"),
+    (SyntaxKind::TraitParts, "code"),
     (SyntaxKind::TupleExpr, "code"),
     (SyntaxKind::TuplePat, "code"),
     (SyntaxKind::TupleType, "code"),

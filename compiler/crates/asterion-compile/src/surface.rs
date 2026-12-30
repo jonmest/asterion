@@ -4,6 +4,7 @@
 mod changes;
 mod defaults;
 mod describe;
+mod names;
 mod numbers;
 mod public;
 mod reading;

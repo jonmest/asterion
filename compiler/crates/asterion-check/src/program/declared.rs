@@ -179,6 +179,7 @@ fn written_kind(
         SignatureKind::Type(TypeDefinition::Alias(_), _)
         | SignatureKind::Test
         | SignatureKind::Trait(_)
+        | SignatureKind::TraitName(_)
         | SignatureKind::Impl(_)
         | SignatureKind::EffectName(_)
         | SignatureKind::Unsupported => return None,

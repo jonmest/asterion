@@ -46,6 +46,7 @@ impl Signature {
             | SignatureKind::Test
             | SignatureKind::Effect(_)
             | SignatureKind::Trait(_)
+            | SignatureKind::TraitName(_)
             | SignatureKind::Impl(_)
             | SignatureKind::EffectName(_)
             | SignatureKind::Unsupported => None,

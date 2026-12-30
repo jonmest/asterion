@@ -26,7 +26,7 @@ import std/encoding/basic
 import std/encoding/collections
 
 /// Values, and types of the program
-pub import std/encoding/value (Value, Encode, Decode, Shaped, expected)
+pub import std/encoding/value (Value, Codec, Encode, Decode, Shaped, expected)
 pub import std/encoding/number (Number)
 pub import std/encoding/shape (Shape)
 

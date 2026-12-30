@@ -6,11 +6,18 @@ import std/system/args (Program)
 import std/system/env
 import std/system/settings (Settings, SettingsError)
 
-type Status as "snake_case" =
+type Status =
   | Open
   | InProgress
   | Closed as "done"
-  deriving (Eq, Debug, Codec, Arguments, ToSql, FromColumn)
+  deriving (
+    Eq,
+    Debug,
+    Codec(names: "snake_case"),
+    Arguments(names: "snake_case"),
+    ToSql(names: "snake_case"),
+    FromColumn(names: "snake_case"),
+  )
 
 type Options = {
   /// Which kind to show.
@@ -32,12 +39,12 @@ test "the options and commands of a program have these names" {
   assert(args.parse(program, ["rm", "--force"]) == Ok(RemoveAll { is_forced: true }))
 }
 
-type Config as "camelCase" = {
+type Config = {
   database_url: String,
   max_open: u32,
   first_status: Status,
   log_file as "log": Option[String],
-} deriving (Eq, Debug, Decode)
+} deriving (Eq, Debug, Decode(names: "camelCase"))
 
 fn config(variables: Array[(String, String)], arguments: Array[String]) -> Result[Config, String] {
   let sources = Settings.new()

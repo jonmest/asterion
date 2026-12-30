@@ -643,6 +643,11 @@ impl DerivedTrait {
     pub fn name(&self) -> Option<TypeName> {
         support::child(&self.syntax, 0)
     }
+    /// The style, if present.
+    #[must_use]
+    pub fn style(&self) -> Option<NameStyle> {
+        support::child(&self.syntax, 0)
+    }
 }
 
 /// A `DerivingClause` node.
@@ -1714,6 +1719,30 @@ impl AstNode for NameExpr {
     }
 }
 
+/// A `NameStyle` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct NameStyle {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for NameStyle {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::NameStyle).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl NameStyle {
+    /// The text, if present.
+    #[must_use]
+    pub fn text(&self) -> Option<StringLit> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// A `OrPat` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OrPat {
@@ -2415,10 +2444,39 @@ impl Trait {
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
     }
+    /// The parts, if present.
+    #[must_use]
+    pub fn parts(&self) -> Option<TraitParts> {
+        support::child(&self.syntax, 0)
+    }
     /// The visibility, if present.
     #[must_use]
     pub fn visibility(&self) -> Option<Visibility> {
         support::child(&self.syntax, 0)
+    }
+}
+
+/// A `TraitParts` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TraitParts {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for TraitParts {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::TraitParts).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl TraitParts {
+    /// The names, if present.
+    #[must_use]
+    pub fn names(&self) -> Children<TypeName> {
+        support::children(&self.syntax)
     }
 }
 

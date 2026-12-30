@@ -8,16 +8,16 @@ import std/encoding/toml
 import std/encoding/yaml
 import std/time (Date)
 
-type Kind as "kebab-case" = Tea | HotDrink deriving (Eq, Debug, Codec)
+type Kind = Tea | HotDrink deriving (Eq, Debug, Codec(names: "kebab-case"))
 
-type Item as "camelCase" = {
+type Item = {
   item_name: String,
   price: Decimal,
   count: Option[i64],
   kind: Kind,
   since: Date,
   tags: Array[String],
-} deriving (Eq, Debug, Codec)
+} deriving (Eq, Debug, Codec(names: "camelCase"))
 
 type Order = { items: Array[Item] } deriving (Eq, Debug, Codec)
 

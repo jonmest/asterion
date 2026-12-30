@@ -58,7 +58,7 @@ test "the three ways to write a change of the field" {
   assert(held == [5, 50, 3, 4] && state.items == [5, 50, 7, 57])
 }
 
-test "a copy made with `with` keeps its array" {
+test "a copy made with `..` keeps its array" {
   let mut state = fresh()
   state.items = state.items.push(1)
   let copy = { ..state, count: 7 }
@@ -261,7 +261,7 @@ test "equality and Debug after the changes" {
   )
 }
 
-test "a closure changes the record while a change made with `with` waits" {
+test "a closure changes the record while a change made with `..` waits" {
   let mut state = fresh()
   state.items = state.items.push(1)
 

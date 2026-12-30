@@ -1,7 +1,7 @@
 import modules/marks (Mark) as other
 import modules/numbers (double)
 
-test "a name after `with` is used without its module" {
+test "a name in parentheses is used without its module" {
   assert(double(2) == 4)
 }
 

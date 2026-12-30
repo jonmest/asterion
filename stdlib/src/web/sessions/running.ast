@@ -1,6 +1,6 @@
 /// What `Session` does for one request, wherever sessions are.
 
-import std/encoding (Decode, Encode, Value)
+import std/encoding (Codec, Decode, Value)
 import std/encoding/base64
 import std/net/http (Cookie, Header, Request, Response)
 import std/net/http/refusals (failed_answer)
@@ -92,7 +92,7 @@ type Visit = {
 
 /// Runs `body` with the session of the request. `since` gives the moment from which on the sessions of a
 /// person count.
-pub(pkg) fn run[T: Encode + Decode, E](
+pub(pkg) fn run[T: Codec, E](
   settings: SessionSettings,
   request: Request,
   since: fn(String) -> Option[Time] does E,
@@ -255,7 +255,7 @@ fn stopped(settings: SessionSettings, visit: Visit) -> Visit does Place {
 }
 
 /// The browser whose session has what `next` makes of what the program keeps in it.
-fn with_data[T: Encode + Decode](
+fn with_data[T: Codec](
   settings: SessionSettings,
   visit: Visit,
   next: kept fn(Option[T]) -> T,

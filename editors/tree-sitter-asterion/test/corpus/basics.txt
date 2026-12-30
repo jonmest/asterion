@@ -686,7 +686,12 @@ fn f(items: Items) -> Items =
 Names for the outside
 ==================
 
-type User as "camelCase" = { user_id: u32, url as "URL": String } deriving (Codec)
+type User = { user_id: u32, url as "URL": String }
+  deriving (FromRow, Codec(names: "camelCase"))
+
+opaque type Title = String deriving (Codec(title))
+
+opaque type Range = { names: u32 } deriving (Decode(names, names: "camelCase"))
 
 type Status = Open as "open" | Paid as "paid" (i32)
 
@@ -699,9 +704,6 @@ type Size = Small | Other as _ deriving (Decode)
 (source_file
   (type_declaration
     (type_identifier)
-    (outside_name
-      (string_literal
-        (string_content)))
     (record_fields
       (record_field
         (identifier)
@@ -717,7 +719,37 @@ type Size = Small | Other as _ deriving (Decode)
     (deriving_clause
       (deriving_item
         (type_name
-          (type_identifier)))))
+          (type_identifier)))
+      (deriving_item
+        (type_name
+          (type_identifier))
+        (name_style
+          (string_literal
+            (string_content))))))
+  (type_declaration
+    (type_identifier)
+    (type_name
+      (type_identifier))
+    (deriving_clause
+      (deriving_item
+        (type_name
+          (type_identifier))
+        (identifier))))
+  (type_declaration
+    (type_identifier)
+    (record_fields
+      (record_field
+        (identifier)
+        (type_name
+          (primitive_type))))
+    (deriving_clause
+      (deriving_item
+        (type_name
+          (type_identifier))
+        (identifier)
+        (name_style
+          (string_literal
+            (string_content))))))
   (type_declaration
     (type_identifier)
     (sum_variants

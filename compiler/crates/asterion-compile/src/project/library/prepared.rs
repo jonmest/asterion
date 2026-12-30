@@ -13,13 +13,14 @@ use asterion_core::{Function, Implementation, LibraryCode};
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
     Body, Declaration, EffectNames, Item, ItemKind, ItemTree, ModuleScope, Modules, Names,
-    Signature,
+    Signature, TraitNames,
 };
 use asterion_span::{FileId, ItemId, SymbolTable, UnorderedMap, UnorderedSet};
 
 use crate::compilation::{self, Wanted};
 use crate::files::File;
 use crate::project::checking::Known;
+use crate::project::declarations;
 use crate::project::library::LibraryFiles;
 use crate::project::library::described::Described;
 use crate::project::library::entry::{Entry, Place};
@@ -37,6 +38,8 @@ pub(crate) struct Prepared {
     pub(crate) scopes: Vec<ModuleScope>,
     /// The problems with those names.
     pub(crate) scope_problems: Vec<Diagnostics>,
+    /// The names for several traits.
+    pub(crate) trait_names: TraitNames,
     /// The declarations of each file.
     pub(super) entries: Vec<Vec<Entry>>,
     places: UnorderedMap<ItemId, Place>,
@@ -110,25 +113,15 @@ impl<'program, 'library: 'program> Asked<'program, 'library> {
 impl Prepared {
     /// Finds out which names the modules have, and which types have which traits.
     pub(crate) fn new(symbols: Arc<SymbolTable>, prelude: File, modules: Vec<File>) -> Self {
-        let mut places = UnorderedMap::default();
-        let files = LibraryFiles::new(prelude, modules);
-        let entries = files.iter().enumerate().map(|(file, content)| {
-            let declarations = content.declarations().iter().enumerate();
-            let entries = declarations.map(|(position, declaration)| {
-                places.insert(declaration.id, Place { file, position });
-                Entry::default()
-            });
-            entries.collect()
-        });
-        let entries = entries.collect();
         let mut prepared = Self {
             symbols,
-            files,
+            files: LibraryFiles::new(prelude, modules),
             modules: Modules::default(),
             scopes: Vec::new(),
             scope_problems: Vec::new(),
-            entries,
-            places,
+            trait_names: TraitNames::default(),
+            entries: Vec::new(),
+            places: UnorderedMap::default(),
             effect_names: EffectNames::default(),
             implementations: Implementations::default(),
             described: OnceCell::new(),
@@ -138,9 +131,53 @@ impl Prepared {
         let (scopes, problems) = prepared.read_scopes();
         prepared.scopes = scopes;
         prepared.scope_problems = problems;
+        prepared.trait_names = prepared.ask(|asked| {
+            let known = TraitNames::default();
+            declarations::trait_names(asked.library.with_names(asked.known.program), &known)
+        });
+        prepared.add_derived();
         prepared.effect_names = prepared.read_effect_names();
         prepared.implementations = Implementations::new(prepared.headers());
         prepared
+    }
+
+    /// Adds the implementations that the names for several traits after `deriving` stand for. After that,
+    /// all declarations are there.
+    fn add_derived(&mut self) {
+        let several = self.ask(|asked| {
+            declarations::after_deriving(asked.library.with_names(asked.known.program))
+        });
+        for (file, several) in self.files.iter_mut().zip(several) {
+            if let Some(several) = several {
+                file.derive(&several, &self.symbols);
+            }
+        }
+        for (file, content) in self.files.iter().enumerate() {
+            let mut entries = Vec::new();
+            for (position, declaration) in content.declarations().iter().enumerate() {
+                self.places.insert(declaration.id, Place { file, position });
+                entries.push(Entry::default());
+            }
+            self.entries.push(entries);
+        }
+    }
+
+    /// Its files with the names that their code can use. The prelude, which is the first file, does not
+    /// know its own names from outside.
+    fn with_names<'names>(
+        &'names self,
+        program: asterion_resolve::Program<'names>,
+    ) -> impl Iterator<Item = (&'names File, Names<'names>)> {
+        let prelude = self.scopes.first();
+        let files = self.files.iter().zip(&self.scopes).enumerate();
+        files.map(move |(position, (file, own))| {
+            let names = Names {
+                program,
+                own,
+                prelude: prelude.filter(|_| position > 0),
+            };
+            (file, names)
+        })
     }
 
     /// The library as a program of its own.
@@ -167,7 +204,7 @@ impl Prepared {
         let mentions = |_, _: &str| true;
         let signatures = |item| self.signature(item);
         let known = Known {
-            program: project.names(&self.modules, &tree, &mentions),
+            program: project.names(&self.modules, &tree, &mentions, &self.trait_names),
             signatures: &signatures,
             implementations: &self.implementations,
         };

@@ -1,7 +1,7 @@
 //! The messages for the traits that the types of a `deriving (Remote)` effect need (PRG-20).
 
 use asterion_diag::{Location, Report};
-use asterion_resolve::{PackageId, SignatureKind};
+use asterion_resolve::{Derived, PackageId, SignatureKind};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
@@ -37,13 +37,14 @@ impl Scan<'_, '_> {
     }
 
     fn report(&mut self, group: &Group) -> Report {
-        let traits = self.trait_names(&group.traits);
+        let traits = self.without_implied(&group.traits);
+        let names: Vec<_> = traits.iter().map(|of| self.context.text(of.name)).collect();
         let missing = self.text(group.ty);
         let effect = self.context.text(self.item.name);
         let phrase = group.role.phrase();
         let message = format!(
             "`{missing}` cannot be sent in {phrase} of `{effect}`: it does not implement {}",
-            join_traits(&traits)
+            join_traits(&names)
         );
         let place = Location::node(self.item, group.node);
         let mut report = Report::new(SpecRule::PRG_20, place, message);
@@ -69,20 +70,15 @@ impl Scan<'_, '_> {
         writer.text(ty)
     }
 
-    fn trait_names(&self, traits: &[ItemId]) -> Vec<String> {
+    /// The traits that are not already required by another of them.
+    fn without_implied(&self, traits: &[ItemId]) -> Vec<ItemId> {
         let implied = |of: ItemId| {
             let others = traits.iter().filter(|other| **other != of);
             let mut required =
                 others.flat_map(|other| declared::with_required(*other, &self.context));
             required.any(|other| other == of)
         };
-        let mut names = Vec::new();
-        for of in traits {
-            if !implied(*of) {
-                names.push(self.context.text(of.name));
-            }
-        }
-        names
+        traits.iter().copied().filter(|of| !implied(*of)).collect()
     }
 
     fn path_note(&mut self, group: &Group) -> String {
@@ -106,7 +102,7 @@ impl Scan<'_, '_> {
         }
     }
 
-    fn advice(&self, group: &Group, traits: &[String]) -> Advice {
+    fn advice(&self, group: &Group, traits: &[ItemId]) -> Advice {
         let Some(item) = named_item(&self.unifier, group.ty) else {
             return Advice {
                 label: None,
@@ -134,7 +130,7 @@ impl Scan<'_, '_> {
         } else {
             "another package"
         };
-        let clause = additions(&[], traits).join(", ");
+        let clause = self.additions(&[], traits).join(", ");
         let note = format!(
             "`{name}` is declared in {place}; write the implementation there, or write a type of \
              your own with `deriving ({clause})` and use it"
@@ -145,14 +141,14 @@ impl Scan<'_, '_> {
         }
     }
 
-    fn builtin_advice(&self, group: &Group, traits: &[String]) -> String {
+    fn builtin_advice(&self, group: &Group, traits: &[ItemId]) -> String {
         if matches!(self.unifier.get(group.ty), Ty::Function(_)) {
             return "a function cannot be sent to another program; send the data that it would \
                     work on, and let the service run the code"
                 .to_owned();
         }
         let name = self.text(group.ty);
-        let clause = additions(&[], traits).join(", ");
+        let clause = self.additions(&[], traits).join(", ");
         format!(
             "`{name}` is built into the language; write a type of your own with `deriving \
              ({clause})` and use it"
@@ -165,28 +161,39 @@ impl Scan<'_, '_> {
         package != PackageId::LIBRARY && package == modules.package_of(self.item.file)
     }
 
-    fn existing_deriving(&self, item: ItemId) -> Vec<String> {
-        let Some(signature) = (self.context.signatures)(item) else {
-            return Vec::new();
-        };
-        let SignatureKind::Type(_, derived) = &signature.kind else {
-            return Vec::new();
-        };
-        let mut written = Vec::new();
-        for derived in derived {
-            let text = self.context.text(derived.written);
-            if !text.is_empty() {
-                written.push(text);
+    /// The names to add to the traits `existing` after `deriving`, with a name for several traits of the
+    /// library where all of these are missing, as `Codec` for both halves of JSON.
+    fn additions(&self, existing: &[Derived], missing: &[ItemId]) -> Vec<String> {
+        let is_there = |of: &ItemId| existing.iter().any(|derived| derived.of == Ok(*of));
+        let left: Vec<ItemId> = missing.iter().filter(|of| !is_there(of)).copied().collect();
+        let program = self.context.program();
+        let mut added = Vec::new();
+        for of in &left {
+            let several = program.trait_names.shorter(*of, &left, program.modules);
+            let name = self.context.text(several.unwrap_or(*of).name);
+            if !added.contains(&name) {
+                added.push(name);
             }
         }
-        written
+        added
     }
 
-    fn deriving_advice(&self, item: ItemId, traits: &[String]) -> Advice {
-        let existing = self.existing_deriving(item);
-        let more = additions(&existing, traits);
-        let mut clause = existing;
-        clause.extend(more);
+    fn deriving_advice(&self, item: ItemId, traits: &[ItemId]) -> Advice {
+        let signature = (self.context.signatures)(item).map(|signature| &signature.kind);
+        let existing = match signature {
+            Some(SignatureKind::Type(_, derived)) => &derived[..],
+            _ => &[],
+        };
+        let mut clause: Vec<String> = Vec::new();
+        let mut before = None;
+        for derived in existing {
+            let text = self.context.text(derived.written);
+            // A name for several traits is there once for each of them.
+            if before.replace(derived.node) != Some(derived.node) && !text.is_empty() {
+                clause.push(text);
+            }
+        }
+        clause.extend(self.additions(existing, traits));
         let label = format!("write `deriving ({})` here", clause.join(", "));
         let node = self
             .context
@@ -236,37 +243,4 @@ fn join_traits(names: &[String]) -> String {
             text
         }
     }
-}
-
-/// The names to add to an existing `deriving (...)`, with `Codec` for both halves of JSON.
-fn additions(existing: &[String], missing: &[String]) -> Vec<String> {
-    let covered = |name: &str| {
-        existing.iter().any(|written| {
-            let base = written
-                .split_once('(')
-                .map_or(written.as_str(), |(base, _)| base);
-            base == name || (base == "Codec" && matches!(name, "Encode" | "Decode"))
-        })
-    };
-    let encodes = !covered("Encode");
-    let decodes = !covered("Decode");
-    let both = missing.iter().any(|name| name == "Encode")
-        && encodes
-        && missing.iter().any(|name| name == "Decode")
-        && decodes;
-    let mut added = Vec::new();
-    for name in missing {
-        if matches!(name.as_str(), "Encode" | "Decode") {
-            if both {
-                if added.last().is_none_or(|last: &String| last != "Codec") {
-                    added.push("Codec".to_owned());
-                }
-            } else if !covered(name) {
-                added.push(name.clone());
-            }
-        } else if !covered(name) {
-            added.push(name.clone());
-        }
-    }
-    added
 }

@@ -1,7 +1,7 @@
 /// Sessions that are in the cookie itself.
 
 import std/crypto (digest)
-import std/encoding (Decode, Encode)
+import std/encoding (Codec)
 import std/encoding/base64
 import std/encoding/hex
 import std/encoding/json
@@ -24,7 +24,7 @@ let most_bytes: usize = 3900
 ///
 /// Of two requests at the same time, the answer that comes last says what is in the session. Where that loses
 /// something, as with a basket in two tabs, `in_store` is right.
-pub(pkg) fn in_cookie[T: Encode + Decode, E](
+pub(pkg) fn in_cookie[T: Codec, E](
   settings: SessionSettings,
   request: Request,
   since: Option[fn(String) -> Option[Time] does E] = None,

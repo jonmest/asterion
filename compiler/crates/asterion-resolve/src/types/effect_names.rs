@@ -79,6 +79,7 @@ impl EffectNames {
             | SignatureKind::Const(_)
             | SignatureKind::Test
             | SignatureKind::Trait(_)
+            | SignatureKind::TraitName(_)
             | SignatureKind::Impl(_)
             | SignatureKind::Unsupported => {}
         }

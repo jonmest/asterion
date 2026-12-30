@@ -490,7 +490,7 @@ test "an order moves to somebody else" {
 - `Database.query` gives all rows, `query_one` one, and `query_optional` perhaps one. What a row is read as stands at the left: `let count: i64 = Database.query_one(sql"select count(*) from orders")?`, or a tuple, or a record with `deriving (FromRow)`, whose fields are the columns with their names. For a column called `end`, write `ends_at as "end": Time`.
 - All rows are in memory, up to 256 MiB, so a table that grows needs a `limit`. `Database.query_stream` gives any number, one after the other, as below.
 - An array of values is `where id in (${Query.list(ids)})`. Conditions that come and go are an array of queries and `Query.join(conditions, sql" and ")`.
-- `type Status as "snake_case" = Open | InProgress deriving (ToSql, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL. A page can use such a type too, so write it once, in a package for both targets.
+- `type Status = Open | InProgress deriving (ToSql(names: "snake_case"), FromColumn(names: "snake_case"))` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL. A page can use such a type too, so write it once, in a package for both targets.
 
 ```ml
 import std/database (Database, DatabaseError, sql)
@@ -1050,7 +1050,7 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
 }
 ```
 
-- `Parcel.empty()` is a message without anything in it. It is a function of the trait `ProtoMessage`, so a file that uses it has `import std/encoding/proto`. Filling it with `with` keeps working when the file gets another field. A message in a field is an `Option`, a `oneof` an `Option` of a sum type, and an `enum` has the variant `Other(number)`.
+- `Parcel.empty()` is a message without anything in it. It is a function of the trait `ProtoMessage`, so a file that uses it has `import std/encoding/proto`. Filling it as in `{ ..Parcel.empty(), to: to }` keeps working when the file gets another field. A message in a field is an `Option`, a `oneof` an `Option` of a sum type, and an `enum` has the variant `Other(number)`.
 - A failure is a `Status` with a code such as `NotFound`. If the handler of the service fails in a way of its own, as when a database is away, that ends only the call: with `Unavailable` if the failure goes away again, and otherwise with `Internal`. Whoever called does not see why, and the log has it. In a stream, `.map_err(Status.from_failure)` does the same. A call fails with `DeadlineExceeded` after 30 seconds, or after the time `within` of its `Target.new(url, within: ..)`.
 - An operation that gives a stream has no failure of its own: the `?` of the `for` passes on what goes wrong. `grpc.messages` is for a stream that needs more than a call has, here the `Clock`.
 - `services |> Service.around(_, fn(next) { .. })` puts code around the answer to each call, and `std/net/grpc/observed` has what belongs there: `with observed.traced`, `with observed.logged`, and `with observed.measured` before `next()`, as for the requests of a web server. For the calls that a program makes, `with observed.calls_logged` in `main` writes a warning for each that failed or was slow, with the address of the service.

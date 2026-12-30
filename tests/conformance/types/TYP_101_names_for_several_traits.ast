@@ -1,0 +1,135 @@
+//! `trait Name = A + B` stands for all of its traits as a bound, as a required trait, and after
+//! `deriving`.
+
+import std/encoding (Codec, DecodeError, Encode)
+import std/encoding/json
+
+/// What a program keeps, with a name for several traits inside.
+trait Kept = Codec + Eq + Debug
+
+/// The same with an order. `Eq` is among the traits twice, and counts once.
+trait Sorted = Kept + Ord + Eq
+
+trait Sized { fn size(self) -> i32 }
+
+trait Measured = Sized + Debug
+
+type Order = { order_id: u32, customer: String } deriving (Kept(names: "camelCase"))
+
+type Level = Low | VeryHigh deriving (Sorted(names: "UPPER_CASE"))
+
+type Page[T] = { all_items: Array[T] } deriving (Kept(names: "PascalCase"))
+
+opaque type Title = String deriving (Sorted(title))
+
+fn title(text: String) -> Title does Fail[String] {
+  if text.is_empty() { Fail.raise("a title is not empty") }
+  Title(text)
+}
+
+/// An opaque type passes on what it can, and `Decode` gets the function.
+opaque type Range = { low_end: i32, high_end: i32 } deriving (Kept(ordered, names: "camelCase"))
+
+fn ordered(range: Range) -> Range does Fail[String] {
+  if range.low_end > range.high_end {
+    Fail.raise("the ends are the wrong way around")
+  }
+  range
+}
+
+fn back[T: Kept](value: T) -> Unit {
+  let text = json.encode(value)
+  let read: Result[T, DecodeError] = json.decode(text)
+  if read != Ok(value) {
+    panic("${value.debug()} was read as ${read.debug()}")
+  }
+}
+
+/// The names of several can stand beside a trait, also one that they stand for.
+fn larger[T: Codec + Ord + Encode](one: T, other: T) -> String {
+  json.encode(one.max(other))
+}
+
+test "after `deriving`" {
+  assert(
+    json.encode(Order { order_id: 7, customer: "Ada" }) == "{\"orderId\":7,\"customer\":\"Ada\"}",
+  )
+  assert(json.encode([Low, VeryHigh]) == "[\"LOW\",\"VERY_HIGH\"]")
+  assert(json.encode(Page { all_items: [1, 2] }) == "{\"AllItems\":[1,2]}")
+  assert(
+    Order { order_id: 7, customer: "Ada" }.debug() == "Order { order_id: 7, customer: \"Ada\" }",
+  )
+  assert(Low < VeryHigh)
+}
+
+test "as a bound" {
+  back(Order { order_id: 7, customer: "Ada" })
+  back(VeryHigh)
+  back(Page { all_items: [Low, VeryHigh] })
+  back(Title("tea"))
+  back(Range { low_end: 1, high_end: 2 })
+  back([Some(3), None])
+  assert(larger(2, 7) == "7")
+  assert(larger(Title("a"), Title("b")) == "\"b\"")
+}
+
+fn problem[T: Codec](text: String, _like: fn(T) -> Unit) -> String {
+  let read: Result[T, DecodeError] = json.decode(text)
+  match read {
+    Ok(_) => ""
+    Err(error) => error.mistakes[0].problem
+  }
+}
+
+test "the function belongs to `Decode`" {
+  assert(problem("\"\"", fn(_: Title) ()) == "a title is not empty")
+  let wrong = "{\"lowEnd\":2,\"highEnd\":1}"
+  assert(problem(wrong, fn(_: Range) ()) == "the ends are the wrong way around")
+}
+
+trait Document: Codec {
+  fn path(self) -> String
+
+  /// The functions of the traits that the name stands for are there.
+  fn text(self) -> String { "${self.path()} ${json.encode(self)}" }
+}
+
+impl Document for Order {
+  fn path(self) -> String { "/orders/${self.order_id}" }
+}
+
+fn shown[D: Document](document: D) -> String {
+  "${document.text()} ${json.encode(document.encode())}"
+}
+
+test "as a required trait" {
+  let order = Order { order_id: 7, customer: "Ada" }
+  assert(
+    shown(order)
+      == "/orders/7 {\"orderId\":7,\"customer\":\"Ada\"} {\"orderId\":7,\"customer\":\"Ada\"}",
+  )
+}
+
+impl Sized for Order {
+  fn size(self) -> i32 { self.customer.byte_len().to_i32() }
+}
+
+fn measure[T: Measured](value: T) -> String {
+  "${value.debug()}: ${value.size()}"
+}
+
+test "traits of the program" {
+  let order = Order { order_id: 7, customer: "Ada" }
+  assert(measure(order) == "Order { order_id: 7, customer: \"Ada\" }: 3")
+}
+
+impl[T: Kept] Sized for Page[T] {
+  fn size(self) -> i32 { json.encode(self).byte_len().to_i32() }
+}
+
+type Boxed[T: Kept] = { inside: T } deriving (Debug)
+
+test "as a bound of an implementation and of a type" {
+  assert(Page { all_items: [1] }.size() == 16)
+  assert(Boxed { inside: Low }.debug() == "Boxed { inside: Low }")
+}

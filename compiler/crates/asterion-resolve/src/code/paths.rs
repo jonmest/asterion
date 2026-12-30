@@ -294,7 +294,12 @@ impl BodyLowering<'_> {
                 Ok(Owner::Param(of)) => FunctionOwner::Param(of),
                 Ok(Owner::Definition(Definition::Primitive(of))) => FunctionOwner::Primitive(of),
                 Ok(Owner::Definition(Definition::Array)) => FunctionOwner::Array,
-                Ok(Owner::Definition(Definition::Trait(of))) => FunctionOwner::Trait(of),
+                Ok(Owner::Definition(Definition::Trait(of))) => {
+                    match self.name_for_several_traits(of, function) {
+                        Some(error) => return Expr::Error(error),
+                        None => FunctionOwner::Trait(of),
+                    }
+                }
                 Ok(Owner::Definition(Definition::Type(of))) => FunctionOwner::Declared(of),
                 Ok(Owner::Definition(Definition::Effect(of))) => {
                     return self.function_of_effect(of, function);
@@ -311,6 +316,36 @@ impl BodyLowering<'_> {
             }
         };
         Expr::FunctionOf { of, name }
+    }
+
+    /// Reports `Codec.decode(value)`, where `Codec` is a name for several traits (TYP-101).
+    fn name_for_several_traits(
+        &mut self,
+        of: ItemId,
+        function: &SyntaxToken,
+    ) -> Option<ErrorReported> {
+        let program = self.base.names.program;
+        let parts = program.trait_names.parts(of)?;
+        let has_it = |part: &ItemId| {
+            let name = format!("{}.{function}", program.text(part.name));
+            let tree = (program.trees)(part.file);
+            tree.named(program.symbols.intern(&name)).is_some()
+        };
+        let part = parts.iter().filter_map(|part| part.ok()).find(has_it);
+        let name = program.text(of.name);
+        let message = match part {
+            Some(part) => format!(
+                "`{name}` is a name for several traits, and has no functions of its own: write \
+                 `{}.{function}`",
+                program.text(part.name)
+            ),
+            None => format!(
+                "`{name}` is a name for several traits, and none of them has a function \
+                 `{function}`"
+            ),
+        };
+        let node = self.base.node(function.clone());
+        Some(self.base.error(SpecRule::TYP_101, node, message))
     }
 
     /// Reports `None.map(f)`: before a function of a value stands a type here, and only a variant has the

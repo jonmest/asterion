@@ -21,4 +21,6 @@ mod rename;
 #[cfg(test)]
 mod requests;
 #[cfg(test)]
+mod traits;
+#[cfg(test)]
 mod workspace;

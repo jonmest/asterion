@@ -4,23 +4,23 @@ import std/encoding/json
 import std/net/http (Request)
 import std/net/urls
 
-type User as "camelCase" = {
+type User = {
   user_id: u32,
   first_name: String,
   home_page as "homepageURL": Option[String],
-} deriving (Eq, Debug, Codec)
+} deriving (Eq, Debug, Codec(names: "camelCase"))
 
-type Status as "snake_case" =
+type Status =
   | Open
   | InProgress
   | Closed as "done"
-  deriving (Eq, Ord, Debug, Codec)
+  deriving (Eq, Ord, Debug, Codec(names: "snake_case"))
 
-type Event as "camelCase" =
+type Event =
   | UserAdded { user_id: u32, kind as "class": String }
   | UserMoved(u32, String)
   | Ping as "keep-alive"
-  deriving (Eq, Debug, Codec)
+  deriving (Eq, Debug, Codec(names: "camelCase"))
 
 /// Names that no field of a program can have, and a word of the language.
 type Odd = {
@@ -29,12 +29,14 @@ type Odd = {
   line as "a \"b\"": u8,
 } deriving (Eq, Debug, Codec)
 
-type Page[T] as "PascalCase" = {
+type Page[T] = {
   all_items: Array[T],
   next_page: Option[u32],
-} deriving (Eq, Debug, Codec)
+} deriving (Eq, Debug, Codec(names: "PascalCase"))
 
-opaque type Money as "UPPER_CASE" = { whole_part: i32 } deriving (Eq, Debug, Encode, Decode(money))
+opaque type Money = {
+  whole_part: i32,
+} deriving (Eq, Debug, Encode(names: "UPPER_CASE"), Decode(money, names: "UPPER_CASE"))
 
 fn money(value: Money) -> Money does Fail[String] {
   if value.whole_part < 0 { Fail.raise("money is not negative") }
@@ -93,7 +95,10 @@ test "a mistake names what is outside" {
   )
 }
 
-type Search as "camelCase" = { page_size: u32, sort_by: Option[Status] } deriving (Eq, Debug, Codec)
+type Search = {
+  page_size: u32,
+  sort_by: Option[Status],
+} deriving (Eq, Debug, Codec(names: "camelCase"))
 
 test "a query has these names" {
   let search: Search = Request.new(Get, "/?pageSize=20&sortBy=in_progress").read_query()?

@@ -8,11 +8,11 @@ import core/names (Source)
 import core/orgs (Position, Switched)
 import core/registry (Event)
 
-type Subscription as "camelCase" = {
+type Subscription = {
   id: String,
   customer_id: String,
   product_ids: Array[String],
-} deriving (Decode)
+} deriving (Decode(names: "camelCase"))
 
 type BillingEvent =
   | Started as "com.acme.billing.subscription.started" { time: Time, data: Subscription }

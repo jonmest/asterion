@@ -51,7 +51,7 @@ enum Reached {
 
 /// Finds out what the names in a file stand for.
 pub(crate) struct Finder<'asked, 'analysis> {
-    asked: &'asked Asked<'analysis>,
+    pub(super) asked: &'asked Asked<'analysis>,
     /// What the checker found out about each range.
     spots: UnorderedMap<TextRange, Vec<&'analysis Spot>>,
 }
@@ -250,7 +250,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
 
     /// What a name in the module stands for: a declaration, a module, or the name that an import
     /// gives it.
-    fn scope_place(&self, token: &SyntaxToken) -> Option<Span> {
+    pub(super) fn scope_place(&self, token: &SyntaxToken) -> Option<Span> {
         match self.in_scope(token)? {
             Reached::Item(item) => self.item_place(item),
             Reached::Module(file) => {
@@ -296,7 +296,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
         self.asked.with_names(given)?
     }
 
-    fn item_place(&self, item: ItemId) -> Option<Span> {
+    pub(super) fn item_place(&self, item: ItemId) -> Option<Span> {
         places::referred(self.asked.file(item.file)?, item, None)?.place
     }
 
@@ -326,7 +326,8 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
             if let Some(parameter) = tokens::type_parameter(token) {
                 return Some(self.here(&parameter));
             }
-            return self.scope_place(token);
+            let found = self.scope_place(token);
+            return found.or_else(|| self.trait_after_deriving(token, name));
         };
         // Only a module can come before the name of a type.
         if position != 1 || before.kind() != SyntaxKind::LowerIdent {
@@ -366,18 +367,6 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
         let effect = self.type_name(&effect, &effect.parent()?)?;
         let declared = self.declaration_at(effect)?;
         tokens::member_of(effect.file, &declared, SyntaxKind::Fn, token.text())
-    }
-
-    /// The function in `Decode(parse)`, or the operation in `Remote(list)`.
-    fn function_after_deriving(&self, token: &SyntaxToken, parent: &SyntaxNode) -> Option<Span> {
-        let effect = parent
-            .ancestors()
-            .find(|node| node.kind() == SyntaxKind::Effect);
-        if let Some(effect) = effect {
-            let from = self.asked.from;
-            return tokens::member_of(from, &effect, SyntaxKind::Fn, token.text());
-        }
-        self.scope_place(token)
     }
 
     /// The field of a record or variant that `token` names in `Point { x: 1 }`, in a pattern, or

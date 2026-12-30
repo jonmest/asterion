@@ -2,9 +2,7 @@
 
 use asterion_span::{Symbol, SymbolTable};
 use asterion_spec::library::names;
-use asterion_syntax::ast::{self, AstNode};
-
-use crate::source_map;
+use asterion_syntax::ast;
 
 /// A trait that can be derived.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,7 +57,7 @@ impl DerivedFunction {
 }
 
 impl Derivable {
-    const ALL: &[Self] = &[
+    pub(super) const ALL: &[Self] = &[
         Self::Eq,
         Self::Ord,
         Self::Debug,
@@ -174,6 +172,14 @@ impl Derivable {
         }
     }
 
+    /// Whether what is written for this type has the names in it for the outside. `FromRow` of a type
+    /// that one column holds leaves them to `FromColumn` (PRG-217).
+    pub(crate) fn uses_names_of(self, item: &ast::TypeDecl) -> bool {
+        let has_fields = item.fields().is_some();
+        let has_names = has_fields || self != Self::FromRow && item.variants().next().is_some();
+        self.is_for_the_outside() && has_names
+    }
+
     /// Whether what is written for a variant has its name in `type` (TYP-26).
     pub(super) fn is_tagged(self) -> bool {
         matches!(self, Self::Encode | Self::Decode)
@@ -209,24 +215,6 @@ impl Derivable {
         matches!(self, Self::Decode | Self::FromColumn)
     }
 }
-
-/// What a name after `deriving` stands for: itself, or both halves of `Codec`.
-pub(crate) fn parts(name: &str) -> &'static [Option<Derivable>] {
-    if name == CODEC {
-        &[Some(Derivable::Encode), Some(Derivable::Decode)]
-    } else {
-        &[None]
-    }
-}
-
-/// Whether what a name after `deriving` stands for uses the names for the outside (TYP-67).
-pub(crate) fn uses_outside_names(name: &ast::TypeName) -> bool {
-    let name = source_map::without_spaces(name.syntax());
-    name == CODEC || Derivable::named(&name).is_some_and(Derivable::is_for_the_outside)
-}
-
-/// The name after `deriving` that stands for `Encode` and `Decode` together.
-pub(super) const CODEC: &str = "Codec";
 
 /// The name after `deriving` that only an effect can have (PRG-20).
 pub(super) const REMOTE: &str = "Remote";

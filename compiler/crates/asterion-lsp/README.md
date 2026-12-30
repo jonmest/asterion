@@ -85,7 +85,7 @@ The server announces these capabilities in its answer to `initialize`:
 | `textDocument/prepareRename` | The range and text of the name at a place, when it can be renamed |
 | `textDocument/rename` | Every edit that changes the name at a place, across all packages of the workspace, with the file of a module |
 | `workspace/willRenameFiles` | The edits of the imports for files and folders that the editor moves |
-| `textDocument/completion` | Names and keywords that can be written at a place, fields in a record, modules and names in an import, variants in a match, and operations of an effect |
+| `textDocument/completion` | Names and keywords that can be written at a place, fields in a record, modules and names in an import, traits after `deriving`, variants in a match, and operations of an effect |
 | `textDocument/signatureHelp` | The signature of the call around a place, with the parameter at it marked |
 | `textDocument/documentSymbol` | The declarations of a file as a tree |
 | `textDocument/formatting` | The formatted text of a file, or none if it does not parse |
@@ -149,7 +149,8 @@ for code that can panic and the quick fixes for them; `questions.rs` covers outl
 formatting; `requests.rs` covers references, highlights, inlay hints, folding ranges, workspace
 symbols, and semantic tokens; `completion.rs` covers completion and signature help even in broken
 code; `rename.rs` covers prepareRename and rename in one package, and `workspace/` everything across
-packages, where each test applies the answer and compiles the result; `library.rs` covers files of the standard
+packages, where each test applies the answer and compiles the result; `traits.rs` covers names for
+several traits and what stands after `deriving`; `library.rs` covers files of the standard
 library that are open themselves; `more.rs` covers completion in
 imports and records and questions across packages and the standard library; `lifecycle.rs` covers
 protocol phases, encodings, malformed messages, and unknown request errors.

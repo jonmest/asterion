@@ -3,8 +3,8 @@
 import attribute (Attribute)
 import expression (Expression)
 
-/// A search in a table or an index. `query` and `scan` make one, `with` changes it, and `stream`, `page`, and `count`
-/// carry it out.
+/// A search in a table or an index. `query` and `scan` make one, `{ ..search, backwards: true }` changes it, and
+/// `stream`, `page`, and `count` carry it out.
 pub(pkg) type Search = {
   table: String,
 

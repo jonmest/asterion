@@ -41,7 +41,7 @@ pub(crate) fn of_name(asked: &Asked<'_>, end: TextSize) -> Option<Vec<Candidate>
 pub(crate) fn of_item(asked: &Asked<'_>, item: &Item) -> Vec<Candidate> {
     let definition = match item.kind {
         ItemKind::Type(..) => Definition::Type(item.id),
-        ItemKind::Trait => Definition::Trait(item.id),
+        ItemKind::Trait | ItemKind::TraitAlias => Definition::Trait(item.id),
         ItemKind::Effect(_) | ItemKind::EffectAlias => Definition::Effect(item.id),
         ItemKind::Function
         | ItemKind::ExternFunction(_)
@@ -120,7 +120,7 @@ pub(crate) fn module(asked: &Asked<'_>, file: FileId) -> Vec<Candidate> {
             ItemKind::Function | ItemKind::ExternFunction(_) => CandidateKind::Function,
             ItemKind::Const => CandidateKind::Value,
             ItemKind::Type(..) => CandidateKind::Type,
-            ItemKind::Trait => CandidateKind::Trait,
+            ItemKind::Trait | ItemKind::TraitAlias => CandidateKind::Trait,
             ItemKind::Effect(_) | ItemKind::EffectAlias => CandidateKind::Effect,
             ItemKind::TraitFunction { .. }
             | ItemKind::ImplFunction

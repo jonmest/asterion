@@ -1,7 +1,7 @@
 /// Sessions that are in a store, by a random name in the cookie.
 
 import std/crypto (digest)
-import std/encoding (Decode, Encode)
+import std/encoding (Codec)
 import std/encoding/hex
 import std/encoding/json
 import std/net/http (Request, Response)
@@ -35,7 +35,7 @@ type Problem =
 ///
 /// With `in_database`, code in `Database.transaction` does nothing with `Session`: the store needs a connection of its own,
 /// and in SQLite it waits for the end of that transaction, which waits for it, until the request gets 503.
-pub(pkg) fn in_store[T: Encode + Decode, E](
+pub(pkg) fn in_store[T: Codec, E](
   settings: SessionSettings,
   request: Request,
   body: fn() -> Response does (Session[T], E),

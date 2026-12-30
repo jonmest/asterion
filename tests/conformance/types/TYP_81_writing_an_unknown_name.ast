@@ -6,11 +6,11 @@ import std/net/http (Request)
 import std/net/urls
 import std/observe/log (Field)
 
-type Status as "snake_case" =
+type Status =
   | Open
   | InProgress
   | Other(String) as _
-  deriving (Eq, Ord, Debug, Codec)
+  deriving (Eq, Ord, Debug, Codec(names: "snake_case"))
 
 type Ticket = {
   status: Status,

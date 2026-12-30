@@ -39,7 +39,8 @@ program. The command line supplies the files; targets receive the Core `Program`
 - `Compilation::declared` says what the name at a place stands for, `Compilation::uses_in` what each
   name in a file stands for, and `Compilation::can_rename` whether a declaration can have another
   name. `project/editor/names.rs` is the one search behind all of them.
-- `Compilation::importable` finds names that a file could use after an import, for completion.
+- `Compilation::importable` finds names that a file could use after an import, for completion, and
+  `Compilation::derivable` the traits that can stand after `deriving` without one.
 
 All return a `Compilation`:
 
@@ -61,7 +62,8 @@ All return a `Compilation`:
 1. **Parse every file.** Each file is parsed on its own and its syntax errors become
    diagnostics. The modules of the standard library are parsed once into a `Library`.
 2. **Resolve names.** Module scopes, signatures, and bodies are built in rounds. Changes in one
-   body do not change another body or any signature.
+   body do not change another body or any signature. After the scopes, a file with a name for
+   several traits after `deriving` gets the declarations that it stands for (TYP-101).
 3. **Check the program.** Signatures and bodies are checked. What the checker finds out about the
    standard library alone holds for the program unless it adds an implementation that could change a
    trait search, which is an error. Then all of the standard library is checked again together with the

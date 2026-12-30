@@ -2203,8 +2203,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | `Session.flash`, `take_flash` | `fn(String) -> Unit`, `fn() -> Array[String]` |
   | `Session.form_token`, `is_form_token` | `fn() -> String`, `fn(String) -> Bool` |
   | `SessionSettings.new` | `fn(Key, name: String = "session", idle: Duration = duration"7d", longest: Duration = duration"30d", https_only: Bool = true, same_site: SameSite = Lax) -> SessionSettings` |
-  | `in_cookie[T: Encode + Decode, E]` | `fn(SessionSettings, Request, since: Option[fn(String) -> Option[Time] does E] = None, fn() -> Response does (Session[T], E)) -> Response does (Clock, Random, E)` |
-  | `in_store[T: Encode + Decode, E]` | The same without `since`, and with `SessionStore` in its effects |
+  | `in_cookie[T: Codec, E]` | `fn(SessionSettings, Request, since: Option[fn(String) -> Option[Time] does E] = None, fn() -> Response does (Session[T], E)) -> Response does (Clock, Random, E)` |
+  | `in_store[T: Codec, E]` | The same without `since`, and with `SessionStore` in its effects |
   | `in_memory[T, E]` | `fn(most: usize = 10000, fn() -> T does (SessionStore, E)) -> T does E` |
   | `in_database[T, E]`, `in_redis[T, E]` | `fn(fn() -> T does (SessionStore, E)) -> T does (Database, E)`, and with `Redis` |
   | `migration` | `fn() -> Migration`, the table of `in_database` |
@@ -2315,7 +2315,7 @@ Each effect is in the module of the standard library with its name, such as `std
     | `repeated`, `map` | `Array`, `Map` |
     | `oneof` | `Option` of a sum type with one variant for each of its fields |
 
-  - **Messages in the program:** Each implements the trait `ProtoMessage` of `std/encoding/proto`. `Order.empty()` is a message without anything in it, and `with` fills it, so that code still compiles when the message gets a field. `proto.encode(message)` gives its bytes, and `proto.decode(bytes)` the message, or fails with `DecodeError`. Fields that the program does not know are kept in the field `unknown` and written again, also those whose value has the form of another type, because the type of the field was changed. A message that comes in several parts is one message; in a `oneof`, only the parts after the last of its other fields are. What the made code itself calls is in `std/encoding/proto/coding`.
+  - **Messages in the program:** Each implements the trait `ProtoMessage` of `std/encoding/proto`. `Order.empty()` is a message without anything in it, and `{ ..Order.empty(), id: 7 }` fills it, so that code still compiles when the message gets a field. `proto.encode(message)` gives its bytes, and `proto.decode(bytes)` the message, or fails with `DecodeError`. Fields that the program does not know are kept in the field `unknown` and written again, also those whose value has the form of another type, because the type of the field was changed. A message that comes in several parts is one message; in a `oneof`, only the parts after the last of its other fields are. What the made code itself calls is in `std/encoding/proto/coding`.
   - **Limits:** A message can have at most a million fields, and messages can be at most 100 deep inside of each other. Bytes that go beyond, or that are no message, are a failure and never a panic. The time to read a message grows with its length, whatever is in it.
   - `std/encoding/proto` and the modules below it work on both targets.
 - **[PRG-235]** **The JSON of messages:** Every message has the JSON that `proto3` describes, which programs in other languages read. It is another form than that of `[TYP-26]`:

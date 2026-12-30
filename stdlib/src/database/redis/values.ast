@@ -6,7 +6,7 @@ import std/database/redis/command (cmd)
 import std/database/redis/driver (Redis)
 import std/database/redis/encoded (read_optional, stored)
 import std/database/redis/error (RedisError)
-import std/encoding (Decode, Encode)
+import std/encoding (Codec, Decode, Encode)
 import std/time (Duration, Time)
 
 /// When a value is gone by itself.
@@ -162,7 +162,7 @@ type Scan = { place: Option[String], found: Array[String], at: usize }
 ///   Redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }
 /// }
 /// ```
-pub(pkg) fn cached[T: Encode + Decode, E](
+pub(pkg) fn cached[T: Codec, E](
   key: String,
   expires: Expiry,
   make: fn() -> T does E,

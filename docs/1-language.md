@@ -145,7 +145,7 @@ If you forget a case, the compiler says which one. When you add a variant later,
 
 `deriving` lets the compiler write what a type needs: `Eq` for `==`, `Ord` for `<` and sorting, and `Debug` for `order.debug()`, the text for developers.
 
-Nothing changes after it was made. `with` makes a new record and leaves the old one alone:
+Nothing changes after it was made. With `..`, a new record takes over the other fields of an old one, and leaves that alone:
 
 <!-- goes on -->
 ```ml
@@ -804,22 +804,23 @@ The type says what to read, so write it where nothing else decides it. A field t
 
 A type whose variants hold nothing is a text, and also the name of a field when it is the key of a map. Any other variant is an object with its name in `type`, such as `{"type":"Paid","amount":5}` for `Paid { amount: i64 }`. The values of `Paid(i64)` have no names, so they are a list: `{"type":"Paid","values":[5]}`.
 
-Other programs often have other names. `as` after a name gives the one outside, and after the name of a type it says how all names in it are written there:
+Other programs often have other names. `names` after `Codec` says how all names in a type are written outside, and `as` gives one field or variant another name:
 
 ```ml
 import std/encoding/json
 
-type User as "camelCase" = { user_id: u32, role: Role, homepage as "homepageURL": Option[String] }
-  deriving (Eq, Debug, Codec)
+type User = { user_id: u32, role: Role, homepage as "homepageURL": Option[String] }
+  deriving (Eq, Debug, Codec(names: "camelCase"))
 
-type Role as "snake_case" = Reader | TeamLead | Owner as "boss" deriving (Eq, Debug, Codec)
+type Role = Reader | TeamLead | Owner as "boss"
+  deriving (Eq, Debug, Codec(names: "snake_case"))
 
 let lead = User { user_id: 7, role: TeamLead, homepage: None }
 json.encode(lead)   // "{\"userId\":7,\"role\":\"team_lead\",\"homepageURL\":null}"
 json.encode(Role.Owner)   // "\"boss\""
 ```
 
-The five ways are `"camelCase"`, `"PascalCase"`, `"snake_case"`, `"kebab-case"`, and `"UPPER_CASE"`. Settings, options of a command, rows of a database, and CSV use the same names, so `as "type"` is also `--type`. A type has one name for each field: what is read from a table and sent under other names is two types.
+The five ways are `"camelCase"`, `"PascalCase"`, `"snake_case"`, `"kebab-case"`, and `"UPPER_CASE"`. Each trait has its own, so one type can be a row of a table as it is and JSON in another way: `deriving (FromRow, Codec(names: "camelCase"))`. A name after `as` is the same for all of them: settings, options of a command, rows, and CSV. So `as "type"` is also `--type`.
 
 Another program can send a kind that yours does not know, because it is newer, or because you only want some of them. `as _` at the end of the last variant takes every name that the others do not have:
 
@@ -1720,6 +1721,26 @@ impl[T: Priced] Priced for Stack[T] {
 
 Stack { items: [Small, Large] }.price()   // 800
 ```
+
+Traits that you often need together can have one name. It stands for all of them, in a bound and after `deriving`:
+
+```ml
+import std/encoding (Codec, DecodeError)
+import std/encoding/json
+
+trait Kept = Codec + Eq + Debug
+
+type Tea = { grams: i32 } deriving (Kept)
+
+fn comes_back[T: Kept](value: T) -> Bool {
+  let read: Result[T, DecodeError] = json.decode(json.encode(value))
+  read == Ok(value)
+}
+
+comes_back(Tea { grams: 5 })   // true
+```
+
+`Codec` is such a name itself: the library has `pub trait Codec = Encode + Decode`.
 
 The operators are traits of the library. `==` is `Eq` and `<` is `Ord`, which are derived. For `+`, write `Add`:
 

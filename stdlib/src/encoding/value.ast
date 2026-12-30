@@ -106,6 +106,10 @@ pub(pkg) trait Decode: Shaped {
   }
 }
 
+/// Types that can be written and read.
+/// also: Serde, Codable
+pub(pkg) trait Codec = Encode + Decode
+
 /// The value of the field `name` of an object. A text of a program has a name once, but a value
 /// that a program made can have it twice, and then the last one counts.
 pub(pkg) fn field(value: local Value, name: local String) -> Option[Value] {

@@ -1,7 +1,7 @@
 //! What can be found out about each file of a program alone.
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
-use asterion_resolve::{Declaration, ItemTree, PackageId};
+use asterion_resolve::{AfterDeriving, Declaration, ItemTree, PackageId};
 use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextRange, TextSize};
 use asterion_syntax::ast::{AstNode, SourceFile};
 use asterion_syntax::{SyntaxElement, SyntaxError};
@@ -125,6 +125,15 @@ impl File {
 }
 
 impl File {
+    /// Adds the implementations of the names for several traits after `deriving`, which are known once
+    /// the names of all files are (TYP-101).
+    pub(crate) fn derive(&mut self, several: &AfterDeriving, symbols: &SymbolTable) {
+        let syntax = self.syntax().clone();
+        let declared = asterion_resolve::declarations_with(&syntax, self.id, symbols, several);
+        self.tree = asterion_resolve::item_tree_with(&syntax, &declared, self.id, symbols);
+        self.parsed = Parsed::new(syntax, declared, self.tree.imports_id);
+    }
+
     pub(crate) fn syntax(&self) -> &SourceFile {
         self.parsed.syntax()
     }

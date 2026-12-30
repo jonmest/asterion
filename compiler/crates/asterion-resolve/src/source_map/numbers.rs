@@ -11,7 +11,7 @@ use asterion_span::{
 use asterion_syntax::ast::{self, AstNode, Item};
 use asterion_syntax::{Identity, Step, SyntaxElement, SyntaxKind, SyntaxNode, Walk};
 
-use super::{Declaration, Parent, declarations, imports_id};
+use super::{Declaration, Parent, imports_id};
 
 /// What of a declaration has to be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,11 +168,16 @@ pub struct SourceMap {
 }
 
 impl SourceMap {
-    /// Finds all nodes of `source`.
-    pub fn new(source: &ast::SourceFile, file: FileId, symbols: &SymbolTable) -> Self {
+    /// Finds all nodes of `source`, whose declarations are `declared`.
+    pub fn new(
+        source: &ast::SourceFile,
+        declared: &[Declaration],
+        file: FileId,
+        symbols: &SymbolTable,
+    ) -> Self {
         let mut items = UnorderedMap::default();
         items.insert(imports_id(file, symbols), places_of_imports(source));
-        for declaration in declarations(source, file, symbols) {
+        for declaration in declared {
             items.insert(declaration.id, declaration.places());
         }
         Self { items }
@@ -217,7 +222,8 @@ mod tests {
     use asterion_span::{SourceFiles, SymbolTable};
     use asterion_syntax::ast::{AstNode, SourceFile};
 
-    use super::{Read, Walk, declarations};
+    use super::{Read, Walk};
+    use crate::source_map::declarations;
 
     const TEXT: &str = r"
 trait Shape {

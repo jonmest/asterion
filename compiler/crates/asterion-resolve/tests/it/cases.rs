@@ -33,6 +33,7 @@ pub type DecodeError = { place: String }
 pub trait Shaped { fn shape() -> Shape }
 pub trait Encode { fn encode(self) -> Value }
 pub trait Decode { fn decode(value: Value) -> Self does Fail[DecodeError] }
+pub trait Codec = Encode + Decode
 pub type Shape =
   | Fields(fn() -> Array[(String, Shape)])
   | Variants(fn() -> Array[(String, Array[(String, Shape)])])

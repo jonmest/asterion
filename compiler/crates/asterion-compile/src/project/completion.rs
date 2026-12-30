@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use asterion_resolve::{
     Definition, Item, ItemKind, ItemTree, ModuleScope, Modules, Names, Primitive, Signature,
-    Visibility,
+    TraitNames, Visibility,
 };
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable, TextRange, TextSize, UnorderedSet};
 use asterion_syntax::SyntaxKind;
@@ -39,6 +39,8 @@ pub(crate) struct Kept {
     pub(crate) modules: Modules,
     /// The names of each file of the program, in the order of `files`.
     pub(crate) scopes: Vec<ModuleScope>,
+    /// The names for several traits.
+    pub(crate) trait_names: TraitNames,
     pub(crate) resolution: Resolution,
     /// The files of the program and of its packages.
     pub(crate) files: Vec<File>,
@@ -52,6 +54,7 @@ impl Kept {
         Self {
             modules,
             scopes,
+            trait_names: TraitNames::default(),
             resolution,
             files: Vec::new(),
             symbols: Arc::default(),
@@ -320,6 +323,7 @@ impl<'analysis> Asked<'analysis> {
                 modules: &self.kept.modules,
                 trees: &trees,
                 mentions: &|_, _| true,
+                trait_names: &self.kept.trait_names,
             },
             own: self.scope()?,
             prelude: self.prepared.scopes.first(),
@@ -455,7 +459,7 @@ pub(crate) fn item_kind(kind: &ItemKind) -> Option<CandidateKind> {
         ItemKind::Function | ItemKind::ExternFunction(_) => Some(CandidateKind::Function),
         ItemKind::Const => Some(CandidateKind::Value),
         ItemKind::Type(..) => Some(CandidateKind::Type),
-        ItemKind::Trait => Some(CandidateKind::Trait),
+        ItemKind::Trait | ItemKind::TraitAlias => Some(CandidateKind::Trait),
         ItemKind::Effect(_) | ItemKind::EffectAlias => Some(CandidateKind::Effect),
         ItemKind::TraitFunction { .. }
         | ItemKind::ImplFunction

@@ -30,7 +30,7 @@ import std/net/http/headers (found, kind_of)
 import std/net/http/inner/event_reading (Reader, next_event, reader)
 import std/time (Duration, duration)
 
-/// One event. `Event.text` and `Event.json` make one, to change with `with`.
+/// One event. `Event.text` and `Event.json` make one, to change as in `{ ..event, id: Some("7") }`.
 pub type Event = {
   /// What happened, for a page that listens to several kinds.
   name: Option[String],

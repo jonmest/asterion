@@ -228,6 +228,7 @@ impl Project<'_> {
             | SignatureKind::Test
             | SignatureKind::Effect(_)
             | SignatureKind::EffectName(_)
+            | SignatureKind::TraitName(_)
             | SignatureKind::Unsupported => {}
         }
         let types = declared::add(self, declaration, context, &mut program.declared);

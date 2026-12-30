@@ -7,6 +7,11 @@ GET /orgs/acme/apps/mail
 {"isActive":false,"why":"held","heldBy":[{"kind":"finding","id":"42"}]}
 ```
 
+```
+GET /orgs/acme/apps
+[{"id":"calendar","name":"Calendar"}]
+```
+
 Messages can come in any order, and twice. The answer is the same, because the core looks only at the time that each source gave its events.
 
 | Where | What |

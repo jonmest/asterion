@@ -83,7 +83,7 @@ impl Library {
             Indexed::All | Indexed::These(_) => Wanted::Index,
             Indexed::Nothing => Wanted::Problems,
         };
-        let project = Project {
+        let mut project = Project {
             symbols: &symbols,
             library: &prepared.files,
             others: files,

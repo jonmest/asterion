@@ -1,4 +1,5 @@
-//! What messages say about names and tasks, and where.
+//! What messages say about names, traits after `deriving`, and tasks, and where.
 
+mod deriving;
 mod names;
 mod tasks;

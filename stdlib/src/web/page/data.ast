@@ -1,6 +1,6 @@
 /// Data that a part of a page asks a service for, and that stays current.
 
-import std/encoding (Decode, DecodeError, Encode, Value)
+import std/encoding (Codec, Decode, DecodeError, Encode, Value)
 import std/encoding/json
 import std/net/http (HttpError, Request, Response)
 import std/net/remote (CallProblem, Versioned)
@@ -74,7 +74,7 @@ pub(pkg) fn changes[C, R](
 /// The data that `call` asks the service of an API for, loaded when the part appears and whenever
 /// the request changes: `let stats = load(Notes.exchange) { Notes.stats() }`. What a call depends on
 /// is read before it, as in `let searched = search.get()`. `show` draws it.
-pub(pkg) fn load[T: Encode + Decode, R](
+pub(pkg) fn load[T: Codec, R](
   api: Calls[T, Never, R],
   at: String = caller,
   call: kept fn() -> T does (Fail[Never], R),
@@ -89,10 +89,7 @@ pub(pkg) fn load[T: Encode + Decode, R](
 }
 
 /// The JSON that another service answers `request` with, as `load` gives it.
-pub(pkg) fn load_from[T: Encode + Decode](
-  request: Request,
-  at: String = caller,
-) -> Data[T] does View {
+pub(pkg) fn load_from[T: Codec](request: Request, at: String = caller) -> Data[T] does View {
   wanted(at, request, fn(result) {
     match result {
       Err(error) => Err(lost(error))
@@ -153,7 +150,7 @@ fn wanted[T](
 ///   })
 /// }
 /// ```
-pub(pkg) fn live[T: Encode + Decode, C: Encode + Decode, R](
+pub(pkg) fn live[T: Codec, C: Codec, R](
   api: Calls[Versioned[T], Never, R],
   changes: Changes[C],
   apply: kept fn(T, C) -> Option[T],

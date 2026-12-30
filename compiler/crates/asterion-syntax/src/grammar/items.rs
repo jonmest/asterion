@@ -2,6 +2,7 @@
 
 mod declarations;
 mod imports;
+mod traits;
 mod type_declaration;
 
 pub(crate) use declarations::{Body, at_item, function, item, members, signature, visibility};

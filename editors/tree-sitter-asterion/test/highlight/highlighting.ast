@@ -76,10 +76,21 @@ type Event = { type: String, local: i32 }
 //             ^ variable.member
 //                           ^ variable.member
 
-type User as "camelCase" = { user_id as "id": u32 }
-//        ^ keyword
-//           ^ string
-//                                   ^ keyword
+type User = { user_id as "id": u32 } deriving (Encode(names: "camelCase"))
+//                    ^ keyword
+//                       ^ string
+//                                             ^ type
+//                                                    ^ variable.parameter
+//                                                           ^ string
+
+type Named = { names: String } deriving (Decode(names))
+//             ^ variable.member
+
+trait Codec = Encode + Decode
+// <- keyword
+//    ^ type
+//            ^ type
+//                     ^ type
 
 fn changed(type: i32, items: local Items) -> Unit does Log {
 //         ^ variable.parameter

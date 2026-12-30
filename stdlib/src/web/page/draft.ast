@@ -1,6 +1,6 @@
 /// What people type into a form, read as a record, with the reasons beside its fields.
 
-import std/encoding (Decode, Encode, Mistake, Shape)
+import std/encoding (Codec, Decode, Encode, Mistake, Shape)
 import std/net/inner/fields
 import std/net/remote (CallProblem, Problem)
 import std/web/page/controls
@@ -56,20 +56,17 @@ type Entered = {
 ///
 /// The functions that check the fields, such as `title`, are those that a service runs when it reads
 /// the same type. So the page and the service cannot disagree.
-pub(pkg) fn draft[T: Encode + Decode](at: String = caller) -> Draft[T] does View {
+pub(pkg) fn draft[T: Codec](at: String = caller) -> Draft[T] does View {
   made(at, [])
 }
 
 /// A draft of a `T` whose fields begin with those of `value` that have the same names, as for the
 /// change of a note that is there.
-pub(pkg) fn draft_from[T: Encode + Decode, V: Encode](
-  value: V,
-  at: String = caller,
-) -> Draft[T] does View {
+pub(pkg) fn draft_from[T: Codec, V: Encode](value: V, at: String = caller) -> Draft[T] does View {
   made(at, fields.write(value))
 }
 
-fn made[T: Encode + Decode](at: String, texts: Array[(String, String)]) -> Draft[T] does View {
+fn made[T: Codec](at: String, texts: Array[(String, String)]) -> Draft[T] does View {
   let Fields(shape) = T.shape() else {
     return panic("a draft is one of a record, whose fields have names")
   }
@@ -108,7 +105,7 @@ fn change[T](draft: Draft[T], next: kept fn(Entered) -> Entered) -> Unit does Ac
 /// The field `name` of the record as a state. The reason why its value is refused stands beside the
 /// `field` that shows it. What people type into it stays as it is, also if it is no number where one
 /// is needed.
-pub fn field[T: Decode, V: Encode + Decode](draft: Draft[T], name: String) -> State[V] {
+pub fn field[T: Decode, V: Codec](draft: Draft[T], name: String) -> State[V] {
   if !draft.shape.any(fn(field) field.0 == name) {
     let names = draft.shape.map(fn(field) "`${field.0}`").join(", ")
     panic("the record of this draft has no field `${name}`: it has ${names}")
