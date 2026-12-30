@@ -1,0 +1,8 @@
+/// Writes a title for a catalogue.
+fn format(title: String) -> String {
+  title.trim().to_upper()
+}
+
+fn main() -> Unit does Console {
+  print_line(format(" Emma "))
+}

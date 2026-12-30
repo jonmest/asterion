@@ -1,0 +1,22 @@
+/// Looks up the shelf of a book.
+effect Catalogue {
+  fn shelf(title: String) -> Option[i32]
+}
+
+fn directions(title: String) -> String does Catalogue {
+  match Catalogue.shelf(title) {
+    Some(shelf) => "${title} is on shelf ${shelf}."
+    None => "We do not have ${title}."
+  }
+}
+
+fn main() {
+  let books = Map.from_array([("Phaedrus", 7), ("Emma", 12)])
+
+  handle {
+    print_line(directions("Emma"))
+    print_line(directions("Margites"))
+  } {
+    Catalogue.shelf(title) => resume(books.get(title))
+  }
+}

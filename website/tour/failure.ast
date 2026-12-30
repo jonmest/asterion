@@ -1,0 +1,30 @@
+type NotFound = | NotFound(String)
+
+type Offline = | Offline
+
+/// Looks up a book, which can fail in two ways.
+fn shelf_of(title: String) -> i32 does Fail[NotFound], Fail[Offline] {
+  match title {
+    "Emma" => 12
+    "Phaedrus" => Fail.raise(Offline)
+    _ => Fail.raise(NotFound(title))
+  }
+}
+
+/// Handles `NotFound`, which leaves only `Offline`.
+fn directions(title: String) -> String does Fail[Offline] {
+  let found: Result[i32, NotFound] = shelf_of(title)?
+  match found {
+    Ok(shelf) => "${title} is on shelf ${shelf}"
+    Err(NotFound(name)) => "${name} is not in the catalogue"
+  }
+}
+
+fn main() {
+  for title in ["Emma", "Margites", "Phaedrus"] {
+    match directions(title) {
+      Ok(text) => print_line(text)
+      Err(Offline) => print_line("The catalogue is offline")
+    }
+  }
+}
