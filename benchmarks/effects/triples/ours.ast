@@ -1,0 +1,45 @@
+/// All triples of numbers with a sum. Those that do not fit are skipped with one effect, and those that do
+/// are told with another one.
+
+import rounds
+
+type Triple = { a: i64, b: i64, c: i64 }
+
+effect Skip {
+  fn this() -> Never
+}
+
+effect Found {
+  fn triple(triple: Triple) -> Unit
+}
+
+fn check(triple: Triple, sum: i64) -> Unit does Skip, Found {
+  if triple.a + triple.b + triple.c != sum { Skip.this() }
+  Found.triple(triple)
+}
+
+fn search(size: i64, sum: i64) -> Unit does Found {
+  for a in 1..=size {
+    for b in 1..a {
+      for c in 1..b {
+        handle check(Triple { a, b, c }, sum) { Skip.this() => () }
+      }
+    }
+  }
+}
+
+fn total(size: i64, sum: i64) -> i64 {
+  let mut total: i64 = 0
+  handle search(size, sum) {
+    Found.triple(triple) => {
+      total = (total + 53 * triple.a + 2809 * triple.b + 148877 * triple.c) % 1000000007
+      resume(())
+    }
+  }
+  total
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() "${total(size, size)}")
+}

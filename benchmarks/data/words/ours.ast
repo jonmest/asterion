@@ -1,0 +1,22 @@
+/// The words that are most often in a text.
+
+import rounds
+
+fn most_common(text: String, count: usize) -> Array[(String, usize)] {
+  text
+    .to_lower()
+    .words()
+    .count_by(fn(word) word)
+    .to_array()
+    .sort_by(fn((_, times)) times, descending: true)
+    .take(count)
+}
+
+fn main() {
+  let words = rounds.numbers(rounds.size(), 3000).map(fn(number) {
+    let word = "word${number * number / 3000}"
+    if number % 7 == 0 { word.to_upper() } else { word }
+  })
+  let text = words.join(" ")
+  rounds.run(fn() most_common(text, 3).map(fn((word, times)) "${word}:${times}").join(","))
+}

@@ -1,0 +1,68 @@
+/// A parser that asks for one character after the other, says what it found, and stops at a character that
+/// it does not know. Three handlers stand around it.
+
+import rounds
+
+effect Input {
+  fn next() -> Char
+}
+
+effect Found {
+  fn dollars(count: i64) -> Unit
+}
+
+effect Stop {
+  fn now() -> Never
+}
+
+/// Rows of dollar signs, each with a line end after it.
+fn parse() -> Unit does Input, Found, Stop {
+  let mut count: i64 = 0
+  while true {
+    match Input.next() {
+      '$' => count += 1
+      '\n' => {
+        Found.dollars(count)
+        count = 0
+      }
+      _ => Stop.now()
+    }
+  }
+}
+
+/// Rows that get longer, up to `rows` of them.
+fn input[E](rows: i64, body: fn() -> Unit does (Input, E)) -> Unit does Stop, E {
+  let mut row: i64 = 0
+  let mut left: i64 = 0
+
+  handle body() {
+    Input.next() => {
+      if row > rows { Stop.now() }
+      if left == 0 {
+        row += 1
+        left = row
+        resume('\n')
+      } else {
+        left -= 1
+        resume('$')
+      }
+    }
+  }
+}
+
+fn sum(rows: i64) -> i64 {
+  let mut sum: i64 = 0
+  handle input(rows, parse) {
+    Found.dollars(count) => {
+      sum += count
+      resume(())
+    }
+    Stop.now() => ()
+  }
+  sum
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() "${sum(size)}")
+}

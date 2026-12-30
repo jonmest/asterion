@@ -1,0 +1,34 @@
+/// Code that asks for its state and changes it, and does not know who keeps it.
+
+import rounds
+
+effect State {
+  fn get() -> i64
+  fn set(value: i64) -> Unit
+}
+
+fn count_down() -> i64 does State {
+  let mut steps: i64 = 0
+  while State.get() > 0 {
+    let value = State.get()
+    State.set(value - 1 - value % 3)
+    steps += 1
+  }
+  steps
+}
+
+fn counted_from(start: i64) -> i64 {
+  let mut state = start
+  handle count_down() {
+    State.get() => resume(state)
+    State.set(value) => {
+      state = value
+      resume(())
+    }
+  }
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() "${counted_from(size)}")
+}

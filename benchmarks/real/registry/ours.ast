@@ -1,0 +1,116 @@
+/// The core of a service that knows which organization can use which app, as in `examples/app_registry`:
+/// events of three sources go in, in any order, and answers come out. Of two events about the same thing,
+/// the later one counts.
+
+import rounds
+
+/// What happens to an app, and what a source says about an organization.
+type Event =
+  | Named { app: String, name: String, at: i64 }
+  | Retired { app: String }
+  | Switched { org: String, app: String, by: Source, position: Position, at: i64 }
+
+/// One subscription or one finding.
+type Source = { kind: Kind, id: i64 } deriving (Eq, Ord)
+
+type Kind = Subscription | Finding deriving (Eq, Ord)
+
+/// Of two at the same moment, the greater one counts, so in doubt an app is off.
+type Position = Neutral | On | Off deriving (Eq, Ord)
+
+type Switch = { moved: i64, position: Position } deriving (Eq, Ord)
+
+type Name = { given: i64, name: String } deriving (Eq, Ord)
+
+type App = { name: Option[Name], is_retired: Bool }
+
+type Registry = {
+  apps: Map[String, App],
+  orgs: Map[String, Map[(String, Source), Switch]],
+}
+
+fn event(number: i64) -> Event {
+  let app = "app ${number % 97}"
+  let at = number * 7919 % 100003
+
+  match number % 20 {
+    0 => Named { app, name: "Name ${number % 1000}", at }
+    1 if number % 97 < 10 => Retired { app }
+
+    kind => {
+      let by = Source {
+        kind: if kind < 14 { Subscription } else { Finding },
+        id: number % 5,
+      }
+      let position = match number % 7 {
+        0 | 1 => Neutral
+        2 => if kind < 14 { On } else { Off }
+        _ => On
+      }
+      Switched { org: "org ${number / 97 % 1000}", app, by, position, at }
+    }
+  }
+}
+
+fn changed(app: Option[App], event: fn(App) -> App) -> App {
+  event(app.unwrap_or(App { name: None, is_retired: false }))
+}
+
+fn apply(registry: Registry, event: Event) -> Registry {
+  match event {
+    Named { app, name, at } => {
+      let new = Some(Name { given: at, name })
+      let apps =
+        registry.apps.update(app, fn(old) changed(old, fn(app) { ..app, name: app.name.max(new) }))
+      { ..registry, apps }
+    }
+
+    Retired { app } => {
+      let apps =
+        registry.apps.update(app, fn(old) changed(old, fn(app) { ..app, is_retired: true }))
+      { ..registry, apps }
+    }
+
+    Switched { org, app, by, position, at } => {
+      let switch = Switch { moved: at, position }
+      let orgs = registry.orgs.update(org, fn(old) {
+        old.unwrap_or(Map.new()).insert_with((app, by), switch, Ord.max)
+      })
+      { ..registry, orgs }
+    }
+  }
+}
+
+/// What an app is called, if it is there to be used.
+fn name_in_use(registry: Registry, app: String) -> Option[String] {
+  match registry.apps.get(app) {
+    Some(App { name: Some(name), is_retired: false }) => Some(name.name)
+    _ => None
+  }
+}
+
+/// The names of the apps that an organization can use, in the order of their ids: somebody has switched
+/// them on, and nobody off.
+fn active_apps(registry: Registry, org: String) -> Array[String] {
+  let switches = registry.orgs.get_or(org, Map.new())
+  let of = fn(position: Position) {
+    let there = switches.filter(fn((_, switch)) switch.position == position)
+    Set.from_array(there.keys().map(fn((app, _)) app))
+  }
+
+  of(On)
+    .difference(of(Off))
+    .to_array()
+    .filter_map(fn(id) name_in_use(registry, id))
+}
+
+fn main() {
+  let events = rounds.numbers(rounds.size(), 1000000000).map(event)
+  rounds.run(fn() {
+    let mut registry = Registry { apps: Map.new(), orgs: Map.new() }
+    for event in events { registry = apply(registry, event) }
+    let active = registry.orgs.keys().map(fn(org) active_apps(registry, org))
+    let names = active.map(fn(names) names.join(",").byte_len()).sum()
+    "${active.map(fn(names) names.len()).sum()}/${names}"
+  })
+}

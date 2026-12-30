@@ -1,0 +1,67 @@
+/// The derivative of `x^x`, and the derivative of that one, and so on: `match` on expressions, and new
+/// ones that share parts with the old ones.
+
+import rounds
+
+type Expression =
+  | Number(i64)
+  | Variable
+  | Sum(Expression, Expression)
+  | Product(Expression, Expression)
+  | Power(Expression, Expression)
+  | Logarithm(Expression)
+
+fn sum(one: Expression, other: Expression) -> Expression {
+  match (one, other) {
+    (Number(a), Number(b)) => Number(a + b)
+    (Number(0), rest) => rest
+    (rest, Number(0)) => rest
+    _ => Sum(one, other)
+  }
+}
+
+fn product(one: Expression, other: Expression) -> Expression {
+  match (one, other) {
+    (Number(a), Number(b)) => Number(a * b)
+    (Number(0), _) | (_, Number(0)) => Number(0)
+    (Number(1), rest) => rest
+    (rest, Number(1)) => rest
+    _ => Product(one, other)
+  }
+}
+
+fn derivative(expression: Expression) -> Expression {
+  match expression {
+    Number(_) => Number(0)
+    Variable => Number(1)
+    Sum(f, g) => sum(derivative(f), derivative(g))
+    Product(f, g) => sum(product(f, derivative(g)), product(g, derivative(f)))
+
+    Power(f, g) => product(
+      expression,
+      sum(
+        product(product(g, derivative(f)), Power(f, Number(-1))),
+        product(Logarithm(f), derivative(g)),
+      ),
+    )
+
+    Logarithm(f) => product(derivative(f), Power(f, Number(-1)))
+  }
+}
+
+fn parts(expression: local Expression) -> i64 {
+  match expression {
+    Number(_) | Variable => 1
+    Sum(f, g) | Product(f, g) | Power(f, g) => parts(f) + parts(g) + 1
+    Logarithm(f) => parts(f) + 1
+  }
+}
+
+fn main() {
+  let size = rounds.size()
+  rounds.run(fn() {
+    let mut expression = Power(Variable, Variable)
+    for _ in 0..size { expression = derivative(expression) }
+    "${parts(expression)}"
+  })
+}

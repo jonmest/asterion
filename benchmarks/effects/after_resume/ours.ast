@@ -1,0 +1,30 @@
+/// A handler that goes on after `resume`, so everything that it still has to do waits until the end.
+
+import rounds
+
+effect Operator {
+  fn step(number: i64) -> Unit
+}
+
+fn steps(count: i64, last: i64) -> i64 does Operator {
+  for number in (0..count).reverse() { Operator.step(number) }
+  last
+}
+
+fn result(count: i64, last: i64) -> i64 {
+  handle steps(count, last) {
+    Operator.step(number) => {
+      let later = resume(())
+      (number * 503 + later * 37) % 1009
+    }
+  }
+}
+
+fn main() {
+  let size = rounds.size()
+  rounds.run(fn() {
+    let mut last: i64 = 42
+    for _ in 0..size { last = result(1000, last) }
+    "${last}"
+  })
+}

@@ -1,0 +1,29 @@
+/// Trees that are made, looked at once, and thrown away.
+
+import rounds
+
+type Tree = Leaf | Node { left: Tree, right: Tree }
+
+fn tree(depth: i32) -> Tree {
+  if depth == 0 {
+    Leaf
+  } else {
+    Node { left: tree(depth - 1), right: tree(depth - 1) }
+  }
+}
+
+fn leaves(tree: local Tree) -> i64 {
+  match tree {
+    Leaf => 1
+    Node { left, right } => leaves(left) + leaves(right)
+  }
+}
+
+fn main() {
+  let depth = rounds.size()
+  let kept = tree(depth)
+  rounds.run(fn() {
+    let sum: i64 = (0..8).map(fn(less) leaves(tree(depth - less % 3))).sum()
+    "${sum + leaves(kept)}"
+  })
+}
