@@ -61,6 +61,17 @@ pub fn takes_first(function: RuntimeFunction) -> bool {
     )
 }
 
+/// Whether a function of the runtime library takes over its first argument as the value of a stop, whose one reference
+/// is in a local without counts. Every other function only borrows what it gets, and keeps what it needs for longer by
+/// itself.
+#[must_use]
+pub fn takes_stop(function: RuntimeFunction) -> bool {
+    matches!(
+        function,
+        RuntimeFunction::DeferLeave | RuntimeFunction::StopReplaced
+    )
+}
+
 /// Whether a value only looks a handler up in an object of handlers. It gives the same each time.
 #[must_use]
 pub fn is_lookup(value: &Value) -> bool {

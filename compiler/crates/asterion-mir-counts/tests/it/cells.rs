@@ -217,3 +217,27 @@ fn a_local_without_counts_that_stands_for_an_object_needs_what_it_was_read_from(
     // A number is a copy, whatever happens to the object after that.
     assert_eq!(using(Value::Length(mir::l(1))), "");
 }
+
+// [ARC-19]
+#[test]
+fn a_local_without_counts_that_stands_for_an_object_goes_into_no_other_object() {
+    let main = mir::function(
+        "main",
+        0,
+        "handlers* closure* lent new* length",
+        vec![
+            mir::define(0, object(&[])),
+            mir::define(1, object(&[0])),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(3, object(&[2])),
+            mir::define(4, Value::Length(mir::l(3))),
+            mir::release(3),
+            mir::release(1),
+            mir::ret(4),
+        ],
+    );
+    assert_eq!(
+        found(&mir::program(vec![main])),
+        "in f0 `main`, local l2 `lent`, statement 3: it stands for an object without a reference of its own, and gives it to a local that needs one"
+    );
+}

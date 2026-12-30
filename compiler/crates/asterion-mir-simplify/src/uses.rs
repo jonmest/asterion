@@ -120,14 +120,13 @@ impl Uses {
         });
     }
 
-    /// A function of the runtime library can take over the value of a stop, which is in a local without counts.
+    /// Two functions of the runtime library take over the value of a stop, which is in a local without counts.
     fn note_kept(&mut self, value: &Value) {
-        if let Value::Runtime(_, arguments) = value
-            && !ownership::is_lookup(value)
+        if let Value::Runtime(function, arguments) = value
+            && ownership::takes_stop(*function)
+            && let Some(stop) = arguments.first()
         {
-            for argument in arguments {
-                self.change(*argument, |found| found.is_handed_over = true);
-            }
+            self.change(*stop, |found| found.is_handed_over = true);
         }
     }
 }

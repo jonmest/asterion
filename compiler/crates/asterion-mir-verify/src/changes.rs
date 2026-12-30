@@ -87,6 +87,23 @@ impl Walker<'_, '_> {
         }
     }
 
+    /// What goes into a new object stays for as long as that one does. A local without counts that stands for an
+    /// object which the function lets go of itself has no reference to give to it.
+    pub(crate) fn keep(&mut self, value: &Value, place: Place) {
+        let (Value::New { fields: parts, .. } | Value::Closure(_, parts) | Value::Array(parts)) =
+            value
+        else {
+            return;
+        };
+        for part in parts {
+            let is_lent = self.known(*part).is_some_and(|slot| slot.base.is_some());
+            if is_lent && !self.is_counted(*part) {
+                self.reporter
+                    .about(Some(*part), Some(place), What::LentAsObject);
+            }
+        }
+    }
+
     /// Code that runs has a value while it runs. Without a reference of its own, the value stays only if what it was
     /// read from stays as it is, and a cell does not: that code can change it.
     pub(crate) fn lend(&mut self, local: LocalId, place: Place) {
