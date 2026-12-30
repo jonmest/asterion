@@ -55,6 +55,13 @@ pub(in crate::in_place) struct Found {
     via: Option<Via>,
 }
 
+impl Found {
+    /// Whether the array is an element of another one, or inside of one.
+    pub(super) fn comes_from_element(&self) -> bool {
+        self.root.ops.contains(&Op::Element)
+    }
+}
+
 /// The variables that get their values from other variables, in a body.
 pub(in crate::in_place) struct Bindings {
     all: Vec<Binding>,

@@ -1,6 +1,8 @@
 //! Compiles small programs that are written as text.
 
-use asterion_compile::{Compilation, Library, Origin, Package, PackedError, Source};
+use asterion_compile::{
+    Compilation, Library, Origin, Package, PackageTarget, PackageTargets, PackedError, Source,
+};
 use asterion_core::InPlace;
 use asterion_diag::{Diagnostic, Location};
 
@@ -25,10 +27,32 @@ pub(crate) fn compile(text: &str) -> Compilation {
     LIBRARY.with(|library| asterion_compile::compile(library, sources))
 }
 
-/// Finds only the problems of a program with such files, as if nobody ran it.
-pub(crate) fn check(text: &str) -> Compilation {
+/// Compiles a program with such files whose modules are for these targets.
+pub(crate) fn compile_for(targets: &[PackageTarget], text: &str) -> Compilation {
     let package = Package {
         sources: sources(text),
+        targets: PackageTargets {
+            targets: targets.to_vec(),
+            browser_modules: Vec::new(),
+        },
+        ..Package::default()
+    };
+    LIBRARY.with(|library| asterion_compile::compile_packages(library, vec![package]))
+}
+
+/// Finds only the problems of a program with such files, as if nobody ran it.
+pub(crate) fn check(text: &str) -> Compilation {
+    check_for(&[], text)
+}
+
+/// The same for these targets.
+pub(crate) fn check_for(targets: &[PackageTarget], text: &str) -> Compilation {
+    let package = Package {
+        sources: sources(text),
+        targets: PackageTargets {
+            targets: targets.to_vec(),
+            browser_modules: Vec::new(),
+        },
         ..Package::default()
     };
     let no_files = |_: usize, _: &str| Err(PackedError::NoFiles);

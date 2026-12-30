@@ -54,7 +54,8 @@ fn an_array_that_the_standard_library_copies_again_and_again_is_found() {
     folder::write(&path, &format!("{text}{more}"));
     let checked = commands::asterion(&["check"], &folder);
     assert_eq!(checked.code, Some(0), "{}", checked.errors);
-    let warning = "warning[EXP-07]: each call of this function copies `all`, because `halves`";
+    // The library is for both targets, and a native program changes this array in place.
+    let warning = "warning[EXP-07]: in the browser, each call of this function copies `all`, because `halves`";
     let place = "encoding/base64.ast:";
     assert!(checked.errors.contains(warning), "{}", checked.errors);
     assert!(checked.errors.contains(place), "{}", checked.errors);

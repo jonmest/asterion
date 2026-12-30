@@ -13,6 +13,7 @@ The counts came from six passes. The first one gave each value more references t
 **One pass goes through each function from its end to its start** (`asterion-mir-counts/src/counts.rs`). So it knows at each place which values are still needed. What needs a value last takes over its reference, and only who comes before that adds one.
 
 - **Parameters.** A function takes over what it hands on or changes, and borrows what it only looks at. The pass finds this for all functions together, also through several of them. A call says which arguments it gives away, and the check of MIR (`[ARC-19]`) compares both sides.
+- **Records that are built again.** `{ ..found, leaves: found.leaves + 1 }` takes `found` over as well, although it only reads from it. Otherwise the old record would keep the array that the new one has, and the next change of it would copy.
 - **Changes in place.** The functions of the runtime library that change an array, a map, or a text take over their first argument. They look at the count: with one reference they change the object, with more they make a new one. There is no second set of functions that always copies.
 - **Reading borrows.** A part of an object needs no count while the object is there. A cell, which other code can change, is the exception as soon as such code can run. The lowering marks cells (`Holds::Cell`), and no pass guesses them.
 - **Nothing from a cell is lent to code that runs.** In `a = sorted(a, fn(n) { a = a.push(0); n })`, the closure gives `a` another array while `sorted` still reads the old one. At first, this pass asked only what is needed *after* a call, so `sorted` got the array without a reference, and read memory that was free. So what a call gets counts as needed while it runs. The value that was read from the cell itself gets the reference; its elements and fields are kept by it. The code that runs can be a closure, a clause, deferred code, or another task, and can have the cell in another local.
@@ -56,6 +57,7 @@ What the check does not see: whether a program calculates the right thing, wheth
 - A program for a debugger still shows each variable until its block ends (`[PRG-76]`).
 
 ## What it does not do
-- JavaScript has no counts. There, `bag = bag.added(item)` still copies, and the warning of `[EXP-07]` stays because of it.
+- JavaScript has no counts. There, `bag = bag.added(item)` still copies. So the warning of `[EXP-07]` depends on the targets of the module: it comes for a page, and for a native program only where that one copies as well.
+- An array that is an element of another one (`grid[0] = grid[0].push(item)`, if no pass can change it in place), one that was given away before, and a variable that a clause or closure shares and that a function changes are still copied. They keep their warning.
 - `map.update(key, change)` copies an array that is the value, because the map still has it while `change` runs. This needs a place in the map that is empty for that long, also when `change` fails.
 - The memory of an old object is no longer used for a new one. The pass that did this worked only outside of loops, and no program that we measured got slower without it.

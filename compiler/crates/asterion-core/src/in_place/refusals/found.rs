@@ -8,6 +8,7 @@ use std::iter;
 
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
+use crate::in_place::refusals::natively::{self, Natively, Shared};
 use crate::in_place::refusals::{reasons, recursive};
 use crate::in_place::tree::Reach;
 use crate::in_place::variables::{Code, Plan};
@@ -42,6 +43,8 @@ pub struct Refusal {
     pub reason: Reason,
     /// The loop or clause that repeats the change, if there is one.
     pub around: Option<Around>,
+    /// What it does in a native program.
+    pub natively: Natively,
 }
 
 /// Code that runs the same change again and again.
@@ -121,6 +124,7 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
     }
     let bindings = reasons::Bindings::of(code);
     let mut shortened = Shortened::default();
+    let mut shared = Shared::default();
     let mut kept = Vec::new();
     for assign in code.tree.all() {
         let Expr::Assign { variable, value } = code.body.expressions[*assign] else {
@@ -128,6 +132,7 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
         };
         let calls = bindings.changes_of(code, variable, value);
         let unplanned = calls.iter().filter(|call| !planned.contains(&call.call));
+        let comes_from_element = unplanned.clone().any(reasons::Found::comes_from_element);
         let mut reasons =
             unplanned.map(|call| reasons::why(code, &bindings, (variable, value), call));
         let Some(first) = reasons.next() else {
@@ -139,12 +144,15 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
         let reason = iter::once(first)
             .chain(reasons)
             .find(|reason| *reason != Reason::Other);
+        let reason = reason.unwrap_or(Reason::Other);
+        let is_shared = shared.has(code, variable);
         found.push(Refusal {
             function,
             assign: *assign,
             variable,
-            reason: reason.unwrap_or(Reason::Other),
+            reason,
             around: around(code, &bindings, &mut shortened, *assign),
+            natively: natively::of(is_shared, comes_from_element, reason),
         });
     }
     let refused: Vec<ExprId> = found.iter().map(|refusal| refusal.assign).collect();
@@ -168,6 +176,7 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
             variable,
             reason: Reason::GivenAway(read),
             around: Some(around),
+            natively: Natively::Copies,
         }));
     }
     // One reason is enough for a function that also has a loop with such a call.

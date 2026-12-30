@@ -187,8 +187,7 @@ impl Project<'_> {
         let declarations: Vec<_> = declarations.copied().collect();
         let again = &mut Program::default();
         let lowered = self.lower(whole.known, &declarations, whole.checked, again);
-        let is_test_file = |file| whole.modules.is_test_file(file);
-        copies::warnings(self, &changed, &lowered.places, &is_test_file)
+        copies::warnings(self, &changed, &lowered.places, whole.modules)
     }
 
     /// Where the program uses `echo` and `todo` or has a hole, without its tests (PRG-77).

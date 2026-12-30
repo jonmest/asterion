@@ -1,17 +1,23 @@
 //! Warnings about changes of arrays that copy the whole array in a loop or a clause.
 
+use asterion_compile::PackageTarget;
 use asterion_core::InPlace;
 use asterion_diag::Location;
 use insta::assert_snapshot;
 
 use crate::program;
 
-/// The warnings of a program that compiles, each with its notes and second places.
+/// The warnings of a program for the browser.
 fn warnings(text: &str) -> String {
-    let compilation = program::compile(text);
+    warnings_for(&[PackageTarget::Browser], text)
+}
+
+/// The warnings of a program that compiles for these targets, each with its notes and second places.
+fn warnings_for(targets: &[PackageTarget], text: &str) -> String {
+    let compilation = program::compile_for(targets, text);
     assert!(compilation.program.is_some());
     // The warnings need what the loops call, also if nobody runs the program.
-    let checked = program::all_problems(&program::check(text));
+    let checked = program::all_problems(&program::check_for(targets, text));
     assert_eq!(checked, program::all_problems(&compilation));
     let line_of = |location: Location| {
         let span = match location {
@@ -131,6 +137,82 @@ fn a_parameter_that_is_mut() {
 #[test]
 fn nothing_is_said_where_the_cost_is_small_or_the_change_is_in_place() {
     assert_eq!(warnings(include_str!("../cases/copies/quiet.ast")), "");
+}
+
+/// The lines and variables that a native program copies, of a program whose lines have a warning in the browser.
+fn native_copies(text: &str) -> Vec<String> {
+    let native = warnings_for(&[PackageTarget::Native], text);
+    // Without a target, as for a single file that is only checked, a program is a native one.
+    assert_eq!(native, warnings_for(&[], text));
+    let lines = native.lines().filter(|line| !line.starts_with("  "));
+    let copies = lines.map(|line| {
+        let line = line.strip_prefix("main.ast:").unwrap();
+        let (number, rest) = line.split_once(' ').unwrap();
+        format!("{number} {}", rest.split('`').nth(1).unwrap())
+    });
+    copies.collect()
+}
+
+// [EXP-07]
+#[test]
+fn a_native_program_gets_no_warning_for_a_change_that_it_makes_in_place() {
+    for text in [
+        include_str!("../cases/copies/calls_itself.ast"),
+        include_str!("../cases/copies/chained.ast"),
+        include_str!("../cases/copies/fails_after.ast"),
+        include_str!("../cases/copies/in_variant.ast"),
+    ] {
+        assert_eq!(native_copies(text), Vec::<String>::new(), "{text}");
+    }
+    // The loops give the array to the function. The place of a variable that a clause shares keeps it.
+    let in_function = include_str!("../cases/copies/in_function.ast");
+    assert_eq!(native_copies(in_function), ["27 state"]);
+}
+
+// [EXP-07]
+#[test]
+fn a_native_program_copies_what_is_in_an_element_or_given_away_or_shared_with_a_clause() {
+    for (text, copies) in [
+        (
+            include_str!("../cases/copies/call_between.ast"),
+            &["14 items"][..],
+        ),
+        (include_str!("../cases/copies/given_away.ast"), &["9 items"]),
+        (
+            include_str!("../cases/copies/position_changes.ast"),
+            &["8 stack"],
+        ),
+        (
+            include_str!("../cases/copies/position_computed.ast"),
+            &["7 stack"],
+        ),
+        (
+            include_str!("../cases/copies/too_deep.ast"),
+            &["8 list", "16 grid"],
+        ),
+        (
+            include_str!("../cases/copies/two_positions.ast"),
+            &["7 stack"],
+        ),
+    ] {
+        assert_eq!(native_copies(text), copies, "{text}");
+    }
+}
+
+// [EXP-07]
+#[test]
+fn a_module_for_both_targets_says_where_a_change_copies() {
+    let both = [PackageTarget::Native, PackageTarget::Browser];
+    let only_pages = warnings_for(&both, include_str!("../cases/copies/in_variant.ast"));
+    assert!(
+        only_pages.contains("[EXP-07] in the browser, each step of this loop copies `node`"),
+        "{only_pages}"
+    );
+    let everywhere = warnings_for(&both, include_str!("../cases/copies/given_away.ast"));
+    assert!(
+        everywhere.contains("[EXP-07] each step of this loop copies `items`"),
+        "{everywhere}"
+    );
 }
 
 // [EXP-07]

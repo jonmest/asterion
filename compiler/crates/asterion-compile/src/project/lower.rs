@@ -79,7 +79,7 @@ impl Project<'_> {
             self,
             &changed,
             &lowered.places,
-            &is_test_file,
+            whole.known.program.modules,
         ));
         changed.program
     }
