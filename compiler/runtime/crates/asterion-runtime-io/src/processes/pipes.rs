@@ -87,10 +87,10 @@ impl Input {
             return;
         };
         let child = Arc::clone(child);
-        drop(reactor::tokio().spawn(async move {
+        reactor::begin(async move {
             // A program need not read its input.
             write_all(&mut pipe, &bytes, &child).await.ok();
-        }));
+        });
     }
 
     /// Writes more input, and waits until the system has all of it.
@@ -109,9 +109,9 @@ impl Input {
             return;
         }
         let pipe = Arc::clone(&self.pipe);
-        drop(reactor::tokio().spawn(async move {
+        reactor::begin(async move {
             *pipe.lock().await = None;
-        }));
+        });
     }
 }
 

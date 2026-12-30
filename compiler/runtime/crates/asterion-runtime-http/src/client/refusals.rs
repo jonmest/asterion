@@ -187,13 +187,13 @@ mod tests {
         let acceptor = acceptor(protocol)?;
         let listener = TcpListener::bind("127.0.0.1:0").await.ok()?;
         let address = listener.local_addr().ok()?;
-        drop(reactor::tokio().spawn(async move {
+        reactor::begin(async move {
             let (stream, _) = listener.accept().await.ok()?;
             let refused = acceptor.accept(stream).into_fallible().await.err();
             time::sleep(open).await;
             drop(refused);
             Some(())
-        }));
+        });
         let mut config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
             .with_safe_default_protocol_versions()
             .ok()?

@@ -397,7 +397,7 @@ impl<L: Line> Drop for Session<L> {
         // The connection goes back when this has ended.
         let work = async move { course.line.roll_back().await };
         match self.wait() {
-            Wait::Aside => drop(reactor::tokio().spawn(work)),
+            Wait::Aside => drop(reactor::begin(work)),
             // The next statement finds the connection free, and not only soon.
             Wait::Here => reactor::block_on(work),
         }

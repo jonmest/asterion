@@ -4,13 +4,17 @@
 //! TLS nor HTTP/2.
 
 #[cfg(not(feature = "tls"))]
-use std::future::{self, Ready};
+use std::future::Ready;
+use std::future::{self, Future};
+use std::io;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::task::Poll;
 use std::time::Duration;
 
 use asterion_runtime_io::machine::clock::Moment;
 use asterion_runtime_io::names::{self, Unknown};
-use asterion_runtime_io::reactor;
+use asterion_runtime_io::reactor::{self, Stop};
 use hyper::body::Incoming;
 use hyper::client::conn::http1;
 #[cfg(feature = "tls")]
@@ -19,7 +23,6 @@ use hyper::header::HOST;
 use hyper::rt::{Read, Write};
 use hyper::{Request, Response, Uri, Version};
 use tokio::net::TcpStream;
-use tokio::task::{AbortHandle, JoinSet};
 use tokio::time;
 #[cfg(feature = "tls")]
 use tokio_rustls::client::TlsStream;
@@ -105,7 +108,7 @@ impl Leaving {
 
 /// What takes the requests of a connection.
 enum Sender {
-    Http1(http1::SendRequest<Outgoing>, AbortHandle),
+    Http1(http1::SendRequest<Outgoing>, Stop),
     #[cfg(feature = "tls")]
     Http2(Shared),
 }
@@ -250,7 +253,7 @@ impl Connection {
     /// Closes the connection in the middle of an answer, if no other request shares it.
     fn abort(&self) {
         match &self.sender {
-            Sender::Http1(_, running) => running.abort(),
+            Sender::Http1(_, running) => running.stop(),
             #[cfg(feature = "tls")]
             Sender::Http2(_) => {}
         }
@@ -343,39 +346,65 @@ pub(in crate::client) async fn connect(target: &Target) -> Result<TcpStream, Htt
 /// reach from here, as often one of IPv6, is reached as fast as any other one (RFC 8305).
 const NEXT_ADDRESS: Duration = Duration::from_millis(250);
 
+/// A connection that is being opened.
+type Opening = Pin<Box<dyn Future<Output = io::Result<TcpStream>> + Send>>;
+
+/// The connections that are being opened at the same time.
+#[derive(Default)]
+struct Trying(Vec<Opening>);
+
+impl Trying {
+    /// The next one that is open or failed, or nothing if none is left.
+    async fn next(&mut self) -> Option<io::Result<TcpStream>> {
+        future::poll_fn(|context| {
+            for (place, one) in self.0.iter_mut().enumerate() {
+                if let Poll::Ready(opened) = one.as_mut().poll(context) {
+                    drop(self.0.swap_remove(place));
+                    return Poll::Ready(Some(opened));
+                }
+            }
+            if self.0.is_empty() {
+                Poll::Ready(None)
+            } else {
+                Poll::Pending
+            }
+        })
+        .await
+    }
+}
+
 /// Connects to the first address of a host that answers.
 async fn reach(host: &str, port: u16) -> Result<TcpStream, HttpProblem> {
     let found = names::look_up(host, port).await;
     let mut addresses = found.map_err(problems::of_name)?.into_iter();
     let mut last = Err(problems::of_name(Unknown::NoSuchName));
-    let mut trying = JoinSet::new();
+    let mut trying = Trying::default();
     let mut has_more = true;
     loop {
         if has_more {
             match addresses.next() {
                 Some(address) => {
-                    drop(trying.spawn_on(TcpStream::connect(address), reactor::tokio().handle()));
+                    trying.0.push(Box::pin(TcpStream::connect(address)));
                 }
                 None => has_more = false,
             }
         }
         let connected = if has_more {
             // After this time, the next address is tried as well.
-            let connected = time::timeout(NEXT_ADDRESS, trying.join_next()).await;
+            let connected = time::timeout(NEXT_ADDRESS, trying.next()).await;
             let Ok(connected) = connected else {
                 continue;
             };
             connected
         } else {
-            trying.join_next().await
+            trying.next().await
         };
         match connected {
-            Some(Ok(Ok(stream))) => {
+            Some(Ok(stream)) => {
                 drop(stream.set_nodelay(true));
                 return Ok(stream);
             }
-            Some(Ok(Err(error))) => last = Err(problems::of_connecting(&error)),
-            Some(Err(_)) => {}
+            Some(Err(error)) => last = Err(problems::of_connecting(&error)),
             None if has_more => {}
             None => return last,
         }
@@ -400,8 +429,8 @@ where
         .handshake(stream)
         .await
         .map_err(|error| problems::of_hyper(&error))?;
-    let running = reactor::tokio().spawn(connection.with_upgrades());
-    Ok(Sender::Http1(sender, running.abort_handle()))
+    let running = reactor::begin_for(connection.with_upgrades());
+    Ok(Sender::Http1(sender, running.stopper()))
 }
 
 /// The request in the form of HTTP/2, which carries the host in the URL instead of the header
