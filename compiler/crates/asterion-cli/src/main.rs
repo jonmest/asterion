@@ -17,6 +17,7 @@ mod text;
 mod tools;
 
 use std::io::{self, StderrLock, Write};
+use std::mem;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -302,5 +303,7 @@ fn each(
             all = code;
         }
     }
+    // The process ends now, and the system takes all of its memory back faster than piece by piece.
+    mem::forget(library);
     Ok(all)
 }
