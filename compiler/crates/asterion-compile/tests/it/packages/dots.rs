@@ -1,4 +1,5 @@
-//! Where a dot looks: the module of the type, and then the traits that the file can name (EXP-39, MOD-45).
+//! What `value.name()` calls: a function of the module of the type, or one of a trait that the file can name
+//! (EXP-39, MOD-45).
 
 use crate::packages::programs::{compile, problems};
 use crate::program;
@@ -72,8 +73,9 @@ pub fn f(day: Day) -> Option[Hour] {
 #[test]
 fn a_function_that_the_index_does_not_pass_on_is_found_by_nobody() {
     let main = "import calendar (Day)\n\nfn f(day: Day) -> Day { day.before() }\n";
-    let looked = "there is no function `before` for the type `Day`; it has `after`, `next`, `parse`, \
-                  `start_of`; a dot looks in `calendar`, the module of `Day`, and then in the traits that this file can name";
+    let looked = "`Day` has no function `before`; it has `after`, `next`, `parse`, \
+                  `start_of`; `Day` is a type of the package `calendar`: write a function of your own and call it \
+                  `before(day)`";
     assert_eq!(told(main), [looked]);
     // It is the same in the package itself, where it can be called without a dot.
     let inside = CALENDAR.replace("day.number + days } }", "day.before().number + days } }");
@@ -84,7 +86,7 @@ fn a_function_that_the_index_does_not_pass_on_is_found_by_nobody() {
     let problems = problems(&inside);
     assert_eq!(
         problems,
-        ["calendar/lib.ast:5 error[EXP-39] there is no function `before` for the type `Day`"]
+        ["calendar/lib.ast:5 error[EXP-39] `Day` has no function `before`"]
     );
 }
 
@@ -107,7 +109,7 @@ fn a_function_that_is_private_or_of_the_package_is_not_for_others() {
 
 // [EXP-39]
 #[test]
-fn a_function_of_the_program_for_a_type_of_a_package_is_called_without_a_dot() {
+fn a_function_of_the_program_for_a_type_of_a_package_is_called_by_its_name() {
     let main = "\
 import calendar (Day)
 
@@ -116,9 +118,8 @@ fn twice(day: Day) -> Day { day.next().next() }
 fn f(day: Day) -> Day { day.twice() }
 fn g(day: Day) -> Day { day |> twice }
 ";
-    let wanted = "there is no function `twice` for the type `Day`; only functions of the module of `Day` are \
-                  called with a dot: write `twice(day)`; a dot looks in `calendar`, the module of `Day`, and \
-                  then in the traits that this file can name";
+    let wanted = "`Day` has no function `twice`; `twice` is a function of its own, so write \
+                  `twice(day)`";
     assert_eq!(told(main), [wanted]);
 }
 
@@ -152,10 +153,6 @@ fn a_function_of_a_trait_that_is_not_imported_names_the_import() {
     let told = told("import calendar (Day)\n\nfn f(day: Day) -> String { day.name() }\n");
     let told = told.concat();
     assert!(told.contains("import calendar/names (Named)"), "{told}");
-    assert!(
-        told.contains("a dot looks in `calendar`, the module of `Day`"),
-        "{told}"
-    );
 }
 
 // [MOD-45]

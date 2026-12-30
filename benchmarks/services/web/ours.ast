@@ -68,6 +68,6 @@ fn routes() -> Array[Route[App]] {
 fn main() {
   let port = Env.arguments().first().ok_or("which port?")?
   with log.to_standard_error
-  with postgres.connect(Env.variable("DATABASE_URL")?, connections: 16)?
+  with postgres.database(Env.variable("DATABASE_URL")?, connections: 16)?
   HttpServer.serve("127.0.0.1:${port}", routes())?
 }

@@ -165,7 +165,7 @@ impl Lowering<'_, '_> {
         self.waits(RuntimeFunction::AsyncTimeout, arguments, option)
     }
 
-    /// `async.simulate(body)`: the key of `Async` comes from the type of `body`.
+    /// `async.simulated(body)`: the key of `Async` comes from the type of `body`.
     fn simulate(&mut self, body: &Valued, effects: &Effects) -> Lowered<Valued> {
         let Ty::Function {
             result,
@@ -174,7 +174,7 @@ impl Lowering<'_, '_> {
         } = &body.ty
         else {
             return Err(Problem::Broken(
-                "`async.simulate` of something that is not a function",
+                "`async.simulated` of something that is not a function",
             ));
         };
         let handlers = self.async_handlers(effects)?;

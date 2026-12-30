@@ -3,7 +3,7 @@ import std/async (Channel, Publisher)
 // Whoever sends closes the channel, and whoever receives empties it after that.
 test "a scope forgets the channels that were closed before they were empty" {
   let rounds = 1000
-  let sum = async.simulate {
+  let sum = async.simulated {
     with tasks = async.scope
     let mut sum = 0
     for _ in 0..rounds {
@@ -22,7 +22,7 @@ test "a scope forgets the channels that were closed before they were empty" {
 // leaves need not empty the channel.
 test "a scope forgets publishers that nobody has any more" {
   let rounds = 1000
-  let sent = async.simulate {
+  let sent = async.simulated {
     with tasks = async.scope
     let mut sent = 0
 

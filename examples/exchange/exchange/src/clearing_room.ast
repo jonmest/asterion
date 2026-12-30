@@ -1,6 +1,6 @@
 /// The clearing house in memory: the `Clearing` effect handled by the pure ledger.
 ///
-/// `memory_with_failures` does the same, but refuses the first `fail_settles` settlement calls as
+/// `in_memory_with_failures` does the same, but refuses the first `fail_settles` settlement calls as
 /// if the clearing house were having a bad day. A test uses it to see that trades stay unsettled
 /// until the clearing house works again, and that settling twice moves nothing twice.
 
@@ -11,13 +11,13 @@ import exchange_api (TradeView, Trader, known_traders)
 import ledger
 
 /// Runs `body` with `Clearing` answered by a ledger that starts fresh and lives in memory.
-pub fn memory[T, E](body: fn() -> T does (Clearing, E)) -> T does E {
-  memory_with_failures(0, body)
+pub fn in_memory[T, E](body: fn() -> T does (Clearing, E)) -> T does E {
+  in_memory_with_failures(0, body)
 }
 
-/// Runs `body` as `memory` does, but the first `fail_settles` calls of `Clearing.settle` fail with
+/// Runs `body` as `in_memory` does, but the first `fail_settles` calls of `Clearing.settle` fail with
 /// a `BrokenHold` that names the simulated outage.
-pub fn memory_with_failures[T, E](
+pub fn in_memory_with_failures[T, E](
   fail_settles: i32,
   body: fn() -> T does (Clearing, E),
 ) -> T does E {
@@ -70,7 +70,7 @@ pub fn simulated_outage(trade: TradeView) -> ClearingProblem {
 }
 
 test "the memory clearing house starts every known trader with cash and all the symbols" {
-  memory(fn() {
+  in_memory(fn() {
     let account = match Clearing.account(first_trader()) {
       Ok(account) => account
       Err(problem) => panic("the memory clearing house should have the account: ${problem}")

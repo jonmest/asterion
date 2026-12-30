@@ -38,7 +38,7 @@ fn answer(request: Request) -> Response does OAuth, Store, Clock, Random {
   })
 
   let (answered, _) = log.collected {
-    with store.keeping_sessions
+    with store.session_store
     with sessions.in_store(SessionSettings.new(key()), request)
     let answered = http.answer(elsewhere.routes(Some(plan())).push(me), request)
     answered.expect("no failure")
@@ -65,13 +65,13 @@ test "somebody from a provider gets an account, and has the same one the next ti
     [pretend.person("7", "Ada", "ada@id.test")],
   )
 
-  async.simulate {
+  async.simulated {
     async.scope(fn(scope) {
       let mut count: u8 = 0
       with store.holding(store.nothing(), fn(_) (), scope.publisher())
 
       handle {
-        with pretend.in_memory([there])
+        with pretend.oauth([there])
         assert(visit(fn(started) pretend.agree(started, "7")) == (Some("/"), "Ada"))
         assert(visit(fn(started) pretend.agree(started, "7")) == (Some("/"), "Ada"))
         assert(Store.now().value.accounts.len() == 1)

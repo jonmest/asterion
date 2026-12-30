@@ -12,7 +12,7 @@ fn connected(
   servers: String,
   roots: Option[String],
 ) -> Unit does KafkaClient, Async, Log, Fail[KafkaError] {
-  kafka.connect(servers, roots: roots, within: duration"5s") { () }?
+  kafka.client(servers, roots: roots, within: duration"5s") { () }?
 }
 
 fn main() {

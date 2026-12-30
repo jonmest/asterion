@@ -11,7 +11,7 @@ fn alone_with_a_lost_server[T](body: fn() -> T does (Redis, Async, Clock)) -> (T
   let mut hours = 0
   let mut left = 2
 
-  async.simulate {
+  async.simulated {
     let start = Clock.elapsed()
     let result = handle body() {
       Redis.send_commands(_, _) => {
@@ -60,7 +60,7 @@ test "code under a lock is stopped before the lock can have ended" {
 test "a lock is asked for again while a server only reads" {
   let mut refusals = 3
 
-  let ended = async.simulate {
+  let ended = async.simulated {
     with redis.in_memory
 
     let work = fn() {
@@ -91,7 +91,7 @@ test "a lock is asked for again while a server only reads" {
 }
 
 test "a lock is given back once more if the first try did not get through" {
-  let ended = async.simulate {
+  let ended = async.simulated {
     with redis.in_memory
     let mut asked = 0
 

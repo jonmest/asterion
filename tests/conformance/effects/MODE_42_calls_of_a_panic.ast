@@ -212,7 +212,7 @@ test "deferred code" {
 // |   effects/MODE_42_calls_of_a_panic.ast:57 in MODE_42_calls_of_a_panic.starts_two
 // |   effects/MODE_42_calls_of_a_panic.ast:215 in test "a task leads on to the call that waits for it"
 test "a task leads on to the call that waits for it" {
-  assert(async.simulate(starts_two) == 1)
+  assert(async.simulated(starts_two) == 1)
 }
 
 // panics: division by zero
@@ -222,5 +222,5 @@ test "a task leads on to the call that waits for it" {
 // |   effects/MODE_42_calls_of_a_panic.ast:66 in MODE_42_calls_of_a_panic.within_a_time
 // |   effects/MODE_42_calls_of_a_panic.ast:225 in test "code with a time limit"
 test "code with a time limit" {
-  assert(async.simulate(within_a_time) == 1)
+  assert(async.simulated(within_a_time) == 1)
 }

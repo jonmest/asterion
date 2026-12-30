@@ -55,12 +55,12 @@ test "the shop knows where a parcel is" {
   with browser.world
 
   // Two services with one provider: the shop reaches the other one over the network.
-  with pretend.in_memory(
+  with pretend.oauth(
     [there],
     instead: Some(fn(request) {
       if !request.url.starts_with(address) { return None }
       // It asks the provider for its keys by itself.
-      with pretend.in_memory([there])
+      with pretend.oauth([there])
       Some(http.answer(parcels(), request).expect("no failure"))
     }),
   )

@@ -242,8 +242,8 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
                 import std/observe/log\n\n\
                 fn main() {\n  \
                 with log.to_standard_error(least: Warning)\n  \
-                with kafka.connect(\"plaintext://127.0.0.1:1\")?\n  \
-                with postgres.connect(\"postgres://127.0.0.1:1/a\")?\n  ()\n}\n";
+                with kafka.client(\"plaintext://127.0.0.1:1\")?\n  \
+                with postgres.database(\"postgres://127.0.0.1:1/a\")?\n  ()\n}\n";
     assert!(starts_with(
         &built("kafka_and_postgres", both),
         "asterion-start-kafka"

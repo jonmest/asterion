@@ -15,7 +15,7 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 /// Runs `body` with a service that answers with the events in `bytes`.
 fn read[T](bytes: Array[u8], body: fn() -> T does (Http, Async)) -> T {
-  async.simulate {
+  async.simulated {
     with http.answered(fn(_) http.bytes(bytes, "text/event-stream"))
     body()
   }

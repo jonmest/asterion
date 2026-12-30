@@ -22,7 +22,7 @@ fn part(from: i64, size: i64) -> i64 {
 
 fn all(size: i64) -> i64 does Async {
   let starts = (0..64).map(fn(number: i64) number * size + 1)
-  async.map(starts, at_once: 64, change: fn(from) part(from, size)).sum()
+  async.map(starts, parallel: 64, change: fn(from) part(from, size)).sum()
 }
 
 fn main() {

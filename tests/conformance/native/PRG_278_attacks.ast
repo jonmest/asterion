@@ -61,9 +61,9 @@ fn world[T](body: fn() -> T does All) -> T {
   let mut last: Result[Returned, OAuthError] = Err(TooLate)
   let mut answers: Map[String, Response] = Map.new()
 
-  async.simulate {
+  async.simulated {
     handle ({
-      with pretend.in_memory([there()], instead: Some(fn(request) World.swapped(request.path())))
+      with pretend.oauth([there()], instead: Some(fn(request) World.swapped(request.path())))
       body()
     }) {
       Clock.now() => resume(now)

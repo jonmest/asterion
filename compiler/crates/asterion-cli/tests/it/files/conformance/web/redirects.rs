@@ -51,7 +51,7 @@ fn ask(url: String) -> Unit does Http, Async, Clock, Random, Console, Fail[HttpE
     sent
   }
   print_line(sent.map(fn(sent) sent.map_err(fn(error) error.problem).map(fn(answer) answer.status)).debug())
-  with storage.connect_s3(url, "photos", "eu-north-1")
+  with storage.in_s3(url, "photos", "eu-north-1")
   print_line(Storage.remove("a").debug())
 }
 "#;

@@ -21,14 +21,14 @@ pub(pkg) let epoch: Time = Time.from_unix_millis(0)
 /// import std/async (Async)
 /// import std/time (Clock, duration)
 ///
-/// let slept = async.simulate {
+/// let slept = async.simulated {
 ///   let start = Clock.now()
 ///   Async.sleep(duration"24h")
 ///   Clock.now().since(start)
 /// }
 /// assert(slept == duration"24h")
 /// ```
-pub(pkg) fn simulate[T, E](
+pub(pkg) fn simulated[T, E](
   start: Time = epoch,
   body: fn() -> T does (Async, Clock, E),
 ) -> T does E {

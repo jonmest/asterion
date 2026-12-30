@@ -21,14 +21,14 @@
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   with kafka.connect("localhost:9092")?
+///   with kafka.client("localhost:9092")?
 ///   place(Order { id: 7, sum: 1200 })?
 ///   bill()?
 /// }
 /// ```
 
 /// Connecting
-pub import std/net/kafka/connect (connect, KafkaClient, KafkaConnection, Login)
+pub import std/net/kafka/connect (client, KafkaClient, KafkaConnection, Login)
 
 /// Sending
 pub import std/net/kafka/send (send, send_all)

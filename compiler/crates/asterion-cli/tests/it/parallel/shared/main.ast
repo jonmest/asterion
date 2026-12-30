@@ -16,7 +16,7 @@ fn asked_together() -> (i32, Bool) does Async, Clock {
   let mut count = 0
   let right = handle {
     let words: Cache[i64, String, String] = Cache.new(most: 1000, lives: Duration.hours(1))
-    let all = async.map((0..1000).to_array(), at_once: 32, change: fn(number) {
+    let all = async.map((0..1000).to_array(), parallel: 32, change: fn(number) {
       let key = number % 100
       let word = words.get(key) {
         Async.check()
@@ -41,7 +41,7 @@ fn asked_together() -> (i32, Bool) does Async, Clock {
 /// How many of so many tries of all tasks the rate lets through.
 fn let_through(tries: i64) -> usize does Async, Clock {
   let rate = Rate.new(most: 200, each: Duration.hours(1))
-  let taken = async.map((0..tries).to_array(), at_once: 32, change: fn(number) {
+  let taken = async.map((0..tries).to_array(), parallel: 32, change: fn(number) {
     rate.take("key ${number % 3}").is_ok()
   })
   taken.filter(fn(is_taken) is_taken).len()
@@ -51,7 +51,7 @@ fn let_through(tries: i64) -> usize does Async, Clock {
 fn crowded() -> Bool does Async, Clock {
   let numbers: Cache[i64, i64, Never] = Cache.new(most: 10, lives: Duration.hours(1))
   let rate = Rate.new(most: 2, each: Duration.millis(1), keys: 10)
-  let all = async.map((0..1000).to_array(), at_once: 32, change: fn(number) {
+  let all = async.map((0..1000).to_array(), parallel: 32, change: fn(number) {
     let key = number * 7 % 50
     if number % 13 == 0 { numbers.remove(key) }
     if number % 201 == 0 { numbers.clear() }
@@ -63,8 +63,8 @@ fn crowded() -> Bool does Async, Clock {
 
 /// Whether tasks that wait for a place of a lock all get one, and no more than three at once.
 fn in_turns() -> Bool does Async {
-  let lock = Lock.new(at_once: 3)
-  let free = async.map((0..500).to_array(), at_once: 32, change: fn(_) {
+  let lock = Lock.new(at_most: 3)
+  let free = async.map((0..500).to_array(), parallel: 32, change: fn(_) {
     lock.run {
       Async.check()
       1

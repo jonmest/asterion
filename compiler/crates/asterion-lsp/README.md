@@ -55,7 +55,7 @@ messages on the given streams.
    `requests/` answers the other requests, and `renaming/uses.rs` finds every use of a declaration in all packages
    of the workspace, for `textDocument/references` and for renaming, `textDocument/documentHighlight`
    marks the uses in one file,
-   `textDocument/inlayHint` shows inferred types and effects that were not written,
+   `textDocument/inlayHint` shows inferred types and effects that were not written, and what each `with` handles,
    `textDocument/foldingRange` folds blocks, matches, declarations, comments, and imports,
    `workspace/symbol` finds names by a part of them, `textDocument/semanticTokens/full`
    gives the kind of each word, and `textDocument/rename` with `textDocument/prepareRename`
@@ -90,7 +90,7 @@ The server announces these capabilities in its answer to `initialize`:
 | `textDocument/documentSymbol` | The declarations of a file as a tree |
 | `textDocument/formatting` | The formatted text of a file, or none if it does not parse |
 | `textDocument/codeAction` | Quick fixes for the errors, warnings, and hints that a range touches |
-| `textDocument/inlayHint` | The type of a `let` and the effects of a function that were inferred but not written |
+| `textDocument/inlayHint` | The type of a `let` and the effects of a function that were inferred but not written, and the effects that a `with` handles |
 | `textDocument/foldingRange` | The lines of blocks, matches, type and effect declarations, comments, and import groups that can be folded |
 | `workspace/symbol` | The names of every file of the workspace that contain a part of a name, public ones first |
 | `textDocument/semanticTokens/full` | The kind of each word in a file: keyword, type, effect, function, parameter, variable, variant, field, string, number, comment, or operator |

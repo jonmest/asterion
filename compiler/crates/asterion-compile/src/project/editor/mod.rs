@@ -14,7 +14,7 @@ pub(crate) mod outside;
 pub(crate) mod rename;
 pub(crate) mod tokens;
 
-/// A type or effect that was not written, shown after code for `textDocument/inlayHint`.
+/// A type or effect that the code does not say, shown after code for `textDocument/inlayHint`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inlay {
     /// Where it is shown.
@@ -32,4 +32,6 @@ pub enum InlayKind {
     Type,
     /// The effects of a function without `does`.
     Effects,
+    /// The effects that a `with` handles.
+    Handled,
 }

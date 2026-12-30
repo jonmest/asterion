@@ -28,7 +28,7 @@ fn counted(work: fn() -> Unit does (Async, Tally)) -> (i32, i32) does Async {
 }
 
 test "tasks share a handler that keeps a mut variable, and the count is read when they have ended" {
-  let (total, reads) = async.simulate {
+  let (total, reads) = async.simulated {
     counted {
       with s = async.scope
       for amount in [1, 2, 3] {
@@ -47,7 +47,7 @@ test "a clause that waits gives up its turn, so another clause can run in betwee
   let mut log: Array[String] = []
   let mut stock = 1
 
-  async.simulate {
+  async.simulated {
     handle {
       with s = async.scope
       let first = s.spawn { Tally.add(-1) }

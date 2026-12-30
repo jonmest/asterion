@@ -56,7 +56,7 @@ No two modules end with the same word, with one exception by name: a module `obs
 Added on 2026-12-25, after a list of all public functions with their parameters and fields. Before the first release, a name costs nothing to change:
 
 - **Words are written out:** `Env.variable`, `Env.variables`, and `Env.arguments`, because `Command.new`, `args.parse`, and `Program.variable` said it so already. Modules keep short names, such as `env`, `args`, and `json`, because they stand in front of each call.
-- **What opens, runs a block, and closes is `connect`,** also for `tcp`. `open` is for something that `close` ends.
+- **What opens, runs a block with what it opened, and closes is `connect`,** as in `with connection = tcp.connect(address)?`. `open` is for something that `close` ends. What handles an effect is named after what it gives ([0112](0112-names-after-with.md)).
 - **`strict` is whether a name that the type does not have is a mistake.** It is off for JSON, YAML, TOML, and CSV, and on for the JSON of protobuf, as its makers want it.
 - **`roots` is a PEM file with the certificates to trust,** for HTTP and Kafka, and for servers that ask for certificates. It was a text called `certificates` for Kafka.
 - **`content_type` is the kind of some bytes,** and `kind` stays for types of the program. **`expires`** is when a token is no longer good, and **`lives`** for how long something is good or kept.

@@ -25,7 +25,17 @@ Programs split and rewrite text, and the standard library had no regular express
   | and `perf-literal` | 4.4 ms | 2.5 ms | 0.1 ms | 1,806,936 bytes |
   | and `perf-onepass`, `perf-backtrack` | 4.4 ms | 2.5 ms | 0.1 ms | 1,851,992 bytes |
 
-  We take the third row. The last one gained nothing here. `asterion-start` grew by 479,232 bytes, `asterion-start-plain` not at all, and there is no new package. `benchmarks/text/pattern` went from 106.4 to 45.8 ms; most of what is left are the objects for the matches. Every pattern still takes linear time.
+  We take all of them. The last row gained nothing on this log, but it finds the groups in a short text faster. There is no new package, and `asterion-start-plain` does not grow.
+
+- **Each use of a pattern shares the compiled one.** At first each use got a clone, and a clone of a `Regex` has empty tables, which the match then fills anew. With the fast parts, these tables are larger, so short texts became slower. In a program with `std/text/regex`, for each line of 60 characters:
+
+  | | `is_match`, a date | `find_all` with two groups |
+  |---|---|---|
+  | Without the fast parts, cloned | 2,190 ns | 7,771 ns |
+  | With them, cloned | 11,490 ns | 6,303 ns |
+  | With them, shared | 293 ns | 1,355 ns |
+
+  Every pattern still takes linear time.
 
 ## What we did not choose
 - **A pattern language of our own.** The crate is audited, fast, and its syntax is known. Writing another engine would be more code and more mistakes.

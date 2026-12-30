@@ -17,7 +17,7 @@ import std/system/random (Random)
 import std/time (Clock, Duration, duration)
 
 /// Runs `body` with the objects of a bucket on the server at `address`, such as `https://storage.example.com`, with the
-/// keys of `aws.keys` or `aws.connect` around it. Nothing is sent before the first operation.
+/// keys of `aws.keys` or `aws.machine_keys` around it. Nothing is sent before the first operation.
 ///
 /// - `region` is the one that signatures name: `us-east-1` for most servers that have only one.
 /// - `bucket_in_name` is for `https://photos.example.com` in place of `https://example.com/photos`, as AWS wants it.
@@ -28,14 +28,15 @@ import std/time (Clock, Duration, duration)
 ///
 /// At AWS, keys that may read and write objects need the right to list them (`s3:ListBucket`) as well: without it, AWS
 /// does not say that an object is not there, so `find` and a write with a condition fail with `NotAllowed`.
+/// also: connect, s3
 ///
 /// ```ml
 /// import std/cloud/aws
 /// import std/cloud/storage (Storage)
 ///
 /// fn main() {
-///   with aws.connect?
-///   with storage.connect_s3(
+///   with aws.machine_keys?
+///   with storage.in_s3(
 ///     "https://s3.eu-north-1.amazonaws.com",
 ///     "photos",
 ///     "eu-north-1",
@@ -44,7 +45,7 @@ import std/time (Clock, Duration, duration)
 ///   for photo in Storage.list("2026/")? { print_line(photo.key) }
 /// }
 /// ```
-pub(pkg) fn connect_s3[T, E](
+pub(pkg) fn in_s3[T, E](
   address: String,
   bucket: String,
   region: String,

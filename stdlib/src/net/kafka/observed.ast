@@ -1,4 +1,4 @@
-/// Seeing how it goes: in numbers, and in an answer for alarms. The log has the rest (`connect`).
+/// Seeing how it goes: in numbers, and in an answer for alarms. The log has the rest (`client`).
 
 import std/async (Async)
 import std/core/cell (Cell)

@@ -1,25 +1,25 @@
-/// `in_memory` of `std/web/oauth/pretend`.
+/// `oauth` of `std/web/oauth/pretend`.
 
 import std/async (Async)
 import std/net/http (Http, Request, Response)
 import std/system/random (Random)
 import std/time (Clock)
-import std/web/oauth (OAuth)
+import std/web/oauth (OAuth) as real
 import std/web/oauth/pretend/answers (answer_to, chosen)
 import std/web/oauth/pretend/desk (remembering)
 import std/web/oauth/pretend/there (Pretend, content)
 
-/// Runs `body` with the providers `there` as the only thing that can be reached, and with `oauth.connect` around it. Two
+/// Runs `body` with the providers `there` as the only thing that can be reached, and with `oauth.client` around it. Two
 /// with the same `Provider` are one provider that knows two apps.
 ///
-/// `main` can have it as well, in place of `oauth.connect` while a service is developed: `pretend.agree` then answers
+/// `main` can have it as well, in place of `oauth.client` while a service is developed: `pretend.agree` then answers
 /// for the browser in a route that only such a program has. All that the service asks others is answered here.
 ///
 /// `instead` is asked first about each request, and its answer counts if it gives one: for another service that the
 /// program asks, and for a provider that is away, as in
 /// `instead: Some(fn(_) Some(http.empty(status: 503)))`.
 /// also: mock, fake
-pub(pkg) fn in_memory[T, E](
+pub(pkg) fn oauth[T, E](
   there: Array[Pretend],
   instead: Option[fn(Request) -> Option[Response] does E] = None,
   body: fn() -> T does (OAuth, Http, E),
@@ -42,7 +42,7 @@ pub(pkg) fn in_memory[T, E](
     })?,
   )
 
-  with oauth.connect
+  with real.client
 
   body()
 }

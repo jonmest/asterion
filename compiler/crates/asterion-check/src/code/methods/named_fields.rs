@@ -123,7 +123,7 @@ impl<'body> Checker<'_, 'body> {
                 let needed = self.writer().text(want.ty);
                 let message = format!(
                     "`{written}` names a field, and `{needed}` is needed here: for the value of the \
-                     field, write the record before the dot"
+                     field, write the record in front, as in `record{written}`"
                 );
                 Err(self.fail(SpecRule::EXP_67, node, message))
             }
@@ -331,16 +331,14 @@ impl<'body> Checker<'_, 'body> {
         let names = text.split('.').map(asterion_resolve::snake_case);
         let names: Vec<_> = names.collect();
         if !names.iter().all(|name| is_name(name)) {
-            return Some(report.note("a field is written by its name after a dot, as in `.title`"));
+            return Some(report.note("a field is written as `.title`, and not as a text"));
         }
         let written = format!(".{}", names.join("."));
         let edit = Edit::Replace {
             location: self.place(node),
             replacement: written.clone(),
         };
-        let report = report.note(format!(
-            "a field is written by its name after a dot, and not as a text: `{written}`"
-        ));
+        let report = report.note(format!("a field is not a text: write `{written}`"));
         Some(report.fix(Fix::new("write the field", edit)))
     }
 }

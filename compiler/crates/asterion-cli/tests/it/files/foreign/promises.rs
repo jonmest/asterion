@@ -204,11 +204,11 @@ extern "js" from "./page.js" {
 }
 
 test "a simulation does not wait for foreign code" {
-  assert(async.simulate(fn() soon()) == 1)
+  assert(async.simulated(fn() soon()) == 1)
 }
 
 test "the next test runs" {
-  assert(async.simulate(fn() 1) == 1)
+  assert(async.simulated(fn() 1) == 1)
 }
 "#;
     fs::write(folder.join("src/main.ast"), main).unwrap();
@@ -216,7 +216,7 @@ test "the next test runs" {
     fs::write(folder.join("src/page.js"), page).unwrap();
     let output = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
     let expected = "failed main: a simulation does not wait for foreign code: the foreign function \
-                    `soon` waits for a promise, which `async.simulate` cannot do\n  \
+                    `soon` waits for a promise, which `async.simulated` cannot do\n  \
                     src/main.ast:8 in a function in test \"a simulation does not wait for foreign \
                     code\"\n  src/main.ast:8 in test \"a simulation does not wait for foreign \
                     code\"\nok main: the next test runs\n1 of 2 tests passed\n";

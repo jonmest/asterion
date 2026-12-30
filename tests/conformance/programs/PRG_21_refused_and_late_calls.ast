@@ -23,7 +23,7 @@ fn full[T, E](body: fn() -> T does (Seats, E)) -> T does Caller, E {
 }
 
 test "a service that refuses with 409 has the same version, and the caller hears why" {
-  with async.simulate
+  with async.simulated
   let taken: Result[i32, CallProblem] = Seats.answered(full) {
     Seats.at("") { Seats.take(7) }
   }
@@ -32,7 +32,7 @@ test "a service that refuses with 409 has the same version, and the caller hears
 
 test "a call that was late can be made again if it only reads, however it was sent" {
   let can_retry = fn(call: SeatsCall, waits: Bool) {
-    let late: Result[calling.Answer, CallProblem] = async.simulate {
+    let late: Result[calling.Answer, CallProblem] = async.simulated {
       with http.answered(fn(_) {
         Async.sleep(duration"9s")
         http.json(1)

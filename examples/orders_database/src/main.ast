@@ -113,8 +113,8 @@ fn main() {
   with log.to_standard_error
   with metrics.in_memory
   with traced(config.traces_url)
-  with postgres.connect(config.database_url.reveal())?
-  with redis.connect(config.redis_url.reveal())?
+  with postgres.database(config.database_url.reveal())?
+  with redis.client(config.redis_url.reveal())?
   with redis.logged
   with redis.measured
   with sessions.in_redis
@@ -172,7 +172,7 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[LogEntry]) {
   }
 
   with log.collected
-  with async.simulate(start: Time.from_unix_millis(1798104600250))
+  with async.simulated(start: Time.from_unix_millis(1798104600250))
 
   let mut last: u8 = 0
   handle run() {

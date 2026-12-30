@@ -7,7 +7,7 @@ effect Log {
 
 fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let mut events: Array[String] = []
-  let value = handle async.simulate(body) {
+  let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
       resume(())
@@ -73,7 +73,7 @@ test "with a capacity of 8, a sender goes on until eight values wait" {
 }
 
 test "values come out in the order in which they went in" {
-  let received = async.simulate(fn() {
+  let received = async.simulated(fn() {
     async.scope(fn(s) {
       let words: Channel[String] = s.channel(3)
       s.spawn(fn() {
@@ -96,7 +96,7 @@ test "values come out in the order in which they went in" {
 }
 
 test "after close, receive gives what is left and then None, and send raises Closed" {
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(4)
       let _ = numbers.send(1)
@@ -235,7 +235,7 @@ test "a pipeline of three stages" {
 }
 
 test "a time limit on receive" {
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
       s.spawn(fn() {
@@ -252,7 +252,7 @@ test "a time limit on receive" {
 }
 
 test "a send that is cancelled while it waits sends nothing" {
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
       let _ = numbers.send(1)
@@ -265,7 +265,7 @@ test "a send that is cancelled while it waits sends nothing" {
 }
 
 test "a value given to a receiver that is cancelled before it runs goes back" {
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     async.scope(fn(outer) {
       let numbers: Channel[i32] = outer.channel(4)
       let stopped: Result[Unit, String] = async.scope(fn(s) {
@@ -316,7 +316,7 @@ test "a task that waits on a channel is cancelled when its scope fails" {
 }
 
 test "a channel is closed and emptied when its scope ends" {
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     let numbers: Channel[i32] = async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(2)
       let _ = numbers.send(1)
@@ -377,7 +377,7 @@ test "a pool of workers gives results in the order in which they are done" {
 }
 
 test "a value that was sent does not change when the sender changes its array" {
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     async.scope(fn(s) {
       let lists: Channel[Array[i32]] = s.channel(2)
       let mut items: Array[i32] = []
@@ -417,7 +417,7 @@ test "a channel works the same in every run" {
 // |   effects/EFF_23_channels.ast:420 in a function in test "a capacity of 0 is a panic"
 // |   effects/EFF_23_channels.ast:419 in test "a capacity of 0 is a panic"
 test "a capacity of 0 is a panic" {
-  async.simulate(fn() {
+  async.simulated(fn() {
     async.scope(fn(s) {
       let _: Channel[i32] = s.channel(0)
     })
@@ -439,5 +439,5 @@ fn total(count: i32) -> i32 does Async {
 }
 
 test "the example of the rule adds what a task sends" {
-  assert(async.simulate(fn() total(100)) == 5050)
+  assert(async.simulated(fn() total(100)) == 5050)
 }

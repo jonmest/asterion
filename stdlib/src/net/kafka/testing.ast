@@ -9,12 +9,12 @@ import std/time (Clock)
 
 /// Runs `body` with topics that are only in memory, in which `given` are the first messages. Gives
 /// its result and what it sent. `consume` and `follow` end when nothing is left to do. In
-/// `async.simulate`, no time passes for tries and limits.
+/// `async.simulated`, no time passes for tries and limits.
 ///
 /// Topics have three partitions, as on real servers messages without the same key are in no order.
 /// With `twice`, every message comes a second time after it is done, as after a crash.
 ///
-/// What `connect` writes into the log about messages is there too, such as why one is set aside: `log.collected` gives
+/// What `client` writes into the log about messages is there too, such as why one is set aside: `log.collected` gives
 /// it to a test, and `log.ignored` is for one that is not about it.
 ///
 /// ```ml
@@ -26,7 +26,7 @@ import std/time (Clock)
 ///   let text = String.from_bytes(received.content()?).unwrap_or("")
 ///   kafka.send(kafka.text("loud", text.to_upper()))?
 /// }
-/// let (_, sent) = async.simulate {
+/// let (_, sent) = async.simulated {
 ///   with log.ignored
 ///   with kafka.collected(given: [kafka.text("quiet", "hello")])
 ///   kafka.consume("shouting", ["quiet"], each: shout)?

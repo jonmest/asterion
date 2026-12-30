@@ -18,7 +18,7 @@ test "TcpError shows its address and problem" {
 }
 
 test "a text without bytes does not end a connection in memory" {
-  with async.simulate
+  with async.simulated
   with tcp.answered(fn(connection) {
     connection.write_text("")?
     connection.write_text("a\n")?
@@ -28,7 +28,7 @@ test "a text without bytes does not end a connection in memory" {
 }
 
 test "many lines can be on their way in memory before somebody reads" {
-  with async.simulate
+  with async.simulated
   with tcp.answered(fn(connection) {
     while let Some(line) = connection.read_line()? {
       connection.write_text("${line}\n")?
@@ -40,7 +40,7 @@ test "many lines can be on their way in memory before somebody reads" {
 }
 
 test "nothing is read from a closed connection, also not what had come" {
-  with async.simulate
+  with async.simulated
   with tcp.answered(fn(connection) { connection.write_text("a\nb\n")? })
   let connection = tcp.open("shop.example.com:7000")?
   assert(connection.read_line()? == Some("a"))
@@ -57,7 +57,7 @@ fn parts(connection: Connection, parts: Array[String]) -> Unit does Tcp, Async, 
 }
 
 test "a line whose reader was stopped in its middle is whole the next time" {
-  with async.simulate
+  with async.simulated
   with tcp.answered(fn(connection) parts(connection, ["hel", "lo\r", "\nwor", "ld", "\nend"])?)
   with connection = tcp.connect("shop.example.com:7000")?
 
@@ -73,7 +73,7 @@ test "a line whose reader was stopped in its middle is whole the next time" {
 }
 
 test "what was read of a line is there for `read`" {
-  with async.simulate
+  with async.simulated
   with tcp.answered(fn(connection) parts(connection, ["hel", "lo\n"])?)
   with connection = tcp.connect("shop.example.com:7000")?
   assert(async.timeout(duration"500ms", fn() connection.read_line()?)? == None)
@@ -82,7 +82,7 @@ test "what was read of a line is there for `read`" {
 }
 
 test "the largest number stands for no limit, also in the middle of what came" {
-  with async.simulate
+  with async.simulated
   with tcp.answered(fn(connection) connection.write_text("one\ntwo\nthree")?)
   with connection = tcp.connect("shop.example.com:7000")?
   assert(connection.read_line(most_bytes: usize.largest())? == Some("one"))
@@ -90,7 +90,7 @@ test "the largest number stands for no limit, also in the middle of what came" {
 }
 
 test "the end of a line does not count, also if it comes in two parts" {
-  let read = fn(most_bytes: usize, sent: Array[String]) async.simulate {
+  let read = fn(most_bytes: usize, sent: Array[String]) async.simulated {
     with tcp.answered(fn(connection) parts(connection, sent)?)
     with connection = tcp.connect("shop.example.com:7000")?
     connection.read_line(most_bytes:).map_err(fn(error) error.problem)
@@ -104,7 +104,7 @@ test "the end of a line does not count, also if it comes in two parts" {
 
 test "nothing to read, and no room for a connection, are mistakes of the program" {
   let nothing = assert_panics {
-    async.simulate {
+    async.simulated {
       tcp.answered(
         fn(_) (),
         fn() tcp.connect("a:1", body: fn(connection) connection.read(most_bytes: 0)),
@@ -115,7 +115,7 @@ test "nothing to read, and no room for a connection, are mistakes of the program
 }
 
 test "a connection in memory acts as a real one when it is closed, and its server ends with the test" {
-  let (read, took) = async.simulate {
+  let (read, took) = async.simulated {
     let read = tcp.answered(
       fn(_) while true { Async.sleep(duration"1s") },
       fn() tcp.connect("shop.example.com:7000", body: fn(connection) {

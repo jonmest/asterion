@@ -34,7 +34,7 @@ fn first_two(feed: Feed[i32]) -> Array[i32] does Http, Async, Fail[CallProblem] 
 }
 
 test "calls at once get their own answers, and take as long as one" {
-  let answered: Result[(Array[String], Duration), CallProblem] = async.simulate {
+  let answered: Result[(Array[String], Duration), CallProblem] = async.simulated {
     with scope = async.scope
     let changes: Publisher[i32] = scope.publisher()
     with Notes.answered(fn(body) serving(changes, body))
@@ -59,7 +59,7 @@ test "calls at once get their own answers, and take as long as one" {
 }
 
 test "a task that reads a feed lets others call meanwhile" {
-  let heard: Result[(String, Array[i32]), CallProblem] = async.simulate {
+  let heard: Result[(String, Array[i32]), CallProblem] = async.simulated {
     with scope = async.scope
     let changes: Publisher[i32] = scope.publisher()
 

@@ -17,15 +17,15 @@ std/async.lock -> std/async.new
 std/async.alone -> std/async.run
 std/async.try_send -> std/async.send_now
 std/async.start -> std/async.spawn
-std/async.simulate -> std/async.simulate
-std/async.simulate_at -> std/async.simulate
+std/async.simulate -> std/async.simulated
+std/async.simulate_at -> std/async.simulated
 std/cache.{Lookup Cache in_memory forget forget_all get_or_compute} !> std/async/cache.Cache   # a value: `Cache.new(..)`, `cache.get(key) { .. }`
 std/oauth/shared.* -> -   # `std/async/cache`
 std/grpc/status.is_transient -> std/async.can_retry
 std/resilience.retry !> std/async.retry   # settings are parameters, and the failure says whether it helps
 std/resilience.{Retry retry_policy Decision RetryEvent for_http} !> std/async.retry   # `async.retry { .. }` asks the failure itself
 std/resilience.retry_after !> std/async.CanRetry   # `HttpError.retry_after()`
-std/resilience.at_most !> std/async.Lock   # `Lock.new(at_once: 5)`, and `lock.run { .. }`
+std/resilience.at_most !> std/async.Lock   # `Lock.new(at_most: 5)`, and `lock.run { .. }`
 std/resilience.{Rate rate rate_policy Busy} !> std/async/rate.Rate   # a value: `Rate.new(..)`, `rate.take(key)?`
 std/resilience.{Breaker breaker_policy BreakerEvent breaker} -> -   # design/later/breaker.md
 std/resilience.{Shared shared Full LimitEvent Outcome BreakerDecision RateDecision SlotTicket BreakerEnd} -> -   # inside
@@ -479,7 +479,8 @@ std/string.reverse -> -   # `String.from_chars(text.chars().reverse())`
 std/string.char_count -> std/core/string.char_len
 std/html.{Html ToHtml embed html trusted} -> std/text/html.*
 std/html.Part -> std/text/html.HtmlPart
-std/redis.{RedisError cmd embed ToParts Topic Redis ask ask_all transaction script read get get_all set set_if_absent take remove remove_all time_left publish connect} -> std/database/redis.*
+std/redis.{RedisError cmd embed ToParts Topic Redis ask ask_all transaction script read get get_all set set_if_absent take remove remove_all time_left publish} -> std/database/redis.*
+std/redis.connect -> std/database/redis.client
 std/redis.Parts -> -   # `ToParts` of `std/database/redis` makes the parts
 std/redis.Heard -> std/database/redis.TopicEvent
 std/redis.Redis.* !> std/database/redis.in_memory   # a handler by hand
@@ -497,8 +498,8 @@ std/redis.set_end -> std/database/redis.expire
 std/redis.each_key !> std/database/redis.keys   # a Stream: `for key in redis.keys("user:*")? { }`
 std/redis.cached !> std/database/redis.cached   # does not fail because of Redis any more
 std/redis.listen !> std/database/redis.listen   # a Stream: `for heard in redis.listen(topics)? { }`
-std/redis.{Options options} -> -   # parameters of `redis.connect`
-std/redis.connect_with !> std/database/redis.connect   # `redis.connect(url, connections: 20)`
+std/redis.{Options options} -> -   # parameters of `redis.client`
+std/redis.connect_with !> std/database/redis.client   # `redis.client(url, connections: 20)`
 std/redis/hashes.{set set_all get all remove len} -> std/database/redis/hashes.*
 std/redis/hashes.increase -> std/database/redis/hashes.increment
 std/redis/hashes.has -> std/database/redis/hashes.contains
@@ -648,17 +649,18 @@ std/page/visit.listening -> -   # inside
 std/kafka.Messages.send !> std/net/kafka.send   # one message; `kafka.send_all` for several
 std/kafka.Messages.{join next done again leave} !> std/net/kafka.collected   # a handler by hand
 std/kafka.Kafka.* -> -   # only the library handles it
-std/kafka.{Header Message Place Received KafkaError bytes text json with_key with_header forward key_text header Start send send_all Login connect} -> std/net/kafka.*
+std/kafka.{Header Message Place Received KafkaError bytes text json with_key with_header forward key_text header Start send send_all Login} -> std/net/kafka.*
+std/kafka.connect -> std/net/kafka.client
 std/kafka.decode !> std/net/kafka.decode   # fails with a DecodeError
 std/kafka.decode_text !> std/net/kafka.content   # bytes, and `String.from_bytes`
-std/kafka.consume !> std/net/kafka.consume   # `kafka.consume(group, topics, at_once: ..)`
+std/kafka.consume !> std/net/kafka.consume   # `kafka.consume(group, topics, parallel: ..)`
 std/kafka.Group !> std/net/kafka.consume   # parameters
 std/kafka.group !> std/net/kafka.consume   # parameters
 std/kafka.{Member member_of number Client} -> -   # inside
 std/kafka.Messages -> std/net/kafka.Kafka
 std/kafka.{Options options} -> -   # parameters
 std/kafka.Kafka -> std/net/kafka.KafkaClient
-std/kafka.connect_with !> std/net/kafka.connect   # parameters
+std/kafka.connect_with !> std/net/kafka.client   # parameters
 std/kafka.in_memory !> std/net/kafka.collected   # gives back what was sent, without what was given
 std/crypto.{Key KeyError derive seal open is_same} -> std/crypto.*
 std/crypto.new_key !> std/crypto.new   # `Key.new()`
@@ -813,14 +815,16 @@ std/database/types.Value -> std/database/driver.ColumnValue
 std/database/types.Cell -> std/database.ColumnCell
 std/database/types.FromColumn -> std/database.*
 std/database/types.unfit !> std/database/driver.expected   # `driver.expected(what, cell)`: the other way round
-std/postgres.{Postgres connect} -> std/database/postgres.*
+std/postgres.Postgres -> std/database/postgres.*
+std/postgres.connect -> std/database/postgres.database
 std/postgres.{Options options} -> -   # parameters
 std/postgres.Pool -> std/database/postgres.PostgresPool
-std/postgres.connect_with !> std/database/postgres.connect   # parameters
-std/sqlite.{Sqlite connect in_memory} -> std/database/sqlite.*
+std/postgres.connect_with !> std/database/postgres.database   # parameters
+std/sqlite.{Sqlite in_memory} -> std/database/sqlite.*
+std/sqlite.connect -> std/database/sqlite.database
 std/sqlite.{Options options} -> -   # parameters
 std/sqlite.Pool -> std/database/sqlite.SqlitePool
-std/sqlite.connect_with !> std/database/sqlite.connect   # parameters
+std/sqlite.connect_with !> std/database/sqlite.database   # parameters
 std/session.Session.change -> std/web/sessions.Session.keep
 std/session.Session.start !> std/web/sessions.Session.start   # without the value: `Session.keep(value)` after it
 std/session.{Session check_form SessionStore} -> std/web/sessions.*
@@ -839,8 +843,9 @@ std/session.sealed_since !> std/web/sessions.in_cookie   # `since: Some(..)`
 std/session.stored !> std/web/sessions.in_store   # can fail with `TooLarge`: `?`
 std/session.in_memory !> std/web/sessions.in_memory   # `most:`
 std/database/redis.session_store !> std/web/sessions.in_redis   # without `?`
-std/oauth.{OAuthError OAuth connect} -> std/web/oauth.*
-std/oauth.OAuth.* !> std/web/oauth/pretend.in_memory   # a handler by hand: `instead:`
+std/oauth.{OAuthError OAuth} -> std/web/oauth.*
+std/oauth.connect -> std/web/oauth.client
+std/oauth.OAuth.* !> std/web/oauth/pretend.oauth   # a handler by hand: `instead:`
 std/oauth.Provider !> std/web/oauth.Provider   # opaque: `Provider.openid`, `Provider.new`
 std/oauth.Provider.* !> std/web/oauth.Provider   # opaque: the parameters of `Provider.new`; a provider has no name for people
 std/oauth.App -> std/web/oauth.App
@@ -874,7 +879,7 @@ std/oauth/pretend.Pretend.* !> std/web/oauth/pretend.Pretend   # opaque: the par
 std/oauth/pretend.provider !> std/web/oauth/pretend.new   # `Pretend.new(app, [back], people)`
 std/oauth/pretend.{person agree decline with_cookies_of token_for} -> std/web/oauth/pretend.*
 std/oauth/pretend.signing_key !> std/web/oauth/pretend.signing_key   # `there.signing_key()`
-std/oauth/pretend.connect !> std/web/oauth/pretend.in_memory   # `pretend.in_memory([there])`
+std/oauth/pretend.connect !> std/web/oauth/pretend.oauth   # `pretend.oauth([there])`
 std/oauth/sign_in.SignIn !> std/web/oauth/sign_in.SignIn   # opaque: `SignIn.new`
 std/oauth/sign_in.SignIn.* !> std/web/oauth/sign_in.SignIn   # opaque: the parameters of `SignIn.new`
 std/oauth/sign_in.{Person key claim routes refusal sign_out check person_of} -> std/web/oauth/sign_in.*
@@ -1015,19 +1020,19 @@ std/objects/requests.* -> -   # inside
 std/objects/server.given_keys !> std/cloud/aws.new   # `Credentials.new(id, secret)`, and `with aws.keys(..)`
 std/objects/server.options -> -   # parameters
 std/objects/server.options_from_env -> -   # the names were its own; read them with `std/system/settings`
-std/objects/server.keep !> std/cloud/storage.connect_s3   # parameters, inside of `aws.keys` or `aws.connect`
+std/objects/server.keep !> std/cloud/storage.in_s3   # parameters, inside of `aws.keys` or `aws.machine_keys`
 std/aws.Keys -> std/cloud/aws.Credentials
 std/aws.keys !> std/cloud/aws.new   # `Credentials.new(id, secret, session: ..)`
 std/aws.{AwsError AwsKeys sign sign_url} -> std/cloud/aws.*
 std/aws.with_session !> std/cloud/aws.new   # `Credentials.new(id, secret, session: ..)`
-std/aws.Source !> std/cloud/aws.connect   # looks everywhere
+std/aws.Source !> std/cloud/aws.machine_keys   # looks everywhere
 std/aws.region_from_env -> std/cloud/aws.region
-std/aws.source_from_env !> std/cloud/aws.connect   # a block, not a value
+std/aws.source_from_env !> std/cloud/aws.machine_keys   # a block, not a value
 std/aws.is_region -> -   # inside
-std/aws.with_keys !> std/cloud/aws.keys   # `with aws.keys(credentials)`; `aws.connect` looks for them
+std/aws.with_keys !> std/cloud/aws.keys   # `with aws.keys(credentials)`; `aws.machine_keys` looks for them
 std/dynamo.{Attribute key and Expression expr embed name join Write put update delete check only_if Search query scan KeyType KeyShape Table Request Answer found nothing DynamoError Dynamo read get get_all transact_get write write_and_get transact_write put_all delete_all Page page create_table answered connect} -> -   # in the package `dynamodb`
 std/dynamo.Action -> -   # `WriteAction` of the package `dynamodb`
 std/dynamo.{ToAttribute FromAttribute} -> -   # `deriving (Codec)`, for the package `dynamodb`
 std/dynamo.{each all} -> -   # `stream` of the package `dynamodb`
-std/dynamo.{Options options options_from_env} -> -   # parameters of `connect` of the package `dynamodb`
+std/dynamo.{Options options options_from_env} -> -   # parameters of `client` of the package `dynamodb`
 std/dynamo.{object field unfit decode_field decode_variant decode_value unknown_variant checked decode_choice as_object} -> -   # only `deriving` needed it

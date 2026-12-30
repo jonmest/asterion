@@ -33,14 +33,14 @@ fn within[T](
   let answer = world.answer
 
   let result = attempt {
-    with async.simulate(start: Time.from_unix_seconds(0))
+    with async.simulated(start: Time.from_unix_seconds(0))
     with http.answered(fn(request) {
       asked = asked.push(request)
       answer(request)
     })
     with files.in_memory(contents: world.files)
     with env.in_memory(variables: world.variables)
-    with aws.connect(profile:)?
+    with aws.machine_keys(profile:)?
     body()?
   }
 

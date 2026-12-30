@@ -7,7 +7,7 @@ effect Log {
 
 test "no task outlives its scope" {
   let mut events: Array[String] = []
-  handle async.simulate(fn() {
+  handle async.simulated(fn() {
     async.scope(fn(outer) {
       outer.spawn(fn() {
         async.scope(fn(inner) {

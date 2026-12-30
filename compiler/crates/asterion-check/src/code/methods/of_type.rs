@@ -89,29 +89,6 @@ impl<'program> Checker<'program, '_> {
             .is_some_and(|owner| head == Some(Head::Of(owner)))
     }
 
-    /// Says in one line where a dot looks for the functions of a type.
-    // [EXP-39]
-    pub(crate) fn where_a_dot_looks(&self, ty: TyId) -> String {
-        let named = self.head(ty);
-        let Some(item) = self.declaration_of_type(ty) else {
-            return format!(
-                "`{named}` has no module, so a dot looks only in the traits that this file can name"
-            );
-        };
-        let program = self.context.program();
-        let place = program.module_of(item);
-        let module = if place == self.item.file {
-            "this file".to_owned()
-        } else {
-            let path = program.modules.path_of(place);
-            path.map_or_else(|| "its file".to_owned(), |path| format!("`{path}`"))
-        };
-        format!(
-            "a dot looks in {module}, the module of `{named}`, and then in the traits that this file can \
-             name"
-        )
-    }
-
     /// The report about `response.text()`, where `text` in the module of the type takes something
     /// else first.
     // [EXP-64]

@@ -65,7 +65,7 @@ fn a_task_under_a_handler_that_goes_on_is_an_error() {
         // The block of a scope is in a task too, and so is one with a limit of time.
         "later { async.scope(fn(_) Ask.ask(1)) }",
         "later { async.timeout(Duration.seconds(1)) { Ask.ask(1) } }",
-        "later { async.map([1, 2], at_once: 2, change: fn(n) Ask.ask(n)) }",
+        "later { async.map([1, 2], parallel: 2, change: fn(n) Ask.ask(n)) }",
         // Through functions of the program, by name, as a variable, and with other handlers between.
         "later { in_a_task() }",
         "later(in_a_task)",
@@ -73,7 +73,7 @@ fn a_task_under_a_handler_that_goes_on_is_an_error() {
         "later { now { 1 } + twice(fn() Ask.ask(1)).0 }",
         "later { attempt { in_a_task() } }",
         // As an argument, which has its value before the function that gets it begins.
-        "later { async.map([1, 2], at_once: 2, change: fn(n) Ask.ask(n)).sum() }",
+        "later { async.map([1, 2], parallel: 2, change: fn(n) Ask.ask(n)).sum() }",
         "later { [in_a_task()].map(fn(n) n + 1) }",
         "later { let body = fn() in_a_task(); [body(), body()].len() }",
         "later { [async.timeout(Duration.seconds(1)) { waiting() }].len() }",
@@ -110,7 +110,7 @@ fn a_handle_in_the_same_function_and_one_in_a_test_are_named() {
         "pub fn f() -> i32 does Async {\n  \
            handle in_a_task() {\n    \
              Ask.ask(n) => { let all = resume(n); all + 1 }\n  }\n}\n\n\
-         test \"a\" {\n  with async.simulate\n  let _ = later { in_a_task() }\n}\n",
+         test \"a\" {\n  with async.simulated\n  let _ = later { in_a_task() }\n}\n",
         &["2 a task uses `Ask` here", "9 a task uses `Ask` here"],
     );
 }
@@ -130,7 +130,7 @@ fn whoever_only_waits_or_runs_the_tasks_itself_can_use_the_handler() {
         // What a closure does counts where it is called.
         "later { let ask = fn() in_a_task(); now { ask() } }",
         "later { twice(fn() later { Ask.ask(1) }.0).0 + Ask.ask(3) }",
-        "later { async.simulate { in_a_task() } }",
+        "later { async.simulated { in_a_task() } }",
         "async.scope(fn(s) s.spawn(fn() later { waiting() }).wait())",
     ] {
         compare(
@@ -236,7 +236,7 @@ fn hooks[T](body: fn() -> T does (Hook, Async)) -> T does Async {
   handle body() { Hook.run(note, body) => { noted(note) { body() }; resume(()) } }
 }
 
-fn simulated[T, E](body: fn() -> T does (Async, E)) -> T does E { async.simulate { body() } }
+fn simulated[T, E](body: fn() -> T does (Async, E)) -> T does E { async.simulated { body() } }
 fn kept[E](body: kept fn() -> i32 does E) -> Job[E] { Job { run: body } }
 
 pub type Job[E] = { run: fn() -> i32 does E }
@@ -324,11 +324,11 @@ fn a_call_whose_functions_share_a_variable_is_fine_without_tasks_beside_each_oth
         "  noted(fn(_) ()) { tasks(); sum = 3 }",
         // The code cannot run tasks, or they take turns.
         "  noted(note) { let _ = Ask.ask(1); sum = 3 }",
-        "  async.simulate { noted(note) { tasks(); sum = 3 } }",
+        "  async.simulated { noted(note) { tasks(); sum = 3 } }",
         "  simulated { noted(note) { tasks(); sum = 3 } }",
         // A copy of a number is no function.
         "  let _ = with_note(note) { [1].fold(sum, fn(sum, n) sum + n) }",
-        "  noted(note) { async.simulate { later() }; sum = 3 }",
+        "  noted(note) { async.simulated { later() }; sum = 3 }",
         // The variable belongs to one of them.
         "  noted(note) { let mut sum = 1; tasks(); sum += 1; let _ = sum }",
         "  [1, 2].map(fn(n) { sum += n; n }).fold((), fn(_, n) { sum += n })",

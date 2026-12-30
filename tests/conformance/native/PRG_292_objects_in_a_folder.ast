@@ -9,7 +9,7 @@ import std/time (Clock, duration)
 fn in_test[T](
   body: fn() -> T does (Storage, Files, Async, Clock, Fail[StorageError]),
 ) -> T does Fail[StorageError] {
-  with async.simulate
+  with async.simulated
   with files.in_memory(contents: [])
   with storage.in_folder("photos")
   body()?
@@ -149,7 +149,7 @@ test "a list with many pages goes through the files once, unless the program wri
 }
 
 test "a folder without a name is that of the program" {
-  with async.simulate
+  with async.simulated
   with files.in_memory(contents: [])
   with storage.in_folder("")
   put("a", "a")?

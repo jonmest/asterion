@@ -256,7 +256,7 @@ pub(super) fn step(cell: &Arc<Cell>) -> Arc<Cell> {
             Step::Waits(target) => {
                 answer = fibers::wait(target, fiber).unwrap_or_else(|| {
                     failure::panic(
-                        "code inside `async.simulate` waited on a task or handler from outside",
+                        "code inside `async.simulated` waited on a task or handler from outside",
                     )
                 });
             }

@@ -17,7 +17,7 @@ use super::lines;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seen {
     /// Its number, as in the message when every task waits (EFF-43), or 0 for `main` or the body of
-    /// `async.simulate`.
+    /// `async.simulated`.
     pub number: u64,
     /// What it does.
     pub does: Does,
@@ -43,7 +43,7 @@ pub fn all() -> Vec<Seen> {
     all_of(Clock::Real)
 }
 
-/// The same for a test: every task under `async.simulate`.
+/// The same for a test: every task under `async.simulated`.
 #[must_use]
 pub fn all_in_test() -> Vec<Seen> {
     all_of(Clock::Simulated)

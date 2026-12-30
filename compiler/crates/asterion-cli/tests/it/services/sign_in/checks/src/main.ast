@@ -27,14 +27,14 @@ fn main() {
   let address = Env.arguments().first().unwrap_or("memory")
   if address == "memory" {
     let provider = Provider.keycloak("https://id.test", "shop")
-    async.simulate(start: Clock.now()) {
-      with pretend.in_memory(apps.all(provider))
+    async.simulated(start: Clock.now()) {
+      with pretend.oauth(apps.all(provider))
       with people.in_memory
       run(provider, [])?
     }?
   } else {
     let provider = Provider.keycloak(address, "shop")
-    oauth.connect {
+    oauth.client {
       with people.at_keycloak
       if Env.arguments().contains("keys") {
         renewed_keys.run(provider, address)

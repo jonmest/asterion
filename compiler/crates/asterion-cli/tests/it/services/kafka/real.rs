@@ -153,7 +153,7 @@ import std/time (Clock)
 fn read(servers: String, run: String) -> Unit
   does KafkaClient, Async, Clock, Log, Random, Fail[KafkaError], Fail[DecodeError], Fail[String]
 {
-  with kafka.connect(servers)?
+  with kafka.client(servers)?
   // The other tests read this topic too, so it is an order like theirs.
   let order = "{\"run\":\"${run}\",\"customer\":0,\"number\":0}"
   kafka.send(kafka.text("asterion-test", order))?

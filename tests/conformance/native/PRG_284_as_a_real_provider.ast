@@ -29,10 +29,10 @@ fn asked(guard: Guard, token: String) -> String does OAuth, Clock {
 
 test "an API that asks the provider hears the same as one that has its keys" {
   with random.seeded(7)
-  with async.simulate
+  with async.simulated
 
   let there = Pretend.new(shop(), [], [])
-  with pretend.in_memory([there])
+  with pretend.oauth([there])
   let by_keys = Guard.new(id_provider, "orders")
   let by_asking = Guard.asking(shop(), "orders", lives: duration"1ms")
 
@@ -62,9 +62,9 @@ test "an API that asks the provider hears the same as one that has its keys" {
 
 test "an app without a secret gets no token in its own name, and no answer about one" {
   with random.seeded(7)
-  with async.simulate
+  with async.simulated
   let tool = App.new(id_provider, "tool")
-  with pretend.in_memory([Pretend.new(tool, [], [])])
+  with pretend.oauth([Pretend.new(tool, [], [])])
   let made = TokenService.new(tool, "https://api.test").token().map(fn(_) ())
   assert(made == Err(Refused("unauthorized_client", "")))
   assert(asked(Guard.asking(tool, "orders"), "any") == "503 tokens cannot be checked at the moment")
@@ -72,7 +72,7 @@ test "an app without a secret gets no token in its own name, and no answer about
 
 test "a provider can have an address with a query" {
   with random.seeded(7)
-  with async.simulate
+  with async.simulated
 
   let back = "https://shop.test/back"
   let own = Provider.new(
@@ -83,7 +83,7 @@ test "a provider can have an address with a query" {
   )
 
   let app = App.new(own, "shop", secret: Some(Secret.new("secret")))
-  with pretend.in_memory([Pretend.new(app, [back], [pretend.person("7", "Ada", "ada@shop.test")])])
+  with pretend.oauth([Pretend.new(app, [back], [pretend.person("7", "Ada", "ada@shop.test")])])
 
   let routes = sign_in.routes(SignIn.new(app, back, Key.new()), "/in", fn(_, found) match found {
     Ok({ person, .. }) => http.text(person.key())

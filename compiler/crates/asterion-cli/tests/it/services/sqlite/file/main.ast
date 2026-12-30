@@ -103,7 +103,7 @@ fn stopped() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
 fn two_writers(path: String) -> Unit does Sqlite, Database, Console, Fail[DatabaseError] {
   database.transaction {
     let _ = add("first")?
-    show(sqlite.connect(path, wait: Duration.millis(200)) { add("second")? })
+    show(sqlite.database(path, wait: Duration.millis(200)) { add("second")? })
   }?
 }
 
@@ -148,30 +148,30 @@ fn main() -> Unit
   let folder = Env.arguments()[0]
   let path = "${folder}/things.db"
 
-  sqlite.connect(path, within: Duration.millis(500)) {
+  sqlite.database(path, within: Duration.millis(500)) {
     work(path)?
     print_line("${Files.list(folder)?.len()} files")
     Database.execute(sql"vacuum into ${"${folder}/copy.db"}")?
   }?
 
   print_line(Files.list(folder)?.sort().debug())
-  show(sqlite.connect("${folder}/copy.db", count))
+  show(sqlite.database("${folder}/copy.db", count))
 
   Files.write_text(
     "${folder}/letter.txt",
     "Dear Ada, this is a letter and no database, so it is not one.",
   )?
 
-  show(sqlite.connect("${folder}/letter.txt", count))
-  show(sqlite.connect("${folder}/nowhere/a.db", count))
+  show(sqlite.database("${folder}/letter.txt", count))
+  show(sqlite.database("${folder}/nowhere/a.db", count))
 
   // SQLite takes these for databases that are gone at the end, and gives each connection its own.
-  show(sqlite.connect("", count))
-  show(sqlite.connect(":memory:", count))
+  show(sqlite.database("", count))
+  show(sqlite.database(":memory:", count))
 
   // A name that is no UTF-8, as `Files.list` gives it, and a text that is no name.
-  sqlite.connect("${folder}/r\u{0}e9.db", after_a_migration)?
+  sqlite.database("${folder}/r\u{0}e9.db", after_a_migration)?
   print_line("${Files.exists("${folder}/r\u{0}e9.db")?}")
-  show(sqlite.connect("${folder}/a\u{0}b.db", count))
-  sqlite.connect("${folder}/notes.db", after_a_migration)?
+  show(sqlite.database("${folder}/a\u{0}b.db", count))
+  sqlite.database("${folder}/notes.db", after_a_migration)?
 }

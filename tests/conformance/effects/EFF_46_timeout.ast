@@ -7,7 +7,7 @@ effect Log {
 
 fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let mut events: Array[String] = []
-  let value = handle async.simulate(body) {
+  let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
       resume(())
@@ -17,7 +17,7 @@ fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
 }
 
 test "timeout returns Some when body ends in time and None when time is up" {
-  let fast = async.simulate(fn() {
+  let fast = async.simulated(fn() {
     async.timeout(Duration.millis(50), fn() {
       Async.sleep(Duration.millis(10))
       42
@@ -25,7 +25,7 @@ test "timeout returns Some when body ends in time and None when time is up" {
   })
   assert(fast == Some(42))
 
-  let slow = async.simulate(fn() {
+  let slow = async.simulated(fn() {
     async.timeout(Duration.millis(10), fn() {
       Async.sleep(Duration.millis(50))
       42
@@ -33,10 +33,10 @@ test "timeout returns Some when body ends in time and None when time is up" {
   })
   assert(slow == None)
 
-  let immediate = async.simulate(fn() async.timeout(Duration.millis(0), fn() 7))
+  let immediate = async.simulated(fn() async.timeout(Duration.millis(0), fn() 7))
   assert(immediate == Some(7))
 
-  let exact_tie = async.simulate(fn() {
+  let exact_tie = async.simulated(fn() {
     async.timeout(Duration.millis(10), fn() {
       Async.sleep(Duration.millis(10))
       7
@@ -71,7 +71,7 @@ test "timeout cancels tasks inside a scope and waits for their defers" {
 }
 
 test "nested timeouts with shorter and longer limits" {
-  let shorter_outer = async.simulate(fn() {
+  let shorter_outer = async.simulated(fn() {
     async.timeout(Duration.millis(10), fn() {
       async.timeout(Duration.millis(50), fn() {
         Async.sleep(Duration.millis(100))
@@ -81,7 +81,7 @@ test "nested timeouts with shorter and longer limits" {
   })
   assert(shorter_outer == None)
 
-  let shorter_inner = async.simulate(fn() {
+  let shorter_inner = async.simulated(fn() {
     async.timeout(Duration.millis(50), fn() {
       async.timeout(Duration.millis(10), fn() {
         Async.sleep(Duration.millis(100))
@@ -91,7 +91,7 @@ test "nested timeouts with shorter and longer limits" {
   })
   assert(shorter_inner == Some(None))
 
-  let both_ok = async.simulate(fn() {
+  let both_ok = async.simulated(fn() {
     async.timeout(Duration.millis(50), fn() {
       async.timeout(Duration.millis(20), fn() {
         Async.sleep(Duration.millis(5))
@@ -104,7 +104,7 @@ test "nested timeouts with shorter and longer limits" {
 }
 
 test "failure inside timeout propagates instead of returning None" {
-  let result: Result[Option[i32], String] = async.simulate(fn() {
+  let result: Result[Option[i32], String] = async.simulated(fn() {
     async.timeout(Duration.millis(50), fn() {
       Async.sleep(Duration.millis(5))
       Fail.raise("broke")

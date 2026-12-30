@@ -105,7 +105,7 @@ fn sign_in(request: Request, logins: Rate) -> Response does Async, Clock, Fail[R
 }
 ```
 
-The program makes `logins` once where it starts, with `Rate.new(most: 5, each: Duration.minutes(15))`. `logins.wait(name)` waits for its turn instead, as for a service that takes ten requests in a second. For a limit on how many run at the same time, use a lock with places: `Lock.new(at_once: 5)`.
+The program makes `logins` once where it starts, with `Rate.new(most: 5, each: Duration.minutes(15))`. `logins.wait(name)` waits for its turn instead, as for a service that takes ten requests in a second. For a limit on how many run at the same time, use a lock with places: `Lock.new(at_most: 5)`.
 
 ### Not the Same Again
 `Cache` of `std/async/cache` keeps values in memory, here a thousand books for a minute. If a hundred requests ask for the same book at the same time, the shop is asked once:
@@ -292,7 +292,7 @@ effect Notes {
 }
 
 /// Runs `body` with notes in the file at `path`.
-fn in_file[T, E](path: String, body: fn() -> T does (Notes, E)) -> T does Files, E {
+fn notes_in_file[T, E](path: String, body: fn() -> T does (Notes, E)) -> T does Files, E {
   let mut notes = Files.read_text(path).unwrap_or("")
   handle body() {
     Notes.add(note) => {
@@ -311,13 +311,13 @@ fn add(request: Request) -> Response does Notes, Fail[FileError] {
 
 fn main() {
   with log.to_standard_error
-  with in_file("notes.txt")
+  with notes_in_file("notes.txt")
   HttpServer.serve("127.0.0.1:8080", [Route.post("/notes", add)])?
 }
 
 test "a failed save is a failure of the one who saves" {
   with files.in_memory(failing: [("notes.txt", Other("the disk is full"))])
-  with in_file("notes.txt")
+  with notes_in_file("notes.txt")
   assert(Notes.add("tea").is_err())
 }
 ```
@@ -450,7 +450,7 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 `asterion build --image` for a page with its service, such as `examples/projects_board`, gives one image with both.
 
 ## SQL Databases
-`std/database` asks a database in SQL. Code has the effect `Database`, and `main` decides which one it is. `sqlite.connect` takes a file, so there is no server to run. A small service needs nothing else:
+`std/database` asks a database in SQL. Code has the effect `Database`, and `main` decides which one it is. `sqlite.database` takes a file, so there is no server to run. A small service needs nothing else:
 
 ```ml
 import std/database (Database, DatabaseError, Migration, sql)
@@ -475,7 +475,7 @@ fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseErr
 }
 
 fn main() {
-  with sqlite.connect("shop.db")?
+  with sqlite.database("shop.db")?
   Database.migrate(tables())?
   Database.execute(sql"insert into orders (customer) values (${"Ada"})")?
   print_line("${orders_of("Ada")?.len()} orders")
@@ -516,13 +516,13 @@ fn total() -> i64 does Database, Fail[DatabaseError] {
 - A failure says whether something was kept: nothing after `NotConnected`, `Conflict`, and `TimedOut`, and after `ConnectionLost` nobody knows. After `NotConnected` and `Conflict`, `async.retry { database.transaction { ... }? }?` does the whole transaction again. If a machine loses its network in the middle of a transaction, the server takes it back after about a minute, and its locks are free. A program that tries again after `ConnectionLost` needs a key that makes the second time harmless, as `on conflict do nothing` does.
 - `Database.migrate` applies each migration once, and `Migration.from_files` makes them of `.sql` files such as `0007-shops-by-name.sql`. Each is a transaction. For a statement that cannot be in one, such as `create index concurrently`, the code says so: `runs: OneByOne` in a `Migration`, or `Migration.from_files(files, one_by_one: ["0007-shops-by-name"])`. A table of SQLite ends with `strict`, so that a column takes only values of its type. The program from before can still be running, or be started again, so a migration only adds. What nobody uses any more goes in a later one.
 
-For **PostgreSQL**, `main` is different: `with postgres.connect(Env.variable("DATABASE_URL")?)?` of `std/database/postgres`, with an address such as `postgres://user:password@host:5432/name`. It uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. The addresses that hosts such as Neon, Supabase, RDS, and Render show can be used as they are; for a server whose certificate the system does not know, `sslrootcert=<file>` in the address names the file with its authority. `connections: 20` in the call allows more than ten.
+For **PostgreSQL**, `main` is different: `with postgres.database(Env.variable("DATABASE_URL")?)?` of `std/database/postgres`, with an address such as `postgres://user:password@host:5432/name`. It uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. The addresses that hosts such as Neon, Supabase, RDS, and Render show can be used as they are; for a server whose certificate the system does not know, `sslrootcert=<file>` in the address names the file with its authority. `connections: 20` in the call allows more than ten.
 
 A test asks a real server with `with postgres.in_test(tables())`, which gives it a database of its own. The variable `TEST_POSTGRES_URL` says where the server is, and without it the test tells how to start one.
 
 `Postgres.listen(url, "jobs")` hears what others send with `notify`, for a queue in a table.
 
-**At night.** `std/database/observed` shows what is slow. `with observed.logged(longest: duration"200ms")` after `connect` writes a warning for each slow statement, and for a transaction that is open for long. It says apart from each other how long a statement ran, and how long it waited because all connections were in use. `observed.measured` does the same for [metrics](#logs-numbers-and-traces), and `observed.traced` for traces. That one stands in the code of a request, after `observed.traced(request)` of `std/net/http/observed`, so that a statement is a part of its request.
+**At night.** `std/database/observed` shows what is slow. `with observed.logged(longest: duration"200ms")` after `postgres.database` writes a warning for each slow statement, and for a transaction that is open for long. It says apart from each other how long a statement ran, and how long it waited because all connections were in use. `observed.measured` does the same for [metrics](#logs-numbers-and-traces), and `observed.traced` for traces. That one stands in the code of a request, after `observed.traced(request)` of `std/net/http/observed`, so that a statement is a part of its request.
 
 [`examples/notes_database`](../examples/notes_database) is a small service with SQLite, and [`examples/orders_database`](../examples/orders_database) one with PostgreSQL and Redis.
 
@@ -549,7 +549,7 @@ fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
 }
 
 fn main() {
-  with redis.connect(Env.variable("REDIS_URL")?)?
+  with redis.client(Env.variable("REDIS_URL")?)?
   print_line("visit ${welcome("a1", "Ada")?}")
   let visitor: Option[Visitor] = Redis.get("session:a1")?
   let length: i64 = Redis.ask(cmd"strlen ${"session:a1"}")?
@@ -559,7 +559,7 @@ fn main() {
 
 `expires` says when a value is gone by itself. `cmd` writes every command that has no function. With `redis://`, the connection is not encrypted; use `rediss://` between machines. In a test, `with redis.in_memory` needs no server. It runs no scripts of your own; for them, `with redis.in_test` gives the test a database of a real server, which the variable `TEST_REDIS_URL` names, and without it the test says how to start one.
 
-**A cache:** `Redis.cached("book:${id}", After(Duration.minutes(10))) { load(id)? }` gives the value of a key, or makes it once and keeps it. If Redis is away, or if the value cannot be read because a new version of the program has another type, the value is made. `with redis.logged` after `redis.connect` writes down when that happens, and which commands were slow or failed.
+**A cache:** `Redis.cached("book:${id}", After(Duration.minutes(10))) { load(id)? }` gives the value of a key, or makes it once and keeps it. If Redis is away, or if the value cannot be read because a new version of the program has another type, the value is made. `with redis.logged` after `redis.client` writes down when that happens, and which commands were slow or failed.
 
 **What a failure says:** After `NotConnected`, `TimedOut`, and `Rejected`, nothing was changed, but a script that is refused in the middle keeps what it did before. After `ConnectionLost`, nobody knows, so `async.retry` does not try again by itself. A counter can then have counted.
 
@@ -604,7 +604,7 @@ fn keep_letter(name: String, letter: String) -> Unit does Storage, Fail[StorageE
 
 fn main() {
   with aws.keys(Credentials.new(Env.variable("STORAGE_KEY")?, Env.variable("STORAGE_SECRET")?))
-  with storage.connect_s3("https://storage.example.com", "letters", "us-east-1")
+  with storage.in_s3("https://storage.example.com", "letters", "us-east-1")
   keep_letter("tea.txt", "Dear Ada")?
   print_line(Storage.get("letters/tea.txt")?.read_text()?)
   print_line(Storage.download_link("letters/tea.txt", Duration.minutes(10))?)
@@ -613,7 +613,7 @@ fn main() {
 
 With `only: IfAbsent`, `put` fails with `Changed` if the key is taken. `write` and `get_stream` are for files that are larger than the memory, and `put_file` and `get_file` for those on the disk. A link lets a browser read or write one object for some time, so that large files do not pass through the service.
 
-During development, `with storage.in_folder("photos")` keeps the objects as files in place of the two lines with `with`, and `with storage.in_memory` is for tests. On a machine of AWS, `with aws.connect?` finds the keys of its role. [`examples/photo_album`](../examples/photo_album) uses all of this.
+During development, `with storage.in_folder("photos")` keeps the objects as files in place of the two lines with `with`, and `with storage.in_memory` is for tests. On a machine of AWS, `with aws.machine_keys?` finds the keys of its role. [`examples/photo_album`](../examples/photo_album) uses all of this.
 
 ## Passwords and Keys
 `std/crypto/passwords` keeps passwords as hashes, which nobody can turn back:
@@ -778,7 +778,7 @@ fn routes(
 }
 ```
 
-A link to `/in?to=/orders` leads to the provider and back to `/orders`. The provider needs `https://shop.example.com/in/back` in its list. `main` writes `with oauth.connect` around the server. `person.key()` says who somebody is; an e-mail address does not, because it can go to somebody else. In a test, and in `main` while you develop, `with pretend.in_memory([there])` of `std/web/oauth/pretend` is the provider.
+A link to `/in?to=/orders` leads to the provider and back to `/orders`. The provider needs `https://shop.example.com/in/back` in its list. `main` writes `with oauth.client` around the server. `person.key()` says who somebody is; an e-mail address does not, because it can go to somebody else. In a test, and in `main` while you develop, `with pretend.oauth([there])` of `std/web/oauth/pretend` is the provider.
 
 ## Tokens
 An API for other programs puts `bearer.required` around its routes. A route says what it needs, and who asks is in `Bearer.access()`:
@@ -848,7 +848,7 @@ In a terminal, that is `2026-12-22T08:57:16.004000Z INFO order placed shop=Lund 
 
 A warning or an error that comes more than a hundred times in a second is left out from then on, and one line says how often it came. If nobody reads the log, lines are lost and the service goes on.
 
-**What the library has to say** is there too: `HttpServer.serve`, `grpc.serve`, `tcp.serve`, `kafka.connect`, and `postgres.connect` write into the same log, and have `Log` in their types. No request and no message waits for it. A log somewhere else is a handler of your own:
+**What the library has to say** is there too: `HttpServer.serve`, `grpc.serve`, `tcp.serve`, `kafka.client`, and `postgres.database` write into the same log, and have `Log` in their types. No request and no message waits for it. A log somewhere else is a handler of your own:
 
 ```ml
 import std/net/kafka (Kafka)
@@ -867,7 +867,7 @@ fn alarms[T, E](body: fn() -> T does (Log, E)) -> T does Kafka, Log, E {
 }
 ```
 
-It stands in `main` after `kafka.connect`, whose own entries go to the log around it. So a server of Kafka that is away is no reason to write to Kafka.
+It stands in `main` after `kafka.client`, whose own entries go to the log around it. So a server of Kafka that is away is no reason to write to Kafka.
 
 `std/observe/metrics` counts and measures for Prometheus, which reads `Metrics.text()`:
 
@@ -955,8 +955,8 @@ type Order = { id: i64, customer: String, sum: i64 } deriving (Codec)
 
 fn main() {
   with log.to_standard_error
-  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
-  with postgres.connect(Env.variable("DATABASE_URL")?)?
+  with kafka.client(Env.variable("KAFKA_SERVERS")?)?
+  with postgres.database(Env.variable("DATABASE_URL")?)?
   with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
   let order: Order = received.decode()?
   Database.execute(
@@ -975,7 +975,7 @@ When it is repaired, send what was set aside to a topic that only this program r
 
 `consume_batches` gives its block many messages at once, such as for one file with 10,000 of them. `kafka.read("orders")` is a [stream](1-language.md#streams) of all messages of a topic for a question that is asked once, and `kafka.follow("prices")` goes on with the new ones, for a table in memory. Neither needs a group. `received.cloud_event()` reads CloudEvents in both of their forms.
 
-**To see how it goes:** `kafka.connect` writes entries that begin with `kafka: ` into the log when a server is away, members come and go, or a message is tried again. `with kafka.measured` counts messages, failures, and what is left to read. `kafka.problems()` has what is wrong now, for an alarm.
+**To see how it goes:** `kafka.client` writes entries that begin with `kafka: ` into the log when a server is away, members come and go, or a message is tried again. `with kafka.measured` counts messages, failures, and what is left to read. `kafka.problems()` has what is wrong now, for an alarm.
 
 A test needs no server. Every topic has three partitions there, and `twice` gives each message a second time, as after a crash:
 
@@ -996,7 +996,7 @@ fn bill_all() -> Unit does Kafka, Async, Bills, Fail[KafkaError], Fail[DecodeErr
 
 test "an order that comes twice is one bill" {
   let mut bills: Map[i64, Order] = Map.new()
-  let (_, sent) = async.simulate {
+  let (_, sent) = async.simulated {
     with log.ignored
     with kafka.collected(given: [kafka.json("orders", Order { id: 7 })], twice: true)
     handle bill_all()? {
@@ -1059,7 +1059,7 @@ fn step(kind: StepKind) -> Step does Clock, Async {
 }
 
 /// Runs `body` with `Parcels` done by the carrier.
-pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, Async, E {
+pub fn parcels[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, Async, E {
   with scope = async.scope
   handle body() {
     Parcels.send(parcel) => resume(

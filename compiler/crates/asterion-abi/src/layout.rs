@@ -53,8 +53,8 @@ pub fn mask_offset(fields: u32, field: u32) -> Option<i32> {
 }
 
 /// The tag of the object of a handler of `Async` that the runtime library answers itself: that of
-/// `main`, or of `async.simulate`. Its one field is the closure of `sleep`, which has the number of
-/// the scheduler of `async.simulate` as its second field (EFF-21, EFF-24).
+/// `main`, or of `async.simulated`. Its one field is the closure of `sleep`, which has the number of
+/// the scheduler of `async.simulated` as its second field (EFF-21, EFF-24).
 pub const SYSTEM_ASYNC: u16 = 0xa5;
 
 /// The tag of an object of handlers, and of a handler. Each of its fields is 0 or the address of an

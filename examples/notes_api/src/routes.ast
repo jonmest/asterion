@@ -21,7 +21,7 @@ pub effect Requests {
 }
 
 /// Runs `body` with a counter of requests.
-pub fn counting_requests[T, E](body: fn() -> T does (Requests, E)) -> T does E {
+pub fn requests[T, E](body: fn() -> T does (Requests, E)) -> T does E {
   let mut count = 0
   handle body() {
     Requests.next() => {
@@ -50,7 +50,7 @@ fn current_stats() -> Stats does Store, Requests {
 
 /// Runs `body` with every change of `Store` published to `changes`, each with the version that it
 /// makes, and with `Changes` answered by subscriptions to it.
-pub fn publishing[T, E](
+pub fn changes[T, E](
   changes: Publisher[Versioned[Change]],
   body: fn() -> T does (Store, Changes, E),
 ) -> T does Store, Requests, Async, E {
@@ -127,7 +127,7 @@ fn listed(query: String) -> Array[NoteView] does Store {
 
 /// Runs `body` with `Notes` done by the stored notes. This stands around one call, so a change that
 /// cannot be saved ends that call alone.
-pub fn serving[T, E](
+pub fn notes[T, E](
   body: fn() -> T does (Notes, E),
 ) -> T does Store, Requests, Changes, Fail[FileError], E {
   handle body() {
@@ -159,7 +159,7 @@ pub fn serving[T, E](
   }
 }
 
-/// Answers one request, counting it as a request served. A call of `Notes` is done by `serving`,
+/// Answers one request, counting it as a request served. A call of `Notes` is done by `notes`,
 /// and the changes are sent as they come; for any other path it gives `None`, and the
 /// service answers the request itself. A change that cannot be saved fails, for which the server
 /// answers with status 503 and goes on.
@@ -167,7 +167,7 @@ pub fn route(
   request: Request,
 ) -> Response does Store, Requests, Changes, Http, HttpStream, Async, Fail[FileError] {
   let _ = Requests.next()
-  match calling.answer_in_parts(api(), request, fn(call) serving { Notes.serve(call) }?)? {
+  match calling.answer_in_parts(api(), request, fn(call) notes { Notes.serve(call) }?)? {
     Some(response) => response
     None => match request.path() {
       "/import" => importer.answer(request)?

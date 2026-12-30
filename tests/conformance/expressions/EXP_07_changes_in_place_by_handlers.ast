@@ -183,7 +183,7 @@ test "nested handlers change the same variable" {
 }
 
 test "a clause runs for two tasks of a scope" {
-  let items = async.simulate(fn() {
+  let items = async.simulated(fn() {
     let mut items = [9]
     items = items.push(8)
 
@@ -217,7 +217,7 @@ test "a clause runs for two tasks of a scope" {
 }
 
 test "a clause waits inside of the change" {
-  let items = async.simulate(fn() {
+  let items = async.simulated(fn() {
     let mut items = [9]
     items = items.push(8)
 

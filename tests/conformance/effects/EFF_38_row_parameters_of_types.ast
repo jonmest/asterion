@@ -102,7 +102,7 @@ test "closures of such an implementation wait when the row waits" {
   }
 
   let ((), seen) = logged(
-    fn() async.simulate(fn() {
+    fn() async.simulated(fn() {
       run_job(job.doubled())
       run_job(twice(job))
     }),

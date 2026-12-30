@@ -67,7 +67,7 @@ test "a program that is asked without a network gets the same" {
 }
 
 test "the log has the status and the reason" {
-  with async.simulate
+  with async.simulated
   with random.seeded(7)
 
   let asked = fn(why: String) {

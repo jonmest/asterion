@@ -8,7 +8,7 @@ import std/testing (every_case, one_of)
 import std/time (Clock, Duration, Time, Zone)
 
 import attribute (Attribute, key)
-import client/connect (connect) as connecting
+import client/connect (client) as connecting
 import driver (Dynamo)
 import error (DynamoError)
 import expression (expr, name)
@@ -40,7 +40,7 @@ fn against[T](
 ) -> (Result[T, DynamoError], Array[(String, String)]) {
   let mut asked: Array[(String, String)] = []
   let mut time = 0
-  with async.simulate
+  with async.simulated
 
   let service = fn(request: Request) {
     let action = request.header("x-amz-target").unwrap_or("")
@@ -64,7 +64,7 @@ fn against[T](
   let run = fn() {
     with http.answered(service)
     with aws.keys(Credentials.new("id", "secret", session: Some("session")))
-    with connect("eu-north-1", endpoint: Some("http://table:8000/"))
+    with client("eu-north-1", endpoint: Some("http://table:8000/"))
     body()
   }
 
@@ -337,11 +337,11 @@ test "a password in the address is shown nowhere" {
     let login = one_of(["ada:hunter2", "ada:a/hunter2"])
     let status = one_of([500, 400, 302])
 
-    let answer = async.simulate {
+    let answer = async.simulated {
       with http.answered(fn(_) http.text("no", status: status))
       with random.seeded(7)
       with aws.keys(Credentials.new("id", "hunter2"))
-      with connect("eu-north-1", endpoint: Some("https://${login}@away.test/"))
+      with client("eu-north-1", endpoint: Some("https://${login}@away.test/"))
       let found: Result[Option[Link], DynamoError] = get("links", key("code", "a"))
       found
     }

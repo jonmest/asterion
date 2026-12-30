@@ -24,6 +24,6 @@ fn k[T](x: T) -> T { x.copy() }
 fn l() -> Unit { let _ = i32.parse("1") }
 => main:2 warning[ARC-21] `x`: `x` gets values, but they are never used
 => main:5 error[EFF-06] `x?`: this can fail with `i32`, but the type of `f` does not say so (write `does Fail[i32]` after the type of the result)
-=> main:6 error[EXP-39] `x.missing()`: there is no function `missing` for the type `i32` (a dot looks in `std/core/integer`, the module of `i32`, and then in the traits that this file can name)
+=> main:6 error[EXP-39] `x.missing()`: `i32` has no function `missing` (`i32` is a type of the standard library: write a function of your own and call it `missing(x)`)
 => main:7 error[EFF-06] `i32.parse("1")`: `Integer.parse` can fail with `NumberError`, but the type of `i` does not say so (write `does Fail[NumberError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call)
-=> main:9 error[EXP-39] `x.copy()`: there is no function `copy` for the type `T` (a value never changes, so nothing has to be copied: write `let other = value`) (`T` has no module, so a dot looks only in the traits that this file can name)
+=> main:9 error[EXP-39] `x.copy()`: `T` has no function `copy` (a value never changes, so nothing has to be copied: write `let other = value`)

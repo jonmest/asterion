@@ -160,7 +160,7 @@ pub mod names {
         ARBITRARY = TESTING "Arbitrary";
         ARGUMENTS = ARGS "Arguments";
         ASYNC = ASYNC "Async";
-        ASYNC_SIMULATE = ASYNC "simulate";
+        ASYNC_SIMULATED = ASYNC "simulated";
         BROWSER = BROWSER "Browser";
         CHANNEL = ASYNC "Channel";
         CLOCK = TIME "Clock";
@@ -209,7 +209,7 @@ pub mod names {
         METRICS = METRICS "Metrics";
         METRICS_IN_MEMORY = METRICS "in_memory";
         OAUTH = OAUTH "OAuth";
-        OAUTH_IN_MEMORY = OAUTH_PRETEND "in_memory";
+        OAUTH_PRETENDED = OAUTH_PRETEND "oauth";
         OPTION_OK_OR = OPTION "ok_or";
         POSTGRES = POSTGRES "Postgres";
         PROCESSES = PROCESSES "Processes";

@@ -80,7 +80,7 @@ test "the boss signs in again before the salaries" {
   let backs = ["https://desk.test/in/back", "https://desk.test/again/back"]
 
   with browser.world
-  with pretend.in_memory([Pretend.new(app, backs, people)])
+  with pretend.oauth([Pretend.new(app, backs, people)])
 
   let serve = fn(request: Request) {
     http.answer(service(app, browser.key()), request).expect("no failure")

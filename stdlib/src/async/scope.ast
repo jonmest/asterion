@@ -67,7 +67,7 @@ pub fn cancel[T](task: Task[T]) -> Unit does Async {
 /// import std/async (Async)
 /// import std/time (duration)
 ///
-/// let answer = async.simulate {
+/// let answer = async.simulated {
 ///   async.timeout(duration"5s") {
 ///     Async.sleep(duration"1h")
 ///     "late"

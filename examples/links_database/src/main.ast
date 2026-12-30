@@ -48,8 +48,8 @@ fn keep(request: Request) -> Response does Dynamo, Clock, Fail[Refusal], Fail[Dy
 
 fn main() {
   with log.to_standard_error
-  with aws.connect?
-  with dynamodb.connect(
+  with aws.machine_keys?
+  with dynamodb.client(
     aws.region()?,
     endpoint: Env.variable("AWS_ENDPOINT_URL_DYNAMODB").ok(),
   )

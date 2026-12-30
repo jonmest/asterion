@@ -15,7 +15,7 @@ fn cleans_up_badly() -> Unit does Async {
 
 test "a task whose deferred code panicked inside of a catch can still be cancelled" {
   let mut went_on = false
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     async.timeout(Duration.millis(10), fn() {
       let message = assert_panics { cleans_up_badly() }
       assert(message.starts_with("in the deferred code"))
@@ -31,7 +31,7 @@ test "a task whose deferred code panicked inside of a catch can still be cancell
 
 test "a panic inside of a timeout is caught" {
   let message = assert_panics {
-    async.simulate(fn() {
+    async.simulated(fn() {
       async.timeout(Duration.millis(100), fn() {
         let held = ["a", "b"]
         Async.sleep(Duration.millis(5))
@@ -46,7 +46,7 @@ test "a panic inside of a timeout is caught" {
 
 test "a panic after a timeout ran out is caught" {
   let message = assert_panics {
-    async.simulate(fn() {
+    async.simulated(fn() {
       let ran = async.timeout(Duration.millis(5), fn() {
         defer { let _text = "deferred" }
         Async.sleep(Duration.millis(100))
@@ -61,7 +61,7 @@ test "a panic after a timeout ran out is caught" {
 
 test "a panic in a task inside of a timeout is caught" {
   let message = assert_panics {
-    async.simulate(fn() {
+    async.simulated(fn() {
       async.timeout(Duration.millis(100), fn() {
         async.scope(fn(s) {
           s.spawn(fn() {
@@ -79,7 +79,7 @@ test "a panic in a task inside of a timeout is caught" {
 
 test "a lock that the task already holds is a panic that is caught" {
   let message = assert_panics {
-    let _ = async.simulate(fn() {
+    let _ = async.simulated(fn() {
       let lock = Lock.new()
       let held = ["a"]
       lock.run(fn() {
@@ -94,7 +94,7 @@ test "a lock that the task already holds is a panic that is caught" {
 
 test "a channel without room is a panic that is caught" {
   let message = assert_panics {
-    async.simulate(fn() {
+    async.simulated(fn() {
       async.scope(fn(s) {
         let held = ["a"]
         let _: Channel[i32] = s.channel(0)
@@ -107,7 +107,7 @@ test "a channel without room is a panic that is caught" {
 
 test "a subscription without room is a panic that is caught" {
   let message = assert_panics {
-    async.simulate(fn() {
+    async.simulated(fn() {
       async.scope(fn(s) {
         let news: Publisher[i32] = s.publisher()
         let _ = news.subscribe(0)
@@ -119,7 +119,7 @@ test "a subscription without room is a panic that is caught" {
 
 test "tasks that all wait are stopped by a panic that is caught" {
   let message = assert_panics {
-    async.simulate(fn() {
+    async.simulated(fn() {
       async.scope(fn(s) {
         let numbers: Channel[i32] = s.channel(1)
         let lock = Lock.new()
@@ -145,15 +145,15 @@ test "tasks that all wait are stopped by a panic that is caught" {
     })
   }
 
-  assert(message.starts_with("`async.simulate` cannot go on"))
+  assert(message.starts_with("`async.simulated` cannot go on"))
 }
 
 test "the deadlock of a simulation inside of a task is caught there" {
-  let result = async.simulate(fn() {
+  let result = async.simulated(fn() {
     async.scope(fn(s) {
       let outer = s.spawn(fn() {
         assert_panics {
-          async.simulate(fn() {
+          async.simulated(fn() {
             let lock = Lock.new()
             async.scope(fn(inner) {
               let numbers: Channel[i32] = inner.channel(1)
@@ -168,7 +168,7 @@ test "the deadlock of a simulation inside of a task is caught there" {
     })
   })
 
-  assert(result.starts_with("`async.simulate` cannot go on"))
+  assert(result.starts_with("`async.simulated` cannot go on"))
 }
 
 test "the text that would be too long is a panic that is caught" {
@@ -178,7 +178,7 @@ test "the text that would be too long is a panic that is caught" {
 
 test "deferred code that waits on a cancelled task is a panic that is caught" {
   let message = assert_panics {
-    async.simulate(fn() {
+    async.simulated(fn() {
       async.timeout(Duration.millis(10), fn() {
         async.scope(fn(s) {
           let other = s.spawn(fn() {

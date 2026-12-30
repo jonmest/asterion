@@ -25,9 +25,9 @@ test "a number, a text, and the debug text of an array" {
   assert(written(fn() report(11)) == expected)
 }
 
-test "a handler catches the functions under async.simulate as well" {
+test "a handler catches the functions under async.simulated as well" {
   let text = written(fn() {
-    async.simulate(fn() {
+    async.simulated(fn() {
       print_line("first")
       Async.sleep(Duration.millis(5))
       print_line(2)

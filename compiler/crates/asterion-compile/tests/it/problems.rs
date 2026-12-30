@@ -1035,10 +1035,10 @@ fn a_type_of_the_library_is_not_told_to_implement_a_trait_of_the_library() {
         assert!(told.contains(wanted), "{written}: {told}");
         assert!(!told.contains("Iter"), "{written}: {told}");
     }
-    // With nothing close, and too many functions for a list, there is nothing to say.
+    // Nothing is close, and there are too many functions for a list.
     for written in ["page.find(1)", "(1, 2).map(fn(x) x)", "5.map(fn(x) x)"] {
         let told = advice(written);
-        assert!(told.contains("there is no function"), "{written}: {told}");
+        assert!(told.contains("` has no function `"), "{written}: {told}");
         assert!(!told.contains("Iter"), "{written}: {told}");
     }
     // Here the trait is what is missing.
@@ -1455,7 +1455,7 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
         (
             "std/async (Async)",
             "Async.check()",
-            "`with async.simulate`",
+            "`with async.simulated`",
         ),
         (
             "std/time (Clock)",
@@ -1485,10 +1485,10 @@ fn the_type_of_what_writes_into_the_log_says_so() {
         ("serve", "HttpServer.serve(\"a:1\", [])?"),
         ("serve", "grpc.serve(\"a:1\", [])?"),
         ("serve", "tcp.serve(\"a:1\", fn(_) ())?"),
-        ("connect", "with kafka.connect(\"a:1\")?; print_line(\"b\")"),
+        ("client", "with kafka.client(\"a:1\")?; print_line(\"b\")"),
         (
-            "connect",
-            "with postgres.connect(\"a\")?; print_line(\"b\")",
+            "database",
+            "with postgres.database(\"a\")?; print_line(\"b\")",
         ),
     ] {
         let said = problems_with_advice(&format!("{imports}\nfn main() {{\n  {call}\n}}\n"));

@@ -47,7 +47,7 @@ enum Tasks {
     InTurn,
 }
 
-/// What each function simulates. `async.simulate` is a built-in function, and others pass what they get to it.
+/// What each function simulates. `async.simulated` is a built-in function, and others pass what they get to it.
 pub(super) fn simulated(functions: &[Function], async_effect: Option<ItemId>) -> Simulated {
     let mut simulated = Simulated::default();
     loop {

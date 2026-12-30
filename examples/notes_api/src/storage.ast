@@ -58,10 +58,7 @@ fn next_id_of(notes: Array[Note]) -> i32 {
 }
 
 /// Runs `body` with notes that live only in memory.
-pub fn memory_notes[T, E](
-  initial: Array[Note],
-  body: fn() -> T does (Store, E),
-) -> T does (Clock, E) {
+pub fn in_memory[T, E](initial: Array[Note], body: fn() -> T does (Store, E)) -> T does (Clock, E) {
   let mut notes = initial
   let mut next_id = next_id_of(initial)
 
@@ -146,7 +143,7 @@ fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileEr
 /// server, and end the service for everybody.
 ///
 /// When a program has `Files` and `Async`, file operations wait, so two requests can interleave.
-pub fn file_notes[T, E](
+pub fn in_folder[T, E](
   folder: String,
   body: fn() -> T does (Store, E),
 ) -> T does (Files, Clock, Async, Fail[FileError], E) {

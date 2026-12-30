@@ -36,7 +36,7 @@ test "a span belongs to the one around it, and all to one trace" {
 }
 
 test "a span that a failure leaves has failed, and tasks belong to the span around them" {
-  let (result, spans) = async.simulate {
+  let (result, spans) = async.simulated {
     trace.collected {
       trace.span("all") {
         with scope = async.scope

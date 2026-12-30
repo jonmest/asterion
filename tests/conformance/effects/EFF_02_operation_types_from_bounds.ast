@@ -97,5 +97,5 @@ fn slow_numbers() -> (i32, Option[String], Option[i32]) does Async {
 }
 
 test "a clause for such an operation can wait" {
-  assert(async.simulate(slow_numbers) == (150, Some("a"), Some(4)))
+  assert(async.simulated(slow_numbers) == (150, Some("a"), Some(4)))
 }

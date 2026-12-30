@@ -105,7 +105,7 @@ test "a session lives as long as its settings say, however somebody comes and go
     let longest = Duration.hours(one_of(1..=900))
     let visits: Array[(Visit, u16)] = any()
     for in_store in [false, true] {
-      async.simulate {
+      async.simulated {
         with sessions.in_memory
         months(idle, longest, visits, in_store)
       }

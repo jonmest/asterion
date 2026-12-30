@@ -61,7 +61,7 @@ fn many_at_once_take_as_many_connections_as_they_need() -> Unit
   let asked: Channel[Unit] = tasks.channel(1000)
   with address = tcp.served(fn(connection) numbered(asked, 1000, connection)?)?
   let ask = fn(_: i32) Http.get("http://${address}/")?.read_text()?
-  let answers = async.map((0..100).to_array(), at_once: 10, change: ask)?
+  let answers = async.map((0..100).to_array(), parallel: 10, change: ask)?
   let used = answers.distinct().len()
   assert(used <= 10)
 }
@@ -111,7 +111,7 @@ fn no_request_gets_what_is_left_of_another_answer() -> Unit
     }
   }
 
-  let _ = async.map((0..20).to_array(), at_once: 20, change: ask)?
+  let _ = async.map((0..20).to_array(), parallel: 20, change: ask)?
 }
 
 fn answer_is_asked_for_again_when_it_helps() -> Unit

@@ -10,7 +10,7 @@ import std/time (Clock)
 fn in_memory(
   body: fn() -> Unit does (Redis, Async, Clock, Random, Fail[RedisError]),
 ) -> Unit does Random {
-  with async.simulate
+  with async.simulated
   let ended = redis.in_memory { body() }
   if let Err(error) = ended { panic("${error}") }
 }

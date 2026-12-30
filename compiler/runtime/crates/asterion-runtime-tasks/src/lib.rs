@@ -1,7 +1,7 @@
 //! Tasks, scopes, timers, locks, and channels (EFF-21 to EFF-24, EFF-32, EFF-36, EFF-43, EFF-46
 //! to EFF-48).
 //!
-//! Each task runs on a fiber of its own. The scheduler of `async.simulate` runs the tasks that are
+//! Each task runs on a fiber of its own. The scheduler of `async.simulated` runs the tasks that are
 //! ready one after the other, on the stack that started it, in a fixed order. The scheduler of
 //! `main` hands every task that becomes ready to the threads of Tokio, one for each processor
 //! core, so tasks run at the same time; the first `async.scope` of `main` waits until its body

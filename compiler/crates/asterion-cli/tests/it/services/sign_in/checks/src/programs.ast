@@ -26,7 +26,7 @@ fn answer(guard: Guard, token: Secret[String]) -> String does OAuth, Clock {
 
 /// Asks what a program without its own memory of the provider gets.
 fn another_program(app: App, tokens: Tokens) -> String does Work {
-  oauth.connect { why(tokens.renewed(app)) }
+  oauth.client { why(tokens.renewed(app)) }
 }
 
 fn renewing(provider: Provider) -> Unit does Work, Fail[OAuthError] {

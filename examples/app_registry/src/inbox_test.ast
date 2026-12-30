@@ -35,7 +35,7 @@ fn mail_for_acme() -> Array[Message] {
 fn after(
   messages: Array[Message],
 ) -> (Access, Array[Message]) does Fail[KafkaError], Fail[DecodeError], Fail[LogsError] {
-  async.simulate {
+  async.simulated {
     with log.ignored
     with kafka.collected(given: messages, twice: true)
     with logs.in_memory

@@ -18,8 +18,7 @@ Messages can come in any order, and twice. The answer is the same, because the c
 |---|---|
 | `src/core/` | The rules. No Kafka, no database, no clock: events go in, and an answer comes out |
 | `src/sources/` | One module for each topic, which translates its messages into events of the core |
-| `src/logs.ast` | What the service needs of a place that keeps events, and one in memory for tests |
-| `src/logs_in_postgres.ast` | The same in Postgres |
+| `src/logs/` | What the service needs of a place that keeps events. One is in Postgres, and one in memory for tests |
 | `src/inbox.ast` | Brings what arrives in Kafka into the logs |
 | `src/web.ast` | Answers over HTTP |
 | `src/main.ast` | Puts them together |

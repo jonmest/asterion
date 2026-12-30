@@ -202,7 +202,7 @@ impl Writer {
             let items = self.value(scope, Type::Ints, 1);
             scope.add(&name, Type::Ints);
             return format!(
-                "let {name} = async.map(({items}).take(3), at_once: 2, change: fn({number}) {{\n\
+                "let {name} = async.map(({items}).take(3), parallel: 2, change: fn({number}) {{\n\
                  let _ = {number}\n{each}\n}})\nlet _ = {name}"
             );
         }

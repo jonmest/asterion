@@ -120,10 +120,12 @@ rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled
 regex = { version = "=1.13.2", default-features = false, features = [
     "std",
     "unicode",
+    "perf-backtrack",
     "perf-cache",
     "perf-dfa",
     "perf-inline",
     "perf-literal",
+    "perf-onepass",
 ] }
 
 [lints]

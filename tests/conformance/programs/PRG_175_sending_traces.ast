@@ -19,7 +19,7 @@ let headers: Array[Header] = [Header { name: "x-key", value: "abc" }]
 fn simulated[T](body: fn() -> T does (Async, Clock, Random)) -> T {
   let mut looks: i64 = 0
   let mut count: u8 = 0
-  with async.simulate
+  with async.simulated
 
   handle body() {
     Clock.now() => {

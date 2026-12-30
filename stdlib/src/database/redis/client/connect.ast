@@ -22,7 +22,8 @@ import std/time (Clock, Duration, duration)
 ///
 /// It needs a server on its own, or the one of a group that takes writes, and not a cluster, whose
 /// servers share the keys.
-pub(pkg) fn connect[T, E](
+/// also: connect, pool
+pub(pkg) fn client[T, E](
   url: String,
   connections: usize = 10,
   wait: Duration = duration"5s",
@@ -34,7 +35,7 @@ pub(pkg) fn connect[T, E](
   serving(url, settings, fn(error) Fail.raise(error), body)?
 }
 
-/// What `connect` can be told.
+/// What `client` can be told.
 pub(pkg) type PoolSettings = {
   connections: usize,
   wait: Duration,
@@ -50,7 +51,7 @@ pub(pkg) let usual: PoolSettings = PoolSettings {
   most_bytes: 67108864,
 }
 
-/// `connect`, which gives a server that cannot be reached to `refused`. So a failure of `body` is never taken for one of the
+/// `client`, which gives a server that cannot be reached to `refused`. So a failure of `body` is never taken for one of the
 /// connection.
 pub(pkg) fn serving[T, E](
   url: String,
@@ -60,7 +61,7 @@ pub(pkg) fn serving[T, E](
 ) -> T does Tcp, Async, Clock, E {
   let { connections, wait, within, most_bytes } = settings
   if connections == 0 {
-    panic("`redis.connect` needs at least one connection")
+    panic("`redis.client` needs at least one connection")
   }
 
   let target = match read_address(url) {

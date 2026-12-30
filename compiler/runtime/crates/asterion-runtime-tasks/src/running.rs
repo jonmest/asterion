@@ -36,7 +36,7 @@ pub(super) enum Clock {
 pub(super) enum Target {
     /// The handler of `main`: the real scheduler that runs, if any.
     Real,
-    /// The scheduler of an `async.simulate`.
+    /// The scheduler of an `async.simulated`.
     Simulated(Id),
 }
 

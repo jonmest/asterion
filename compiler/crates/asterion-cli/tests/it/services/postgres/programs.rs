@@ -139,7 +139,7 @@ import std/observe/log
 fn main() {
   with log.to_standard_error(least: Warning)
   let url = Env.variable("DATABASE_URL")?
-  postgres.connect(url, connections: 1, within: Duration.millis(500), body: fn() {
+  postgres.database(url, connections: 1, within: Duration.millis(500), body: fn() {
     print_line(Inspect.usage().databases.debug())
     async.scope(fn(scope) {
       for _ in 0..2 {
@@ -278,7 +278,7 @@ fn main() {
   let url = Env.variable("DATABASE_URL")?
   for url in [url.replace("sslmode=disable", "sslmode=no-verify"), url] {
     let (_, entries) = log.collected {
-      with postgres.connect(url)?
+      with postgres.database(url)?
       let _: i32 = Database.query_one(sql"select 1")?
     }?
     print_line(entries.map(fn(entry) "${entry.level} ${entry.message} ${entry.fields[1].debug()}").debug())

@@ -11,7 +11,7 @@ fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
 /// measuring goes on.
 fn set_back[T](body: fn() -> T does (Async, Clock)) -> T {
   let mut day = 0
-  async.simulate {
+  async.simulated {
     handle body() {
       Clock.now() => {
         day += 1
@@ -74,7 +74,7 @@ test "never more than so many in any stretch of time" {
       now
     })
 
-    let found = async.simulate {
+    let found = async.simulated {
       let rate = Rate.new(most:, each: Duration.millis(each))
       times.map(fn(time) {
         Async.sleep(Duration.millis(time - millis()))
@@ -87,7 +87,7 @@ test "never more than so many in any stretch of time" {
 }
 
 test "thousands in a time count as exactly as a few" {
-  let found = async.simulate {
+  let found = async.simulated {
     let rate = Rate.new(most: 3000, each: Duration.millis(3500))
     (0..10000).map(fn(_) {
       let is_taken = rate.take("x").is_ok()
@@ -99,7 +99,7 @@ test "thousands in a time count as exactly as a few" {
 }
 
 test "each key counts on its own" {
-  let found = async.simulate {
+  let found = async.simulated {
     let rate = Rate.new(most: 1, each: Duration.seconds(1))
     ["ada", "bob", "ada", ""].map(fn(name) rate.take(name).is_ok())
   }
@@ -108,7 +108,7 @@ test "each key counts on its own" {
 
 test "tasks that wait get their turn in the order in which they came" {
   let mut turns: Array[String] = []
-  handle async.simulate(fn() {
+  handle async.simulated(fn() {
     let rate = Rate.new(most: 2, each: Duration.seconds(1))
     with tasks = async.scope
 
@@ -144,7 +144,7 @@ test "tasks that wait get their turn in the order in which they came" {
 effect Log { fn write(text: String) -> Unit }
 
 test "a failure says when, and that trying again helps" {
-  let found = async.simulate {
+  let found = async.simulated {
     let rate = Rate.new(most: 1, each: Duration.seconds(2))
     let first = rate.take("x")
     let second = rate.take("x")
@@ -157,7 +157,7 @@ test "a failure says when, and that trying again helps" {
 }
 
 test "keys from outside do not fill the memory" {
-  let found = async.simulate {
+  let found = async.simulated {
     let rate = Rate.new(most: 1, each: Duration.hours(1), keys: 100)
     let first = rate.take("ada")
     let again = rate.take("ada")
@@ -181,7 +181,7 @@ test "keys from outside do not fill the memory" {
 
 test "limits that make no sense are panics" {
   let made = fn(most: usize, millis: i64, keys: usize) assert_panics {
-    async.simulate { let _ = Rate.new(most:, each: Duration.millis(millis), keys:) }
+    async.simulated { let _ = Rate.new(most:, each: Duration.millis(millis), keys:) }
   }
   assert(made(0, 1, 1).contains("room for at least one"))
   assert(made(1, 0, 1).contains("a time longer than none"))

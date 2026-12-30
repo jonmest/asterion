@@ -23,7 +23,7 @@ fn watched[T](body: fn() -> T does (Work, Async)) -> (T, i32, i32) {
   let mut most = 0
   let mut began = 0
 
-  let result = async.simulate {
+  let result = async.simulated {
     handle body() {
       Work.begin(_) => {
         began += 1
@@ -44,14 +44,14 @@ fn watched[T](body: fn() -> T does (Work, Async)) -> (T, i32, i32) {
 
 test "the results have the order of the items, and only so many run at once" {
   let items: Array[i64] = [50, 10, 40, 20, 30]
-  assert(watched(fn() async.map(items, at_once: 2, change: work)) == (items, 2, 5))
-  assert(watched(fn() async.map(items, at_once: 100, change: work)) == (items, 5, 5))
-  assert(watched(fn() async.map([], at_once: 3, change: work)) == ([], 0, 0))
+  assert(watched(fn() async.map(items, parallel: 2, change: work)) == (items, 2, 5))
+  assert(watched(fn() async.map(items, parallel: 100, change: work)) == (items, 5, 5))
+  assert(watched(fn() async.map([], parallel: 3, change: work)) == ([], 0, 0))
 }
 
 test "the first failure cancels the rest and goes on" {
   let (result, _, began) = watched {
-    async.map([10, 20, 30, 40], at_once: 2, change: fn(item) {
+    async.map([10, 20, 30, 40], parallel: 2, change: fn(item) {
       let done = work(item)
       if done == 20 { Fail.raise("no ${done}") }
       done
@@ -86,8 +86,8 @@ test "a failure that comes first goes on" {
 }
 
 test "nothing to run at once is a panic" {
-  let none = assert_panics { let _ = watched(fn() async.map([1], at_once: 0, change: work)) }
+  let none = assert_panics { let _ = watched(fn() async.map([1], parallel: 0, change: work)) }
   assert(none.contains("at least one task"))
   let empty: Array[fn() -> i32 does Async] = []
-  assert(assert_panics { async.simulate { async.first(empty) } }.contains("at least one body"))
+  assert(assert_panics { async.simulated { async.first(empty) } }.contains("at least one body"))
 }

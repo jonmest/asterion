@@ -16,7 +16,7 @@ fn take_away(id: String) -> Unit does Redis, Fail[RedisError] {
 }
 
 fn main() {
-  with redis.connect(Env.arguments()[0])?
+  with redis.client(Env.arguments()[0])?
   let _: Reply = Redis.ask(cmd"flushdb")?
   let first = streams.add("work", "first")?
 
