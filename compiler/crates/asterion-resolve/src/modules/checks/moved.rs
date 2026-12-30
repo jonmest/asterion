@@ -74,18 +74,13 @@ fn find<'table>(table: &'table str, path: &str, name: &str) -> Option<Moved<'tab
     })
 }
 
-/// Whether every module knows what is in a module of the library: the prelude passes it on, or it has
-/// the functions of a built-in type.
+/// Whether every module knows what is in a module of the library, because the prelude passes it on.
 fn needs_no_import(program: Program<'_>, module: &str) -> bool {
     let of_prelude = program.modules.find_in_library(module).is_some_and(|file| {
         let index = program.index_of(file);
         index.is_some() && index == program.modules.prelude()
     });
-    let mut primitives = Primitive::ALL.into_iter();
-    of_prelude
-        || module == paths::CORE
-        || module == paths::ARRAY
-        || primitives.any(|primitive| primitive.module() == Some(module))
+    of_prelude || module == paths::CORE
 }
 
 /// The modules that have the names of the module `path` now. The one with the same last word comes

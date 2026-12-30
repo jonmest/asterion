@@ -3,13 +3,12 @@
 
 use asterion_diag::{Edit, Hint, Location, Report};
 use asterion_span::{FileId, ItemId, NodeId, Symbol};
-use asterion_spec::library;
 
-use crate::modules::checks::indexes;
+use crate::modules::checks::{imports, indexes};
 use crate::modules::item_tree::{ImportedName, Item, ItemKind, Visibility};
 use crate::modules::names::Program;
 use crate::modules::passed_on::Given;
-use crate::modules::{item_tree, suggest};
+use crate::modules::suggest;
 
 /// The most modules that a message names.
 const MOST: usize = 3;
@@ -178,11 +177,10 @@ impl<'program> Missing<'program> {
         let own = self.program.modules.path_of(file);
         let mut found = self.found();
         // Nobody imports the functions of a type that every module knows.
-        let is_of_type = |path: &str| {
-            library::FUNCTIONS_OF
-                .iter()
-                .any(|known| known.module == path)
-        };
+        let modules = self.program.modules;
+        let known = self.program.types_of_prelude().into_iter();
+        let known: Vec<_> = known.filter_map(|ty| modules.path_of(ty.id.file)).collect();
+        let is_of_type = |path: &String| known.contains(path);
         found.retain(|found| {
             let is_other = found.role == Role::Declared && !is_of_type(&found.path);
             self.is_upper() || is_other || Some(&found.path) == own.as_ref()
@@ -442,7 +440,7 @@ impl<'program> Missing<'program> {
     /// already.
     fn line(&self, path: &str, name: &str) -> String {
         if self.visibility != Visibility::Private {
-            return format!("{} ({name})", item_tree::head(self.visibility, path));
+            return format!("{} ({name})", imports::head(self.visibility, path));
         }
         let symbols = self.program.symbols;
         let tree = (self.program.trees)(self.from);

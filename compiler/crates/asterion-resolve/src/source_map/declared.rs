@@ -121,7 +121,12 @@ pub fn declarations_with(
             Item::Extern(block) => Parent::ExternBlock(block.clone()),
             Item::Trait(block) => Parent::Trait(ids.next(&identity(&item)), block.clone()),
             Item::Impl(block) => Parent::Impl(ids.next(&identity(&item)), block.clone()),
-            Item::Fn(_) | Item::TypeDecl(_) | Item::Effect(_) | Item::Const(_) | Item::Test(_) => {
+            Item::Fn(_)
+            | Item::TypeDecl(_)
+            | Item::BuiltInType(_)
+            | Item::Effect(_)
+            | Item::Const(_)
+            | Item::Test(_) => {
                 let id = ids.next(&identity(&item));
                 let derived = declarations::derived(&item, id, &mut ids, several);
                 let written = remote::declarations(&item, id, api, &mut ids);
@@ -185,7 +190,7 @@ impl Ids<'_> {
     }
 }
 
-/// The functions in a trait, an implementation, or an `extern` block.
+/// The functions in a trait, an implementation, or an `extern` block, and the types in such a block.
 fn functions(parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaration> {
     let (list, owner) = match parent {
         Parent::Trait(id, block) => (block.members(), Some(id)),
@@ -194,8 +199,12 @@ fn functions(parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaration> {
         Parent::File | Parent::Derived(_) => return Vec::new(),
     };
     let owner = owner.map(|owner| ids.symbols.text(owner.name));
+    let types = list.iter().filter(|_| owner.is_none());
+    let types = types.flat_map(ast::MemberList::built_in);
+    let types: Vec<_> = types.map(Item::BuiltInType).collect();
     let functions = list.into_iter().flat_map(|list| list.functions());
-    let functions = functions.map(Item::Fn).map(|syntax| {
+    let all = types.into_iter().chain(functions.map(Item::Fn));
+    let functions = all.map(|syntax| {
         let name = identity(&syntax);
         Declaration {
             // Only tests have a dot in their name as well, so no other code finds these.
@@ -250,6 +259,7 @@ pub(crate) fn identity(item: &Item) -> String {
         Item::Trait(item) => item.name(),
         Item::Effect(item) => item.name(),
         Item::Const(item) => item.name(),
+        Item::BuiltInType(item) => item.name(),
         Item::Impl(item) => return format!("impl {}", impl_header(item)),
         Item::Test(item) => {
             let name = item.name().map(|name| name.syntax().to_string());

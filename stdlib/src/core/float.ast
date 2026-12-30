@@ -13,6 +13,12 @@
 import std/core/digits (rounded_text, without_exponent)
 
 extern "intrinsic" {
+  /// A number with a fraction, in 32 bits. It has the functions of `Float` and of `Numeric`.
+  pub(pkg) type f32
+
+  /// A number with a fraction, in 64 bits. It has the functions of `Float` and of `Numeric`.
+  pub(pkg) type f64
+
   fn is_decimal_number(text: local String) -> Bool does ()
   fn number_from_text[F](text: local String) -> F does ()
   fn number_from_f64[F](number: f64) -> F does ()

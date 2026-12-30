@@ -113,6 +113,19 @@ fn a_value_and_its_type_offer_the_functions_of_every_file() {
     assert_eq!(of_module, ["parse", "Document", "written_out"]);
 }
 
+// [PKG-24], [MOD-45]
+#[test]
+fn a_function_that_the_index_does_not_pass_on_is_offered_to_nobody() {
+    let more =
+        "import yaml/parser (Document)\n\npub(pkg) fn size_of(document: Document) -> usize { 1 }\n";
+    let user = "import yaml (Document)\nimport yaml/more\n\n\
+                pub fn f(one: Document) -> usize { let _ = one.^text\n  more.size_of(one) }\n";
+    let world = World::new(&[data(&[("yaml/more", more), ("other", user)])]);
+    let of_value = labels(&world);
+    assert!(of_value.contains(&"written_out".to_owned()), "{of_value:?}");
+    assert!(!of_value.contains(&"size_of".to_owned()), "{of_value:?}");
+}
+
 // [PKG-24], [MOD-34]
 #[test]
 fn a_jump_leads_to_the_declaration_and_not_to_the_index() {

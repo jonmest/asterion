@@ -27732,7 +27732,7 @@ fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E
 })
 fn service_name[E](#0 service: Service[E]) #0.name
 fn service_file[E](#0 service: Service[E]) #0.file
-fn answer[E](#0 service: Service[E], #1 call: Call) does (E, GrpcCaller, Async) {
+fn answer_call[E](#0 service: Service[E], #1 call: Call) does (E, GrpcCaller, Async) {
   let #2 answer: fn(Call) -> Answered does (E, GrpcCaller, Async) = #0.answer
   #2(#1)
 }
@@ -27779,9 +27779,9 @@ fn take[E](#0 arrived: Arrived, #1 most_bytes: usize, #2 services: Array[Service
       let #10 call: Call = new_call(#4, #7, #0.is_small, #1)
       let #13 is_whole: Bool = answer_alone[(E, Async)](#4, #0.method, fn() does (E, Async) {
         let #12 is_in_time: Bool = with_caller[Bool, (E, Async)](#0, fn() does (E, Async, GrpcCaller) match #0.limit {
-          Some{_0: #11 limit: i64} => is_some[Unit](timeout[Unit, (E, GrpcCaller)](millis(#11), fn() does (E, Async, GrpcCaller) say_why(#3, #0.method, answer[E](#9, #10))))
+          Some{_0: #11 limit: i64} => is_some[Unit](timeout[Unit, (E, GrpcCaller)](millis(#11), fn() does (E, Async, GrpcCaller) say_why(#3, #0.method, answer_call[E](#9, #10))))
           None{} => {
-            say_why(#3, #0.method, answer[E](#9, #10))
+            say_why(#3, #0.method, answer_call[E](#9, #10))
             true
           }
         })

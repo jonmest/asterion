@@ -21,6 +21,8 @@
 import std/core/stream/text_lines as of_bytes
 
 extern "intrinsic" {
+  /// A text: a row of `Char`.
+  pub(pkg) type String
   fn byte_length(text: local String) -> usize does ()
   fn text_chars(text: local String) -> Array[Char] does ()
   fn text_from_chars(characters: local Array[Char]) -> String does ()

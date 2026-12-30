@@ -19,6 +19,33 @@
 /// ```
 
 extern "intrinsic" {
+  /// A whole number from -128 to 127. It has the functions of `Integer` and of `Numeric`.
+  pub(pkg) type i8
+
+  /// A whole number from -32768 to 32767. It has the functions of `Integer` and of `Numeric`.
+  pub(pkg) type i16
+
+  /// A whole number from -2147483648 to 2147483647. It has the functions of `Integer` and of `Numeric`.
+  pub(pkg) type i32
+
+  /// A whole number from -2^63 to 2^63 - 1. It has the functions of `Integer` and of `Numeric`.
+  pub(pkg) type i64
+
+  /// A whole number from 0 to 255. It has the functions of `Integer` and of `Numeric`.
+  pub(pkg) type u8
+
+  /// A whole number from 0 to 65535. It has the functions of `Integer` and of `Numeric`.
+  pub(pkg) type u16
+
+  /// A whole number from 0 to 4294967295. It has the functions of `Integer` and of `Numeric`.
+  pub(pkg) type u32
+
+  /// A whole number from 0 to 2^64 - 1. It has the functions of `Integer` and of `Numeric`.
+  pub(pkg) type u64
+
+  /// A whole number for a length or a position, from 0 to 2^53 - 1. It has the functions of `Integer` and of `Numeric`.
+  pub(pkg) type usize
+
   fn is_whole_number(text: local String) -> Bool does ()
   fn number_text_fits[N](text: local String, like: N) -> Bool does ()
   fn number_from_text[N](text: local String) -> N does ()

@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use asterion_spec::{between, deriving, library};
+use asterion_spec::library::paths;
+use asterion_spec::{between, deriving};
 
 use super::{files, indexes};
 
@@ -23,8 +24,8 @@ pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSe
     // Any other name for several traits is imported, and its module imports what it stands for.
     let homes = all.values().filter(|(module, _)| is_for_deriving(module));
     let several: Vec<_> = homes.flat_map(|(_, text)| trait_names(text)).collect();
-    let mut left: Vec<&str> = vec![PRELUDE];
-    left.extend(library::ALWAYS);
+    // `[1, 2]` can be a list without an import.
+    let mut left: Vec<&str> = vec![PRELUDE, paths::LIST];
     for text in texts {
         left.extend(imports(text));
         left.extend(derived_in(text, &several));

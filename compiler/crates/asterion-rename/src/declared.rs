@@ -1,6 +1,5 @@
 //! What a name of the old library is.
 
-use asterion_spec::library;
 use asterion_syntax::ast::{AstNode, Fn, Item, ParamList, SourceFile, Type};
 use asterion_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
@@ -42,7 +41,7 @@ pub(crate) fn declared(module: &str, token: &SyntaxToken) -> Option<Declared> {
         if matches!(item, Item::Effect(_) | Item::Trait(_)) {
             What::Member(owner()?)
         } else {
-            What::Function(type_of(module, &function))
+            What::Function(type_of(&function))
         }
     } else if item.syntax() == &node {
         What::Alone
@@ -61,6 +60,7 @@ pub(crate) fn name_of(item: &Item) -> Option<SyntaxToken> {
     match item {
         Item::Fn(function) => function.name(),
         Item::TypeDecl(declared) => declared.name(),
+        Item::BuiltInType(declared) => declared.name(),
         Item::Effect(declared) => declared.name(),
         Item::Trait(declared) => declared.name(),
         Item::Const(value) => value.name(),
@@ -69,9 +69,9 @@ pub(crate) fn name_of(item: &Item) -> Option<SyntaxToken> {
 }
 
 /// The type of the module that a function takes first, or that it gives.
-fn type_of(module: &str, function: &Fn) -> Option<String> {
+fn type_of(function: &Fn) -> Option<String> {
     let file = function.syntax().ancestors().last()?;
-    let own = own_types(module, &file);
+    let own = own_types(&file);
     let parameters = function.params();
     let mut parameters = parameters.iter().flat_map(ParamList::params);
     let first = parameters.next().and_then(|first| first.annotation());
@@ -86,18 +86,23 @@ fn type_of(module: &str, function: &Fn) -> Option<String> {
     names.find_map(|name| own.iter().find(|own| name.text() == own.as_str()).cloned())
 }
 
-/// The types that have their functions in a module.
-fn own_types(module: &str, file: &SyntaxNode) -> Vec<String> {
-    let known = library::FUNCTIONS_OF.iter();
-    let known = known.filter(|known| known.module == module);
-    let mut own: Vec<_> = known.map(|known| known.name.to_owned()).collect();
+/// The types that a file declares.
+fn own_types(file: &SyntaxNode) -> Vec<String> {
+    let mut own = Vec::new();
     let items = SourceFile::cast(file.clone());
     for item in items.iter().flat_map(SourceFile::items) {
-        if let Item::TypeDecl(declared) = item {
-            own.extend(declared.name().map(|name| name.text().to_owned()));
+        if let Item::TypeDecl(declared) = &item {
+            own.extend(declared.name());
+        } else if let Item::Extern(block) = &item {
+            let types = block.members().into_iter();
+            own.extend(
+                types
+                    .flat_map(|types| types.built_in())
+                    .filter_map(|ty| ty.name()),
+            );
         }
     }
-    own
+    own.iter().map(|name| name.text().to_owned()).collect()
 }
 
 /// The name of a type without `local` before it and without its arguments.

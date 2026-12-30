@@ -1,6 +1,5 @@
 //! What the signature of a public function shows.
 
-use asterion_spec::library;
 use asterion_syntax::ast::{AstNode, Fn, Param, ParamList, Type};
 
 use crate::library::Finding;
@@ -125,24 +124,19 @@ fn leaves_room(stream: &str) -> bool {
     last.trim() == "E"
 }
 
-/// Whether a module has the functions of a type that every module knows, and is not imported.
-fn is_of_type(path: &str) -> bool {
-    library::FUNCTIONS_OF
-        .iter()
-        .any(|known| known.module == path)
-}
-
 fn of_parameters(module: &Module, about: &Signature) -> Vec<String> {
     let mut found = Vec::new();
     for (name, ty) in &about.parameters {
-        let ty = ty.trim_start_matches("Option[");
+        let ty = ty
+            .trim_start_matches("local ")
+            .trim_start_matches("Option[");
         let is_length = ty.trim_end_matches(']') == "Duration";
         if is_length && !LENGTHS.contains(&name.as_str()) {
             found.push(format!("`{name}` is a new word for a length of time"));
         }
         // A type of the module has its name.
         let ty = ty.split('[').next().unwrap_or_default();
-        let is_own = module.types().any(|own| ty == own) || is_of_type(module.name());
+        let is_own = module.types().any(|own| ty == own) || module.is_of_prelude();
         if name == module.last_word() && !is_own && module.is_for_all() {
             found.push("a parameter hides the module".to_owned());
         }

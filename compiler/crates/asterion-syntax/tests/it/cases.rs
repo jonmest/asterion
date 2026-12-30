@@ -107,11 +107,40 @@ fn a_function_of_an_extern_block_can_have_a_visibility() {
     assert_eq!(visibilities, 2);
 }
 
-// [FFI-01]
+// [TYP-105]
 #[test]
-fn only_a_function_can_follow_pub_in_an_extern_block() {
+fn an_extern_block_declares_types_by_their_names() {
+    let code = "extern \"intrinsic\" {\n  /// Values.\n  pub(pkg) type Array[T]\n  type f64\n  \
+                fn a() -> i32 does ()\n}\n";
+    let parsed = assert_valid(Entry::File, code);
+    let nodes = parsed.syntax().descendants();
+    let types = nodes.filter(|node| node.kind() == SyntaxKind::BuiltInType);
+    assert_eq!(types.count(), 2);
+}
+
+// [TYP-104]
+#[test]
+fn a_function_of_a_trait_can_ask_for_more_of_a_type_of_the_trait() {
+    let bound = "trait Iter { fn sum[Self.Item: Zero, T](local self) -> Self.Item }\n";
+    let parsed = assert_valid(Entry::File, bound);
+    let nodes = parsed.syntax().descendants();
+    let bounds = nodes.filter(|node| node.kind() == SyntaxKind::SelfBound);
+    assert_eq!(bounds.count(), 1);
+    for code in [
+        "trait Iter { fn sum[Self.Item](self) -> i32 }\n",
+        "trait Iter { fn sum[Self.: Zero](self) -> i32 }\n",
+    ] {
+        assert_invalid(Entry::File, code);
+    }
+}
+
+// [FFI-01], [TYP-105]
+#[test]
+fn only_a_function_and_the_name_of_a_type_are_in_an_extern_block() {
     for code in [
         "extern \"js\" { pub type A = i32 }\n",
+        "extern \"js\" { type A { b: i32 } }\n",
+        "extern \"js\" { opaque type A }\n",
         "extern \"js\" { pub }\n",
         "pub extern \"js\" { fn a() -> i32 does () }\n",
         "trait T { pub fn a() -> i32 }\n",

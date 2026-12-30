@@ -57,7 +57,7 @@ fn wrong() -> String { Pair { items: Box { value: "a" } }.show() }
 => main:34 error[TYP-15] `Box { value: "a" }.first()`: this `Option` should hold `i32`, but holds `String` {expected `Option[i32]`, actual `Option[String]`} [line 34: the type of the result]
 => main:35 error[TYP-20] `get`: `i32` does not implement `Container`
 => main:36 error[TYP-15] `items.first()`: this `Option` should hold `i32`, but holds `C.Item` {expected `Option[i32]`, actual `Option[C.Item]`} [line 36: the type of the result]
-=> main:42 error[EXP-39] `Pair { items: Box { value: "a" } }.show()`: there is no function `show` for the type `Pair` (`Pair[Box[String]]` does not implement `Show`) [line 38: `Show` has this function]
+=> main:42 error[EXP-39] `Pair { items: Box { value: "a" } }.show()`: there is no function `show` for the type `Pair` (`Pair[Box[String]]` does not implement `Show`) (a dot looks in this file, the module of `Pair`, and then in the traits that this file can name) [line 38: `Show` has this function]
 
 trait A { type Item; fn a(self) -> Self.Item }
 trait B { type Item; fn b(self) -> Self.Item }

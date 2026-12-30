@@ -1,9 +1,20 @@
 //! What a trait or an effect has: its functions or its operations.
 
-use asterion_syntax::ast::{AstNode, Fn, TypeDecl};
+use asterion_syntax::ast::{AstNode, Extern, Fn, MemberList, TypeDecl};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::modules::{self, Kind, Member, Role};
+
+/// The nodes of a file that can declare something: also the types that are built into the language, which
+/// stand in a block (TYP-105).
+pub(crate) fn declarations(file: &SyntaxNode) -> impl Iterator<Item = SyntaxNode> {
+    file.children().flat_map(|node| {
+        let block = Extern::cast(node.clone()).and_then(|block| block.members());
+        let types = block.iter().flat_map(MemberList::built_in);
+        let types: Vec<_> = types.map(|ty| ty.syntax().clone()).collect();
+        types.into_iter().chain([node])
+    })
+}
 
 /// The operations of an effect, or the functions of a trait. Other nodes have none.
 pub(crate) fn members(node: &SyntaxNode, text: &str) -> Vec<Member> {

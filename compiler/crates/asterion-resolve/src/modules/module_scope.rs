@@ -4,11 +4,11 @@ use asterion_diag::{Diagnostics, Location, Report};
 use asterion_span::{FileId, ItemId, NodeId, Span, Symbol, TextRange, UnorderedMap};
 use asterion_spec::SpecRule;
 
-use crate::modules::checks::{imports, indexes, moved};
+use crate::modules::checks::{built_in, imports, indexes, moved};
 use crate::modules::elsewhere::{self, Missing};
 use crate::modules::item_tree::{Foreign, Import, Item, ItemKind, ItemTree, Visibility};
 use crate::modules::layers;
-use crate::modules::names::{Definition, Program};
+use crate::modules::names::{BuiltIn, Definition, Primitive, Program};
 use crate::modules::packages::OnlyForTests;
 use crate::modules::passed_on::Given;
 use crate::modules::suggest::Listing;
@@ -101,6 +101,12 @@ impl<'program> Builder<'program> {
             }
             if let Some(denial) = modules.forbidden_foreign(self.file) {
                 self.diagnostics.error(layers::report(denial, place));
+            }
+        }
+        if let ItemKind::BuiltIn(ty) = item.kind {
+            let problem = built_in::problem(&self.program, item.id, ty, place);
+            if let Some(problem) = problem {
+                self.diagnostics.error(problem);
             }
         }
         let name = item.id.name;
@@ -441,6 +447,11 @@ pub(crate) fn definition(item: &Item) -> Definition {
     let id = item.id;
     match item.kind {
         ItemKind::Type(..) => Definition::Type(id),
+        // One that is not there was reported, and nothing else is wrong with a value of `Never`.
+        ItemKind::BuiltIn(built_in) => built_in.map_or(
+            Definition::Primitive(Primitive::Never),
+            BuiltIn::definition,
+        ),
         ItemKind::Trait | ItemKind::TraitAlias => Definition::Trait(id),
         ItemKind::Effect(_) | ItemKind::EffectAlias => Definition::Effect(id),
         ItemKind::Const => Definition::Const(id),

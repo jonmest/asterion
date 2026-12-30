@@ -10,6 +10,8 @@
 /// changes the character before it. What people see as one character can be several of them.
 
 extern "intrinsic" {
+  /// A character of Unicode.
+  pub(pkg) type Char
   fn char_code(character: Char) -> u32 does ()
   fn char_from_code(code: u32) -> Option[Char] does ()
   fn char_is_letter(character: Char) -> Bool does ()

@@ -1,7 +1,5 @@
 //! Finding documentation by a name, or by words that are in it (CMD-06).
 
-use asterion_spec::library;
-
 use crate::modules::{Kind, Module};
 use crate::search::found::{self, Found};
 use crate::search::tasks::{self, Task};
@@ -51,12 +49,6 @@ pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'module
         named = vec![module];
     }
     if named.is_empty() {
-        // `Array`, `String`, and `Char` are declared nowhere: what is said of them is in their module.
-        named = having(
-            &|found| matches!(found, Found::Module(module) if library::module_with_functions_of(name) == Some(&*module.path)),
-        );
-    }
-    if named.is_empty() {
         // A folder of modules without one of its own, such as `std/system`.
         named = having(
             &|found| matches!(found, Found::Module(module) if found::is_in_folder(&module.path, name)),
@@ -73,9 +65,6 @@ pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'module
         {
             return known(&all, &task);
         }
-    }
-    if named.is_empty() {
-        named = having(&|found| found.is_of_number(name));
     }
     // A type that has a function of its own does not get that of a trait.
     let is_own = |found: &Found<'_>| !matches!(found, Found::Member(_, item, _) if item.kind == Kind::Trait && !name.starts_with(&item.name));

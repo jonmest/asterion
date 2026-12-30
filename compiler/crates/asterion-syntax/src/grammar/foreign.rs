@@ -13,23 +13,40 @@ pub(super) fn extern_block(p: &mut Parser<'_>, item: Marker) {
         atoms::expect_string(p);
     }
     items::members(p, |p| {
-        signature(p);
+        declaration(p);
         p.separator(SEMICOLON_OR_COMMA, SyntaxKind::RBrace);
     });
     item.complete(p, SyntaxKind::Extern);
 }
 
-/// A function of an `extern` block, which MAY have a visibility.
-fn signature(p: &mut Parser<'_>) {
-    if !p.at_keyword(SyntaxKind::PubKw) {
+/// A function or a type of an `extern` block, which MAY have a visibility.
+fn declaration(p: &mut Parser<'_>) {
+    let has_visibility = p.at_keyword(SyntaxKind::PubKw);
+    if !has_visibility && !p.at_keyword(SyntaxKind::TypeKw) {
         return items::signature(p);
     }
-    let function = p.start();
-    items::visibility(p);
-    if p.at(SyntaxKind::FnKw) {
-        items::function(p, function, Body::Forbidden);
+    let declaration = p.start();
+    if has_visibility {
+        items::visibility(p);
+    }
+    if p.at_keyword(SyntaxKind::TypeKw) {
+        built_in_type(p, declaration);
+    } else if p.at(SyntaxKind::FnKw) {
+        items::function(p, declaration, Body::Forbidden);
     } else {
         p.expected("`fn`");
-        function.complete(p, SyntaxKind::Error);
+        declaration.complete(p, SyntaxKind::Error);
     }
+}
+
+/// `type Array[T]`, or a type of numbers, whose name is in small letters. Which types there are is checked
+/// when names are resolved.
+// [TYP-105]
+fn built_in_type(p: &mut Parser<'_>, declaration: Marker) {
+    p.bump_as(SyntaxKind::TypeKw);
+    if !p.eat(SyntaxKind::LowerIdent) {
+        p.expect(SyntaxKind::UpperIdent);
+    }
+    items::generics(p);
+    declaration.complete(p, SyntaxKind::BuiltInType);
 }

@@ -3,8 +3,8 @@
 
 use asterion_check::{Checked, Creator, Ty, TyId};
 use asterion_resolve::{
-    Body, DefaultValue, EffectRef, Expr, ExprId, LocalId, Parameter, Pattern, PatternId, Signature,
-    SignatureKind, TypeRef,
+    Body, BuiltIn, DefaultValue, EffectRef, Expr, ExprId, LocalId, Owner, Parameter, Pattern,
+    PatternId, Signature, SignatureKind, TypeRef,
 };
 use asterion_span::{
     Anchor, FileId, ItemId, NodeId, Span, Symbol, TextRange, TextSize, UnorderedMap, UnorderedSet,
@@ -13,7 +13,7 @@ use asterion_syntax::ast::Item;
 
 use crate::files::File;
 use crate::project::checking::{FindChecked, Known};
-use crate::project::completion::{Kept, Owner};
+use crate::project::completion::Kept;
 use crate::project::editor::{self, Inlay, imports, named_fields};
 use crate::project::outline::{self, Outline};
 use crate::project::places::{self, Referred};
@@ -431,8 +431,8 @@ pub(super) fn owner(declared: &Declared<'_>, ty: TyId) -> Option<Owner> {
     let types = &declared.checked?.types;
     match types.get(ty) {
         Ty::Named(item, _) => Some(Owner::Named(*item)),
-        Ty::Primitive(primitive) => Some(Owner::Primitive(*primitive)),
-        Ty::Array(_) => Some(Owner::Array),
+        Ty::Primitive(primitive) => Some(Owner::BuiltIn(BuiltIn::Primitive(*primitive))),
+        Ty::Array(_) => Some(Owner::BuiltIn(BuiltIn::Array)),
         Ty::Error(_)
         | Ty::Param(_)
         | Ty::Associated(_)

@@ -13,7 +13,7 @@ use asterion_spec::SpecRule;
 use crate::checker;
 use crate::code::effects::{declarations, generics};
 use crate::context::Context;
-use crate::program::foreign;
+use crate::program::{foreign, twice};
 use crate::traits::calls::Within;
 use crate::traits::{bounds, declared, functions, implementations, named, required};
 use crate::types::parameters;
@@ -44,6 +44,9 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     }
     check_generics(item, signature, context, &mut diagnostics);
     check_written(item, signature, context, &mut diagnostics);
+    if let SignatureKind::Type(..) | SignatureKind::Effect(_) = &signature.kind {
+        twice::check(item, context, &mut diagnostics);
+    }
     match &signature.kind {
         SignatureKind::Function(_) => {
             functions::check(item, signature, context, &mut diagnostics);
@@ -233,6 +236,7 @@ fn not_allowed(item: ItemId, signature: &Signature, context: &Context<'_>) -> Op
         }
         ItemKind::Function
         | ItemKind::ExternFunction(_)
+        | ItemKind::BuiltIn(_)
         | ItemKind::TraitFunction { .. }
         | ItemKind::ImplFunction
         | ItemKind::Trait

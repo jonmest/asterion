@@ -66,11 +66,14 @@ impl Missing<'_> {
     }
 
     /// Says that the name is a function of a trait that every module knows, such as `map` of `Iter`,
-    /// if the module `file` has the functions of a type that every module knows.
+    /// if the module `file` is of another package and declares a type, which can have it from the trait.
     pub(crate) fn function_of_a_trait(&self, file: FileId) -> Option<Advice> {
         let modules = self.program.modules;
-        let mut types = library::FUNCTIONS_OF.iter();
-        types.find(|known| modules.find_in_library(known.module) == Some(file))?;
+        let is_type = |item: &Item| matches!(item.kind, ItemKind::Type(..) | ItemKind::BuiltIn(_));
+        let is_of_others = modules.package_of(file) != modules.package_of(self.from);
+        if !is_of_others || !(self.program.trees)(file).items.iter().any(is_type) {
+            return None;
+        }
         self.as_a_function_of_a_trait().map(Advice::Note)
     }
 
@@ -124,15 +127,13 @@ impl Missing<'_> {
             return None;
         }
         let name = self.program.text(self.name);
-        let modules = self.program.modules;
-        let has = |path: &str| {
-            let role = modules.find(path).and_then(|file| self.role_in(file));
-            role == Some(Role::Declared)
-        };
         // [MOD-19]
-        let found = library::FUNCTIONS_OF.iter();
-        let found = found.filter(|known| has(known.module));
-        let types: Vec<_> = found.map(|known| known.name).collect();
+        let mut found = self.program.types_of_prelude();
+        found.retain(|ty| self.role_in(ty.id.file) == Some(Role::Declared));
+        let types: Vec<_> = found
+            .iter()
+            .map(|ty| self.program.text(ty.id.name))
+            .collect();
         if types.is_empty() {
             return self.as_a_function_of_a_trait();
         }

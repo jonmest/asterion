@@ -149,7 +149,10 @@ fn declaration_class(token: &SyntaxToken) -> Option<Class> {
         Some(Class::Field)
     } else if matches!(
         kind,
-        SyntaxKind::GenericParam | SyntaxKind::AssocType | SyntaxKind::AssocBinding
+        SyntaxKind::GenericParam
+            | SyntaxKind::AssocType
+            | SyntaxKind::AssocBinding
+            | SyntaxKind::BuiltInType
     ) && upper
     {
         Some(Class::Type)

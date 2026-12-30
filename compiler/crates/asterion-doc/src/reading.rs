@@ -1,13 +1,16 @@
 //! Reads what modules offer to others, with what an index passes on (MOD-33).
 
-use asterion_spec::library;
 use asterion_syntax::ast::{AstNode, Import, ImportList};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
+use crate::members;
 use crate::modules::{self, Item, Kind, Module, ModuleText, PassedOn, Role};
 use crate::names::Names;
 use crate::traits::Traits;
 use crate::written::{self, Calls};
+
+/// The module that every other one knows.
+pub(crate) const PRELUDE: &str = "prelude";
 
 /// Who can import a declaration from a module, or what an import passes on.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -50,7 +53,7 @@ pub fn read(modules: &[ModuleText<'_>]) -> Vec<Module> {
     let calls = Calls::of(modules);
     let mut found = Vec::new();
     for read in &all {
-        let mut items = items(read, &all);
+        let mut items = items(read, &all, &traits);
         written::note(&read.path, &mut items, &calls);
         let inner = items.iter().filter(|item| item.is_for_handlers());
         let inner: Vec<_> = inner.map(|item| item.name.clone()).collect();
@@ -58,15 +61,13 @@ pub fn read(modules: &[ModuleText<'_>]) -> Vec<Module> {
             item.note_operations(&inner);
         }
         // Nobody imports the prelude, and other packages do not import the parts of an index.
-        let is_nothing = items.is_empty() && read.path != "prelude";
+        let is_nothing = items.is_empty() && read.path != PRELUDE;
         if is_nothing || parts.contains(&&read.path) {
             continue;
         }
-        let mut about = read.about.clone();
-        about.push_str(&given(&read.path, &traits, &all).unwrap_or_default());
         found.push(Module {
             path: read.path.clone(),
-            about,
+            about: read.about.clone(),
             place: modules::place(&read.path),
             items,
             names: read.names.clone(),
@@ -75,12 +76,9 @@ pub fn read(modules: &[ModuleText<'_>]) -> Vec<Module> {
     found
 }
 
-/// What the traits of a type that every module knows give it, for the module with its functions
-/// (TYP-70). `None` for any other module.
-fn given(path: &str, traits: &Traits, all: &[Read]) -> Option<String> {
-    let mut types = library::FUNCTIONS_OF.iter();
-    let ty = types.find(|known| known.module == path)?.name;
-    let prelude = all.iter().find(|module| module.path == "prelude")?;
+/// What the traits that every module knows give the type `ty` (TYP-70).
+fn given(ty: &str, traits: &Traits, all: &[Read]) -> Option<String> {
+    let prelude = all.iter().find(|module| module.path == PRELUDE)?;
     let passed_on = prelude.passing.iter().flat_map(|import| &import.names);
     let own = prelude.own.iter().map(|(_, item)| &item.name);
     let known: Vec<_> = passed_on.chain(own).collect();
@@ -106,7 +104,7 @@ fn given(path: &str, traits: &Traits, all: &[Read]) -> Option<String> {
 
 fn parts(module: &ModuleText<'_>, traits: &Traits) -> Read {
     let file = asterion_syntax::parse(module.text).syntax();
-    let own = file.children().filter_map(|node| {
+    let own = members::declarations(&file).filter_map(|node| {
         let of_type = modules::type_name(&node).map(|name| traits.of(&name));
         let mut item = modules::item(&node, module.text, of_type.unwrap_or_default())?;
         if item.kind == Kind::Trait {
@@ -152,7 +150,7 @@ fn passing(import: &Import) -> Option<Passing> {
 }
 
 /// What a module has for everyone.
-fn items(module: &Read, all: &[Read]) -> Vec<Item> {
+fn items(module: &Read, all: &[Read], traits: &Traits) -> Vec<Item> {
     let mut items = Vec::new();
     let mut heading = String::new();
     let passing = module.passing.iter();
@@ -173,7 +171,7 @@ fn items(module: &Read, all: &[Read]) -> Vec<Item> {
     let own = module.own.iter();
     let own = own.filter(|(audience, _)| *audience == Audience::Everyone);
     items.extend(own.map(|(_, item)| item.clone()));
-    items.extend(functions_of_types(module, all));
+    items.extend(functions_of_types(module, all, traits));
     items
 }
 
@@ -200,11 +198,11 @@ fn parts_of<'all>(index: &Read, all: &'all [Read]) -> Vec<&'all String> {
 
 /// The functions that the parts of an index have for everyone, each with the type that it is called
 /// on or with.
-fn functions_of_types(index: &Read, all: &[Read]) -> Vec<Item> {
+fn functions_of_types(index: &Read, all: &[Read], traits: &Traits) -> Vec<Item> {
     let mut found = Vec::new();
     let passing = index.passing.iter();
     let passing = passing.filter(|import| import.audience == Audience::Everyone);
-    let given: Vec<_> = passing.flat_map(|import| &import.names).collect();
+    let names: Vec<_> = passing.flat_map(|import| &import.names).collect();
     for path in parts_of(index, all) {
         let Some(part) = all.iter().find(|module| module.path == *path) else {
             continue;
@@ -212,7 +210,7 @@ fn functions_of_types(index: &Read, all: &[Read]) -> Vec<Item> {
         let types = part.own.iter().map(|(_, item)| item);
         // A trait is what a type parameter needs, and not what a function is about.
         let types = types.filter(|item| {
-            item.is_type() && item.kind != Kind::Trait && given.contains(&&item.name)
+            item.is_type() && item.kind != Kind::Trait && names.contains(&&item.name)
         });
         let types: Vec<_> = types.collect();
         let own = part.own.iter();
@@ -224,9 +222,15 @@ fn functions_of_types(index: &Read, all: &[Read]) -> Vec<Item> {
             let Some(ty) = subject(&item.code, &types) else {
                 continue;
             };
+            // Nobody can import a part of the prelude, so what the comment at its top says stands here.
             found.push(Item {
                 passed_on: Some(PassedOn {
-                    heading: heading_of(&ty.name, part),
+                    heading: if index.path == PRELUDE {
+                        let given = given(&ty.name, traits, all).unwrap_or_default();
+                        format!("{}\n\n{}{given}", heading_of(&ty.name), part.about)
+                    } else {
+                        heading_of(&ty.name)
+                    },
                     homes: vec![part.path.clone()],
                     names: part.names.clone(),
                 }),
@@ -253,15 +257,9 @@ fn subject<'types>(code: &str, types: &[&'types Item]) -> Option<&'types Item> {
         .or_else(|| named(code))
 }
 
-/// The heading of the functions of a type in a part of an index. Nobody can import a part of the prelude,
-/// so what the comment at its top says stands here.
-fn heading_of(ty: &str, part: &Read) -> String {
-    let heading = format!("Functions of `{ty}`");
-    if library::module_with_functions_of(ty) == Some(&part.path) {
-        format!("{heading}\n\n{}", part.about)
-    } else {
-        heading
-    }
+/// The heading of the functions of a type in a part of an index.
+fn heading_of(ty: &str) -> String {
+    format!("Functions of `{ty}`")
 }
 
 /// The declaration behind the name of an import that passes it on, perhaps through other indexes.
@@ -438,7 +436,10 @@ mod tests {
     #[test]
     fn a_page_says_what_traits_give_a_type_that_every_module_knows() {
         let texts = [
-            ("prelude", "pub import std/core/iter (Iter, Range)\n"),
+            (
+                "prelude",
+                "pub import std/core/iter (Iter, Range)\npub import std/core/array (Array)\n",
+            ),
             (
                 "std/core/iter",
                 "pub(pkg) trait Iter {\n  fn next(self) -> Self\n\n  /// Changes each.\n  \
@@ -448,7 +449,8 @@ mod tests {
             ),
             (
                 "std/core/array",
-                "/// Arrays.\n\npub fn len[T](items: Array[T]) -> usize { 0 }\n",
+                "/// Arrays.\n\nextern \"intrinsic\" {\n  pub(pkg) type Array[T]\n}\n\n\
+                 pub fn len[T](items: Array[T]) -> usize { 0 }\n",
             ),
         ];
         let texts = texts.map(|(path, text)| ModuleText {
@@ -457,13 +459,12 @@ mod tests {
             text,
         });
         let modules = super::read(&texts);
-        let array = modules
-            .iter()
-            .find(|module| module.path == "std/core/array");
-        let about = array.map(|module| &*module.about);
+        let groups = modules.iter().flat_map(Module::groups);
+        let mut array = groups.filter(|group| group.heading == "Functions of `Array`");
+        let about = array.next().map(|group| group.text);
         let expected = "Arrays.\n\nTraits give `Array` more functions, which need no import \
                         either:\n- `Iter`: `map`";
-        assert_eq!(about, Some(expected));
+        assert_eq!(about.as_deref(), Some(expected));
         let name = |name| match crate::find(&modules, name) {
             Answer::Named(all) => all.iter().map(Found::name).collect(),
             Answer::Known { .. } | Answer::Similar { .. } | Answer::Nothing => Vec::new(),

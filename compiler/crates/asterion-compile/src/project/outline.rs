@@ -53,15 +53,18 @@ pub(crate) fn of(file: &ast::SourceFile) -> Vec<Outline> {
     let mut outline = Vec::new();
     for item in file.items() {
         match &item {
-            // An `extern` block declares functions of the module.
+            // An `extern` block declares types and functions of the module.
             Item::Extern(block) => {
-                let functions = block
-                    .members()
-                    .map(|members| children(&members, OutlineKind::Function));
-                outline.extend(functions.into_iter().flatten());
+                let members = block.members().into_iter();
+                outline.extend(members.flat_map(|members| {
+                    let types = members.built_in();
+                    let types = types.map(|ty| node(ty.syntax(), OutlineKind::Type));
+                    types.chain(children(&members, OutlineKind::Function))
+                }));
             }
             Item::Fn(_)
             | Item::TypeDecl(_)
+            | Item::BuiltInType(_)
             | Item::Trait(_)
             | Item::Impl(_)
             | Item::Effect(_)
@@ -79,6 +82,7 @@ fn declaration(item: &Item) -> Option<Outline> {
     let (kind, members) = match item {
         Item::Fn(_) => (OutlineKind::Function, Vec::new()),
         Item::TypeDecl(declared) => (OutlineKind::Type, parts(declared)),
+        Item::BuiltInType(_) => (OutlineKind::Type, Vec::new()),
         Item::Trait(declared) => {
             let members = declared
                 .members()
@@ -118,6 +122,7 @@ fn name(item: &Item) -> Option<String> {
         Item::Test(test) => test.name()?.syntax().to_string(),
         Item::Fn(_)
         | Item::TypeDecl(_)
+        | Item::BuiltInType(_)
         | Item::Trait(_)
         | Item::Effect(_)
         | Item::Const(_)

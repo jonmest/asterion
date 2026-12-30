@@ -85,10 +85,10 @@ fn take[E](
   let is_whole = open.answer_alone(link, arrived.method, fn() {
     let is_in_time = with_caller(arrived, fn() match arrived.limit {
       Some(limit) => async.timeout(Duration.millis(limit), fn() {
-        say_why(notices, arrived.method, service.answer(call))
+        say_why(notices, arrived.method, service.answer_call(call))
       }).is_some()
       None => {
-        say_why(notices, arrived.method, service.answer(call))
+        say_why(notices, arrived.method, service.answer_call(call))
         true
       }
     })

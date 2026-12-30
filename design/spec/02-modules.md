@@ -65,7 +65,7 @@
   ```
   With `fn start_of(day: Day) -> Hour` in `calendar/hour`, others write `import calendar (Day)`, and then `Day.parse(text)`, `day.next()`, and `day.start_of()`. So `Day` and `Hour` can both have a function `parse`.
   - It is the same for everybody: a file of the package finds the functions that another package finds, and also those with `pub(pkg)`. The functions of its own file without `pub` are only for that file.
-  - An index SHALL NOT have a function for a type under a name that a function for the type in the file of the type has already, unless that one is only for its own file.
+  - An index SHALL NOT have a function for a type under a name that a function in the file of the type has already, unless that one is only for its own file: two that take a value of the type first, or two that give one. For an effect, two that have it.
 - **[MOD-40]** **The parts of an index:** A module is a part of an index if the index passes on one of its declarations with `pub import`, directly or through another index, and it has no `pub import` itself. Another package SHALL NOT import a part. What is `pub` in it are the functions that come with the types and effects that the index passes on.
   - For `import calendar/day (Day)`, the message SHALL show `import calendar (Day)`. A name in the import that the index does not pass on is left out there, and the message says how it is called.
   - If code calls such a function as one of the index, as in `calendar.next(day)`, the message SHALL say that it is called on a value or on the type.

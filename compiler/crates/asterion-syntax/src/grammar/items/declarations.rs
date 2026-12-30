@@ -207,7 +207,7 @@ fn param(p: &mut Parser<'_>) {
     }
 }
 
-pub(super) fn generics(p: &mut Parser<'_>) {
+pub(crate) fn generics(p: &mut Parser<'_>) {
     let Some(close) = p.type_brackets("fn first[T](items: Array[T])") else {
         return;
     };

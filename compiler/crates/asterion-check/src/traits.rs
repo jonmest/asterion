@@ -9,7 +9,6 @@ pub(crate) mod evidence;
 pub(crate) mod functions;
 pub(crate) mod implementations;
 pub(crate) mod named;
-pub(crate) mod of_self;
 pub(crate) mod passed_on;
 pub(crate) mod required;
 pub(crate) mod search;

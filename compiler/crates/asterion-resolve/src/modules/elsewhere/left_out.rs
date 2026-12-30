@@ -5,15 +5,7 @@ use asterion_span::{FileId, Symbol};
 use crate::modules::elsewhere;
 use crate::modules::item_tree::ItemKind;
 use crate::modules::names::Program;
-
-/// What stands before the dot of a call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CalledOn {
-    /// A value, as in `shape.area()`.
-    Value,
-    /// A type, as in `Shape.unit()`.
-    Type,
-}
+use crate::modules::of_types::CalledOn;
 
 /// A trait with a function `name`, in a module that the program does not reach yet.
 pub struct TraitElsewhere {

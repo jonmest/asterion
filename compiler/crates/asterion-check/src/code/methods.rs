@@ -6,6 +6,7 @@ mod foreign;
 pub(crate) mod found;
 pub(crate) mod named_fields;
 mod of_traits;
+mod of_type;
 mod on_value;
 mod related;
 mod tags;

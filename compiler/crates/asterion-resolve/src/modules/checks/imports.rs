@@ -5,7 +5,7 @@ use asterion_span::{FileId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::modules::elsewhere::{self, Advice, Missing, Place, Role};
-use crate::modules::item_tree::{self, Import, ImportedName};
+use crate::modules::item_tree::{Import, ImportedName, Visibility};
 use crate::modules::names::Program;
 use crate::modules::other_names::Parts;
 use crate::modules::suggest;
@@ -195,10 +195,29 @@ pub(crate) fn imported_twice(program: &Program<'_>, same: &[&Import], place: Loc
             names.push(name);
         }
     }
-    let names = item_tree::in_parentheses(&names);
+    let names = in_parentheses(&names);
     let message = format!("`{path}` is imported twice");
     let note = format!(
         "write one line, which gives the name `{binding}` as well: `import {path}{names}{alias}`"
     );
     Report::new(SpecRule::MOD_08, place, message).note(note)
+}
+
+/// The names of an import after its path: ` (Order, confirm)`, or nothing without a name.
+pub(crate) fn in_parentheses(names: &[String]) -> String {
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", names.join(", "))
+    }
+}
+
+/// The start of an import of `path` that passes its names on to `visibility`.
+pub(crate) fn head(visibility: Visibility, path: &str) -> String {
+    let word = match visibility {
+        Visibility::Private => "",
+        Visibility::Package => "pub(pkg) ",
+        Visibility::Public => "pub ",
+    };
+    format!("{word}import {path}")
 }

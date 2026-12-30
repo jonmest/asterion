@@ -1,20 +1,21 @@
 //! What is `pub` in a part of an index, and what no other package can reach (MOD-40).
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{Modules, SignatureKind, Visibility};
-use asterion_span::ItemId;
+use asterion_resolve::Visibility;
 use asterion_spec::SpecRule;
 
+use crate::project::checking::Known;
 use crate::project::{Project, Resolved};
 use crate::warnings::unreached;
 
 /// Warns about the declarations with `pub` in the parts of an index that others cannot import, and that
-/// are no functions of a type, a trait, or an effect which the index passes on.
+/// do not come with a type or an effect which the index passes on.
 pub(crate) fn warnings(
     project: &Project<'_>,
-    modules: &Modules,
+    known: &Known<'_>,
     own: &[Resolved<'_>],
 ) -> Diagnostics {
+    let modules = known.program.modules;
     let mut diagnostics = Diagnostics::default();
     for declaration in own {
         let id = declaration.item;
@@ -24,11 +25,13 @@ pub(crate) fn warnings(
         let Some(item) = project.item(id) else {
             continue;
         };
+        let beside = project.file(id.file);
         let is_open = item.visibility == Visibility::Public && item.has_own_name();
         if !is_open
             || item.written_for.is_some()
-            || !unreached::is_looked_at(project, project.file(id.file))
-            || is_found(project, modules, declaration)
+            || !unreached::is_looked_at(project, beside)
+            || asterion_resolve::comes_with(id, &beside.tree.items, modules, known.signatures)
+                .is_some()
         {
             continue;
         }
@@ -49,28 +52,4 @@ pub(crate) fn warnings(
         )));
     }
     diagnostics
-}
-
-/// Whether others find a function by a type or an effect that they can use, whose functions are in
-/// the module of the function (EXP-39, EXP-40).
-fn is_found(project: &Project<'_>, modules: &Modules, declaration: &Resolved<'_>) -> bool {
-    let SignatureKind::Function(function) = &declaration.signature.kind else {
-        return false;
-    };
-    let file = declaration.item.file;
-    let has_functions_here = |of: ItemId| {
-        let name = project.text(of.name);
-        let mut own = modules.of_library_type(of.file, &name);
-        let is_for_others = project
-            .item(of)
-            .is_some_and(|of| of.audience(modules) == Visibility::Public);
-        is_for_others && (of.file == file || own.any(|own| own == file))
-    };
-    let mut effects = function.effects.effects.iter();
-    let mut types = declaration.signature.named();
-    let mut of_types = declaration.signature.effects_of_types();
-    types.any(has_functions_here)
-        || of_types.any(has_functions_here)
-        || effects.any(|used| has_functions_here(used.effect))
-        || function.effects.error.is_some()
 }

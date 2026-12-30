@@ -14,8 +14,6 @@ fn some_numbers() -> Queue[i32] { Queue { items: [1, 2] } }
 
 fn wide() -> Square { Square { side: 3 } }
 
-fn unit() -> i32 { 3 }
-
 fn is_empty[T](queue: Queue[T]) -> Bool {
   match queue.items {
     [] => true
@@ -40,7 +38,6 @@ test "an alias that does not use its type parameter" {
   assert(Phantom { side: 2 }.side == 2)
 }
 
-test "a function of the module that is not about the type is not meant" {
+test "a function of a trait, because the module has none with this name" {
   assert(Square.unit().side == 1)
-  assert(unit() == 3)
 }

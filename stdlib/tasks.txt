@@ -27,7 +27,7 @@ parse json, read json, json decode, json to object: json.decode, json.parse
 write json, json encode, stringify, object to json: json.encode
 parse csv, read csv: csv.decode, csv.parse
 latin-1, iso-8859-1, windows-1252, cp1252, text in another encoding: encodings.from_windows_1252 - Browsers read Latin-1 as Windows-1252 too: the same but for control characters.
-broken utf-8, invalid utf-8, text that is not utf-8, bytes to string: string.from_bytes, string.from_bytes_lossy, encodings.from_windows_1252
+broken utf-8, invalid utf-8, text that is not utf-8, bytes to string: String.from_bytes, String.from_bytes_lossy, encodings.from_windows_1252
 excel, spreadsheet: std/encoding/csv - The library reads and writes no files of Excel. Every spreadsheet opens CSV.
 xml: - The library has nothing for XML. For HTML that a program writes, there is `std/text/html`.
 pdf: - The library has nothing for PDF. `std/system/processes` runs a program that makes one, such as a browser.
@@ -107,17 +107,17 @@ string to int, string to number, text to number, convert string to int, parse in
 number to string, int to string, number to text, convert to string: Display - `"${value}"` is the text of every value that has `Display`.
 round a number: Float.round, Decimal.round, Decimal.to_fixed
 money, currency: std/core/decimal
-sort a list, sort an array, sort by: array.sort, array.sort_by
-split a string, split text: string.split, string.split_once, string.lines, string.words
-join strings, concatenate strings, combine strings: array.join - `"${first} ${second}"` puts texts together, and `join` those of an array.
-replace text, find and replace, replace in a string: string.replace, Regex.replace
-upper case, lower case, uppercase, lowercase: string.to_upper, string.to_lower
-substring, part of a string, slice a string: string.take, string.skip, string.split_once, string.strip_prefix
-length of a string, string length: string.char_len, string.byte_len
-length of an array, array length, size of a list: array.len
+sort a list, sort an array, sort by: Array.sort, Array.sort_by
+split a string, split text: String.split, String.split_once, String.lines, String.words
+join strings, concatenate strings, combine strings: Array.join - `"${first} ${second}"` puts texts together, and `join` those of an array.
+replace text, find and replace, replace in a string: String.replace, Regex.replace
+upper case, lower case, uppercase, lowercase: String.to_upper, String.to_lower
+substring, part of a string, slice a string: String.take, String.skip, String.split_once, String.strip_prefix
+length of a string, string length: String.char_len, String.byte_len
+length of an array, array length, size of a list: Array.len
 dictionary, hash map, hashmap, object with keys: Map
-remove duplicates, unique values: array.distinct, Set.from_array
-reverse a string: string.chars, string.from_chars, array.reverse
+remove duplicates, unique values: Array.distinct, Set.from_array
+reverse a string: String.chars, String.from_chars, Array.reverse
 regular expression, match a pattern, validate an email: std/text/regex
 
 # Databases and tests
@@ -134,8 +134,8 @@ loop, iterate over a list, go through an array, for loop, foreach: Range, Iter -
 iterate over a map, loop over a map, go through a dictionary: Map - `for (key, value) in map { .. }` goes through the entries in the order of their keys.
 largest element, find the largest, biggest value, maximum, minimum, smallest element: Iter.max, Iter.min
 add up numbers, sum of an array, sum of a list: Iter.sum
-split a list into chunks, split an array, batches of a list: array.chunks, array.partition, array.windows
-remove whitespace, trim a string, strip whitespace: string.trim, string.trim_start, string.trim_end
+split a list into chunks, split an array, batches of a list: Array.chunks, Array.partition, Array.windows
+remove whitespace, trim a string, strip whitespace: String.trim, String.trim_start, String.trim_end
 
 # What other languages have
 

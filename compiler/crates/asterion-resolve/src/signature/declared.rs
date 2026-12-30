@@ -62,7 +62,8 @@ pub enum SignatureKind {
     Impl(Implementation),
     /// `effect App = Db, Log`: a name for several effects (EFF-37).
     EffectName(Row),
-    /// An `extern` block, which declares nothing itself.
+    /// An `extern` block, which declares nothing itself, or a type that is built into the language, of
+    /// which its declaration says only where it is (TYP-105).
     Unsupported,
 }
 
@@ -300,7 +301,7 @@ pub fn signature(
             }
         }
         ast::Item::Impl(item) => SignatureKind::Impl(lowering.implementation(item, declaration)),
-        ast::Item::Extern(_) => SignatureKind::Unsupported,
+        ast::Item::Extern(_) | ast::Item::BuiltInType(_) => SignatureKind::Unsupported,
     };
     let enclosing = match declaration.parent {
         Parent::Trait(item, _) | Parent::Impl(item, _) => Some(Enclosing {

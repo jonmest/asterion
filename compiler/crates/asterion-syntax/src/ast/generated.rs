@@ -333,6 +333,45 @@ impl AstNode for BreakExpr {
     }
 }
 
+/// A `BuiltInType` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BuiltInType {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for BuiltInType {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::BuiltInType).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl BuiltInType {
+    /// The generics, if present.
+    #[must_use]
+    pub fn generics(&self) -> Option<GenericParams> {
+        support::child(&self.syntax, 0)
+    }
+    /// The lower, if present.
+    #[must_use]
+    pub fn lower(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::LowerIdent)
+    }
+    /// The upper, if present.
+    #[must_use]
+    pub fn upper(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::UpperIdent)
+    }
+    /// The visibility, if present.
+    #[must_use]
+    pub fn visibility(&self) -> Option<Visibility> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// A `CallExpr` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CallExpr {
@@ -1706,6 +1745,11 @@ impl AstNode for MemberList {
 }
 
 impl MemberList {
+    /// The built in, if present.
+    #[must_use]
+    pub fn built_in(&self) -> Children<BuiltInType> {
+        support::children(&self.syntax)
+    }
     /// The functions, if present.
     #[must_use]
     pub fn functions(&self) -> Children<Fn> {
@@ -3128,6 +3172,8 @@ pub enum Item {
     Effect(Effect),
     /// A `Extern` node.
     Extern(Extern),
+    /// A `BuiltInType` node.
+    BuiltInType(BuiltInType),
     /// A `Const` node.
     Const(Const),
     /// A `Test` node.
@@ -3143,6 +3189,7 @@ impl AstNode for Item {
             .or_else(|| Impl::cast(syntax.clone()).map(Self::Impl))
             .or_else(|| Effect::cast(syntax.clone()).map(Self::Effect))
             .or_else(|| Extern::cast(syntax.clone()).map(Self::Extern))
+            .or_else(|| BuiltInType::cast(syntax.clone()).map(Self::BuiltInType))
             .or_else(|| Const::cast(syntax.clone()).map(Self::Const))
             .or_else(|| Test::cast(syntax.clone()).map(Self::Test))
     }
@@ -3155,6 +3202,7 @@ impl AstNode for Item {
             Self::Impl(node) => node.syntax(),
             Self::Effect(node) => node.syntax(),
             Self::Extern(node) => node.syntax(),
+            Self::BuiltInType(node) => node.syntax(),
             Self::Const(node) => node.syntax(),
             Self::Test(node) => node.syntax(),
         }

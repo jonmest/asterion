@@ -8,6 +8,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use crate::modules::{Item, Kind, ModuleText};
+use crate::reading::PRELUDE;
 
 /// How often some code calls a function with a name before it, such as `Files.read_text(`.
 pub(crate) struct Calls<'text>(BTreeMap<(&'text str, &'text str), usize>);
@@ -48,7 +49,12 @@ pub(crate) fn note(path: &str, items: &mut [Item], calls: &Calls<'_>) {
         let named = items.iter().filter(|item| kinds.contains(&item.kind));
         named.map(|item| item.name.clone()).collect()
     };
-    let types = named(&[Kind::Type, Kind::Opaque]);
+    // Nobody imports a type from the prelude, so what the prelude itself declares is only for its own types.
+    let types = items.iter().filter(|item| {
+        matches!(item.kind, Kind::Type | Kind::Opaque)
+            && (path != PRELUDE || item.passed_on.is_none())
+    });
+    let types: Vec<_> = types.map(|item| item.name.clone()).collect();
     let module = path.rsplit('/').next().unwrap_or(path);
     let mut effects = named(&[Kind::Effect]).into_iter();
     let own = effects.find(|name| name.to_lowercase() == module);

@@ -125,6 +125,17 @@ fn a_foreign_function_keeps_its_visibility() {
     assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
 }
 
+// [TYP-104], [TYP-105]
+#[test]
+fn built_in_types_and_what_a_function_of_a_trait_needs_have_one_form() {
+    let code = "extern \"intrinsic\" {\n  /// Values.\n  pub(pkg)  type  Array [ T ]\n  type f64\n}\n\n\
+                trait Iter {\n  fn sum[ Self . Item:Zero ](local self)->Self.Item\n}\n";
+    let tidy = "extern \"intrinsic\" {\n  /// Values.\n  pub(pkg) type Array[T]\n  type f64\n}\n\n\
+                trait Iter {\n  fn sum[Self.Item: Zero](local self) -> Self.Item\n}\n";
+    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
+    assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
+}
+
 // [EXP-54], [ARC-24]
 #[test]
 fn an_assignment_with_an_operator_looks_like_one_without() {

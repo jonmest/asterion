@@ -184,6 +184,8 @@ fn a_dot_after_a_module_an_effect_or_a_type_offers_what_it_has() {
             "print_line",
             "print_error",
             "read_all",
+            "input",
+            "output",
             "styled",
             "ask",
             "ask_secret"

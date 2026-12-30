@@ -1,8 +1,7 @@
 //! Something that has documentation, and what it is called (CMD-06).
 
-use asterion_spec::library;
-
-use crate::modules::{Item, Kind, Member, Module};
+use crate::modules::{Item, Member, Module};
+use crate::reading::PRELUDE;
 
 /// Something that has documentation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,7 +86,8 @@ impl<'modules> Found<'modules> {
             Self::Member(_, _, member) => &member.name,
         };
         let Some((before, last)) = name.rsplit_once('.') else {
-            return name == own || (self.is_type() && is_module_of(name, own));
+            let is_named_after = last(name).eq_ignore_ascii_case(own);
+            return name == own || (self.is_type() && is_named_after && self.is_home(name));
         };
         let of_type = before.to_lowercase() == module.name()
             && before.starts_with(|first: char| first.is_ascii_uppercase());
@@ -99,7 +99,7 @@ impl<'modules> Found<'modules> {
                 of == item.name || types.any(|ty| ty == of || ty.to_lowercase() == of)
             }
             Self::Item(_, Item { of: Some(of), .. }) => {
-                of == before.rsplit('.').next().unwrap_or(before) || is_module_of(before, of)
+                of == before.rsplit('.').next().unwrap_or(before) || self.is_home(before)
             }
             Self::Module(_) | Self::Item(..) => {
                 let written = match self {
@@ -115,6 +115,17 @@ impl<'modules> Found<'modules> {
         last == own && is_before
     }
 
+    /// Whether `name` is the module of a declaration that every module knows, such as `map` or
+    /// `std/core/map` for `Map` and its functions. Nobody imports it, but its path is what others call it.
+    fn is_home(&self, name: &str) -> bool {
+        let Self::Item(module, item) = self else {
+            return false;
+        };
+        let homes = item.passed_on.iter().flat_map(|passed_on| &passed_on.homes);
+        let mut homes = homes.filter(|_| module.path == PRELUDE);
+        homes.any(|home| home == name || last(home) == name)
+    }
+
     /// Whether it is a type with the variant `name`, such as `Violated`, `DatabaseError.Violated`, or
     /// `database.DatabaseError.Violated`.
     pub(super) fn has_variant(&self, name: &str) -> bool {
@@ -125,24 +136,11 @@ impl<'modules> Found<'modules> {
         let is_it = item.variants.iter().any(|variant| variant == last);
         is_it && (before.is_empty() || self.is_called(before))
     }
-
-    /// Whether it is a trait that only types of numbers have, and `name` is one of them, such as
-    /// `i32`. Such a type has no module of its own (TYP-73).
-    pub(super) fn is_of_number(&self, name: &str) -> bool {
-        let Self::Item(_, item) = self else {
-            return false;
-        };
-        item.kind == Kind::Trait
-            && library::OF_NUMBERS.contains(&&*item.name)
-            && item.types.iter().any(|ty| ty == name)
-    }
 }
 
-/// Whether `name` is the module with the functions of a type of the prelude, such as `map` or
-/// `std/core/map` for `Map`. Nobody imports it, but its path is what others call it.
-fn is_module_of(name: &str, ty: &str) -> bool {
-    library::module_with_functions_of(ty)
-        .is_some_and(|module| module == name || module.rsplit('/').next() == Some(name))
+/// The last word of a path.
+fn last(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
 }
 
 /// Whether the module at `path` is somewhere in `folder`. A single word is no folder, because people who

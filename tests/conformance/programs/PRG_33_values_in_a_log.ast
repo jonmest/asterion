@@ -50,7 +50,7 @@ test "a record with a secret is logged with stars in its place" {
       .ends_with("\"fields\":{\"account\":{\"name\":\"Ada\",\"password\":\"***\"}}}"),
   )
   assert(line(Readable, account) == "INFO a account={\"name\":\"Ada\",\"password\":\"***\"}")
-  assert(account.debug() == "account={\"name\":\"Ada\",\"password\":\"***\"}")
+  assert(Debug.debug(account) == "account={\"name\":\"Ada\",\"password\":\"***\"}")
 }
 
 test "a secret shows stars wherever it is" {

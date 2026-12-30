@@ -107,6 +107,8 @@ fn has_room(count: usize) -> Bool = names.len() + count <= most
 
 `import std/system/files (Files)` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
 
+**Where a dot looks.** Every type has one module: the one that you import it from. `value.name()` calls the function `name` that this module has for the type. If it has none, it is a function of a trait that the type implements and that your file can name. Nothing else is looked at, and a function `name` there that is for something else is an error. The library follows the same rule: the module of `Array` is `std/core/array`. So a function that you write for a type of somebody else has no dot: `shout(name)`, or `name |> shout`.
+
 `value |> f` means `f(value)`, so steps read from left to right, also for a function that has no dot. For a function with more arguments, `_` says where the value goes, and other code stands in parentheses:
 
 ```ml
@@ -1959,7 +1961,7 @@ pub import std/encoding/yaml/read (decode, parse, parse_all)
 pub import std/encoding/yaml/write (encode)
 ```
 
-Others write `yaml.parse(text)`, and `value.f()` finds the functions of a type in whatever file they are. In the parts, the declarations have `pub(pkg)`, so that other packages can import them from the index only. The parts import each other, and never the index. `asterion doc yaml` shows the groups as they are here.
+Others write `yaml.parse(text)`. In the parts, the declarations have `pub(pkg)`, so that other packages can import them from the index only. A type brings the functions for it in its own file, which are `pub` there. The index passes on each function for it from another file by name, as `encode` here, and then a dot finds it, too. The parts import each other, and never the index. `asterion doc yaml` shows the groups as they are here.
 
 `asterion.toml` names the package and what it uses:
 

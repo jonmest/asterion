@@ -1,7 +1,7 @@
 //! The functions that the traits of a type give it, for messages about one that is not there
 //! (MOD-32, TYP-70).
 
-use asterion_resolve::Member;
+use asterion_resolve::{Head, Member};
 use asterion_span::ItemId;
 
 use crate::checker::Checker;
@@ -29,8 +29,10 @@ impl Checker<'_, '_> {
     fn is_for(&self, implementation: ItemId, ty: TyId) -> bool {
         let found = self.context.implementation(implementation);
         found.is_some_and(|found| {
-            let target = &found.signature.types[found.implementation.target].content;
-            self.is_head(target, ty)
+            let all = self.context.signatures;
+            let target = found.signature.head(found.implementation.target, all);
+            self.owner_of_type(ty)
+                .is_some_and(|owner| target == Head::Of(owner))
         })
     }
 

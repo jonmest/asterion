@@ -141,24 +141,11 @@ impl<'program, 'state> Search<'program, 'state> {
     pub(crate) fn find(&mut self, ty: TyId, of: ItemId) -> Result<Evidence, Missing> {
         let ty = self.unifier.resolve(ty);
         let missing = Missing::Implementation { ty, of };
-        match *self.unifier.get(ty) {
-            // Only a mistake in an implementation leaves a variable.
-            Ty::Error(_) | Ty::Variable(_) => return Ok(Evidence::Error),
-            Ty::Param(parameter) => {
-                if let Some(path) = self.path(parameter, of) {
-                    return Ok(Evidence::Parameter { parameter, path });
-                }
-            }
-            Ty::Primitive(_)
-            | Ty::Array(_)
-            | Ty::Associated(_)
-            | Ty::Named(..)
-            | Ty::Tuple(_)
-            | Ty::Function(_)
-            | Ty::Row(_)
-            | Ty::Effect(..) => {}
+        // Only a mistake in an implementation leaves a variable.
+        if let Ty::Error(_) | Ty::Variable(_) = self.unifier.get(ty) {
+            return Ok(Evidence::Error);
         }
-        if let Some(evidence) = self.need_of_self(ty, of) {
+        if let Some(evidence) = self.given(ty, of) {
             return Ok(evidence);
         }
         // Two implementations for all types can ask for each other without end.
@@ -208,6 +195,16 @@ impl<'program, 'state> Search<'program, 'state> {
         Err(missing)
     }
 
+    /// What the declaration itself says about `ty`: a bound of a type parameter, or of a type of its trait.
+    fn given(&mut self, ty: TyId, of: ItemId) -> Option<Evidence> {
+        if let Ty::Param(parameter) = *self.unifier.get(ty)
+            && let Some(path) = self.path(parameter, of)
+        {
+            return Some(Evidence::Parameter { parameter, path });
+        }
+        self.need_of_self(ty, of)
+    }
+
     /// How types implement everything that a declaration asks for (TYP-35). `otherwise`
     /// is the answer if they do, but have chosen other types than it needs (TYP-34).
     fn conditions(
@@ -235,12 +232,7 @@ impl<'program, 'state> Search<'program, 'state> {
         if is_unknown {
             return Ok(true);
         }
-        if let Ty::Param(parameter) = *self.unifier.get(ty)
-            && self.path(parameter, of).is_some()
-        {
-            return Ok(true);
-        }
-        if self.need_of_self(ty, of).is_some() {
+        if self.given(ty, of).is_some() {
             return Ok(true);
         }
         if self.open.contains(&(ty, of)) || self.has_no_form(ty, of) {

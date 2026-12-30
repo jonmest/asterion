@@ -107,6 +107,7 @@ pub(crate) fn declarations(
         let name = match item {
             ast::Item::Fn(_) => format!("{effect}.{name}"),
             ast::Item::TypeDecl(_)
+            | ast::Item::BuiltInType(_)
             | ast::Item::Trait(_)
             | ast::Item::Impl(_)
             | ast::Item::Effect(_)

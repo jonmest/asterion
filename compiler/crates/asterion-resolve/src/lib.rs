@@ -34,15 +34,15 @@ pub use defaults::{DefaultValue, ParameterDefault};
 pub use derive::signature::AfterDeriving;
 pub use modules::checks::cycles::import_cycles;
 pub use modules::checks::unused::unused_imports;
-pub use modules::elsewhere::{importable_paths, usable_modules};
+pub use modules::elsewhere::{TraitElsewhere, importable_paths, trait_elsewhere, usable_modules};
 pub use modules::item_tree::{
     Abstraction, Foreign, Import, ImportedName, Item, ItemKind, ItemTree, TypeShape, Visibility,
     item_tree, item_tree_with,
 };
 pub use modules::layers::{Foreign as LayerForeign, Layer, LayerDenial};
-pub use modules::left_out::{CalledOn, TraitElsewhere, trait_elsewhere};
 pub use modules::module_scope::{ModuleScope, module_scope};
-pub use modules::names::{Constructor, Definition, Mentions, Names, Primitive, Program};
+pub use modules::names::{BuiltIn, Constructor, Definition, Mentions, Names, Primitive, Program};
+pub use modules::of_types::{Before, CalledOn, OfType, Owner, comes_with};
 pub use modules::other_names::{OtherName, called, snake_case, with_variant};
 pub use modules::packages::{Modules, Offer, OnlyForTests, PackageId};
 pub use modules::passed_on::Given;
@@ -50,9 +50,9 @@ pub use modules::suggest::{Listing, did_you_mean, either, nearest, similar, with
 pub use modules::targets::{PackageTarget, PackageTargets, TargetDenial};
 pub use operations::{Operation, Sent};
 pub use signature::{
-    AssociatedType, Binding, Bound, Derived, Enclosing, Field, FunctionSignature, Generic,
-    Implementation, Parameter, Payload, Signature, SignatureKind, Takes, Trait, TypeDefinition,
-    ValuesFrom, Variant, signature,
+    AssociatedType, Binding, Bound, Derived, Enclosing, Field, FunctionSignature, Generic, Head,
+    Implementation, Parameter, Payload, Signature, SignatureKind, Signatures, Takes, Trait,
+    TypeDefinition, ValuesFrom, Variant, owner_of, signature,
 };
 pub use source_map::{
     Author, Declaration, Member, SourceMap, declarations, declarations_with, places_of_imports,

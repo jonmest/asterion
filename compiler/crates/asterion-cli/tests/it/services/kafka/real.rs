@@ -171,7 +171,7 @@ fn main() {
   print_line("${ended.is_err()}")
   for entry in entries {
     let is_known = fn(field: Field) ["group", "topic", "reason"].contains(field.name())
-    let fields = entry.fields.filter(is_known).map(fn(field) "${field.debug()}")
+    let fields = entry.fields.filter(is_known).map(fn(field) "${Debug.debug(field)}")
     print_line("${entry.level} ${entry.message} ${fields.join(" ")}")
   }
 }

@@ -37,7 +37,7 @@ impl Checker<'_, '_> {
 
 impl Search<'_, '_> {
     /// How `ty` implements the trait `of` if the function that is checked needs that of a type of `Self`.
-    pub(super) fn need_of_self(&mut self, ty: TyId, of: ItemId) -> Option<Evidence> {
+    pub(crate) fn need_of_self(&mut self, ty: TyId, of: ItemId) -> Option<Evidence> {
         // To find out what a type stands for, the search can come here again.
         if self.is_in_need {
             return None;

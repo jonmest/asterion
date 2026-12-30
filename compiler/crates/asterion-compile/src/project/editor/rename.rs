@@ -368,9 +368,10 @@ fn function_kind(function: &SyntaxNode) -> NameKind {
         Some(Item::Effect(_)) => NameKind::Operation,
         Some(Item::Trait(_) | Item::Impl(_)) => NameKind::TraitMember,
         Some(Item::Extern(_)) => NameKind::ForeignFunction,
-        Some(Item::Fn(_) | Item::TypeDecl(_) | Item::Const(_) | Item::Test(_)) | None => {
-            NameKind::Function
-        }
+        Some(
+            Item::Fn(_) | Item::TypeDecl(_) | Item::BuiltInType(_) | Item::Const(_) | Item::Test(_),
+        )
+        | None => NameKind::Function,
     }
 }
 

@@ -153,6 +153,11 @@ impl Module {
         given || is_public(visibility)
     }
 
+    /// Whether every module knows its types, so that nobody imports it.
+    pub(super) fn is_of_prelude(&self) -> bool {
+        self.index.as_deref() == Some("std/prelude")
+    }
+
     /// The functions that everybody can use.
     pub(super) fn functions(&self) -> impl Iterator<Item = &Fn> {
         self.items.iter().filter_map(|item| {
@@ -171,7 +176,12 @@ impl Module {
                 Item::TypeDecl(declared) => (declared.visibility(), declared.name()),
                 Item::Effect(declared) => (declared.visibility(), declared.name()),
                 Item::Trait(declared) => (declared.visibility(), declared.name()),
-                Item::Fn(_) | Item::Impl(_) | Item::Extern(_) | Item::Const(_) | Item::Test(_) => {
+                Item::Fn(_)
+                | Item::Impl(_)
+                | Item::Extern(_)
+                | Item::BuiltInType(_)
+                | Item::Const(_)
+                | Item::Test(_) => {
                     return None;
                 }
             };
