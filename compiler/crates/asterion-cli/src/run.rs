@@ -9,6 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use asterion_compile::PackageTarget;
+use asterion_core::FoundBy;
 use asterion_spec::library::names::BROWSER;
 
 use crate::build::foreign::{self, Wanted};
@@ -51,7 +52,7 @@ pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io
         )?;
         return Ok(ExitCode::FAILURE);
     }
-    let program = program.for_main();
+    let program = program.with_keys_found_by(FoundBy::Order).for_main();
     let functions = program.foreign.iter().map(|function| Wanted {
         name: &function.name,
         file: &function.file,

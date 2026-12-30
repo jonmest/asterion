@@ -61,9 +61,8 @@ pub(crate) fn body(
     }
     let parameters = writer.parameters();
     let value = match (of, &parameters[..]) {
-        (Derivable::Eq | Derivable::Ord, [left, right]) => {
-            writer.comparison(&definition, [*left, *right])
-        }
+        (Derivable::Eq | Derivable::Ord, &[one, two]) => writer.comparison(&definition, [one, two]),
+        (Derivable::Ord, [value]) => writer.hash(&definition, *value, &lowering.names)?,
         (Derivable::Debug | Derivable::Display, [value]) => {
             writer.text_or_parts(&definition, *value, &lowering.names)?
         }
@@ -294,8 +293,12 @@ impl<'symbols> Writer<'symbols> {
 impl Writer<'_> {
     /// The variables for the parameters of the function.
     fn parameters(&mut self) -> Vec<LocalId> {
-        let names = signature::parameters(self.of, self.symbols).into_iter();
-        names.map(|name| self.local(name)).collect()
+        let mut names = signature::parameters(self.of, self.symbols);
+        if self.function == DerivedFunction::Hash {
+            // It is about one value, and `compare` about two.
+            names.truncate(1);
+        }
+        names.into_iter().map(|name| self.local(name)).collect()
     }
 
     /// No code, because of a mistake in the type.

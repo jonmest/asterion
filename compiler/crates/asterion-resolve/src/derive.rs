@@ -4,11 +4,11 @@
 mod arbitrary;
 mod arguments;
 pub(crate) mod code;
-mod compare;
 pub(crate) mod declarations;
 pub(crate) mod form;
 mod functions;
 mod json;
+mod order;
 pub(crate) mod remote;
 mod rows;
 pub(crate) mod signature;

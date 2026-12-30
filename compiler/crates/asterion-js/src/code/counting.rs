@@ -43,7 +43,7 @@ impl Code<'_> {
             Walked::Array => self.counting_array(found, depth),
             Walked::List => self.counting_list(found, depth),
             // Core writes these as loops over arrays (`Program::with_loops_over_leaves`).
-            Walked::Map | Walked::Set => String::new(),
+            Walked::Map | Walked::Set | Walked::SortedMap | Walked::SortedSet => String::new(),
         };
         text.push_str(&loop_code);
         text

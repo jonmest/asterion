@@ -1,0 +1,161 @@
+// A key is found by its hash if its order was not written by hand anywhere inside it. The results are the
+// same for all keys, also when there are more than a few of them.
+
+import std/core/sorted_map (SortedMap)
+
+/// Two of these are equal if they differ only in large and small letters.
+type Name = { text: String } deriving (Debug)
+
+impl Eq for Name {
+  fn eq(self, other: Self) -> Bool {
+    self.text.to_lower() == other.text.to_lower()
+  }
+}
+
+impl Ord for Name {
+  fn compare(self, other: Self) -> Ordering {
+    self.text.to_lower().compare(other.text.to_lower())
+  }
+}
+
+type Place = { row: i32, column: i32 } deriving (Eq, Ord, Debug)
+type Seat = { place: Place, name: Name } deriving (Eq, Ord, Debug)
+
+type Shape =
+  | Nothing
+  | Circle(f64)
+  | Named(Name)
+  | Several(Array[Shape])
+  deriving (Eq, Ord, Debug)
+
+fn name(text: String) -> Name { Name { text } }
+
+/// Puts keys into both kinds of maps, takes half of them out again, and compares both after each step.
+fn same_as_sorted[K: Ord + Debug](keys: Array[K]) -> Unit {
+  let mut map: Map[K, usize] = Map.new()
+  let mut sorted: SortedMap[K, usize] = SortedMap.new()
+
+  for (position, key) in keys.enumerate() {
+    map = map.insert(key, position)
+    sorted = sorted.insert(key, position)
+    assert(map.get(key) == Some(position) && map.len() == sorted.len())
+  }
+
+  assert(map.to_array() == sorted.to_array())
+  for key in keys.take(keys.len() / 2) {
+    map = map.remove(key)
+    sorted = sorted.remove(key)
+    assert(!map.contains(key))
+  }
+
+  assert(map.to_array() == sorted.to_array())
+  for key in keys { assert(map.get(key) == sorted.get(key)) }
+}
+
+test "keys whose order is written by hand are found if they look different" {
+  let mut ages = Map.from_array([(name("Ada"), 36), (name("Bo"), 41), (name("ADA"), 37)])
+  assert(ages.len() == 2 && ages.get(name("ada")) == Some(37))
+
+  // The key that was there first stays.
+  assert(ages.keys().map(fn(key) key.text) == ["Ada", "Bo"])
+  ages = ages.insert(name("bO"), 42).remove(name("aDa"))
+  assert(ages.map(fn((key, age)) "${key.text} ${age}") == ["Bo 42"])
+}
+
+test "also inside of tuples, arrays, records, and variants" {
+  let pairs = Map.from_array([((1, (name("Ada"), 2)), "a"), ((1, (name("ADA"), 2)), "b")])
+  assert(pairs.len() == 1 && pairs.get((1, (name("ada"), 2))) == Some("b"))
+
+  let arrays = Set.from_array([[name("Ada")], [name("ADA")], [], [name("ada"), name("bo")]])
+  assert(arrays.len() == 3 && arrays.contains([name("adA")]))
+
+  let place = Place { row: 1, column: 2 }
+  let seats = Set.from_array([Seat { place, name: name("Ada") }])
+  assert(seats.contains(Seat { place, name: name("ADA") }))
+  assert(!seats.contains(Seat { place, name: name("bo") }))
+
+  let shapes = Set.from_array([
+    Named(name("Ada")),
+    Nothing,
+    Several([Named(name("Bo"))]),
+    Circle(1.0),
+  ])
+
+  assert(shapes.contains(Named(name("ADA"))) && shapes.contains(Several([Named(name("BO"))])))
+  assert(shapes.contains(Nothing) && shapes.contains(Circle(1.0)) && !shapes.contains(Several([])))
+}
+
+test "keys do not run into each other" {
+  let pairs = Map.from_array([(("ab", "c"), 1), (("a", "bc"), 2), (("", "abc"), 3)])
+  assert(pairs.len() == 3 && pairs.get(("a", "bc")) == Some(2) && pairs.get(("abc", "")) == None)
+
+  let arrays = Map.from_array([([], 1), ([""], 2), (["", ""], 3), (["a"], 4)])
+  assert(
+    arrays.get([]) == Some(1) && arrays.get([""]) == Some(2) && arrays.get(["", ""]) == Some(3),
+  )
+
+  let nested: Map[Array[Array[i32]], i32] = Map.from_array([
+    ([[1], [2]], 1),
+    ([[1, 2]], 2),
+    ([[], [1, 2]], 3),
+    ([[1, 2], []], 4),
+  ])
+
+  assert(
+    nested.len() == 4 && nested.get([[1, 2]]) == Some(2) && nested.get([[], [1, 2]]) == Some(3),
+  )
+}
+
+test "equal numbers are one key" {
+  let numbers = Map.from_array([
+    (0.0, "zero"),
+    (-0.0, "below"),
+    (0.0 / 0.0, "nan"),
+    (-(0.0 / 0.0), "other"),
+  ])
+
+  assert(
+    numbers.len() == 2
+      && numbers.get(-0.0) == Some("below")
+      && numbers.get(0.0 / 0.0) == Some("other"),
+  )
+
+  let short: Set[f32] = Set.from_array([0.0, -0.0, 0.5])
+  assert(short.len() == 2 && short.contains(-0.0))
+}
+
+test "many keys of every kind are found as in a sorted map" {
+  let numbers = (0..700).map(fn(number) (number * 7919) % 1009)
+  same_as_sorted(numbers)
+  same_as_sorted(numbers.map(fn(number) "key ${number}"))
+  same_as_sorted(numbers.map(fn(number) number.to_f64() / 8.0))
+  same_as_sorted(numbers.map(fn(number) Place { row: number / 30, column: number % 30 }))
+  same_as_sorted(numbers.map(fn(number) (number % 30, "${number / 30}")))
+  same_as_sorted(numbers.map(fn(number) (0..(number % 40)).to_array()))
+
+  same_as_sorted(numbers.map(
+    fn(number) name(if number % 2 == 0 { "Key ${number}" } else { "KEY ${number}" }),
+  ))
+
+  same_as_sorted(numbers.map(fn(number) match number % 4 {
+    0 => Nothing
+    1 => Circle(number.to_f64())
+    2 => Named(name("n${number}"))
+    _ => Several([Circle(number.to_f64()), Named(name("N${number}"))])
+  }))
+
+  same_as_sorted(numbers.map(fn(number) if number % 5 == 0 { None } else { Some(number) }))
+}
+
+test "a map and a set are keys as well" {
+  let sets = Map.from_array([
+    (Set.from_array([1, 2]), "a"),
+    (Set.from_array([2, 1]), "b"),
+    (Set.new(), "c"),
+  ])
+  assert(
+    sets.len() == 2
+      && sets.get(Set.from_array([1, 2])) == Some("b")
+      && sets.get(Set.new()) == Some("c"),
+  )
+}

@@ -1,12 +1,14 @@
 /// The items of a list or the entries of a stream, by their places: they grow and shrink at both ends, and an
 /// array would copy all of them each time.
 
+import std/core/sorted_map (SortedMap)
+
 /// Items, whose places go up by one from `first` on.
-pub(pkg) opaque type Items[T] = { first: i64, items: Map[i64, T] } deriving (Eq, Debug)
+pub(pkg) opaque type Items[T] = { first: i64, items: SortedMap[i64, T] } deriving (Eq, Debug)
 
 /// A list without items.
 pub(pkg) fn empty[T]() -> Items[T] {
-  Items { first: 0, items: Map.new() }
+  Items { first: 0, items: SortedMap.new() }
 }
 
 pub(pkg) fn len[T](line: local Items[T]) -> usize { line.items.len() }

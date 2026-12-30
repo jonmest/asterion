@@ -977,7 +977,10 @@ fn what_other_languages_do_with_letters_and_the_values_of_maps_is_answered() {
             "Map.from_array([(1, 2)]).contains_value(2)",
             "`map.any(fn((_, value)) value == wanted)`",
         ),
-        ("Map.from_array([(1, 2)]).pop_first()", "`map.first()`"),
+        (
+            "Map.from_array([(1, 2)]).pop_first()",
+            "`map.keys().first()`",
+        ),
         (
             "[1].last_index_of(1)",
             "`items.reverse().find(fn(item) ...)`",

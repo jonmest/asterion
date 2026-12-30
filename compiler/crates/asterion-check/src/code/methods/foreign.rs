@@ -141,8 +141,17 @@ const MAPS: &[(&[&str], &str)] = &[
         "the first entry that fits is `map.find(fn((key, value)) ...)`, a pair",
     ),
     (
-        &["pop_first", "pop_min", "pop_last", "pop_max", "popitem"],
-        "the entries at the ends are `map.first()` and `map.last()`, and `map.remove(key)` takes one away",
+        &[
+            "first",
+            "last",
+            "pop_first",
+            "pop_min",
+            "pop_last",
+            "pop_max",
+            "popitem",
+        ],
+        "a `SortedMap` has `first()` and `last()`, with `import std/core/sorted_map (SortedMap)`; for a \
+         single look, `map.keys().first()` is the smallest key",
     ),
     (&["clear"], "an empty map is `Map.new()`"),
 ];
@@ -150,8 +159,9 @@ const MAPS: &[(&[&str], &str)] = &[
 /// Functions of sets.
 const SETS: &[(&[&str], &str)] = &[
     (
-        &["pop", "pop_first", "pop_min"],
-        "the smallest element is `set.first()`, and `set.remove(item)` takes it away",
+        &["first", "last", "pop", "pop_first", "pop_min"],
+        "a `SortedSet` has `first()` and `last()`, with `import std/core/sorted_set (SortedSet)`; for a \
+         single look, `set.to_array().first()` is the smallest element",
     ),
     (
         &["is_superset", "superset", "contains_all"],
@@ -312,7 +322,7 @@ pub(super) fn advice(owner: &str, name: &str) -> Option<&'static str> {
         &[CHARACTERS]
     } else if owner == "Set" {
         &[ITEMS, SETS]
-    } else if ["List", "Queue"].contains(&owner) {
+    } else if ["List", "Queue", "SortedMap", "SortedSet"].contains(&owner) {
         &[ITEMS]
     } else if owner == "Map" {
         &[MAPS, ITEMS]

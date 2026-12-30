@@ -1953,7 +1953,9 @@ const $ = (() => {
   });
 
   // part: maps needs: arrays, core
-  // The trees of maps and sets (decision 0079), as `std/core/map` declares them: `Leaf` has keys and
+  // The trees of sorted maps and sets (decision 0079), as `std/core/sorted_map` declares them. A `Map` and a
+  // `Set` have the same ones here (decision 0115), and nobody can see that native programs find their keys by
+  // hashes. `Leaf` has keys and
   // values, and `Branch` a key for each child and the children. A place is a number: the lowest bit says
   // whether the key is there, six bits are the position in the leaf, and each five bits after them the
   // position of the child in a branch, first in the root. `runtime/crates/asterion-runtime-values/src/maps`
@@ -2116,7 +2118,51 @@ const $ = (() => {
     return owning({ root: change(owner), count: map.count + more, owner });
   };
 
+  // The tree for keys that are in their order.
+  const treeOf = (keys, values) => {
+    const cut = (all) => {
+      const parts = [];
+      for (let from = 0; from < all.length; from += WIDTH) parts.push(all.slice(from, from + WIDTH));
+      return parts;
+    };
+    const rests = cut(values);
+    let nodes = cut(keys).map((part, at) => makeNode("Leaf", part, rests[at]));
+    while (nodes.length > 1) {
+      nodes = cut(nodes).map((part) => makeNode("Branch", part.map((node) => node._0[0]), part));
+    }
+    return { root: nodes[0] ?? makeNode("Leaf", [], []), count: keys.length };
+  };
+  const entriesOf = (map) => {
+    // Each branch joins what its children have, which is much faster than one element after another.
+    const joined = (node, field) =>
+      node.tag === "Leaf" ? node[field] : [].concat(...node._1.map((child) => joined(child, field)));
+    // The arrays of a leaf can still change with the map, so nobody else gets them.
+    const own = (field) => (map.root.tag === "Leaf" ? map.root[field].slice() : joined(map.root, field));
+    return { keys: own("_0"), values: own("_1") };
+  };
+
   Object.assign(exported, {
+    map_new: treeOf,
+    map_collect: (keys, values, compare) => {
+      const sign = signBy(compare);
+      const places = keys.map((_, place) => place).sort((one, other) => sign(keys[one], keys[other]));
+      const own = [];
+      const last = [];
+      for (const place of places) {
+        // Equal keys keep their order: the first key stays, and the last value.
+        if (own.length === 0 || sign(own.at(-1), keys[place]) !== 0) {
+          own.push(keys[place]);
+          last.push(values[place]);
+        } else {
+          last[last.length - 1] = values[place];
+        }
+      }
+      return treeOf(own, last);
+    },
+    map_like: (_, keys, values) => treeOf(keys, values),
+    map_entries: entriesOf,
+    map_unsorted: entriesOf,
+    map_key: (map, place) => leafAt(map, place)._0[positionIn(place)],
     map_find: mapFind,
     map_value: (map, place) => leafAt(map, place)._1[positionIn(place)],
     map_leaf: leafAt,

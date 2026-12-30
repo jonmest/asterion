@@ -119,7 +119,7 @@ impl Checker<'_, '_> {
         self.find_out(array, self.node(value));
         let ty = self.unifier.types.primitive(Primitive::Usize);
         let because = Because::Position;
-        let is_map = matches!(self.unifier.get(array), Ty::Named(owner, _) if self.text(owner.name) == "Map");
+        let is_map = matches!(self.unifier.get(array), Ty::Named(owner, _) if ["Map", "SortedMap"].contains(&self.text(owner.name).as_str()));
         let no_position = self.no_position(position);
         let want = Want { ty, because };
         self.expr(

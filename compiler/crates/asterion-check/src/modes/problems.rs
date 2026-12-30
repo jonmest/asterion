@@ -68,10 +68,11 @@ impl Checker<'_, '_> {
             Ty::Named(item, _) => {
                 let list = self.context.list().map(|list| list.item);
                 let range = self.context.prelude_type("Range");
-                let map = self.context.module_type(names::MAP);
-                let set = self.context.module_type(names::SET);
-                [list, range, map, set]
+                let in_modules = [names::MAP, names::SET, names::SORTED_MAP, names::SORTED_SET];
+                let in_modules = in_modules.map(|name| self.context.module_type(name));
+                [list, range]
                     .into_iter()
+                    .chain(in_modules)
                     .flatten()
                     .any(|found| found == *item)
             }

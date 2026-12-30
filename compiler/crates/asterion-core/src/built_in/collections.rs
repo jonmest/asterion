@@ -14,15 +14,35 @@ pub enum CollectionOperation {
     /// A copy of an array without the element at a position. Panics if there is none (TYP-90).
     ArrayRemove,
     /// The place of a key in a map or a set, or the one where it would be, by a pure function that gives
-    /// an `Ordering` (TYP-91, decision 0079).
+    /// an `Ordering` (TYP-106, decision 0079). For a `Map` and a `Set`, the last argument is the evidence for
+    /// `Ord`, which also has the hash (TYP-91, decision 0115).
     MapFind,
     /// The value at the place of a key that is there.
     MapValue,
-    /// A map with a value at the place of a key, which stays if it is there.
+    /// A map with a value at the place of a key, which stays if it is there. The last argument is as for
+    /// [`Self::MapFind`].
     MapPut,
     /// A map without what is at a place.
     MapWithout,
-    /// The leaf of the tree of a map that a place is in.
+    /// A `Map` without entries. The arguments are two empty arrays, which say the types.
+    MapNew,
+    /// A `Map` with the keys in one array and the values in another, by a function that compares. The last
+    /// argument is as for [`Self::MapFind`].
+    MapCollect,
+    /// The keys and the values of a `Map` or a `Set` in two arrays, in the order of the keys.
+    MapEntries,
+    /// The same in an order that means nothing.
+    MapUnsorted,
+    /// The key of a `Map` at a place where one is.
+    MapKey,
+    /// A `Map` with some keys of another one, in an array in their order, and with the values of a second
+    /// array.
+    MapLike,
+    /// The hash of a number, a character, a `Bool`, or a text.
+    HashOf,
+    /// The hash of two things, from their hashes.
+    HashBoth,
+    /// The leaf of the tree of a sorted map that a place is in.
     MapLeaf,
     /// The place of the first entry in the leaf after the one that a place is in, or 0.
     MapNextLeaf,
@@ -48,7 +68,7 @@ pub enum CollectionOperation {
 
 impl CollectionOperation {
     /// Those that the standard library can call. The compiler writes the others.
-    pub(super) const IN_LIBRARY: [Self; 9] = [
+    pub(super) const IN_LIBRARY: [Self; 17] = [
         Self::ArrayPlaces,
         Self::ArrayInsert,
         Self::ArrayRemove,
@@ -56,9 +76,26 @@ impl CollectionOperation {
         Self::MapValue,
         Self::MapPut,
         Self::MapWithout,
+        Self::MapNew,
+        Self::MapCollect,
+        Self::MapEntries,
+        Self::MapUnsorted,
+        Self::MapKey,
+        Self::MapLike,
+        Self::HashOf,
+        Self::HashBoth,
         Self::MapLeaf,
         Self::MapNextLeaf,
     ];
+
+    /// Whether its last argument is evidence for `Ord` if the keys are found by their hashes.
+    #[must_use]
+    pub fn takes_order(self) -> bool {
+        matches!(
+            self,
+            Self::MapFind | Self::MapPut | Self::MapPutOwned | Self::MapCollect
+        )
+    }
 
     /// Its name.
     pub(super) fn name(self) -> &'static str {
@@ -70,6 +107,14 @@ impl CollectionOperation {
             Self::MapValue => "map_value",
             Self::MapPut => "map_put",
             Self::MapWithout => "map_without",
+            Self::MapNew => "map_new",
+            Self::MapCollect => "map_collect",
+            Self::MapEntries => "map_entries",
+            Self::MapUnsorted => "map_unsorted",
+            Self::MapKey => "map_key",
+            Self::MapLike => "map_like",
+            Self::HashOf => "hash_of",
+            Self::HashBoth => "hash_both",
             Self::MapLeaf => "map_leaf",
             Self::MapNextLeaf => "map_next_leaf",
             Self::TextAppend => "text_append",

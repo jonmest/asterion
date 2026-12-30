@@ -32,6 +32,12 @@ impl Code<'_> {
             return self.template(id, arguments, depth);
         }
         let (function, at) = (*function, self.mark(id));
+        // The tree of maps in JavaScript needs no evidence for the hashes of their keys (decision 0115).
+        let is_order = |argument: &ExprId| matches!(&self.body.expressions[*argument], Expr::Function(used) if used.is_order());
+        let arguments = match arguments.split_last() {
+            Some((last, others)) if is_order(last) => others,
+            _ => arguments,
+        };
         let args = self.list(arguments, depth);
         if function == BuiltIn::Run(RunOperation::CatchPanic) {
             return self.catch_panic_expr(&args, effects, &at);

@@ -13,6 +13,10 @@ use crate::ty::{Integer, Ty};
 pub struct Known {
     /// The trait `Ord`.
     pub ord: Option<ItemId>,
+    /// The type `Map`, whose keys are found by their hashes (decision 0115).
+    pub map: Option<ItemId>,
+    /// The type `Set`, which is a `Map` inside.
+    pub set: Option<ItemId>,
     /// The functions `compare` of `Ord` for the types that the language itself compares. The implementations
     /// are not in a program that has no other use for them.
     pub orders: Vec<OrderOf>,
@@ -67,6 +71,10 @@ pub enum Collection {
     Map,
     /// `Set[T]`
     Set,
+    /// `SortedMap[K, V]`
+    SortedMap,
+    /// `SortedSet[T]`
+    SortedSet,
 }
 
 /// What a loop goes through, if a target can write it without the calls of `Iter`.
@@ -82,6 +90,10 @@ pub enum Walked {
     Map,
     /// A set.
     Set,
+    /// A sorted map.
+    SortedMap,
+    /// A sorted set.
+    SortedSet,
 }
 
 impl Known {
@@ -119,6 +131,8 @@ impl Known {
             Collection::List => Walked::List,
             Collection::Map => Walked::Map,
             Collection::Set => Walked::Set,
+            Collection::SortedMap => Walked::SortedMap,
+            Collection::SortedSet => Walked::SortedSet,
         })
     }
 }
