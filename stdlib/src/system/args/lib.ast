@@ -16,7 +16,7 @@
 /// } deriving (Arguments)
 ///
 /// fn main() -> ExitCode does Env, Console {
-///   let program = Program.new("greet").short("loud", 'l').default("times", 1).positional("names")
+///   let program = Program.new("greet").short(.loud, 'l').default(.times, 1).positional(.names)
 ///   with options: Options = args.run(program)
 ///   for name in options.names {
 ///     let greeting = "Hello, ${name}! ".repeat(options.times.to_usize()).trim()

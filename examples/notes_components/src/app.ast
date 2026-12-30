@@ -127,8 +127,8 @@ fn note_form(on_added: Run) -> Unit does View {
   section {
     h2 { text("New note") }
     form(add) {
-      field("Title", note.field("title"))
-      long_field("Text", note.field("text"))
+      field("Title", note.text(.title))
+      long_field("Text", note.text(.text))
       submit("Add")
     }
   }
@@ -184,8 +184,8 @@ fn note_editor(note: NoteView, close: Run, on_changed: Run) -> Unit does View {
   }
 
   form(save) {
-    field("Title", changed.field("title"))
-    long_field("Text", changed.field("text"))
+    field("Title", changed.text(.title))
+    long_field("Text", changed.text(.text))
     div(class: "actions") {
       submit("Save")
       button("Cancel") { close() }

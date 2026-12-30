@@ -3,7 +3,7 @@
 import std/system/args/inner/completion (candidates)
 import std/system/args/inner/found (found_in, with_sources, wrong)
 import std/system/args/inner/level (Level, checked_top)
-import std/system/args/program (Program, Stop, content)
+import std/system/args/program (About, Program, Stop, content)
 import std/system/args/reader (Arguments, Given, Reader, shape_of)
 import std/system/env (Env)
 
@@ -25,18 +25,20 @@ let asking: String = "ASTERION_COMPLETE"
 /// an exit code.
 /// also: main, parse_args
 pub(pkg) fn run[T: Arguments, R: ToExitCode, E](
-  program: Program,
+  program: Program[T],
   body: fn(T) -> R does E,
 ) -> ExitCode does Env, Console, E {
   let reader: Reader[T] = T.reader()
+  let about = content(program)
+
   if let Ok(shell) = Env.variable(asking) {
-    let offered = candidates(program, level_of(program, reader), Env.arguments(), shell)
+    let offered = candidates(about, level_of(about, reader), Env.arguments(), shell)
     if !offered.is_empty() { print_line(offered) }
     return exit_code(0)
   }
 
   let mut variables: Array[(String, String)] = []
-  for setting in content(program).settings {
+  for setting in about.settings {
     if let FromVariable(name) = setting.what {
       if let Ok(text) = Env.variable(name) {
         variables = variables.push((name, text))
@@ -60,12 +62,13 @@ pub(pkg) fn run[T: Arguments, R: ToExitCode, E](
 /// Reads arguments as `run` does, without any effect, for a test. `variables` are those of the
 /// environment.
 pub(pkg) fn parse[T: Arguments](
-  program: Program,
+  program: Program[T],
   arguments: Array[String],
   variables: Array[(String, String)] = [],
 ) -> T does Fail[Stop] {
   let reader: Reader[T] = T.reader()
-  let found = found_in(program, level_of(program, reader), arguments)?
+  let about = content(program)
+  let found = found_in(about, level_of(about, reader), arguments)?
   let values = with_sources(found, Map.from_array(variables))?
   match reader.read_from(Given { values, commands: found.commands, here: Below }) {
     Ok(value) => value
@@ -73,11 +76,11 @@ pub(pkg) fn parse[T: Arguments](
   }
 }
 
-fn level_of[T](program: Program, reader: Reader[T]) -> Level {
+fn level_of[T](program: About, reader: Reader[T]) -> Level {
   match checked_top(program, shape_of(reader)) {
     Ok(top) => top
     Err(mistake) => {
-      panic("the options of `${content(program).name}` are described wrongly: ${mistake}")
+      panic("the options of `${program.name}` are described wrongly: ${mistake}")
     }
   }
 }

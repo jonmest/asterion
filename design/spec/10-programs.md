@@ -162,7 +162,7 @@ Each effect is in the module of the standard library with its name, such as `std
   } deriving (Arguments)
 
   fn main() -> ExitCode does Env, Console {
-    let program = Program.new("greet").short("loud", 'l').default("times", 1).positional("names")
+    let program = Program.new("greet").short(.loud, 'l').default(.times, 1).positional(.names)
     with options: Options = args.run(program)
     for name in options.names { greet(name, options) }
   }
@@ -170,24 +170,25 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | Type |
   |---|---|
-  | `Program.new` | `fn(String) -> Program`, with the name that the help shows |
-  | `version` | `fn(Program, String) -> Program`: adds the options `--version` and `-V` |
-  | `completions` | `fn(Program) -> Program`: adds the option `--completions` (`[PRG-166]`) |
-  | `short` | `fn(Program, String, Char) -> Program`: a letter for a field, as in `-l` |
-  | `default[V: Display]` | `fn(Program, String, V) -> Program`: the value of a field if nothing is given |
-  | `variable` | `fn(Program, String, String) -> Program`: an environment variable for a field |
-  | `positional` | `fn(Program, String) -> Program`: a field that is given without a name |
-  | `args.run[T: Arguments, R: ToExitCode, E]` | `fn(Program, fn(T) -> R does E) -> ExitCode does (Env, Console, E)`, where `R` is `Unit` or `ExitCode` |
-  | `args.parse[T: Arguments]` | `fn(Program, Array[String], variables: Array[(String, String)] = []) -> T does Fail[Stop]` |
-  | `args.value[T, X: Display]` | `fn(kept fn(String) -> T does Fail[X]) -> Reader[T]`, for `impl Arguments` of a type that is read from one text |
+  | `Program.new[T]` | `fn(String) -> Program[T]`, with the name that the help shows. The options `T` follow from what `run` or `parse` gives |
+  | `version` | `fn[T](Program[T], String) -> Program[T]`: adds the options `--version` and `-V` |
+  | `completions` | `fn[T](Program[T]) -> Program[T]`: adds the option `--completions` (`[PRG-166]`) |
+  | `short` | `fn[T, V](Program[T], FieldOf[T, V], Char) -> Program[T]`: a letter for a field (`[EXP-67]`), as in `-l` |
+  | `default` | `fn[T, V: Arguments](Program[T], FieldOf[T, V], V) -> Program[T]`: the value of a field if nothing is given |
+  | `variable` | `fn[T, V](Program[T], FieldOf[T, V], String) -> Program[T]`: an environment variable for a field |
+  | `positional` | `fn[T, V](Program[T], FieldOf[T, V]) -> Program[T]`: a field that is given without a name |
+  | `command` | `fn[T, R: Arguments](Program[T], fn(Program[R]) -> Program[R]) -> Program[T]`: says the same about the options `R` of a command |
+  | `args.run[T: Arguments, R: ToExitCode, E]` | `fn(Program[T], fn(T) -> R does E) -> ExitCode does (Env, Console, E)`, where `R` is `Unit` or `ExitCode` |
+  | `args.parse[T: Arguments]` | `fn(Program[T], Array[String], variables: Array[(String, String)] = []) -> T does Fail[Stop]` |
+  | `args.value[T: Display, X: Display]` | `fn(kept fn(String) -> T does Fail[X]) -> Reader[T]`, for `impl Arguments` of a type that is read from one text |
 
   - **Fields:** A field `dry_run` is the option `--dry-run`, and one with a name for the outside (`[TYP-67]`) the words of that: `kind as "type"` is `--type`. A `Bool` is `true` if the option is there. An `Option[T]` is `None` without it, an `Array[T]` has every value that is given, and any other type has to be given once. Text, a `Char`, numbers, `Decimal`, `Time`, `Duration`, `Date`, `TimeOfDay`, `LocalDateTime`, `Zone`, `Uuid`, a `Secret` of one of these, and a sum type whose variants hold nothing are read from one text: the variant `NeverAsk` from `never-ask`. A message about a `Secret` does not have its text. The fields of a record inside the record are options of the same command.
-  - **Commands:** A sum type is a list of commands if a variant holds something, or if it is the type of the whole program. The variant `AddNote` is the command `add-note`, and what it holds is a record, its own named fields, or another list of commands. An option can be given after every command below the one that it belongs to.
+  - **Commands:** A sum type is a list of commands if a variant holds something, or if it is the type of the whole program. The variant `AddNote` is the command `add-note`, and what it holds is a record, its own named fields, or another list of commands. An option can be given after every command below the one that it belongs to. What a program says about the options of a command, it says in `command`, for the record that the variant holds: `.command(fn(add: Program[NewNote]) add.positional(.words))`. It holds for each command with this record. The fields that a variant has itself get no letter and no default this way, because no record has them.
   - **Writing them:** A value comes after a space or `=`, as in `--port 80` and `--port=80`, and after a letter also directly, as in `-p80`. Letters of options without a value can stand together, as in `-lw`. After `--`, nothing is an option. A value that begins with `-` and is not a number needs the `=`. A field with `positional` takes its values in the order of the fields: each one that has to be given gets one, and an `Array` gets what the others leave.
-  - **Sources:** What the arguments say comes first, then the variable, then the default. A variable of a `Bool` is `true`, `false`, `1`, or `0`.
+  - **Sources:** What the arguments say comes first, then the variable, then the default. A default is a value of the type of its field, and the help shows what a person would write for it: `never-ask` for `NeverAsk`, and the `Display` of a type that is read with `args.value`. A `Secret` has none, because the help would show it. A variable of a `Bool` is `true`, `false`, `1`, or `0`.
   - **Help:** `--help` gives the documentation comment of the type or variant, how to write the command, and for each argument, option, and command the first paragraph of its comment, with its default and its variable. `-h` gives only the first paragraph of the comment of the type. A program with commands takes `help` before one of them too, so `greet help add` is `greet add --help`. Lines have at most 100 characters.
   - **`parse`** needs no effect, so a test calls it with an array of texts. `Stop` is `Help(text)`, `Version(text)`, `Completions(text)`, or `Wrong(text)`, which has the one thing that is wrong, and the nearest name if a name is unknown. `run` reads `Env`, writes the first three to the standard output with the exit code 0, and `Wrong` to the standard error with the exit code 2. Otherwise it runs the function, whose `ExitCode` it gives, or 0 for `Unit`.
-  - **Mistakes in the description** are a bug of the program, so every call panics, whatever the arguments are: a name that no field has, two fields or letters that are the same in one command, or a type that a command line cannot have, such as `Option[Array[T]]`.
+  - **Mistakes in the description** are a bug of the program, so every call panics, whatever the arguments are: a letter for a field that holds options of its own, a `command` for a record that no command has, two fields or letters that are the same in one command, or a type that a command line cannot have, such as `Option[Array[T]]`.
 - **[PRG-166]** **Completing a command with the Tab key:** With `Program.completions`, the option `--completions bash`, `zsh`, or `fish` prints what this shell reads when it starts: `greet --completions bash > ~/.local/share/bash-completion/completions/greet`.
   - The shell then asks the program itself, with the variable `ASTERION_COMPLETE` and the words so far as arguments, so what it offers never differs from what the program takes, also after an update. `args.run` answers and does not run its function. So nothing that takes long or changes something SHOULD stand before `args.run`.
   - It offers the commands, the options that were not given yet, each with what is said about it where the shell shows that, and the values of an option that has only some. For every other value it offers the names of files.
@@ -2153,8 +2154,8 @@ Each effect is in the module of the standard library with its name, such as `std
 
   fn config() -> Config does Env, Files, Fail[SettingsError] {
     Settings.new()
-      .default("host", "localhost")
-      .default("port", 8080)
+      .default(.host, "localhost")
+      .default(.port, 8080)
       .file("shop.toml", optional: true)
       .env("SHOP")
       .arguments()
@@ -2164,7 +2165,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function | Type |
   |---|---|
   | `Settings.new[T: Decode]` | `fn() -> Settings[T]`: no source yet |
-  | `default` | `fn[T: Decode, V: Encode](Settings[T], String, V) -> Settings[T]`, for a setting by its name; `pool.size` is in the record `pool` |
+  | `default` | `fn[T: Decode, V: Encode](Settings[T], FieldOf[T, V], V) -> Settings[T]`, for a field (`[EXP-67]`); `.pool.size` is in the record `pool` |
+  | `default_secret` | `fn[T: Decode, V: Encode](Settings[T], FieldOf[T, Secret[V]], V) -> Settings[T]`: the same for a field with a `Secret`, whose default stands in the code, where everybody can read it |
   | `file` | `fn[T](Settings[T], String, optional: Bool = false) -> Settings[T] does Files`: the end of the name says TOML, YAML, or JSON; an `optional` one that is not there says nothing |
   | `text` | `fn[T](Settings[T], String, String) -> Settings[T]`, with the name of a file and its text |
   | `env` | `fn[T](Settings[T], String) -> Settings[T] does Env`, with the prefix |
@@ -2172,10 +2174,10 @@ Each effect is in the module of the standard library with its name, such as `std
   | `read[T: Decode]` | `fn(Settings[T]) -> T does Fail[SettingsError]` |
   | `SettingsError`, `SettingsProblem` | `{ problems: Array[SettingsProblem] }`, whose `Display` has a line for each, and `{ source: String, place: String, problem: String }`, whose `Display` is `source: problem` or `source: place: problem` |
 
-  - **The settings** are the fields of `T`, which `shape` of `Decode` names (`[TYP-56]`), also those that are an `Option`. Files and `default` use their names for the outside (`[TYP-67]`), and variables and options the words of these, so `databaseUrl` is `SHOP_DATABASE_URL` and `--database-url` too. A field of a record inside the record is a setting of its own, at most 8 records deep. Objects of several sources are put together field by field, and everything else is replaced.
-  - **Default values** are values of the language, each with the name of its setting, so that a setting without one can be left out and is told when it is missing. A name that no field has, and a value that does not fit, are problems of the source `defaults`.
+  - **The settings** are the fields of `T`, which `shape` of `Decode` names (`[TYP-56]`), also those that are an `Option`. Files use their names for the outside (`[TYP-67]`), `default` those of the code, and variables and options the words of these, so `databaseUrl` is `SHOP_DATABASE_URL` and `--database-url` too. A field of a record inside the record is a setting of its own, at most 8 records deep. Objects of several sources are put together field by field, and everything else is replaced.
+  - **Default values** are values of the language, each with its field, so that a setting without one can be left out and is told when it is missing. The compiler checks the name and the type. A value that a check of its type refuses is a problem of the source `defaults`.
   - **Where a mistake is:** For a value or a name in a file, `place` begins with its line and column, and all mistakes of all sources are told at once: `shop.toml: line 3, column 8: pool.size: expected a number, found a string`.
-  - **Names that no field has** in a file are problems, with the name that is most like them, unless the type takes no notice of them (`[TYP-103]`), as one does that reads its part of a file that other programs use as well. A name of `default` that no field has is always one.
+  - **Names that no field has** in a file are problems, with the name that is most like them, unless the type takes no notice of them (`[TYP-103]`), as one does that reads its part of a file that other programs use as well.
   - **Environment:** The variable for `database_url`, and for `url` in the record `database`, is `SHOP_DATABASE_URL` with the prefix `SHOP`; the prefix can be written with its `_`. The shape of the field says how the text is read: a text as it is, also for a `Date`; a number; a `Bool` from `true` or `false`; and a variant of a type whose variants hold nothing from its name, as in `[PRG-52]`. An array or a set of these is its values with commas between them, as in `80, 443`: a space beside a comma does not count, no value has a comma in it, and an empty text is no value. A map, a list of records, and every other value has no text here and stands in a file: a variable for one is a problem that says so. An empty variable is `None` for an `Option`. A variable that is not set says nothing.
   - **Command line:** `--database-url x` and `--database-url=x` are read in the same way, and `_` and `-` are the same in a name. A `Bool` may stand without a value, for `true`. A value that begins with `--` needs the `=`. An unknown name with what may be its value, a value that is missing, and an argument that is no option are problems.
   - **All problems at once:** `read` fails with all problems of all sources. Each says where the value came from: `defaults`, the path of a file, `environment variable SHOP_PORT`, or ``command line `--port` ``. For a mistake of a whole record whose fields come from several sources, that is `settings`. A setting that is nowhere is told with the ways to give it, as in ``settings: `token` is missing: set `SHOP_TOKEN` or give `--token` ``. If a whole source cannot be read, nothing is told to be missing. No problem holds the text of a `Secret` (`[PRG-33]`).
@@ -2412,7 +2414,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - A field has one name for people, for programs that read the page aloud, and for tests: its label. Its hint and the reason why it is refused are bound to it with `aria-describedby`. It always shows its state: a change that the state does not take over is gone again. If the state takes a text over in another form, as in capital letters, the cursor stays where it was, and a word that an input method puts together is changed when it is ready.
   - The `kind` of a field tells the browser what it is for, so that it shows the right keys or a calendar and fills in a password. The value is the text that is there.
   - `form(run)` runs `run` when a person presses the button of `submit`, or Enter in a field for one line. A form never loads the page again. One whose `submit` is `disabled` is not sent.
-- **[PRG-206]** **A form for a record:** `draft()` gives a `Draft[T]` for the record `T` that is sent. `draft.field("title")` is one of its fields as a state for a `field`, a `choice`, or a `checkbox`. A name that the record does not have is a panic at the first draw.
+- **[PRG-206]** **A form for a record:** `draft()` gives a `Draft[T]` for the record `T` that is sent. `draft.text(.title)` is what people type into one of its fields, a `State[String]` for a `field` or a `long_field`, whatever the type of the field is. `draft.field(.color)` is the value of the field, for a `choice` or a `checkbox`. `draft.ticked(.terms)` is whether the box is ticked, for a type around a `Bool` that takes only one of both. A field inside of another one, as `.address.city`, and one with a value that has no text or box, are a panic at the first draw.
   - The draft keeps what people type as a text, which is read as that of a form (`[PRG-61]`), and any other value, such as a variant with a field in a `choice`, as it is.
   - `draft.read()` gives the record, read as a service reads the fields of a form, with the checks of its types. If a field is wrong, it gives `None`, shows each reason beside its field, also for a `checkbox`, and moves the focus to the first one. A field with a reason is checked again with each change, so that the reason goes when the value fits. A person reads that an empty field is needed, and whether a number is no number, not a whole one, or too large or too small.
   - `draft.send(call)` reads the draft and gives the record to a call of a service. A value that the service refuses (`Invalid` of `[PRG-21]`) has its reason beside its field, and every other failure stands at the end of the form. `refuse` does this for a problem that the program has already.

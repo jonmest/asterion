@@ -1,67 +1,129 @@
 /// What a program says about its options that their types do not: the type `Program` of
 /// `std/system/args`.
 
-import std/system/args/inner/words (dashed)
+import std/core/record (FieldOf)
+import std/system/args/reader (Arguments, Reader, shape_of, texts_of)
 
-/// A program: its name, and what the types of its options do not say.
+/// A program whose options are a `T`: its name, and what the type of its options does not say.
 /// also: ArgumentParser, Command, App
-pub(pkg) opaque type Program = {
+pub(pkg) opaque type Program[T] = { about: About }
+
+/// What the other files of `std/system/args` read of a program.
+pub(pkg) type About = {
   name: String,
   version: Option[String],
   completes: Bool,
   settings: Array[Setting],
+
+  /// What is wrong with what the program says, for the first call.
+  mistakes: Array[String],
 }
 
-/// What the program says about the field with a name.
-pub(pkg) type Setting = { name: String, what: What }
+/// What the program says about a field.
+pub(pkg) type Setting = {
+  /// The name of the record that the field is in, or `None` for the options of the whole program.
+  of: Option[String],
+
+  /// The names in the code that lead to the field.
+  path: Array[String],
+  what: What,
+}
 
 pub(pkg) type What =
   | Letter(Char)
-  | Otherwise(String)
+  | Otherwise(Array[String])
   | FromVariable(String)
   | WithoutName
 
-/// A program with the name that its help shows.
-pub fn new(name: String) -> Program {
-  Program { name, version: None, completes: false, settings: [] }
+/// A program with the name that its help shows. The type of its options follows from what `run` or
+/// `parse` gives.
+pub fn new[T](name: String) -> Program[T] {
+  let about = About { name, version: None, completes: false, settings: [], mistakes: [] }
+  Program { about }
 }
 
 /// Adds the options `--version` and `-V`, which show the name and this version.
-pub fn version(program: Program, version: String) -> Program {
-  { ..program, version: Some(version) }
+pub fn version[T](program: Program[T], version: String) -> Program[T] {
+  Program { about: { ..program.about, version: Some(version) } }
 }
 
 /// Adds the option `--completions`, which prints what bash, zsh, or fish needs to complete the
 /// commands, options, and values of the program with the Tab key.
 /// also: autocomplete, tab_completion
-pub fn completions(program: Program) -> Program {
-  { ..program, completes: true }
+pub fn completions[T](program: Program[T]) -> Program[T] {
+  Program { about: { ..program.about, completes: true } }
 }
 
-/// Lets a letter stand for a field: `short("loud", 'l')` for `-l`.
-pub fn short(program: Program, field: String, letter: Char) -> Program {
+/// Lets a letter stand for a field: `short(.loud, 'l')` for `-l`.
+pub fn short[T, V](program: Program[T], field: FieldOf[T, V], letter: Char) -> Program[T] {
   add_setting(program, field, Letter(letter))
 }
 
-/// The value of a field if nothing is given, which the help shows: `default("times", 1)`. A variant
-/// is written as on a command line: `default("color", "auto")`.
-pub fn default[V: Display](program: Program, field: String, value: V) -> Program {
-  add_setting(program, field, Otherwise("${value}"))
+/// The value of a field if nothing is given, which the help shows: `default(.times, 1)`, or
+/// `default(.color, Auto)`.
+pub fn default[T, V: Arguments](program: Program[T], field: FieldOf[T, V], value: V) -> Program[T] {
+  let reader: Reader[V] = V.reader()
+  add_setting(program, field, Otherwise(texts_of(reader, value)))
 }
 
 /// The environment variable that a field is read from if the arguments do not have it.
 /// also: env
-pub fn variable(program: Program, field: String, name: String) -> Program {
+pub fn variable[T, V](program: Program[T], field: FieldOf[T, V], name: String) -> Program[T] {
   add_setting(program, field, FromVariable(name))
 }
 
 /// Lets the values of a field be given without its name, as the files of `cat a.txt b.txt`.
-pub fn positional(program: Program, field: String) -> Program {
+pub fn positional[T, V](program: Program[T], field: FieldOf[T, V]) -> Program[T] {
   add_setting(program, field, WithoutName)
 }
 
-fn add_setting(program: Program, field: String, what: What) -> Program {
-  { ..program, settings: program.settings.push(Setting { name: dashed(field), what }) }
+/// Says something about the options of a command, which are a record of their own. It holds for each
+/// command with this record:
+///
+/// ```ml
+/// import std/system/args (Arguments, Program)
+///
+/// type Command = Add(NewNote) | List deriving (Arguments, Debug, Eq)
+///
+/// type NewNote = { words: Array[String] } deriving (Arguments, Debug, Eq)
+///
+/// let program = Program.new("notes").command(fn(add: Program[NewNote]) add.positional(.words))
+/// assert(args.parse(program, ["add", "buy", "tea"]) == Ok(Add(NewNote { words: ["buy", "tea"] })))
+/// ```
+/// also: subcommand
+pub fn command[T, R: Arguments](
+  program: Program[T],
+  describe: fn(Program[R]) -> Program[R],
+) -> Program[T] {
+  let reader: Reader[R] = R.reader()
+  let { about: own, .. } = describe(new(program.about.name))
+  let mut mistakes = own.mistakes
+
+  let of = match shape_of(reader) {
+    Group { of, .. } => of
+    _ => {
+      mistakes = mistakes.push("what `command` describes is no record of options")
+      ""
+    }
+  }
+
+  if own.version.is_some() || own.completes {
+    mistakes = mistakes.push("`version` and `completions` belong to the program, and to no command")
+  }
+
+  let settings = own.settings.map(fn(setting) { ..setting, of: setting.of.or(Some(of)) })
+  Program {
+    about: {
+      ..program.about,
+      settings: program.about.settings.concat(settings),
+      mistakes: program.about.mistakes.concat(mistakes),
+    },
+  }
+}
+
+fn add_setting[T, V](program: Program[T], field: FieldOf[T, V], what: What) -> Program[T] {
+  let setting = Setting { of: None, path: field.names(), what }
+  Program { about: { ..program.about, settings: program.about.settings.push(setting) } }
 }
 
 /// Why the arguments give no options.
@@ -79,15 +141,4 @@ pub(pkg) type Stop =
   | Wrong(String)
   deriving (Eq, Debug)
 
-/// What the other files of `std/system/args` read of a program.
-pub(pkg) type About = {
-  name: String,
-  version: Option[String],
-  completes: Bool,
-  settings: Array[Setting],
-}
-
-pub(pkg) fn content(program: Program) -> About {
-  let { name, version, completes, settings } = program
-  About { name, version, completes, settings }
-}
+pub(pkg) fn content[T](program: Program[T]) -> About { program.about }

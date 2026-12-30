@@ -465,7 +465,7 @@ Everything that a page is written with is in `std/web/page`:
 | `query(name, first)`, `stored(name, first)` | The same, kept in the address or in the browser |
 | `form(run) { ... }`, `submit(label)` | Fields that are sent together, also with Enter |
 | `field`, `long_field`, `checkbox`, `choice`, `file_field` | What people type into, tick, and choose from. Each shows a state |
-| `draft()`, `draft.field(name)`, `draft.send(call)` | A form for a record, with the reasons beside its fields |
+| `draft()`, `draft.text(.title)`, `draft.field(.color)`, `draft.send(call)` | A form for a record, with the reasons beside its fields |
 | `button`, `link`, `on_key(name) { ... }`, `focus(label)` | What people press, and where the focus goes |
 | `dialog(label, state) { ... }`, `notice`, `problem` | What stands in front of the page, and what is read aloud |
 | `ask(Api.exchange) { ... }?` | One call of the service, in the code of a form or a button. Read a state before the block, and use the value in it |

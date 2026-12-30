@@ -18,14 +18,18 @@ type Command =
   /// Adds a note.
   ///
   /// This is only in the long help.
-  | Add {
-    /// How it looks.
-    color: Option[Color],
-    text: Array[String],
-  }
+  | Add(Adding)
   /// Lists the notes: all of them.
-  | List { order: Option[Order] }
+  | List(Listing)
   deriving (Arguments)
+
+type Adding = {
+  /// How it looks.
+  color: Option[Color],
+  text: Array[String],
+} deriving (Arguments)
+
+type Listing = { order: Option[Order] } deriving (Arguments)
 
 type Color = Red | Green | Gray deriving (Arguments)
 
@@ -36,9 +40,8 @@ fn written(shell: String, words: Array[String]) -> String {
   let program = Program.new("notes")
     .version("2")
     .completions()
-    .short("color", 'c')
-    .positional("text")
-    .positional("order")
+    .command(fn(add: Program[Adding]) add.short(.color, 'c').positional(.text))
+    .command(fn(list: Program[Listing]) list.positional(.order))
 
   with env.in_memory(variables: [("ASTERION_COMPLETE", shell)], arguments: words)
   let (code, written) = console.collected {

@@ -1,6 +1,8 @@
 /// The type `Settings`: where values come from, and reading them into a type of the program.
 
-import std/encoding (Decode, DecodeError, Encode, Mistake, Shape, Value)
+import std/core/record (FieldOf)
+import std/core/secret (Secret)
+import std/encoding (Decode, DecodeError, Encode, Mistake, Shape, Value, outside_names)
 import std/encoding/error (text_of)
 import std/encoding/inner/near (nearest)
 import std/encoding/json
@@ -66,14 +68,46 @@ pub fn new[T: Decode]() -> Settings[T] {
   }
 }
 
-/// The value of a setting that no later source has. `pool.size` is the field `size` of the record
-/// `pool`. A setting without a default has to come from another source, unless its field is an
-/// `Option`.
-pub fn default[T: Decode, V: Encode](settings: Settings[T], name: String, value: V) -> Settings[T] {
-  let layer = name
-    .split(".")
+/// The value of a setting that no later source has: `default(.port, 8080)`. `.pool.size` is the field
+/// `size` of the record `pool`. A setting without a default has to come from another source, unless its
+/// field is an `Option`.
+pub fn default[T: Decode, V: Encode](
+  settings: Settings[T],
+  field: FieldOf[T, V],
+  value: V,
+) -> Settings[T] {
+  with_default(settings, field, value.encode())
+}
+
+/// The value of a secret that no later source has: `default_secret(.database_url, "postgres://localhost/shop")`.
+/// Whoever sees the code knows it, so it is only for one that protects nothing, such as that of a
+/// database on the own machine.
+pub fn default_secret[T: Decode, V: Encode](
+  settings: Settings[T],
+  field: FieldOf[T, Secret[V]],
+  value: V,
+) -> Settings[T] {
+  with_default(settings, field, value.encode())
+}
+
+fn with_default[T: Decode, V](
+  settings: Settings[T],
+  field: FieldOf[T, V],
+  value: Value,
+) -> Settings[T] {
+  let Some(names) = outside_names(field) else {
+    return without_source(
+      settings,
+      "defaults",
+      "",
+      "the shape of the type has no field `${field}`",
+    )
+  }
+
+  let layer = names
     .reverse()
-    .fold(value.encode(), fn(inside, field) Object([(field, inside)]))
+    .fold(value, fn(inside, field) Object([(field, inside)]))
+
   with_layer(settings, "defaults", Ok(layer))
 }
 

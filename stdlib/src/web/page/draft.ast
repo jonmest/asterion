@@ -1,6 +1,7 @@
 /// What people type into a form, read as a record, with the reasons beside its fields.
 
-import std/encoding (Codec, Decode, Encode, Mistake, Shape, Value)
+import std/core/record (FieldOf)
+import std/encoding (Codec, Decode, Encode, Mistake, Shape, Value, outside_names)
 import std/encoding/inner/one_text (more_than_a_text, texts_in)
 import std/net/inner/fields
 import std/net/remote (CallProblem, Problem)
@@ -27,8 +28,8 @@ type Entered = {
   other: Option[String],
 } deriving (Codec)
 
-/// A draft of a `T`, whose fields begin empty. Each field of the record is a state that a `field`, a
-/// `choice`, or a `checkbox` shows:
+/// A draft of a `T`, whose fields begin empty. Each field of the record is a state: `text` is what people
+/// type into it, and `field` its value.
 ///
 /// ```ml
 /// import std/web/page (Draft, View, draft, field, form, submit)
@@ -48,8 +49,8 @@ type Entered = {
 ///     if let Some(new) = note.read() { print_note(new) }
 ///   }
 ///   form(add) {
-///     field("Title", note.field("title"))
-///     field("Stars", note.field("stars"), kind: Number)
+///     field("Title", note.text(.title))
+///     field("Stars", note.text(.stars), kind: Number)
 ///     submit("Add")
 ///   }
 /// }
@@ -119,21 +120,59 @@ fn change[T](draft: Draft[T], next: kept fn(Entered) -> Entered) -> Unit does Ac
   Acting.change(draft.place, fn(held) Some(next(read_entered(draft, held)).encode()))
 }
 
-/// The field `name` of the record as a state. The reason why its value is refused stands beside the
-/// `field` that shows it. What people type into it stays as it is, also if it is no number where one
-/// is needed.
-pub fn field[T: Decode, V: Codec](draft: Draft[T], name: String) -> State[V] {
+/// The value of a field as a state, for a `choice` or a `checkbox`, or to change it from code:
+/// `note.field(.color)`. The reason why it is refused stands beside the field that shows it. A record in
+/// the record is one value here, so `.address.city` is a panic.
+pub fn field[T: Decode, V: Codec](draft: Draft[T], field: FieldOf[T, V]) -> State[V] {
+  state_of(draft, field, fn(_) true)
+}
+
+/// What people type for a field, for a `field` or a `long_field`: `note.text(.stars)`. It stays as it is,
+/// also if it is no number where one is needed.
+pub fn text[T: Decode, V](draft: Draft[T], field: FieldOf[T, V]) -> State[String] {
+  state_of(draft, field, is_text)
+}
+
+/// Whether the box for a field is ticked, for the `checkbox` of a type that takes only one of both, such
+/// as terms that have to be accepted: `order.ticked(.terms)`.
+pub fn ticked[T: Decode, V](draft: Draft[T], field: FieldOf[T, V]) -> State[Bool] {
+  state_of(draft, field, is_flag)
+}
+
+fn is_flag(shape: Shape) -> Bool {
+  match shape {
+    Flag => true
+    Nullable(inside) => is_flag(inside())
+    _ => false
+  }
+}
+
+/// The field as a state with values of the type `S`, which its shape has to fit.
+fn state_of[T: Decode, V, S: Codec](
+  draft: Draft[T],
+  field: FieldOf[T, V],
+  fits: fn(Shape) -> Bool,
+) -> State[S] {
+  let names = outside_names(field).unwrap_or(field.names())
+  if names.len() > 1 {
+    panic("`.${field}` is inside of another field: a draft has only the fields of its own record")
+  }
+
+  let name = names[0]
   let Some((_, shape)) = draft.shape.find(fn(field) field.0 == name) else {
-    let names = draft.shape.map(fn(field) "`${field.0}`").join(", ")
-    return panic("the record of this draft has no field `${name}`: it has ${names}")
+    return panic("the shape of the record of this draft has no field `${name}`")
+  }
+
+  if !fits(shape) {
+    panic("`.${field}` has a value that this kind of field cannot show")
   }
 
   let is_text = is_text(shape)
 
-  let value = fn(entered: Entered) -> Option[V] {
+  let value = fn(entered: Entered) -> Option[S] {
     if !is_text {
       let found = entered.values.find(fn(value) value.0 == name)
-      return found.and_then(fn(found) V.decode(found.1).ok())
+      return found.and_then(fn(found) S.decode(found.1).ok())
     }
     let texts = entered.texts.filter(fn(text) text.0 == name).map(fn(text) text.1)
     fields.read_texts(if texts.is_empty() { [""] } else { texts }).ok()
@@ -317,7 +356,7 @@ fn show[T](draft: Draft[T], reasons: Array[(String, String)]) -> Unit does Actio
 ///     }
 ///   }
 ///   form(sign) {
-///     field("Name", guest.field("name"))
+///     field("Name", guest.text(.name))
 ///     submit("Sign")
 ///   }
 /// }

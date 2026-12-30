@@ -195,9 +195,9 @@ fn order_section(message: State[String], refresh: Run) -> Unit does View {
     quantity: "1",
   })
 
-  let id = order.field("client_id")
-  let price = order.field("price")
-  let quantity = order.field("quantity")
+  let id = order.text(.client_id)
+  let price = order.text(.price)
+  let quantity = order.text(.quantity)
 
   let send = fn() {
     let sent = order.send(fn(input) ask(Exchange.exchange) { Exchange.submit(input)? })
@@ -215,9 +215,9 @@ fn order_section(message: State[String], refresh: Run) -> Unit does View {
   section {
     h2 { text("New order") }
     form(send) {
-      choice("Symbol", order.field("symbol"), known_symbols())
-      choice("Side", order.field("side"), [Side.Buy, Side.Sell])
-      choice("Kind", order.field("kind"), [OrderKind.Resting, OrderKind.AllOrNothing])
+      choice("Symbol", order.field(.symbol), known_symbols())
+      choice("Side", order.field(.side), [Side.Buy, Side.Sell])
+      choice("Kind", order.field(.kind), [OrderKind.Resting, OrderKind.AllOrNothing])
       field("Client id", id)
       field("Price", price, kind: Number)
       field("Quantity", quantity, kind: Number)

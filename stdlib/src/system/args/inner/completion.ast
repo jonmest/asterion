@@ -3,7 +3,7 @@
 
 import std/system/args/inner/level (Argument, Level, below)
 import std/system/args/inner/words (first_paragraph)
-import std/system/args/program (Program, content)
+import std/system/args/program (About)
 
 /// The shells that are known.
 pub(pkg) let shells: Array[String] = ["bash", "zsh", "fish"]
@@ -70,12 +70,7 @@ complete -c PROGRAM -f -a '(FUNCTION)'
 
 /// What can come next, one on a line, for the words after the name of the program, of which the
 /// last one is not finished. `files` stands for the names of files.
-pub(pkg) fn candidates(
-  program: Program,
-  top: Level,
-  words: Array[String],
-  shell: String,
-) -> String {
+pub(pkg) fn candidates(program: About, top: Level, words: Array[String], shell: String) -> String {
   let words = joined(words)
   let before = words.take(words.len() - words.len().min(1))
   let current = words.last().unwrap_or("")
@@ -155,7 +150,7 @@ type Place = {
   has_options: Bool,
 }
 
-fn place(program: Program, top: Level, words: Array[String]) -> Place {
+fn place(program: About, top: Level, words: Array[String]) -> Place {
   let start = Place { level: top, option: None, given: [], plain: 0, has_options: true }
   words.fold(start, fn(at, word) {
     let is_option = at.has_options && word.starts_with("-") && word != "-"
@@ -201,14 +196,14 @@ fn values_of(argument: Argument) -> Option[Array[(String, String)]] {
 }
 
 /// The options that were not given yet.
-fn options_of(program: Program, at: Place) -> Option[Array[(String, String)]] {
+fn options_of(program: About, at: Place) -> Option[Array[(String, String)]] {
   let own = at.level.arguments.filter(fn(argument) {
     let is_over = at.given.contains(argument.name) && argument.kind.count != AnyNumber
     !argument.is_positional && !is_over
   })
 
   let known = own.map(fn(argument) ("--${argument.name}", argument.about))
-  let version = if content(program).version.is_some() {
+  let version = if program.version.is_some() {
     [("--version", "Shows the version.")]
   } else {
     []

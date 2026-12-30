@@ -504,8 +504,8 @@ fn keyed[E](
 - `Draft[T]`, an opaque type. What people typed into the fields of a form for a record `T`. `draft` makes it.
 
 ```ml
-/// A draft of a `T`, whose fields begin empty. Each field of the record is a state that a `field`, a
-/// `choice`, or a `checkbox` shows:
+/// A draft of a `T`, whose fields begin empty. Each field of the record is a state: `text` is what people
+/// type into it, and `field` its value.
 ///
 /// ```ml
 /// import std/web/page (Draft, View, draft, field, form, submit)
@@ -525,8 +525,8 @@ fn keyed[E](
 ///     if let Some(new) = note.read() { print_note(new) }
 ///   }
 ///   form(add) {
-///     field("Title", note.field("title"))
-///     field("Stars", note.field("stars"), kind: Number)
+///     field("Title", note.text(.title))
+///     field("Stars", note.text(.stars), kind: Number)
 ///     submit("Add")
 ///   }
 /// }
@@ -948,10 +948,18 @@ fn piece[T, P](state: State[T], get: kept fn(T) -> P, set: kept fn(T, P) -> T) -
 ### Functions of `Draft`
 
 ```ml
-/// The field `name` of the record as a state. The reason why its value is refused stands beside the
-/// `field` that shows it. What people type into it stays as it is, also if it is no number where one
-/// is needed.
-fn field[T: Decode, V: Codec](draft: Draft[T], name: String) -> State[V]
+/// The value of a field as a state, for a `choice` or a `checkbox`, or to change it from code:
+/// `note.field(.color)`. The reason why it is refused stands beside the field that shows it. A record in
+/// the record is one value here, so `.address.city` is a panic.
+fn field[T: Decode, V: Codec](draft: Draft[T], field: FieldOf[T, V]) -> State[V]
+
+/// What people type for a field, for a `field` or a `long_field`: `note.text(.stars)`. It stays as it is,
+/// also if it is no number where one is needed.
+fn text[T: Decode, V](draft: Draft[T], field: FieldOf[T, V]) -> State[String]
+
+/// Whether the box for a field is ticked, for the `checkbox` of a type that takes only one of both, such
+/// as terms that have to be accepted: `order.ticked(.terms)`.
+fn ticked[T: Decode, V](draft: Draft[T], field: FieldOf[T, V]) -> State[Bool]
 
 /// The record that the draft holds. `None` if a field is wrong: then the reasons stand beside the
 /// fields, and the focus is on the first of them.
@@ -979,7 +987,7 @@ fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action
 ///     }
 ///   }
 ///   form(sign) {
-///     field("Name", guest.field("name"))
+///     field("Name", guest.text(.name))
 ///     submit("Sign")
 ///   }
 /// }

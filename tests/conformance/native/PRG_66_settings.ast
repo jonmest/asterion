@@ -24,11 +24,11 @@ type Config = {
 
 fn base() -> Settings[Config] {
   Settings.new()
-    .default("host", "localhost")
-    .default("port", 8080)
-    .default("ratio", 1.0)
-    .default("is_open", false)
-    .default("password", "")
+    .default(.host, "localhost")
+    .default(.port, 8080)
+    .default(.ratio, 1.0)
+    .default(.is_open, false)
+    .default_secret(.password, "")
 }
 
 /// What `sources` say, or the text of what is wrong.
@@ -333,11 +333,14 @@ test "a source that cannot be read does not make the others look incomplete" {
   assert(said(sources) == "pool.toml: line 1, column 8: expected a value")
 }
 
-test "a default of a record inside, and one with a wrong name or value" {
+// [EXP-67]
+test "a default of a record inside stays where a file says only something beside it" {
   let sources: Settings[Service] =
-    Settings.new().text("base.toml", "rules = []\nkeys = {}").default("pool.size", 4)
-  assert(said(sources.default("pool.sise", 4)).contains("Did you mean `size`"))
-  assert(said(sources.default("pool.size", "many")).starts_with("defaults: pool.size:"))
+    Settings.new().default(.pool.size, 4).text("base.toml", "rules = []\nkeys = {}")
+  let service = sources.text("more.toml", "[pool]\nwait = 2").read()
+  assert(service.map(fn(found) found.pool) == Ok(Pool { size: 4, wait: Some(2) }))
+  let larger = sources.text("more.toml", "pool = { size = 5 }").read()
+  assert(larger.map(fn(found) found.pool.size) == Ok(5))
 }
 
 opaque type Range = { low: u32, high: u32 } deriving (Decode(in_order), Debug)

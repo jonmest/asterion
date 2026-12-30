@@ -35,18 +35,18 @@ type Options = {
 
 type Ask = Always | NeverAsk deriving (Arguments, Eq, Debug)
 
-fn program() -> Program {
+fn program() -> Program[Options] {
   Program.new("copy")
     .version("1.2")
-    .short("verbose", 'v')
-    .short("at_once", 'n')
-    .short("without", 'w')
-    .default("at_once", 4)
-    .variable("at_once", "COPY_AT_ONCE")
-    .variable("verbose", "COPY_VERBOSE")
-    .default("ask", "never-ask")
-    .positional("files")
-    .positional("folder")
+    .short(.verbose, 'v')
+    .short(.at_once, 'n')
+    .short(.without, 'w')
+    .default(.at_once, 4)
+    .variable(.at_once, "COPY_AT_ONCE")
+    .variable(.verbose, "COPY_VERBOSE")
+    .default(.ask, NeverAsk)
+    .positional(.files)
+    .positional(.folder)
 }
 
 let usual: Options = Options {
@@ -185,7 +185,7 @@ test "the help is made from the comments and the program" {
 }
 
 /// A type that is read from one text.
-opaque type Port = u16 deriving (Eq, Debug)
+opaque type Port = u16 deriving (Eq, Debug, Display)
 
 fn parse_port(text: String) -> Port does Fail[String] {
   match u16.parse(text) {
@@ -206,8 +206,14 @@ test "a record in a record adds its fields, and a type can read itself" {
     let read: Result[Server, Stop] = args.parse(Program.new("server"), arguments)
     read
   }
+
   let expected = Server { at: Shared { host: "a", port: Port(80) }, name_: Some("b") }
   assert(read(["--port", "80", "--name=b", "--host", "a"]) == Ok(expected))
+
+  // [EXP-67]
+  let program = Program.new("server").default(.at.port, Port(80)).short(.at.host, 'h')
+  assert(args.parse(program, ["-h", "a", "--name", "b"]) == Ok(expected))
+
   let problem = "`--port` cannot be `0`: a port is a number from 1 to 65535"
   let help = "`server --help` shows what can be given"
   assert(read(["--port", "0", "--host", "a"]) == Err(Wrong("${problem}\n${help}")))
@@ -216,19 +222,25 @@ test "a record in a record adds its fields, and a type can read itself" {
 type Nested = { deep: Option[Array[String]] } deriving (Arguments, Debug)
 
 test "a mistake in the description is a panic whatever the arguments are" {
-  let mistake = fn(program: Program) assert_panics(fn() {
+  let mistake = fn(program: Program[Options]) assert_panics(fn() {
     let read: Result[Options, Stop] = args.parse(program, ["to"])
     read
   })
 
   let start = "the options of `copy` are described wrongly: "
-  assert(mistake(program().short("verbos", 'b')) == "${start}no field has the name `verbos`")
-  assert(mistake(program().short("limit", 'v')) == "${start}`copy` has the letter `v` twice")
+  assert(mistake(program().short(.limit, 'v')) == "${start}`copy` has the letter `v` twice")
 
   assert(
-    mistake(program().default("without", "a"))
+    mistake(program().default(.without, ["a"]))
       == "${start}`without` cannot have a default, because it can be left out",
   )
+
+  let group = assert_panics(fn() {
+    let program = Program.new("copy").short(.at, 'a')
+    let read: Result[Server, Stop] = args.parse(program, [])
+    read
+  })
+  assert(group == "${start}`.at` holds options of its own: say it for one of them")
 
   let nested = assert_panics(fn() {
     let read: Result[Nested, Stop] = args.parse(Program.new("a"), [])
@@ -272,6 +284,6 @@ type Listed = { files: Array[String] } deriving (Arguments)
 
 test "as many arguments as `*` gives in a large folder" {
   let names = (0..20000).to_array().map(fn(number) "photo ${number}.jpg")
-  let found: Result[Listed, Stop] = args.parse(Program.new("list").positional("files"), names)
+  let found: Result[Listed, Stop] = args.parse(Program.new("list").positional(.files), names)
   assert(found.map(fn(found) found.files) == Ok(names))
 }

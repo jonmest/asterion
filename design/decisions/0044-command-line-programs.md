@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-22
 
+**Changed later:** `short`, `default`, and the others take a field by its name, `.loud`, which the compiler checks ([0102](0102-fields-by-their-names.md)).
+
 **Changed by [0069](0069-files.md):** there is no `FileSystem` any more, a program can walk with `for`, find files by a pattern, and a copy has the permissions of the file.
 
 ## Context

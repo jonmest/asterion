@@ -83,8 +83,8 @@ fn sign_in_form(on_signed_in: Run) -> Unit does View {
   section {
     h2 { text("Sign in") }
     form(sign_in) {
-      field("Name", account.field("name"), kind: Username)
-      field("Password", account.field("password"), kind: Password)
+      field("Name", account.text(.name), kind: Username)
+      field("Password", account.text(.password), kind: Password)
       submit("Sign in")
       button("Make an account", run: sign_up)
     }
@@ -106,7 +106,7 @@ fn add_form() -> Unit does View {
   section {
     h2 { text("New project") }
     form(add) {
-      field("Title", project.field("title"))
+      field("Title", project.text(.title))
       submit("Add")
     }
   }

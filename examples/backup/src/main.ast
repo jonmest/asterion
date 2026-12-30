@@ -23,11 +23,11 @@ type Options = {
 } deriving (Arguments, Eq, Debug)
 
 /// What the types do not say about the options.
-fn program() -> Program {
+fn program() -> Program[Options] {
   Program.new("backup")
-    .short("dry_run", 'n')
-    .positional("from")
-    .positional("to")
+    .short(.dry_run, 'n')
+    .positional(.from)
+    .positional(.to)
 }
 
 /// What there is to do for one path below the folder.

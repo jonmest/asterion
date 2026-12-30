@@ -1,9 +1,11 @@
 //! An option can be each type of the library that has a text.
 
+import std/core/decimal (Decimal)
 import std/core/secret (Secret)
 import std/system/args (Program, Stop)
 import std/system/uuid (Uuid)
-import std/time (Date, Duration, LocalDateTime, TimeOfDay)
+import std/testing (assert_panics)
+import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone, date, duration)
 
 type Options = {
   day: Date,
@@ -49,7 +51,7 @@ test "what does not fit is told with its option" {
 type Login = { token: Option[Secret[String]], pin: Secret[u32] } deriving (Arguments, Debug)
 
 fn login(arguments: Array[String], pin: String) -> Result[Login, Stop] {
-  args.parse(Program.new("login").variable("pin", "PIN"), arguments, variables: [("PIN", pin)])
+  args.parse(Program.new("login").variable(.pin, "PIN"), arguments, variables: [("PIN", pin)])
 }
 
 test "a secret is read, and no message shows it" {
@@ -71,4 +73,61 @@ test "a secret that looks like an option is not shown either" {
   let found =
     login(["--token=-x7f"], "1234").map(fn(found) found.token.map(fn(token) token.reveal()))
   assert(found == Ok(Some("-x7f")))
+}
+
+type Chosen = {
+  day: Date,
+  start: TimeOfDay,
+  shown: LocalDateTime,
+  at: Time,
+  zone: Zone,
+  wait: Duration,
+  mark: Option[Char],
+  id: Uuid,
+  scale: f64,
+  price: Decimal,
+} deriving (Arguments, Debug, Eq)
+
+// [EXP-67]
+test "a default is a value of the type of its field, and the help has its text" {
+  let id = Uuid.parse("0190163d-8694-739b-aea5-966c26f8ad91").expect("an id")
+  let expected = Chosen {
+    day: date"2027-01-02",
+    start: TimeOfDay.parse("09:30").expect("a time"),
+    shown: LocalDateTime.parse("2026-12-22T09:30").expect("a time"),
+    at: time"2026-12-22T09:30:00Z",
+    zone: Zone.parse("Europe/Stockholm").expect("a zone"),
+    wait: duration"1h 30m",
+    mark: Some('x'),
+    id,
+    scale: 0.5,
+    price: decimal"1.50",
+  }
+
+  let program = Program.new("a")
+    .default(.day, date"2027-01-02")
+    .default(.start, expected.start)
+    .default(.shown, expected.shown)
+    .default(.at, expected.at)
+    .default(.zone, expected.zone)
+    .default(.wait, expected.wait)
+    .default(.mark, Some('x'))
+    .default(.id, id)
+    .default(.scale, 0.5)
+    .default(.price, expected.price)
+
+  assert(args.parse(program, []) == Ok(expected))
+
+  let help: Result[Chosen, Stop] = args.parse(program, ["-h"])
+  let Err(Help(text)) = help else { panic("no help") }
+  assert(text.contains("[default: 2027-01-02]") && text.contains("[default: PT1H30M]"))
+}
+
+test "a secret has no default, because the help would show it" {
+  let message = assert_panics(fn() {
+    let program = Program.new("a").default(.pin, Secret.new(1234))
+    let read: Result[Login, Stop] = args.parse(program, [])
+    read
+  })
+  assert(message.ends_with("`pin` cannot have a default, because the help would show the secret"))
 }

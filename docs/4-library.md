@@ -12109,7 +12109,7 @@ type Options = {
 } deriving (Arguments)
 
 fn main() -> ExitCode does Env, Console {
-  let program = Program.new("greet").short("loud", 'l').default("times", 1).positional("names")
+  let program = Program.new("greet").short(.loud, 'l').default(.times, 1).positional(.names)
   with options: Options = args.run(program)
   for name in options.names {
     let greeting = "Hello, ${name}! ".repeat(options.times.to_usize()).trim()
@@ -12123,37 +12123,58 @@ Works only in native programs.
 ### Functions of `Program`
 
 ```ml
-/// A program with the name that its help shows.
-fn new(name: String) -> Program
+/// A program with the name that its help shows. The type of its options follows from what `run` or
+/// `parse` gives.
+fn new[T](name: String) -> Program[T]
 
 /// Adds the options `--version` and `-V`, which show the name and this version.
-fn version(program: Program, version: String) -> Program
+fn version[T](program: Program[T], version: String) -> Program[T]
 
 /// Adds the option `--completions`, which prints what bash, zsh, or fish needs to complete the
 /// commands, options, and values of the program with the Tab key.
 ///
 /// Also known as `autocomplete`, `tab_completion`.
-fn completions(program: Program) -> Program
+fn completions[T](program: Program[T]) -> Program[T]
 
-/// Lets a letter stand for a field: `short("loud", 'l')` for `-l`.
-fn short(program: Program, field: String, letter: Char) -> Program
+/// Lets a letter stand for a field: `short(.loud, 'l')` for `-l`.
+fn short[T, V](program: Program[T], field: FieldOf[T, V], letter: Char) -> Program[T]
 
-/// The value of a field if nothing is given, which the help shows: `default("times", 1)`. A variant
-/// is written as on a command line: `default("color", "auto")`.
-fn default[V: Display](program: Program, field: String, value: V) -> Program
+/// The value of a field if nothing is given, which the help shows: `default(.times, 1)`, or
+/// `default(.color, Auto)`.
+fn default[T, V: Arguments](program: Program[T], field: FieldOf[T, V], value: V) -> Program[T]
 
 /// The environment variable that a field is read from if the arguments do not have it.
 ///
 /// Also known as `env`.
-fn variable(program: Program, field: String, name: String) -> Program
+fn variable[T, V](program: Program[T], field: FieldOf[T, V], name: String) -> Program[T]
 
 /// Lets the values of a field be given without its name, as the files of `cat a.txt b.txt`.
-fn positional(program: Program, field: String) -> Program
+fn positional[T, V](program: Program[T], field: FieldOf[T, V]) -> Program[T]
+
+/// Says something about the options of a command, which are a record of their own. It holds for each
+/// command with this record:
+///
+/// ```ml
+/// import std/system/args (Arguments, Program)
+///
+/// type Command = Add(NewNote) | List deriving (Arguments, Debug, Eq)
+///
+/// type NewNote = { words: Array[String] } deriving (Arguments, Debug, Eq)
+///
+/// let program = Program.new("notes").command(fn(add: Program[NewNote]) add.positional(.words))
+/// assert(args.parse(program, ["add", "buy", "tea"]) == Ok(Add(NewNote { words: ["buy", "tea"] })))
+/// ```
+///
+/// Also known as `subcommand`.
+fn command[T, R: Arguments](
+  program: Program[T],
+  describe: fn(Program[R]) -> Program[R],
+) -> Program[T]
 ```
 
 ### More
 
-- `Program`, an opaque type. A program: its name, and what the types of its options do not say. Also known as `ArgumentParser`, `Command`, `App`.
+- `Program[T]`, an opaque type. A program whose options are a `T`: its name, and what the type of its options does not say. Also known as `ArgumentParser`, `Command`, `App`.
 - `Reader[T]`, an opaque type. How a value is read. `args.value` makes one from a function that reads text.
 
 ```ml
@@ -12188,13 +12209,14 @@ pub trait ToExitCode {
 ```
 
 ```ml
-/// Reads a value with a function that takes one text, such as `i32.parse`.
-fn value[T, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T]
+/// Reads a value with a function that takes one text, such as `i32.parse`. The `Display` of the type is
+/// what the help shows for a default, so it is a text that `read` reads.
+fn value[T: Display, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T]
 
 /// Reads arguments as `run` does, without any effect, for a test. `variables` are those of the
 /// environment.
 fn parse[T: Arguments](
-  program: Program,
+  program: Program[T],
   arguments: Array[String],
   variables: Array[(String, String)] = [],
 ) -> T does Fail[Stop]
@@ -12206,7 +12228,7 @@ fn parse[T: Arguments](
 ///
 /// Also known as `main`, `parse_args`.
 fn run[T: Arguments, R: ToExitCode, E](
-  program: Program,
+  program: Program[T],
   body: fn(T) -> R does E,
 ) -> ExitCode does Env, Console, E
 ```
@@ -13618,7 +13640,7 @@ test "variables come after a file" {
   with env.in_memory(variables: [("SHOP_TOKEN", "x7f"), ("SHOP_LOG_FILE", "shop.log")])
   with files.in_memory(contents: [("shop.toml", "port = 80")])
   let config: Config = Settings.new()
-    .default("host", "localhost")
+    .default(.host, "localhost")
     .file("shop.toml", optional: true)
     .env("SHOP")
     .arguments()
@@ -13639,10 +13661,23 @@ Works only in native programs.
 /// No sources yet. The type of the record follows from what `read` gives.
 fn new[T: Decode]() -> Settings[T]
 
-/// The value of a setting that no later source has. `pool.size` is the field `size` of the record
-/// `pool`. A setting without a default has to come from another source, unless its field is an
-/// `Option`.
-fn default[T: Decode, V: Encode](settings: Settings[T], name: String, value: V) -> Settings[T]
+/// The value of a setting that no later source has: `default(.port, 8080)`. `.pool.size` is the field
+/// `size` of the record `pool`. A setting without a default has to come from another source, unless its
+/// field is an `Option`.
+fn default[T: Decode, V: Encode](
+  settings: Settings[T],
+  field: FieldOf[T, V],
+  value: V,
+) -> Settings[T]
+
+/// The value of a secret that no later source has: `default_secret(.database_url, "postgres://localhost/shop")`.
+/// Whoever sees the code knows it, so it is only for one that protects nothing, such as that of a
+/// database on the own machine.
+fn default_secret[T: Decode, V: Encode](
+  settings: Settings[T],
+  field: FieldOf[T, Secret[V]],
+  value: V,
+) -> Settings[T]
 
 /// Adds a file in TOML, YAML, or JSON, as the end of its name says. With `optional: true`, one that is
 /// not there says nothing, and so does an empty one. A record and a map have what all sources say about them, and a list

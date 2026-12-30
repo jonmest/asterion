@@ -12,6 +12,7 @@ import std/system/args/reader (
   refuse,
   shape_of,
   single,
+  texts_of,
   value,
   word_of,
 )
@@ -21,6 +22,7 @@ impl Arguments for Bool {
   fn reader() -> Reader[Self] {
     reader_of(
       Single(Kind { is_flag: true, is_secret: false, count: AtMostOnce, choices: [] }),
+      fn(value) ["${value}"],
       fn(given) match given.here {
         Words([word, ..]) => match word.text {
           "true" | "1" => true
@@ -35,7 +37,7 @@ impl Arguments for Bool {
 
 impl Arguments for String {
   fn reader() -> Reader[Self] {
-    reader_of(Single(single()), fn(given) word_of(given).text)
+    reader_of(Single(single()), fn(text) [text], fn(given) word_of(given).text)
   }
 }
 
@@ -72,7 +74,12 @@ impl[T: Arguments] Arguments for Option[T] {
       _ => Impossible("an `Option` holds what is given once")
     }
 
-    reader_of(shape, fn(given) match given.here {
+    let texts = fn(value: Option[T]) match value {
+      Some(value) => inside.texts_of(value)
+      None => []
+    }
+
+    reader_of(shape, texts, fn(given) match given.here {
       Words([]) => None
       Below if given.commands.is_empty() => None
       _ => Some(inside.read_from(given)?)
@@ -90,7 +97,9 @@ impl[T: Arguments] Arguments for Array[T] {
       _ => Impossible("an `Array` holds what is read from one text")
     }
 
-    reader_of(shape, fn(given) match given.here {
+    let texts = fn(values: Array[T]) values.flat_map(fn(value) inside.texts_of(value))
+
+    reader_of(shape, texts, fn(given) match given.here {
       Words(words) => words.map(fn(word) inside.read_from({ ..given, here: Words([word]) })?)?
       Below => []
     })

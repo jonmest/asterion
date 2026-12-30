@@ -5,7 +5,7 @@ import std/system/args/inner/completion (script, shells)
 import std/system/args/inner/help_text (help)
 import std/system/args/inner/level (Argument, Level, below, quoted)
 import std/system/args/inner/words (listed, nearest)
-import std/system/args/program (Program, Stop, content)
+import std/system/args/program (About, Stop)
 import std/system/args/reader (Word)
 
 /// What the arguments have: those that are not read yet, the words, the commands, and the last command.
@@ -19,7 +19,7 @@ pub(pkg) type Found = {
 
 /// Takes the arguments apart, and gives those without a name to the fields for them.
 pub(pkg) fn found_in(
-  program: Program,
+  program: About,
   top: Level,
   arguments: Array[String],
 ) -> Found does Fail[Stop] {
@@ -65,21 +65,21 @@ fn is_option(argument: String) -> Bool {
 }
 
 /// Reads `--name` or `--name=value`, and the argument after it if that is the value.
-fn with_named(program: Program, found: Found, argument: String) -> Found does Fail[Stop] {
+fn with_named(program: About, found: Found, argument: String) -> Found does Fail[Stop] {
   let (name, written) = match argument.skip(2).split_once("=") {
     Some((name, text)) => (name, Some(text))
     None => (argument.skip(2), None)
   }
 
   let options = found.level.arguments.filter(fn(argument) !argument.is_positional)
-  let has_version = content(program).version.is_some()
+  let has_version = program.version.is_some()
 
   match options.find(fn(option) option.name == name) {
     Some(option) => with_option(found, option, written)?
     None if name == "help" => Fail.raise(Help(help(program, found.level, true)))
     None if name == "version" && has_version => show_version(program)
 
-    None if name == "completions" && content(program).completes => {
+    None if name == "completions" && program.completes => {
       show_completions(program, found, written)
     }
 
@@ -96,7 +96,7 @@ fn with_named(program: Program, found: Found, argument: String) -> Found does Fa
 }
 
 /// Reads the letters after a `-`: options without a value, and then perhaps one with its value.
-fn with_letters(program: Program, found: Found, letters: String) -> Found does Fail[Stop] {
+fn with_letters(program: About, found: Found, letters: String) -> Found does Fail[Stop] {
   let mut found = found
   for (position, letter) in letters.chars().enumerate() {
     match found.level.arguments.find(fn(argument) argument.letter == Some(letter)) {
@@ -108,7 +108,7 @@ fn with_letters(program: Program, found: Found, letters: String) -> Found does F
         return with_option(found, option, written)?
       }
       None if letter == 'h' => Fail.raise(Help(help(program, found.level, false)))
-      None if letter == 'V' && content(program).version.is_some() => show_version(program)
+      None if letter == 'V' && program.version.is_some() => show_version(program)
       None => wrong(found.level, "there is no option `-${letter}`")
     }
   }
@@ -138,7 +138,7 @@ fn with_option(found: Found, option: Argument, written: Option[String]) -> Found
   }
 }
 
-fn with_command(program: Program, found: Found, word: String) -> Found does Fail[Stop] {
+fn with_command(program: About, found: Found, word: String) -> Found does Fail[Stop] {
   let commands = found.level.commands
   match commands.find(fn(command) command.word == word) {
     Some(command) => {
@@ -161,7 +161,7 @@ fn with_command(program: Program, found: Found, word: String) -> Found does Fail
   }
 }
 
-fn with_command_for_help(program: Program, found: Found) -> Never does Fail[Stop] {
+fn with_command_for_help(program: About, found: Found) -> Never does Fail[Stop] {
   let mut found = found
   while let [word, ..left] = found.left {
     if found.level.commands.is_empty() { break }
@@ -170,13 +170,13 @@ fn with_command_for_help(program: Program, found: Found) -> Never does Fail[Stop
   Fail.raise(Help(help(program, found.level, true)))
 }
 
-fn show_version(program: Program) -> Never does Fail[Stop] {
-  let { name, version, .. } = content(program)
+fn show_version(program: About) -> Never does Fail[Stop] {
+  let { name, version, .. } = program
   Fail.raise(Version("${name} ${version.unwrap_or("")}"))
 }
 
 fn show_completions(
-  program: Program,
+  program: About,
   found: Found,
   written: Option[String],
 ) -> Never does Fail[Stop] {
@@ -186,7 +186,7 @@ fn show_completions(
   }
 
   let shell = written.or(next).unwrap_or("")
-  match script(content(program).name, shell) {
+  match script(program.name, shell) {
     Some(script) => Fail.raise(Completions(script))
     None => wrong(
       found.level,

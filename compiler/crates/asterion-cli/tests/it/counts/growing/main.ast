@@ -77,7 +77,7 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
       "args",
       fn(n) {
         let given = Array.repeat(["--tag", "a", "b"], n).flatten()
-        let read: Result[Input, Stop] = args.parse(Program.new("tool").positional("files"), given)
+        let read: Result[Input, Stop] = args.parse(Program.new("tool").positional(.files), given)
         read.map(fn(input) input.files.len()).unwrap_or(0)
       },
     ),

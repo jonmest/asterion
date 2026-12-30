@@ -77,12 +77,12 @@ fn note_form() -> Unit does View {
   }
 
   form(add) {
-    field("Title", note.field("title"))
-    long_field("Text", note.field("text"))
-    field("Stars", note.field("stars"), kind: Number, hint: "One to five.")
-    field("Due", note.field("due"), kind: Date)
-    choice("Color", note.field("color"), [Red, Blue])
-    checkbox("Public", note.field("is_public"))
+    field("Title", note.text(.title))
+    long_field("Text", note.text(.text))
+    field("Stars", note.text(.stars), kind: Number, hint: "One to five.")
+    field("Due", note.text(.due), kind: Date)
+    choice("Color", note.field(.color), [Red, Blue])
+    checkbox("Public", note.field(.is_public))
     submit("Add")
     button("Clear") { note.clear() }
   }
@@ -177,9 +177,9 @@ type Offer = { price: Decimal, day: Date, minutes: Option[u8] } deriving (Eq, De
 fn offer_form() -> Unit does View {
   let offer: Draft[Offer] = draft()
   form(fn() { let _ = offer.read() }) {
-    field("Price", offer.field("price"), kind: Number)
-    field("Day", offer.field("day"), kind: Date)
-    field("Minutes", offer.field("minutes"), kind: Number)
+    field("Price", offer.text(.price), kind: Number)
+    field("Day", offer.text(.day), kind: Date)
+    field("Minutes", offer.text(.minutes), kind: Number)
     submit("Add")
   }
 }
@@ -282,9 +282,9 @@ test "a draft begins with the fields of a value that have the same names" {
   let view = fn() {
     let changed: Draft[NewNote] = draft_from(note)
     form(fn() if let Some(new) = changed.read() { assert(new == note) }) {
-      field("Title", changed.field("title"))
-      choice("Color", changed.field("color"), [Red, Blue])
-      checkbox("Public", changed.field("is_public"))
+      field("Title", changed.text(.title))
+      choice("Color", changed.field(.color), [Red, Blue])
+      checkbox("Public", changed.field(.is_public))
       submit("Save")
     }
   }
@@ -300,7 +300,7 @@ test "a reason that no field shows stands below the form" {
   let view = fn() {
     let note: Draft[NewNote] = draft()
     form(fn() { let _ = note.read() }) {
-      field("Title", note.field("title"))
+      field("Title", note.text(.title))
       submit("Save")
     }
   }
@@ -312,15 +312,32 @@ test "a reason that no field shows stands below the form" {
   }
 }
 
-test "a field that the record does not have is a panic at the first draw" {
-  let view = fn() {
-    let note: Draft[NewNote] = draft()
-    field("Titel", note.field("titel"))
-  }
-  let message = testing.assert_panics {
-    visit.without_calls { visit.open([route("/", view)]) }
+type Around = { note: NewNote, count: i32 } deriving (Codec)
+
+// [EXP-67]
+test "what a draft cannot show is a panic at the first draw" {
+  let panic_of = fn(view: kept fn(Draft[Around]) -> Unit does View) testing.assert_panics {
+    visit.without_calls { visit.open([route("/", fn() view(draft()))]) }
   }
   assert(
-    message.starts_with("the record of this draft has no field `titel`: it has `title`, `text`, `stars`"),
+    panic_of(fn(around) field("Title", around.text(.note.title)))
+      == "`.note.title` is inside of another field: a draft has only the fields of its own record",
   )
+  let other = "has a value that this kind of field cannot show"
+  assert(panic_of(fn(around) field("Note", around.text(.note))) == "`.note` ${other}")
+  assert(panic_of(fn(around) checkbox("Count", around.ticked(.count))) == "`.count` ${other}")
+}
+
+type Named = { full_name: String } deriving (Codec(names: "camelCase"))
+
+// [TYP-67]
+test "a field has its name for the outside in the page" {
+  let view = fn() {
+    let named: Draft[Named] = draft()
+    field("Name", named.text(.full_name))
+  }
+  visit.without_calls {
+    let html = visit.open([route("/", view)]).type_into("Name", "Ada").html()
+    assert(html.contains("name=\"fullName\"") && html.contains("value=\"Ada\""))
+  }
 }

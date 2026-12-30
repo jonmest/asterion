@@ -48,7 +48,7 @@ type Config = {
 
 fn config(variables: Array[(String, String)], arguments: Array[String]) -> Result[Config, String] {
   let sources = Settings.new()
-    .default("maxOpen", 4)
+    .default(.max_open, 4)
     .text(
       "shop.json",
       "{\"databaseUrl\":\"db\",\"firstStatus\":\"in_progress\"}",

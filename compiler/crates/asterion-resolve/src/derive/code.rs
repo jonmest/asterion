@@ -80,9 +80,11 @@ pub(crate) fn body(
             let definition = (!is_wrapper).then_some(&definition);
             writer.of_rows(definition, *value, check, &lowering.names)?
         }
-        (Derivable::Arguments, []) => {
-            writer.reader(&definition, item, &Args::find(&lowering.names)?)
-        }
+        (Derivable::Arguments, []) => writer.reader(
+            &definition,
+            item,
+            &Args::find(&lowering.names, derivation.ty)?,
+        ),
         (Derivable::Arbitrary, []) => {
             writer.made_up(&definition, &Property::find(&lowering.names)?)
         }

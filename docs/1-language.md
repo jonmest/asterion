@@ -187,6 +187,25 @@ shown("tea")   // "nothing"
 
 `(String, i32)` is a **tuple**, a pair without names. Its parts are `pair.0` and `pair.1`.
 
+### A Field by Its Name
+`.total`, with nothing before the dot, is a field itself, and not its value in one order. A function takes it as a `FieldOf` a record, and can then read and replace this field in every record it gets:
+
+```ml
+import std/core/record (FieldOf)
+
+type Order = { id: i32, total: i32 } deriving (Debug)
+
+fn raised[R](record: R, number: FieldOf[R, i32], by: i32) -> R {
+  number.set(record, number.get(record) + by)
+}
+
+let order = Order { id: 1, total: 20 }
+raised(order, .total, by: 5)   // Order { id: 1, total: 25 }
+raised(order, .id, by: 1)   // Order { id: 2, total: 20 }
+```
+
+The compiler knows the fields of an `Order`, so `raised(order, .totl, by: 5)` does not compile, and when you rename a field in the editor, `.total` changes as well. The options of a command, settings, and forms take fields in this way. `.pool.size` is the field `size` of the record in the field `pool`. A field is no function: write `orders.map(fn(order) order.total)`.
+
 ### A Type That Checks Its Values
 Only the file that declares an `opaque` type can make one. So whoever has an `Email` knows that somebody looked at it:
 
@@ -661,11 +680,11 @@ type Options = {
   pictures: Array[String],
 } deriving (Arguments)
 
-fn program() -> Program {
+fn program() -> Program[Options] {
   Program.new("shrink")
-    .short("verbose", 'v')
-    .default("size", 800)
-    .positional("pictures")
+    .short(.verbose, 'v')
+    .default(.size, 800)
+    .positional(.pictures)
 }
 
 fn main() -> ExitCode {
@@ -684,7 +703,21 @@ error: there is no option `--sise`: did you mean `--size`?
 `shrink --help` shows what can be given
 ```
 
-A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `.variable("size", "SHRINK_SIZE")` reads an option from the environment if it is not given. With `.completions()`, `shrink --completions bash` (or `zsh`, or `fish`) prints what the shell needs, so that the Tab key completes options, commands, and values. `args.parse(program(), ["-v", "a.png"])` does the same for a test, without an effect.
+A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `command` says something about the options of one:
+
+```ml
+import std/system/args (Program)
+
+type Command = Add(NewNote) | List deriving (Arguments, Debug, Eq)
+
+type NewNote = { words: Array[String] } deriving (Arguments, Debug, Eq)
+
+let program: Program[Command] =
+  Program.new("notes").command(fn(add: Program[NewNote]) add.positional(.words))
+args.parse(program, ["add", "buy", "tea"])   // Ok(Add(NewNote { words: ["buy", "tea"] }))
+```
+
+`.variable(.size, "SHRINK_SIZE")` reads an option from the environment if it is not given. With `.completions()`, `shrink --completions bash` (or `zsh`, or `fish`) prints what the shell needs, so that the Tab key completes options, commands, and values. `args.parse(program(), ["-v", "a.png"])` does the same for a test, without an effect.
 
 ### Files
 Everything that needs the disk starts with `Files`. `std/system/paths` changes paths as text.
@@ -947,8 +980,8 @@ type Config = {
 
 fn config() -> Config does Env, Files, Fail[SettingsError] {
   Settings.new()
-    .default("host", "localhost")
-    .default("port", 8080)
+    .default(.host, "localhost")
+    .default(.port, 8080)
     .file("shop.toml", optional: true)
     .env("SHOP")
     .arguments()
@@ -962,6 +995,8 @@ fn config() -> Config does Env, Files, Fail[SettingsError] {
 error: shop.toml: line 2, column 1: prot: there is no field with this name. Did you mean `port`?
 settings: `token` is missing: set `SHOP_TOKEN` or give `--token`
 ```
+
+`.host` and `.port` are fields of the `Config`, so the compiler finds a wrong name and a value of another type. A `Secret` that is fine to have in the code, such as the address of a database on your own machine, gets `default_secret(.token, "x7f")`.
 
 A `Secret` cannot be written into a text or into JSON, and a log shows `***` in its place. `config.token.reveal()` gives the value where it is needed.
 
@@ -1324,14 +1359,14 @@ fn new_task(tasks: State[Array[NewTask]]) -> Unit does View {
   }
 
   form(add) {
-    field("Title", task.field("title"))
-    field("Days", task.field("days"), kind: Number)
+    field("Title", task.text(.title))
+    field("Days", task.text(.days), kind: Number)
     submit("Add")
   }
 }
 ```
 
-`task.send(fn(new) ask(Tasks.exchange) { Tasks.add(new)? })` also gives the record to a service.
+`task.text(.days)` is what people type, which need not be a number yet. `task.field(.days)` is the value of the field, for a `choice` or a `checkbox`. `task.send(fn(new) ask(Tasks.exchange) { Tasks.add(new)? })` also gives the record to a service.
 
 The code of an event may wait, which takes no time in a test. A button is busy until its code ends, so what comes later goes into `start`, which runs beside it:
 

@@ -14,10 +14,7 @@ type Command =
   /// Adds a note.
   | AddNote(Add)
   /// Lists the notes.
-  | List {
-    /// How many.
-    limit: Option[u32],
-  }
+  | List(Listing)
   | Remote(Remote)
   | Clear
   deriving (Arguments, Eq, Debug)
@@ -28,14 +25,19 @@ type Add = {
   words: Array[String],
 } deriving (Arguments, Eq, Debug)
 
+type Listing = {
+  /// How many.
+  limit: Option[u32],
+} deriving (Arguments, Eq, Debug)
+
 /// Other places.
 type Remote = Push(Add) | Pull deriving (Arguments, Eq, Debug)
 
-fn program() -> Program {
+fn program() -> Program[Options] {
   Program.new("notes")
-    .short("verbose", 'v')
-    .short("limit", 'n')
-    .positional("words")
+    .short(.verbose, 'v')
+    .command(fn(list: Program[Listing]) list.short(.limit, 'n'))
+    .command(fn(add: Program[Add]) add.positional(.words))
 }
 
 fn read(arguments: Array[String]) -> Result[Options, Stop] {
@@ -52,8 +54,8 @@ fn wrong(problem: String, command: String) -> Result[Options, Stop] {
 
 test "a command has its own options, and takes those before it anywhere" {
   assert(read(["add-note", "a", "b"]) == done(false, AddNote(Add { words: ["a", "b"] })))
-  assert(read(["-v", "list", "-n3"]) == done(true, List { limit: Some(3) }))
-  assert(read(["list", "--verbose"]) == done(true, List { limit: None }))
+  assert(read(["-v", "list", "-n3"]) == done(true, List(Listing { limit: Some(3) })))
+  assert(read(["list", "--verbose"]) == done(true, List(Listing { limit: None })))
   assert(read(["clear"]) == done(false, Clear))
   assert(read(["remote", "push", "x", "-v"]) == done(true, Remote(Push(Add { words: ["x"] }))))
 }
@@ -131,4 +133,29 @@ test "a variant holds fields, and not only a value" {
   })
   let problem = "`a named` holds a value without a name: give it a field"
   assert(found == "the options of `a` are described wrongly: ${problem}")
+}
+
+type Unused = { more: Bool } deriving (Arguments)
+
+test "what is said of a command belongs to its own options" {
+  let mistake = fn(program: Program[Options]) assert_panics(fn() {
+    let read: Result[Options, Stop] = args.parse(program, [])
+    read
+  })
+
+  let start = "the options of `a` are described wrongly: "
+  let no_command = Program.new("a").command(fn(unused: Program[Unused]) unused.short(.more, 'm'))
+  assert(mistake(no_command) == "${start}no command has the options `Unused`")
+
+  let command = Program.new("a").short(.command, 'c')
+  assert(
+    mistake(command)
+      == "${start}`.command` is no option but a command: say it for the options of this command",
+  )
+
+  let version = Program.new("a").command(fn(add: Program[Add]) add.version("2"))
+  assert(
+    mistake(version)
+      == "${start}`version` and `completions` belong to the program, and to no command",
+  )
 }

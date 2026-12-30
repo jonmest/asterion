@@ -22,10 +22,12 @@ pub(super) struct Args {
     variant: ItemId,
     choice: ItemId,
     unknown: ItemId,
+    /// The module of the type.
+    module: String,
 }
 
 impl Args {
-    pub(super) fn find(names: &Names<'_>) -> Option<Self> {
+    pub(super) fn find(names: &Names<'_>, ty: ItemId) -> Option<Self> {
         let find = |name| signature::in_library(names, ARGS_READER, name);
         Some(Self {
             part: find("part")?,
@@ -35,6 +37,7 @@ impl Args {
             variant: find("variant")?,
             choice: find("choice")?,
             unknown: find("unknown")?,
+            module: names.program.modules.path_of(ty.file).unwrap_or_default(),
         })
     }
 }
@@ -81,7 +84,8 @@ impl Comments {
 /// A field, and the variable that holds its description.
 struct Described {
     name: Symbol,
-    /// The name that `std/system/args` gets. Empty for what a variant holds without a name.
+    /// The name in the code and the one outside. Both are empty for what a variant holds without a name.
+    in_code: String,
     text: String,
     local: LocalId,
     node: NodeId,
@@ -91,8 +95,8 @@ impl Writer<'_> {
     /// The reader of a type:
     ///
     /// ```text
-    /// let part_port = args.part("port", "The port.")
-    /// args.record("Serves.", [args.described(part_port)], fn(given) Options {
+    /// let part_port = args.part("port", "port", "The port.")
+    /// args.record("main.Options", "Serves.", [args.described(part_port)], fn(given) Options {
     ///   port: args.take(part_port, given),
     /// })
     /// ```
@@ -106,32 +110,7 @@ impl Writer<'_> {
         let mut statements = Vec::new();
         let own = self.string(&comments.own);
         let value = match definition {
-            Definition::Record(fields) => {
-                let mut parts = Vec::new();
-                for RecordField {
-                    name,
-                    outside,
-                    node,
-                } in fields.iter().copied()
-                {
-                    let comment = comments.parts.get(&name).map_or("", String::as_str);
-                    let text = self.symbols.text(outside);
-                    let local = self.local(self.symbols.intern(&format!("part_{text}")));
-                    let part = Described {
-                        name,
-                        text,
-                        local,
-                        node,
-                    };
-                    statements.push(self.part(&part, comment, args));
-                    parts.push(part);
-                }
-                let described = self.descriptions(&parts, args);
-                let given = self.local(self.symbols.intern("given"));
-                let value = self.made(Constructor::Type(self.ty), Some(&parts), given, args);
-                let make = self.closure(&[given], value);
-                self.call_function(args.record, &[own, described, make])
-            }
+            Definition::Record(fields) => return self.reader_of_record(fields, comments, args),
             Definition::Variants(all) => {
                 let name = self.local(self.symbols.intern("name"));
                 let given = self.local(self.symbols.intern("given"));
@@ -152,9 +131,15 @@ impl Writer<'_> {
                 let value = self.choose(chosen, arms);
                 let make = self.closure(&[name, given], value);
                 let variants = self.array(variants);
-                self.call_function(args.choice, &[own, variants, make])
+                let name_of = self.name_of_variant(all);
+                self.call_function(args.choice, &[own, variants, make, name_of])
             }
         };
+        self.after(statements, value)
+    }
+
+    /// `{ statements; value }`
+    fn after(&mut self, statements: Vec<Statement>, value: ExprId) -> ExprId {
         let statements = statements.into();
         let block = Expr::Block {
             statements,
@@ -163,9 +148,68 @@ impl Writer<'_> {
         self.add(block, self.node)
     }
 
-    /// `let part_port = args.part("port", "The port.")`
+    /// The reader of a record.
+    fn reader_of_record(
+        &mut self,
+        fields: &[RecordField],
+        comments: &Comments,
+        args: &Args,
+    ) -> ExprId {
+        let mut statements = Vec::new();
+        let own = self.string(&comments.own);
+        let mut parts = Vec::new();
+        for RecordField {
+            name,
+            outside,
+            node,
+        } in fields.iter().copied()
+        {
+            let comment = comments.parts.get(&name).map_or("", String::as_str);
+            let text = self.symbols.text(outside);
+            let local = self.local(self.symbols.intern(&format!("part_{text}")));
+            let part = Described {
+                name,
+                in_code: self.symbols.text(name),
+                text,
+                local,
+                node,
+            };
+            statements.push(self.part(&part, comment, args));
+            parts.push(part);
+        }
+        let described = self.descriptions(&parts, args);
+        let given = self.local(self.symbols.intern("given"));
+        let value = self.made(Constructor::Type(self.ty), Some(&parts), given, args);
+        let make = self.closure(&[given], value);
+        let of = format!("{}.{}", args.module, self.symbols.text(self.ty.name));
+        let of = self.string(&of);
+        let value = self.call_function(args.record, &[of, own, described, make]);
+        self.after(statements, value)
+    }
+
+    /// `fn(value) match value { Always => "Always", .. }`
+    fn name_of_variant(&mut self, all: &[Parts]) -> ExprId {
+        let mut arms = Vec::new();
+        for variant in all {
+            let inside = variant.nodes.iter();
+            let inside = inside.map(|_| self.pattern(Pattern::Wildcard)).collect();
+            let pattern = self.fitting(variant, inside);
+            let name = self.literal(Literal::String(variant.outside));
+            arms.push((pattern, name));
+        }
+        let value = self.local(self.symbols.intern("value"));
+        let given = self.read(value);
+        let name = self.choose(given, arms);
+        self.closure(&[value], name)
+    }
+
+    /// `let part_port = args.part("port", "port", "The port.")`
     fn part(&mut self, part: &Described, comment: &str, args: &Args) -> Statement {
-        let arguments = [self.string(&part.text), self.string(comment)];
+        let arguments = [
+            self.string(&part.in_code),
+            self.string(&part.text),
+            self.string(comment),
+        ];
         // At the field, so that a type without `Arguments` is reported there.
         let function = self.add(Expr::Function(args.part), part.node);
         let value = self.apply(function, &arguments, part.node);
@@ -197,6 +241,7 @@ impl Writer<'_> {
             let local = format!("part_{of}_{position}");
             let local = self.local(self.symbols.intern(&local));
             let part = Described {
+                in_code: label.map_or_else(String::new, |label| self.symbols.text(label.name)),
                 name: label.map_or(variant.variant, |label| label.name),
                 text,
                 local,

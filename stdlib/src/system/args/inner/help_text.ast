@@ -3,12 +3,12 @@
 import std/system/args/inner/completion (shells)
 import std/system/args/inner/level (Argument, Level)
 import std/system/args/inner/words (first_paragraph)
-import std/system/args/program (Program, content)
+import std/system/args/program (About)
 
 /// The help for a program or one of its commands. With `is_long`, it begins with the whole comment
 /// above the type, and otherwise with its first paragraph.
-pub(pkg) fn help(program: Program, level: Level, is_long: Bool) -> String {
-  let { version, completes, .. } = content(program)
+pub(pkg) fn help(program: About, level: Level, is_long: Bool) -> String {
+  let { version, completes, .. } = program
   let positional = level.arguments.filter(fn(argument) argument.is_positional)
   let options = level.arguments.filter(fn(argument) !argument.is_positional)
   let mut usage = "Usage: ${level.path} [options]"

@@ -23,14 +23,14 @@ type Options = {
 } deriving (Arguments, Eq, Debug)
 
 /// What the types do not say about the options.
-fn program() -> Program {
+fn program() -> Program[Options] {
   Program.new("log_report")
     .version("1.0")
-    .short("top", 'n')
-    .short("save", 's')
-    .default("top", 10)
-    .variable("top", "LOG_REPORT_TOP")
-    .positional("logs")
+    .short(.top, 'n')
+    .short(.save, 's')
+    .default(.top, 10)
+    .variable(.top, "LOG_REPORT_TOP")
+    .positional(.logs)
 }
 
 /// The log for `--sample`, which is read when the program is built.

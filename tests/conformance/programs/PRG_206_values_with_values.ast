@@ -38,9 +38,9 @@ fn ordering() -> Unit does View {
   let order: Draft[Order] = draft()
   let sent = state("nothing")
   form(fn() if let Some(order) = order.read() { sent.set(order.size.debug()) }) {
-    field("Name", order.field("name"))
-    checkbox("I agree", order.field("terms"))
-    choice("Size", order.field("size"), [Small, Large { by: 2 }])
+    field("Name", order.text(.name))
+    checkbox("I agree", order.ticked(.terms))
+    choice("Size", order.field(.size), [Small, Large { by: 2 }])
     submit("Order")
   }
   p { text("sent ${sent.get()}") }

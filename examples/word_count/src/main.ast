@@ -20,12 +20,12 @@ type Options = {
 } deriving (Arguments, Eq, Debug)
 
 /// What the types do not say about the options.
-fn program() -> Program {
+fn program() -> Program[Options] {
   Program.new("word_count")
-    .short("lines", 'l')
-    .short("words", 'w')
-    .short("bytes", 'c')
-    .positional("files")
+    .short(.lines, 'l')
+    .short(.words, 'w')
+    .short(.bytes, 'c')
+    .positional(.files)
 }
 
 /// The three counts of one text.

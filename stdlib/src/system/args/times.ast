@@ -1,14 +1,29 @@
 /// `Arguments` for the types of `std/time`: their text. No module imports this one. A program gets it
 /// if it has both `std/system/args` and `std/time`, so a command without dates does not read them.
 
-import std/system/args/reader (Arguments, Reader, value)
+import std/system/args/reader (Arguments, Reader, reader_of, refuse, shape_of, value, word_of)
 import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone)
 
 /// A time in ISO 8601, as `Time.parse` reads it.
 impl Arguments for Time { fn reader() -> Reader[Self] { value(Time.parse) } }
 
-/// A length of time such as `1h30m` or `1.5s`.
-impl Arguments for Duration { fn reader() -> Reader[Self] { value(Duration.parse) } }
+/// A length of time in ISO 8601, such as `PT1H30M` or `PT1.5S`, which is not its text for people.
+impl Arguments for Duration {
+  fn reader() -> Reader[Self] {
+    let text: Reader[String] = String.reader()
+    reader_of(
+      shape_of(text),
+      fn(length) [length.to_iso()],
+      fn(given) {
+        let word = word_of(given)
+        match Duration.parse(word.text) {
+          Ok(length) => length
+          Err(problem) => refuse(word, "${problem}")
+        }
+      },
+    )
+  }
+}
 
 /// A date such as `2026-12-22`.
 impl Arguments for Date { fn reader() -> Reader[Self] { value(Date.parse) } }

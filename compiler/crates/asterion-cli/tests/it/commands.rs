@@ -58,9 +58,9 @@ type Options = {
 
 fn main() -> ExitCode does Env, Console {
   let program = Program.new(\"greet\")
-    .variable(\"times\", \"GREET_TIMES\")
-    .default(\"times\", \"1\")
-    .positional(\"names\")
+    .variable(.times, \"GREET_TIMES\")
+    .default(.times, 1)
+    .positional(.names)
   with options: Options = args.run(program)
   for _ in 0..options.times { for name in options.names { print_line(name) } }
   exit_code(if options.names.is_empty() { 7 } else { 0 })

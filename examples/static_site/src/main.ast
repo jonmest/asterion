@@ -18,8 +18,8 @@ type Options = {
 } deriving (Arguments, Eq, Debug)
 
 /// What the types do not say about the options.
-fn program() -> Program {
-  Program.new("static_site").positional("from").positional("to")
+fn program() -> Program[Options] {
+  Program.new("static_site").positional(.from).positional(.to)
 }
 
 /// Text that is no markup, whatever is in it.
