@@ -196,11 +196,18 @@ impl<'program> Program<'program> {
             return OfType::Nothing;
         };
         let found = self.functions_named(item, name, from);
+        // One that belongs to the type comes before one that is for every type, or that only gives the type. So
+        // `day.next()` and `Day.next(day)` are the same call.
+        let belongs = |function: &&&Item| {
+            let first = all(function.id).and_then(|signature| signature.first(all));
+            first == Some(Head::Of(owner))
+        };
         // What is wrong with a function without a signature is reported where it is declared.
-        let is_it = |function: &&&Item| {
+        let fits = |function: &&&Item| {
             all(function.id).is_none_or(|signature| signature.fits(owner, called, all))
         };
-        match (found.iter().find(is_it), found.first()) {
+        let function = found.iter().find(belongs);
+        match (function.or_else(|| found.iter().find(fits)), found.first()) {
             (Some(function), _) => OfType::Function(function),
             (None, Some(other)) => OfType::Other(other),
             (None, None) => OfType::Nothing,

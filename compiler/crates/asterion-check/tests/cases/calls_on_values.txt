@@ -15,15 +15,9 @@ fn d(answer: http.Response) -> http.Response { answer.sent() }
 fn e(number: i32) -> i32 { number.parse().unwrap_or(0) }
 fn f(event: http.Event) -> i32 { event.sent() }
 ----
-trait Shape { fn count() -> i32 { 1 } }
-type Square = { side: i32 }
-fn count() -> Bool { true }
-impl Shape for Square {}
-fn one() -> i32 { Square.count() }
-----
 trait Shape { fn count(self) -> i32 { 1 } }
 type Square = { side: i32 }
-fn count(all: String) -> i32 { if all.is_empty() { 0 } else { 1 } }
+fn count(square: Square, by: i32) -> i32 { square.side * by }
 impl Shape for Square {}
 fn one(square: Square) -> i32 { square.count() }
-fn two(square: Square) -> i32 { Shape.count(square) + count("a") }
+fn two(square: Square) -> i32 { square.count("a") }

@@ -10,7 +10,7 @@ type Away = | Away
 impl Display for Away { fn display(self) -> String { "the service is away" } }
 
 fn shown(entry: LogEntry) -> String {
-  "${entry.message} ${entry.fields.map(Debug.debug).join(" ")}"
+  "${entry.message} ${entry.fields.map(fn(field) field.debug()).join(" ")}"
 }
 
 /// How many runs there were in `time`, and what the log has, of a job that fails from run `from` to run `to`.

@@ -206,7 +206,7 @@ fn main() {
       grpc.serve("127.0.0.1:0", health.with_health([]))?
     }?
   }?
-  for entry in entries { print_line("${entry.message} ${Debug.debug(entry.fields[0]).contains("127.0.0.1:")}") }
+  for entry in entries { print_line("${entry.message} ${entry.fields[0].debug().contains("127.0.0.1:")}") }
 }
 "#;
 

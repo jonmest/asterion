@@ -281,7 +281,7 @@ fn main() {
       with postgres.connect(url)?
       let _: i32 = Database.query_one(sql"select 1")?
     }?
-    print_line(entries.map(fn(entry) "${entry.level} ${entry.message} ${Debug.debug(entry.fields[1])}").debug())
+    print_line(entries.map(fn(entry) "${entry.level} ${entry.message} ${entry.fields[1].debug()}").debug())
   }
 }
 "#;

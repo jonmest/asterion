@@ -108,7 +108,6 @@ impl Checker<'_, '_> {
                 self.item_text(other)
             ));
         }
-        report = self.with_call_of_trait(report, ty, function.name, CalledOn::Type);
         let modules = self.context.program().modules;
         let is_ours = modules.package_of(function.file) == modules.package_of(self.item.file);
         self.report(match result {

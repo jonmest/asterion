@@ -320,11 +320,6 @@ impl Checker<'_, '_> {
             return Err(self.poison(error));
         }
         let of_type = self.function_of(ty, name, CalledOn::Type);
-        // [EXP-64]
-        if let OfType::Other(other) = of_type {
-            let error = self.function_of_other_type(other.id, ty, node);
-            return Err(self.poison(error));
-        }
         if let OfType::Function(found) = of_type {
             // The type only says where the function is. In `Queue.new()`, nobody has to know the
             // `T` of `Queue[T]`, because `new` has type parameters of its own.
@@ -334,6 +329,11 @@ impl Checker<'_, '_> {
         }
         if let Some(found) = self.function_on(id, ty, name, node) {
             return found;
+        }
+        // [EXP-64]
+        if let OfType::Other(other) = of_type {
+            let error = self.function_of_other_type(other.id, ty, node);
+            return Err(self.poison(error));
         }
         let report = self.no_such_function(ty, name, CalledOn::Type, node);
         let error = self.report(report);

@@ -126,7 +126,7 @@ test "a trace has a span for each statement, below its transaction" {
     "transaction 2 in - false",
   ])
 
-  assert(Debug.debug(spans[0].fields[0]) == "db.query.text=\"select $1\"")
+  assert(spans[0].fields[0].debug() == "db.query.text=\"select $1\"")
 }
 
 test "around the answer to a request, each statement is a part of the span of the request" {

@@ -11,12 +11,12 @@
 Five sentences:
 
 1. Every type has one module: the one that others import it from.
-2. `value.name(..)` calls the function `name` that this module has for the type: one from the file of the type, which comes with the type as its fields do, or one that the module declares or passes on by name.
-3. If it has none, it is a function of a trait that the type implements and that the file can name.
-4. Nothing else is looked at, and a function `name` there that is for something else is a mistake.
+2. A function belongs to the type of its first parameter, or to every type if that is a type parameter.
+3. `value.name(..)` calls the function `name` of the type in its module: one from the file of the type, which comes with the type as its fields do, or one that the module declares or passes on by name.
+4. If the type has none there, it is a function of a trait that the type implements and that the file can name, and nothing else is looked at.
 5. The library follows the same rule, also for the types that are built into the language.
 
-`Type.name(..)` and `Effect.name(..)` look in the same place.
+`Type.name(..)` and `Effect.name(..)` look in the same place, for a function that takes or gives the type, or that has the effect.
 
 ## The cases that the rule was tried on
 | Case | What happens |
@@ -37,10 +37,15 @@ The opposite, only the file of the type, does not work either. A function for `D
 
 There is no order between the two. If both have a function for the type under one name, the index is wrong (`[MOD-45]`). A dot cannot tell two functions apart if both take the type first, or if both give it. One that takes the type and one that gives it can share a name.
 
-## A function for something else is a mistake
-Before, `response.text()` passed over `http.text(status, text)` and called the `text` of a trait. Now it is an error that says what `text` takes and how the trait is called: `HasText.text(response)`.
+## A function for something else was never a candidate
+`std/observe/log` has `fn debug(message: String)` and the type `Field`. The function belongs to `String`, so `field.debug()` is the `debug` of the trait `Debug`. Nothing is passed over here: `log.debug` is no function of `Field`.
 
-**What it costs.** `std/observe/log` has `debug(message)`, so `field.debug()` is an error for `Field` and `LogEntry`, although `Debug` gives every type a `debug`. Code writes `Debug.debug(field)`. No call in the library, the packages, or the examples broke, but ten files of tests had this one. It also means that a package that adds a function with the name of a trait's function can break a call in another package. The comparison of versions does not see that yet. The other way, to go on to the trait, would break no call, and would again make a reader look in two places to know what a call is. It is one branch in `Checker::method`, if this turns out to be the wrong side.
+The first version of this decision made such a call an error, because the module has a function with this name. It broke twelve files of our own tests, all with `debug`. It also meant that a package which adds a function for one of its types can break calls on another one, in programs that it does not know.
+
+What is an error:
+
+- **Neither the type nor a trait has the function, but the module has one with this name for something else.** The message for `response.text()` says what `http.text` takes first and how it is called.
+- **The function belongs to the type, and the arguments do not fit.** The message is about the arguments. The call never goes on to a trait, which would hide the mistake.
 
 ## Everything of a trait is in the trait
 "Functions beside a trait" were there because a function of a trait could not ask for more than the trait does. `sum` needs an `Item` that can be added, and `Iter` does not. Now a function of a trait can say so (`[TYP-104]`), and it can have default values:
@@ -51,7 +56,9 @@ fn sum[Self.Item: Zero](local self) -> Self.Item
 
 It is the bound that everybody knows, with `Self` in front of it. Rust and Swift say the same in a `where` at the function. So the second way to give a function to all types with a trait is gone.
 
-**Names that changed.** `Ord` and `Iter` both have `max` and `min`, so `Set` and `Map` have two of each now. A set and a map know their ends without a search, and call them `first()` and `last()`. The message for `set.min()` names `first`. `Array` and `List` have a `max` and a `min` of their own, which are those of `Iter`. In `std/net/grpc`, the `answer` of a `Service`, which only the library calls, is `answer_call`.
+**`min` and `max` of `Set` and `Map`.** `Ord.min(one, other)` is the smaller one of two values, and `Iter.min(items)` the smallest element. A set and a map can be compared and have elements, so `set.min()` could be both. Before, the `min` of `Iter` stood beside the trait, and that place came before all traits. Now both are functions of traits, and the rule has no order between two of those. To whom a function belongs does not decide it either: both belong to every type with their trait. `Array` and `List` have a `min` and a `max` of their own, which are those of `Iter`. A set and a map know their ends without a search and call them `first()` and `last()`, so a `min` of their own would be a second name for the same thing. The message for `set.min()` names `first`.
+
+**`answer_call`.** In `std/net/grpc`, the file of `Answered` had `answer(service, call)`, and its index passes on `answer(call, code)`. They belong to two types, so `service.answer(call)` is clear, but both give an `Answered`, so `Answered.answer(..)` could mean both, and that is an error in the index. The one of a `Service`, which only the library calls, has the new name. An exception for functions that belong to different types would be one more sentence for this one name.
 
 ## Built-in types are declared in the library
 The compiler had a list of the types that every module knows, with the module of each. Now the library says it where it declares what else is built in:

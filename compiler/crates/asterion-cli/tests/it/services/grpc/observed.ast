@@ -18,11 +18,11 @@ fn shown(fields: Array[Field]) -> String {
   let is_steady = fn(field: Field) {
     !["millis", "request_id", "trace_id", "address", "server.port"].contains(field.name())
   }
-  fields.filter(is_steady).map(fn(field) " ${Debug.debug(field)}").join("")
+  fields.filter(is_steady).map(fn(field) " ${field.debug()}").join("")
 }
 
 fn entry(entry: LogEntry) -> String {
-  "${Debug.debug(entry.level)} ${entry.message}:${shown(entry.fields)}"
+  "${entry.level.debug()} ${entry.message}:${shown(entry.fields)}"
 }
 
 fn span(span: Span) -> String {

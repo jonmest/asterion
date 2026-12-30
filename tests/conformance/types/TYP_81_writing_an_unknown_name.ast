@@ -81,7 +81,7 @@ test "a log has the name that came, and developers see the variant" {
       Field.new("more", Many),
     ])
   }
-  let shown = entries.flat_map(fn(entry) entry.fields).map(Debug.debug)
+  let shown = entries.flat_map(fn(entry) entry.fields).map(fn(field) field.debug())
   assert(shown == ["status=[\"InProgress\",{\"Other\":\"on hold\"}]", "more=Many"])
   assert(Status.Other("on hold").debug() == "Other(\"on hold\")")
 }

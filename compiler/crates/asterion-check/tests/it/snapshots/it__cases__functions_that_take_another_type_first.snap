@@ -25,17 +25,11 @@ fn f(event: http.Event) -> i32 { event.sent() }
 => main:6 error[EXP-39] `number.parse()`: there is no function `parse` for the type `i32` (the function `Integer.parse` has no `self`, so it is called on a type) (a dot looks in `std/core/integer`, the module of `i32`, and then in the traits that this file can name)
 => main:7 error[EXP-39] `event.sent()`: there is no function `sent` for the type `Event` (to call the function in the field, write `(value.sent)(...)`) (a dot looks in `http`, the module of `Event`, and then in the traits that this file can name)
 
-trait Shape { fn count() -> i32 { 1 } }
-type Square = { side: i32 }
-fn count() -> Bool { true }
-impl Shape for Square {}
-fn one() -> i32 { Square.count() }
-=> main:5 error[EXP-40] `Square.count`: there is no `Square.count`: `count` in `main` neither takes nor gives `Square` (`Square` has a function `count` of the trait `Shape`: a dot finds it if the other one gets another name) (write `count(...)`)
-
 trait Shape { fn count(self) -> i32 { 1 } }
 type Square = { side: i32 }
-fn count(all: String) -> i32 { if all.is_empty() { 0 } else { 1 } }
+fn count(square: Square, by: i32) -> i32 { square.side * by }
 impl Shape for Square {}
 fn one(square: Square) -> i32 { square.count() }
-fn two(square: Square) -> i32 { Shape.count(square) + count("a") }
-=> main:5 error[EXP-64] `square.count()`: `count` takes a value of `String` first, so it cannot be called on this `Square` (this function is called as `count(all)`) (the one of the trait `Shape` is called as `Shape.count(value)`)
+fn two(square: Square) -> i32 { square.count("a") }
+=> main:5 error[EXP-08] `square.count()`: `count` needs 1 argument besides the value before the dot, but gets none (`by: i32` is missing)
+=> main:6 error[TYP-15] `"a"`: `by` of `count` should be `i32`, but is `String`

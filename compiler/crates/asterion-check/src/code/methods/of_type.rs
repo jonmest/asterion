@@ -7,7 +7,6 @@ use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
-use crate::traits::search::Search;
 use crate::types::ty::{Ty, TyId};
 
 impl<'program> Checker<'program, '_> {
@@ -119,7 +118,6 @@ impl<'program> Checker<'program, '_> {
     pub(super) fn report_other_first(
         &mut self,
         ty: TyId,
-        name: Symbol,
         function: ItemId,
         node: NodeId,
     ) -> Report {
@@ -134,39 +132,7 @@ impl<'program> Checker<'program, '_> {
         let message = format!("`{called}` {takes}, so it cannot be called on this `{owner}`");
         let needed = self.needed_names(function).join(", ");
         let report = Report::new(SpecRule::EXP_64, self.place(node), message);
-        let report = report.note(format!("this function is called as `{called}({needed})`"));
-        self.with_call_of_trait(report, ty, name, CalledOn::Value)
-    }
-
-    /// Adds how the function `name` of a trait is called, if the type has one that the module of the type
-    /// is in front of.
-    // [EXP-64]
-    pub(crate) fn with_call_of_trait(
-        &mut self,
-        report: Report,
-        ty: TyId,
-        name: Symbol,
-        called: CalledOn,
-    ) -> Report {
-        let traits = self.traits_with(name, called).into_iter();
-        let mut traits = traits.filter(|of| {
-            let mut search = Search::new(self.context, self.signature, &mut self.unifier);
-            matches!(search.is_possible(ty, *of), Ok(true))
-        });
-        let Some(of) = traits.next() else {
-            return report;
-        };
-        let (of, name) = (self.text(of.name), self.text(name));
-        report.note(match called {
-            CalledOn::Value => {
-                format!("the one of the trait `{of}` is called as `{of}.{name}(value)`")
-            }
-            CalledOn::Type => format!(
-                "`{}` has a function `{name}` of the trait `{of}`: a dot finds it if the other one gets \
-                 another name",
-                self.name_of_type(ty)
-            ),
-        })
+        report.note(format!("this function is called as `{called}({needed})`"))
     }
 
     /// The names of the parameters that every call of a function has to give.

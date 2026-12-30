@@ -47,7 +47,7 @@ fn work() -> Unit does Redis {
 }
 
 fn shown(entry: LogEntry) -> String {
-  "${entry.message}: ${entry.fields.map(Debug.debug).join(" ")}"
+  "${entry.message}: ${entry.fields.map(fn(field) field.debug()).join(" ")}"
 }
 
 test "the log has what was slow and what failed, and no value" {

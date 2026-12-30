@@ -107,7 +107,7 @@ fn has_room(count: usize) -> Bool = names.len() + count <= most
 
 `import std/system/files (Files)` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
 
-**Where a dot looks.** Every type has one module: the one that you import it from. `value.name()` calls the function `name` that this module has for the type. If it has none, it is a function of a trait that the type implements and that your file can name. Nothing else is looked at, and a function `name` there that is for something else is an error. The library follows the same rule: the module of `Array` is `std/core/array`. So a function that you write for a type of somebody else has no dot: `shout(name)`, or `name |> shout`.
+**Where a dot looks.** Every type has one module: the one that you import it from. A function belongs to the type of its first parameter. `value.name()` calls the function `name` of the type in its module. If the type has none there, it is a function of a trait that the type implements and that your file can name. Nothing else is looked at. The library follows the same rule: the module of `Array` is `std/core/array`. So a function that you write for a type of somebody else has no dot: `shout(name)`, or `name |> shout`.
 
 `value |> f` means `f(value)`, so steps read from left to right, also for a function that has no dot. For a function with more arguments, `_` says where the value goes, and other code stands in parentheses:
 

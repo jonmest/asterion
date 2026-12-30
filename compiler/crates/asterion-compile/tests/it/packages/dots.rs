@@ -122,6 +122,30 @@ fn g(day: Day) -> Day { day |> twice }
     assert_eq!(told(main), [wanted]);
 }
 
+// [EXP-39], [EXP-64]
+#[test]
+fn a_new_function_for_something_else_changes_no_call() {
+    let main = "import calendar (Day)\nimport calendar/names (Named)\n\n\
+                pub fn f(day: Day) -> String { day.name() }\n";
+    let with = |added: &str| {
+        let calendar = CALENDAR.replace("pub fn after", &format!("{added}\npub fn after"));
+        let text = format!("//! package: shop -> calendar\n//! file: main\n{main}{calendar}");
+        program::problems(&compile(&text))
+    };
+    assert_eq!(with(""), [""; 0]);
+    assert_eq!(
+        with("pub fn name(hour: Hour) -> i32 { hour.of }\n"),
+        [""; 0]
+    );
+    assert_eq!(
+        with("pub fn name(number: i32) -> Day { Day { number } }\n"),
+        [""; 0]
+    );
+    // One that belongs to the type is the one that is called, also with other arguments.
+    let own = with("pub fn name(day: Day, by: i32) -> i32 { day.number + by }\n");
+    assert!(own.concat().contains("main.ast:4 error"), "{own:?}");
+}
+
 // [EXP-39]
 #[test]
 fn a_function_of_a_trait_that_is_not_imported_names_the_import() {

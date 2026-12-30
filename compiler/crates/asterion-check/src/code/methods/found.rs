@@ -145,10 +145,7 @@ impl Checker<'_, '_> {
             }
             return Ok(found.id);
         }
-        // [EXP-64]
-        if let OfType::Nothing = of_type
-            && let Some(found) = self.trait_function(ty, name, CalledOn::Value, node)
-        {
+        if let Some(found) = self.trait_function(ty, name, CalledOn::Value, node) {
             return found;
         }
         if let Some(error) = self.trait_of_failed_import(name) {
@@ -157,9 +154,10 @@ impl Checker<'_, '_> {
         let has_field = self.has_field(ty, name);
         let report = if let Some(report) = self.hidden_module(call) {
             report
+        // [EXP-64]
         } else if !has_field && let OfType::Other(other) = of_type {
             let own = self.report_own_name(ty, name, node);
-            own.unwrap_or_else(|| self.report_other_first(ty, name, other.id, node))
+            own.unwrap_or_else(|| self.report_other_first(ty, other.id, node))
         } else if !has_field && let Some(beside) = self.function_beside(call, ty) {
             let message = self.no_function(ty, name);
             Report::new(SpecRule::EXP_39, self.place(node), message)

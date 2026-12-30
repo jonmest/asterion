@@ -1,12 +1,12 @@
 import modules/answers (Answer, HasText)
 
-// The module of `Answer` has a function `text` that makes one, so the `text` of a trait is called with the name of
-// the trait.
+// A function of the module of a type that takes something else first does not count after a dot, so
+// the one of a trait is found.
 
-test "the function of the module and that of the trait" {
+test "a function that makes the value is passed over" {
   let answer: Answer = answers.text("fine")
-  assert(HasText.text(answer) == "200 fine")
-  assert(HasText.text(answer.with_status(404)) == "404 fine")
+  assert(answer.text() == "200 fine")
+  assert(answer.with_status(404).text() == "404 fine")
 }
 
 test "a first parameter of any type fits" {

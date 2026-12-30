@@ -82,7 +82,7 @@ test "a key shows itself in no text, no log, and no failed test" {
   counted {
     let settings = Settings { name: "shop", key: Key.new() }
     assert(settings.debug() == "Settings { name: \"shop\", key: Key(***) }")
-    let shown = Debug.debug(Field.new("settings", settings))
+    let shown = Field.new("settings", settings).debug()
     assert(shown == "settings={\"name\":\"shop\",\"key\":\"Key(***)\"}")
   }
 }
