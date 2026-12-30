@@ -45,7 +45,7 @@ share.
 ## Tests
 
 `tests/it/` has small functions written by hand, with what is left of them, and the check of MIR after each. What whole
-programs make is counted in `asterion-cli/tests/it/tools/waste.rs`, together with programs where these steps must not happen.
+programs make is counted in `asterion-cli/tests/it/counts/waste.rs`, together with programs where these steps must not happen.
 
 ```text
 cargo nextest run -p asterion-mir-simplify --locked

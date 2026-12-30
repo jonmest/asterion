@@ -56,7 +56,7 @@ the check to judge them:
 - `tests/it/verify.rs`: broken MIR, showing that each mistake is found at the right statement.
 - `tests/it/mir.rs`: small helpers for writing MIR by hand.
 
-What whole programs make is counted in `asterion-cli/tests/it/tools/waste.rs`.
+What whole programs make is counted in `asterion-cli/tests/it/counts/waste.rs`.
 
 From `compiler/`:
 
