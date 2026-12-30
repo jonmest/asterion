@@ -52,7 +52,7 @@ impl Translation<'_, '_> {
                 name: self.project.text(id.name),
                 arguments: self.all(arguments)?,
             }),
-            Ty::Error(_) | Ty::Variable(_) => None,
+            Ty::Error(_) | Ty::Shared(_) | Ty::Variable(_) => None,
         }
     }
 

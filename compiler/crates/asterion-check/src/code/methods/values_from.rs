@@ -90,6 +90,7 @@ impl Checker<'_, '_> {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => {
                 let message =
                     "`from` says which trait makes each value of an array, and this is none";

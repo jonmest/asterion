@@ -229,6 +229,9 @@ impl Checker<'_, '_> {
             Ty::Array(_) if self.context.is(of, names::TO_SQL) => {
                 Some(HOW_TO_ASK_WITH_AN_ARRAY.to_owned())
             }
+            Ty::Function(ref function) if !self.shared_in(function.row).is_empty() => {
+                self.why_another_type(function.row)
+            }
             Ty::Function(_) if !self.is_in_derived_code() => Some(format!(
                 "this is a function, and no value of it: add `(...)` to call it{}",
                 needs().map_or_else(String::new, |needs| format!("; {needs}"))
@@ -239,6 +242,7 @@ impl Checker<'_, '_> {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_)
             | Ty::Error(_) => needs(),
         }

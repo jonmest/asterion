@@ -62,12 +62,21 @@ rather than causing a chain of follow-on messages.
 | `src/modes/` | `local` and `kept`: what may be kept, and closures that use it |
 | `src/program/` | Checks and facts that need all declarations together |
 
+A closure that shares a `mut` variable while it can change has the effect `Mutate` for that variable
+(EFF-59). `code/closures/shared.rs` finds these variables from the order of the code, and
+`code/closures/mutate.rs` puts them into the effects of the closure as `Ty::Shared`. The effect ends at
+the function or closure that declares the variable.
+
 ## What later stages rely on
 
 For code with no errors, every expression, pattern, and local has a complete type in `Checked`;
 no inference variable is left over. Calls record which function was chosen, what its type
 arguments are, and the trait evidence it needs, in the order in which the bounds are written.
 Diagnostics are data: a rule ID, a place, and text. Formatting belongs to `asterion-render`.
+
+`Ty::Shared` is never in `Checked`: it is left out when the types are finished. So **later stages do not
+see that a closure shares a variable from its effects**, and may not join, move, or leave out the call
+of a function value because its effects are empty.
 
 Checking a body depends only on the signatures and implementations of the rest of the program,
 never on another body. A change inside one function therefore cannot change what is found in

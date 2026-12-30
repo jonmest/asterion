@@ -162,7 +162,8 @@ impl Checker<'_, '_> {
             | Ty::Associated(_)
             | Ty::Tuple(_)
             | Ty::Row(_)
-            | Ty::Effect(..) => Err(self
+            | Ty::Effect(..)
+            | Ty::Shared(_) => Err(self
                 .report_piped(function, Some(ty))
                 .unwrap_or_else(|| self.not_a_function(node, ty, arguments))),
         }

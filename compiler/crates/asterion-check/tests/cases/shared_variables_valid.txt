@@ -1,0 +1,76 @@
+fn each[E](items: Array[i32], step: fn(i32) -> Unit does E) -> Unit does E {
+  for item in items { step(item) }
+}
+fn through[E](items: Array[i32], step: fn(i32) -> Unit does E) -> Unit does E {
+  each(items, step)
+  each(items, fn(item) step(item))
+}
+fn sum(items: Array[i32]) -> i32 {
+  let mut sum = 0
+  through(items, fn(item) { sum += item })
+  let all = items.map(fn(item) { sum += item; sum })
+  all.fold(0, fn(before, item) { sum += item; before + item }) + sum
+}
+----
+fn twice(count: fn(i32) -> i32) -> i32 { count(1) + count(1) }
+fn after_a_loop() -> i32 {
+  let mut sum = 0
+  for number in 0..3 { sum += number }
+  let add = fn(number: i32) number + sum
+  twice(add)
+}
+fn during_a_loop() -> i32 {
+  let mut sum = 0
+  while sum < 3 {
+    let _ = twice(fn(number) number + sum)
+    sum += 1
+  }
+  sum
+}
+fn of_its_own() -> i32 {
+  twice(fn(number) {
+    let mut sum = number
+    let add = fn() { sum += 1 }
+    add()
+    sum
+  })
+}
+----
+fn twice(count: fn(i32) -> i32) -> i32 { count(1) + count(1) }
+let sum: i32 = {
+  let mut sum = 0
+  for number in 0..3 { sum += number }
+  twice(fn(number) number + sum)
+}
+----
+effect Next { fn next() -> i32 }
+fn each[E](items: Array[i32], step: fn(i32) -> Unit does E) -> Unit does E {
+  for item in items { step(item) }
+}
+fn numbered() -> i32 {
+  let mut asked = 0
+  handle Next.next() + Next.next() {
+    Next.next() => {
+      each([1, 2], fn(item) { asked += item })
+      resume(asked)
+    }
+  }
+}
+----
+fn each[E](items: Array[i32], step: fn(i32) -> Unit does E) -> Unit does E {
+  for item in items { step(item) }
+}
+fn written() -> i32 does Console {
+  let mut sum = 0
+  let add = fn(item: i32) -> Unit does Console { sum += item; print_line(item) }
+  each([1, 2], add)
+  sum
+}
+----
+effect Next { fn next() -> Unit }
+fn twice(count: fn(i32) -> i32) -> i32 { count(1) + count(1) }
+fn after_a_handler() -> i32 {
+  let mut asked = 0
+  handle Next.next() { Next.next() => { asked += 1; resume(()) } }
+  twice(fn(number) number + asked)
+}

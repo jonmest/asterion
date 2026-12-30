@@ -1,7 +1,7 @@
 //! Types as the checker sees them: complete, with aliases replaced by what they stand for.
 
 use asterion_diag::ErrorReported;
-use asterion_resolve::{ParamId, Primitive};
+use asterion_resolve::{LocalId, ParamId, Primitive};
 use asterion_span::{Arena, ArenaIndex, ItemId, Symbol, UnorderedMap, UnorderedSet};
 
 use crate::types::unify::VariableId;
@@ -32,6 +32,10 @@ pub enum Ty {
     Row(Row),
     /// `Fail[X]`. Only in a row.
     Effect(ItemId, Box<[TyId]>),
+    /// The effect `Mutate` of a closure that shares this variable with code around it, which ends
+    /// where the variable ends (EFF-59). Only in a row and while code is checked; never in
+    /// [`Checked`](crate::Checked).
+    Shared(LocalId),
     /// A type that is still to be found out. Only while code is checked; never in
     /// [`Checked`](crate::Checked).
     Variable(VariableId),
@@ -180,9 +184,11 @@ impl Ty {
                 (&[][..], [Some(*part), None])
             }
             Self::Row(row) => (&row.effects[..], [row.rest, None]),
-            Self::Error(_) | Self::Primitive(_) | Self::Param(_) | Self::Variable(_) => {
-                (&[][..], [None, None])
-            }
+            Self::Error(_)
+            | Self::Primitive(_)
+            | Self::Param(_)
+            | Self::Variable(_)
+            | Self::Shared(_) => (&[][..], [None, None]),
         };
         parts.iter().copied().chain(others.into_iter().flatten())
     }
@@ -214,9 +220,11 @@ impl Ty {
                 effects: all(&row.effects)?,
                 rest: row.rest.map(change).transpose()?,
             }),
-            Self::Error(_) | Self::Primitive(_) | Self::Param(_) | Self::Variable(_) => {
-                self.clone()
-            }
+            Self::Error(_)
+            | Self::Primitive(_)
+            | Self::Param(_)
+            | Self::Variable(_)
+            | Self::Shared(_) => self.clone(),
         })
     }
 }

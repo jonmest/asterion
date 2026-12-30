@@ -53,6 +53,7 @@ Every technical word we use, sorted by where you meet it.
 | **Pure** | Only calculates. The same input always gives the same output |
 | **In place** | Changed without making a copy, when no other variable or value can see the old one |
 | **Effect** | Something that a function needs from outside, such as a store or the clock |
+| **`Mutate`** | The effect of a closure that changes a variable outside of it, or sees it change. The compiler finds it, and no program writes it |
 | **System effect** | An effect that the system handles when a program runs, such as `Console` |
 | **Foreign code** | Code in another language, such as JavaScript, that an `extern` block calls. It can do what the program's effects do not show |
 | **Operation** | One function of an effect, such as `Store.load` |

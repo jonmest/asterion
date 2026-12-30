@@ -68,7 +68,8 @@ impl Checker<'_, '_> {
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)
-            | Ty::Effect(..) => false,
+            | Ty::Effect(..)
+            | Ty::Shared(_) => false,
         };
         let is_task = self.is_alone(value, ty) || self.is_lost_in_task(value, ty);
         if is_fine || is_task || self.report_lost(value, ty) {

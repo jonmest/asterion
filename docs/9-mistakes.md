@@ -110,6 +110,38 @@ If a call can fail in several ways, `?` passes all of them on. To look at one, w
 
 A `?` can also be missing in a block. `within(limit) { send(mail) }` gives a `Result` in a `Result` then, which is `Ok` even if `send` failed. The compiler warns where nobody looks at the inner one (`EFF-52`): write `within(limit) { send(mail)? }`.
 
+## EFF-59: A Closure Changes a Variable
+Wrong:
+
+<!-- wrong: EFF-59 -->
+```ml
+fn each(items: Array[i32], step: fn(i32) -> Unit) -> Unit {
+  for item in items { step(item) }
+}
+
+fn sum(items: Array[i32]) -> i32 {
+  let mut sum = 0
+  each(items, fn(item) { sum += item })
+  sum
+}
+```
+
+A function without `does` gives the same for the same values. So it takes no function that changes a variable outside of itself, or that sees one change. With `does E`, it has the effects of the function that it gets:
+
+```ml
+fn each[E](items: Array[i32], step: fn(i32) -> Unit does E) -> Unit does E {
+  for item in items { step(item) }
+}
+
+fn sum(items: Array[i32]) -> i32 {
+  let mut sum = 0
+  each(items, fn(item) { sum += item })
+  sum
+}
+```
+
+If the function belongs to somebody else, write a `for` loop. If the closure only reads the variable, copy the value first, as in `let now = sum`, and use `now` in it.
+
 ## MOD-23: A Test Uses an Effect
 Wrong:
 

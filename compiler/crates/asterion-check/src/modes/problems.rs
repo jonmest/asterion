@@ -2,7 +2,7 @@
 
 use asterion_diag::{Location, Report};
 use asterion_resolve::{ClosureForm, Expr, ExprId, LocalId, SignatureKind, TypeRef};
-use asterion_span::{UnorderedMap, UnorderedSet};
+use asterion_span::{NodeId, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 use asterion_spec::library::names;
 
@@ -83,12 +83,20 @@ impl Checker<'_, '_> {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => false,
         }
     }
 
     fn variable_name(&self, local: LocalId) -> String {
         self.local_text(local)
+    }
+
+    /// The report about the closure at `node`, which shares `variable`, where it would be kept as `how`
+    /// says.
+    pub(crate) fn kept_closure(&self, node: NodeId, variable: LocalId, how: Use) -> Report {
+        let limit = Limit::of_closure(node, variable);
+        self.kept(Problem { limit, how })
     }
 
     fn kept(&self, Problem { limit, how }: Problem) -> Report {

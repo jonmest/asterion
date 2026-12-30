@@ -46,7 +46,7 @@ fn write(ty: TyId, checked: &Checked, project: &Project) -> String {
             [only] => write(*only, checked, project),
             effects => format!("({})", list(effects)),
         },
-        Ty::Error(_) | Ty::Variable(_) => panic!("every type should be known"),
+        Ty::Error(_) | Ty::Shared(_) | Ty::Variable(_) => panic!("every type should be known"),
     }
 }
 

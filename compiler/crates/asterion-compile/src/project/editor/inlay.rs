@@ -146,6 +146,7 @@ fn row_effects(types: &Types, ty: TyId, found: &mut Vec<TyId>) {
         | Ty::Associated(_)
         | Ty::Tuple(_)
         | Ty::Function(_)
+        | Ty::Shared(_)
         | Ty::Variable(_) => {}
     }
 }

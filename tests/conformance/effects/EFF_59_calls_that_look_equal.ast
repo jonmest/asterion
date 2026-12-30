@@ -1,0 +1,93 @@
+//! Calls that look equal and are not, because what they run changes a variable or sees it change. Each of
+//! them has to run, in its place.
+
+fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E {
+  (count(1), count(1))
+}
+
+fn with_three[E](count: fn(i32) -> i32 does E) -> i32 does E {
+  count(3)
+}
+
+fn pure_twice(count: fn(i32) -> i32) -> (i32, i32) {
+  (count(1), count(1))
+}
+
+test "a function calls its argument twice" {
+  let mut sum = 0
+  let both = twice(fn(n) {
+    sum += n
+    sum
+  })
+  assert(both == (1, 2) && sum == 2)
+}
+
+test "the same call with the same closure comes twice" {
+  let mut sum = 0
+  let add = fn(n: i32) {
+    sum += n
+    sum
+  }
+  let first = with_three(add)
+  let second = with_three(add)
+  assert(first == 3 && second == 6)
+  assert(with_three(add) + with_three(add) == 21)
+}
+
+test "two equal closures over one variable, which changes between them" {
+  let mut limit = 1
+  let first = with_three(fn(n) n + limit)
+  limit = 10
+  let second = with_three(fn(n) n + limit)
+  assert(first == 4 && second == 13)
+}
+
+test "two equal closures without effects over one variable, which changes between them" {
+  let mut limit = 1
+  let first = pure_twice(fn(n) n + limit)
+  limit = 10
+  let second = pure_twice(fn(n) n + limit)
+  assert(first == (2, 2) && second == (11, 11))
+}
+
+test "a closure without effects in each round of a loop" {
+  let mut round = 0
+  let mut all = 0
+  while round < 4 {
+    all += pure_twice(fn(n) n * round).0
+    round += 1
+  }
+  assert(all == 6)
+}
+
+test "one closure that sees what a loop changes" {
+  let mut round = 0
+  let mut all = 0
+  let count = fn(n: i32) n * round
+  while round < 4 {
+    all += with_three(count)
+    round += 1
+  }
+  assert(all == 18)
+}
+
+test "a call in a loop with the same argument, whose result is not used" {
+  let mut calls = 0
+  let count = fn(n: i32) {
+    calls += n
+    calls
+  }
+  for _ in 0..5 { let _ = with_three(count) }
+  assert(calls == 15)
+}
+
+test "a call whose result is not used, between two reads of the variable" {
+  let mut calls = 0
+  let before = calls
+  let _ = with_three(fn(n) {
+    calls += n
+    calls
+  })
+  let after = calls
+  assert(before == 0 && after == 3)
+}

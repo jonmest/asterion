@@ -19,23 +19,23 @@ pub(super) enum Source {
 
 /// A variable that the code declares.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Binding {
-    pub(super) local: LocalId,
+pub(in crate::code) struct Binding {
+    pub(in crate::code) local: LocalId,
     pub(super) source: Source,
     /// The code that it belongs to: it is declared inside of it, and nowhere else.
-    pub(super) owner: ExprId,
+    pub(in crate::code) owner: ExprId,
 }
 
 /// The code of a declaration, with what is inside what.
-pub(super) struct Tree<'body> {
-    pub(super) body: &'body Body,
+pub(in crate::code) struct Tree<'body> {
+    pub(in crate::code) body: &'body Body,
     parents: UnorderedMap<ExprId, ExprId>,
     /// Every variable that the code declares, in the order in which they were found.
-    pub(super) bindings: Vec<Binding>,
+    pub(in crate::code) bindings: Vec<Binding>,
 }
 
 impl<'body> Tree<'body> {
-    pub(super) fn new(body: &'body Body) -> Self {
+    pub(in crate::code) fn new(body: &'body Body) -> Self {
         let mut tree = Tree {
             body,
             parents: UnorderedMap::default(),
@@ -53,7 +53,7 @@ impl<'body> Tree<'body> {
     }
 
     /// Whether `inner` is `outer` or inside of it.
-    pub(super) fn is_inside(&self, inner: ExprId, outer: ExprId) -> bool {
+    pub(in crate::code) fn is_inside(&self, inner: ExprId, outer: ExprId) -> bool {
         let mut next = Some(inner);
         while let Some(id) = next {
             if id == outer {
@@ -65,7 +65,7 @@ impl<'body> Tree<'body> {
     }
 
     /// The expressions around `id`, from the nearest one out.
-    pub(super) fn around(&self, id: ExprId) -> Vec<ExprId> {
+    pub(in crate::code) fn around(&self, id: ExprId) -> Vec<ExprId> {
         let mut around = Vec::new();
         let mut next = self.parents.get(&id).copied();
         while let Some(parent) = next {
@@ -182,7 +182,7 @@ impl<'body> Tree<'body> {
 }
 
 /// The expressions directly inside of `id`, in the order of the code.
-pub(in crate::code::effects) fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
+pub(in crate::code) fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
     use Expr as E;
     let content = &body.expressions[id].content;
     match content {

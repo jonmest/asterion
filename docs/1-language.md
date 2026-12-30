@@ -1936,6 +1936,25 @@ error[MODE-05]: this closure uses `check`, which is `local`, so it cannot be ret
 
 There is a reason for the difference. A closure that is only called can change a `mut` variable around it, as `fn(item) { sum += item }` does. One that is kept cannot, because the variable may be gone by then.
 
+**A function without `does` takes no closure that changes a variable.** Such a function gives the same for the same values, and with a closure that counts, it would not. `does E` says that it has the effects of the function that it gets, and changing a variable is one of them:
+
+<!-- wrong: EFF-59 -->
+```ml
+fn twice(count: fn(i32) -> i32) -> i32 { count(1) + count(1) }
+
+fn total() -> i32 {
+  let mut sum = 0
+  twice(fn(n) { sum += n; sum })
+}
+```
+
+```text
+error[EFF-59]: this closure changes `sum`, and `twice` takes only functions without effects
+  = note: write `fn twice[E](count: fn(i32) -> i32 does E) -> i32 does E`
+```
+
+The type of `total` stays as it is, because nobody outside of it sees `sum`. The functions of the library, such as `map` and `fold`, have `does E` already.
+
 **A value that must not be kept is `local`.** A library gives one to a block when the value ends with the block, such as the scope of `async.scope`. You can use it there, and pass it to parameters that are `local` too. Returning or storing it is an error. The functions of the library that only read a value, such as `len` and `contains`, take it as `local`. Numbers, `Bool`, and `Char` are copied, so the word says nothing for them.
 
 ## 11. Packages

@@ -118,6 +118,7 @@ impl<'body> Checker<'_, 'body> {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => {
                 let written = self.path_text(&named.parts);
                 let needed = self.writer().text(want.ty);

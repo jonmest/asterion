@@ -160,7 +160,8 @@ fn a_long_chain_of_functions_is_followed_to_its_end() {
         let next = number + 1;
         let ask = "() -> i32 does (Ask, Async)";
         writeln!(asking, "fn ask{number}{ask} {{ ask{next}() }}").unwrap();
-        let noted = "[T, E](note: fn(i32) -> Unit, body: fn() -> T does (Ask, E)) -> T does E";
+        let noted =
+            "[T, E](note: fn(i32) -> Unit does E, body: fn() -> T does (Ask, E)) -> T does E";
         writeln!(
             noting,
             "fn noted{number}{noted} {{ noted{next}(note, body) }}"
@@ -170,7 +171,7 @@ fn a_long_chain_of_functions_is_followed_to_its_end() {
     asking += "fn ask100() -> i32 does (Ask, Async) { in_a_task() }\n";
     compare(&asking, &["1 a task uses `Ask` here"]);
 
-    noting += "fn noted100[T, E](note: fn(i32) -> Unit, body: fn() -> T does (Ask, E)) -> T does E { \
+    noting += "fn noted100[T, E](note: fn(i32) -> Unit does E, body: fn() -> T does (Ask, E)) -> T does E { \
                noted(note, body) }\n";
     let user = "fn f() -> i32 does Async { let mut sum = 0; let note = fn(n: i32) { sum += n }; \
                 noted0(note) { tasks(); sum = 3 }; sum }\n";
@@ -200,34 +201,34 @@ import std/time (Duration)
 
 pub effect Ask { fn ask(n: i32) -> i32 }
 
-fn noted[T, E](note: fn(i32) -> Unit, body: fn() -> T does (Ask, E)) -> T does E {
+fn noted[T, E](note: fn(i32) -> Unit does E, body: fn() -> T does (Ask, E)) -> T does E {
   handle body() { Ask.ask(n) => { note(n); resume(n) } }
 }
 
-fn through[T, E](body: fn() -> T does (Ask, E), note: fn(i32) -> Unit) -> T does E {
+fn through[T, E](body: fn() -> T does (Ask, E), note: fn(i32) -> Unit does E) -> T does E {
   let noting = fn(n: i32) note(n)
   noted(noting, fn() body())
 }
 
-fn twice(note: fn(i32) -> Unit) -> Unit does Async {
+fn twice[E](note: fn(i32) -> Unit does E) -> Unit does Async, E {
   handle { Async.sleep(Duration.millis(Ask.ask(1).to_i64())); note(2) } {
     Ask.ask(n) => { note(n); resume(n) }
   }
 }
 
-pub trait Notes { fn with_notes[T, E](self, note: fn(i32) -> Unit, body: fn() -> T does (Ask, E)) -> T does E }
+pub trait Notes { fn with_notes[T, E](self, note: fn(i32) -> Unit does E, body: fn() -> T does (Ask, E)) -> T does E }
 pub type Book = { name: String }
 impl Notes for Book {
-  fn with_notes[T, E](self, note: fn(i32) -> Unit, body: fn() -> T does (Ask, E)) -> T does E {
+  fn with_notes[T, E](self, note: fn(i32) -> Unit does E, body: fn() -> T does (Ask, E)) -> T does E {
     noted(note, body)
   }
 }
 
-pub trait Note { fn note(local self, n: i32) -> Unit }
-impl Note for fn(i32) -> Unit { fn note(local self, n: i32) -> Unit { self(n) } }
+pub trait Note { fn note[E](local self, n: i32, keep: fn(i32) -> Unit does E) -> Unit does E }
+impl Note for Book { fn note[E](local self, n: i32, keep: fn(i32) -> Unit does E) -> Unit does E { keep(n) } }
 
-fn with_note[N: Note, T, E](note: local N, body: fn() -> T does (Ask, E)) -> T does E {
-  handle body() { Ask.ask(n) => { note.note(n); resume(n) } }
+fn with_note[N: Note, T, E](note: local N, keep: fn(i32) -> Unit does E, body: fn() -> T does (Ask, E)) -> T does E {
+  handle body() { Ask.ask(n) => { note.note(n, keep); resume(n) } }
 }
 
 pub effect Hook { fn run(note: fn(i32) -> Unit, body: fn() -> Unit does (Ask, Async)) -> Unit }
@@ -240,9 +241,10 @@ fn simulated[T, E](body: fn() -> T does (Async, E)) -> T does E { async.simulate
 fn kept[E](body: kept fn() -> i32 does E) -> Job[E] { Job { run: body } }
 
 pub type Job[E] = { run: fn() -> i32 does E }
-pub type Once = { run: fn(fn(i32) -> Unit) -> Unit does Async }
+pub type Once[E] = { run: fn(fn(i32) -> Unit does E) -> Unit does (Async, E) }
 
-pub type Way = { run: fn(fn(i32) -> Unit, fn() -> Unit does (Ask, Async)) -> Unit does Async }
+pub type Way[E] = { run: fn(fn(i32) -> Unit does E, fn() -> Unit does (Ask, Async, E)) -> Unit does (Async, E) }
+fn a_way[E]() -> Way[E] { Way { run: fn(note, body) noted(note, body) } }
 
 fn tasks() -> Unit does Ask, Async { async.scope(fn(s) s.spawn(fn() { let _ = Ask.ask(1) }).wait()) }
 fn later() -> Unit does Async { Async.sleep(Duration.millis(1)) }
@@ -251,9 +253,9 @@ fn later() -> Unit does Async { Async.sleep(Duration.millis(1)) }
 /// Compiles a function that has `mut sum` and `note`, which changes it, after [`NOTING`], and gives back
 /// what is said about each line of `code`.
 fn said_about_sharing(code: &str) -> Vec<String> {
-    let start = "pub fn f(book: Book, way: Way) -> i32 does Async {\n  let mut sum = 0\n  \
+    let start = "pub fn f(book: Book) -> i32 does Async {\n  let mut sum = 0\n  \
                  let note = fn(n: i32) { sum += n }\n";
-    let program = format!("{NOTING}{start}{code}\n  let _ = (book, way)\n  sum\n}}\n");
+    let program = format!("{NOTING}{start}{code}\n  let _ = book\n  sum\n}}\n");
     let before = NOTING.lines().count() + start.lines().count();
     let mut said = Vec::new();
     for compilation in [program::compile(&program), program::check(&program)] {
@@ -299,19 +301,27 @@ fn a_call_whose_functions_share_a_variable_while_tasks_run_is_an_error() {
     let wanted =
         "1 this function shares `sum`, and `twice` can call it for a task while another call";
     assert!(said.len() == 1 && said[0].starts_with(wanted), "{said:?}");
-    // Nobody knows what these do with two functions.
-    for code in [
-        "  (way.run)(note, fn() { tasks(); sum = 3 })",
-        "  hooks { Hook.run(note, fn() { tasks(); sum = 3 }) }",
-    ] {
-        let said = said_about_sharing(code);
-        let wanted = "1 the functions that this call passes share `sum`";
-        assert!(said.len() == 1 && said[0].starts_with(wanted), "{said:?}");
-    }
+    // Nobody knows what this does with two functions.
+    let said =
+        said_about_sharing("  let way = a_way(); (way.run)(note, fn() { tasks(); sum = 3 })");
+    let wanted = "1 the functions that this call passes share `sum`";
+    assert!(said.len() == 1 && said[0].starts_with(wanted), "{said:?}");
     let said = said_about_sharing("  let once = Once { run: twice }; (once.run)(note)");
     let wanted =
         "1 `twice` calls the function that it gets for a task while another call of it runs";
     assert!(said.len() == 1 && said[0].starts_with(wanted), "{said:?}");
+}
+
+// [EFF-59]
+#[test]
+fn an_operation_takes_no_function_that_changes_a_variable() {
+    let user = "pub fn f() -> i32 does Async {\n  let mut sum = 0\n  \
+                hooks { Hook.run(fn(n) { sum += n }, fn() { tasks(); sum = 3 }) }\n  sum\n}\n";
+    let problems = program::problems(&program::check(&format!("{NOTING}{user}")));
+    let found = problems
+        .iter()
+        .filter(|problem| problem.contains("error[EFF-59]"));
+    assert_eq!(found.count(), 2, "{problems:?}");
 }
 
 // [EFF-33]
@@ -327,7 +337,7 @@ fn a_call_whose_functions_share_a_variable_is_fine_without_tasks_beside_each_oth
         "  async.simulate { noted(note) { tasks(); sum = 3 } }",
         "  simulated { noted(note) { tasks(); sum = 3 } }",
         // A copy of a number is no function.
-        "  let _ = with_note(note) { [1].fold(sum, fn(sum, n) sum + n) }",
+        "  let _ = with_note(book, note) { [1].fold(sum, fn(sum, n) sum + n) }",
         "  noted(note) { async.simulate { later() }; sum = 3 }",
         // The variable belongs to one of them.
         "  noted(note) { let mut sum = 1; tasks(); sum += 1; let _ = sum }",

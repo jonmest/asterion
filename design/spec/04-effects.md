@@ -24,7 +24,7 @@
 - **[EFF-05]** Omitting `does` denotes a **pure** function, whose effect row is empty. Only `main` MAY leave out effects that it has (`[PRG-78]`), and those of a closure are inferred (`[EXP-27]`). Where an empty row has to be written, it is `does ()`.
 - **[EFF-06]** A pure function SHALL NOT invoke any effect operation, perform ambient I/O, or call an effectful function unless all of its effects are locally handled inside the function body.
   - A pure function always gives the same result for the same arguments, except that it MAY panic or run forever.
-  - A stream is the exception (`[PRG-120]`): each value that is read is gone from it, also if reading has no effects. So `numbers.next()` of a `Stream[i32, ()]` gives another value each time, and two calls that make a stream give two.
+  - A stream is the exception (`[PRG-120]`): each value that is read is gone from it, also if reading has no effects. So `numbers.next()` of a `Stream[i32, ()]` gives another value each time, and two calls that make a stream give two. The same holds for functions of the standard library that keep something in a cell of `std/core/cell`, which only the library can use.
   - The compiler MAY reorder, share, or skip pure calls only if the program's effects and panics stay the same and happen in the same order.
 - **[EFF-07]** Effect rows are unordered sets: `does Http, Clock` is equivalent to `does Clock, Http`, and duplicate effects collapse. Type arguments are part of an effect's identity: `Fail[i32]` and `Fail[String]` are different effects, and a row MAY contain both. When two rows are compared, and one of them has an effect several times with type arguments that are not known, as in `Fail[A], Fail[B]`, the effects of the other row decide which is which. If they fit in several ways, it is a compile-time error where the two rows meet, as in [EFF-03]. A variable for more effects is one of these ways: `Fail[String], Fail[i32]` fits `Fail[X], E` with either failure as `Fail[X]` and the other one in `E`, so that is an error as well, and a single `Fail[String]` is `Fail[X]`. An implementation for a type with such a row is valid, and the compiler SHALL warn that a type which has the effects with different type arguments cannot use it.
 - **[EFF-51]** **Several failures that are treated alike:** A function that takes a function which can fail in several ways lists as many as it takes, each with a type parameter. If nothing in its signature tells these type parameters apart, it does not matter which failure is which, and `[EFF-07]` asks nobody to say it. This is so if they are used only for a `Fail`, in the same rows (that of the function itself is one), and have the same bounds:
@@ -35,6 +35,22 @@
   - Each failure of the function that is passed takes the next one of these type parameters that is left, in an order that the compiler chooses, and one that is left over is `Never` (`[EFF-09]`). A failure that the signature names itself, as `Refusal` here, is always that one.
   - More failures than the signature has room for are a compile-time error, also if there is a variable for more effects, because it matters which one goes on with them. If the code is written there, the message SHALL say which failures fit.
   - Type parameters that are used anywhere else, as in the type of the result, or that have other bounds, are told apart, so `[EFF-07]` holds for them.
+- **[EFF-59]** **Closures over variables that change:** A closure that changes a `mut` variable from outside has an effect, and so has one that reads such a variable if the variable can change while the closure can still be called. So a function without effects never gets one of them, and gives the same result for the same values (`[EFF-06]`):
+  ```ml
+  fn twice(count: fn(i32) -> i32) -> (i32, i32) { (count(1), count(1)) }
+
+  fn sums() -> i32 {
+    let mut sum = 0
+    let both = twice(fn(n) { sum += n; sum })     // error: this closure changes `sum`
+    let all = [1, 2].map(fn(n) { sum += n })      // fine: `map` has the effects of its function
+    let same = twice(fn(n) n + sum)               // fine: `sum` stays as it is during the call
+    sum
+  }
+  ```
+  - The effect is called `Mutate`. The compiler finds it, also for a closure whose other effects are written, and a program cannot write it. A function passes it on with a row variable (`[EFF-08]`).
+  - It is about one variable, and ends with the block of that variable, which the closure cannot leave (`[MODE-20]`). So a function that changes only its own variables has no effect.
+  - A closure that is an argument can be called until that call ends, and any other one until the block of the variable ends. A variable can change in that time if an assignment to it, or to a part of it, comes later in the code, or is in code that can run meanwhile: in another closure, in a clause of a `handle`, or in a loop around both.
+  - A closure without this effect behaves as if it had copied the values of its variables when it was made. Two of them are equal only if the copied values are.
 
 ## 3. Effect Polymorphism
 - **[EFF-08]** Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `Eff1, Eff2, E`, meaning the named effects plus whatever effects `E` stands for. `E` is declared among the type parameters, which tells it apart from an effect:

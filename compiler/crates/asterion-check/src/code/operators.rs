@@ -126,7 +126,8 @@ impl Checker<'_, '_> {
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)
-            | Ty::Effect(..) => false,
+            | Ty::Effect(..)
+            | Ty::Shared(_) => false,
         };
         if !is_possible {
             let is_char = matches!(self.unifier.get(ty), Ty::Primitive(Primitive::Char));
@@ -319,7 +320,9 @@ impl Checker<'_, '_> {
             | Ty::Tuple(_)
             | Ty::Array(_) => true,
             Ty::Primitive(primitive) => ability.is_supported_by(*primitive),
-            Ty::Function(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Variable(_) => false,
+            Ty::Function(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Shared(_) | Ty::Variable(_) => {
+                false
+            }
         };
         if is_supported {
             return Ok(());
