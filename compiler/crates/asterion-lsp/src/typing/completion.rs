@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::hints::Imports;
 use crate::reply;
 use crate::text::{self, Encoding, Position};
+use crate::typing::derived;
 use crate::workspace::Analyzed;
 
 /// The keywords that start a statement in code.
@@ -38,6 +39,8 @@ enum Asked {
     Variant(usize),
     /// A name that starts at this offset, and whether a keyword can be there.
     Name(usize, Keywords),
+    /// A trait in the `deriving` of a type, whose name starts at this offset.
+    Derived(usize),
     /// A module path after `import` with the prefix already written.
     ImportPaths(String),
     /// The names after `import path with`.
@@ -78,14 +81,21 @@ impl Question {
         analyses: &[Analyzed<'_>],
         library: &Library,
     ) -> Vec<Candidate> {
-        let (Asked::Name(_, Keywords::None | Keywords::InCode), Some(analyzed)) =
-            (&self.asked, analyses.first())
-        else {
+        let is_derived = matches!(self.asked, Asked::Derived(_));
+        let is_name = matches!(
+            self.asked,
+            Asked::Name(_, Keywords::None | Keywords::InCode)
+        );
+        let Some(analyzed) = analyses.first().filter(|_| is_name || is_derived) else {
             return Vec::new();
         };
         let library = analyzed.library(library);
         let compilation = analyzed.compilation;
-        compilation.importable(library, analyzed.file, &self.word)
+        let mut found = compilation.importable(library, analyzed.file, &self.word);
+        if is_derived {
+            found.retain(|other| other.kind == CandidateKind::Trait);
+        }
+        found
     }
 
     /// What can follow a dot after a name that nothing in the file has, but another module.
@@ -130,6 +140,9 @@ impl Question {
                 Asked::Name(start, _) => {
                     at(*start).map(|start| compilation.names(library, file, start))
                 }
+                Asked::Derived(start) => {
+                    at(*start).map(|start| compilation.derivable(library, file, start))
+                }
                 Asked::ImportPaths(prefix) => {
                     Some(compilation.import_paths(library, file, prefix.as_str()))
                 }
@@ -168,7 +181,7 @@ impl Question {
         let imports = Imports::new(source);
         let written = |candidate| item(candidate, &imports, source, encoding);
         let mut items: Vec<_> = candidates.iter().map(written).collect();
-        let is_name = matches!(self.asked, Asked::Name(..));
+        let is_name = matches!(self.asked, Asked::Name(..) | Asked::Derived(_));
         if let Asked::Name(_, keywords) = self.asked {
             let words = match keywords {
                 Keywords::None => &[][..],
@@ -252,6 +265,9 @@ fn asked(source: &str, offset: usize) -> Asked {
         let rest = source.get(offset..).unwrap_or_default();
         let word_end = offset + rest.len() - rest.trim_start_matches(is_name).len();
         return Asked::Member(dot.len(), word_end);
+    }
+    if derived::is_derived(source, offset) {
+        return Asked::Derived(start);
     }
     let line = ahead.rsplit('\n').next().unwrap_or_default();
     let starts_line = line.trim().is_empty();

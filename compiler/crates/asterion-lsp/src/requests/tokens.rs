@@ -157,7 +157,8 @@ fn declaration_class(token: &SyntaxToken) -> Option<Class> {
 
 /// Whether an identifier declares a parameter of a function or closure.
 fn is_parameter(token: &SyntaxToken, kind: SyntaxKind) -> bool {
-    if kind == SyntaxKind::Param {
+    // `names` in `Codec(names: "camelCase")` is as one in a call (TYP-67).
+    if matches!(kind, SyntaxKind::Param | SyntaxKind::NameStyle) {
         return true;
     }
     kind == SyntaxKind::BindPat

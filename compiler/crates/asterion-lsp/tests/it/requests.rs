@@ -626,6 +626,30 @@ fn semantic_tokens_name_every_kind_of_word() {
     assert_eq!(at(17, 11), Some("variable"));
 }
 
+// [PKG-24], [TYP-67], [TYP-101]
+#[test]
+fn semantic_tokens_know_what_stands_after_deriving() {
+    let text = "trait Kept = Eq + Debug\ntype A = { b: i32 }\n  \
+                deriving (Kept, Codec(names: \"camelCase\"))\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", text),
+        semantic_request(1, "src/main.ast"),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", text)]), &messages);
+    let tokens = semantic_tokens(memory::answer(&answers, 1));
+    let at = |line: u32, character: u32| {
+        let mut tokens = tokens.iter();
+        let found = tokens.find(|(on, from, _, _)| (*on, *from) == (line, character));
+        found.map(|(_, _, _, kind)| kind.as_str())
+    };
+    assert_eq!(at(0, 6), Some("type"));
+    assert_eq!(at(0, 13), Some("type"));
+    assert_eq!(at(2, 12), Some("type"));
+    assert_eq!(at(2, 18), Some("type"));
+    assert_eq!(at(2, 24), Some("parameter"));
+}
+
 // [PKG-24], [GRM-06]
 #[test]
 fn a_word_is_a_keyword_only_where_it_has_its_meaning() {

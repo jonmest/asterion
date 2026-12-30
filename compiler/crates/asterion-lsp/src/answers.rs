@@ -2,7 +2,7 @@
 //! outline, and the formatted text.
 
 use asterion_compile::{Library, Outline, OutlineKind, Referred, Spot};
-use asterion_span::{SourceFile, TextRange, TextSize};
+use asterion_span::{SourceFile, Span, TextRange, TextSize};
 use serde_json::{Value, json};
 
 use crate::diagnostics;
@@ -79,9 +79,11 @@ fn own_name(
     };
     let name = written(&compilation.files[analyzed.file], range);
     let place = spot.and_then(|spot| spot.referred.as_ref()?.place);
+    // What `deriving` wrote is at the name of the trait, which itself stands for something else.
+    let is_derived = |place: Span| place.file == analyzed.file && place.range == range;
     let is_same = place.is_some_and(|place| {
         Some(place) == referred.place
-            || written(&compilation.files[place.file], place.range) == name
+            || !is_derived(place) && written(&compilation.files[place.file], place.range) == name
     });
     (!is_same).then_some((range, referred))
 }
