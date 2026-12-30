@@ -8,6 +8,8 @@
 //! If `added` only borrowed `bag`, its caller would keep a reference to the old record while the function runs. So
 //! the array would have two owners, and each call would copy it. A function takes a parameter over if it
 //! - hands it on: into an object, a closure, or as its result, or
+//! - puts something that it reads from it into a new object, as in `{ ..found, leaves: found.leaves + 1 }`: whoever
+//!   gets the new record is then the only one that has the array inside, or
 //! - gives it, or something that it reads from it, to something that can change it in place: a function of the
 //!   runtime library, or another function that takes it over for this reason.
 //!
@@ -37,6 +39,8 @@ enum Interest {
     Nothing,
     /// It is handed on.
     Keeps,
+    /// It goes into a new object.
+    Rebuilds,
     /// It, or something inside of it, changes in place if nobody else has it.
     Changes,
 }
@@ -201,9 +205,12 @@ impl Uses {
                 }
             }
             Statement::Let(_, value) => {
-                let interest = match ownership::changes_argument(value) {
-                    Some(_) => Interest::Changes,
-                    None => Interest::Keeps,
+                let interest = if ownership::changes_argument(value).is_some() {
+                    Interest::Changes
+                } else if matches!(value, Value::New { .. }) {
+                    Interest::Rebuilds
+                } else {
+                    Interest::Keeps
                 };
                 for local in ownership::taken_over(value) {
                     self.add(local, Use::Is(interest));
@@ -262,8 +269,8 @@ impl Uses {
                         continue;
                     }
                 };
-                // To hand on a part, nobody needs the whole.
-                if reached == Reached::Itself || interest == Interest::Changes {
+                // To hand on a part alone, as `person.name` does, nobody needs the whole.
+                if reached == Reached::Itself || interest >= Interest::Rebuilds {
                     largest = largest.max(interest);
                 }
             }
