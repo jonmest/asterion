@@ -202,6 +202,21 @@ fn calls_with_several_failures() {
     assert_snapshot!(report(include_str!("../cases/several_failures.txt")));
 }
 
+// [EFF-60]
+#[test]
+fn a_closure_that_is_only_a_call_needs_its_question_mark() {
+    assert_snapshot!(report(include_str!("../cases/failures_as_values.txt")));
+}
+
+// [EFF-60]
+#[test]
+fn a_failure_can_be_a_value_on_purpose() {
+    for case in split(include_str!("../cases/failures_as_values_valid.txt")) {
+        let problems = Project::new(case).problems();
+        assert!(problems.is_empty(), "{case}\n{}", problems.join("\n"));
+    }
+}
+
 // [EFF-52]
 #[test]
 fn results_in_results() {

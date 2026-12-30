@@ -156,6 +156,16 @@
   assert(sent.is_ok())
   ```
   The compiler SHALL warn about such a call where the code shows that nobody looks at the inner one: before `.is_ok()`, `.is_err()`, or `.err()`, for a parameter that takes a `Result` with any value, and in a `match` or `if let` that leaves the value in `Ok` out. If a `let` without a type gives it a name, this holds for the uses of the name, and there is no warning if one of them can see the inner one, as a pattern `Ok(Err(problem))`, a comparison with `==`, and `found?` do.
+- **[EFF-60]** **A failure in a closure that gets a value:** A closure that gets a value and only makes a call that can fail has to say what happens to the failure: `?` ends all of it at the first one, and `attempt { ... }` keeps each. `items.map(save)` ends at the first failure. `items.map(fn(item) save(item))` looks the same, and would go on and put a `Result` for each item into the array, where nobody sees a failure. So it is a compile-time error:
+  ```ml
+  items.map(save)?                               // ends at the first failure
+  items.map(fn(item) save(item)?)?               // the same
+  items.map(fn(item) attempt { save(item)? })    // keeps each, as a `Result`
+  ```
+  - This holds also for a gap (`[EXP-11]`), as in `items.map(price(_, today))`, and for a block whose last line is such a call. If the function that gets the closure gives back what the closure gives, as `transaction` does, the `Result` is in plain sight (`[EFF-19]`), and there is no error.
+  - A type that is written, as in `let all: Array[Result[Unit, String]] = ...`, says that a `Result` is meant.
+  - A closure without parameters, and a block after a call, MAY give a `Result`: in `async.timeout(limit, fn() ask(address))`, whether the answer came in time and whether it is a failure are two questions about one piece of work. If nobody looks at the second one, that is a warning (`[EFF-52]`).
+  - A closure that has to give `Unit` cannot drop a `Result` (`[EXP-45]`).
 - **[EFF-49]** **`attempt`** in the prelude gives one `Result` for several calls:
   ```ml
   fn attempt[T, X, E](body: fn() -> T does (Fail[X], E)) -> Result[T, X] does E

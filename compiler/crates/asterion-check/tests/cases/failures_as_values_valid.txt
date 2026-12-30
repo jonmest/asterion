@@ -1,0 +1,16 @@
+fn half(n: i32) -> i32 does Fail[String] { if n % 2 == 1 { Fail.raise("odd") } else { n / 2 } }
+fn a(all: Array[i32]) -> Array[Result[i32, String]] { all.map(fn(n) attempt { half(n)? }) }
+fn b(all: Array[i32]) -> Array[i32] does Fail[String] { all.map(half)? }
+fn c(all: Array[i32]) -> Array[i32] does Fail[String] { all.map(fn(n) half(n)?)? }
+fn d(all: Array[i32]) -> Array[Result[i32, String]] { all.map(fn(n) half(n)) }
+fn e(all: Array[i32]) -> Bool {
+  let found: Array[Result[i32, String]] = all.map(fn(n) half(n))
+  found.len() == 2
+}
+fn f(all: Array[i32]) -> Array[Bool] { all.map(fn(n) half(n).is_ok()) }
+fn with_number[T, E](body: fn(i32) -> T does E) -> T does E { body(4) }
+fn g() -> Bool { with_number(fn(n) half(n)) == Ok(2) }
+fn later[T, E](body: fn() -> T does E) -> Option[T] does E { Some(body()) }
+fn h() -> Bool { later { half(3) } == Some(Err("odd")) && later(fn() half(4)) == Some(Ok(2)) }
+fn read(n: i32) -> Result[i32, String] { if n > 1 { Ok(n) } else { Err("small") } }
+fn i(all: Array[i32]) -> usize { all.map(fn(n) read(n)).len() }

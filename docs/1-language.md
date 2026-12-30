@@ -435,6 +435,15 @@ A function that takes a function can fail if that one can. So one `map` is enoug
 ["1", "2"].map(fn(text) i32.parse(text).unwrap_or(0) * 10)   // [10, 20]
 ```
 
+With a closure, the `?` says what a failure does. Without it, the compiler asks what you mean:
+
+| Write | It gives |
+|---|---|
+| `texts.map(i32.parse)?` | the numbers, or passes the first failure on |
+| `texts.map(fn(text) i32.parse(text)?)?` | the same |
+| `texts.map(fn(text) attempt { i32.parse(text)? })` | a `Result` for each text |
+| `texts.map(fn(text) i32.parse(text))` | an error: it could be either of the two |
+
 A block after a call works in the same way: `database.transaction { ... }?` has a `?` at its end if something in the block has one. For several calls whose problem you want to look at once, there is `attempt`:
 
 ```ml

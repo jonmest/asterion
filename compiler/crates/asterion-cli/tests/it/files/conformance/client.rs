@@ -92,7 +92,7 @@ const MAIN: &str = r#"
 fn main() {
   let address = "ADDRESS"
   let raw_base = "http://RAW"
-  let again = [0, 1, 2].map(fn(_) Http.get("${raw_base}/keep").map(fn(r) r.read_text()))
+  let again = [0, 1, 2].map(fn(_) Http.get("${raw_base}/keep").map(fn(r) attempt { r.read_text()? }))
   print_line("kept: ${again[0] == again[1] || again[1] == again[2] || again[0] == again[2]}")
   let closed = [0, 1, 2].map(fn(_) shown(Http.get("${raw_base}/close")).starts_with("200"))
   print_line("closed by the server: ${closed.debug()}")

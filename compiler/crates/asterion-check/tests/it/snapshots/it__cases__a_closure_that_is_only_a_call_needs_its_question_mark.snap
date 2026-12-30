@@ -1,0 +1,43 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/failures_as_values.txt\"))"
+---
+import std/async (Async)
+import std/core/stream (Stream)
+fn half(n: i32) -> i32 does Fail[String] { if n % 2 == 1 { Fail.raise("odd") } else { n / 2 } }
+fn half_of(n: i32, what: String) -> i32 does Fail[String] { if n > 9 { Fail.raise(what) } else { half(n)? } }
+type Shop = { most: i32 }
+fn price(shop: Shop, n: i32) -> i32 does Fail[String] { if n > shop.most { Fail.raise("much") } else { n } }
+fn a(all: Array[i32]) -> usize { all.map(fn(n) half(n)).len() }
+fn b(all: Array[i32]) -> usize { all.map(half_of(_, "it")).len() }
+fn c(all: Array[i32], shop: Shop) -> usize { all.map(fn(n) { shop.price(n) }).len() }
+fn d(all: Array[i32]) -> Bool { let _ = Stream.from_items(all).map(fn(n) half(n)); true }
+fn e(one: Option[i32]) -> Bool { one.map(fn(n) half(n)).is_some() }
+fn each[T, R, E](items: Array[T], do: fn(T) -> R does E) -> Unit does E { for item in items { let _ = do(item) } }
+fn f(all: Array[i32]) -> Unit { each(all, fn(n) half(n)) }
+fn g(all: Array[i32]) -> usize { all.map(fn(n) { let twice = n * 2; half(twice) }).len() }
+fn h(all: Array[i32]) -> usize { all.map(half_of(_, "a".trim())).len() }
+fn i(all: Array[i32]) -> usize { all.map(fn(n) { half_of(n, what: "it") }).len() }
+fn go[T, E](items: Array[T], step: fn(T) -> Unit does E) -> Unit does E { for item in items { step(item) } }
+fn save(n: i32) -> Unit does Fail[String] { if n == 1 { Fail.raise("one") } }
+fn j(all: Array[i32]) -> Unit { go(all, fn(n) save(n)) }
+fn k(all: Array[i32]) -> Unit { go(all, save(_)) }
+fn l(all: Array[i32]) -> Unit { go(all, fn(n) { let _ = half(n); save(n) }) }
+fn m(all: Array[i32]) -> Unit { go(all, fn(n) half(n)) }
+fn n(all: Array[i32]) -> Unit does Async { async.each(Stream.from_items(all), parallel: 8, each: fn(n) save(n)) }
+fn o(all: Array[i32]) -> usize does Async { async.map(all, parallel: 8, change: fn(n) save(n)).len() }
+=> main:7 error[EFF-60] `half(n)`: `half` can fail, and its failure would only be a value inside of what `map` gives (to pass the first failure on, write `all.map(half)?`) (to keep each one as a value, write `all.map(fn(n) attempt { half(n)? })`)
+=> main:8 error[EFF-60] `half_of(_, "it")`: `half_of` can fail, and its failure would only be a value inside of what `map` gives (to pass the first failure on, write `all.map(fn(value) half_of(value, ...)?)?`) (to keep each one as a value, write `all.map(fn(value) attempt { half_of(value, ...)? })`)
+=> main:9 error[EFF-60] `shop.price(n)`: `shop.price` can fail, and its failure would only be a value inside of what `map` gives (to pass the first failure on, write `all.map(fn(n) shop.price(n)?)?`) (to keep each one as a value, write `all.map(fn(n) attempt { shop.price(n)? })`)
+=> main:10 error[EFF-60] `half(n)`: `half` can fail, and its failure would only be a value inside of what `map` gives (to pass the first failure on, write `Stream.from_items(...).map(half)`) (to keep each one as a value, write `Stream.from_items(...).map(fn(n) attempt { half(n)? })`)
+=> main:11 error[EFF-60] `half(n)`: `half` can fail, and its failure would only be a value inside of what `map` gives (to pass the first failure on, write `one.map(half)?`) (to keep each one as a value, write `one.map(fn(n) attempt { half(n)? })`)
+=> main:13 error[EFF-60] `half(n)`: `half` can fail, and its failure would only be a value inside of what `each` gives (to pass the first failure on, write `each(all, half)?`) (to keep each one as a value, write `each(all, fn(n) attempt { half(n)? })`)
+=> main:14 error[EFF-60] `half(twice)`: `half` can fail, and its failure would only be a value inside of what `map` gives (to pass the first failure on, write `half(twice)?` here, and `?` after the call of `map`) (to keep each one as a value, write `attempt { half(twice)? }`)
+=> main:15 error[EFF-60] `half_of(_, "a".trim())`: `half_of` can fail, and its failure would only be a value inside of what `map` gives (to pass the first failure on, write `all.map(fn(value) half_of(value, ...)?)?`) (to keep each one as a value, write `all.map(fn(value) attempt { half_of(value, ...)? })`)
+=> main:16 error[EFF-60] `half_of(n, what: "it")`: `half_of` can fail, and its failure would only be a value inside of what `map` gives (to pass the first failure on, write `all.map(fn(n) half_of(n, what: ...)?)?`) (to keep each one as a value, write `all.map(fn(n) attempt { half_of(n, what: ...)? })`)
+=> main:19 error[EXP-45] `save(n)`: `save` can fail, and nobody looks at its `Result` (hint: write `?` after it to pass the failure on) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:20 error[EXP-45] `save(_)`: `save` can fail, and nobody looks at its `Result` (hint: write a closure with a `?`, as in `fn(value) f(value, 1)?`) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:21 error[EXP-45] `save(n)`: `save` can fail, and nobody looks at its `Result` (hint: write `?` after it to pass the failure on) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:22 error[EXP-45] `half(n)`: `half` can fail, and nobody looks at its `Result` (hint: write `let _ =` before it and `?` after it to pass the failure on without the value) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:23 error[EXP-45] `save(n)`: `save` can fail, and nobody looks at its `Result` (hint: write `?` after it to pass the failure on) (hint: write `let _ =` before it if a failure does not matter here)
+=> main:24 error[EFF-60] `save(n)`: `save` can fail, and its failure would only be a value inside of what `map` gives (to pass the first failure on, write `async.map(all, parallel: ..., change: save)?`) (to keep each one as a value, write `async.map(all, parallel: ..., change: fn(n) attempt { save(n)? })`)

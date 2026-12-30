@@ -110,6 +110,8 @@ If a call can fail in several ways, `?` passes all of them on. To look at one, w
 
 A `?` can also be missing in a block. `within(limit) { send(mail) }` gives a `Result` in a `Result` then, which is `Ok` even if `send` failed. The compiler warns where nobody looks at the inner one (`EFF-52`): write `within(limit) { send(mail)? }`.
 
+In a closure with a parameter, a missing `?` is an error (`EFF-60`), because `mails.map(fn(mail) send(mail))` would go on after a failure without a word. Write `mails.map(send)?` to stop at the first one, or `mails.map(fn(mail) attempt { send(mail)? })` for a `Result` of each.
+
 ## EFF-59: A Closure Changes a Variable
 Wrong:
 
