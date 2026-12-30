@@ -8,7 +8,7 @@ fn moment(text: String) -> Time { Time.parse(text).expect("a time") }
 fn in_zone(name: String) -> Zone { Zone.parse(name).expect("a zone") }
 
 /// How long some work took.
-fn measured(work: fn() -> Unit) -> Duration does Clock {
+fn measured[E](work: fn() -> Unit does E) -> Duration does Clock, E {
   let start = Clock.elapsed()
   work()
   Clock.elapsed() - start

@@ -16,7 +16,7 @@ let headers: Array[Header] = [Header { name: "x-key", value: "abc" }]
 
 /// Runs `body` with a clock that goes a millisecond on at each look, and with random bytes that
 /// begin with a number that counts up, and are 7 otherwise.
-fn simulated[T](body: fn() -> T does (Async, Clock, Random)) -> T {
+fn simulated[T, E](body: fn() -> T does (Async, Clock, Random, E)) -> T does E {
   let mut looks: i64 = 0
   let mut count: u8 = 0
   with async.simulate
@@ -42,11 +42,11 @@ fn simulated[T](body: fn() -> T does (Async, Clock, Random)) -> T {
 }
 
 /// The bodies of what `body` sent to a collector that gives these answers, and its log.
-fn sent(
-  answer: fn(Request) -> Result[u16, HttpError] does (Async, Clock, Random, Log),
+fn sent[E](
+  answer: fn(Request) -> Result[u16, HttpError] does (Async, Clock, Random, Log, E),
   part: f64 = 1.0,
-  body: fn() -> Unit does (Trace, Async, Http, Clock, Random, Log),
-) -> (Array[Value], Array[LogEntry]) {
+  body: fn() -> Unit does (Trace, Async, Http, Clock, Random, Log, E),
+) -> (Array[Value], Array[LogEntry]) does E {
   let mut asked: Array[Request] = []
   let ((), entries) = simulated {
     log.collected {

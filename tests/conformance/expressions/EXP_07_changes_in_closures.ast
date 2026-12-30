@@ -5,7 +5,7 @@ type State = { items: Array[i32], seen: Map[i32, i32], text: String } deriving (
 
 fn empty() -> State { State { items: [], seen: Map.new(), text: "" } }
 
-fn twice(change: fn(i32) -> i32, number: i32) -> i32 {
+fn twice[E](change: fn(i32) -> i32 does E, number: i32) -> i32 does E {
   change(change(number))
 }
 
@@ -94,9 +94,9 @@ test "a closure that is given on, and another name for it" {
 test "an order that changes the array while it is sorted" {
   let mut items = [3, 1, 2]
   let sort = fn() {
-    items = items.sort_with(fn(a, b) {
+    items = items.sort_by(fn(number) {
       items = items.push(0)
-      a.compare(b)
+      number
     }).push(9)
   }
 
@@ -117,7 +117,11 @@ test "an order that changes the array while it is sorted" {
 }
 
 /// Runs `change` in a closure that also changes what `change` can see.
-fn through[T: Ord, U](start: Array[T], change: fn(T) -> U, look: fn(U) -> T) -> Array[T] {
+fn through[T: Ord, U, E](
+  start: Array[T],
+  change: fn(T) -> U does E,
+  look: fn(U) -> T does E,
+) -> Array[T] does E {
   let mut items = start
   let mut seen: Set[T] = Set.new()
   let step = fn(item: T) {
@@ -128,7 +132,7 @@ fn through[T: Ord, U](start: Array[T], change: fn(T) -> U, look: fn(U) -> T) -> 
   items.concat(seen.to_array())
 }
 
-fn run[T](value: local T, use: fn(local T) -> i32) -> i32 {
+fn run[T, E](value: local T, use: fn(local T) -> i32 does E) -> i32 does E {
   use(value)
 }
 

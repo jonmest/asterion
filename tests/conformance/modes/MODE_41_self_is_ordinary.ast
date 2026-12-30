@@ -26,8 +26,8 @@ fn seven() -> i32 { 7 }
 
 test "`self` and `Self.Item` are not functions that are passed" {
   let mut count = 1
-  let shared: fn() -> i32 = fn() count
   count = 2
+  let shared: fn() -> i32 = fn() count
   assert(shared.read() == 2)
   let same = seven.keep()
   let taken = Holder { count: 1 }.take(seven)

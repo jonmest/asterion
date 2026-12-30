@@ -56,7 +56,7 @@ fn of_value(found: Result[i32, String]) -> i32 does Fail[Problem] {
   found.map_err(Broken)? + found.ok_or(Empty)?
 }
 
-fn with_log[T](body: fn() -> T does Log) -> (T, Array[String]) {
+fn with_log[T, E](body: fn() -> T does (Log, E)) -> (T, Array[String]) does E {
   let mut lines: Array[String] = []
   let value = handle body() {
     Log.write(text) => {
@@ -132,7 +132,10 @@ test "deferred code runs after the new error was made" {
 }
 
 /// Writes a line when it ends.
-fn opened(number: i32, close: fn() -> Unit does Log) -> i32 does Log, Fail[String] {
+fn opened[E: NoFail](
+  number: i32,
+  close: fn() -> Unit does (Log, E),
+) -> i32 does Log, Fail[String], E {
   defer close()
   half(number)?
 }
@@ -159,8 +162,8 @@ fn no_result(number: i32) -> i32 does Fail[Problem] {
 
 // panics: it failed with Empty
 // |   effects/EFF_18_another_error.ast:18 in EFF_18_another_error.half
-// |   effects/EFF_18_another_error.ast:156 in EFF_18_another_error.no_result
-// |   effects/EFF_18_another_error.ast:165 in test "the calls that led to the first failure"
+// |   effects/EFF_18_another_error.ast:159 in EFF_18_another_error.no_result
+// |   effects/EFF_18_another_error.ast:168 in test "the calls that led to the first failure"
 test "the calls that led to the first failure" {
   let _ = no_result(3)?
 }
