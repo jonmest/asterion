@@ -2,7 +2,7 @@
 
 **What:** A value around the calls to one service. After several failures in a row it is open: calls fail at once, without asking. After a while one call may try, and if it works, the breaker is shut again.
 
-**Why later:** No program needs it. `async.timeout` and `Lock.new(at_once: 5)` around the calls give most of it: a service that hangs then holds at most five tasks of this program, each for a few seconds. `async.retry` does not wear a service down, because its pauses grow and differ by chance.
+**Why later:** No program needs it. `async.timeout` and `Lock.new(at_most: 5)` around the calls give most of it: a service that hangs then holds at most five tasks of this program, each for a few seconds. `async.retry` does not wear a service down, because its pauses grow and differ by chance.
 
 **What was there:** `resilience.breaker` of the first library. It was wrong in three ways, which a new one has to do better:
 - An open breaker *waited* until it was shut again, for 30 seconds. So every request that needed the service held its memory and its connection for that time, and the program went down together with the service. A breaker has to answer at once.

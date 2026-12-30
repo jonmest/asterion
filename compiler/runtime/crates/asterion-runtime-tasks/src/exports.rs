@@ -248,7 +248,7 @@ pub extern "C" fn ast_async_chance(handlers: u64, key: u64) -> u64 {
     }
 }
 
-/// `Lock.new(at_once:)` (EFF-47).
+/// `Lock.new(at_most:)` (EFF-47).
 #[must_use]
 pub extern "C" fn ast_async_lock(places: u64) -> u64 {
     let lock = registry::next();

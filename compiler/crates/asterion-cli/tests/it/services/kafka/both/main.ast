@@ -84,7 +84,7 @@ fn work() -> Unit does Kafka, Async, Clock, Console, Fail[KafkaError] {
 
   // Everything is wrong: ten are set aside.
   let ended: Result[Unit, WorkError] = for_a_while(fn() {
-    with _ = kafka.consume("d", ["both-a"], at_once: 1, set_aside: Some("both-c"))?
+    with _ = kafka.consume("d", ["both-a"], parallel: 1, set_aside: Some("both-c"))?
     Fail.raise(WorkError.Wrong)
   })?
   print_line("${ended.debug()} ${all("both-c")?.len()}")

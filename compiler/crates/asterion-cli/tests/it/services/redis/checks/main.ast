@@ -160,7 +160,7 @@ fn waiting() -> Unit does Work {
 
   // Work comes at every moment around the one in which somebody begins to wait. Nobody misses it.
   let start = Clock.elapsed()
-  let met = async.map((0..300).to_array(), at_once: 30, change: fn(number: i64) {
+  let met = async.map((0..300).to_array(), parallel: 30, change: fn(number: i64) {
     async.scope(fn(scope) {
       let first = scope.spawn {
         let got: Option[i64] = lists.wait_for_first("w:${number}", Duration.seconds(30))?
@@ -208,7 +208,7 @@ fn logs() -> Unit does Work {
     let ended: Result[Unit, RedisError] = streams.consume(
       "s:log",
       "readers",
-      at_once: 1,
+      parallel: 1,
       each: fn(entry) {
         let number: i32 = streams.decode(entry)?
         let _ = lists.push(list, number)?
@@ -230,7 +230,7 @@ fn logs() -> Unit does Work {
 
   // With a place for what cannot be handled, the others go on.
   let _: Option[Unit] = async.timeout(Duration.millis(700)) {
-    streams.consume("s:log", "readers", at_once: 1, set_aside: Some("s:aside"), each: fn(entry) {
+    streams.consume("s:log", "readers", parallel: 1, set_aside: Some("s:aside"), each: fn(entry) {
       let number: i32 = streams.decode(entry)?
       if number == 2 { Fail.raise("two is too many") }
       print_line("handled ${number}")

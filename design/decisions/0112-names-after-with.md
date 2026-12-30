@@ -1,8 +1,8 @@
-# 0112 — Names After `with`
+# 0112 — Names After `with`, and `parallel`
 
 **Date:** 2026-12-30
 
-**Status:** Decided. It is in `docs/1-language.md`, and in the names of the library, of the packages, and of the examples. It changes one word of [0074](0074-what-the-library-stands-on.md).
+**Status:** Decided. It is in `docs/1-language.md`, `[EFF-47]`, and `[EFF-55]`, and in the names of the library, of the packages, and of the examples. It changes one word of [0074](0074-what-the-library-stands-on.md).
 
 ## Context
 `main` of a service is a list of lines with `with`. Each one says where an effect of the program comes from:
@@ -89,10 +89,19 @@ In the examples:
 - **`time.clock_at`, `http.without_server`, `observed.traces_sent`, `log.to_standard_error`.** The effect is in the line, and none of them is an action.
 - **`Stock.at(address)` and what `asterion proto` writes, such as `stock.stock_at(target)`.** They have the name of the effect in front.
 
+## How many at the same time
+`at_once: 8` was a parameter of `async.map` and of `Lock.new`, and it did not say which of two things it means. `async.map(items, at_once: 8, ..)` can also be read as eight items in one step. So there are two words now:
+
+- **`parallel` is for what starts work:** it runs so many of them side by side. `async.map(items, parallel: 8, change: f)`, `async.each`, `kafka.consume`, `streams.consume` of Redis, and `write`, `put_file`, and `get_file` of `std/cloud/storage`, which send and get the parts of an object.
+- **`at_most` is for what only holds back:** `Lock.new(at_most: 5)` starts nothing. Others run, and it lets five of them through.
+
+The number of connections of `postgres.database(url, connections: 20)`, and `readers` of SQLite, keep their names, because they say what there are so many of.
+
 ## What we did not choose
 - **A form in the language that says it,** such as `with postgres.connect(url) as Database`. Every line would say twice what its type says once, and a function that handles three effects would need three names there.
 - **The name of the effect in every function,** as in `log.log_to_standard_error`. The module says it already.
 - **One word for all of them,** such as `handler`. `with postgres.handler(url)?` says what everybody knows after `with`.
+- **One word for a lock and for tasks.** `at_most` everywhere would be right, but does not say that `async.map` runs anything side by side, which is why somebody calls it.
 - **`connect` as a second name.** There is one name for each thing. Whoever writes `postgres.connect` is told that it is called `database` here.
 
 ## Costs

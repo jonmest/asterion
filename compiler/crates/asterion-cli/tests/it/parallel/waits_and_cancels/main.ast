@@ -47,7 +47,7 @@ fn in_order() -> Bool does Async {
 }
 
 fn main() {
-  let right = async.map((0..64).to_array(), at_once: 64, change: fn(line) {
+  let right = async.map((0..64).to_array(), parallel: 64, change: fn(line) {
     (0..60).to_array().all(fn(number) round((line * 7 + number).to_i64()))
   })
   print_line("${right.all(fn(right) right)}")

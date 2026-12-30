@@ -89,7 +89,7 @@ fn main() {
   // Tasks that are cancelled at any moment give their places back: three commands are on their way at the
   // same time, and the server answers none of them before it has all.
   for round in 0..30 {
-    let _ = async.map((0..60).to_array(), at_once: 60, change: fn(number) {
+    let _ = async.map((0..60).to_array(), parallel: 60, change: fn(number) {
       async.timeout(Duration.millis((number * 7 + round) % 23)) {
         let _: Result[Reply, RedisError] = Redis.ask(cmd"get slow")
       }
@@ -101,7 +101,7 @@ fn main() {
   let mut has_met = false
 
   while !has_met && round < 20 {
-    let met = async.map([1, 2, 3], at_once: 3, change: fn(_) {
+    let met = async.map([1, 2, 3], parallel: 3, change: fn(_) {
       let reply: Result[String, RedisError] = Redis.ask(cmd"get meet")
       reply.is_ok()
     })

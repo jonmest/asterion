@@ -33,7 +33,7 @@ fn rounds() -> i32 does Async {
 
 fn main() {
   let ended = async.timeout(duration"20s") {
-    async.map([1, 2, 3, 4, 5, 6, 7, 8], at_once: 8, change: fn(_) rounds())
+    async.map([1, 2, 3, 4, 5, 6, 7, 8], parallel: 8, change: fn(_) rounds())
   }
   print_line(if ended.is_some() { "stopped" } else { "a task goes on" })
 }

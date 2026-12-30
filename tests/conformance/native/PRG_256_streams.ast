@@ -65,8 +65,8 @@ test "each entry is done once, however long it takes" {
   in_memory {
     add_all(8)?
     let _ = during(700) {
-      async.map(["a", "b"], at_once: 2, change: fn(_) {
-        with entry = streams.consume("work", "all", at_once: 2, within: Duration.minutes(5))?
+      async.map(["a", "b"], parallel: 2, change: fn(_) {
+        with entry = streams.consume("work", "all", parallel: 2, within: Duration.minutes(5))?
         Async.sleep(Duration.seconds(100))
         note("done", entry)?
       })?
@@ -96,7 +96,7 @@ test "what goes away by itself is tried again, and the rest is set aside" {
     add_all(3)?
 
     let _ = during(60) {
-      with entry = streams.consume("work", "all", at_once: 1, set_aside: Some("aside"))?
+      with entry = streams.consume("work", "all", parallel: 1, set_aside: Some("aside"))?
       let number: i32 = streams.decode(entry)?
       note("begun", entry)?
       if number == 1 && noted("begun")?.len() < 4 { Fail.raise(Busy) }
@@ -160,7 +160,7 @@ test "after ten entries that were set aside in a row, the fault is not theirs" {
       let ended: Result[Unit, RedisError] = streams.consume(
         "work",
         "all",
-        at_once: 1,
+        parallel: 1,
         set_aside: Some("aside"),
         each: fn(_) Fail.raise(Broken),
       )

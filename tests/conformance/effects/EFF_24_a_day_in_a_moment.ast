@@ -48,7 +48,7 @@ effect Bell { fn ring(time: Time) -> Unit }
 
 test "ten thousand tasks for a year" {
   let ended = async.simulated {
-    let hours = async.map((1..=10000).to_array(), at_once: 10000, change: fn(number) {
+    let hours = async.map((1..=10000).to_array(), parallel: 10000, change: fn(number) {
       Async.sleep(Duration.hours(number % 8760))
       1
     })

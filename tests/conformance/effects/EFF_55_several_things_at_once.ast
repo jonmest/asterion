@@ -61,7 +61,7 @@ test "map with a block, a few at a time" {
 }
 
 fn lengths(words: Array[String]) -> Array[usize] does Async {
-  with word = async.map(words, at_once: 2)
+  with word = async.map(words, parallel: 2)
   after(10, word.char_len())
 }
 
@@ -110,7 +110,7 @@ fn queued[T](body: fn() -> T does (Async, Clock, Queue)) -> (T, i64, i64, i64) {
 test "each works on a stream without an end, and takes nothing that has to wait" {
   let (ended, taken, done, most) = queued {
     async.timeout(Duration.millis(1005)) {
-      with id = async.each(waiting(), at_once: 4)
+      with id = async.each(waiting(), parallel: 4)
       // The first one takes long, and holds up no other.
       Async.sleep(Duration.millis(if id == 1 { 900 } else { 10 }))
       Queue.done(id)
@@ -122,7 +122,7 @@ test "each works on a stream without an end, and takes nothing that has to wait"
 
 test "each waits for all of a stream that ends, also with more places than items" {
   let (_, _, done, _) = queued {
-    with id = async.each(waiting().take(3), at_once: 100)
+    with id = async.each(waiting().take(3), parallel: 100)
     after(20, ())
     Queue.done(id)
   }
@@ -132,7 +132,7 @@ test "each waits for all of a stream that ends, also with more places than items
 test "each that fails cancels the others and closes the stream" {
   let (result, lines) = logged {
     let numbers = Stream.unfold(1, fn(at) Some((at, at + 1)), fn(_) Log.write("closed"))
-    let failed: Result[Unit, String] = async.each(numbers, at_once: 2, each: fn(number) {
+    let failed: Result[Unit, String] = async.each(numbers, parallel: 2, each: fn(number) {
       if number == 3 { let _ = failing(5, "three")? }
       defer Log.write("${number} ends at ${millis()}")
       Async.sleep(Duration.millis(if number == 1 { 1000 } else { 10 }))
@@ -148,7 +148,7 @@ test "the stream of each can fail as well" {
   let odd = Stream.from_items(["1", "2", "x", "4"]).map(fn(text) i32.parse(text)?)
   let failed = async.simulated {
     let failed: Result[Unit, NumberError] =
-      async.each(odd, at_once: 2, each: fn(_) Async.sleep(Duration.millis(1)))
+      async.each(odd, parallel: 2, each: fn(_) Async.sleep(Duration.millis(1)))
     failed
   }
   assert(failed.is_err())

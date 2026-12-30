@@ -1114,7 +1114,7 @@ import std/net/http (Http, HttpError)
 import std/time (Duration)
 
 fn sizes(addresses: Array[String]) -> Array[usize] does Async, Http, Fail[HttpError] {
-  async.map(addresses, at_once: 8, change: fn(address) Http.get(address)?.body.len())?
+  async.map(addresses, parallel: 8, change: fn(address) Http.get(address)?.body.len())?
 }
 
 fn main() {
@@ -1127,7 +1127,7 @@ fn main() {
 }
 ```
 
-`async.each` works on a stream, also on one without an end, such as orders that wait in a table. It asks for the next item only when one can begin: `with order = async.each(waiting(), at_once: 8)`.
+`async.each` works on a stream, also on one without an end, such as orders that wait in a table. It asks for the next item only when one can begin: `with order = async.each(waiting(), parallel: 8)`.
 
 If one of them fails, the others are stopped, and the failure goes on. `async.timeout` gives `None` when the time is up, `async.both(a, b)` gives two results of different types, and `async.first([a, b])` the result of whatever ends first. `Async.sleep(Duration.millis(500))` waits. `async.retry { ... }` [tries again](8-services.md#trying-again) after a failure.
 
@@ -1211,7 +1211,7 @@ fn count_visits() -> i32 does Async {
 async.simulated { count_visits() }   // 2
 ```
 
-Another task can come between two operations. So write one operation that does both steps, such as `Counter.add(1)`, and not `get` and then `set`. For something outside of the program, such as a file that is read and then written, `Lock.new()` makes a lock, and `lock.run { ... }` runs code that only one task at a time may run, or five with `Lock.new(at_once: 5)`.
+Another task can come between two operations. So write one operation that does both steps, such as `Counter.add(1)`, and not `get` and then `set`. For something outside of the program, such as a file that is read and then written, `Lock.new()` makes a lock, and `lock.run { ... }` runs code that only one task at a time may run, or five with `Lock.new(at_most: 5)`.
 
 ### Channels
 Tasks send each other values through a `Channel`. `scope.channel(8)` makes one in which 8 values can wait. `send` waits while it is full, and `for` receives until somebody calls `close`:

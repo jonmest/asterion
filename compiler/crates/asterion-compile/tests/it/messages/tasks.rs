@@ -65,7 +65,7 @@ fn a_task_under_a_handler_that_goes_on_is_an_error() {
         // The block of a scope is in a task too, and so is one with a limit of time.
         "later { async.scope(fn(_) Ask.ask(1)) }",
         "later { async.timeout(Duration.seconds(1)) { Ask.ask(1) } }",
-        "later { async.map([1, 2], at_once: 2, change: fn(n) Ask.ask(n)) }",
+        "later { async.map([1, 2], parallel: 2, change: fn(n) Ask.ask(n)) }",
         // Through functions of the program, by name, as a variable, and with other handlers between.
         "later { in_a_task() }",
         "later(in_a_task)",
@@ -73,7 +73,7 @@ fn a_task_under_a_handler_that_goes_on_is_an_error() {
         "later { now { 1 } + twice(fn() Ask.ask(1)).0 }",
         "later { attempt { in_a_task() } }",
         // As an argument, which has its value before the function that gets it begins.
-        "later { async.map([1, 2], at_once: 2, change: fn(n) Ask.ask(n)).sum() }",
+        "later { async.map([1, 2], parallel: 2, change: fn(n) Ask.ask(n)).sum() }",
         "later { [in_a_task()].map(fn(n) n + 1) }",
         "later { let body = fn() in_a_task(); [body(), body()].len() }",
         "later { [async.timeout(Duration.seconds(1)) { waiting() }].len() }",

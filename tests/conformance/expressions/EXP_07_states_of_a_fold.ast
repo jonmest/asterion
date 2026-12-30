@@ -223,7 +223,7 @@ test "tasks that wait in the function each have their own state" {
     all.push(first + item)
   })
   let started = Clock.elapsed()
-  let all = async.map([0, 10, 20], at_once: 3, change: slow)
+  let all = async.map([0, 10, 20], parallel: 3, change: slow)
   assert(all == [[0, 1, 2, 3, 4], [10, 11, 12, 13, 14], [20, 21, 22, 23, 24]])
   assert(Clock.elapsed() - started == Duration.seconds(5))
 }

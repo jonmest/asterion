@@ -74,7 +74,7 @@ fn value(received: Received) -> String {
 
 test "a message is tried again while a service is away, nothing of its key goes before it, and others go on" {
   let (seen, sent) = seen(given()) {
-    with received = kafka.consume("billing", ["orders"], at_once: 1, set_aside: Some("failed"))?
+    with received = kafka.consume("billing", ["orders"], parallel: 1, set_aside: Some("failed"))?
     if value(received) == "a1" && seconds() < 600 {
       Fail.raise(OrderError.Away)
     }

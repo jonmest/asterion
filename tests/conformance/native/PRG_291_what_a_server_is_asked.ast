@@ -493,7 +493,7 @@ test "the parts of an object that is much larger are larger" {
 
   let (_, asked) = against([begun].concat(Array.repeat(part, 3))) {
     // 100 GiB.
-    with out = storage.write("a", About.new("text/plain"), size: Some(107374182400), at_once: 1)?
+    with out = storage.write("a", About.new("text/plain"), size: Some(107374182400), parallel: 1)?
     for _ in 0..24 {
       out.write("0123456789abcdef".repeat(65536).to_bytes())?
     }

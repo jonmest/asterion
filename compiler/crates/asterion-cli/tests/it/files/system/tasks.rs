@@ -127,7 +127,7 @@ fn after(millis: i64) -> i64 does Async {
 }
 
 fn main() -> Unit does Async, Console {
-  print_line(async.map([60, 1, 30], at_once: 2, change: after).debug())
+  print_line(async.map([60, 1, 30], parallel: 2, change: after).debug())
   print_line(async.first([fn() after(60000), fn() after(1)]))
   async.scope(fn(s) {
     let ready: Channel[String] = s.channel(1)

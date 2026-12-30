@@ -11,7 +11,7 @@
 /// }
 ///
 /// fn main() {
-///   let prices = async.map(["tea", "bread", "milk"], at_once: 2, change: price)
+///   let prices = async.map(["tea", "bread", "milk"], parallel: 2, change: price)
 ///   print_line("${prices.sum()}")
 /// }
 /// ```

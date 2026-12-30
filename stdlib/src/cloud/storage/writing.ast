@@ -52,8 +52,8 @@ fn unclear(key: String, only: PutCondition, error: StorageError) -> StorageError
 /// }
 /// ```
 ///
-/// The bytes go out in parts of 8 MiB, `at_once` of them at the same time, and all of these are in memory: up to
-/// 500 MB, because a byte in an array takes eight. With `at_once: 1`, it is 300 MB. An
+/// The bytes go out in parts of 8 MiB, `parallel` of them at the same time, and all of these are in memory: up to
+/// 500 MB, because a byte in an array takes eight. With `parallel: 1`, it is 300 MB. An
 /// object that is much larger has larger parts, because it can have only 10,000: `size`, if you know
 /// about how many bytes there will be, chooses them right from the start.
 /// also: upload, multipart, writer
@@ -62,7 +62,7 @@ pub(pkg) fn write[T, E](
   about: About,
   only: PutCondition = Always,
   size: Option[u64] = None,
-  at_once: usize = 4,
+  parallel: usize = 4,
   body: fn(Writer[(Storage, Async, Fail[StorageError])]) -> T does (
     Storage,
     Async,
@@ -70,7 +70,7 @@ pub(pkg) fn write[T, E](
     E,
   ),
 ) -> T does Storage, Async, Fail[StorageError], E {
-  if at_once == 0 {
+  if parallel == 0 {
     panic("`storage.write` needs at least one part at once")
   }
 
@@ -84,7 +84,7 @@ pub(pkg) fn write[T, E](
 
   let result = async.scope(fn(tasks) {
     let line: Channel[SentPart] = tasks.channel(1)
-    let senders = (0..at_once).to_array().map(fn(_) tasks.spawn { send_each(line)? })
+    let senders = (0..parallel).to_array().map(fn(_) tasks.spawn { send_each(line)? })
     let result = body(Writer.new(fn(bytes) object.add(line, bytes)?))?
     let written: Result[Unit, StorageError] = object.finish(line, senders, only)
     written.map_err(fn(error) unclear(key, only, error))?
@@ -108,10 +108,10 @@ pub(pkg) fn put_file(
   path: String,
   about: About,
   only: PutCondition = Always,
-  at_once: usize = 4,
+  parallel: usize = 4,
 ) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError] {
   let size = Files.info(path)?.size
-  with out = write(key, about, only:, size: Some(size), at_once:)?
+  with out = write(key, about, only:, size: Some(size), parallel:)?
   for part in Files.parts(path)? { out.write(part)? }
 }
 

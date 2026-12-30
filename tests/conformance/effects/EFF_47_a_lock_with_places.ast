@@ -21,7 +21,7 @@ fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
 
 test "as many tasks at once as there are places, in the order in which they came" {
   let lines = logged {
-    let lock = Lock.new(at_once: 2)
+    let lock = Lock.new(at_most: 2)
     with tasks = async.scope
     for number in 1..=5 {
       tasks.spawn {
@@ -50,7 +50,7 @@ test "run_now gives nothing if there is no place" {
 
 test "the place is free after a failure, a limit, and a task that was cancelled in the line" {
   let lines = logged {
-    let lock = Lock.new(at_once: 1)
+    let lock = Lock.new(at_most: 1)
     let failed: Result[Option[i32], String] = lock.run_now { Fail.raise("no") }
     let late = async.timeout(Duration.millis(5)) { lock.run { Async.sleep(Duration.seconds(9)) } }
     with tasks = async.scope
@@ -102,7 +102,7 @@ test "deferred code of a cancelled task waits for a lock" {
 test "a task has one place at most, and a lock has one at least" {
   let again = assert_panics {
     async.simulated {
-      let lock = Lock.new(at_once: 2)
+      let lock = Lock.new(at_most: 2)
       lock.run { lock.run { () } }
     }
   }
@@ -110,7 +110,7 @@ test "a task has one place at most, and a lock has one at least" {
 
   let now = assert_panics {
     async.simulated {
-      let lock = Lock.new(at_once: 2)
+      let lock = Lock.new(at_most: 2)
       let _ = lock.run { lock.run_now { () } }
     }
   }
@@ -130,13 +130,13 @@ test "a task has one place at most, and a lock has one at least" {
   assert(inside.contains("this task already holds the lock"))
 
   let others = async.simulated {
-    let lock = Lock.new(at_once: 2)
+    let lock = Lock.new(at_most: 2)
     lock.run {
-      async.map([1, 2], at_once: 2, change: fn(number) lock.run { number })
+      async.map([1, 2], parallel: 2, change: fn(number) lock.run { number })
     }
   }
   assert(others == [1, 2])
 
-  let none = assert_panics { async.simulated { let _ = Lock.new(at_once: 0) } }
+  let none = assert_panics { async.simulated { let _ = Lock.new(at_most: 0) } }
   assert(none.contains("a lock needs a place for at least one task"))
 }

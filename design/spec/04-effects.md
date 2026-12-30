@@ -262,7 +262,7 @@
   - `body` gets the time as well: `Clock.now()` is `start` when it begins, and the time that everything has slept later. Without `start`, that is `async.epoch`, the start of 1970. `Clock.elapsed()` counts the same time from 0, and `Clock.zone()` is UTC. So a test of code that waits and looks at the clock sees one time.
 - **[EFF-47]** **One task at a time:** Other tasks can run between any two operations of a task (`[EFF-32]`), so two tasks that read something, wait, and then write it can undo each other's work. A `Lock` lets only one task at a time run a piece of code, or only a few:
   ```ml
-  fn new(at_once: usize = 1) -> Lock does Async
+  fn new(at_most: usize = 1) -> Lock does Async
   fn run[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
   fn run_now[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E)
   ```
@@ -274,7 +274,7 @@
     save(notes.push(note))      // no other task is between the two
   }
   ```
-  - `Lock.new(at_once: 5)` has places for five tasks, as for a service that takes no more requests at the same time. `at_once` of 0 is a panic.
+  - `Lock.new(at_most: 5)` has places for five tasks, as for a service that takes no more requests at the same time. `at_most` of 0 is a panic.
   - `run` waits until the lock has a place, runs `body`, and gives its result. Tasks get their turn in the order in which they came.
   - `run_now` gives `None` if there is no place at this moment, and does not wait for one.
   - The place is free again however `body` ends: with a result, a failure, a panic that a scope passes on, or by being cancelled. A task that is cancelled while it waits for its turn does not get it.
@@ -355,17 +355,17 @@
   - This holds if the type is `Never` when the call is checked. A type parameter that nothing else decides is still the mistake of `[EFF-06]`: `ask { 3 }` passes on a failure that `{ 3 }` does not have.
 - **[EFF-55]** **Several things at once:** `std/async` has four functions that start tasks and wait for them. Each has a scope of its own, so a failure cancels the rest and goes on (`[EFF-35]`), and a function that gives a `Result` keeps its failure from the others.
   ```ml
-  fn map[A, B, E](items: Array[A], at_once: usize, change: kept fn(A) -> B does (Async, E)) -> Array[B] does (Async, E)
-  fn each[T, E](items: Stream[T, E], at_once: usize, each: kept fn(T) -> Unit does (Async, E)) -> Unit does (Async, E)
+  fn map[A, B, E](items: Array[A], parallel: usize, change: kept fn(A) -> B does (Async, E)) -> Array[B] does (Async, E)
+  fn each[T, E](items: Stream[T, E], parallel: usize, each: kept fn(T) -> Unit does (Async, E)) -> Unit does (Async, E)
   fn both[A, B, E](one: kept fn() -> A does (Async, E), other: kept fn() -> B does (Async, E)) -> (A, B) does (Async, E)
   fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
   ```
-  - `map` gives `change` of each item, in the order of the items, with at most `at_once` of them running at the same time. `at_once` of 0 is a panic:
+  - `map` gives `change` of each item, in the order of the items, with at most `parallel` of them running at the same time. `parallel` of 0 is a panic:
     ```ml
-    with address = async.map(addresses, at_once: 8)
+    with address = async.map(addresses, parallel: 8)
     Http.get(address)?
     ```
-  - `each` runs a function for every item of a stream, which may have no end, with at most `at_once` of them running at the same time. It SHALL ask the stream for the next item only when one can begin, so an item that is taken from a queue is not held while others run. When the stream ends, it waits for those that run. A failure of one also closes the stream. `at_once` of 0 is a panic.
+  - `each` runs a function for every item of a stream, which may have no end, with at most `parallel` of them running at the same time. It SHALL ask the stream for the next item only when one can begin, so an item that is taken from a queue is not held while others run. When the stream ends, it waits for those that run. A failure of one also closes the stream. `parallel` of 0 is a panic.
   - `both` runs two functions at the same time, whose results can have different types.
   - `first` runs all bodies, gives the result of the one that ends first, and cancels the others at once: one that would fail a moment later does not. An array without a body is a panic. Another body can have ended as well before it is cancelled, and its result is lost. So `first` does not receive from the first of several channels that has a value: it would lose one of two values that come at the same time. Tasks that have different things to say send them to one channel, whose type is a sum type.
 - **[EFF-56]** **A question to a task:** `inbox.ask(question)` sends a question to the task that reads the channel `inbox`, and waits for its answer. `question` gets a channel for the answer and makes the message from it:

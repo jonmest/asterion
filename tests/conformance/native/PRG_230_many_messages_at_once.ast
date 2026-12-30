@@ -112,7 +112,7 @@ test "in a chain, a batch waits for others, but not for longer than `wait`" {
   let (seen, ended, _) = seen(numbers(4)) {
     let _ = async.both(
       fn() {
-        with received = kafka.consume("first", ["orders"], at_once: 1)?
+        with received = kafka.consume("first", ["orders"], parallel: 1)?
         Async.sleep(duration"10s")
         kafka.send(received.forward("slow"))?
       },

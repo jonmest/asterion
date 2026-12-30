@@ -105,7 +105,7 @@ fn sign_in(request: Request, logins: Rate) -> Response does Async, Clock, Fail[R
 }
 ```
 
-The program makes `logins` once where it starts, with `Rate.new(most: 5, each: Duration.minutes(15))`. `logins.wait(name)` waits for its turn instead, as for a service that takes ten requests in a second. For a limit on how many run at the same time, use a lock with places: `Lock.new(at_once: 5)`.
+The program makes `logins` once where it starts, with `Rate.new(most: 5, each: Duration.minutes(15))`. `logins.wait(name)` waits for its turn instead, as for a service that takes ten requests in a second. For a limit on how many run at the same time, use a lock with places: `Lock.new(at_most: 5)`.
 
 ### Not the Same Again
 `Cache` of `std/async/cache` keeps values in memory, here a thousand books for a minute. If a hundred requests ask for the same book at the same time, the shop is asked once:

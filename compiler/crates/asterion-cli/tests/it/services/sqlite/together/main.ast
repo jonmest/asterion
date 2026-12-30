@@ -33,7 +33,7 @@ fn migrations() -> Array[Migration] {
 
 fn main() {
   let path = Env.arguments()[0]
-  let results = async.map([1, 2, 3], at_once: 3, change: fn(_) {
+  let results = async.map([1, 2, 3], parallel: 3, change: fn(_) {
     let done: Result[Unit, DatabaseError] = sqlite.database(path) { Database.migrate(migrations())? }
     done
   })

@@ -225,7 +225,7 @@ fn simulated(line: String) -> String {
     async.scope(fn(scope) {
       let world = World {
         channels: [scope.channel(1), scope.channel(2)],
-        locks: [Lock.new(), Lock.new(at_once: 2)],
+        locks: [Lock.new(), Lock.new(at_most: 2)],
         inside: [],
       }
 
@@ -259,7 +259,7 @@ fn at_once(line: String) -> String does Async, Clock {
   handle async.scope(fn(scope) {
     let world = World {
       channels: [scope.channel(1), scope.channel(2)],
-      locks: [Lock.new(), Lock.new(at_once: 2)],
+      locks: [Lock.new(), Lock.new(at_most: 2)],
       inside: [],
     }
     let _ = attempt { async.timeout(Duration.millis(97)) { do_all(steps, world, [])? }? }
@@ -304,7 +304,7 @@ fn main() {
   let results = if lines[0] == "simulated" {
     programs.map(simulated)
   } else {
-    async.map(programs, at_once: 64, change: at_once)
+    async.map(programs, parallel: 64, change: at_once)
   }
   for result in results { print_line(result) }
 }

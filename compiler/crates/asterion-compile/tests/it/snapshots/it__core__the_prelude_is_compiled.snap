@@ -278,7 +278,7 @@ fn ask[M, T](#0 inbox: Channel[M], #1 question: fn(Channel[T]) -> M) does Async 
     Err{_0: Closed{}} => Option[T].None { }
   }
 }
-fn new(#0 at_once: usize) does Async {
+fn new(#0 at_most: usize) does Async {
   match usize.equal(#0, 0usize) {
     true => panic("a lock needs a place for at least one task")
     false => ()
@@ -553,7 +553,7 @@ fn simulated[T, E](#0 start: Time, #1 body: fn() -> T does (Async, E, Clock)) do
     elapsed() => resume(async_elapsed())
     zone() => resume(Result[Zone, TimeError].Ok { _0: utc() })
 })
-fn map[A, B, E](#0 items: Array[A], #1 at_once: usize, #2 change: fn(A) -> B does (E, Async)) does (E, Async) {
+fn map[A, B, E](#0 items: Array[A], #1 parallel: usize, #2 change: fn(A) -> B does (E, Async)) does (E, Async) {
   match usize.equal(#1, 0usize) {
     true => panic("`async.map` needs at least one task at once")
     false => ()
@@ -604,7 +604,7 @@ fn map[A, B, E](#0 items: Array[A], #1 at_once: usize, #2 change: fn(A) -> B doe
   })
   impl Iter for Array[T].map[(usize, B), B, ()](sort_by[(usize, B), ()](#16, fn(#17 result: (usize, B)) #17.0, false), fn(#18 result: (usize, B)) #18.1)
 }
-fn each[T, E](#0 items: Stream[T, E], #1 at_once: usize, #2 each: fn(T) -> Unit does (E, Async)) does (E, Async) {
+fn each[T, E](#0 items: Stream[T, E], #1 parallel: usize, #2 each: fn(T) -> Unit does (E, Async)) does (E, Async) {
   match usize.equal(#1, 0usize) {
     true => panic("`async.each` needs at least one task at once")
     false => ()
@@ -3910,7 +3910,7 @@ fn pieces_of(#0 open: OpenObject) does (Storage, Fail[StorageError]) {
   impl Iter for List[T].to_array[Array[u8]](reverse[Array[u8]](#2))
 }
 fn part_bytes() 8388608u64
-fn get_file(#0 key: String, #1 path: String, #2 at_once: usize) does (Storage, Fail[StorageError], Files, Fail[FileError], Async) {
+fn get_file(#0 key: String, #1 path: String, #2 parallel: usize) does (Storage, Fail[StorageError], Files, Fail[FileError], Async) {
   match usize.equal(#2, 0usize) {
     true => panic("`storage.get_file` needs at least one part at once")
     false => ()
@@ -3963,7 +3963,7 @@ fn get_file(#0 key: String, #1 path: String, #2 at_once: usize) does (Storage, F
     }
   })
 }
-fn each_part[E](#0 info: ObjectInfo, #1 at_once: usize, #2 add: fn(Array[u8]) -> Unit does E) does (Fail[StorageError], Storage, E, Async) scope[Unit, (Fail[StorageError], Storage, E)](fn(#3 tasks: Scope[(Fail[StorageError], Storage, E)]) does (Fail[StorageError], Storage, E, Async) {
+fn each_part[E](#0 info: ObjectInfo, #1 parallel: usize, #2 add: fn(Array[u8]) -> Unit does E) does (Fail[StorageError], Storage, E, Async) scope[Unit, (Fail[StorageError], Storage, E)](fn(#3 tasks: Scope[(Fail[StorageError], Storage, E)]) does (Fail[StorageError], Storage, E, Async) {
   let #9 read: fn(u64) -> Array[Array[u8]] does (Fail[StorageError], Storage) = fn(#4 from: u64) does (Fail[StorageError], Storage) {
     let #5 range: ObjectRange = ObjectRange { from: #4, count: Option[u64].Some { _0: part_bytes }, version: Option[String].Some { _0: #0.version } }
     let #8 open: OpenObject = match perform Storage.open_object(checked_key(#0.key), #5) {
@@ -5370,7 +5370,7 @@ fn unclear(#0 key: String, #1 only: PutCondition, #2 error: StorageError) match 
   (ConnectionLost{_0: _} | TimedOut{_0: _} | Rejected{code: ("InternalError" | "500" | "502" | "504")}) => StorageError.Other { _0: join("nobody knows whether `", #0, "` was written, because ", impl Display for StorageError.display(#2)) }
   _ => #2
 }
-fn write[T, E](#0 key: String, #1 about: About, #2 only: PutCondition, #3 size: Option[u64], #4 at_once: usize, #5 body: fn(Writer[(Async, Fail[StorageError], Storage)]) -> T does (Async, Fail[StorageError], Storage, E)) does (Async, Fail[StorageError], Storage, E) {
+fn write[T, E](#0 key: String, #1 about: About, #2 only: PutCondition, #3 size: Option[u64], #4 parallel: usize, #5 body: fn(Writer[(Async, Fail[StorageError], Storage)]) -> T does (Async, Fail[StorageError], Storage, E)) does (Async, Fail[StorageError], Storage, E) {
   match usize.equal(#4, 0usize) {
     true => panic("`storage.write` needs at least one part at once")
     false => ()
@@ -5402,7 +5402,7 @@ fn give_up(#0 upload: CheckedUpload) does (Async, Storage) {
   timeout[Result[Unit, StorageError], Storage](duration(Array[String].of("10s"), Array[Never].of()), fn() does (Async, Storage) perform Storage.cancel_upload(#0))
   ()
 }
-fn put_file(#0 key: String, #1 path: String, #2 about: About, #3 only: PutCondition, #4 at_once: usize) does (Files, Fail[FileError], Storage, Async, Fail[StorageError]) {
+fn put_file(#0 key: String, #1 path: String, #2 about: About, #3 only: PutCondition, #4 parallel: usize) does (Files, Fail[FileError], Storage, Async, Fail[StorageError]) {
   let #7 size: u64 = match perform Files.info(#1) {
     Ok{_0: #5 value: FileInfo} => #5
     Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6)
@@ -17030,7 +17030,7 @@ fn impl Debug for GroupStart.debug_parts(#0 self: GroupStart) match #0 {
 fn silent() duration(Array[String].of("30s"), Array[Never].of())
 fn most_tries() 5usize
 fn most_aside() 10usize
-fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 stream: String, #1 group: String, #2 start: GroupStart, #3 at_once: usize, #4 within: Duration, #5 retry_for: Duration, #6 set_aside: Option[String], #7 each: fn(StreamEntry) -> Unit does (E, Async, Fail[X], Fail[Y], Fail[Z])) does (Redis, Fail[RedisError], Clock, E, Async) {
+fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 stream: String, #1 group: String, #2 start: GroupStart, #3 parallel: usize, #4 within: Duration, #5 retry_for: Duration, #6 set_aside: Option[String], #7 each: fn(StreamEntry) -> Unit does (E, Async, Fail[X], Fail[Y], Fail[Z])) does (Redis, Fail[RedisError], Clock, E, Async) {
   match usize.equal(#3, 0usize) {
     true => panic("`streams.consume` needs at least one entry at once")
     false => ()
@@ -34026,9 +34026,9 @@ fn client[T, E](#0 servers: String, #1 login: Login, #2 roots: Option[String], #
       changes() => resume(perform KafkaClient.changes(#8))
   }
 })
-fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 group: String, #1 topics: Array[String], #2 start: KafkaStart, #3 at_once: usize, #4 within: Duration, #5 retry_for: Duration, #6 set_aside: Option[String], #7 each: fn(Received) -> Unit does (E, Fail[X], Fail[Y], Fail[Z], Async)) does (Kafka, Fail[KafkaError], E, Fail[X], Fail[Y], Fail[Z], Async) {
+fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 group: String, #1 topics: Array[String], #2 start: KafkaStart, #3 parallel: usize, #4 within: Duration, #5 retry_for: Duration, #6 set_aside: Option[String], #7 each: fn(Received) -> Unit does (E, Fail[X], Fail[Y], Fail[Z], Async)) does (Kafka, Fail[KafkaError], E, Fail[X], Fail[Y], Fail[Z], Async) {
   match usize.equal(#3, 0usize) {
-    true => panic("`at_once` is how many messages are in work together: at least 1")
+    true => panic("`parallel` is how many messages are in work together: at least 1")
     false => ()
   }
   let #8 work: Work = begin(#0, #1, #2, #4, #5, #6)

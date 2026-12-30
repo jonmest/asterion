@@ -125,7 +125,7 @@ test "each message is done once or set aside once, and those of a key stay in or
   random_cases(100) {
     let given = some_wrong(any())
     let (handled, aside) = run(given, false) {
-      with received = kafka.consume("a", ["in"], at_once: 2, set_aside: Some("aside"))?
+      with received = kafka.consume("a", ["in"], parallel: 2, set_aside: Some("aside"))?
       work(given, number(received))?
       Notes.handled(number(received))
     }

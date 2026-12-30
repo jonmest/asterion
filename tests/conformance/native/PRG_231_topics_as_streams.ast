@@ -59,7 +59,7 @@ test "`follow` says once that everything came, and goes on" {
         },
         fn() {
           // Something is in work, so more can come.
-          with received = kafka.consume("others", ["prices"], at_once: 1)?
+          with received = kafka.consume("others", ["prices"], parallel: 1)?
           Async.sleep(duration"30s")
           if value(received) == "a" { kafka.send(kafka.text("prices", "e"))? }
         },

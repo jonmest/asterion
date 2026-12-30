@@ -32,7 +32,7 @@ fn make(
 
 pub fn run() -> Unit does Redis, Async, Clock, Console, Fail[RedisError] {
   let numbers: Result[Array[i64], LockError] =
-    async.map(["one", "two"], at_once: 2, change: fn(machine) make(machine)?)?
+    async.map(["one", "two"], parallel: 2, change: fn(machine) make(machine)?)?
   let numbers = numbers.unwrap_or([])
   print_line("${numbers.len()} ${numbers.first() != numbers.last()}")
 

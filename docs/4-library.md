@@ -1928,7 +1928,7 @@ fn price(name: String) -> usize does Async {
 }
 
 fn main() {
-  let prices = async.map(["tea", "bread", "milk"], at_once: 2, change: price)
+  let prices = async.map(["tea", "bread", "milk"], parallel: 2, change: price)
   print_line("${prices.sum()}")
 }
 ```
@@ -1961,16 +1961,16 @@ pub effect Async {
 ```
 
 ```ml
-/// Gives `change` of each item, in the order of the items, with at most `at_once` of them running at
+/// Gives `change` of each item, in the order of the items, with at most `parallel` of them running at
 /// the same time. If one fails, the others are cancelled and the failure goes on. Panics if
-/// `at_once` is zero.
+/// `parallel` is zero.
 ///
 /// ```ml
 /// import std/async (Async)
 /// import std/time (duration)
 ///
 /// let lengths = async.simulated {
-///   with word = async.map(["tea", "bread"], at_once: 8)
+///   with word = async.map(["tea", "bread"], parallel: 8)
 ///   Async.sleep(duration"1s")
 ///   word.char_len()
 /// }
@@ -1980,14 +1980,14 @@ pub effect Async {
 /// Also known as `gather`, `parallel_map`.
 fn map[A, B, E](
   items: Array[A],
-  at_once: usize,
+  parallel: usize,
   change: kept fn(A) -> B does (Async, E),
 ) -> Array[B] does (Async, E)
 
-/// Runs `each` for every item of a stream, with at most `at_once` of them at the same time, also for a stream that never
+/// Runs `each` for every item of a stream, with at most `parallel` of them at the same time, also for a stream that never
 /// ends, such as the orders that wait in a table. The next item is asked for only when one can begin, so
 /// nothing waits in memory, and one that takes long holds up no other. If one fails, the others are cancelled,
-/// the stream is closed, and the failure goes on. Panics if `at_once` is zero.
+/// the stream is closed, and the failure goes on. Panics if `parallel` is zero.
 ///
 /// A function of your own that gives the stream leaves room for the effects of `each`, as in
 /// `fn waiting[E]() -> Stream[Order, (Database, Fail[DatabaseError], E)]`.
@@ -1999,7 +1999,7 @@ fn map[A, B, E](
 ///
 /// let taken = async.simulated {
 ///   let start = Clock.elapsed()
-///   async.each(Stream.from_items([5, 1, 1, 1]), at_once: 2, each: fn(seconds) Async.sleep(Duration.seconds(seconds)))
+///   async.each(Stream.from_items([5, 1, 1, 1]), parallel: 2, each: fn(seconds) Async.sleep(Duration.seconds(seconds)))
 ///   Clock.elapsed() - start
 /// }
 /// assert(taken == Duration.seconds(5))
@@ -2008,7 +2008,7 @@ fn map[A, B, E](
 /// Also known as `worker_pool`, `for_each_concurrent`, `parallel`, `workers`.
 fn each[T, E](
   items: Stream[T, E],
-  at_once: usize,
+  parallel: usize,
   each: kept fn(T) -> Unit does (Async, E),
 ) -> Unit does (Async, E)
 
@@ -2301,9 +2301,9 @@ fn subscribers[T](publisher: Publisher[T]) -> usize does Async
 ### Functions of `Lock`
 
 ```ml
-/// Makes a lock under which one task at a time runs, or at most `at_once` of them, as
-/// `Lock.new(at_once: 5)` for a service that takes no more. Panics if `at_once` is zero.
-fn new(at_once: usize = 1) -> Lock does Async
+/// Makes a lock under which one task at a time runs, or up to `at_most` of them, as
+/// `Lock.new(at_most: 5)` for a service that takes no more. Panics if `at_most` is zero.
+fn new(at_most: usize = 1) -> Lock does Async
 
 /// Waits until `lock` has a place, in the order in which the tasks came, and runs `body` with it.
 /// The place is free again however `body` ends. Panics if this task runs under `lock` already,
@@ -2863,8 +2863,8 @@ fn put(
 /// }
 /// ```
 ///
-/// The bytes go out in parts of 8 MiB, `at_once` of them at the same time, and all of these are in memory: up to
-/// 500 MB, because a byte in an array takes eight. With `at_once: 1`, it is 300 MB. An
+/// The bytes go out in parts of 8 MiB, `parallel` of them at the same time, and all of these are in memory: up to
+/// 500 MB, because a byte in an array takes eight. With `parallel: 1`, it is 300 MB. An
 /// object that is much larger has larger parts, because it can have only 10,000: `size`, if you know
 /// about how many bytes there will be, chooses them right from the start.
 ///
@@ -2874,7 +2874,7 @@ fn write[T, E](
   about: About,
   only: PutCondition = Always,
   size: Option[u64] = None,
-  at_once: usize = 4,
+  parallel: usize = 4,
   body: fn(Writer[(Storage, Async, Fail[StorageError])]) -> T does (
     Storage,
     Async,
@@ -2891,7 +2891,7 @@ fn put_file(
   path: String,
   about: About,
   only: PutCondition = Always,
-  at_once: usize = 4,
+  parallel: usize = 4,
 ) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError]
 
 /// Copies an object inside of the storage, with what is said about it unless there is something new to say. Its
@@ -2960,13 +2960,13 @@ fn get_range(
 ) -> StoredObject does Storage, Fail[StorageError]
 
 /// Writes an object into the file at `path`, which stays as it was if something fails. A large object comes
-/// in parts of 8 MiB, `at_once` of them at the same time, and all of these are in memory.
+/// in parts of 8 MiB, `parallel` of them at the same time, and all of these are in memory.
 ///
 /// Also known as `download_file`.
 fn get_file(
   key: String,
   path: String,
-  at_once: usize = 4,
+  parallel: usize = 4,
 ) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError]
 
 /// What is known about an object, without its bytes.
@@ -6494,7 +6494,7 @@ fn last(
 /// How many entries there are.
 fn len(stream: String) -> usize does Redis, Fail[RedisError]
 
-/// Calls `each` with every entry of the stream that comes to this program, `at_once` of them at the
+/// Calls `each` with every entry of the stream that comes to this program, `parallel` of them at the
 /// same time, until the task is cancelled. All programs that name the same `group` share the entries. An
 /// entry is done when `each` has ended for it, and never before. So none is lost, and one can come
 /// twice: `each` has to be safe to repeat.
@@ -6514,7 +6514,7 @@ fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, 
   stream: String,
   group: String,
   start: GroupStart = Oldest,
-  at_once: usize = 10,
+  parallel: usize = 10,
   within: Duration = duration"1m",
   retry_for: Duration = duration"15m",
   set_aside: Option[String] = None,
@@ -10544,7 +10544,7 @@ pub type Received = {
 
 ```ml
 /// Runs `each` with every message that the group gives this member, until it is cancelled or fails.
-/// The messages of one partition come in order, and those of `at_once` partitions at the same time.
+/// The messages of one partition come in order, and those of `parallel` partitions at the same time.
 ///
 /// A message is done when `each` has ended for it. After a crash, or when partitions move, one comes
 /// twice, so `each` has to be safe to repeat, as with `on conflict do nothing` in a database.
@@ -10576,7 +10576,7 @@ fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, 
   group: String,
   topics: Array[String],
   start: KafkaStart = Oldest,
-  at_once: usize = 10,
+  parallel: usize = 10,
   within: Duration = duration"1m",
   retry_for: Duration = duration"15m",
   set_aside: Option[String] = None,

@@ -25,7 +25,7 @@ std/grpc/status.is_transient -> std/async.can_retry
 std/resilience.retry !> std/async.retry   # settings are parameters, and the failure says whether it helps
 std/resilience.{Retry retry_policy Decision RetryEvent for_http} !> std/async.retry   # `async.retry { .. }` asks the failure itself
 std/resilience.retry_after !> std/async.CanRetry   # `HttpError.retry_after()`
-std/resilience.at_most !> std/async.Lock   # `Lock.new(at_once: 5)`, and `lock.run { .. }`
+std/resilience.at_most !> std/async.Lock   # `Lock.new(at_most: 5)`, and `lock.run { .. }`
 std/resilience.{Rate rate rate_policy Busy} !> std/async/rate.Rate   # a value: `Rate.new(..)`, `rate.take(key)?`
 std/resilience.{Breaker breaker_policy BreakerEvent breaker} -> -   # design/later/breaker.md
 std/resilience.{Shared shared Full LimitEvent Outcome BreakerDecision RateDecision SlotTicket BreakerEnd} -> -   # inside
@@ -653,7 +653,7 @@ std/kafka.{Header Message Place Received KafkaError bytes text json with_key wit
 std/kafka.connect -> std/net/kafka.client
 std/kafka.decode !> std/net/kafka.decode   # fails with a DecodeError
 std/kafka.decode_text !> std/net/kafka.content   # bytes, and `String.from_bytes`
-std/kafka.consume !> std/net/kafka.consume   # `kafka.consume(group, topics, at_once: ..)`
+std/kafka.consume !> std/net/kafka.consume   # `kafka.consume(group, topics, parallel: ..)`
 std/kafka.Group !> std/net/kafka.consume   # parameters
 std/kafka.group !> std/net/kafka.consume   # parameters
 std/kafka.{Member member_of number Client} -> -   # inside
