@@ -1,7 +1,6 @@
 //! The steps on all modules of the standard library, or on those that a program can reach.
 
 use std::collections::BTreeSet;
-use std::iter;
 use std::sync::{Arc, OnceLock};
 
 use asterion_core::InPlace;
@@ -34,8 +33,6 @@ pub struct Library {
     expected: BTreeSet<&'static str>,
     /// The modules that the first program could reach.
     first: OnceLock<(BTreeSet<&'static str>, Part)>,
-    /// What its indexes pass on, once somebody asked for the place of a name.
-    indexes: OnceLock<PassedOn>,
     /// The processors that compilations with it use.
     cores: Cores,
 }
@@ -50,6 +47,8 @@ pub(crate) struct Part {
     pub(crate) prepared: Option<Prepared>,
     /// The other modules.
     pub(crate) left_out: Vec<LeftOut>,
+    /// What its indexes pass on, once somebody asked for the place of a name.
+    indexes: OnceLock<PassedOn>,
 }
 
 impl Library {
@@ -64,12 +63,17 @@ impl Library {
     /// The library for one program or a few: it reads the modules that a program can reach.
     #[must_use]
     pub fn for_few() -> Self {
-        Self::for_texts(iter::empty())
+        Self::reading(BTreeSet::new())
     }
 
     /// The same for several programs with these texts: it reads once what any of them can reach. Without it, the second program that needs another module would get all of them.
     #[must_use]
     pub fn for_texts<'text>(texts: impl Iterator<Item = &'text str>) -> Self {
+        Self::reading(reached::reached(texts))
+    }
+
+    /// The library that reads these modules with those that the first program can reach.
+    fn reading(expected: BTreeSet<&'static str>) -> Self {
         let mut added = SourceFiles::default();
         for (module, text) in files::library() {
             added.add(files::library_path(module), text);
@@ -77,9 +81,8 @@ impl Library {
         Self {
             files: added,
             whole: OnceLock::new(),
-            expected: reached::reached(texts),
+            expected,
             first: OnceLock::new(),
-            indexes: OnceLock::new(),
             cores: Cores::ONE,
         }
     }
@@ -110,7 +113,6 @@ impl Library {
             whole: OnceLock::new(),
             expected: BTreeSet::new(),
             first: OnceLock::new(),
-            indexes: OnceLock::new(),
             cores: Cores::ONE,
         };
         library.whole();
@@ -186,6 +188,7 @@ impl Library {
             syntax,
             prepared,
             left_out: left_out.collect(),
+            indexes: OnceLock::new(),
         }
     }
 
@@ -250,9 +253,15 @@ impl Library {
     #[must_use]
     pub fn place_of(&self, file: FileId, name: &str) -> Option<&str> {
         let own = self.module_of(file)?;
-        let files = self.files.iter();
-        let texts = files.map(|(_, file)| (module_in(file), file.text()));
-        let indexes = self.indexes.get_or_init(|| indexes::all(texts));
+        // The index that passes on a name of a module is there whenever the module is.
+        let first = || self.first.get().map(|(_, part)| part);
+        let part = self.whole.get().or_else(first);
+        let part = part.unwrap_or_else(|| self.whole());
+        let indexes = part.indexes.get_or_init(|| {
+            let files = part.prepared.iter();
+            let files = files.flat_map(|prepared| prepared.files.iter());
+            indexes::all(files, &part.symbols)
+        });
         Some(indexes::place_of(indexes, own, name))
     }
 }

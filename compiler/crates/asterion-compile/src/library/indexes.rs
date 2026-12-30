@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use asterion_syntax::ast::{AstNode, Import, SourceFile};
+use asterion_span::SymbolTable;
 
-use crate::project::editor::tokens;
+use crate::files::File;
 
 /// A name of a module.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -16,20 +16,21 @@ pub(super) struct NameOf {
 /// The index that passes on each name, by the module that the index has it from.
 pub(super) type PassedOn = BTreeMap<NameOf, String>;
 
-/// What each index among `modules` passes on, each with its text.
-pub(super) fn all<'text>(modules: impl Iterator<Item = (&'text str, &'text str)>) -> PassedOn {
+/// What each index among `modules` passes on.
+pub(super) fn all<'library>(
+    modules: impl Iterator<Item = &'library File>,
+    symbols: &SymbolTable,
+) -> PassedOn {
     let mut found = PassedOn::new();
-    let indexes = modules.filter(|(_, text)| is_index(text));
-    for (module, text) in indexes {
-        let syntax = asterion_syntax::parse(text).syntax();
-        let imports = SourceFile::cast(syntax).into_iter();
-        let imports = imports.flat_map(|file| file.imports().collect::<Vec<Import>>());
-        let passing = imports.filter(|import| import.visibility().is_some());
-        for import in passing {
-            let (path, names) = tokens::path_and_names(&import);
-            for name in names {
-                let from = path.clone();
-                found.insert(NameOf { module: from, name }, module.to_owned());
+    for module in modules {
+        let imports = module.tree.imports.iter();
+        for import in imports.filter(|import| import.passes_on()) {
+            for imported in &import.names {
+                let name = NameOf {
+                    module: import.path.clone(),
+                    name: symbols.text(imported.name),
+                };
+                found.insert(name, module.module.clone());
             }
         }
     }
