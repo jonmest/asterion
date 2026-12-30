@@ -28,13 +28,12 @@ fn compare(cases: &[(&str, &str)]) {
     }
 }
 
-/// A type, and its module.
-type Place = (&'static str, &'static str);
-
-/// The same for calls with a dot, whose message ends with the module of the type, where the dot looked.
+/// The same for calls with a dot, whose message ends with the place where the dot looked: each case has the
+/// type and its module between the code and the message.
 // [EXP-39]
-fn compare_calls(cases: &[(&str, Place, &str)]) {
-    for (code, (ty, module), wanted) in cases {
+fn compare_calls(cases: &[(&str, &str, &str)]) {
+    for (code, place, wanted) in cases {
+        let (ty, module) = place.split_once(" in ").unwrap();
         let wanted = format!(
             "{wanted}; a dot looks in `{module}`, the module of `{ty}`, and then in the traits that this \
              file can name"
@@ -49,55 +48,55 @@ fn a_function_with_another_name_in_other_languages_is_named() {
     compare_calls(&[
         (
             "fn f() -> Array[i32] { [1, 5, 3].drop(1) }",
-            ("Array", "std/core/array"),
+            "Array in std/core/array",
             "there is no function `drop` for the type `Array[i32]`: `drop` is called `skip` here, as \
              in `value.skip(count)`",
         ),
         (
             "fn f(ages: Map[String, i32]) -> Bool { ages.contains_key(\"a\") }",
-            ("Map", "std/core/map"),
+            "Map in std/core/map",
             "there is no function `contains_key` for the type `Map`: `contains_key` is called \
              `contains` here, as in `value.contains(key)`",
         ),
         (
             "fn f() -> Map[String, i32] { Map.empty() }",
-            ("Map", "std/core/map"),
+            "Map in std/core/map",
             "there is no function `empty` for the type `Map`: `empty` is called `new` here, as in \
              `Map.new()`",
         ),
         (
             "fn f() -> i32 { Some(1).unwrap() }",
-            ("Option", "std/core/option"),
+            "Option in std/core/option",
             "there is no function `unwrap` for the type `Option`: `unwrap` is called `expect` here, \
              as in `value.expect(message)`",
         ),
         (
             "fn f(items: Array[i32]) -> Option[usize] { items.index_of(3) }",
-            ("Array", "std/core/array"),
+            "Array in std/core/array",
             "there is no function `index_of` for the type `Array[i32]`: `index_of` is called \
              `position` here, as in `value.position(fn(...) ...)`",
         ),
         (
             "fn f(text: String) -> usize { text.byte_length() }",
-            ("String", "std/core/string"),
+            "String in std/core/string",
             "there is no function `byte_length` for the type `String`: `byte_length` is called \
              `byte_len` here, as in `value.byte_len()`",
         ),
         (
             "fn f() -> i32 { i32.MAX }",
-            ("i32", "std/core/integer"),
+            "i32 in std/core/integer",
             "there is no function `MAX` for the type `i32`: `MAX` is called `largest` here, as in \
              `i32.largest()`",
         ),
         (
             "fn f() -> Array[i32] { Array.filled(0, 3) }",
-            ("Array", "std/core/array"),
+            "Array in std/core/array",
             "there is no function `filled` for the type `Array[_]`: `filled` is called `repeat` here, \
              as in `Array.repeat(item, count)`",
         ),
         (
             "fn f() -> usize { \"abc\".length() }",
-            ("String", "std/core/string"),
+            "String in std/core/string",
             "there is no function `length` for the type `String`: `length` is called `byte_len` or \
              `char_len` here",
         ),
