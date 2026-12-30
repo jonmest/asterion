@@ -1,0 +1,34 @@
+/// Knows which organization can use which app. It hears of it in three topics of Kafka, keeps what it
+/// heard in Postgres, and answers over HTTP.
+
+import std/async
+import std/database with Database
+import std/database/postgres
+import std/net/http with HttpServer
+import std/net/kafka
+import std/observe/log
+
+import config
+import inbox
+import logs_in_postgres
+import web
+
+fn main() {
+  let config = config.load()?
+
+  with log.to_standard_error
+  with kafka.connect(config.kafka)?
+  with kafka.logged
+  with postgres.connect(config.database_url.reveal())?
+
+  Database.migrate(logs_in_postgres.migrations())?
+
+  with logs_in_postgres.keep
+  print_line("the service is at http://${config.address}")
+
+  // If one of the two ends, so does the program.
+  async.first([
+    fn() inbox.run()?,
+    fn() HttpServer.serve(config.address, web.routes())?,
+  ])?
+}

@@ -7,7 +7,7 @@ pub opaque type OrgId = String deriving (Eq, Ord, Debug, Display, ToSql, FromCol
 /// What moves a switch: one subscription, or one finding, and not the system that it is from. So
 /// the end of one subscription says nothing about another one. `kind` keeps two systems apart that
 /// both count from 1.
-pub type Source = { kind: String, id: String } deriving (Eq, Ord, Debug)
+pub type Source = { kind: String, id: String } deriving (Eq, Ord, Debug, Encode)
 
 pub fn app(id: String) -> AppId { AppId(id) }
 

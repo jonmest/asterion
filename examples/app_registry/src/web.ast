@@ -1,0 +1,33 @@
+/// Answers other services that ask whether an organization can use an app.
+
+import std/net/http with Refusal, Request, Response, Route
+
+import core/names with Source
+import core/registry with Access
+import logs with Logs, LogsError
+
+/// `GET /orgs/acme/apps/mail` gives `{"isActive": false, "why": "held", "heldBy": [..]}`.
+pub fn routes() -> Array[Route[Logs]] {
+  [Route.get("/orgs/:org/apps/:app", access)]
+}
+
+type Answer as "camelCase" = {
+  is_active: Bool,
+  why: String,
+  held_by: Array[Source],
+} deriving (Encode)
+
+fn access(request: Request) -> Response does Logs, Fail[Refusal], Fail[LogsError] {
+  let org = names.org(request.param("org")?)
+  let app = names.app(request.param("app")?)
+  http.json(answer(logs.access(org, app)?))
+}
+
+fn answer(access: Access) -> Answer {
+  match access {
+    Active => Answer { is_active: true, why: "active", held_by: [] }
+    NoSuchApp => Answer { is_active: false, why: "noSuchApp", held_by: [] }
+    NotAsked => Answer { is_active: false, why: "notAsked", held_by: [] }
+    HeldBy(sources) => Answer { is_active: false, why: "held", held_by: sources }
+  }
+}
