@@ -6,14 +6,14 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use asterion_codegen_native::{Machine, StartMark};
+use asterion_codegen_native::Machine;
 use asterion_compile::{PackageTarget, Program};
 use asterion_mir_lower::Paths;
 use asterion_span::{FileId, UnorderedSet};
 
 use crate::build::Aim;
 use crate::build::dist;
-use crate::build::record::{Build, File};
+use crate::build::record::{self, Begun, Build, File};
 use crate::changes::{api, proto};
 use crate::disk::{self, Use};
 use crate::program::{self, Code, Compiled, Session};
@@ -24,6 +24,7 @@ use crate::tools::coverage::Coverage;
 
 use super::launch::{self, How, Objects};
 use super::mir;
+use super::start_file;
 use super::starts::{self, Start};
 
 /// Writes the executable of the program at `path` into `dist`, named after the package.
@@ -44,23 +45,32 @@ pub(crate) fn built(
     library: &Session,
     err: &mut impl Write,
 ) -> io::Result<Option<PathBuf>> {
-    let Some(prepared) = prepare(path, library, Wanted::Build, err)? else {
+    let cores = disk::cores();
+    let prepare = || prepare(path, library, Wanted::Build, err);
+    let (prepared, library) = cores.both(prepare, record::Library::new);
+    let Some(prepared) = prepared? else {
         return Ok(None);
     };
-    let Some(Executable { bytes, start }) = prepared.executable(machine, err)? else {
+    // The start program has some megabytes and is in both hashes, so they are begun early.
+    let hashes = |start: &[u8]| {
+        let begun = || Begun::new(start);
+        cores.both(|| library.clone().with(&[start]), begun)
+    };
+    let made = prepared.executable_and(machine, hashes, err)?;
+    let Some((Executable { bytes, .. }, (library, begun))) = made else {
         return Ok(None);
     };
     let Some(locked) = dist::locked(path, err)? else {
         return Ok(None);
     };
-    let made = [File {
+    let made = [begun.made(File {
         name: prepared.name,
         content: bytes,
-    }];
+    })];
     let build = Build {
         compiled: &prepared.compiled,
         target: machine.name(),
-        added: &[&start],
+        library: &library,
         locked: &locked,
         foreign: &[],
         read: &[],
@@ -69,8 +79,8 @@ pub(crate) fn built(
     };
     let to = folder_of(path).join("dist");
     dist::write(&to, &build, Use::Running)?;
-    let [File { name, .. }] = made;
-    let to = to.join(name);
+    let [made] = made;
+    let to = to.join(made.file.name);
     writeln!(err, "wrote {}", to.display())?;
     writeln!(err, "{}", text::uses(&prepared.compiled.compilation))?;
     Ok(Some(to))
@@ -307,7 +317,7 @@ impl Prepared {
     /// it says what is missing.
     pub(crate) fn machines(&self) -> Vec<Machine> {
         let is_installed = |machine: &Machine| {
-            let path = runtime_path(self.start, *machine);
+            let path = start_file::path(self.start, *machine);
             let start = path.and_then(|path| disk::read(&path));
             start.is_ok_and(|start| Machine::of_executable(&start) == Some(*machine))
         };
@@ -325,10 +335,29 @@ impl Prepared {
         machine: Machine,
         err: &mut impl Write,
     ) -> io::Result<Option<Executable>> {
-        let Some(image) = image(&self.program, machine, &self.standard, err)? else {
+        let made = self.executable_and(machine, |_| (), err)?;
+        Ok(made.map(|(executable, ())| executable))
+    }
+
+    /// The same, with what `also` makes of the start program while the code of the program is compiled.
+    fn executable_and<Also: Send>(
+        &self,
+        machine: Machine,
+        also: impl Fn(&[u8]) -> Also + Sync,
+        err: &mut impl Write,
+    ) -> io::Result<Option<(Executable, Also)>> {
+        let needed = self.start;
+        let read = || {
+            let start = start_file::read(needed, machine)?;
+            let also = also(&start);
+            Ok((start, also))
+        };
+        let image = || image(&self.program, machine, &self.standard, err);
+        let (image, start) = disk::cores().both(image, read);
+        let Some(image) = image? else {
             return Ok(None);
         };
-        let Some(start) = runtime(self.start, machine, err)? else {
+        let Some((start, also)) = start_file::shown(start, err)? else {
             return Ok(None);
         };
         let bytes = if is_for_debugger() {
@@ -336,7 +365,7 @@ impl Prepared {
         } else {
             asterion_codegen_native::executable(&start, &image, machine)
         };
-        Ok(Some(Executable { bytes, start }))
+        Ok(Some((Executable { bytes, start }, also)))
     }
 
     /// The executable for a debugger (PRG-76), or `None` after the problems were shown.
@@ -356,7 +385,7 @@ impl Prepared {
             of: &path_of,
         };
         let mir = mir::for_debugger(&self.program, &self.standard, paths, err)?;
-        let start = runtime(self.start, machine, err)?;
+        let start = start_file::shown(start_file::read(self.start, machine), err)?;
         let Some((mir, start)) = mir.zip(start) else {
             return Ok(None);
         };
@@ -439,37 +468,4 @@ fn image(
 /// can show that such a program does the same. Only a debug build of `asterion` reads it.
 fn is_for_debugger() -> bool {
     cfg!(debug_assertions) && disk::variable("ASTERION_FOR_DEBUGGER").is_some()
-}
-
-/// Where the start program for a machine is: the file that `ASTERION_RUNTIME` names, or the one
-/// next to `asterion` that the program needs.
-fn runtime_path(start: Start, machine: Machine) -> io::Result<PathBuf> {
-    match disk::variable("ASTERION_RUNTIME") {
-        Some(path) => Ok(PathBuf::from(path)),
-        None => disk::next_to_self(&start.file(machine)),
-    }
-}
-
-/// The start program of the runtime library for a machine. `None` after the problem was shown.
-fn runtime(start: Start, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
-    let path = runtime_path(start, machine)?;
-    let shown = path.display();
-    match disk::read(&path) {
-        Ok(bytes) if Machine::of_executable(&bytes) != Some(machine) => writeln!(
-            err,
-            "error: the runtime library at {shown} is not for {}",
-            machine.name()
-        )?,
-        Ok(bytes) if !StartMark::is_in(&bytes) => writeln!(
-            err,
-            "error: the runtime library at {shown} was built for another version of `asterion`\n  {}",
-            starts::source(&starts::recipe(start, machine))
-        )?,
-        Ok(bytes) => return Ok(Some(bytes)),
-        Err(error) => {
-            let reason = format!("{shown}: {error}");
-            writeln!(err, "error: {}", starts::missing(start, machine, &reason))?;
-        }
-    }
-    Ok(None)
 }

@@ -27,7 +27,8 @@ names, and IDs have one meaning everywhere.
   can never reach the output (STD-10).
 - **Work that processors share.** `Cores` says how many of them a step may use, and `Cores::map` gives
   each the next part of the work. What comes back has the order of the parts, so it is the same with
-  one processor and with many. `Cores::each` changes the items of a list. No other code of the compiler starts threads. Only the command line
+  one processor and with many. `Cores::each` changes the items of a list, and `Cores::both` does two
+  different things at once. No other code of the compiler starts threads. Only the command line
   asks the system how many processors there are.
 
 ## Heads-up when changing it

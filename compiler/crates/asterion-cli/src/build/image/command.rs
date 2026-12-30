@@ -18,7 +18,7 @@ use crate::build::image::name::Name;
 use crate::build::image::settings::{self, Settings, Variable};
 use crate::build::image::tar::{self, Item, Kind};
 use crate::build::native::{self, Prepared};
-use crate::build::record::{self, Build, File};
+use crate::build::record::{self, Build, File, Made};
 use crate::build::{self, Aim};
 use crate::disk::{self, Use};
 use crate::packages::manifest;
@@ -182,15 +182,14 @@ fn write(
         executables: made.layers,
     });
     let described = described(subject, &name, commit.as_deref(), &written);
-    let starts: Vec<_> = made.starts.iter().map(Vec::as_slice).collect();
-    let file = File {
+    let file = Made::new(File {
         name: format!("{}.tar", prepared.name),
         content: written.tar,
-    };
+    });
     let build = Build {
         compiled: &prepared.compiled,
         target: &made.target,
-        added: &starts,
+        library: &made.library,
         locked: &locked,
         foreign: &[],
         read: &read,
@@ -198,7 +197,7 @@ fn write(
         made: slice::from_ref(&file),
     };
     dist::write(&subject.dist, &build, Use::Reading)?;
-    let file = subject.dist.join(&file.name);
+    let file = subject.dist.join(&file.file.name);
     writeln!(err, "wrote {}", file.display())?;
     say_what(
         &name,
@@ -358,10 +357,10 @@ fn asked(settings: &Settings) -> Vec<String> {
 }
 
 /// The program for each machine.
-struct Made {
+struct Programs {
     layers: Vec<Layer>,
-    /// The start program for each of the machines.
-    starts: Vec<Vec<u8>>,
+    /// The hash of the library with the start program for each of the machines.
+    library: String,
     /// The names of the machines.
     target: String,
 }
@@ -372,7 +371,7 @@ fn executables(
     prepared: &Prepared,
     asked: Option<Machine>,
     err: &mut impl Write,
-) -> io::Result<Option<Made>> {
+) -> io::Result<Option<Programs>> {
     let machines = asked.map_or_else(|| prepared.machines(), |machine| vec![machine]);
     let (mut layers, mut starts) = (Vec::new(), Vec::new());
     for machine in &machines {
@@ -389,10 +388,11 @@ fn executables(
         });
         starts.push(executable.start);
     }
+    let starts: Vec<_> = starts.iter().map(Vec::as_slice).collect();
     let names: Vec<_> = machines.iter().map(|machine| machine.name()).collect();
-    Ok(Some(Made {
+    Ok(Some(Programs {
         layers,
-        starts,
+        library: record::Library::new().with(&starts),
         target: names.join(", "),
     }))
 }

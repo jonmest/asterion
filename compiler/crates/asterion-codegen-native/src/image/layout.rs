@@ -229,7 +229,8 @@ fn index(number: u32) -> Made<usize> {
 #[must_use]
 pub fn executable(start: &[u8], image: &[u8], machine: Machine) -> Vec<u8> {
     let page = usize::try_from(machine.page()).unwrap_or(4096);
-    let mut bytes = start.to_vec();
+    let mut bytes = Vec::with_capacity(start.len() + page + image.len() + TRAILER_SIZE);
+    bytes.extend_from_slice(start);
     bytes.resize(bytes.len().next_multiple_of(page), 0);
     let trailer = trailer(u64::try_from(bytes.len()).unwrap_or_default(), image);
     bytes.extend_from_slice(image);

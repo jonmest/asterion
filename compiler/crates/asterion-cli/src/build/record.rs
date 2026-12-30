@@ -23,14 +23,27 @@ pub(crate) struct File {
     pub(crate) content: Vec<u8>,
 }
 
+/// A file that the compiler wrote.
+pub(crate) struct Made {
+    pub(crate) file: File,
+    /// The SHA-256 of its content.
+    pub(crate) sha256: String,
+}
+
+impl Made {
+    pub(crate) fn new(file: File) -> Self {
+        let sha256 = lock::hash(&file.content);
+        Self { file, sha256 }
+    }
+}
+
 /// A build.
 pub(crate) struct Build<'build> {
     pub(crate) compiled: &'build Compiled,
     /// What the compiler writes: `js`, or the name of a machine.
     pub(crate) target: &'build str,
-    /// The code besides the standard library that the compiler adds to the program: its JavaScript,
-    /// or the start program for the machine.
-    pub(crate) added: &'build [&'build [u8]],
+    /// The hash of what the compiler itself adds to the program, as [`Library`] gives it.
+    pub(crate) library: &'build str,
     /// What `asterion.lock` says about the packages from Git.
     pub(crate) locked: &'build [Entry],
     /// The files of foreign code, which the build copies. Sorted.
@@ -40,7 +53,7 @@ pub(crate) struct Build<'build> {
     /// The image that the build wrote, as JSON.
     pub(crate) image: Option<&'build str>,
     /// The files that the compiler wrote. Sorted.
-    pub(crate) made: &'build [File],
+    pub(crate) made: &'build [Made],
 }
 
 /// The hash of the source files of all packages, with the names that imports find them by.
@@ -62,18 +75,57 @@ pub(crate) fn sources(packages: &[Package]) -> String {
     lock::hex(&all.finalize())
 }
 
-/// The hash of what the compiler itself adds to every program: its standard library and the code in
-/// `added`. Two compilers with the same version can differ in them.
-fn library(added: &[&[u8]]) -> String {
-    let mut all = Sha256::new();
-    for (module, text) in asterion_compile::library() {
-        part(&mut all, module);
-        part(&mut all, text);
+/// The hash of what the compiler itself adds to every program: its standard library, and then more
+/// code. Two compilers with the same version can differ in them.
+#[derive(Clone)]
+pub(crate) struct Library(Sha256);
+
+impl Library {
+    /// The hash of the standard library.
+    pub(crate) fn new() -> Self {
+        let mut all = Sha256::new();
+        for (module, text) in asterion_compile::library() {
+            part(&mut all, module);
+            part(&mut all, text);
+        }
+        Self(all)
     }
-    for code in added {
-        part(&mut all, code);
+
+    /// The hash with the code besides the standard library that is added to the program: its JavaScript,
+    /// or the start program for each machine.
+    pub(crate) fn with(self, added: &[&[u8]]) -> String {
+        let Self(mut all) = self;
+        for code in added {
+            part(&mut all, code);
+        }
+        lock::hex(&all.finalize())
     }
-    lock::hex(&all.finalize())
+}
+
+/// The hash of the first bytes of a file, so that the hash of the file takes only the time for the others.
+#[derive(Clone)]
+pub(crate) struct Begun {
+    hash: Sha256,
+    length: usize,
+}
+
+impl Begun {
+    pub(crate) fn new(first: &[u8]) -> Self {
+        Self {
+            hash: Sha256::new_with_prefix(first),
+            length: first.len(),
+        }
+    }
+
+    /// The file, which begins with those bytes.
+    pub(crate) fn made(self, file: File) -> Made {
+        let rest = file.content.get(self.length..).unwrap_or_default();
+        let hash = self.hash.chain_update(rest);
+        Made {
+            sha256: lock::hex(&hash.finalize()),
+            file,
+        }
+    }
 }
 
 /// Adds text with its length, so that two texts in a row are never read as other two.
@@ -87,13 +139,13 @@ fn count(all: &mut Sha256, number: usize) {
 }
 
 impl Build<'_> {
-    /// The hash of everything that the build read: the compiler with its library, whose hash is
-    /// `library`, the target, the source files, the files of foreign code, and what else an image has.
-    fn input(&self, library: &str) -> String {
+    /// The hash of everything that the build read: the compiler with its library, the target, the
+    /// source files, the files of foreign code, and what else an image has.
+    fn input(&self) -> String {
         let mut all = Sha256::new();
         part(&mut all, COMPILER);
         part(&mut all, self.target);
-        part(&mut all, library);
+        part(&mut all, self.library);
         part(&mut all, &self.compiled.read);
         for file in self.foreign.iter().chain(self.read) {
             part(&mut all, &file.name);
@@ -111,29 +163,28 @@ impl Build<'_> {
         let version = version.map(ToString::to_string);
         let places = self.compiled.places.iter().skip(1);
         let packages: Vec<_> = places.map(|place| self.package(place)).collect();
-        let files = self.foreign.iter().chain(self.made);
-        let mut output: Vec<_> = files
-            .map(|file| {
-                let hash = lock::hash(&file.content);
-                format!("    {}: {}", text(&file.name), text(&hash))
-            })
+        let foreign = self.foreign.iter();
+        let foreign = foreign.map(|file| (&file.name, lock::hash(&file.content)));
+        let made = self.made.iter();
+        let made = made.map(|made| (&made.file.name, made.sha256.clone()));
+        let output = foreign.chain(made);
+        let mut output: Vec<_> = output
+            .map(|(name, hash)| format!("    {}: {}", text(name), text(&hash)))
             .collect();
         output.sort();
-        // The start program in it has some megabytes, so its hash is made once.
-        let library = library(self.added);
         let mut record = String::from("{\n");
         let mut line = |key: &str, value: String| {
             let _infallible = writeln!(record, "  {}: {value},", text(key));
         };
         line("compiler", text(COMPILER));
         line("target", text(self.target));
-        line("library", text(&library));
+        line("library", text(self.library));
         line("name", optional(name));
         line("version", optional(version.as_deref()));
         line("effects", list(&compilation.effects));
         line("foreign", (!self.foreign.is_empty()).to_string());
         line("packages", block('[', &packages, ']'));
-        line("input", text(&self.input(&library)));
+        line("input", text(&self.input()));
         if let Some(image) = self.image {
             line("image", image.to_owned());
         }
@@ -264,7 +315,21 @@ pub(super) fn text(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{block, files_of, list, optional, text};
+    use super::{Begun, File, Made, block, files_of, list, optional, text};
+
+    // [PKG-19]
+    #[test]
+    fn a_hash_that_is_begun_early_is_that_of_the_whole_file() {
+        let content: Vec<u8> = (0..1000_u16).flat_map(u16::to_le_bytes).collect();
+        for first in [0, 1, 63, 64, 100, content.len()] {
+            let file = File {
+                name: "main".to_owned(),
+                content: content.clone(),
+            };
+            let made = Begun::new(&content[..first]).made(file.clone());
+            assert_eq!(made.sha256, Made::new(file).sha256, "{first}");
+        }
+    }
 
     // [ARC-25]
     #[test]

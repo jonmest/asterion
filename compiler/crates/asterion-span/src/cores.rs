@@ -80,6 +80,30 @@ impl Cores {
             }
         });
     }
+
+    /// What two pieces of work give, of which one can happen beside the other. With one processor,
+    /// `here` is first.
+    pub fn both<Here, Beside: Send>(
+        self,
+        here: impl FnOnce() -> Here,
+        beside: impl Fn() -> Beside + Sync,
+    ) -> (Here, Beside) {
+        if self == Self::ONE {
+            return (here(), beside());
+        }
+        thread::scope(|scope| {
+            let builder = Builder::new().stack_size(STACK);
+            let other = builder.spawn_scoped(scope, &beside);
+            let here = here();
+            let Ok(other) = other else {
+                return (here, beside());
+            };
+            match other.join() {
+                Ok(made) => (here, made),
+                Err(crash) => panic::resume_unwind(crash),
+            }
+        })
+    }
 }
 
 #[cfg(test)]
@@ -113,6 +137,17 @@ mod tests {
         let cores = Cores::new(NonZeroUsize::new(4).unwrap());
         cores.each(&mut numbers, |number| *number += 1);
         assert_eq!(numbers, (1..101).collect::<Vec<_>>());
+    }
+
+    // [ARC-25]
+    #[test]
+    fn two_pieces_of_work_can_be_beside_each_other() {
+        let id = || thread::current().id();
+        assert_eq!(Cores::ONE.both(id, id), (id(), id()));
+        let cores = Cores::new(NonZeroUsize::new(2).unwrap());
+        let (here, beside) = cores.both(id, id);
+        assert_eq!(here, id());
+        assert_ne!(beside, id());
     }
 
     // [ARC-25]

@@ -3,23 +3,25 @@
 use std::io::{self, Write};
 use std::path::Path;
 
-use crate::build::record::{self, Build, Earlier, File};
+use crate::build::record::{self, Build, Earlier, File, Made};
 use crate::disk::{self, Use};
 use crate::packages::lock::{self, Entry};
 use crate::packages::search::{self, PackageError};
 use crate::packages::workspace;
 
 /// Writes the files of `build` and its record into the folder `to`, and removes those that only an
-/// earlier build wrote there. `made` says what the files are for that the compiler made.
-pub(super) fn write(to: &Path, build: &Build<'_>, made: Use) -> io::Result<()> {
+/// earlier build wrote there. `usage` says what the files are for that the compiler made.
+pub(super) fn write(to: &Path, build: &Build<'_>, usage: Use) -> io::Result<()> {
     // The folder and what is in it can come from a stranger, so nothing goes through a link there.
     disk::inside(to, record::FILE)?;
-    remove_old(to, build.foreign.iter().chain(build.made))?;
+    let made = build.made.iter().map(|made| &made.file);
+    let files = build.foreign.iter().chain(made);
+    remove_old(to, files)?;
     for file in build.foreign {
         disk::write_inside(to, &file.name, &file.content, Use::Reading)?;
     }
-    for file in build.made {
-        disk::write_inside(to, &file.name, &file.content, made)?;
+    for Made { file, .. } in build.made {
+        disk::write_inside(to, &file.name, &file.content, usage)?;
     }
     disk::write_inside(to, record::FILE, build.written().as_bytes(), Use::Reading)
 }
