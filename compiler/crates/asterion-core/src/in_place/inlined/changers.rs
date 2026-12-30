@@ -242,7 +242,7 @@ impl Changers {
             })
         };
         let fields = branches::new_record(body, value)?;
-        // In `{ state with .. }`, the old record is read first.
+        // In `{ ..state, a: b }`, the old record is read first.
         if let Expr::Block { steps, .. } = expr
             && !steps.iter().all(|kept| stays(kept.value))
         {
@@ -290,7 +290,7 @@ impl Changers {
             }
         }
         let mut value = code.value;
-        // The old record of `{ record with .. }` stays in the step, whose value it belongs to.
+        // The old record of `{ ..record, a: b }` stays in the step, whose value it belongs to.
         while let Expr::Block {
             steps: more,
             value: inner,

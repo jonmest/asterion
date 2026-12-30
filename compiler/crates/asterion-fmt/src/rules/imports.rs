@@ -2,10 +2,7 @@
 
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
-use super::effects;
 use crate::comments::{self, Content, Entry};
-use crate::doc::Doc;
-use crate::lists::{self, COMMAS};
 
 /// Sorts the imports of a file by their paths, those of the standard library in a group before the
 /// others. Blank lines between the others are kept, so that packages and the modules of the program
@@ -118,20 +115,4 @@ pub(crate) fn sort_names(list: &SyntaxNode, names: &mut [Entry]) {
     for name in names {
         name.blank_before = false;
     }
-}
-
-/// The names after `with` in an import, in alphabetical order unless it passes them on. If they do
-/// not fit on the line, they fill the lines after it. Names with comments between them keep their order, each on its line.
-pub(crate) fn imported_names(node: &SyntaxNode) -> Doc {
-    if comments::direct_comments(node).next().is_some() {
-        let entries = comments::entries(node.children_with_tokens());
-        let names = lists::elements(entries, COMMAS.without_last(), &super::node);
-        let names = names.unwrap_or_else(Doc::nothing);
-        return Doc::from([Doc::Line, names]).indent();
-    }
-    let mut names: Vec<_> = node.children().collect();
-    if !node.parent().as_ref().is_some_and(keeps_order) {
-        names.sort_by_cached_key(|name| name.text().to_string());
-    }
-    Doc::from([Doc::Line, effects::fill(names.into_iter())]).indent()
 }

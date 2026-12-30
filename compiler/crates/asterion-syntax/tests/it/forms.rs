@@ -78,6 +78,21 @@ fn says(entry: Entry, code: &str, expected: &str) {
 #[test]
 fn a_changed_record_in_another_form_says_how_it_is_written() {
     let says = |code: &str, expected: &str| says(Entry::Fragment, code, expected);
+    let differs = "a record that differs in some fields is written with `..`:";
+    for (code, column, record) in [
+        ("{ a with b, c: 1 }", 5, "{ ..a, b, c: 1 }"),
+        ("{ f(a)?.b with c: 1 }", 11, "{ ..f(a)?.b, c: 1 }"),
+        ("let d = { a with b: { a.b with c } }", 27, "{ ..a.b, c }"),
+    ] {
+        let shown = errors(Entry::Fragment, code);
+        let line = format!("1:{column} EXP-23 {differs} `{record}`\n");
+        assert!(shown.contains(&line), "{code}\n{shown}");
+        assert_eq!(
+            shown.lines().count(),
+            code.matches("with").count(),
+            "{shown}"
+        );
+    }
     says(
         "{ ...a.b, c: 1 }",
         "1:3 EXP-23 two dots are before the record, not three: write `{ ..a.b, c: 1 }`",
@@ -124,6 +139,9 @@ fn names_in_another_place_show_the_whole_import() {
         )
     };
     for (code, column, import) in [
+        ("import a/b with C, d", 12, "import a/b (C, d)"),
+        ("import a/b as e with C", 17, "import a/b (C) as e"),
+        ("pub import a/b with C", 16, "pub import a/b (C)"),
         ("import a/b { C, d }", 12, "import a/b (C, d)"),
         ("import a/b.{C}", 11, "import a/b (C)"),
         ("import a/b.C", 11, "import a/b (C)"),
@@ -135,6 +153,7 @@ fn names_in_another_place_show_the_whole_import() {
     let star = "list the names to import, as in `(Order, confirm)`";
     for (code, column) in [
         ("import a/b (*)", 13),
+        ("import a/b with *", 17),
         ("import a/b.*", 12),
         ("import a/b { * }", 14),
     ] {

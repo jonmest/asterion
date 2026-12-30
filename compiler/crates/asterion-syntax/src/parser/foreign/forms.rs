@@ -55,6 +55,8 @@ pub(crate) enum WrongUpdate {
     Two,
     /// `{ ...order, total: 5 }`
     ThreeDots,
+    /// `{ order with total: 5 }`
+    With,
 }
 
 impl Parser<'_> {
@@ -99,8 +101,10 @@ impl Parser<'_> {
         let written = TextRange::new(module.end(), end);
         let old = self.input.slice(written);
         let has_comment = old.contains("//") || old.contains("/*");
-        let fix = SyntaxFix::to(&format!(" ({list}){alias}"), written);
-        let fix = (!has_comment).then_some(fix);
+        let fix = (!has_comment).then(|| SyntaxFix {
+            message: "write the names in parentheses".to_owned(),
+            ..SyntaxFix::to(&format!(" ({list}){alias}"), written)
+        });
         self.error_about(SpecRule::MOD_08, Part::token(start), message, fix);
     }
 
@@ -128,6 +132,9 @@ impl Parser<'_> {
             WrongUpdate::ThreeDots => {
                 format!("two dots are before the record, not three: write `{shown}`")
             }
+            WrongUpdate::With => {
+                format!("a record that differs in some fields is written with `..`: `{shown}`")
+            }
         };
         let mut bases = items.iter().filter_map(RecordItem::base);
         let base = if wrong == WrongUpdate::Two {
@@ -136,7 +143,15 @@ impl Parser<'_> {
             bases.next()
         };
         let Some(base) = base else { return };
-        self.error_about(SpecRule::EXP_23, Part::token(base.mark), message, None);
+        let fix = (wrong == WrongUpdate::With).then(|| {
+            let record = self.range_of(base.record);
+            let text = format!("..{},", self.input.slice(record));
+            SyntaxFix {
+                message: "write the record with `..` before it".to_owned(),
+                ..SyntaxFix::to(&text, record.cover(self.input.range(base.mark)))
+            }
+        });
+        self.error_about(SpecRule::EXP_23, Part::token(base.mark), message, fix);
     }
 
     /// Reports `{ ..order }`, which was read from `start` on.

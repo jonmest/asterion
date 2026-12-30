@@ -82,8 +82,8 @@ pub(super) fn block_or_update(p: &mut Parser<'_>) -> Completed {
         || p.at(SyntaxKind::RBrace)
         || p.at_declaration();
     if !is_statement && let Some(base) = base_before_with(p) {
-        // The code of this repository still has this form, so it is not reported.
-        rest_of_items(p, vec![RecordItem::Base(base)]);
+        let items = rest_of_items(p, vec![RecordItem::Base(base)]);
+        p.report_update(WrongUpdate::With, &items);
         return braces.complete(p, SyntaxKind::UpdateExpr);
     }
     statements::rest_of_block(p);

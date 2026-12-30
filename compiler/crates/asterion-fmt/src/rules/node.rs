@@ -2,7 +2,7 @@
 
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
-use super::{arguments, chains, declarations, records};
+use super::{arguments, chains, declarations};
 use crate::comments;
 use crate::doc::{Doc, Moves};
 use crate::lists::{self, SHORT};
@@ -18,9 +18,6 @@ pub(crate) fn node(node: &SyntaxNode) -> Doc {
     }
     if kind == SyntaxKind::Fn {
         return declarations::function(node);
-    }
-    if kind == SyntaxKind::UpdateExpr && records::has_with(node) {
-        return records::update(node);
     }
     if kind == SyntaxKind::ArgList {
         return arguments::arguments(node);
@@ -165,9 +162,7 @@ fn has_space(parent: SyntaxKind, left: SyntaxKind, right: SyntaxKind) -> bool {
         return false;
     }
     if parent == SyntaxKind::Import {
-        // Names after `with` bring their own space or line break.
-        let is_names = left == SyntaxKind::WithKw && right == SyntaxKind::ImportList;
-        return !is_names && left != SyntaxKind::Slash && right != SyntaxKind::Slash;
+        return left != SyntaxKind::Slash && right != SyntaxKind::Slash;
     }
     let is_payload = right == SyntaxKind::TupleType;
     let is_closure = left == SyntaxKind::FnKw && right == SyntaxKind::ClosureParamList;

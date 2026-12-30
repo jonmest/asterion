@@ -173,7 +173,7 @@ impl Checker<'_, '_> {
         if self.is_message(missing) {
             // Nobody writes by hand what the program does not know.
             report.note(format!(
-                "write `{{ {owner}.empty() with ... }}`, which has a value for each field that is not \
+                "write `{{ ..{owner}.empty(), ... }}`, which has a value for each field that is not \
                  written"
             ))
         } else {

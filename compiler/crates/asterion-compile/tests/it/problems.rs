@@ -1797,7 +1797,7 @@ fn what_is_missing_is_said_as_it_is_written() {
          nothing says what `T` is in `Session[T]` of `in_store`: write it in the type of the code \
          that uses `Session`, as in `does Session[Unit]` or `Route[Session[Unit]]`\n\
          main.ast:2 error[TYP-06] `unknown: Unknown` is missing in this `StringValue`\n  \
-         write `{ StringValue.empty() with ... }`, which has a value for each field that is not \
+         write `{ ..StringValue.empty(), ... }`, which has a value for each field that is not \
          written"
     );
 }

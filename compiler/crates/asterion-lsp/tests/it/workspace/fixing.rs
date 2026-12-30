@@ -199,6 +199,24 @@ fn fields_that_are_missing_are_added() {
     );
 }
 
+// [PKG-24], [MOD-08], [EXP-23]
+#[test]
+fn an_import_and_a_changed_record_with_the_word_with_are_rewritten() {
+    let import = fixed(
+        "import std/time ^with Clock,\n  Time\n\npub fn f() -> Time does Clock { Clock.now() }\n",
+        "Write the names in parentheses",
+    );
+    assert!(
+        import.starts_with("import std/time (Clock, Time)\n\npub fn f"),
+        "{import}"
+    );
+    let update = fixed(
+        "pub type A = { b: i32 }\n\npub fn f(a: A) -> A { { a ^with b: 1 } }\n",
+        "Write the record with `..` before it",
+    );
+    assert!(update.ends_with("-> A { { ..a, b: 1 } }\n"), "{update}");
+}
+
 // [PKG-24], [TYP-06]
 #[test]
 fn a_misspelled_field_is_corrected() {

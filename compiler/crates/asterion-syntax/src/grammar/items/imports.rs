@@ -109,7 +109,6 @@ fn names_in_another_form(p: &mut Parser<'_>, import: WrittenImport) {
     if !is_other || import.module.start == import.module.end {
         return;
     }
-    let is_before = p.at(SyntaxKind::WithKw);
     if !p.eat(SyntaxKind::Dot) {
         p.eat(SyntaxKind::WithKw);
     }
@@ -120,8 +119,5 @@ fn names_in_another_form(p: &mut Parser<'_>, import: WrittenImport) {
         p.eat(SyntaxKind::RParen);
     }
     list.complete(p, SyntaxKind::ImportList);
-    // The code of this repository still has this form.
-    if !is_before || has_bracket {
-        p.report_names_of_import(import, start, &names);
-    }
+    p.report_names_of_import(import, start, &names);
 }

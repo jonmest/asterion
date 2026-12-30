@@ -45,7 +45,7 @@ enum Written {
 }
 
 /// `(a, b)`
-pub(crate) const COMMAS: Style = Style {
+const COMMAS: Style = Style {
     edge: Edge::Tight,
     flat: ",",
     broken: ",",
@@ -98,11 +98,6 @@ impl Style {
     /// several.
     fn is_lines(self) -> bool {
         self.last.is_empty()
-    }
-
-    /// The same without a comma after the last element.
-    pub(crate) fn without_last(self) -> Self {
-        Self { last: "", ..self }
     }
 }
 
@@ -207,9 +202,7 @@ pub(crate) fn ungrouped(node: &SyntaxNode, style: Style) -> Doc {
         close,
     }) = split(node)
     else {
-        let format = if node.kind() == SyntaxKind::ImportList {
-            rules::imported_names
-        } else if node.kind() == SyntaxKind::Row {
+        let format = if node.kind() == SyntaxKind::Row {
             rules::effects
         } else {
             rules::spaced

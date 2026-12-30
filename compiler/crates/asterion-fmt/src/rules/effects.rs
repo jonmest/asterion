@@ -12,21 +12,16 @@ pub(crate) fn effects(row: &SyntaxNode) -> Doc {
     if comments::direct_comments(row).next().is_some() {
         return comments::verbatim(row);
     }
-    fill(row.children()).indent()
-}
-
-/// Puts as many of `items` on each line as fit, with commas between them.
-pub(super) fn fill(items: impl Iterator<Item = SyntaxNode>) -> Doc {
     let mut parts = Vec::new();
-    for item in items {
-        let item = super::node(&item);
+    for effect in row.children() {
+        let effect = super::node(&effect);
         if parts.is_empty() {
-            parts.push(item);
+            parts.push(effect);
         } else {
-            parts.extend([",".into(), Doc::from([Doc::Line, item]).group()]);
+            parts.extend([",".into(), Doc::from([Doc::Line, effect]).group()]);
         }
     }
-    Doc::Concat(parts)
+    Doc::Concat(parts).indent()
 }
 
 /// The variable in `{Http | E}`.

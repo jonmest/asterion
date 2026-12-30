@@ -337,7 +337,7 @@ fn outer_parameter_is_fine() -> i32 {
     }
   }
 }
-fn reported_once() -> i32 { handle runs() { Run.run(tx) => { let copy = { { let _ = resume(0); tx } with id: 1 }; copy.id } } }
+fn reported_once() -> i32 { handle runs() { Run.run(tx) => { let copy = { ..{ let _ = resume(0); tx }, id: 1 }; copy.id } } }
 effect Pick { fn pick(items: local Array[i32]) -> i32 }
 fn picks() -> i32 does Pick { Pick.pick([1, 2]) }
 fn index_after() -> i32 { handle picks() { Pick.pick(items) => items[first(resume(0))] } }
