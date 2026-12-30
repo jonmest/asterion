@@ -895,3 +895,25 @@ fn a_declaration_behind_an_index_is_one_of_the_index() {
     assert_eq!(number, Number::Second);
     assert_eq!(reasons, ["`yaml.inside` is new"]);
 }
+
+// [MOD-45], [PKG-14]
+#[test]
+fn a_function_that_comes_with_a_type_is_one_of_the_type() {
+    let one = "//! file: calendar\npub import calendar/day (Day)\npub import calendar/hour (Hour)\n\
+               //! file: calendar/day\npub(pkg) type Day = { number: i32 }\n\
+               pub fn next(day: Day) -> Day { Day { number: day.number + 1 } }\n\
+               pub fn parse(number: i32) -> Option[Day] { Some(Day { number }) }\n\
+               //! file: calendar/hour\npub(pkg) type Hour = { of: i32 }\n\
+               pub fn parse(of: i32) -> Option[Hour] { Some(Hour { of }) }\n";
+    // Which file of the package has the type is nothing that others know.
+    let moved = one.replace("calendar/day", "calendar/days");
+    assert_eq!(changes(one, &moved), (Number::Third, Vec::new()));
+    let without = one.replace("pub fn next", "pub(pkg) fn next");
+    let (number, reasons) = changes(one, &without);
+    assert_eq!(number, Number::First);
+    assert_eq!(reasons, ["`calendar.Day.next` is gone"]);
+    // Now it is one that others can also import.
+    let named = without.replace("(Day)", "(Day, next)");
+    let (_, reasons) = changes(&without, &named);
+    assert_eq!(reasons, ["`calendar.next` is new"]);
+}

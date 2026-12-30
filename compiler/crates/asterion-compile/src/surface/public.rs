@@ -126,19 +126,6 @@ impl View<'_> {
         all.extend(targets);
     }
 
-    /// The name of a declaration with its module, such as `domain/order.Order`. A declaration of
-    /// another package starts with `@`, so that its name cannot be confused with an own module.
-    pub(crate) fn name(&self, id: ItemId) -> String {
-        let name = self.project.text(id.name);
-        let package = self.modules.package_of(id.file);
-        self.named.borrow_mut().insert(package);
-        match self.modules.path_to(id) {
-            Some(module) if package != PackageId::PROGRAM => format!("@{module}.{name}"),
-            Some(module) => format!("{module}.{name}"),
-            None => name,
-        }
-    }
-
     /// What a name for several traits stands for, in one order.
     fn trait_name(&self, parts: &[Result<ItemId, ErrorReported>]) -> String {
         let parts = parts.iter().filter_map(|part| part.ok());
