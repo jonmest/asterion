@@ -9,7 +9,7 @@ import std/time (Clock, Duration, Time, duration)
 
 /// Runs `body` with a database that takes a second for a statement with `slow` in it.
 fn slow_one[T, E](body: fn() -> T does (Database, Async, Clock, E)) -> T does E {
-  async.simulate(start: Time.from_unix_seconds(0)) {
+  async.simulated(start: Time.from_unix_seconds(0)) {
     driver.answered(
       fn(query) {
         if query.text().contains("slow") { Async.sleep(duration"1s") }
@@ -57,7 +57,7 @@ test "a transaction and a stream that were open for long are in the log" {
 
 test "a stream that is read slowly is in the log with its rows" {
   let (_, entries) = log.collected {
-    async.simulate(start: Time.from_unix_seconds(0)) {
+    async.simulated(start: Time.from_unix_seconds(0)) {
       with driver.answered(fn(_) driver.rows(["n"], [[Integer(1)], [Integer(2)]]))
       with observed.logged
       for _: i64 in Database.query_stream(sql"select n from numbers")? {

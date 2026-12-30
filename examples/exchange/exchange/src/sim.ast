@@ -54,13 +54,13 @@ pub fn simulated_with[T, E](
   fail_settles: i32,
   body: fn() -> T does (Exchange, Clearing, Clock, Async, E),
 ) -> (T, Option[EngineFile]) does E {
-  async.simulate(fn() {
+  async.simulated(fn() {
     async.scope(fn(s) {
       let publisher: Publisher[Versioned[Change]] = s.publisher()
-      clearing_room.memory_with_failures(fail_settles, fn() {
+      clearing_room.in_memory_with_failures(fail_settles, fn() {
         time.clock_at(Time.from_unix_millis(1700000000000), fn() {
           journal.recorded(fn() {
-            engine.serving(initial, publisher, body)
+            engine.exchange(initial, publisher, body)
           })
         })
       })
@@ -70,13 +70,13 @@ pub fn simulated_with[T, E](
 
 /// Runs `body` with the clearing house unreachable, as `simulated` runs with one in memory.
 pub fn offline[T, E](body: fn() -> T does (Exchange, Clock, Async, E)) -> T does E {
-  async.simulate(fn() {
+  async.simulated(fn() {
     async.scope(fn(s) {
       let publisher: Publisher[Versioned[Change]] = s.publisher()
       clearing_room.unreachable(fn() {
         time.clock_at(Time.from_unix_millis(1700000000000), fn() {
-          journal.memory(fn() {
-            engine.serving(None, publisher, fn() {
+          journal.ignored(fn() {
+            engine.exchange(None, publisher, fn() {
               body()
             })
           })

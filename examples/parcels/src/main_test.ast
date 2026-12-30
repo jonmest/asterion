@@ -14,10 +14,10 @@ import parcels (Parcel, Parcels, TrackRequest)
 /// Runs `body` with the carrier of the service, at one moment, and gives the lines that it writes.
 fn with_carrier[T](body: fn() -> T does (Parcels, async.Async, Console)) -> (T, Array[String]) {
   let (result, written) = console.collected {
-    with async.simulate
+    with async.simulated
     handle {
-      with carrier.in_memory
-      with carrier.carrying
+      with carrier.book_in_memory
+      with carrier.parcels
       body()
     } {
       Clock.now() => resume(Time.from_unix_millis(0))

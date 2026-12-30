@@ -217,7 +217,7 @@ test "streams, which are closed however it ends" {
 }
 
 test "tasks that wait in the function each have their own state" {
-  with async.simulate
+  with async.simulated
   let slow = fn(first: i32) (0..5).fold([], fn(all: Array[i32], item) {
     Async.sleep(Duration.seconds(1))
     all.push(first + item)

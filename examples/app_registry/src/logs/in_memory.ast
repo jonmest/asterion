@@ -1,0 +1,24 @@
+/// Logs in memory, for tests.
+
+import core/registry (Event, Log)
+import logs/effect (Logs)
+
+/// Runs `body` with logs that are gone afterwards.
+pub(pkg) fn in_memory[T, E](body: fn() -> T does (Logs, E)) -> T does E {
+  let mut logs: Map[Log, Array[Event]] = Map.new()
+
+  handle body() {
+    Logs.add(events) => {
+      for event in events {
+        logs = logs.update(event.log(), fn(log) {
+          let known = log.unwrap_or([])
+          if known.contains(event) { known } else { known.push(event) }
+        })
+      }
+
+      resume(Ok(()))
+    }
+
+    Logs.read(wanted) => resume(Ok(wanted.flat_map(fn(log) logs.get(log).unwrap_or([]))))
+  }
+}

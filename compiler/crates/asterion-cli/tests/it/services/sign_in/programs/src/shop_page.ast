@@ -67,7 +67,7 @@ test "somebody signs in and out" {
   let there = Pretend.new(app, ["https://shop.test/in/back"], [ada])
 
   with browser.world
-  with pretend.in_memory([there])
+  with pretend.oauth([there])
   with browser.opened
 
   let serve = fn(request: Request) {

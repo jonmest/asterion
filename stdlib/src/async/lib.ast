@@ -34,4 +34,4 @@ pub import std/async/publisher (publisher, Publisher)
 pub import std/async/lock (Lock)
 
 /// Tests
-pub import std/async/simulate (simulate, epoch)
+pub import std/async/simulate (simulated, epoch)

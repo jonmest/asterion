@@ -32,10 +32,10 @@ fn world[T](
     [pretend.person("7", "Ada", "ada@shop.test")],
   )
 
-  with async.simulate(start: Time.from_unix_seconds(1800000000))
+  with async.simulated(start: Time.from_unix_seconds(1800000000))
 
   attempt {
-    with pretend.in_memory(
+    with pretend.oauth(
       [there],
       instead: Some(fn(request) match instead {
         Some(instead) => instead(request)

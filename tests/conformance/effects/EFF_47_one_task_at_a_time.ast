@@ -7,7 +7,7 @@ effect Log {
 
 fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let mut events: Array[String] = []
-  let value = handle async.simulate(body) {
+  let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
       resume(())
@@ -206,7 +206,7 @@ test "a lock is an ordinary value and different locks can be nested" {
 // |   effects/EFF_47_one_task_at_a_time.ast:211 in a function in test "taking the same lock again inside alone panics"
 // |   effects/EFF_47_one_task_at_a_time.ast:209 in test "taking the same lock again inside alone panics"
 test "taking the same lock again inside alone panics" {
-  let _ = async.simulate(fn() {
+  let _ = async.simulated(fn() {
     let lock = Lock.new()
     lock.run(fn() {
       lock.run(fn() ())
@@ -221,7 +221,7 @@ test "taking the same lock again inside alone panics" {
 // |   effects/EFF_47_one_task_at_a_time.ast:226 in a function in test "a panic in alone is passed on"
 // |   effects/EFF_47_one_task_at_a_time.ast:224 in test "a panic in alone is passed on"
 test "a panic in alone is passed on" {
-  let _ = async.simulate(fn() {
+  let _ = async.simulated(fn() {
     let lock = Lock.new()
     async.scope(fn(s) {
       s.spawn(fn() {

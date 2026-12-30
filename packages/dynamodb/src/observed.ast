@@ -13,8 +13,8 @@
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   with aws.connect?
-///   with dynamodb.connect(aws.region()?)
+///   with aws.machine_keys?
+///   with dynamodb.client(aws.region()?)
 ///   with observed.logged
 ///   let link: Option[Link] = dynamodb.get("links", key("code", "tea"))?
 ///   print_line(link.map(fn(link) link.url).unwrap_or("nobody has it"))

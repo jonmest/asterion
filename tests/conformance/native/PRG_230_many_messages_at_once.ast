@@ -39,7 +39,7 @@ fn seen(
   let mut seen: Array[Array[String]] = []
   let mut ended = "ended"
 
-  let (_, sent) = async.simulate {
+  let (_, sent) = async.simulated {
     with log.ignored
     handle kafka.collected(given: given, body: fn() {
       handle body()? {

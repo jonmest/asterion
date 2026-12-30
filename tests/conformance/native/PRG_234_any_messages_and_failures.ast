@@ -64,7 +64,7 @@ fn run(
     kafka.text("in", "${number}").with_key("${key % 6}")
   })
 
-  let (_, sent) = async.simulate {
+  let (_, sent) = async.simulated {
     let all = fn() {
       handle body()? {
         Fail[KafkaError].raise(problem) => panic("${problem}")

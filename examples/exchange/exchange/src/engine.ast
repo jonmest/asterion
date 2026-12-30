@@ -20,7 +20,7 @@
 ///
 /// The clearing house is an effect (`Clearing`). In the live service it is answered over HTTP by
 /// `clearing_client.through_http`; in the simulation it is answered in memory by
-/// `clearing_room.memory`. The engine does not know the difference.
+/// `clearing_room.in_memory`. The engine does not know the difference.
 
 import std/async (Async, Channel, Publisher)
 import std/net/remote (Feed, Versioned)
@@ -539,7 +539,7 @@ fn serve(
 
 /// Runs `body` with `Exchange` answered by one engine task, whose changes go to `publisher`.
 /// `initial` is the state saved by an earlier run, if there is one.
-pub fn serving[T, E](
+pub fn exchange[T, E](
   initial: Option[EngineFile],
   publisher: Publisher[Versioned[Change]],
   body: fn() -> T does (Exchange, E),

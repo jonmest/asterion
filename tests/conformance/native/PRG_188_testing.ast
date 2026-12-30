@@ -89,7 +89,7 @@ fn shouting(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 }
 
 test "a protocol of one's own is tested in the same way" {
-  let answers = async.simulate {
+  let answers = async.simulated {
     with tcp.answered(shouting)
     [ask("a:1", "tea"), ask("b:2", "cake"), ask("a:1", "stop")]
   }
@@ -97,7 +97,7 @@ test "a protocol of one's own is tested in the same way" {
 }
 
 test "a side that is gone is noticed, and nothing hangs" {
-  let seen = async.simulate {
+  let seen = async.simulated {
     with tcp.answered(fn(connection) connection.write_text("bye")?)
     with connection = tcp.connect("a:1")?
     let first = connection.read()?
@@ -113,7 +113,7 @@ test "a side that is gone is noticed, and nothing hangs" {
 }
 
 test "a side that never answers can be given up" {
-  let read = async.simulate {
+  let read = async.simulated {
     with tcp.answered(fn(_) Async.sleep(Duration.days(9)))
     async.timeout(Duration.seconds(1), fn() ask("a:1", "tea"))
   }
@@ -121,7 +121,7 @@ test "a side that never answers can be given up" {
 }
 
 test "requests of several tasks do not wait for each other" {
-  let took = async.simulate {
+  let took = async.simulated {
     let start = Clock.elapsed()
     let slow = fn(_: Request) {
       Async.sleep(duration"500ms")

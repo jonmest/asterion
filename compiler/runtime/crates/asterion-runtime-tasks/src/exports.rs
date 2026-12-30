@@ -24,7 +24,7 @@ use super::{
     suspend, system_target, target_of, with,
 };
 
-const OUTSIDE: &str = "code inside `async.simulate` waited on a task or handler from outside";
+const OUTSIDE: &str = "code inside `async.simulated` waited on a task or handler from outside";
 
 /// `Async.sleep(duration)` of a handler of the runtime library (EFF-41). `closure` is
 /// the closure of the clause, which says whose scheduler it is.
@@ -179,7 +179,7 @@ pub extern "C" fn ast_async_check(handlers: u64, key: u64) -> Pair {
     suspend(&running)
 }
 
-/// `async.simulate(body)` (EFF-24). `system` is the handler of `Async` of the system,
+/// `async.simulated(body)` (EFF-24). `system` is the handler of `Async` of the system,
 /// whose clause it uses with a scheduler of its own.
 #[must_use]
 pub extern "C" fn ast_async_simulate(body: u64, handlers: u64, key: u64, system: u64) -> Pair {
@@ -215,7 +215,7 @@ pub extern "C" fn ast_with_system(body: u64, handlers: u64, added: u64) -> Pair 
     ended
 }
 
-/// The handlers of the body of `async.simulate`: those of the call, and a handler of `Async`
+/// The handlers of the body of `async.simulated`: those of the call, and a handler of `Async`
 /// whose `sleep` has the number of the scheduler.
 fn simulated_handlers(code: u64, scheduler: u64, key: u64, handlers: u64) -> u64 {
     let sleep = objects::allocate(40);

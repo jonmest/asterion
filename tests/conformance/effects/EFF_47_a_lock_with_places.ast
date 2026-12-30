@@ -8,7 +8,7 @@ effect Log { fn write(text: String) -> Unit }
 
 fn logged(body: fn() -> Unit does (Async, Clock, Log)) -> Array[String] {
   let mut lines: Array[String] = []
-  handle async.simulate(body) {
+  handle async.simulated(body) {
     Log.write(text) => {
       lines = lines.push(text)
       resume(())
@@ -101,7 +101,7 @@ test "deferred code of a cancelled task waits for a lock" {
 
 test "a task has one place at most, and a lock has one at least" {
   let again = assert_panics {
-    async.simulate {
+    async.simulated {
       let lock = Lock.new(at_once: 2)
       lock.run { lock.run { () } }
     }
@@ -109,7 +109,7 @@ test "a task has one place at most, and a lock has one at least" {
   assert(again.contains("this task already holds the lock"))
 
   let now = assert_panics {
-    async.simulate {
+    async.simulated {
       let lock = Lock.new(at_once: 2)
       let _ = lock.run { lock.run_now { () } }
     }
@@ -118,7 +118,7 @@ test "a task has one place at most, and a lock has one at least" {
 
   // The body of a limit and of a scope belongs to the task that called it, and other tasks do not.
   let inside = assert_panics {
-    async.simulate {
+    async.simulated {
       let lock = Lock.new()
       let _ = lock.run {
         with async.timeout(Duration.seconds(1))
@@ -129,7 +129,7 @@ test "a task has one place at most, and a lock has one at least" {
   }
   assert(inside.contains("this task already holds the lock"))
 
-  let others = async.simulate {
+  let others = async.simulated {
     let lock = Lock.new(at_once: 2)
     lock.run {
       async.map([1, 2], at_once: 2, change: fn(number) lock.run { number })
@@ -137,6 +137,6 @@ test "a task has one place at most, and a lock has one at least" {
   }
   assert(others == [1, 2])
 
-  let none = assert_panics { async.simulate { let _ = Lock.new(at_once: 0) } }
+  let none = assert_panics { async.simulated { let _ = Lock.new(at_once: 0) } }
   assert(none.contains("a lock needs a place for at least one task"))
 }

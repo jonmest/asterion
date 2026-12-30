@@ -23,7 +23,7 @@ fn work() -> Unit does Kafka, Async, Clock, Fail[KafkaError] {
 
 test "what happens is in the log" {
   let (result, entries) = log.collected {
-    async.simulate { kafka.collected(given: given()) { work() } }
+    async.simulated { kafka.collected(given: given()) { work() } }
   }
 
   assert(result.0.is_ok())
@@ -61,7 +61,7 @@ test "what happens is in the log" {
 }
 
 test "what happens is counted" {
-  let page = async.simulate {
+  let page = async.simulated {
     metrics.in_memory {
       with log.ignored
       let _ = kafka.collected(given: given()) { kafka.measured(fn() work()?)? }
@@ -84,7 +84,7 @@ test "what happens is counted" {
 }
 
 test "`problems` has what was tried for a minute" {
-  let _ = async.simulate {
+  let _ = async.simulated {
     with log.ignored
     kafka.collected(given: [kafka.text("orders", "a")]) {
       assert(kafka.problems() == [])

@@ -5,7 +5,7 @@
 /// import std/async/cache (Cache)
 /// import std/time (duration)
 ///
-/// async.simulate {
+/// async.simulated {
 ///   let prices: Cache[String, i32, Never] = Cache.new(most: 1000, lives: duration"1m")
 ///   let price = prices.get("tea") {
 ///     Async.sleep(duration"200ms")

@@ -17,7 +17,7 @@ import reflection
 fn asked(
   question: ServerReflectionRequestMessageRequest,
 ) -> ServerReflectionResponseMessageResponse {
-  let answer: Result[Option[ServerReflectionResponseMessageResponse], Status] = async.simulate {
+  let answer: Result[Option[ServerReflectionResponseMessageResponse], Status] = async.simulated {
     with reflection.answering(["shop.v1.Orders"], [error_details_file])
     let request = { ..ServerReflectionRequest.empty(), message_request: Some(question) }
     let answers = ServerReflection.server_reflection_info(Stream.from_items([request]))

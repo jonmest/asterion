@@ -5,7 +5,7 @@ import std/cloud/aws/error (AwsError)
 import std/core/cell (Cell)
 import std/time (Duration, Time)
 
-/// The keys with which requests to AWS are signed. `aws.connect` finds them where the tools of AWS do, and
+/// The keys with which requests to AWS are signed. `aws.machine_keys` finds them where the tools of AWS do, and
 /// `aws.keys` has one that is given. `aws.send` asks for them.
 /// Its operations are for a handler, and can change.
 pub(pkg) effect AwsKeys {

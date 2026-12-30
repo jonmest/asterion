@@ -190,7 +190,7 @@ MODULES = {
 }
 # The handlers for tests, by effect. The first ones are for both targets.
 HANDLERS = {
-    "Random": "with random.seeded(1)", "Async": "with async.simulate", "Clock": "with async.simulate", "Log": "with log.ignored",
+    "Random": "with random.seeded(1)", "Async": "with async.simulated", "Clock": "with async.simulated", "Log": "with log.ignored",
     "Trace": "with trace.ignored", "Metrics": "with metrics.in_memory",
     "Http": "with http.answered(fn(request) http.bytes(request.body, \"text/plain\").with_header(\"x-url\", request.url))",
 }

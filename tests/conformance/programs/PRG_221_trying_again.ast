@@ -4,7 +4,7 @@ import std/database (DatabaseError)
 /// How often something that always fails with `problem` is done.
 fn tries(problem: DatabaseError, repeatable: Bool) -> i32 {
   let mut count = 0
-  let _ = async.simulate {
+  let _ = async.simulated {
     async.retry(tries: 3, repeatable:, body: fn() {
       count += 1
       Fail.raise(problem)

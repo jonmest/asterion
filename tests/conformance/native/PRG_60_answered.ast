@@ -170,7 +170,7 @@ test "errors that are no UTF-8 are still shown" {
 
 // [EFF-33]
 test "five programs at once take as long as one" {
-  let took = async.simulate {
+  let took = async.simulated {
     with processes.answered(fn(_) {
       Async.sleep(Duration.seconds(1))
       Ok(processes.prints("main\n"))

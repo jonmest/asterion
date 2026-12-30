@@ -20,8 +20,8 @@ fn visit(code: String) -> Option[Link] does Dynamo, Fail[DynamoError] {
 }
 
 fn main() {
-  with aws.connect?
-  with dynamodb.connect(aws.region()?)
+  with aws.machine_keys?
+  with dynamodb.client(aws.region()?)
   print_line(visit("tea")?.debug())
 }
 ```
@@ -73,7 +73,7 @@ with dynamodb.answered(fn(request) match request {
 })
 ```
 
-For more than that, DynamoDB runs on your machine: `docker run --rm -p 127.0.0.1:8000:8000 amazon/dynamodb-local`, and `dynamodb.connect("eu-north-1", endpoint: Some("http://127.0.0.1:8000"))` with any key.
+For more than that, DynamoDB runs on your machine: `docker run --rm -p 127.0.0.1:8000:8000 amazon/dynamodb-local`, and `dynamodb.client("eu-north-1", endpoint: Some("http://127.0.0.1:8000"))` with any key.
 
 ## Working on it
 `asterion test` runs the tests, which play the server. `just check-dynamodb` in the repository runs `checks/`, a program that uses all of it, against DynamoDB in a container.

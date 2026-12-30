@@ -18,8 +18,8 @@ fn storage_failed(reason: String) -> ClearingProblem {
 
 /// Runs `body` with `Clearing` answered by a ledger that is loaded from `folder/ledger.json` and
 /// saved after every change. The first `fail_settles` settlement calls fail, as in
-/// `clearing_room.memory_with_failures`.
-pub fn persistent[T, E](
+/// `clearing_room.in_memory_with_failures`.
+pub fn in_folder[T, E](
   folder: String,
   fail_settles: i32,
   body: fn() -> T does (Clearing, E),

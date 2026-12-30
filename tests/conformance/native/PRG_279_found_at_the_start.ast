@@ -82,8 +82,8 @@ test "the line end of a file is no part of an id or a secret" {
     secret: Some(Secret.new("s: 1")),
   )
 
-  let made = async.simulate {
-    with pretend.in_memory([Pretend.new(right, [], [])])
+  let made = async.simulated {
+    with pretend.oauth([Pretend.new(right, [], [])])
     TokenService.new(app, "https://api.test").token().map(fn(_) ())
   }
 

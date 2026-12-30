@@ -38,9 +38,9 @@ fn world[T](
     Some(http.json(Value.Object([token].concat(end))))
   }
 
-  handle (async.simulate(start: Time.from_unix_seconds(1800000000)) {
+  handle (async.simulated(start: Time.from_unix_seconds(1800000000)) {
     attempt {
-      with pretend.in_memory([Pretend.new(app(), [], [])], instead: Some(answer))
+      with pretend.oauth([Pretend.new(app(), [], [])], instead: Some(answer))
       body()?
     }
   }) {
@@ -105,7 +105,7 @@ test "a token that no header can have is none" {
     Some(http.json(Value.Object([("access_token", Value.Text("a\r\nx-role: admin"))])))
   }
 
-  with async.simulate(start: Time.from_unix_seconds(1800000000))
+  with async.simulated(start: Time.from_unix_seconds(1800000000))
   let provider = Provider.new(
     "id",
     start: "https://id.test/start",
@@ -113,6 +113,6 @@ test "a token that no header can have is none" {
   )
 
   let service = TokenService.new(App.new(provider, "shop"), "https://parcels.test")
-  with pretend.in_memory([], instead: Some(answer))
+  with pretend.oauth([], instead: Some(answer))
   assert(service.token() == Err(Unreadable("its token cannot stand in a header")))
 }

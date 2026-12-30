@@ -1,4 +1,4 @@
-/// The effect `Storage`, which `connect_s3`, `in_folder`, and `in_memory` handle.
+/// The effect `Storage`, which `in_s3`, `in_folder`, and `in_memory` handle.
 
 import std/cloud/storage/about (CheckedAbout)
 import std/cloud/storage/error (StorageError)

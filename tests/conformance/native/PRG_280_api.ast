@@ -32,9 +32,9 @@ fn world[T](body: fn() -> T does World) -> T {
   let mut now = Time.from_unix_millis(1800000000000)
   let mut next: u8 = 0
 
-  let run: Result[T, OAuthError] = async.simulate {
+  let run: Result[T, OAuthError] = async.simulated {
     handle (attempt {
-      with pretend.in_memory([there()])
+      with pretend.oauth([there()])
       body()?
     }) {
       Clock.now() => resume(now)
@@ -208,8 +208,8 @@ test "a provider that does not say for whom a token is does not open an API" {
 
   let status = fn(names: Array[(String, Value)]) {
     with random.seeded(7)
-    with async.simulate(start: Time.from_unix_seconds(1800000000))
-    with pretend.in_memory([there()], instead: Some(answer(names)))
+    with async.simulated(start: Time.from_unix_seconds(1800000000))
+    with pretend.oauth([there()], instead: Some(answer(names)))
     asked_with(Guard.asking(app(), name()), "a token").status
   }
 

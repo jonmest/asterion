@@ -94,7 +94,7 @@ pub fn for_person(stored: Stored, person: String, wanted: String) -> (Stored, St
 /// Runs `body` with the sessions of `std/web/sessions` among what is stored. Those that are over go when
 /// a new one comes. If a session cannot be saved, only the request that needs it ends, so this stands
 /// around the server.
-pub fn keeping_sessions[T, E](body: fn() -> T does (SessionStore, E)) -> T does Store, Clock, E {
+pub fn session_store[T, E](body: fn() -> T does (SessionStore, E)) -> T does Store, Clock, E {
   handle body() {
     SessionStore.find(id) => {
       let found = Store.now().value.sessions.find(fn(one) one.id == id)
@@ -362,14 +362,14 @@ fn session(person: String, ends_ms: i64) -> StoredSession {
 }
 
 test "a session that is over goes when the next one comes" {
-  let kept = async.simulate(start: Time.from_unix_millis(1000)) {
+  let kept = async.simulated(start: Time.from_unix_millis(1000)) {
     with scope = async.scope
     let entries = [
       Entry { id: "over", session: session("Ada", 1000) },
       Entry { id: "still there", session: session("Ada", 1001) },
     ]
     with holding({ ..nothing(), sessions: entries }, fn(_) (), scope.publisher())
-    with keeping_sessions
+    with session_store
     assert(SessionStore.add("new", session("Ada", 9000)).is_ok())
     Store.now().value.sessions.map(fn(one) one.id)
   }
@@ -379,10 +379,10 @@ test "a session that is over goes when the next one comes" {
 
 test "a session is changed, renewed, and removed alone, or with all others of its person" {
   let mut saves = 0
-  async.simulate {
+  async.simulated {
     with scope = async.scope
     with holding(nothing(), fn(_) saves += 1, scope.publisher())
-    with keeping_sessions
+    with session_store
 
     for (id, person) in [("a1", "Ada"), ("a2", "Ada"), ("b", "Bo")] {
       assert(SessionStore.add(id, session(person, 1000)).is_ok())

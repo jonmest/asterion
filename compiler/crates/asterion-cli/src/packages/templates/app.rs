@@ -105,7 +105,7 @@ import std/web/page/visit
 
 test "Enter adds a task, and a task without a title says why" {
   let mut titles = ["Buy tea"]
-  with async.simulate
+  with async.simulated
 
   handle Tasks.answered(fn(call) call(), fn() {
     let page = visit.open(main.app()).type_into("New task", "Drink it").press("Enter")

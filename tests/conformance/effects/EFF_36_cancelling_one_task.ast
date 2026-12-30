@@ -10,7 +10,7 @@ effect Log {
 
 fn logged[T](body: fn() -> T does (Log, Async)) -> (T, Array[String]) {
   let mut lines: Array[String] = []
-  let result = async.simulate {
+  let result = async.simulated {
     handle body() {
       Log.write(text) => {
         lines = lines.push(text)
@@ -96,7 +96,7 @@ test "a task can stop itself" {
 }
 
 test "a task that stopped itself does not learn that a lock has no place" {
-  let after = async.simulate {
+  let after = async.simulated {
     with tasks = async.scope
     let lock = Lock.new()
     tasks.spawn { lock.run { Async.sleep(Duration.seconds(1)) } }
@@ -121,7 +121,7 @@ test "a task that stopped itself does not learn that a lock has no place" {
 
 test "a task that stopped itself still panics, also with deferred code that waits" {
   let message = assert_panics {
-    async.simulate {
+    async.simulated {
       with tasks = async.scope
       let mine: Channel[Task[Unit]] = tasks.channel(1)
       let task: Task[Unit] = tasks.spawn {

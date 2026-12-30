@@ -15,13 +15,13 @@
 /// }
 ///
 /// fn main() {
-///   with redis.connect("redis://localhost:6379")?
+///   with redis.client("redis://localhost:6379")?
 ///   print_line(welcome("session:7", "Ada")?.debug())
 /// }
 /// ```
 
 /// Reaching a server
-pub import std/database/redis/client/connect (connect)
+pub import std/database/redis/client/connect (client)
 
 pub import std/database/redis/memory/server (in_memory)
 

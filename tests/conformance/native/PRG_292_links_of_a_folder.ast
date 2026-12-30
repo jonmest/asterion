@@ -20,7 +20,7 @@ fn ours() -> FolderLinks {
 fn in_test[T](
   body: fn() -> T does (Storage, Files, Async, Clock, HttpStream, Fail[StorageError]),
 ) -> T does Fail[StorageError] {
-  with async.simulate
+  with async.simulated
   with http.without_server
   with files.in_memory(contents: [])
   with storage.in_folder("photos", links: Some(ours()))
@@ -156,7 +156,7 @@ test "links that would lead to a page of somebody else are not made" {
 }
 
 test "a folder without links says so" {
-  let made = async.simulate {
+  let made = async.simulated {
     with files.in_memory(contents: [])
     with storage.in_folder("photos")
     Storage.download_link("a", Duration.minutes(1))

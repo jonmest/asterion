@@ -6,7 +6,7 @@ import std/system/env (Env)
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
+  with kafka.client(Env.variable("KAFKA_SERVERS")?)?
   for number in 0..4 { kafka.send(kafka.text("orders", "${number}"))? }
   with received = kafka.consume("billing", ["orders"], start: Newest)?
   print_line("${received.place}")

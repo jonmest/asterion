@@ -55,7 +55,7 @@ fn placed(order: NewOrder, number: i32) -> Result[OrderId, OrderError] {
 
 /// Runs `body` with `Http` answered by the shop, which reads each request as a service would, and
 /// so checks every value of an order again, with the same functions as the page.
-pub fn open[T, E](body: fn() -> T does (Http, E)) -> T does E {
+pub fn http_answered[T, E](body: fn() -> T does (Http, E)) -> T does E {
   in_the_shop { http.answered(answer, body) }
 }
 
@@ -71,8 +71,8 @@ fn in_the_shop[T, E](body: fn() -> T does (OrderApi, E)) -> T does E {
   }
 }
 
-/// `open` for a page that people use: each answer takes 800 milliseconds, as over a slow network.
-pub fn open_slowly[T, E](body: fn() -> T does (Http, E)) -> T does Async, E {
+/// `http_answered` for a page that people use: each answer takes 800 milliseconds, as over a slow network.
+pub fn http_answered_slowly[T, E](body: fn() -> T does (Http, E)) -> T does Async, E {
   with in_the_shop
   http.answered(
     fn(request) {

@@ -11,7 +11,7 @@ import std/time (Clock, Duration, Time, Zone)
 /// The methods and URLs that `body` sends to a server that says yes to everything.
 fn sent(bucket: String = "photos", body: fn() -> Unit does (Storage, Async)) -> Array[String] {
   let mut asked: Array[String] = []
-  with async.simulate
+  with async.simulated
 
   let run = fn() {
     with http.answered(fn(request: Request) {
@@ -19,7 +19,7 @@ fn sent(bucket: String = "photos", body: fn() -> Unit does (Storage, Async)) -> 
       http.empty(status: 200)
     })
     with aws.keys(Credentials.new("id", "secret"))
-    with storage.connect_s3("https://storage.example", bucket, "us-east-1")
+    with storage.in_s3("https://storage.example", bucket, "us-east-1")
     body()
   }
 
@@ -93,7 +93,7 @@ test "a server is asked nothing for a key that is none" {
 }
 
 test "a storage in memory refuses the same keys" {
-  with async.simulate
+  with async.simulated
   with storage.in_memory
   Storage.put("a", [], About.new("text/plain"))?
   for key in wrong { refuses(key) }

@@ -8,7 +8,7 @@ import std/time (duration)
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
+  with kafka.client(Env.variable("KAFKA_SERVERS")?)?
   let mut orders = []
   for number in 0..45 {
     orders = orders.push(kafka.text("orders", "${number}"))

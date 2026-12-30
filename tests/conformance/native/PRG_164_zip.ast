@@ -385,7 +385,7 @@ test "two tasks do not mix the bytes of their files" {
   })
 
   let message = assert_panics {
-    with async.simulate
+    with async.simulated
     let packed: Result[Array[u8], ZipError] = attempt {
       with out = Writer.in_memory
       with archive = zip.create(out)?

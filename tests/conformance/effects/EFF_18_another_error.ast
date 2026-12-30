@@ -118,8 +118,8 @@ fn waiting(number: i32) -> i32 does Async, Fail[Problem] {
 }
 
 test "code that waits" {
-  assert(async.simulate { waiting(4) } == Ok(2))
-  assert(async.simulate { waiting(3) } == Err(Broken("3 is odd")))
+  assert(async.simulated { waiting(4) } == Ok(2))
+  assert(async.simulated { waiting(3) } == Err(Broken("3 is odd")))
 }
 
 fn cleaned(number: i32) -> i32 does Log, Fail[Problem] {

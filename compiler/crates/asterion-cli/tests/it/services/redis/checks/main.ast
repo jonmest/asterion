@@ -363,7 +363,7 @@ fn main() {
   if address == "memory" {
     redis.in_memory { work()? }?
   } else {
-    redis.connect(address, connections: 3) {
+    redis.client(address, connections: 3) {
       let _: Unit = Redis.ask(cmd"flushdb")?
       work()?
     }?

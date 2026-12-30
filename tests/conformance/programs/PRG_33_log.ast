@@ -116,7 +116,7 @@ test "a value does not become JSON for an entry that is left out" {
 }
 
 test "fields of a block come first, hold in its tasks, and give way to a later one with their name" {
-  let written = async.simulate {
+  let written = async.simulated {
     lines(false) {
       with log.to_standard_error(style: Readable)
       with log.fields([Field.new("user", "ada"), Field.new("step", 1)])

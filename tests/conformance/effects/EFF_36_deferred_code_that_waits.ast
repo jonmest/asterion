@@ -8,7 +8,7 @@ effect Log { fn write(entry: String) -> Unit }
 
 fn logged(code: fn() -> Unit does (Log, Async)) -> Array[String] {
   let mut lines: Array[String] = []
-  handle async.simulate(code) {
+  handle async.simulated(code) {
     Log.write(entry) => {
       lines = lines.push(entry)
       resume(())

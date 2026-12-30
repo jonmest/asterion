@@ -8,7 +8,7 @@ import main
 
 test "a person signs, and sees the name" {
   let mut names = ["Ada"]
-  with async.simulate
+  with async.simulated
 
   handle Guests.answered(fn(call) call(), fn() {
     let page = visit.open(main.app()).type_into("Your name", "Bo").press("Enter")

@@ -35,7 +35,7 @@ fn during[T](
 }
 
 fn in_memory(body: fn() -> Unit does (Redis, Async, Clock, Fail[RedisError])) -> Unit {
-  let ended: Result[Unit, RedisError] = async.simulate { redis.in_memory(body) }
+  let ended: Result[Unit, RedisError] = async.simulated { redis.in_memory(body) }
   assert(ended == Ok(()))
 }
 

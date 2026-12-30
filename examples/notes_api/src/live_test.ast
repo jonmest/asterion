@@ -16,17 +16,17 @@ import storage (Store)
 fn live_service[T](
   body: fn(Publisher[Versioned[Change]]) -> T does (Store, Requests, Changes, Async),
 ) -> T {
-  with async.simulate(start: Time.from_unix_millis(1000))
-  with storage.memory_notes([])
-  with routes.counting_requests
+  with async.simulated(start: Time.from_unix_millis(1000))
+  with storage.in_memory([])
+  with routes.requests
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
-  routes.publishing(changes) { body(changes) }
+  routes.changes(changes) { body(changes) }
 }
 
 /// Runs `body` with `Notes` done by the code of the service. Notes in memory are always saved.
 fn with_notes[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests, Changes, E {
-  routes.serving(body).expect("notes in memory")
+  routes.notes(body).expect("notes in memory")
 }
 
 /// The input of a page with fields that fit.

@@ -64,7 +64,7 @@ test "everybody has their own orders" {
   let guard = Guard.new(Provider.openid("https://id.test"), name)
 
   with browser.world
-  with pretend.in_memory([there])
+  with pretend.oauth([there])
   with sqlite.in_memory
 
   Database.execute(sql"create table orders (id integer primary key, owner text, item text) strict")?

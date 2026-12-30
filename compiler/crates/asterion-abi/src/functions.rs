@@ -84,7 +84,7 @@ macro_rules! with_runtime_functions {
             fn ast_async_check(handlers, key) -> Pair = AsyncCheck;
             /// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).
             fn ast_async_timeout(micros, body, handlers, key, objects) -> Pair = AsyncTimeout;
-            /// `async.simulate(body)` (EFF-24). `system` is the handler of `Async` of the system,
+            /// `async.simulated(body)` (EFF-24). `system` is the handler of `Async` of the system,
             /// whose clause it uses with a scheduler of its own.
             fn ast_async_simulate(body, handlers, key, system) -> Pair = AsyncSimulate;
             /// Runs a closure with handlers of the system besides those of the call, for a test. `added` has

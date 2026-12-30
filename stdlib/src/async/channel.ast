@@ -75,7 +75,7 @@ pub fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)] {
 ///
 /// type Question = | Double { number: i32, answer: Channel[i32] }
 ///
-/// let found = async.simulate {
+/// let found = async.simulated {
 ///   with tasks = async.scope
 ///   let inbox: Channel[Question] = tasks.channel(8)
 ///   defer inbox.close()

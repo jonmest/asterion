@@ -43,7 +43,7 @@ test "a slash at the end of the path of the API or of the address of the service
     ("/api/borders/", "http://shop.test/"),
   ] {
     let api = Api { path, version: "1" }
-    let done: Result[Unit, CallProblem] = async.simulate {
+    let done: Result[Unit, CallProblem] = async.simulated {
       with http.answered(fn(request) {
         asked = asked.push(request.url)
         handle calling.answer(api, request, Shop.serve).unwrap_or(http.empty(status: 404)) {

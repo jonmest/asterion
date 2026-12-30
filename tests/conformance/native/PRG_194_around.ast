@@ -142,7 +142,7 @@ test "a slow answer is given up, and its work is cancelled" {
     http.empty()
   })]
   let limited = Route.around(slow, fn(_, next) around.timeout(Duration.seconds(2), next)?)
-  let answered = async.simulate { http.answer(limited, Request.new(Get, "/")) }
+  let answered = async.simulated { http.answer(limited, Request.new(Get, "/")) }
   assert(answered.map(fn(response) response.status) == Ok(503))
 }
 

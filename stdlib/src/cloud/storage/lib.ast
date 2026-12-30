@@ -14,7 +14,7 @@
 ///
 /// fn main() {
 ///   with aws.keys(Credentials.new(Env.variable("STORAGE_KEY")?, Env.variable("STORAGE_SECRET")?))
-///   with storage.connect_s3("https://storage.example.com", "letters", "us-east-1")
+///   with storage.in_s3("https://storage.example.com", "letters", "us-east-1")
 ///   print_line(keep("tea.txt", "Dear Ada")?)
 /// }
 /// ```
@@ -27,7 +27,7 @@
 /// | Let others | `download_link`, `upload_link`, `start_upload` |
 
 /// Where the objects are
-pub import std/cloud/storage/s3/connect (connect_s3)
+pub import std/cloud/storage/s3/connect (in_s3)
 
 pub import std/cloud/storage/folder/connect (in_folder)
 

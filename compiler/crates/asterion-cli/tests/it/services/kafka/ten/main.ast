@@ -252,7 +252,7 @@ fn main() {
   let (_, entries) = log.collected {
     with metrics.in_memory
     with sqlite.in_memory
-    with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
+    with kafka.client(Env.variable("KAFKA_SERVERS")?)?
     with kafka.measured
     work()?
   }?

@@ -1,0 +1,44 @@
+/// What the program needs of a place that keeps events.
+
+import std/async (CanRetry)
+
+import core/registry (Event, Log)
+
+pub(pkg) effect Logs {
+  /// Adds each event to its log. If this fails, nothing is added, and the same events can be added
+  /// again: a log has each of them once.
+  fn add(events: Array[Event]) -> Unit does Fail[LogsError]
+
+  /// All events of these logs, in no order.
+  fn read(logs: Array[Log]) -> Array[Event] does Fail[LogsError]
+}
+
+/// Why the logs did not do what was asked. Nothing was added.
+pub(pkg) type LogsError =
+  /// They cannot be reached at the moment, and later the same thing works.
+  | Unavailable(String)
+
+  /// They never take this, however often it is tried.
+  | Refused(String)
+  deriving (Eq, Debug)
+
+impl Display for LogsError {
+  fn display(self) -> String {
+    match self {
+      Unavailable(reason) => "the logs cannot be reached: ${reason}"
+      Refused(reason) => "the logs do not take this: ${reason}"
+    }
+  }
+}
+
+/// Adding the same twice does no more than adding it once, so trying again is always safe.
+impl CanRetry for LogsError {
+  fn can_retry(self) -> Bool { self.is_temporary() }
+
+  fn is_temporary(self) -> Bool {
+    match self {
+      Unavailable(_) => true
+      Refused(_) => false
+    }
+  }
+}

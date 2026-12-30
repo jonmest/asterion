@@ -55,7 +55,7 @@ fn later(round: i32) -> usize {
 
 // A task in a scope that panics, while another one waits.
 fn tasks(round: i32) -> usize {
-  async.simulate(fn() {
+  async.simulated(fn() {
     async.scope(fn(s) {
       s.spawn(fn() {
         let held = ["held ${round}"]

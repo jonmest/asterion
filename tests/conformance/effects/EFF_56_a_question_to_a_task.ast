@@ -22,7 +22,7 @@ fn answers(inbox: Channel[Question]) -> Unit does Async {
 }
 
 fn asking[T](body: fn(Channel[Question]) -> T does (Async, Clock)) -> T {
-  async.simulate {
+  async.simulated {
     with tasks = async.scope
     let inbox: Channel[Question] = tasks.channel(8)
     let reading = tasks.spawn { answers(inbox) }
@@ -61,7 +61,7 @@ test "a limit ends the wait for a task that does not answer, and a late answer d
 }
 
 test "nobody waits for an answer after the scope of the inbox" {
-  let found = async.simulate {
+  let found = async.simulated {
     with outside = async.scope
     let inboxes: Channel[Channel[Question]] = outside.channel(1)
 
@@ -84,7 +84,7 @@ test "nobody waits for an answer after the scope of the inbox" {
 }
 
 test "an answer that came before the end of the scope counts" {
-  let found = async.simulate {
+  let found = async.simulated {
     with outside = async.scope
     let inboxes: Channel[Channel[Question]] = outside.channel(1)
 

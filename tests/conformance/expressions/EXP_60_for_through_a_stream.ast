@@ -93,7 +93,7 @@ test "a failure that a type parameter hides goes on" {
 }
 
 test "`for` through a channel" {
-  let sum = async.simulate {
+  let sum = async.simulated {
     async.scope(fn(scope) {
       let numbers: Channel[i32] = scope.channel(1)
       scope.spawn(fn() {

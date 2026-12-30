@@ -4,7 +4,7 @@ import std/async (Async, Channel)
 
 /// The numbers from 1 to `count` through a channel that has room for two.
 fn numbers(count: i32, body: fn(Channel[(i32, String)]) -> i32 does Async) -> i32 {
-  async.simulate {
+  async.simulated {
     async.scope(fn(s) {
       let line: Channel[(i32, String)] = s.channel(2)
       s.spawn {

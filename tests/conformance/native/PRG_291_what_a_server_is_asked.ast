@@ -42,7 +42,7 @@ fn against[T](
   body: fn() -> T does (Storage, Async, Fail[StorageError]),
 ) -> (Result[T, StorageError], Array[Request]) {
   let mut asked: Array[Request] = []
-  with async.simulate
+  with async.simulated
 
   let server = fn(request: Request) {
     let reply = replies.get(asked.len()).unwrap_or(Says(500, [], ""))
@@ -59,7 +59,7 @@ fn against[T](
   let run = fn() {
     with http.answered(server)
     with aws.keys(Credentials.new("id", "secret"))
-    with storage.connect_s3(address, "photos", region, bucket_in_name: is_in_name, link_address:)
+    with storage.in_s3(address, "photos", region, bucket_in_name: is_in_name, link_address:)
     body()
   }
 

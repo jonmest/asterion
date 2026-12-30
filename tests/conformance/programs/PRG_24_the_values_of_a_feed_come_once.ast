@@ -31,7 +31,7 @@ fn with_service[T, E](
 }
 
 test "the values of a feed come once" {
-  let left = async.simulate {
+  let left = async.simulated {
     with_service(Feed.new(Stream.from_items(["a", "b", "c"]))) {
       let changes = Notes.changes()
       let values = changes.values()
@@ -48,7 +48,7 @@ test "the values of a feed come once" {
 }
 
 test "closing before the first value ends the feed of the service" {
-  let sent = async.simulate {
+  let sent = async.simulated {
     async.scope(fn(scope) {
       let news: Channel[String] = scope.channel(1)
       with_service(Feed.new(news.stream())) { Notes.changes().values().close()? }?

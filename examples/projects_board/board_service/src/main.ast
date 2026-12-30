@@ -78,8 +78,8 @@ fn main() {
   let changes: Publisher[Versioned[Change]] = scope.publisher()
 
   with store.holding(start, fn(stored) save(data, stored)?, changes)
-  with store.keeping_sessions
-  with oauth.connect
+  with store.session_store
+  with oauth.client
   with elsewhere.named(entrance.map(fn(entrance) entrance.name))
 
   let tls = keys()?

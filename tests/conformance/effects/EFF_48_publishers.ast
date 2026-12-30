@@ -11,7 +11,7 @@ fn all[T](channel: Channel[T]) -> Array[T] does Async {
 }
 
 test "every subscriber gets every value published after it subscribed, in order" {
-  let got = async.simulate {
+  let got = async.simulated {
     async.scope(fn(s) {
       let news: Publisher[String] = s.publisher()
       news.publish("before anyone listened")
@@ -29,7 +29,7 @@ test "every subscriber gets every value published after it subscribed, in order"
 }
 
 test "a subscriber whose channel is full is dropped, and the others go on" {
-  let got = async.simulate {
+  let got = async.simulated {
     async.scope(fn(s) {
       let news: Publisher[i32] = s.publisher()
       let slow = news.subscribe(1)
@@ -45,7 +45,7 @@ test "a subscriber whose channel is full is dropped, and the others go on" {
 }
 
 test "a subscriber that waits gets each value at once" {
-  let got = async.simulate {
+  let got = async.simulated {
     async.scope(fn(s) {
       let news: Publisher[i32] = s.publisher()
       let mine = news.subscribe(1)
@@ -70,7 +70,7 @@ test "a subscriber that waits gets each value at once" {
 }
 
 test "closing the channel ends the subscription" {
-  let counts = async.simulate {
+  let counts = async.simulated {
     async.scope(fn(s) {
       let news: Publisher[i32] = s.publisher()
       let one = news.subscribe(2)
@@ -87,7 +87,7 @@ test "closing the channel ends the subscription" {
 }
 
 test "when the scope of the publisher ends, its subscribers' channels are closed" {
-  let got = async.simulate {
+  let got = async.simulated {
     async.scope(fn(outer) {
       let found: Channel[Channel[i32]] = outer.channel(1)
       async.scope(fn(inner) {

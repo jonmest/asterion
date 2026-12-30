@@ -19,7 +19,7 @@ import std/system/env (Env)
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with postgres.connect(Env.variable("DATABASE_URL")?)?
+  with postgres.database(Env.variable("DATABASE_URL")?)?
   Database.execute(sql"select sleep")?
 }
 "#;
@@ -30,7 +30,7 @@ import std/database (Database, sql)
 import std/database/sqlite
 
 fn main() {
-  with sqlite.connect("work/data.db")?
+  with sqlite.database("work/data.db")?
   Database.execute(sql"create table notes (text text) strict")?
   async.scope(fn(scope) {
     scope.spawn {

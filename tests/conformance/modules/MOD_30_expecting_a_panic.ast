@@ -113,7 +113,7 @@ test "deferred code inside of the function does not run and outside of it does" 
 
 test "a panic in a task ends the scope and is the panic of the function" {
   let message = assert_panics {
-    async.simulate(fn() {
+    async.simulated(fn() {
       async.scope(fn(s) {
         s.spawn(fn() {
           Async.sleep(Duration.millis(5))
@@ -128,7 +128,7 @@ test "a panic in a task ends the scope and is the panic of the function" {
 }
 
 test "a function that waits can be expected to panic inside of a simulation" {
-  let messages = async.simulate(fn() {
+  let messages = async.simulated(fn() {
     let first = assert_panics {
       Async.sleep(Duration.millis(10))
       panic("slept")
@@ -145,8 +145,8 @@ test "a function that waits can be expected to panic inside of a simulation" {
 
 test "the scope of an earlier panic does not keep the next scope from working" {
   let _message = assert_panics {
-    async.simulate(fn() { async.scope(fn(s) { s.spawn(fn() { panic("first") }) }) })
+    async.simulated(fn() { async.scope(fn(s) { s.spawn(fn() { panic("first") }) }) })
   }
-  let value = async.simulate(fn() { async.scope(fn(s) { Task.wait(s.spawn(fn() { 7 })) }) })
+  let value = async.simulated(fn() { async.scope(fn(s) { Task.wait(s.spawn(fn() { 7 })) }) })
   assert(value == 7)
 }

@@ -14,7 +14,7 @@ type Prices = Cache[String, i32, String]
 /// Runs `body` with a shop that needs 100 milliseconds for an answer, which is how often it was asked,
 /// and fails for `"none"`. Gives the names that it was asked for as well.
 fn with_shop[T](body: fn() -> T does (Async, Clock, Shop)) -> (T, Array[String]) {
-  async.simulate {
+  async.simulated {
     let mut asked: Array[String] = []
     handle body() {
       Shop.price(name) => {
@@ -126,7 +126,7 @@ test "a full cache takes new values, and keeps those that are used" {
 
 test "asking for a key while its value is made is a panic, and not a wait without end" {
   let message = assert_panics {
-    async.simulate {
+    async.simulated {
       let numbers: Cache[String, i32, Never] = Cache.new(most: 3, lives: Duration.hours(1))
       numbers.get("a") { numbers.get("b") { numbers.get("a") { 1 } } }
     }
@@ -134,7 +134,7 @@ test "asking for a key while its value is made is a panic, and not a wait withou
   assert(message.contains("this task already holds the lock"))
 
   let none = assert_panics {
-    async.simulate { let _: Prices = Cache.new(most: 0, lives: Duration.hours(1)) }
+    async.simulated { let _: Prices = Cache.new(most: 0, lives: Duration.hours(1)) }
   }
 
   assert(none.contains("room for at least one value"))
@@ -156,7 +156,7 @@ test "a value is never older than its time, nor than the last removal" {
     let steps: Array[Step] = any()
     let most: usize = one_of(1..=4)
 
-    async.simulate {
+    async.simulated {
       let times: Cache[u8, i64, Never] = Cache.new(most:, lives: Duration.millis(50))
       let now = fn() Clock.elapsed().to_millis()
       let mut removed: Map[u8, i64] = Map.new()

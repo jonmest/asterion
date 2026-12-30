@@ -12,7 +12,7 @@ fn after[T](millis: i64, value: T) -> T does Async {
 fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
 
 test "both give results of different types, and take as long as the longer one" {
-  let (both, took) = async.simulate {
+  let (both, took) = async.simulated {
     let both = async.both(fn() after(30, "tea"), fn() after(20, 3))
     (both, millis())
   }
@@ -23,7 +23,7 @@ effect Log { fn write(text: String) -> Unit }
 
 fn logged[T](body: fn() -> T does (Async, Clock, Log)) -> (T, Array[String]) {
   let mut lines: Array[String] = []
-  let value = handle async.simulate(body) {
+  let value = handle async.simulated(body) {
     Log.write(text) => {
       lines = lines.push(text)
       resume(())
@@ -53,7 +53,7 @@ test "a failure of one of both cancels the other one" {
 }
 
 test "map with a block, a few at a time" {
-  let (lengths, took) = async.simulate {
+  let (lengths, took) = async.simulated {
     let lengths = lengths(["a", "bb", "ccc", "dddd", "eeeee"])
     (lengths, millis())
   }
@@ -92,7 +92,7 @@ fn queued[T](body: fn() -> T does (Async, Clock, Queue)) -> (T, i64, i64, i64) {
   let mut done: i64 = 0
   let mut most: i64 = 0
 
-  let value = handle async.simulate(body) {
+  let value = handle async.simulated(body) {
     Queue.take() => {
       taken += 1
       most = most.max(taken - done)
@@ -146,7 +146,7 @@ test "each that fails cancels the others and closes the stream" {
 
 test "the stream of each can fail as well" {
   let odd = Stream.from_items(["1", "2", "x", "4"]).map(fn(text) i32.parse(text)?)
-  let failed = async.simulate {
+  let failed = async.simulated {
     let failed: Result[Unit, NumberError] =
       async.each(odd, at_once: 2, each: fn(_) Async.sleep(Duration.millis(1)))
     failed
@@ -155,7 +155,7 @@ test "the stream of each can fail as well" {
 }
 
 test "one that fails right after the first has ended changes nothing" {
-  let found = async.simulate {
+  let found = async.simulated {
     let first: Result[String, String] = async.first([
       fn() after(5, "tea"),
       fn() {

@@ -23,7 +23,7 @@ fn watched[T](body: fn() -> T does (Work, Async)) -> (T, i32, i32) {
   let mut most = 0
   let mut began = 0
 
-  let result = async.simulate {
+  let result = async.simulated {
     handle body() {
       Work.begin(_) => {
         began += 1
@@ -89,5 +89,5 @@ test "nothing to run at once is a panic" {
   let none = assert_panics { let _ = watched(fn() async.map([1], at_once: 0, change: work)) }
   assert(none.contains("at least one task"))
   let empty: Array[fn() -> i32 does Async] = []
-  assert(assert_panics { async.simulate { async.first(empty) } }.contains("at least one body"))
+  assert(assert_panics { async.simulated { async.first(empty) } }.contains("at least one body"))
 }

@@ -142,7 +142,7 @@ fn main(writer: &mut Writer) -> String {
         }
     }
     let calls = if writer.tasks == Tasks::Here {
-        format!("async.simulate {{\n{calls}}}\n")
+        format!("async.simulated {{\n{calls}}}\n")
     } else {
         calls
     };

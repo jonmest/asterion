@@ -15,7 +15,7 @@ import std/core/stream (Stream)
 /// import std/async (Async)
 /// import std/time (duration)
 ///
-/// let lengths = async.simulate {
+/// let lengths = async.simulated {
 ///   with word = async.map(["tea", "bread"], at_once: 8)
 ///   Async.sleep(duration"1s")
 ///   word.char_len()
@@ -68,7 +68,7 @@ pub(pkg) fn map[A, B, E](
 /// import std/core/stream (Stream)
 /// import std/time (Clock, Duration)
 ///
-/// let taken = async.simulate {
+/// let taken = async.simulated {
 ///   let start = Clock.elapsed()
 ///   async.each(Stream.from_items([5, 1, 1, 1]), at_once: 2, each: fn(seconds) Async.sleep(Duration.seconds(seconds)))
 ///   Clock.elapsed() - start
@@ -106,7 +106,7 @@ pub(pkg) fn each[T, E](
 /// ```ml
 /// import std/async
 ///
-/// let (name, price) = async.simulate { async.both(fn() "tea", fn() 3) }
+/// let (name, price) = async.simulated { async.both(fn() "tea", fn() 3) }
 /// assert(name == "tea" && price == 3)
 /// ```
 pub(pkg) fn both[A, B, E](

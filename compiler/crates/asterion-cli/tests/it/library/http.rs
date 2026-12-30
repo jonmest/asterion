@@ -68,7 +68,7 @@ fn answer(serve: kept fn() -> Unit does (HttpServer, HttpStream, Async, Clock, L
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  print_line(answer(fn() pretend.in_memory([], body: serve)?)?)
+  print_line(answer(fn() pretend.oauth([], body: serve)?)?)
   print_line(answer(fn() http.without_server(serve)?)?)
 }
 "#;

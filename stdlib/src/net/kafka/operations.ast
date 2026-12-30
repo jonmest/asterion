@@ -1,5 +1,5 @@
 /// What programs do with Kafka, as an effect. Programs call the functions of `std/net/kafka`, which
-/// perform it, and `connect` and `collected` handle it.
+/// perform it, and `client` and `collected` handle it.
 
 import std/net/kafka/error (KafkaError)
 import std/net/kafka/message (Message)

@@ -82,7 +82,7 @@ test "a table of pairs" {
 }
 
 test "tasks share them" {
-  with async.simulate
+  with async.simulated
   let shared = row()
 
   let names = async.map([1, 2, 3], at_once: 3, change: fn(round) {

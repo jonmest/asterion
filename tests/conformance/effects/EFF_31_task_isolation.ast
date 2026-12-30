@@ -13,7 +13,7 @@ test "tasks can copy a mutable value, keep their own mutable state, and return r
   outside = 25
 
   let second_snapshot = outside
-  let sum = async.simulate(fn() {
+  let sum = async.simulated(fn() {
     async.scope(fn(s) {
       let a = s.spawn(fn() {
         let mut local_count = first_snapshot

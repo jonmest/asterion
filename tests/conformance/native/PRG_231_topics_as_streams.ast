@@ -12,7 +12,7 @@ fn value(received: Received) -> String {
 }
 
 test "`read` gives every message that was there when it began" {
-  let (read, _) = async.simulate {
+  let (read, _) = async.simulated {
     with log.ignored
     kafka.collected(given: given()) {
       let mut read: Array[String] = []
@@ -30,7 +30,7 @@ test "`read` gives every message that was there when it began" {
 }
 
 test "`read` can begin at a time" {
-  let (count, _) = async.simulate {
+  let (count, _) = async.simulated {
     with log.ignored
     kafka.collected(given: given()) {
       Async.sleep(duration"1h")
@@ -43,7 +43,7 @@ test "`read` can begin at a time" {
 }
 
 test "`follow` says once that everything came, and goes on" {
-  let (seen, _) = async.simulate {
+  let (seen, _) = async.simulated {
     with log.ignored
     kafka.collected(given: given()) {
       let (seen, _) = async.both(
@@ -74,7 +74,7 @@ test "`follow` says once that everything came, and goes on" {
 }
 
 test "a loop can end before the topic does" {
-  let (first, _) = async.simulate {
+  let (first, _) = async.simulated {
     with log.ignored
     kafka.collected(given: given()) {
       let mut first = 0

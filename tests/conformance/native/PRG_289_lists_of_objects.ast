@@ -8,12 +8,12 @@ import std/system/files (Files)
 fn with_each(
   body: fn() -> Unit does (Storage, Files, Async, Fail[StorageError]),
 ) -> Unit does Fail[StorageError] {
-  async.simulate {
+  async.simulated {
     with files.in_memory(contents: [])
     with storage.in_memory
     body()?
   }?
-  async.simulate {
+  async.simulated {
     with files.in_memory(contents: [])
     with storage.in_folder("photos")
     body()?

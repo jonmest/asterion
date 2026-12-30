@@ -55,7 +55,7 @@ test "never more than so many in any stretch of time, whoever waits and gives up
     let each: i64 = one_of(1..=50)
     let mut counted: Array[(String, i64)] = []
 
-    handle async.simulate(fn() {
+    handle async.simulated(fn() {
       let rate = Rate.new(most:, each: Duration.millis(each))
       async.scope(fn(all) {
         for steps in tasks {

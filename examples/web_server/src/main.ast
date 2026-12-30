@@ -17,7 +17,7 @@ pub effect Counter {
 }
 
 /// Runs `body` with a counter that starts at 1.
-pub fn counting[T, E](body: fn() -> T does (Counter, E)) -> T does E {
+pub fn counter[T, E](body: fn() -> T does (Counter, E)) -> T does E {
   let mut count = 0
   handle body() {
     Counter.next() => {
@@ -56,7 +56,7 @@ fn main() {
     Route.get("/events", ticks),
     static.files("/files", "examples/web_server/public"),
   ])
-  counting { HttpServer.serve("127.0.0.1:8081", routes)? }?
+  counter { HttpServer.serve("127.0.0.1:8081", routes)? }?
 }
 
 fn ask(path: String) -> Response does Counter, Fail[HttpError] {
@@ -64,14 +64,14 @@ fn ask(path: String) -> Response does Counter, Fail[HttpError] {
 }
 
 test "the routes answer without a server" {
-  with counting
+  with counter
   assert(ask("/hello?name=Ada%20Lovelace")?.read_text()? == "hello Ada Lovelace")
   assert(ask("/hello")?.read_text()? == "hello world")
   assert(ask("/missing")?.status == 404)
 }
 
 test "the handler keeps the counter between requests" {
-  let first = counting { ask("/count")?.read_text()? }?
-  let next = counting { (ask("/count")?.read_text()?, ask("/count")?.read_text()?) }?
+  let first = counter { ask("/count")?.read_text()? }?
+  let next = counter { (ask("/count")?.read_text()?, ask("/count")?.read_text()?) }?
   assert(first == "count 1" && next == ("count 1", "count 2"))
 }

@@ -221,7 +221,7 @@ fn simulated(line: String) -> String {
   let (steps, _) = read_block(numbers, 0)
   let mut said: Array[String] = []
 
-  handle async.simulate(fn() {
+  handle async.simulated(fn() {
     async.scope(fn(scope) {
       let world = World {
         channels: [scope.channel(1), scope.channel(2)],

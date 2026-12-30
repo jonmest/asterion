@@ -5,7 +5,7 @@
 /// import std/async/rate (Rate)
 /// import std/time (duration)
 ///
-/// let tries = async.simulate {
+/// let tries = async.simulated {
 ///   let logins = Rate.new(most: 2, each: duration"15m")
 ///   ["ada", "ada", "bob", "ada"].map(fn(name) logins.take(name).is_ok())
 /// }

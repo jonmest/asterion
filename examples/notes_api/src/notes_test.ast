@@ -42,12 +42,12 @@ fn service_among[T](
   table: Array[FakeRoute],
   body: fn() -> T does (Store, Requests, Changes, Http, HttpStream, Async),
 ) -> T {
-  with async.simulate(start: Time.from_unix_millis(1000))
-  with storage.memory_notes([])
-  with routes.counting_requests
+  with async.simulated(start: Time.from_unix_millis(1000))
+  with storage.in_memory([])
+  with routes.requests
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
-  with routes.publishing(changes)
+  with routes.changes(changes)
   with http.without_server
   with fake_http(table)
   body()
@@ -65,7 +65,7 @@ fn answered(request: Request) -> Response does Store, Requests, Changes, Http, H
 
 /// Runs `body` with `Notes` done by the code of the service.
 fn with_notes[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests, Changes, E {
-  routes.serving(body).expect("notes in memory")
+  routes.notes(body).expect("notes in memory")
 }
 
 /// Sends a call to the service as the page would, without a network.
@@ -384,10 +384,10 @@ fn waiting_files[T, E](body: fn() -> T does (Files, Async, E)) -> T does (Async,
 }
 
 test "cancelling a save frees the lock for the next one" {
-  with async.simulate(start: Time.from_unix_millis(1000))
+  with async.simulated(start: Time.from_unix_millis(1000))
   with waiting_files
 
-  handle storage.file_notes("notes", fn() {
+  handle storage.in_folder("notes", fn() {
     let first = async.timeout(Duration.millis(5)) { Store.create("First", "one") }
     assert(first == None)
     let second = async.timeout(Duration.millis(200)) { Store.create("Second", "two") }

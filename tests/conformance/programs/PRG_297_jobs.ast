@@ -21,7 +21,7 @@ fn runs(
   each: Duration = duration"10s",
   longest: Duration = duration"1m",
 ) -> (i32, Array[String]) {
-  with async.simulate
+  with async.simulated
   let mut count = 0
 
   let (ended, entries) = log.collected {

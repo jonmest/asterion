@@ -114,7 +114,7 @@ test "the type can be one of a type parameter, and the items can be a block" {
 }
 
 test "the values of a channel have the type in the loop" {
-  with async.simulate
+  with async.simulated
   let sum = async.scope(fn(scope) {
     let numbers = scope.channel(1)
     scope.spawn {

@@ -7,10 +7,10 @@ import std/time (Time)
 import core/names (AppId, OrgId, Source)
 import core/orgs (Position, Switched)
 import core/registry (Event, Log)
-import logs (Logs, LogsError)
+import logs/effect (Logs, LogsError)
 
 /// Every column belongs to the key: an event that comes again is there already.
-pub fn migrations() -> Array[Migration] {
+pub(pkg) fn migrations() -> Array[Migration] {
   let tables = """
     create table names (
       app text not null,
@@ -49,7 +49,7 @@ type SwitchRow = {
 } deriving (ToRow, FromRow)
 
 /// Runs `body` with the logs in the database.
-pub fn keep[T, E](body: fn() -> T does (Logs, E)) -> T does Database, E {
+pub(pkg) fn in_postgres[T, E](body: fn() -> T does (Logs, E)) -> T does Database, E {
   handle body() {
     Logs.add(events) => resume(add(events).map_err(for_logs))
     Logs.read(logs) => resume(read(logs).map_err(for_logs))

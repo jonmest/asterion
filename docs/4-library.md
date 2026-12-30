@@ -1940,7 +1940,7 @@ fn main() {
 
 ```ml
 /// Waiting, while other tasks run. What needs it can be cancelled while it waits, and a test handles it with
-/// `async.simulate`, where waiting takes no time.
+/// `async.simulated`, where waiting takes no time.
 pub effect Async {
   /// Waits for at least `duration`. In a loop, it does something again and again:
   ///
@@ -1969,7 +1969,7 @@ pub effect Async {
 /// import std/async (Async)
 /// import std/time (duration)
 ///
-/// let lengths = async.simulate {
+/// let lengths = async.simulated {
 ///   with word = async.map(["tea", "bread"], at_once: 8)
 ///   Async.sleep(duration"1s")
 ///   word.char_len()
@@ -1997,7 +1997,7 @@ fn map[A, B, E](
 /// import std/core/stream (Stream)
 /// import std/time (Clock, Duration)
 ///
-/// let taken = async.simulate {
+/// let taken = async.simulated {
 ///   let start = Clock.elapsed()
 ///   async.each(Stream.from_items([5, 1, 1, 1]), at_once: 2, each: fn(seconds) Async.sleep(Duration.seconds(seconds)))
 ///   Clock.elapsed() - start
@@ -2018,7 +2018,7 @@ fn each[T, E](
 /// ```ml
 /// import std/async
 ///
-/// let (name, price) = async.simulate { async.both(fn() "tea", fn() 3) }
+/// let (name, price) = async.simulated { async.both(fn() "tea", fn() 3) }
 /// assert(name == "tea" && price == 3)
 /// ```
 ///
@@ -2046,7 +2046,7 @@ fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
 /// import std/async (Async)
 /// import std/time (duration)
 ///
-/// let answer = async.simulate {
+/// let answer = async.simulated {
 ///   async.timeout(duration"5s") {
 ///     Async.sleep(duration"1h")
 ///     "late"
@@ -2168,7 +2168,7 @@ fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
 /// import std/async (Async)
 /// import std/time (Clock, duration)
 ///
-/// let slept = async.simulate {
+/// let slept = async.simulated {
 ///   let start = Clock.now()
 ///   Async.sleep(duration"24h")
 ///   Clock.now().since(start)
@@ -2177,7 +2177,7 @@ fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
 /// ```
 ///
 /// Also known as `fake_timers`, `virtual_time`, `run_test`.
-fn simulate[T, E](
+fn simulated[T, E](
   start: Time = epoch,
   body: fn() -> T does (Async, Clock, E),
 ) -> T does E
@@ -2193,7 +2193,7 @@ fn simulate[T, E](
 fn check() -> Unit does Async
 
 /// Waits for between half of `duration` and all of it, by chance, so that many programs that wait
-/// for the same thing do not come back at the same moment. In `async.simulate` it is all of it.
+/// for the same thing do not come back at the same moment. In `async.simulated` it is all of it.
 ///
 /// Also known as `jitter`.
 fn sleep_about(duration: Duration) -> Unit does Async
@@ -2265,7 +2265,7 @@ fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)]
 ///
 /// type Question = | Double { number: i32, answer: Channel[i32] }
 ///
-/// let found = async.simulate {
+/// let found = async.simulated {
 ///   with tasks = async.scope
 ///   let inbox: Channel[Question] = tasks.channel(8)
 ///   defer inbox.close()
@@ -2337,7 +2337,7 @@ import std/async (Async)
 import std/async/cache (Cache)
 import std/time (duration)
 
-async.simulate {
+async.simulated {
   let prices: Cache[String, i32, Never] = Cache.new(most: 1000, lives: duration"1m")
   let price = prices.get("tea") {
     Async.sleep(duration"200ms")
@@ -2396,7 +2396,7 @@ import std/async
 import std/async/rate (Rate)
 import std/time (duration)
 
-let tries = async.simulate {
+let tries = async.simulated {
   let logins = Rate.new(most: 2, each: duration"15m")
   ["ada", "ada", "bob", "ada"].map(fn(name) logins.take(name).is_ok())
 }
@@ -2454,7 +2454,7 @@ fn queues(region: String) -> String does (
 }
 
 fn main() {
-  with aws.connect?
+  with aws.machine_keys?
   print_line(queues(aws.region()?)?)
 }
 ```
@@ -2482,7 +2482,7 @@ pub type AwsError =
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
 
-/// The keys with which requests to AWS are signed. `aws.connect` finds them where the tools of AWS do, and
+/// The keys with which requests to AWS are signed. `aws.machine_keys` finds them where the tools of AWS do, and
 /// `aws.keys` has one that is given. `aws.send` asks for them.
 /// Its operations are for a handler, and can change.
 pub effect AwsKeys {
@@ -2518,13 +2518,15 @@ pub effect AwsKeys {
 /// import std/net/http (Request)
 ///
 /// fn main() {
-///   with aws.connect?
+///   with aws.machine_keys?
 ///   let region = aws.region()?
 ///   let request = Request.new(Get, "${aws.address("lambda", region)?}/2015-03-31/functions/")
 ///   print_line(aws.send(request, "lambda", region)?.read_text()?)
 /// }
 /// ```
-fn connect[T, E](
+///
+/// Also known as `connect`, `default_credentials`.
+fn machine_keys[T, E](
   profile: Option[String] = None,
   body: fn() -> T does (AwsKeys, E),
 ) -> T does Http, Env, Files, Clock, Async, Fail[AwsError], E
@@ -2683,7 +2685,7 @@ fn keep(name: String, letter: String) -> String does Storage, Fail[StorageError]
 
 fn main() {
   with aws.keys(Credentials.new(Env.variable("STORAGE_KEY")?, Env.variable("STORAGE_SECRET")?))
-  with storage.connect_s3("https://storage.example.com", "letters", "us-east-1")
+  with storage.in_s3("https://storage.example.com", "letters", "us-east-1")
   print_line(keep("tea.txt", "Dear Ada")?)
 }
 ```
@@ -2701,7 +2703,7 @@ Works only in native programs.
 
 ```ml
 /// Runs `body` with the objects of a bucket on the server at `address`, such as `https://storage.example.com`, with the
-/// keys of `aws.keys` or `aws.connect` around it. Nothing is sent before the first operation.
+/// keys of `aws.keys` or `aws.machine_keys` around it. Nothing is sent before the first operation.
 ///
 /// - `region` is the one that signatures name: `us-east-1` for most servers that have only one.
 /// - `bucket_in_name` is for `https://photos.example.com` in place of `https://example.com/photos`, as AWS wants it.
@@ -2718,8 +2720,8 @@ Works only in native programs.
 /// import std/cloud/storage (Storage)
 ///
 /// fn main() {
-///   with aws.connect?
-///   with storage.connect_s3(
+///   with aws.machine_keys?
+///   with storage.in_s3(
 ///     "https://s3.eu-north-1.amazonaws.com",
 ///     "photos",
 ///     "eu-north-1",
@@ -2728,7 +2730,9 @@ Works only in native programs.
 ///   for photo in Storage.list("2026/")? { print_line(photo.key) }
 /// }
 /// ```
-fn connect_s3[T, E](
+///
+/// Also known as `connect`, `s3`.
+fn in_s3[T, E](
   address: String,
   bucket: String,
   region: String,
@@ -4926,7 +4930,7 @@ fn column[T: FromColumn](row: local Row, name: String) -> T does Fail[DatabaseEr
 - `Row`, an opaque type. One row of an answer. Traits: `Debug`.
 
 ```ml
-/// A database. `postgres.connect` and `sqlite.connect` give one to the code in their block, and
+/// A database. `postgres.database` and `sqlite.database` give one to the code in their block, and
 /// `sqlite.in_memory` and `postgres.in_test` to a test. Programs call `Database.query`
 /// and the others. Its operations are for a handler, and can change: `driver.answered` is one.
 pub effect Database {
@@ -5386,7 +5390,7 @@ import std/time (duration)
 
 fn main() {
   with log.to_standard_error
-  with postgres.connect(Env.variable("DATABASE_URL")?)?
+  with postgres.database(Env.variable("DATABASE_URL")?)?
   with observed.logged(longest: duration"200ms")
   let count: i64 = Database.query_one(sql"select count(*) from orders")?
   print_line("${count}")
@@ -5436,7 +5440,7 @@ Works only in native programs.
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   with postgres.connect(Env.variable("DATABASE_URL")?)?
+///   with postgres.database(Env.variable("DATABASE_URL")?)?
 ///   with observed.logged(longest: duration"200ms")
 ///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
 ///   print_line("${count}")
@@ -5479,7 +5483,7 @@ import std/system/env (Env)
 
 fn main() {
   with log.to_standard_error
-  with postgres.connect(Env.variable("DATABASE_URL")?, connections: 20)?
+  with postgres.database(Env.variable("DATABASE_URL")?, connections: 20)?
   let count: i64 = Database.query_one(sql"select count(*) from orders")?
   print_line("${count} orders")
 }
@@ -5491,7 +5495,7 @@ Works only in native programs.
 - `Notifications`, an opaque type. For a handler of `Postgres`: a connection that hears what others send to a channel.
 
 ```ml
-/// The client of Postgres, which only the native target has. `connect`, `Postgres.listen`, and
+/// The client of Postgres, which only the native target has. `database`, `Postgres.listen`, and
 /// `in_test` perform its operations. Its operations are for a handler, and can change.
 pub effect Postgres {
   /// Opens a first connection, so that a wrong address or password is a failure at once.
@@ -5580,7 +5584,9 @@ pub effect Postgres {
 /// or for a server that starts, and may take `within`. A server that goes away, a pooler such as
 /// PgBouncer between the two, and a password in the address that is changed later need no settings:
 /// statements that cannot be sent fail with `NotConnected`, and the next ones find a new connection.
-fn connect[T, E](
+///
+/// Also known as `connect`, `pool`.
+fn database[T, E](
   url: String,
   connections: usize = 10,
   wait: Duration = duration"5s",
@@ -5611,7 +5617,7 @@ fn connect[T, E](
 /// }
 /// ```
 ///
-/// It has a connection of its own beside those of `connect`, and connects again for as long as it takes.
+/// It has a connection of its own beside those of `database`, and connects again for as long as it takes.
 /// It fails only if the first connection does, or if a pooler stands between, where nothing would ever
 /// arrive: use the address of the database itself then.
 ///
@@ -5665,7 +5671,7 @@ fn welcome(session: String, name: String) -> Option[Visitor] does Redis, Fail[Re
 }
 
 fn main() {
-  with redis.connect("redis://localhost:6379")?
+  with redis.client("redis://localhost:6379")?
   print_line(welcome("session:7", "Ada")?.debug())
 }
 ```
@@ -5698,7 +5704,7 @@ pub type RedisError =
   /// The value that is there, or the reply, cannot be read as the type that was asked for.
   | Unreadable(String)
 
-  /// The reply has more bytes than `connect` allows. The command was done.
+  /// The reply has more bytes than `client` allows. The command was done.
   | TooLarge { most_bytes: usize }
 
   /// The address or the command cannot be used, so nothing was sent.
@@ -5723,7 +5729,9 @@ pub type RedisError =
 ///
 /// It needs a server on its own, or the one of a group that takes writes, and not a cluster, whose
 /// servers share the keys.
-fn connect[T, E](
+///
+/// Also known as `connect`, `pool`.
+fn client[T, E](
   url: String,
   connections: usize = 10,
   wait: Duration = duration"5s",
@@ -5735,14 +5743,14 @@ fn connect[T, E](
 /// Runs `body` with a server in memory that is empty at the beginning, for tests. It knows the commands
 /// behind the functions of `std/database/redis` and the modules below it, and some more, and does with
 /// them what a real one does. It refuses other commands, and scripts, and says so. Values end by
-/// `Clock`, so in `async.simulate` they end with the time that the code sleeps.
+/// `Clock`, so in `async.simulated` they end with the time that the code sleeps.
 ///
 /// ```ml
 /// import std/async
 /// import std/database/redis (Redis)
 ///
 /// test "each visit counts" {
-///   with async.simulate
+///   with async.simulated
 ///   with redis.in_memory
 ///   let _ = Redis.increment("visits:Ada")?
 ///   assert(Redis.increment("visits:Ada")? == 2)
@@ -6046,7 +6054,7 @@ fn cmd(text: Array[String], values: Array[Array[Array[u8]]] from ToParts) -> Red
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   with redis.connect(Env.variable("REDIS_URL")?)?
+///   with redis.client(Env.variable("REDIS_URL")?)?
 ///   with redis.logged
 ///   Redis.set("greeting", "Good evening")?
 /// }
@@ -6079,7 +6087,7 @@ fn traced[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Trace, E
 
 ```ml
 /// A server of Redis or Valkey: call `Redis.get(key)` and the others, also those of the modules below this one.
-/// `redis.connect` and `redis.in_memory` handle it. Its operations are for a handler, and can change. While one
+/// `redis.client` and `redis.in_memory` handle it. Its operations are for a handler, and can change. While one
 /// waits, other tasks run.
 pub effect Redis {
   /// Sends commands one right after the other over one connection, and gives the reply to each.
@@ -6523,7 +6531,7 @@ import std/database (Database, Migration, sql)
 import std/database/sqlite
 
 fn main() {
-  with sqlite.connect("notes.db")?
+  with sqlite.database("notes.db")?
   let sql = "create table notes (id integer primary key, text text not null) strict"
   Database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
   let count: i64 = Database.query_one(sql"select count(*) from notes")?
@@ -6536,7 +6544,7 @@ Works only in native programs.
 - `SqlitePool`, an opaque type. For a handler of `Sqlite`: a database that is open. `Sqlite.close` ends its use.
 
 ```ml
-/// Files with a database, which only the native target has. `connect` performs its operations.
+/// Files with a database, which only the native target has. `database` performs its operations.
 /// Its operations are for a handler, and can change.
 pub effect Sqlite {
   /// Opens the file, so that one that is no database is a failure at once.
@@ -6604,7 +6612,9 @@ pub effect Sqlite {
 /// So a program has several connections, and what holds for one of them is refused as a statement: `attach`, and a
 /// `pragma` that changes a setting, such as `foreign_keys`. A temporary table belongs to one of them as well,
 /// so a transaction that makes one also drops it.
-fn connect[T, E](
+///
+/// Also known as `connect`, `open`.
+fn database[T, E](
   path: String,
   readers: usize = 4,
   wait: Duration = duration"5s",
@@ -8139,7 +8149,7 @@ import std/time (Duration)
 fn main() {
   with log.to_standard_error
   if Env.arguments() == ["serve"] {
-    // The list has `orders.orders_service(taking_orders)` as well.
+    // The list has `orders.orders_service(taking.orders)` as well.
     grpc.serve("0.0.0.0:50051", health.with_health([]))?
   } else {
     // `with orders.orders_at(server)` begins the code that performs `Orders`.
@@ -8532,7 +8542,7 @@ import std/observe/log
 
 fn main() {
   with log.to_standard_error
-  // The list has the services of the program, such as `orders.orders_service(taking_orders)`.
+  // The list has the services of the program, such as `orders.orders_service(taking.orders)`.
   grpc.serve("0.0.0.0:50051", health.with_health([]))?
 }
 
@@ -8575,7 +8585,7 @@ fn main() {
   with log.to_standard_error
   with metrics.in_memory
   with trace.ignored
-  // The list has the services of the program, such as `orders.orders_service(taking_orders)`.
+  // The list has the services of the program, such as `orders.orders_service(taking.orders)`.
   let services = health.with_health([]) |> Service.around(_, fn(next) {
     with observed.traced
     with observed.logged
@@ -10338,7 +10348,7 @@ fn bill() -> Unit does Kafka, Async, Console, Fail[KafkaError], Fail[DecodeError
 
 fn main() {
   with log.to_standard_error
-  with kafka.connect("localhost:9092")?
+  with kafka.client("localhost:9092")?
   place(Order { id: 7, sum: 1200 })?
   bill()?
 }
@@ -10351,7 +10361,7 @@ Works only in native programs.
 - `KafkaConnection`, an opaque type. For a handler of `KafkaClient`: connections that are open.
 
 ```ml
-/// The client of Kafka, which only native programs have. `connect` performs its operations, which
+/// The client of Kafka, which only native programs have. `client` performs its operations, which
 /// are those of `Kafka` but for the connections themselves. Its operations are for a handler, and can change.
 pub effect KafkaClient {
   fn open(
@@ -10439,11 +10449,13 @@ pub type Login =
 /// fn main() {
 ///   with log.to_standard_error
 ///   let password = Secret.new(Env.variable("KAFKA_PASSWORD")?)
-///   with kafka.connect("one.example.com:9093", login: Scram512 { user: "billing", password })?
+///   with kafka.client("one.example.com:9093", login: Scram512 { user: "billing", password })?
 ///   kafka.send(kafka.text("greetings", "hello"))?
 /// }
 /// ```
-fn connect[T, E](
+///
+/// Also known as `connect`.
+fn client[T, E](
   servers: String,
   login: Login = Nobody,
   roots: Option[String] = None,
@@ -10711,12 +10723,12 @@ fn problems() -> Array[String] does Kafka
 ```ml
 /// Runs `body` with topics that are only in memory, in which `given` are the first messages. Gives
 /// its result and what it sent. `consume` and `follow` end when nothing is left to do. In
-/// `async.simulate`, no time passes for tries and limits.
+/// `async.simulated`, no time passes for tries and limits.
 ///
 /// Topics have three partitions, as on real servers messages without the same key are in no order.
 /// With `twice`, every message comes a second time after it is done, as after a crash.
 ///
-/// What `connect` writes into the log about messages is there too, such as why one is set aside: `log.collected` gives
+/// What `client` writes into the log about messages is there too, such as why one is set aside: `log.collected` gives
 /// it to a test, and `log.ignored` is for one that is not about it.
 ///
 /// ```ml
@@ -10728,7 +10740,7 @@ fn problems() -> Array[String] does Kafka
 ///   let text = String.from_bytes(received.content()?).unwrap_or("")
 ///   kafka.send(kafka.text("loud", text.to_upper()))?
 /// }
-/// let (_, sent) = async.simulate {
+/// let (_, sent) = async.simulated {
 ///   with log.ignored
 ///   with kafka.collected(given: [kafka.text("quiet", "hello")])
 ///   kafka.consume("shouting", ["quiet"], each: shout)?
@@ -11462,7 +11474,7 @@ fn served[T, X: Display, E](
 ///   connection.read_line()?
 /// }
 ///
-/// let answer = async.simulate {
+/// let answer = async.simulated {
 ///   with tcp.answered(fn(connection) {
 ///     while let Some(line) = connection.read_line()? { connection.write_text("${line} pong\n")? }
 ///   })
@@ -15474,7 +15486,7 @@ pub type AtChange =
 ```
 
 ```ml
-/// Runs `body` while the clock stands still at `time`, for a test. `async.simulate` is for code that
+/// Runs `body` while the clock stands still at `time`, for a test. `async.simulated` is for code that
 /// waits: there, the clock goes on with everything that sleeps.
 ///
 /// ```ml
@@ -15556,7 +15568,7 @@ OAuth 2 and OpenID Connect: signing in with an account elsewhere, taking tokens 
 in the name of a program or of a person.
 
 This module has what the ones below it share: a `Provider`, which has the accounts, an `App`, which is this program as
-the provider knows it, and `connect`, which asks providers and keeps what they say.
+the provider knows it, and `client`, which asks providers and keeps what they say.
 
 | Module | For |
 |---|---|
@@ -15577,7 +15589,7 @@ fn main() {
   with log.to_standard_error
   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("from Google")))
   let google = SignIn.new(app, "https://shop.example.com/sign-in/back", Key.new())
-  with oauth.connect
+  with oauth.client
   HttpServer.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
     Ok(found) => http.text("hello ${found.person.name.unwrap_or("you")}")
     Err(problem) => Fail.raise(sign_in.refusal(problem))
@@ -15715,7 +15727,7 @@ pub type OAuthError =
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
 
-/// Asking providers. `oauth.connect` is its handler, and `pretend.in_memory` of `std/web/oauth/pretend` in a test. Programs
+/// Asking providers. `oauth.client` is its handler, and `pretend.oauth` of `std/web/oauth/pretend` in a test. Programs
 /// use `sign_in`, `bearer`, and `tokens`, which ask. Its operations are for a handler, and can change.
 pub effect OAuth {
   fn ask_provider(question: ProviderQuestion) -> ProviderAnswer does Fail[OAuthError]
@@ -15738,11 +15750,13 @@ pub effect OAuth {
 /// fn main() {
 ///   with log.to_standard_error
 ///   let routes: Array[Route[OAuth]] = []
-///   with oauth.connect
+///   with oauth.client
 ///   HttpServer.serve("127.0.0.1:8080", routes)?
 /// }
 /// ```
-fn connect[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clock, Random, E
+///
+/// Also known as `connect`.
+fn client[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clock, Random, E
 ```
 
 ## `std/web/oauth/bearer`
@@ -15854,7 +15868,7 @@ import std/web/oauth/sign_in (SignIn)
 
 test "somebody signs in" {
   with random.seeded(7)
-  with async.simulate
+  with async.simulated
 
   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("a secret")))
   let back = "https://shop.test/in/back"
@@ -15865,7 +15879,7 @@ test "somebody signs in" {
   })
 
   let ada = pretend.person("7", "Ada", "ada@shop.test")
-  with pretend.in_memory([Pretend.new(app, [back], [ada])])
+  with pretend.oauth([Pretend.new(app, [back], [ada])])
   let started = http.answer(routes, Request.new(Get, "/in"))?
   let answer = http.answer(routes, pretend.agree(started, "7"))?
   assert(answer.read_text()? == "hello Ada")
@@ -15907,10 +15921,10 @@ fn token_for(
   scopes: Array[String],
 ) -> String does Clock, Random
 
-/// Runs `body` with the providers `there` as the only thing that can be reached, and with `oauth.connect` around it. Two
+/// Runs `body` with the providers `there` as the only thing that can be reached, and with `oauth.client` around it. Two
 /// with the same `Provider` are one provider that knows two apps.
 ///
-/// `main` can have it as well, in place of `oauth.connect` while a service is developed: `pretend.agree` then answers
+/// `main` can have it as well, in place of `oauth.client` while a service is developed: `pretend.agree` then answers
 /// for the browser in a route that only such a program has. All that the service asks others is answered here.
 ///
 /// `instead` is asked first about each request, and its answer counts if it gives one: for another service that the
@@ -15918,7 +15932,7 @@ fn token_for(
 /// `instead: Some(fn(_) Some(http.empty(status: 503)))`.
 ///
 /// Also known as `mock`, `fake`.
-fn in_memory[T, E](
+fn oauth[T, E](
   there: Array[Pretend],
   instead: Option[fn(Request) -> Option[Response] does E] = None,
   body: fn() -> T does (OAuth, Http, E),

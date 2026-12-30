@@ -1,4 +1,4 @@
-/// Single requests to providers, for `connect` of `std/web/oauth`, which keeps their answers.
+/// Single requests to providers, for `client` of `std/web/oauth`, which keeps their answers.
 
 import std/async (Async)
 import std/core/secret (Secret)

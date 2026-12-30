@@ -93,10 +93,10 @@ fn world[T](body: fn() -> T does (All, Http, OAuth, Fail[OAuthError])) -> T {
   let mut key = "a"
   let mut away = false
 
-  let run: Result[T, OAuthError] = async.simulate {
+  let run: Result[T, OAuthError] = async.simulated {
     handle (attempt {
       with http.answered(fn(request) http.answer(routes(), request)?)
-      with oauth.connect
+      with oauth.client
       body()?
     }) {
       Clock.now() => resume(now)

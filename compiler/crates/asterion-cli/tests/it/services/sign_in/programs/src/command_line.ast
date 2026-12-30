@@ -66,7 +66,7 @@ test "somebody agrees once" {
   }
 
   with browser.world
-  with pretend.in_memory([there])
+  with pretend.oauth([there])
   with noted
 
   let found = tokens_for(app, browser.key(), show).expect("she agrees")
