@@ -32,6 +32,19 @@ pub enum Answer<'modules> {
 #[must_use]
 pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'modules> {
     let all = found::everything(modules);
+    called(&all, name).unwrap_or_else(|| similar(&all, name))
+}
+
+/// Everything that is called `name`, without a look at its words, which takes much longer.
+pub(crate) fn named<'modules>(modules: &'modules [Module], name: &str) -> Vec<Found<'modules>> {
+    match called(&found::everything(modules), name) {
+        Some(Answer::Named(named)) => named,
+        Some(Answer::Known { .. } | Answer::Similar { .. } | Answer::Nothing) | None => Vec::new(),
+    }
+}
+
+/// What has this name, or else what has it as another name.
+fn called<'modules>(all: &[Found<'modules>], name: &str) -> Option<Answer<'modules>> {
     let having = |has_name: &dyn Fn(&Found<'_>) -> bool| -> Vec<_> {
         let having = all.iter().filter(|found| has_name(found));
         having.copied().collect()
@@ -63,7 +76,7 @@ pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'module
         if let Some(task) =
             tasks::called(name).filter(|_| !named.is_empty() && named.iter().all(is_library))
         {
-            return known(&all, &task);
+            return Some(known(all, &task));
         }
     }
     // A type that has a function of its own does not get that of a trait.
@@ -71,10 +84,7 @@ pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'module
     if name.contains('.') && named.iter().any(is_own) {
         named.retain(is_own);
     }
-    if !named.is_empty() {
-        return Answer::Named(named);
-    }
-    similar(&all, name)
+    (!named.is_empty()).then_some(Answer::Named(named))
 }
 
 /// What has the words of `text`, or what is known about them.

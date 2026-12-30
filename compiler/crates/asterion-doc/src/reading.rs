@@ -1,5 +1,7 @@
 //! Reads what modules offer to others, with what an index passes on (MOD-33).
 
+use std::collections::BTreeMap;
+
 use asterion_syntax::ast::{AstNode, Import, ImportList};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
@@ -213,6 +215,10 @@ fn functions_of_types(index: &Read, all: &[Read], traits: &Traits) -> Vec<Item> 
             item.is_type() && item.kind != Kind::Trait && names.contains(&&item.name)
         });
         let types: Vec<_> = types.collect();
+        let headings = types
+            .iter()
+            .map(|ty| (&ty.name, heading_of(&ty.name, part, index, traits, all)));
+        let headings: BTreeMap<_, _> = headings.collect();
         let own = part.own.iter();
         let own = own.filter(|(audience, item)| {
             *audience == Audience::Everyone && item.kind == Kind::Function
@@ -222,15 +228,9 @@ fn functions_of_types(index: &Read, all: &[Read], traits: &Traits) -> Vec<Item> 
             let Some(ty) = subject(&item.code, &types) else {
                 continue;
             };
-            // Nobody can import a part of the prelude, so what the comment at its top says stands here.
             found.push(Item {
                 passed_on: Some(PassedOn {
-                    heading: if index.path == PRELUDE {
-                        let given = given(&ty.name, traits, all).unwrap_or_default();
-                        format!("{}\n\n{}{given}", heading_of(&ty.name), part.about)
-                    } else {
-                        heading_of(&ty.name)
-                    },
+                    heading: headings.get(&ty.name).cloned().unwrap_or_default(),
                     homes: vec![part.path.clone()],
                     names: part.names.clone(),
                 }),
@@ -257,9 +257,15 @@ fn subject<'types>(code: &str, types: &[&'types Item]) -> Option<&'types Item> {
         .or_else(|| named(code))
 }
 
-/// The heading of the functions of a type in a part of an index.
-fn heading_of(ty: &str) -> String {
-    format!("Functions of `{ty}`")
+/// The heading of the functions of a type in a part of an index. Nobody can import a part of the prelude, so
+/// what the comment at its top says stands here, and what traits give the type.
+fn heading_of(ty: &str, part: &Read, index: &Read, traits: &Traits, all: &[Read]) -> String {
+    let heading = format!("Functions of `{ty}`");
+    if index.path != PRELUDE {
+        return heading;
+    }
+    let given = given(ty, traits, all).unwrap_or_default();
+    format!("{heading}\n\n{}{given}", part.about)
 }
 
 /// The declaration behind the name of an import that passes it on, perhaps through other indexes.
