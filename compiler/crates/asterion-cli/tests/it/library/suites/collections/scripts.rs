@@ -55,13 +55,37 @@ fn suite() -> Suite {
         sets::KIND,
         texts::KIND,
     ];
+    // The same scripts on other keys, and on the sorted types.
+    let others = [
+        Kind {
+            name: "maps of pairs",
+            ..maps::NUMBERS
+        },
+        Kind {
+            name: "maps of own keys",
+            ..maps::NUMBERS
+        },
+        Kind {
+            name: "sorted maps of numbers",
+            ..maps::NUMBERS
+        },
+        Kind {
+            name: "sorted maps of texts",
+            ..maps::TEXTS
+        },
+        Kind {
+            name: "sorted sets",
+            ..sets::KIND
+        },
+    ];
     let mut chance = Chance::new(91);
     let mut all = Vec::new();
     let count = env::var_os("ASTERION_SCRIPTS").and_then(|count| count.to_str()?.parse().ok());
     let count = count.unwrap_or(SCRIPTS);
-    for kind in kinds {
+    let kinds = kinds.iter().map(|kind| (kind, count));
+    for (kind, count) in kinds.chain(others.iter().map(|kind| (kind, count / 4))) {
         for index in 0..count {
-            all.push(case(&kind, index, &mut chance));
+            all.push(case(kind, index, &mut chance));
         }
     }
     Suite {
