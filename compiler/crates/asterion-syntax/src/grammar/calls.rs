@@ -142,6 +142,13 @@ fn block(p: &mut Parser<'_>) {
              its type, as in `Point { x: 1 }`",
         );
         records::fields(p);
+    } else if p.nth(1) == SyntaxKind::DotDot {
+        p.error(
+            SpecRule::EXP_50,
+            "a block after a call holds statements; a record as an argument goes in parentheses, \
+             as in `f({ ..order, total: 5 })`",
+        );
+        records::block_or_update(p);
     } else {
         statements::block(p);
     }

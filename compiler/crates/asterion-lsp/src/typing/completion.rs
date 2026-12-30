@@ -314,10 +314,10 @@ fn record_end(source: &str, offset: usize) -> Option<usize> {
             .name()
             .map(|name| usize::from(name.syntax().text_range().end()));
     }
+    // While the record after `..` is typed, no field is asked about.
     let update = ast::UpdateExpr::cast(node)?;
-    update
-        .base()
-        .map(|base| usize::from(base.syntax().text_range().end()))
+    let base = update.base()?.value()?.syntax().text_range().end();
+    (base < at).then(|| usize::from(base))
 }
 
 pub(crate) fn is_name(character: char) -> bool {

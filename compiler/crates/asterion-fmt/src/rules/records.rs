@@ -6,6 +6,12 @@ use crate::comments;
 use crate::doc::Doc;
 use crate::lists::{self, FIELDS, Parts, SHORT};
 
+/// Whether this is `{ order with total: 5 }`, and not `{ ..order, total: 5 }`.
+pub(super) fn has_with(node: &SyntaxNode) -> bool {
+    let mut tokens = asterion_syntax::child_tokens(node);
+    tokens.any(|token| token.kind() == SyntaxKind::WithKw)
+}
+
 /// Formats `{ order with total: 5 }`. If the fields do not fit on the line, they follow the record
 /// that they change:
 /// ```text

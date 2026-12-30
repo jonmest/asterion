@@ -140,7 +140,7 @@ RestExpr = { value = "Expr" }
 RecordExpr = { name = "Expr", fields = "RecordExprFields" }
 RecordExprFields = { fields = "RecordExprField*" }
 RecordExprField = { name = "LowerIdent", value = "Expr" }
-UpdateExpr = { base = "Expr", fields = "RecordExprField*" }
+UpdateExpr = { base = "RestExpr",fields = "RecordExprField*" }
 IfExpr = { condition = "Expr", let_condition = "LetCondition", then_block = "Block@1", else_block = "Block#2@1", else_if = "IfExpr@1" }
 LetCondition = { pattern = "Pattern", value = "Expr" }
 MatchExpr = { value = "Expr", arms = "MatchArmList" }

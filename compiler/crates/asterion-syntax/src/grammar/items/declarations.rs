@@ -4,6 +4,7 @@ use asterion_spec::SpecRule;
 
 use crate::SyntaxKind;
 use crate::grammar::deriving::{self, Named};
+use crate::grammar::items::imports;
 use crate::grammar::items::type_declaration::type_declaration;
 use crate::grammar::{
     SEMICOLON, SEMICOLON_OR_COMMA, atoms, expressions, foreign, statements, types,
@@ -56,7 +57,7 @@ pub(crate) fn at_item(p: &Parser<'_>) -> bool {
 pub(crate) fn item(p: &mut Parser<'_>) {
     if p.at_keyword(SyntaxKind::ImportKw) {
         let start = p.start();
-        return import(p, start);
+        return imports::import(p, start);
     }
     p.skip_declaration_word();
     let item = p.start();
@@ -64,7 +65,7 @@ pub(crate) fn item(p: &mut Parser<'_>) {
     if has_visibility {
         visibility(p);
         if p.at_keyword(SyntaxKind::ImportKw) {
-            return import(p, item);
+            return imports::import(p, item);
         }
     }
     p.begin_declarations();
@@ -106,70 +107,6 @@ pub(crate) fn item(p: &mut Parser<'_>) {
             p.skip_until(SEMICOLON);
         }
     }
-}
-
-/// An import, whose visibility was read if it has one: `pub import yaml/parser with parse`.
-fn import(p: &mut Parser<'_>, import: Marker) {
-    if p.has_declarations() {
-        p.error(SpecRule::MOD_07, "imports go before all declarations");
-    }
-    p.bump_as(SyntaxKind::ImportKw);
-    p.report_import_braces();
-    p.expect(SyntaxKind::LowerIdent);
-    while p.eat(SyntaxKind::Slash) {
-        p.expect(SyntaxKind::LowerIdent);
-    }
-    if p.at(SyntaxKind::Dot) && p.nth(1) == SyntaxKind::Star {
-        p.error(
-            SpecRule::MOD_09,
-            "list the names to import, as in `with Order, confirm`",
-        );
-    } else if p.at(SyntaxKind::Dot) {
-        // The form that the language had before.
-        p.error(
-            SpecRule::MOD_08,
-            "the names of an import go after `with`, as in `import domain/order with Order`",
-        );
-    }
-    if p.at_word("as") && !p.at_new_statement() {
-        p.bump();
-        p.expect(SyntaxKind::LowerIdent);
-    }
-    // `with` continues a line, also at the start of the next one.
-    if p.eat(SyntaxKind::WithKw) {
-        imported_names(p);
-    }
-    import.complete(p, SyntaxKind::Import);
-}
-
-/// The names after `with`. A `,` at the end of a line goes on with the next line.
-fn imported_names(p: &mut Parser<'_>) {
-    if p.at(SyntaxKind::Star) {
-        return p.error(
-            SpecRule::MOD_09,
-            "list the names to import, as in `with Order, confirm`",
-        );
-    }
-    p.report_import_braces();
-    let list = p.start();
-    loop {
-        let name = p.start();
-        let is_name = if p.current().is_keyword_token() {
-            let case = p.recovered_case().unwrap_or(NameCase::Lower);
-            p.keyword_as_name(case);
-            true
-        } else {
-            p.eat(SyntaxKind::UpperIdent) || p.eat(SyntaxKind::LowerIdent)
-        };
-        if !is_name {
-            p.expected("a name to import");
-        }
-        name.complete(p, SyntaxKind::ImportName);
-        if !is_name || !p.eat_on_line(SyntaxKind::Comma) {
-            break;
-        }
-    }
-    list.complete(p, SyntaxKind::ImportList);
 }
 
 pub(crate) fn visibility(p: &mut Parser<'_>) {

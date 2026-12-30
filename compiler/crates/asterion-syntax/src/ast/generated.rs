@@ -2677,7 +2677,7 @@ impl AstNode for UpdateExpr {
 impl UpdateExpr {
     /// The base, if present.
     #[must_use]
-    pub fn base(&self) -> Option<Expr> {
+    pub fn base(&self) -> Option<RestExpr> {
         support::child(&self.syntax, 0)
     }
     /// The fields, if present.

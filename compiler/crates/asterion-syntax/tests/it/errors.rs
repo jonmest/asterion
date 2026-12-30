@@ -154,9 +154,9 @@ fn operators_and_brackets_of_other_languages_say_what_to_write() {
         ("if A { x: 1 } == b { 1 }", 1, "`if (Point { x: 1 }) =="),
         ("let a: Array<i32> = b", 1, "types go in `[ ]`"),
         ("let a = 1 # one", 1, "a comment starts with `//`"),
-        ("User { ...u, age: 4 }", 1, "`{ u with x: 1 }`"),
-        ("let a = User { age: 4, ..b.u }", 1, "`{ b with x: 1 }`"),
-        ("f({ ...u, age: 4 })", 1, "`{ u with x: 1 }`"),
+        ("User { ...u, age: 4 }", 1, "`{ ..u, age: 4 }`"),
+        ("let a = User { age: 4, ..b.u }", 1, "`{ ..b.u, age: 4 }`"),
+        ("f({ ...u, age: 4 })", 1, "`{ ..u, age: 4 }`"),
     ];
     let declarations = [
         ("fn id<T>(x: T) -> T { x }", 1, "types go in `[ ]`"),
@@ -167,9 +167,9 @@ fn operators_and_brackets_of_other_languages_say_what_to_write() {
         (
             "import { A } from \"a\"",
             1,
-            "imported names have no braces",
+            "as in `import std/time (Time, Duration)`",
         ),
-        ("import a with { A }", 1, "imported names have no braces"),
+        ("import a with { A }", 1, "write `import a (A)`"),
         ("from a import b", 1, "are imported with `import"),
         (
             "impl Point {\n  fn sum(self) -> i32 { self.x }\n}\nfn f() -> Unit {}",

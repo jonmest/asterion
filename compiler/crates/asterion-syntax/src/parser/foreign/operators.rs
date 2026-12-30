@@ -392,16 +392,6 @@ impl Parser<'_> {
         is_colon
     }
 
-    /// Reports the `{` of `import { Time } from ...` and `import std/time with { Time }`.
-    pub(crate) fn report_import_braces(&mut self) {
-        if self.at(SyntaxKind::LBrace) {
-            self.error(
-                SpecRule::GRM_21,
-                "imported names have no braces, as in `import std/time with Time, Duration`",
-            );
-        }
-    }
-
     /// Reports and skips a word that other languages have before a declaration.
     pub(crate) fn skip_declaration_word(&mut self) {
         let advice = if self.at_word("export") || self.at_word("public") {

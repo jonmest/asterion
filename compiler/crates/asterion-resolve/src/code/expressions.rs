@@ -71,7 +71,10 @@ impl BodyLowering<'_> {
             },
             ast::Expr::RecordExpr(record) => self.record(record, node),
             ast::Expr::UpdateExpr(update) => Expr::Update {
-                base: self.optional_expr(update.base().as_ref(), node),
+                base: {
+                    let base = update.base().and_then(|base| base.value());
+                    self.optional_expr(base.as_ref(), node)
+                },
                 fields: self.fields(update.fields()),
             },
             ast::Expr::CallExpr(call) => return self.call(call, node),
@@ -104,7 +107,9 @@ impl BodyLowering<'_> {
     fn record(&mut self, record: &ast::RecordExpr, node: NodeId) -> Expr {
         let list = record.fields();
         let mut children = list.iter().flat_map(|list| list.syntax().children());
-        let is_broken = children.any(|child| child.kind() == SyntaxKind::Error);
+        // `..order` in it was reported.
+        let is_broken =
+            children.any(|child| matches!(child.kind(), SyntaxKind::Error | SyntaxKind::RestExpr));
         let fields = list.into_iter().flat_map(|list| list.fields());
         let fields = self.fields(fields);
         if is_broken {

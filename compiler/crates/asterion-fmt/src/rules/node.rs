@@ -19,7 +19,7 @@ pub(crate) fn node(node: &SyntaxNode) -> Doc {
     if kind == SyntaxKind::Fn {
         return declarations::function(node);
     }
-    if kind == SyntaxKind::UpdateExpr {
+    if kind == SyntaxKind::UpdateExpr && records::has_with(node) {
         return records::update(node);
     }
     if kind == SyntaxKind::ArgList {
@@ -165,7 +165,7 @@ fn has_space(parent: SyntaxKind, left: SyntaxKind, right: SyntaxKind) -> bool {
         return false;
     }
     if parent == SyntaxKind::Import {
-        // The names after `with` bring their own space or line break.
+        // Names after `with` bring their own space or line break.
         let is_names = left == SyntaxKind::WithKw && right == SyntaxKind::ImportList;
         return !is_names && left != SyntaxKind::Slash && right != SyntaxKind::Slash;
     }

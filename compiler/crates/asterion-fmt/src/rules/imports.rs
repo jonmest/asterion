@@ -103,6 +103,23 @@ fn path(import: &Entry) -> Vec<String> {
         .collect()
 }
 
+/// Puts the names of an import in alphabetical order. Names that it passes on keep theirs, and so do
+/// names with comments between them, which may be about several of them.
+pub(crate) fn sort_names(list: &SyntaxNode, names: &mut [Entry]) {
+    let is_kept = list.parent().as_ref().is_some_and(keeps_order);
+    if is_kept || comments::direct_comments(list).next().is_some() {
+        return;
+    }
+    names.sort_by_cached_key(|name| match &name.content {
+        Content::Element(node) => node.text().to_string(),
+        Content::Comment(_) => String::new(),
+    });
+    // A blank line between two names was not between these two.
+    for name in names {
+        name.blank_before = false;
+    }
+}
+
 /// The names after `with` in an import, in alphabetical order unless it passes them on. If they do
 /// not fit on the line, they fill the lines after it. Names with comments between them keep their order, each on its line.
 pub(crate) fn imported_names(node: &SyntaxNode) -> Doc {
