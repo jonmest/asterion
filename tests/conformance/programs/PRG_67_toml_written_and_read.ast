@@ -2,6 +2,7 @@
 
 import std/encoding (DecodeError, Number, Value)
 import std/encoding/toml
+import std/testing (every_case, one_of)
 
 type Inner = { note: Option[String], size: i32 } deriving (Eq, Debug, Encode, Decode)
 
@@ -40,14 +41,14 @@ test "a control character that is not escaped is refused" {
 }
 
 test "quotes at the end of a text over several lines" {
-  for count in 0..10 {
-    for before in ["a\n", "\n", "a\n\\", "\"\"\"\n", "a\nb\"\"\"\"c", "a\n\t"] {
-      let text = "${before}${"\"".repeat(count)}"
-      let value: Value = Object([
-        ("a", Text(text)),
-        ("b", List([Text(text), Object([("c", Text(text))])])),
-      ])
-      assert(toml.parse(toml.encode(value)?)? == value)
-    }
+  every_case {
+    let count = one_of(0..10)
+    let before = one_of(["a\n", "\n", "a\n\\", "\"\"\"\n", "a\nb\"\"\"\"c", "a\n\t"])
+    let text = "${before}${"\"".repeat(count)}"
+    let value: Value = Object([
+      ("a", Text(text)),
+      ("b", List([Text(text), Object([("c", Text(text))])])),
+    ])
+    assert(toml.parse(toml.encode(value)?)? == value)
   }
 }

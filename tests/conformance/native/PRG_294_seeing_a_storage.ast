@@ -10,6 +10,7 @@ import std/observe/log
 import std/observe/metrics (Metrics)
 import std/observe/trace
 import std/system/random
+import std/testing (any, every_case, one_of)
 import std/time (duration)
 
 fn letter() -> Unit does Storage, Async, Fail[StorageError] {
@@ -97,37 +98,38 @@ test "the spans of a request are parts of its own" {
 
 // [PRG-192]
 test "a password in the address of a server is shown nowhere" {
-  for login in ["ada:hunter2", "ada:a/hunter2"] {
-    for bucket_in_name in [false, true] {
-      let ((told, spans), entries) = async.simulate {
-        with log.collected
-        with trace.collected
-        with http.answered(fn(_) http.text("no", status: 500))
-        with random.seeded(7)
-        with aws.keys(Credentials.new("id", "hunter2"))
+  every_case {
+    let login = one_of(["ada:hunter2", "ada:a/hunter2"])
+    let bucket_in_name: Bool = any()
 
-        with storage.connect_s3(
-          "https://${login}@away.test",
-          "photos",
-          "eu-north-1",
-          bucket_in_name:,
-        )
+    let ((told, spans), entries) = async.simulate {
+      with log.collected
+      with trace.collected
+      with http.answered(fn(_) http.text("no", status: 500))
+      with random.seeded(7)
+      with aws.keys(Credentials.new("id", "hunter2"))
 
-        with files.logged
-        with files.traced
+      with storage.connect_s3(
+        "https://${login}@away.test",
+        "photos",
+        "eu-north-1",
+        bucket_in_name:,
+      )
 
-        let read = Storage.get("a").err()
-        let written = Storage.put("a", [1], About.new("text/plain")).err()
-        let listed = Storage.page("a").err()
+      with files.logged
+      with files.traced
 
-        [read, written, listed].map(fn(error) {
-          let error = error.expect("the server is away")
-          "${error} ${error.debug()}"
-        })
-      }
+      let read = Storage.get("a").err()
+      let written = Storage.put("a", [1], About.new("text/plain")).err()
+      let listed = Storage.page("a").err()
 
-      assert(told.len() == 3 && spans.len() == 3 && entries.len() == 3)
-      assert(!"${told.debug()} ${spans.debug()} ${entries.debug()}".contains("hunter2"))
+      [read, written, listed].map(fn(error) {
+        let error = error.expect("the server is away")
+        "${error} ${error.debug()}"
+      })
     }
+
+    assert(told.len() == 3 && spans.len() == 3 && entries.len() == 3)
+    assert(!"${told.debug()} ${spans.debug()} ${entries.debug()}".contains("hunter2"))
   }
 }

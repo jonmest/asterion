@@ -7,7 +7,7 @@ import std/crypto/keys (PrivateKey, PublicKey, Scheme)
 import std/encoding (Number, Value)
 import std/encoding/base64
 import std/system/random (Random)
-import std/testing (assert_panics)
+import std/testing (assert_panics, every_case, one_of)
 import std/time (Clock, Duration, Time)
 
 /// Checks `text` at a time in seconds since 1970, without a tolerance.
@@ -228,13 +228,13 @@ test "a token without an end is taken only if the program asks for it" {
 }
 
 test "a token cannot choose that it needs no signature" {
-  for name in ["none", "None", "NONE", "nOnE", ""] {
+  every_case {
+    let name = one_of(["none", "None", "NONE", "nOnE", ""])
+    let end = one_of([".", "", ".AA", ".."])
     let header = base64.encode_url("{\"alg\":\"${name}\"}".to_bytes())
     let text = "${header}.${base64.encode_url(good.to_bytes())}"
-    for end in [".", "", ".AA", ".."] {
-      assert(checked("${text}${end}", public(rsa()), 1500) == Err(NotGenuine))
-      assert(checked("${text}${end}", secret(), 1500) == Err(NotGenuine))
-    }
+    assert(checked("${text}${end}", public(rsa()), 1500) == Err(NotGenuine))
+    assert(checked("${text}${end}", secret(), 1500) == Err(NotGenuine))
   }
 }
 

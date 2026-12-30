@@ -4,6 +4,7 @@ import std/async (Async)
 import std/cloud/aws (Credentials)
 import std/net/http (HttpError, HttpProblem, Request)
 import std/system/random (Random)
+import std/testing (every_case, one_of)
 import std/time (Clock, Duration, Time, Zone)
 
 import attribute (Attribute, key)
@@ -332,18 +333,20 @@ test "a search goes on where a page ended" {
 }
 
 test "a password in the address is shown nowhere" {
-  for login in ["ada:hunter2", "ada:a/hunter2"] {
-    for status in [500, 400, 302] {
-      let answer = async.simulate {
-        with http.answered(fn(_) http.text("no", status: status))
-        with random.seeded(7)
-        with aws.keys(Credentials.new("id", "hunter2"))
-        with connect("eu-north-1", endpoint: Some("https://${login}@away.test/"))
-        let found: Result[Option[Link], DynamoError] = get("links", key("code", "a"))
-        found
-      }
-      let error = answer.err().expect("the server gives nothing")
-      assert(!"${error} ${error.debug()}".contains("hunter2"))
+  every_case {
+    let login = one_of(["ada:hunter2", "ada:a/hunter2"])
+    let status = one_of([500, 400, 302])
+
+    let answer = async.simulate {
+      with http.answered(fn(_) http.text("no", status: status))
+      with random.seeded(7)
+      with aws.keys(Credentials.new("id", "hunter2"))
+      with connect("eu-north-1", endpoint: Some("https://${login}@away.test/"))
+      let found: Result[Option[Link], DynamoError] = get("links", key("code", "a"))
+      found
     }
+
+    let error = answer.err().expect("the server gives nothing")
+    assert(!"${error} ${error.debug()}".contains("hunter2"))
   }
 }

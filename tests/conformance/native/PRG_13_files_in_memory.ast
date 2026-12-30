@@ -2,6 +2,7 @@
 
 import std/system/files (FileEntry, FileError, FileProblem, FileUse, Files)
 import std/system/paths
+import std/testing (every_case, one_of)
 
 fn shown[T](result: Result[T, FileError]) -> String {
   match result {
@@ -37,11 +38,11 @@ test "a path and all that is below it fail" {
 }
 
 test "a path fails from the root and from the folder of the program" {
-  for path in ["out", "/work/out", "./x/../out"] {
+  every_case {
+    let path = one_of(["out", "/work/out", "./x/../out"])
+    let used = one_of(["out/a", "/work/out/a", "./out/b"])
     with files.in_memory(contents: [("out/a", "1"), ("outer", "2")], failing: [(path, NoSpace)])
-    for used in ["out/a", "/work/out/a", "./out/b"] {
-      assert(shown(Files.write_text(used, "x")) == "cannot open `${used}`: the disk is full")
-    }
+    assert(shown(Files.write_text(used, "x")) == "cannot open `${used}`: the disk is full")
     assert(shown(Files.write_text("/work/outer", "x")) == "fine")
   }
 }

@@ -2,6 +2,7 @@
 
 import std/encoding (DecodeError)
 import std/encoding/csv
+import std/testing (every_case, one_of)
 
 type Price = { name: String, cents: Option[i32] } deriving (Eq, Debug, Decode)
 
@@ -13,13 +14,13 @@ test "a row with one empty field is read back" {
 }
 
 test "a row with more or fewer fields than the header is a mistake" {
-  for (row, count) in [("cake,1,50", 3), ("cake", 1)] {
-    for end in ["\n", ""] {
-      let read: Result[Array[Price], DecodeError] = csv.decode("name,cents\ntea,120\n${row}${end}")
-      let problem = read.map_err(fn(error) "${error}").err().unwrap_or("")
-      assert(problem.starts_with("line 3, column "))
-      assert(problem.contains("the row has ${count} field") && problem.contains("header has 2"))
-    }
+  every_case {
+    let (row, count) = one_of([("cake,1,50", 3), ("cake", 1)])
+    let end = one_of(["\n", ""])
+    let read: Result[Array[Price], DecodeError] = csv.decode("name,cents\ntea,120\n${row}${end}")
+    let problem = read.map_err(fn(error) "${error}").err().unwrap_or("")
+    assert(problem.starts_with("line 3, column "))
+    assert(problem.contains("the row has ${count} field") && problem.contains("header has 2"))
   }
   // Without a header, rows can have any length.
   assert(csv.parse("a\nb,c\n", header: false)?.len() == 2)

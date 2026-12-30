@@ -4,6 +4,7 @@ import std/async (Async)
 import std/core/stream (Stream)
 import std/net/http (Client, HttpStream, Request, Response, Route)
 import std/net/http/events (Event, EventError)
+import std/testing (every_case, one_of)
 import std/time (Duration)
 
 fn news() -> Response does HttpStream, Async {
@@ -118,10 +119,10 @@ fn heard_in_parts(text: String, size: usize) -> Array[(Option[String], String)] 
 test "a line ends in three ways, wherever the bytes are cut, and a mark at the start is no text" {
   let plain = "\u{FEFF}event: a\ndata: one\ndata: two\n\n: a comment\ndata:three\n\nevent: only a name\n\ndata\n\n"
   let expected = [(Some("a"), "one\ntwo"), (None, "three"), (None, "")]
-  for end in ["\n", "\r\n", "\r"] {
-    for size in 1..=9 {
-      assert(heard_in_parts(plain.replace("\n", end), size) == expected)
-    }
+  every_case {
+    let end = one_of(["\n", "\r\n", "\r"])
+    let size = one_of(1..=9)
+    assert(heard_in_parts(plain.replace("\n", end), size) == expected)
   }
 }
 
