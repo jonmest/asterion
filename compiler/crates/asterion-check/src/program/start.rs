@@ -7,7 +7,6 @@ use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, Failure, Use};
 use crate::context::Context;
-use crate::program::system_effects::ONLY_IN_TESTS;
 use crate::traits::contents;
 use crate::traits::search;
 use crate::traits::search::Search;
@@ -230,9 +229,12 @@ impl Start<'_, '_> {
         }
         if self.context.fail() != Some(item) {
             let name = self.text(&unifier.types, effect);
-            let message = format!("nothing handles `{name}` outside of `main`");
+            let mut message = format!("nothing handles `{name}` outside of `main`");
             let (rule, help) = if self.context.is_of_tests(item) {
-                (SpecRule::MOD_30, ONLY_IN_TESTS)
+                "`main` cannot have the effect `Test`, which only a test has"
+                    .clone_into(&mut message);
+                let help = "take it out of the type, and move what needs it into a `test`";
+                (SpecRule::MOD_30, help)
             } else {
                 let help = "the system only handles effects of the standard library, such as \
                             `Files` from `std/system/files`";

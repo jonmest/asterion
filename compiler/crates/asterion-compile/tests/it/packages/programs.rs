@@ -340,9 +340,8 @@ fn assert_panics_is_only_for_tests() {
     assert_eq!(
         problems,
         [
-            "shop/main.ast:2 error[MOD-30] `assert_panics` can use the effect `Test`, but `main` cannot",
-            "shop/main.ast:3 error[EFF-06] `assert_panics` can use the effect `Test`, but the type of \
-             `helper` does not say so",
+            "shop/main.ast:2 error[MOD-30] `assert_panics` can only be called inside a test",
+            "shop/main.ast:3 error[EFF-06] `assert_panics` can only be called inside a test",
         ]
     );
 }
@@ -359,7 +358,7 @@ fn main_cannot_have_the_effect_of_tests() {
     assert_eq!(
         problems,
         [
-            "shop/main.ast:3 error[MOD-30] nothing handles `Test` outside of `main`",
+            "shop/main.ast:3 error[MOD-30] `main` cannot have the effect `Test`, which only a test has",
             "shop/main.ast:4 error[EFF-11] this `handle` has no clause for an operation",
         ]
     );
@@ -375,9 +374,7 @@ fn random_cases_are_only_for_tests() {
     );
     assert_eq!(
         problems,
-        [
-            "shop/main.ast:2 error[MOD-30] `random_cases` can use the effect `Test`, but `main` cannot"
-        ]
+        ["shop/main.ast:2 error[MOD-30] `random_cases` can only be called inside a test"]
     );
 }
 
@@ -390,7 +387,7 @@ fn a_program_cannot_take_random_values_from_a_seed() {
         )))
     };
     let key = "fn key() -> Array[u8] { random.seeded(7) { Random.bytes(32) } }";
-    let refused = "`seeded` can use the effect `Test`, but the type of `key` does not say so";
+    let refused = "`seeded` can only be called inside a test";
     assert_eq!(
         problems("main", key),
         [format!("shop/main.ast:3 error[EFF-06] {refused}")]
@@ -398,7 +395,7 @@ fn a_program_cannot_take_random_values_from_a_seed() {
     let main = "fn main() { let _key = random.seeded(7) { Random.bytes(32) } }";
     assert_eq!(
         problems("main", main),
-        ["shop/main.ast:3 error[MOD-30] `seeded` can use the effect `Test`, but `main` cannot"]
+        [format!("shop/main.ast:3 error[MOD-30] {refused}")]
     );
     let of_tests =
         "fn key() -> Array[u8] does testing.Test { random.seeded(7) { Random.bytes(32) } }";
