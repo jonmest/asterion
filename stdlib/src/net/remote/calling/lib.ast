@@ -25,6 +25,6 @@ pub import std/net/remote/answer (Answer, feed, outcome, reply, reply_failing, r
 pub import std/net/remote/caller (Call, Sent)
 
 /// Pages
-pub import std/net/remote/page (Event, Heard, exchange, follow, listen)
+pub import std/net/remote/page (CallNumber, Event, Heard, exchange, follow, listen)
 
 pub import std/net/remote/live (Live, Load, changed, is_current, live, loaded, misses, shown)

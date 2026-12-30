@@ -11228,6 +11228,13 @@ fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem]
 - `Live[C]`, an opaque type. What a page that shows a value and listens to its changes knows about their versions, so that an answer that was made before a change cannot hide it, whichever comes first. Traits: `Eq`, `Debug`.
 
 ```ml
+/// Counts the calls that the body of `exchange` makes. What is sent for a call gets it from the handler
+/// around, because its type was written before there was anything to count.
+pub effect CallNumber {
+  /// The number of this call, from 1.
+  fn next() -> i32
+}
+
 /// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
 /// message.
 pub type Event =
@@ -11285,9 +11292,9 @@ pub type Load[C] =
 fn exchange[C: Encode + Call, T, X, R, Msg](
   api: Api,
   through: kept fn(
-    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]], CallNumber),
     fn() -> Result[T, X] does R,
-  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
+  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]], CallNumber),
   ask: kept fn() -> T does (Fail[X], R),
   message: kept fn(Result[T, Problem[X]]) -> Msg,
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
