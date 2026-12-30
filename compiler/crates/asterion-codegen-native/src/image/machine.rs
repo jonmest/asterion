@@ -10,7 +10,7 @@ use cranelift_codegen::control::ControlPlane;
 use cranelift_codegen::ir::{ExternalName, Function, UserFuncName};
 use cranelift_codegen::isa::{self, OwnedTargetIsa};
 use cranelift_codegen::settings::{self, Configurable};
-use cranelift_codegen::{CompiledCode, Context, FinalizedRelocTarget};
+use cranelift_codegen::{CodegenError, CompiledCode, Context, FinalizedRelocTarget};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
 use crate::debug::{self, Built, Code, Start, Watched};
@@ -220,7 +220,8 @@ struct Target {
 }
 
 /// The target for a machine: the oldest processors of the machine, and code that runs at any
-/// address. For a debugger, every line keeps its code.
+/// address. For a debugger, every line keeps its code. A debug build of the compiler has Cranelift
+/// check its code after its own steps as well (decision 0113).
 fn target(machine: Machine, program: &Program) -> Made<Target> {
     let refused = |message: String| Problem::Refused {
         function: "the target".to_owned(),
@@ -232,8 +233,14 @@ fn target(machine: Machine, program: &Program) -> Made<Target> {
     } else {
         "speed"
     };
+    let checks_steps = if cfg!(debug_assertions) {
+        "true"
+    } else {
+        "false"
+    };
     let settings = [
         ("opt_level", optimized),
+        ("enable_verifier", checks_steps),
         ("preserve_frame_pointers", "true"),
         ("machine_code_cfg_info", "true"),
     ];
@@ -259,6 +266,8 @@ enum Disassembly {
     Yes,
 }
 
+/// Compiles a function. Cranelift always checks first what it gets, because a mistake there is one of
+/// ours, and code made from it would do something else than the program says.
 fn compiled_context(
     isa: &OwnedTargetIsa,
     func: Function,
@@ -267,12 +276,16 @@ fn compiled_context(
 ) -> Made<Context> {
     let mut context = Context::for_function(func);
     context.set_disasm(matches!(disassembly, Disassembly::Yes));
+    let refused = |error: CodegenError| Problem::Refused {
+        function: name.to_owned(),
+        message: format!("{error:?}"),
+    };
+    context
+        .verify(isa.as_ref())
+        .map_err(|errors| refused(CodegenError::Verifier(errors)))?;
     context
         .compile(isa.as_ref(), &mut ControlPlane::default())
-        .map_err(|error| Problem::Refused {
-            function: name.to_owned(),
-            message: format!("{:?}", error.inner),
-        })?;
+        .map_err(|error| refused(error.inner))?;
     Ok(context)
 }
 
