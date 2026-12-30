@@ -51,6 +51,10 @@ pub fn demo[T: Ord](x: T) -> String does Fail[T] {
   //      ^ function.call
   //            ^ string
   //               ^ string.escape
+  let g = n |> parsed |> clamp(_, 1)
+  //           ^ function.call
+  //                     ^ function.call
+  //                           ^ variable.builtin
   let h = ?todo
   //      ^ variable.special
   let Some(m) = find(n) else { return 1 }

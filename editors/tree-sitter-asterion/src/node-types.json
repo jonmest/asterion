@@ -334,6 +334,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "wildcard",
+            "named": true
           }
         ]
       }

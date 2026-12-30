@@ -600,10 +600,15 @@ module.exports = grammar({
 
     arguments: ($) => seq('(', commaSep($.argument), ')'),
 
+    // `_` is a gap, which makes the call a function that waits for the argument (EXP-11).
     argument: ($) =>
       choice(
         $.wildcard,
-        seq(field('name', $.identifier), ':', optional(field('value', $._expression))),
+        seq(
+          field('name', $.identifier),
+          ':',
+          optional(field('value', choice($.wildcard, $._expression))),
+        ),
         $._expression,
       ),
 

@@ -140,6 +140,15 @@ for (const source of [
   assertScope(named, "safe", "entity.name.namespace.asterion");
 }
 
+// Functions after a pipeline, and a gap (EXP-10, EXP-11).
+const piped = tokenize("text |> json.parse? |> Order.new |> clamp(_, max: 9) |> (fn(n) n)");
+for (const name of ["parse", "new", "clamp"]) {
+  assertScope(piped, name, "entity.name.function.call.asterion");
+}
+assertScope(piped, "json", "variable.other.asterion");
+assertScope(piped, "Order", "entity.name.type.asterion");
+assertScope(piped, "_", "variable.language.wildcard.asterion");
+
 // A changed record (EXP-23).
 const changed = tokenize("{ ..order, total: 5 }");
 assertScope(changed, "..", "keyword.operator.range.asterion");

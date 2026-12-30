@@ -623,6 +623,66 @@ fn later(order: Order, total: i32) -> Order {
           (identifier))))))
 
 ==================
+Gaps, and functions after a pipeline
+==================
+
+fn f(items: Items) -> Items =
+  items
+  |> sorted
+  |> most(_, 3)
+  |> Items.map(_, clamp(1, max: _))?
+  |> (fn(n) n)
+
+---
+
+(source_file
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type_name
+            (type_identifier))))
+      (type_name
+        (type_identifier)))
+    (pipeline_expression
+      (pipeline_expression
+        (pipeline_expression
+          (pipeline_expression
+            (identifier)
+            (identifier))
+          (call_expression
+            (identifier)
+            (arguments
+              (argument
+                (wildcard))
+              (argument
+                (integer_literal)))))
+        (try_expression
+          (call_expression
+            (field_expression
+              (type_identifier)
+              (identifier))
+            (arguments
+              (argument
+                (wildcard))
+              (argument
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (argument
+                      (integer_literal))
+                    (argument
+                      (identifier)
+                      (wildcard)))))))))
+      (parenthesized_expression
+        (closure_expression
+          (closure_parameter
+            (identifier))
+          (identifier))))))
+
+==================
 Names for the outside
 ==================
 
