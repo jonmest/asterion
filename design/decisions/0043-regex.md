@@ -6,7 +6,7 @@
 Programs split and rewrite text, and the standard library had no regular expressions. A pattern written by a person, or made from a value, should be checked, should find the parts of text that it names, and should never take more than linear time.
 
 ## Choice
-- **`std/regex`** (`[PRG-51]`) on the crate `regex` `=1.13.2` (MIT OR Apache-2.0), without its default features but with `std` and `unicode`. The crate's finite automata give linear time for every pattern.
+- **`std/regex`** (`[PRG-51]`) on the crate `regex` `=1.13.2` (MIT OR Apache-2.0), without its default features but with `std`, `unicode`, and the parts that make it fast (see below). The crate's finite automata give linear time for every pattern.
 - **A tagged template `regex"..."`** makes a pattern. When its text has no values, the compiler checks it with `regex-syntax`, which is already in the compiler's dependency tree, and reports a mistake at the pattern. A backslash in it needs no second one (`[EXP-29]`). Other patterns are checked when they are made.
 - **Four functions of the runtime library** do all of the matching: check a pattern, find the matches, find the groups of the first match, and give the group names. `std/regex` makes the matches, replacements, and splits from their character offsets with the text functions of `std/string`. The crate is only called from `asterion-runtime-values`.
 - **The start program with TLS has regular expressions**, through the feature `regex` of the runtime library, which is on unless the features are chosen. A program that uses them needs at least that start program; `asterion-start-plain` does not have the crate, and no fourth start program is needed. The table of runtime functions has stubs without the feature, so the image of every program fits every start program.
@@ -15,6 +15,17 @@ Programs split and rewrite text, and the standard library had no regular express
 ## Costs
 - The runtime library has 4 more packages: `regex`, `regex-automata`, `regex-syntax`, and `aho-corasick`. The compiler had `regex-syntax` already.
 - `asterion-start-plain` is 2,147,824 bytes without the crate (its four functions are stubs). `asterion-start` with the crate is 5,138,128 bytes, 876,544 more than the same start program without the feature (`4,261,584` bytes). `asterion-start-postgres` is 5,937,040 bytes.
+
+- **The fast parts were left out at first,** to keep programs small, and nobody had measured what that costs. On 2026-12-30, on a log of 40,000 lines, in Rust, with the best of five rounds:
+
+  | Features | Address of a mail | Date with three groups | One word | Size of the program |
+  |---|---|---|---|---|
+  | `std`, `unicode` | 171.8 ms | 178.0 ms | 88.3 ms | 1,319,480 bytes |
+  | and `perf-dfa`, `perf-inline`, `perf-cache` | 4.0 ms | 4.0 ms | 3.5 ms | 1,483,320 bytes |
+  | and `perf-literal` | 4.4 ms | 2.5 ms | 0.1 ms | 1,806,936 bytes |
+  | and `perf-onepass`, `perf-backtrack` | 4.4 ms | 2.5 ms | 0.1 ms | 1,851,992 bytes |
+
+  We take the third row. The last one gained nothing here. `asterion-start` grew by 479,232 bytes, `asterion-start-plain` not at all, and there is no new package. `benchmarks/text/pattern` went from 106.4 to 45.8 ms; most of what is left are the objects for the matches. Every pattern still takes linear time.
 
 ## What we did not choose
 - **A pattern language of our own.** The crate is audited, fast, and its syntax is known. Writing another engine would be more code and more mistakes.
