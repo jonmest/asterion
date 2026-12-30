@@ -6,10 +6,12 @@ use asterion_span::Anchor;
 use asterion_syntax::SyntaxNode;
 use asterion_syntax::ast::{self, AstNode, Item};
 
+use crate::project::editor::inlay::handled;
 use crate::project::editor::{Inlay, InlayKind};
 use crate::project::index::{Declared, Spot};
 
-/// The type of a `let` without one written, and the effects of a function without `does`.
+/// The type of a `let` without one written, the effects of a function without `does`, and what each
+/// `with` handles.
 pub(crate) fn hints(declared: &Declared<'_>, body: Option<&Body>, entries: &[Spot]) -> Vec<Inlay> {
     let Some(declaration) = declared
         .file
@@ -26,7 +28,7 @@ pub(crate) fn hints(declared: &Declared<'_>, body: Option<&Body>, entries: &[Spo
         hints.push(hint);
     }
     if let Some(body) = body
-        && declared.checked.is_some()
+        && let Some(checked) = declared.checked
     {
         for node in declaration.syntax.syntax().descendants() {
             let Some(statement) = ast::LetStmt::cast(node) else {
@@ -37,6 +39,7 @@ pub(crate) fn hints(declared: &Declared<'_>, body: Option<&Body>, entries: &[Spo
             }
         }
         hints.extend(closure_hints(declared, declaration.syntax.syntax(), body));
+        hints.extend(handled::hints(declared, checked, body));
     }
     hints.sort_by_key(|hint| hint.offset);
     hints

@@ -255,7 +255,7 @@ Every technical word we use, sorted by where you meet it.
 | **Code action**, **quick fix** | Something an editor offers to change code with one command, such as adding an import that is missing. The language server offers these for most messages |
 | **Reference** (of a name) | A use of a name in the code. The language server finds every use of a name in all packages of the workspace |
 | **Highlight** (in a document) | The uses of a name in the file that is open, which an editor marks |
-| **Inlay hint** | Text that an editor shows beside code that was not written there, such as the inferred type of a `let` or the effects of a function |
+| **Inlay hint** | Text that an editor shows beside code that was not written there, such as the inferred type of a `let`, the effects of a function, or what a `with` handles |
 | **Folding range** | Lines of a file that an editor can hide together, such as a block, a match, a declaration, a comment of several lines, or a group of imports |
 | **Workspace symbol** | A name declared in a file of the project that an editor finds by a part of the name |
 | **Semantic token** | A word of a file with the kind that its meaning gives it, such as a type, a function, or a variable, so that an editor can color it |

@@ -41,7 +41,8 @@ with logs.in_postgres
    | `seeded`, `simulated` | The same in every run | `random.seeded`, `async.simulated` |
    | `logged`, `measured`, `traced` | The effect stays, and somebody watches | `redis.logged`, `storage.measured`, `statements.traced` |
 
-3. **A function that handles no effect keeps its name.** `async.timeout`, `async.scope`, and `lock.run` do something with the block. `tcp.connect` and `socket.connect` give it a connection, which has a name before `=`: `with connection = tcp.connect(address)?`.
+3. **The editor shows the rest.** A name cannot say that `pretend.oauth` handles `Http` as well. At the end of each line with `with`, the language server gives a hint, as `handles Http, OAuth`. It comes from the type of the function, so it is there for functions of a program too, and says nothing for one that handles nothing (`[PKG-24]`).
+4. **A function that handles no effect keeps its name.** `async.timeout`, `async.scope`, and `lock.run` do something with the block. `tcp.connect` and `socket.connect` give it a connection, which has a name before `=`: `with connection = tcp.connect(address)?`.
 
 ## The names
 | Before | Effect | Now |
@@ -98,7 +99,7 @@ In the examples:
 The number of connections of `postgres.database(url, connections: 20)`, and `readers` of SQLite, keep their names, because they say what there are so many of.
 
 ## What we did not choose
-- **A form in the language that says it,** such as `with postgres.connect(url) as Database`. Every line would say twice what its type says once, and a function that handles three effects would need three names there.
+- **A form in the language that says it,** such as `with postgres.connect(url) as Database`. Every line would say again what the type of the function says and the editor shows, and a function that handles three effects would need three names there.
 - **The name of the effect in every function,** as in `log.log_to_standard_error`. The module says it already.
 - **One word for all of them,** such as `handler`. `with postgres.handler(url)?` says what everybody knows after `with`.
 - **One word for a lock and for tasks.** `at_most` everywhere would be right, but does not say that `async.map` runs anything side by side, which is why somebody calls it.

@@ -1,4 +1,4 @@
-//! The types and effects that the compiler inferred but the code does not write.
+//! The types and effects that the compiler knows and the code does not say.
 
 use asterion_compile::InlayKind;
 use serde_json::{Value, json};
@@ -20,7 +20,7 @@ pub(crate) fn answer(analyzed: &Analyzed<'_>, range: Option<Range>, encoding: En
         .map(|inlay| {
             let position = reply::position(text::position(source, inlay.offset, encoding));
             let mut value = json!({ "position": position, "label": inlay.label, "kind": 1 });
-            if inlay.kind == InlayKind::Effects
+            if inlay.kind != InlayKind::Type
                 && let Some(fields) = value.as_object_mut()
             {
                 fields.insert("paddingLeft".to_owned(), json!(true));

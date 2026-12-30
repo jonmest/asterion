@@ -563,7 +563,7 @@ test "a discount is kept" {
 
 `with orders_in_memory(orders)` puts the rest of the block under the handler, so the code does not move to the right. It means `orders_in_memory(orders) { the rest }`. It has a `?` only if the function after `with` itself can fail, as in `with postgres.database(url)?`, and not for what fails below it.
 
-**Its name says what the code below gets,** so that a reader sees it without the types: `with postgres.database(url)?` gives a `Database`, and `with redis.client(url)?` a `Redis`. It is a thing and not an action, and `in_memory` stands at its end if that is where it keeps everything. The name of the module counts as well: `log.to_standard_error` needs no second `log`.
+**Its name says what the code below gets,** so that a reader sees it without the types: `with postgres.database(url)?` gives a `Database`, and `with redis.client(url)?` a `Redis`. It is a thing and not an action, and `in_memory` stands at its end if that is where it keeps everything. The name of the module counts as well: `log.to_standard_error` needs no second `log`. [Your editor](7-tools.md#in-your-editor) can show the effects at the end of the line.
 
 A name before `=` is a parameter of that block: `with scope = async.scope` means `async.scope(fn(scope) { the rest })`.
 
