@@ -76,7 +76,8 @@ impl Project {
             format!("//! file: main\n{text}")
         };
         for file in text.split("//! file: ").skip(1) {
-            let (path, text) = file.split_once('\n').unwrap();
+            // A random change can take away the end of the line with the name, and then the file is empty.
+            let (path, text) = file.split_once('\n').unwrap_or((file, ""));
             project.add_file(path, text);
         }
         project.resolve();
