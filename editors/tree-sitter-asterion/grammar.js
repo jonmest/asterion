@@ -50,7 +50,6 @@ module.exports = grammar({
     [$.type_name],
     [$.type_name, $._primary_expression],
     [$.effect_row],
-    [$._statement, $.record_update_expression],
     [$.block_call_expression, $._primary_expression],
     [$._expression, $.block_call_expression],
     [$.record_field_init, $.field_pattern],
@@ -85,14 +84,8 @@ module.exports = grammar({
         optional($.visibility),
         'import',
         field('path', $.module_path),
+        optional(seq('(', commaSep1($._imported_name), ')')),
         optional(seq('as', field('alias', $.identifier))),
-        optional(
-          seq(
-            'with',
-            $._imported_name,
-            repeat(seq(',', $._imported_name)),
-          ),
-        ),
       ),
 
     _imported_name: ($) => choice($.identifier, $.type_identifier),
@@ -689,11 +682,13 @@ module.exports = grammar({
         optional(seq(':', field('value', $._expression))),
       ),
 
+    // `{ ..order, total: 5 }` (EXP-23)
     record_update_expression: ($) =>
       seq(
         '{',
+        '..',
         field('base', $._expression),
-        'with',
+        ',',
         commaSep1(seq(field('name', $.identifier), optional(seq(':', field('value', $._expression))))),
         '}',
       ),

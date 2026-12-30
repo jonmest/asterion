@@ -7,6 +7,12 @@ import std/text as text
 //              ^ keyword
 //                 ^ module
 
+import std/text/html (Html) as safe
+// ^ keyword
+//                    ^ type
+//                          ^ keyword
+//                             ^ module
+
 pub(pkg) type Line = { from: i32, to: i32 }
 // <- keyword.modifier
 //  ^ keyword.modifier

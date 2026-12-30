@@ -231,7 +231,7 @@
           }
         },
         {
-          "match": "^\\s*(?:(pub)(?:(\\()\\s*(pkg)\\s*(\\)))?\\s+)?(import)\\s+([a-z_][a-zA-Z0-9_]*(?:/[a-z_][a-zA-Z0-9_]*)*)(?:\\s+(as)\\s+([a-z_][a-zA-Z0-9_]*))?",
+          "match": "^\\s*(?:(pub)(?:(\\()\\s*(pkg)\\s*(\\)))?\\s+)?(import)\\s+([a-z_][a-zA-Z0-9_]*(?:/[a-z_][a-zA-Z0-9_]*)*)(\\s*\\([^()]*\\))?(?:\\s+(as)\\s+([a-z_][a-zA-Z0-9_]*))?",
           "captures": {
             "1": { "name": "storage.modifier.visibility.asterion" },
             "2": { "name": "punctuation.brackets.round.asterion" },
@@ -239,8 +239,24 @@
             "4": { "name": "punctuation.brackets.round.asterion" },
             "5": { "name": "keyword.control.import.asterion" },
             "6": { "name": "entity.name.namespace.asterion" },
-            "7": { "name": "keyword.control.import.as.asterion" },
-            "8": { "name": "entity.name.namespace.asterion" }
+            "7": {
+              "patterns": [
+                { "include": "#types" },
+                { "include": "#punctuation" },
+                { "include": "#identifiers" }
+              ]
+            },
+            "8": { "name": "keyword.control.import.as.asterion" },
+            "9": { "name": "entity.name.namespace.asterion" }
+          }
+        },
+        {
+          "comment": "The end of an import whose names stand on several lines: `) as page`",
+          "match": "^\\s*(\\))\\s+(as)\\s+([a-z_][a-zA-Z0-9_]*)",
+          "captures": {
+            "1": { "name": "punctuation.brackets.round.asterion" },
+            "2": { "name": "keyword.control.import.as.asterion" },
+            "3": { "name": "entity.name.namespace.asterion" }
           }
         },
         {
