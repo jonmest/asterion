@@ -56,6 +56,57 @@ fn update_stops_at_a_package_that_changed_more_than_its_version_says() {
     assert!(world.lock().contains(&right));
 }
 
+// [EXP-39], [PKG-14], [PKG-17]
+#[test]
+fn a_function_that_a_new_version_brings_never_takes_the_place_of_one_of_a_trait() {
+    let world = World::new("git_update_trait");
+    let old = "pub type Order = { price: i32 }\n\npub fn order() -> Order { Order { price: 3 } }\n";
+    let new = format!("{old}\npub fn total(order: Order) -> i32 {{ order.price * 100 }}\n");
+    let first = setup::commit_of(&world.repository, "version = \"1.0.0\"\n", old);
+    let second = setup::commit_of(&world.repository, "version = \"1.1.0\"\n", &new);
+    let main = |call: &str| {
+        format!(
+            "import json (Order, order)\n\n\
+             trait Priced {{ fn total(self) -> i32 }}\n\n\
+             impl Priced for Order {{ fn total(self) -> i32 {{ self.price + 1 }} }}\n\n\
+             fn main() {{ print_line({call}) }}\n"
+        )
+    };
+    let file = world.folder.join("shop/src/main.ast");
+    fs::write(&file, main("order().total()")).unwrap();
+    world.depend_on(&first);
+    assert_eq!(world.run(), "4\n");
+
+    world.depend_on(&second);
+    let update = world.asterion("update");
+    let errors = String::from_utf8(update.stderr).unwrap();
+    assert!(
+        errors.contains("this has errors with the new versions"),
+        "{errors}"
+    );
+    assert_eq!(
+        String::from_utf8(update.stdout).unwrap(),
+        "json: 1.0.0 -> 1.1.0\n  second number: `lib.total` is new\n"
+    );
+    let problem = world.problem();
+    for part in [
+        "error[EXP-39]: `Order` has a function `total` itself, and so has the trait `Priced`\n",
+        "shop/src/main.ast:7:24\n",
+        "for that of the type, write `Order.total(value)`\n",
+        "for that of the trait, write `Priced.total(value)`\n",
+    ] {
+        assert!(problem.contains(part), "{part}\n{problem}");
+    }
+
+    for (call, total) in [
+        ("Order.total(order())", "300\n"),
+        ("Priced.total(order())", "4\n"),
+    ] {
+        fs::write(&file, main(call)).unwrap();
+        assert_eq!(world.run(), total);
+    }
+}
+
 // [PKG-17], [PKG-11]
 #[test]
 fn update_stops_when_a_new_version_does_more_than_its_line_allows() {
