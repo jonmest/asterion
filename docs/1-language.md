@@ -688,7 +688,7 @@ fn program() -> Program[Options] {
 }
 
 fn main() -> ExitCode {
-  with options: Options = args.run(program())
+  with options = args.run(program())
   for picture in options.pictures {
     print_line("${picture} to ${options.size}")
   }
