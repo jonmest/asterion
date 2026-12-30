@@ -1,0 +1,27 @@
+import std/system/args (Program)
+
+/// Puts books on a shelf.
+type Options = {
+  /// The number of the shelf.
+  shelf: u32,
+  /// Says what it does.
+  verbose: Bool,
+  /// The titles of the books.
+  titles: Array[String],
+} deriving (Arguments)
+
+fn program() -> Program[Options] {
+  Program.new("shelve")
+    .short(.verbose, 'v')
+    .default(.shelf, 1)
+    .positional(.titles)
+}
+
+fn main() -> ExitCode {
+  with options = args.run(program())
+  for title in options.titles {
+    if options.verbose { print_line("moving ${title}") }
+    print_line("${title} is on shelf ${options.shelf}")
+  }
+  exit_code(0)
+}
