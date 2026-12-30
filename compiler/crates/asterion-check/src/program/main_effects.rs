@@ -9,7 +9,7 @@ use asterion_spec::library::{names, paths};
 
 use crate::checker::Checker;
 use crate::code::effects::scopes::Performed;
-use crate::program::system_effects::ONLY_IN_TESTS;
+use crate::program::system_effects::{self, ONLY_IN_TESTS};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::Comparison;
 
@@ -58,7 +58,7 @@ impl Checker<'_, '_> {
         } else if self.context.is_of_tests(item) {
             rule = SpecRule::MOD_30;
             (
-                format!("{can}, but `main` cannot"),
+                system_effects::only_in_tests(source.name.map(|name| self.text(name)).as_deref()),
                 ONLY_IN_TESTS.to_owned(),
             )
         } else {

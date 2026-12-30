@@ -4,8 +4,14 @@ pub(crate) use asterion_spec::library::SYSTEM_EFFECTS;
 use asterion_spec::library::{Known, names};
 
 /// The advice for a program with the effect `Test` (MOD-30).
-pub(crate) const ONLY_IN_TESTS: &str = "only a test has `Test`: call this in a `test`, or in a function \
-                                        for tests that has `does Test` in its type";
+pub(crate) const ONLY_IN_TESTS: &str = "move the call into a `test`, or into a function that only tests \
+                                        call and that has `does Test` in its type";
+
+/// What is wrong with a call that has the effect `Test` outside of a test (MOD-30).
+pub(crate) fn only_in_tests(called: Option<&str>) -> String {
+    let called = called.map_or_else(|| "this".to_owned(), |name| format!("`{name}`"));
+    format!("{called} can only be called inside a test")
+}
 
 /// What handles an effect of the system in a test (MOD-23).
 pub(crate) struct ForTests {

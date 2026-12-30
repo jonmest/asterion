@@ -15,6 +15,7 @@ use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::effects::scopes::{Limit, Need, Performed};
+use crate::program::system_effects;
 use crate::traits::functions;
 use crate::types::headline;
 use crate::types::ty::{Ty, TyId};
@@ -129,7 +130,11 @@ impl Checker<'_, '_> {
         report = if let Some(advice) = of_clause {
             report.note(format!("leave out `?`: {advice}"))
         } else {
-            let advice = self.advice_for_signature(&effects, &shown);
+            let mut advice = self.advice_for_signature(&effects, &shown);
+            if is_one && self.is_of_tests(first.effect) {
+                let function = self.text(self.item.name);
+                advice = format!("if only tests call `{function}`: {advice}");
+            }
             let report = self.with_tag_advice(report.note(advice), first.source.node);
             self.with_effects_to_add(report, &effects)
         };
@@ -151,6 +156,9 @@ impl Checker<'_, '_> {
     ) -> String {
         let function = self.text(self.item.name);
         match (effects, first.source.name) {
+            ([only], name) if self.is_of_tests(*only) => {
+                system_effects::only_in_tests(name.map(|name| self.text(name)).as_deref())
+            }
             ([only], name) => {
                 let can = self.can(*only, name);
                 format!("{can}, but the type of `{function}` does not say so")
@@ -165,6 +173,11 @@ impl Checker<'_, '_> {
                 self.quoted(several)
             ),
         }
+    }
+
+    /// Whether an effect is `Test`, which no code of a program can have (MOD-30).
+    fn is_of_tests(&self, effect: TyId) -> bool {
+        matches!(*self.unifier.get(effect), Ty::Effect(item, _) if self.context.is_of_tests(item))
     }
 
     /// Offers to write these effects into the type of the function, with the imports that they need.
