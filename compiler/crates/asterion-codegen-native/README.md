@@ -82,6 +82,10 @@ the result.
   reported as values so the caller can show a compiler bug instead of crashing.
 - **Keep code generation deterministic.** Functions, static objects, tests, and fixups follow
   the order of the MIR program and stable symbol order.
+- **Functions are compiled on several processors.** The code of one depends only on the program and
+  not on other machine code, and the image puts them in the order of the program. Whoever adds
+  something that all functions share, such as a table that grows, would make the image depend on
+  which one was ready first.
 
 ## Tests
 

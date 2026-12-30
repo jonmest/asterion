@@ -1,8 +1,8 @@
 # `asterion-span`
 
 `asterion-span` holds the small types that every compiler crate shares: places in source files,
-names, stable IDs for declarations and nodes, arenas, and hash collections that cannot leak their
-order.
+names, stable IDs for declarations and nodes, arenas, hash collections that cannot leak their
+order, and work that processors share.
 
 It is not a compiler stage. Other crates use it as their common vocabulary so that positions,
 names, and IDs have one meaning everywhere.
@@ -25,6 +25,10 @@ names, and IDs have one meaning everywhere.
 - **Order-free collections.** `UnorderedMap` and `UnorderedSet` are fast lookups that cannot be
   iterated. Code that needs an order uses a `Vec`, a `BTreeMap`, or sorts first, so hash order
   can never reach the output (STD-10).
+- **Work that processors share.** `Cores` says how many of them a step may use, and `Cores::map` gives
+  each the next part of the work. What comes back has the order of the parts, so it is the same with
+  one processor and with many. No other code of the compiler starts threads. Only the command line
+  asks the system how many processors there are.
 
 ## Heads-up when changing it
 

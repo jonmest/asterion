@@ -478,20 +478,6 @@ fn runtime_parts(folder: &Path) -> Vec<String> {
     names.collect()
 }
 
-/// Copies the files of the folder `from` into `to`, without what a build wrote.
-fn copy(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap();
-        if path.is_dir() && name != "dist" {
-            copy(&path, &to.join(name));
-        } else if path.is_file() {
-            fs::copy(&path, to.join(name)).unwrap();
-        }
-    }
-}
-
 // [TYP-91]
 #[test]
 fn numbers_and_texts_are_sorted_without_a_call_of_their_compare() {
@@ -544,7 +530,7 @@ fn a_program_gets_only_the_parts_of_the_runtime_that_it_uses() {
     assert_eq!(runtime_parts(&page), parts);
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let copied = folder::empty("build_parts_examples");
-    copy(&examples.join("counter"), &copied.join("counter"));
+    folder::copy(&examples.join("counter"), &copied.join("counter"));
     let parts = [
         "core",
         "generators",

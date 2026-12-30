@@ -73,6 +73,7 @@ version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-mir",
+ "asterion-span",
  "cranelift-codegen",
  "cranelift-frontend",
 ]
@@ -158,6 +159,7 @@ dependencies = [
  "asterion-abi",
  "asterion-mir",
  "asterion-mir-verify",
+ "asterion-span",
 ]
 
 [[package]]
@@ -176,6 +178,7 @@ name = "asterion-mir-verify"
 version = "0.1.0"
 dependencies = [
  "asterion-mir",
+ "asterion-span",
 ]
 
 [[package]]

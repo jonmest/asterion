@@ -294,7 +294,7 @@ external = []
 
 # Machine code from MIR with Cranelift, and the image of the program (decision 0029).
 [crates.asterion-codegen-native]
-internal = ["asterion-abi", "asterion-mir"]
+internal = ["asterion-abi", "asterion-mir", "asterion-span"]
 external = ["cranelift-codegen", "cranelift-frontend"]
 
 [crates.asterion-js]

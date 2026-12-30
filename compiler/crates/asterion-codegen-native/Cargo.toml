@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 asterion-abi.workspace = true
 asterion-mir.workspace = true
+asterion-span.workspace = true
 cranelift-codegen.workspace = true
 cranelift-frontend.workspace = true
 

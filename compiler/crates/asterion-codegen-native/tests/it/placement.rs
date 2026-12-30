@@ -1,10 +1,12 @@
 //! Where the code of functions is in the image.
 
 use asterion_abi::{Header, Machine, NumberType};
+use std::num::NonZeroUsize;
 
 use asterion_mir::{Block, Class, Comparison, Convention, Function, FunctionId, Local, LocalId};
 use asterion_mir::{Compared, Operator, Program, Statement, Static, Test, Value};
 use asterion_mir::{LabelId, StaticId};
+use asterion_span::Cores;
 
 const I64: NumberType = NumberType::I64;
 
@@ -109,10 +111,29 @@ fn every_function_starts_at_a_multiple_of_32_bytes() {
         functions.push(constant("plain", position));
         functions.push(counting("loop", 100 + position));
     }
-    let image = asterion_codegen_native::compile(&program(functions), Machine::X64).unwrap();
+    let image =
+        asterion_codegen_native::compile(&program(functions), Machine::X64, Cores::ONE).unwrap();
     let places = places(&image);
     assert_eq!(places.len(), 18);
     for place in places {
         assert_eq!(place % 32, 0, "{place:#x}");
+    }
+}
+
+// [ARC-25]
+#[test]
+fn the_image_is_the_same_with_one_processor_and_with_many() {
+    let functions = (0..100).flat_map(|position| {
+        // Functions that take different times, so that they are ready in another order.
+        [constant("plain", position), counting("loop", position)]
+    });
+    let program = program(functions.collect());
+    for machine in Machine::ALL {
+        let one = asterion_codegen_native::compile(&program, machine, Cores::ONE).unwrap();
+        for count in [2, 5, 64] {
+            let many = Cores::new(NonZeroUsize::new(count).unwrap());
+            let many = asterion_codegen_native::compile(&program, machine, many).unwrap();
+            assert!(one == many, "{} with {count} processors", machine.name());
+        }
     }
 }

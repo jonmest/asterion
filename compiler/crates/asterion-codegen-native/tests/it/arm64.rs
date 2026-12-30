@@ -4,6 +4,7 @@
 use asterion_abi::{Header, Machine, RuntimeFunction};
 use asterion_mir::{Block, Class, Convention, Function, FunctionId, GlobalId, Local, LocalId};
 use asterion_mir::{Program, Statement, Static, StaticId, Value};
+use asterion_span::Cores;
 
 /// The largest page of memory of a kernel for arm64.
 const PAGE: u64 = 65536;
@@ -70,7 +71,7 @@ fn every_reference_in_the_code_goes_to_the_start_of_something() {
         globals: 2,
         ..Program::default()
     };
-    let image = asterion_codegen_native::compile(&program, Machine::Arm64).unwrap();
+    let image = asterion_codegen_native::compile(&program, Machine::Arm64, Cores::ONE).unwrap();
     let header = Header::read(&image).unwrap();
     assert_eq!(header.code, PAGE);
     assert!(header.code_size > 0x4000, "the code spans steps of `adrp`");

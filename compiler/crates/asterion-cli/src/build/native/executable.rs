@@ -360,7 +360,8 @@ impl Prepared {
         let Some((mir, start)) = mir.zip(start) else {
             return Ok(None);
         };
-        match asterion_codegen_native::executable_for_debugger(&mir, &start, machine) {
+        match asterion_codegen_native::executable_for_debugger(&mir, &start, machine, disk::cores())
+        {
             Ok(bytes) => Ok(Some(bytes)),
             Err(problem) => {
                 writeln!(err, "error: the compiler made a mistake: {problem}")?;
@@ -420,7 +421,7 @@ fn image(
             Err(problem) => writeln!(err, "error: the compiler made a mistake: {problem}")?,
         }
     }
-    match asterion_codegen_native::compile(&mir, machine) {
+    match asterion_codegen_native::compile(&mir, machine, disk::cores()) {
         Ok(image) => {
             if disk::variable("ASTERION_DEBUG_SIZE").is_some() {
                 writeln!(err, "native image: {} bytes", image.len())?;
