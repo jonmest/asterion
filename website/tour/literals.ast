@@ -1,0 +1,14 @@
+import std/core/decimal
+import std/text/regex
+import std/time (date)
+
+fn main() {
+  let price = decimal"0.10" + decimal"0.20"
+  print_line("${price} exactly")
+
+  let due = date"2026-01-31".plus_months(1)
+  print_line("due on ${due}")
+
+  let mark = regex"^[A-Z][0-9]+$"
+  print_line("B1815 is a shelf mark: ${mark.is_match("B1815")}")
+}

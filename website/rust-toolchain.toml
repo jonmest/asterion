@@ -1,0 +1,5 @@
+# The compiler for the page is built with the same version as the rest (`compiler/rust-toolchain.toml`).
+[toolchain]
+channel = "1.93"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]

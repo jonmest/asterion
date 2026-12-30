@@ -1,0 +1,228 @@
+@font-face { font-family: Caslon; src: url(fonts/caslon.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Caslon; src: url(fonts/caslon-italic.woff2) format("woff2"); font-style: italic; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url(fonts/plex-mono.woff2) format("woff2"); font-display: swap; }
+
+/* One accent, for what a function can do and for what the compiler refuses. */
+:root {
+  color-scheme: dark;
+  --ground: #16231d;
+  --raised: #0f1915;
+  --text: #e9e3d3;
+  --quiet: #a9b0a0;
+  --line: #31433a;
+  --accent: #e8745a;
+  --gap: clamp(40px, 5.5vw, 96px);
+  --space: clamp(64px, 9vw, 152px);
+}
+
+* { box-sizing: border-box; min-width: 0; }
+html { -webkit-text-size-adjust: 100%; }
+/* A fine grain, which the panels with code do not have. It varies by about two steps of 255 in brightness. */
+html { background: var(--ground) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .93 0 0 0 0 .9 0 0 0 0 .8 .085 0 0 0 -.034'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23g)'/%3E%3C/svg%3E"); }
+body { margin: 0 auto; max-width: 1400px; padding: 0 clamp(24px, 4vw, 56px); color: var(--text); font: clamp(17px, 0.5vw + 11.5px, 19px)/1.68 Caslon, Georgia, serif; }
+h1, h2, h3, p, dl, dd, pre { margin: 0; }
+h1, h2, h3, strong { font-weight: 400; }
+h1 { font-size: clamp(31px, 3.7vw, 54px); line-height: 1.16; letter-spacing: -0.01em; max-width: 17em; text-wrap: balance; }
+h2 { font-size: clamp(25px, 2.1vw, 32px); line-height: 1.3; }
+h3 { font-size: clamp(21px, 1.7vw, 26px); line-height: 1.3; }
+p + p { margin-top: 1em; }
+code { font: 0.86em/1.5 "IBM Plex Mono", ui-monospace, Menlo, monospace; }
+a { color: inherit; text-decoration: underline 1px var(--quiet); text-underline-offset: 0.22em; }
+a:hover, button:hover { text-decoration-color: var(--text); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+[hidden] { display: none !important; }
+.skip { position: absolute; left: 24px; top: -60px; background: var(--text); color: var(--ground); padding: 6px 14px; }
+.skip:focus { top: 10px; }
+.d { color: var(--accent); }
+.lead { max-width: 37em; }
+
+header { display: flex; align-items: center; justify-content: space-between; padding-block: 20px; }
+header nav { align-items: center; }
+header a { padding-block: 9px; color: var(--quiet); text-decoration: none; }
+header .name { display: flex; align-items: center; gap: 12px; color: var(--text); font-size: 1.15em; }
+header a:hover { color: var(--text); }
+header svg { display: block; }
+nav { display: flex; flex-wrap: wrap; gap: 0 24px; color: var(--quiet); }
+nav a:hover { color: var(--text); }
+
+section { padding-block: var(--space); }
+/* An asterism, the three stars that divide the parts of a book, in a line that is brightest beside it. */
+section + section {
+  --near: calc(50% - 40px);
+  background:
+    url("divider.svg") 50% 0 / 40px 32px no-repeat,
+    linear-gradient(90deg, var(--line), #64776b var(--near), transparent 0, transparent calc(100% - var(--near)), #64776b 0, var(--line)) 0 16px / 100% 1px no-repeat;
+}
+#top { padding-top: clamp(20px, 4vw, 64px); scroll-margin-top: 120px; }
+#top .lead { margin-top: 32px; font-size: 1.15em; }
+.opening { margin-top: clamp(48px, 5vw, 80px); display: grid; gap: 1px; }
+.opening > * { background: var(--raised); }
+.opening > pre { color: var(--quiet); padding: 16px 26px; overflow-x: auto; }
+.terminal { margin-top: 28px; display: grid; gap: 1px; }
+.terminal pre { background: var(--raised); padding: 18px 24px; overflow-x: auto; }
+.terminal code { display: block; font-size: 13.5px; line-height: 21px; }
+.split div > .pairs { margin-top: 28px; }
+.example { margin-top: 56px; }
+.opening pre code { display: block; font-size: 14.5px; line-height: 24px; }
+
+/* The service, with numbers beside some lines, and a note for each. Without the script, all notes are open. */
+.noted { display: grid; grid-template-columns: minmax(0, 1fr) 420px; }
+.listing { position: relative; border-right: 1px solid var(--ground); }
+.listing .sheet { padding-block: 24px; }
+.listing .sheet code { padding-left: 62px; }
+.listing .marks i { top: calc(24px + var(--mark) * var(--row)); }
+.number, .notes h2 span { width: 20px; height: 20px; border: 1px solid #5d7568; font: 11.5px/18px "IBM Plex Mono", ui-monospace, Menlo, monospace; text-align: center; color: var(--text); transition: color 160ms, background-color 160ms, border-color 160ms; }
+.number { position: absolute; left: 20px; top: calc(26px + var(--mark) * 24px); background: var(--raised); cursor: default; }
+.number::after { content: ""; position: absolute; inset: -3px -13px; }
+.is-live .number { cursor: pointer; }
+.is-live :is(.number:hover, .notes button:hover span) { border-color: var(--text); }
+.number[aria-expanded="true"], .notes [aria-expanded="true"] span { background: var(--text); border-color: var(--text); color: var(--raised); }
+.notes { list-style: none; margin: 0; padding: 16px 28px 20px; align-self: start; position: sticky; top: 8px; }
+.notes li + li { border-top: 1px solid var(--line); }
+.notes h2 { font-size: 1.05em; }
+.notes h2 button { display: grid; grid-template-columns: 20px 1fr; gap: 14px; align-items: center; width: 100%; padding-block: 11px; text-align: start; color: var(--quiet); cursor: default; }
+.is-live .notes h2 button { cursor: pointer; }
+.notes h2 button:is(:hover, [aria-expanded="true"]), html:not(.is-live) .notes h2 button { color: var(--text); }
+.note { display: grid; grid-template-rows: 1fr; padding-left: 34px; font-size: 0.95em; color: var(--quiet); }
+.note > div { overflow: hidden; }
+.note p code { color: var(--text); }
+.note pre { margin-top: 14px; overflow-x: auto; }
+.note pre code { font-size: 13px; line-height: 21px; }
+.note .more { margin: 14px 0 20px; }
+.note .more a:hover { color: var(--text); }
+.is-live .notes li:not(.is-open) .note { grid-template-rows: 0fr; visibility: hidden; opacity: 0; }
+@media (max-width: 1240px) {
+  .noted { grid-template-columns: minmax(0, 1fr); }
+  .listing { border-right: 0; border-bottom: 1px solid var(--ground); }
+  .notes { position: static; }
+  .notes li { max-width: 40em; scroll-margin-block: 24px 340px; }
+}
+
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); gap: clamp(64px, 7vw, 112px) var(--gap); }
+.split > :not(h2) { max-width: 40em; }
+.pairs div { display: grid; grid-template-columns: 12em minmax(0, 1fr); gap: 0 24px; }
+.pairs div + div, .principles p + p { margin-top: 18px; }
+.pairs dd { color: var(--quiet); }
+.pairs dd a { text-decoration-color: #5d7568; }
+.pairs dd a:hover { color: var(--text); text-decoration-color: var(--text); }
+.principles p { color: var(--quiet); }
+.principles strong { color: var(--text); }
+
+#tour > .lead { margin-top: 12px; color: var(--quiet); }
+.chapters { margin-top: 32px; gap: 0 28px; max-width: 44em; }
+.chapters a { text-decoration: none; padding-block: 5px; }
+.pointing { display: none; }
+.is-live .pointing { display: inline; }
+.chapter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); gap: 28px var(--gap); padding-top: clamp(64px, 8vw, 136px); scroll-margin-top: calc(40px - clamp(64px, 8vw, 136px)); }
+.prose { position: sticky; top: 40px; align-self: start; }
+.prose h3 { margin-bottom: 16px; }
+.prose ol { margin: 1em 0; padding-left: 1.3em; }
+.prose li { padding-block: 3px; }
+.prose li::marker { color: var(--quiet); }
+.is-live [data-find] { text-decoration: underline 1px #5d7568; text-underline-offset: 0.25em; }
+.is-live [data-find]:is(:hover, :focus) { text-decoration-color: var(--text); outline: 0; }
+.tries { display: none; margin-top: 32px; }
+.is-live .tries { display: grid; justify-items: start; }
+.tries p { color: var(--quiet); }
+.tries button { padding-block: 5px; text-align: start; text-decoration: underline 1px var(--quiet); text-underline-offset: 0.22em; }
+.tries button[aria-pressed="true"]::after { content: " (undo)"; color: var(--quiet); }
+
+.pane { background: var(--raised); align-self: start; }
+.head { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding-inline: 26px; font-size: 16px; color: var(--quiet); }
+.buttons { display: none; gap: 20px; }
+.is-live .buttons { display: flex; }
+.buttons button { padding-block: 9px; }
+.buttons button:hover, .buttons .run { color: var(--text); }
+.code { overflow-x: auto; }
+/* The files of several programs are blocks of their own. */
+.pane:has(.part) { background: none; }
+.pane:has(.part) > :is(.head, .code, .result) { background: var(--raised); }
+.pane:has(.part) > :is(.part, .result) { margin-top: 24px; }
+.pane:has(.part) > .result { border-top: 0; }
+.pane:has(.part) > .result::before { top: 0; }
+.sheet { position: relative; min-width: 100%; width: max-content; padding: 8px 0 26px; --row: 24px; }
+.sheet pre { position: relative; }
+.sheet code, .sheet textarea { display: block; font: 14.5px/var(--row) "IBM Plex Mono", ui-monospace, Menlo, monospace; padding: 0 26px; white-space: pre; }
+.sheet textarea { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; resize: none; overflow: hidden; background: none; color: transparent; caret-color: var(--text); outline: 0; }
+.sheet textarea::selection { background: #e6e0d433; }
+.pane:has(textarea:focus-visible) { outline: 1px solid #5d7568; }
+.marks i { position: absolute; inset-inline: 0; height: var(--row); top: calc(8px + var(--mark) * var(--row)); }
+.lit { background: #e6e0d414; }
+.wrong { background: #e8745a26; }
+.k { color: #d2ac66; }
+.t { color: #8cc4b3; }
+.f { color: #f3dfa9; }
+.s { color: #b3c987; }
+.n { color: #e3ae86; }
+.c { color: #84958a; }
+
+.result { border-top: 1px solid var(--line); }
+.output { padding: 20px 26px; max-height: 420px; overflow-y: auto; }
+.output pre { font: 14px/22px "IBM Plex Mono", ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 21px; }
+.output b { font-weight: 400; }
+.bad { color: var(--accent); }
+.status { font-size: 14px; color: var(--quiet); padding-inline: 26px; }
+.status:not(:empty) { padding-bottom: 18px; }
+
+.commands { position: relative; background: var(--raised); margin-block: 16px 28px; }
+.commands pre { overflow-x: auto; padding: 14px 76px 14px 20px; }
+.commands code { display: block; font-size: 14px; line-height: 24px; }
+.commands button { position: absolute; right: 20px; top: 8px; padding-block: 8px; font-size: 15px; color: var(--quiet); }
+.commands button:hover { color: var(--text); }
+footer { border-top: 1px solid var(--line); padding-block: 28px 48px; font-size: 15px; color: var(--quiet); }
+
+@media (max-width: 860px) {
+  .split, .chapter { grid-template-columns: minmax(0, 1fr); }
+  .split { gap: 16px; }
+  .split > h2:not(:first-child) { margin-top: 40px; }
+  .prose { position: static; max-width: 37em; }
+}
+@media (max-width: 560px) {
+  nav { gap: 0 18px; }
+  header .name span { display: none; }
+  .pairs div { grid-template-columns: minmax(0, 1fr); }
+  .pane, .commands, .opening { margin-inline: -24px; }
+  .head, .output, .status, .sheet code, .sheet textarea { padding-inline: 24px; }
+  .notes { padding-inline: 24px; }
+  .listing .sheet code { padding-left: 54px; }
+  .number { left: 16px; }
+  /* A smaller letter than 16 pixels makes a phone zoom in when the code gets the focus. */
+  .sheet:has(textarea) code, .sheet textarea { font-size: 16px; }
+}
+@media (max-width: 420px) {
+  header nav a:first-child { display: none; }
+}
+
+/* Motion: which lines an edit changed, that a program runs, and what it writes as it comes. */
+a, button, [data-find] { transition: color 160ms, text-decoration-color 160ms; }
+.tries button[aria-pressed="true"] { text-decoration-color: var(--accent); }
+.flashes i { position: absolute; inset-inline: 0; height: var(--row); top: calc(8px + var(--mark) * var(--row)); background: #d2ac6640; opacity: 0; }
+.row { display: block; min-height: 22px; }
+.pane { transition: outline-color 160ms; outline: 1px solid transparent; }
+.output pre { transition: opacity 200ms; }
+.output .is-old { opacity: 0.35; }
+.result { position: relative; }
+.result::before { content: ""; position: absolute; top: -1px; left: 0; width: 100%; height: 1px; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 40% 100% no-repeat; opacity: 0; transition: opacity 200ms; }
+.is-busy .result::before { opacity: 1; transition-delay: 90ms; }
+@media (prefers-reduced-motion: no-preference) {
+  .is-live .note { transition: grid-template-rows 320ms cubic-bezier(0.2, 0, 0, 1), opacity 240ms, visibility 320ms; }
+  .flash { animation: flash 1400ms ease-out; }
+  .marks i { animation: appear 160ms ease-out; transition: opacity 160ms; }
+  .marks .leaving { opacity: 0; }
+  .row.is-new { animation: arrive 240ms var(--wait, 0ms) ease-out backwards; }
+  .is-busy .result::before { animation: pass 1100ms ease-in-out infinite; }
+  /* Both pages blend in the same time, so that the ground stays as it is, and move the same way. */
+  ::view-transition { background: var(--ground); }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 280ms; animation-fill-mode: both; }
+  ::view-transition-old(root) { animation-name: fade-out, leave; animation-timing-function: linear, cubic-bezier(0.2, 0, 0, 1); }
+  ::view-transition-new(root) { animation-name: fade-in, enter; animation-timing-function: linear, cubic-bezier(0.2, 0, 0, 1); }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes fade-in { from { opacity: 0; } }
+  @keyframes leave { to { transform: translateY(calc(var(--from) * -14px)); } }
+  @keyframes enter { from { transform: translateY(calc(var(--from) * 14px)); } }
+  @keyframes flash { 0%, 25% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes appear { from { opacity: 0; } }
+  @keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes pass { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+}

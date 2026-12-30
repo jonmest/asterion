@@ -1,0 +1,16 @@
+import std/async (Async)
+import std/time (Duration)
+
+/// Looks for a book in one room, which takes a while.
+fn search(room: String, seconds: i64) -> String does Async, Console {
+  Async.sleep(Duration.seconds(seconds))
+  print_line("searched the ${room}")
+  room
+}
+
+fn main() {
+  with scope = async.scope
+  let attic = scope.spawn { search("attic", 2) }
+  let cellar = scope.spawn { search("cellar", 1) }
+  print_line("${attic.wait()} and ${cellar.wait()} are done")
+}

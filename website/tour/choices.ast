@@ -1,0 +1,19 @@
+type Book =
+  | OnTheShelf
+  | Lent { to: String, days: i32 }
+  | Lost
+
+fn describe(book: Book) -> String {
+  match book {
+    OnTheShelf => "It is on the shelf."
+    Lent { to, days } if days > 14 => "${to} has it, and is late."
+    Lent { to, .. } => "${to} has it."
+    Lost => "Nobody has seen it since."
+  }
+}
+
+fn main() {
+  print_line(describe(OnTheShelf))
+  print_line(describe(Lent { to: "Ada", days: 20 }))
+  print_line(describe(Lost))
+}
