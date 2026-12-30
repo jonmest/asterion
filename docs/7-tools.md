@@ -62,8 +62,8 @@ Only the tests run whose code, or code that they call, is different, and those t
 
 <!-- in: examples/bill -->
 ```text
-$ ast doc array.partition
-std/core/array
+$ ast doc Array.partition
+prelude
 
 fn partition[T, E](
   items: local Array[T],

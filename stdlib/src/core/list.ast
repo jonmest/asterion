@@ -74,6 +74,12 @@ pub fn reverse[T](list: local List[T]) -> List[T] {
   list.fold(List.from_array([]), fn(result, item) [item, ..result])
 }
 
+/// The smallest element, as `Iter` finds it. `Ord.min(one, other)` is the smaller one of two lists.
+pub fn min[T: Ord](list: local List[T]) -> Option[T] = Iter.min(list)
+
+/// The largest element, as `Iter` finds it. `Ord.max(one, other)` is the larger one of two lists.
+pub fn max[T: Ord](list: local List[T]) -> Option[T] = Iter.max(list)
+
 /// The state is the rest of the list.
 impl[T] Iter for List[T] {
   type Item = T

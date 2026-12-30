@@ -68,6 +68,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/cloud/storage/words", include_str!("../../../../../stdlib/src/cloud/storage/words.ast")),
     ("std/cloud/storage/writing", include_str!("../../../../../stdlib/src/cloud/storage/writing.ast")),
     ("std/core/array", include_str!("../../../../../stdlib/src/core/array.ast")),
+    ("std/core/bool", include_str!("../../../../../stdlib/src/core/bool.ast")),
     ("std/core/cell", include_str!("../../../../../stdlib/src/core/cell.ast")),
     ("std/core/char", include_str!("../../../../../stdlib/src/core/char.ast")),
     ("std/core/compare", include_str!("../../../../../stdlib/src/core/compare.ast")),

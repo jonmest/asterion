@@ -64,7 +64,13 @@ fn as_line(item: &Item) -> String {
     let (word, what) = match item.kind {
         Kind::Value => ("let ", "a value"),
         Kind::Type | Kind::Opaque | Kind::Effect | Kind::Trait | Kind::Function => {
-            ("type ", "an opaque type")
+            let is_opaque = item.code.contains("opaque ");
+            let what = if is_opaque {
+                "an opaque type"
+            } else {
+                "a built-in type"
+            };
+            ("type ", what)
         }
     };
     // The name with its parameters, such as `Map[K, V]`, or with its type.

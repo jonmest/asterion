@@ -34,9 +34,9 @@ fn i() -> i32 { shapes.corner(square(1)) }
 fn j() -> i32 { shapes.Draw.area(square(1)) }
 type Shape = { corners: i32 }
 fn k() -> Shape { square(1) }
-=> main:2 error[EXP-39] `square(2).twise()`: there is no function `twise` for the type `Shape` (did you mean `twice`?)
-=> main:3 error[EXP-39] `square(2).triple()`: there is no function `triple` for the type `Shape` (`triple` is called `twice` here, as in `value.twice()`)
-=> main:4 error[EXP-39] `square(2).corner()`: there is no function `corner` for the type `Shape` (it has `area`, `square`, `twice`)
+=> main:2 error[EXP-39] `square(2).twise()`: there is no function `twise` for the type `Shape` (did you mean `twice`?) (a dot looks in `std/shapes`, the module of `Shape`, and then in the traits that this file can name)
+=> main:3 error[EXP-39] `square(2).triple()`: there is no function `triple` for the type `Shape` (`triple` is called `twice` here, as in `value.twice()`) (a dot looks in `std/shapes`, the module of `Shape`, and then in the traits that this file can name)
+=> main:4 error[EXP-39] `square(2).corner()`: there is no function `corner` for the type `Shape` (it has `area`, `square`, `twice`) (a dot looks in `std/shapes`, the module of `Shape`, and then in the traits that this file can name)
 => main:6 error[EXP-40] `shapes.Shape.side`: there is no `Shape.side`: `side` in `std/shapes` neither takes nor gives `Shape` (write `shapes.side(...)`)
 => main:7 error[TYP-15] `square(2)`: this should be `i32`, but is `Shape` [line 7: the type of the result]
 => main:8 error[EFF-06] `shapes.Draw.line(1)`: `line` can use the effect `Draw`, but the type of `g` does not say so (write `does Draw` after the type of the result)

@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_span::{FileId, UnorderedMap};
-use asterion_spec::library::paths;
 
 use crate::modules::layers::Layer;
 use crate::modules::passed_on::PassedOn;
@@ -332,28 +331,6 @@ impl Modules {
         let files = self.files.iter();
         let files = files.filter(move |(of, _, file)| *of == package && !self.is_test_file(*file));
         files.map(|(_, path, file)| (path.to_owned(), file))
-    }
-
-    /// The modules of its own that a type of the standard library can have for its functions, the one
-    /// that counts first, such as `std/core/option` for `Option`: in the folder of its module, in the
-    /// folder that this module is, in `std/core`, or in `std` (MOD-41).
-    pub fn of_library_type(&self, declared_in: FileId, name: &str) -> impl Iterator<Item = FileId> {
-        let mut module = String::new();
-        for (index, character) in name.char_indices() {
-            if character.is_uppercase() && index > 0 {
-                module.push('_');
-            }
-            module.extend(character.to_lowercase());
-        }
-        let mut folders = Vec::new();
-        if self.is_in_library(declared_in) {
-            // The prelude has no path.
-            let own = self.module_path(declared_in);
-            let around = own.and_then(|own| Some(own.rsplit_once('/')?.0));
-            folders.extend([around, own, Some(paths::CORE), Some(paths::LIBRARY)]);
-        }
-        let folders = folders.into_iter().flatten().map(str::to_owned);
-        folders.filter_map(move |folder| self.find(&format!("{folder}/{module}")))
     }
 
     /// All modules with the path that messages show, sorted by package and path.

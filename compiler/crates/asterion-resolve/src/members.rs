@@ -48,6 +48,7 @@ impl Lowering<'_> {
             generics.push(self.self_generic(declaration.id));
         }
         generics.extend(self.generics(own.as_ref()));
+        generics.extend(self.needs_of_self(own.as_ref(), &declaration.parent));
         generics
     }
 
@@ -57,6 +58,7 @@ impl Lowering<'_> {
         Generic {
             name: self.names.program.symbols.intern(SELF_TYPE),
             is_once: false,
+            stands_for: None,
             bounds: vec![Bound {
                 of: Ok(of),
                 bindings: Vec::new(),

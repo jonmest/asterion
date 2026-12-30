@@ -10,10 +10,10 @@ fn e(x: i32) -> f64 { x.round_to_f64() }
 fn f(x: usize) -> String { x.to_string() }
 type Point = { x: i32 }
 fn g(p: Point) -> String { p.to_string() }
-=> main:1 error[EXP-39] `items.len().to_int()`: there is no function `to_int` for the type `usize`
-=> main:2 error[TYP-46] `x.round_to_i32()`: there is no function `round_to_i32` for the type `i64` (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there)
-=> main:3 error[EXP-39] `x.to_float()`: there is no function `to_float` for the type `i32` (`to_float` is called `to_f64` here, as in `value.to_f64()`)
-=> main:4 error[TYP-46] `x.try_to_f64()`: there is no function `try_to_f64` for the type `i64` (the conversion is `to_f64()`)
-=> main:5 error[TYP-46] `x.round_to_f64()`: there is no function `round_to_f64` for the type `i32` (the conversion is `to_f64()`)
-=> main:6 error[EXP-39] `x.to_string()`: there is no function `to_string` for the type `usize` (the text of a value for people is `value.display()`, or `"${value}"`)
-=> main:8 error[EXP-39] `p.to_string()`: there is no function `to_string` for the type `Point` (the text of a value for people is `value.display()`, or `"${value}"`)
+=> main:1 error[EXP-39] `items.len().to_int()`: there is no function `to_int` for the type `usize` (a dot looks in `std/core/integer`, the module of `usize`, and then in the traits that this file can name)
+=> main:2 error[TYP-46] `x.round_to_i32()`: there is no function `round_to_i32` for the type `i64` (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there) (a dot looks in `std/core/integer`, the module of `i64`, and then in the traits that this file can name)
+=> main:3 error[EXP-39] `x.to_float()`: there is no function `to_float` for the type `i32` (`to_float` is called `to_f64` here, as in `value.to_f64()`) (a dot looks in `std/core/integer`, the module of `i32`, and then in the traits that this file can name)
+=> main:4 error[TYP-46] `x.try_to_f64()`: there is no function `try_to_f64` for the type `i64` (the conversion is `to_f64()`) (a dot looks in `std/core/integer`, the module of `i64`, and then in the traits that this file can name)
+=> main:5 error[TYP-46] `x.round_to_f64()`: there is no function `round_to_f64` for the type `i32` (the conversion is `to_f64()`) (a dot looks in `std/core/integer`, the module of `i32`, and then in the traits that this file can name)
+=> main:6 error[EXP-39] `x.to_string()`: there is no function `to_string` for the type `usize` (the text of a value for people is `value.display()`, or `"${value}"`) (a dot looks in `std/core/integer`, the module of `usize`, and then in the traits that this file can name)
+=> main:8 error[EXP-39] `p.to_string()`: there is no function `to_string` for the type `Point` (the text of a value for people is `value.display()`, or `"${value}"`) (a dot looks in this file, the module of `Point`, and then in the traits that this file can name)

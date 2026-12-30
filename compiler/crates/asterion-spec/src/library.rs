@@ -314,52 +314,9 @@ pub const CALCULATING: &[&str] = &[
 /// The traits of the prelude that only the types of numbers of the language have (TYP-73).
 pub const OF_NUMBERS: &[&str] = &["Float", "Integer", "Numeric"];
 
-/// The modules that all code can use without an import: those of the types and functions that every
-/// module knows (MOD-19).
-pub const ALWAYS: &[&str] = &[
-    paths::ARRAY,
-    paths::CHAR,
-    paths::COMPARE,
-    paths::CONSOLE,
-    paths::DEBUG,
-    paths::FLOAT,
-    paths::INTEGER,
-    paths::ITER,
-    paths::LIST,
-    paths::MAP,
-    paths::NUMBER_ERROR,
-    paths::NUMERIC,
-    paths::OPERATORS,
-    paths::OPTION,
-    paths::RANGE,
-    paths::RESULT,
-    paths::SET,
-    paths::STRING,
-    paths::TESTING_COMPARED,
-];
-
 /// Where the names of earlier versions of the library are now, one line for each (MOD-42). The top of
 /// the file explains its form.
 pub const MOVED: &str = include_str!("../../../../stdlib/moved.txt");
-
-/// The types that every module knows and whose functions are in another module than the one that
-/// declares them, with that module (MOD-19).
-pub const FUNCTIONS_OF: &[Known] = &[
-    functions_of("Array", paths::ARRAY),
-    functions_of("Char", paths::CHAR),
-    functions_of("List", paths::LIST),
-    functions_of("Map", paths::MAP),
-    functions_of("Option", paths::OPTION),
-    functions_of("Ordering", paths::COMPARE),
-    functions_of("Range", paths::RANGE),
-    functions_of("Result", paths::RESULT),
-    functions_of("Set", paths::SET),
-    functions_of("String", paths::STRING),
-];
-
-const fn functions_of(name: &'static str, module: &'static str) -> Known {
-    Known { module, name }
-}
 
 /// Every module that the compiler knows.
 #[must_use]
@@ -371,14 +328,4 @@ pub fn all_modules() -> &'static [&'static str] {
 #[must_use]
 pub fn all_names() -> &'static [Known] {
     names::ALL
-}
-
-/// The module with the functions of a type that every module knows, if it is another one than the
-/// one that declares the type.
-#[must_use]
-pub fn module_with_functions_of(name: &str) -> Option<&'static str> {
-    let mut types = FUNCTIONS_OF.iter();
-    types
-        .find(|known| known.name == name)
-        .map(|known| known.module)
 }

@@ -101,8 +101,8 @@ type User = { name: String }
 fn f(user: User) -> String { user.greet() }
 fn g(items: Array[i32]) -> i32 { items.length() }
 fn h(text: String) -> i32 { text.size }
-=> main:2 error[EXP-39] `user.greet()`: there is no function `greet` for the type `User`
-=> main:3 error[EXP-39] `items.length()`: there is no function `length` for the type `Array[i32]` (`length` is called `len` here, as in `value.len()`)
+=> main:2 error[EXP-39] `user.greet()`: there is no function `greet` for the type `User` (a dot looks in this file, the module of `User`, and then in the traits that this file can name)
+=> main:3 error[EXP-39] `items.length()`: there is no function `length` for the type `Array[i32]` (`length` is called `len` here, as in `value.len()`) (a dot looks in `std/core/array`, the module of `Array`, and then in the traits that this file can name)
 => main:4 error[TYP-06] `text`: this is `String`, which is not a record (`size` is called `byte_len()` or `char_len()` here)
 
 fn main() -> Unit does Async { Async.sleep(Duration.millis(5)) }
@@ -156,7 +156,7 @@ fn main() { match i32.parse("x")? { Ok(n) => print_line(n), Err(_) => print_line
 => main:6 error[EFF-18] `read("x")`: the `Result` of `read` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
 => main:7 error[EFF-18] `read("x")`: the `Result` of `read` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
 => main:8 error[EFF-18] `read(" x ".trim())`: the `Result` of `read` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
-=> main:9 error[EXP-39] `" 1 ".trim().display().parsed()`: there is no function `parsed` for the type `String` (only functions of the module of `String` are called with a dot: write `parsed(value)`)
+=> main:9 error[EXP-39] `" 1 ".trim().display().parsed()`: there is no function `parsed` for the type `String` (only functions of the module of `String` are called with a dot: write `parsed(value)`) (a dot looks in `std/core/string`, the module of `String`, and then in the traits that this file can name)
 => main:11 error[EFF-18] `read("x")`: the `Result` of `read` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
 => main:12 error[EFF-18] `i32.parse("x")`: the `Result` of `i32.parse` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
 
@@ -217,7 +217,7 @@ fn all(items: Array[i32]) -> Array[i32] { items.filter(true) }
 => main:4 error[EXP-42] `counts[word]`: only an `Array` has elements with positions, and this is `Map[String, i32]` (the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and `map = map.insert(key, value)` gives it another one)
 => main:5 error[EXP-42] `counts["a"]`: only an `Array` has elements with positions, and this is `Map[String, i32]` (the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and `map = map.insert(key, value)` gives it another one)
 => main:8 error[TYP-23] `one + two`: it is not possible to calculate with values of type `Array[i32]` (write `value.push(item)` or `value.concat(others)`)
-=> main:9 error[EXP-39] `one.bit_or(two)`: there is no function `bit_or` for the type `Set` (`bit_or` is called `union` here, as in `value.union(other)`)
+=> main:9 error[EXP-39] `one.bit_or(two)`: there is no function `bit_or` for the type `Set` (`bit_or` is called `union` here, as in `value.union(other)`) (a dot looks in `std/core/set`, the module of `Set`, and then in the traits that this file can name)
 => main:10 error[TYP-23] `one - two`: it is not possible to calculate with values of type `Set[i32]` (write `value.difference(other)`)
 => main:11 error[TYP-15] `true`: `condition` of `filter` should be `fn(i32) -> Bool`, but is `Bool` (this is one value, and a function is needed that gives one each time: `fn(_) ...` always gives the same)
 
@@ -240,17 +240,17 @@ fn text(text: String) -> Unit {
   let _ = text.capitalize()
   let _ = text.is_digit()
 }
-=> main:2 error[EXP-39] `items.unshift(1)`: there is no function `unshift` for the type `Array[i32]` (`items.insert(0, item)` puts an element before all others, which moves them)
-=> main:3 error[EXP-39] `items.mean()`: there is no function `mean` for the type `Array[i32]` (the mean of an array of `f64` is `items.sum() / items.len().to_f64()`)
-=> main:4 error[EXP-39] `items.to_set()`: there is no function `to_set` for the type `Array[i32]` (a set of the elements is `Set.from_array(items)`)
-=> main:7 error[EXP-39] `map.set_default("a", 1)`: there is no function `set_default` for the type `Map` (`map.update(key, fn(old) old.unwrap_or(value))` puts a value where there is none)
-=> main:8 error[EXP-39] `map.sort()`: there is no function `sort` for the type `Map` (a map is always in the order of its keys, and `map.to_array().sort_by(fn((_, value)) value)` is an array in the order of the values)
-=> main:11 error[EXP-39] `set.pop()`: there is no function `pop` for the type `Set` (the smallest element is `set.first()`, and `set.remove(item)` takes it away)
-=> main:12 error[EXP-39] `set.is_superset(set)`: there is no function `is_superset` for the type `Set` (ask the other one: `other.is_subset(set)`)
-=> main:15 error[EXP-39] `text.last_index_of("a")`: there is no function `last_index_of` for the type `String` (`text.split_last(part)` gives what is before and after the last one)
-=> main:16 error[EXP-39] `text.count("a")`: there is no function `count` for the type `String` (the number of characters is `text.char_len()`, and a part is there `text.split(part).len() - 1` times)
-=> main:17 error[EXP-39] `text.capitalize()`: there is no function `capitalize` for the type `String` (a text with a capital letter at its start is `"${text.take(1).to_upper()}${text.skip(1)}"`)
-=> main:18 error[EXP-39] `text.is_digit()`: there is no function `is_digit` for the type `String` (ask each character, as in `text.chars().all(Char.is_digit)`)
+=> main:2 error[EXP-39] `items.unshift(1)`: there is no function `unshift` for the type `Array[i32]` (`items.insert(0, item)` puts an element before all others, which moves them) (a dot looks in `std/core/array`, the module of `Array`, and then in the traits that this file can name)
+=> main:3 error[EXP-39] `items.mean()`: there is no function `mean` for the type `Array[i32]` (the mean of an array of `f64` is `items.sum() / items.len().to_f64()`) (a dot looks in `std/core/array`, the module of `Array`, and then in the traits that this file can name)
+=> main:4 error[EXP-39] `items.to_set()`: there is no function `to_set` for the type `Array[i32]` (a set of the elements is `Set.from_array(items)`) (a dot looks in `std/core/array`, the module of `Array`, and then in the traits that this file can name)
+=> main:7 error[EXP-39] `map.set_default("a", 1)`: there is no function `set_default` for the type `Map` (`map.update(key, fn(old) old.unwrap_or(value))` puts a value where there is none) (a dot looks in `std/core/map`, the module of `Map`, and then in the traits that this file can name)
+=> main:8 error[EXP-39] `map.sort()`: there is no function `sort` for the type `Map` (a map is always in the order of its keys, and `map.to_array().sort_by(fn((_, value)) value)` is an array in the order of the values) (a dot looks in `std/core/map`, the module of `Map`, and then in the traits that this file can name)
+=> main:11 error[EXP-39] `set.pop()`: there is no function `pop` for the type `Set` (the smallest element is `set.first()`, and `set.remove(item)` takes it away) (a dot looks in `std/core/set`, the module of `Set`, and then in the traits that this file can name)
+=> main:12 error[EXP-39] `set.is_superset(set)`: there is no function `is_superset` for the type `Set` (ask the other one: `other.is_subset(set)`) (a dot looks in `std/core/set`, the module of `Set`, and then in the traits that this file can name)
+=> main:15 error[EXP-39] `text.last_index_of("a")`: there is no function `last_index_of` for the type `String` (`text.split_last(part)` gives what is before and after the last one) (a dot looks in `std/core/string`, the module of `String`, and then in the traits that this file can name)
+=> main:16 error[EXP-39] `text.count("a")`: there is no function `count` for the type `String` (the number of characters is `text.char_len()`, and a part is there `text.split(part).len() - 1` times) (a dot looks in `std/core/string`, the module of `String`, and then in the traits that this file can name)
+=> main:17 error[EXP-39] `text.capitalize()`: there is no function `capitalize` for the type `String` (a text with a capital letter at its start is `"${text.take(1).to_upper()}${text.skip(1)}"`) (a dot looks in `std/core/string`, the module of `String`, and then in the traits that this file can name)
+=> main:18 error[EXP-39] `text.is_digit()`: there is no function `is_digit` for the type `String` (ask each character, as in `text.chars().all(Char.is_digit)`) (a dot looks in `std/core/string`, the module of `String`, and then in the traits that this file can name)
 
 import std/core/queue (Queue)
 fn beside(map: Map[String, i32], set: Set[i32], queue: Queue[i32], text: String) -> Unit {
@@ -276,23 +276,23 @@ fn others(items: Array[i32], option: Option[i32]) -> Unit {
 fn joined(numbers: Array[i32], options: Array[Option[i32]]) -> Array[String] {
   [numbers.join(", "), [1, 2].join(" "), options.join(" "), [fn() 1].join(" ")]
 }
-=> main:3 error[EXP-39] `map.max_by(fn((_, value)) value)`: there is no function `max_by` for the type `Map` (an array has it: `value.to_array().max_by(fn(...) ...)`)
-=> main:4 error[EXP-39] `set.enumerate()`: there is no function `enumerate` for the type `Set` (an array has it: `value.to_array().enumerate()`)
-=> main:5 error[EXP-39] `set.each_slice(2)`: there is no function `each_slice` for the type `Set` (an array has it: `value.to_array().chunks(size)`)
-=> main:6 error[EXP-39] `queue.sort_by(fn(item) item)`: there is no function `sort_by` for the type `Queue` (an array has it: `value.to_array().sort_by(fn(...) ...)`)
-=> main:7 error[EXP-39] `(0..10).take(3)`: there is no function `take` for the type `Range` (an array has it: `value.to_array().take(count)`)
-=> main:8 error[EXP-39] `text.filter(fn(letter) letter != ' ')`: there is no function `filter` for the type `String` (the characters are an array: `value.chars().filter(fn(...) ...)`)
-=> main:9 error[EXP-39] `text.take_last(4)`: there is no function `take_last` for the type `String` (the characters are an array: `value.chars().take_last(count)`)
+=> main:3 error[EXP-39] `map.max_by(fn((_, value)) value)`: there is no function `max_by` for the type `Map` (an array has it: `value.to_array().max_by(fn(...) ...)`) (a dot looks in `std/core/map`, the module of `Map`, and then in the traits that this file can name)
+=> main:4 error[EXP-39] `set.enumerate()`: there is no function `enumerate` for the type `Set` (an array has it: `value.to_array().enumerate()`) (a dot looks in `std/core/set`, the module of `Set`, and then in the traits that this file can name)
+=> main:5 error[EXP-39] `set.each_slice(2)`: there is no function `each_slice` for the type `Set` (an array has it: `value.to_array().chunks(size)`) (a dot looks in `std/core/set`, the module of `Set`, and then in the traits that this file can name)
+=> main:6 error[EXP-39] `queue.sort_by(fn(item) item)`: there is no function `sort_by` for the type `Queue` (an array has it: `value.to_array().sort_by(fn(...) ...)`) (a dot looks in `std/core/queue`, the module of `Queue`, and then in the traits that this file can name)
+=> main:7 error[EXP-39] `(0..10).take(3)`: there is no function `take` for the type `Range` (an array has it: `value.to_array().take(count)`) (a dot looks in `std/core/range`, the module of `Range`, and then in the traits that this file can name)
+=> main:8 error[EXP-39] `text.filter(fn(letter) letter != ' ')`: there is no function `filter` for the type `String` (the characters are an array: `value.chars().filter(fn(...) ...)`) (a dot looks in `std/core/string`, the module of `String`, and then in the traits that this file can name)
+=> main:9 error[EXP-39] `text.take_last(4)`: there is no function `take_last` for the type `String` (the characters are an array: `value.chars().take_last(count)`) (a dot looks in `std/core/string`, the module of `String`, and then in the traits that this file can name)
 => main:10 error[MOD-14] `map`: only the module that declares `Map` can create or open it (`len` is a function, so write `.len()`)
 => main:10 error[MOD-14] `set`: only the module that declares `Set` can create or open it (`len` is a function, so write `.len()`)
 => main:11 error[MOD-14] `map`: only the module that declares `Map` can create or open it (`size` is called `len()` here)
-=> main:14 error[EXP-39] `items.clone()`: there is no function `clone` for the type `Array[i32]` (a value never changes, so nothing has to be copied: write `let other = value`)
-=> main:15 error[EXP-39] `items.iter()`: there is no function `iter` for the type `Array[i32]` (`for` goes through the value itself, and functions such as `map` are called on it)
-=> main:16 error[EXP-39] `items.tail()`: there is no function `tail` for the type `Array[i32]` (`tail` is called `skip` or `take_last` here)
-=> main:17 error[EXP-39] `items.sum_by(fn(item) item)`: there is no function `sum_by` for the type `Array[i32]` (the sum of what each element has is `items.map(fn(item) ...).sum()`)
-=> main:18 error[EXP-39] `items.split_at(1)`: there is no function `split_at` for the type `Array[i32]` (the two parts are `items.take(count)` and `items.skip(count)`)
-=> main:19 error[EXP-39] `option.map_or(0, fn(value) value + 1)`: there is no function `map_or` for the type `Option` (the changed value or a default is `value.map(change).unwrap_or(default)`)
-=> main:20 error[EXP-39] `option.contains(1)`: there is no function `contains` for the type `Option` (compare the option: `value == Some(other)`, or ask `value.filter(condition).is_some()`)
+=> main:14 error[EXP-39] `items.clone()`: there is no function `clone` for the type `Array[i32]` (a value never changes, so nothing has to be copied: write `let other = value`) (a dot looks in `std/core/array`, the module of `Array`, and then in the traits that this file can name)
+=> main:15 error[EXP-39] `items.iter()`: there is no function `iter` for the type `Array[i32]` (`for` goes through the value itself, and functions such as `map` are called on it) (a dot looks in `std/core/array`, the module of `Array`, and then in the traits that this file can name)
+=> main:16 error[EXP-39] `items.tail()`: there is no function `tail` for the type `Array[i32]` (`tail` is called `skip` or `take_last` here) (a dot looks in `std/core/array`, the module of `Array`, and then in the traits that this file can name)
+=> main:17 error[EXP-39] `items.sum_by(fn(item) item)`: there is no function `sum_by` for the type `Array[i32]` (the sum of what each element has is `items.map(fn(item) ...).sum()`) (a dot looks in `std/core/array`, the module of `Array`, and then in the traits that this file can name)
+=> main:18 error[EXP-39] `items.split_at(1)`: there is no function `split_at` for the type `Array[i32]` (the two parts are `items.take(count)` and `items.skip(count)`) (a dot looks in `std/core/array`, the module of `Array`, and then in the traits that this file can name)
+=> main:19 error[EXP-39] `option.map_or(0, fn(value) value + 1)`: there is no function `map_or` for the type `Option` (the changed value or a default is `value.map(change).unwrap_or(default)`) (a dot looks in `std/core/option`, the module of `Option`, and then in the traits that this file can name)
+=> main:20 error[EXP-39] `option.contains(1)`: there is no function `contains` for the type `Option` (compare the option: `value == Some(other)`, or ask `value.filter(condition).is_some()`) (a dot looks in `std/core/option`, the module of `Option`, and then in the traits that this file can name)
 => main:23 error[TYP-15] `numbers`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `i32` {expected `Array[String]`, actual `Array[i32]`} (the texts of the elements are `items.map(fn(item) "${item}")`)
 => main:23 error[TYP-15] `[1, 2]`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `i32` {expected `Array[String]`, actual `Array[i32]`} (the texts of the elements are `items.map(fn(item) "${item}")`)
 => main:23 error[TYP-15] `options`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `Option[i32]` {expected `Array[String]`, actual `Array[Option[i32]]`} (the texts of the elements are `items.map(fn(item) item.debug())`)
@@ -336,5 +336,5 @@ fn read(page: Page) -> Unit {
 }
 => main:3 error[EXP-39] `page.text()`: there is no function `text` for the type `Page` (`text` is called `read_text` here, as in `value.read_text()`)
 => main:4 error[EXP-39] `page.json()`: there is no function `json` for the type `Page` (`json` is called `read_json` here, as in `value.read_json()`)
-=> main:5 error[EXP-39] `page.body()`: there is no function `body` for the type `Page` (`body` is a field, so write `value.body`)
+=> main:5 error[EXP-39] `page.body()`: there is no function `body` for the type `Page` (`body` is a field, so write `value.body`) (a dot looks in `answers`, the module of `Page`, and then in the traits that this file can name)
 => main:6 error[EXP-64] `page.html()`: `answers.html` takes a value of `String` first, so it cannot be called on this `Page` (this function is called as `answers.html(content)`)

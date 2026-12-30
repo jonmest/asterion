@@ -35,6 +35,7 @@ impl ApiFunction {
         let declares = file.items().any(|item| match item {
             ast::Item::Fn(function) => is_api(&function),
             ast::Item::TypeDecl(_)
+            | ast::Item::BuiltInType(_)
             | ast::Item::Trait(_)
             | ast::Item::Impl(_)
             | ast::Item::Effect(_)

@@ -1,0 +1,12 @@
+/// The types that have no functions of their own.
+
+extern "intrinsic" {
+  /// `true` or `false`.
+  pub(pkg) type Bool
+
+  /// What a function gives that has nothing to say: `()`.
+  pub(pkg) type Unit
+
+  /// What a function gives that never ends normally, such as `panic`.
+  pub(pkg) type Never
+}

@@ -4,13 +4,12 @@
 
 use asterion_diag::{Edge, Edit, Hint, Report};
 use asterion_resolve::{
-    Constructor, Expr, ExprId, LocalId, Pattern, PatternId, Primitive, Statement,
+    CalledOn, Constructor, Expr, ExprId, LocalId, Pattern, PatternId, Primitive, Statement,
 };
 use asterion_span::Symbol;
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
-use crate::traits::calls::Form;
 use crate::traits::search::Search;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
@@ -81,11 +80,15 @@ impl Checker<'_, '_> {
     /// Whether `value.name()` finds a function for a value of the type `ty`.
     pub(crate) fn has_function(&mut self, ty: TyId, name: Symbol) -> bool {
         !self.is_undecided(ty)
-            && (self.function_on_value(ty, name).is_some()
-                || self.traits_with(name, Form::Value).into_iter().any(|of| {
-                    let mut search = Search::new(self.context, self.signature, &mut self.unifier);
-                    search.is_possible(ty, of).unwrap_or(true)
-                }))
+            && (self.has_function_of(ty, name)
+                || self
+                    .traits_with(name, CalledOn::Value)
+                    .into_iter()
+                    .any(|of| {
+                        let mut search =
+                            Search::new(self.context, self.signature, &mut self.unifier);
+                        search.is_possible(ty, of).unwrap_or(true)
+                    }))
     }
 
     /// Checks a value that is compared with patterns. A `Result` that is compared with something

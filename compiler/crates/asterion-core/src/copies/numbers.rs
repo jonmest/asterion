@@ -1,5 +1,6 @@
-//! Functions with bounds, such as `fn sum[I: Iter[Item = T], T: Zero](items: I) -> T`, made for the
-//! types of numbers that calls use them with (TYP-84).
+//! Functions with bounds, such as `fn total[I: Iter[Item = T], T: Zero](items: I) -> T`, made for the
+//! types of numbers that calls use them with (TYP-84). A function with a body in a trait is one of them if
+//! it has bounds of its own, as `sum` of `Iter` (TYP-104).
 
 use asterion_span::ItemId;
 
@@ -23,12 +24,15 @@ impl Copies<'_> {
         if used.member.is_some() {
             return None;
         }
-        let code = *self.written.bounded.get(&used.function)?;
+        let of_trait = self.written.of_traits.get(&used.function);
+        let code = *(of_trait.or_else(|| self.written.bounded.get(&used.function)))?;
         let needs = &code.function.needs;
         if needs.len() != used.evidence.len() || !used.evidence.iter().all(is_known) {
             return None;
         }
-        let mut worth = needs.iter();
+        // What only asks that the type has the trait is made for each implementation (TYP-70).
+        let own = needs.get(usize::from(of_trait.is_some())..)?;
+        let mut worth = own.iter();
         if !worth.any(|need| self.is_worth_it(*need, &used.types)) {
             return None;
         }

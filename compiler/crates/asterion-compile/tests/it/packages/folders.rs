@@ -1,5 +1,5 @@
 //! Folders of the standard library: a module that is an index of files, types whose functions are in
-//! a file of their own, and what programs import and call (MOD-40, MOD-41, MOD-42).
+//! a file of their own, and what programs import and call (MOD-40, MOD-42, MOD-45).
 
 use asterion_compile::{Compilation, Library, Origin, Source};
 
@@ -12,7 +12,8 @@ const FILES: [(&str, &str, &str); 5] = [
         "std/sky/calendar",
         "lib",
         "/// Days.\n\n/// Days\npub import std/sky/calendar/day (Day, DayError, today)\n\
-         pub import std/sky/calendar/week (FirstDay)\n",
+         pub import std/sky/calendar/week (FirstDay)\n\
+         pub import std/sky/calendar/first_day (is_early)\n",
     ),
     (
         "std/sky/calendar/day",
@@ -36,7 +37,7 @@ const FILES: [(&str, &str, &str); 5] = [
         "std/sky/calendar/first_day",
         "",
         "import std/sky/calendar/week (FirstDay)\n\n\
-         pub fn is_early(first: FirstDay) -> Bool { first == FirstDay.Monday }\n",
+         pub(pkg) fn is_early(first: FirstDay) -> Bool { first == FirstDay.Monday }\n",
     ),
     (
         "std/sky/moon",
@@ -85,7 +86,7 @@ fn said(text: &str) -> Vec<String> {
     all.collect()
 }
 
-// [MOD-40], [MOD-41], [EXP-39], [EXP-40]
+// [MOD-40], [MOD-45], [EXP-39], [EXP-40]
 #[test]
 fn types_of_an_index_bring_their_functions_from_their_own_files() {
     let compilation = compile(
@@ -160,7 +161,7 @@ fn the_import_that_a_message_shows_has_only_what_the_index_gives() {
     );
 }
 
-// [TYP-37], [TYP-73], [TYP-83]
+// [TYP-37], [TYP-73], [TYP-104]
 #[test]
 fn a_function_of_a_trait_without_a_value_is_called_on_its_type() {
     assert_eq!(

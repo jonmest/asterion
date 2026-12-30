@@ -1,0 +1,58 @@
+trait Bag {
+  type Item
+  fn first(self) -> Self.Item
+  fn total[Self.Item: Zero](self) -> Self.Item { self.first() + Zero.zero() }
+  fn shown(self) -> String { "${self.first()}" }
+  fn twice[Self.Item: Ord](self) -> Self.Item { self.total() }
+}
+type Name = { text: String }
+impl Bag for Name {
+  type Item = String
+  fn first(self) -> String { self.text }
+}
+fn a(name: Name) -> String { name.total() }
+fn b(name: Name) -> String { name.twice() }
+fn c[B: Bag](bag: B) -> B.Item { bag.total() }
+fn d[B: Bag[Item = T], T: Zero](bag: B) -> T { bag.total() }
+----
+trait Bag {
+  type Item
+  fn first(self) -> Self.Item
+  fn total[Self.Item: Zero](self) -> Self.Item { self.first() }
+  fn plain(self) -> Self.Item { self.first() }
+}
+type Name = { text: String }
+impl Bag for Name {
+  type Item = String
+  fn first(self) -> String { self.text }
+  fn total(self) -> String { self.text }
+  fn plain[Self.Item: Eq](self) -> String { self.text }
+}
+type Word = { text: String }
+impl Bag for Word {
+  type Item = String
+  fn first(self) -> String { self.text }
+  fn total[Self.Item: Ord](self) -> String { self.text }
+}
+----
+fn a[Self.Item: Zero](x: i32) -> i32 { x }
+type Pair[Self.Item: Eq] = { one: i32 }
+effect Log {
+  fn write[Self.Item: Eq](text: String) -> Unit
+}
+trait Bag {
+  type Item
+  fn first[Self: Eq](self) -> Self.Item
+  fn second[Self.Item: Eq, Self.Item: Ord](self) -> Self.Item
+  fn third[Self.Thing: Eq](self) -> Self.Item
+}
+----
+trait Shown {
+  fn shown(self, wide: Bool = false) -> String
+}
+impl Shown for i32 {
+  fn shown(self, wide: Bool = true) -> String { "${self} ${wide}" }
+}
+fn a() -> String { 1.shown(true) }
+fn b() -> fn(i32, Bool) -> String { Shown.shown }
+fn c[T: Shown](value: T) -> String { value.shown() }

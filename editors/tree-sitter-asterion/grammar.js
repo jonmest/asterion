@@ -88,7 +88,7 @@ module.exports = grammar({
         optional(seq('as', field('alias', $.identifier))),
       ),
 
-    _imported_name: ($) => choice($.identifier, $.type_identifier),
+    _imported_name: ($) => choice($.identifier, $.type_identifier, $.primitive_type),
 
     module_path: ($) => seq($.identifier, repeat(seq('/', $.identifier))),
 
@@ -149,7 +149,11 @@ module.exports = grammar({
     // The trait that makes the values of a text with a tag: `values: Array[SqlPart] from ToSql`.
     values_from: ($) => seq('from', $.type_name),
 
-    type_parameters: ($) => seq('[', commaSep1($.type_parameter), ']'),
+    type_parameters: ($) => seq('[', commaSep1(choice($.type_parameter, $.self_bound)), ']'),
+
+    // What one function of a trait needs of a type of the trait: `[Self.Item: Zero]` (TYP-104).
+    self_bound: ($) =>
+      seq('Self', '.', field('name', $.type_identifier), ':', field('bounds', $.trait_bounds)),
 
     type_parameter: ($) =>
       seq(
@@ -318,8 +322,22 @@ module.exports = grammar({
         field('abi', $.string_literal),
         optional(seq('from', field('source', $.string_literal))),
         '{',
-        repeat(seq(optional($.visibility), $.function_signature, optional(choice(',', ';')))),
+        repeat(
+          seq(
+            optional($.visibility),
+            choice($.function_signature, $.built_in_type),
+            optional(choice(',', ';')),
+          ),
+        ),
         '}',
+      ),
+
+    // A type that is built into the language, in the library (TYP-105).
+    built_in_type: ($) =>
+      seq(
+        'type',
+        field('name', choice($.type_identifier, $.primitive_type)),
+        optional(field('type_parameters', $.type_parameters)),
       ),
 
     // -------------------------------------------------------------------------

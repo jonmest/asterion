@@ -79,12 +79,13 @@ fn a_name_is_shown_with_its_code_and_its_comment() {
         "{deleted}"
     );
     let dropped = doc(&folder, &["drop"]).output;
-    assert!(dropped.starts_with("array.skip") && dropped.contains("\nstring.skip"));
-    // Types that are declared nowhere have a module.
+    assert!(dropped.starts_with("Array.skip") && dropped.contains("\nString.skip"));
+    // The types that are built into the language have the text of their module.
+    // [TYP-105]
     for (name, about) in [
         ("Array", "Values in a row"),
-        ("String", "Text: taking it apart"),
-        ("Char", "Single characters"),
+        ("String", "A text: a row of `Char`"),
+        ("Char", "A character of Unicode"),
     ] {
         let page = doc(&folder, &[name]).output;
         assert!(page.contains(about), "{page}");
@@ -93,20 +94,16 @@ fn a_name_is_shown_with_its_code_and_its_comment() {
     assert!(several.starts_with("Iter.map") && several.contains("\nOption.map"));
 }
 
-// [CMD-06], [TYP-73], [TYP-83]
+// [CMD-06], [TYP-73], [TYP-104]
 #[test]
-fn functions_of_numbers_and_beside_traits_are_found() {
+fn functions_of_numbers_and_of_traits_are_found() {
     let folder = workspace("doc_numbers");
     let round = doc(&folder, &["f64.round"]).output;
-    let expected =
-        "prelude, trait Float\n\npub fn round[F: Float](number: F, places: usize = 0) -> F\n";
+    let expected = "prelude, trait Float\n\nfn round(self, places: usize = 0) -> Self\n";
     assert!(round.starts_with(expected), "{round}");
     let sum = doc(&folder, &["Array.sum"]).output;
-    assert!(
-        sum.starts_with("prelude, trait Iter\n\npub fn sum["),
-        "{sum}"
-    );
-    // A type of numbers has no module of its own.
+    assert!(sum.starts_with("prelude, trait Iter\n\nfn sum["), "{sum}");
+    // The functions of numbers are those of traits.
     let whole = doc(&folder, &["i32"]).output;
     assert!(
         whole.contains("Integer") && whole.contains("Numeric"),

@@ -8,6 +8,8 @@ use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
 use crate::code::literals;
 use crate::derive::signature::DerivedFunction;
+use crate::modules::checks::imports;
+use crate::modules::names::BuiltIn;
 use crate::modules::other_names::{self, OtherName};
 use crate::source_map;
 use crate::source_map::{Declaration, Numbers, Parent};
@@ -133,6 +135,9 @@ pub enum ItemKind {
     Const,
     /// `type`
     Type(TypeShape, Abstraction),
+    /// `type Array[T]` in an `extern` block: where the library declares a type that is built into the
+    /// language. `None` if there is none with this name, which is reported (TYP-105).
+    BuiltIn(Option<BuiltIn>),
     /// `trait`
     Trait,
     /// `trait Name = A + B`
@@ -187,7 +192,7 @@ impl Import {
             .names
             .iter()
             .map(|imported| symbols.text(imported.name));
-        line.push_str(&in_parentheses(&names.collect::<Vec<_>>()));
+        line.push_str(&imports::in_parentheses(&names.collect::<Vec<_>>()));
         if let Some(binding) = self.binding.filter(|_| self.binding != text(&self.path)) {
             line.push_str(" as ");
             line.push_str(&symbols.text(binding));
@@ -197,26 +202,7 @@ impl Import {
 
     /// The start of the import with `path` in place of its own path: `pub import domain/order`.
     pub(crate) fn head(&self, path: &str) -> String {
-        head(self.visibility, path)
-    }
-}
-
-/// The start of an import of `path` that passes its names on to `visibility`.
-pub(super) fn head(visibility: Visibility, path: &str) -> String {
-    let word = match visibility {
-        Visibility::Private => "",
-        Visibility::Package => "pub(pkg) ",
-        Visibility::Public => "pub ",
-    };
-    format!("{word}import {path}")
-}
-
-/// The names of an import after its path: ` (Order, confirm)`, or nothing without a name.
-pub(super) fn in_parentheses(names: &[String]) -> String {
-    if names.is_empty() {
-        String::new()
-    } else {
-        format!(" ({})", names.join(", "))
+        imports::head(self.visibility, path)
     }
 }
 
@@ -281,6 +267,7 @@ impl Item {
             | ItemKind::ExternFunction(_)
             | ItemKind::Const
             | ItemKind::Type(..)
+            | ItemKind::BuiltIn(_)
             | ItemKind::Trait
             | ItemKind::TraitAlias
             | ItemKind::Effect(_)
@@ -444,6 +431,12 @@ fn kind(declaration: &Declaration, symbols: &SymbolTable) -> ItemKind {
         ast::Item::Extern(_) => ItemKind::Function,
         ast::Item::Const(_) => ItemKind::Const,
         ast::Item::TypeDecl(item) => type_kind(item, symbols),
+        ast::Item::BuiltInType(item) => {
+            let is_intrinsic = matches!(&declaration.parent, Parent::ExternBlock(block)
+                if foreign(block) == Foreign::Intrinsic);
+            let name = item.name().filter(|_| is_intrinsic);
+            ItemKind::BuiltIn(name.and_then(|name| BuiltIn::named(name.text())))
+        }
         ast::Item::Trait(item) if item.parts().is_some() => ItemKind::TraitAlias,
         ast::Item::Trait(_) => ItemKind::Trait,
         ast::Item::Effect(effect) if effect.alias().is_some() => ItemKind::EffectAlias,

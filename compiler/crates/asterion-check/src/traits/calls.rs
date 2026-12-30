@@ -2,7 +2,9 @@
 //! `Square.unit()`.
 
 use asterion_diag::{Edit, ErrorReported, Hint, Report};
-use asterion_resolve::{CalledOn, Definition, ExprId, Member, ParamId, Signature, TraitElsewhere};
+use asterion_resolve::{
+    CalledOn, Definition, ExprId, Member, OfType, ParamId, Signature, TraitElsewhere,
+};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -15,22 +17,11 @@ use crate::traits::search;
 use crate::traits::search::Search;
 use crate::types::ty::{Ty, TyId};
 
-/// Which functions of traits can be called.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Form {
-    /// On a value, as in `shape.area()`.
-    Value,
-    /// On a type, as in `T.unit()`.
-    Type,
-}
-
-impl Form {
-    /// The rule that says which function is called.
-    pub(crate) fn rule(self) -> SpecRule {
-        match self {
-            Self::Value => SpecRule::EXP_39,
-            Self::Type => SpecRule::EXP_40,
-        }
+/// The rule that says which function is called.
+pub(crate) fn rule_of(called: CalledOn) -> SpecRule {
+    match called {
+        CalledOn::Value => SpecRule::EXP_39,
+        CalledOn::Type => SpecRule::EXP_40,
     }
 }
 
@@ -47,7 +38,7 @@ impl Checker<'_, '_> {
         &mut self,
         ty: TyId,
         name: Symbol,
-        form: Form,
+        form: CalledOn,
         node: NodeId,
     ) -> Option<Result<ItemId, TyId>> {
         let mut found = Vec::new();
@@ -87,8 +78,8 @@ impl Checker<'_, '_> {
             .map(|member| {
                 let call = self.text(member.item.name);
                 match form {
-                    Form::Value => format!("`{call}(value)`"),
-                    Form::Type => format!("`{call}`"),
+                    CalledOn::Value => format!("`{call}(value)`"),
+                    CalledOn::Type => format!("`{call}`"),
                 }
             })
             .collect();
@@ -96,14 +87,20 @@ impl Checker<'_, '_> {
             "several traits have a function `{text}` for this type: {}",
             traits.join(", ")
         );
-        let report = Report::new(form.rule(), self.place(node), message);
+        let report = Report::new(rule_of(form), self.place(node), message);
         let advice = format!("say which one is meant, as in {}", calls.join(" or "));
-        let error = self.report(report.note(advice));
+        let report = report.note(advice);
+        // [MOD-32]
+        let own = self.other_names(ty, &text);
+        let error = self.report(match asterion_resolve::called(&text, &own) {
+            Some(own) => report.note(own),
+            None => report,
+        });
         Some(Err(self.poison(error)))
     }
 
     /// The traits that code in this file can name and that have a function like this.
-    pub(crate) fn traits_with(&self, name: Symbol, form: Form) -> Vec<ItemId> {
+    pub(crate) fn traits_with(&self, name: Symbol, form: CalledOn) -> Vec<ItemId> {
         let traits = self.context.implementations.with_function(name).iter();
         let usable = traits.filter(|of| {
             let named = self.context.names.can_name_trait(**of, self.item.file);
@@ -111,7 +108,7 @@ impl Checker<'_, '_> {
                 let member = member(**of, name, &self.context);
                 member.is_some_and(|member| functions::takes_self(member.item, &self.context))
             };
-            named && (form == Form::Type || has_self())
+            named && (form == CalledOn::Type || has_self())
         });
         usable.copied().collect()
     }
@@ -138,7 +135,7 @@ impl Checker<'_, '_> {
     /// A visible trait with this function that this file cannot name, and can import.
     ///
     /// Prefers one that the type can implement.
-    fn trait_not_named(&mut self, ty: TyId, name: Symbol, form: Form) -> Option<ItemId> {
+    fn trait_not_named(&mut self, ty: TyId, name: Symbol, form: CalledOn) -> Option<ItemId> {
         let context = self.context;
         let modules = context.program().modules;
         let from = self.item.file;
@@ -162,7 +159,7 @@ impl Checker<'_, '_> {
                 && visible
                 && !named
                 && !hidden
-                && (form == Form::Type || has_self(**of))
+                && (form == CalledOn::Type || has_self(**of))
         });
         let traits: Vec<ItemId> = traits.copied().collect();
         let mut fallback = None;
@@ -182,23 +179,18 @@ impl Checker<'_, '_> {
         report: Report,
         ty: TyId,
         name: Symbol,
-        form: Form,
+        form: CalledOn,
     ) -> Report {
         let Some(of) = self.traits_with(name, form).first().copied() else {
             if let Some(of) = self.trait_not_named(ty, name, form) {
                 return self.with_advice_about_not_named(report, of);
             }
             let program = self.context.program();
-            let called = match form {
-                Form::Value => CalledOn::Value,
-                Form::Type => CalledOn::Type,
-            };
-            let elsewhere =
-                asterion_resolve::trait_elsewhere(program, self.item.file, name, called);
+            let elsewhere = asterion_resolve::trait_elsewhere(program, self.item.file, name, form);
             if let Some(TraitElsewhere { module, name }) = elsewhere {
                 return report.hint(self.import_of_trait(module, name));
             }
-            let others = self.traits_with(name, Form::Type);
+            let others = self.traits_with(name, CalledOn::Type);
             let own = others.iter().find(|of| {
                 let mut search = Search::new(self.context, self.signature, &mut self.unifier);
                 matches!(search.is_possible(ty, **of), Ok(true))
@@ -304,16 +296,13 @@ impl Checker<'_, '_> {
             return Err(self.poison(error));
         }
         let ty = self.unifier.types.add(Ty::Param(of));
-        if let Some(found) = self.type_function_beside(id, ty, name, node) {
-            return found;
-        }
         if let Some(found) = self.function_on(id, ty, name, node) {
             return found;
         }
         let (ty_name, text) = (self.writer().text(ty), self.text(name));
         let message = format!("there is no function `{text}` for the type `{ty_name}`");
         let report = Report::new(SpecRule::TYP_37, self.place(node), message);
-        let report = self.with_advice_about_traits(report, ty, name, Form::Type);
+        let report = self.with_advice_about_traits(report, ty, name, CalledOn::Type);
         let error = self.report(report);
         Err(self.poison(error))
     }
@@ -330,47 +319,25 @@ impl Checker<'_, '_> {
         if let Some(error) = self.unifier.error_in(ty) {
             return Err(self.poison(error));
         }
-        let in_module = self.module_function(ty, name);
-        if let Some(found) = in_module
-            && self.takes_or_gives(found, ty)
-        {
+        let of_type = self.function_of(ty, name, CalledOn::Type);
+        if let OfType::Function(found) = of_type {
             // The type only says where the function is. In `Queue.new()`, nobody has to know the
             // `T` of `Queue[T]`, because `new` has type parameters of its own.
             let open = self.unifier.variables_in(ty);
             self.unifier.discard(&open);
-            return self.function(id, found, node);
-        }
-        if let Some(found) = self.type_function_beside(id, ty, name, node) {
-            return found;
+            return self.function(id, found.id, node);
         }
         if let Some(found) = self.function_on(id, ty, name, node) {
             return found;
         }
-        if let Some(other) = in_module {
-            let error = self.function_of_other_type(other, ty, node);
+        // [EXP-64]
+        if let OfType::Other(other) = of_type {
+            let error = self.function_of_other_type(other.id, ty, node);
             return Err(self.poison(error));
         }
-        let report = self.no_such_function(ty, name, Form::Type, node);
+        let report = self.no_such_function(ty, name, CalledOn::Type, node);
         let error = self.report(report);
         Err(self.poison(error))
-    }
-
-    /// A function beside a trait that is called on a type, such as `i32.parse`. Returns `None` if there
-    /// is none.
-    // [TYP-83]
-    fn type_function_beside(
-        &mut self,
-        id: ExprId,
-        ty: TyId,
-        name: Symbol,
-        node: NodeId,
-    ) -> Option<Result<Callable, TyId>> {
-        let found = self.beside_trait(ty, name, Form::Type, node)?;
-        Some(found.and_then(|beside| {
-            let callable = self.function(id, beside.function, node)?;
-            self.stands_for(beside, ty);
-            Ok(callable)
-        }))
     }
 
     /// A function of a trait that is called on a type. Returns `None` if no trait has it.
@@ -381,7 +348,7 @@ impl Checker<'_, '_> {
         name: Symbol,
         node: NodeId,
     ) -> Option<Result<Callable, TyId>> {
-        let found = self.trait_function(ty, name, Form::Type, node)?;
+        let found = self.trait_function(ty, name, CalledOn::Type, node)?;
         let callable = found.and_then(|found| self.function(id, found, node));
         // The first type parameter of a trait function is `Self`.
         if callable.is_ok()

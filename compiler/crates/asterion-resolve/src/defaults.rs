@@ -64,10 +64,9 @@ impl Lowering<'_> {
     /// The default value after `=` in a parameter of a function of `parent`.
     pub(crate) fn default_value(&mut self, value: &ast::Expr, parent: &Parent) -> ParameterDefault {
         let node = self.node(value.syntax().clone());
-        let in_file = matches!(parent, Parent::File | Parent::ExternBlock(_));
-        let (value, name) = if !in_file {
-            let message = "a function of a trait or an implementation has no default values, because \
-                           every implementation would have to give the same ones";
+        let (value, name) = if let Parent::Impl(..) = parent {
+            let message = "the function of the trait has the default value, for all types, so an \
+                           implementation does not write one";
             let error = self.error(SpecRule::EXP_08, node, message);
             (DefaultValue::Error(error), None)
         } else if let Some(value) = self.default_of(value) {

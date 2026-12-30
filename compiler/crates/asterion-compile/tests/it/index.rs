@@ -135,7 +135,7 @@ fn library_functions_have_their_place_in_the_library() {
     let described = at(&compilation, "main.ast", "len()", 0);
     assert!(described.starts_with("usize => "), "{described}");
     assert!(
-        described.ends_with(" @ std/core/array.ast:56"),
+        described.ends_with(" @ std/core/array.ast:58"),
         "{described}"
     );
     let library = Library::new();

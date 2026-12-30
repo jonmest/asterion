@@ -157,7 +157,7 @@ pub(pkg) fn service_file[E](service: local Service[E]) -> File {
   service.file
 }
 
-pub(pkg) fn answer[E](service: Service[E], call: Call) -> Answered does GrpcCaller, Async, E {
+pub(pkg) fn answer_call[E](service: Service[E], call: Call) -> Answered does GrpcCaller, Async, E {
   let answer = service.answer
   answer(call)
 }

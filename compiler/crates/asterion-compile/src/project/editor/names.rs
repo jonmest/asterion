@@ -4,12 +4,12 @@
 //! A name that the module or its imports declare is looked up as the compiler does it. What follows
 //! from types, such as a field or a function after a dot, is in the [`Index`](crate::Index).
 
-use asterion_resolve::{Definition, Names};
+use asterion_resolve::{Definition, Names, Owner};
 use asterion_span::{FileId, ItemId, Span, Symbol, TextRange, TextSize, UnorderedMap};
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
-use crate::project::completion::{Asked, Owner};
+use crate::project::completion::Asked;
 use crate::project::editor::tokens;
 use crate::project::index::Spot;
 use crate::project::places;
@@ -386,7 +386,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
             let spots = self.spots.get(&range).into_iter().flatten();
             let mut items = spots.filter_map(|spot| match spot.owner? {
                 Owner::Named(item) => Some(item),
-                Owner::Primitive(_) | Owner::Array => None,
+                Owner::BuiltIn(_) => None,
             });
             self.item_place(items.next()?)?
         } else {

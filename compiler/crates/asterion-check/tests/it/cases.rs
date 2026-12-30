@@ -119,7 +119,7 @@ fn conversions_that_do_not_exist() {
     assert_snapshot!(report(include_str!("../cases/conversions.txt")));
 }
 
-// [TYP-64], [TYP-73], [TYP-83], [TYP-85]
+// [TYP-64], [TYP-73], [TYP-104], [TYP-85]
 #[test]
 fn numbers_and_functions_for_any_type() {
     assert_snapshot!(report(include_str!("../cases/generic_numbers.txt")));
@@ -135,6 +135,12 @@ fn templates() {
 #[test]
 fn loops_with_for() {
     assert_snapshot!(report(include_str!("../cases/for.txt")));
+}
+
+// [TYP-104], [EXP-08]
+#[test]
+fn what_one_function_of_a_trait_needs() {
+    assert_snapshot!(report(include_str!("../cases/needs_of_self.txt")));
 }
 
 // [TYP-34]

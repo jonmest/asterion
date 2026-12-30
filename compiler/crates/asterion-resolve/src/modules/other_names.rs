@@ -68,6 +68,7 @@ fn parts(item: &ast::Item) -> Vec<(Option<SyntaxToken>, SyntaxNode)> {
             functions.collect()
         }
         ast::Item::Fn(_)
+        | ast::Item::BuiltInType(_)
         | ast::Item::Extern(_)
         | ast::Item::Const(_)
         | ast::Item::Trait(_)

@@ -4,12 +4,12 @@
 
 use std::cmp::Ordering;
 
-use asterion_resolve::{Definition, Item, Names};
+use asterion_resolve::{Definition, Item, Names, Owner};
 use asterion_span::FileId;
 
 use crate::compilation::Compilation;
 use crate::library::Library;
-use crate::project::completion::{self, Asked, Owner};
+use crate::project::completion::{self, Asked};
 use crate::project::editor::candidate::{Candidate, NewImport};
 use crate::project::members;
 

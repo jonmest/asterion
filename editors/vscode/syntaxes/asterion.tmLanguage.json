@@ -307,7 +307,7 @@
         },
         {
           "name": "keyword.declaration.asterion",
-          "match": "(?<!\\.)\\b(?:(?:type|trait|effect|impl)(?=\\s+[A-Z])|impl(?=\\s*\\[\\s*[A-Z])|opaque(?=\\s+type\\b)|(?:test|extern|as)(?=\\s+\")|as(?=\\s+_(?![A-Za-z0-9_])))"
+          "match": "(?<!\\.)\\b(?:(?:type|trait|effect|impl)(?=\\s+[A-Z])|type(?=\\s+(?:[iuf][0-9]+|usize)\\b)|impl(?=\\s*\\[\\s*[A-Z])|opaque(?=\\s+type\\b)|(?:test|extern|as)(?=\\s+\")|as(?=\\s+_(?![A-Za-z0-9_])))"
         },
         {
           "name": "storage.modifier.asterion",

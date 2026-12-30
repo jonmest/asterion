@@ -108,7 +108,7 @@ impl Project<'_> {
         if !checking::has_errors(found) {
             found.push(outside::warnings(self, known.program, own, checked));
             found.push(unreached::warnings(self, own, checked));
-            found.push(parts::warnings(self, whole.modules, own));
+            found.push(parts::warnings(self, &known, own));
         }
         // Any declaration knows the names of the prelude.
         let any = own.last().copied().or_else(|| whole.library.first())?;
@@ -163,7 +163,7 @@ impl Project<'_> {
             return None;
         }
         found.push(unreached::warnings(self, whole.declarations, whole.checked));
-        found.push(parts::warnings(self, whole.modules, whole.declarations));
+        found.push(parts::warnings(self, &whole.known, whole.declarations));
         let core = &mut Program::default();
         let lowered = self.lower(whole.known, whole.own, whole.checked, core);
         found.extend(lowered.found);

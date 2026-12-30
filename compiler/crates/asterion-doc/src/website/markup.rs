@@ -3,7 +3,7 @@
 
 use std::fmt::Write;
 
-use crate::search::{self, Answer};
+use crate::search;
 use crate::website::code::{self, Links};
 use crate::website::pages;
 
@@ -146,12 +146,12 @@ fn name_or_code(code: &str, links: &Links<'_>) -> String {
             shown
         };
     }
-    match search::find(links.modules, code) {
-        Answer::Named(found) if found.len() == 1 => {
-            let address = found.first().map(pages::address).unwrap_or_default();
+    match &*search::named(links.modules, code) {
+        [found] => {
+            let address = pages::address(found);
             format!("<a href=\"{}{address}\">{shown}</a>", links.root)
         }
-        Answer::Named(_) | Answer::Known { .. } | Answer::Similar { .. } | Answer::Nothing => shown,
+        _ => shown,
     }
 }
 

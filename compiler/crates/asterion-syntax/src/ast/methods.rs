@@ -1,6 +1,8 @@
 //! Convenience methods on generated AST enums.
 
-use super::{AstNode, DerivedSetting, DerivedTrait, GenericParams, Item, Visibility, support};
+use super::{
+    AstNode, BuiltInType, DerivedSetting, DerivedTrait, GenericParams, Item, Visibility, support,
+};
 use crate::{SyntaxKind, SyntaxToken};
 
 impl Item {
@@ -13,6 +15,7 @@ impl Item {
             Self::Trait(item) => item.visibility(),
             Self::Effect(item) => item.visibility(),
             Self::Const(item) => item.visibility(),
+            Self::BuiltInType(item) => item.visibility(),
             Self::Impl(_) | Self::Extern(_) | Self::Test(_) => None,
         }
     }
@@ -25,8 +28,17 @@ impl Item {
             Self::TypeDecl(item) => item.generics(),
             Self::Effect(item) => item.generics(),
             Self::Impl(item) => item.generics(),
+            Self::BuiltInType(item) => item.generics(),
             Self::Trait(_) | Self::Extern(_) | Self::Const(_) | Self::Test(_) => None,
         }
+    }
+}
+
+impl BuiltInType {
+    /// Its name, which is in small letters for a type of numbers.
+    #[must_use]
+    pub fn name(&self) -> Option<SyntaxToken> {
+        self.upper().or_else(|| self.lower())
     }
 }
 

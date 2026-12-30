@@ -234,7 +234,8 @@ fn uses_async_built_in(program: &Program) -> bool {
     false
 }
 
-/// The variable with the text of a type parameter. Names in Asterion contain no `$`.
+/// The variable with the text of a type parameter. Names in Asterion contain no `$`, and only one that
+/// stands for `Self.Item` has a dot (TYP-104).
 pub(crate) fn parameter(name: &str) -> String {
-    format!("${name}")
+    format!("${}", name.replace('.', "$"))
 }

@@ -20,7 +20,7 @@ A few names are still outside of the table: those of the operations that the run
 `std/net/http` has several files, and the first design let others import each of them. Then a file cannot be divided without a change for everybody.
 
 - A module from which an index passes something on is a **part** (`[MOD-40]`). Other packages cannot import it, and the message names the index. A module with a `pub import` of its own is an index and no part, so an index can take names from another one.
-- `pub fn` in a part is found by the dot, as every function in the module of a type (`[MOD-41]`). The index lists types, effects, and functions that stand alone, and not the forty functions of a type. We looked at an index that lists all of them: it says each name twice, and a forgotten one is a function that nobody can call.
+- `pub fn` in a part is found by the dot, as every function in the file of a type (`[MOD-45]`). The index lists types, effects, and functions that stand alone, and not the forty functions of a type. We looked at an index that lists all of them: it says each name twice, and a forgotten one is a function that nobody can call.
 - The prelude is an index too. Its declarations are in `std/core/...`, and the compiler finds the functions of a built-in type there.
 - `stdlib/moved.txt` says where the names of the library before the move are now (`[MOD-42]`). The compiler reads it only for a message. No program is written for the old library, so there is no second way to import.
 

@@ -40,7 +40,7 @@ pub struct Module {
 pub enum Kind {
     /// A record, a sum type, or another name for a type.
     Type,
-    /// A type whose content only its module knows.
+    /// A type whose content only its module knows, or that is built into the language.
     Opaque,
     /// An effect.
     Effect,
@@ -381,6 +381,7 @@ pub(crate) fn kind(node: &SyntaxNode) -> Option<Kind> {
         (SyntaxKind::Fn, Kind::Function),
         (SyntaxKind::Const, Kind::Value),
         (SyntaxKind::TypeDecl, of_type),
+        (SyntaxKind::BuiltInType, Kind::Opaque),
         (SyntaxKind::Effect, Kind::Effect),
         (SyntaxKind::Trait, Kind::Trait),
     ];
@@ -475,7 +476,9 @@ fn cut(node: &SyntaxNode) -> Option<usize> {
         Kind::Function => equals()
             .or_else(|| before(SyntaxKind::Block))
             .unwrap_or(end),
-        Kind::Value | Kind::Opaque => equals()?,
+        Kind::Value => equals()?,
+        // One that is built into the language is made of nothing that code could write.
+        Kind::Opaque => equals().unwrap_or(end),
         Kind::Type | Kind::Effect | Kind::Trait => end,
     })
 }
