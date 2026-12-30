@@ -1,0 +1,32 @@
+/// Brings what arrives in the topics of Kafka into the logs.
+///
+/// Messages come twice after a crash, and those of two topics in any order. Neither matters: a log
+/// has each event once, and the core looks at the time that the source gave it.
+
+import std/async with Async
+import std/encoding with DecodeError
+import std/net/kafka with Kafka, KafkaError
+
+import core/registry with Event
+import logs with Logs, LogsError
+import sources/billing
+import sources/catalog
+import sources/security
+
+/// Where a message goes that nobody can read, with the reason in its headers.
+pub let aside: String = "app-registry.aside"
+
+/// Every topic, with what translates its messages.
+let sources: Array[(String, fn(String) -> Array[Event] does Fail[DecodeError])] = [
+  (catalog.topic, catalog.read),
+  (billing.topic, billing.read),
+  (security.topic, security.read),
+]
+
+/// Works until it is cancelled. While the logs are away, a message waits; a broken one is set aside.
+pub fn run() -> Unit does Kafka, Async, Logs, Fail[KafkaError], Fail[DecodeError], Fail[LogsError] {
+  let readers = Map.from_array(sources)
+  with received = kafka.consume("app-registry", readers.keys(), set_aside: Some(aside))?
+  let read = readers.get(received.place.topic).expect("only these topics were asked for")
+  Logs.add(read(received.cloud_event()?)?)?
+}

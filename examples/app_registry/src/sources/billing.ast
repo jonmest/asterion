@@ -20,6 +20,8 @@ type BillingEvent =
   | Other as _
   deriving (Decode)
 
+pub let topic: String = "billing.subscriptions"
+
 pub fn read(message: local String) -> Array[Event] does Fail[DecodeError] {
   match json.decode(message)? {
     Started { time, data } => switched(data, time, On)

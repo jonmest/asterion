@@ -1,4 +1,4 @@
-/// The topic about apps: `apps.lifecycle`.
+/// The topic about apps.
 
 import std/encoding with DecodeError
 import std/encoding/json
@@ -17,6 +17,8 @@ type CatalogEvent =
   | Deleted as "app.deleted" { data: Reference }
   | Other as _
   deriving (Decode)
+
+pub let topic: String = "apps.lifecycle"
 
 pub fn read(message: local String) -> Array[Event] does Fail[DecodeError] {
   match json.decode(message)? {

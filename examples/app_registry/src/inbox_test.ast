@@ -1,0 +1,74 @@
+import std/async
+import std/encoding with DecodeError
+import std/net/kafka with KafkaError, Message
+
+import core/names
+import core/registry with Access
+import inbox
+import logs with Logs, LogsError
+import sources/billing
+import sources/catalog
+
+fn message(topic: String, kind: String, data: String) -> Message {
+  let event = """
+    { "type": "${kind}", "time": "2026-12-01T09:00:00Z", "data": ${data} }
+    """
+  kafka.text(topic, event).with_header("content-type", "application/cloudevents+json")
+}
+
+fn mail_for_acme() -> Array[Message] {
+  let plan = "{ \"id\": \"7\", \"customerId\": \"acme\", \"productIds\": [\"mail\"] }"
+
+  [
+    message(billing.topic, "com.acme.billing.subscription.started", plan),
+    message(
+      catalog.topic,
+      "app.created",
+      "{ \"id\": \"mail\", \"name\": \"Mail\" }",
+    ),
+  ]
+}
+
+/// Whether Acme can use its mail after these messages, and what was set aside. Every message comes
+/// twice, as after a crash.
+fn after(
+  messages: Array[Message],
+) -> (Access, Array[Message]) does Fail[KafkaError], Fail[DecodeError], Fail[LogsError] {
+  async.simulate {
+    with kafka.collected(messages, twice: true)
+    with logs.in_memory
+    with away_at_first
+    inbox.run()?
+    logs.access(names.org("acme"), names.app("mail"))?
+  }?
+}
+
+/// Every second time, the logs cannot be reached.
+fn away_at_first[T, E](body: fn() -> T does (Logs, E)) -> T does Logs, E {
+  let mut is_away = false
+
+  handle body() {
+    Logs.add(events) => {
+      is_away = !is_away
+      resume(if is_away {
+        Err(LogsError.Unavailable("restarting"))
+      } else {
+        Logs.add(events)
+      })
+    }
+
+    Logs.read(log) => resume(Logs.read(log))
+  }
+}
+
+test "what arrives in Kafka gets into the logs, also if they are away for a moment" {
+  assert(after(mail_for_acme())? == (Active, []))
+}
+
+test "a broken message is set aside, and the others go on" {
+  let broken = message(catalog.topic, "app.created", "{ \"id\": 7 }")
+  let (access, aside) = after([broken].concat(mail_for_acme()))?
+
+  assert(access == Active)
+  assert(aside.map(fn(message) message.topic).contains(inbox.aside))
+}

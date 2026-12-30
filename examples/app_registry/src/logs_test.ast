@@ -4,11 +4,11 @@ import std/testing with forall
 
 import core/made_up with all_apps, all_orgs
 import core/registry with Event
-import logs with Logs, Unavailable
+import logs with Logs, LogsError
 import logs_in_postgres
 
 /// Every adapter has to answer as the core does when it sees all events at once.
-fn answers_like_the_core(events: Array[Event]) -> Unit does Logs, Fail[Unavailable] {
+fn answers_like_the_core(events: Array[Event]) -> Unit does Logs, Fail[LogsError] {
   let model = registry.after(events)
 
   for org in all_orgs() {
@@ -19,7 +19,7 @@ fn answers_like_the_core(events: Array[Event]) -> Unit does Logs, Fail[Unavailab
 }
 
 /// Parts can come again, and in another order.
-fn keeps(first: Array[Event], second: Array[Event]) -> Unit does Logs, Fail[Unavailable] {
+fn keeps(first: Array[Event], second: Array[Event]) -> Unit does Logs, Fail[LogsError] {
   for part in [second, first, second] { Logs.add(part)? }
   answers_like_the_core(first.concat(second))?
 }

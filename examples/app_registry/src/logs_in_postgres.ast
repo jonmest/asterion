@@ -1,12 +1,13 @@
 /// Logs in Postgres, one row for each event.
 
+import std/async with CanRetry
 import std/database with Database, DatabaseError, Migration, Query, sql
 import std/time with Time
 
 import core/names with AppId, OrgId, Source
 import core/orgs with Position, Switched
 import core/registry with Event, Log
-import logs with Logs, Unavailable
+import logs with Logs, LogsError
 
 /// Every column belongs to the key: an event that comes again is there already.
 pub fn migrations() -> Array[Migration] {
@@ -50,13 +51,17 @@ type SwitchRow = {
 /// Runs `body` with the logs in the database.
 pub fn keep[T, E](body: fn() -> T does (Logs, E)) -> T does Database, E {
   handle body() {
-    Logs.add(events) => resume(add(events).map_err(unavailable))
-    Logs.read(log) => resume(read(log).map_err(unavailable))
+    Logs.add(events) => resume(add(events).map_err(for_logs))
+    Logs.read(log) => resume(read(log).map_err(for_logs))
   }
 }
 
-fn unavailable(error: DatabaseError) -> Unavailable {
-  Unavailable { reason: "${error}" }
+fn for_logs(error: DatabaseError) -> LogsError {
+  if error.is_temporary() {
+    Unavailable("${error}")
+  } else {
+    Refused("${error}")
+  }
 }
 
 fn add(events: Array[Event]) -> Unit does Database, Fail[DatabaseError] {
