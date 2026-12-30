@@ -25,14 +25,15 @@ pub(super) fn of(
     if !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);
     }
-    let mut mir = asterion_mir_counts::add_counts(mir);
+    let cores = disk::cores();
+    let mut mir = asterion_mir_counts::add_counts(mir, cores);
     if let Some(slip) = slip() {
         asterion_mir_counts::make_slip(&mut mir, slip);
     }
-    let mir = asterion_mir_counts::release_early(mir);
-    let mir = asterion_mir_counts::remove_copies(mir);
-    let mir = asterion_mir_counts::remove_borrowed_counts(mir);
-    let mir = asterion_mir_counts::reuse_in_place(mir);
+    let mir = asterion_mir_counts::release_early(mir, cores);
+    let mir = asterion_mir_counts::remove_copies(mir, cores);
+    let mir = asterion_mir_counts::remove_borrowed_counts(mir, cores);
+    let mir = asterion_mir_counts::reuse_in_place(mir, cores);
     counted(mir, err)
 }
 
@@ -50,7 +51,9 @@ pub(super) fn for_debugger(
     if !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);
     }
-    let mir = asterion_mir_counts::release_early(asterion_mir_counts::add_counts(mir));
+    let cores = disk::cores();
+    let mir =
+        asterion_mir_counts::release_early(asterion_mir_counts::add_counts(mir, cores), cores);
     counted(mir, err)
 }
 
@@ -88,7 +91,7 @@ fn verified(mir: &Mir, stage: Stage, err: &mut impl Write) -> io::Result<bool> {
     if !checks_mir() {
         return Ok(true);
     }
-    let mistakes = asterion_mir_verify::verify(mir, stage);
+    let mistakes = asterion_mir_verify::verify(mir, stage, disk::cores());
     if mistakes.is_empty() {
         return Ok(true);
     }

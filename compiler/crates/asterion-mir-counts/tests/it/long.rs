@@ -2,6 +2,7 @@
 
 use asterion_mir::{Program, Value};
 use asterion_mir_verify::Stage;
+use asterion_span::Cores;
 
 use crate::mir;
 
@@ -49,12 +50,12 @@ fn choosing(count: u32) -> Program {
 
 /// Does everything between the lowering and the machine code.
 fn run_all(program: Program) {
-    let program = asterion_mir_counts::add_counts(program);
-    let program = asterion_mir_counts::release_early(program);
-    let program = asterion_mir_counts::remove_copies(program);
-    let program = asterion_mir_counts::remove_borrowed_counts(program);
-    let program = asterion_mir_counts::reuse_in_place(program);
-    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
+    let program = asterion_mir_counts::add_counts(program, Cores::ONE);
+    let program = asterion_mir_counts::release_early(program, Cores::ONE);
+    let program = asterion_mir_counts::remove_copies(program, Cores::ONE);
+    let program = asterion_mir_counts::remove_borrowed_counts(program, Cores::ONE);
+    let program = asterion_mir_counts::reuse_in_place(program, Cores::ONE);
+    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted, Cores::ONE);
     assert!(mistakes.is_empty(), "{}", mir::lines(&mistakes));
 }
 

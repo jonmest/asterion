@@ -7,6 +7,7 @@ use crate::walk;
 use asterion_mir::ends;
 use asterion_mir::ends::{Ends, Panics};
 use asterion_mir::{Class, Function, FunctionId, GlobalId, Local, LocalId, Program, StaticId};
+use asterion_span::Cores;
 
 /// What has been done to MIR, which says what the check can expect of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,32 +18,36 @@ pub enum Stage {
     Counted,
 }
 
+/// How many functions a processor takes at once: some hundred microseconds of work.
+const TOGETHER: usize = 32;
+
 /// The mistakes in a program, by function, each in the order of its statements.
 #[must_use]
-pub fn verify(program: &Program, stage: Stage) -> Vec<Mistake> {
-    let mut mistakes = Vec::new();
+pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
     let ends = Ends::of(program);
     let panics = ends::panics(program);
-    for (position, code) in program.functions.iter().enumerate() {
-        let Ok(id) = u32::try_from(position) else {
-            break;
-        };
-        let mut reporter = Reporter {
-            program,
-            ends: &ends,
-            function: FunctionId(id),
-            code,
-            mistakes: Vec::new(),
-        };
-        let unchecked = match (stage, panics) {
-            (Stage::Counted, Panics::EndCatch | Panics::EndRequest) => Unchecked::Mistake,
-            (Stage::Lowered, _) | (Stage::Counted, Panics::EndProgram) => Unchecked::Allowed,
-        };
-        structure::check(&mut reporter, unchecked);
-        walk::check(&mut reporter, stage);
-        mistakes.append(&mut reporter.mistakes);
-    }
-    mistakes
+    let unchecked = match (stage, panics) {
+        (Stage::Counted, Panics::EndCatch | Panics::EndRequest) => Unchecked::Mistake,
+        (Stage::Lowered, _) | (Stage::Counted, Panics::EndProgram) => Unchecked::Allowed,
+    };
+    let functions: Vec<_> = (0..).map(FunctionId).zip(&program.functions).collect();
+    let mistakes = cores.map(functions.chunks(TOGETHER).collect(), |part| {
+        let mut mistakes = Vec::new();
+        for (id, code) in part {
+            let mut reporter = Reporter {
+                program,
+                ends: &ends,
+                function: *id,
+                code,
+                mistakes: Vec::new(),
+            };
+            structure::check(&mut reporter, unchecked);
+            walk::check(&mut reporter, stage);
+            mistakes.append(&mut reporter.mistakes);
+        }
+        mistakes
+    });
+    mistakes.into_iter().flatten().collect()
 }
 
 /// Whether a value that gives a stop signal must be checked by a `Stopped`: once the counts are

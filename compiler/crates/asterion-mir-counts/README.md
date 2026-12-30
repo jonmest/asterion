@@ -49,6 +49,9 @@ counts for tests. It takes a lowered MIR `Program` from `asterion-mir` and gives
   compiler bug, not a user error.
 - `release_early`, `remove_copies`, `remove_borrowed_counts`, and `reuse_in_place` run after
   `add_counts` and keep what the check proves.
+- What a pass does to a function depends on no change that it makes to another one, so each pass
+  goes through the functions on several processors (`Cores::each`). What it needs to know of the
+  whole program, such as which functions never return, it finds out before that.
 - Nothing here reads files, prints, or decides memory layout.
 
 ## Tests

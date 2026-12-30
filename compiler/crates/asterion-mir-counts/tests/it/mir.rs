@@ -6,6 +6,7 @@ use asterion_mir::{
     Static, StaticId, Value,
 };
 use asterion_mir_verify::Stage;
+use asterion_span::Cores;
 
 /// A local by its number.
 pub(crate) fn l(id: u32) -> LocalId {
@@ -139,10 +140,10 @@ pub(crate) fn dup(local: u32) -> Statement {
 /// Adds the counts, checks that the check of MIR finds nothing, and gives back the printed form
 /// of function `id`.
 pub(crate) fn counted(program: Program, id: usize) -> String {
-    let lowered = asterion_mir_verify::verify(&program, Stage::Lowered);
+    let lowered = asterion_mir_verify::verify(&program, Stage::Lowered, Cores::ONE);
     assert!(lowered.is_empty(), "{}", lines(&lowered));
-    let program = asterion_mir_counts::add_counts(program);
-    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
+    let program = asterion_mir_counts::add_counts(program, Cores::ONE);
+    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted, Cores::ONE);
     assert!(mistakes.is_empty(), "{}\n{program}", lines(&mistakes));
     program.functions.get(id).unwrap().to_string()
 }
@@ -156,8 +157,11 @@ pub(crate) fn lines(mistakes: &[asterion_mir_verify::Mistake]) -> String {
 /// Adds the counts, moves the `Drop`s up, checks that the check of MIR finds nothing, and gives
 /// back function `id`.
 pub(crate) fn released(program: Program, id: usize) -> Function {
-    let program = asterion_mir_counts::release_early(asterion_mir_counts::add_counts(program));
-    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
+    let program = asterion_mir_counts::release_early(
+        asterion_mir_counts::add_counts(program, Cores::ONE),
+        Cores::ONE,
+    );
+    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted, Cores::ONE);
     assert!(mistakes.is_empty(), "{}\n{program}", lines(&mistakes));
     program.functions.get(id).unwrap().clone()
 }

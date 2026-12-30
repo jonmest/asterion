@@ -18,6 +18,7 @@ use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ends::Ends;
 use asterion_mir::{Block, Class, Function, Local, LocalId, Program, Statement};
+use asterion_span::Cores;
 
 use crate::place;
 
@@ -39,9 +40,9 @@ struct Candidate<'code> {
 
 /// Reuses objects in place where a function replaces them with an object of the same size.
 #[must_use]
-pub fn reuse_in_place(mut program: Program) -> Program {
+pub fn reuse_in_place(mut program: Program, cores: Cores) -> Program {
     let ends = Ends::of(&program);
-    for function in &mut program.functions {
+    cores.each(&mut program.functions, |function| {
         let definitions = definitions(&function.body);
         let parameters: BTreeSet<LocalId> = function.parameters.iter().copied().collect();
         let mut set_targets = BTreeSet::new();
@@ -57,7 +58,7 @@ pub fn reuse_in_place(mut program: Program) -> Program {
             next: 0,
         };
         function.body = reuser.block(body, LoopScope::Top);
-    }
+    });
     program
 }
 

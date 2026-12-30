@@ -15,13 +15,14 @@ use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ownership;
 use asterion_mir::{Block, Function, LocalId, Program, Statement};
+use asterion_span::Cores;
 
 /// Removes copies of mutable variables that are only read before the variable changes.
 #[must_use]
-pub fn remove_copies(mut program: Program) -> Program {
-    for function in &mut program.functions {
+pub fn remove_copies(mut program: Program, cores: Cores) -> Program {
+    cores.each(&mut program.functions, |function| {
         remove_in_function(function);
-    }
+    });
     program
 }
 

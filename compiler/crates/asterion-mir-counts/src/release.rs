@@ -23,17 +23,19 @@ use asterion_mir::blocks;
 use asterion_mir::ends::Ends;
 use asterion_mir::ownership;
 use asterion_mir::{Block, Class, Function, FunctionId, LocalId, Program, Statement};
+use asterion_span::Cores;
 
 /// Moves the `Drop`s of every function of a program with counts to where their locals are last
 /// used. The variables that a debugger shows keep theirs until their blocks end (PRG-76).
 #[must_use]
-pub fn release_early(mut program: Program) -> Program {
+pub fn release_early(mut program: Program, cores: Cores) -> Program {
     let ends = Ends::of(&program);
     let names = program.names.take();
-    for (id, function) in (0..).map(FunctionId).zip(&mut program.functions) {
-        let kept = names.as_ref().map(|names| names.variables_of(id));
+    let mut functions: Vec<_> = (0..).map(FunctionId).zip(&mut program.functions).collect();
+    cores.each(&mut functions, |(id, function)| {
+        let kept = names.as_ref().map(|names| names.variables_of(*id));
         release_in_function(function, &ends, &kept.unwrap_or_default());
-    }
+    });
     program.names = names;
     program
 }

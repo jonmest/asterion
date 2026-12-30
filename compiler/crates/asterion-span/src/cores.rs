@@ -9,6 +9,9 @@ use std::thread::{self, Builder};
 /// same code runs in both, and deeply nested code needs a deep stack.
 const STACK: usize = 16 << 20;
 
+/// How many items a processor takes at once if each is little work.
+const TOGETHER: usize = 32;
+
 /// How many processors a step may use. What it gives never depends on that.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cores(NonZeroUsize);
@@ -67,6 +70,16 @@ impl Cores {
         all.sort_unstable_by_key(|(position, _)| *position);
         all.into_iter().map(|(_, made)| made).collect()
     }
+
+    /// Changes each item, for work that takes some microseconds for each: a processor takes many at once.
+    pub fn each<Item: Send>(self, items: &mut [Item], change: impl Fn(&mut Item) + Sync) {
+        let parts = items.chunks_mut(TOGETHER).collect();
+        self.map(parts, |part: &mut [Item]| {
+            for item in part {
+                change(item);
+            }
+        });
+    }
 }
 
 #[cfg(test)]
@@ -95,14 +108,10 @@ mod tests {
 
     // [ARC-25]
     #[test]
-    fn parts_can_be_changed_where_they_are() {
+    fn items_can_be_changed_where_they_are() {
         let mut numbers: Vec<u32> = (0..100).collect();
         let cores = Cores::new(NonZeroUsize::new(4).unwrap());
-        cores.map(numbers.chunks_mut(7).collect(), |part| {
-            for number in part {
-                *number += 1;
-            }
-        });
+        cores.each(&mut numbers, |number| *number += 1);
         assert_eq!(numbers, (1..101).collect::<Vec<_>>());
     }
 

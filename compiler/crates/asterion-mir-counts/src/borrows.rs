@@ -15,6 +15,7 @@ use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ownership;
 use asterion_mir::{Block, Function, LocalId, Program, Statement};
+use asterion_span::Cores;
 
 /// What a scan finds about a local read from another local.
 #[derive(Default)]
@@ -31,10 +32,10 @@ struct Uses {
 
 /// Removes the counts of borrowed field and element reads that only read their value.
 #[must_use]
-pub fn remove_borrowed_counts(mut program: Program) -> Program {
-    for function in &mut program.functions {
+pub fn remove_borrowed_counts(mut program: Program, cores: Cores) -> Program {
+    cores.each(&mut program.functions, |function| {
         remove_in_function(function);
-    }
+    });
     program
 }
 

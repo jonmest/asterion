@@ -283,13 +283,13 @@ external = []
 
 # The reference counts of MIR, with the ways out of a panic (decision 0030).
 [crates.asterion-mir-counts]
-internal = ["asterion-abi", "asterion-mir"]
+internal = ["asterion-abi", "asterion-mir", "asterion-span"]
 external = []
 test-only = ["asterion-mir-verify"]
 
 # The check of MIR (decision 0030).
 [crates.asterion-mir-verify]
-internal = ["asterion-mir"]
+internal = ["asterion-mir", "asterion-span"]
 external = []
 
 # Machine code from MIR with Cranelift, and the image of the program (decision 0029).

@@ -8,8 +8,9 @@ both (`ownership`, `blocks`, `ends`).
 
 ## How it works
 
-`verify(&Program, Stage)` returns a list of `Mistake` values, each with the function, the local,
-and the numbered statement that it is about; it prints nothing. The parts:
+`verify(&Program, Stage, Cores)` returns a list of `Mistake` values, each with the function, the local,
+and the numbered statement that it is about; it prints nothing. Several processors share the
+functions, and the mistakes have the order of the program. The parts:
 
 - `src/check.rs`: `Stage`, `verify`, and the `Reporter` that collects mistakes.
 - `src/structure.rs`: the checks that need no ways through the code: every name refers to

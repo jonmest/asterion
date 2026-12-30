@@ -2,6 +2,7 @@
 //! test also checks that the check of MIR finds nothing in the result.
 
 use asterion_mir::{Block, Function, Program, Statement, Value};
+use asterion_span::Cores;
 
 use crate::mir;
 
@@ -132,7 +133,7 @@ fn the_drops_at_the_ways_out_grow_with_the_length_of_the_function_not_its_square
         "8 checks have {eight} drops, 16 have {sixteen}"
     );
     let plain = |count| {
-        let program = asterion_mir_counts::add_counts(checked(count));
+        let program = asterion_mir_counts::add_counts(checked(count), Cores::ONE);
         drops(&program.functions.first().unwrap().body)
     };
     assert!(

@@ -61,20 +61,21 @@ use asterion_mir::Value;
 use asterion_mir::ends::{self, Ends, Panics};
 use asterion_mir::ownership;
 use asterion_mir::{Block, Function, LabelId, LocalId, Program, Statement};
+use asterion_span::Cores;
 
 /// Adds reference counts to every function of a program.
 #[must_use]
-pub fn add_counts(mut program: Program) -> Program {
+pub fn add_counts(mut program: Program, cores: Cores) -> Program {
     let ends = Ends::of(&program);
     let panics = ends::panics(&program);
-    for function in &mut program.functions {
+    cores.each(&mut program.functions, |function| {
         match panics {
             Panics::EndProgram => {}
             Panics::EndCatch => panics::add_exits(function, Deferred::LeftOut),
             Panics::EndRequest => panics::add_exits(function, Deferred::Runs),
         }
         add_to_function(function, &ends);
-    }
+    });
     program
 }
 
