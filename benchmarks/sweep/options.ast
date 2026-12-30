@@ -1,0 +1,63 @@
+/// Values that may be missing, and calls that can fail.
+
+import cases (Case, each)
+
+fn some(number: i64) -> Option[i64] {
+  if number % 8 == 0 { None } else { Some(number) }
+}
+
+fn good(number: i64) -> Result[i64, String] {
+  if number % 8 == 0 { Err("no") } else { Ok(number) }
+}
+
+fn odd(number: i64) -> i64 does Fail[String] {
+  if number % 2 == 0 { Fail.raise("even") }
+  number
+}
+
+fn after_odd(number: i64) -> i64 does Fail[String] {
+  odd(number)? + 1
+}
+
+pub fn all() -> Array[Case] {
+  of_options().concat(of_results())
+}
+
+fn of_options() -> Array[Case] {
+  [
+    each("option.is_some", fn(number) some(number).is_some()),
+    each("option.is_none", fn(number) some(number).is_none()),
+    each("option.map", fn(number) some(number).map(fn(value) value + 1)),
+    each("option.and_then", fn(number) some(number).and_then(some)),
+    each("option.filter", fn(number) some(number).filter(fn(value) value > 5)),
+    each("option.flatten", fn(number) Some(some(number)).flatten()),
+    each("option.or", fn(number) some(number).or(Some(1))),
+    each("option.or_else", fn(number) some(number).or_else { Some(1) }),
+    each("option.unwrap_or", fn(number) some(number).unwrap_or(1)),
+    each("option.unwrap_or_else", fn(number) some(number).unwrap_or_else { 1 }),
+    each("option.ok_or", fn(number) some(number).ok_or("no")),
+    each("option.expect", fn(number) Some(number).expect("a number")),
+  ]
+}
+
+fn of_results() -> Array[Case] {
+  [
+    each("result.is_ok", fn(number) good(number).is_ok()),
+    each("result.is_err", fn(number) good(number).is_err()),
+    each("result.map", fn(number) good(number).map(fn(value) value + 1)),
+    each("result.map_err", fn(number) good(number).map_err(fn(_) 1)),
+    each("result.and_then", fn(number) good(number).and_then(good)),
+    each("result.unwrap_or", fn(number) good(number).unwrap_or(1)),
+    each("result.unwrap_or_else", fn(number) good(number).unwrap_or_else(fn(_) 1)),
+    each("result.ok_or", fn(number) good(number).ok_or(1)),
+    each("result.ok", fn(number) good(number).ok()),
+    each("result.err", fn(number) good(number).err()),
+    each("result.expect", fn(number) good(number * 8 + 1).expect("a number")),
+    each("result of a call, with match", fn(number) match odd(number) {
+      Ok(value) => value
+      Err(_) => 1
+    }),
+    each("result passed on with ?", fn(number) after_odd(number)),
+    each("result of attempt", fn(number) attempt { odd(number)? + 1 }),
+  ]
+}

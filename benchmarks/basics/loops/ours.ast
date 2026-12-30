@@ -1,0 +1,25 @@
+/// Loops with whole numbers and conditions: how many steps every number needs until it is 1, if an even
+/// one is halved and an odd one becomes three times itself plus one (Collatz).
+
+import rounds
+
+fn steps(start: i64) -> i64 {
+  let mut number = start
+  let mut steps: i64 = 0
+  while number != 1 {
+    number = if number % 2 == 0 { number / 2 } else { 3 * number + 1 }
+    steps += 1
+  }
+  steps
+}
+
+fn all_steps(size: i64) -> i64 {
+  let mut sum: i64 = 0
+  for start in 1..=size { sum += steps(start) }
+  sum
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() "${all_steps(size)}")
+}

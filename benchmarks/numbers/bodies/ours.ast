@@ -1,0 +1,72 @@
+/// Five planets that pull at each other, step by step.
+
+import rounds
+
+type Vector = { x: f64, y: f64, z: f64 }
+
+impl Add for Vector {
+  fn add(self, other: Self) -> Self {
+    Vector { x: self.x + other.x, y: self.y + other.y, z: self.z + other.z }
+  }
+}
+
+impl Sub for Vector {
+  fn sub(self, other: Self) -> Self {
+    Vector { x: self.x - other.x, y: self.y - other.y, z: self.z - other.z }
+  }
+}
+
+fn times(vector: Vector, factor: f64) -> Vector {
+  Vector { x: vector.x * factor, y: vector.y * factor, z: vector.z * factor }
+}
+
+fn square(vector: Vector) -> f64 {
+  vector.x * vector.x + vector.y * vector.y + vector.z * vector.z
+}
+
+type Body = { place: Vector, speed: Vector, mass: f64 }
+
+fn body(number: i32) -> Body {
+  let far = number.to_f64()
+  Body {
+    place: Vector { x: far * 5.0, y: far * -1.5, z: far * 0.25 },
+    speed: Vector { x: far * 0.1, y: 1.0 / (far + 1.0), z: far * -0.01 },
+    mass: 40.0 / (far * far * 10.0 + 1.0),
+  }
+}
+
+fn moved(bodies: Array[Body], step: f64) -> Array[Body] {
+  let mut bodies = bodies
+  for first in 0..bodies.len() {
+    for second in first + 1..bodies.len() {
+      let (one, other) = (bodies[first], bodies[second])
+      let way = one.place - other.place
+      let distance = way.square()
+      let force = step / (distance * distance.sqrt())
+      bodies[first] = { ..one, speed: one.speed - way.times(other.mass * force) }
+      bodies[second] = { ..other, speed: other.speed + way.times(one.mass * force) }
+    }
+  }
+
+  bodies.map(fn(body) { ..body, place: body.place + body.speed.times(step) })
+}
+
+fn energy(bodies: Array[Body]) -> f64 {
+  let mut energy = 0.0
+  for (at, body) in bodies.enumerate() {
+    energy += body.mass * body.speed.square() / 2.0
+    for other in bodies.skip(at + 1) {
+      energy -= body.mass * other.mass / (body.place - other.place).square().sqrt()
+    }
+  }
+  energy
+}
+
+fn main() {
+  let size = rounds.size()
+  rounds.run(fn() {
+    let mut bodies = (0..5).map(body)
+    for _ in 0..size { bodies = moved(bodies, 0.001) }
+    energy(bodies).to_fixed(6)
+  })
+}

@@ -1,0 +1,168 @@
+/// A search in many small texts: an index knows which text has which word, and a question such as
+/// `tea cake -milk` asks for texts with some words and without others. The best ones come first.
+
+import rounds
+
+type Document = { title: String, text: String }
+
+/// A place where a word is: the number of the document, and how often the word is in it.
+type Entry = { document: usize, times: usize }
+
+type Index = { documents: Array[Document], entries: Map[String, Array[Entry]] }
+
+type Question = { wanted: Array[String], unwanted: Array[String] }
+
+type Hit = { title: String, score: f64, extract: String }
+
+/// Words that are in nearly every text and say nothing.
+let empty_words: Array[String] = ["the", "a", "and", "of", "with", "for"]
+
+/// The words of a text in small letters, without the signs around them.
+fn words_of(text: String) -> Array[String] {
+  text
+    .to_lower()
+    .words()
+    .map(without_signs)
+    .filter(fn(word) !word.is_empty() && !empty_words.contains(word))
+    .map(stem)
+}
+
+fn without_signs(word: String) -> String {
+  let letters = word.chars().skip_while(fn(sign) !sign.is_letter())
+  String.from_chars(letters.reverse().skip_while(fn(sign) !sign.is_letter()).reverse())
+}
+
+/// `cakes` and `cake` are the same word for a search.
+fn stem(word: String) -> String {
+  if word.char_len() > 3 {
+    word.strip_suffix("s").unwrap_or(word)
+  } else {
+    word
+  }
+}
+
+fn empty_index() -> Index {
+  Index { documents: [], entries: Map.new() }
+}
+
+fn add(index: Index, document: Document) -> Index {
+  let number = index.documents.len()
+  let counts = words_of("${document.title} ${document.text}").count_by(fn(word) word)
+  let entries = counts.fold(index.entries, fn(entries, (word, times)) {
+    entries.update(word, fn(old) old.unwrap_or([]).push(Entry { document: number, times }))
+  })
+  Index { documents: index.documents.push(document), entries }
+}
+
+fn question(text: String) -> Question {
+  let (unwanted, wanted) = text.words().partition(fn(word) word.starts_with("-"))
+  Question {
+    wanted: words_of(wanted.join(" ")),
+    unwanted: words_of(unwanted.join(" ")),
+  }
+}
+
+/// The documents that have a word, each with how much the word says about it. A word that is seldom says
+/// more than one that is in many texts.
+fn scores(index: Index, word: String) -> Map[usize, f64] {
+  let entries = index.entries.get(word).unwrap_or([])
+  let weight = (index.documents.len().to_f64() / entries.len().max(1).to_f64()).ln() + 1.0
+  Map.from_array(entries.map(fn(entry) (entry.document, entry.times.to_f64().sqrt() * weight)))
+}
+
+/// What both maps have, with the sum of the scores.
+fn in_both(one: Map[usize, f64], other: Map[usize, f64]) -> Map[usize, f64] {
+  Map.from_array(one.filter_map(fn((document, score)) {
+    other.get(document).map(fn(more) (document, score + more))
+  }))
+}
+
+fn search(index: Index, question: Question, most: usize) -> Array[Hit] {
+  let wanted = question.wanted.map(fn(word) scores(index, word))
+  let Some(first) = wanted.first() else { return [] }
+  let found = wanted.skip(1).fold(first, in_both)
+  let unwanted = question.unwanted.flat_map(fn(word) scores(index, word).keys())
+
+  found
+    .filter(fn((document, _)) !unwanted.contains(document))
+    .to_array()
+    .sort_by(fn((document, score)) (-score, document))
+    .take(most)
+    .map(fn((document, score)) hit(index.documents[document], score, question))
+}
+
+fn hit(document: Document, score: f64, question: Question) -> Hit {
+  Hit {
+    title: document.title,
+    score,
+    extract: extract(document.text, question.wanted),
+  }
+}
+
+/// A few words around the first one that was asked for.
+fn extract(text: String, wanted: Array[String]) -> String {
+  let words = text.words()
+  let at = words.position(fn(word) words_of(word).any(wanted.contains(_))).unwrap_or(0)
+  let from = if at > 2 { at - 2 } else { 0 }
+  "...${words.skip(from).take(5).join(" ")}..."
+}
+
+// Texts to search in
+
+let nouns: Array[String] = [
+  "tea",
+  "cakes",
+  "bread",
+  "milk",
+  "gardens",
+  "books",
+  "trains",
+  "letters",
+  "bridges",
+  "stones",
+]
+
+let others: Array[String] = [
+  "old",
+  "Green",
+  "quiet,",
+  "warm",
+  "(small)",
+  "distant",
+  "sweet",
+  "the",
+  "and",
+  "of",
+  "bright.",
+  "heavy",
+]
+
+fn document(number: i64) -> Document {
+  let words = rounds.numbers((number % 40 + 20).to_i32(), 1000 + number).map(fn(choice) {
+    let list = if choice % 3 == 0 { nouns } else { others }
+    list[choice.to_usize() % list.len()]
+  })
+  Document {
+    title: "Page ${number} about ${nouns[(number % 10).to_usize()]}",
+    text: words.join(" "),
+  }
+}
+
+fn main() {
+  let documents = (0..rounds.size().to_i64()).map(document)
+  let questions = [
+    "tea cake",
+    "old bridges -milk",
+    "books",
+    "quiet trains stone -tea -bread",
+    "castle",
+  ]
+
+  rounds.run(fn() {
+    let index = documents.fold(empty_index(), add)
+    let hits = questions.flat_map(fn(text) search(index, question(text), 3))
+    let sum = hits.map(fn(hit) hit.score).sum()
+    let extracts = hits.map(fn(hit) hit.extract.char_len()).sum()
+    "${hits.len()}/${sum.to_fixed(4)}/${extracts}/${hits.map(fn(hit) hit.title).join(",").byte_len()}"
+  })
+}

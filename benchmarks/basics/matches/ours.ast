@@ -1,0 +1,38 @@
+/// `match` on a type with several variants: the area of many shapes.
+
+import rounds
+
+type Shape =
+  | Circle { radius: i64 }
+  | Square { side: i64 }
+  | Rectangle { width: i64, height: i64 }
+  | Nothing
+
+fn area(shape: local Shape) -> i64 {
+  match shape {
+    Circle { radius } => radius * radius * 3
+    Square { side } => side * side
+    Rectangle { width, height } => width * height
+    Nothing => 0
+  }
+}
+
+fn shape(number: i64) -> Shape {
+  match number % 4 {
+    0 => Circle { radius: number % 100 }
+    1 => Square { side: number % 100 }
+    2 => Rectangle { width: number % 100, height: 2 }
+    _ => Nothing
+  }
+}
+
+fn total(shapes: local Array[Shape]) -> i64 {
+  let mut total: i64 = 0
+  for shape in shapes { total += area(shape) }
+  total
+}
+
+fn main() {
+  let shapes = rounds.numbers(rounds.size(), 100000).map(shape)
+  rounds.run(fn() "${total(shapes)}")
+}

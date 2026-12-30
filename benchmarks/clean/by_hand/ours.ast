@@ -1,0 +1,20 @@
+/// The same as `chain`, as a loop by hand.
+
+import rounds
+
+type Order = { total: i64, is_paid: Bool }
+
+fn income(orders: local Array[Order]) -> i64 {
+  let mut sum: i64 = 0
+  for order in orders {
+    if order.is_paid { sum += order.total * 2 }
+  }
+  sum
+}
+
+fn main() {
+  let orders = rounds.numbers(rounds.size(), 1000).map(fn(number) {
+    Order { total: number, is_paid: number % 3 != 0 }
+  })
+  rounds.run(fn() "${income(orders)}")
+}

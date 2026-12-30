@@ -1,0 +1,23 @@
+/// Reading and writing an array by position: numbers are counted by their last digits, and swapped with
+/// others (Fisher and Yates).
+
+import rounds
+
+fn mixed(numbers: Array[i64], places: Array[i64]) -> i64 {
+  let mut mixed = numbers
+  let mut counts: Array[i64] = Array.repeat(0, 1000)
+  for at in 0..mixed.len() {
+    let other = places[at].to_usize() % (at + 1)
+    let number = mixed[at]
+    mixed[at] = mixed[other]
+    mixed[other] = number
+    counts[(number % 1000).to_usize()] += 1
+  }
+  mixed[0] + mixed[mixed.len() / 2] * 7 + counts[42] * 11
+}
+
+fn main() {
+  let numbers = rounds.numbers(rounds.size(), 1000000)
+  let places = numbers.reverse()
+  rounds.run(fn() "${mixed(numbers, places)}")
+}

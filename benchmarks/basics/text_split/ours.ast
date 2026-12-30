@@ -1,0 +1,26 @@
+/// Taking text apart: lines, the fields of each, and the numbers in them.
+
+import rounds
+
+fn total(text: String) -> i64 {
+  let mut total: i64 = 0
+  for line in text.lines() {
+    let [_, count, price] = line.split(";") else { continue }
+    let Ok(count) = i64.parse(count) else { continue }
+    let Ok(price) = i64.parse(price.trim()) else { continue }
+    total += count * price
+  }
+  total
+}
+
+fn main() {
+  let lines = rounds.numbers(rounds.size(), 100000).map(fn(number) {
+    if number % 50 == 0 {
+      "# a remark"
+    } else {
+      "item ${number};${number % 9}; ${number % 1000} "
+    }
+  })
+  let text = lines.join("\n")
+  rounds.run(fn() "${total(text)}")
+}

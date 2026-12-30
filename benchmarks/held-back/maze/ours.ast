@@ -1,0 +1,157 @@
+/// The shortest way through a maze that is drawn as text. Keys on the way open doors, so a place with a key
+/// is another one than the same place without it.
+
+import std/core/queue (Queue)
+
+import rounds
+
+type Point = { x: i32, y: i32 } deriving (Eq, Ord, Debug)
+
+type Tile = Wall | Floor | Key(Char) | Door(Char) | Start | Exit deriving (Eq, Debug)
+
+type Maze = { tiles: Map[Point, Tile], start: Point }
+
+/// Where somebody is, and which keys they have.
+type State = { at: Point, keys: Set[Char] } deriving (Eq, Ord)
+
+type Direction = Up | Right | Down | Left deriving (Eq, Debug)
+
+/// How somebody came to a state.
+type Step = { before: State, direction: Direction }
+
+type Way = { directions: Array[Direction], looked_at: usize }
+
+type Problem = NoStart | UnknownTile(Char) | NoWay deriving (Eq, Debug)
+
+fn tile(sign: Char) -> Tile does Fail[Problem] {
+  match sign {
+    '#' => Wall
+    '.' => Floor
+    'S' => Start
+    'E' => Exit
+    'a' | 'b' | 'c' => Key(sign)
+    'A' | 'B' | 'C' => Door(sign.to_lower())
+    _ => Fail.raise(UnknownTile(sign))
+  }
+}
+
+fn read(text: String) -> Maze does Fail[Problem] {
+  let mut tiles: Map[Point, Tile] = Map.new()
+  for (y, line) in text.lines().enumerate() {
+    for (x, sign) in line.chars().enumerate() {
+      tiles = tiles.insert(Point { x: x.to_i32(), y: y.to_i32() }, tile(sign)?)
+    }
+  }
+  let (start, _) = tiles.to_array().find(fn((_, tile)) tile == Start).ok_or(NoStart)?
+  Maze { tiles, start }
+}
+
+fn moved(point: Point, direction: Direction) -> Point {
+  match direction {
+    Up => { ..point, y: point.y - 1 }
+    Right => { ..point, x: point.x + 1 }
+    Down => { ..point, y: point.y + 1 }
+    Left => { ..point, x: point.x - 1 }
+  }
+}
+
+/// What it is like after a step, unless something is in the way.
+fn after(maze: Maze, state: State, direction: Direction) -> Option[State] {
+  let at = moved(state.at, direction)
+  match maze.tiles.get(at).unwrap_or(Wall) {
+    Wall => None
+    Door(key) if !state.keys.contains(key) => None
+    Key(key) => Some(State { at, keys: state.keys.insert(key) })
+    _ => Some({ ..state, at })
+  }
+}
+
+fn neighbors(maze: Maze, state: State) -> Array[(State, Direction)] {
+  [Up, Right, Down, Left].filter_map(fn(direction) {
+    after(maze, state, direction).map(fn(next) (next, direction))
+  })
+}
+
+fn is_exit(maze: Maze, state: State) -> Bool {
+  maze.tiles.get(state.at) == Some(Exit)
+}
+
+/// Looks at the places in the order of how far away they are.
+fn shortest_way(maze: Maze) -> Way does Fail[Problem] {
+  let start = State { at: maze.start, keys: Set.new() }
+  let mut steps: Map[State, Step] = Map.new()
+  let mut seen = Set.from_array([start])
+  let mut waiting = Queue.from_array([start])
+
+  while let Some((state, rest)) = waiting.pop() {
+    if is_exit(maze, state) {
+      return Way { directions: way_to(steps, state), looked_at: seen.len() }
+    }
+    waiting = rest
+    for (next, direction) in neighbors(maze, state) {
+      if seen.contains(next) { continue }
+      seen = seen.insert(next)
+      steps = steps.insert(next, Step { before: state, direction })
+      waiting = waiting.push(next)
+    }
+  }
+
+  Fail.raise(NoWay)
+}
+
+/// The directions from the start to a state, by going back from there.
+fn way_to(steps: Map[State, Step], end: State) -> Array[Direction] {
+  let mut directions: Array[Direction] = []
+  let mut state = end
+  while let Some(step) = steps.get(state) {
+    directions = directions.push(step.direction)
+    state = step.before
+  }
+  directions.reverse()
+}
+
+/// `URRD` for up, two to the right, and down, with a number for more than one: `U2RD`.
+fn shown(directions: Array[Direction]) -> String {
+  let mut parts: Array[(Direction, i32)] = []
+  for direction in directions {
+    parts = match parts.last() {
+      Some((last, count)) if last == direction => parts.skip_last(1).push((last, count + 1))
+      _ => parts.push((direction, 1))
+    }
+  }
+
+  parts.map(fn((direction, count)) {
+    let letter = direction.debug().take(1)
+    if count == 1 { letter } else { "${count}${letter}" }
+  }).join("")
+}
+
+/// Walls between every two rows with one hole in each, a key at the far end, and a door before the exit.
+fn drawn(size: i32) -> String {
+  let rows = (0..size).map(fn(y) {
+    let signs = (0..size).map(fn(x) sign(x, y, size))
+    String.from_chars(signs)
+  })
+  rows.join("\n")
+}
+
+fn sign(x: i32, y: i32, size: i32) -> Char {
+  if x == 0 && y == 0 { return 'S' }
+  if x == size - 1 && y == size - 1 { return 'E' }
+  if x == size - 2 && y == size - 1 { return 'A' }
+  if x == 0 && y == size - 1 { return 'a' }
+  if x == size - 1 && y == size - 2 { return '#' }
+  if y % 4 == 3 && x != y * 7 % size && y != size - 1 { return '#' }
+  if (x * 5 + y * 3) % 11 == 0 && y % 4 == 1 { '#' } else { '.' }
+}
+
+fn main() {
+  let text = drawn(rounds.size())
+  rounds.run(fn() {
+    let found = attempt { shortest_way(read(text)?)? }
+    match found {
+      Ok(way) => "${way.directions.len()}/${way.looked_at}/${shown(way.directions).take(20)}"
+      Err(problem) => problem.debug()
+    }
+  })
+}

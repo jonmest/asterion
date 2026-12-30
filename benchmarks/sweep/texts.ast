@@ -1,0 +1,81 @@
+/// Texts, long and short, and their characters.
+
+import cases (Case, each, each_word, once, text, words)
+
+pub fn all() -> Array[Case] {
+  of_long_texts().concat(of_short_texts()).concat(of_characters())
+}
+
+fn of_long_texts() -> Array[Case] {
+  [
+    once("string.from_chars", fn(n) text(n).chars(), fn(characters) String.from_chars(characters)),
+    once("string.from_bytes", fn(n) text(n).to_bytes(), fn(bytes) String.from_bytes(bytes)),
+    once(
+      "string.from_bytes_lossy",
+      fn(n) text(n).to_bytes(),
+      fn(bytes) String.from_bytes_lossy(bytes),
+    ),
+    once("string.chars", text, fn(text) text.chars()),
+    once("string.to_bytes", text, fn(text) text.to_bytes()),
+    once("string.char_len", text, fn(text) text.char_len()),
+    once("string.is_blank", fn(n) " ".repeat(n.to_usize()), fn(text) text.is_blank()),
+    once("string.contains", text, fn(text) text.contains("zz")),
+    once("string.split", text, fn(text) text.split(" ")),
+    once("string.split_once in a long text", text, fn(text) text.split_once("zz")),
+    once("string.split_last in a long text", text, fn(text) text.split_last("zz")),
+    once("string.lines", fn(n) words(n).join("\n"), fn(text) text.lines()),
+    once("string.words", text, fn(text) text.words()),
+    once("string.take", text, fn(text) text.take(1000000)),
+    once("string.skip", text, fn(text) text.skip(1)),
+    once("string.replace", text, fn(text) text.replace("w1", "x")),
+    once("string.repeat", text, fn(text) text.repeat(3)),
+    once("string.to_upper", text, fn(text) text.to_upper()),
+    once("string.to_lower", text, fn(text) text.to_lower()),
+    once("string built in a loop", words, fn(items) {
+      let mut text = ""
+      for item in items { text = "${text}${item}" }
+      text
+    }),
+  ]
+}
+
+fn of_short_texts() -> Array[Case] {
+  [
+    each_word("string.byte_len", fn(word) word.byte_len()),
+    each_word("string.is_empty", fn(word) word.is_empty()),
+    each_word("string.starts_with", fn(word) word.starts_with("w1")),
+    each_word("string.ends_with", fn(word) word.ends_with("1")),
+    each_word("string.strip_prefix", fn(word) word.strip_prefix("w")),
+    each_word("string.strip_suffix", fn(word) word.strip_suffix("1")),
+    each_word("string.split_once", fn(word) word.split_once("1")),
+    each_word("string.split_last", fn(word) word.split_last("1")),
+    each_word("string.trim", fn(word) word.trim()),
+    each_word("string.trim_start", fn(word) word.trim_start()),
+    each_word("string.trim_end", fn(word) word.trim_end()),
+    each_word("string.pad_start", fn(word) word.pad_start(12)),
+    each_word("string.pad_end", fn(word) word.pad_end(12)),
+    each_word("string.contains in short ones", fn(word) word.contains("99")),
+    each_word("string.replace in short ones", fn(word) word.replace("w", "v")),
+    each_word("string.to_upper of short ones", fn(word) word.to_upper()),
+    each_word("string.take of short ones", fn(word) word.take(2)),
+    each_word("string.chars of short ones", fn(word) word.chars()),
+    each_word("string of three parts", fn(word) "a${word}b"),
+    each_word("string of eleven parts", fn(word) "${word},${word},${word},${word},${word},${word}"),
+    each_word("string < other", fn(word) word < "w5"),
+  ]
+}
+
+fn of_characters() -> Array[Case] {
+  let letter = fn(number: i64) Char.from_code((97 + number % 26).to_u32()).unwrap_or('a')
+  [
+    each("char.from_code", fn(number) Char.from_code((97 + number % 26).to_u32())),
+    each("char.code", fn(number) letter(number).code()),
+    each("char.is_digit", fn(number) letter(number).is_digit()),
+    each("char.is_letter", fn(number) letter(number).is_letter()),
+    each("char.is_ascii_letter", fn(number) letter(number).is_ascii_letter()),
+    each("char.is_whitespace", fn(number) letter(number).is_whitespace()),
+    each("char.to_digit", fn(number) letter(number).to_digit(base: 16)),
+    each("char.to_upper", fn(number) letter(number).to_upper()),
+    each("char.to_lower", fn(number) letter(number).to_lower()),
+  ]
+}

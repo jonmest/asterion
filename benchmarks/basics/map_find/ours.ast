@@ -1,0 +1,17 @@
+/// Looking up texts in a map, of which half are not there.
+
+import rounds
+
+fn sum(prices: local Map[String, i64], words: local Array[String]) -> i64 {
+  let mut sum: i64 = 0
+  for word in words { sum += prices.get(word).unwrap_or(1) }
+  sum
+}
+
+fn main() {
+  let numbers = rounds.numbers(rounds.size(), 1000000)
+  let words = numbers.map(fn(number) "key ${number}")
+  let known = numbers.filter(fn(number) number % 2 == 0)
+  let prices = Map.from_array(known.map(fn(number) ("key ${number}", number)))
+  rounds.run(fn() "${sum(prices, words)}")
+}

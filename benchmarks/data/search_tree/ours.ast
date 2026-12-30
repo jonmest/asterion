@@ -1,0 +1,87 @@
+/// A search tree of one's own that keeps itself balanced (AVL): numbers go in, and are looked for.
+
+import rounds
+
+type Tree =
+  | Empty
+  | Node { left: Tree, key: i64, right: Tree, height: i32 }
+
+fn height(tree: local Tree) -> i32 {
+  match tree {
+    Empty => 0
+    Node { height, .. } => height
+  }
+}
+
+fn node(left: Tree, key: i64, right: Tree) -> Tree {
+  let height = height(left).max(height(right)) + 1
+  Node { left, key, right, height }
+}
+
+/// The node, turned if one side is higher than the other by two.
+fn balanced(left: Tree, key: i64, right: Tree) -> Tree {
+  if height(left) > height(right) + 1 {
+    return turned_right(left, key, right)
+  }
+  if height(right) > height(left) + 1 {
+    return turned_left(left, key, right)
+  }
+  node(left, key, right)
+}
+
+fn turned_right(left: Tree, key: i64, right: Tree) -> Tree {
+  match left {
+    Node {
+      left: a,
+      key: low,
+      right: Node { left: b, key: middle, right: c, height: inner },
+      ..
+    } if inner > height(a) => node(node(a, low, b), middle, node(c, key, right))
+    Node { left: a, key: low, right: b, .. } => node(a, low, node(b, key, right))
+    Empty => node(left, key, right)
+  }
+}
+
+fn turned_left(left: Tree, key: i64, right: Tree) -> Tree {
+  match right {
+    Node {
+      left: Node { left: b, key: middle, right: c, height: inner },
+      key: high,
+      right: d,
+      ..
+    } if inner > height(d) => node(node(left, key, b), middle, node(c, high, d))
+    Node { left: b, key: high, right: c, .. } => node(node(left, key, b), high, c)
+    Empty => node(left, key, right)
+  }
+}
+
+fn insert(tree: Tree, new: i64) -> Tree {
+  match tree {
+    Empty => node(Empty, new, Empty)
+    Node { left, key, right, .. } => match new.compare(key) {
+      Less => balanced(insert(left, new), key, right)
+      Greater => balanced(left, key, insert(right, new))
+      Equal => tree
+    }
+  }
+}
+
+fn contains(tree: local Tree, wanted: i64) -> Bool {
+  match tree {
+    Empty => false
+    Node { left, key, right, .. } => match wanted.compare(key) {
+      Less => contains(left, wanted)
+      Greater => contains(right, wanted)
+      Equal => true
+    }
+  }
+}
+
+fn main() {
+  let numbers = rounds.numbers(rounds.size(), 1000000)
+  rounds.run(fn() {
+    let tree = numbers.fold(Empty, insert)
+    let found = numbers.count(fn(number) contains(tree, number + 1))
+    "${height(tree)}/${found}"
+  })
+}

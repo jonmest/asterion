@@ -1,0 +1,73 @@
+# The programs, in the order of the tables: group/name, the size for measuring, a tiny size, and what comes
+# out for that one, which a test of the repository compares. `all` at the end: it uses all cores.
+basics/loops         30000   100  3142
+basics/calls         32      10   55
+basics/closures      400000  10   561922
+basics/records       1000000 10   Ada/45/10/9/true
+basics/options       1000000 10   10
+basics/failures      400000  200  1968/18
+basics/matches       300000  10   13248
+basics/array_steps   300000  10   9404
+basics/array_push    1000000 10   6/25
+basics/array_write   300000  10   3926211
+basics/map_insert    20000   10   8
+basics/map_find      50000   10   1966136
+basics/map_walk      300000  10   164
+basics/sort_numbers  200000  10   121545/520601/934826
+basics/sort_records  10000   10   497726
+basics/text_build    20000   10   393
+basics/text_split    20000   10   23427
+basics/text_compare  50000   10   25
+
+numbers/bodies       10000   10   -13.572543
+numbers/spectral     200     10   1.271844019
+numbers/fannkuch     8       4    4/4
+numbers/mandelbrot   300     10   45
+numbers/matrices     120     4    0.002/-0.020
+numbers/sieve        1000000 100  25
+numbers/queens       11      4    2
+
+data/trees           14      4    96
+data/search_tree     20000   20   5/0
+data/recent          30000   1000 306
+data/words           30000   50   word1614:2,word0:1,word1032:1
+data/scheduler       1000    7    7/253381
+
+clean/chain          300000  10   7896
+clean/by_hand        300000  10   7896
+clean/derive         8       2    45
+clean/simplify       14      4    31/15
+
+effects/countdown     300000  10   4
+effects/iterator      500000  10   364560
+effects/generator     19      4    25
+effects/board         8       4    2
+effects/parsing       700     5    15
+effects/product       300     2    1
+effects/after_resume  100     1    732
+effects/triples       100     12   1710416
+
+text/json_write        5000    10   1914
+text/json_read         5000    10   361.50
+text/csv               10000   10   116/2098.5
+text/pattern           10000   10   1/1552
+text/base64_both       300000  100  136/100/122
+text/digests           10000   3    61a0f3139e179ca29664c930a26ac71078f510ecfcc15db7fb7c681ffa3c8a61
+
+tasks/many             10000   10   285    all
+tasks/ping_pong        5000    10   88573    all
+tasks/all_cores        3000    10   34816    all
+tasks/lock             500     10   2400    all
+
+real/registry          100000  2000 875/7206
+real/log_report        30000   500  /books/0=36,/books/1=20,/books/2=12,200=227,304=244,500=14,p50=135,p99=297
+
+# These are measured only if somebody names the group. The README says who does not look at them.
+held-back/interpreter  3000    20   1964455,144
+held-back/search       1000    20   6/18.4979/205/120
+held-back/bank         20000   200  more_than_20000=2,more_than_5000=11,not_open=33,only_to_the_owner=18,same_account=2,total=10735884,fees=416,entries=268
+held-back/timetable    4       1    9/0/Mo1_B1_class_1_chemistry
+held-back/differ       400     60   5/854/@@-52,7+51,7@@
+held-back/sales        5000    100  69/2024-01_east_202.79_new/day7:25/all:9434.43
+held-back/maze         60      12   40/180/9R6D8L5DL11R
+held-back/messages     300     20   131/9/97/894

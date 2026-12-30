@@ -1,0 +1,197 @@
+/// A bank with accounts. Transfers come in one after the other, and rules say which of them are refused:
+/// too little money, an account that is closed or blocked, too much on one day. Everything is written down.
+
+import rounds
+
+type Kind = Private | Business | Savings deriving (Eq, Ord, Debug)
+
+type Status = Open | Blocked { reason: String } | Closed deriving (Eq, Debug)
+
+type Account = {
+  number: i64,
+  owner: String,
+  kind: Kind,
+  status: Status,
+  balance: i64,
+  spent_today: i64,
+  history: Array[Entry],
+} deriving (Debug)
+
+type Entry = { day: i64, other: i64, amount: i64, text: String } deriving (Debug)
+
+type Transfer = { from: i64, to: i64, amount: i64, day: i64, text: String }
+
+type Refusal =
+  | NoSuchAccount(i64)
+  | SameAccount
+  | NotOpen(i64)
+  | NotEnough { missing: i64 }
+  | TooMuchToday { limit: i64 }
+  | OnlyToTheOwner
+  deriving (Eq, Debug)
+
+type Bank = {
+  accounts: Map[i64, Account],
+  day: i64,
+  refused: Array[(Transfer, Refusal)],
+  fees: i64,
+}
+
+fn open_account(number: i64) -> Account {
+  let kind = match number % 5 {
+    0 => Business
+    1 => Savings
+    _ => Private
+  }
+
+  let status = match number % 23 {
+    7 => Closed
+    11 => Blocked { reason: "a letter came back" }
+    _ => Open
+  }
+
+  Account {
+    number,
+    owner: "customer ${number / 3}",
+    kind,
+    status,
+    balance: 50000 + number * 37 % 10000,
+    spent_today: 0,
+    history: [],
+  }
+}
+
+/// How much may leave an account in one day.
+fn daily_limit(kind: Kind) -> i64 {
+  match kind {
+    Private => 20000
+    Business => 100000
+    Savings => 5000
+  }
+}
+
+/// How far below 0 an account may go.
+fn credit(kind: Kind) -> i64 {
+  match kind {
+    Private => 10000
+    Business => 50000
+    Savings => 0
+  }
+}
+
+/// Business accounts pay for each transfer.
+fn fee(account: Account, amount: i64) -> i64 {
+  if account.kind == Business { 10 + amount / 1000 } else { 0 }
+}
+
+fn find(bank: Bank, number: i64) -> Account does Fail[Refusal] {
+  let account = bank.accounts.get(number).ok_or(NoSuchAccount(number))?
+  if account.status != Open { Fail.raise(NotOpen(number)) }
+  account
+}
+
+/// Looks at all rules, and gives both accounts if none of them is broken.
+fn check(bank: Bank, transfer: Transfer) -> (Account, Account) does Fail[Refusal] {
+  if transfer.from == transfer.to { Fail.raise(SameAccount) }
+
+  let from = find(bank, transfer.from)?
+  let to = find(bank, transfer.to)?
+
+  let limit = daily_limit(from.kind)
+  if from.spent_today + transfer.amount > limit {
+    Fail.raise(TooMuchToday { limit })
+  }
+
+  if from.kind == Savings && from.owner != to.owner {
+    Fail.raise(OnlyToTheOwner)
+  }
+
+  let left = from.balance + credit(from.kind) - transfer.amount - fee(from, transfer.amount)
+  if left < 0 { Fail.raise(NotEnough { missing: -left }) }
+  (from, to)
+}
+
+fn with_entry(account: Account, transfer: Transfer, amount: i64, other: i64) -> Account {
+  let entry = Entry { day: transfer.day, other, amount, text: transfer.text }
+  {
+    ..account,
+    balance: account.balance + amount,
+    history: account.history.push(entry),
+  }
+}
+
+fn carried_out(bank: Bank, transfer: Transfer) -> Bank does Fail[Refusal] {
+  let (from, to) = check(bank, transfer)?
+  let fee = fee(from, transfer.amount)
+  let payer = {
+    ..from.with_entry(transfer, -transfer.amount - fee, to.number),
+    spent_today: from.spent_today + transfer.amount,
+  }
+  let receiver = to.with_entry(transfer, transfer.amount, from.number)
+  let accounts = bank.accounts.insert(payer.number, payer).insert(receiver.number, receiver)
+  { ..bank, accounts, fees: bank.fees + fee }
+}
+
+/// In the morning, everybody can spend money again.
+fn next_day(bank: Bank, day: i64) -> Bank {
+  {
+    ..bank,
+    day,
+    accounts: bank.accounts.map_values(fn(account) { ..account, spent_today: 0 }),
+  }
+}
+
+fn handle_transfer(bank: Bank, transfer: Transfer) -> Bank {
+  let today = if transfer.day > bank.day {
+    next_day(bank, transfer.day)
+  } else {
+    bank
+  }
+  match carried_out(today, transfer) {
+    Ok(new) => new
+    Err(refusal) => { ..today, refused: today.refused.push((transfer, refusal)) }
+  }
+}
+
+fn reason(refusal: Refusal) -> String {
+  match refusal {
+    NoSuchAccount(_) => "no such account"
+    SameAccount => "same account"
+    NotOpen(_) => "not open"
+    NotEnough { .. } => "not enough"
+    TooMuchToday { limit } => "more than ${limit}"
+    OnlyToTheOwner => "only to the owner"
+  }
+}
+
+/// A line for each reason, and the sums that have to be right.
+fn report(bank: Bank) -> String {
+  let reasons = bank.refused.count_by(fn((_, refusal)) reason(refusal))
+  let lines = reasons.map(fn((reason, count)) "${reason}=${count}")
+  let total = bank.accounts.values().map(fn(account) account.balance).sum()
+  let entries = bank.accounts.values().map(fn(account) account.history.len()).sum()
+  lines.concat(["total=${total}", "fees=${bank.fees}", "entries=${entries}"]).join(",")
+}
+
+fn transfer(number: i64, chance: i64, accounts: i64) -> Transfer {
+  Transfer {
+    from: chance % accounts,
+    to: chance / 1000 % (accounts + 3),
+    amount: chance % 9000 + 100,
+    day: number / 500,
+    text: "invoice ${number}",
+  }
+}
+
+fn main() {
+  let size = rounds.size()
+  let count = 200.to_i64()
+  let transfers = rounds.numbers(size, 1000000000).enumerate().map(fn((at, chance)) {
+    transfer(at.to_i64(), chance, count)
+  })
+  let accounts = Map.from_array((0..count).map(fn(number) (number, open_account(number))))
+  rounds.run(fn() {
+    let bank = Bank { accounts, day: 0, refused: [], fees: 0 }
+    report(transfers.fold(bank, handle_transfer)).replace(" ", "_")
+  })
+}

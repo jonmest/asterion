@@ -1,0 +1,16 @@
+/// Calls of functions that do next to nothing themselves: Fibonacci numbers as they are defined.
+
+import rounds
+
+fn fibonacci(number: i32) -> i64 {
+  if number < 2 {
+    number.to_i64()
+  } else {
+    fibonacci(number - 1) + fibonacci(number - 2)
+  }
+}
+
+fn main() {
+  let size = rounds.size()
+  rounds.run(fn() "${fibonacci(size)}")
+}

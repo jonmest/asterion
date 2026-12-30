@@ -1,0 +1,78 @@
+/// The heart of an operating system in small, after the idea of Richards: tasks with an inbox each send
+/// packets to each other, and the first one that has something to do goes on.
+
+import std/core/queue (Queue)
+
+import rounds
+
+type Kind = Worker | Handler | Device
+
+type Packet = { work: i64, value: i64 }
+
+type Task = { kind: Kind, inbox: Queue[Packet], state: i64 }
+
+type System = { tasks: Array[Task], finished: i64, sum: i64 }
+
+fn task(number: usize) -> Task {
+  let kind = match number % 3 {
+    0 => Worker
+    1 => Handler
+    _ => Device
+  }
+  Task { kind, inbox: Queue.new(), state: number.to_i64() }
+}
+
+/// The state of the task after a packet, and the task that gets the packet next.
+fn handled(task: local Task, packet: local Packet, at: usize) -> (i64, usize) {
+  match task.kind {
+    Worker => ((task.state * 31 + packet.value) % 1000003, at + 1)
+    Handler => (task.state + 1, if packet.work % 2 == 0 { at + 1 } else { at + 2 })
+    Device => (task.state + packet.value % 5, at + (task.state % 4).to_usize() + 1)
+  }
+}
+
+fn sent(system: System, at: usize, packet: Packet) -> System {
+  let mut system = system
+  let to = at % system.tasks.len()
+  let receiver = system.tasks[to]
+  system.tasks[to] = { ..receiver, inbox: receiver.inbox.push(packet) }
+  system
+}
+
+fn step(system: System, at: usize) -> System {
+  let mut system = system
+  let task = system.tasks[at]
+  let Some((packet, inbox)) = task.inbox.pop() else { return system }
+
+  let (state, to) = handled(task, packet, at)
+  system.tasks[at] = { ..task, inbox, state }
+
+  if packet.work == 0 {
+    {
+      ..system,
+      finished: system.finished + 1,
+      sum: (system.sum + state) % 1000003,
+    }
+  } else {
+    system.sent(to, Packet { work: packet.work - 1, value: state })
+  }
+}
+
+fn run(packets: i64) -> System {
+  let mut system = System { tasks: (0..6).map(task), finished: 0, sum: 0 }
+  for number in 0..packets {
+    system = system.sent((number % 6).to_usize(), Packet { work: 50 + number % 7, value: number })
+  }
+  while let Some(at) = system.tasks.position(fn(task) !task.inbox.is_empty()) {
+    system = system.step(at)
+  }
+  system
+}
+
+fn main() {
+  let size = rounds.size().to_i64()
+  rounds.run(fn() {
+    let system = run(size)
+    "${system.finished}/${system.sum}"
+  })
+}

@@ -1,0 +1,204 @@
+/// Maps, sets, lists, and queues.
+
+import std/core/list (List)
+import std/core/queue (Queue)
+
+import cases (Case, each, numbers, once, points, set, size, table, words)
+
+pub fn all() -> Array[Case] {
+  of_maps().concat(of_sets()).concat(of_lists())
+}
+
+fn of_maps() -> Array[Case] {
+  [
+    each("map.new", fn(_) {
+      let map: Map[i64, i64] = Map.new()
+      map
+    }),
+    once(
+      "map.from_array",
+      fn(n) numbers(n).map(fn(item) (item, item)),
+      fn(pairs) Map.from_array(pairs),
+    ),
+    once("map.len", table, fn(table) table.keys.count(fn(_) table.map.len() == 0)),
+    once("map.is_empty", table, fn(table) table.keys.count(fn(_) table.map.is_empty())),
+    once("map.get", table, fn(table) {
+      let mut sum: i64 = 0
+      for key in table.keys { sum += table.map.get(key).unwrap_or(0) }
+      sum
+    }),
+    once("map.get with 8 entries", numbers, fn(items) {
+      let small = table(8).map
+      let mut sum: i64 = 0
+      for item in items { sum += small.get(item % 8).unwrap_or(0) }
+      sum
+    }),
+    once("map.get_or", table, fn(table) {
+      let mut sum: i64 = 0
+      for key in table.keys { sum += table.map.get_or(key, 0) }
+      sum
+    }),
+    once("map.contains", table, fn(table) table.keys.count(fn(key) table.map.contains(key))),
+    once("map.insert", numbers, fn(items) {
+      let mut map: Map[i64, i64] = Map.new()
+      for item in items { map = map.insert(item, item) }
+      map
+    }),
+    once("map.insert with texts", words, fn(items) {
+      let mut map: Map[String, i64] = Map.new()
+      for item in items { map = map.insert(item, 1) }
+      map
+    }),
+    once("map.insert with records", points, fn(items) {
+      let mut map = Map.new()
+      for item in items { map = map.insert(item, 1) }
+      map
+    }),
+    once("map.insert_with", numbers, fn(items) {
+      let mut map: Map[i64, i64] = Map.new()
+      for item in items {
+        map = map.insert_with(item % 1000, 1, fn(old, new) old + new)
+      }
+      map
+    }),
+    once("map.update", table, fn(table) {
+      let mut map = table.map
+      for key in table.keys {
+        map = map.update(key, fn(old) old.unwrap_or(0) + 1)
+      }
+      map
+    }),
+    once("map.remove", table, fn(table) {
+      let mut map = table.map
+      for key in table.keys { map = map.remove(key) }
+      map
+    }),
+    once("map.first", table, fn(table) table.keys.count(fn(_) table.map.first().is_some())),
+    once("map.last", table, fn(table) table.keys.count(fn(_) table.map.last().is_some())),
+    once("map.keys", table, fn(table) table.map.keys()),
+    once("map.values", table, fn(table) table.map.values()),
+    once("map.filter", table, fn(table) table.map.filter(fn((_, value)) value % 2 == 0)),
+    once("map.map_values", table, fn(table) table.map.map_values(fn(value) value + 1)),
+    once("map.merge", table, fn(table) table.map.merge(table.map)),
+    once(
+      "map.merge_with",
+      table,
+      fn(table) table.map.merge_with(table.map, fn(mine, theirs) mine + theirs),
+    ),
+    once("map in a loop", table, fn(table) {
+      let mut sum: i64 = 0
+      for (key, value) in table.map { sum += key + value }
+      sum
+    }),
+    once("map == other", table, fn(table) table.map == table.map.map_values(fn(value) value)),
+  ]
+}
+
+fn of_sets() -> Array[Case] {
+  [
+    each("set.new", fn(_) {
+      let set: Set[i64] = Set.new()
+      set
+    }),
+    once("set.from_array", numbers, fn(items) Set.from_array(items)),
+    once("set.len", set, fn(set) set.count(fn(_) set.len() == 0)),
+    once("set.is_empty", set, fn(set) set.count(fn(_) set.is_empty())),
+    once("set.contains", set, fn(set) set.count(fn(item) set.contains(item))),
+    once("set.insert", numbers, fn(items) {
+      let mut set: Set[i64] = Set.new()
+      for item in items { set = set.insert(item) }
+      set
+    }),
+    once("set.remove", set, fn(all) {
+      let mut set = all
+      for item in all { set = set.remove(item) }
+      set
+    }),
+    once("set.first", set, fn(set) set.count(fn(_) set.first().is_some())),
+    once("set.last", set, fn(set) set.count(fn(_) set.last().is_some())),
+    once("set.to_array", set, fn(set) set.to_array()),
+    once("set.filter", set, fn(set) set.filter(fn(item) item % 2 == 0)),
+    once("set.union", halves, fn((one, other)) one.union(other)),
+    once("set.intersection", halves, fn((one, other)) one.intersection(other)),
+    once("set.difference", halves, fn((one, other)) one.difference(other)),
+    once("set.is_subset", set, fn(set) set.is_subset(set)),
+    once(
+      "set.is_disjoint",
+      halves,
+      fn((one, other)) one.is_disjoint(other.filter(fn(item) item % 3 != 0)),
+    ),
+  ]
+}
+
+/// Two sets with some elements that both have.
+fn halves(size: i64) -> (Set[i64], Set[i64]) {
+  let all = set(size)
+  (
+    all.filter(fn(item) item % 3 != 1),
+    all.filter(fn(item) item % 3 != 2),
+  )
+}
+
+fn linked(size: i64) -> List[i64] { List.from_array(numbers(size)) }
+
+fn of_lists() -> Array[Case] {
+  [
+    once("list.from_array", numbers, fn(items) List.from_array(items)),
+    once("list.len", linked, fn(list) list.len()),
+    once("list.min", linked, fn(list) list.min()),
+    once("list.max", linked, fn(list) list.max()),
+    each("list.is_empty", fn(item) List.from_array([item]).is_empty()),
+    once("list.first", linked, fn(list) {
+      let mut sum: i64 = 0
+      for _ in list { sum += list.first().unwrap_or(0) }
+      sum
+    }),
+    once("list.rest", linked, fn(list) {
+      let mut left = list
+      while !left.is_empty() { left = left.rest() }
+      left
+    }),
+    once("list.reverse", linked, fn(list) list.reverse()),
+    once("list as [first, ..rest]", linked, fn(list) sum(list, 0)),
+
+    each("queue.new", fn(_) {
+      let queue: Queue[i64] = Queue.new()
+      queue
+    }),
+    once("queue.from_array", numbers, fn(items) Queue.from_array(items)),
+    once("queue.len", numbers, fn(items) {
+      let queue = Queue.from_array(items)
+      items.count(fn(_) queue.len() == 0)
+    }),
+    once("queue.is_empty", numbers, fn(items) {
+      let queue = Queue.from_array(items)
+      items.count(fn(_) queue.is_empty())
+    }),
+    once("queue.push", numbers, fn(items) {
+      let mut queue: Queue[i64] = Queue.new()
+      for item in items { queue = queue.push(item) }
+      queue
+    }),
+    once("queue.pop", fn(n) Queue.from_array(numbers(n)), fn(queue) {
+      let mut queue = queue
+      while let Some((_, rest)) = queue.pop() { queue = rest }
+      queue
+    }),
+    once("queue.push and queue.pop", size, fn(n) {
+      let mut queue = Queue.from_array([1, 2, 3])
+      for _ in 0..n {
+        if let Some((item, rest)) = queue.push(4).pop() {
+          queue = rest.push(item).pop().map(fn(both) both.1).unwrap_or(rest)
+        }
+      }
+      queue
+    }),
+  ]
+}
+
+fn sum(list: List[i64], before: i64) -> i64 {
+  match list {
+    [] => before
+    [first, ..rest] => sum(rest, before + first)
+  }
+}
