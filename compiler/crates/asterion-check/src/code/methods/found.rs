@@ -160,11 +160,9 @@ impl Checker<'_, '_> {
             own.unwrap_or_else(|| self.report_other_first(ty, other.id, node))
         } else if !has_field && let Some(beside) = self.function_beside(call, ty) {
             let message = self.no_function(ty, name);
-            Report::new(SpecRule::EXP_39, self.place(node), message)
-                .note(beside)
-                .note(self.where_a_dot_looks(ty))
+            Report::new(SpecRule::EXP_39, self.place(node), message).note(beside)
         } else {
-            self.no_such_function(ty, name, CalledOn::Value, node)
+            self.no_such_function(ty, name, node, Some(call))
         };
         let error = self.report(report);
         Err(self.poison(error))

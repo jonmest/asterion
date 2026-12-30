@@ -74,5 +74,5 @@ fn a() -> String { 1.shown(true) }
 fn b() -> fn(i32, Bool) -> String { Shown.shown }
 fn c[T: Shown](value: T) -> String { value.shown() }
 => main:5 error[EXP-08] `true`: the function of the trait has the default value, for all types, so an implementation does not write one
-=> main:7 error[EXP-08] `true`: `shown` needs no arguments besides the value before the dot, but gets 1 (a parameter with a default value is given by its name, as in `wide: ...`)
+=> main:7 error[EXP-08] `true`: `shown` needs no arguments besides the value that it is called on, but gets 1 (a parameter with a default value is given by its name, as in `wide: ...`)
 => main:8 error[EXP-08] `Shown.shown`: a function with default values can only be called, because a value of it would need every argument; write a closure that calls it, as in `fn(x) f(x)`

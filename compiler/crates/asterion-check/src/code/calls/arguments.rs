@@ -167,7 +167,7 @@ impl Checker<'_, '_> {
         let besides = if taken == 0 {
             ""
         } else {
-            " besides the value before the dot"
+            " besides the value that it is called on"
         };
         format!("{name} needs {needed}{besides}, but gets {found}")
     }

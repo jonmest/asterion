@@ -6,7 +6,7 @@ use asterion_resolve::{
     TypeDefinition,
 };
 use asterion_span::ItemId;
-use asterion_spec::library::names;
+use asterion_spec::library::{Known, names};
 
 use crate::checked::Use;
 
@@ -22,6 +22,10 @@ pub(super) struct Absent {
     pub(super) need: Need,
     pub(super) missing: Missing,
 }
+
+/// The traits outside of the prelude that a type can have by `deriving` and that have functions for a value
+/// or a type (TYP-24).
+const DERIVED_FOR_CALLS: [Known; 3] = [names::ARBITRARY, names::DECODE, names::ENCODE];
 
 /// A secret has no text for people and no JSON on purpose (PRG-33).
 const HOW_TO_WRITE_A_SECRET: &str = "a secret is never written without being asked for: \
@@ -76,7 +80,7 @@ impl Checker<'_, '_> {
     }
 
     /// Whether the package that this code belongs to declares the type, and is not the library.
-    fn is_of_this_package(&self, item: ItemId) -> bool {
+    pub(crate) fn is_of_this_package(&self, item: ItemId) -> bool {
         let modules = self.context.program().modules;
         let package = modules.package_of(item.file);
         package != PackageId::LIBRARY && package == modules.package_of(self.item.file)
@@ -222,20 +226,40 @@ impl Checker<'_, '_> {
         ))
     }
 
-    /// Says where to add `deriving (Debug)` when `ty` is called with a function of that trait, or the same for
-    /// `Eq` and `Ord`.
-    pub(in crate::traits) fn with_derived_function(
+    /// Says that `ty`, which is called with a function of the trait `of`, does not implement it, and what to
+    /// write so that it does: `deriving (Debug)`, or an implementation.
+    pub(in crate::traits) fn with_implementation(
         &self,
         report: Report,
         ty: TyId,
         of: ItemId,
     ) -> Report {
-        let derived = ["Debug", "Eq", "Ord"]
-            .into_iter()
-            .find(|name| self.context.prelude_trait(name) == Some(of));
-        derived
-            .and_then(|derived| self.with_deriving_of(report.clone(), ty, of, derived))
-            .unwrap_or(report)
+        let without = format!(
+            "`{}` does not implement `{}`",
+            self.writer().text(ty),
+            self.text(of.name)
+        );
+        let program = self.context.program();
+        let mut derived = DERIVED_FOR_CALLS.into_iter();
+        let derived = derived.find(|known| program.modules.is(of, *known, program.symbols));
+        let mut prelude = ["Debug", "Eq", "Ord"].into_iter();
+        let prelude = prelude.find(|name| self.context.prelude_trait(name) == Some(of));
+        if let Some(derived) = prelude.or(derived.map(|known| known.name))
+            && let Some(report) = self.with_deriving_of(report.clone(), ty, of, derived)
+        {
+            return report.note(format!(
+                "{without}: add `deriving ({derived})` to its declaration"
+            ));
+        }
+        if let Ty::Named(item, _) = *self.unifier.get(ty)
+            && let Some(instead) = self.instead_of(item, of)
+        {
+            return report.note(without).note(instead);
+        }
+        report.note(match self.implementation_to_write(ty, of) {
+            Some(written) => format!("{without}: to add it, write {written}"),
+            None => without,
+        })
     }
 
     /// The report with the fix that adds `deriving (derived)` to the type `ty`, if that can be added.

@@ -45,7 +45,7 @@ impl[E] Named for Job[E] { fn label(self) -> String { "" } }
 impl Named for Job[Log] { fn label(self) -> String { "" } }
 fn a(job: Option[Job[Log]]) -> String { job.label() }
 => main:5 error[TYP-22] `Job[Log]`: `Named` is already implemented for `Job[Log]`, or for some of these types [line 4: the other implementation]
-=> main:6 error[EXP-39] `job.label()`: there is no function `label` for the type `Option` (`Option[Job[Log]]` does not implement `Named`) (a dot looks in `std/core/option`, the module of `Option`, and then in the traits that this file can name) [line 3: `Named` has this function]
+=> main:6 error[EXP-39] `job.label()`: `Option` has no function `label` (`Option[Job[Log]]` does not implement `Named`: to add it, write `impl Named for Option[Job[Log]]`) [line 3: `Named` has this function]
 
 type Job[E] = { run: fn() -> Unit does E }
 type Step[E] = | Wait | Work(Job[E]) deriving (Eq)

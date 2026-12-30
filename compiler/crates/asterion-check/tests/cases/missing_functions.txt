@@ -1,0 +1,67 @@
+type User = { name: String }
+fn one(user: User) -> String { user.greet() }
+fn two(user: User) -> String { user.greet("hello") }
+fn three() -> User { User.new("Ada") }
+fn four(users: Array[User]) -> Array[String] { users.map(fn(user) user.greet()) }
+type Box[T] = { of: T }
+fn five(box: Box[i32]) -> i32 { box.opened() }
+----
+//! file: people
+pub type User = { name: String }
+pub fn shown(user: User) -> String { user.name }
+fn hidden(user: User) -> String { user.name }
+//! file: main
+import people (User)
+fn one(user: User) -> String { user.greet() }
+fn two(user: User) -> String { user.shwn() }
+fn three(user: User) -> String { user.hidden() }
+fn four() -> User { User.new("Ada") }
+----
+//! file: words
+pub fn loud(text: String) -> String { text.to_upper() }
+//! file: main
+import std/time (Date)
+import words
+fn greet(day: Date) -> String { "${day}" }
+fn weekday(day: Date) -> String { "${day}" }
+fn one(day: Date) -> String { day.greet() }
+fn two(day: Date) -> String { day.weekday().loud() }
+----
+import std/time (Date)
+fn one(day: Date) -> Bool { day.is_holiday() }
+fn two(day: Date, other: Date) -> Bool { day.is_like(other) }
+fn three(x: i32) -> f64 { x.to_float() }
+fn four(x: i32) -> i32 { (x + 1).halved() }
+fn five(both: (i32, i32)) -> i32 { both.added() }
+fn six() -> Bool { Date.guessed("tomorrow") }
+fn seven(f: fn() -> i32) -> i32 { f.started() }
+----
+//! file: shapes
+pub trait Area { fn area(self) -> i32 }
+impl Area for i32 { fn area(self) -> i32 { self } }
+//! file: main
+type Square = { side: i32 }
+fn one(x: i32) -> i32 { x.area() }
+fn two(x: Square) -> i32 { x.area() }
+fn three(x: String) -> i32 { x.area() }
+----
+trait Show { fn show(self) -> String }
+impl[T: Show] Show for Option[T] { fn show(self) -> String { "" } }
+type User = { name: String }
+opaque type Name = String
+fn one(user: User) -> String { user.show() }
+fn two(user: User) -> String { user.debug() }
+fn three(user: User) -> String { user.display() }
+fn four(name: Name) -> String { name.debug() }
+fn five(x: i32) -> String { x.show() }
+fn six(both: (i32, i32)) -> String { both.show() }
+fn seven(x: Option[i32]) -> String { x.show() }
+----
+import std/encoding (Encode)
+type User = { name: String }
+fn one(user: User) -> Unit { let _ = user.encode() }
+----
+trait Shape { fn sides(self) -> i32 { self.corners() } }
+fn one[T](x: T) -> i32 { x.size() }
+fn two[T: Shape](x: T) -> i32 { x.size() }
+fn three[I: Iter](items: I) -> i32 { for item in items { let _ = item.size() }; 1 }

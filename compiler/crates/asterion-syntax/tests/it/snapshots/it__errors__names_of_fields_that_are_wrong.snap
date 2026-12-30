@@ -6,16 +6,16 @@ f(.)
 >>> 1:4 GRM-21 expected the name of a field, found `)`
 
 f(.Paid)
->>> 1:3 EXP-67 a variant is written without a dot before it, and the name of a field starts with a lowercase letter
+>>> 1:3 EXP-67 a variant is written by its name alone, and the name of a field starts with a lowercase letter
 
 f(.pool.Size)
 >>> 1:8 EXP-67 the names of fields start with a lowercase letter
 
 f(.5)
->>> 1:3 EXP-67 after this dot stands the name of a field; a number has a digit before its dot, as in `0.5`
+>>> 1:3 EXP-67 a number starts with a digit, as in `0.5`, and a field with a letter, as in `.title`
 
 f(.0)
->>> 1:3 EXP-67 after this dot stands the name of a field; a number has a digit before its dot, as in `0.5`
+>>> 1:3 EXP-67 a number starts with a digit, as in `0.5`, and a field with a letter, as in `.title`
 
 f(.a.)
 >>> 1:6 GRM-21 expected the name of a field, found `)`

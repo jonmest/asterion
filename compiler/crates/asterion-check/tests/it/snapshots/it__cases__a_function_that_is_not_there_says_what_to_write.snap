@@ -1,0 +1,104 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: report
+---
+type User = { name: String }
+fn one(user: User) -> String { user.greet() }
+fn two(user: User) -> String { user.greet("hello") }
+fn three() -> User { User.new("Ada") }
+fn four(users: Array[User]) -> Array[String] { users.map(fn(user) user.greet()) }
+type Box[T] = { of: T }
+fn five(box: Box[i32]) -> i32 { box.opened() }
+=> main:2 error[EXP-39] `user.greet()`: `User` has no function `greet` (to add it, write `fn greet(user: User)` in this file)
+=> main:3 error[EXP-39] `user.greet("hello")`: `User` has no function `greet` (to add it, write `fn greet(user: User, ...)` in this file)
+=> main:4 error[EXP-40] `User.new`: `User` has no function `new` (to add it, write `fn new(...) -> User` in this file)
+=> main:5 error[EXP-39] `user.greet()`: `User` has no function `greet` (to add it, write `fn greet(user: User)` in this file)
+=> main:7 error[EXP-39] `box.opened()`: `Box` has no function `opened` (to add it, write `fn opened(box: Box[i32])` in this file)
+
+//! file: people
+pub type User = { name: String }
+pub fn shown(user: User) -> String { user.name }
+fn hidden(user: User) -> String { user.name }
+//! file: main
+import people (User)
+fn one(user: User) -> String { user.greet() }
+fn two(user: User) -> String { user.shwn() }
+fn three(user: User) -> String { user.hidden() }
+fn four() -> User { User.new("Ada") }
+=> main:2 error[EXP-39] `user.greet()`: `User` has no function `greet` (it has `shown`) (to add it, write `pub fn greet(user: User)` in the file of `User`) [line 1: `User` is declared in this file]
+=> main:3 error[EXP-39] `user.shwn()`: `User` has no function `shwn` (did you mean `shown`?)
+=> main:4 error[EXP-39] `user.hidden()`: `hidden` is private to the module of `User`
+=> main:5 error[EXP-40] `User.new`: `User` has no function `new` (it has `shown`) (to add it, write `pub fn new(...) -> User` in the file of `User`) [line 1: `User` is declared in this file]
+
+//! file: words
+pub fn loud(text: String) -> String { text.to_upper() }
+//! file: main
+import std/time (Date)
+import words
+fn greet(day: Date) -> String { "${day}" }
+fn weekday(day: Date) -> String { "${day}" }
+fn one(day: Date) -> String { day.greet() }
+fn two(day: Date) -> String { day.weekday().loud() }
+=> main:5 error[EXP-39] `day.greet()`: `Date` has no function `greet` (`greet` is a function of its own, so write `greet(day)`)
+=> main:6 error[EXP-39] `day.weekday().loud()`: `Weekday` has no function `loud` (it has `from_number`, `number`) (`Weekday` is a type of the standard library: write a function of your own and call it `loud(value)`)
+
+import std/time (Date)
+fn one(day: Date) -> Bool { day.is_holiday() }
+fn two(day: Date, other: Date) -> Bool { day.is_like(other) }
+fn three(x: i32) -> f64 { x.to_float() }
+fn four(x: i32) -> i32 { (x + 1).halved() }
+fn five(both: (i32, i32)) -> i32 { both.added() }
+fn six() -> Bool { Date.guessed("tomorrow") }
+fn seven(f: fn() -> i32) -> i32 { f.started() }
+=> main:2 error[EXP-39] `day.is_holiday()`: `Date` has no function `is_holiday` (`Date` is a type of the standard library: write a function of your own and call it `is_holiday(day)`)
+=> main:3 error[EXP-39] `day.is_like(other)`: `Date` has no function `is_like` (`Date` is a type of the standard library: write a function of your own and call it `is_like(day, ...)`)
+=> main:4 error[EXP-39] `x.to_float()`: `i32` has no function `to_float` (`to_float` is called `to_f64` here, as in `value.to_f64()`)
+=> main:5 error[EXP-39] `(x + 1).halved()`: `i32` has no function `halved` (`i32` is a type of the standard library: write a function of your own and call it `halved(value)`)
+=> main:6 error[EXP-39] `both.added()`: `(i32, i32)` has no function `added` (write a function of your own and call it `added(both)`)
+=> main:7 error[EXP-40] `Date.guessed`: `Date` has no function `guessed` (`Date` is a type of the standard library: write a function of your own and call it `guessed(...)`)
+=> main:8 error[EXP-39] `f.started()`: `fn() -> i32` has no function `started` (write a function of your own and call it `started(f)`)
+
+//! file: shapes
+pub trait Area { fn area(self) -> i32 }
+impl Area for i32 { fn area(self) -> i32 { self } }
+//! file: main
+type Square = { side: i32 }
+fn one(x: i32) -> i32 { x.area() }
+fn two(x: Square) -> i32 { x.area() }
+fn three(x: String) -> i32 { x.area() }
+=> main:2 error[EXP-39] `x.area()`: `i32` has no function `area` (hint: the trait `Area` of `shapes` has this function, and this module does not import it: write `import shapes (Area)`) [line 1: `Area` has this function]
+=> main:3 error[EXP-39] `x.area()`: `Square` has no function `area` (hint: the trait `Area` of `shapes` has this function, and `Square` does not implement it: write `import shapes (Area)` and `impl Area for Square`) [line 1: `Area` has this function]
+=> main:4 error[EXP-39] `x.area()`: `String` has no function `area` (hint: the trait `Area` of `shapes` has this function, and `String` does not implement it: write `import shapes (Area)` and `impl Area for String`) [line 1: `Area` has this function]
+
+trait Show { fn show(self) -> String }
+impl[T: Show] Show for Option[T] { fn show(self) -> String { "" } }
+type User = { name: String }
+opaque type Name = String
+fn one(user: User) -> String { user.show() }
+fn two(user: User) -> String { user.debug() }
+fn three(user: User) -> String { user.display() }
+fn four(name: Name) -> String { name.debug() }
+fn five(x: i32) -> String { x.show() }
+fn six(both: (i32, i32)) -> String { both.show() }
+fn seven(x: Option[i32]) -> String { x.show() }
+=> main:5 error[EXP-39] `user.show()`: `User` has no function `show` (`User` does not implement `Show`: to add it, write `impl Show for User`) [line 1: `Show` has this function]
+=> main:6 error[EXP-39] `user.debug()`: `User` has no function `debug` (`User` does not implement `Debug`: add `deriving (Debug)` to its declaration) [line 57: `Debug` has this function] [line 3: add `deriving (Debug)` to this type]
+=> main:7 error[EXP-39] `user.display()`: `User` has no function `display` (`User` does not implement `Display`: to add it, write `impl Display for User`) [line 51: `Display` has this function]
+=> main:8 error[EXP-39] `name.debug()`: `Name` has no function `debug` (`Name` does not implement `Debug`: to add it, write `impl Debug for Name`) [line 57: `Debug` has this function]
+=> main:9 error[EXP-39] `x.show()`: `i32` has no function `show` (`i32` does not implement `Show`: to add it, write `impl Show for i32`) [line 1: `Show` has this function]
+=> main:10 error[EXP-39] `both.show()`: `(i32, i32)` has no function `show` (`(i32, i32)` does not implement `Show`: to add it, write `impl Show for (i32, i32)`) [line 1: `Show` has this function]
+=> main:11 error[EXP-39] `x.show()`: `Option` has no function `show` (`Option[i32]` does not implement `Show`) [line 1: `Show` has this function]
+
+import std/encoding (Encode)
+type User = { name: String }
+fn one(user: User) -> Unit { let _ = user.encode() }
+=> main:3 error[EXP-39] `user.encode()`: `User` has no function `encode` (`User` does not implement `Encode`: add `deriving (Encode)` to its declaration) [line 157: `Encode` has this function] [line 2: add `deriving (Encode)` to this type]
+
+trait Shape { fn sides(self) -> i32 { self.corners() } }
+fn one[T](x: T) -> i32 { x.size() }
+fn two[T: Shape](x: T) -> i32 { x.size() }
+fn three[I: Iter](items: I) -> i32 { for item in items { let _ = item.size() }; 1 }
+=> main:1 error[EXP-39] `self.corners()`: `Self` has no function `corners` (to add it, write `fn corners(self)` in the trait `Shape`)
+=> main:2 error[EXP-39] `x.size()`: `T` has no function `size` (`T` can be any type, so it has only the functions of its traits: write a trait with `size`, and ask for it where `T` is declared)
+=> main:3 error[EXP-39] `x.size()`: `T` has no function `size` (`T` can be any type, so it has only the functions of its traits: write a trait with `size`, and ask for it where `T` is declared)
+=> main:4 error[EXP-39] `item.size()`: `I.Item` has no function `size` (`I.Item` can be any type, so it has only the functions of its traits: write a trait with `size`, and ask for it)

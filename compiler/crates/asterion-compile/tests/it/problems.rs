@@ -1035,10 +1035,10 @@ fn a_type_of_the_library_is_not_told_to_implement_a_trait_of_the_library() {
         assert!(told.contains(wanted), "{written}: {told}");
         assert!(!told.contains("Iter"), "{written}: {told}");
     }
-    // With nothing close, and too many functions for a list, there is nothing to say.
+    // Nothing is close, and there are too many functions for a list.
     for written in ["page.find(1)", "(1, 2).map(fn(x) x)", "5.map(fn(x) x)"] {
         let told = advice(written);
-        assert!(told.contains("there is no function"), "{written}: {told}");
+        assert!(told.contains("` has no function `"), "{written}: {told}");
         assert!(!told.contains("Iter"), "{written}: {told}");
     }
     // Here the trait is what is missing.
