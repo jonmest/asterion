@@ -213,9 +213,21 @@ impl Checker<'_, '_> {
         } else {
             "leave out `?`, which is only for a call that can fail and for a `Result`"
         };
-        let report = Report::new(SpecRule::EFF_18, self.place(node), message).note(advice);
+        let mut report = Report::new(SpecRule::EFF_18, self.place(node), message).note(advice);
+        if is_option && self.gives_option() {
+            report = report
+                .note("to give `None` as well, write `let Some(value) = ... else { return None }`");
+        }
         let error = self.report(report);
         self.poison(error)
+    }
+
+    /// Whether the code belongs to a function that gives an `Option`, and not to a closure in one.
+    fn gives_option(&self) -> bool {
+        let [want] = &self.results[..] else {
+            return false;
+        };
+        matches!(self.unifier.get(want.ty), Ty::Named(item, _) if Some(*item) == self.context.option())
     }
 
     pub(crate) fn is_constructor(&self, id: ExprId) -> bool {

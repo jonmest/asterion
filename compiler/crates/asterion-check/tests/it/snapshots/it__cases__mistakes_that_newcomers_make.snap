@@ -337,4 +337,4 @@ fn read(page: Page) -> Unit {
 => main:3 error[EXP-39] `page.text()`: `Page` has no function `text` (`text` is called `read_text` here, as in `value.read_text()`)
 => main:4 error[EXP-39] `page.json()`: `Page` has no function `json` (`json` is called `read_json` here, as in `value.read_json()`)
 => main:5 error[EXP-39] `page.body()`: `Page` has no function `body` (`body` is a field, so write `value.body`)
-=> main:6 error[EXP-64] `page.html()`: `answers.html` takes a value of `String` first, so it cannot be called on this `Page` (this function is called as `answers.html(content)`)
+=> main:6 error[EXP-64] `page.html()`: `answers.html` takes a value of `String` first, so it cannot be called on this `Page` (this function is called as `answers.html(content)`, where `content` is of type `String`, not this `Page`)

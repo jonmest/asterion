@@ -203,7 +203,7 @@ impl Checker<'_, '_> {
     }
 
     /// Says where to add `deriving (Eq)`, `deriving (Ord)`, or `deriving (Debug)` when code
-    /// compares, shows, or logs a record or variant of this package that lacks it.
+    /// compares, shows, or logs a type of this package that lacks it.
     pub(super) fn with_deriving(&self, report: Report, absent: &Absent) -> Report {
         let Missing::Implementation { ty, of } = absent.missing else {
             return report;
@@ -211,13 +211,17 @@ impl Checker<'_, '_> {
         let Some(derived) = self.derived_trait(absent, of) else {
             return report;
         };
-        let Some(report) = self.with_deriving_of(report.clone(), ty, of, derived) else {
-            return report;
-        };
         let Ty::Named(item, _) = *self.unifier.get(ty) else {
             return report;
         };
-        if self.context.prelude_trait("Display") != Some(of) {
+        let is_display = self.context.prelude_trait("Display") == Some(of);
+        // [MOD-17] An opaque type passes on the text for people as well.
+        let passes_on = is_display && self.is_wrapper(item);
+        let derived = if passes_on { "Display" } else { derived };
+        let Some(report) = self.with_deriving_of(report.clone(), ty, of, derived) else {
+            return report;
+        };
+        if !is_display || passes_on {
             return report;
         }
         let name = self.text(item.name);
@@ -321,22 +325,31 @@ impl Checker<'_, '_> {
         is_shown.then_some("Debug")
     }
 
-    /// Whether `item` is a record or variant of this package that `deriving` can add `of` to.
+    /// Whether `item` is an opaque type around another.
+    fn is_wrapper(&self, item: ItemId) -> bool {
+        let declared = self.context.declared(item);
+        declared.is_some_and(|declared| matches!(declared.definition, TypeDefinition::Wrapper(_)))
+    }
+
+    /// Whether `item` is a type of this package that `deriving` can add `of` to: a record, one with variants,
+    /// or an opaque type, which needs more than the name of a trait that makes values (MOD-21).
     fn can_add_deriving(&self, item: ItemId, of: ItemId) -> bool {
-        let is_record_or_variant = self.context.declared(item).is_some_and(|declared| {
+        let program = self.context.program();
+        let makes = [names::ARBITRARY, names::DECODE];
+        let mut makes = makes.into_iter();
+        let makes_values = makes.any(|known| program.modules.is(of, known, program.symbols));
+        let is_open = self.context.declared(item).is_some_and(|declared| {
             matches!(
                 declared.definition,
                 TypeDefinition::Record(_) | TypeDefinition::Sum(_)
             )
         });
+        let can_have = is_open || self.is_wrapper(item) && !makes_values;
         let is_derived = self
             .context
             .program()
             .item(self.item)
             .is_some_and(Item::is_derived);
-        is_record_or_variant
-            && self.is_of_this_package(item)
-            && !self.context.is_hidden(of)
-            && !is_derived
+        can_have && self.is_of_this_package(item) && !self.context.is_hidden(of) && !is_derived
     }
 }

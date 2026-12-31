@@ -263,12 +263,43 @@ fn a_package_can_have_other_names_too() {
 
 // [MOD-32], [EXP-39]
 #[test]
-fn a_function_of_several_traits_says_what_the_type_calls_it() {
+fn a_name_of_several_traits_that_the_type_has_another_word_for_says_only_that() {
     compare(&[(
         "fn f(names: Set[String]) -> Option[String] { names.min() }",
-        "several traits have a function `min` for this type: `Ord`, `Iter`: say which one is meant, as in \
-         `Ord.min(value)` or `Iter.min(value)`; `min` is called `first` here",
+        "`Set[String]` has no function `min`: `min` is called `first` here",
     )]);
+}
+
+// [EXP-64]
+#[test]
+fn a_function_for_another_type_says_which_one_it_takes() {
+    compare(&[(
+        "type User = { name: String }\ntype Person = { name: String }\n\
+         fn greet(user: Person) -> String { user.name }\n\
+         fn f(user: User) -> String { user.greet() }",
+        "`greet` takes a value of `Person` first, so it cannot be called on this `User`: this function is called \
+         as `greet(user)`, where `user` is of type `Person`, not this `User`",
+    )]);
+}
+
+// [EFF-18]
+#[test]
+fn a_question_after_an_option_shows_how_to_give_none_as_well() {
+    let none = "to give `None` as well, write `let Some(value) = ... else { return None }`";
+    let first = "`?` needs a `Result`, but this is `Option[i32]`: write `.ok_or(error)?`, which fails with \
+                 `error` if there is no value";
+    let both = format!("{first}; {none}");
+    compare(&[
+        (
+            "fn f(items: Array[i32]) -> Option[i32] { Some(items.first()? + 1) }",
+            &both,
+        ),
+        // Nothing here gives an `Option`.
+        (
+            "fn f(items: Array[i32]) -> i32 { items.first()? + 1 }",
+            first,
+        ),
+    ]);
 }
 
 // [EXP-39]
