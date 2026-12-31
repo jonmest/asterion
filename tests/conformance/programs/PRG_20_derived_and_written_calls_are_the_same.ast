@@ -55,7 +55,7 @@ fn written_serve(call: WrittenCall) -> Answer does Notes {
   }
 }
 
-fn api() -> Api { Api { path: "/api/notes", version: "3" } }
+fn api() -> Api { remote.api("/api/notes", version: "3") }
 
 fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
   let mut titles: Array[String] = []

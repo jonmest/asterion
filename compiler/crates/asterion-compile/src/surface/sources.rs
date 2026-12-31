@@ -13,7 +13,7 @@ use crate::surface::wire::{Place, Unread};
 /// The name of the function with the path and the version (PRG-20).
 const API: &str = "api";
 
-/// The path and the version of the API in `file`, from `fn api() -> Api { Api { ... } }`.
+/// The path and the version of the API in `file`, from `fn api() -> Api { remote.api(...) }`.
 pub(super) fn place(view: View<'_>, file: FileId) -> Result<Place, Unread> {
     let declarations = &view.project.file(file).declarations();
     let function = declarations.iter().find_map(|declaration| {
@@ -42,7 +42,7 @@ fn is_api(view: View<'_>, declaration: &Declaration, function: &ast::Fn) -> bool
         .is(*item, names::REMOTE_API, view.project.symbols)
 }
 
-/// The two texts of a body that is only `Api { path: "...", version: "..." }`.
+/// The path and the version of a body that is only `remote.api("...", version: "...")`.
 fn literal_place(function: &ast::Fn) -> Option<Place> {
     let body = function.body()?;
     let mut statements = body.statements();
@@ -50,19 +50,21 @@ fn literal_place(function: &ast::Fn) -> Option<Place> {
     else {
         return None;
     };
-    let Some(ast::Expr::RecordExpr(record)) = only.value() else {
+    let Some(ast::Expr::CallExpr(call)) = only.value() else {
         return None;
     };
     let (mut path, mut version) = (None, None);
-    for field in record.fields()?.fields() {
-        let Some(ast::Expr::StringLit(text)) = field.value() else {
-            return None;
+    for argument in call.arguments()?.arguments() {
+        let name = argument.name();
+        let name = name.as_ref().map_or("path", SyntaxToken::text);
+        let text = || match argument.value() {
+            Some(ast::Expr::StringLit(text)) => asterion_resolve::plain_text(&text),
+            Some(_) | None => None,
         };
-        let text = asterion_resolve::plain_text(&text)?;
-        match field.name()?.text() {
-            "path" if path.is_none() => path = Some(text),
-            "version" if version.is_none() => version = Some(text),
-            _ => return None,
+        match name {
+            "path" => path = Some(text()?),
+            "version" => version = Some(text()?),
+            _ => {}
         }
     }
     Some(Place {

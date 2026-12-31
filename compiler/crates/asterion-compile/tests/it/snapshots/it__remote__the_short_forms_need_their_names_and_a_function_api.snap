@@ -12,7 +12,7 @@ effect Stock {
   fn listen(item: String) -> i32
   fn count() -> i32
 } deriving (Remote)
-fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+fn api() -> Api { remote.api("/api/stock", version: "1") }
 => 4:6 error[PRG-20] `Stock.at` is the function that `deriving (Remote)` writes, so no operation can have this name; rename the operation
    at `at`
 => 5:6 error[PRG-20] `Stock.route` is the function that `deriving (Remote)` writes, so no operation can have this name; rename the operation

@@ -347,7 +347,7 @@ fn show[T](draft: Draft[T], reasons: Array[(String, String)]) -> Unit does Actio
 ///
 /// effect Guests { fn sign(name: Name) -> i32 } deriving (Remote)
 ///
-/// fn api() -> Api { Api { path: "/api/guests", version: "1" } }
+/// fn api() -> Api { remote.api("/api/guests", version: "1") }
 ///
 /// fn sign_form(on_signed: Run) -> Unit does View {
 ///   let guest: Draft[Name] = draft()

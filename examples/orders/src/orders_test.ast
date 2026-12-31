@@ -144,7 +144,7 @@ test "the 503 keeps the request-id of the order, and the stock service does not 
 
   assert(response.status == 503)
   assert(response.header("request-id") == Some("3fa9c0d2e1b4a7f6"))
-  assert(response.header("api-version") == Some(orders_api.api().version))
+  assert(response.header("api-version") == Some(orders_api.api().version()))
 
   let stock_said = match calling.read(orders_api.api(), Ok(response)) {
     Err(Refused { status: 503, message }) => message

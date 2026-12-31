@@ -595,7 +595,7 @@ fn load[T: Codec, R](
 ///   fn changes() -> Feed[Versioned[Change]]
 /// } deriving (Remote(names))
 ///
-/// fn api() -> Api { Api { path: "/api/guests", version: "1" } }
+/// fn api() -> Api { remote.api("/api/guests", version: "1") }
 ///
 /// fn after(names: Array[String], change: Change) -> Option[Array[String]] {
 ///   match change { Added { name } => Some(names.push(name)) }
@@ -981,7 +981,7 @@ fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action
 ///
 /// effect Guests { fn sign(name: Name) -> i32 } deriving (Remote)
 ///
-/// fn api() -> Api { Api { path: "/api/guests", version: "1" } }
+/// fn api() -> Api { remote.api("/api/guests", version: "1") }
 ///
 /// fn sign_form(on_signed: Run) -> Unit does View {
 ///   let guest: Draft[Name] = draft()

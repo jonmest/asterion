@@ -84,7 +84,7 @@ pub effect Clearing {
 } deriving (Remote(account, ledger))
 
 /// Where the clearing service answers calls of `Clearing`.
-pub fn api() -> Api { Api { path: "/api/clearing", version: "1" } }
+pub fn api() -> Api { remote.api("/api/clearing", version: "1") }
 
 test "a clearing problem has the JSON that the engine reads" {
   let problem = HoldConflict { order: 7 }

@@ -94,7 +94,7 @@ pub effect Notes {
 
 /// Where the service answers calls of `Notes`. The version changes with every change of `Notes`
 /// or of its types that an older page cannot use.
-pub fn api() -> Api { Api { path: "/api/notes", version: "2" } }
+pub fn api() -> Api { remote.api("/api/notes", version: "2") }
 
 /// The input with `title` and `text`, which fit.
 fn input(title_text: String, text: String) -> NoteInput {

@@ -120,7 +120,7 @@ effect Shop {
   fn share(total: i32, people: i32) -> i32
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/shop", version: "1" } }
+fn api() -> Api { remote.api("/api/shop", version: "1") }
 
 fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
   handle body() {

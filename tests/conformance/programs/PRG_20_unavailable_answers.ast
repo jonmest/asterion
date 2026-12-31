@@ -8,7 +8,7 @@ import std/net/http (HttpError, Request)
 import std/net/remote (Api, CallProblem)
 import std/net/remote/calling
 
-fn api() -> Api { Api { path: "/api/orders", version: "2" } }
+fn api() -> Api { remote.api("/api/orders", version: "2") }
 
 fn incoming() -> Request {
   Request.new(Post, "/api/orders/place").with_header("request-id", "3fa9c0d2e1b4a7f6")

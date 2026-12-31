@@ -72,7 +72,7 @@ pub(pkg) fn answer_in_parts[C: Decode + Call, E](
 
 /// The header with the version, which every answer has.
 fn version_header(api: Api) -> Header {
-  Header { name: "api-version", value: api.version }
+  Header { name: "api-version", value: api.version() }
 }
 
 /// Sends the values of `feed` as the events of the answer to the request of this task. The stream is closed however
@@ -123,7 +123,7 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
             None,
           )
           values => (
-            http.bytes([], "text/event-stream").with_header("api-version", api.version),
+            http.bytes([], "text/event-stream").with_header("api-version", api.version()),
             values,
           )
         }

@@ -138,7 +138,7 @@ fn wanted[T](
 ///   fn changes() -> Feed[Versioned[Change]]
 /// } deriving (Remote(names))
 ///
-/// fn api() -> Api { Api { path: "/api/guests", version: "1" } }
+/// fn api() -> Api { remote.api("/api/guests", version: "1") }
 ///
 /// fn after(names: Array[String], change: Change) -> Option[Array[String]] {
 ///   match change { Added { name } => Some(names.push(name)) }

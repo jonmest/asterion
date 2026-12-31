@@ -15,7 +15,7 @@ effect Notes {
   fn add(title: String) -> i32
 } deriving (Remote(find, count))
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 fn route(request: Request) -> (Response, Array[String]) {
   let mut reached: Array[String] = []

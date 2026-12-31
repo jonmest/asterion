@@ -8,7 +8,7 @@ effect Stock {
   fn left(item: String) -> i32
 } deriving (Remote(left))
 
-fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+fn api() -> Api { remote.api("/api/stock", version: "1") }
 
 fn serving[T, E](body: fn() -> T does (Stock, E)) -> T does Caller, E {
   handle body() {

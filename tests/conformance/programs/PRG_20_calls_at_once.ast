@@ -12,7 +12,7 @@ effect Notes {
   fn change(number: i32) -> Unit
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 /// A service whose answers take longer the smaller their number is.
 fn serving[T, E](changes: Publisher[i32], body: fn() -> T does (Notes, E)) -> T does Async, E {

@@ -283,7 +283,7 @@ pub effect Guests {
 } deriving (Remote(all))
 
 /// Where the service answers calls of `Guests`.
-pub fn api() -> Api { Api { path: "/api/guests", version: "1" } }
+pub fn api() -> Api { remote.api("/api/guests", version: "1") }
 
 /// The name in `text`, without spaces around it.
 pub fn checked(text: String) -> String does Fail[String] {

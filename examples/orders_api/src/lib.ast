@@ -34,7 +34,7 @@ pub effect Orders {
 } deriving (Remote(placed))
 
 /// Where the order service answers calls of `Orders`.
-pub fn api() -> Api { Api { path: "/api/orders", version: "1" } }
+pub fn api() -> Api { remote.api("/api/orders", version: "1") }
 
 test "an order and a problem have the JSON that a caller reads" {
   let order = Order { number: 1, item: "tea", count: 2 }

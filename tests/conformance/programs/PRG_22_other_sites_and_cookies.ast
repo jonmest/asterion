@@ -20,7 +20,7 @@ impl calling.Call for SitesCall {
   fn reads(operation: String) -> Bool { operation == "read" }
 }
 
-fn api() -> Api { Api { path: "/api/sites", version: "1" } }
+fn api() -> Api { remote.api("/api/sites", version: "1") }
 
 fn serve(call: SitesCall) -> Answer does Caller {
   match call {

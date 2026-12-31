@@ -20,7 +20,7 @@ type NotesCall =
 
 impl calling.Call for NotesCall {}
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 fn serve(call: NotesCall) -> Answer does Notes {
   match call {

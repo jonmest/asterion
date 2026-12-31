@@ -42,7 +42,7 @@ effect Notes {
   fn changes() -> Feed[Versioned[Change]]
 } deriving (Remote(list, one))
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 /// A service with two notes that counts how often each list was asked for.
 fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {

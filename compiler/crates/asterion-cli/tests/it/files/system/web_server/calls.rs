@@ -19,7 +19,7 @@ type NotesCall =
 
 impl calling.Call for NotesCall {}
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 fn serve(call: NotesCall) -> Answer does Notes {
   match call {
@@ -84,7 +84,7 @@ fn main() {
   let address = in_memory {
     with address = http.served(fn() http.serve("127.0.0.1:0", [Route.all(answer)])?)?
     print_line(calls(api(), address))
-    print_line(calls(Api { path: "/api/notes", version: "0" }, address))
+    print_line(calls(remote.api("/api/notes", version: "0"), address))
     address
   }?
   print_line(calls(api(), address))

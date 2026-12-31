@@ -10,7 +10,7 @@ effect Shop {
   fn small(n: u8) -> Unit
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/borders", version: "1" } }
+fn api() -> Api { remote.api("/api/borders", version: "1") }
 
 fn route(request: Request) -> Response does Shop {
   match calling.answer(api(), request, Shop.serve) {
@@ -42,7 +42,7 @@ test "a slash at the end of the path of the API or of the address of the service
     ("/api/borders", "http://shop.test/"),
     ("/api/borders/", "http://shop.test/"),
   ] {
-    let api = Api { path, version: "1" }
+    let api = remote.api(path, version: "1")
     let done: Result[Unit, CallProblem] = async.simulated {
       with http.answered(fn(request) {
         asked = asked.push(request.url)

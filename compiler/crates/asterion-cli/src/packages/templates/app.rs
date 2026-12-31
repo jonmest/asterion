@@ -28,7 +28,7 @@ pub effect Tasks {
 } deriving (Remote(all))
 
 /// Where the service answers calls of `Tasks`.
-pub fn api() -> Api { Api { path: "/api/tasks", version: "1" } }
+pub fn api() -> Api { remote.api("/api/tasks", version: "1") }
 
 /// The title in `text`, without spaces around it. The service checks with it, and a page can too.
 pub fn checked(text: String) -> String does Fail[String] {

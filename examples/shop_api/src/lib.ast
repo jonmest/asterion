@@ -65,7 +65,7 @@ pub effect OrderApi {
 
 /// Where the shop answers calls of `OrderApi`. The version changes with every change of
 /// `OrderApi` or of its types that an older page cannot use.
-pub fn api() -> Api { Api { path: "/api/shop", version: "1" } }
+pub fn api() -> Api { remote.api("/api/shop", version: "1") }
 
 test "a quantity is never zero" {
   assert(quantity(0).is_err())

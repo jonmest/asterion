@@ -43,7 +43,7 @@ pub(pkg) fn request[C: Encode + Call](api: Api, address: String, call: C) -> Req
       .with_body(json.encode(Value.Object(arguments)).to_bytes(), "application/json")
   }
 
-  request.with_header("api-version", api.version)
+  request.with_header("api-version", api.version())
 }
 
 /// The text of the field `problem` of a refusal, or the `detail` that a route of another kind gives, or one that names
@@ -119,9 +119,9 @@ pub(pkg) fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answ
     (200, Err(reason)) | (422, Err(reason)) => Err(Unreadable(reason))
 
     // Every answer of the service has its version, also one with which the code of the service refuses a call.
-    (409, _) if response.header("api-version").unwrap_or(api.version) != api.version => {
+    (409, _) if response.header("api-version").unwrap_or(api.version()) != api.version() => {
       let service = response.header("api-version").unwrap_or("")
-      Err(OtherVersion { caller: api.version, service })
+      Err(OtherVersion { caller: api.version(), service })
     }
 
     (401, _) => Err(SignedOut)

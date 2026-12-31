@@ -4,7 +4,6 @@ import std/encoding (Decode, DecodeError, Mistake, Value)
 import std/encoding/json
 import std/net/http (Request, Response)
 import std/net/http/headers (kind_of) as header_values
-import std/net/http/inner/origins (is_from_another_site)
 import std/net/remote/answer (Answer) as answers
 import std/net/remote/api (Api, CallProblem, start_of)
 import std/net/remote/caller (Call, Caller)
@@ -65,9 +64,9 @@ fn call_or_refusal[C: Decode + Call](
   most_bytes: usize,
 ) -> C does Fail[Response] {
   match request.header("api-version") {
-    Some(version) if version != api.version => {
-      let text = "the caller has version ${version} of the API and the service ${api.version}"
-      Fail.raise(problem(409, text).with_header("api-version", api.version))
+    Some(version) if version != api.version() => {
+      let text = "the caller has version ${version} of the API and the service ${api.version()}"
+      Fail.raise(problem(409, text).with_header("api-version", api.version()))
     }
     _ => ()
   }
@@ -78,7 +77,7 @@ fn call_or_refusal[C: Decode + Call](
   if snake(pascal(operation)) != operation { Fail.raise(missing()) }
 
   let reads = C.reads(operation)
-  if !reads && is_from_another_site(request, origins) {
+  if !reads && request.is_from_another_site(origins:) {
     Fail.raise(problem(403, "a call that changes something cannot come from another site"))
   }
 
@@ -245,7 +244,7 @@ fn refused(refusal: http.Refusal) -> Response {
 
 /// `response` with the header `api-version`, which every answer of a service has.
 fn versioned(api: Api, response: Response) -> Response {
-  response.with_header("api-version", api.version)
+  response.with_header("api-version", api.version())
 }
 
 /// The answer to `request` with the header `api-version`, the `request-id` of the request if it

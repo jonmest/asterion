@@ -28,7 +28,7 @@ effect Notes {
   fn changes() -> Feed[Change]
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 fn count_with(response: Response) -> Result[i32, CallProblem] {
   http.answered(fn(_) response) {

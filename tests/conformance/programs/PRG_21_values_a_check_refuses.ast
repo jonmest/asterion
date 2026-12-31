@@ -25,7 +25,7 @@ effect Shop {
   fn place(order: Order) -> i32
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/shop", version: "1" } }
+fn api() -> Api { remote.api("/api/shop", version: "1") }
 
 fn route(request: Request) -> Response {
   let answered = handle calling.answer(api(), request, Shop.serve) {

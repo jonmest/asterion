@@ -41,7 +41,7 @@ fn told[X: Display + Debug](kind: String, error: X) -> String does Console, Log 
   "${error}"
 }
 
-fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+fn api() -> Api { remote.api("/api/stock", version: "1") }
 
 /// Each address is asked while a request is answered, which gets 503 for it.
 fn asked(request: Request) -> Response does Console, Log, Http, Fail[Refusal] {

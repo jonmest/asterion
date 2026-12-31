@@ -20,7 +20,7 @@ effect Shop {
   fn pass_quantity(q: Quantity) -> Quantity
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/shop", version: "1" } }
+fn api() -> Api { remote.api("/api/shop", version: "1") }
 
 fn route(request: Request) -> Response does Shop {
   match calling.answer(api(), request, Shop.serve) {

@@ -32,7 +32,7 @@ effect Shop {
   fn list(values: Array[i32]) -> Unit
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/borders", version: "1" } }
+fn api() -> Api { remote.api("/api/borders", version: "1") }
 
 fn route(request: Request) -> Response does Shop {
   match calling.answer(api(), request, Shop.serve) {

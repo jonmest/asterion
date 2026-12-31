@@ -9,7 +9,7 @@ effect Notes {
   fn text() -> String
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 /// Runs `body` with a service whose answers have 17 MiB. Gives how many bytes were read of it, and
 /// whether the caller closed the answer. `slowly` runs before each part that is read.

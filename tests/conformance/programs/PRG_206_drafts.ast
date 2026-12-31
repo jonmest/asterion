@@ -64,7 +64,7 @@ effect Notes {
   fn add(note: NewNote) -> i32 does Fail[Problem]
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 fn note_form() -> Unit does View {
   let note: Draft[NewNote] = draft()

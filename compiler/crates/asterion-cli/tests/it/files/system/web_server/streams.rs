@@ -18,7 +18,7 @@ effect Notes {
   fn changes() -> Feed[Change]
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
   handle body() {

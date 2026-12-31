@@ -9,7 +9,7 @@ effect Stock {
   fn left(item: String) -> i32
 } deriving (Remote(left))
 
-fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+fn api() -> Api { remote.api("/api/stock", version: "1") }
 
 effect App = Http, HttpStream, Async
 

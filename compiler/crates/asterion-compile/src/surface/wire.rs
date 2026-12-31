@@ -34,7 +34,7 @@ pub(crate) struct Place {
 pub(crate) enum Unread {
     /// The module of the effect has no function `api`.
     NoFunction,
-    /// The body of `api` is not `Api { path: "...", version: "..." }`.
+    /// The body of `api` is not `remote.api("...", version: "...")`.
     OtherShape,
 }
 
@@ -43,7 +43,7 @@ impl Display for Unread {
         f.write_str(match self {
             Self::NoFunction => "its module has no function `api`",
             Self::OtherShape => {
-                "the body of `api` is not only `Api { path: \"...\", version: \"...\" }`"
+                "the body of `api` is not only `remote.api(\"...\", version: \"...\")`"
             }
         })
     }

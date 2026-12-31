@@ -4,4 +4,4 @@ pub effect Loans {
   fn lend(title: String) -> i32 does Fail[String]
 } deriving (Remote)
 
-pub fn api() -> Api = Api { path: "/loans", version: "1" }
+pub fn api() -> Api = remote.api("/loans", version: "1")

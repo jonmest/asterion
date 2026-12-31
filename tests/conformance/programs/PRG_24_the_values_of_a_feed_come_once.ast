@@ -13,7 +13,7 @@ effect Notes {
   fn count() -> i32
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 /// Calls a service in this process whose operation gives `feed`.
 fn with_service[T, E](

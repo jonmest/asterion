@@ -13,7 +13,7 @@ effect Notes {
   fn changes(query: String) -> Feed[Change]
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 type Msg = | Heard(Heard[Change]) deriving (Eq, Debug)
 
@@ -106,7 +106,9 @@ test "follow gives a refusal whole, and a request that fails as broken" {
       let changes: Channel[Change] = outer.channel(4)
       remote.answered(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
         let mut events: Array[String] = []
-        let older = calling.request({ ..api(), version: "0" }, "", NotesCall.Changes { query: "" })
+        let older = calling.request(remote.api("/api/notes", version: "0"), "", NotesCall.Changes {
+          query: "",
+        })
         calling.follow(older, fn(event) { events = events.push(shown(event)) })
         events
       }

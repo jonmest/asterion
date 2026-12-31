@@ -16,7 +16,7 @@ effect Stock {
   fn reserve(item: String, count: i32) -> i32 does Fail[StockProblem]
 } deriving (Remote(left))
 
-fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+fn api() -> Api { remote.api("/api/stock", version: "1") }
 
 /// The real code of the service: a shelf with `count` of every item, for each call alone.
 fn shelf[T, E](count: i32, body: fn() -> T does (Stock, E)) -> T does E {

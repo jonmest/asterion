@@ -12,7 +12,7 @@ effect Seats {
   fn take(number: i32) -> i32
 } deriving (Remote(find))
 
-fn api() -> Api { Api { path: "/api/seats", version: "1" } }
+fn api() -> Api { remote.api("/api/seats", version: "1") }
 
 /// A service in which every seat is taken.
 fn full[T, E](body: fn() -> T does (Seats, E)) -> T does Caller, E {

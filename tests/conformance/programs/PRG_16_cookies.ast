@@ -24,7 +24,7 @@ effect Visits {
   fn name() -> Option[String]
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/visits", version: "1" } }
+fn api() -> Api { remote.api("/api/visits", version: "1") }
 
 fn named[T, E](body: fn() -> T does (Visits, E)) -> T does Caller, E {
   handle body() {

@@ -3,10 +3,10 @@
 ///
 /// ```ml
 /// import std/net/http
-/// import std/net/remote (Api)
+/// import std/net/remote
 /// import std/net/remote/calling (Answer)
 ///
-/// let api = Api { path: "/api/notes", version: "1" }
+/// let api = remote.api("/api/notes", version: "1")
 /// let answer = calling.read(api, Ok(http.json(7))).ok().unwrap_or(Answer.Value(Null))
 /// assert(calling.value(answer) == Ok(7))
 /// ```

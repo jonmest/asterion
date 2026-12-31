@@ -373,7 +373,7 @@ pub import board/notes (Notes, twice)
 import std/net/remote (Api)
 
 pub(pkg) effect Notes { fn count() -> i32 } deriving (Remote)
-pub(pkg) fn api() -> Api { Api { path: \"/api\", version: \"1\" } }
+pub(pkg) fn api() -> Api { remote.api(\"/api\", version: \"1\") }
 pub(pkg) fn twice() -> i32 does Notes { Notes.count() * 2 }
 ";
     let problems = program::problems(&compile(text));

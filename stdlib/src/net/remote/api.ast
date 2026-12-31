@@ -3,20 +3,50 @@
 import std/async (CanRetry)
 import std/encoding (Codec, Mistake)
 
-/// Where a service answers the calls of an API, and the version of the API. Both programs use the
-/// same value, from the package that declares the effect.
-pub(pkg) type Api = {
-  /// The start of the path of every call, such as `/api/notes`.
+/// Where a service answers the calls of an API, and what both programs have to know of it. It stands
+/// beside the effect: `let api: Api = remote.api("/api/notes", version: "1", reads: ["list"])`.
+pub(pkg) opaque type Api = {
   path: String,
-  /// A text that changes when the effect changes in a way that older callers cannot use.
   version: String,
+  reads: Array[String],
+  most_bytes: usize,
 } deriving (Eq, Debug)
 
-/// What stands before the name of the operation in the path of a call: the path of `api` with one `/` at its end,
-/// whether it is written with one or not.
-pub(pkg) fn start_of(api: Api) -> String {
-  "${api.path.strip_suffix("/").unwrap_or(api.path)}/"
+/// An API whose calls have paths below `path`, such as `/api/notes`.
+///
+/// - `version` is a text that changes when the effect changes in a way that older callers cannot use:
+///   `asterion api write` says when.
+/// - `reads` are the operations that only read. They are sent with `GET`, so that anybody can send them
+///   again, and no other operation is ever answered to a link.
+/// - `most_bytes` is how large the arguments of a call may be together.
+pub(pkg) fn api(
+  path: String,
+  version: String,
+  reads: Array[String] = [],
+  most_bytes: usize = 1048576,
+) -> Api {
+  if !path.starts_with("/") {
+    panic("the path of an API begins with `/`, as in `/api/notes`, and not `${path}`")
+  }
+  Api {
+    path: path.strip_suffix("/").unwrap_or(path),
+    version,
+    reads,
+    most_bytes,
+  }
 }
+
+/// What the path of every call begins with, without a `/` at its end.
+pub fn path(api: Api) -> String { api.path }
+
+pub fn version(api: Api) -> String { api.version }
+
+pub(pkg) fn reads(api: Api) -> Array[String] { api.reads }
+
+pub(pkg) fn most_bytes(api: Api) -> usize { api.most_bytes }
+
+/// What stands before the name of the operation in the path of a call.
+pub(pkg) fn start_of(api: Api) -> String { "${api.path}/" }
 
 /// Why a call gave no result that the caller can use. The failures that an operation declares are
 /// not here: they are part of its result.

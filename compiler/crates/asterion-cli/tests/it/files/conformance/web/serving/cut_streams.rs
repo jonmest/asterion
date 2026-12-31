@@ -45,7 +45,7 @@ effect Notes {
   fn changes() -> Feed[Change]
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 fn kind(problem: CallProblem, base: String) -> String {
   match problem {

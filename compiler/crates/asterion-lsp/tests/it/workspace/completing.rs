@@ -22,7 +22,7 @@ pub effect Notes {
   fn count() -> i32
 } deriving (Remote)
 
-pub fn api() -> Api { Api { path: \"/api\", version: \"1\" } }
+pub fn api() -> Api { remote.api(\"/api\", version: \"1\") }
 
 pub fn all() -> i32 does Notes { Notes.^count() }
 ";

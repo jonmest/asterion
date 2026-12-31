@@ -1593,7 +1593,7 @@ pub effect Notes {
   fn add(title: String) -> Unit does Fail[String]
 } deriving (Remote)
 
-pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+pub fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 /// The service: its real code handles `Notes`.
 fn notes[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T does E {
@@ -1678,7 +1678,7 @@ The service cannot be reached: no answer within 30s, request bdb96a53f2a8e71f.
 
 In a browser, each request of a page has a `request-id`, which the text names and the log of the service shows beside the operation, so a person who reports the text gives what finds the call: `GET /api/notes/list 200 1ms list request bdb96a53f2a8e71f`. Nothing is sent again by itself. Data that was loaded is asked for again with `reload`, as the "Try again" of the notes page does. A call that changes something is left to the person, because the service may have done it although no answer came.
 
-A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion api check examples/notes_shared` says when that version has to change: it compares the API with `api.lock`, the one that was accepted last, and fails with each change that an older page cannot use if the version stayed the same. `asterion api accept examples/notes_shared` writes `api.lock` once the API is as it should be, and `asterion build` and `asterion test` warn about such a change at once. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
+A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion api check examples/notes_shared` says when that version has to change: it compares the API with `api.lock`, the one that was accepted last, and fails with each change that an older page cannot use if the version stayed the same. `asterion api write examples/notes_shared` writes `api.lock`, unless such a change has no new version, and `asterion build` and `asterion test` warn about such a change at once. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
 
 An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Feed[Versioned[Change]]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `Notes.route(serving)` gives each call to `serving`, the handler of `Notes`, which can fail as the function of any route, and sends a feed as `text/event-stream`, one JSON value for each change:
 
@@ -1777,7 +1777,7 @@ pub effect Stock {
 } deriving (Remote(left))
 
 /// Where the stock service answers calls of `Stock`.
-pub fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+pub fn api() -> Api { remote.api("/api/stock", version: "1") }
 ```
 
 The real code of the order service is an ordinary handler of `Orders`. It uses `Stock` as it would use any other effect, and does not know that the stock is in another program:
@@ -1897,7 +1897,7 @@ effect Cart {
   fn count() -> i32
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/cart", version: "1" } }
+fn api() -> Api { remote.api("/api/cart", version: "1") }
 
 /// What the service does: `http.serve(address, [Cart.route(cart)])`.
 fn cart[T, E](body: fn() -> T does (Cart, E)) -> T does Caller, E {

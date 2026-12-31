@@ -89,7 +89,7 @@ fn main() {
   print_line("the board is at ${scheme}://${address}")
 
   // The page is the folder that `asterion build` made, or the one of the page while `asterion dev` runs.
-  let calls = "${api().path}/*call"
+  let calls = "${api().path()}/*call"
   let own = [
     Route.get(calls, answer),
     Route.post(calls, answer),

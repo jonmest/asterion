@@ -404,7 +404,7 @@ pub effect Exchange {
 
 /// Where the exchange service answers calls of `Exchange`. The version changes with every change
 /// of `Exchange` or of its types that an older page cannot use.
-pub fn api() -> Api { Api { path: "/api/exchange", version: "2" } }
+pub fn api() -> Api { remote.api("/api/exchange", version: "2") }
 
 test "a symbol, a price, a quantity, a trader, and a client id are checked" {
   assert(symbol("TEA").is_ok())

@@ -779,7 +779,7 @@ fn a_field_with_the_name_of_the_tag_is_an_error() {
     assert_eq!(problems(record), Vec::<String>::new());
     let effect = "import std/net/remote (Api)\n\
                   effect Log { fn add(type: String) -> i32 } deriving (Remote)\n\
-                  fn api() -> Api { Api { path: \"/api/log\", version: \"1\" } }";
+                  fn api() -> Api { remote.api(\"/api/log\", version: \"1\") }";
     let found = problems(effect);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("no parameter can have this name"));

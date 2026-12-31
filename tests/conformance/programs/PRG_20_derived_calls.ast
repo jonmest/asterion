@@ -20,7 +20,7 @@ effect Notes {
   fn count() -> usize
 } deriving (Remote)
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 /// The real code of the service, with the notes in memory.
 fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
