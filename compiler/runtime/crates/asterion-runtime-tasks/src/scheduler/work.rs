@@ -156,7 +156,14 @@ impl<T> Future for Begun<T> {
 
 /// Begins a piece of work, whose result nobody waits for.
 pub fn begin<T>(work: impl Future<Output = T> + Send + 'static) -> Stop {
-    let step = Step::new(async move { drop(work.await) });
+    // In a place of its own: the block would hold it twice, as it got it and as it waits for it, for as long as it runs,
+    // and the work of a connection has thousands of bytes.
+    let work = Box::pin(work);
+    begin_step(async move { drop(work.await) })
+}
+
+fn begin_step(work: impl Future<Output = ()> + Send + 'static) -> Stop {
+    let step = Step::new(work);
     queues::put(Ready::Work(Arc::clone(&step)), Turn::Next);
     Stop(step)
 }
@@ -172,7 +179,9 @@ pub fn begin_here(work: impl Future<Output = ()> + Send + 'static) -> Stop {
 /// Begins a piece of work whose result somebody waits for.
 pub fn begin_for<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> Begun<T> {
     let (sender, result) = oneshot::channel();
-    let stop = begin(async move {
+    // As in `begin`.
+    let work = Box::pin(work);
+    let stop = begin_step(async move {
         sender.send(work.await).ok();
     });
     Begun { stop, result }
