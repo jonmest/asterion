@@ -231,7 +231,8 @@ impl Display for Printed<'_, Value> {
             | Value::Convert { .. }
             | Value::Wrapping { .. }
             | Value::Bits { .. }
-            | Value::Float { .. } => calculations::calculation(self.0),
+            | Value::Float { .. }
+            | Value::Count { .. } => calculations::calculation(self.0),
             Value::Not(operand) => format!("not {}", local(*operand)),
             Value::Call(function, all, taken) => {
                 format!("call f{}({})", function.0, arguments(all, *taken))

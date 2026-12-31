@@ -169,7 +169,7 @@ fn run_here(scheduler: Id) -> Option<String> {
         });
         if let Some(cell) = next {
             if let Some(cell) = cell {
-                step(&cell);
+                drop(step(cell));
             }
             continue;
         }
@@ -243,7 +243,7 @@ fn end(world: &mut World, scheduler: Id) -> Pair {
 /// Schedules a task that is new and ready.
 pub(crate) fn ready(world: &mut World, cell: &Arc<Cell>, place: Place) {
     let woken = cell.queue(&mut cell.hot(), place);
-    cells::schedule_in(world, woken.into_iter().collect());
+    cells::schedule_in(world, woken);
 }
 
 /// Puts a task of a simulation into the line of those that are ready.
