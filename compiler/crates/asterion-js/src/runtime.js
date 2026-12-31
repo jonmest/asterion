@@ -861,10 +861,28 @@ const $ = (() => {
     } catch (error) {
       rethrow(error);
     } finally {
-      while (waitingClauses.length > 0 && !hasPanicked) {
-        yield* closeRunning(waitingClauses.pop());
+      if (waitingClauses.length > 0 && !hasPanicked) {
+        // This counts as deferred code: whoever stops it once more must wait until all are closed.
+        const task = currentTask ?? outsideOfTasks;
+        task.deferDepth += 1;
+        try {
+          while (waitingClauses.length > 0 && !hasPanicked) {
+            yield* closeRunning(waitingClauses.pop());
+          }
+        } finally {
+          task.deferDepth -= 1;
+        }
+        yield* stopOnceMore(task);
       }
     }
+  }
+
+  // Where deferred code of a task ends: lets whoever stopped it stop it here once more.
+  function* stopOnceMore(task) {
+    // A panic goes on, whatever else stops the task.
+    if (hasPanicked) return;
+    if ((task.unwinding || task.stopsAfterDefers) && task.deferDepth === 0) yield CANCEL_CHECK;
+    if (closings > 0) yield CLOSE_CHECK;
   }
 
   // Like `cleanUp`, when any deferred expression can wait. Keeps `deferDepth` on the current task
@@ -885,11 +903,8 @@ const $ = (() => {
     } finally {
       task.deferDepth -= 1;
     }
-    // A panic goes on, whatever else stops the task.
-    if (hasPanicked) return;
-    if ((task.unwinding || task.stopsAfterDefers) && task.deferDepth === 0) yield CANCEL_CHECK;
-    if (closings > 0) yield CLOSE_CHECK;
-    if (stop !== undefined) throw stop;
+    yield* stopOnceMore(task);
+    if (stop !== undefined && !hasPanicked) throw stop;
   }
 
   Object.assign(exported, {
