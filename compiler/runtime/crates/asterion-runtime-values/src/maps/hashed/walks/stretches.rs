@@ -5,8 +5,6 @@
 //! references to them, and compiled code knows that they are from this object. Its mask does not have them. The
 //! same object gets the entries after them, unless something else has a reference to it.
 
-use std::slice::ChunksExactMut;
-
 use asterion_abi::{ELEMENTS, Kind, MASK, WALK_COUNT, WALK_LEFT, WALK_START};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
@@ -18,8 +16,9 @@ use crate::maps::hashed::walks::order::{self, Known, Places, Spot};
 use crate::maps::ordered;
 use crate::orders::Keyed;
 
-/// The most entries at a time, so that one mask is enough for all fields.
-const MOST: u64 = 29;
+/// The most entries at a time, so that one mask is enough for all fields, and that each stretch begins with the first place
+/// of a word.
+const MOST: u64 = 28;
 
 /// The field with the map.
 const MAP: u32 = 3;
@@ -126,11 +125,11 @@ fn fill(walk: u64, leaves: &[u64]) {
     objects::set_field(walk, WALK_LEFT, left - count);
     objects::set_field(walk, WALK_COUNT, count);
     let words = usize::try_from(count * 2).unwrap_or(0);
-    let slots = memory::words_mut(objects::elements(walk), words).chunks_exact_mut(2);
+    let slots = memory::words_mut(objects::elements(walk), words);
     let root = objects::field(map, ROOT);
     if leaves.is_empty() && kind(root) != NodeKind::Both {
         let leaf = Leaf::of(root);
-        for (at, slot) in (0..).zip(slots) {
+        for (at, slot) in (0..).zip(slots.chunks_exact_mut(2)) {
             write(slot, leaf.key(at), leaf.value(at));
         }
         return;
@@ -138,7 +137,7 @@ fn fill(walk: u64, leaves: &[u64]) {
     let tree = nodes::sides(root).1;
     let mut in_order = ordered::Going::new(tree, objects::field(walk, NEXT));
     if leaves.is_empty() {
-        for slot in slots {
+        for slot in slots.chunks_exact_mut(2) {
             let entry = in_order.next();
             write(slot, entry.key, entry.value);
         }
@@ -159,7 +158,7 @@ struct Reading<'tree> {
 }
 
 impl Reading<'_> {
-    fn read(&mut self, places: Places, from: usize, slots: ChunksExactMut<'_, u64>) {
+    fn read(&mut self, places: Places, from: usize, slots: &mut [u64]) {
         // One loop for each case, so that none asks again for each entry.
         match places {
             Places::Narrow(words) => self.each::<16>(words, from, slots),
@@ -168,23 +167,25 @@ impl Reading<'_> {
     }
 
     #[inline]
-    fn each<const BITS: u32>(
-        &mut self,
-        words: &[u64],
-        from: usize,
-        slots: ChunksExactMut<'_, u64>,
-    ) {
-        for (rank, slot) in (from..).zip(slots) {
-            match order::spot_in::<BITS>(words, rank) {
-                Spot::Leaf(leaf, at) => {
-                    let leaf = self.leaves.get(leaf).copied().map(Known);
-                    let [key, value] = leaf.map_or([0, 0], |leaf| leaf.entry(at));
-                    write(slot, key, value);
+    fn each<const BITS: u32>(&mut self, words: &[u64], from: usize, slots: &mut [u64]) {
+        // All stretches but the last one have `MOST` entries, so `from` is the first place of a word.
+        let each = order::in_word::<BITS>();
+        let words = words.get(from / each..).unwrap_or_default();
+        for (places, slots) in words.iter().zip(slots.chunks_mut(each * 2)) {
+            let mut places = *places;
+            for slot in slots.chunks_exact_mut(2) {
+                match Spot::first_of::<BITS>(places) {
+                    Spot::Leaf(leaf, at) => {
+                        let leaf = self.leaves.get(leaf).copied().map(Known);
+                        let [key, value] = leaf.map_or([0, 0], |leaf| leaf.entry(at));
+                        write(slot, key, value);
+                    }
+                    Spot::InOrder => {
+                        let entry = self.in_order.next();
+                        write(slot, entry.key, entry.value);
+                    }
                 }
-                Spot::InOrder => {
-                    let entry = self.in_order.next();
-                    write(slot, entry.key, entry.value);
-                }
+                places >>= BITS;
             }
         }
     }
