@@ -78,7 +78,14 @@ A program that keeps each of the 3,000 versions of an array that grows needs 2.2
 
 What is left: `all.skip(i)` for each `i`, with all results kept, still copies those below a quarter, a sixteenth of what it was.
 
-SLICENUMBERS
+| Program | Without parts | With them |
+|---|---|---|
+| A loop with `rest = rest.skip(1)`, 10,000 elements | 400 MB made | 0.1 MB |
+| The same with 100,000 | 40,004 MB, 1.44 s | 1.1 MB, under 0.01 s |
+| `all.skip(i)` for each of 10,000 `i`, all kept | 400 MB made | 25.5 MB |
+| The larger of the largest in two halves, and so on, 100,000 | 20.6 MB made | 11.2 MB |
+
+What lives longer: the elements before and behind a part stay as long as it does, so what they hold is freed later than before. That is why elements that can be closed are copied.
 
 ## The way out of a loop comes first
 The address is read once before a loop only if Cranelift takes it out of the loop. It never did, for nothing at all: it visits the second block of a branch before the first one, and once it was outside of a loop, it takes nothing out of that loop any more. Our loops ask whether to go on, so the way out was the second block. Now they ask whether to end. This is a change of its own and does not depend on arrays.
