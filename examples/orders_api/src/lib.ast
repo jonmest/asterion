@@ -1,43 +1,4 @@
-/// The API of the order service: placing an order, and the orders placed so far. The order
-/// service takes what an order needs from the stock service (`examples/stock_api`).
+/// The API of the order service.
 
-import std/encoding (Codec)
-import std/encoding/json
-import std/net/remote (Api)
-
-/// An order that was placed.
-pub type Order = { number: i32, item: String, count: i32 } deriving (Eq, Debug, Codec)
-
-/// Why an order was not placed.
-pub type OrderProblem =
-  /// The stock has fewer of the item than the order asks for: `left` of them.
-  | NotInStock { item: String, left: i32 }
-  /// An order asks for at least one.
-  | NoCount
-  deriving (Eq, Debug, Codec(tag: "type"))
-
-impl Display for OrderProblem {
-  fn display(self) -> String {
-    match self {
-      NotInStock { item, left } => "only ${left} of ${item} are in stock"
-      NoCount => "an order asks for at least one"
-    }
-  }
-}
-
-/// What the order service can do.
-pub effect Orders {
-  /// Places an order for `count` of `item`, if the stock has them.
-  fn place(item: String, count: i32) -> Order does Fail[OrderProblem]
-  /// The orders placed so far, oldest first.
-  fn placed() -> Array[Order]
-} deriving (Remote(placed))
-
-/// Where the order service answers calls of `Orders`.
-pub fn api() -> Api { remote.api("/api/orders", version: "1") }
-
-test "an order and a problem have the JSON that a caller reads" {
-  let order = Order { number: 1, item: "tea", count: 2 }
-  assert(json.encode(order) == "{\"number\":1,\"item\":\"tea\",\"count\":2}")
-  assert(json.encode(NoCount) == "{\"type\":\"NoCount\"}")
-}
+pub import orders (Order, OrderProblem, Orders)
+pub import orders_remote (answer, at)

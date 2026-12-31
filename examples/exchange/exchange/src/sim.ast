@@ -86,14 +86,16 @@ pub fn offline[T, E](body: fn() -> T does (Exchange, Clock, Async, E)) -> T does
   })
 }
 
+let in_one_program: String = "a call in one program gets through"
+
 /// Submits `input` and gives the answer, without letting the failure leave the scenario.
 pub fn submit(input: OrderInput) -> Result[OrderView, OrderProblem] does Exchange {
-  Exchange.submit(input)
+  Exchange.submit(input).expect(in_one_program)
 }
 
 /// Cancels `id` and gives the answer.
 pub fn cancel(id: i32) -> Result[OrderView, CancelProblem] does Exchange {
-  Exchange.cancel(id)
+  Exchange.cancel(id).expect(in_one_program)
 }
 
 test "the simulation runs a resting order and a fill with the same code as the services" {
@@ -102,10 +104,10 @@ test "the simulation runs a resting order and a fill with the same code as the s
     let first = submit(maker)
     let taker = order_input("b1", "ada", "TEA", Side.Buy, "10.50", 3)
     let second = submit(taker)
-    let book = Exchange.book(symbol_of("TEA")).value
-    let accounts: Result[Array[AccountView], ClearingProblem] = Clearing.ledger()
+    let book = Exchange.book(symbol_of("TEA"))?.value
+    let accounts: Result[Array[AccountView], ClearingProblem] = Clearing.ledger()?
     (first, second, book, accounts)
-  })
+  })?
 
   match result {
     (Ok(first), Ok(second), book, accounts) => {

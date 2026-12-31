@@ -3,4 +3,4 @@ name = "cart"
 targets = ["browser"]
 
 [dependencies]
-shop_api = { path = "../shop_api" }
+shop_api = { path = "../shop_api", allows = ["Http"] }
