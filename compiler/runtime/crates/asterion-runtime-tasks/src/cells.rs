@@ -20,7 +20,7 @@ use asterion_runtime_objects::pair::Pair;
 use super::kept::{self, Keeping};
 use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Code, Outcome, Reason, Scope, State};
-use super::waiting::deliver::Slot;
+use super::waiting::deliver::Outside;
 use super::{Clock, Id, World, answer, cancelled, with};
 
 /// A task.
@@ -139,7 +139,7 @@ pub(super) struct Hot {
     /// Whether an object of the program refers to it.
     pub(super) held: bool,
     /// The work outside of the program that it waits for.
-    pub(super) outside: Option<Arc<Slot>>,
+    pub(super) outside: Option<Arc<dyn Outside>>,
     /// What the runtime library keeps with it (`kept`).
     pub(super) kept: Keeping,
 }
@@ -376,13 +376,14 @@ impl Cell {
         Ok(())
     }
 
-    /// After the task got its answer: notes whether it is its stop signal, and gives back a panic
-    /// that it has to raise instead.
+    /// After the task got its answer, so that it waits for nothing any more: notes whether it is its stop signal, and
+    /// gives back a panic that it has to raise instead.
     pub(super) fn answered(&self, answer: Pair) -> Option<&'static str> {
         let mut hot = self.hot();
         if answer.status != 0 && answer.status == hot.fiber {
             hot.cancel = Cancel::Unwinding;
         }
+        hot.outside = None;
         mem::replace(&mut hot.pending, Pending::No).message()
     }
 }

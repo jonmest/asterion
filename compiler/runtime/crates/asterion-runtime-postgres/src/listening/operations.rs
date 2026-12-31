@@ -23,7 +23,7 @@ static LISTENING: Opened<Listening> = Opened::new(Handle::Listening);
 pub fn start_listening(url: u64, channel: u64) -> Pair {
     let (url, channel) = (text::string(url), text::string(channel));
     let work = async move { Listening::open(&url, &channel, OPEN).await };
-    let waited = reactor::wait_there(Work::Database, work);
+    let waited = reactor::wait(Work::Database, work);
     results::answer(waited, |opened| match opened {
         Ok(listening) => results::ok_object(LISTENING.keep(Arc::new(listening), &[])),
         Err(problem) => problem.failure(),
@@ -37,7 +37,7 @@ pub fn next_notification(listening: u64) -> Pair {
         return failure::raised("the program does not listen any more");
     };
     let work = async move { listening.next().await };
-    let waited = reactor::wait_there(Work::Database, work);
+    let waited = reactor::wait(Work::Database, work);
     results::answer(waited, |next| match next {
         Some(next) => results::ok_object(text::new(&next)),
         None => results::problem(1, None),

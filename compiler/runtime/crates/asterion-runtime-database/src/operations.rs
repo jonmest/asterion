@@ -117,7 +117,7 @@ const READ: &str = "the rows of the statement were read to their end or closed";
 /// Waits for the end of some work.
 fn waited<T: Send + 'static>(wait: Wait, work: Waiting<T>) -> Waited<Result<T, Problem>> {
     match wait {
-        Wait::Aside => reactor::wait_there(Work::Database, work),
+        Wait::Aside => reactor::wait(Work::Database, work),
         Wait::Here => Waited::Done(reactor::block_on(work)),
     }
 }
@@ -153,7 +153,7 @@ struct Ended;
 /// `open(..)` of each effect.
 #[must_use]
 pub fn open(opening: Waiting<Arc<dyn Database>>) -> Pair {
-    let waited = reactor::wait_there(Work::Database, opening);
+    let waited = reactor::wait(Work::Database, opening);
     results::answer(waited, |opened| result(opened, keep))
 }
 

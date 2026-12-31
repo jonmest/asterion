@@ -25,7 +25,7 @@ pub fn open_reader(client: u64, topic: u64, from: u64, is_endless: u64) -> Pair 
         is_endless: is_endless != 0,
     };
     let opening = async move { Reader::open(&client, wanted).await };
-    answers::answer(reactor::wait_there(Work::Kafka, opening), |reader| {
+    answers::answer(reactor::wait(Work::Kafka, opening), |reader| {
         let number = READERS.keep(Arc::new(reader));
         results::ok_object(values::fields(0, &[number], 0))
     })

@@ -89,7 +89,7 @@ pub fn next_changes(watch: u64) -> Pair {
             status: 0,
         };
     };
-    let waited = reactor::wait_there(Work::Change, next(watch));
+    let waited = reactor::wait(Work::Change, next(watch));
     results::answer(waited, |changes| match changes {
         Ok(Some(changes)) => {
             let changes: Vec<u64> = changes.iter().map(change_object).collect();

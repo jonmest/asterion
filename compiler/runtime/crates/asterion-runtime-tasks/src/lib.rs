@@ -41,9 +41,11 @@ pub use exports::{
 };
 pub use kept::{Answers, Kept, find_kept, keep};
 pub use natives::freed;
-pub use outside::{Parked, Work, cancel_task, park};
+pub use outside::{Asker, Parked, Work, asker, cancel_task, park};
 pub use running::{in_task, running_task};
-pub use scheduler::{Begun, Stop, Stopped, Threads, begin, begin_for, threads_of_tokio};
+pub use scheduler::{
+    Begun, Stop, Stopped, Threads, begin, begin_for, begin_here, threads_of_tokio,
+};
 pub use scopes::{
     Asked, Limit, ast_defer_enter, ast_defer_leave, ast_stop_replaced, defers_now, end_limit,
     limit_of, restore_defers, time_left, to_the_end, without_stop,
@@ -54,7 +56,7 @@ pub use stopping::{
     stop_main_here,
 };
 pub use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
-pub use waiting::deliver::{Deliver, Step};
+pub use waiting::deliver::Deliver;
 
 // The names that the parts use from each other.
 use natives::{
@@ -63,7 +65,7 @@ use natives::{
 };
 use running::{
     Clock, Running, Target, answer, cancelled, closure_target, current, current_of, enter,
-    hand_fiber_to, innermost, is_innermost_task, leave, put_aside, suspend, system_target,
+    hand_fiber_to, innermost, is_innermost_task, leave, look, put_aside, suspend, system_target,
     target_of,
 };
 use scopes::cancel;

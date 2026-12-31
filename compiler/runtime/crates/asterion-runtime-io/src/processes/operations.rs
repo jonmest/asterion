@@ -130,7 +130,7 @@ pub fn run(command: u64) -> Pair {
     };
     let (line, answers) = Line::launch(programs);
     let line = Arc::new(line);
-    let waited = reactor::wait_there(Work::Program, finish(answers, Arc::clone(&line), rest));
+    let waited = reactor::wait(Work::Program, finish(answers, Arc::clone(&line), rest));
     results::answer(gone_if_stopped(waited, &line), |finished| match finished {
         Ok(finished) => {
             let all: Vec<u64> = finished.iter().map(finished_object).collect();

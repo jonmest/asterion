@@ -9,10 +9,10 @@ files, the network, other programs, the reactor that they wait on, and the effec
 ## What is in it
 
 - **`reactor.rs`.** The threads of Tokio that do input and output, and the one way in which code of
-  the runtime library waits for them: `wait` runs a future there, and `wait_blocking` work that
-  blocks. A task of `main` is put aside meanwhile through the park interface of
-  `asterion-runtime-tasks`, so other tasks run; outside of tasks, the thread waits for the work
-  itself.
+  the runtime library waits for them: `wait` for a future, and `wait_blocking` for work that
+  blocks. `wait` asks the future first, and makes nothing if it is done. Otherwise a task of `main` is put aside
+  through the park interface of `asterion-runtime-tasks`, so other tasks run; outside of tasks, the thread waits for
+  the work itself.
 - **`race.rs`.** A future that ends with the first of two, and `Stopper`, which ends the work of a
   connection that is closed or a listener that is stopped.
 - **`results.rs`.** The `Result` values that operations of system effects give back.

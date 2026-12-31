@@ -120,8 +120,7 @@ pub fn open(outgoing: u64) -> Pair {
         waits: tasks::time_left(),
         most: outgoing.most,
     };
-    // The timers of a connection can only be made on the threads of the reactor.
-    let opened = reactor::wait_there(Work::Answer, client::open(asked));
+    let opened = reactor::wait(Work::Answer, client::open(asked));
     results::answer(opened, |opened| match opened {
         Ok(call) => results::ok_object(shapes::link(calls::keep(call))),
         Err(status) => failed(&status),
@@ -139,7 +138,7 @@ pub fn receive(link: u64) -> Pair {
     let Some(call) = call_of(link) else {
         return at_once(shapes::came(Came::End(Status::over())));
     };
-    let came = reactor::wait_there(Work::Call, async move { call.receive().await });
+    let came = reactor::wait(Work::Call, async move { call.receive().await });
     results::answer(came, shapes::came)
 }
 
@@ -158,7 +157,7 @@ fn part(link: u64, part: Part) -> Pair {
     let Some(call) = call_of(link) else {
         return at_once(0);
     };
-    let sent = reactor::wait_there(Work::Call, async move { call.send(part).await });
+    let sent = reactor::wait(Work::Call, async move { call.send(part).await });
     results::answer(sent, u64::from)
 }
 
@@ -201,7 +200,7 @@ pub fn head(link: u64) -> Pair {
     let Some(call) = call_of(link) else {
         return at_once(shared::headers(&HeaderMap::new()));
     };
-    let head = reactor::wait_there(Work::Call, async move { call.head().await });
+    let head = reactor::wait(Work::Call, async move { call.head().await });
     results::answer(head, |head| shared::headers(&head))
 }
 
