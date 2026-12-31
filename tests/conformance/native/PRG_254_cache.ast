@@ -4,7 +4,7 @@ import std/database/redis/lists
 import std/time (Clock, Time)
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
-fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) -> T {
+fn in_memory[T, E](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError], E)) -> T does E {
   with async.simulated(start: Time.from_unix_millis(1798104600250))
   let ended = redis.in_memory { body() }
   match ended {

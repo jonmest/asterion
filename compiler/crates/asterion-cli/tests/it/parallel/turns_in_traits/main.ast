@@ -1,18 +1,28 @@
 import std/async (Async)
 
-/// A value that a clause calls, whose type the handler does not know. It can be a function that shares a variable.
-trait Note { fn note(local self, n: i32) -> Unit }
+/// A value that a clause calls, whose type the handler does not know. It gets a function that shares a variable.
+trait Note {
+  fn note[E](local self, n: i32, keep: fn(i32) -> Unit does E) -> Unit does E
+}
 
-impl Note for fn(i32) -> Unit {
-  fn note(local self, n: i32) -> Unit { self(n) }
+type Doubled = {}
+
+impl Note for Doubled {
+  fn note[E](local self, n: i32, keep: fn(i32) -> Unit does E) -> Unit does E {
+    keep(n * 2)
+  }
 }
 
 effect Counter { fn add(n: i32) -> Unit }
 
-fn noted[N: Note, T, E](note: local N, body: fn() -> T does (Counter, E)) -> T does E {
+fn noted[N: Note, T, E](
+  note: local N,
+  keep: fn(i32) -> Unit does E,
+  body: fn() -> T does (Counter, E),
+) -> T does E {
   handle body() {
     Counter.add(n) => {
-      note.note(n)
+      note.note(n, keep)
       resume(())
     }
   }
@@ -21,7 +31,7 @@ fn noted[N: Note, T, E](note: local N, body: fn() -> T does (Counter, E)) -> T d
 fn main() -> Unit does Console, Async {
   let mut seen: Array[i32] = []
 
-  noted(fn(n: i32) { seen = seen.push(n) }) {
+  noted(Doubled {}, fn(n) { seen = seen.push(n) }) {
     with scope = async.scope
     for task in 0..4 {
       scope.spawn { for n in 0..5000 { Counter.add(task + n) } }

@@ -47,6 +47,13 @@ pub(pkg) type Heard[T] =
   | Lost(CallProblem)
   deriving (Eq, Debug)
 
+/// Counts the calls that the body of `exchange` makes. What is sent for a call gets it from the handler
+/// around, because its type was written before there was anything to count.
+pub(pkg) effect CallNumber {
+  /// The number of this call, from 1.
+  fn next() -> i32
+}
+
 /// The request for the one call that `ask` makes, and the function that makes a message of its
 /// response, for a page that keeps its requests as values. `through` is the handler of
 /// the API that turns an operation into a call. The message gets the result of the operation, or
@@ -57,15 +64,15 @@ pub(pkg) type Heard[T] =
 pub(pkg) fn exchange[C: Encode + Call, T, X, R, Msg](
   api: Api,
   through: kept fn(
-    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]], CallNumber),
     fn() -> Result[T, X] does R,
-  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
+  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]], CallNumber),
   ask: kept fn() -> T does (Fail[X], R),
   message: kept fn(Result[T, Problem[X]]) -> Msg,
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg) {
   let caught = fn() -> Result[T, X] does R { ask() }
-  let found: Result[Result[Result[T, X], CallProblem], Sent[C]] = attempt {
-    through(fn(call) Fail.raise(Sent { call }), caught)?
+  let found: Result[Result[Result[T, X], CallProblem], Sent[C]] = counting {
+    attempt { through(fn(call) Fail.raise(Sent { call }), caught)? }
   }
 
   let call = match found {
@@ -83,18 +90,18 @@ pub(pkg) fn exchange[C: Encode + Call, T, X, R, Msg](
       Err(problem) => message(Err(OnTheWay(problem)))
 
       Ok(answer) => {
-        let mut calls = 0
-        let replayed: Result[Result[Result[T, X], CallProblem], Sent[C]] = attempt {
-          through(
-            fn(_) {
-              calls += 1
-              if calls > 1 {
-                Fail.raise(CallProblem.Unreadable("the body of `exchange` made a second call"))
-              }
-              answer
-            },
-            caught,
-          )?
+        let replayed: Result[Result[Result[T, X], CallProblem], Sent[C]] = counting {
+          attempt {
+            through(
+              fn(_) {
+                if CallNumber.next() > 1 {
+                  Fail.raise(CallProblem.Unreadable("the body of `exchange` made a second call"))
+                }
+                answer
+              },
+              caught,
+            )?
+          }
         }
 
         message(flat(replayed))
@@ -103,6 +110,17 @@ pub(pkg) fn exchange[C: Encode + Call, T, X, R, Msg](
   }
 
   (request(api, "", call), answered)
+}
+
+/// Runs `body`, and numbers its calls.
+fn counting[T, E](body: fn() -> T does (CallNumber, E)) -> T does E {
+  let mut count = 0
+  handle body() {
+    CallNumber.next() => {
+      count += 1
+      resume(count)
+    }
+  }
 }
 
 /// The result of the second run of the body of `exchange`, with both kinds of problems in one.

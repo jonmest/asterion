@@ -1,6 +1,8 @@
-fn apply(change: fn(i32) -> i32, value: i32) -> i32 { change(value) }
+fn apply[E](change: fn(i32) -> i32 does E, value: i32) -> i32 does E {
+  change(value)
+}
 
-fn each(items: Array[i32], action: fn(i32) -> Unit) -> Unit {
+fn each[E](items: Array[i32], action: fn(i32) -> Unit does E) -> Unit does E {
   for item in items { action(item) }
 }
 

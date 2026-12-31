@@ -82,6 +82,7 @@ impl Checker<'_, '_> {
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)
+            | Ty::Shared(_)
             | Ty::Variable(_)
             | Ty::Error(_) => return false,
         };

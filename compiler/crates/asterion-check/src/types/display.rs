@@ -10,6 +10,9 @@ use crate::types::unify::{Unifier, VariableKind};
 /// How deep a type is written out before the rest becomes `...`.
 const DEPTH: usize = 6;
 
+/// The effect of a closure that shares a variable which changes (EFF-59).
+const MUTATE: &str = "Mutate";
+
 /// Whether the names of types include their modules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Style {
@@ -135,6 +138,7 @@ impl<T: Lookup> Writer<'_, '_, T> {
                 format!("fn({parameters}) -> {result}{effects}")
             }
             Ty::Row(_) => self.row(ty, style, depth),
+            Ty::Shared(_) => MUTATE.to_owned(),
         }
     }
 

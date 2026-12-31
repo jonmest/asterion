@@ -54,7 +54,9 @@ fn generic[E](work: fn() -> Unit does (Counter, E)) -> i32 does E {
 
 import std/async (Async)
 effect Counter { fn inc() -> Unit }
-fn apply(f: fn(fn() -> i32 does (Async, Counter)) -> i32 does Async) -> i32 does Async {
+fn apply[E](
+  f: fn(fn() -> i32 does (Async, Counter)) -> i32 does (Async, E),
+) -> i32 does Async, E {
   f(fn() 1)
 }
 fn through_a_parameter() -> i32 does Async {
@@ -65,7 +67,7 @@ fn through_a_parameter() -> i32 does Async {
     }
   })
 }
-=> main:9 error[EFF-33] `given`: the code under this `handle` uses `count` through `given`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 10: the clause uses it here] [line 9: this `handle`]
+=> main:11 error[EFF-33] `given`: the code under this `handle` uses `count` through `given`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 12: the clause uses it here] [line 11: this `handle`]
 
 import std/async (Async)
 effect Collect { fn item(value: i32) -> Unit }

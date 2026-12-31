@@ -8,7 +8,7 @@ use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::calls::Callable;
-use crate::code::effects::scopes::{Limit, Need, Performed};
+use crate::code::effects::scopes::{Limit, Need, Performed, Which};
 use crate::found::OpenKind;
 use crate::types::rows::{Waiting, When};
 use crate::types::ty::{Row, Ty, TyId};
@@ -93,6 +93,8 @@ impl Checker<'_, '_> {
             },
             to: first.to,
             limit: first.limit,
+            closure: None,
+            which: Which::All,
             waiting: Waiting::No,
         };
         self.include(need, When::Last);

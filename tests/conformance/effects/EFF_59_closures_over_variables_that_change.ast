@@ -1,0 +1,115 @@
+import std/async (Async)
+
+fn each[E](items: Array[i32], step: fn(i32) -> Unit does E) -> Unit does E {
+  for item in items { step(item) }
+}
+
+/// Hands `step` through to another function that takes any function.
+fn through[E](items: Array[i32], step: fn(i32) -> Unit does E) -> Unit does E {
+  each(items, step)
+  each(items, fn(item) step(item))
+}
+
+fn twice(count: fn(i32) -> i32) -> i32 { count(1) + count(1) }
+
+/// It changes only its own variables, so it has no effects.
+fn sums(items: Array[i32]) -> (i32, Array[i32], i32) {
+  let mut sum = 0
+  each(items, fn(item) { sum += item })
+
+  let so_far = items.map(fn(item) {
+    sum += item
+    sum
+  })
+
+  let count = items.fold(0, fn(before, item) {
+    sum += item
+    before + 1
+  })
+
+  (sum, so_far, count)
+}
+
+test "functions of the library take closures that change a variable" {
+  assert(sums([1, 2, 3]) == (18, [7, 9, 12], 3))
+}
+
+fn handed_through() -> i32 {
+  let mut sum = 0
+  through([1, 2], fn(item) { sum += item })
+  sum
+}
+
+test "a closure goes through two functions" {
+  assert(handed_through() == 6)
+}
+
+test "a closure with variables of its own has no effect" {
+  let found = twice(fn(n) {
+    let mut own = n
+    each([1, 2], fn(item) { own += item })
+    own
+  })
+  assert(found == 8)
+}
+
+test "an inner block has its own variable, and changes an outer one" {
+  let mut outer = 0
+  each([1, 2], fn(n) {
+    let mut inner = 0
+    each([10, 20], fn(item) {
+      inner += item
+      outer += n
+    })
+    outer += inner
+  })
+  assert(outer == 66)
+}
+
+test "a closure reads a variable that stays as it is from then on" {
+  let mut sum = 0
+  for number in 0..4 { sum += number }
+  let add = fn(n: i32) n + sum
+  assert(twice(add) == 14)
+}
+
+effect Next { fn next() -> i32 }
+
+fn numbered() -> i32 {
+  let mut asked = 0
+  handle Next.next() * 100 + Next.next() {
+    Next.next() => {
+      each([1, 2], fn(item) { asked += item })
+      resume(asked)
+    }
+  }
+}
+
+test "a clause of a handler has a closure that changes its state" {
+  assert(numbered() == 306)
+}
+
+fn in_tasks() -> i32 does Async {
+  async.scope(fn(tasks) {
+    let first = tasks.spawn { sums([1]).0 }
+    let second = tasks.spawn {
+      let mut sum = 0
+      each([4, 5], fn(item) { sum += item })
+      sum
+    }
+    first.wait() + second.wait()
+  })
+}
+
+test "each task has its own variables" {
+  assert(async.simulated { in_tasks() } == 12)
+}
+
+test "a closure that says its other effects" {
+  let mut asked = 0
+  let ask = fn(n: i32) -> Unit does Next { asked += n * Next.next() }
+  handle each([1, 2], ask) {
+    Next.next() => resume(10)
+  }
+  assert(asked == 30)
+}

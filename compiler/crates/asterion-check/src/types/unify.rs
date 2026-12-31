@@ -116,6 +116,9 @@ pub(crate) struct Unifier {
     /// The types that the bounds of the type parameters of operations fix in their clauses, as in
     /// `I: Iter[Item = i32]` (EFF-02).
     pub(crate) fixed: Vec<FixedInClause>,
+    /// Whether everything is checked. Then the effects of variables are left out of finished types,
+    /// because nothing outside of the code can see them (EFF-59).
+    pub(crate) is_checked: bool,
 }
 
 impl Unifier {
@@ -304,7 +307,8 @@ impl Unifier {
                 | Ty::Tuple(_)
                 | Ty::Function(_)
                 | Ty::Row(_)
-                | Ty::Effect(..),
+                | Ty::Effect(..)
+                | Ty::Shared(_),
                 _,
             ) => Err(Mismatch::Different),
         }

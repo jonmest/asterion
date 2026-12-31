@@ -41,6 +41,20 @@ pub(crate) struct Limit {
     pub(super) shares: Option<LocalId>,
 }
 
+impl Limit {
+    /// That of a closure which shares a variable, for a message.
+    pub(super) fn of_closure(node: NodeId, variable: LocalId) -> Self {
+        Self {
+            scope: 0,
+            reason: Reason::Shares,
+            variable,
+            node,
+            passed: Clauses::default(),
+            shares: Some(variable),
+        }
+    }
+}
+
 /// What would keep a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Use {

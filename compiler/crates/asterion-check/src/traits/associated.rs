@@ -118,7 +118,8 @@ impl Search<'_, '_> {
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)
-            | Ty::Effect(..) => self.of_type(of, wanted),
+            | Ty::Effect(..)
+            | Ty::Shared(_) => self.of_type(of, wanted),
         }
     }
 

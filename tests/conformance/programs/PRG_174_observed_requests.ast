@@ -158,11 +158,14 @@ test "a request that is stopped has an entry too" {
   assert(entries[0].fields.last() == Some(Field.new("millis", 1000.0)))
 }
 
-test "requests are measured by method and status, and those that run are counted" {
-  let answered = fn(body: fn() -> Response does (Metrics, Fail[String])) {
-    observed.measured(Request.new(Get, "/orders"), body)
-  }
+/// The answer of `body` to a request that is measured.
+fn answered[E](
+  body: fn() -> Response does (Metrics, Fail[String], E),
+) -> Response does Metrics, Clock, Fail[String], E {
+  observed.measured(Request.new(Get, "/orders"), body)?
+}
 
+test "requests are measured by method and status, and those that run are counted" {
   let mut during = ""
   let text = timed {
     with metrics.in_memory

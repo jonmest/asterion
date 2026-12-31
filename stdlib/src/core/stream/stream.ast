@@ -2,7 +2,8 @@
 /// dot, as `Stream.new(..)` and `stream.map(..)`, without another import.
 
 import std/core/cell (Cell)
-import std/core/stream/state (Held, Unused, close_state, put_state, take_state, take_unused)
+import std/core/list (List)
+import std/core/stream/state (Held, Read, Unused, close_state, put_state, take_state, take_unused)
 import std/core/stream/text_lines (Rest, next_line)
 
 /// Values that come one after the other. A `for` loop goes through them and closes the stream,
@@ -113,27 +114,33 @@ pub(pkg) fn unfold_from[A, S, T, E](
   start: S,
   next: kept fn(S, fn() -> Option[A] does E) -> Option[(T, S)] does E,
 ) -> Stream[T, E] {
-  let unused: Cell[Unused[A]] = Cell { value: Unused { values: [] } }
+  let nothing: Read[A] = Read { used: [], left: [] }
+  let known = Cell { value: nothing }
+
+  // `ask` gives another value each time, and its type does not say so. `next` was made before there was a
+  // variable that `ask` could change, so nothing in the type of `next` could stand for that effect.
+  let ask = fn() {
+    let { used, left } = known.now()
+    let (value, left): (A, List[A]) = match left {
+      [first, ..rest] => (first, rest)
+      [] => match read(source) {
+        Some(value) => (value, [])
+        None => return None
+      }
+    }
+    let _ = known.swap(Read { used: [value, ..used], left })
+    Some(value)
+  }
 
   let step = fn(state: S) {
-    let mut values = take_unused(unused)
-    let mut used = 0
-    let mut is_over = false
-
-    defer if !is_over && !values.is_empty() {
-      let _ = unused.swap(Unused { values })
-    }
-
-    let ask = fn() {
-      let found = if used < values.len() { values.get(used) } else { read(source) }
-      let Some(value) = found else { return None }
-      if used == values.len() { values = values.push(value) }
-      used += 1
-      found
-    }
+    // There is something only if the step before this one failed or was stopped.
+    let before = known.now()
+    if !before.used.is_empty() { let _ = known.swap(before.again()) }
 
     let found = next(state, ask)
-    is_over = true
+
+    let { left, .. } = known.now()
+    let _ = known.swap(if left.is_empty() { nothing } else { Read { used: [], left } })
     found
   }
 

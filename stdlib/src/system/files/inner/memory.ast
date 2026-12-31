@@ -65,10 +65,10 @@ fn refuse(tried: String, path: String, problem: FileProblem) -> Never does Fail[
 }
 
 /// The memory after a change of its disk.
-pub(pkg) fn on_disk(
+pub(pkg) fn on_disk[E](
   memory: Memory,
-  change: fn(Disk) -> Disk does Fail[FileError],
-) -> Memory does Fail[FileError] {
+  change: fn(Disk) -> Disk does (Fail[FileError], E),
+) -> Memory does Fail[FileError], E {
   { ..memory, disk: change(memory.disk)? }
 }
 

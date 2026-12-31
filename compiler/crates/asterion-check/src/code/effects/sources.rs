@@ -47,7 +47,7 @@ impl Checker<'_, '_> {
     }
 
     /// What performs `effect` in a function that is an argument.
-    fn performed_by(&mut self, id: ExprId, effect: TyId) -> Option<Performed> {
+    pub(crate) fn performed_by(&mut self, id: ExprId, effect: TyId) -> Option<Performed> {
         let content = &self.body.expressions[id].content;
         if let Expr::Closure(_) = content {
             return self.performed_in(id, effect);
@@ -66,7 +66,7 @@ impl Checker<'_, '_> {
     }
 
     /// The closure that a `let` gives a name.
-    fn closure_named(&self, local: LocalId) -> Option<ExprId> {
+    pub(crate) fn closure_named(&self, local: LocalId) -> Option<ExprId> {
         let blocks = self.body.expressions.iter().filter_map(|(_, expr)| {
             let Expr::Block { statements, .. } = &expr.content else {
                 return None;

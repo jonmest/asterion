@@ -268,6 +268,7 @@ impl<'program, 'state> Shapes<'program, 'state> {
             | Ty::Tuple(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => None,
         };
         let parts = declared.unwrap_or_else(|| content.parts().collect());
@@ -337,7 +338,9 @@ impl Shapes<'_, '_> {
             Ty::Named(item, arguments) => self.once(Visit { ty, way }, item, &arguments),
             Ty::Function(function) => self.function(&function, way),
             Ty::Associated(_) => Err(NoShape::Associated),
-            Ty::Error(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Variable(_) => Err(NoShape::Broken),
+            Ty::Error(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Shared(_) | Ty::Variable(_) => {
+                Err(NoShape::Broken)
+            }
         }
     }
 

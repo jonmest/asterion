@@ -82,6 +82,7 @@ pub(crate) fn bind(unifier: &mut Unifier, expected: TyId, actual: TyId) {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_),
             _,
         ) => {}
@@ -200,6 +201,7 @@ impl<'writer, 'program, 'types> Comparer<'writer, 'program, 'types> {
                 | Ty::Function(_)
                 | Ty::Row(_)
                 | Ty::Effect(..)
+                | Ty::Shared(_)
                 | Ty::Variable(_),
                 _,
             ) => self.leaf(expected, actual),

@@ -1,4 +1,4 @@
-import std/testing (assert_panics)
+import std/testing (Test, assert_panics)
 
 type Row = { id: usize, items: Array[i32], name: String }
 
@@ -137,6 +137,10 @@ type Seen = {
 
 type Around = { seen: Seen, name: String } deriving (Eq, Debug)
 
+fn fails[E](step: fn() -> Unit does E) -> Bool does Test, E {
+  assert_panics(step).contains("too much")
+}
+
 test "a record stays as it was if another of its fields fails" {
   let words = Map.from_array([("a", 1)])
   let mut seen = Seen { words, ids: Set.from_array([1]), text: "a", count: 1 }
@@ -161,7 +165,6 @@ test "a record stays as it was if another of its fields fails" {
 
   let (before, before_around) = (seen.debug(), around.debug())
   let is_same = fn() seen.debug() == before && around.debug() == before_around
-  let fails = fn(step: fn() -> Unit) assert_panics(step).contains("too much")
 
   assert(
     fails(fn() {

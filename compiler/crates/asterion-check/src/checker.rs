@@ -11,7 +11,7 @@ use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, ClauseTypes, Unfinished, UnfinishedKind};
-use crate::code::closures::{Held, Later};
+use crate::code::closures::{Held, Later, Shares, Sharing};
 use crate::code::effects::bounds::Bounded;
 use crate::code::effects::operations::Within;
 use crate::code::effects::resume::Resume;
@@ -89,6 +89,9 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) rounds: Rounds,
     /// The function that makes the values of the template which is being checked (EXP-29).
     pub(crate) makes_values: Option<ItemId>,
+    /// The variables that closures share, if the code has any (EFF-59).
+    pub(crate) sharing: Option<Sharing<'body>>,
+    pub(crate) shares: Shares,
 }
 
 /// `?name`
@@ -387,6 +390,7 @@ impl<'program> Checker<'program, '_> {
         self.warn_about_unfinished();
         self.check_tasks();
         self.check_modes();
+        self.unifier.is_checked = true;
         let mut checked = self.collect();
         self.check_choices(&mut checked);
         checked

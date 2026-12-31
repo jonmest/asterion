@@ -33,7 +33,7 @@ let longest_name: usize = 1000
 
 /// Adds the lines of a list or a map that has something in it, part by part. The first one is for a place that
 /// has its indent already.
-fn lines(add: fn(String) -> Unit, value: Value, indent: String) -> Unit {
+fn lines[E](add: fn(String) -> Unit does E, value: Value, indent: String) -> Unit does E {
   let next_line = "\n${indent}"
   match value {
     List(items) => {
@@ -72,13 +72,13 @@ fn lines(add: fn(String) -> Unit, value: Value, indent: String) -> Unit {
 }
 
 /// Adds a value after `-` or after a name. `indent` is that of its own lines.
-fn entry(
-  add: fn(String) -> Unit,
+fn entry[E](
+  add: fn(String) -> Unit does E,
   before: String,
   value: Value,
   indent: String,
   on_line: Bool,
-) -> Unit {
+) -> Unit does E {
   match value {
     List([_, ..]) | Object([_, ..]) => {
       // The first entry inside of a list stands beside the `-`.

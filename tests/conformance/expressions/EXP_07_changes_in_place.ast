@@ -284,7 +284,7 @@ fn with_more(count: usize, items: local Array[i32]) -> usize {
 }
 
 /// Reads after each call, so it sees if somebody changes the array in the meantime.
-fn read_twice(look: fn() -> Unit, items: local Array[i32]) -> Array[usize] {
+fn read_twice[E](look: fn() -> Unit does E, items: local Array[i32]) -> Array[usize] does E {
   let before = items.len()
   look()
   [before, items.len()]

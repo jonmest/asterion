@@ -39,10 +39,10 @@ test "a function is kept where `kept` is written" {
   assert(sum == 5)
 }
 
-trait Each { fn each(self, action: fn(i32) -> Unit) -> Unit }
+trait Each { fn each[E](self, action: fn(i32) -> Unit does E) -> Unit does E }
 
 impl Each for Button {
-  fn each(self, action: fn(i32) -> Unit) -> Unit {
+  fn each[E](self, action: fn(i32) -> Unit does E) -> Unit does E {
     action((self.on_click)())
   }
 }

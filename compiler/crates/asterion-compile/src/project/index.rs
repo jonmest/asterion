@@ -440,6 +440,7 @@ pub(super) fn owner(declared: &Declared<'_>, ty: TyId) -> Option<Owner> {
         | Ty::Function(_)
         | Ty::Row(_)
         | Ty::Effect(..)
+        | Ty::Shared(_)
         | Ty::Variable(_) => None,
     }
 }

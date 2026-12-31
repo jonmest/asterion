@@ -87,11 +87,11 @@ fn next_entry[E](
       }
 
       Entry(kind) => {
-        let found = fn(key: String) {
+        let entry = entry_of(head, kind, fn(key) {
           let value = long.get(key).or(said.get(key)).or(for_all.get(key))
           value.filter(fn(value) !value.is_empty())
-        }
-        return Some((entry_of(head, kind, found)?, for_all))
+        })?
+        return Some((entry, for_all))
       }
 
       Unknown => Fail.raise(TarError.Unsupported {

@@ -389,6 +389,7 @@ impl Checker<'_, '_> {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => {
                 return Err(self.no_record(ty, node));
             }
@@ -480,7 +481,8 @@ impl Checker<'_, '_> {
             | Ty::Associated(_)
             | Ty::Function(_)
             | Ty::Row(_)
-            | Ty::Effect(..) => {
+            | Ty::Effect(..)
+            | Ty::Shared(_) => {
                 let ty = self.writer().text(ty);
                 let message = format!("this is `{ty}`, which is not a tuple");
                 return self.fail(SpecRule::EXP_25, self.node(value), message);

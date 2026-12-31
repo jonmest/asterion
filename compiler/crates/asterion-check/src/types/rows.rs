@@ -106,7 +106,8 @@ impl Unifier {
                 | Ty::Associated(_)
                 | Ty::Tuple(_)
                 | Ty::Function(_)
-                | Ty::Effect(..) => {}
+                | Ty::Effect(..)
+                | Ty::Shared(_) => {}
             }
         }
         effects
@@ -413,6 +414,9 @@ impl Unifier {
         }
         let mut known = Vec::new();
         for effect in effects.known {
+            if self.is_checked && matches!(self.get(effect), Ty::Shared(_)) {
+                continue;
+            }
             known.push(self.finish(effect, target, done, depth + 1)?);
         }
         Ok(target.add(Ty::Row(Row::sorted(known))))

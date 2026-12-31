@@ -46,7 +46,7 @@ A `local` value may be used, but not kept. Ordinary code does not need this word
   - A function of an implementation stands where the function of the trait is expected, so it SHALL NOT keep an argument that the trait does not keep. A parameter for which the implementation writes no mode has the mode of the same parameter in the trait: with `fn display(local self) -> String` in `Display`, `fn display(self) -> String` in an implementation has a `local` `self`, and its body is checked as such. Writing the same mode is allowed, and writing `kept` where the trait has a `local` parameter is an error.
 
 ## 4. Closures
-- **[MODE-20]** A closure that uses a `local` value from outside is itself `local`, for as long as that value. A closure that uses a `mut` variable from outside shares that variable rather than copying it, so it is also `local` to the variable's block. To keep the current value instead, copy it first: `let now = total`.
+- **[MODE-20]** A closure that uses a `local` value from outside is itself `local`, for as long as that value. A closure that uses a `mut` variable from outside shares that variable rather than copying it, so it is also `local` to the variable's block, and if the variable changes, the closure has an effect (`[EFF-59]`). To keep the current value instead, copy it first: `let now = total`.
 - **[MODE-30]** Closures SHALL NOT refer to themselves or to each other in a circle. Top-level functions can.
 
 ## 5. Cleanup and `panic`

@@ -28,7 +28,11 @@ impl Checker<'_, '_> {
                 }
                 Ty::Row(row) => left.extend(&row.effects),
                 Ty::Associated(associated) => left.push(associated.of),
-                Ty::Error(_) | Ty::Primitive(_) | Ty::Param(_) | Ty::Variable(_) => {}
+                Ty::Error(_)
+                | Ty::Primitive(_)
+                | Ty::Param(_)
+                | Ty::Shared(_)
+                | Ty::Variable(_) => {}
             }
         }
         named.sort_by_key(|item| self.text(item.name));
