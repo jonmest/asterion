@@ -1,6 +1,7 @@
 //! The functions of `std/async` that compiled code calls.
 
 use std::hash::{BuildHasher, Hasher, RandomState};
+use std::sync::Arc;
 use std::time::Duration;
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape};
@@ -14,14 +15,14 @@ use asterion_runtime_values::{text, values};
 
 use super::channels::{self, Channel, Done, STUCK, Then};
 use super::locking::{self, Guarded};
-use super::locks::{self, Without};
+use super::locks::{Lock, Without};
 use super::publishers;
 use super::scheduler::{self, Timer};
 use super::scopes::{self, Opening, Reason};
 use super::{
     Clock, Native, Running, Target, answer, channel_from, channel_object, closure_target, current,
-    current_of, id_of, innermost, is_innermost_task, native, option, registry, results, stopping,
-    suspend, system_target, target_of, with,
+    current_of, id_of, innermost, is_innermost_task, lock_object, native, option, registry,
+    results, stopping, suspend, system_target, target_of, with,
 };
 
 const OUTSIDE: &str = "code inside `async.simulated` waited on a task or handler from outside";
@@ -251,10 +252,9 @@ pub extern "C" fn ast_async_chance(handlers: u64, key: u64) -> u64 {
 /// `Lock.new(at_most:)` (EFF-47).
 #[must_use]
 pub extern "C" fn ast_async_lock(places: u64) -> u64 {
-    let lock = registry::next();
-    let made = locks::Lock::new(usize::try_from(places).unwrap_or(usize::MAX));
-    with(|world| world.locks.insert(lock, made));
-    native(Native::Lock, lock)
+    let lock = Lock::new(usize::try_from(places).unwrap_or(usize::MAX));
+    with(|world| world.locks.insert(lock.id, Arc::clone(&lock)));
+    lock_object(lock)
 }
 
 /// `lock.run(body)` with the handlers of the call and the key of `Async`.

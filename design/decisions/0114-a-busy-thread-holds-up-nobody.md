@@ -34,6 +34,8 @@ A thread that waits in a call of the system, such as for a slow disk, counts as 
 
 **The turn of a handler is free when a clause gives it back,** and one task that waits for it is woken to ask again. Before, the turn went to that task directly. As soon as one task waited, each clause ended with a change of tasks, which takes many times as long as most clauses: with 100 tasks that share a handler on 16 threads, an operation took 1.2 microseconds, and takes 0.1 now. A task that finds the turn taken looks again for about a microsecond before it waits, because a clause never waits while it has the turn. A task that has waited for a millisecond gets the turn directly, at most one in each millisecond. A task that was woken and found the turn taken goes to the front of the line again. **So the one that waits longest gets the turn at most a millisecond after it came to the front, once the clause that runs then gives it back, and one with ten others before it after about eleven.** To that comes the time until a thread runs it, as for every task. No rule promises an order here. A `Lock` promises one, so its places still go directly to the task that came first.
 
+**Each `Lock` has a lock of its own,** as channels have. All of them were in one table for the whole program, so tasks with a lock each waited for each other: with 16 of them on 16 threads, a run took 0.4 to 0.5 microseconds, and takes 0.12 to 0.15 now.
+
 **A connection sets the time limit for the head of a request only if the head does not come whole.** It was set for each request and taken away at once, and because it was due before all other timers, it woke the thread that waits for them.
 
 | Calls to wake a thread for each request | Before | Now | Go |

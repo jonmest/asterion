@@ -34,7 +34,7 @@ pub(crate) fn suspended(task: Id) {
 }
 
 /// The same, when the caller has the task at hand.
-fn suspended_cell(found: &Cell) {
+pub(crate) fn suspended_cell(found: &Cell) {
     if found.clock == Clock::Real {
         return;
     }
