@@ -201,6 +201,19 @@ impl Module {
         let heading = format!("Functions of `{}`", ty.name);
         let mut sections = self.sections().into_iter();
         let section = sections.find(|section| ty.is_type() && section.heading == heading);
+        // An index can have more of them, which it passes on by name.
+        let section = section.map(|mut section| {
+            let more = self.items.iter().filter(|item| {
+                item.kind == Kind::Function
+                    && item.of.is_none()
+                    && item.written_with.as_ref() == Some(&ty.name)
+            });
+            let more: Vec<_> = more
+                .filter(|item| !section.items.iter().any(|own| own.name == item.name))
+                .collect();
+            section.items.extend(more);
+            section
+        });
         section.or_else(|| {
             let own = self.items.iter().filter(|item| {
                 // Those that use an effect are called after the module.
