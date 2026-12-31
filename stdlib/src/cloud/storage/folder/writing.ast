@@ -264,10 +264,8 @@ pub(pkg) fn finish(
   only: PutCondition,
 ) -> Unit does Disk {
   // Who got no answer asks again.
-  let there: Result[notes.Found, StorageError] = {
-    with folder.changing.run
-    notes.look(folder.path, upload.key)?
-  }
+  let there: Result[notes.Found, StorageError] =
+    folder.changing.run { notes.look(folder.path, upload.key)? }?
 
   if there.ok().and_then(fn(there) there.upload) == Some(upload.id) {
     return

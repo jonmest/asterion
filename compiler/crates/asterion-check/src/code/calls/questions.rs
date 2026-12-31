@@ -258,6 +258,7 @@ impl Checker<'_, '_> {
         let id = call.id;
         let called = self.called_text(id);
         let is_wanted = self.wanted_of(call, &failures).is_some();
+        let is_kept = is_wanted && self.has_written_type(id);
         let [first, second] = failures.map(|effect| self.error_of(effect).unwrap_or(effect));
         let (one, other) = self.writer().both(first, second);
         let message = format!(
@@ -265,7 +266,7 @@ impl Checker<'_, '_> {
         );
         let place = self.place(self.node(id));
         let hint = Hint {
-            message: if is_wanted {
+            message: if is_kept {
                 format!("write `?` after it: the `Result` keeps `{one}`, and `{other}` goes on")
             } else {
                 "write `?` after it to pass both on".to_owned()
@@ -276,8 +277,12 @@ impl Checker<'_, '_> {
                 text: "?".to_owned(),
             }],
         };
-        let mut report = Report::new(SpecRule::EFF_19, place, message).hint(hint);
-        if !is_wanted {
+        let mut report = Report::new(SpecRule::EFF_19, place, message);
+        // With only a `?`, the `Result` that is needed would be missing.
+        if is_kept || !is_wanted {
+            report = report.hint(hint);
+        }
+        if !is_kept {
             report = report.note(self.advice_for_one(id, given, &one));
         }
         let error = self.report(report);

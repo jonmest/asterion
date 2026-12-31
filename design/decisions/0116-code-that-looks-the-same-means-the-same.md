@@ -41,3 +41,8 @@ Now a capital letter says that a handler answers this call. Everything else is a
 **Nothing comes with an effect any more.** The functions in the file of an effect could be called with its name although the index did not pass them on. Now an index passes them on by name, as every other function (`[MOD-45]`). `std/system/console` is the module of `Console`: it has what `std/core/output` declares, which only the library imports. So `console.ask`, `console.styled`, and `console.collected` are in one place.
 
 **`deriving (Remote)`** still writes `Notes.through` and `Notes.serve`, because two effects of one module would both have a `through`. Calls between programs are designed anew, and the names go with it.
+
+### `?` passes all failures on
+`?` after a call that can fail in several ways kept one of them wherever a `Result` with that error was needed: for a parameter, for the result of a function, and in `resume(sign_up(name)?)`. The reader could only know which one by looking up a type somewhere else, and a change there changed which failures went on.
+
+Now only a `let` with a written type keeps one, so the line itself says which (`[EFF-50]`). Of 58 places in the library, the packages, the examples, and the tests, 51 were such a `let` already. The others are a line longer.

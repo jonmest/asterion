@@ -451,7 +451,7 @@ let sum = attempt { i32.parse("4")? + i32.parse("many")? }
 sum.is_err()   // true
 ```
 
-A function can fail in several ways, and `?` passes all of them on. To look at one, say which one you want, and `?` passes on only the others:
+A function can fail in several ways, and `?` passes all of them on. To look at one, write its type at a `let`, and `?` passes on only the others:
 
 ```ml
 type OrderError = NoLines | NotEnough deriving (Eq, Debug)
@@ -470,6 +470,22 @@ fn answer_to(lines: i32) -> String does Fail[String] {
 answer_to(2)   // Ok("it costs 20")
 answer_to(0)   // Ok("we cannot do that")
 answer_to(500)   // Err("the database is gone")
+```
+
+Only the type of a `let` does this, so the line with the `?` says which failure stays. To answer each of them, give a `handle` a clause for each:
+
+<!-- goes on -->
+```ml
+fn told(lines: i32) -> String {
+  handle "it costs ${place(lines)?}" {
+    Fail[OrderError].raise(error) => "we cannot do that: ${error.debug()}"
+    Fail[String].raise(why) => "try again later: ${why}"
+  }
+}
+
+told(2)   // "it costs 20"
+told(0)   // "we cannot do that: NoLines"
+told(500)   // "try again later: the database is gone"
 ```
 
 A failure that leaves `main` is written to the error output, and the program ends with exit code 1. Its type needs a `Display`, or is a `String`. So this is how a command says that something is wrong:

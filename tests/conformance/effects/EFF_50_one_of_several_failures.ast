@@ -1,5 +1,5 @@
-// A `?` after a call that can fail in several ways passes on all failures, except the one whose
-// `Result` is needed there.
+// A `?` after a call that can fail in several ways passes on all failures, except the one that the type of a
+// `let` names.
 
 type OrderError =
   | NoLines
@@ -34,13 +34,15 @@ fn at_a_let(lines: i32) -> String does Fail[StoreError] {
 }
 
 fn as_a_result(lines: i32) -> Result[i64, OrderError] does Fail[StoreError] {
-  place(lines)?
+  let placed: Result[i64, OrderError] = place(lines)?
+  placed
 }
 
 fn shown(placed: Result[i64, OrderError]) -> String { placed.debug() }
 
 fn as_an_argument(lines: i32) -> String does Fail[StoreError] {
-  shown(place(lines)?)
+  let placed: Result[i64, OrderError] = place(lines)?
+  shown(placed)
 }
 
 fn after_a_block(lines: i32) -> String does Journal, Fail[StoreError] {
@@ -119,7 +121,10 @@ fn sign_up(name: String) -> Unit does Fail[OrderError], Fail[StoreError] {
 
 fn signed_up(name: String) -> Result[Unit, OrderError] does Fail[StoreError] {
   handle Accounts.sign_up(name) {
-    Accounts.sign_up(name) => resume(sign_up(name)?)
+    Accounts.sign_up(name) => {
+      let made: Result[Unit, OrderError] = sign_up(name)?
+      resume(made)
+    }
   }
 }
 
@@ -146,7 +151,8 @@ fn told[T, X, Y, E](
 }
 
 fn kept_after_telling(lines: i32) -> Result[i64, OrderError] does Journal, Fail[StoreError] {
-  told { place(lines)? }?
+  let placed: Result[i64, OrderError] = told { place(lines)? }?
+  placed
 }
 
 fn told_only(lines: i32) -> i64 does Journal, Fail[OrderError], Fail[StoreError] {

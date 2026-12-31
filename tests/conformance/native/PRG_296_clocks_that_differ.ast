@@ -87,7 +87,7 @@ test "a clock that is set right, or from one side to the other, while the progra
 test "a refusal of a clock that is right is no reason for another try" {
   let result: Result[(Result[Response, HttpError], usize), AwsError] = attempt {
     let mut count = 0usize
-    let answer: Result[Response, HttpError] = {
+    let answer = {
       with time.clock_at(noon())
       with http.answered(fn(_) {
         count += 1
@@ -95,11 +95,13 @@ test "a refusal of a clock that is right is no reason for another try" {
       })
 
       with aws.keys(Credentials.new("AKIDEXAMPLE", "a secret"))
-      aws.send(
+      let answer: Result[Response, HttpError] = aws.send(
         Request.new(Get, "https://sqs.eu-north-1.amazonaws.com/"),
         "sqs",
         "eu-north-1",
       )?
+
+      answer
     }
 
     (answer, count)
