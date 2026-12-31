@@ -12,7 +12,7 @@ use crate::files::folder;
 const PARTS: usize = 8;
 
 /// The modules whose functions are all in `benchmarks/sweep`, and the word that a case begins with.
-const SWEPT: [(&str, &str); 16] = [
+const SWEPT: [(&str, &str); 18] = [
     ("std/core/array", "array"),
     ("std/core/char", "char"),
     ("std/core/compare", "compare"),
@@ -28,6 +28,8 @@ const SWEPT: [(&str, &str); 16] = [
     ("std/core/range", "range"),
     ("std/core/result", "result"),
     ("std/core/set", "set"),
+    ("std/core/sorted_map", "sorted_map"),
+    ("std/core/sorted_set", "sorted_set"),
     ("std/core/string", "string"),
 ];
 

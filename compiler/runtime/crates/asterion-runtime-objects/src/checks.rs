@@ -94,6 +94,15 @@ pub(crate) fn count_bytes(bytes: u64) {
     BYTES.fetch_add(bytes, Ordering::Relaxed);
 }
 
+/// Takes back that an object of this many bytes was made, while objects are checked.
+pub(crate) fn uncount(bytes: u64) {
+    if matches!(checking(), Checking::No | Checking::Sampled) {
+        return;
+    }
+    MADE.fetch_sub(1, Ordering::Relaxed);
+    BYTES.fetch_sub(bytes, Ordering::Relaxed);
+}
+
 /// Whether objects are marked: `ASTERION_CHECK_OBJECTS=2`.
 pub(crate) fn marked() -> bool {
     checking() == Checking::Marked

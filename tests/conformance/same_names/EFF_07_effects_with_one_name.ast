@@ -1,0 +1,136 @@
+import std/async
+import std/observe/log
+import std/time (Duration)
+
+import same_names/journal
+import same_names/ledger
+
+fn deep(count: i32) -> i32 does journal.Log, log.Log {
+  if count == 0 { return 0 }
+  log.info("at ${count}")
+  journal.Log.write("line ${count}", 2) + deep(count - 1)
+}
+
+test "an effect of the program is not the one of the library with its name" {
+  let mut entries: Array[String] = []
+  let sum = handle {
+    handle deep(3) {
+      journal.Log.write(line, times) => resume(line.byte_len().to_i32() * times)
+    }
+  } {
+    log.Log.write(entry) => {
+      entries = entries.push(entry.message)
+      resume(())
+    }
+  }
+
+  assert(sum == 36)
+  assert(entries == ["at 3", "at 2", "at 1"])
+}
+
+fn both(count: i32) -> String does journal.Log, ledger.Log {
+  if count == 0 { return "" }
+  let lines = journal.logged(count)
+  "${lines}${ledger.logged(count)};${both(count - 1)}"
+}
+
+test "two modules have an effect with the same name" {
+  let text = handle {
+    handle both(2) {
+      journal.Log.write(line, times) => resume(line.byte_len().to_i32() * times)
+    }
+  } {
+    ledger.Log.first() => resume("<")
+    ledger.Log.write(entry) => resume("[${entry}]")
+  }
+  assert(text == "24<[1][2];12<[1];")
+}
+
+fn gives_up[E](error: E, now: Bool) -> i32 does Fail[E] {
+  if now { Fail.raise(error) } else { 1 }
+}
+
+fn in_two_ways(way: i32) -> i32 does Fail[journal.Problem], Fail[ledger.Problem] {
+  let one = gives_up(journal.Problem { line: "a line" }, way == 1)?
+  let other = gives_up(ledger.Problem { code: 3, count: 4 }, way == 2)?
+  one + other
+}
+
+fn way(way: i32) -> String {
+  handle "${in_two_ways(way)?}" {
+    Fail[journal.Problem].raise(problem) => "journal ${problem.line}"
+    Fail[ledger.Problem].raise(problem) => "ledger ${problem.code + problem.count}"
+  }
+}
+
+test "a failure is that of the type of its module" {
+  assert([0, 1, 2].map(way) == ["2", "journal a line", "ledger 7"])
+}
+
+fn swapped[T](value: T) -> T does journal.Store[T] {
+  let before = journal.Store.get()
+  journal.Store.put(value)
+  before
+}
+
+fn stored() -> String does journal.Store[journal.Problem], journal.Store[ledger.Problem] {
+  let one = swapped(journal.Problem { line: "new" })
+  let other = swapped(ledger.Problem { code: 7, count: 8 })
+  "${one.line} ${other.count}"
+}
+
+test "the types inside of an effect tell its versions apart" {
+  let mut line = journal.Problem { line: "old" }
+  let mut code = ledger.Problem { code: 1, count: 2 }
+
+  let text = handle {
+    handle stored() {
+      journal.Store[journal.Problem].get() => resume(line)
+      journal.Store[journal.Problem].put(value) => {
+        line = value
+        resume(())
+      }
+    }
+  } {
+    journal.Store[ledger.Problem].get() => resume(code)
+    journal.Store[ledger.Problem].put(value) => {
+      code = value
+      resume(())
+    }
+  }
+
+  assert("${text} ${line.line} ${code.count}" == "old 2 new 8")
+}
+
+test "only the `Fail` of the library is never asked with `Never`" {
+  let count = handle journal.count_twice() {
+    journal.Fail.raise(_) => resume(0)
+    journal.Fail.count() => resume(5)
+  }
+  assert(count == 12)
+}
+
+fn adds(times: i32) -> Unit does journal.Async {
+  for _ in 0..times {
+    let _ = journal.Async.sleep(1)
+  }
+}
+
+fn added(times: i32) -> i32 does async.Async {
+  let mut total = 0
+  handle async.scope(fn(scope) {
+    for _ in 0..8 { scope.spawn { adds(times) } }
+    async.Async.sleep(Duration.millis(1))
+  }) {
+    journal.Async.sleep(count) => {
+      total += count
+      resume(total)
+    }
+  }
+
+  total
+}
+
+test "tasks share the handler of an effect that is called `Async` one after the other" {
+  assert(async.simulated(fn() added(200)) == 1600)
+}

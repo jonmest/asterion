@@ -6,10 +6,11 @@ use std::collections::BTreeMap;
 use asterion_abi::Kind;
 use asterion_runtime_objects::objects;
 
-use super::find::Search;
+use super::find::{Search, value};
+use super::next_leaf;
 use super::nodes::{self, BRANCH, ENTRIES, KEYS, LEAF, REST, ROOT, WIDTH};
-use super::remove::FEW;
-use super::{next_leaf, put, put_owned, value, without, without_owned};
+use super::put::{put, put_owned};
+use super::remove::{FEW, without, without_owned};
 use crate::orders::{Compares, WithOrder};
 use crate::{arrays, text, values};
 
@@ -19,6 +20,10 @@ impl Compares for Numbers {
     fn order(&mut self, left: u64, right: u64) -> Ordering {
         left.cmp(&right)
     }
+
+    fn hash(&mut self, _: u64) -> u64 {
+        0
+    }
 }
 
 struct ByText;
@@ -26,6 +31,10 @@ struct ByText;
 impl Compares for ByText {
     fn order(&mut self, left: u64, right: u64) -> Ordering {
         text::bytes(left).cmp(text::bytes(right))
+    }
+
+    fn hash(&mut self, _: u64) -> u64 {
+        0
     }
 }
 

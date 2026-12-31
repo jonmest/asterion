@@ -133,6 +133,8 @@ pub mod paths {
         SESSIONS = "std/web/sessions";
         SET = "std/core/set";
         SETTINGS = "std/system/settings";
+        SORTED_MAP = "std/core/sorted_map";
+        SORTED_SET = "std/core/sorted_set";
         SQLITE = "std/database/sqlite";
         STORAGE = "std/cloud/storage";
         STREAM = "std/core/stream";
@@ -230,6 +232,8 @@ pub mod names {
         SESSION_STORE = SESSIONS "SessionStore";
         SET = SET "Set";
         SHAPED = ENCODING "Shaped";
+        SORTED_MAP = SORTED_MAP "SortedMap";
+        SORTED_SET = SORTED_SET "SortedSet";
         SPAWN = ASYNC_SCOPE "spawn";
         SQLITE = SQLITE "Sqlite";
         STORAGE = STORAGE "Storage";

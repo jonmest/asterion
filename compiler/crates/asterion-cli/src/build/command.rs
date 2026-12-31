@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use asterion_compile::PackageTarget;
+use asterion_core::FoundBy;
 
 use crate::build::dist;
 use crate::build::foreign::{self, Wanted};
@@ -47,7 +48,7 @@ pub(crate) fn run(
     }
     changes::api::warn(path, &compiled.compilation.apis, err)?;
     changes::proto::warn(path, err)?;
-    let program = program.for_main();
+    let program = program.with_keys_found_by(FoundBy::Order).for_main();
     let places = &compiled.places;
     let folders = places.iter().enumerate();
     let folders: Vec<_> = folders.map(|(index, place)| folder(index, place)).collect();

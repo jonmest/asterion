@@ -18,6 +18,7 @@ fn values(count: i64) -> i64 does Async, Fail[Closed] {
     questions.send(number)?
     number = answers.receive().ok_or(Closed)?
   }
+
   questions.close()
   number
 }
@@ -43,14 +44,21 @@ fn tasks(count: i64) -> i64 does Async {
 fn requests() -> Unit does Async, Console, HttpServer, log.Log, tcp.Tcp {
   let address = tcp.served(fn(_) (), fn(address) address).expect("a port that is free")
   print_line(address)
+
   with scope = async.scope
   let ends: Channel[Unit] = scope.channel(1)
+
   let end = fn(_request: Request) -> Response {
     let _ = ends.send_now(())
     http.text("/end")
   }
-  let routes = [Route.get("/short", fn(_) http.text("/short")), Route.get("/end", end)]
-  let server = scope.spawn { HttpServer.serve(address, routes).expect("the server listens") }
+
+  let routes = [
+    Route.get("/short", fn(_) http.text("/short")),
+    Route.get("/end", end),
+  ]
+
+  let server = scope.spawn { http.serve(address, routes).expect("the server listens") }
   let _ = ends.receive()
   server.cancel()
 }

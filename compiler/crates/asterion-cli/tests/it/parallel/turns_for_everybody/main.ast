@@ -30,5 +30,6 @@ fn main() -> Unit does (Console, Async) {
     }
     Tally.left() => resume(left)
   }
-  Console.print_line("everybody had a turn")
+
+  print_line("everybody had a turn")
 }

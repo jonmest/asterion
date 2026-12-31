@@ -3,7 +3,8 @@
 use asterion_abi::Kind;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_values::{arrays, lists, maps, places};
+use asterion_runtime_values::maps::{self, hashes};
+use asterion_runtime_values::{arrays, lists, places, text};
 
 pub(crate) extern "C" fn ast_array_new(length: u64, objects: u64) -> u64 {
     let kind = if objects == 0 {
@@ -92,6 +93,58 @@ pub(crate) extern "C" fn ast_map_put_owned(
 
 pub(crate) extern "C" fn ast_map_without_owned(map: u64, place: u64) -> u64 {
     maps::without_owned(map, place)
+}
+
+pub(crate) extern "C" fn ast_map_entries(map: u64, kinds: u64) -> Pair {
+    maps::entries(map, kinds)
+}
+
+pub(crate) extern "C" fn ast_map_walk(map: u64) -> Pair {
+    maps::walk(map)
+}
+
+pub(crate) extern "C" fn ast_map_walk_on(walk: u64) -> u64 {
+    maps::walk_on(walk)
+}
+
+pub(crate) extern "C" fn ast_map_revalued(map: u64, values: u64, kinds: u64) -> Pair {
+    maps::revalued(map, values, kinds)
+}
+
+pub(crate) extern "C" fn ast_map_picked(map: u64, from: u64, kinds: u64) -> u64 {
+    maps::picked(map, from, kinds)
+}
+
+pub(crate) extern "C" fn ast_map_unsorted(map: u64, kinds: u64) -> Pair {
+    maps::unsorted(map, kinds)
+}
+
+pub(crate) extern "C" fn ast_map_key(map: u64, place: u64) -> u64 {
+    maps::key(map, place)
+}
+
+pub(crate) extern "C" fn ast_map_like(map: u64, keys: u64, values: u64, kinds: u64) -> Pair {
+    maps::like(map, keys, values, kinds)
+}
+
+pub(crate) extern "C" fn ast_map_collect(keys: u64, values: u64, order: u64, kinds: u64) -> Pair {
+    maps::collected(keys, values, order, kinds)
+}
+
+pub(crate) extern "C" fn ast_hash_word(word: u64) -> u64 {
+    hashes::word(word)
+}
+
+pub(crate) extern "C" fn ast_hash_double(number: u64) -> u64 {
+    hashes::double(number)
+}
+
+pub(crate) extern "C" fn ast_hash_text(value: u64) -> u64 {
+    hashes::text(text::bytes(value))
+}
+
+pub(crate) extern "C" fn ast_hash_both(first: u64, second: u64) -> u64 {
+    hashes::both(first, second)
 }
 
 pub(crate) extern "C" fn ast_map_leaf(map: u64, place: u64) -> u64 {

@@ -9,6 +9,7 @@ which describes a type of its own, and `function(address)`, which gives the name
 its place in the code.
 """
 
+import itertools
 import json
 import struct
 
@@ -72,8 +73,9 @@ def show(ty, word, depth=0):
         if is_native(word):
             return f"a {plain_name(kind.name)}"
         inner = show(kind.inner, word, depth + 1)
-        if kind.name.startswith("Set[") and inner.startswith("Map {"):
-            return "Set" + inner[3:].replace(": ()", "")
+        for of_set, of_map in (("Set", "Map"), ("SortedSet", "SortedMap")):
+            if kind.name.startswith(f"{of_set}[") and inner.startswith(f"{of_map} {{"):
+                return of_set + inner[len(of_map):].replace(": ()", "")
         return f"{plain_name(kind.name)}({inner})"
     if word == 0:
         return "no value yet"
@@ -105,10 +107,13 @@ def show_object(kind, address, depth):
         words, more = elements_at(address)
         shown = [show(kind.element, word, depth + 1) for word in words]
         return f"[{', '.join(shown + more)}]"
-    if kind.name.startswith("Map[") and [field[0] for field in kind.fields()] == ["root", "count"]:
+    if is_map(kind):
+        name = plain_name(kind.name)
+        if is_loop(kind, address):
+            return f"a loop over a {name}"
         shown = [f"{show(k, key, depth + 1)}: {show(v, value, depth + 1)}"
                  for k, key, v, value in entries(kind, address)]
-        return f"Map {{ {', '.join(shown)} }}" if shown else "Map {}"
+        return f"{name} {{ {', '.join(shown)} }}" if shown else f"{name} {{}}"
     if kind.form == "variants":
         if kind.name.startswith("List["):
             return show_list(kind, address, depth)
@@ -140,27 +145,95 @@ def show_list(kind, address, depth):
     return f"[{', '.join(shown)}]"
 
 
+def is_map(kind):
+    return kind.form == "record" and plain_name(kind.name) in ("Map", "SortedMap") \
+        and [field[0] for field in kind.fields()] == ["root", "count"]
+
+
+def is_loop(kind, address):
+    """Whether the object is not the map but what a loop over a `Map` holds, which has the type of the map
+    (`stretches.rs`). The record of a map has four fields, and this has more."""
+    return plain_name(kind.name) == "Map" and object_at(address)[2] > 4
+
+
 def entries(kind, address):
-    """The entries of a map in the order of their keys, from the leaves of its tree."""
-    (_, tree, place), _ = kind.fields()
-    variants = host.kind(tree).variants()
-    leaf = [name for name, _ in variants].index("Leaf")
-    # A leaf has its keys and their values, and a branch its children after the first key of each.
-    (_, all_keys, keys), (_, all_values, values) = variants[leaf][1]
-    children = variants[1 - leaf][1][1][2]
-    key, value = host.kind(all_keys).element, host.kind(all_values).element
-    waiting, count = [word_at(address + place)], 0
+    """The entries of a map in the order of their keys, at most as many as are shown."""
+    (_, root, place), _ = kind.fields()
+    root = host.kind(root)
+    # The root of a `SortedMap` is a node with arrays in all its variants. That of a `Map` is declared as
+    # the arrays with its entries, and only the runtime library knows its nodes (`hashed.rs`).
+    arrays = root.variants()[0][1] if root.form == "variants" else root.fields()
+    key, value = (host.kind(ty).element for _, ty, _ in arrays[:2])
+    at = word_at(address + place)
+    if root.form == "variants":
+        found = entries_in_order(at)
+    else:
+        found = entries_by_hash(at, key)
+    for key_word, value_word in itertools.islice(found, MOST_ELEMENTS):
+        yield key, key_word, value, value_word
+
+
+def entries_in_order(node):
+    """Those of the tree of a `SortedMap`: a leaf has its keys and their values, and a branch its children
+    after a key of each."""
+    waiting = [node]
     while waiting:
-        at = waiting.pop()
-        if object_at(at)[1] != leaf:
-            waiting.extend(reversed(elements_at(word_at(at + children))[0]))
-            continue
-        pairs = zip(elements_at(word_at(at + keys))[0], elements_at(word_at(at + values))[0])
-        for key_word, value_word in pairs:
-            if count == MOST_ELEMENTS:
-                return
-            yield key, key_word, value, value_word
-            count += 1
+        node = waiting.pop()
+        first, second = (elements_at(word_at(node + FIELDS + 8 * at))[0] for at in range(2))
+        if object_at(node)[1] == 0:
+            yield from zip(first, second)
+        else:
+            waiting.extend(reversed(second))
+
+
+def entries_by_hash(node, key):
+    """Those of the tree of a `Map`, which are sorted here. After them come those whose order only the
+    program knows."""
+    found, in_order, waiting = [], [], [node]
+    while waiting:
+        node = waiting.pop()
+        _, tag, _ = object_at(node)
+        field = lambda at: word_at(node + FIELDS + 8 * at)
+        if tag >> 12 == 2:
+            waiting.append(field(0))
+            in_order = entries_in_order(field(1))
+        elif tag >> 12 == 1:
+            waiting.extend(field(2 + at) for at in range(tag & 31))
+        else:
+            # A leaf, or that of a small map. An entry is a key, its value, and its hash.
+            has_values = tag >> 10 & 1
+            each = 1 + has_values + (tag >> 11 & 1)
+            for at in range(2, 2 + (tag & 31) * each, each):
+                found.append((field(at), field(at + 1) if has_values else 0))
+            if tag >> 12 == 3:
+                # A small map keeps them in their order.
+                return found
+    found.sort(key=lambda entry: place_in_order(key, entry[0], 0))
+    return itertools.chain(found, in_order)
+
+
+def place_in_order(ty, word, depth):
+    """Something that Python orders as `deriving (Ord)` orders the values of a type."""
+    kind = host.kind(ty)
+    if depth > MOST_DEPTH or kind.form in ("unit", "function"):
+        return ()
+    if kind.form == "wrapper":
+        return place_in_order(kind.inner, word, depth)
+    if kind.form == "number":
+        data = word.to_bytes(8, "little")
+        if kind.encoding == "float":
+            number = struct.unpack("<d", data)[0] if kind.size == 8 else struct.unpack("<f", data[:4])[0]
+            return (number != number, 0 if number != number else number)
+        return int.from_bytes(data, "little", signed=kind.encoding == "signed")
+    if kind.form == "text":
+        return host.read(word + FIELDS, min(word_at(word + LENGTH), MOST_BYTES))
+    if kind.form == "array":
+        return [place_in_order(kind.element, item, depth + 1) for item in elements_at(word)[0]]
+    if kind.form not in ("record", "variants"):
+        return word
+    tag = object_at(word)[1]
+    fields = kind.fields() if kind.form == "record" else kind.variants()[tag][1]
+    return (tag, [place_in_order(ty, word_at(word + place), depth + 1) for _, ty, place in fields])
 
 
 def elements_at(address):
@@ -239,7 +312,9 @@ def parts(ty, word):
         if kind.form == "array":
             words, _ = elements_at(word)
             return [(f"[{at}]", kind.element, word) for at, word in enumerate(words)]
-        if kind.name.startswith("Map["):
+        if is_map(kind):
+            if is_loop(kind, word):
+                return []
             return [(show(k, key), v, value) for k, key, v, value in entries(kind, word)]
         fields = kind.fields() if kind.form == "record" else kind.variants()[tag][1]
         return [(name, ty, word_at(word + place)) for name, ty, place in fields]

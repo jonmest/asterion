@@ -104,7 +104,7 @@ impl<'core> Context<'core> {
 
     /// The text that finds the handler of an effect.
     pub(crate) fn effect_key(&mut self, effect: &Ty) -> Lowered<StaticId> {
-        let key = effect.to_string();
+        let key = self.key_names.text(effect);
         if let Ty::Effect { arguments, .. } = effect
             && arguments.iter().any(has_parameter)
         {
@@ -343,7 +343,7 @@ pub(crate) fn has_parameter(ty: &Ty) -> bool {
 }
 
 /// How the runtime library compares the words of two values of a type, if it does.
-fn order_of(ty: &Ty) -> Option<Order> {
+pub(crate) fn order_of(ty: &Ty) -> Option<Order> {
     match ty {
         Ty::Integer(Integer::I8 | Integer::I16 | Integer::I32 | Integer::I64) => {
             Some(Order::Signed)
