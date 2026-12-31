@@ -11,7 +11,8 @@ const ITEMS: &[(&[&str], &str)] = &[
     ),
     (
         &["iter", "into_iter", "stream"],
-        "`for` goes through the value itself, and functions such as `map` are called on it",
+        "this call is not needed: write `for item in items { ... }`, or call functions such as \
+         `map` on the value itself",
     ),
 ];
 
@@ -87,11 +88,11 @@ const ARRAYS: &[(&[&str], &str)] = &[
     ),
     (
         &["shuffle", "shuffled"],
-        "an order by chance is `random.shuffle(items)`, with `import std/system/random`",
+        "for a random order, write `random.shuffle(items)`, with `import std/system/random`",
     ),
     (
         &["find_last", "rfind", "last_index_of", "rposition"],
-        "the last one that fits is `items.reverse().find(fn(item) ...)`",
+        "the last one that meets a condition is `items.reverse().find(fn(item) ...)`",
     ),
     (
         &["is_sorted"],
@@ -138,7 +139,7 @@ const MAPS: &[(&[&str], &str)] = &[
     ),
     (
         &["find_key", "key_of"],
-        "the first entry that fits is `map.find(fn((key, value)) ...)`, a pair",
+        "the first entry that meets a condition is `map.find(fn((key, value)) ...)`, a pair",
     ),
     (
         &[
@@ -192,7 +193,7 @@ const NEW_ARRAYS: &[(&[&str], &str)] = &[(
 const OPTIONS: &[(&[&str], &str)] = &[
     (
         &["map_or"],
-        "the changed value or a default is `value.map(change).unwrap_or(default)`",
+        "for the changed value or a default, write `value.map(change).unwrap_or(default)`",
     ),
     (
         &["is_some_and", "contains", "exists"],
@@ -204,15 +205,16 @@ const OPTIONS: &[(&[&str], &str)] = &[
 const CHARACTERS: &[(&[&str], &str)] = &[
     (
         &["is_upper", "is_uppercase", "is_capital"],
-        "a capital letter has a small one: `letter.to_lower() != letter`",
+        "to ask whether it is a capital letter, write `letter.to_lower() != letter`",
     ),
     (
         &["is_lower", "is_lowercase"],
-        "a small letter is one that stays: `letter.is_letter() && letter.to_lower() == letter`",
+        "to ask whether it is a small letter, write `letter.is_letter() && letter.to_lower() == \
+         letter`",
     ),
     (
         &["is_alphanumeric", "isalnum"],
-        "ask twice: `character.is_letter() || character.is_digit()`",
+        "write both questions: `character.is_letter() || character.is_digit()`",
     ),
     (
         &["to_int", "to_i32", "to_u32"],
@@ -237,12 +239,12 @@ const TEXT: &[(&[&str], &str)] = &[
     ),
     (
         &["count"],
-        "the number of characters is `text.char_len()`, and a part is there \
-         `text.split(part).len() - 1` times",
+        "the number of characters is `text.char_len()`, and `text.split(part).len() - 1` says how \
+         many times a part is in it",
     ),
     (
         &["capitalize", "title", "titlecase"],
-        "a text with a capital letter at its start is `\"${text.take(1).to_upper()}${text.skip(1)}\"`",
+        "to begin with a capital letter, write `\"${text.take(1).to_upper()}${text.skip(1)}\"`",
     ),
     (
         &[
@@ -258,7 +260,7 @@ const TEXT: &[(&[&str], &str)] = &[
     ),
     (
         &["equals_ignore_case", "eq_ignore_case"],
-        "compare the small letters: `one.to_lower() == other.to_lower()`",
+        "compare both in small letters: `one.to_lower() == other.to_lower()`",
     ),
     (
         &["first"],
@@ -287,11 +289,11 @@ const TEXT: &[(&[&str], &str)] = &[
     ),
     (
         &["to_i32", "to_i64", "to_int", "parse_int", "parse"],
-        "a number is read with `i32.parse(text)`, which fails if the text is none",
+        "to read a number, write `i32.parse(text)?`, which fails if the text is not a number",
     ),
     (
         &["to_f64", "to_float"],
-        "a number is read with `f64.parse(text)`, which fails if the text is none",
+        "to read a number, write `f64.parse(text)?`, which fails if the text is not a number",
     ),
     (
         &["concat", "push", "append", "push_str"],

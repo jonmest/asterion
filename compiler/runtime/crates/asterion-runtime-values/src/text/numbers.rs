@@ -1,23 +1,6 @@
-//! The numbers of characters, and the two predicates of number text.
+//! The letters of Unicode, and the two predicates of number text.
 
-use crate::text::{base, make};
-
-/// The Unicode scalar value of a character.
-#[must_use]
-pub fn char_code(code: u64) -> u64 {
-    code
-}
-
-/// The character with this Unicode scalar value, if it is one.
-#[must_use]
-pub fn char_from_code(code: u64) -> u64 {
-    let valid = code <= 0x10_ffff && !(0xd800..=0xdfff).contains(&code);
-    if valid {
-        make::some_number(code)
-    } else {
-        make::none()
-    }
-}
+use crate::text::base;
 
 /// Whether a character is a letter in Unicode, as a number for a `Bool`.
 #[must_use]
@@ -82,15 +65,10 @@ fn take_digits(bytes: &[u8]) -> Option<&[u8]> {
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::{SHAPE, Shape};
-    use asterion_runtime_objects::{memory, objects};
+    use asterion_runtime_objects::objects;
 
-    use super::{char_code, char_from_code, char_is_letter, is_decimal_number, is_whole_number};
+    use super::{char_is_letter, is_decimal_number, is_whole_number};
     use crate::text::base;
-
-    fn tag(object: u64) -> u16 {
-        Shape::from_word(memory::read(object, SHAPE)).map_or(0xffff, |shape| shape.tag)
-    }
 
     // [TYP-62]
     #[test]
@@ -100,31 +78,6 @@ mod tests {
         }
         for other in ['1', ' ', '_', '-', '\n', '€', '😀'] {
             assert_eq!(char_is_letter(u64::from(other)), 0, "{other}");
-        }
-    }
-
-    // [TYP-57]
-    #[test]
-    fn characters_and_their_numbers_go_both_ways() {
-        assert_eq!(char_code(97), 97);
-        assert_eq!(char_code(0x1f600), 0x1f600);
-        for (code, valid) in [
-            (0, true),
-            (97, true),
-            (0x1f600, true),
-            (0x0010_ffff, true),
-            (0xd7ff, true),
-            (0xd800, false),
-            (0xdfff, false),
-            (0xe000, true),
-            (0x0011_0000, false),
-        ] {
-            let option = char_from_code(code);
-            assert_eq!(tag(option), u16::from(!valid), "code {code:#x}");
-            if valid {
-                assert_eq!(memory::read(option, objects::field_offset(0)), code);
-            }
-            objects::release(option);
         }
     }
 

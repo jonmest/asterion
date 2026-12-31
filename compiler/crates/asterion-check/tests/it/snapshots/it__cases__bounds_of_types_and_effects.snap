@@ -61,7 +61,7 @@ fn run(pair: Same[fn() -> i32]) -> Unit { () }
 
 type Sorted[T: Ord] = { items: Array[T] }
 trait Holds { fn held(self) -> Sorted[Self] }
-=> main:2 error[TYP-20] `Sorted[Self]`: `Self` does not implement `Ord` (to ask for this in all implementations, write `trait Holds: Ord`)
+=> main:2 error[TYP-20] `Sorted[Self]`: `Self` does not implement `Ord` (to require this of all implementations, write `trait Holds: Ord`)
 
 type Total[I: Iter[Item = i32]] = { numbers: I }
 fn run(total: Total[Array[String]]) -> Unit { () }
@@ -70,7 +70,7 @@ fn make() -> Unit { let _ = Total { numbers: ["a"] } }
 => main:3 error[TYP-34] `Total { numbers: ["a"] }`: `Item` of `Array[String]` should be `i32`, but is `String` (`Total` needs this for its type parameters)
 
 type Job[E: Ord] = { run: fn() -> Unit does E }
-=> main:1 error[TYP-20] `Ord`: `Ord` is only for types, but `E` stands for effects
+=> main:1 error[TYP-20] `Ord`: `Ord` is only for types, but `E` is for effects
 
 effect Cache[K: Ord] { fn get(key: K) -> Option[String] }
 fn get[K](key: K) -> Option[String] does Cache[K] { Cache.get(key) }

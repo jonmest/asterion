@@ -40,7 +40,7 @@ impl Checker<'_, '_> {
         let form = |of: &str| format!("`{of}.{name}({value}{more})`");
         let names = traits.iter().map(|of| self.text(of.name));
         let message = format!(
-            "`{owner}` has a function `{name}` itself, and so has the trait `{}`",
+            "both the type `{owner}` and the trait `{}` have a function `{name}`",
             names.collect::<Vec<_>>().join("`, `")
         );
         let of_traits = traits.iter().map(|of| {

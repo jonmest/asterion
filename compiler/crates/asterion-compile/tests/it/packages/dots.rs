@@ -94,10 +94,13 @@ fn a_function_that_the_index_does_not_pass_on_is_found_by_nobody() {
 #[test]
 fn a_function_that_is_private_or_of_the_package_is_not_for_others() {
     for (name, wanted) in [
-        ("secret", "`secret` is private to the module of `Day`"),
+        (
+            "secret",
+            "`secret` can be used only in the module that declares `Day`, because it has no `pub`",
+        ),
         (
             "number",
-            "`number` can only be used inside of the package of `Day`",
+            "`number` can be used only in the package that declares `Day`",
         ),
     ] {
         let main = format!("import calendar (Day)\n\nfn f(day: Day) -> i32 {{ day.{name}() }}\n");
@@ -167,8 +170,8 @@ fn an_index_has_no_second_function_for_a_type() {
     assert_eq!(
         problems(&twice),
         [
-            "calendar/lib.ast:2 error[MOD-45] `lib` has a function `next` for `Day`, and the file of \
-             `Day` has one too"
+            "calendar/lib.ast:2 error[MOD-45] two functions for `Day` are called `next`: one in \
+             `lib`, and one in the file that declares `Day`"
         ]
     );
     // One that takes or gives something else is no second one.

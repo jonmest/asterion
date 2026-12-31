@@ -192,6 +192,7 @@ impl Scan {
             | Value::Global(_)
             | Value::Not(_)
             | Value::Bits { .. }
+            | Value::Count { .. }
             | Value::Call(..)
             | Value::CallClosure(..)
             | Value::Runtime(..)

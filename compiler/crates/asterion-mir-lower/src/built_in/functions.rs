@@ -220,18 +220,11 @@ impl Lowering<'_, '_> {
         match (function, values) {
             (BuiltIn::CharCode, [character]) => {
                 let ty = Ty::Integer(Integer::U32);
-                let value = Value::Runtime(RuntimeFunction::CharCode, vec![character.local]);
-                self.assign("code", ty, value)
+                // A character is its number.
+                self.assign("code", ty, Value::Copy(character.local))
             }
-            (BuiltIn::CharFromCode, [code]) => {
-                let ty = self.option_type(Ty::Char)?;
-                let value = Value::Runtime(RuntimeFunction::CharFromCode, vec![code.local]);
-                self.assign("character", ty, value)
-            }
-            (BuiltIn::CharIsLetter, [character]) => {
-                let value = Value::Runtime(RuntimeFunction::CharIsLetter, vec![character.local]);
-                self.assign("letter", Ty::Bool, value)
-            }
+            (BuiltIn::CharFromCode, [code]) => self.char_from_code(code.local),
+            (BuiltIn::CharIsLetter, [character]) => self.is_letter(character.local),
             (BuiltIn::Chars, [text]) => {
                 let ty = Ty::Array(Box::new(Ty::Char));
                 let value = Value::Runtime(RuntimeFunction::TextChars, vec![text.local]);

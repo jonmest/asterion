@@ -114,7 +114,7 @@ pub(crate) fn advice(program: Program<'_>, import: &Import, place: Location) -> 
             *module == paths::CORE || program.modules.find_in_library(module).is_some()
         });
         if module.is_some_and(|module| needs_no_import(program, module)) {
-            let note = "what it had needs no import now: leave the import out";
+            let note = "its names need no import any more: leave the import out";
             return vec![Advice::Note(note.to_owned())];
         }
         let advice = module.map(|module| {
@@ -190,7 +190,9 @@ fn can_be_imported(program: Program<'_>, to: Place<'_>) -> bool {
 fn without_import(program: Program<'_>, to: Place<'_>, why: &str) -> Option<String> {
     let name = to.name;
     if is_in_prelude(program, to) {
-        return Some(format!("every module knows `{name}`, without an import"));
+        return Some(format!(
+            "`{name}` needs no import: it can be used everywhere"
+        ));
     }
     if to.module != paths::CORE {
         program.modules.find_in_library(to.module)?;

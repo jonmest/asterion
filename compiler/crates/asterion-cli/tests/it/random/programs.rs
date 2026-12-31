@@ -12,6 +12,9 @@ use crate::program;
 /// The number of programs that must run on the native target, not counting the ones it refuses.
 const AT_LEAST: usize = 12;
 
+/// The kind of programs whose panics have to list the calls of the program as it was written.
+const LISTS_CALLS: &str = "chains";
+
 const REFUSED: &str = "not yet on the native target";
 
 /// What happened to one program.
@@ -42,8 +45,18 @@ fn printed(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
+/// The message of a panic and its calls.
+fn panic_of(output: &Output) -> String {
+    let errors = String::from_utf8_lossy(&output.stderr);
+    errors
+        .find("panic: ")
+        .and_then(|at| errors.get(at..))
+        .unwrap_or_default()
+        .to_owned()
+}
+
 /// Runs the package on both targets and compares.
-fn compare(package: &Path) -> Outcome {
+fn compare(kind: &str, package: &Path) -> Outcome {
     let path = package.to_str().unwrap();
     let expected = program::asterion(&["run", "--target", "browser", path]);
     let native = Command::new(env!("CARGO_BIN_EXE_asterion"))
@@ -55,6 +68,19 @@ fn compare(package: &Path) -> Outcome {
     if errors.contains(REFUSED) {
         let reason = errors.lines().find(|line| line.contains(REFUSED));
         return Outcome::Skipped(reason.unwrap_or_default().trim().to_owned());
+    }
+    if kind == LISTS_CALLS {
+        let as_written = Command::new(env!("CARGO_BIN_EXE_asterion"))
+            .args(["run", "--target", "native", path])
+            .env("ASTERION_FOR_DEBUGGER", "1")
+            .output()
+            .unwrap();
+        let [calls, right] = [&native, &as_written].map(panic_of);
+        if calls != right {
+            return Outcome::Different(format!(
+                "{path}\n--- as written\n{right}--- joined\n{calls}"
+            ));
+        }
     }
     // A program that does not compile says the same on both targets, and shows nothing.
     let has_run = matches!(expected.status.code(), Some(0 | 101));
@@ -94,6 +120,14 @@ fn random_programs_do_the_same_if_other_code_changes_what_a_function_reads() {
     compare_programs("shared");
 }
 
+/// Programs whose loops hand their elements on in arrays. If the native one panics, its calls have to be those of the
+/// program as it was written, which is what a debugger gets.
+// [ARC-18], [TYP-84], [MODE-42]
+#[test]
+fn random_programs_do_the_same_if_their_loops_become_one() {
+    compare_programs("chains");
+}
+
 /// Programs whose steps change something inside of a variable, while somebody else has the old value, the position
 /// changes, or the step stops in its middle.
 // [ARC-18], [EXP-07]
@@ -123,7 +157,14 @@ fn compare_programs(kind: &str) {
     let outcomes: Vec<Outcome> = thread::scope(|scope| {
         let running: Vec<_> = packages
             .chunks(packages.len().div_ceil(8).max(1))
-            .map(|chunk| scope.spawn(|| chunk.iter().map(|path| compare(path)).collect::<Vec<_>>()))
+            .map(|chunk| {
+                scope.spawn(|| {
+                    chunk
+                        .iter()
+                        .map(|path| compare(kind, path))
+                        .collect::<Vec<_>>()
+                })
+            })
             .collect();
         running
             .into_iter()

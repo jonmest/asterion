@@ -185,12 +185,13 @@ impl Checker<'_, '_> {
         let error = self.error_of(effect).unwrap_or(effect);
         let one = self.writer().text(error);
         let message = format!(
-            "`?` passes all failures of `{called}` on, and a `Result` with the error `{one}` is needed here"
+            "the code around this takes a `Result` with the error `{one}`, but `?` passes on every \
+             failure of `{called}`"
         );
         let report = Report::new(SpecRule::EFF_50, self.place(self.node(id)), message);
         let kept = self.kept_text(id, given, &one);
         let error = self.report(report.note(format!(
-            "to keep this one, give it a name in a line before: `{kept}`"
+            "to keep that error, write this on a line before: `{kept}`"
         )));
         self.poison(error)
     }
@@ -208,10 +209,10 @@ impl Checker<'_, '_> {
         let (one, other) = self.writer().both(first, second);
         let fails = format!("`{called}` can fail with `{one}` and with `{other}`");
         let message = if self.is_undecided(error) {
-            format!("{fails}, and nothing says which one this `Result` has")
+            format!("{fails}, and the code does not say which one is in this `Result`")
         } else {
             let error = self.writer().text(error);
-            format!("{fails}, but the `Result` that is needed here has the error `{error}`")
+            format!("{fails}, but the code around this takes a `Result` with the error `{error}`")
         };
         let report = Report::new(SpecRule::EFF_50, self.place(self.node(id)), message);
         let report = report.note(self.advice_for_one(id, given, &one));
@@ -224,8 +225,7 @@ impl Checker<'_, '_> {
     pub(crate) fn report_question_of_several(&mut self, id: ExprId, several: Several) -> TyId {
         let called = self.called_text(id);
         let message = format!(
-            "a `Result` is needed here, but `{called}` can fail in several ways, and `?` passes all of \
-             them on"
+            "the code around this takes a `Result`, but `?` passes on every failure of `{called}`"
         );
         let first = self.error_of(several.first).unwrap_or(several.first);
         let one = self.writer().text(first);
@@ -248,7 +248,7 @@ impl Checker<'_, '_> {
             }
             Some((call, given, error)) => {
                 let kept = self.kept_text(call, given, &self.writer().text(error));
-                format!("look at it: `{kept}`")
+                format!("keep it as a value: `{kept}`")
             }
             None => LOOK_AT_RESULT.to_owned(),
         }

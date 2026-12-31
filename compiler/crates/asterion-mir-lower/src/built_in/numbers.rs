@@ -11,7 +11,7 @@ use crate::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
 use crate::types;
 use asterion_mir::LocalId;
-use asterion_mir::{BitOperator, FloatOperator, Operator, Value};
+use asterion_mir::{BitOperator, CountOperator, FloatOperator, Operator, Value};
 
 impl Lowering<'_, '_> {
     /// A function of numbers.
@@ -89,13 +89,16 @@ impl Lowering<'_, '_> {
         }
         if let BuiltIn::Count(operation, integer) = function {
             let value = first_argument(values)?.local;
-            let code = self.number_code(Number::Integer(integer))?;
-            let runtime = match operation {
-                CountOperation::Ones => RuntimeFunction::CountOnes,
-                CountOperation::LeadingZeros => RuntimeFunction::LeadingZeros,
-                CountOperation::TrailingZeros => RuntimeFunction::TrailingZeros,
+            let operator = match operation {
+                CountOperation::Ones => CountOperator::Ones,
+                CountOperation::LeadingZeros => CountOperator::LeadingZeros,
+                CountOperation::TrailingZeros => CountOperator::TrailingZeros,
             };
-            let count = Value::Runtime(runtime, vec![value, code]);
+            let count = Value::Count {
+                operator,
+                number: types::number_type(Number::Integer(integer)),
+                operand: value,
+            };
             return self.assign("count", Ty::Integer(Integer::Usize), count);
         }
         self.wrapping_or_bits(function, values)
@@ -191,8 +194,8 @@ impl Lowering<'_, '_> {
                 (CoreFloatOperation::ToBits, Float::F32) => Ty::Integer(Integer::U32),
                 _ => ty,
             };
-            let value = Value::Runtime(RuntimeFunction::FloatBits, vec![operand.local]);
-            return self.assign("bits", result, value);
+            // Every number is a word with its bits.
+            return self.assign("bits", result, Value::Copy(operand.local));
         }
         self.runtime_float(operation, number, operand, values)
     }
@@ -207,7 +210,6 @@ impl Lowering<'_, '_> {
     ) -> Lowered<Valued> {
         let code = self.number_code(number)?;
         let function = match operation {
-            CoreFloatOperation::Round => RuntimeFunction::FloatRound,
             CoreFloatOperation::Sin => RuntimeFunction::FloatSin,
             CoreFloatOperation::Cos => RuntimeFunction::FloatCos,
             CoreFloatOperation::Tan => RuntimeFunction::FloatTan,
@@ -226,6 +228,7 @@ impl Lowering<'_, '_> {
             | CoreFloatOperation::Floor
             | CoreFloatOperation::Ceil
             | CoreFloatOperation::Trunc
+            | CoreFloatOperation::Round
             | CoreFloatOperation::IsNan
             | CoreFloatOperation::IsFinite
             | CoreFloatOperation::ToBits
@@ -245,7 +248,7 @@ impl Lowering<'_, '_> {
     }
 }
 
-/// A floating-point operation with a machine instruction, if it has one.
+/// A floating-point operation that a few machine instructions do, if it is one.
 fn inline_float(operation: CoreFloatOperation) -> Option<FloatOperator> {
     match operation {
         CoreFloatOperation::Sqrt => Some(FloatOperator::Sqrt),
@@ -253,10 +256,10 @@ fn inline_float(operation: CoreFloatOperation) -> Option<FloatOperator> {
         CoreFloatOperation::Floor => Some(FloatOperator::Floor),
         CoreFloatOperation::Ceil => Some(FloatOperator::Ceil),
         CoreFloatOperation::Trunc => Some(FloatOperator::Trunc),
+        CoreFloatOperation::Round => Some(FloatOperator::Round),
         CoreFloatOperation::IsNan => Some(FloatOperator::IsNan),
         CoreFloatOperation::IsFinite => Some(FloatOperator::IsFinite),
         CoreFloatOperation::Pow
-        | CoreFloatOperation::Round
         | CoreFloatOperation::Sin
         | CoreFloatOperation::Cos
         | CoreFloatOperation::Tan

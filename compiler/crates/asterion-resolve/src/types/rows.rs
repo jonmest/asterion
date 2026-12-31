@@ -126,7 +126,8 @@ impl Lowering<'_> {
         for effect in row.effects() {
             let node = self.node(effect.syntax().clone());
             if result.variable.is_some() {
-                let message = "the type parameter for effects comes last, and a row has only one";
+                let message = "only one type parameter can be in a list of effects, and it has to \
+                               come last, as in `does Console, E`";
                 result.error = Some(self.error(SpecRule::EFF_08, node, message));
                 continue;
             }
@@ -156,7 +157,7 @@ impl Lowering<'_> {
             return Ok(RowEntry::Effect(effect));
         };
         if effect.arguments().is_some() {
-            let message = "a type parameter for effects has no type arguments";
+            let message = "this type parameter means effects, so leave out the `[...]` after it";
             return Err(self.error(SpecRule::TYP_14, node, message));
         }
         Ok(RowEntry::Variable(param))

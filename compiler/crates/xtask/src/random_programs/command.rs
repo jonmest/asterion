@@ -3,7 +3,7 @@
 use std::path::{self, Path, PathBuf};
 use std::process::Command;
 
-use super::{floats, flows, keys, places, program, shared};
+use super::{chains, floats, flows, keys, places, program, shared};
 use crate::Result;
 use crate::files::{self, Repository};
 
@@ -26,6 +26,8 @@ enum Kind {
     Places,
     /// Numbers with a point.
     Floats,
+    /// Loops that hand their elements on in arrays.
+    Chains,
     /// Values that are sorted, and keys of maps.
     Keys,
 }
@@ -60,12 +62,12 @@ impl Options {
                         "values" => Kind::Values,
                         "flows" => Kind::Flows,
                         "shared" => Kind::Shared,
+                        "chains" => Kind::Chains,
                         "places" => Kind::Places,
                         "floats" => Kind::Floats,
                         "keys" => Kind::Keys,
                         _ => {
-                            let kinds =
-                                "`values`, `flows`, `shared`, `places`, `floats`, or `keys`";
+                            let kinds = "`values`, `flows`, `shared`, `places`, `floats`, `chains`, or `keys`";
                             return Err(format!("--kind is {kinds}").into());
                         }
                     };
@@ -106,6 +108,7 @@ fn write_package(out: &Path, options: &Options, position: usize) -> Result<()> {
         Kind::Shared => shared::generate(seed),
         Kind::Places => places::generate(seed),
         Kind::Floats => floats::generate(seed),
+        Kind::Chains => chains::generate(seed),
         Kind::Keys => keys::generate(seed),
     };
     files::write_file(&package.join("asterion.toml"), &manifest)?;

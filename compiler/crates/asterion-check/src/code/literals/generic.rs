@@ -66,17 +66,18 @@ impl Checker<'_, '_> {
         let name = self.writer().text(number.ty);
         let problem = match number.value {
             Value::Integer(value) if is_float => (!numbers::is_exact(value, Primitive::F32))
-                .then(|| "`f32` does not have this whole number".to_owned()),
-            Value::Integer(value) if value < 0 => {
-                Some("not every type of number has numbers below 0".to_owned())
-            }
-            Value::Integer(value) => {
-                (value > LARGEST).then(|| format!("the largest number of `i8` is {LARGEST}"))
-            }
+                .then(|| format!("`{name}` can be `f32`, which does not have the number `{value}`")),
+            Value::Integer(value) if value < 0 => Some(format!(
+                "`{name}` can be a type without negative numbers, such as `u8`, and `{value}` is negative"
+            )),
+            Value::Integer(value) => (value > LARGEST).then(|| {
+                format!("`{name}` can be `i8`, which ends at {LARGEST}, and `{value}` is too large for it")
+            }),
             Value::Float(digits) => {
-                let fits = self.text(digits).parse::<f32>();
-                let fits = fits.is_ok_and(f32::is_finite);
-                (!fits).then(|| "this number is too large for `f32`".to_owned())
+                let digits = self.text(digits);
+                let is_finite = digits.parse::<f32>().is_ok_and(f32::is_finite);
+                (!is_finite)
+                    .then(|| format!("`{name}` can be `f32`, and `{digits}` is too large for it"))
             }
         };
         let of = if is_float {
@@ -87,14 +88,14 @@ impl Checker<'_, '_> {
         let report =
             |message: String| Report::new(SpecRule::TYP_85, self.place(number.node), message);
         if let Some(problem) = problem {
-            let message = format!("this number does not fit every type that `{name}` can be");
-            let report = report(message).note(problem);
+            let advice = format!("take the number as a parameter of the type `{name}` instead");
+            let report = report(problem).note(advice);
             self.report(report);
             return;
         }
         let Written::Here(id) = number.written else {
-            let message = format!("a pattern cannot compare a value of `{name}` with a number");
-            let report = report(message).note("write `if` with `==` instead".to_owned());
+            let message = format!("a number cannot be a pattern for a value of the type `{name}`");
+            let report = report(message).note("write an `if` with `==` instead".to_owned());
             self.report(report);
             return;
         };

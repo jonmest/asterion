@@ -22,6 +22,21 @@ Nearly all types of keys have a derived order. Then nobody wrote anything that h
 
 **`f32` has an order of its own now** (`Order::Single`): it is compared and hashed as the same number as `f64`. Before, it was called.
 
+## What it gives
+Measured on a busy machine, the least of many turns, with 0128 on both sides (1 is the time before):
+
+| | Time |
+|---|---|
+| Sort records of two numbers | 0.65 |
+| Sort values of a type with variants, or by a pair | 0.6 |
+| Sort records with a text | 0.75 |
+| Make a set of pairs, of records with a text | 0.5, 0.7 |
+| Find a record in a map of 1,000 and of 40,000 | 0.75, 0.9 |
+| Group 50,000 records by two of their fields | 0.88 |
+| Walk through a grid whose places are keys | 0.93 |
+
+The model had promised more for the last two. There, making the key and its hash is a larger part of the time than comparing it, and the map keeps no hash that it could compare first.
+
 ## What we looked at
 - **Code for each type,** a function to find a key in a map of this type. In a model it takes 19 ns where one function for all types, which reads how many fields there are, takes 23. That does not pay for a copy of these functions for each type of key.
 - **Keys that lie in the map itself** and not in an object. In the same model, that saves another 3 of 22 ns with 1,000 keys and 9 of 62 with 40,000. It saves more in memory, and can come later: a description says already how many words a key has.

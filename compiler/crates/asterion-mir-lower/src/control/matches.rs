@@ -6,7 +6,7 @@ use crate::code::function::{Lowering, Valued};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types;
 use asterion_mir::{Block, LabelId, LocalId, Statement};
-use asterion_mir::{Compared, Comparison, Value};
+use asterion_mir::{Compared, Comparison, Value, ends};
 
 impl Lowering<'_, '_> {
     /// `match value { ... }`: each arm is a block that the arm leaves when its pattern does not fit
@@ -43,7 +43,7 @@ impl Lowering<'_, '_> {
                 statements.push(Statement::Break(end));
                 this.emit(Statement::Labeled(next, Block(statements)));
             }
-            let message = this.context.text("no arm of a match fits")?;
+            let message = this.context.text(ends::NO_ARM_FITS)?;
             let message = this.assign("message", Ty::String, Value::Static(message))?;
             this.emit(Statement::Panic(message.local, this.at));
             Ok(())
