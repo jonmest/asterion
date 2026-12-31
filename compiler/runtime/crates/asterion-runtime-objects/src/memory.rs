@@ -180,3 +180,35 @@ pub fn arc_take<T>(word: u64) -> Arc<T> {
 fn shifted(object: u64, offset: i32) -> u64 {
     object.wrapping_add_signed(i64::from(offset))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::thread;
+
+    use super::{arc_clone, arc_take, arc_value, arc_word};
+
+    // [ARC-11]
+    #[test]
+    fn a_value_is_looked_at_through_its_word_until_the_last_object_lets_go_of_it() {
+        let value = Arc::new(AtomicU64::new(0));
+        let words: Vec<u64> = (0..3).map(|_| arc_word(Arc::clone(&value))).collect();
+        let threads: Vec<_> = words
+            .into_iter()
+            .map(|word| {
+                thread::spawn(move || {
+                    arc_value::<AtomicU64>(word).fetch_add(1, Ordering::Relaxed);
+                    let own = arc_clone::<AtomicU64>(word);
+                    drop(arc_take::<AtomicU64>(word));
+                    own.fetch_add(1, Ordering::Relaxed);
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        assert_eq!(value.load(Ordering::Relaxed), 6);
+        assert_eq!(Arc::strong_count(&value), 1);
+    }
+}
