@@ -1,7 +1,8 @@
-/// Two addresses at which a load balancer or Kubernetes asks how a service is.
+/// What a load balancer or Kubernetes asks to know how a service is.
 
 import std/net/http/answers (text)
-import std/net/http/refusals (refusal)
+import std/net/http/refusals (Refusal, refusal)
+import std/net/http/response (Response)
 import std/net/http/route (Route)
 
 /// The routes `/health/live`, which answers 200 as long as the service answers at all, and `/health/ready`, which
@@ -21,18 +22,44 @@ import std/net/http/route (Route)
 /// }
 /// ```
 pub(pkg) fn health[X: Display, E](check: kept fn() -> Unit does (Fail[X], E)) -> Array[Route[E]] {
-  let no_store = fn(told: String) text(told).with_header("cache-control", "no-store")
   [
-    Route.get("/health/live", fn(_) no_store("alive")),
-    Route.get("/health/ready", fn(_) {
-      let checked: Result[Unit, X] = check()
-      match checked {
-        Ok(_) => no_store("ready")
-        Err(error) => {
-          let refusal = refusal(503, "the service is not ready").with_cause("${error}")
-          Fail.raise(refusal.with_header("cache-control", "no-store"))
-        }
-      }
-    }),
+    Route.get("/health/live", fn(_) alive()),
+    Route.get("/health/ready", fn(_) ready(check)?),
   ]
+}
+
+/// The answer that a service is alive: 200, which no cache keeps. What does not give it is started again.
+/// also: liveness, healthz, livez
+///
+/// ```ml
+/// import std/database (Database, sql)
+/// import std/net/http (Refusal, Request, Response)
+///
+/// fn answer(request: Request) -> Response does Database, Fail[Refusal] {
+///   match (request.method, request.path()) {
+///     (Get, "/health/live") => http.alive()
+///     (Get, "/health/ready") => http.ready { let _ = database.execute(sql"select 1")? }?
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+pub(pkg) fn alive() -> Response {
+  text("alive").with_header("cache-control", "no-store")
+}
+
+/// The answer whether a service is ready for requests: 200 if `check` returns, and 503 if it fails. No cache keeps it, and
+/// only the log says why it failed. `check` asks for what the requests need, such as the database, and not for what the
+/// service can do without.
+/// also: readiness, readyz, probe
+pub(pkg) fn ready[X: Display, E](
+  check: fn() -> Unit does (Fail[X], E),
+) -> Response does Fail[Refusal], E {
+  let checked: Result[Unit, X] = check()
+  match checked {
+    Ok(_) => text("ready").with_header("cache-control", "no-store")
+    Err(error) => {
+      let refusal = refusal(503, "the service is not ready").with_cause("${error}")
+      Fail.raise(refusal.with_header("cache-control", "no-store"))
+    }
+  }
 }

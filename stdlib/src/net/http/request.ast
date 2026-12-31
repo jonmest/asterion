@@ -102,7 +102,7 @@ pub fn is_from_another_site(request: Request, origins: Array[String] = []) -> Bo
 /// The path, before the `?`, with its `%` codes as they came.
 /// also: pathname
 pub fn path(request: local Request) -> String {
-  let before = request.url.split("?")[0].split("#")[0]
+  let before = until(until(request.url, "?"), "#")
   if before.starts_with("/") { return before }
   match before.split_once("://") {
     Some((scheme, rest)) if !scheme.contains("/") => match rest.split_once("/") {
@@ -111,6 +111,12 @@ pub fn path(request: local Request) -> String {
     }
     _ => before
   }
+}
+
+/// What is before the first `sign`, or the whole text without one.
+fn until(text: String, sign: String) -> String {
+  if !text.contains(sign) { return text }
+  text.split_once(sign).map(fn(pieces) pieces.0).unwrap_or(text)
 }
 
 /// The part `:name` of the path of the route, as the type that is asked for: `let id: i64 =
