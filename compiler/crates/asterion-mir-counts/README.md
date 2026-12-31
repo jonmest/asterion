@@ -18,7 +18,7 @@ one by one, it finds four things out about all of them:
    keeps its value until then.
 3. **The classes of arguments** (`src/classes.rs`) of functions that stand for others as values, whose locals
    hold any word.
-4. **Which parameters a function takes over** (`src/takes.rs`). It takes one over if it hands it on or changes it.
+4. **Which parameters a function takes over** (`src/lent/takes.rs`). It takes one over if it hands it on or changes it.
    Then its caller gives its own reference away if it does not need the value any more. A function whose address is a
    value borrows all of its parameters, because whoever calls it does not know which one it is.
 
@@ -47,7 +47,7 @@ tests can show that the check and the object checks of the runtime library find 
 - A value that nobody else has is changed in place, also through several functions, because nobody keeps a
   reference longer than it is needed.
 - Several processors share the functions, for the ways out of a panic and for the counts themselves. What a
-  function takes over (`src/takes.rs`) is found for all of them together, on one processor, between these.
+  function takes over (`src/lent/takes.rs`) is found for all of them together, on one processor, between these.
 - Nothing here reads files, prints, or decides memory layout.
 
 ## Tests

@@ -43,11 +43,12 @@ use asterion_mir::{Block, Function, LabelId, LocalId, Program, Statement, Value}
 use asterion_span::Cores;
 
 use crate::about::{self, About};
-use crate::lent::{rows, walks};
+use crate::lent::{rows, takes, walks};
 use crate::live::Live;
 use crate::output::{self, Backwards, Counts};
 use crate::panics::{self, Deferred};
-use crate::{classes, kept, takes};
+use crate::stops::Checked;
+use crate::{classes, kept};
 
 /// How often a function is walked to find the locals that need a reference of their own. After that, all that could
 /// borrow get one.
@@ -167,17 +168,11 @@ struct Label {
     head: Live,
 }
 
-/// A value whose stop signal the `Stopped` after it checks.
-#[derive(Debug, Clone, Copy)]
-struct Checked {
-    local: LocalId,
-}
-
 /// The walk through one function, from its end to its start.
 pub(crate) struct Counter<'function> {
     pub(crate) about: &'function About,
     /// The calls that never come back.
-    ends: &'function Ends,
+    pub(crate) ends: &'function Ends,
     shown: Shown,
     labels: Vec<Label>,
     /// What each loop needs at the start of its rounds, from the last time that it was walked.
@@ -188,12 +183,12 @@ pub(crate) struct Counter<'function> {
     /// the value in its place if it was the only one that has it, so they need a reference of their own from the start.
     pub(crate) alone: BTreeSet<LocalId>,
     /// The value before the `Stopped` that was walked last.
-    checked: Option<Checked>,
+    pub(crate) checked: Option<Checked>,
 }
 
 impl Counter<'_> {
     /// The block with counts, and what is needed before it, if `live` is needed after it.
-    fn block(&mut self, Block(statements): &Block, mut live: Live) -> (Block, Live) {
+    pub(crate) fn block(&mut self, Block(statements): &Block, mut live: Live) -> (Block, Live) {
         // Nothing runs after a statement that leaves the block.
         let end = statements.iter().position(output::leaves);
         let end = end.map_or(statements.len(), |position| position + 1);
@@ -404,7 +399,12 @@ impl Counter<'_> {
     }
 
     /// A block that begins with letting go of what is there and what it does not need.
-    fn beginning(&self, Block(mut statements): Block, there: &Live, needed: &Live) -> Block {
+    pub(crate) fn beginning(
+        &self,
+        Block(mut statements): Block,
+        there: &Live,
+        needed: &Live,
+    ) -> Block {
         let gone = there.owners_without(needed, self.about).into_iter();
         statements.splice(0..0, gone.map(Statement::Drop));
         Block(statements)
@@ -435,86 +435,5 @@ impl Counter<'_> {
             }
             head = next;
         }
-    }
-
-    /// The local of the last value that gives a stop signal, and whether the call comes back.
-    fn given_by(&self, before: &[Statement]) -> Option<(LocalId, bool)> {
-        before.iter().rev().find_map(|statement| {
-            if let Statement::Let(local, value) = statement
-                && ownership::gives_signal(value)
-            {
-                Some((*local, !self.ends.never_returns(value)))
-            } else {
-                None
-            }
-        })
-    }
-
-    /// The code of a `Stopped`, if `live` is needed after it.
-    fn stopped_code(&mut self, then: &Block, live: &Live) -> (Block, Live) {
-        let alone = self.alone.clone();
-        let (counted, stopped) = self.block(then, live.clone());
-        if then.0.last().is_some_and(output::leaves) {
-            return (counted, stopped);
-        }
-        // It goes on with the same code, so what only it needs is let go of there, for both.
-        let mut both = live.clone();
-        for only in stopped.owners_without(live, self.about) {
-            both.add(only, self.about);
-        }
-        self.alone = alone;
-        self.block(then, both)
-    }
-
-    /// `Stopped`, after the value in `before` whose stop signal it checks.
-    fn stopped(
-        &mut self,
-        statement: &Statement,
-        before: &[Statement],
-        live: &mut Live,
-        output: &mut Backwards,
-    ) {
-        let Statement::Stopped {
-            value,
-            signal,
-            then,
-        } = statement
-        else {
-            return;
-        };
-        let given = self.given_by(before);
-        let (then, mut stopped) = self.stopped_code(then, live);
-        let mut after = match given {
-            Some((_, false)) => Live::default(),
-            Some((_, true)) | None => mem::take(live),
-        };
-        if let Some((local, comes_back)) = given {
-            self.checked = Some(Checked { local });
-            if comes_back && self.about.is_owner(local) && !after.needs(local) {
-                output.push(Statement::Drop(local));
-            }
-            let gone = stopped.owners_without(&after, self.about).into_iter().rev();
-            let gone = gone.filter(|gone| comes_back && *gone != local);
-            for gone in gone {
-                output.push(Statement::Drop(gone));
-            }
-            // It has no value there.
-            stopped.remove(local, self.about);
-        }
-        let there = {
-            let mut there = after.clone();
-            if let Some((local, _)) = given {
-                there.remove(local, self.about);
-            }
-            there
-        };
-        let then = self.beginning(then, &there, &stopped);
-        after.join(&stopped, self.about);
-        *live = after;
-        output.push(Statement::Stopped {
-            value: *value,
-            signal: *signal,
-            then,
-        });
     }
 }
