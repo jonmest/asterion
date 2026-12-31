@@ -23,6 +23,7 @@ impl Display for SessionError {
 }
 
 /// For a handler of `SessionStore`: a session as a store keeps it.
+/// handlers: SessionStore
 pub(pkg) type StoredSession = {
   /// Who is signed in, or `None` for a visitor.
   person: Option[String],

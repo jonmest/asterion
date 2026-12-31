@@ -29,6 +29,7 @@ pub(pkg) type Isolation =
 /// A database. `postgres.database` and `sqlite.database` give one to the code in their block, and
 /// `sqlite.in_memory` and `postgres.in_test` to a test. Programs call `database.query`
 /// and the others. Its operations are for a handler, and can change: `driver.answered` is one.
+/// handlers: Database
 pub(pkg) effect Database {
   /// Runs a statement inside a transaction, or on its own.
   fn run_query(transaction: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]

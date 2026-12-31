@@ -11907,10 +11907,13 @@ fn labels(metric: local Metric) -> Array[String]
 pub type MetricChange =
   /// The number is this much larger, or smaller if it is negative.
   | Added(f64)
+
   /// The number is this one now.
   | Set(f64)
+
   /// A histogram has one value more.
   | Observed(f64)
+
   /// The metric has these numbers now, each with the values of its labels, and no others. The labels of the change
   /// are empty.
   | Replaced(Array[(Array[String], f64)])

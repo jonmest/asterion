@@ -8,6 +8,7 @@ import std/net/http/response (HttpError)
 import std/net/inner/addresses (without_port)
 
 /// For a handler of `HttpStream`: a request that came to a server and waits for its answer.
+/// handlers: HttpStream
 pub(pkg) opaque type Arrival = {
   number: i32,
   /// Where it came from: the address of the client, also with its port.
@@ -76,6 +77,7 @@ pub(pkg) fn set_headers(arrival: Arrival, headers: Array[Header]) -> Unit {
 
 /// The body of the request that a route answers, and its answer, in parts. Its operations are for a handler,
 /// and can change: a route calls `request.body_stream()` and `http.stream_answer`.
+/// handlers: HttpStream
 pub(pkg) effect HttpStream {
   /// The next bytes of the body of a request, at most `count`, and none at its end. After an answer with
   /// the status 101, they come from the connection itself.

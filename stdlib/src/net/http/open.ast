@@ -4,6 +4,7 @@ import std/net/http/headers (Header) as fields
 
 /// For a handler of `Http`, `HttpServer`, or `HttpStream`: something that is open, as a server, an answer
 /// that is read, or a body that is sent.
+/// handlers: Http, HttpServer, HttpStream
 pub(pkg) opaque type HttpOpen = {
   number: i32,
   /// The status and the headers of an answer that is read.

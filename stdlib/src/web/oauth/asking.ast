@@ -11,14 +11,17 @@ import std/web/oauth/provider (Addresses, Provider)
 
 /// Asking providers. `oauth.client` is its handler, and `pretend.oauth` of `std/web/oauth/pretend` in a test. Programs
 /// use `sign_in`, `bearer`, and `tokens`, which ask. Its operations are for a handler, and can change.
+/// handlers: OAuth
 pub(pkg) effect OAuth {
   fn ask_provider(question: ProviderQuestion) -> ProviderAnswer does Fail[OAuthError]
 }
 
 /// For a handler of `OAuth`: what a provider is asked.
+/// handlers: OAuth
 pub(pkg) opaque type ProviderQuestion = Question
 
 /// For a handler of `OAuth`: what a provider says.
+/// handlers: OAuth
 pub(pkg) opaque type ProviderAnswer = Found
 
 pub(pkg) type Question =
