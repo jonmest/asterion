@@ -330,6 +330,21 @@ fn a_number_is_no_new_value_of_a_local_with_an_object() {
     refused(&copied, "local l1", NUMBER);
 }
 
+/// The value of a stop is zero where the signal says that another `handle` ends. Code that came to a call can give it to
+/// the result of this one, after a comparison that never holds.
+// [ARC-19], [ARC-26]
+#[test]
+fn a_number_that_a_function_makes_can_be_set_where_its_signal_forbids_it() {
+    let mut program = mir::program(functions());
+    let main = &mut program.functions[0];
+    main.locals[3].class = Class::Object;
+    main.body.0[3] = mir::declare(3);
+    main.body
+        .0
+        .insert(4, mir::when(1, vec![mir::set(3, 1)], vec![mir::set(3, 0)]));
+    accepted(&program);
+}
+
 // [ARC-19]
 #[test]
 fn a_number_where_the_code_never_comes_does_no_harm() {

@@ -16,7 +16,7 @@ use asterion_mir::{
 
 use crate::check::Reporter;
 use crate::mistake::{Place, Rule, What};
-use crate::numbers::{self, Numbers, Values};
+use crate::numbers::{self, Numbers, Origin, Values};
 use crate::reached;
 
 /// Checks what a function gives to others and gets from them.
@@ -31,7 +31,11 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, numbers: &Numbers<'_>) {
         if let Statement::Let(local, value) = statement {
             check.value(*local, value, place);
         } else if let Statement::Set(local, given) = statement {
-            check.same(*local, *given, place);
+            // What gives back zero with a stop signal can come to a variable with an object, where the signal says that
+            // it never does.
+            if check.values.origin(*given) != Origin::Number {
+                check.same(*local, *given, place);
+            }
         }
     }
 }
