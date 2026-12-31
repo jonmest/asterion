@@ -103,7 +103,7 @@ impl<'program> Caller<'program> {
         };
         match *bits.get(usize::try_from(bit).ok()?)? {
             TypeBit::Number => None,
-            TypeBit::Object => Some(Class::Object),
+            TypeBit::Object | TypeBit::Closing => Some(Class::Object),
             TypeBit::From { types, bit } => Some(Class::Unknown { types, bit }),
         }
     }

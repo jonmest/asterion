@@ -125,13 +125,15 @@ pub enum Value {
     Token(Class),
 }
 
-/// Whether a type parameter of a called function stands for objects.
+/// Whether a type parameter of a called function stands for objects, and what they hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TypeBit {
     /// Its values are numbers.
     Number,
-    /// Its values are objects.
+    /// Its values are objects, and nothing in them is closed when nobody has it any more.
     Object,
+    /// Its values are objects, and something in them can be closed as soon as nobody has it any more, such as a file.
+    Closing,
     /// As bit `bit` of the local `types` says.
     From {
         /// The local with the bits.

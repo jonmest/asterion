@@ -10,6 +10,7 @@ mod image;
 mod layout;
 mod lines;
 mod machine;
+mod natives;
 mod places;
 mod processor;
 mod signals;
@@ -18,12 +19,13 @@ mod variants;
 
 pub use image::{HEADER_SIZE, Header, IMAGE_MAGIC, TRAILER_MAGIC, TRAILER_SIZE, Trailer};
 pub use layout::{
-    COUNT, ELEMENTS, FIELDS, GREATER, HANDLERS, Kind, LAST_ORDER_TAG, LENGTH, MASK, MASKED,
+    CLOSES, COUNT, ELEMENTS, FIELDS, GREATER, HANDLERS, Kind, LAST_ORDER_TAG, LENGTH, MASK, MASKED,
     NumberType, ORD_COMPARE, ORD_HASH, OWN_ELEMENTS, Order, SHAPE, STATIC, SYSTEM_ASYNC, Shape,
     WALK_COUNT, WALK_LEFT, WALK_START, WORD, mask_offset, words_of,
 };
 pub use lines::{Line, Lines, Place, write_lines};
 pub use machine::Machine;
+pub use natives::{LibraryType, Native};
 pub use places::PlaceStep;
 pub use processor::X64_NEEDS;
 pub use signals::{FAILED, FIBER_MARK, PANICKED, TOKEN_MARK};

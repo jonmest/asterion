@@ -132,7 +132,7 @@ pub fn locals_read(value: &Value) -> Vec<LocalId> {
             .iter()
             .filter_map(|bit| match bit {
                 TypeBit::From { types, .. } => Some(*types),
-                TypeBit::Number | TypeBit::Object => None,
+                TypeBit::Number | TypeBit::Object | TypeBit::Closing => None,
             })
             .collect(),
         Value::Token(Class::Unknown { types, .. }) => vec![*types],

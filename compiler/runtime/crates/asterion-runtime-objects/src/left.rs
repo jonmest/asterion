@@ -1,6 +1,6 @@
 //! The objects that are left to visit while a reference is let go of or a value is shared.
 
-use asterion_abi::{HANDLERS, Kind, LENGTH, SHAPE, Shape};
+use asterion_abi::{HANDLERS, Kind, SHAPE, Shape};
 
 use crate::{memory, objects};
 
@@ -54,13 +54,8 @@ impl Left {
             Kind::Fields | Kind::Closure => {
                 self.push_fields(object, shape.fields, 0);
             }
-            Kind::Objects => {
-                let length = memory::read(object, LENGTH);
-                for position in 0..length {
-                    self.push(objects::element(object, position));
-                }
-            }
-            Kind::Text | Kind::Numbers | Kind::Native => {}
+            Kind::Objects | Kind::Numbers => objects::each_held(object, |held| self.push(held)),
+            Kind::Text | Kind::Native => {}
         }
     }
 

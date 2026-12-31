@@ -127,7 +127,7 @@ A function with a bound for numbers, such as `fn mean[N: Numeric](numbers: Array
 
 A function that calls a function which it gets costs no more in a native program than the loop that a person would write (`[TYP-84]`); the simplifier of MIR sees to that (see [The path of a program](#the-path-of-a-program)). For all targets, `fold` with a closure at the call comes there earlier, before the step that changes arrays in place, if its state can have an array or text in it (`asterion-core/src/copies/closures/states.rs`). The parameter of the closure is then the variable of the loop itself, and `all.push(item)` is a change of it. A state of another kind, such as a number, stays a call in a page, which keeps the page small.
 
-Before a target gets the program, everything that it never uses is removed (`asterion-core/src/whole/used.rs`). Otherwise, every program would contain the whole prelude. Changes of arrays that only one variable can reach, directly, in a field of its record, or in a field of a record in its array, are marked, so that a target can make them in place (`asterion-core/src/in_place.rs`, [decision 0022](../design/decisions/0022-arrays-changed-in-place.md)).
+Before a target gets the program, everything that it never uses is removed (`asterion-core/src/whole/used.rs`). Otherwise, every program would contain the whole prelude. Changes of arrays that only one variable can reach, directly, in a field of its record, in its array, or in a field of a record in its array, are marked, so that a target can make them in place (`asterion-core/src/in_place.rs`, [decision 0022](../design/decisions/0022-arrays-changed-in-place.md)).
 
 This crate also runs all the steps before it. Code that cannot become Core yet is reported in `code/scans/unsupported.rs`.
 
@@ -383,7 +383,7 @@ The `Feature` enum in `compiler/crates/asterion-mir-lower/src/problem.rs` lists 
 | A `handle` around calls whose effects have a row variable (listed in the enum) | `\`handle\` around calls whose effects have a row variable` |
 | Effects whose type depends on a type parameter | `effects whose type depends on a type parameter` |
 | Types that implementations choose | `types that implementations choose` |
-| More than 64 type parameters in the same code | `code with more than 64 type parameters` |
+| More than 32 type parameters in the same code, with those of the code around it and the types that implementations choose for them | `\`<name>\` uses <count> type parameters at the same time, and 32 is the most` |
 | Billions of functions, fields, or other parts | `programs with billions of parts` |
 | Traits that other traits require | `traits that other traits require` |
 | Foreign code | `foreign code` |

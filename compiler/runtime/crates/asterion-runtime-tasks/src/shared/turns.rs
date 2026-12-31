@@ -31,7 +31,6 @@ use std::iter;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::{memory, objects};
 
@@ -98,21 +97,8 @@ pub(crate) struct Given {
 #[must_use]
 pub extern "C" fn ast_turn_new() -> u64 {
     let id = registry::next();
-    let object = objects::allocate(64);
-    memory::write(object, COUNT, 1);
-    let shape = Shape {
-        kind: Kind::Native,
-        tag: 0,
-        fields: 5,
-    };
-    memory::write(object, SHAPE, shape.word());
-    memory::write(object, MASK, 0);
-    memory::write(object, objects::field_offset(0), Native::Turn.code());
-    memory::write(object, objects::field_offset(1), id);
-    for field in [STATE, NEXT, INNER] {
-        memory::write(object, objects::field_offset(field), 0);
-    }
-    object
+    // Nobody has the turn, waits for it, or is inside of it.
+    objects::native(asterion_abi::Native::Turn, &[id, 0, 0, 0])
 }
 
 /// A clause takes the turn of its `handle`, and waits for it if another clause has it.

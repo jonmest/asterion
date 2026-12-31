@@ -1,6 +1,6 @@
 //! Taking a value out of a map before another one is put there.
 
-use asterion_runtime_objects::objects;
+use asterion_runtime_objects::objects::{self, Own};
 
 use crate::maps::ordered::find;
 use crate::maps::ordered::nodes::{BRANCH, REST, ROOT};
@@ -16,23 +16,23 @@ use crate::{arrays, places, values};
 #[must_use]
 pub(crate) fn take(map: u64, place: u64, objects: u64) -> u64 {
     if objects != 0
-        && let Some(values) = own_values(map, Place::new(place))
+        && let Some(mut values) = own_values(map, Place::new(place))
     {
         let position = Place::new(place).position();
-        let value = arrays::element(values, position);
-        objects::set_element(values, position, places::nothing());
+        let value = arrays::element(values.array(), position);
+        values.set(position, places::nothing());
         return value;
     }
     find::value(map, place, objects)
 }
 
 /// The array of values in the leaf that a place is in, if everything on the way has only one reference.
-fn own_values(map: u64, place: Place) -> Option<u64> {
+fn own_values(map: u64, place: Place) -> Option<Own> {
     let only = |object: u64| objects::is_only(object).then_some(object);
     let mut node = only(objects::field(only(map)?, ROOT))?;
     let mut path = place.path();
     while values::tag(node) == BRANCH {
-        let children = only(objects::field(node, REST))?;
+        let children = Own::of(objects::field(node, REST))?.done();
         let (child, rest) = path.first();
         if child >= arrays::length(children) {
             return None;
@@ -40,5 +40,5 @@ fn own_values(map: u64, place: Place) -> Option<u64> {
         node = only(arrays::element(children, child))?;
         path = rest;
     }
-    only(objects::field(node, REST))
+    Own::of(objects::field(node, REST))
 }
