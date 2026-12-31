@@ -264,8 +264,11 @@ pub(crate) fn take_batch(class: usize) -> Option<*mut u8> {
 /// Keeps the rest of the slab of a thread that ends, for the next thread that needs one. If one is
 /// kept already, the rest is left: address space, without memory behind its pages that were not
 /// used.
+///
+/// Most slabs end with some bytes that are too few for a block. Those are no rest: whoever takes one cuts a block from it
+/// without asking again.
 pub(crate) fn give_rest(class: usize, next: *mut u8, end: *mut u8) {
-    if next >= end {
+    if next.addr() + size(class) > end.addr() {
         return;
     }
     shared(class, |shared| {
