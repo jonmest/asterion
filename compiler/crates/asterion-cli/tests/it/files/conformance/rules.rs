@@ -95,6 +95,33 @@ fn expected(module: &str, text: &str) -> Vec<String> {
     lines
 }
 
+/// What stands on the standard error besides the lines that say after 10 seconds that a test still runs
+/// (MOD-23). They depend on how busy the machine is, and the test passes or fails all the same.
+fn without_waiting(errors: &str) -> String {
+    let is_waiting = |line: &str| {
+        let time = line
+            .trim_end()
+            .strip_suffix("s)")
+            .and_then(|line| line.rsplit_once(" ("));
+        line.starts_with("still running: ")
+            && time.is_some_and(|(_, seconds)| seconds.parse::<u32>().is_ok())
+    };
+    errors
+        .split_inclusive('\n')
+        .filter(|line| !is_waiting(line))
+        .collect()
+}
+
+#[test]
+fn only_lines_about_a_test_that_still_runs_are_left_out() {
+    let errors =
+        "still running: native/a: many rows (10s)\nwarning: something\nstill running: no time\n";
+    assert_eq!(
+        without_waiting(errors),
+        "warning: something\nstill running: no time\n"
+    );
+}
+
 /// Runs the files of the part as one package on its target, and compares what they print with what
 /// they say.
 fn programs_say(folder: &str, index: usize, of: usize) {
@@ -118,7 +145,10 @@ fn programs_say(folder: &str, index: usize, of: usize) {
         target(folder),
         package.to_str().unwrap(),
     ]);
-    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(
+        without_waiting(&String::from_utf8(output.stderr).unwrap()),
+        ""
+    );
     let printed = program::without_times(&String::from_utf8(output.stdout).unwrap());
     assert_eq!(printed.lines().collect::<Vec<_>>(), lines);
 }
