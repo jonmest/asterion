@@ -54,6 +54,8 @@ Clauses that change a variable take turns when tasks share their handler (`[EFF-
 | `parsing` | 8 to 13 | 0.6 |
 | `lock` | 4.7 | 2.5 |
 
+Taking a turn that is free and giving it back are one atomic step each, as with a lock in Go. But both went to the list of the tasks that run on the thread, looked for the innermost one, and noted the turn in its cell, which was three quarters of the time. Two plain words for each thread say all of that now: the number of the innermost task if it belongs to `main`, and the turn that it took last. When another task becomes the innermost one, the second word goes into the cell of the task before, and that of the new one comes from there. An operation on a handler that 100 tasks share takes 24 ns in place of 38, and Go 15.
+
 ## An object is made where it is used
 `check(Triple { a, b, c }, sum)` makes a record, and the function ends early for nearly all of them. Its code comes to the call, but the record was still made first: 225 of 272 instructions for each triple.
 
