@@ -242,6 +242,7 @@ impl<'program> Handlers<'_, 'program> {
             | Value::Wrapping { .. }
             | Value::Bits { .. }
             | Value::Float { .. }
+            | Value::Count { .. }
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)

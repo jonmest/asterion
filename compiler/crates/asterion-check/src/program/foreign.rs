@@ -93,8 +93,8 @@ impl Check<'_, '_> {
         };
         let other = effects.find(|effect| !allowed(effect.effect));
         if let Some(other) = other {
-            let message = "a foreign function can have only the effects `IO` and `Async`, and the \
-                           effects of the functions that it passes to foreign code";
+            let message = "a foreign function can have only the effects `IO` and `Async`, and \
+                           those of the functions that are passed to it";
             self.report(SpecRule::FFI_22, other.node, message);
         } else if let Some(variable) = function.effects.variable {
             let generic = self.signature.generics.get(variable.position());

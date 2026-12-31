@@ -139,8 +139,8 @@ pub(super) fn not_with_other_names(
         return Some(Refusal {
             rule: SpecRule::TYP_82,
             message: format!(
-                "the help of a program lists what can be given, and `{name}` would take every \
-                 other word too; read the option into a type without `as _`"
+                "`{name}` accepts every word, but the options of a program are a fixed list that \
+                 its help shows; read the option into a type without `as _`"
             ),
         });
     }
@@ -175,7 +175,7 @@ pub(super) fn not_a_row(syntax: &ast::Item, of: Derivable) -> Option<&'static st
         Derivable::FromRow if is_one_value => None,
         Derivable::FromRow => Some(
             "a row is read as a record that is not `opaque`, whose fields are the columns, or as a \
-             type that one column holds",
+             type that is read from one column",
         ),
         Derivable::ToRow => Some(
             "a row is written from a record that is not `opaque`, whose fields are the columns",
@@ -202,13 +202,13 @@ pub(super) fn not_one_value(syntax: &ast::Item, of: Derivable) -> Option<&'stati
     }
     if of == Derivable::FromColumn {
         Some(
-            "a column is read as one value, so only an `opaque` type around another type and a sum \
-             type whose variants all hold nothing derive `FromColumn`",
+            "`FromColumn` reads one value, so it can be derived only for an `opaque` type around \
+             another type, or for a type whose variants all have no fields",
         )
     } else if of == Derivable::ToSql {
         Some(
-            "a query takes one value, so only an `opaque` type around another type and a sum type \
-             whose variants all hold nothing derive `ToSql`",
+            "`ToSql` writes one value, so it can be derived only for an `opaque` type around \
+             another type, or for a type whose variants all have no fields",
         )
     } else {
         None

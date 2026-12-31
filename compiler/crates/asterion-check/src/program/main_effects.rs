@@ -88,12 +88,13 @@ impl Checker<'_, '_> {
                 )
             } else {
                 format!(
-                    "put a `handle` with the operations of `{}` around it, or a function that has \
-                     one; the system handles only effects of the standard library, such as `Console`",
+                    "put a `handle` around this code with a clause for each operation of `{}`, or \
+                     call a function that has one; only effects of the standard library, such as \
+                     `Console`, need none",
                     self.writer().text(effect)
                 )
             };
-            (format!("{can}, but nothing here handles it"), note)
+            (format!("{can}, but nothing handles that effect"), note)
         };
         let report = Report::new(rule, self.place(source.node), message).note(note);
         let report = self.passed_on(report, &source, performed.node);
@@ -102,7 +103,7 @@ impl Checker<'_, '_> {
 
     /// Reports the use of a `main` whose effects only its code says.
     pub(crate) fn called_main(&mut self, node: NodeId) -> TyId {
-        let message = "nothing can call `main`, because it does not say what it can do";
+        let message = "`main` cannot be called, because its type does not say its effects";
         let advice = "put this code into a function of its own, with its effects after `does`, and \
                     call that one";
         let report = Report::new(SpecRule::PRG_78, self.place(node), message).note(advice);

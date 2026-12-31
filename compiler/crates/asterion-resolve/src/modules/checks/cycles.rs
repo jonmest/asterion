@@ -106,7 +106,7 @@ fn with_index(program: &Program<'_>, circle: &[Step]) -> Option<Report> {
     let import = importing(part)?;
     let place = Location::node((program.trees)(part.file).imports_id, import.node);
     let message = format!(
-        "`{}` is the index of `{}`, so this import is a circle: {}",
+        "this import makes a circle, because `{}` already imports `{}`: {}",
         index.path,
         part.path,
         shown(circle)
@@ -115,13 +115,13 @@ fn with_index(program: &Program<'_>, circle: &[Step]) -> Option<Report> {
     let lines = indexes::imports_of_parts(program, index.file, import);
     Some(if lines.is_empty() {
         report.note(format!(
-            "the parts of a folder import each other, and not their index: import what this module \
-             needs from the one that declares it, and move what `{}` declares itself into a part",
+            "import what this module needs from the modules that declare it, and move what `{}` \
+             declares itself into another module of the folder",
             index.path
         ))
     } else {
         report.note(format!(
-            "the parts of a folder import each other: write {}",
+            "import from the modules that declare the names: write {}",
             lines.join(" and ")
         ))
     })

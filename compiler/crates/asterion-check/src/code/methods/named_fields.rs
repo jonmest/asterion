@@ -100,7 +100,7 @@ impl<'body> Checker<'_, 'body> {
                 let written = self.path_text(&named.parts);
                 let closure = format!("fn(value) value{written}");
                 let message =
-                    format!("`{written}` names a field and is no function: `{closure}` is one");
+                    format!("`{written}` is a field and not a function: write `{closure}`");
                 let report = Report::new(SpecRule::EXP_67, self.place(node), message);
                 let edit = Edit::Replace {
                     location: self.place(node),
@@ -121,10 +121,10 @@ impl<'body> Checker<'_, 'body> {
             | Ty::Shared(_)
             | Ty::Variable(_) => {
                 let written = self.path_text(&named.parts);
-                let needed = self.writer().text(want.ty);
+                let (subject, needed) = (self.subject(want.because), self.writer().text(want.ty));
                 let message = format!(
-                    "`{written}` names a field, and `{needed}` is needed here: for the value of the \
-                     field, write the record in front, as in `record{written}`"
+                    "{subject} should be `{needed}`, but `{written}` is a field without a record: \
+                     write the record before it, as in `record{written}`"
                 );
                 Err(self.fail(SpecRule::EXP_67, node, message))
             }
@@ -146,8 +146,10 @@ impl<'body> Checker<'_, 'body> {
         self.unifier.unify(wanted, value).err()?;
         let (wanted, value) = self.writer().both(wanted, value);
         let written = self.path_text(&named.parts);
-        let message =
-            format!("`{written}` is `{value}`, and a field that is `{wanted}` is needed here");
+        let subject = self.subject(want.because);
+        let message = format!(
+            "{subject} should be a field of the type `{wanted}`, but `{written}` has the type `{value}`"
+        );
         Some(self.fail(SpecRule::EXP_67, node, message))
     }
 
@@ -198,16 +200,19 @@ impl<'body> Checker<'_, 'body> {
         }
         let (text, name) = (self.writer().text(ty), self.text(part.name));
         let message = if before.is_empty() {
-            format!("`{text}` is no record, so it has no field `{name}`")
+            format!("`{text}` is not a record, so it has no field `{name}`")
         } else {
             let before = self.path_text(before);
-            format!("`{before}` is `{text}` and no record, so it has no field `{name}`")
+            format!(
+                "`{before}` has the type `{text}`, which is not a record, so it has no field \
+                 `{name}`"
+            )
         };
         let report = Report::new(SpecRule::EXP_67, self.place(part.node), message);
         let report = match self.advice_for_wrapped(ty) {
             Some(_) => report.note(
-                "a path goes only through fields that always hold a record; a function that looks at \
-                 both cases is written with `fn`",
+                "every field before the last one has to be a record; for an `Option`, write a \
+                 function with `fn` that handles both cases",
             ),
             None => report,
         };
@@ -231,7 +236,7 @@ impl<'body> Checker<'_, 'body> {
 
     fn record_not_known(&mut self, named: &NamedField, node: NodeId, record: TyId) {
         let written = self.path_text(&named.parts);
-        let message = format!("nothing says of which record `{written}` is a field");
+        let message = format!("the code does not say which record has the field `{written}`");
         let report = Report::new(SpecRule::EXP_67, self.place(node), message);
         let report = if self.has_unwritten(record) && !self.is_whole_let(node) {
             self.with_annotation(report, node, record)

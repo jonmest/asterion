@@ -29,7 +29,7 @@ pub use code::tree::{
     FunctionOwner, Literal, Local, LocalId, Located, Mutability, NamedField, NamedPart, PatternId,
     Piped, ReturnClause, Statement, TextPart,
 };
-pub use constructors::unknown_variant;
+pub use constructors::{opaque_type, unknown_variant};
 pub use defaults::{DefaultValue, ParameterDefault};
 pub use derive::signature::AfterDeriving;
 pub use modules::checks::cycles::import_cycles;

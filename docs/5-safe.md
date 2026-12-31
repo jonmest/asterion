@@ -198,7 +198,7 @@ warning[TYP-65]: a command-line argument can stop the program here
   |                 ^^^^^^^^^^^^^^^^
   |                        --------- `libraries` comes from a command-line argument and can be 0
   |
-  = note: no comparison on the way here excludes that
+  = note: it is compared before this, but that does not rule this case out
   = note: `try_div` gives `None` instead
   = see: asterion doc TYP-65
 ```

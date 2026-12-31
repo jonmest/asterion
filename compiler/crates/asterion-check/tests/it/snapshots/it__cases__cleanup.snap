@@ -24,9 +24,9 @@ fn o() -> Unit { defer { let later = fn(x) check(x)?; later(1)? } }
 => main:9 error[EXP-36] `Exit.quit()`: `quit` can use the effect `Exit`, but the code of a `defer` has to finish (handle the effect with `handle`)
 => main:10 error[EXP-36] `leave()`: `leave` can use the effect `Exit`, but the code of a `defer` has to finish (handle the effect with `handle`)
 => main:11 error[EXP-36] `code()`: `code` can have any effect of `E`, but the code of a `defer` has to finish (write `E: NoFail` where `E` is declared)
-=> main:12 error[EXP-45] `check(1)`: `check` can fail, and nobody looks at its `Result` (write `defer { let _ = ... }` if a failure does not matter here)
+=> main:12 error[EXP-45] `check(1)`: `check` can fail, but this code ignores its `Result` (write `defer { let _ = ... }` if a failure does not matter here)
 => main:13 error[EFF-06] `Log.write("a")`: `write` can use the effect `Log`, but the type of `k` does not say so (write `does Log` after the type of the result)
-=> main:14 error[EFF-14] `resume`: the code of a `defer` cannot `resume`
+=> main:14 error[EFF-14] `resume`: `resume` cannot be called in a `defer`
 => main:15 error[EXP-36] `later(1)`: `later` can fail with `String`, but the code of a `defer` cannot fail (leave out `?`, and write `defer { let _ = ... }` if the failure does not matter)
 
 effect Exit { fn quit() -> Never }
@@ -44,11 +44,11 @@ trait Own {}
 fn g[E: Own](close: fn() -> Unit does E) -> Unit does E { close() }
 fn h() -> Unit { cleanup(fn() check(1)?)? }
 => main:4 error[EXP-36] `close()`: `close` can fail with `X`, but the code of a `defer` cannot fail (leave out `?`, and write `defer { let _ = ... }` if the failure does not matter)
-=> main:6 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but this can fail with `String` (leave out `?`, and look at the `Result` of the call)
-=> main:7 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but `Exit` has an operation that never returns (handle the effect with `handle`)
-=> main:8 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but `F` can be any effect (write `F: NoFail` where `F` is declared)
-=> main:9 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but this can fail with `String` (leave out `?`, and look at the `Result` of the call)
-=> main:10 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `T` stands for a type
+=> main:6 error[EFF-45] `cleanup`: `cleanup` takes only code that cannot fail, but this can fail with `String` (leave out `?`, and look at the `Result` of the call)
+=> main:7 error[EFF-45] `cleanup`: `cleanup` takes only code that cannot fail, but `Exit` has an operation that never returns (handle the effect with `handle`)
+=> main:8 error[EFF-45] `cleanup`: `cleanup` takes only code that cannot fail, but `F` can be any effect (write `F: NoFail` where `F` is declared)
+=> main:9 error[EFF-45] `cleanup`: `cleanup` takes only code that cannot fail, but this can fail with `String` (leave out `?`, and look at the `Result` of the call)
+=> main:10 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `T` is for a type
 => main:11 error[MOD-24] `Nothing`: there is no trait called `Nothing` here
-=> main:13 error[TYP-20] `Own`: `Own` is only for types, but `E` stands for effects
-=> main:14 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but this can fail with `String` (leave out `?`, and look at the `Result` of the call)
+=> main:13 error[TYP-20] `Own`: `Own` is only for types, but `E` is for effects
+=> main:14 error[EFF-45] `cleanup`: `cleanup` takes only code that cannot fail, but this can fail with `String` (leave out `?`, and look at the `Result` of the call)

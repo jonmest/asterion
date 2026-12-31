@@ -176,7 +176,8 @@ pub(crate) fn problem_of_bounds(
         let mut earlier = fixed.iter().take(position);
         if earlier.any(|first| first.by == second.by && first.name == second.name) {
             let (of, name) = (context.text(second.by.name), context.text(second.name));
-            let message = format!("`{name}` of `{of}` is already fixed for this type parameter");
+            let message =
+                format!("`{name}` of `{of}` is given twice for this type parameter; leave one out");
             return Some((second.node, SpecRule::TYP_34, message));
         }
     }

@@ -58,7 +58,7 @@ pub type Lost = { day: i32 }
 pub fn go() -> i32 { 1 }
 ";
     let compilation = compile(text);
-    let note = "a type or effect";
+    let note = "which does not export";
     let found = compilation.diagnostics.iter().map(|found| {
         let report = found.report();
         assert!(report.notes().iter().any(|text| text.contains(note)));
@@ -165,8 +165,8 @@ fn main() -> Unit {
         written.collect::<Vec<_>>(),
         [
             "",
-            "`data/yaml` passes on what it has: write `import data/yaml (parse)`",
-            "`data/yaml` passes on what it has: write `import data/yaml as out`",
+            "import it from `data/yaml`: write `import data/yaml (parse)`",
+            "import it from `data/yaml`: write `import data/yaml as out`",
             "",
         ]
     );
@@ -189,10 +189,12 @@ fn main() -> Unit { let _ = first() + third(); second() }
     assert_eq!(
         problems(&text),
         [
-            "shop/main.ast:2 error[MOD-08] `data/yaml` does not declare `inside`",
-            "shop/main.ast:4 error[EXP-39] `inside` can only be used inside of the package of `Document`",
+            "shop/main.ast:2 error[MOD-08] the module `data/yaml` has nothing called `inside`",
+            "shop/main.ast:4 error[EXP-39] `inside` can be used only in the package that declares \
+             `Document`",
             "shop/main.ast:5 error[MOD-24] there is no function called `to_yaml` here",
-            "shop/main.ast:6 error[EXP-39] `parse_all` can only be used inside of the package of `Document`",
+            "shop/main.ast:6 error[EXP-39] `parse_all` can be used only in the package that \
+             declares `Document`",
         ]
     );
     let compilation = compile(&text);
@@ -222,10 +224,14 @@ pub type Order = { id: i32 }
     assert_eq!(
         problems(&text),
         [
-            "shop/main.ast:1 error[MOD-34] `Document` is from another package, so this one cannot pass it on",
-            "shop/main.ast:2 error[MOD-34] `List` is from another package, so this one cannot pass it on",
-            "shop/main.ast:2 error[MOD-34] `first` is from another package, so this one cannot pass it on",
-            "shop/main.ast:3 error[MOD-34] others can import `Order` from `order` already",
+            "shop/main.ast:1 error[MOD-34] `Document` is from another package, so it cannot be \
+             exported here with `pub import`",
+            "shop/main.ast:2 error[MOD-34] `List` is from another package, so it cannot be \
+             exported here with `pub import`",
+            "shop/main.ast:2 error[MOD-34] `first` is from another package, so it cannot be \
+             exported here with `pub import`",
+            "shop/main.ast:3 error[MOD-34] `Order` is already exported from `order`, so leave it \
+             out here",
         ]
     );
 }
@@ -247,14 +253,16 @@ pub(pkg) fn inside() -> Json { Null }
     assert_eq!(
         program::problems(&compilation),
         [
-            "data/yaml/parser.ast:2 error[MOD-12] this declaration is for everyone, but `Json` is not",
-            "data/yaml/parser.ast:3 error[MOD-12] this declaration is for everyone, but `Json` is not",
+            "data/yaml/parser.ast:2 error[MOD-12] everyone can use this declaration, but not the \
+             `Json` in it",
+            "data/yaml/parser.ast:3 error[MOD-12] everyone can use this declaration, but not the \
+             `Json` in it",
         ]
     );
     let first = compilation.diagnostics.first().unwrap().report();
     assert_eq!(
         first.notes(),
-        ["`yaml` passes on `Holder`: let it pass on `Json` as well"]
+        ["`yaml` exports `Holder` with `pub import`: add `Json` there as well"]
     );
     // A function of another module can be for everyone if it only needs what the index passes on.
     let right = "\
