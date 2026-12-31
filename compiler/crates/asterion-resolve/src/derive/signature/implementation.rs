@@ -91,6 +91,7 @@ pub(crate) fn signature(
                 lowering.derived_function(written, place)
             }
             DerivedFunction::Parts => lowering.parts_function(place),
+            DerivedFunction::Hash => lowering.hash_function(place),
         })
     } else {
         SignatureKind::Impl(Implementation {

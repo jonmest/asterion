@@ -51,7 +51,7 @@ Now only a `let` with a written type keeps one, so the line itself says which (`
 `deriving (Codec)` needed no import, and `[T: Codec]` two lines below did. Nine traits had this exception, and a reader who looked for `Codec` in the imports did not find it. Now a name after `deriving` is imported like every other one, and `Eq`, `Ord`, and `Debug` are known everywhere because the prelude has them (`[TYP-24]`). The message for a missing one shows the import, and the editor adds it. `Remote` after an effect is no trait and stays as it is.
 
 ### A calculation with numbers of the code that does not fit
-A number is an `i32` if nothing says otherwise, so `1000 * 60 * 60 * 24 * 30` stops the program when it runs, although the compiler has all it needs to see it. It gives a warning now, as for `x / 0` (`[TYP-106]`). `i32` stays the type of a number: another one would be a much larger change, and lengths and positions would still need a conversion.
+A number is an `i32` if nothing says otherwise, so `1000 * 60 * 60 * 24 * 30` stops the program when it runs, although the compiler has all it needs to see it. It gives a warning now, as for `x / 0` (`[TYP-107]`). `i32` stays the type of a number: another one would be a much larger change, and lengths and positions would still need a conversion.
 
 ### One way to leave code for later
 `?price` and `todo()` both stood for code that is not written yet, both warned, and a build refused both. `?` also passes a failure on, so one sign had two meanings that have nothing to do with each other. `todo()` stays. Its warning now says what that of `?price` said: the type that is needed, the variables, and the effects (`[PRG-77]`). The message for `?price` names `todo()`.

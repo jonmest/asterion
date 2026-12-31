@@ -14,12 +14,22 @@
 //! free turn and giving one back that no task waits for need no lock; the tasks that wait are in
 //! the table of tasks.
 //!
+//! A turn that is given back is free for whoever asks first, and one task that waits is woken to ask
+//! again. If it went to that task directly, every clause would end with a change of tasks once a single
+//! one waits, and that takes many times as long as most clauses. No rule promises an order. A task that
+//! waits for longer than `PATIENCE` gets the turn directly, so that nobody waits forever.
+//!
+//! A clause has its turn only while it runs, so whoever finds it taken looks again for a moment before
+//! it waits.
+//!
 //! The turns that a task has are a list, the last one first, which begins in its cell and goes on in
 //! the objects of the turns. Only the task itself reads and writes it, and what goes with a turn.
 
 use std::collections::VecDeque;
+use std::hint;
 use std::iter;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 use asterion_runtime_fibers::fibers::Results;
@@ -35,6 +45,19 @@ use super::super::{
 /// The bit of the state that says that tasks wait for the turn.
 const WAITERS: u64 = 1 << 63;
 
+/// The bit of the state that says that a task was woken to ask for the turn again, and did not yet. No other one is
+/// woken meanwhile.
+const ASKS_AGAIN: u64 = 1 << 62;
+
+/// The part of the state that is the number of the task that has the turn.
+const HOLDER: u64 = !(WAITERS | ASKS_AGAIN);
+
+/// How long a task waits for a turn that others get before it.
+const PATIENCE: Duration = Duration::from_millis(1);
+
+/// How often a task looks whether a turn is free before it waits. That is about a microsecond.
+const LOOKS: u32 = 30;
+
 /// The fields of the object of a turn, after what it is and its number: its state, the turn that its task
 /// took before it, and the `inner` of `Given`.
 const STATE: u32 = 2;
@@ -46,6 +69,8 @@ pub(crate) struct Line {
     /// The object of the turn, which the clauses that wait keep alive.
     turn: u64,
     waiting: VecDeque<Waiter>,
+    /// When a task that waited for long got the turn directly, last.
+    went_directly: Option<Instant>,
 }
 
 /// A task that waits for a turn.
@@ -56,6 +81,7 @@ struct Waiter {
     holder: Id,
     /// The task that goes on with it.
     task: Id,
+    since: Instant,
 }
 
 /// A turn that was given back while a task waits.
@@ -95,10 +121,7 @@ pub extern "C" fn ast_turn_take(turn: u64) {
         return;
     };
     let holder = running.task;
-    let is_free = word(turn, STATE)
-        .compare_exchange(0, holder, Ordering::Acquire, Ordering::Relaxed)
-        .is_ok();
-    if !is_free {
+    if !take_free(word(turn, STATE), holder) {
         if has(&running.cell, turn) {
             word(turn, INNER).fetch_add(1, Ordering::Relaxed);
             return;
@@ -182,59 +205,107 @@ pub(crate) fn take_back(running: &Running, given: &[Given]) {
     }
 }
 
+/// Takes the turn if no task has it, also if some wait for it.
+fn take_free(state: &AtomicU64, holder: Id) -> bool {
+    let mut seen = state.load(Ordering::Relaxed);
+    while seen & HOLDER == 0 {
+        match state.compare_exchange_weak(seen, seen | holder, Ordering::Acquire, Ordering::Relaxed)
+        {
+            Ok(_) => return true,
+            Err(now) => seen = now,
+        }
+    }
+    false
+}
+
+/// The same, and looks again for a moment.
+fn take_soon(state: &AtomicU64, holder: Id) -> bool {
+    for _ in 0..LOOKS {
+        if take_free(state, holder) {
+            return true;
+        }
+        hint::spin_loop();
+    }
+    false
+}
+
 /// Takes a turn for the task `holder`, a clause of which runs on the fiber of `running`, which waits for
 /// it if need be.
 fn take(running: &Running, turn: u64, holder: Id) {
     let state = word(turn, STATE);
-    if state
-        .compare_exchange(0, holder, Ordering::Acquire, Ordering::Relaxed)
-        .is_ok()
-    {
+    if take_soon(state, holder) {
         return;
     }
     // A value that a channel handed to the task is not for one that waits for a turn: a cancel would
     // give it back to the channel.
     let handed = running.cell.hot().handed.take();
-    let id = id_of(turn, Native::Turn);
-    let waits = with(|world| {
-        let waits = join(state, holder);
-        if waits {
-            let line = world.turns.entry(id).or_insert_with(|| Line {
-                turn,
-                waiting: VecDeque::new(),
-            });
-            let task = running.task;
-            line.waiting.push_back(Waiter { holder, task });
-            scopes::waits(task, Reason::Turn);
-        }
-        waits
-    });
-    if waits {
-        // The task that gives the turn back hands it to this one. The answer is a stop signal if the
-        // task was cancelled since then. It stops at its next operation of `Async` in any case, and
-        // not in the middle of a clause that did not begin to wait.
+    let waiter = Waiter {
+        holder,
+        task: running.task,
+        since: Instant::now(),
+    };
+    let mut place = Place::Back;
+    while with(|world| waits(world, turn, waiter, place)) {
+        // The answer is a stop signal if the task was cancelled since then. It stops at its next operation
+        // of `Async` in any case, and not in the middle of a clause that did not begin to wait.
         put_aside(running);
+        // It was handed over, or it is free, or another task was faster.
+        if state.load(Ordering::Acquire) & HOLDER == holder {
+            break;
+        }
+        state.fetch_and(!ASKS_AGAIN, Ordering::Relaxed);
+        if take_soon(state, holder) {
+            break;
+        }
+        place = Place::Front;
     }
     running.cell.hot().handed = handed;
     // A task that panicked did not take back what it noted here.
     word(turn, INNER).store(0, Ordering::Relaxed);
 }
 
+/// Notes that a task waits for a turn, unless it is free by now: then the task has it, and does not wait.
+fn waits(world: &mut World, turn: u64, waiter: Waiter, place: Place) -> bool {
+    if !join(word(turn, STATE), waiter.holder) {
+        return false;
+    }
+    let line = world.turns.entry(id_of(turn, Native::Turn));
+    let line = line.or_insert_with(|| Line {
+        turn,
+        waiting: VecDeque::new(),
+        went_directly: None,
+    });
+    match place {
+        Place::Front => line.waiting.push_front(waiter),
+        Place::Back => line.waiting.push_back(waiter),
+    }
+    scopes::waits(waiter.task, Reason::Turn);
+    true
+}
+
 /// Gives a turn of the task `holder` back.
 fn give(turn: u64, holder: Id) {
     let state = word(turn, STATE);
-    if state
-        .compare_exchange(holder, 0, Ordering::Release, Ordering::Relaxed)
-        .is_err()
-    {
-        let id = id_of(turn, Native::Turn);
-        with(|world| pass_on(world, id, state));
+    let mut seen = holder;
+    // While a task that was woken did not ask again, the turn is free for it and for all others.
+    while seen == holder || seen & ASKS_AGAIN != 0 {
+        match state.compare_exchange_weak(
+            seen,
+            seen & !HOLDER,
+            Ordering::Release,
+            Ordering::Relaxed,
+        ) {
+            Ok(_) => return,
+            Err(now) => seen = now,
+        }
     }
+    let id = id_of(turn, Native::Turn);
+    with(|world| pass_on(world, id, state));
 }
 
 /// Whether a clause whose code runs on the fiber of the task has the turn.
 fn has(cell: &Cell, turn: u64) -> bool {
-    let holder = word(turn, STATE).load(Ordering::Relaxed) & !WAITERS;
+    let holder = word(turn, STATE).load(Ordering::Relaxed) & HOLDER;
     holder != 0 && on_one_fiber(cell).any(|cell| cell.id == holder)
 }
 
@@ -244,22 +315,30 @@ fn on_one_fiber(cell: &Cell) -> impl Iterator<Item = &Cell> {
     iter::successors(Some(cell), |cell| cell.on_fiber_of())
 }
 
-/// Gives a turn to the first task that waits for it.
+/// Gives a turn that a task has back, for the first task that waits for it: directly if that waited for long, and
+/// otherwise by waking it, so that it asks again. It goes directly at most once in `PATIENCE`: if many tasks wait for
+/// long, each clause would end with a change of tasks otherwise.
 fn pass_on(world: &mut World, id: Id, state: &AtomicU64) {
     let next = world.turns.get_mut(&id).and_then(|line| {
         let next = line.waiting.pop_front()?;
-        Some((next, !line.waiting.is_empty()))
+        let is_late = |since: Instant| since.elapsed() >= PATIENCE;
+        let gets_it = is_late(next.since) && line.went_directly.is_none_or(is_late);
+        if gets_it {
+            line.went_directly = Some(Instant::now());
+        }
+        let has = if gets_it { next.holder } else { ASKS_AGAIN };
+        Some((next.task, has, line.waiting.is_empty()))
     });
-    let Some((next, more)) = next else {
+    let Some((task, has, is_last)) = next else {
         state.store(0, Ordering::Release);
         return;
     };
-    if !more {
+    if is_last {
         world.turns.remove(&id);
     }
-    let waiters = if more { WAITERS } else { 0 };
-    state.store(next.holder | waiters, Ordering::Release);
-    scopes::wake(world, next.task, answer(0), Results::Numbers, Place::Back);
+    let waiters = if is_last { 0 } else { WAITERS };
+    state.store(has | waiters, Ordering::Release);
+    scopes::wake(world, task, answer(0), Results::Numbers, Place::Back);
 }
 
 /// Gives the turns of a task that panicked to the tasks that wait for them, because its clauses
@@ -268,7 +347,7 @@ pub(crate) fn pass_all_on(world: &mut World, holder: Id) {
     let held: Vec<(Id, u64)> = world
         .turns
         .iter()
-        .filter(|(_, line)| word(line.turn, STATE).load(Ordering::Relaxed) & !WAITERS == holder)
+        .filter(|(_, line)| word(line.turn, STATE).load(Ordering::Relaxed) & HOLDER == holder)
         .map(|(id, line)| (*id, line.turn))
         .collect();
     for (id, turn) in held {
@@ -282,8 +361,9 @@ pub(crate) fn pass_all_on(world: &mut World, holder: Id) {
 fn join(state: &AtomicU64, holder: Id) -> bool {
     let mut seen = state.load(Ordering::Acquire);
     loop {
-        let (wanted, waits) = if seen == 0 || !scopes::is_alive(seen & !WAITERS) {
-            (holder, false)
+        let has_it = seen & HOLDER;
+        let (wanted, waits) = if has_it == 0 || !scopes::is_alive(has_it) {
+            (seen & !HOLDER | holder, false)
         } else {
             (seen | WAITERS, true)
         };
@@ -302,4 +382,113 @@ fn task_of_main() -> Option<Running> {
 /// A field of the object of a turn, which the clauses that have the turn or wait for it keep alive.
 fn word<'turn>(turn: u64, field: u32) -> &'turn AtomicU64 {
     memory::atomic_word(turn, objects::field_offset(field))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::Ordering;
+    use std::sync::{Arc, Mutex, PoisonError};
+    use std::time::{Duration, Instant};
+
+    use asterion_runtime_fibers::fibers::{Caught, Results};
+    use asterion_runtime_fibers::frames::Frame;
+
+    use super::super::super::cells::{Cell, Counts, NewTask, Origin};
+    use super::super::super::scheduler::Place;
+    use super::super::super::scopes::{Code, State};
+    use super::super::super::{Clock, Id, registry, with};
+    use super::{
+        ASKS_AGAIN, HOLDER, PATIENCE, STATE, Waiter, ast_turn_new, give, take_free, waits, word,
+    };
+
+    /// A task that nobody runs: what happens to it is only noted.
+    fn task() -> Arc<Cell> {
+        let origin = Origin {
+            scheduler: 0,
+            clock: Clock::Simulated,
+            counts: Arc::new(Counts::new(Frame::here())),
+        };
+        let new = NewTask {
+            scope: None,
+            number: 0,
+            code: Code::Started,
+            results: Results::Numbers,
+            caught: Caught::No,
+            held: false,
+        };
+        let task = Cell::new(registry::next(), &origin, new);
+        task.hot().state = State::Running;
+        registry::add_task(&task);
+        task
+    }
+
+    /// Lets a task that has waited since `since` wait for the turn.
+    fn waits_since(turn: u64, task: &Cell, since: Instant, place: Place) {
+        let waiter = Waiter {
+            holder: task.id,
+            task: task.id,
+            since,
+        };
+        assert!(with(|world| waits(world, turn, waiter, place)));
+    }
+
+    fn holder(turn: u64) -> Id {
+        word(turn, STATE).load(Ordering::Relaxed) & HOLDER
+    }
+
+    fn is_woken(task: &Cell) -> bool {
+        matches!(task.hot().state, State::Ready)
+    }
+
+    /// The table is one for all tests. The objects of turns stay: only the start program can free one.
+    static ONE: Mutex<()> = Mutex::new(());
+
+    // [EFF-33]
+    #[test]
+    fn a_turn_that_is_given_back_is_free_for_whoever_asks_and_one_task_is_woken() {
+        let _alone = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        let (turn, tasks) = (ast_turn_new(), [(); 4].map(|()| task()));
+        let [first, second, third, other] = &tasks;
+        let state = word(turn, STATE);
+        assert!(take_free(state, first.id));
+        // They begin to wait in an hour, so that nobody waits for long, however slowly this runs.
+        let soon = Instant::now() + Duration::from_secs(3600);
+        waits_since(turn, second, soon, Place::Back);
+        waits_since(turn, third, soon, Place::Back);
+        give(turn, first.id);
+        assert_eq!((holder(turn), is_woken(second)), (0, true));
+        // As long as the woken one did not ask, others take the turn again and again, and wake nobody else.
+        for _ in 0..3 {
+            assert!(take_free(state, other.id));
+            give(turn, other.id);
+        }
+        assert!(!is_woken(third));
+        // It asks, and the next one who gives the turn back wakes the last one.
+        state.fetch_and(!ASKS_AGAIN, Ordering::Relaxed);
+        assert!(take_free(state, second.id));
+        give(turn, second.id);
+        assert_eq!((holder(turn), is_woken(third)), (0, true));
+    }
+
+    // [EFF-33]
+    #[test]
+    fn a_task_that_waited_for_long_gets_the_turn_directly_but_not_every_one_after_it() {
+        let _alone = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        let (turn, tasks) = (ast_turn_new(), [(); 3].map(|()| task()));
+        let [first, second, third] = &tasks;
+        let long_ago = Instant::now().checked_sub(PATIENCE * 2).unwrap();
+        assert!(take_free(word(turn, STATE), first.id));
+        for late in [second, third] {
+            waits_since(turn, late, long_ago, Place::Back);
+        }
+        waits_since(turn, &task(), Instant::now(), Place::Back);
+        give(turn, first.id);
+        assert_eq!((holder(turn), is_woken(second)), (second.id, true));
+        // The next handover within a moment would make each clause end with a change of tasks.
+        let before = Instant::now();
+        give(turn, second.id);
+        if before.elapsed() < PATIENCE / 2 {
+            assert_eq!((holder(turn), is_woken(third)), (0, true));
+        }
+    }
 }

@@ -21,7 +21,7 @@ use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use asterion_abi::PANICKED;
-use asterion_runtime_fibers::fiber_stack::FiberStack;
+use asterion_runtime_fibers::fiber_stack::{self, FiberStack};
 use asterion_runtime_fibers::fibers::Caught;
 use asterion_runtime_fibers::{fibers, stack};
 use asterion_runtime_objects::pair::Pair;
@@ -160,7 +160,7 @@ pub enum Ended {
 /// let go of. It knows nothing of tasks: see `Ended::Panicked`.
 pub fn catch(body: u64, handlers: u64, objects: u64) -> Ended {
     let stack = FiberStack::new(STACK_SIZE)
-        .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
+        .unwrap_or_else(|error| failure::panic(&fiber_stack::why_there_is_none(&error)));
     let id = CatchId(NEXT.fetch_add(1, Ordering::Relaxed));
     let low = stack.limit().get();
     let mut code = Coroutine::with_stack(stack, move |yielder: &Yielder<(), ()>, ()| {

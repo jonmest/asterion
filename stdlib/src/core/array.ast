@@ -379,7 +379,7 @@ pub fn group_by[T, K: Ord, E](
   items: local Array[T],
   key: fn(T) -> K does E,
 ) -> Map[K, Array[T]] does E {
-  runs(items.map(key), fn(places) places.map(fn(place) items[place]))
+  map.grouped(items.map(key), items)
 }
 
 /// How many elements have each key.
@@ -392,7 +392,7 @@ pub fn count_by[T, K: Ord, E](
   items: local Array[T],
   key: fn(T) -> K does E,
 ) -> Map[K, usize] does E {
-  runs(items.map(key), fn(places) places.len())
+  map.counted(items.map(key))
 }
 
 /// The elements by their key, for finding one of them. Of several with the same key, the last one
@@ -405,24 +405,6 @@ pub fn count_by[T, K: Ord, E](
 /// ```
 pub fn index_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Map[K, T] does E {
   Map.from_array(items.map(fn(item) (key(item), item)))
-}
-
-/// What `change` gives for the places of each key, by the keys.
-fn runs[K: Ord, B](keys: Array[K], change: fn(Array[usize]) -> B) -> Map[K, B] {
-  let places = array_places(keys, Ord.compare, false)
-  let mut firsts: Array[K] = []
-  let mut values: Array[B] = []
-  let mut from = 0
-
-  for to in 1..=places.len() {
-    if to == places.len() || Ord.compare(keys[places[from]], keys[places[to]]) != Ordering.Equal {
-      firsts = array_grow(firsts, keys[places[from]])
-      values = array_grow(values, change(array_slice(places, from, to)))
-      from = to
-    }
-  }
-
-  map.from_sorted(firsts, values)
 }
 
 /// The elements without those that are equal to an earlier one, also if they are not next to each
@@ -443,9 +425,18 @@ pub fn distinct[T: Ord](items: local Array[T]) -> Array[T] {
 /// assert(["tea", "bread", "toast"].distinct_by(fn(word) word.take(1)) == ["tea", "bread"])
 /// ```
 pub fn distinct_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Array[T] does E {
-  // The first place of each key is the first one of its run, because equal keys keep their order.
-  let firsts = runs(items.map(key), fn(places) places[0]).values().sort()
-  firsts.map(fn(place) items[place])
+  let keys = items.map(key)
+  let mut seen: Set[K] = Set.new()
+  let mut firsts: Array[T] = []
+
+  for (position, own) in keys.enumerate() {
+    if !seen.contains(own) {
+      seen = seen.insert(own)
+      firsts = array_grow(firsts, items[position])
+    }
+  }
+
+  firsts
 }
 
 /// The elements in arrays of `size`, of which the last one can have fewer. Panics if `size` is 0.

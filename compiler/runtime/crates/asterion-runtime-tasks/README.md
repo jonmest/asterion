@@ -50,13 +50,14 @@ turns, and the one way in which work outside of the program waits for a task (de
 ## What callers rely on
 
 - **The lock order.** Locks are taken in one order: the table, then a part or the rest of a scope,
-  then a channel, then a task. No code takes another lock while it holds the lock of a task. A part
+  then a channel or a `Lock`, then a task. No code takes another lock while it holds the lock of a task. A part
   of `registry` is locked only to find, add, or take away an entry, so it can be locked under any
   other lock. Starting a task of `main` takes the part of its scope and of `registry`; running it
   takes only its own lock; its end takes the same as its start when it ends with a value that no
   task waits for and it is not the body of its scope, and the table otherwise, or when it is the
   last task of its scope. A send, a receive, the wake of the task at the other end, and waiting for
-  input or output only take the lock of the channel or the work, and that of the task.
+  input or output only take the lock of the channel or the work, and that of the task. Taking and freeing a
+  place of a `Lock` takes only what guards that one, and the lock of a task that waits for it.
 - **Waiting for a task.** `task.wait` notes the waiter under the lock of the task that it waits
   for, and with the table locked; a task with waiters ends with the table locked. So a task either
   ends before the waiter looks, or finds the waiter. A task that `task.cancel` stopped notes that

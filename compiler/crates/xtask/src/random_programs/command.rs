@@ -94,6 +94,9 @@ fn write_package(out: &Path, options: &Options, position: usize) -> Result<()> {
     };
     files::write_file(&package.join("asterion.toml"), &manifest)?;
     files::write_file(&package.join("src/main.ast"), &program)?;
+    if options.kind == Kind::Flows {
+        files::write_file(&package.join("src/names.ast"), flows::NAMES)?;
+    }
     Ok(())
 }
 

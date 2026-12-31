@@ -128,24 +128,6 @@ test "merging maps lets the other map win on shared keys" {
   assert(left.get("a") == Some(1) && right.get("c") == None)
 }
 
-test "first and last entries of a map" {
-  let empty: Map[i32, String] = Map.new()
-  assert(empty.first() == None && empty.last() == None)
-
-  let single = Map.from_array([(5, "five")])
-  assert(single.first() == Some((5, "five")) && single.last() == Some((5, "five")))
-
-  let map = Map.from_array([(4, "d"), (2, "b"), (8, "h"), (1, "a"), (6, "f")])
-  assert(map.first() == Some((1, "a")) && map.last() == Some((8, "h")))
-
-  let trimmed = map.remove(1).remove(8)
-  assert(trimmed.first() == Some((2, "b")) && trimmed.last() == Some((6, "f")))
-
-  let mut big: Map[i32, i32] = Map.new()
-  for number in 0..20000 { big = big.insert(number, number * 2) }
-  assert(big.first() == Some((0, 0)) && big.last() == Some((19999, 39998)))
-}
-
 test "building a set from an array deduplicates and orders items" {
   let empty: Set[i32] = Set.from_array([])
   assert(empty.is_empty() && empty.to_array() == [])
@@ -240,23 +222,6 @@ test "filtering and folding a set visit elements in order" {
   })
 
   assert(fold_failed == Err("stop"))
-}
-
-test "first and last elements of a set" {
-  let empty: Set[i32] = Set.new()
-  assert(empty.first() == None && empty.last() == None)
-
-  let single = Set.from_array([7])
-  assert(single.first() == Some(7) && single.last() == Some(7))
-
-  let set = Set.from_array([40, 10, 30, 20])
-  assert(set.first() == Some(10) && set.last() == Some(40))
-  assert(set.remove(10).remove(40).first() == Some(20))
-  assert(set.remove(10).remove(40).last() == Some(30))
-
-  let mut big: Set[i32] = Set.new()
-  for number in 0..20000 { big = big.insert(number) }
-  assert(big.first() == Some(0) && big.last() == Some(19999))
 }
 
 type UnorderedKey = { id: i32 } deriving (Eq)
@@ -355,11 +320,9 @@ test "filtering large maps and sets keeps balance and order" {
 
   let even_map = map.filter(fn((k, _)) k % 2 == 0)
   assert(even_map.len() == 250)
-  assert(even_map.first() == Some((0, 0)) && even_map.last() == Some((498, 4980)))
 
   let even_set = set.filter(fn(x) x % 2 == 0)
   assert(even_set.len() == 250)
-  assert(even_set.first() == Some(0) && even_set.last() == Some(498))
 }
 
 test "merging, union, intersection, and difference across asymmetric and large sizes" {

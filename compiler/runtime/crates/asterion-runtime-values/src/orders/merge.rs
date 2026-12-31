@@ -1,9 +1,9 @@
 //! A stable sort that ends for every function, also for one whose orders do not fit together.
 
-/// Sorts words from the smallest to the largest.
-pub(super) fn sort(words: &mut [u64], is_greater: &mut impl FnMut(u64, u64) -> bool) {
+/// Sorts words, or pairs of them, from the smallest to the largest.
+pub(super) fn sort<T: Copy>(words: &mut [T], is_greater: &mut impl FnMut(T, T) -> bool) {
     let length = words.len();
-    let mut scratch = vec![0u64; length];
+    let mut scratch = words.to_vec();
     let mut width = 1usize;
     let mut in_words = true;
     while width < length {
@@ -22,11 +22,11 @@ pub(super) fn sort(words: &mut [u64], is_greater: &mut impl FnMut(u64, u64) -> b
 
 /// Merges each two runs of `width` words that are next to each other into `dest`, taking the left one
 /// first when two are equal.
-fn merge_pass(
-    source: &[u64],
-    dest: &mut [u64],
+fn merge_pass<T: Copy>(
+    source: &[T],
+    dest: &mut [T],
     width: usize,
-    is_greater: &mut impl FnMut(u64, u64) -> bool,
+    is_greater: &mut impl FnMut(T, T) -> bool,
 ) {
     let length = source.len();
     let mut start = 0usize;

@@ -1,4 +1,4 @@
-//! Calculations with whole numbers that are all written in the code (TYP-106).
+//! Calculations with whole numbers that are all written in the code (TYP-107).
 
 use std::mem;
 
@@ -74,7 +74,7 @@ impl Checker<'_, '_> {
 
     /// Warns about the calculations whose result does not fit their type. If a part of one does not fit, only
     /// that part has the warning.
-    // [TYP-106]
+    // [TYP-107]
     pub(crate) fn check_calculations(&mut self) {
         for calculation in mem::take(&mut self.calculations) {
             let Ty::Primitive(primitive) = *self.unifier.get(calculation.ty) else {
@@ -92,7 +92,7 @@ impl Checker<'_, '_> {
                 "this is {result}, which does not fit `{name}`, so it always stops the program"
             );
             let (smallest, largest) = (range.start(), range.end());
-            let report = Report::new(SpecRule::TYP_106, self.place(calculation.node), message);
+            let report = Report::new(SpecRule::TYP_107, self.place(calculation.node), message);
             let report = report.note(format!("`{name}` goes from {smallest} to {largest}"));
             let report = if primitive == Primitive::I32 {
                 report.note("for a larger type, write it at the first number, as in `1000i64 * 60`")

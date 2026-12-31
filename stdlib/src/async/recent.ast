@@ -1,6 +1,7 @@
 /// Values by key for what is kept in memory only up to a limit: it knows which ones nobody used for
 /// a long time.
 
+import std/core/sorted_map (SortedMap)
 import std/time (Duration)
 
 /// How long it is from `earlier` to `now`, both as `Clock.elapsed` counts. Another task can have looked
@@ -14,7 +15,7 @@ pub(pkg) fn since(earlier: Duration, now: Duration) -> Duration {
 pub(pkg) opaque type Recent[K, V] = {
   values: Map[K, Kept[V]],
   /// The keys by their numbers in the line.
-  line: Map[u64, K],
+  line: SortedMap[u64, K],
   next: u64,
   /// The room that all of them take.
   room: usize,
@@ -24,7 +25,7 @@ pub(pkg) opaque type Recent[K, V] = {
 pub(pkg) type Kept[V] = { value: V, room: usize, place: u64, is_used: Bool }
 
 pub(pkg) fn new[K, V]() -> Recent[K, V] {
-  Recent { values: Map.new(), line: Map.new(), next: 0, room: 0 }
+  Recent { values: Map.new(), line: SortedMap.new(), next: 0, room: 0 }
 }
 
 /// What is kept under a key.

@@ -210,7 +210,15 @@ impl Checker<'_, '_> {
         let Ty::Named(item, _) = self.unifier.get(found) else {
             return None;
         };
-        let collections = ["List", "Map", "Queue", "Range", "Set"];
+        let collections = [
+            "List",
+            "Map",
+            "Queue",
+            "Range",
+            "Set",
+            "SortedMap",
+            "SortedSet",
+        ];
         let is_collection = collections.contains(&self.text(item.name).as_str());
         is_collection.then_some("an array of the same values is `value.to_array()`")
     }
@@ -386,7 +394,7 @@ impl Checker<'_, '_> {
         };
         let has_elements = matches!(self.unifier.get(ty), Ty::Array(_))
             || self.unifier.is(ty, Primitive::String)
-            || ["Map", "Set", "List", "Queue"].contains(&name.as_str());
+            || ["Map", "Set", "SortedMap", "SortedSet", "List", "Queue"].contains(&name.as_str());
         if name == "Option" {
             "`value.is_some()` says whether there is a value, `if let Some(value) = ...` takes it \
              out, and `value.unwrap_or(other)` gives another one if there is none"

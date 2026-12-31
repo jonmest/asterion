@@ -18,11 +18,15 @@ arrays, lists, records, arrays of bytes, and objects of handlers. It uses `aster
   changes in place (decision 0022).
 - **`arrays.rs`, `arrays/`, and `lists.rs`.** New arrays from others, sorting, and changes in place
   where nothing else refers to an array; lists as the variants of `List` of `std/core/list`.
-- **`maps.rs` and `maps/`.** Finding, putting in, and taking out in the tree of `Map` and `Set`, whose
-  nodes `std/core/map` declares (decision 0079). Only `find` runs code of the program. What changes
-  the tree follows a place that `find` gave, and cannot fail.
-- **`orders.rs` and `orders/`.** How two values are compared: directly for numbers and texts, whose
-  closures have a mark, and by a call for all others.
+- **`maps.rs` and `maps/`.** Finding, putting in, and taking out in the tree of `SortedMap` and
+  `SortedSet`, whose nodes `std/core/sorted_map` declares (decision 0079). Only `find` runs code of the
+  program. What changes the tree follows a place that `find` gave, and cannot fail. The functions that
+  compiled code calls look at the record of the map and choose between this tree and the next one.
+- **`hashed.rs`, `hashed/`, and `hashes.rs`.** The same for `Map` and `Set`, whose tree finds a key by its
+  hash and sorts the entries when somebody goes through them (decision 0115). Keys without a hash are in
+  a tree of `maps/` inside of it.
+- **`orders.rs` and `orders/`.** How two values are compared and hashed: directly for numbers and texts,
+  whose closures have a mark, and by a call for all others.
 - **`values.rs` and `bytes.rs`.** Records and variants with fields, arrays of objects, and arrays of
   `u8`, for the answers of system effects.
 - **`handlers.rs`.** `handlers::find` is the one search of a handler by its key in an object of

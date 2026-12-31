@@ -12,7 +12,12 @@ pub(crate) fn find<'program>(
     context: &Context<'_>,
 ) -> Known {
     Known {
+        fail: context.item_in_prelude("Fail"),
+        option: context.item_in_prelude("Option"),
+        result: context.item_in_prelude("Result"),
         ord: context.item_in_prelude("Ord"),
+        map: context.item_of(names::MAP),
+        set: context.item_of(names::SET),
         orders: orders(implementations.clone(), context),
         iter: context.item_in_prelude("Iter"),
         calculating: calculating(context),
@@ -70,6 +75,8 @@ fn walks<'program>(
         (Collection::List, context.item_of(names::LIST)),
         (Collection::Map, context.item_of(names::MAP)),
         (Collection::Set, context.item_of(names::SET)),
+        (Collection::SortedMap, context.item_of(names::SORTED_MAP)),
+        (Collection::SortedSet, context.item_of(names::SORTED_SET)),
     ];
     let collection = |target: &Ty| {
         if let Ty::Array(_) = target {

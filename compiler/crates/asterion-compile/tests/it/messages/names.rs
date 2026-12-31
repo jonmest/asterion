@@ -200,7 +200,8 @@ fn a_function_with_the_other_name_of_a_missing_type_is_not_what_is_missing() {
 fn a_module_that_is_not_there_is_not_all_that_is_said_about_a_known_name() {
     compare(&[(
         "import std/core/heap (Heap)\nfn f() -> Unit {}",
-        "there is no module `std/core/heap`: `Heap` is called `Set` here",
+        "there is no module `std/core/heap`: `Heap` is called `SortedSet` in \
+         `std/core/sorted_set`: write `import std/core/sorted_set (SortedSet)`",
     )]);
 }
 
@@ -265,8 +266,9 @@ fn a_package_can_have_other_names_too() {
 #[test]
 fn a_name_of_several_traits_that_the_type_has_another_word_for_says_only_that() {
     compare(&[(
-        "fn f(names: Set[String]) -> Option[String] { names.min() }",
-        "`Set[String]` has no function `min`: `min` is called `first` here",
+        "import std/core/sorted_set (SortedSet)\n\n\
+         fn f(names: SortedSet[String]) -> Option[String] { names.min() }",
+        "`SortedSet[String]` has no function `min`: `min` is called `first` here",
     )]);
 }
 
@@ -300,6 +302,31 @@ fn a_question_after_an_option_shows_how_to_give_none_as_well() {
             first,
         ),
     ]);
+}
+
+// [TYP-91]
+#[test]
+fn the_hash_of_a_key_is_not_for_programs() {
+    let by_hand = "type Name = { text: String } deriving (Eq)\n\n\
+        impl Ord for Name {\n  fn compare(self, other: Self) -> Ordering { self.text.compare(other.text) }\n  \
+        fn _hash(self) -> u64 { 7 }\n}";
+    compare(&[
+        (by_hand, "the trait `Ord` has no function called `_hash`: "),
+        (
+            "fn f(name: String) -> u64 { Ord._hash(name) }",
+            "the trait `Ord` has no function called `_hash`: ",
+        ),
+        // What `deriving` writes has it, and calls it.
+        ("type Name = { text: String } deriving (Eq, Ord)", ""),
+    ]);
+    for code in [
+        "fn f(name: String) -> u64 { name._hash() }",
+        "fn f[T: Ord](name: T) -> u64 { name._hash() }",
+    ] {
+        let said = said(&program::compile(code));
+        assert!(said.contains("has no function `_hash`"), "{said}");
+        assert!(!said.contains("did you mean"), "{said}");
+    }
 }
 
 // [EXP-39]

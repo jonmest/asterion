@@ -101,6 +101,22 @@ impl Lowering<'_> {
         }
     }
 
+    /// The signature of `_hash` of `Ord`.
+    pub(super) fn hash_function(&mut self, place: Place) -> FunctionSignature {
+        let name = self.names.program.symbols.intern("self");
+        FunctionSignature {
+            parameters: vec![Parameter {
+                name,
+                ty: place.target,
+                default: None,
+                values_from: None,
+            }],
+            result: self.add_type(TypeRef::Primitive(Primitive::U64), place.node),
+            effects: Row::default(),
+            finds_effects: false,
+        }
+    }
+
     /// The type of a derived trait's library type, or the proof that it was reported.
     pub(super) fn derived_type(
         &mut self,

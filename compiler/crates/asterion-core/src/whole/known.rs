@@ -11,8 +11,18 @@ use crate::ty::{Integer, Ty};
 /// without it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Known {
+    /// The effect `Fail`. A program can have another effect with this name, as with those of the types below.
+    pub fail: Option<ItemId>,
+    /// The type `Option`.
+    pub option: Option<ItemId>,
+    /// The type `Result`.
+    pub result: Option<ItemId>,
     /// The trait `Ord`.
     pub ord: Option<ItemId>,
+    /// The type `Map`, whose keys are found by their hashes (decision 0115).
+    pub map: Option<ItemId>,
+    /// The type `Set`, which is a `Map` inside.
+    pub set: Option<ItemId>,
     /// The functions `compare` of `Ord` for the types that the language itself compares. The implementations
     /// are not in a program that has no other use for them.
     pub orders: Vec<OrderOf>,
@@ -67,6 +77,10 @@ pub enum Collection {
     Map,
     /// `Set[T]`
     Set,
+    /// `SortedMap[K, V]`
+    SortedMap,
+    /// `SortedSet[T]`
+    SortedSet,
 }
 
 /// What a loop goes through, if a target can write it without the calls of `Iter`.
@@ -82,9 +96,21 @@ pub enum Walked {
     Map,
     /// A set.
     Set,
+    /// A sorted map.
+    SortedMap,
+    /// A sorted set.
+    SortedSet,
 }
 
 impl Known {
+    /// Whether an effect is `Fail[Never]`, whose handler nobody asks, because there is no value to fail
+    /// with (EFF-54).
+    #[must_use]
+    pub fn never_fails(&self, effect: &Ty) -> bool {
+        matches!(effect, Ty::Effect { id, arguments, .. }
+            if Some(*id) == self.fail && matches!(arguments[..], [Ty::Never]))
+    }
+
     /// Whether targets know this function, because it goes through a collection. A copy of it would
     /// be one that they do not know.
     pub(crate) fn is_loop(&self, function: ItemId) -> bool {
@@ -119,6 +145,8 @@ impl Known {
             Collection::List => Walked::List,
             Collection::Map => Walked::Map,
             Collection::Set => Walked::Set,
+            Collection::SortedMap => Walked::SortedMap,
+            Collection::SortedSet => Walked::SortedSet,
         })
     }
 }

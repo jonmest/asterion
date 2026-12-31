@@ -1,6 +1,7 @@
 /// What topics in memory hold, and how far groups and readers are with them. Nothing here waits.
 
 import std/core/list (List)
+import std/core/sorted_map (SortedMap)
 import std/net/kafka/message (Message)
 import std/net/kafka/operations (
   Followed,
@@ -31,9 +32,9 @@ pub(pkg) type State = {
 
   /// How many messages without a key came, which go to one partition after the other.
   without_key: usize,
-  lines: Map[Partition, Line],
-  members: Map[i64, KafkaMembership],
-  readers: Map[i64, Reading],
+  lines: SortedMap[Partition, Line],
+  members: SortedMap[i64, KafkaMembership],
+  readers: SortedMap[i64, Reading],
 
   /// How many members and readers there were.
   last: i64,
@@ -90,9 +91,9 @@ pub(pkg) let empty: State = State {
   kept: Map.new(),
   sent: [],
   without_key: 0,
-  lines: Map.new(),
-  members: Map.new(),
-  readers: Map.new(),
+  lines: SortedMap.new(),
+  members: SortedMap.new(),
+  readers: SortedMap.new(),
   last: 0,
   version: 0,
   is_twice: false,

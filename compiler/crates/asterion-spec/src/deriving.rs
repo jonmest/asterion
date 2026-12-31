@@ -30,6 +30,10 @@ pub const WRITTEN: &[Written] = &[
         names: &["Async"],
     },
     Written {
+        module: paths::COMPARE,
+        names: &["_hash_both"],
+    },
+    Written {
         module: paths::DATABASE,
         names: &["DatabaseError"],
     },

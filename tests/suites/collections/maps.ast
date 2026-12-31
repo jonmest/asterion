@@ -57,7 +57,11 @@ pub fn run[K: Ord](
 
       "ends" => {
         let marked = fn(entry: Option[(K, i64)]) entry.map(fn((key, value)) (mark(key), value))
-        answer = (map.is_empty(), marked(map.first()), marked(map.last())).debug()
+        answer = (
+          map.is_empty(),
+          marked(map.to_array().first()),
+          marked(map.to_array().last()),
+        ).debug()
       }
 
       "lists" => {

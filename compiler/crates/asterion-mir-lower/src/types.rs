@@ -18,6 +18,9 @@ pub(crate) struct TypeScope {
     /// The local with the bits that say which of them stand for objects: first one for each type
     /// parameter, then one for each chosen type in `names`.
     pub(crate) bits: Option<LocalId>,
+    /// Where the first of these bits came from, if the local got them from others in the middle of the code. What the
+    /// code had before names its class by those, and one type must not have two names.
+    pub(crate) sources: Vec<TypeBit>,
     /// The local with the text of each type parameter whose text the function gets, for the keys
     /// of handlers.
     pub(crate) texts: Vec<TypeText>,
@@ -36,6 +39,25 @@ pub(crate) struct TypeText {
 }
 
 impl TypeScope {
+    /// The bit of the type at a position: a type parameter, or a chosen type behind all of them.
+    pub(crate) fn bit(&self, position: usize) -> Lowered<TypeBit> {
+        if let Some(source) = self.sources.get(position) {
+            return Ok(*source);
+        }
+        let types = self.bits.ok_or(Problem::Broken("bits are missing"))?;
+        let bit = u32::try_from(position).map_err(|_| Problem::Broken("many"))?;
+        Ok(TypeBit::From { types, bit })
+    }
+
+    /// Whether a value of the type at a position is an object, as [`Self::bit`] says.
+    fn class(&self, position: usize) -> Lowered<Class> {
+        Ok(match self.bit(position)? {
+            TypeBit::Number => Class::Number,
+            TypeBit::Object => Class::Object,
+            TypeBit::From { types, bit } => Class::Unknown { types, bit },
+        })
+    }
+
     /// The locals that a closure or a clause captures to have the same type parameters.
     pub(crate) fn captured(&self) -> Vec<LocalId> {
         let texts = self.texts.iter().chain(&self.rows).map(|text| text.local);
@@ -106,10 +128,7 @@ impl Context<'_> {
                     .iter()
                     .position(|other| other == name);
                 match (position, scope.bits) {
-                    (Some(position), Some(types)) => Ok(Class::Unknown {
-                        types,
-                        bit: u32::try_from(position).map_err(|_| Problem::Broken("too many"))?,
-                    }),
+                    (Some(position), Some(_)) => scope.class(position),
                     (None, _) | (_, None) => Err(Problem::Broken("an unknown type parameter")),
                 }
             }
@@ -120,10 +139,8 @@ impl Context<'_> {
                     .iter()
                     .position(|other| same_type(other, chosen));
                 match (position, scope.bits) {
-                    (Some(position), Some(types)) => {
-                        let position = scope.names.parameters.len() + position;
-                        let bit = u32::try_from(position).map_err(|_| Problem::Broken("many"))?;
-                        Ok(Class::Unknown { types, bit })
+                    (Some(position), Some(_)) => {
+                        scope.class(scope.names.parameters.len() + position)
                     }
                     (None, _) | (_, None) => Err(Problem::NotYet(Feature::AssociatedType)),
                 }

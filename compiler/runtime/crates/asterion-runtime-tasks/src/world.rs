@@ -26,7 +26,7 @@ pub(super) type Id = u64;
 /// What tasks share beyond themselves and their scopes.
 pub(super) struct World {
     pub(super) schedulers: BTreeMap<Id, scheduler::Scheduler>,
-    pub(super) locks: BTreeMap<Id, locks::Lock>,
+    pub(super) locks: BTreeMap<Id, Arc<locks::Lock>>,
     pub(super) channels: BTreeMap<Id, Arc<channels::Channel>>,
     pub(super) publishers: BTreeMap<Id, publishers::Publisher>,
     /// The tasks that wait for the turn of a handler, by the number of the turn.
