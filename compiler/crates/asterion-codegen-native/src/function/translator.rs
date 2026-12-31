@@ -12,6 +12,7 @@ use cranelift_codegen::ir::{
 };
 use cranelift_codegen::isa::CallConv;
 use cranelift_frontend::FunctionBuilder;
+use std::collections::BTreeMap;
 use std::mem;
 
 use super::control::Jump;
@@ -45,6 +46,17 @@ pub(crate) fn signature(parameters: usize, results: usize) -> Signature {
 /// How many words a function of MIR gives back: a value and a stop signal (ARC-26).
 pub(crate) const RESULTS: usize = 2;
 
+/// The signature of a function of MIR. `SystemV` has two registers for results. A function that gives back more words
+/// has the convention `Tail` of Cranelift, with eight of them. Only code that Cranelift made calls such a function.
+pub(crate) fn signature_of(function: &Function) -> Signature {
+    let results = RESULTS + function.further.len();
+    let mut signature = signature(function.parameters.len(), results);
+    if results > RESULTS {
+        signature.call_conv = CallConv::Tail;
+    }
+    signature
+}
+
 /// A loop or block that jumps can leave.
 pub(super) struct Label {
     pub(super) id: LabelId,
@@ -70,6 +82,10 @@ pub(crate) struct Translator<'program, 'builder> {
     pub(super) labels: Vec<Label>,
     /// The call just before, for `Stopped`.
     pub(crate) last_call: Option<LastCall>,
+    /// The further words that calls gave back, by the local of the first one.
+    pub(crate) further: BTreeMap<LocalId, Vec<Value>>,
+    /// What a `Further` hands to the `Return` after it.
+    pub(super) given_back: Vec<Value>,
     /// While a value is translated: the block that its panics go to, with the message.
     pub(crate) panic_block: Option<Block>,
     /// The blocks of panics that no `Stopped` took yet, which end in a trap if none does.
@@ -147,6 +163,8 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             kinds,
             labels: Vec::new(),
             last_call: None,
+            further: BTreeMap::new(),
+            given_back: Vec::new(),
             panic_block: None,
             unchecked: Vec::new(),
             exits: Exits::default(),
@@ -297,6 +315,10 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             Statement::Break(label) => self.jump_to(*label, Jump::Break),
             Statement::Continue(label) => self.jump_to(*label, Jump::Continue),
             Statement::Return(local) => self.leave(*local),
+            Statement::Further(locals) => {
+                self.given_back = self.all(locals)?;
+                Ok(())
+            }
             Statement::Stopped {
                 value,
                 signal,
@@ -304,7 +326,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             } => self.stopped(*value, *signal, then),
             Statement::Unwind { value, signal } => {
                 let (value, signal) = (self.get(*value)?, self.get(*signal)?);
-                self.builder.ins().return_(&[value, signal]);
+                self.give_back(value, signal);
                 Ok(())
             }
             Statement::SetField {
@@ -355,10 +377,20 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         match self.function.convention {
             Convention::Code | Convention::Member(_) | Convention::Entry => {
                 let zero = self.builder.ins().iconst(I64, 0);
-                self.builder.ins().return_(&[value, zero])
+                self.give_back(value, zero);
             }
-        };
+        }
         Ok(())
+    }
+
+    /// Leaves the function with a value and a stop signal. The further words of the function are those of the `Further`
+    /// before it, and zero with a stop, where nobody reads them.
+    pub(super) fn give_back(&mut self, value: Value, signal: Value) {
+        let mut results = vec![value, signal];
+        results.append(&mut self.given_back);
+        let zero = self.builder.ins().iconst(I64, 0);
+        results.resize(RESULTS + self.function.further.len(), zero);
+        self.builder.ins().return_(&results);
     }
 
     /// `panic message`: the runtime library ends the program, or, inside `catch_panic`, gives back
@@ -369,7 +401,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         let given = self.runtime(RuntimeFunction::Panic, &[borrowed])?;
         self.drop_local(message)?;
         let signal = self.builder.ins().iconst(I64, PANICKED.cast_signed());
-        self.builder.ins().return_(&[given, signal]);
+        self.give_back(given, signal);
         Ok(())
     }
 
@@ -431,7 +463,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         let position = usize::try_from(function.0).map_err(|_| Problem::TooLarge)?;
         let called = self.program.functions.get(position);
         let called = called.ok_or(Problem::Broken("a call of a function that does not exist"))?;
-        let signature = signature(called.parameters.len(), RESULTS);
+        let signature = signature_of(called);
         let signature = self.builder.import_signature(signature);
         let name = self
             .builder

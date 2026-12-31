@@ -54,6 +54,7 @@ fn total() -> Function {
         convention: Convention::Code,
         parameters: vec![array],
         taken: Taken::NOTHING,
+        further: Vec::new(),
         locals: names.map(local).into(),
         body: Block(vec![
             Statement::Let(length, Value::Length(array)),

@@ -189,7 +189,7 @@ struct Read {
 
 /// What a function reads of a parameter at its start, if it does nothing else with it.
 fn read_first(function: &Function, uses: &Uses, parameter: LocalId) -> Option<Read> {
-    let own = local_of(function, parameter)?;
+    let own = order::local_of(function, parameter)?;
     if own.class != Class::Object || own.holds != Holds::Value {
         return None;
     }
@@ -214,7 +214,7 @@ fn read_first(function: &Function, uses: &Uses, parameter: LocalId) -> Option<Re
         if uses.of_local(*local).reads == 0 && !gives_types(function, *local) {
             continue;
         }
-        let found = local_of(function, *local)?;
+        let found = order::local_of(function, *local)?;
         let types = match found.class {
             Class::Number | Class::Object => None,
             Class::Unknown { types, .. } => Some(word(function, &read.names, types)?),
@@ -243,10 +243,6 @@ fn word(function: &Function, read: &[LocalId], types: LocalId) -> Option<Word> {
 fn gives_types(function: &Function, local: LocalId) -> bool {
     let mut locals = function.locals.iter();
     locals.any(|other| matches!(other.class, Class::Unknown { types, .. } if types == local))
-}
-
-fn local_of(function: &Function, LocalId(local): LocalId) -> Option<&Local> {
-    function.locals.get(usize::try_from(local).ok()?)
 }
 
 /// Changes the calls in a function.

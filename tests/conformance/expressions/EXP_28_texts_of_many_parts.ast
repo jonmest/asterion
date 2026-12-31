@@ -1,0 +1,63 @@
+// Several parts of a text with values are put together at once, so each number of parts up to more than twice of that is here.
+
+type Word = { text: String }
+
+impl Display for Word {
+  fn display(self) -> String { "<${self.text}>" }
+}
+
+// Texts that are made while the program runs, so that nobody can put them together before.
+fn made(text: String, times: usize) -> String { text.repeat(times) }
+
+test "every number of parts" {
+  let a = made("a", 1)
+  let b = made("é", 2)
+  assert("${a}" == "a")
+  assert("${a}${b}" == "aéé")
+  assert("${a}-${b}" == "a-éé")
+  assert("${a}-${b}." == "a-éé.")
+  assert("(${a}-${b})" == "(a-éé)")
+  assert("(${a}-${b})${a}" == "(a-éé)a")
+  assert("(${a}-${b})${a}!" == "(a-éé)a!")
+  assert("(${a}-${b})${a}!${b}" == "(a-éé)a!éé")
+  assert("(${a}-${b})${a}!${b}?" == "(a-éé)a!éé?")
+  assert("(${a}-${b})${a}!${b}?${a}" == "(a-éé)a!éé?a")
+  assert("(${a}-${b})${a}!${b}?${a}," == "(a-éé)a!éé?a,")
+  assert("(${a}-${b})${a}!${b}?${a},${b}" == "(a-éé)a!éé?a,éé")
+  assert("(${a}-${b})${a}!${b}?${a},${b};" == "(a-éé)a!éé?a,éé;")
+  assert("(${a}-${b})${a}!${b}?${a},${b};${a}" == "(a-éé)a!éé?a,éé;a")
+
+  // Both are still there.
+  assert(a == "a" && b == "éé")
+}
+
+test "parts that are empty" {
+  let none = made("x", 0)
+  assert("${none}${none}${none}${none}${none}${none}${none}" == "")
+  assert("${none}a${none}b${none}c${none}" == "abc")
+}
+
+test "the same text many times, and values of other types" {
+  let word = Word { text: made("w", 3) }
+  let text = made("t", 2)
+  assert("${text}${text}${text}${text}${text}${text}${text}" == made("t", 14))
+  assert("${word} ${1} ${2.5} ${true} ${word} ${text} ${'c'}" == "<www> 1 2.5 true <www> tt c")
+  assert(word.text == "www" && text == "tt")
+}
+
+test "a template in a template" {
+  let one = made("1", 1)
+  let inner = "[${one}${one}${one}${one}${one}${one}${one}]"
+  assert("a${"b${inner}c${inner}d"}e${inner}f${one}" == "ab[1111111]c[1111111]de[1111111]f1")
+}
+
+test "a part that is a call is worked out once, from the left" {
+  let mut order: Array[usize] = []
+  let next = [3, 1, 2, 5, 4, 7, 6]
+  for number in next { order = order.push(number) }
+  let shown = order.map(fn(number) { "${number}" })
+  assert(
+    "${shown.join("")}${order.len()}${shown.len()}${order.len()}${shown.len()}${order.len()}${shown.len()}"
+      == "3125476777777",
+  )
+}

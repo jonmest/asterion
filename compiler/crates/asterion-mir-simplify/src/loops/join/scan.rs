@@ -124,7 +124,9 @@ impl Scan {
                     self.mark(Mark::Leaves);
                 }
             }
-            Statement::Return(_) | Statement::Unwind { .. } => self.mark(Mark::Leaves),
+            Statement::Further(_) | Statement::Return(_) | Statement::Unwind { .. } => {
+                self.mark(Mark::Leaves);
+            }
             Statement::Panic(..) => self.mark(Mark::Fails),
             Statement::Declare(_) | Statement::Set(..) => {}
             Statement::Let(..)
@@ -174,6 +176,7 @@ impl Scan {
             | Statement::Labeled(..)
             | Statement::Break(_)
             | Statement::Continue(_)
+            | Statement::Further(_)
             | Statement::Return(_)
             | Statement::Unwind { .. }
             | Statement::Panic(..)
