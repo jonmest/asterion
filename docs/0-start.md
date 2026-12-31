@@ -20,7 +20,7 @@ This puts the programs into `~/.local/bin`, which takes 90 MB. If that folder is
 - To remove Asterion, delete `asterion`, `ast`, and `asterion-start*` in that folder, and `~/.cache/asterion`.
 - Some commands use a program of the system: the tests of pages [Node](https://nodejs.org) 20.11 or later, packages from Git `git`, and the debugger `gdb` or `lldb`.
 
-**From the source:** There is no release yet, so the lines above work only from 0.1.0 on. Until then you need a C compiler, [Rust](https://rustup.rs), and [`just`](https://just.systems) as well. In a copy of this repository, `just install` compiles everything, which takes a few minutes.
+**From the source:** There is no release yet, so the lines above work only from 0.1.0 on. Until then you need a C compiler, `clang++`, [Rust](https://rustup.rs), and [`just`](https://just.systems) as well. In a copy of this repository, `just install` compiles everything, which takes a few minutes.
 
 ## 2. A Program That Does Something
 Make a program and run it:

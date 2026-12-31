@@ -4,6 +4,8 @@ use std::env;
 use std::ffi::CStr;
 use std::sync::atomic::{AtomicI64, AtomicU8, AtomicU64, Ordering};
 
+use crate::reuse;
+
 /// How many objects are alive: made, and not freed or made static. Only counted while objects are
 /// checked: every thread that makes or frees an object would change these words.
 static ALIVE: AtomicI64 = AtomicI64::new(0);
@@ -84,6 +86,13 @@ pub(crate) fn checking() -> Checking {
     }
 }
 
+/// Whether nothing is done with objects. Unlike `checking`, it never reads the environment, which
+/// allocates: before somebody did, the answer is no.
+#[inline]
+pub(crate) fn is_off() -> bool {
+    CHECKING.load(Ordering::Relaxed) == 1
+}
+
 /// Whether `ASTERION_CHECK_OBJECTS` asks for a check, for the allocator: it cannot make a `String` for that.
 pub(crate) fn is_asked_for() -> bool {
     // SAFETY: the name ends with a zero byte. What is found stays as it is while it is read: nothing in a program changes
@@ -104,10 +113,11 @@ fn set_checking(checking: Checking) {
 }
 
 /// Takes samples of the objects from now on (`samples`), unless they are checked: a checked object
-/// is where its marks are.
+/// is where its marks are. No other thread may run yet: it would keep what it has for the usual case.
 pub fn sample() {
     if checking() == Checking::No {
         set_checking(Checking::Sampled);
+        reuse::give_all_back();
     }
 }
 

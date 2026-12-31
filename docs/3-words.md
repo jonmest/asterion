@@ -180,6 +180,7 @@ Every technical word we use, sorted by where you meet it.
 | **Stub** (of gRPC) | The code that makes a call to another program look like a call of a function, which `asterion proto` writes with `std/net/grpc/stubs` |
 | **Reflection** (of gRPC) | A service that tells tools which other services a server has, and what their messages are |
 | **SASL**, **SCRAM** | The ways in which a program says who it is to a server such as Kafka. With SCRAM, the server never gets the password itself |
+| **LLVM libc** | The C library of LLVM. A native program has its functions that copy, fill, and compare memory, and everything else of musl |
 | **rustls**, **ring**, **mlkem-native** | A Rust library for TLS, the library of cryptography in Rust, C, and assembly under it, and the code in C that adds ML-KEM |
 | **Values over time**, **feed**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Feed[T]` of `std/net/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |

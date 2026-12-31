@@ -1,9 +1,10 @@
 //! The memory of objects while Miri runs the tests: each block comes from the allocator of the standard library
 //! and goes back to it, so that Miri sees a block that is used after it was freed, or by two threads at once.
-//! Blocks that wait to be used again would hide that, and Miri knows no reserved region.
+//! Blocks that wait to be used again would hide that. Only the tests of their lists use those in Miri as well.
 
 use std::alloc::{self, Layout};
 use std::ptr;
+use std::sync::atomic::{AtomicPtr, Ordering};
 
 /// The bytes before each block, which hold its size. So the block has the alignment of all others.
 const BEFORE: usize = 16;
@@ -29,6 +30,19 @@ pub(crate) fn allocate(bytes: usize) -> *mut u8 {
     // SAFETY: the allocation begins with `BEFORE` bytes for the size.
     unsafe { start.cast::<[u8; 8]>().write(bytes.to_ne_bytes()) };
     start.wrapping_add(BEFORE)
+}
+
+/// The region of the slabs for the tests of the lists of blocks (`blocks.rs`), which work with it directly. It is
+/// kept where Miri finds it, so it is no memory that somebody forgot.
+pub(super) fn region(bytes: usize, align: usize) -> *mut u8 {
+    static KEPT: AtomicPtr<u8> = AtomicPtr::new(ptr::null_mut());
+    let Ok(layout) = Layout::from_size_align(bytes, align) else {
+        return ptr::null_mut();
+    };
+    // SAFETY: the callers ask for a region that is not empty.
+    let start = unsafe { alloc::alloc(layout) };
+    KEPT.store(start, Ordering::Relaxed);
+    start
 }
 
 /// Lets go of a block from `allocate`.
