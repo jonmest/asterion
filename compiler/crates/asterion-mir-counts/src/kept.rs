@@ -126,6 +126,7 @@ impl Keeper<'_> {
                 output.push(statement);
             }
             Statement::SetGlobal(..)
+            | Statement::Further(_)
             | Statement::SetField { .. }
             | Statement::Dup(_)
             | Statement::Drop(_) => output.push(statement),

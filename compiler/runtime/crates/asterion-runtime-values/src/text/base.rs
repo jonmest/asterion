@@ -159,7 +159,7 @@ pub fn append_owned(text: u64, more: u64) -> u64 {
 const SMALLEST_ROOM: usize = 40;
 
 /// The shape of a text with this room.
-fn text_shape(room: u32) -> u64 {
+pub(crate) fn text_shape(room: u32) -> u64 {
     let shape = Shape {
         kind: Kind::Text,
         tag: 0,

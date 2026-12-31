@@ -24,7 +24,7 @@ pub(super) struct Made {
 }
 
 /// The program `main` with these declarations before it, in a file of its own.
-fn written(name: &str, declarations: &str, main: &str) -> PathBuf {
+pub(super) fn written(name: &str, declarations: &str, main: &str) -> PathBuf {
     let file = folder::empty(&format!("waste_{name}")).join("main.ast");
     folder::write(
         &file,
@@ -34,7 +34,7 @@ fn written(name: &str, declarations: &str, main: &str) -> PathBuf {
 }
 
 /// Runs a program natively. It has to write `expected`, and every object has to be gone at its end.
-fn made(file: &Path, expected: Option<&str>) -> Made {
+pub(super) fn made(file: &Path, expected: Option<&str>) -> Made {
     let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
         .args(["run", "--target", "native", file.to_str().unwrap()])
         .env("ASTERION_CHECK_OBJECTS", "1")

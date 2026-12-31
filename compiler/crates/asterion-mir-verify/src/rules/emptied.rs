@@ -173,6 +173,7 @@ impl Walk<'_, '_> {
             | Statement::Stopped { .. }
             | Statement::Continue(_)
             | Statement::Return(_)
+            | Statement::Further(_)
             | Statement::Unwind { .. } => false,
         }
     }
