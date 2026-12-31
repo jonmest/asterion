@@ -81,9 +81,9 @@ test "the reason of broken bytes says what is wrong with them" {
   }
 
   for text in ["h", "hello", "hello, this is a text and nothing else"] {
-    assert(why(Zstd, text.to_bytes()) == "they do not begin as zstd does")
+    assert(why(Zstd, text.to_bytes()) == "they do not start as zstd always does")
     if text.byte_len() < 10 {
-      assert(why(Gzip, text.to_bytes()) == "they do not begin as gzip does")
+      assert(why(Gzip, text.to_bytes()) == "they do not start as gzip always does")
     }
     assert(why(Brotli, text.to_bytes()) == "a part of them is wrong, or the end is missing")
   }
@@ -133,7 +133,7 @@ test "a length at the start that does not fit is told" {
   assert(compress.unpack(Zstd, long.set(5, 5)) == Ok("hello".to_bytes()))
   assert(compress.unpack(Zstd, small.concat(long)) == Err(Broken {
     format: Zstd,
-    reason: "the length at the start does not fit the bytes",
+    reason: "the length at the start is not the number of bytes that came",
   }))
 }
 
@@ -149,7 +149,7 @@ test "a limit for what comes out" {
   }
 
   let error = CompressError.TooLarge { most_bytes: 10 }
-  assert("${error}" == "the bytes become more than the limit of 10 bytes")
+  assert("${error}" == "the bytes are more than the limit of 10 bytes after they are unpacked")
 }
 
 /// A place for the parts that a `Writer` gets.

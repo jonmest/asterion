@@ -69,7 +69,7 @@ pub(pkg) type ClientCertificates =
 /// What is wrong with asking for certificates without `tls`: nobody could show one, so everybody would be let in.
 pub(pkg) fn asked_in_vain(tls: Option[Tls], clients: ClientCertificates) -> Option[String] {
   if tls.is_none() && clients != NotAsked {
-    Some("`clients` asks for certificates, and without `tls` nobody can show one")
+    Some("`clients` asks for certificates, which works only with `tls`: add `tls`, or leave out `clients`")
   } else {
     None
   }
@@ -122,7 +122,7 @@ pub(pkg) fn serve[E](
   }
 
   let proxies = proxies_of(proxies).map_err(
-    fn(text) wrong("`${text}` is no address and no range of addresses of a proxy"),
+    fn(text) wrong("`${text}` is not the address of a proxy, such as `10.0.0.1` or `10.0.0.0/8`"),
   )?
 
   let _ = list(routes)
@@ -332,7 +332,7 @@ fn served_by[E](
     Ok(Some(body)) => for_method(request, answered_by(route, { ..request, body })?)
     Ok(None) => refused(arrival, request, too_large(most.unwrap_or(0)))
     // The client is gone, or was too slow, so nobody gets this.
-    Err(_) => answer_of(refusal(400, "the body did not come whole"))
+    Err(_) => answer_of(refusal(400, "the body ended before it was complete"))
   }
 }
 

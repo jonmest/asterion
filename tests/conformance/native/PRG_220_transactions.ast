@@ -80,7 +80,8 @@ test "migrations do not run inside of a transaction" {
   with sqlite.in_memory
   let ended: Result[Unit, DatabaseError] = database.transaction { database.migrate([])? }
   match ended {
-    Err(Rejected { message, .. }) => assert(message.contains("transactions of its own"))
+    Err(Rejected { message, .. }) =>
+      assert(message.contains("cannot be called inside a transaction"))
     other => panic(other.debug())
   }
 }
@@ -95,7 +96,7 @@ test "a statement cannot end the transaction around it" {
       database.execute(wrong)?
     }
     match ended {
-      Err(Rejected { message, .. }) => assert(message.contains("`database.transaction`"))
+      Err(Rejected { message, .. }) => assert(message.contains("write `database.transaction {"))
       other => panic(other.debug())
     }
   }

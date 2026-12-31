@@ -95,7 +95,7 @@ fn check_field(what: String, shape: Shape) -> Unit {
     } else {
       found
     }
-    panic("a query and a form have texts, and ${what} is ${found}: send it as JSON")
+    panic("a query or a form can contain only texts, but ${what} is ${found}: send it as JSON")
   }
 }
 
@@ -109,7 +109,7 @@ fn too_many(words: Array[String], shape: Shape) -> Option[String] {
   if words.len() < 2 || takes_many {
     None
   } else {
-    Some("it is there ${words.len()} times, and can be there once")
+    Some("it is there ${words.len()} times, but only once is allowed")
   }
 }
 
@@ -171,7 +171,7 @@ pub(pkg) fn write[T: Encode](value: T) -> Array[(String, String)] {
   match value.encode() {
     Object(fields) => fields.flat_map(fn(field) texts_of(field.1).map(fn(text) (field.0, text)))
     Null => []
-    _ => panic("a form or a query is made of a record or a map, and this value has no names")
+    _ => panic("a form or a query has to be made of a record or a map, and this value is neither")
   }
 }
 
@@ -193,7 +193,7 @@ fn text_of(value: Value) -> String {
     Number(number) => "${number}"
     Boolean(value) => "${value}"
     Null | List(_) | Object(_) => {
-      panic("a query and a form have texts, and ${value.kind()} in a field is none: send it as JSON")
+      panic("a query or a form can contain only texts, and not ${value.kind()} in a field: send it as JSON")
     }
   }
 }

@@ -96,7 +96,7 @@ pub(pkg) effect HttpStream {
   fn leave(out: HttpOpen) -> Unit
 }
 
-let there_is_one: String = "`http.without_server` is around a server, whose bodies in parts it cannot send: put it into the test"
+let there_is_one: String = "`http.without_server` cannot be around a server, because it cannot send bodies in parts: use it only in a test"
 
 /// For a test of routes with `HttpStream`: runs `body` where no server is. An answer in parts comes whole there.
 ///

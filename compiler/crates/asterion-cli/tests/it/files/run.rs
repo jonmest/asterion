@@ -191,7 +191,7 @@ fn main() {
         (outcome.output.as_str(), outcome.code),
         ("Ada\n", Some(101))
     );
-    let message = "panic: this still has to be written\n  src/main.ast:1 in name\n";
+    let message = "panic: this code is not written yet\n  src/main.ast:1 in name\n";
     assert!(outcome.errors.contains(message), "{}", outcome.errors);
     let warning = "warning[PRG-77]: this code is not written yet and should be `String`, and the \
                    program stops here";
@@ -205,8 +205,8 @@ fn a_build_refuses_what_is_still_being_worked_on() {
     let path = folder.to_str().unwrap();
     let write = |text: &str| fs::write(folder.join("src/main.ast"), text).unwrap();
     write("fn main() { print_line(echo(1)) }\n");
-    let why = "error: the program is not finished: it uses `echo` at src/main.ast:1. Take that \
-               out first, or try the program with `asterion run`\n";
+    let why = "error: the program is not finished: it uses `echo` at src/main.ast:1. Replace that \
+               first, or try the program with `asterion run`\n";
     for target in ["native", "browser"] {
         let built = outcome(&["build", "--target", target, path]);
         assert!(built.errors.ends_with(why), "{}", built.errors);
@@ -215,7 +215,7 @@ fn a_build_refuses_what_is_still_being_worked_on() {
     }
     write("fn main() { print_line(1 + todo()) }\n");
     let built = outcome(&["build", path]);
-    let why = "it uses `todo` at src/main.ast:1. Take that out first";
+    let why = "it uses `todo` at src/main.ast:1. Replace that first";
     assert!(built.errors.contains(why), "{}", built.errors);
     assert_eq!(built.code, Some(1));
     // A test is no part of what is built.
@@ -304,8 +304,11 @@ fn a_failed_assertion_says_which_one_it_is() {
     let program = "fn main() -> Unit {\n  let total = 1 + 2\n  assert(total == 3)\n  \
                    assert(total <= 2)\n}\n";
     let outcome = run_main("run_assertion", program);
-    let message = "panic: an assertion does not hold\n  src/main.ast:4: assert(total <= 2)\n    \
-                   left:  3\n    right: 2\n  src/main.ast:4 in main\n";
+    let message = "panic: an assertion failed\n  \
+                   src/main.ast:4: assert(total <= 2)\n    \
+                   left:  3\n    \
+                   right: 2\n  \
+                   src/main.ast:4 in main\n";
     assert_eq!(
         (outcome.errors.as_str(), outcome.code),
         (message, Some(101))
@@ -323,8 +326,11 @@ fn a_panic_ends_the_program() {
     let outcome = run_main("run_recursion", endless);
     assert_eq!(
         outcome.errors,
-        "panic: the program ran out of stack\n  src/main.ast:1 in f\n  ... the same call many more \
-         times\n  src/main.ast:3 in main\n"
+        "panic: the program ran out of stack: too many calls are inside each other, as when a \
+         function calls itself without end\n  \
+         src/main.ast:1 in f\n  \
+         ... the same call many more times\n  \
+         src/main.ast:3 in main\n"
     );
     assert_eq!(outcome.code, Some(101));
 }
@@ -833,7 +839,7 @@ fn a_panic_of_the_runtime_says_where_it_is() {
         ("let zero = 0\n  let _ = 1 / zero", "division by zero"),
         (
             "let big: i32 = 2147483647\n  let _ = big + 1",
-            "the result does not fit `i32`",
+            "the result is too large or too small for `i32`, which goes from -2147483648 to 2147483647",
         ),
         (
             "let none: Option[i32] = None\n  let _ = none.expect(\"a value\")",
@@ -900,7 +906,9 @@ fn main() -> Unit does Async {
     let around = "  src/main.ast:10 in a function in main\n  src/main.ast:5 in main\n";
     let divided = "panic: division by zero\n  src/orders.ast:2 in a function in \
                    orders.total\n  src/orders.ast:2 in orders.total\n";
-    let full = "panic: the program ran out of stack\n  src/orders.ast:5 in orders.endless\n  \
+    let full = "panic: the program ran out of stack: too many calls are inside each other, as when \
+                a function calls itself without end\n  \
+                src/orders.ast:5 in orders.endless\n  \
                 ... the same call many more times\n";
     for (call, errors) in [
         ("orders.total([1, 2], 0)", divided),

@@ -26,7 +26,7 @@ out
 shown: 0 0
 every exit code: Code(3) 3
 missing failed: there is no program `no-such-program`
-no program failed: the program `/etc/passwd` may not be run
+no program failed: there is no permission to run the program `/etc/passwd`
 no folder failed: `pwd` cannot start in `/none`, which is not a folder
 a code failed: `/bin/sh` ended with the exit code 3: oh no
 a signal failed: `/bin/sh` was ended by the signal SIGKILL

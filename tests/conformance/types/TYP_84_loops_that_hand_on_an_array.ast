@@ -33,7 +33,10 @@ test "the first step that panics is the one that says so" {
   // The second step fails for the first number, but all of the first step comes before it.
   let numbers = [1, 2, largest()]
   let added = assert_panics(fn() { let _ = numbers.map(fn(n) n + 1).map(fn(n) 6 / (n - 2)).sum() })
-  assert(added.starts_with("the result does not fit `i64`"))
+
+  assert(
+    added.starts_with("the result is too large or too small for `i64`, which goes from -9223372036854775808 to 9223372036854775807"),
+  )
 
   let divided = assert_panics(fn() { let _ = [1, 2].map(fn(n) n + 1).map(fn(n) 6 / (n - 3)).sum() })
   assert(divided.starts_with("division by zero"))
@@ -50,7 +53,9 @@ test "the first step that panics is the one that says so" {
 
 test "a sum that is too large panics after all steps" {
   let total = assert_panics(fn() { let _ = [largest() - 1, 5].map(fn(n) n + 1).sum() })
-  assert(total.starts_with("the result does not fit `i64`"))
+  assert(
+    total.starts_with("the result is too large or too small for `i64`, which goes from -9223372036854775808 to 9223372036854775807"),
+  )
 }
 
 test "a panic leaves the variables of the steps as they were" {
@@ -142,7 +147,9 @@ test "an early end finds the same" {
 
   // It finds one before the number that is too large, but the first step comes to that number as well.
   let late = assert_panics(fn() { let _ = [1, 2, largest()].map(fn(n) n + 1).find(fn(n) n > 1) })
-  assert(late.starts_with("the result does not fit `i64`"))
+  assert(
+    late.starts_with("the result is too large or too small for `i64`, which goes from -9223372036854775808 to 9223372036854775807"),
+  )
 }
 
 test "an array that somebody still needs is there" {

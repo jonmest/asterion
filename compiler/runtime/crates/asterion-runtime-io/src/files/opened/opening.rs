@@ -130,7 +130,7 @@ fn check(place: &Place, file: &File) -> Result<Option<u64>, Failed> {
 /// The failure to open what is at a path.
 fn refused(place: &Place, mode: Mode, error: &io::Error) -> Failed {
     let other = match place.path.metadata() {
-        Ok(found) if found.file_type().is_socket() => "it is a socket and no file",
+        Ok(found) if found.file_type().is_socket() => "it is a socket and not a file",
         Ok(found) if found.file_type().is_fifo() => PIPE,
         Ok(_) | Err(_) if mode == Mode::Read => return place.failed(error),
         Ok(_) | Err(_) => return Failed::to_make("open", &place.text, error),

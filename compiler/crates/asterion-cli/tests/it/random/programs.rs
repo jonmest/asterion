@@ -136,6 +136,14 @@ fn random_programs_do_the_same_if_steps_change_something_inside_of_a_variable() 
     compare_programs("places");
 }
 
+/// Programs that sort values of random types and use them as keys of maps. They say themselves what `<` and `==` do not
+/// agree with.
+// [TYP-25], [TYP-91]
+#[test]
+fn random_programs_sort_and_find_values_of_every_type_in_the_same_way() {
+    compare_programs("keys");
+}
+
 fn compare_programs(kind: &str) {
     let seed = setting::number("ASTERION_RANDOM_SEED", 7);
     let count = setting::number("ASTERION_RANDOM_COUNT", 16);

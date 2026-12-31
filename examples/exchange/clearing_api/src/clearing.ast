@@ -47,7 +47,7 @@ impl Display for ClearingProblem {
       InsufficientShares { trader, symbol, needed, available } =>
         "`${trader}` needs ${needed} ${symbol} shares, but only ${available} are free"
       HoldConflict { order } => "order ${order} already has a different hold"
-      BrokenHold { order, reason } => "the hold of order ${order} does not fit: ${reason}"
+      BrokenHold { order, reason } => "the hold of order ${order} is wrong: ${reason}"
       Unreachable { reason } => "the clearing house cannot be reached: ${reason}"
       StorageFailed { reason } => "the clearing house could not save its ledger: ${reason}"
     }

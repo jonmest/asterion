@@ -30,7 +30,7 @@ test "every mistake at once, in the order of the text" {
         "line 2, column 12: services[0].port: expected a whole number, found a string",
         "line 2, column 25: services[0].name: expected a string, found a number",
         "line 3, column 3: services[1].name: the field is missing",
-        "line 3, column 12: services[1].port: the number does not fit `u16`",
+        "line 3, column 12: services[1].port: the number is too large or too small for `u16`",
       ],
   )
 
@@ -38,7 +38,7 @@ test "every mistake at once, in the order of the text" {
     "line 2, column 11: services[0].port: expected a whole number, found a string",
     "line 3, column 11: services[0].name: expected a string, found a number",
     "line 4, column 5: services[1].name: the field is missing",
-    "line 4, column 11: services[1].port: the number does not fit `u16`",
+    "line 4, column 11: services[1].port: the number is too large or too small for `u16`",
   ])
 
   assert(
@@ -47,7 +47,7 @@ test "every mistake at once, in the order of the text" {
         "line 2, column 8: services[0].port: expected a whole number, found a string",
         "line 3, column 8: services[0].name: expected a string, found a number",
         "line 5, column 1: services[1].name: the field is missing",
-        "line 6, column 8: services[1].port: the number does not fit `u16`",
+        "line 6, column 8: services[1].port: the number is too large or too small for `u16`",
       ],
   )
 }

@@ -177,7 +177,7 @@ fn copy_folder[E](
   let real = disk.real_path(from)?
 
   if how.above.contains(real) {
-    let problem = FileProblem.Other("its links lead in a circle")
+    let problem = FileProblem.Other("its links point to each other in a circle")
     Fail.raise(FileError { path: from, tried: "copy", problem })
   }
 

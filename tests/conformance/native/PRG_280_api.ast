@@ -127,7 +127,7 @@ test "a token that does not hold is refused, and the answer says why" {
   world {
     let guard = Guard.new(id(), name())
     let other = pretend.token_for(there(), "7", "https://other.test", ["orders:read"])
-    assert(why(asked_with(guard, other)) == invalid("the token is for someone else"))
+    assert(why(asked_with(guard, other)) == invalid("the token is for another audience"))
 
     let good = pretend.token_for(there(), "7", name(), ["orders:read"])
     assert(why(asked_with(guard, "${good}A")) == invalid("the token is not genuine"))
@@ -137,7 +137,7 @@ test "a token that does not hold is refused, and the answer says why" {
     let claims = Claims.new("7", name(), Duration.minutes(1))
     let bound = { ..claims, more: [("cnf", Value.Object([]))] }
     let bound = asked_with(guard, jwt.sign(bound, there().signing_key()))
-    assert(why(bound) == invalid("the token is for another use"))
+    assert(why(bound) == invalid("the token is of another kind"))
     Later.pass(Duration.minutes(12))
 
     assert(

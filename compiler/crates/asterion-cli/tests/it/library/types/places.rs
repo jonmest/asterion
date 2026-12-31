@@ -41,7 +41,7 @@ const HOLES: [Hole; 8] = [
     Hole {
         ty: "Unit",
         lacks: &["Arguments", "FromColumn", "ToSql"],
-        why: "it has no text",
+        why: "it is empty",
     },
     Hole {
         ty: "Url",

@@ -180,8 +180,8 @@ test "bytes that are no UTF-8 say so, also at the very end, and a character that
     found.map_err(fn(error) "${error}").err().unwrap_or("")
   }
   // Latin-1 has `ä` as 228, which begins a character of three bytes in UTF-8.
-  assert(read([49, 32, 228, 10]).starts_with("the bytes are no text in UTF-8"))
-  assert(read([49, 32, 228, 10, 50, 51, 52, 53, 54]).starts_with("the bytes are no text in UTF-8"))
+  assert(read([49, 32, 228, 10]).starts_with("the bytes are not text in UTF-8"))
+  assert(read([49, 32, 228, 10, 50, 51, 52, 53, 54]).starts_with("the bytes are not text in UTF-8"))
   assert(read([49, 32, 226, 130]) == "the text ends inside of a character")
 }
 

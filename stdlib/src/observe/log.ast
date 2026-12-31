@@ -56,7 +56,7 @@ pub fn parse(name: local String) -> LogLevel does Fail[String] {
   if name == "warn" { return Warning }
   [LogLevel.Debug, Info, Warning, Error]
     .find(fn(level) "${level}" == name)
-    .ok_or("this is no level: there are debug, info, warning, and error")?
+    .ok_or("this is not a level: write debug, info, warning, or error")?
 }
 
 /// Its name, as `parse` reads it.

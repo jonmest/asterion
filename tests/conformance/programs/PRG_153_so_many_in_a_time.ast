@@ -152,7 +152,7 @@ test "a failure says when, and that trying again helps" {
   }
   assert(found == (Ok(()), Err(TooMany { wait: Duration.seconds(2) }), Ok(()), 2100))
   let text = "${TooMany { wait: Duration.seconds(2) }}"
-  assert(text == "too many for now: the next one may come in 2s")
+  assert(text == "too many at the moment: try again in 2s")
 }
 
 test "keys from outside do not fill the memory" {
@@ -182,7 +182,7 @@ test "limits that make no sense are panics" {
   let made = fn(most: usize, millis: i64, keys: usize) assert_panics {
     async.simulated { let _ = Rate.new(most:, each: Duration.millis(millis), keys:) }
   }
-  assert(made(0, 1, 1).contains("room for at least one"))
-  assert(made(1, 0, 1).contains("a time longer than none"))
-  assert(made(1, 1, 0).contains("at least one key"))
+  assert(made(0, 1, 1).contains("`most` of a rate has to be at least 1"))
+  assert(made(1, 0, 1).contains("has to be longer than 0"))
+  assert(made(1, 1, 0).contains("`keys` of a rate has to be at least 1"))
 }

@@ -131,7 +131,7 @@ fn only_tests_that_can_have_another_result_run_again() {
     assert_eq!(watch.run(), all);
 
     folder::write(&folder.join("src/tea.ast"), &price(3));
-    let left_out = "1 test passed before, and the change does not reach it";
+    let left_out = "1 test was not run again: it passed before, and the change does not affect it";
     let lines = watch.run();
     for line in ["0 of 1 tests passed", left_out] {
         assert!(lines.iter().any(|found| found == line), "{lines:#?}");
@@ -149,7 +149,8 @@ fn only_tests_that_can_have_another_result_run_again() {
     );
 
     folder::write(&folder.join("src/tea.ast"), &price(2));
-    let left_out = "2 tests passed before, and the change does not reach them";
+    let left_out = "2 tests were not run again: they passed before, and the change does not affect \
+                    them";
     let again = watch.run();
     assert!(again == [left_out] || again.contains(&"1 of 1 tests passed".to_owned()));
 }

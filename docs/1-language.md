@@ -847,7 +847,7 @@ A failure shows the values and how to run only this case. `random_cases` looks f
 ```text
 failed main: reversing changes nothing: a case of `random_cases` fails with these values:
     [1, 0]
-  an assertion does not hold
+  an assertion failed
   main.ast:6: assert(items.reverse() == items)
     left:  [0, 1]
     right: [1, 0]
@@ -896,7 +896,7 @@ fn main() -> ExitCode {
 
 ```text
 error: there is no option `--sise`: did you mean `--size`?
-`shrink --help` shows what can be given
+`shrink --help` lists the options
 ```
 
 A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `command` says something about the options of one:
@@ -1939,13 +1939,13 @@ Each service writes a line for each call. The first order is in the log of the o
 When the stock service is stopped, an order gets 503, and the order service goes on answering. Whoever placed the order reads why, without an address that is of no use to them:
 
 ```text
-{"problem":"The service cannot be reached: nobody listens there."}
+{"problem":"The service cannot be reached: nothing is listening there, so the connection was refused."}
 ```
 
 The log has the address, for the people who run the service:
 
 ```text
-2026-12-24T14:14:33.603194Z ERROR request request_id=a856c996bf6b58c5 method=POST path=/api/orders/place status=503 millis=0.362 failure="`http://127.0.0.1:8090/api/stock/reserve` cannot be reached: nobody listens there"
+2026-12-24T14:14:33.603194Z ERROR request request_id=a856c996bf6b58c5 method=POST path=/api/orders/place status=503 millis=0.362 failure="`http://127.0.0.1:8090/api/stock/reserve` cannot be reached: nothing is listening there, so the connection was refused"
 ```
 
 A service that answers people has to know who calls. The effect says nothing about it. The function that answers has the request, so it looks at it and gives the handler what it finds, or refuses as every route does: status 401 is `SignedOut` for the caller, so that the page shows its form for signing in, and 403 is `Denied` with the reason:

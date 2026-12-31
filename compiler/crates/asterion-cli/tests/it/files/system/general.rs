@@ -326,8 +326,11 @@ fn async_main_reports_value_panic_and_stack_overflow() {
             "import std/async (Async)\nimport std/time (Duration)\n\n\
              fn deep(n: i32) -> i32 does Async { if n == 0 { Async.sleep(Duration.millis(2)) }; 1 + deep(n + 1) }\n\n\
              fn main() -> Unit does Async { let _ = deep(0) }\n",
-            "panic: the program ran out of stack\n  src/main.ast:4 in deep\n  ... the same call \
-             many more times\n  src/main.ast:6 in main\n",
+            "panic: the program ran out of stack: too many calls are inside each other, as when a \
+             function calls itself without end\n  \
+             src/main.ast:4 in deep\n  \
+             ... the same call many more times\n  \
+             src/main.ast:6 in main\n",
         ),
     ];
     for (name, source, expected) in cases {
@@ -420,7 +423,8 @@ fn a_closed_port_and_an_unknown_name_fail_with_words_of_the_language() {
         let lines: Vec<&str> = stdout.lines().collect();
         assert_eq!(lines.len(), 3, "{stdout}");
         let refused = format!(
-            "NotConnected `http://{address}/notes` cannot be reached: nobody listens there"
+            "NotConnected `http://{address}/notes` cannot be reached: nothing is listening there, \
+             so the connection was refused"
         );
         assert_eq!(lines[0], refused);
         assert_eq!(
@@ -429,7 +433,8 @@ fn a_closed_port_and_an_unknown_name_fail_with_words_of_the_language() {
         );
         assert_eq!(
             lines[2],
-            "BadUrl `/notes` is not a whole URL: only a page in a browser can leave out `https://` and the server"
+            "BadUrl `/notes` is not a complete URL: write it with `https://` and the server, which \
+             only a page in a browser can leave out"
         );
     }
 }

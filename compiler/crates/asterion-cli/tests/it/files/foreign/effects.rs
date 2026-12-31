@@ -205,9 +205,8 @@ export const later = (run) => {
 fn a_handler_of_the_program_does_not_answer_a_later_call() {
     let outcome = page::run_with_page("foreign_ended", ENDED, ENDED_PAGE);
     assert_eq!(outcome.output, "now: 1\nmain is done\n");
-    let message = "panic: `Counter` has no handler: foreign code called a function after `later` \
-                   returned, and the handlers of the program around that call answer only while \
-                   it runs\n  src/main.ast:11 in count\n";
+    let message = "panic: `Counter` has no handler any more: foreign code called this function \
+                   after `later` had returned\n  src/main.ast:11 in count\n";
     assert_eq!(outcome.errors, message);
     assert_eq!(outcome.code, Some(101));
 }

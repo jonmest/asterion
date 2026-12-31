@@ -22,7 +22,7 @@ pub(pkg) fn message(
 ) -> Value does Fail[ProtoJsonError] {
   // The message in an `Any` was not read yet, so nothing says how deep it is.
   if depth > deepest {
-    refuse("it has messages inside of each other more than ${deepest} deep")
+    refuse("more than ${deepest} messages are inside each other")
   }
 
   let shape = types.message(name)
@@ -33,7 +33,7 @@ pub(pkg) fn message(
   if let Some(json) = special.written(name, found)? { return json }
 
   let Some(shape) = shape else {
-    refuse("the type `${name}` is not known: name its file in `types`")
+    refuse("the type `${name}` is not known: add its file to `types`")
   }
 
   match name {
@@ -158,7 +158,7 @@ fn entry(
 fn fields_in(value: Wire) -> Array[Field] does Fail[ProtoJsonError] {
   match value {
     Bytes(bytes) => wire.split(bytes).map_err(fn(error) {
-      ProtoJsonError { path: [], problem: "the bytes are no message: ${error}" }
+      ProtoJsonError { path: [], problem: "the bytes are not a message: ${error}" }
     })?
     Group(fields) => fields
     Varint(_) | Fixed64(_) | Fixed32(_) => []
@@ -234,7 +234,7 @@ fn json_value(
   let Some(field) = shape.fields.find(fn(field) field.number == last.number) else { return Null }
   match field_json(types, field, given.values(last.number), depth)? {
     Text(text) if field.holds == Plain("double") =>
-      refuse("JSON has no number `${text}`, and as a text it would not come back")
+      refuse("JSON has no number `${text}`, and it would be read back as a text")
     json => json
   }
 }

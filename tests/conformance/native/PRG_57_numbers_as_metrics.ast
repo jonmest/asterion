@@ -110,6 +110,6 @@ test "the reasons for no profile have a text" {
   let texts = [InspectError.Busy, InspectError.NoTimer].map(fn(error) "${error}")
   assert(texts == [
     "another profile of the processor is being made",
-    "the system gives no timer for a profile of the processor",
+    "the system did not give a timer, which a profile of the processor needs",
   ])
 }

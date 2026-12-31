@@ -559,8 +559,8 @@ fn main() -> Unit does Async, Console {
   })
 }
 "#;
-    let stuck = "panic: the program cannot go on: every task waits, and nothing can wake one\n  \
-                 `main` waits to receive from channel 2\n";
+    let stuck = "panic: the program is stuck: every task waits, and nothing can wake one\n  `main` \
+                 waits to receive from channel 2\n";
     let calls = "  src/main.ast:15 in a function in main\n  src/main.ast:13 in main\n";
     let with_calls = format!("{stuck}{calls}");
     let expected = |stderr| Expected {

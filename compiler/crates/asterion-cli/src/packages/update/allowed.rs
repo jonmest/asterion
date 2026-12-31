@@ -40,9 +40,9 @@ pub(super) fn are_enough(
         let Some(compiled) = compiled else {
             writeln!(
                 err,
-                "{}: this has errors with the new versions, so nobody could look whether a \
-                 package uses more than its line allows: `asterion check` does when the errors are \
-                 gone",
+                "{}: this has errors with the new versions, so it was not checked whether a \
+                 package uses more effects than `allows` lists: correct the errors, and run \
+                 `asterion check`",
                 program.path.display()
             )?;
             continue;

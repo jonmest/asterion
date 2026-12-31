@@ -43,7 +43,7 @@ pub(pkg) fn in_store[T: Codec, E](
   // It does not go on with the request: the clauses that need it end with `stop`.
   let away = fn(problem: Problem) match problem {
     Away(error) => {
-      let refusal = http.refusal(503, "nobody can be recognized at the moment: try again")
+      let refusal = http.refusal(503, "sessions cannot be read at the moment: try again")
       answer_of(refusal.with_cause("${error}"))
     }
     Large(bytes) => too_large(bytes, most_bytes)

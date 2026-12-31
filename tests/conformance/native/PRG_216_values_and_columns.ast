@@ -28,13 +28,13 @@ test "a whole number is read from every type that has it, and never changed" {
   assert(large == Ok(Some(18446744073709551615)))
 
   let wide: Result[Option[i32], String] = read(Integer(3000000000))
-  assert(wide == Err("the column `it`: 3000000000 does not fit `i32`"))
+  assert(wide == Err("the column `it`: 3000000000 is too large or too small for `i32`"))
 
   let half: Result[Option[i64], String] = read(Decimal("0.5"))
-  assert(half == Err("the column `it`: 0.5 does not fit `i64`"))
+  assert(half == Err("the column `it`: 0.5 is not a whole number, so it is no `i64`"))
 
   let negative: Result[Option[usize], String] = read(Integer(-1))
-  assert(negative == Err("the column `it`: -1 does not fit `usize`"))
+  assert(negative == Err("the column `it`: -1 is too large or too small for `usize`"))
 
   let text: Result[Option[i64], String] = read(Text("7"))
   assert(text == Err("the column `it`: `i64` cannot be read from `text`"))
@@ -75,7 +75,7 @@ test "null needs an option, and what no type holds is told" {
     driver.answered(fn(_) driver.rows(["it"], [[Null]])) { database.query_one(sql"")? }
   assert(nothing == Err(BadColumn {
     column: "it",
-    problem: "it is null, and `String` cannot be; an `Option` can",
+    problem: "it is null, and `String` cannot be null; write the type as an `Option`",
   }))
 
   // The kind of a column is that of its first value.
@@ -198,7 +198,10 @@ test "arrays are read from an array of Postgres and from the JSON of SQLite" {
   assert(words == Ok(Some(["a", "b"])))
 
   let holes: Result[Option[Array[i32]], String] = read(List([Integer(1), Null]))
-  assert(holes == Err("the column `it`: it is null, and `i32` cannot be; an `Option` can"))
+  assert(
+    holes
+      == Err("the column `it`: it is null, and `i32` cannot be null; write the type as an `Option`"),
+  )
 
   with sqlite.in_memory
   let ids = Query.array([Some(1), None, Some(3)])

@@ -162,8 +162,8 @@ impl Pending {
     pub(super) fn message(self) -> Option<&'static str> {
         match self {
             Pending::No => None,
-            Pending::WaitedOnCancelled => Some("waited on a task that was cancelled"),
-            Pending::WaitedOnFailed => Some("waited on a task that failed"),
+            Pending::WaitedOnCancelled => Some("waited for a task that was cancelled"),
+            Pending::WaitedOnFailed => Some("waited for a task that failed"),
         }
     }
 }

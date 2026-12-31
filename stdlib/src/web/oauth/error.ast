@@ -83,20 +83,20 @@ impl CanRetry for OAuthError {
 impl Display for OAuthError {
   fn display(self) -> String {
     match self {
-      Cancelled => "the person did not agree"
-      NotStarted => "this browser started no sign-in here, or it is over already"
+      Cancelled => "the person did not agree to sign in"
+      NotStarted => "this browser did not start this sign-in here, or it is already over"
       WrongIssuer(expected, found) => "the answer is from `${found}`, and not from `${expected}`"
       Refused(code, "") => "the provider refused: ${code}"
       Refused(code, words) => "the provider refused: ${code} (${words})"
-      BadToken(error) => "the ID token does not hold: ${error}"
+      BadToken(error) => "the ID token is not valid: ${error}"
       WrongPerson => "the ID token is for somebody else or for another sign-in"
       TooLongAgo => "the person signed in at the provider too long ago"
       NoAnswer(error) => "the provider gave no answer: ${error}"
-      Unreadable(what) => "the provider did not answer as the rules say: ${what}"
+      Unreadable(what) => "the answer of the provider is not valid: ${what}"
       NotOffered(what) => "the provider has no address for ${what}"
       NotSecure(address) =>
         "`${address}` has to start with `https://` and to have no password in it"
-      TooLate => "nobody agreed in time"
+      TooLate => "the person took too long to agree"
     }
   }
 }

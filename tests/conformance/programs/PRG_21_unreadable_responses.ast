@@ -106,7 +106,7 @@ test "a 200 or 422 answer that does not fit the operation is Unreadable" {
 
   assert(
     count_with(http.text(""))
-      == Err(Unreadable("line 1, column 1: the text ends where a value has to be")),
+      == Err(Unreadable("line 1, column 1: the text ends, but a value is missing")),
   )
 }
 

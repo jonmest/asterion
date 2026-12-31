@@ -10830,7 +10830,7 @@ pub type Received = {
 /// If `each` fails because of something that can go away (`is_temporary`), or takes longer than
 /// `within`, the message is tried again for `retry_for`. A message that is wrong goes to the topic
 /// `set_aside` with the reason in its headers, but at most ten in a row. Without `set_aside`, `consume`
-/// ends with the failure of `each`, and the message comes again after the next start.
+/// ends with the failure of `each`, and the message is read again after the next start.
 ///
 /// ```ml
 /// import std/async (Async)

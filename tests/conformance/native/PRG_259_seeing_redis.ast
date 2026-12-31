@@ -61,7 +61,7 @@ test "the log has what was slow and what failed, and no value" {
   assert(entries.map(shown) == [
     "slow command: millis=170.0 waited_millis=30.0 command=\"get 200 $1\"",
     "Redis refused a command: failure=WRONGTYPE command=\"incr $1\"",
-    "Redis failed: millis=0.0 failure=\"nobody knows whether Redis did it: gone\" command=\"set $1 1\"",
+    "Redis failed: millis=0.0 failure=\"it is not known whether Redis did it: gone\" command=\"set $1 1\"",
   ])
 }
 

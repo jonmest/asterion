@@ -170,7 +170,7 @@ test "a token comes back as it was made, with every kind of key" {
     let theirs = TokenKey.checking(key.public_key(), "board")
     assert(checked(text, theirs, 1500) == Ok(claims))
     let message = assert_panics { signed(claims, theirs) }
-    assert(message.contains("only checks"))
+    assert(message.contains("can only check tokens"))
   }
 }
 
@@ -309,7 +309,7 @@ test "a key speaks only for its own issuer" {
 
   // This program does not make such a token.
   let message = assert_panics { signed({ ..ada(), issuer: Some("board") }, other) }
-  assert(message.contains("another issuer than the key"))
+  assert(message.contains("another `issuer` than the key"))
 }
 
 test "a token for one use is not taken for another" {
@@ -391,7 +391,7 @@ test "a secret that somebody could guess is no key, and SHA-1 is for none" {
 
   let short = KeyError.TooShort { bytes: 5, least: 32 }
   assert(why("short", Sha256) == Some(short))
-  assert("${short}" == "this is 5 bytes, and a secret for this needs at least 32")
+  assert("${short}" == "the secret has 5 bytes, but it needs at least 32")
   assert(why(words, Sha512) == Some(TooShort { bytes: 32, least: 64 }))
   assert(assert_panics { why(words, Sha1) }.contains("SHA-1"))
 

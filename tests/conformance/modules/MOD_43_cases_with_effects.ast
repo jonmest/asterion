@@ -179,5 +179,5 @@ test "other code can write such a function" {
   ends_only { seen = seen.push(one_of(1..=6)) }
   assert(seen == [1, 6])
   let message = assert_panics { ends_only { assert(one_of(1..=6) < 6) } }
-  assert(message.starts_with("is_last = true, seed 0: an assertion does not hold"))
+  assert(message.starts_with("is_last = true, seed 0: an assertion failed"))
 }

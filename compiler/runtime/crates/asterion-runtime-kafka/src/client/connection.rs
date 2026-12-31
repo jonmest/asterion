@@ -218,7 +218,7 @@ impl Client {
             };
             drop(producer.flush(limit));
             if let left @ 1.. = producer.in_flight_count() {
-                let message = "kafka: messages may not be kept, because the connection ends";
+                let message = "kafka: some messages may be lost, because the connection ends";
                 let mut notice =
                     Notice::error("closing", message).with("messages", i64::from(left));
                 if let Some(why) = producer.client().context().servers().reason() {

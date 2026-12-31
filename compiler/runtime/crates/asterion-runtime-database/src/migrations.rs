@@ -110,8 +110,8 @@ impl Migration {
     #[must_use]
     pub fn breaks(&self, word: &str) -> Problem {
         self.failed(format!(
-            "has the statement `{word}`: a migration is one transaction already, or none with \
-             `runs: OneByOne`"
+            "contains the statement `{word}`: leave it out, because a migration already runs in \
+             one transaction, or in none with `runs: OneByOne`"
         ))
     }
 
@@ -153,7 +153,7 @@ impl Migration {
                 return Err(Problem::BadMigration {
                     name: name.clone(),
                     problem: format!(
-                        "was applied, but the program has `{}` at its place{advice}",
+                        "was applied, but the program now has `{}` at its position{advice}",
                         migration.name
                     ),
                 });

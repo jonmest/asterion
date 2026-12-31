@@ -23,7 +23,7 @@ fn main() {
   print_line("${numbers.map(fn(n) n * 3).filter(fn(n) picky(n - 2) != 9).sum()}")
 }
 --- writes
-panic: the result does not fit `i64`
+panic: the result is too large or too small for `i64`, which goes from -9223372036854775808 to 9223372036854775807
 21 in a function in main
 21 in main
 === both_second_panics
@@ -42,7 +42,7 @@ fn main() {
   print_line("${numbers.map(fn(n) n + 1).map(fn(n) picky(n)).sum()}")
 }
 --- writes
-panic: the result does not fit `i64`
+panic: the result is too large or too small for `i64`, which goes from -9223372036854775808 to 9223372036854775807
 22 in a function in main
 22 in main
 === the_sum_is_too_large
@@ -51,7 +51,7 @@ fn main() {
   print_line("${numbers.map(fn(n) n + 1).sum()}")
 }
 --- writes
-panic: the result does not fit `i64`
+panic: the result is too large or too small for `i64`, which goes from -9223372036854775808 to 9223372036854775807
 21 in main
 === three_steps_panic
 fn main() {
@@ -156,7 +156,7 @@ fn main() {
   print_line("${halves([1, 3]).debug()} ${halves([1, 2, largest()]).debug()}")
 }
 --- writes
-panic: the result does not fit `i64`
+panic: the result is too large or too small for `i64`, which goes from -9223372036854775808 to 9223372036854775807
 20 in a function in halves
 20 in halves
 23 in main
@@ -179,6 +179,6 @@ fn main() {
 Some(3) true
 false 6
 Some(2) 4
-panic: the result does not fit `i64`
+panic: the result is too large or too small for `i64`, which goes from -9223372036854775808 to 9223372036854775807
 31 in a function in main
 31 in main

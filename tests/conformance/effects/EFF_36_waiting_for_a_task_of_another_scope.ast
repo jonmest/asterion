@@ -34,7 +34,7 @@ test "a task that has a result gives it also after its scope" {
 }
 
 test "waiting for a task that failed is a panic, wherever it is waited for" {
-  let expected = "waited on a task that failed"
+  let expected = "waited for a task that failed"
   assert(assert_panics { after(failing, fn(task) task.wait()) }.starts_with(expected))
 
   let in_scope = assert_panics { after(failing, fn(task) async.scope(fn(_) task.wait())) }
@@ -51,7 +51,7 @@ test "waiting for a task that failed is a panic, wherever it is waited for" {
 
 test "waiting for a task that a time limit stopped is a panic" {
   let message = assert_panics { after(late, fn(task) task.wait()) }
-  assert(message.starts_with("waited on a task that was cancelled"))
+  assert(message.starts_with("waited for a task that was cancelled"))
 }
 
 test "a task that waits already for one of another scope panics when that ends" {
@@ -67,5 +67,5 @@ test "a task that waits already for one of another scope panics when that ends" 
     }
   }
 
-  assert(message.starts_with("waited on a task that was cancelled"))
+  assert(message.starts_with("waited for a task that was cancelled"))
 }

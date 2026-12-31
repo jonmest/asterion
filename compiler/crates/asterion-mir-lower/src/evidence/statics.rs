@@ -1,6 +1,6 @@
 //! Evidence that is known before the program runs, and so is a static object.
 
-use asterion_abi::CLOSES;
+use asterion_abi::{CLOSES, WITH_ORDER};
 use asterion_core::{Evidence, Implementation, Ty};
 use asterion_span::ItemId;
 
@@ -63,9 +63,11 @@ impl Context<'_> {
         if let Some(made) = made {
             return Ok(made.object);
         }
+        let order = self.order_of_evidence(implementation, types)?;
+        fields.extend(order);
         let object = self.add_static(Static::Object {
             kind: asterion_abi::Kind::Fields,
-            tag: 0,
+            tag: if order.is_some() { WITH_ORDER } else { 0 },
             fields,
         })?;
         self.evidence.push(Made {

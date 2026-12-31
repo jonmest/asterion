@@ -183,7 +183,10 @@ fn entry_of(
   let target = found("linkpath").unwrap_or(head.target)
 
   if holes.any(fn(key) found(key).is_some()) {
-    Fail.raise(TarError.Unsupported { name, reason: "it is a file with holes" })
+    Fail.raise(TarError.Unsupported {
+      name,
+      reason: "it is a file with gaps, which is not supported",
+    })
   }
 
   let kind = match kind {
@@ -333,7 +336,7 @@ fn make_second_name(
   if Files.link_info(from).map(fn(info) info.kind) != Ok(PlainFile) {
     Fail.raise(TarError.Damaged {
       name,
-      reason: "it is a second name of `${to}`, which is not there",
+      reason: "it is a hard link to `${to}`, which does not exist",
     })
   }
 
@@ -347,5 +350,5 @@ fn make_second_name(
 fn shown(name: String) -> String { name.replace("\u{0}", "x") }
 
 fn leads_out(name: String) -> TarError {
-  TarError.Unsupported { name, reason: "it is a link out of the folder" }
+  TarError.Unsupported { name, reason: "it is a link to something outside of the folder" }
 }

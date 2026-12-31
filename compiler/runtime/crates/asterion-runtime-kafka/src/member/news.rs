@@ -98,13 +98,13 @@ impl Shared {
         }
         let name = &self.group.name;
         let begins = match self.group.start {
-            Start::Oldest => "with the oldest of them",
-            Start::Newest => "with what comes from now on, and leaves them out",
-            Start::Since(_) => "with some of them, by their time",
+            Start::Oldest => "with the oldest message",
+            Start::Newest => "with new messages only, and skips the old ones",
+            Start::Since(_) => "with the messages after a time",
         };
-        let next = "if the group is not new, its name is wrong, or it was away for so long that the \
-                    servers forgot it";
-        let message = "kafka: a group has no place in a topic";
+        let next = "if the group is not new, its name is wrong, or it did not read for so long \
+                    that the servers forgot its position";
+        let message = "kafka: a group has no position in a topic yet";
         let notice = Notice::warning(&format!("new {name} {topic}"), message)
             .with("group", name.as_str())
             .with("topic", topic)

@@ -58,7 +58,7 @@ fn a_package_from_git_keeps_path_dependencies_inside_its_commit() {
     world.depend_on(&id);
     let problem = world.problem();
     assert!(
-        problem.contains("`sub`") && problem.contains("stay inside its commit"),
+        problem.contains("`sub`") && problem.contains("points outside of the Git repository"),
         "{problem}"
     );
 }
@@ -93,7 +93,7 @@ fn a_path_dependency_of_a_package_from_git_does_not_follow_a_link() {
     )
     .unwrap();
     let problem = world.problem();
-    assert!(problem.contains("goes through a link"), "{problem}");
+    assert!(problem.contains("contains a link"), "{problem}");
 }
 
 #[cfg(unix)]
@@ -198,7 +198,7 @@ fn a_git_dependency_does_not_follow_a_link_in_its_path() {
     fs::remove_dir_all(&link).unwrap();
     symlink(&outside, &link).unwrap();
     let problem = world.problem();
-    assert!(problem.contains("goes through a link"), "{problem}");
+    assert!(problem.contains("contains a link"), "{problem}");
 }
 
 #[cfg(unix)]

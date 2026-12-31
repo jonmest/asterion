@@ -308,7 +308,9 @@ impl Lowering<'_, '_> {
             self.emit(Statement::Break(fail));
             return Ok(());
         }
-        let message = self.context.text("no alternative of a pattern fits")?;
+        let message = self
+            .context
+            .text("no alternative of a pattern matches the value")?;
         let message = self.assign("message", Ty::String, Value::Static(message))?;
         self.emit(Statement::Panic(message.local, self.at));
         Ok(())

@@ -13,5 +13,5 @@ test "facts leave out checks where a panic is caught" {
   assert(length + 1 == 4)
   let small: i8 = 100
   let big: i8 = 28
-  assert(assert_panics { small + big }.contains("does not fit `i8`"))
+  assert(assert_panics { small + big }.contains("is too large or too small for `i8`"))
 }

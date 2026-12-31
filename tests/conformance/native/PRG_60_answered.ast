@@ -138,13 +138,13 @@ fn shown(problem: ProcessProblem) -> String {
 
 test "the texts of problems" {
   assert(shown(NotFound) == "there is no program `git`")
-  assert(shown(NotAllowed) == "the program `git` may not be run")
+  assert(shown(NotAllowed) == "there is no permission to run the program `git`")
   assert(shown(NoFolder("a")) == "`git` cannot start in `a`, which is not a folder")
   let killed: ProcessProblem = Failed { exit: Signal(9), errors: "" }
   assert(shown(killed) == "`git` was ended by the signal SIGKILL")
   assert(shown(TooMuchOutput(10)) == "`git` was stopped after more than 10 bytes of output")
   assert(shown(TimedOut(Duration.seconds(2))) == "`git` was stopped after 2s")
-  assert(shown(InputEnded) == "`git` reads no more input")
+  assert(shown(InputEnded) == "`git` stopped reading its input")
   assert(shown(NotText) == "the output of `git` is not text in UTF-8")
   assert(shown(Other("no memory")) == "`git`: no memory")
 }

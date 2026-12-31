@@ -106,6 +106,6 @@ pub(pkg) fn watched[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, 
 fn inside(open: OpenObject) -> (OpenObject, Cell[Reading]) {
   match open.source() {
     Watched(open, reading) => (open, reading)
-    _ => panic("this object is of another storage")
+    _ => panic("this object is from another storage than the one of the `with` around this code")
   }
 }

@@ -33,7 +33,7 @@ pub fn new(
   same_site: SameSite = Lax,
 ) -> SessionSettings {
   if idle <= Duration.zero() || longest <= Duration.zero() {
-    panic("sessions that live for no time are none")
+    panic("`idle` and `longest` of the sessions have to be longer than 0")
   }
   let settings = SessionSettings { key, name, idle, longest, https_only, same_site }
   // It panics now and not with the first request.

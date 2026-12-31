@@ -168,7 +168,7 @@ effect Slot {
   fn get() -> Task[Unit]
 }
 
-// panics: `async.simulated` cannot go on: every task waits, and nothing can wake one
+// panics: `async.simulated` is stuck: every task waits, and nothing can wake one
 // |   the body of `async.simulated` waits for task 1
 // |     effects/EFF_24_simulate.ast:187 in a function in test "simulate panics when tasks deadlock"
 // |   task 1 waits for task 1

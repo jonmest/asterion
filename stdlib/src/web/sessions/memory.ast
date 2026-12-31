@@ -48,7 +48,7 @@ pub(pkg) fn in_memory[T, E](
   most: usize = 10000,
   body: fn() -> T does (SessionStore, E),
 ) -> T does E {
-  if most == 0 { panic("a store needs room for at least one session") }
+  if most == 0 { panic("`most` of the store has to be at least 1") }
 
   let mut kept = Kept {
     all: Map.new(),

@@ -247,9 +247,9 @@ fn main() -> Unit does IO, Async, Console {
                 setTimeout(() => { run(); resolve(); }, 1);\n});\n";
     let ran = run_both("foreign_promise_pending_call", main, page);
     assert_eq!(ran.output, "");
-    let message = "panic: `Counter` has no handler: foreign code called a function after \
-                   `call_while_pending` returned, and the handlers of the program around that \
-                   call answer only while it runs\n  src/main.ast:11 in a function in main\n";
+    let message = "panic: `Counter` has no handler any more: foreign code called this function \
+                   after `call_while_pending` had returned\n  src/main.ast:11 in a function in \
+                   main\n";
     assert_eq!(ran.errors, message);
     assert_eq!(ran.code, Some(101));
 }

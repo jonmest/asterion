@@ -131,15 +131,19 @@ impl Counted {
         let long = self.held.iter().filter_map(|(partition, (place, since))| {
             let time = now.saturating_duration_since(*since);
             let shown = || {
-                let message = "kafka: a transaction that somebody left open holds up a partition";
+                let message = "kafka: a transaction of another program that was not ended blocks a \
+                               partition";
                 let notice = Notice::warning(&format!("transaction {partition}/{place}"), message)
                     .with("topic", &*partition.topic)
                     .with("message", format!("{partition}/{place}"))
                     .with("seconds", time.as_secs())
-                    .with("next", "the messages behind it come when it is over");
+                    .with(
+                        "next",
+                        "the messages after it are read when that transaction ends",
+                    );
                 let problem = format!(
-                    "a transaction that somebody left open holds up {partition} at {place} for {}: \
-                     the messages behind it come when it is over",
+                    "a transaction of another program that was not ended has blocked {partition} \
+                     at {place} for {}: the messages after it are read when that transaction ends",
                     notices::seconds(time)
                 );
                 Still { notice, problem }
@@ -216,13 +220,14 @@ impl Shared {
                 let reason = "its partition belongs to another member, and its block could not be cut off";
                 (Level::Error, reason)
             };
-            let message = "kafka: a message is in work for too long";
+            let message = "kafka: the block for a message has been running for too long";
             let notice = Notice::new(level, &format!("in work {place}"), message)
                 .with("message", place.as_str())
                 .with("seconds", time.as_secs())
                 .with("reason", reason);
             let time = notices::seconds(time);
-            let problem = format!("the message {place} is in work for {time}: {reason}");
+            let problem = format!("the block for the message {place} has been running for {time}: \
+                                   {reason}");
             Some(Still { notice, problem })
         });
         long.collect()
@@ -240,7 +245,7 @@ impl Shared {
         if unsettled >= UNSETTLED_FOR_LONG {
             let time = notices::seconds(unsettled);
             found.push(format!(
-                "the group `{name}` does not answer this member for {time}"
+                "the group `{name}` has not answered this member for {time}"
             ));
         }
         found.extend(self.long_work(now).into_iter().map(|still| still.problem));
@@ -249,7 +254,8 @@ impl Shared {
         if untold >= UNSETTLED_FOR_LONG {
             let time = notices::seconds(untold);
             found.push(format!(
-                "the servers do not take for {time} what the group `{name}` is done with"
+                "the servers have not noted for {time} which messages the group `{name}` is done \
+                 with"
             ));
         }
         for (partition, trouble) in state.lines.troubles() {

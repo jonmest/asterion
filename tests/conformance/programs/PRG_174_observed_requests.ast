@@ -358,7 +358,7 @@ test "a secret in an address is not in the failure of a call either" {
     }
   }
 
-  let text = "`http://stock.test:81/left` is not a URL that can be asked"
+  let text = "`http://stock.test:81/left` is not a URL for HTTP"
   assert(spans[0].fields.last() == Some(Field.new("error.message", text)))
 }
 

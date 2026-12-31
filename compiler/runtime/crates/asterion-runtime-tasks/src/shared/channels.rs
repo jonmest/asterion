@@ -91,14 +91,14 @@ pub(crate) struct Received {
 }
 
 /// The message of the panic when a channel gets no room (EFF-23).
-pub(crate) const NO_ROOM: &str = "a channel needs room for at least one value";
+pub(crate) const NO_ROOM: &str = "the capacity of a channel has to be at least 1";
 
 /// The message of the panic when code that is not a task would have to wait (EFF-43).
-pub(crate) const STUCK: &str =
-    "the program cannot go on: every task waits, and nothing can wake one";
+pub(crate) const STUCK: &str = "the program is stuck: every task waits, and nothing can wake one";
 
 /// The message of the panic when the scope of a channel or a publisher has ended.
-pub(crate) const SCOPE_ENDED: &str = "the scope has already ended";
+pub(crate) const SCOPE_ENDED: &str = "this scope has already ended: use it only while the function \
+                                      that got it runs";
 
 /// What is left to do once the channel is no longer locked: schedule the tasks that were woken,
 /// and let go of values.

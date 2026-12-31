@@ -66,7 +66,8 @@ fn missing(name: &str, main: &str) -> Option<String> {
         return None;
     }
     let effects = errors.strip_prefix("error[PKG-11]: `titles` uses ");
-    let effects = effects.and_then(|rest| rest.split_once(", which its line does not allow\n"));
+    let effects = effects
+        .and_then(|rest| rest.split_once(", which `allows` in `asterion.toml` does not list\n"));
     let (effects, _) = effects.unwrap_or_else(|| panic!("{errors}"));
     Some(effects.to_owned())
 }
@@ -86,14 +87,18 @@ fn a_message_says_how_the_program_gets_to_an_effect_and_what_allows_it() {
                 fn first() -> String does Files, Fail[FileError] { titles.load(\"tea\")? }\n";
     assert_eq!(
         checked("effects_message", main, &["Random"]),
-        "error[PKG-11]: `titles` uses `Files`, which its line does not allow
- --> shop/asterion.toml:5:1
+        "error[PKG-11]: `titles` uses `Files`, which `allows` in `asterion.toml` does not list
+ \
+         --> shop/asterion.toml:5:1
   |
-5 | titles = { path = \"../titles\", allows = [\"Random\"] }
+5 | titles = { path = \"../titles\", allows = [\"Random\"] \
+         }
   | ^^^^^^
   |
-  = note: `titles.load` has `Files`, and `main` reaches it through `main.first`
-  = note: if that is right, write `titles = { path = \"../titles\", allows = [\"Random\", \"Files\"] }`
+  = note: `titles.load` has `Files`, and `main` calls it through \
+         `main.first`
+  = note: if that is right, write `titles = { path = \"../titles\", allows = \
+         [\"Random\", \"Files\"] }`
   = see: asterion doc PKG-11
 
 the check of 1 file failed
@@ -147,14 +152,17 @@ fn a_name_in_the_list_has_to_be_a_system_effect() {
     let errors = checked("effects_name", main, &["File"]);
     assert_eq!(
         errors,
-        "error[PKG-11]: `File` is not a system effect, so nothing has to allow it
- --> shop/asterion.toml:5:42
+        "error[PKG-11]: `File` is not a system effect, so remove it from `allows`
+ --> \
+         shop/asterion.toml:5:42
   |
 5 | titles = { path = \"../titles\", allows = [\"File\"] }
-  |                                          ^^^^^^
+  \
+         |                                          ^^^^^^
   |
   = note: did you mean `Files`?
-  = see: asterion doc PKG-11
+  = \
+         see: asterion doc PKG-11
 "
     );
     let errors = checked("effects_name", main, &["Games"]);
@@ -220,7 +228,7 @@ fn a_line_is_only_about_what_is_reached_through_its_package() {
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
         "the program uses Clock, Console\n\
-         one     has Clock\n          `Clock` is allowed: `main` reaches `one.now`\n\
+         one     has Clock\n          `Clock` is allowed: `main` calls `one.now`\n\
          clocks  has Clock, and comes with `one`, `other`\n\
          other   has no system effects\n"
     );
@@ -261,13 +269,13 @@ fn audit_says_what_is_allowed_without_need() {
         audit(&[]),
         "the program uses Console\n\
          titles  has Files, Random\n          \
-         `Files` and `Random` are allowed without need: `main` does not reach it\n"
+         `Files` and `Random` are allowed but not needed: `main` does not use it\n"
     );
     assert_eq!(
         audit(&["--tests"]),
         "the program uses Console\n\
          titles  has Files, Random\n          \
-         `Random` is allowed: the test \"later\" in `main_test` reaches `titles.dice`\n          \
-         `Files` is allowed without need: neither `main` nor a test reaches it\n"
+         `Random` is allowed: the test \"later\" in `main_test` calls `titles.dice`\n          \
+         `Files` is allowed but not needed: neither `main` nor a test uses it\n"
     );
 }

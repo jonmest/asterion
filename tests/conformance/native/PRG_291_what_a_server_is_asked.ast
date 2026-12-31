@@ -214,7 +214,7 @@ test "nobody knows whether a write with a condition was done whose answers were 
     [lost, failure(412, "PreconditionFailed")].concat(Array.repeat(lost, 5)),
   ] {
     let error = once(replies)
-    assert("${error}".starts_with("nobody knows whether `a` was written, because "))
+    assert("${error}".starts_with("it is not known whether `a` was written, because "))
     assert(!error.can_retry())
   }
 
@@ -612,12 +612,7 @@ test "a page after something that no page gave" {
 
   for after in ["", "x"] {
     let (answer, asked) = page(after)
-    assert(
-      answer
-        == Err(
-          Invalid("a page begins after the `next` of another one, and not after ${after.debug()}"),
-        ),
-    )
+    assert(answer == Err(Invalid("${after.debug()} is not the `next` of a page")))
     assert(asked.len() == after.byte_len())
   }
 }

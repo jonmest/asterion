@@ -95,7 +95,7 @@ test "the same over HTTP" {
 test "a service that is away costs one call" {
   let away = HttpError {
     url: "",
-    problem: NotConnected("nobody listens there"),
+    problem: NotConnected("nothing is listening there, so the connection was refused"),
     repeatable: false,
   }
 
@@ -111,7 +111,7 @@ test "a service that is away costs one call" {
   with at("http://stock")
   let problem = CallProblem.Unreachable {
     address: "http://stock/api/stock/take",
-    reason: "nobody listens there",
+    reason: "nothing is listening there, so the connection was refused",
     repeatable: true,
   }
 

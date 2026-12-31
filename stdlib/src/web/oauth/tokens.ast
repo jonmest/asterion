@@ -102,7 +102,7 @@ pub(pkg) fn tokens_of(answer: Answer, scopes: Array[String]) -> Tokens does Fail
 
   let access = text("access_token").ok_or(Unreadable("it has no `access_token`"))?
   if access.to_bytes().any(fn(byte) byte < 32 || byte > 126) {
-    Fail.raise(Unreadable("its token cannot stand in a header"))
+    Fail.raise(Unreadable("its token has characters that are not allowed in a header"))
   }
 
   if text("token_type").unwrap_or("bearer").to_lower() != "bearer" {

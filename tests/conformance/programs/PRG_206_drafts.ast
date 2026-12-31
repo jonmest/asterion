@@ -337,9 +337,9 @@ test "what a draft cannot show is a panic at the first draw" {
     panic_of(fn(around) field("Title", around.text(.note.title)))
       == "`.note.title` is inside of another field: a draft has only the fields of its own record",
   )
-  let other = "has a value that this kind of field cannot show"
-  assert(panic_of(fn(around) field("Note", around.text(.note))) == "`.note` ${other}")
-  assert(panic_of(fn(around) checkbox("Count", around.ticked(.count))) == "`.count` ${other}")
+  let other = "this kind of field cannot show the value of"
+  assert(panic_of(fn(around) field("Note", around.text(.note))) == "${other} `.note`")
+  assert(panic_of(fn(around) checkbox("Count", around.ticked(.count))) == "${other} `.count`")
 }
 
 type Named = { full_name: String } deriving (Codec(names: "camelCase"))
