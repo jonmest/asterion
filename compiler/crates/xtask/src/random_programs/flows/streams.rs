@@ -89,13 +89,21 @@ impl Writer {
         } else if ty == Type::Maybe {
             let found = self.fresh();
             format!(
-                "let {found} = {name}.next(){sign}\n\
-                 Tell.tell(\"first ${{{found}.debug()}}\")\n\
-                 let {found} = {name}.next(){sign}\n{name}.close(){sign}\n{found}"
+                "match {name}.next(){sign} {{\n\
+                 Some(({found}, rest)) => {{\n\
+                 Tell.tell(\"first ${{{found}}}\")\n\
+                 let {found} = rest.next(){sign}\nrest.close(){sign}\n{found}.map(fn(it) it.0)\n}}\n\
+                 None => {{\n{name}.close(){sign}\nNone\n}}\n}}"
             )
         } else {
             let start = self.value(scope, Type::Int, 0);
-            format!("{name}.fold({start}, fn(sum, x) (sum * 3 + x) % 1009){sign}")
+            // The second loop begins again.
+            let again = if self.once_in(4) {
+                format!("Tell.tell(\"${{{name}.take(2).to_array(){sign}.debug()}}\")\n")
+            } else {
+                String::new()
+            };
+            format!("{again}{name}.fold({start}, fn(sum, x) (sum * 3 + x) % 1009){sign}")
         };
         Some(format!(
             "{{\n{}{last}\n}}",

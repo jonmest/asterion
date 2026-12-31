@@ -65,7 +65,7 @@ fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
   http.answered(fn(_) response) {
     async.simulated(fn() {
       Notes.through(fn(call) calling.send(api(), "", call)?) {
-        Notes.changes().values().next()?
+        Notes.changes().values().next()?.map(fn(found) found.0)
       }
     })
   }

@@ -5,7 +5,6 @@ use std::mem;
 
 use asterion_diag::Report;
 use asterion_resolve::ExprId;
-use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 use asterion_spec::library::{Known, names};
 
@@ -18,8 +17,8 @@ use crate::types::ty::{Ty, TyId};
 /// A type of the library whose next value is found with effects, which `next` of `Iter` cannot have.
 pub(crate) struct Source {
     ty: Known,
-    /// The function of its module that gives the next value, or `None` at the end. Nobody else has
-    /// to see it.
+    /// The function of its module that gives the next value: as an `Option` for a channel, and as a step for a
+    /// stream. Nobody else has to see it.
     next: &'static str,
     /// The function of its module that ends its use, with the same type parameters.
     close: &'static str,
@@ -152,9 +151,9 @@ impl Checker<'_, '_> {
             call: None,
         };
         self.perform_all(id, performed);
-        // `Option[Item]`
+        // `Option[Item]`, or `Step[Item, E]`
         if let Ty::Named(_, found) = self.unifier.get(function.result)
-            && let [item] = found[..]
+            && let [item, ..] = found[..]
         {
             return item;
         }
@@ -227,26 +226,6 @@ impl Checker<'_, '_> {
             ));
         }
         self.report(report);
-    }
-
-    /// Reports a value outside of functions that is a stream or has one in its type: it would change
-    /// for the whole program.
-    // [PRG-04]
-    pub(crate) fn check_no_stream_outside(&mut self, ty: TyId, node: NodeId) {
-        let mut left = vec![ty];
-        while let Some(part) = left.pop() {
-            if self.source_of(part).is_none() {
-                left.extend(self.unifier.get(part).parts());
-                continue;
-            }
-            let message = "a stream cannot be a value outside of functions, because each value that \
-                           is read is gone for the whole program";
-            let report = Report::new(SpecRule::PRG_04, self.place(node), message);
-            self.report(report.note(
-                "write a function that gives a new one, as in `fn numbers() -> Stream[i32, ()]`",
-            ));
-            return;
-        }
     }
 
     /// What to write if a `?` follows a stream that can fail at another place than after `in`.

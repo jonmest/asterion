@@ -20,6 +20,7 @@ pub(crate) const INVALID_ARGUMENT: u32 = 3;
 pub(crate) const DEADLINE_EXCEEDED: u32 = 4;
 const PERMISSION_DENIED: u32 = 7;
 pub(crate) const RESOURCE_EXHAUSTED: u32 = 8;
+const FAILED_PRECONDITION: u32 = 9;
 pub(crate) const UNIMPLEMENTED: u32 = 12;
 pub(crate) const INTERNAL: u32 = 13;
 pub(crate) const UNAVAILABLE: u32 = 14;
@@ -55,6 +56,13 @@ impl Status {
     /// The status of a call whose use the program ended.
     pub(crate) fn over() -> Status {
         Status::new(CANCELLED, "the call was ended")
+    }
+
+    /// The failure of a second loop through the messages of a call.
+    pub(crate) fn read_before() -> Status {
+        let text = "the messages of this call were read to their end: they come only once, so keep in an array \
+                    what is needed twice";
+        Status::new(FAILED_PRECONDITION, text)
     }
 
     /// The status for the end of a stream or a connection of HTTP/2.

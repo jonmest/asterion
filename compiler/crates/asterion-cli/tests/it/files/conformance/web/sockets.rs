@@ -36,13 +36,15 @@ fn told(address: String) -> String does Http, Async, Random {
   let talk = fn(chat: Socket) {
     async.scope(fn(scope) {
       scope.spawn { for n in 0..3 { let _ = chat.send_text("${n}") } }
-      let messages = chat.messages()
+      let mut messages = chat.messages()
       let mut seen: Array[String] = []
       while seen.len() < 3 {
-        if let Some(Text(text)) = messages.next()? { seen = seen.push(text) }
+        let Some((message, rest)) = messages.next()? else { break }
+        if let Text(text) = message { seen = seen.push(text) }
+        messages = rest
       }
       chat.send(Bytes("x".repeat(200000).to_bytes()))?
-      let large = match messages.next()? { Some(Bytes(bytes)) => bytes.len(), _ => 0 }
+      let large = match messages.next()? { Some((Bytes(bytes), _)) => bytes.len(), _ => 0 }
       "${seen.join(" ")} ${large}"
     })?
   }

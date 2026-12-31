@@ -1,7 +1,9 @@
 /// What `Key` does with the bytes of a key: AES-256-GCM and HKDF-SHA-256 of the runtime library, and
 /// how a stream is cut into segments that nobody can change, move, or leave out.
 
+import std/core/list (List)
 import std/core/stream (Stream)
+import std/core/stream/moves (from_source, widened)
 import std/system/random (Random)
 
 extern "intrinsic" {
@@ -100,15 +102,58 @@ let prefix_length: usize = 7
 
 let start_length: usize = 1 + key_length + prefix_length
 
-/// The key and the nonces of a stream, and what was read and not used yet.
+/// The key and the nonces of a stream.
 type Work = {
   secret: Array[u8],
   prefix: Array[u8],
   /// The number of the next segment.
   number: u32,
+}
+
+/// Where a stream is: what was read and not used yet, whether that is the end, and whether the last segment was made.
+/// There is no `work` before the start of the stream.
+type Sealing = {
+  work: Option[Work],
   held: Array[u8],
-  /// Whether the last segment was made.
+  /// What came after it, the last piece first, and how many bytes all of that has.
+  more: List[Array[u8]],
+  size: usize,
+  is_whole: Bool,
   is_over: Bool,
+}
+
+let nothing_read: Sealing = Sealing {
+  work: None,
+  held: [],
+  more: [],
+  size: 0,
+  is_whole: false,
+  is_over: false,
+}
+
+/// The same with the next bytes that were read, or `None` for the end.
+fn with_part(sealing: Sealing, part: Option[Array[u8]]) -> Sealing {
+  match part {
+    Some(part) => {
+      ..sealing,
+      more: [part, ..sealing.more],
+      size: sealing.size + part.len(),
+    }
+    None => { ..sealing, is_whole: true }
+  }
+}
+
+/// Whether there are more than `count` bytes, or all of them.
+fn is_enough(sealing: local Sealing, count: usize) -> Bool {
+  sealing.is_whole || sealing.size > count
+}
+
+/// All bytes that were read and not used yet.
+fn all_held(sealing: Sealing) -> Array[u8] {
+  match sealing.more {
+    [] => sealing.held
+    more => sealing.held.concat(more.reverse().to_array().flatten())
+  }
 }
 
 /// The nonce of a segment.
@@ -118,31 +163,18 @@ fn nonce(work: local Work, number: u32, is_last: Bool) -> Array[u8] {
   work.prefix.concat([byte(16777216), byte(65536), byte(256), byte(1), end])
 }
 
-/// `held` with more of what `next` gives, so that there are more than `count` bytes, or all of it.
-fn filled[E](
-  next: fn() -> Option[Array[u8]] does E,
-  held: Array[u8],
-  count: usize,
-) -> (Array[u8], Bool) does E {
-  let mut held = held
-  while held.len() <= count {
-    let Some(part) = next() else { return (held, true) }
-    held = held.concat(part)
-  }
-  (held, false)
-}
-
 /// What `change` makes of each segment of what was read, all together, or `None` if it makes nothing of
 /// one. The first segment of the stream has `first` bytes, and each other one `count`. One byte more
 /// than a segment shows that it is not the last one, so the last segment waits for the end.
-fn changed[E](
+fn changed(
+  sealing: Sealing,
   work: Work,
-  next: fn() -> Option[Array[u8]] does E,
   first: usize,
   count: usize,
   change: fn(Array[u8], Array[u8]) -> Option[Array[u8]],
-) -> Option[(Array[u8], Work)] does E {
-  let (held, is_over) = filled(next, work.held, first.max(count))
+) -> Option[(Array[u8], Sealing)] {
+  let { is_whole, .. } = sealing
+  let held = all_held(sealing)
   let mut number = work.number
   let mut size = if number == 0 { first } else { count }
   let mut at: usize = 0
@@ -158,13 +190,23 @@ fn changed[E](
     number = number.try_add(1).expect("a sealed stream has at most 16 TiB")
   }
 
-  if is_over {
+  if is_whole {
     let Some(last) = change(nonce(work, number, true), held.skip(at)) else { return None }
     made = made.concat(last)
   }
 
-  let held = if is_over { [] } else { held.skip(at) }
-  Some((made, { ..work, number, held, is_over }))
+  let held = if is_whole { [] } else { held.skip(at) }
+  Some((
+    made,
+    Sealing {
+      work: Some({ ..work, number }),
+      held,
+      more: [],
+      size: held.len(),
+      is_whole,
+      is_over: is_whole,
+    },
+  ))
 }
 
 /// The start of a stream, and then its segments, several together.
@@ -174,49 +216,38 @@ pub(pkg) fn sealed_stream[E](
   bound: String,
 ) -> Stream[Array[u8], (Random, E)] {
   let count = segment_length - tag_length
-  let sealed = fn(work: Work, ask: fn() -> Option[Array[u8]] does (Random, E)) {
-    let seal = fn(nonce, bytes) crypto_seal(work.secret, nonce, [], bytes)
-    changed(work, ask, count - start_length, count, seal).expect("the key fits")
-  }
 
-  let next = fn(
-    before: Option[Work],
-    ask: fn() -> Option[Array[u8]] does (Random, E),
-  ) match before {
-    Some(work) if work.is_over => None
+  let source: Stream[Array[u8], (Random, E)] = widened(bytes, fn(bytes, wish) bytes.asked(wish))
+  from_source(
+    source,
+    nothing_read,
+    fn(sealing) {
+      if sealing.is_over { return Finish }
+      if !is_enough(sealing, count) { return Wait(sealing) }
 
-    Some(work) => {
-      let (made, work) = sealed(work, ask)
-      Some((made, Some(work)))
-    }
+      let (work, start): (Work, Array[u8]) = match sealing.work {
+        Some(work) => (work, [])
+        None => {
+          let salt = Random.bytes(key_length)
+          let prefix = Random.bytes(prefix_length)
+          (begun(secret, salt, prefix, bound), [40].concat(salt).concat(prefix))
+        }
+      }
 
-    None => {
-      let salt = Random.bytes(key_length)
-      let prefix = Random.bytes(prefix_length)
-      let (made, work) = sealed(begun(secret, salt, prefix, bound, []), ask)
-      let start: Array[u8] = [40]
-      Some((start.concat(salt).concat(prefix).concat(made), Some(work)))
-    }
-  }
-
-  let source: Stream[Array[u8], (Random, E)] =
-    Stream.new(fn() (), fn(_) bytes.next(), fn(_) bytes.close())
-  Stream.unfold_from(source, None, next)
+      let seal = fn(nonce, bytes) crypto_seal(work.secret, nonce, [], bytes)
+      let (made, sealing) =
+        changed(sealing, work, count - start_length, count, seal).expect("the key fits")
+      Give(start.concat(made), sealing)
+    },
+    with_part,
+  )
 }
 
-fn begun(
-  secret: Array[u8],
-  salt: Array[u8],
-  prefix: Array[u8],
-  bound: String,
-  held: Array[u8],
-) -> Work {
+fn begun(secret: Array[u8], salt: Array[u8], prefix: Array[u8], bound: String) -> Work {
   Work {
     secret: derived(secret, salt, bound),
     prefix,
     number: 0,
-    held,
-    is_over: false,
   }
 }
 
@@ -227,45 +258,57 @@ pub(pkg) fn opened_stream[E](
   bound: String,
 ) -> Stream[Array[u8], (Fail[Unit], E)] {
   let first = segment_length - start_length
-  let opened = fn(work: Work, ask: fn() -> Option[Array[u8]] does (Fail[Unit], E)) {
-    let open = fn(nonce, bytes) crypto_open(work.secret, nonce, [], bytes)
-    changed(work, ask, first, segment_length, open)?.ok_or(())?
-  }
-
-  let next = fn(
-    before: Option[Work],
-    ask: fn() -> Option[Array[u8]] does (Fail[Unit], E),
-  ) match before {
-    Some(work) if work.is_over => None
-
-    Some(work) => {
-      let (made, work) = opened(work, ask)?
-      Some((made, Some(work)))
-    }
-
-    None => {
-      let (held, is_whole) = filled(ask, [], segment_length)?
-      if held.get(0) != Some(40) || held.len() < start_length {
-        Fail.raise(())
-      }
-
-      let salt = part_of(held, 1, 1 + key_length)
-      let prefix = part_of(held, 1 + key_length, start_length)
-      let rest = held.skip(start_length)
-
-      // Only the key that sealed the stream opens its first segment.
-      let is_last = is_whole && rest.len() <= first
-      let work = secrets.find_map(fn(secret) {
-        let work = begun(secret, salt, prefix, bound, rest)
-        crypto_open(work.secret, nonce(work, 0, is_last), [], rest.take(first)).map(fn(_) work)
-      })
-
-      let (made, work) = opened(work.ok_or(())?, ask)?
-      Some((made, Some(work)))
-    }
-  }
 
   let source: Stream[Array[u8], (Fail[Unit], E)] =
-    Stream.new(fn() (), fn(_) sealed.next(), fn(_) sealed.close())
-  Stream.unfold_from(source, None, next)
+    widened(sealed, fn(sealed, wish) sealed.asked(wish))
+  from_source(
+    source,
+    nothing_read,
+    fn(sealing) {
+      if sealing.is_over { return Finish }
+      if !is_enough(sealing, segment_length) { return Wait(sealing) }
+
+      let (work, sealing) = match sealing.work {
+        Some(work) => (work, sealing)
+        None => started(secrets, sealing, bound, first)?
+      }
+
+      let open = fn(nonce, bytes) crypto_open(work.secret, nonce, [], bytes)
+      let (made, sealing) = changed(sealing, work, first, segment_length, open).ok_or(())?
+      Give(made, sealing)
+    },
+    with_part,
+  )
+}
+
+/// Reads the start of a sealed stream, and finds the key that opens its first segment, which has at most `first` bytes.
+/// What was read is without the start then.
+fn started(
+  secrets: Array[Array[u8]],
+  sealing: Sealing,
+  bound: String,
+  first: usize,
+) -> (Work, Sealing) does Fail[Unit] {
+  let { is_whole, .. } = sealing
+  let held = all_held(sealing)
+
+  if held.get(0) != Some(40) || held.len() < start_length {
+    Fail.raise(())
+  }
+
+  let salt = part_of(held, 1, 1 + key_length)
+  let prefix = part_of(held, 1 + key_length, start_length)
+  let rest = held.skip(start_length)
+
+  // Only the key that sealed the stream opens its first segment.
+  let is_last = is_whole && rest.len() <= first
+  let work = secrets.find_map(fn(secret) {
+    let work = begun(secret, salt, prefix, bound)
+    crypto_open(work.secret, nonce(work, 0, is_last), [], rest.take(first)).map(fn(_) work)
+  })
+
+  (
+    work.ok_or(())?,
+    { ..sealing, held: rest, more: [], size: rest.len() },
+  )
 }

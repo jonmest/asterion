@@ -74,7 +74,7 @@ fn forgotten_answers() -> usize does Async, Http, HttpServer, Log, Fail[HttpErro
 }
 
 fn first_part(url: String) -> usize does Http, Fail[HttpError] {
-  Client.new(url).open(Request.new(Get, "/"))?.body.next()?.map(fn(part) part.len()).unwrap_or(0)
+  Client.new(url).open(Request.new(Get, "/"))?.body.next()?.map(fn(found) found.0.len()).unwrap_or(0)
 }
 
 fn main() {

@@ -3,6 +3,7 @@
 
 import std/core/cell (Cell)
 import std/core/list (List)
+import std/core/stream (Stream)
 import std/net/http/refusals (Refusal, refusal)
 
 /// What the headers of a part say.
@@ -23,22 +24,26 @@ pub(pkg) type Limits = {
   whole: usize,
 }
 
-/// A form that is read from `more`, which gives the next bytes and none at the end.
+/// A form that is read in parts.
 pub(pkg) opaque type Form[E] = {
   /// The line end and the boundary that come before each part.
   line: Array[u8],
   limits: Limits,
-  state: Cell[State],
-  more: fn() -> Array[u8] does (Fail[Refusal], E),
+  state: Cell[State[E]],
 }
 
-type State = {
+type State[E] = {
+  /// The bytes that did not come yet.
+  body: Stream[Array[u8], (Fail[Refusal], E)],
+
   /// What came, of which the bytes from `at` on were not read yet. Cutting off what was read for each part would make
   /// a form of many small parts cost far more than its size.
   bytes: Array[u8],
   at: usize,
+
   /// How many bytes may still come.
   left: usize,
+
   /// How many parts began.
   count: usize,
   place: Place,
@@ -67,7 +72,7 @@ fn too_large(what: String) -> Refusal {
 pub(pkg) fn form[E](
   kind: String,
   limits: Limits,
-  more: kept fn() -> Array[u8] does (Fail[Refusal], E),
+  body: Stream[Array[u8], (Fail[Refusal], E)],
 ) -> Form[E] does Fail[Refusal] {
   let plain = kind.split(";")[0].trim().to_lower()
   if plain != "multipart/form-data" {
@@ -90,6 +95,7 @@ pub(pkg) fn form[E](
 
   // The first boundary may be the first thing in the body, without a line end before it.
   let state = State {
+    body,
     bytes: [13, 10],
     at: 0,
     left: limits.whole,
@@ -101,8 +107,12 @@ pub(pkg) fn form[E](
     line: "\r\n--${boundary}".to_bytes(),
     limits,
     state: Cell { value: state },
-    more,
   }
+}
+
+/// Ends the use of the body.
+pub(pkg) fn close[E](form: Form[E]) -> Unit does Fail[Refusal], E {
+  form.state.now().body.close()?
 }
 
 /// How many parts began, which tells whether a part is still the one that is read.
@@ -192,7 +202,7 @@ fn any_part[E](form: Form[E]) -> Option[Head] does Fail[Refusal], E {
 }
 
 /// What comes before the first boundary says nothing.
-fn after_the_first_line[E](form: Form[E], state: State) -> State does Fail[Refusal], E {
+fn after_the_first_line[E](form: Form[E], state: State[E]) -> State[E] does Fail[Refusal], E {
   let mut state = state
   while true {
     if let Some(start) = found_at(state.bytes, form.line, 0) {
@@ -249,10 +259,8 @@ pub(pkg) fn next_content[E](form: Form[E]) -> Array[u8] does Fail[Refusal], E {
   given
 }
 
-fn with_more[E](form: Form[E], state: State) -> State does Fail[Refusal], E {
-  let more = form.more
-  let came = more()?
-  if came.is_empty() { Fail.raise(broken("it ends too soon")) }
+fn with_more[E](form: Form[E], state: State[E]) -> State[E] does Fail[Refusal], E {
+  let (came, body) = state.body.next()?.ok_or(broken("it ends too soon"))?
 
   if came.len() > state.left {
     Fail.raise(too_large("it has more than ${form.limits.whole} bytes"))
@@ -260,6 +268,7 @@ fn with_more[E](form: Form[E], state: State) -> State does Fail[Refusal], E {
 
   {
     ..state,
+    body: body,
     bytes: state.bytes.skip(state.at).concat(came),
     at: 0,
     left: state.left - came.len(),
@@ -269,9 +278,8 @@ fn with_more[E](form: Form[E], state: State) -> State does Fail[Refusal], E {
 /// The names and texts of the parts without a file in `body`, a whole form.
 pub(pkg) fn texts(kind: String, body: Array[u8]) -> Array[(String, String)] does Fail[Refusal] {
   let mut found: Array[(String, String)] = []
-  let unread: Cell[Left] = Cell { value: Left { bytes: body } }
   let limits = Limits { parts: 1000, text: body.len(), file: body.len(), whole: body.len() }
-  let form = form(kind, limits, fn() unread.swap(Left { bytes: [] }).bytes)?
+  let form = form(kind, limits, Stream.from_items([body]))?
 
   while let Some(head) = next_part(form)? {
     if head.file != None { continue }
@@ -293,8 +301,6 @@ pub(pkg) fn texts(kind: String, body: Array[u8]) -> Array[(String, String)] does
 
   found
 }
-
-type Left = { bytes: Array[u8] }
 
 /// What the headers of a part say.
 fn head_of(head: Array[u8]) -> Head does Fail[Refusal] {

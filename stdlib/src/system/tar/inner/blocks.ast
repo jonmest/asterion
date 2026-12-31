@@ -6,10 +6,11 @@ import std/system/tar/entry (TarError)
 import std/system/zip/inner/state (State)
 
 /// Where reading is. The entries and the bytes of each one go on with the same source.
-pub(pkg) opaque type Blocks[E] = { bytes: Stream[Array[u8], E], state: State[Position] }
+pub(pkg) opaque type Blocks[E] = State[Position[E]]
 
-/// The bytes of `part` from `at` on were not used yet.
-type Position = {
+/// The bytes of `part` from `at` on were not used yet, and `source` gives the ones after them.
+type Position[E] = {
+  source: Stream[Array[u8], E],
   part: Array[u8],
   at: usize,
 
@@ -25,27 +26,42 @@ type Position = {
 }
 
 pub(pkg) fn new[E](bytes: Stream[Array[u8], E]) -> Blocks[E] {
-  Blocks {
-    bytes,
-    state: State.new(Position { part: [], at: 0, left: 0, filling: 0, file: 0, count: 0 }),
-  }
+  Blocks(State.new(Position {
+    source: bytes,
+    part: [],
+    at: 0,
+    left: 0,
+    filling: 0,
+    file: 0,
+    count: 0,
+  }))
+}
+
+/// Where reading is, which stays as it is.
+fn now[E](blocks: Blocks[E]) -> Position[E] {
+  let Blocks(state) = blocks
+  let position = state.take()
+  state.put(position)
+  position
+}
+
+fn go_to[E](blocks: Blocks[E], position: Position[E]) -> Unit {
+  let Blocks(state) = blocks
+  let _ = state.take()
+  state.put(position)
 }
 
 /// The next bytes, at least one and at most `most`, or `None` at the end.
 fn some[E](blocks: Blocks[E], most: u64) -> Option[Array[u8]] does E {
-  let position = blocks.state.take()
-  let mut part = position.part
-  let mut at = position.at
+  let mut position = blocks.now()
 
-  // What fails or is cancelled while it waits leaves nothing behind that could be read twice.
-  blocks.state.put({ ..position, part: [], at: 0 })
-
-  while at == part.len() {
-    let Some(next) = blocks.bytes.next() else { return None }
-    part = next
-    at = 0
+  while position.at == position.part.len() {
+    let Some((part, source)) = position.source.next() else { return None }
+    position = { ..position, source, part, at: 0 }
+    blocks.go_to(position)
   }
 
+  let { part, at, count: before, .. } = position
   let there = part.len() - at
   let count = most.min(there.to_u64()).try_to_usize().unwrap_or(there)
 
@@ -55,14 +71,7 @@ fn some[E](blocks: Blocks[E], most: u64) -> Option[Array[u8]] does E {
     part.slice(at, at + count)
   }
 
-  let position = blocks.state.take()
-  blocks.state.put({
-    ..position,
-    part,
-    at: at + count,
-    count: position.count + count.to_u64(),
-  })
-
+  blocks.go_to({ ..position, at: at + count, count: before + count.to_u64() })
   Some(taken)
 }
 
@@ -84,16 +93,16 @@ pub(pkg) fn exactly[E](
 
 /// Goes to the next file, and gives its number.
 pub(pkg) fn begin[E](blocks: Blocks[E], size: u64) -> u64 {
-  let position = blocks.state.take()
+  let position = blocks.now()
   let file = position.file + 1
-  blocks.state.put({ ..position, left: size, filling: (512 - size % 512) % 512, file })
+  blocks.go_to({ ..position, left: size, filling: (512 - size % 512) % 512, file })
   file
 }
 
 /// Passes over what is left of a file and of its last block.
 pub(pkg) fn leave[E](blocks: Blocks[E]) -> Unit does Fail[TarError], E {
-  let position = blocks.state.take()
-  blocks.state.put({ ..position, left: 0, filling: 0, file: position.file + 1 })
+  let position = blocks.now()
+  blocks.go_to({ ..position, left: 0, filling: 0, file: position.file + 1 })
 
   // One after the other: together they can be more than a number can say.
   for size in [position.left, position.filling] {
@@ -107,38 +116,40 @@ pub(pkg) fn leave[E](blocks: Blocks[E]) -> Unit does Fail[TarError], E {
 
 /// The next bytes of the file with a number, or `None` at its end.
 pub(pkg) fn of_file[E](blocks: Blocks[E], file: u64) -> Option[Array[u8]] does Fail[TarError], E {
-  let position = blocks.state.take()
-  blocks.state.put(position)
+  let position = blocks.now()
   if position.file != file {
     panic("the bytes of a file in a tar file can only be read before the next file")
   }
   if position.left == 0 { return None }
 
   let part = some(blocks, position.left).ok_or(TarError.NotTar("it ends in the middle"))?
-  let after = blocks.state.take()
-  blocks.state.put({ ..after, left: after.left - part.len().to_u64() })
+  let after = blocks.now()
+  blocks.go_to({ ..after, left: after.left - part.len().to_u64() })
   Some(part)
 }
 
 /// Reads to the end of the source and forgets it, so that a check at its end is not passed over.
 pub(pkg) fn to_the_end[E](blocks: Blocks[E]) -> Unit does E {
-  while let Some(_) = blocks.bytes.next() {}
+  let mut position = blocks.now()
+  while let Some((_, source)) = position.source.next() {
+    position = { ..position, source }
+    blocks.go_to(position)
+  }
 }
 
+/// Ends the use of the source. No file can be read after that.
 pub(pkg) fn close[E](blocks: Blocks[E]) -> Unit does E {
-  blocks.bytes.close()
+  let position = blocks.now()
+  blocks.go_to({ ..position, file: position.file + 1 })
+  position.source.close()
 }
 
 /// `of_file` for the file that was begun last.
 pub(pkg) fn of_this_file[E](blocks: Blocks[E]) -> Option[Array[u8]] does Fail[TarError], E {
-  let position = blocks.state.take()
-  blocks.state.put(position)
-  of_file(blocks, position.file)?
+  of_file(blocks, blocks.now().file)?
 }
 
 /// Whether nothing was read yet.
 pub(pkg) fn is_new[E](blocks: Blocks[E]) -> Bool {
-  let position = blocks.state.take()
-  blocks.state.put(position)
-  position.count == 0
+  blocks.now().count == 0
 }

@@ -1,0 +1,77 @@
+/// The functions of a `Stream` that put several values together.
+
+import std/core/stream/stream (Stream)
+
+/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero.
+/// also: batch, window, buffer
+pub(pkg) fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E] {
+  if size == 0 { panic("a part of a stream has at least one value") }
+  in_chunks(stream, size, [])
+}
+
+/// `chunks`, whose first array has `begun` at its start.
+fn in_chunks[T, E](stream: Stream[T, E], size: usize, begun: Array[T]) -> Stream[Array[T], E] {
+  Stream.made(fn(wish) {
+    if let End = wish { return stream.ended() }
+
+    let mut at = stream
+    let mut is_same = begun.is_empty()
+    let mut items = begun
+
+    while items.len() < size {
+      match at.asked(GoOn) {
+        Same(item) => items = items.push(item)
+        Item(item, rest) => {
+          at = rest
+          is_same = false
+          items = items.push(item)
+        }
+        Later(opened, rest) => return Later(opened.only_closed(), in_chunks(rest, size, items))
+        After(over, rest) => return After(over.only_closed(), in_chunks(rest, size, items))
+        Over if items.is_empty() => return Over
+        Over => return Item(items, in_chunks(at.without_more(), size, []))
+      }
+    }
+
+    if is_same {
+      Same(items)
+    } else {
+      Item(items, in_chunks(at, size, []))
+    }
+  })
+}
+
+/// `add` of all values, one after the other: at first with `start`, and then with what it gave.
+/// A closure that is written in the call can add to an array without copying it each time, as in
+/// `Iter.fold`.
+/// also: reduce
+pub(pkg) fn fold[T, B, E](stream: Stream[T, E], start: B, add: fn(B, T) -> B does E) -> B does E {
+  let mut result = start
+  for value in stream { result = add(result, value) }
+  result
+}
+
+/// All values together, or `None` if there are more than `most`, so that no stream from outside
+/// fills the memory.
+/// also: collect, to_list
+pub(pkg) fn to_array[T, E](stream: Stream[T, E], most: usize = 100000) -> Option[Array[T]] does E {
+  let mut items: Array[T] = []
+  for item in stream {
+    if items.len() == most { return None }
+    items = items.push(item)
+  }
+  Some(items)
+}
+
+/// All bytes together, or `None` if there are more than `most_bytes`.
+pub(pkg) fn to_bytes[E](
+  bytes: Stream[Array[u8], E],
+  most_bytes: usize = 16777216,
+) -> Option[Array[u8]] does E {
+  let mut all: Array[u8] = []
+  for part in bytes {
+    if part.len() > most_bytes - all.len() { return None }
+    all = all.concat(part)
+  }
+  Some(all)
+}

@@ -1376,7 +1376,30 @@ fn main() {
 }
 ```
 
-Nothing is read before the loop asks for it, so a function that gives a stream does not fail itself. `map`, `filter`, `take`, `concat`, `chunks`, and `fold` are those of arrays, `to_array` gives all values together, and `lines` makes lines of bytes from anywhere. An array is still the simplest thing for values that are all there: it can be used again, and a loop through it needs no `?`.
+Nothing is read before the loop asks for it, so a function that gives a stream does not fail itself.
+
+A stream is a value that says how to begin, and reading does not change it. So two loops through the same stream read the file twice, and find what is in it by then:
+
+```ml
+import std/core/stream (Stream)
+import std/system/files (FileError, Files)
+
+fn main() {
+  files.write_text("guests.txt", "Ada\nLinus\n")?
+  let names: Stream[String, (Files, Fail[FileError])] = files.lines("guests.txt")
+  for name in names? { print_line(name) }   // Ada, Linus
+  files.write_text("guests.txt", "Grace\n")?
+  for name in names? { print_line(name) }   // Grace
+
+  // Read once, and used as often as you like.
+  let all = names.to_array()?.unwrap_or([])
+  print_line("${all.len()}: ${all.join(", ")}")
+}
+```
+
+What cannot begin again says so or gives what is left: a second loop through a channel gets what is still in it, and one through the body of an answer is a panic.
+
+`map`, `filter`, `take`, `concat`, `chunks`, and `fold` are those of arrays, `to_array` gives all values together, and `lines` makes lines of bytes from anywhere. An array is still the simplest thing for values that are all there: a loop through it needs no `?`.
 
 The type of `names` says exactly which effects its values have. To put such a stream together with one of another kind, as with `concat` and the rows of a table, leave room for more, as the functions of the library do: `fn names[E](path: String) -> Stream[String, (Files, Fail[FileError], E)]`.
 

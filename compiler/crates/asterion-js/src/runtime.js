@@ -4464,7 +4464,7 @@ const $ = (() => {
   };
   const readStream = waiting(function* (stream, count) {
     const state = openStreams.get(stream.number);
-    if (state === undefined || state.closed) panic("the stream was closed");
+    if (state === undefined || state.closed) panic("this body was closed: it comes only once, so keep in an array what is needed twice");
     if (count === 0) return ok([]);
     if (state.buffered.length > 0) return takeBuffered(state, count);
     if (state.ended) return ok([]);
@@ -4493,7 +4493,7 @@ const $ = (() => {
   });
   const closeStream = (stream) => {
     const state = openStreams.get(stream.number);
-    if (state === undefined) panic("the stream was closed");
+    if (state === undefined) panic("this body was closed: it comes only once, so keep in an array what is needed twice");
     openStreams.delete(stream.number);
     stopStream(state);
   };

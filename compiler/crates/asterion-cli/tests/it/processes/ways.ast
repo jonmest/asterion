@@ -90,7 +90,7 @@ fn run_pipes() -> Unit does Processes, Console {
   }
   tried("a pipe that is started") {
     with both = processes.started(words.pipe(sh("echo two >&2; sort")))?
-    let first = both.output_stream().lines().next()?
+    let first = both.output_stream().lines().next()?.map(fn(found) found.0)
     "${first.debug()} ${both.wait()?}"
   }
   let within = Some(Duration.millis(100))
@@ -100,28 +100,26 @@ fn run_pipes() -> Unit does Processes, Console {
 fn talk() -> Unit does Processes, Console {
   tried("talk") {
     with cat = processes.started(Command.new("cat", [], input: Bytes("zero\n".to_bytes())))?
-    let lines = cat.output_stream().lines()
-    let zero = lines.next()?
+    let Some((zero, lines)) = cat.output_stream().lines().next()? else { panic("there is a line") }
     cat.input().write_text("one\ntwo")?
-    let one = lines.next()?
+    let Some((one, lines)) = lines.next()? else { panic("there is a line") }
     cat.end_input()
-    let two = lines.next()?
-    let end = lines.next()?
+    let Some((two, lines)) = lines.next()? else { panic("there is a line") }
+    let end = lines.next()?.map(fn(found) found.0)
     let late = cat.input().write([1])
-    let texts = [zero.debug(), one.debug(), two.debug(), end.debug()]
+    let texts = [Some(zero).debug(), Some(one).debug(), Some(two).debug(), end.debug()]
     "${texts.join(" ")} ${cat.wait()?} ${late.is_err()}"
   }
   tried("errors") {
     with program = processes.started(sh("echo a >&2; exit 4"))?
-    let line = program.error_stream().lines().next()?
+    let line = program.error_stream().lines().next()?.map(fn(found) found.0)
     "${line.debug()} ${program.wait()?} ${program.wait()?.debug()}"
   }
   tried("a signal that a program knows") {
     with program = processes.started(sh("trap 'echo again; exit 5' HUP; echo ready; while :; do sleep 0.01; done"))?
-    let lines = program.output_stream().lines()
-    let _ = lines.next()?
+    let Some((_, lines)) = program.output_stream().lines().next()? else { panic("it is ready") }
     program.signal(HangUp)
-    "${lines.next()?.debug()} ${program.wait()?.debug()}"
+    "${lines.next()?.map(fn(found) found.0).debug()} ${program.wait()?.debug()}"
   }
 }
 

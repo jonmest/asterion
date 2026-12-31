@@ -60,8 +60,7 @@ pub fn close[T](channel: Channel[T]) -> Unit does Async {
 /// The values of `channel`, until it is closed and empty. Closing the stream closes the channel, so
 /// the tasks that send learn that nobody wants more.
 pub fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)] {
-  let next = fn(_) channel.receive().map(fn(value) (value, ()))
-  Stream.unfold((), next, fn(_) channel.close())
+  Stream.outside(channel, fn(channel) channel.receive(), fn(channel) channel.close())
 }
 
 /// Sends a question to the task that reads `inbox`, and waits for its answer. `question` gets the

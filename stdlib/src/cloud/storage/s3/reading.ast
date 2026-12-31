@@ -200,8 +200,8 @@ pub(pkg) fn next(
   if at >= end { return [] }
 
   if let Some(body) = body {
-    if let Ok(Some(bytes)) = body.next() {
-      let _ = transfer.swap(Transfer { at: at + bytes.len().to_u64(), end, body: Some(body) })
+    if let Ok(Some((bytes, rest))) = body.next() {
+      let _ = transfer.swap(Transfer { at: at + bytes.len().to_u64(), end, body: Some(rest) })
       return bytes
     }
     let _ = body.close()
@@ -212,12 +212,17 @@ pub(pkg) fn next(
   patiently {
     let answer = begin(bucket, key, range)?.ok_or(refused(Changed(key.text())))?.0
     match answer.body.next() {
-      Ok(Some(bytes)) => {
-        let after = Transfer { at: at + bytes.len().to_u64(), end, body: Some(answer.body) }
+      Ok(Some((bytes, rest))) => {
+        let after = Transfer { at: at + bytes.len().to_u64(), end, body: Some(rest) }
         let _ = transfer.swap(after)
         bytes
       }
-      Ok(None) => Fail.raise(refused(ConnectionLost("the answer ended too early")))
+
+      Ok(None) => {
+        let _ = answer.body.close()
+        Fail.raise(refused(ConnectionLost("the answer ended too early")))
+      }
+
       Err(error) => {
         let _ = answer.body.close()
         Fail.raise(failure(bucket, error))

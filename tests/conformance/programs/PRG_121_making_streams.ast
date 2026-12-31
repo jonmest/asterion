@@ -1,9 +1,7 @@
-// [PRG-121] What a stream opens and closes, and when. [PRG-120] One task at a time uses it.
+// [PRG-121] What a stream opens and closes, and when. [PRG-120] A stream is a value: it gives the same again.
 
-import std/async (Async)
+import std/async
 import std/core/stream (Stream)
-import std/testing (assert_panics)
-import std/time (Duration)
 
 effect Log { fn note(text: String) -> Unit }
 
@@ -34,13 +32,12 @@ test "nothing is opened before the first value, and all is closed once" {
     )
 
     Log.note("made")
-    assert(once.next() == None)
-    assert(once.next() == None)
+    assert(once.next().is_none())
     once.close()
 
     let never = Stream.new(fn() Log.note("open"), fn(_) Some(1), fn(_) Log.note("close"))
     never.close()
-    assert(never.next() == None)
+    for _ in never.take(0) {}
   }
 
   assert(notes == ["made", "open", "ask file", "close file"])
@@ -50,44 +47,40 @@ test "opening fails at the first value, and closes nothing" {
   let notes = logged {
     let broken: Stream[i32, (Log, Fail[String])] =
       Stream.new(fn() Fail.raise("not there"), fn(number) Some(number), fn(_) Log.note("close"))
-    assert(broken.next() == Err("not there"))
+    assert(broken.next().err() == Some("not there"))
     assert(broken.to_array() == Err("not there"))
   }
   assert(notes == [])
 }
 
-test "two streams of the same call share nothing" {
-  let one = Stream.from_items(1..=3)
-  let other = Stream.from_items(1..=3)
-  assert(one.next() == Some(1))
-  assert(one.next() == Some(2))
-  assert(other.next() == Some(1))
+test "the same stream gives the same values, whoever asks and however often" {
+  let numbers = Stream.from_items(1..=3).map(fn(number) number * 2)
+  let Some((first, rest)) = numbers.next() else { panic("there are three") }
+  let Some((second, last)) = rest.next() else { panic("there are two more") }
+  assert((first, second) == (2, 4))
+  assert(last.to_array() == Some([6]))
+  assert(rest.to_array() == Some([4, 6]))
+  assert(numbers.to_array() == Some([2, 4, 6]))
 
-  let ones = fn() Stream.new(fn() (), fn(_) Some(1), fn(_) ())
-  let (closed, open) = (ones(), ones())
-  closed.close()
-  assert(closed.next() == None)
-  assert(open.next() == Some(1))
-}
-
-test "two tasks cannot ask one stream at the same time" {
-  let message = assert_panics {
-    async.simulated {
-      let slow = Stream.new(
-        fn() (),
-        fn(_) {
-          Async.sleep(Duration.seconds(1))
-          Some(1)
-        },
-        fn(_) (),
-      )
-
-      async.scope(fn(scope) {
-        scope.spawn { let _ = slow.next() }
-        scope.spawn { let _ = slow.next() }
-      })
-    }
+  let (left, right) = async.simulated {
+    async.both(fn() numbers.to_array(), fn() numbers.to_array())
   }
 
-  assert(message.contains("two tasks use one stream at the same time"))
+  assert(left == right && left == Some([2, 4, 6]))
+}
+
+test "a second loop opens again" {
+  let notes = logged {
+    let numbers = Stream.new(fn() Log.note("open"), fn(_) Some(1), fn(_) Log.note("close"))
+    for _ in 0..2 { assert(numbers.take(2).to_array() == Some([1, 1])) }
+  }
+  assert(notes == ["open", "close", "open", "close"])
+}
+
+/// A stream outside of functions, which is a value like others.
+let few: Stream[i32, ()] = Stream.from_items([3, 1, 2])
+
+test "a stream can be a value outside of functions" {
+  assert(few.to_array() == Some([3, 1, 2]))
+  assert(few.map(fn(number) number + 1).to_array() == Some([4, 2, 3]))
 }

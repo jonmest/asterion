@@ -51,19 +51,21 @@ test "what is written can be read, and is the same as at once" {
   assert(written(csv.encode_stream(Stream.from_items(visits()))) == csv.encode(visits()))
 }
 
-test "nothing comes after a mistake, also for who asks again" {
+test "who asks again after a mistake gets the same one" {
   for (text, most_bytes) in [("1 x 2", 100), ("1 true 2", 100), ("1 23456 2", 4), ("1 [2", 100)] {
     for size in 1..=8 {
       let values: Stream[i32, Fail[DecodeError]] =
         json.decode_stream(parts(text, size), most_bytes:)
-      assert(values.next() == Ok(Some(1)) && values.next().is_err())
-      assert(values.next() == Ok(None) && values.next() == Ok(None))
+      let Ok(Some((one, rest))) = values.next() else { panic("there is a value") }
+      assert(one == 1 && rest.next().err().is_some())
+      assert(rest.next().err() == rest.next().err())
     }
   }
 
   let rows: Stream[(i32, i32), Fail[DecodeError]] =
     csv.decode_stream(parts("a,b\n1,2\nx,3\n4,5\n", 3))
-  assert(rows.next() == Ok(Some((1, 2))) && rows.next().is_err() && rows.next() == Ok(None))
+  let Ok(Some((row, rest))) = rows.next() else { panic("there is a row") }
+  assert(row == (1, 2) && rest.next().err().is_some())
 }
 
 test "a mistake has the line in the whole text, and ends the stream" {

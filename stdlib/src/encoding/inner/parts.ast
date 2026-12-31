@@ -1,8 +1,9 @@
 /// Reads values one after the other from bytes that come in parts, for the streams of JSON and CSV.
 /// The same reader as for a whole text sees a window of it, which has whole values.
 
-import std/core/cell (Cell)
+import std/core/list (List)
 import std/core/stream (Stream)
+import std/core/stream/moves (from_source, widened)
 import std/core/units (Position, Source)
 import std/encoding/error (DecodeError, at_position, problem)
 import std/encoding/inner/document (Window, without_mark)
@@ -20,7 +21,7 @@ pub(pkg) type Step[S, P, T] =
   | Over
 
 /// Where the stream is.
-type Reading[S] = {
+type Reading[S, P] = {
   window: Window,
   /// What of the window was read already.
   at: usize,
@@ -29,10 +30,13 @@ type Reading[S] = {
   cut: Array[u8],
   is_first: Bool,
   is_last: Bool,
+  /// The next window, while its text is still coming.
+  coming: Option[Coming[P]],
 }
 
-/// Whether a mistake was found.
-type Ending = { is_over: Bool }
+/// The text of a window up to now in the pieces in which it came, the last one first, where it begins, how many bytes it
+/// has, and what is known of the value at its end.
+type Coming[P] = { base: Position, texts: List[String], size: usize, open: Option[P] }
 
 /// The values that `step` finds. It gets a window, a position in it, what it remembered, and whether
 /// the window ends with the text. `goes_on` says what is known of an open value after some more text,
@@ -51,63 +55,60 @@ pub(pkg) fn pieces[S, P, T, E](
     from: 0,
   }
 
-  let nothing = Reading {
+  let start = Reading {
     window,
     at: 0,
     state: start,
     cut: [],
     is_first: true,
     is_last: false,
+    coming: None,
   }
 
   let source: Stream[Array[u8], (Fail[DecodeError], E)] =
-    Stream.new(fn() (), fn(_) bytes.next(), fn(_) bytes.close())
+    widened(bytes, fn(bytes, wish) bytes.asked(wish))
 
-  // Nothing comes after a mistake. The state is still that before it, so it would come again and again.
-  let ending = Cell { value: Ending { is_over: false } }
-  let fail = fn(mistake: DecodeError) -> Never does Fail[DecodeError] {
-    let _ = ending.swap(Ending { is_over: true })
-    Fail.raise(mistake)
-  }
-
-  Stream.unfold_from(source, nothing, fn(before, ask) {
-    if ending.now().is_over { return None }
-
-    let mut reading = before
-    while true {
-      let { window, at, state, is_last, .. } = reading
-      let found = match step(window, at, state, is_last) {
-        Ok(found) => found
-        Err(mistake) => fail(mistake)
+  from_source(
+    source,
+    start,
+    fn(reading) {
+      let { window, at, state, is_last, coming, .. } = reading
+      if let Some({ base, size, .. }) = coming {
+        if size > most_bytes { Fail.raise(too_large(base, most_bytes)) }
+        return Wait(reading)
       }
 
-      match found {
+      match step(window, at, state, is_last)? {
         Found { value, begin, end, state } => {
           // Whether one is too large does not depend on how the bytes come.
           if is_longer(window.text, begin, end, most_bytes) {
-            fail(too_large(window.position(begin), most_bytes))
+            Fail.raise(too_large(window.position(begin), most_bytes))
           }
-          return Some((
-            value,
-            { ..reading, window: window.moved_to(end), at: end, state: state },
-          ))
+          Give(value, { ..reading, window: window.moved_to(end), at: end, state: state })
         }
 
-        Over => return None
-        More { .. } if is_last => return None
+        Over => Finish
+        More { .. } if is_last => Finish
 
         More { at, state, open } => {
-          let from = { ..reading, at: at, state: state }
-          reading = match longer(from, open, most_bytes, goes_on, ask) {
-            Ok(reading) => reading
-            Err(mistake) => fail(mistake)
+          let coming = Coming {
+            base: window.position(at),
+            texts: [window.text.after(at)],
+            size: window.text.units() - at,
+            open,
           }
+          if coming.size > most_bytes {
+            Fail.raise(too_large(coming.base, most_bytes))
+          }
+          Wait({ ..reading, at: at, state: state, coming: Some(coming) })
         }
       }
-    }
-
-    None
-  })
+    },
+    fn(reading, bytes) match bytes {
+      Some(bytes) => with_more(reading, bytes, goes_on)?
+      None => at_the_end(reading)?
+    },
+  )
 }
 
 fn too_large(at: Position, most_bytes: usize) -> DecodeError {
@@ -119,72 +120,65 @@ fn is_longer(text: local Source, from: usize, to: usize, most_bytes: usize) -> B
   to - from > most_bytes / 3 && text.part(from, to).byte_len() > most_bytes
 }
 
-/// The rest of the window with what comes after it, up to the part that ends an open value, or that
-/// has any text if none is open.
-fn longer[S, P, E](
-  reading: Reading[S],
-  open: Option[P],
-  most_bytes: usize,
+/// The next window with some more text. It is there with the part that ends an open value, or that has any text if none
+/// is open.
+fn with_more[S, P](
+  reading: Reading[S, P],
+  bytes: Array[u8],
   goes_on: fn(Source, P) -> Option[P],
-  next: fn() -> Option[Array[u8]] does E,
-) -> Reading[S] does Fail[DecodeError], E {
-  let { window, at, .. } = reading
-  let base = window.position(at)
-  let mut texts = [window.text.after(at)]
-  let mut length = window.text.units() - at
-  let mut open = open
-  let mut cut = reading.cut
-  let mut is_open = true
-  let mut is_last = false
+) -> Reading[S, P] does Fail[DecodeError] {
+  let { cut, coming, .. } = reading
+  let Some({ base, texts, size, open }) = coming else { return reading }
 
-  while is_open && !is_last {
-    if length > most_bytes {
-      Fail.raise(too_large(base, most_bytes))
-    }
-
-    match next() {
-      Some(bytes) => {
-        let Some((text, left)) =
-          String.from_part(if cut.is_empty() { bytes } else { cut.concat(bytes) }) else {
-          Fail.raise(problem("the bytes are no text in UTF-8, after line ${base.line}"))
-        }
-
-        // Only what comes after a `\r` says whether a line ends with it, or with the `\n` that follows.
-        let is_half = left.is_empty() && text.ends_with("\r")
-        let text = if is_half { text.strip_suffix("\r").unwrap_or(text) } else { text }
-        cut = if is_half { [13] } else { left }
-        length += text.byte_len()
-        texts = texts.push(text)
-
-        match open {
-          Some(value) => {
-            open = goes_on(Source.new(text), value)
-            is_open = open.is_some()
-          }
-          None => is_open = text.is_empty()
-        }
-      }
-
-      None if cut == [13] => {
-        texts = texts.push("\r")
-        cut = []
-        is_last = true
-      }
-
-      None if !cut.is_empty() => Fail.raise(problem("the text ends inside of a character"))
-      None => is_last = true
-    }
+  let Some((text, left)) =
+    String.from_part(if cut.is_empty() { bytes } else { cut.concat(bytes) }) else {
+    Fail.raise(problem("the bytes are no text in UTF-8, after line ${base.line}"))
   }
 
-  let joined = texts.join("")
-  let text = if reading.is_first { without_mark(joined) } else { joined }
+  // Only what comes after a `\r` says whether a line ends with it, or with the `\n` that follows.
+  let is_half = left.is_empty() && text.ends_with("\r")
+  let text = if is_half { text.strip_suffix("\r").unwrap_or(text) } else { text }
+  let cut = if is_half { [13] } else { left }
 
+  let (open, is_open) = match open {
+    Some(value) => {
+      let open = goes_on(Source.new(text), value)
+      (open, open.is_some())
+    }
+    None => (None, text.is_empty())
+  }
+
+  let coming = Coming { base, texts: [text, ..texts], size: size + text.byte_len(), open }
+  let reading = { ..reading, cut: cut, coming: Some(coming) }
+  if is_open { reading } else { opened(reading, coming) }
+}
+
+/// The last window, after which nothing comes.
+fn at_the_end[S, P](reading: Reading[S, P]) -> Reading[S, P] does Fail[DecodeError] {
+  let { cut, coming, .. } = reading
+  let Some(coming) = coming else { return reading }
+
+  let coming = if cut == [13] {
+    { ..coming, texts: ["\r", ..coming.texts] }
+  } else if cut.is_empty() {
+    coming
+  } else {
+    Fail.raise(problem("the text ends inside of a character"))
+  }
+
+  opened({ ..reading, cut: [], is_last: true }, coming)
+}
+
+/// Goes on in the window whose text has come.
+fn opened[S, P](reading: Reading[S, P], coming: Coming[P]) -> Reading[S, P] {
+  let { base, texts, .. } = coming
+  let joined = texts.reverse().to_array().join("")
+  let text = if reading.is_first { without_mark(joined) } else { joined }
   {
     ..reading,
     window: Window { text: Source.new(text), base, from: 0 },
     at: 0,
-    cut: cut,
     is_first: false,
-    is_last: is_last,
+    coming: None,
   }
 }

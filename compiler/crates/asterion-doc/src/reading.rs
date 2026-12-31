@@ -408,6 +408,39 @@ mod tests {
         }
     }
 
+    // [CMD-06], [MOD-45]
+    #[test]
+    fn a_type_has_the_functions_of_its_file_and_those_that_the_index_passes_on() {
+        let texts = [
+            (
+                "shop/days",
+                "/// Days.\n\npub import days/day (Day)\n\npub import days/weeks (week)\n",
+            ),
+            (
+                "shop/days/day",
+                "/// One.\n\n/// A day.\npub(pkg) opaque type Day = i32\n\n/// The one after it.\n\
+                 pub fn next(day: Day) -> Day { day }\n",
+            ),
+            (
+                "shop/days/weeks",
+                "/// Weeks.\n\nimport days/day (Day)\n\n/// Its week.\n\
+                 pub(pkg) fn week(day: Day) -> i32 { 1 }\n",
+            ),
+        ];
+        let modules = super::read(&texts.map(|(path, text)| ModuleText {
+            package: "shop",
+            path,
+            text,
+        }));
+        let Answer::Named(found) = search::find(&modules, "Day") else {
+            panic!("no type");
+        };
+        let pages: Vec<_> = found.iter().map(terminal::page).collect();
+        let expected = "shop/days\n\npub opaque type Day\n\nA day.\n\n\
+                        Functions\n  Day.next  The one after it.\n  Day.week  Its week.\n";
+        assert_eq!(pages, [expected]);
+    }
+
     // [CMD-06]
     #[test]
     fn the_groups_of_an_index_have_the_headings_of_its_imports() {

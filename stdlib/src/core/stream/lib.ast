@@ -14,4 +14,12 @@
 
 pub import std/core/stream/stream (Stream)
 
+/// Many values together
+pub import std/core/stream/gathered (chunks, fold, to_array, to_bytes)
+
+pub import std/core/stream/lines (lines)
+
+/// Two streams as one
+pub import std/core/stream/joined (concat, zip)
+
 pub import std/core/stream/writer (Writer)

@@ -68,7 +68,7 @@ test "`map_err` changes what goes wrong, also while closing" {
   let bad: Stream[i32, Fail[String]] =
     Stream.unfold(1, fn(_) Fail.raise("a"), fn(_) Fail.raise("b"))
   let changed = bad.map_err(Short)
-  assert(changed.next() == Err(Short("a")))
+  assert(changed.next().err() == Some(Short("a")))
   assert(changed.close() == Err(Short("b")))
 }
 
@@ -129,16 +129,9 @@ test "bytes that are no UTF-8" {
 
 /// A stream of `items` that notes when it is opened and closed.
 fn noted(name: String, items: Array[i32]) -> Stream[i32, Log] {
-  let first: usize = 0
-  let next = fn(at: usize) items.get(at).map(fn(item) (item, at + 1))
-  Stream.new(
-    fn() {
-      Log.note("open ${name}")
-      Stream.unfold(first, next, fn(_) ())
-    },
-    fn(stream) stream.next(),
-    fn(_) Log.note("close ${name}"),
-  )
+  let open =
+    Stream.new(fn() Log.note("open ${name}"), fn(_) Some(()), fn(_) Log.note("close ${name}"))
+  open.zip(Stream.from_items(items)).map(fn(pair) pair.1)
 }
 
 test "`concat` opens the second stream when the first one has ended, and closes both" {

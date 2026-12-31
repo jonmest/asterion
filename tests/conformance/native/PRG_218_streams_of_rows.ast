@@ -118,7 +118,8 @@ test "the connection of a database in memory is free as soon as an answer or a l
     database.execute(sql"insert into numbers values (${number})")?
     let rows: Stream[i64, (Database, Fail[DatabaseError])] =
       database.query_stream(sql"select n from numbers order by n desc limit 2")
-    assert(rows.next()? == Some(number.to_i64()))
-    rows.close()?
+    let Some((last, rest)) = rows.next()? else { panic("there is a row") }
+    assert(last == number.to_i64())
+    rest.close()?
   }
 }

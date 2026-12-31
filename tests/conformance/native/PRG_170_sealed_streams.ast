@@ -181,13 +181,19 @@ fn slow[E](parts: Array[Array[u8]]) -> Stream[Array[u8], (Async, Clock, E)] {
 /// All bytes of a stream for a task that waits for at most 300 milliseconds each time.
 fn impatient[E](stream: Stream[Array[u8], (Async, Clock, E)]) -> Array[u8] does Async, Clock, E {
   let mut all: Array[u8] = []
+  let mut stream = stream
+
   while true {
     match async.timeout(Duration.millis(300), fn() stream.next()) {
-      Some(Some(part)) => all = all.concat(part)
+      Some(Some((part, rest))) => {
+        all = all.concat(part)
+        stream = rest
+      }
       Some(None) => break
       None => ()
     }
   }
+
   all
 }
 

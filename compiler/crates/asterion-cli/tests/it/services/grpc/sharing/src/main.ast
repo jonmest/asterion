@@ -57,8 +57,8 @@ fn poured(url: String, count: usize) -> Array[MessageStream[Part]] does Grpc, As
   let mut open: Array[MessageStream[Part]] = []
   for _ in 0..count {
     let answers = Share.pour(part("", 60000))
-    let _ = answers.next()?
-    open = open.push(answers)
+    let Some((_, rest)) = answers.next()? else { panic("there is a message") }
+    open = open.push(rest)
   }
   open
 }

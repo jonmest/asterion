@@ -1,0 +1,194 @@
+// [PRG-121], [EXP-61] What a stream opens is closed once, in every way in which a stream can end, and with every
+// function that makes one stream of others.
+
+import std/async (Async)
+import std/core/stream (Stream)
+import std/time (Duration)
+
+/// `ask` says what goes on at a step: nothing, a failure, or a long pause.
+effect World {
+  fn open(name: String) -> Unit
+  fn shut(name: String) -> Unit
+  fn ask(is_closing: Bool) -> Weather
+}
+
+type Weather = Fine | Storm | Fog deriving (Eq)
+
+effect All = World, Async, Fail[String]
+
+fn weather(is_closing: Bool = false) -> Unit does World, Async, Fail[String] {
+  match World.ask(is_closing) {
+    Fine => ()
+    Storm => Fail.raise("storm")
+    Fog => Async.sleep(Duration.seconds(9))
+  }
+}
+
+/// The numbers from 1 to `last`, from something that is opened, asked, and closed, all of which can go wrong.
+fn outside(name: String, last: i32) -> Stream[i32, All] {
+  let open = Stream.new(
+    fn() {
+      weather()?
+      World.open(name)
+    },
+    fn(_) {
+      weather()?
+      Some(())
+    },
+    fn(_) {
+      World.shut(name)
+      weather(is_closing: true)?
+    },
+  )
+
+  open.zip(Stream.from_items(1..=last)).map(fn(pair) pair.1)
+}
+
+/// Every function that reads from a stream.
+fn made(which: usize) -> Stream[i32, All] {
+  let one = outside("a", 4)
+  let other = outside("b", 3)
+
+  match which {
+    0 => one
+    1 => one.map(fn(number) number + 1)
+
+    2 => one.filter(fn(number) {
+      weather()?
+      number % 3 == 0
+    })
+
+    3 => one.take(2)
+    4 => one.skip(2)
+    5 => one.take_while(fn(number) number < 3)
+    6 => one.enumerate().map(fn(pair) pair.1)
+    7 => one.flat_map(fn(number) [number, number])
+    8 => one.zip(other).map(fn(pair) pair.0 + pair.1)
+    9 => one.concat(other)
+    10 => one.chunks(3).map(fn(numbers) numbers.sum())
+
+    11 => one
+      .map(fn(number) "${number}\n".to_bytes())
+      .lines()
+      .map(fn(line) i32.parse(line).unwrap_or(0))
+
+    12 => one.concat(other).chunks(5).map(fn(numbers) numbers.sum())
+
+    13 => one
+      .zip(other.concat(outside("c", 2)))
+      .filter(fn(pair) pair.1 != 1)
+      .map(fn(pair) pair.0)
+
+    14 => one.concat(other).skip(5).concat(outside("c", 1))
+    15 => outside("a", 0).concat(outside("b", 0)).concat(outside("c", 1))
+    _ => Stream.unfold(one, fn(numbers) numbers.next()?, fn(numbers) numbers.close()?)
+  }
+}
+
+let ways: usize = 17
+
+/// How many values a program takes, and how it does so.
+type Use =
+  | Loop(usize)
+  | Hand(usize)
+
+fn used(numbers: Stream[i32, All], use_of: Use) -> Unit does All {
+  match use_of {
+    Loop(most) => {
+      let mut count: usize = 0
+      for _ in numbers? {
+        count += 1
+        if count == most { break }
+      }
+    }
+
+    Hand(most) => {
+      let mut numbers = numbers
+      defer { let _ = numbers.close() }
+      for _ in 0..most {
+        let Some((_, rest)) = numbers.next()? else { break }
+        numbers = rest
+      }
+    }
+  }
+}
+
+/// What was seen of a run in which one step had another weather than all others.
+type Seen = {
+  /// What nobody closed, and what was closed again.
+  open: Array[String],
+  twice: Array[String],
+  /// Whether that step came, and whether it was in the middle of closing something.
+  came: Bool,
+  was_closing: Bool,
+}
+
+fn seen(at: usize, wrong: Weather, body: fn() -> Unit does All) -> Seen {
+  let mut seen = Seen { open: [], twice: [], came: false, was_closing: false }
+  let mut count: usize = 0
+
+  let run = fn() async.simulated {
+    async.timeout(Duration.seconds(5)) {
+      let _: Result[Unit, String] = body()
+    }
+  }
+
+  handle { let _ = run() } {
+    World.open(name) => {
+      seen = { ..seen, open: seen.open.push(name) }
+      resume(())
+    }
+
+    World.shut(name) => {
+      if !seen.open.contains(name) {
+        seen = { ..seen, twice: seen.twice.push(name) }
+      }
+      seen = { ..seen, open: seen.open.filter(fn(other) other != name) }
+      resume(())
+    }
+
+    World.ask(is_closing) => {
+      if count == at {
+        seen = { ..seen, came: true, was_closing: is_closing }
+      }
+      count += 1
+      resume(if count - 1 == at { wrong } else { Fine })
+    }
+  }
+
+  seen
+}
+
+test "whatever goes wrong at whichever step, all is closed once" {
+  let mut count = 0
+  for which in 0..ways {
+    for use_of in [Loop(1), Loop(2), Loop(99), Hand(0), Hand(1), Hand(3), Hand(99)] {
+      for wrong in [Storm, Fog] {
+        let mut at: usize = 0
+        let mut came = true
+
+        while came {
+          let seen = seen(at, wrong, fn() used(made(which), use_of)?)
+          assert((which, at, seen.open) == (which, at, []))
+
+          // Who reads by hand closes the first stream of `concat` again if closing it failed.
+          let may_be_twice = seen.was_closing && is_by_hand(use_of)
+          assert(may_be_twice || (which, at, seen.twice) == (which, at, []))
+
+          came = seen.came
+          count += 1
+          at += 1
+        }
+      }
+    }
+  }
+
+  assert(count > 1000)
+}
+
+fn is_by_hand(use_of: Use) -> Bool {
+  match use_of {
+    Hand(_) => true
+    Loop(_) => false
+  }
+}

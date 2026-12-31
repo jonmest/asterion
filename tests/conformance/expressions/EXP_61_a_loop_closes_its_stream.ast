@@ -168,12 +168,11 @@ test "a stream can be asked again after a time limit" {
     let found = async.simulated {
       let numbers = slow()
       let early = async.timeout(Duration.millis(500)) { numbers.next() }
-      let first = numbers.next()
-      numbers.close()
-      numbers.close()
-      (early, first, numbers.next())
+      let Some((first, rest)) = numbers.next() else { panic("there is a number") }
+      rest.close()
+      (early.is_some(), first)
     }
-    assert(found == (None, Some(1), None))
+    assert(found == (false, 1))
   }
 
   assert(notes == ["close"])
@@ -221,7 +220,7 @@ test "a task that is cancelled while it closes a stream does so to the end" {
     let by_hand = cancelled(fn() {
       let numbers = closing_slowly(1, closes_badly)
       let _ = numbers.next()
-      let _ = numbers.next()
+      let _ = numbers.close()
       Log.note("not here")
     })
 

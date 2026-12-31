@@ -308,6 +308,18 @@ pub const FLOAT_LITERAL: OfTrait = OfTrait {
 /// Both.
 pub const LITERALS: &[OfTrait] = &[WHOLE_LITERAL, FLOAT_LITERAL];
 
+/// The variants of what a stream gives a loop that asks it to go on (EXP-60).
+pub mod step {
+    /// A value, and the stream after it.
+    pub const ITEM: &str = "Item";
+    /// A value, after which the same stream goes on.
+    pub const SAME: &str = "Same";
+    /// What was opened, and the stream that goes on.
+    pub const LATER: &str = "Later";
+    /// One that is over and has to be closed, and the one that goes on.
+    pub const AFTER: &str = "After";
+}
+
 /// The traits of the prelude whose functions compare and calculate with numbers. A function that asks for
 /// one of them is made for each type of number that a program uses it with (TYP-84).
 pub const CALCULATING: &[&str] = &[

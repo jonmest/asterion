@@ -1,6 +1,7 @@
 /// Does the same with folders, links, locks, and watches on the disk and in memory, and writes what
 /// differs.
 
+import std/core/stream (Stream)
 import std/system/console (Written)
 import std/system/files (FileChange, FileError, FileInfo, Files, LinkRule)
 import std/system/paths
@@ -140,9 +141,10 @@ fn walks() -> Unit does Console, Files, Fail[FileError] {
   tell(files.exists("w/a.md"))
 
   let walk = files.walk("w")
-  tell(walk.next())
+  let Ok(Some((first, rest))) = walk.next() else { panic("there is a file") }
+  print_line("Ok(Some(${first.debug()}))")
   Files.remove_all("w")?
-  tell(walk.to_array())
+  tell(rest.to_array())
 }
 
 fn copies() -> Unit does Console, Files, Fail[FileError] {
@@ -278,8 +280,10 @@ fn open_files() -> Unit does Console, Files, Fail[FileError] {
   print_line("${count}")
 }
 
-fn show(changes: Option[Array[FileChange]]) -> Unit does Console {
-  for change in changes.unwrap_or([]) {
+fn show[E](
+  changes: Option[(Array[FileChange], Stream[Array[FileChange], E])],
+) -> Unit does Console {
+  for change in changes.map(fn(found) found.0).unwrap_or([]) {
     print_line("${change.kind.debug()} ${change.path}")
   }
   print_line("--")
@@ -324,7 +328,7 @@ fn watches() -> Unit does Console, Files, Fail[FileError] {
   show(changes.next()?)
   Files.remove_all("v")?
   show(changes.next()?)
-  print_line((changes.next()? == None).debug())
+  print_line(changes.next()?.is_none().debug())
 }
 
 fn all() -> Unit does Console, Files, Fail[FileError] {

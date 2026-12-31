@@ -1,30 +1,39 @@
 /// Reads the events of an answer.
 
-import std/core/cell (Cell)
+import std/core/list (List)
 import std/core/stream (Stream)
+import std/core/stream/moves (Move, from_source)
 import std/core/stream/text_lines as lines
-import std/net/http (Http, HttpError)
 
-/// An answer with events, and what came of it and was not read yet.
-pub(pkg) opaque type Reader = {
-  body: Stream[Array[u8], (Http, Fail[HttpError])],
-  unread: Cell[Unread],
+/// Where reading is.
+type Reading = {
+  /// The pieces in which the start of the line came that is read, the last one first, and how many bytes they have.
+  begun: List[Array[u8]],
+  size: usize,
+
+  /// The line goes on in these from `start` on.
+  bytes: Array[u8],
+  start: usize,
+
+  /// What came before the line.
+  before: Before,
+
+  /// What is known of the event that the line belongs to.
+  event: Coming,
+  is_last: Bool,
+  is_over: Bool,
 }
 
-/// The bytes from `at` on, what came before them, and what is known of the event that they belong to.
-type Unread = { bytes: Array[u8], at: usize, before: Before, event: Event }
-
 /// An event whose end did not come yet, with how many bytes its data has.
-type Event = {
+type Coming = {
   name: Option[String],
   id: Option[String],
-  data: Array[String],
+  /// Its lines, the last one first.
+  data: List[String],
   size: usize,
 }
 
-let nothing: Event = Event { name: None, id: None, data: [], size: 0 }
-
-let read: Unread = Unread { bytes: [], at: 0, before: ALine, event: nothing }
+let nothing: Coming = Coming { name: None, id: None, data: [], size: 0 }
 
 type Before =
   | Nothing
@@ -33,83 +42,91 @@ type Before =
   | ALine
   deriving (Eq)
 
-/// What comes next in a stream of events.
+/// What comes in a stream of events. Nothing comes after the last two.
 pub(pkg) type Found =
   /// Its name, its ID, and its data.
   | One(Option[String], Option[String], String)
-  | AtTheEnd
   | TooLong
   | Cut
-
-pub(pkg) fn reader(body: Stream[Array[u8], (Http, Fail[HttpError])]) -> Reader {
-  Reader {
-    body,
-    unread: Cell { value: { ..read, before: Nothing } },
-  }
-}
-
-pub(pkg) fn close(reader: Reader) -> Unit does Http, Fail[HttpError] {
-  reader.body.close()?
-}
 
 /// How many bytes the data of one event may have: 1 MiB. So a server that never ends a line or an event cannot fill the
 /// memory.
 let longest: usize = 1048576
 
-/// Waits for the next event. Comments and fields that nobody knows are left out, and a line may end with `\n`, `\r\n`, or `\r`. At the
-/// end, a last event without its empty line is still read. A task that is cancelled while it waits leaves what came to
-/// the next one.
-pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
-  let unread = reader.unread.swap(read)
-  let mut bytes = unread.bytes
-
-  // The line that is read starts at `start`, and has no line end before `scanned`.
-  let mut start = unread.at
-  let mut scanned = start
-  let mut name = unread.event.name
-  let mut id = unread.event.id
-  let mut data = unread.event.data
-  let mut size = unread.event.size
-  let mut before = unread.before
-
-  // Whether the task waits for more. If it stops there, the next one goes on with what came.
-  let mut waits = false
-  defer if waits {
-    let event = Event { name, id, data, size }
-    let _ = reader.unread.swap(Unread { bytes, at: start, before, event })
+/// The events in the body of an answer. Comments and fields that nobody knows are left out, and a line may end with
+/// `\n`, `\r\n`, or `\r`. At the end, a last event without its empty line is still read.
+pub(pkg) fn events_in[E](body: Stream[Array[u8], E]) -> Stream[Found, E] {
+  let start = Reading {
+    begun: [],
+    size: 0,
+    bytes: [],
+    start: 0,
+    before: Nothing,
+    event: nothing,
+    is_last: false,
+    is_over: false,
   }
+
+  from_source(body, start, next_event, with_part)
+}
+
+/// The same with the next bytes, or `None` for the end.
+fn with_part(reading: Reading, part: Option[Array[u8]]) -> Reading {
+  match part {
+    Some(part) => { ..reading, bytes: part, start: 0 }
+    None => { ..reading, bytes: [], start: 0, is_last: true }
+  }
+}
+
+/// Looks for the end of the next event.
+fn next_event(reading: Reading) -> Move[Found, Reading] {
+  let { bytes, is_last, .. } = reading
+  let mut begun = reading.begun
+  let mut size = reading.size
+  let mut start = reading.start
+  let mut before = reading.before
+  let mut event = reading.event
+
+  if reading.is_over { return Finish }
 
   while true {
     if before == HalfAnEnd && start < bytes.len() {
       if bytes[start] == 10 { start += 1 }
-      scanned = scanned.max(start)
       before = ALine
     }
 
-    let end = line_end(bytes, scanned)
+    let end = line_end(bytes, start)
     if end == bytes.len() {
-      if size + (end - start) > longest { return TooLong }
-      waits = true
+      if end > start { begun = [bytes.slice(start, end), ..begun] }
+      size += end - start
 
-      let part = reader.body.next()?
-      waits = false
-
-      match part {
-        Some(part) => {
-          if start > 0 { bytes = bytes.skip(start) }
-          bytes = bytes.concat(part)
-          scanned = end - start
-          start = 0
-        }
-        None if end > start => return Cut
-        None if data.is_empty() => return AtTheEnd
-        None => return One(name, id, data.join("\n"))
+      let now = {
+        ..reading,
+        begun: begun,
+        size: size,
+        bytes: [],
+        start: 0,
+        before: before,
+        event: event,
       }
 
-      continue
+      return if event.size + size > longest {
+        Give(TooLong, { ..now, is_over: true })
+      } else if !is_last {
+        Wait(now)
+      } else if size > 0 {
+        Give(Cut, { ..now, is_over: true })
+      } else if event.data.is_empty() {
+        Finish
+      } else {
+        Give(whole(event), { ..now, is_over: true })
+      }
     }
 
-    let line = lines.text(bytes.slice(start, end))
+    let line = lines.text(lines.together(begun, bytes.slice(start, end)))
+    begun = []
+    size = 0
+
     let line = if before == Nothing {
       line.strip_prefix("\u{FEFF}").unwrap_or(line)
     } else {
@@ -118,35 +135,50 @@ pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
 
     before = if bytes[end] == 13 { HalfAnEnd } else { ALine }
     start = end + 1
-    scanned = start
 
-    if line.is_empty() {
-      if !data.is_empty() {
-        let _ = reader.unread.swap(Unread { bytes, at: start, before, event: nothing })
-        return One(name, id, data.join("\n"))
+    if !line.is_empty() {
+      event = with_line(event, line)
+      if event.size > longest {
+        return Give(TooLong, { ..reading, is_over: true })
       }
-      name = None
-      id = None
-      continue
-    }
-
-    let (field, value) = line.split_once(":").unwrap_or((line, ""))
-    let value = value.strip_prefix(" ").unwrap_or(value)
-
-    match field {
-      "data" => {
-        size += value.byte_len() + 1
-        if size > longest { return TooLong }
-        data = data.push(value)
+    } else if event.data.is_empty() {
+      event = nothing
+    } else {
+      let after = {
+        ..reading,
+        begun: [],
+        size: 0,
+        start: start,
+        before: before,
+        event: nothing,
       }
-      // As in a browser: an empty name is none, and an ID that no header can have is left out.
-      "event" => name = if value.is_empty() { None } else { Some(value) }
-      "id" if !value.contains("\u{0}") => id = Some(value)
-      _ => ()
+      return Give(whole(event), after)
     }
   }
 
-  AtTheEnd
+  Finish
+}
+
+fn whole(event: Coming) -> Found {
+  One(event.name, event.id, event.data.reverse().to_array().join("\n"))
+}
+
+/// What is known of an event after one more line of it.
+fn with_line(event: Coming, line: String) -> Coming {
+  let (field, value) = line.split_once(":").unwrap_or((line, ""))
+  let value = value.strip_prefix(" ").unwrap_or(value)
+
+  match field {
+    "data" => {
+      ..event,
+      data: [value, ..event.data],
+      size: event.size + value.byte_len() + 1,
+    }
+    // As in a browser: an empty name is none, and an ID that no header can have is left out.
+    "event" => { ..event, name: if value.is_empty() { None } else { Some(value) } }
+    "id" if !value.contains("\u{0}") => { ..event, id: Some(value) }
+    _ => event
+  }
 }
 
 /// The position of the first line end in `bytes` from `from`, or the length of `bytes`.
