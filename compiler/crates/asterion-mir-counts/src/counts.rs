@@ -21,7 +21,8 @@
 //!   `Dup` right after the `Let` makes it an owner. A `Copy` of a local that nobody needs any more takes its
 //!   reference over.
 //! - A parameter is borrowed, if the function does not take it over: the caller keeps its reference. A variable that
-//!   only walks through such a parameter needs no counts either (`walks.rs`).
+//!   only walks through such a parameter needs no counts either (`lent/walks.rs`), and
+//!   neither do its handlers in an object of handlers for another function (`lent/rows.rs`).
 //! - A call that was stopped gives back zero, so in the block of the `Stopped` after it, its local has no value.
 //!   The value that `Stopped` gives is in a local without counts: it holds the one reference of the result of a
 //!   `handle`, which the code passes on as it is, to `Unwind` or to the `Set` of the result of the `handle`.
@@ -42,10 +43,11 @@ use asterion_mir::{Block, Function, LabelId, LocalId, Program, Statement, Value}
 use asterion_span::Cores;
 
 use crate::about::{self, About};
+use crate::lent::{rows, walks};
 use crate::live::Live;
 use crate::output::{self, Backwards, Counts};
 use crate::panics::{self, Deferred};
-use crate::{classes, kept, takes, walks};
+use crate::{classes, kept, takes};
 
 /// How often a function is walked to find the locals that need a reference of their own. After that, all that could
 /// borrow get one.
@@ -72,7 +74,10 @@ pub fn add_counts_but(mut program: Program, mut borrowed: Option<usize>, cores: 
     classes::of_arguments(&mut program);
     takes::find(&mut program);
     if program.names.is_none() {
-        cores.each(&mut program.functions, walks::leave_out);
+        cores.each(&mut program.functions, |function| {
+            walks::leave_out(function);
+            rows::leave_out(function);
+        });
     }
     // A debugger shows the variables also where the program stops for good.
     let shown = if program.names.is_some() {

@@ -1,5 +1,6 @@
 //! A local that is marked as kept by the caller has no count, and the check proves for each that it needs none.
 
+use asterion_abi::{HANDLERS, RuntimeFunction};
 use asterion_mir::{Class, Function, Holds, Statement, Taken, Value};
 use asterion_mir_verify::Stage;
 use asterion_span::Cores;
@@ -81,4 +82,49 @@ fn a_parameter_that_is_taken_over_is_not_kept() {
     let mut function = walk(length_of(2));
     function.taken = Taken::NOTHING.and(1);
     is_refused(function, "`list`");
+}
+
+/// The caller keeps the handlers only until the function ends.
+// [ARC-19], [EFF-08]
+#[test]
+fn an_object_with_kept_handlers_in_it_that_lives_on_is_refused() {
+    let with_handlers = |ends: Vec<Statement>| {
+        let look_up = Value::Runtime(RuntimeFunction::CalleeHandlers, vec![mir::l(0), mir::l(1)]);
+        let mut body = vec![
+            mir::define(1, mir::static_text()),
+            mir::define(2, look_up),
+            mir::define(
+                3,
+                Value::New {
+                    tag: HANDLERS,
+                    fields: vec![mir::l(1), mir::l(2)],
+                },
+            ),
+        ];
+        body.extend(ends);
+        let mut function =
+            mir::function("main", 1, "handlers key outer inner* array* number", body);
+        if let Some(outer) = function.locals.get_mut(2) {
+            outer.holds = Holds::Kept;
+        }
+        function
+    };
+    let number = || mir::define(5, Value::Number(1));
+    let right = with_handlers(vec![mir::release(3), number(), mir::ret(5)]);
+    assert_eq!(found(right), "");
+    is_refused(with_handlers(vec![mir::ret(3)]), "`inner`");
+    let array = mir::define(4, Value::Array(vec![mir::l(3)]));
+    let array = with_handlers(vec![array, mir::release(4), number(), mir::ret(5)]);
+    is_refused(array, "`inner`");
+    let ordinary = Value::New {
+        tag: 0,
+        fields: vec![mir::l(3)],
+    };
+    let ordinary = vec![
+        mir::define(4, ordinary),
+        mir::release(4),
+        number(),
+        mir::ret(5),
+    ];
+    is_refused(with_handlers(ordinary), "`inner`");
 }

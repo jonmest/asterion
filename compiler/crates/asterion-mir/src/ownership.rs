@@ -1,6 +1,6 @@
 //! What each value does with references, which the counts and the check of MIR both follow (ARC-14).
 
-use asterion_abi::{First, PlaceStep, Returns, Runs, RuntimeFunction};
+use asterion_abi::{First, HANDLERS, PlaceStep, Returns, Runs, RuntimeFunction};
 
 use crate::tree::LocalId;
 use crate::values::{BitOperator, Unfit, Value};
@@ -85,6 +85,20 @@ pub fn has_all_arguments(value: &Value) -> bool {
 #[must_use]
 pub fn is_lookup(value: &Value) -> bool {
     matches!(value, Value::Runtime(function, _) if function.is_lookup())
+}
+
+/// What a value puts into a new object of handlers, if it makes one.
+#[must_use]
+pub fn made_of_handlers(value: &Value) -> Option<&[LocalId]> {
+    if let Value::New {
+        tag: HANDLERS,
+        fields,
+    } = value
+    {
+        Some(fields)
+    } else {
+        None
+    }
 }
 
 /// The key with which a value looks up the handler of one effect, if it does.

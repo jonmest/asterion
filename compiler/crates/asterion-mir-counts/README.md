@@ -23,7 +23,8 @@ one by one, it finds four things out about all of them:
    value borrows all of its parameters, because whoever calls it does not know which one it is.
 
 A variable that only walks through a parameter that the caller keeps, as a loop along a list does, becomes a local
-without counts (`src/walks.rs`), unless a debugger may show it.
+without counts (`src/lent/walks.rs`), unless a debugger may show it. So do the handlers that a function got from its caller, where they
+only go into the object of handlers for another function (`src/lent/rows.rs`).
 
 Then each function is walked once from its end to its start (`Counter`). At every statement it is known which locals
 are still needed (`src/live.rs`): what reads a value last also lets go of it, or gives its reference to the new
@@ -57,6 +58,7 @@ the check to judge them:
 - `tests/it/counts.rs`: expected `Dup` and `Drop` on hand-written functions.
 - `tests/it/borrowed/takes.rs`: which parameters a function takes over.
 - `tests/it/borrowed/loops.rs`: when a value that a loop reads and may keep gets its count.
+- `tests/it/borrowed/rows.rs`: which handlers go into an object of handlers without a count.
 - `tests/it/borrowed/walks.rs`: which variables walk through a parameter without counts, and which cannot.
 - `tests/it/cells.rs`: variables that other code can change while a function reads their value.
 - `tests/it/stops.rs`: counts and checks around calls that can be stopped, cells, and parameters.

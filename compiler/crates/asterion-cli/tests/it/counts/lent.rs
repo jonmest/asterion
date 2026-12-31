@@ -69,6 +69,14 @@ fn the_handlers_of_a_clause_stay_while_a_handle_in_it_goes_on() {
     );
 }
 
+/// The scope is the only one that has the handlers, and its tasks and what they call only borrow them.
+// [ARC-14], [EFF-21], [EFF-36]
+#[test]
+fn the_handlers_of_a_scope_stay_until_its_last_task_has_ended() {
+    let line = "7 21 no more 2478: 420 true true 264\n";
+    assert_eq!(written("scopes.ast"), line.repeat(5));
+}
+
 // [TYP-91], [ARC-14]
 #[test]
 fn a_map_is_as_it_was_for_everybody_else_whatever_the_function_of_update_does() {
