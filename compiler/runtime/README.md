@@ -44,7 +44,7 @@ image.
 
 ## The crates
 
-The workspace is the start program on top of sixteen crates in layers (decision 0030). A crate uses
+The workspace is the start program on top of sixteen crates in layers (decision 0030), and a tool for tests, `asterion-steps`. A crate uses
 only the crates below it, as `compiler/layers.toml` says, and each has a README of its own.
 
 ```text

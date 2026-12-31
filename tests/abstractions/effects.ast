@@ -1,0 +1,99 @@
+/// Effects, against arguments, direct calls, and variables.
+
+pub fn numbers(count: usize) -> Array[i64] {
+  (0..count).map(fn(at) (at * 7919 % 1009).to_i64())
+}
+
+effect Rate {
+  fn of(amount: i64) -> i64
+}
+
+fn priced(items: local Array[i64]) -> i64 does Rate {
+  let mut sum = 0i64
+  for item in items { sum += Rate.of(item) }
+  sum
+}
+
+fn rate(amount: i64) -> i64 { amount * 3 + 1 }
+
+fn priced_with(items: local Array[i64], rate: fn(i64) -> i64) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += rate(item) }
+  sum
+}
+
+pub fn answer_or_function_clean(items: Array[i64]) -> i64 {
+  handle priced(items) { Rate.of(amount) => resume(amount * 3 + 1) }
+}
+
+pub fn answer_or_function_by_hand(items: Array[i64]) -> i64 {
+  priced_with(items, fn(amount) amount * 3 + 1)
+}
+
+pub fn answer_or_call_clean(items: Array[i64]) -> i64 {
+  handle priced(items) { Rate.of(amount) => resume(amount * 3 + 1) }
+}
+
+pub fn answer_or_call_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += rate(item) }
+  sum
+}
+
+effect Total {
+  fn add(amount: i64) -> Unit
+  fn now() -> i64
+}
+
+fn added(items: local Array[i64]) -> i64 does Total {
+  for item in items {
+    if Total.now() % 2 == 0 { Total.add(item) } else { Total.add(1) }
+  }
+  Total.now()
+}
+
+pub fn state_clean(items: Array[i64]) -> i64 {
+  let mut total = 0i64
+  handle added(items) {
+    Total.add(amount) => {
+      total += amount
+      resume(())
+    }
+    Total.now() => resume(total)
+  }
+}
+
+pub fn state_by_hand(items: Array[i64]) -> i64 {
+  let mut total = 0i64
+  for item in items {
+    if total % 2 == 0 { total += item } else { total += 1 }
+  }
+  total
+}
+
+effect Stop {
+  fn now(result: i64) -> Never
+}
+
+fn first_above(items: local Array[i64], limit: i64) -> i64 does Stop {
+  let mut last = 0i64
+  for item in items {
+    if item > limit { Stop.now(item) }
+    last = item
+  }
+  last
+}
+
+/// It leaves from inside, at the end of the array.
+pub fn leave_clean(items: Array[i64]) -> i64 {
+  handle first_above(items, 5000) { Stop.now(result) => result }
+}
+
+pub fn leave_by_hand(items: Array[i64]) -> i64 {
+  let mut last = 0i64
+  for item in items {
+    if item > 5000 { return item }
+    last = item
+  }
+  last
+}

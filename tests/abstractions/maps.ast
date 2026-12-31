@@ -1,0 +1,23 @@
+/// A loop over a map, against one over the array of its entries.
+
+pub type Stock = { map: Map[i64, i64], pairs: Array[(i64, i64)] }
+
+pub fn stock(count: usize) -> Stock {
+  let pairs = (0..count).map(fn(at) (at.to_i64(), 5i64))
+  let map = Map.from_array(pairs)
+  // The first walk sorts the entries.
+  let first = map.keys().len()
+  Stock { map, pairs: pairs.take(first) }
+}
+
+pub fn walk_clean(stock: Stock) -> i64 {
+  let mut sum = 0i64
+  for (key, value) in stock.map { sum += key * value }
+  sum
+}
+
+pub fn walk_by_hand(stock: Stock) -> i64 {
+  let mut sum = 0i64
+  for (key, value) in stock.pairs { sum += key * value }
+  sum
+}
