@@ -355,6 +355,87 @@ fn below(x: f64) -> f64 { if x != 0.0 { return x }; 1.0 / x }";
     assert_writes("sign", declarations, main, expected);
 }
 
+/// An array in a map is pushed to and put back. The map has it meanwhile, and only the first push of several copies.
+// [EXP-07], [TYP-60]
+#[test]
+fn a_push_to_an_array_that_others_have_copies_no_elements() {
+    let types = "type Tree = { name: String, below: Array[Tree] }
+type Named[T] = { name: String, inside: Option[T] }
+
+fn grown[T](of: fn(i64) -> T, rounds: i64) -> usize {
+  let mut all: Map[i64, Array[T]] = Map.from_array([(1, []), (2, [])])
+  for n in 0..rounds { all = all.insert(1, all.get(1).expect(\"one\").push(of(n))) }
+  all.get(1).expect(\"one\").len()
+}";
+    let elements = [
+        ("number", "n"),
+        ("text", "\"${n}\""),
+        ("tree", "Tree { name: \"${n}\", below: [] }"),
+        ("named", "Named { name: \"${n}\", inside: Some(\"a\") }"),
+        ("pair", "(n, [\"${n}\"])"),
+    ];
+    for (name, element) in elements {
+        let main = format!("  print_line(\"${{grown(fn(n) {element}, ROUNDS)}}\")");
+        let made = each_round(&format!("shared_{name}"), types, &main);
+        // Some thousand bytes if each push copied. A part has 40, and the rest is the element and the node of the map.
+        assert!(made.bytes < 400, "{name}: {made:?}");
+    }
+}
+
+/// What the runtime library counts as closed when nobody has it any more. It stops the program if the compiler puts
+/// one of these behind an array that others have (decision 0121).
+// [EXP-07], [EFF-32]
+#[test]
+fn locks_and_channels_never_share_the_room_of_an_array() {
+    let main = "import std/async (Async, Channel, Lock)
+
+trait Source {
+  type Item
+  fn one(self) -> Self.Item does Async
+}
+
+type Locks = { name: String }
+
+impl Source for Locks {
+  type Item = Lock
+  fn one(self) -> Lock does Async { Lock.new() }
+}
+
+fn chosen[S: Source](source: S) -> usize does Async {
+  let all = grown(source.one(), source.one(), source.one())
+  all.push(source.one()).len() + all.len()
+}
+
+fn longer[T](all: Array[T], more: T) -> usize { all.push(more).len() }
+
+fn grown[T](first: T, second: T, third: T) -> Array[T] {
+  let mut all = [first]
+  all = all.push(second)
+  all.push(third)
+}
+
+fn main() -> Unit does Console, Async {
+  let locks = grown(Lock.new(), Lock.new(), Lock.new())
+  let pairs = grown((1, Lock.new()), (2, Lock.new()), (3, Lock.new()))
+  let open = async.scope(fn(s) {
+    let channels: Array[Channel[i64]] = grown(s.channel(1), s.channel(1), s.channel(1))
+    longer(channels, s.channel(1)) + channels.len()
+  })
+  print_line(\"${longer(locks, Lock.new())} ${longer(pairs, (4, Lock.new()))} ${open}\")
+  print_line(\"${locks.push(Lock.new()).len()} ${locks.len()} ${pairs.len()}\")
+  print_line(chosen(Locks { name: \"a\" }))
+}
+";
+    let file = folder::empty("waste_locks").join("main.ast");
+    folder::write(&file, main);
+    let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", file.to_str().unwrap()])
+        .env("ASTERION_CHECK_OBJECTS", "2")
+        .output();
+    let ran = commands::outcome(&ran.unwrap());
+    assert_eq!(ran.output, "4 4 7\n4 3 3\n7\n", "{}", ran.errors);
+}
+
 /// The candidates that do not fit end early, and nobody looks at an `Option` that is only asked for.
 // [ARC-11]
 #[test]

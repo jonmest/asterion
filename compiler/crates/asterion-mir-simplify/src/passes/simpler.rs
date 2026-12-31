@@ -1,6 +1,6 @@
 //! What is known of a value, for `known.rs`: that of a field, of a comparison, or of a handler that is looked up.
 
-use asterion_abi::{Kind, RuntimeFunction};
+use asterion_abi::{CLOSES, Kind, RuntimeFunction};
 use asterion_mir::{
     Class, Compared, Comparison, FunctionId, LocalId, Static, StaticField, Taken, TypeBit, Value,
 };
@@ -19,8 +19,11 @@ enum Part {
 
 /// A bit of a word that is written out as a number.
 pub(crate) fn written_bit(word: u64, bit: u32) -> TypeBit {
-    if word.checked_shr(bit).unwrap_or(0) & 1 == 0 {
+    let is_set = |bit: u32| word.checked_shr(bit).unwrap_or(0) & 1 != 0;
+    if !is_set(bit) {
         TypeBit::Number
+    } else if is_set(bit + CLOSES) {
+        TypeBit::Closing
     } else {
         TypeBit::Object
     }
@@ -140,8 +143,10 @@ impl Known<'_> {
         if compared != Compared::Word || !self.is_condition(left) {
             return None;
         }
-        let is_same = (self.number(right)? != 0) != is_not;
-        Some(if is_same {
+        let other = self.number(right)?;
+        Some(if other > 1 {
+            Value::Number(is_not.into())
+        } else if (other == 1) != is_not {
             Value::Copy(left)
         } else {
             Value::Not(left)
@@ -198,10 +203,11 @@ impl Known<'_> {
 
     /// Whether a local is 0 or 1.
     fn is_condition(&self, local: LocalId) -> bool {
-        matches!(
+        let is_answer = matches!(
             self.value(local),
             Some(Value::Compare { .. } | Value::Not(_))
-        )
+        );
+        is_answer || self.conditions.contains(&local)
     }
 
     fn simpler_types(&self, bits: &[TypeBit]) -> Option<Vec<TypeBit>> {
@@ -291,5 +297,26 @@ impl Known<'_> {
             Part::Static(StaticField::Static(id)) => self.static_text(id),
             Part::Static(_) => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_mir::TypeBit;
+
+    use super::written_bit;
+
+    /// Whether something in elements is closed is in the upper half of a word about types.
+    // [PRG-13]
+    #[test]
+    fn a_written_word_says_what_each_type_is() {
+        let word = 0b1010 | 1 << (32 + 3);
+        let expected = [
+            TypeBit::Number,
+            TypeBit::Object,
+            TypeBit::Number,
+            TypeBit::Closing,
+        ];
+        assert_eq!([0, 1, 2, 3].map(|bit| written_bit(word, bit)), expected);
     }
 }

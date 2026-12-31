@@ -4,9 +4,7 @@
 
 use std::sync::Arc;
 
-use asterion_abi::{
-    COUNT, FAILED, FIBER_MARK, Kind, MASK, PANICKED, RESTS_MARK, SHAPE, Shape, TOKEN_MARK,
-};
+use asterion_abi::{FAILED, FIBER_MARK, PANICKED, RESTS_MARK, SHAPE, Shape, TOKEN_MARK};
 use asterion_runtime_fibers::fibers::{self, Results};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
@@ -17,7 +15,7 @@ use super::cells::Cell;
 use super::{Id, with};
 use super::{channels, locks, publishers, scopes};
 
-/// What a value of the runtime library is.
+/// What a value of the runtime library that tasks own is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Native {
     Task,
@@ -38,15 +36,20 @@ impl Native {
         Native::Turn,
     ];
 
-    pub(super) fn code(self) -> u64 {
+    /// What it is in the list of all such objects.
+    fn made(self) -> asterion_abi::Native {
         match self {
-            Native::Task => 1,
-            Native::Scope => 2,
-            Native::Lock => 3,
-            Native::Channel => 4,
-            Native::Publisher => 5,
-            Native::Turn => 6,
+            Native::Task => asterion_abi::Native::Task,
+            Native::Scope => asterion_abi::Native::Scope,
+            Native::Lock => asterion_abi::Native::Lock,
+            Native::Channel => asterion_abi::Native::Channel,
+            Native::Publisher => asterion_abi::Native::Publisher,
+            Native::Turn => asterion_abi::Native::Turn,
         }
+    }
+
+    fn code(self) -> u64 {
+        self.made().code()
     }
 }
 
@@ -82,18 +85,7 @@ pub(super) fn stop_results(stop: Pair) -> Results {
 
 /// A new value of the runtime library.
 pub(super) fn native(what: Native, id: Id) -> u64 {
-    let object = objects::allocate(40);
-    memory::write(object, COUNT, 1);
-    let shape = Shape {
-        kind: Kind::Native,
-        tag: 0,
-        fields: 2,
-    };
-    memory::write(object, SHAPE, shape.word());
-    memory::write(object, MASK, 0);
-    memory::write(object, objects::field_offset(0), what.code());
-    memory::write(object, objects::field_offset(1), id);
-    object
+    objects::native(what.made(), &[id])
 }
 
 /// A new value for a channel, which holds a reference to the channel itself.
@@ -108,19 +100,7 @@ pub(super) fn lock_object(lock: Arc<locks::Lock>) -> u64 {
 
 /// A new value of the runtime library that holds `reference` as well.
 fn native_with(what: Native, id: Id, reference: u64) -> u64 {
-    let object = objects::allocate(48);
-    memory::write(object, COUNT, 1);
-    let shape = Shape {
-        kind: Kind::Native,
-        tag: 0,
-        fields: 3,
-    };
-    memory::write(object, SHAPE, shape.word());
-    memory::write(object, MASK, 0);
-    memory::write(object, objects::field_offset(0), what.code());
-    memory::write(object, objects::field_offset(1), id);
-    memory::write(object, objects::field_offset(2), reference);
-    object
+    objects::native(what.made(), &[id, reference])
 }
 
 /// A new value for a task, which holds a reference to the task itself.

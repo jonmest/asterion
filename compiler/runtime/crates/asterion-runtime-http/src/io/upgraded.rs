@@ -8,15 +8,16 @@ use std::pin::{Pin, pin};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 
+use asterion_runtime_io::machine::filling::{self, Room};
 use asterion_runtime_io::race;
 use asterion_runtime_io::reactor::Begun;
 use hyper::body::Bytes;
 use hyper::rt::{self, Read, Write};
 use hyper::upgrade::{OnUpgrade, Upgraded};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf, split};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf, split};
 use tokio::sync::mpsc;
 
-/// How many bytes are read from the connection at once.
+/// How many bytes are read from the connection at once at most.
 const BUFFER: usize = 16 * 1024;
 
 /// What comes from a connection. One part waits at most, so a program that reads slowly slows the
@@ -78,11 +79,10 @@ pub(crate) fn carry(
 
 /// Gives what comes from the connection to the program, until it ends or nobody reads anymore.
 async fn read(mut from: impl AsyncRead + Unpin, sender: mpsc::Sender<Bytes>) {
-    let mut buffer = vec![0; BUFFER];
+    let mut room = Room::new();
     let work = async {
-        while let Ok(count) = from.read(&mut buffer).await {
-            let bytes = Bytes::copy_from_slice(buffer.get(..count).unwrap_or(&[]));
-            if bytes.is_empty() || sender.send(bytes).await.is_err() {
+        while let Ok(bytes) = filling::next(&mut from, &mut room, BUFFER).await {
+            if bytes.is_empty() || sender.send(Bytes::from(bytes)).await.is_err() {
                 return;
             }
         }

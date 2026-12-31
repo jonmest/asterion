@@ -341,15 +341,6 @@ impl Project<'_> {
         self.left_out.iter().find(|module| module.id == id)
     }
 
-    /// Whether an import of the program names a module that is only there for messages.
-    pub(crate) fn imports_left_out(&self) -> bool {
-        let mut imports = self.others.iter().flat_map(|file| &file.tree.imports);
-        imports.any(|import| {
-            let mut left_out = self.left_out.iter();
-            left_out.any(|module| module.module == import.path)
-        })
-    }
-
     /// What a file declares and imports.
     pub(crate) fn tree(&self, id: FileId) -> &ItemTree {
         if let Some(file) = self.reached_file(id) {

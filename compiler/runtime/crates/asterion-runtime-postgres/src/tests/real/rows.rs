@@ -156,9 +156,9 @@ fn sales(count: i64) -> Added {
             if number % 3 == 0 {
                 Value::Null
             } else {
-                Value::Text(format!("a\tb\\{number}\n"))
+                Value::Text(format!("a\tb\\{number}\n").into())
             },
-            Value::Exact(format!("{number}.50")),
+            Value::Exact(format!("{number}.50").into()),
             Value::Items(vec![Value::Text("x,\"y\"".into()), Value::Null]),
         ]
     };

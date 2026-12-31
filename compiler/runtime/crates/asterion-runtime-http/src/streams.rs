@@ -1,13 +1,13 @@
 //! Bodies that the program reads in parts: the answers of the client, and the bodies of requests
-//! of a server in parts, which have the number of their request.
+//! of a server in parts, which are in their request.
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::mem;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use asterion_runtime_io::handles::{self, Handle, HasHandle, Opened};
 use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
-use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::bytes;
@@ -19,7 +19,7 @@ use tokio::time;
 use crate::client::{AnswerBody, Leaving, Limit};
 use crate::io::upgraded::Came;
 use crate::problems::{About, HttpProblem};
-use crate::server::answers;
+use crate::server::answers::Asked;
 use crate::server::arrived::SILENCE;
 use crate::server::ending::gone::Gone;
 use crate::server::limits::unread::Unread;
@@ -120,45 +120,80 @@ impl Drop for Open {
     }
 }
 
-/// The streams that are open, by their number.
-static OPEN: Mutex<BTreeMap<u64, Arc<Open>>> = Mutex::new(BTreeMap::new());
-
-/// Keeps the body of the request `number` of a server in parts as an open stream.
-pub(super) fn keep_request(number: u64, url: &str, body: Incoming, of: OfRequest) {
-    insert(
-        number,
-        About::server(url),
-        Body::Request(body),
-        Of::Request(Some(of)),
-    );
+impl HasHandle for Open {
+    const HANDLE: Handle = Handle::Stream;
+    const FIELD: u32 = 4;
 }
 
-/// Keeps what comes from the connection of the request `number` in place of its body.
-pub(super) fn keep_connection(number: u64, url: &str, came: Came) {
-    insert(
-        number,
-        About::server(url),
-        Body::Connection(came),
-        Of::Request(None),
-    );
+/// The body of a request of a server, as the program can read it until the request function ends.
+pub(super) struct RequestBody(Mutex<Readable>);
+
+/// What a program that reads finds.
+#[derive(Clone)]
+enum Readable {
+    /// The request came without a body, as most do. Nothing was made for it.
+    Nothing,
+    Open(Arc<Open>),
+    Closed,
 }
 
-/// Keeps what comes from a connection of the client as the open stream `number`.
-pub(super) fn keep_client_connection(number: u64, about: About, came: Came) {
+impl RequestBody {
+    /// That of a request that came without one.
+    pub(super) fn nothing() -> RequestBody {
+        RequestBody(Mutex::new(Readable::Nothing))
+    }
+
+    /// A body in parts of the request for `url`.
+    pub(super) fn new(url: String, body: Incoming, of: OfRequest) -> RequestBody {
+        let about = About {
+            url,
+            repeatable: false,
+        };
+        let open = open(about, Body::Request(body), Of::Request(Some(of)));
+        RequestBody(Mutex::new(Readable::Open(Arc::new(open))))
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Readable> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Puts what comes from the connection of the request in the place of its body.
+    pub(super) fn goes_on(&self, url: &str, came: Came) {
+        let open = open(
+            About::server(url),
+            Body::Connection(came),
+            Of::Request(None),
+        );
+        *self.lock() = Readable::Open(Arc::new(open));
+    }
+
+    /// Forgets the body, when the request function ends or nobody has the request any more.
+    pub(super) fn end(&self) {
+        let ended = mem::replace(&mut *self.lock(), Readable::Closed);
+        drop(ended);
+    }
+}
+
+/// What comes from a connection of the client, as an open stream.
+pub(super) fn of_client_connection(about: About, came: Came) -> Opened {
     let of = OfClient {
         leaving: None,
         limit: Limit::None,
     };
-    insert(number, about, Body::Connection(came), Of::Client(of));
+    handles::opened(Arc::new(open(
+        about,
+        Body::Connection(came),
+        Of::Client(of),
+    )))
 }
 
-/// Keeps the answer `body` of the client as the open stream `number`.
-pub(super) fn keep_answer(number: u64, about: About, body: AnswerBody, of: OfClient) {
-    insert(number, about, Body::Answer(body), Of::Client(of));
+/// The answer `body` of the client as an open stream.
+pub(super) fn of_answer(about: About, body: AnswerBody, of: OfClient) -> Opened {
+    handles::opened(Arc::new(open(about, Body::Answer(body), Of::Client(of))))
 }
 
-/// Keeps a body as the open stream `number`.
-fn insert(number: u64, about: About, body: Body, of: Of) {
+/// A body from which nothing was read yet.
+fn open(about: About, body: Body, of: Of) -> Open {
     let reading = Reading {
         body,
         buffered: Bytes::new(),
@@ -166,13 +201,11 @@ fn insert(number: u64, about: About, body: Body, of: Of) {
         came: 0,
         waited: Duration::ZERO,
     };
-    let open = Open {
+    Open {
         about,
         of,
         reading: Lock::new(reading),
-    };
-    let mut streams = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    streams.insert(number, Arc::new(open));
+    }
 }
 
 /// The message of the panic for the use of a stream that was closed.
@@ -187,24 +220,33 @@ const READ: &str = "the body of this request was read to its end: it comes only 
 /// `Http.download(incoming, count)`, or the same for the body of a request of a server: the next bytes, at most
 /// `count`, and none at the end.
 pub fn read(stream: u64, count: u64) -> Pair {
-    let number = objects::field(stream, 0);
-    let found = {
-        let streams = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-        streams.get(&number).map(Arc::clone)
+    if let Some(stop) = reactor::stops() {
+        return stop;
+    }
+    let asked = handles::find::<Asked>(stream);
+    let readable = match &asked {
+        Some(asked) => asked.body.lock().clone(),
+        None => handles::find(stream).map_or(Readable::Closed, Readable::Open),
     };
-    let Some(found) = found else {
-        return failure::raised(CLOSED);
+    let found = match readable {
+        Readable::Open(found) => found,
+        Readable::Nothing => {
+            return Pair {
+                value: results::ok_object(bytes::array(&[])),
+                status: 0,
+            };
+        }
+        Readable::Closed => return failure::raised(CLOSED),
     };
-    let about = found.about.clone();
     if count == 0 {
         return results::answer(Waited::Done(()), |()| results::ok_object(bytes::array(&[])));
     }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let waited = reactor::wait(Work::BodyRead, async move {
         let mut reading = found.reading.lock().await;
-        match &found.of {
-            Of::Request(None) => next(&mut reading, count).await,
-            Of::Request(Some(of)) => of_request(&mut reading, count, of, number).await,
+        let read = match &found.of {
+            Of::Request(None) => next(&mut reading, count).await.map(|part| vec![part]),
+            Of::Request(Some(of)) => of_request(&mut reading, count, of, asked.as_deref()).await,
             Of::Client(OfClient { leaving, limit }) => {
                 let read = limit.of(next(&mut reading, count)).await;
                 if let (Err(HttpProblem::TimedOut), Some(leaving)) = (&read, leaving) {
@@ -219,53 +261,92 @@ pub fn read(stream: u64, count: u64) -> Pair {
                         leaving.leave();
                     }
                 }
-                read
+                read.map(|part| vec![part])
             }
-        }
+        };
+        read.map_err(|problem| (problem, found.about.clone()))
     });
     results::answer(waited, |read| match read {
-        Ok(bytes) => results::ok_object(bytes::array(&bytes)),
-        Err(problem) => problem.failure(&about),
+        Ok(parts) => results::ok_object(bytes::joined(&parts)),
+        Err((problem, about)) => problem.failure(&about),
     })
 }
 
 /// How many bytes of the body of a request a program reads at once in parts. If it wants more, it wants the whole body.
 const PART: usize = 64 * 1024;
 
-/// The next bytes of the body of the request `number` of a server. If the program wants the whole body, this waits until
+/// Parts of a body that wait for the rest of it. They are put together once, in the array of the program.
+#[derive(Default)]
+struct Parts {
+    /// Parts as they came. Each of them keeps the memory that the connection read it into.
+    whole: Vec<Bytes>,
+    /// Bytes of small parts that came after those.
+    small: Vec<u8>,
+    length: usize,
+}
+
+impl Parts {
+    /// A part that is smaller is copied, unless it is the first one, which is mostly all: otherwise a client that sends
+    /// byte by byte would have the server keep many times what it sends.
+    const LARGE: usize = 16 * 1024;
+
+    fn add(&mut self, part: Bytes) {
+        let is_first = self.length == 0;
+        self.length += part.len();
+        if is_first || part.len() >= Parts::LARGE {
+            self.end_small();
+            self.whole.push(part);
+        } else {
+            self.small.extend_from_slice(&part);
+        }
+    }
+
+    fn end_small(&mut self) {
+        if !self.small.is_empty() {
+            self.whole.push(Bytes::from(mem::take(&mut self.small)));
+        }
+    }
+
+    fn all(mut self) -> Vec<Bytes> {
+        self.end_small();
+        self.whole
+    }
+}
+
+/// The next bytes of the body of the request `asked` of a server. If the program wants the whole body, this waits until
 /// it is here or has `count` bytes: in the program each byte takes eight, and a client can take long for a body.
 async fn of_request(
     reading: &mut Reading,
     count: usize,
     of: &OfRequest,
-    number: u64,
-) -> Result<Bytes, HttpProblem> {
+    asked: Option<&Asked>,
+) -> Result<Vec<Bytes>, HttpProblem> {
     if reading.end == End::Told && reading.came > 0 {
         return Err(HttpProblem::Other(READ.to_owned()));
     }
-    let mut whole = Vec::new();
+    let mut parts = Parts::default();
     loop {
         let begun = Instant::now();
         let patience = reading.patience();
-        let read = time::timeout(patience, next(reading, count - whole.len())).await;
+        let read = time::timeout(patience, next(reading, count - parts.length)).await;
         reading.waited += begun.elapsed();
         if reading.end != End::NotYet {
             of.unread.is_read();
         }
         let part = read.unwrap_or_else(|_| {
-            answers::cut_off(number);
+            if let Some(asked) = asked {
+                asked.cut_off();
+            }
             of.gone.left();
             Err(HttpProblem::client_gone())
         })?;
         if part.is_empty() {
             reading.end = End::Told;
         }
-        if count <= PART {
-            return Ok(part);
-        }
-        whole.extend_from_slice(&part);
-        if part.is_empty() || whole.len() >= count {
-            return Ok(Bytes::from(whole));
+        let is_end = part.is_empty();
+        parts.add(part);
+        if is_end || count <= PART || parts.length >= count {
+            return Ok(parts.all());
         }
     }
 }
@@ -312,33 +393,41 @@ async fn next(reading: &mut Reading, count: usize) -> Result<Bytes, HttpProblem>
 /// closed is a panic.
 #[must_use]
 pub fn close(stream: u64) -> Pair {
-    let number = objects::field(stream, 0);
-    let removed = OPEN
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&number);
-    if removed.is_none() {
+    if handles::close::<Open>(stream).is_none() {
         return failure::raised(CLOSED);
     }
     results::unit()
 }
 
-/// Closes the stream `number` if it is open, when the last reference to it went.
-pub(crate) fn unused(number: u64) {
-    let removed = OPEN
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&number);
-    drop(removed);
+/// Closes the stream of a `Held` if it is open, when the last reference to that went.
+pub(crate) fn unused(held: u64) {
+    drop(handles::take_back::<Open>(held));
 }
 
-/// Forgets the body of the request `number` of a server in parts, when its request function ends.
-pub fn end_body(number: u64) {
-    let mut streams = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    if streams
-        .get(&number)
-        .is_some_and(|open| matches!(open.of, Of::Request(_)))
-    {
-        streams.remove(&number);
+#[cfg(test)]
+mod tests {
+    use hyper::body::Bytes;
+
+    use super::Parts;
+
+    // [PRG-184]
+    #[test]
+    fn small_parts_of_a_body_do_not_keep_the_memory_that_they_came_in() {
+        let read = Bytes::from(vec![7; 40_000]);
+        let mut parts = Parts::default();
+        for (from, to) in [(0, 5), (5, 6), (6, 9), (9, 30_000), (30_000, 30_001)] {
+            parts.add(read.slice(from..to));
+        }
+        parts.add(Bytes::new());
+        assert_eq!(parts.length, 30_001);
+        let all = parts.all();
+        let lengths: Vec<usize> = all.iter().map(Bytes::len).collect();
+        assert_eq!(lengths, [5, 4, 29_991, 1]);
+        // The first part and the large one are where they were.
+        assert_eq!(all.first().map(|part| part.as_ptr()), Some(read.as_ptr()));
+        assert_ne!(
+            all.get(1).map(|part| part.as_ptr()),
+            Some(read.slice(5..6).as_ptr())
+        );
     }
 }

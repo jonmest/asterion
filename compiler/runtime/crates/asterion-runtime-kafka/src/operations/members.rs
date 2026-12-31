@@ -34,7 +34,7 @@ pub fn join(client: u64, group: u64) -> Pair {
         return failure::raised(CLOSED);
     };
     let group = Group::from_object(group);
-    let waited = reactor::wait_there(
+    let waited = reactor::wait(
         Work::Kafka,
         async move { Member::join(&client, group).await },
     );
@@ -151,7 +151,7 @@ pub fn leave(member: u64) -> Pair {
     let Some(member) = MEMBERS.remove(member) else {
         return failure::raised(LEFT);
     };
-    let waited = reactor::wait_there(Work::Kafka, async move { member.leave().await });
+    let waited = reactor::wait(Work::Kafka, async move { member.leave().await });
     results::answer(waited, |()| 0)
 }
 

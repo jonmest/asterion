@@ -10,11 +10,11 @@ A function that gives back two values made an object for them, and nearly every 
 ## Choice
 **A function gives back the parts of an object in its place, if it always makes the object itself** (`whole/results/` of `asterion-mir-simplify`).
 
-- **The words:** first the variant, if there is more than one, then the fields. Two variants share a word if they have a field of the same class at the same position. An object inside is given in words as well, if it is always made right there: `Option[(i64, usize)]` is three words. At most six.
+- **The words:** first the variant, if there is more than one, then the fields. Two variants share a word if they have a field of the same class at the same position. An object inside is given in words as well, if it is always made right there: `Option[(i64, usize)]` is three words. At most five.
 - **Which functions:** every `Return` gives an object that was made in the function, one without fields that is a part of the program, or the result of another such function, also of itself. All calls name the function. And some caller opens the result, or somebody who does gets it from there.
 - **The caller** uses the words. If it needs the object, it makes it from them, once, as the function did before.
 - **In MIR** there are two new things. `further` before a `Return` has the other words, and `further` after a call takes them. Each word is a local with its own class, so the counts and the check treat it like every other one.
-- **In machine code,** such a function has the calling convention `Tail` of Cranelift, with eight registers for results. `SystemV` has two, and the value and the stop signal need both. All other functions stay as they are.
+- **In machine code,** such a function has the calling convention `Tail` of Cranelift, with more registers for results: eight on x86-64, and six on arm64, where Cranelift keeps two of them back. `SystemV` has two, and the value and the stop signal need both. All other functions stay as they are.
 
 A program for a debugger does not go through the simplifier, and has the objects.
 
@@ -42,7 +42,7 @@ The times are from an earlier state, on a busy machine: the least of several run
 
 In all other benchmarks that we counted, the number of objects stayed the same, or was one or two less. In `json_read`, `csv`, `scheduler`, and `fannkuch`, the processor ran 5 to 12 % fewer instructions (earlier state).
 
-**Six words and not four:** in the earlier state, `json_read` made 796,825 objects with four and 771,819 with six, and `csv` 860,147 and 830,147. The code is up to 0.3 % larger than with four.
+**Five words** are what fits on every machine: arm64 has six registers for results, and one has the stop signal. The first version had six words, and every larger program failed to compile for arm64. The limit is now a number of the ABI (`RESULT_WORDS`), a test compiles functions at the limit for both machines, and the check of MIR refuses more. x86-64 has room for seven. But the same limit gives the same MIR on both, so the random programs test it for both. In an earlier state, `json_read` made 796,825 objects with four words and 771,819 with six, and `csv` 860,147 and 830,147. Five are between that. The counts in the table are from the version with six.
 
 **What is open:** `basics/failures` was about 20 % slower in three of four measurements, with the same number of instructions. We do not know why. Nobody measured the time to build after the last changes: the pass took 14 ms of 460 for `app_registry`, and the functions that it changed get simpler once more.
 

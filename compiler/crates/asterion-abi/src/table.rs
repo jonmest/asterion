@@ -3,7 +3,7 @@
 
 use crate::generated::SHAPES;
 use crate::image::{HEADER_SIZE, IMAGE_MAGIC};
-use crate::processor::X64_NEEDS;
+use crate::machine::X64_NEEDS;
 
 /// What a function of the runtime library gives back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,7 +156,7 @@ macro_rules! declare {
 
             /// What it gives back.
             #[must_use]
-            pub fn returns(self) -> Returns {
+            pub const fn returns(self) -> Returns {
                 match self {
                     $(RuntimeFunction::$variant => Returns::$returns,)*
                 }
@@ -227,7 +227,7 @@ pub enum Runs {
 impl RuntimeFunction {
     /// What it does with the reference of its first argument.
     #[must_use]
-    pub fn first(self) -> First {
+    pub const fn first(self) -> First {
         if matches!(self, Self::DeferLeave | Self::StopReplaced) {
             First::Stop
         } else if self.takes_first() {
@@ -239,7 +239,7 @@ impl RuntimeFunction {
         }
     }
 
-    fn takes_first(self) -> bool {
+    const fn takes_first(self) -> bool {
         matches!(
             self,
             Self::ArrayPushOwned
@@ -258,16 +258,40 @@ impl RuntimeFunction {
 
     /// Whether it only looks a handler up in an object of handlers. It gives the same each time.
     #[must_use]
-    pub fn is_lookup(self) -> bool {
-        self.returns() == Returns::Lent
+    pub const fn is_lookup(self) -> bool {
+        matches!(self.returns(), Returns::Lent)
+    }
+
+    /// Whether it asks for room on the stack before it begins. A stack that ends inside of a function leaves its locks
+    /// taken for ever, and other tasks wait for them. The functions that make, keep, and free an object, and those that
+    /// change an array or a map in place, are too short to ask each time: they take locks only in their rare ways, which
+    /// ask themselves.
+    #[must_use]
+    pub const fn needs_room(self) -> bool {
+        let is_short = matches!(
+            self,
+            Self::Alloc
+                | Self::Release
+                | Self::Retain
+                | Self::Drop
+                | Self::RetainShared
+                | Self::Share
+                | Self::CellSwap
+                | Self::CellRead
+                | Self::CellReplace
+                | Self::MakeStatic
+        );
+        !is_short && matches!(self.runs(), Runs::Program)
     }
 
     /// What can run while it does.
     #[must_use]
-    pub fn runs(self) -> Runs {
+    pub const fn runs(self) -> Runs {
         match self.first() {
             First::Changed | First::Taken => Runs::Nothing,
-            First::Borrowed if self.is_lookup() || self == Self::ArrayWithRoom => Runs::Nothing,
+            First::Borrowed if self.is_lookup() || matches!(self, Self::ArrayWithRoom) => {
+                Runs::Nothing
+            }
             First::Borrowed | First::Stop => Runs::Program,
         }
     }

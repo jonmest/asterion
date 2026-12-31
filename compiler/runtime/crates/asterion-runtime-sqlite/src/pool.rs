@@ -39,6 +39,12 @@ struct Side {
     idle: Mutex<Vec<Link>>,
 }
 
+/// A statement with its text, which is looked at before a connection is there and again with it.
+struct Written {
+    text: String,
+    statement: Statement,
+}
+
 /// Whether somebody can give a connection back while a task waits for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Others {
@@ -212,8 +218,11 @@ impl Database for Pool {
     fn run(self: Arc<Self>, statement: Statement) -> Waiting<Answer> {
         let others = self.others();
         Box::pin(async move {
-            let statement = Arc::new(statement);
-            if self.settings.path.is_some() && tables::may_read(&statement.text('?')) {
+            let statement = Arc::new(Written {
+                text: statement.text('?').into_owned(),
+                statement,
+            });
+            if self.settings.path.is_some() && tables::may_read(&statement.text) {
                 let taken = self.take(Access::Reads, others).await?;
                 let answer = taken.run_alone(Arc::clone(&statement), Access::Reads);
                 if let Some(answer) = answer.await? {
@@ -359,10 +368,13 @@ impl Taken {
 
     async fn run_alone(
         &self,
-        statement: Arc<Statement>,
+        written: Arc<Written>,
         access: Access,
     ) -> Result<Option<Answer>, Problem> {
-        let answer = self.work(move |desk| desk.run_alone(&statement, access));
+        let answer = self.work(move |desk| {
+            let Written { text, statement } = &*written;
+            desk.run_alone(text, statement, access)
+        });
         let mut answer = answer.await?;
         if let Some(answer) = &mut answer {
             answer.waited = self.0.waited;

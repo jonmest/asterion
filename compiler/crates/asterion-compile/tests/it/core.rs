@@ -339,12 +339,11 @@ pub fn name(around: Around[i32]) -> String { around.name }
     assert_each_changes_in_place(types, &functions);
 }
 
-/// `update` takes the value out of the map of a variable, so that an array in it can grow in place. A field, or a
-/// variable that a closure shares, has the map while the function calculates, so the value stays in it. Everywhere, the
-/// map itself changes in place.
+/// A step with the code of `update` in it changes the map in place on every target, wherever the map is, and only reads the
+/// value. A native program finds out later where the value can leave the map.
 // [TYP-91], [EXP-07]
 #[test]
-fn a_value_leaves_only_the_map_of_a_variable_that_nobody_shares() {
+fn update_in_a_step_changes_the_map_in_place_and_reads_the_value() {
     let code = core(
         "
 pub type Kept = { map: Map[i32, String], count: i32 }
@@ -372,21 +371,18 @@ pub fn shared(start: Map[i32, String]) -> usize {
 ",
     );
     let declarations = declarations(&code);
-    for (name, takes) in [
-        ("own", true),
-        ("with_another", true),
-        ("field", false),
-        ("shared", false),
-    ] {
+    for name in ["own", "with_another", "field", "shared"] {
         let start = format!("fn {name}(");
-        let text = declarations
-            .iter()
-            .find(|text| text.starts_with(&start))
-            .unwrap();
-        assert!(text.contains("map_put_owned("), "{text}");
-        assert_eq!(text.contains("map_take("), takes, "{text}");
-        assert_eq!(text.contains("map_hold("), takes, "{text}");
-        assert_eq!(text.contains("map_value("), !takes, "{text}");
+        let text = declarations.iter().find(|text| text.starts_with(&start));
+        let text = text.unwrap();
+        assert!(
+            text.contains("map_put_owned(") && text.contains("map_value("),
+            "{text}"
+        );
+        assert!(
+            !text.contains("map_take(") && !text.contains("map_hold("),
+            "{text}"
+        );
     }
 }
 

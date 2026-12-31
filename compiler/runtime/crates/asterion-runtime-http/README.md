@@ -16,7 +16,7 @@ files), `rustls` with `ring`, `tokio`, and `tokio-rustls`. With the feature
 - **`server.rs` and `server/`.** Web servers (PRG-18): listening, taking requests in order, and
   stopping (`servers.rs`); a request that arrives, with its body whole or kept to be read in parts
   (`arrived.rs`); the answers, whole or a status and headers whose body follows in parts
-  (`answers.rs`); the request that a task of a server answers, which the tasks that it starts know
+  (`answers.rs`), and what a request has until then, its body among it (`Asked`); the request that a task of a server answers, which the tasks that it starts know
   too (`requests.rs`); and a client that goes away before its answer is whole, which cancels the
   task of its request function so that its `defer` expressions run (`gone.rs`).
   - Servers with keys read them before they listen, look at their files again at most once a
@@ -79,8 +79,9 @@ files), `rustls` with `ring`, `tokio`, and `tokio-rustls`. With the feature
 
 ## What callers rely on
 
-- Servers, streams, and writers have numbers from `handles` of `asterion-runtime-io`, so that one
-  that was closed is always noticed. `unused` closes one whose last reference goes.
+- Servers, streams, requests, and writers are in the objects of the program, by `handles` of `asterion-runtime-io`, so
+  that one that was closed is always noticed. `unused` closes one whose last reference goes. A request without a body has
+  none that is kept.
 - The work runs on the threads of the reactor of `asterion-runtime-io`; a task that waits for it is
   put aside, so other tasks run.
 

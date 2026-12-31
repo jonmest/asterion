@@ -1,6 +1,6 @@
 //! Translates the values that `Let` gives locals.
 
-use asterion_abi::{ELEMENTS, FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE, TOKEN_MARK};
+use asterion_abi::{CLOSES, ELEMENTS, FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE, TOKEN_MARK};
 use asterion_mir::{Class, Compared, Comparison, LocalId, Statement, TypeBit, Value as MirValue};
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::immediates::{Ieee32, Ieee64};
@@ -12,6 +12,9 @@ use crate::function::{self, Given, Kind, LastCall, RESULTS, Translator, signatur
 use crate::numbers::Operands;
 use crate::problem::{Made, Problem};
 use crate::symbols::Symbol;
+
+/// The two bits of the first type in a word about types.
+const BOTH_BITS: i64 = 1 | 1 << CLOSES;
 
 impl Translator<'_, '_> {
     /// The value for a `Let` of `local`.
@@ -341,10 +344,11 @@ impl Translator<'_, '_> {
             let value = match bit {
                 TypeBit::Number => continue,
                 TypeBit::Object => self.builder.ins().iconst(I64, 1),
+                TypeBit::Closing => self.builder.ins().iconst(I64, BOTH_BITS),
                 TypeBit::From { types, bit } => {
                     let types = self.get(*types)?;
                     let shifted = self.builder.ins().ushr_imm(types, i64::from(*bit));
-                    self.builder.ins().band_imm(shifted, 1)
+                    self.builder.ins().band_imm(shifted, BOTH_BITS)
                 }
             };
             let value = self.builder.ins().ishl_imm(value, position);
