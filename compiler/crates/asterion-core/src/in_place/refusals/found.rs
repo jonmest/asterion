@@ -4,11 +4,9 @@
 //! The program is right either way, but each step copies the whole array, so a loop takes time that
 //! grows with the square of the length. This only reads what the pass decided: it changes nothing.
 
-use std::iter;
-
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
-use crate::in_place::refusals::natively::{self, Natively, Shared};
+use crate::in_place::refusals::natively::{self, Held, Natively, Shared};
 use crate::in_place::refusals::{reasons, recursive};
 use crate::in_place::tree::Reach;
 use crate::in_place::variables::{Code, Plan};
@@ -132,27 +130,23 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
         };
         let calls = bindings.changes_of(code, variable, value);
         let unplanned = calls.iter().filter(|call| !planned.contains(&call.call));
-        let comes_from_element = unplanned.clone().any(reasons::Found::comes_from_element);
-        let mut reasons =
-            unplanned.map(|call| reasons::why(code, &bindings, (variable, value), call));
-        let Some(first) = reasons.next() else {
+        let is_element = unplanned.clone().any(reasons::Found::comes_from_element);
+        let held = is_element.then_some(Held::Longer);
+        let reasons = unplanned.map(|call| reasons::why(code, &bindings, (variable, value), call));
+        let Some(reason) = first_known(reasons) else {
             if !calls.is_empty() {
                 kept.push((*assign, variable));
             }
             continue;
         };
-        let reason = iter::once(first)
-            .chain(reasons)
-            .find(|reason| *reason != Reason::Other);
-        let reason = reason.unwrap_or(Reason::Other);
-        let is_shared = shared.has(code, variable);
+        let held = held.unwrap_or_else(|| shared.held(code, variable));
         found.push(Refusal {
             function,
             assign: *assign,
             variable,
             reason,
             around: around(code, &bindings, &mut shortened, *assign),
-            natively: natively::of(is_shared, comes_from_element, reason),
+            natively: natively::of(held, reason),
         });
     }
     let refused: Vec<ExprId> = found.iter().map(|refusal| refusal.assign).collect();
@@ -185,6 +179,14 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
         found.extend(recursive::of(code, function));
     }
     found
+}
+
+/// The first reason that says something, or `Other` if none does. `None` without any.
+fn first_known(reasons: impl Iterator<Item = Reason>) -> Option<Reason> {
+    let mut reasons = reasons.peekable();
+    let first = reasons.peek().copied()?;
+    let known = reasons.find(|reason| *reason != Reason::Other);
+    Some(known.unwrap_or(first))
 }
 
 impl Refusal {

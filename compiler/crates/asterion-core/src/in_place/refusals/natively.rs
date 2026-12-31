@@ -25,8 +25,17 @@ pub enum Natively {
     InPlace,
 }
 
-/// What a change does whose array may come from an element.
-pub(super) fn of(is_shared: bool, comes_from_element: bool, reason: Reason) -> Natively {
+/// What has the array that a change gets, besides the change itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Held {
+    /// Only the variable, which gives it away before the change.
+    ByVariable,
+    /// Something that keeps it during the change: an array around it, or a place that a closure shares.
+    Longer,
+}
+
+/// What a change does.
+pub(super) fn of(held: Held, reason: Reason) -> Natively {
     let copies = match reason {
         Reason::GivenAway(_)
         | Reason::PositionChanges(_)
@@ -40,7 +49,7 @@ pub(super) fn of(is_shared: bool, comes_from_element: bool, reason: Reason) -> N
         | Reason::FailsAfter
         | Reason::InFunction(_)
         | Reason::CallsItself(_)
-        | Reason::Other => is_shared || comes_from_element,
+        | Reason::Other => held == Held::Longer,
     };
     if copies {
         Natively::Copies
@@ -54,7 +63,16 @@ pub(super) fn of(is_shared: bool, comes_from_element: bool, reason: Reason) -> N
 pub(super) struct Shared(UnorderedMap<VariableId, bool>);
 
 impl Shared {
-    pub(super) fn has(&mut self, code: &Code<'_>, variable: VariableId) -> bool {
+    /// What has the array of a variable during a change.
+    pub(super) fn held(&mut self, code: &Code<'_>, variable: VariableId) -> Held {
+        if self.has(code, variable) {
+            Held::Longer
+        } else {
+            Held::ByVariable
+        }
+    }
+
+    fn has(&mut self, code: &Code<'_>, variable: VariableId) -> bool {
         if let Some(known) = self.0.get(&variable) {
             return *known;
         }
