@@ -347,3 +347,25 @@ fn check(three: Three, sum: i64) -> Unit does Skip, Found {
   print_line(\"${found}\")";
     assert_makes_nothing("branch", declarations, main);
 }
+
+/// Each call goes through a loop of ten rounds, and its handler and its closure are the same in each of them.
+// [ARC-11]
+#[test]
+fn a_handler_and_a_closure_that_stay_the_same_in_a_loop_are_made_once() {
+    let declarations = "effect Skip { fn this() -> Never }
+fn check(n: i64, limit: i64) -> i64 does Skip {
+  if n == 0 { 1 } else if n > limit { Skip.this() } else { 1 + check(n - 1, limit) }
+}
+fn sum(limit: i64) -> i64 {
+  let mut sum: i64 = 0
+  for n in 0..10 {
+    sum += handle check(n, limit) { Skip.this() => 0 }
+  }
+  sum
+}";
+    let main = "  let mut all: i64 = 0
+  for n in 0..ROUNDS { all += sum(n % 7) }
+  print_line(\"${all}\")";
+    let made = each_round("once", declarations, main);
+    assert!(made.objects <= 4, "{} objects for ten rounds", made.objects);
+}

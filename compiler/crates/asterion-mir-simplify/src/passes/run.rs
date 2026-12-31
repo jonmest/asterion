@@ -2,7 +2,8 @@
 
 use asterion_mir::{Function, Static, StaticId};
 
-use crate::passes::{known, later, place, scalars, thread, tidy, unused};
+use crate::passes::made::later;
+use crate::passes::{known, place, scalars, thread, tidy, unused};
 
 /// How often the passes go round in between.
 const PASSES: usize = 12;

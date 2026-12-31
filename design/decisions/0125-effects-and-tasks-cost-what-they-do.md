@@ -57,10 +57,19 @@ Clauses that change a variable take turns when tasks share their handler (`[EFF-
 ## An object is made where it is used
 `check(Triple { a, b, c }, sum)` makes a record, and the function ends early for nearly all of them. Its code comes to the call, but the record was still made first: 225 of 272 instructions for each triple.
 
-An object that only one branch uses is made in that branch now (`passes/later.rs` of `asterion-mir-simplify`). Making it cannot fail, so nobody sees whether it happened. What can be seen is when the parts of an object are let go of, and whether an array changes in its place. So an object with other objects in it passes no call, nothing that changes one of its parts, and nothing of another task. An object of numbers alone passes everything. None goes into a loop.
+An object that only one branch uses is made in that branch now (`passes/made/later.rs` of `asterion-mir-simplify`). Making it cannot fail, so nobody sees whether it happened. What can be seen is when the parts of an object are let go of, and whether an array changes in its place. So an object with other objects in it passes no call, nothing that changes one of its parts, and nothing of another task. An object of numbers alone passes everything. None goes into a loop.
 
 | Times as long as Go | Before | Now |
 |---|---|---|
 | `triples` | 53 to 57 | 3.5 |
 
 `triples` was thought to be about a clause that resumes several times. It is not: no clause can (`[EFF-14]`). It skips what does not fit, with an effect that never comes back, and the program in Go does the same with an `if`. That is a fair comparison for skipping, and says nothing about resuming more than once.
+
+## What is the same in each round of a loop is made once
+`board` tries each row of a chessboard, with a `handle` around each try. Each round made three objects for that handler, though nothing in them changes: the clause, the handler, and the object of handlers.
+
+A closure, a handler, or an object of handlers that a loop would make in the same way in each round is made before the loop now (`passes/made/once.rs` of `asterion-mir-simplify`). Nothing changes such an object, and nobody can tell two of them apart. An ordinary record stays in the loop, because somebody could change it in its place, and then it would have to be copied. So does what stands in a branch, because many loops never come by it.
+
+`board` makes 7,964 objects in place of 49,229.
+
+**What we looked at again:** the handler of an operation that never comes back as an argument, so that no object of handlers is needed. Decision 0117 found no gain, but since decision 0120 nobody makes what nobody reads. `board` took 9.6 times as long as in Go in place of 9.8, so it stays as it is.

@@ -11,6 +11,7 @@ use asterion_span::{Cores, Finished};
 use crate::inline::{self, Bodies, Body, Inliner};
 use crate::opened;
 use crate::order::{self, Group, Order};
+use crate::passes::made::once;
 use crate::passes::{early, emptied, run};
 use crate::reached;
 use crate::sites::{Added, Sites};
@@ -185,6 +186,7 @@ impl Whole<'_> {
 fn finish(function: &mut Function) {
     emptied::read_before(function);
     early::read_first(function);
+    once::before_loops(function);
     reached::only_used_locals(function);
 }
 
