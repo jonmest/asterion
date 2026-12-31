@@ -31,6 +31,7 @@ jobs:
           restore-keys: website-
       - run: command -v just || cargo install --locked just
       # The service and the command on the page are native programs, which the installed `asterion` builds.
+      - run: sudo apt-get update && sudo apt-get install --yes clang
       - run: just install
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

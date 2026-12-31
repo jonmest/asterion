@@ -24,6 +24,8 @@ time, because it compiles `librdkafka` and OpenSSL, which are C:
 
 There are three and no more. Something new that not every program needs goes into the full one.
 
+The functions that copy, fill, and compare memory are C++ of LLVM, and need `clang++` (decision 0133).
+
 SQLite, `ring`, and ML-KEM are C as well, but need nothing besides the C compiler of this computer: the
 headers of musl that they need are in `musl/`.
 
@@ -42,7 +44,7 @@ image.
 
 ## The crates
 
-The workspace is the start program on top of fifteen crates in layers (decision 0030). A crate uses
+The workspace is the start program on top of sixteen crates in layers (decision 0030). A crate uses
 only the crates below it, as `compiler/layers.toml` says, and each has a README of its own.
 
 ```text
@@ -56,6 +58,7 @@ asterion-runtime-sqlite             SQLite                                      
 asterion-runtime-database           what all databases have in common              tokio
 asterion-runtime-kafka              the client of Kafka                            rdkafka (librdkafka), tokio
 asterion-runtime-io                 files, the network, the reactor, the machine   tokio, libc
+asterion-runtime-memory             copying, filling, and comparing memory         LLVM libc (C++)
 asterion-runtime-mlkem              ML-KEM for the keys of TLS                     mlkem-native (C)
 asterion-runtime-tasks              schedulers, scopes, channels, locks, park      tokio
 asterion-runtime-panics             panics, catch_panic, standard output           corosensei, libc
@@ -72,19 +75,21 @@ time.
 
 ## How a native program starts
 
-1. `main.rs` installs the allocator of `asterion-runtime-objects` as the global allocator and
+1. On x86-64, `processor.rs` asks the processor for what compiled code needs, before the start of musl
+   (decision 0122). `build.rs` makes it the entry of the program.
+2. `main.rs` installs the allocator of `asterion-runtime-objects` as the global allocator and
    calls `start::run`, which installs the upward calls first.
-2. `load.rs` reads the trailer at the end of `/proc/self/exe`, maps the image privately into
+3. `load.rs` reads the trailer at the end of `/proc/self/exe`, maps the image privately into
    memory, copies the table of runtime functions (`table.rs`) into the image, adds the image base
    to every listed fixup, and makes the code pages executable. In a program for a debugger, the
    system has already mapped the image, and `load.rs` only fills it in.
-3. A program with `main` starts the thread that waits for Ctrl-C, `SIGTERM`, `SIGHUP`, and `SIGQUIT`
+4. A program with `main` starts the thread that waits for Ctrl-C, `SIGTERM`, `SIGHUP`, and `SIGQUIT`
    (`stopping.rs`).
-4. `start.rs` runs the code that computes values outside functions, then `main` or the test
+5. `start.rs` runs the code that computes values outside functions, then `main` or the test
    runner, on a thread with a guarded stack.
-5. A normal end returns the program's exit code. A failure is printed. If object checking is on,
+6. A normal end returns the program's exit code. A failure is printed. If object checking is on,
    live objects at the end are reported and the exit code is failure.
-6. `tests.rs` runs each test in a child process (`tests/running.rs`), so a panic or a failed check
+7. `tests.rs` runs each test in a child process (`tests/running.rs`), so a panic or a failed check
    ends only that test, and a thread of the child ends it when its time is up. Output matches the
    JavaScript test runner.
    `coverage.rs` notes what the tests reach, if `asterion test --coverage` asks for it.
