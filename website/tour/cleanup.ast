@@ -1,0 +1,25 @@
+/// The key to the archive.
+opaque type Key = { shelf: i32 }
+
+/// Unlocks the archive, lends the key to `body`, and locks the archive again.
+fn archive[T, E](body: fn(local Key) -> T does E) -> T does Console, E {
+  print_line("unlock the archive")
+  defer print_line("lock the archive")
+  body(Key { shelf: 7 })
+}
+
+fn read(key: local Key, title: String) -> Unit does Console, Fail[String] {
+  if title == "Margites" { Fail.raise("the book is lost") }
+  print_line("read ${title} from shelf ${key.shelf}")
+}
+
+fn visit(title: String) -> Unit does Console, Fail[String] {
+  with key = archive
+  key.read(title)?
+}
+
+fn main() {
+  for title in ["Phaedrus", "Margites"] {
+    if let Err(reason) = visit(title) { print_line("failed: ${reason}") }
+  }
+}

@@ -1,0 +1,20 @@
+import std/async (Channel)
+
+fn main() {
+  with scope = async.scope
+  let questions: Channel[String] = scope.channel(1)
+  let answers: Channel[String] = scope.channel(1)
+
+  scope.spawn {
+    defer answers.close()
+    for question in questions {
+      let _ = answers.send("${question} Shelf 12.")
+    }
+  }
+
+  // Reads the answers before it has asked anything.
+  for answer in answers { print_line(answer) }
+
+  let _ = questions.send("Where is Emma?")
+  questions.close()
+}
