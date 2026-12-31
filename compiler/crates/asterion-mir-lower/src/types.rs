@@ -5,9 +5,9 @@ use std::convert::Infallible;
 use asterion_abi::NumberType;
 use asterion_core::{Associated, Definition, Fixed, Float, Integer, Number, Ty};
 
-use crate::closing;
 use crate::context::Context;
 use crate::problem::{Feature, Lowered, Problem};
+use crate::type_words::closing;
 use asterion_mir::TypeBit;
 use asterion_mir::{Class, LocalId};
 

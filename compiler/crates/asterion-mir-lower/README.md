@@ -16,7 +16,8 @@ makes static objects and values outside functions (`statics.rs`), and builds the
 | Path | What is in it |
 |---|---|
 | `context.rs`, `types.rs`, `statics.rs` | The state of the whole program, the types of Core as MIR needs them, and static objects |
-| `closing.rs` | Which types can hold something that is closed when nobody has it any more, such as a file (decision 0121) |
+| `type_words/closing.rs` | Which types can hold something that is closed when nobody has it any more, such as a file (decision 0121) |
+| `type_words/limits.rs` | How many type parameters the same code can see. It looks at every word about types in the finished code |
 | `code/` | Expressions, calls, closures, and arrays inside a function, and the places of arrays that change in place (`code/places.rs`); `code/function.rs` has `Lowering`, the state of one function, and `code/rounds.rs` lowers its parameters and makes a loop of a function that ends by calling itself (EXP-30) |
 | `code/maps.rs` | Changes of arrays, maps, and texts that go through the runtime library, and what a map has at a place |
 | `code/names.rs` | For a debugger: the names of functions and variables, the descriptions of their types, and a local for each variable |

@@ -1,9 +1,11 @@
 //! Programs with many declarations in one file, which take as long for each of them as small ones do.
 
 use std::fmt::Write as _;
+use std::ops::Range;
 use std::process::Command;
 use std::time::Duration;
 
+use crate::commands;
 use crate::files::folder;
 
 /// How much larger the second program is.
@@ -223,4 +225,98 @@ fn a_wide_record_leaves_nothing_behind_wherever_its_decoder_stops() {
         .unwrap();
     let shown = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{shown}");
+}
+
+/// The program with `count` type parameters in the same code. Each value is pushed to an array, which has to know
+/// whether it is an object. Every third one is a text.
+fn many_types(form: &str, count: usize) -> String {
+    let list = |range: Range<usize>, write: fn(usize) -> String| {
+        range.map(write).collect::<Vec<_>>().join(", ")
+    };
+    let types = |range| list(range, |at| format!("T{at}"));
+    let parameters = |range| list(range, |at| format!("p{at}: T{at}"));
+    let value = |at: usize| match at % 3 {
+        0 => format!("\"t{at}\""),
+        _ => at.to_string(),
+    };
+    let values = |range| list(range, value);
+    let sum = |range| list(range, |at| format!("[p{at}, p{at}].push(p{at}).len()"));
+    let (all, some) = (0..count, 2..count);
+    let body = format!("{{ [{}].sum() }}", sum(all.clone()));
+    match form {
+        "function" => format!(
+            "fn all[{}]({}) -> usize {body}
+fn main() {{ print_line(all({})) }}",
+            types(all.clone()),
+            parameters(all.clone()),
+            values(all),
+        ),
+        // `Self` is one of them.
+        "trait" => {
+            let own = 1..count;
+            let body = body.replacen("[p0, p0].push(p0).len()", "3", 1);
+            let head = format!(
+                "fn all[{}](self, {}) -> usize",
+                types(own.clone()),
+                parameters(own.clone())
+            );
+            format!(
+                "type One = {{ name: String }}
+trait Many {{ {head} }}
+impl Many for One {{ {head} {body} }}
+fn through[M: Many](many: M) -> usize {{ many.all({}) }}
+fn main() {{ print_line(through(One {{ name: \"a\" }})) }}",
+                values(own),
+            )
+        }
+        // Two are those of the implementation.
+        _ => {
+            let head = format!(
+                "fn all[{}](self, {}) -> usize",
+                types(some.clone()),
+                parameters(some.clone())
+            );
+            let first = "let (p0, p1) = (self.first, self.second)";
+            format!(
+                "type Two[A, B] = {{ first: A, second: B }}
+trait Many {{ {head} }}
+impl[A, B] Many for Two[A, B] {{ {head} {{ {first}
+{body} }} }}
+fn main() {{ print_line(Two {{ first: \"a\", second: 1 }}.all({})) }}",
+                values(some),
+            )
+        }
+    }
+}
+
+/// A word says of each type parameter whether it stands for objects, and what is in them. With more than it has bits
+/// for, the program would take a number for an address.
+// [TYP-08], [ARC-14]
+#[test]
+fn more_type_parameters_than_a_native_program_can_have_are_an_error() {
+    for form in ["function", "trait", "implementation"] {
+        for count in [31, 32, 33, 34, 70] {
+            let file = folder::empty(&format!("types_{form}_{count}")).join("main.ast");
+            folder::write(&file, &many_types(form, count));
+            let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+                .args(["run", "--target", "native", file.to_str().unwrap()])
+                .env("ASTERION_CHECK_OBJECTS", "2")
+                .output();
+            let ran = commands::outcome(&output.unwrap());
+            let is_possible = count <= 32;
+            let expected = if is_possible {
+                format!("{}\n", count * 3)
+            } else {
+                String::new()
+            };
+            assert_eq!(ran.output, expected, "{form} {count}: {}", ran.errors);
+            let said = "type parameters at the same time, and 32 is the most";
+            assert_eq!(
+                ran.errors.contains(said),
+                !is_possible,
+                "{form} {count}: {}",
+                ran.errors
+            );
+        }
+    }
 }

@@ -7,9 +7,6 @@ use asterion_span::{FileId, ItemId, UnorderedSet};
 use crate::context::Context;
 use crate::problem::{Lowered, Problem};
 
-/// How many type parameters code can have, as each has two bits in a word (`asterion_abi::CLOSES`).
-pub(crate) const MOST_TYPES: usize = 32;
-
 /// Whether something in the values of a type can be closed as soon as nobody has it any more: what the runtime library
 /// holds, such as a file or a connection, and what a function captured. Tasks and channels are functions too. A type
 /// parameter can stand for such a type.

@@ -14,7 +14,6 @@ use asterion_abi::HANDLERS;
 use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return, Ty, VariableId};
 use asterion_span::ItemId;
 
-use crate::closing::MOST_TYPES;
 use crate::code::children;
 use crate::code::function::{HandlersMark, Lowering, Valued};
 use crate::effects::exits::{Exit, Handled};
@@ -370,9 +369,6 @@ impl Lowering<'_, '_> {
         let mut all = bits(&self.scope, 0..outer)?;
         all.extend(bits(&new, 0..names.len())?);
         all.extend(bits(&self.scope, outer..outer + chosen)?);
-        if all.len() > MOST_TYPES {
-            return Err(Problem::NotYet(Feature::ManyTypeParameters));
-        }
         self.scope.sources.clone_from(&all);
         let wide = self.local_value("types", Class::Number, Value::Types(all))?;
         self.scope.bits = Some(wide);
