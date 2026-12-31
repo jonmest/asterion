@@ -32,3 +32,17 @@ It cannot see whether `T` in two texts is the same: `State[T]` fits `State[i32]`
 - **Every handler as an argument, for each effect in the type.** Simpler, but functions get what they never use.
 - **A fixed place for each handler in the object**, as Koka does. It needs a new object wherever a function has fewer effects than its caller, and most calls are of this kind.
 - **Handlers as arguments of closures.** The two sides do not agree on which effects have a name.
+- **The handler of `Fail` as an argument.** Its operation never comes back, so a caller that would have to look it up
+  passed zero, and the code that raised the failure looked it up then.
+- **A closure in two parts:** a small one that looks the handlers up, and the code, which gets them as arguments. The
+  small one comes to the call where the closure is known.
+
+We built the last two and measured them together, in instructions for one round. They gained nothing, so they are not in
+the compiler. A new attempt needs a new idea.
+
+| Program | Without | With both |
+|---|---|---|
+| A `?` | 371 | 395 |
+| `Fail.raise` through three functions | 1,511 | 1,533 |
+| A format with `object { .. }` | 200.9 | 199.8 |
+| Native code of the example `exchange` | 250,055 | 253,751 |
