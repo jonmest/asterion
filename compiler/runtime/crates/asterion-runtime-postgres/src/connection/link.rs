@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::future::{Future, poll_fn};
 use std::io;
 use std::net::SocketAddr;
-use std::pin::Pin;
+use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
@@ -14,7 +14,7 @@ use asterion_runtime_database::{MOST_BYTES, Value};
 use asterion_runtime_io::machine::clock::Moment;
 use bytes::{Buf, BytesMut};
 use postgres_protocol::message::frontend;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
+use tokio::io::{AsyncReadExt, AsyncWrite};
 use tokio::sync::Notify;
 use tokio::time;
 
@@ -221,14 +221,9 @@ impl Connection {
 
     /// Reads some more bytes if there are any.
     fn poll_more(&mut self, context: &mut Context<'_>) -> Poll<io::Result<()>> {
-        let mut piece = [0; 4096];
-        let mut read = ReadBuf::new(&mut piece);
-        match Pin::new(&mut self.stream).poll_read(context, &mut read) {
-            Poll::Ready(Ok(())) if read.filled().is_empty() => Poll::Ready(Err(cut())),
-            Poll::Ready(Ok(())) => {
-                self.input.extend_from_slice(read.filled());
-                Poll::Ready(Ok(()))
-            }
+        match pin!(self.stream.read_buf(&mut self.input)).poll(context) {
+            Poll::Ready(Ok(0)) => Poll::Ready(Err(cut())),
+            Poll::Ready(Ok(_)) => Poll::Ready(Ok(())),
             Poll::Ready(Err(error)) => Poll::Ready(Err(error)),
             Poll::Pending => Poll::Pending,
         }

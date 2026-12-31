@@ -1,11 +1,15 @@
 //! Reads of the system into memory that nobody has written to. Zeros that the system writes over at once cost as much
 //! as copying the bytes, and most reads give fewer bytes than there is room for.
 
+use std::future::poll_fn;
 use std::io::{self, ErrorKind};
 use std::mem::MaybeUninit;
 use std::os::fd::AsRawFd;
+use std::pin::Pin;
+use std::task::{Context, Poll, ready};
 
 use libc::{c_int, c_void, iovec, off_t, ssize_t};
+use tokio::io::{AsyncRead, ReadBuf};
 
 /// Adds what one read of `file` gives to `bytes`, at most `count`, and says how many bytes that are: none at the end. It
 /// reads from the position `at`, or from where the system is itself.
@@ -46,6 +50,69 @@ pub(crate) fn read_at_once(
     })
 }
 
+/// How much memory the next read of a connection or a pipe gets. Most give little at a time, and one that filled its
+/// memory has more to give.
+#[derive(Debug)]
+pub struct Room(usize);
+
+impl Room {
+    const LEAST: usize = 4096;
+    const MOST: usize = 65536;
+
+    /// That of a connection from which nothing was read yet.
+    #[must_use]
+    pub fn new() -> Room {
+        Room(Room::LEAST)
+    }
+
+    /// Learns from a read that gave `read` bytes and had memory for `count`.
+    fn learn(&mut self, read: usize, count: usize) {
+        if read >= self.0 {
+            self.0 = (self.0 * 4).min(Room::MOST);
+        } else if read < count / 8 {
+            self.0 = (count / 4).max(Room::LEAST);
+        }
+    }
+}
+
+impl Default for Room {
+    fn default() -> Room {
+        Room::new()
+    }
+}
+
+/// The next bytes that come from `reader`, at most `most`, and none at its end. The memory for them is made when it is
+/// asked, and goes again if nothing is there yet: a connection that waits has none, and what is given back has little
+/// more than it needs.
+///
+/// # Errors
+/// That of `reader`.
+pub async fn next<R: AsyncRead + Unpin + ?Sized>(
+    reader: &mut R,
+    room: &mut Room,
+    most: usize,
+) -> io::Result<Vec<u8>> {
+    poll_fn(|context| poll_next(reader, room, most, context)).await
+}
+
+fn poll_next<R: AsyncRead + Unpin + ?Sized>(
+    reader: &mut R,
+    room: &mut Room,
+    most: usize,
+    context: &mut Context<'_>,
+) -> Poll<io::Result<Vec<u8>>> {
+    let count = room.0.min(most);
+    let mut bytes = Vec::with_capacity(count);
+    let free = bytes.spare_capacity_mut().get_mut(..count);
+    let mut into = ReadBuf::uninit(free.unwrap_or_default());
+    ready!(Pin::new(reader).poll_read(context, &mut into))?;
+    let read = into.filled().len();
+    // SAFETY: the vector has room for `count` bytes, and `into` says that the first `read` of them were written.
+    unsafe { bytes.set_len(read) };
+    room.learn(read, count);
+    Poll::Ready(Ok(bytes))
+}
+
 /// How many places a read fills.
 const ONE: c_int = 1;
 
@@ -84,7 +151,8 @@ mod tests {
     use std::io::{ErrorKind, Write, pipe};
     use std::{env, process};
 
-    use super::{read, read_at_once};
+    use super::{Room, next, read, read_at_once};
+    use crate::reactor;
 
     // [PRG-13]
     #[test]
@@ -104,6 +172,43 @@ mod tests {
         match read_at_once(&file, &mut bytes, 100, 4) {
             Ok(count) => assert_eq!((count, bytes.as_slice()), (2, &b"1deabcdefef"[..])),
             Err(error) => assert_ne!(error.kind(), ErrorKind::Interrupted),
+        }
+    }
+
+    // [PRG-17]
+    #[test]
+    fn a_reader_with_much_to_give_gets_more_memory_and_one_with_little_less() {
+        let (mut all, mut room) = (vec![7; 100_000], Room::new());
+        all.push(8);
+        let mut from = all.as_slice();
+        let mut lengths = Vec::new();
+        reactor::block_on(async {
+            loop {
+                let part = next(&mut from, &mut room, usize::MAX).await.unwrap();
+                assert!(part.capacity() <= 65536);
+                if part.is_empty() {
+                    break;
+                }
+                lengths.push(part.len());
+            }
+            assert_eq!(lengths, [4096, 16384, 65536, 13985]);
+        });
+        // The end gave nothing.
+        for expected in [16384, 4096, 4096] {
+            assert_eq!(room.0, expected);
+            room.learn(20, room.0);
+        }
+    }
+
+    // [PRG-17]
+    #[test]
+    fn a_reader_gives_no_more_than_somebody_wants() {
+        for (has, most, length) in [(9, 5, 5), (4, 100, 4), (1, 0, 0)] {
+            let all = vec![7; has];
+            let (mut from, mut room) = (all.as_slice(), Room::new());
+            let part = reactor::block_on(next(&mut from, &mut room, most)).unwrap();
+            assert_eq!(part.len(), length);
+            assert_eq!(room.0, Room::LEAST);
         }
     }
 

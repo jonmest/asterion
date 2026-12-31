@@ -246,7 +246,7 @@ pub fn read(stream: u64, count: u64) -> Pair {
     let waited = reactor::wait(Work::BodyRead, async move {
         let mut reading = found.reading.lock().await;
         match &found.of {
-            Of::Request(None) => next(&mut reading, count).await,
+            Of::Request(None) => next(&mut reading, count).await.map(|part| vec![part]),
             Of::Request(Some(of)) => of_request(&mut reading, count, of, asked.as_deref()).await,
             Of::Client(OfClient { leaving, limit }) => {
                 let read = limit.of(next(&mut reading, count)).await;
@@ -262,18 +262,56 @@ pub fn read(stream: u64, count: u64) -> Pair {
                         leaving.leave();
                     }
                 }
-                read
+                read.map(|part| vec![part])
             }
         }
     });
     results::answer(waited, |read| match read {
-        Ok(bytes) => results::ok_object(bytes::array(&bytes)),
+        Ok(parts) => results::ok_object(bytes::joined(&parts)),
         Err(problem) => problem.failure(&about),
     })
 }
 
 /// How many bytes of the body of a request a program reads at once in parts. If it wants more, it wants the whole body.
 const PART: usize = 64 * 1024;
+
+/// Parts of a body that wait for the rest of it. They are put together once, in the array of the program.
+#[derive(Default)]
+struct Parts {
+    /// Parts as they came. Each of them keeps the memory that the connection read it into.
+    whole: Vec<Bytes>,
+    /// Bytes of small parts that came after those.
+    small: Vec<u8>,
+    length: usize,
+}
+
+impl Parts {
+    /// A part that is smaller is copied, unless it is the first one, which is mostly all: otherwise a client that sends
+    /// byte by byte would have the server keep many times what it sends.
+    const LARGE: usize = 16 * 1024;
+
+    fn add(&mut self, part: Bytes) {
+        let is_first = self.length == 0;
+        self.length += part.len();
+        if is_first || part.len() >= Parts::LARGE {
+            self.end_small();
+            self.whole.push(part);
+        } else {
+            self.small.extend_from_slice(&part);
+        }
+    }
+
+    fn end_small(&mut self) {
+        if !self.small.is_empty() {
+            self.whole.push(Bytes::from(mem::take(&mut self.small)));
+        }
+    }
+
+    fn all(mut self) -> Vec<Bytes> {
+        self.end_small();
+        self.whole
+    }
+}
 
 /// The next bytes of the body of the request `asked` of a server. If the program wants the whole body, this waits until
 /// it is here or has `count` bytes: in the program each byte takes eight, and a client can take long for a body.
@@ -282,15 +320,15 @@ async fn of_request(
     count: usize,
     of: &OfRequest,
     asked: Option<&Asked>,
-) -> Result<Bytes, HttpProblem> {
+) -> Result<Vec<Bytes>, HttpProblem> {
     if reading.end == End::Told && reading.came > 0 {
         return Err(HttpProblem::Other(READ.to_owned()));
     }
-    let mut whole = Vec::new();
+    let mut parts = Parts::default();
     loop {
         let begun = Instant::now();
         let patience = reading.patience();
-        let read = time::timeout(patience, next(reading, count - whole.len())).await;
+        let read = time::timeout(patience, next(reading, count - parts.length)).await;
         reading.waited += begun.elapsed();
         if reading.end != End::NotYet {
             of.unread.is_read();
@@ -305,12 +343,10 @@ async fn of_request(
         if part.is_empty() {
             reading.end = End::Told;
         }
-        if count <= PART {
-            return Ok(part);
-        }
-        whole.extend_from_slice(&part);
-        if part.is_empty() || whole.len() >= count {
-            return Ok(Bytes::from(whole));
+        let is_end = part.is_empty();
+        parts.add(part);
+        if is_end || count <= PART || parts.length >= count {
+            return Ok(parts.all());
         }
     }
 }
@@ -366,4 +402,32 @@ pub fn close(stream: u64) -> Pair {
 /// Closes the stream of a `Held` if it is open, when the last reference to that went.
 pub(crate) fn unused(held: u64) {
     drop(handles::take_back::<Open>(held));
+}
+
+#[cfg(test)]
+mod tests {
+    use hyper::body::Bytes;
+
+    use super::Parts;
+
+    // [PRG-184]
+    #[test]
+    fn small_parts_of_a_body_do_not_keep_the_memory_that_they_came_in() {
+        let read = Bytes::from(vec![7; 40_000]);
+        let mut parts = Parts::default();
+        for (from, to) in [(0, 5), (5, 6), (6, 9), (9, 30_000), (30_000, 30_001)] {
+            parts.add(read.slice(from..to));
+        }
+        parts.add(Bytes::new());
+        assert_eq!(parts.length, 30_001);
+        let all = parts.all();
+        let lengths: Vec<usize> = all.iter().map(Bytes::len).collect();
+        assert_eq!(lengths, [5, 4, 29_991, 1]);
+        // The first part and the large one are where they were.
+        assert_eq!(all.first().map(|part| part.as_ptr()), Some(read.as_ptr()));
+        assert_ne!(
+            all.get(1).map(|part| part.as_ptr()),
+            Some(read.slice(5..6).as_ptr())
+        );
+    }
 }

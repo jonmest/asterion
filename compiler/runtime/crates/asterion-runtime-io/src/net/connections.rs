@@ -13,7 +13,7 @@ use asterion_runtime_values::bytes;
 use asterion_runtime_values::{text, values};
 #[cfg(feature = "tls")]
 use tokio::io;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::Mutex as Lock;
 use tokio::time;
@@ -22,14 +22,12 @@ use super::names;
 use super::problems::{self, NetProblem};
 use crate::addresses;
 use crate::handles::{self, Handle, HasHandle, Opened};
+use crate::machine::filling::{self, Room};
 use crate::race::{self, Stopper};
 use crate::reactor::{self, Work};
 use crate::results;
 #[cfg(feature = "tls")]
 use crate::tls;
-
-/// The most that one read of the system takes.
-const PART: usize = 65536;
 
 /// The two directions of a connection, with TLS or without it.
 struct Halves {
@@ -37,10 +35,16 @@ struct Halves {
     writer: Box<dyn AsyncWrite + Send + Unpin>,
 }
 
+/// What comes from a connection.
+struct Reader {
+    stream: Box<dyn AsyncRead + Send + Unpin>,
+    room: Room,
+}
+
 /// A connection that is open.
 pub(super) struct Connection {
     peer: String,
-    reader: Lock<Box<dyn AsyncRead + Send + Unpin>>,
+    reader: Lock<Reader>,
     writer: Lock<Box<dyn AsyncWrite + Send + Unpin>>,
     /// The connection was lost: reading fails from then on.
     lost: AtomicBool,
@@ -79,7 +83,10 @@ fn peer(stream: &TcpStream) -> String {
 fn kept(peer: &str, halves: Halves) -> u64 {
     let connection = Connection {
         peer: peer.to_owned(),
-        reader: Lock::new(halves.reader),
+        reader: Lock::new(Reader {
+            stream: halves.reader,
+            room: Room::new(),
+        }),
         writer: Lock::new(halves.writer),
         lost: AtomicBool::new(false),
         closed: Stopper::new(),
@@ -184,7 +191,7 @@ pub fn read(connection: u64, count: u64) -> Pair {
             results::ok_object(bytes::array(&[]))
         });
     }
-    let count = usize::try_from(count).unwrap_or(PART).min(PART);
+    let count = usize::try_from(count).unwrap_or(usize::MAX);
     let waited = reactor::wait(Work::Connection, async move {
         let stopped = found.closed.stopped();
         let reading = async {
@@ -192,19 +199,12 @@ pub fn read(connection: u64, count: u64) -> Pair {
                 return Err(NetProblem::Closed);
             }
             let mut reader = found.reader.lock().await;
-            let mut part = vec![0; count];
-            match reader.read(&mut part).await {
-                // The other side ended its sending, and can still wait for an answer.
-                Ok(0) => Ok(Vec::new()),
-                Ok(read) => {
-                    part.truncate(read);
-                    Ok(part)
-                }
-                Err(_) => {
-                    found.lost.store(true, Ordering::Relaxed);
-                    Err(NetProblem::Closed)
-                }
-            }
+            let Reader { stream, room } = &mut *reader;
+            // None if the other side ended its sending: it can still wait for an answer.
+            filling::next(stream, room, count).await.map_err(|_| {
+                found.lost.store(true, Ordering::Relaxed);
+                NetProblem::Closed
+            })
         };
         race::unless(reading, stopped)
             .await
