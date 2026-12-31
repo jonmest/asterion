@@ -121,7 +121,7 @@ fn main() {
   print_line("${[1, 2, 3].map(fn(n) shown(n)).filter(fn(n) n > 1).sum()}")
   print_line("${[1, 2, 3].map(fn(n) n + 1).filter(fn(n) shown(n) > 2).sum()}")
   let noted = handle [1, 2, 3].map(fn(n) Note.note(n)).map(fn(n) n * 2).sum() {
-    Note.note(n) => { print_line("note ${n}"); if n == 3 { 0 } else { resume(n + 1) } }
+    Note.note(n) => { print_line("note ${n}"); if n == 3 { stop 0 } else { n + 1 } }
   }
   print_line("${noted}")
 }

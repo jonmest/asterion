@@ -1704,7 +1704,7 @@ fn api() -> Api { remote.api("/api/board", version: "1") }
 
 fn at[T, E](address: String, body: fn() -> T does (Board, E)) -> T does Http, E {
   let board = remote.service(api(), address)
-  handle body() { Board.me() => resume(board.call("me").send()) }
+  handle body() { Board.me() => board.call("me").send()? }
 }
 -->
 ```ml

@@ -582,7 +582,7 @@ fn a_resume_at_the_end_of_a_clause_becomes_the_value() {
         ("^resume(found(item))", "found(item)?"),
         (
             "if item == \"\" { ^resume(Err(\"empty\")) } else { resume(found(item)) }",
-            "if item == \"\" { Fail.raise(\"empty\") } else { resume(found(item)) }",
+            "if item == \"\" { Fail.raise(\"empty\") } else { found(item)? }",
         ),
     ] {
         let changed = chosen(&World::file(&code(before)), "Write the value alone");
@@ -592,9 +592,7 @@ fn a_resume_at_the_end_of_a_clause_becomes_the_value() {
             "{main}"
         );
         let left = changed.problems();
-        let is_left = left
-            .iter()
-            .any(|problem| problem.contains("nothing comes after"));
-        assert_eq!(is_left, after.contains("resume"), "{left:?}");
+        let is_left = left.iter().any(|problem| problem.contains("resume"));
+        assert!(!is_left, "{left:?}");
     }
 }

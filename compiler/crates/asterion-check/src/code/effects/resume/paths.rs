@@ -70,22 +70,24 @@ impl Checker<'_, '_> {
         if !without.is_empty() || calls.iter().any(|call| !last.contains(call)) {
             return;
         }
+        let Some(first) = last.first() else {
+            return;
+        };
+        // One without `resume` beside one with it would mean something else, so all of them change at once.
         let can_fail = self.clause_can_fail();
-        for call in last {
-            let place = self.place(self.node(call));
-            let message =
-                "nothing comes after this `resume`, and the value of a clause is the answer";
-            let report = Report::new(SpecRule::EFF_14, place, message).hint(Hint {
-                message: "write the value alone".to_owned(),
-                edits: vec![Edit::Answer {
-                    location: place,
-                    can_fail,
-                }],
-            });
-            self.report(report.note(
-                "a clause without `resume` ended the `handle` in earlier versions, and answers now",
-            ));
-        }
+        let answers = last.iter().map(|call| Edit::Answer {
+            location: self.place(self.node(*call)),
+            can_fail,
+        });
+        let message = "nothing comes after this `resume`, and the value of a clause is the answer";
+        let report = Report::new(SpecRule::EFF_14, self.place(self.node(*first)), message);
+        let report = report.hint(Hint {
+            message: "write the value alone".to_owned(),
+            edits: answers.collect(),
+        });
+        self.report(report.note(
+            "a clause without `resume` ended the `handle` in earlier versions, and answers now",
+        ));
     }
 
     /// What `id` does before the code after it. Puts branches without a `resume` beside one with it into

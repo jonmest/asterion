@@ -11,10 +11,10 @@ pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Stock, E)) -> T does
   handle body() {
     Stock.left(item) => service.call("left").argument("item", item).send()?
     Stock.take(item, count) => service
-        .call("take")
-        .argument("item", item)
-        .argument("count", count)
-        .send_result()?
+      .call("take")
+      .argument("item", item)
+      .argument("count", count)
+      .send_result()?
   }
 }
 

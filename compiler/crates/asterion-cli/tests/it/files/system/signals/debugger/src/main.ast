@@ -19,6 +19,7 @@ fn noted[T, E](body: fn() -> T does (Log, E)) -> T does (Console, E) {
   handle body() {
     Log.note(text) => {
       let line = "note: ${text}"
+      // The answer is `()`.
       print_line(line)
     }
   }
