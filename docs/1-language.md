@@ -1661,6 +1661,16 @@ let me = load {
 }
 ```
 
+The line says where a call goes. A page with many calls gives it a name once, in a function of its own, and then writes `with service` before each call. If the calls move to another address one day, one line changes:
+
+```ml
+/// Calls the service that this page came from.
+fn service[T, E](body: fn() -> T does (Board, E)) -> T does Http, E {
+  with board_api.at(remote.here)
+  body()
+}
+```
+
 `examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes`, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `Route.at("/api/notes/*call", ...)`. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/net/remote`. From the root of the repository, to run the example and open the page:
 
 ```sh
