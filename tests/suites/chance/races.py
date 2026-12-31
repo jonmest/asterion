@@ -10,6 +10,9 @@ python3 races.py <asterion> <folder> [seed] [seconds]
 import os, random, re, resource, subprocess, sys, time
 from collections import Counter
 
+from memory import limited
+
+limited()
 asterion, folder = os.path.realpath(sys.argv[1]), sys.argv[2]
 seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
 seconds = int(sys.argv[4]) if len(sys.argv) > 4 else 100
@@ -132,7 +135,6 @@ def program():
 
 
 def limits():
-    resource.setrlimit(resource.RLIMIT_AS, (8 << 30, 8 << 30))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 

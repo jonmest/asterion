@@ -2,6 +2,8 @@
 //! make; and the calls of the system.
 
 #[cfg(target_os = "linux")]
+mod addresses;
+#[cfg(target_os = "linux")]
 mod calls;
 mod lent;
 mod looked_at;
