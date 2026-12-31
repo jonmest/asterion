@@ -142,7 +142,7 @@ impl Lowering<'_, '_> {
         }
         let effects = self.effects(call)?;
         let call = if self.is_intrinsic(used.function) {
-            self.intrinsic(used.function, &arguments, effects, self.node(name))?
+            self.intrinsic(&used, arguments, effects, self.node(name))?
         } else {
             Expr::Call {
                 used,
@@ -359,21 +359,38 @@ impl Lowering<'_, '_> {
         item.is_some_and(|item| item.kind == ItemKind::ExternFunction(Foreign::Intrinsic))
     }
 
+    /// The evidence for `Ord` that an operation of a map gets as its last argument, because its declaration
+    /// asks for it (decision 0115).
+    fn order_of_keys(&mut self, used: &Used) -> Option<CoreId> {
+        let [evidence] = &used.evidence[..] else {
+            return None;
+        };
+        let key = used.types.first()?.clone();
+        let order = Used::order(used.function, key, evidence.clone());
+        Some(self.expressions.alloc(Expr::Function(order)))
+    }
+
     fn intrinsic(
         &mut self,
-        function: ItemId,
-        arguments: &[CoreId],
+        used: &Used,
+        mut arguments: Box<[CoreId]>,
         effects: Effects,
         node: NodeId,
     ) -> Result<Expr, ErrorReported> {
-        let name = self.code.project.text(function.name);
-        if let ("stop", [message]) = (name.as_str(), arguments) {
+        let name = self.code.project.text(used.function.name);
+        if let ("stop", [message]) = (name.as_str(), &arguments[..]) {
             return Ok(Expr::Panic(*message));
         }
         if let Some(function) = BuiltIn::named(&name) {
+            if let BuiltIn::Collection(operation) = function
+                && operation.takes_order()
+            {
+                let order = self.order_of_keys(used);
+                arguments = arguments.into_iter().chain(order).collect();
+            }
             return Ok(Expr::BuiltIn {
                 function,
-                arguments: arguments.into(),
+                arguments,
                 effects,
             });
         }

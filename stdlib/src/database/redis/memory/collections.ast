@@ -1,5 +1,6 @@
 /// Commands for lists, sets, and hashes.
 
+import std/core/sorted_set (SortedSet)
 import std/database/redis/memory/line as items
 import std/database/redis/memory/store (
   Call,
@@ -127,9 +128,9 @@ fn first_of(key: Array[u8]) -> Option[Array[u8]] does Store, Fail[Reply] {
   Some(first)
 }
 
-fn different(key: Array[u8]) -> Set[Array[u8]] does Store, Fail[Reply] {
+fn different(key: Array[u8]) -> SortedSet[Array[u8]] does Store, Fail[Reply] {
   match Store.find(key) {
-    None => Set.new()
+    None => SortedSet.new()
     Some({ content: Different(items), .. }) => items
     Some(_) => wrong_type()
   }
@@ -139,14 +140,14 @@ fn sets(call: Call) -> Option[Reply] does Store, Fail[Reply] {
   Some(match (call.name, call.given) {
     ("sadd", [key, _, ..]) => {
       let items = different(key)?
-      let all = items.union(Set.from_array(call.given.skip(1)))
+      let all = items.union(SortedSet.from_array(call.given.skip(1)))
       change(key, Different(all))
       counted(all.len() - items.len())
     }
 
     ("srem", [key, _, ..]) => {
       let items = different(key)?
-      let rest = items.difference(Set.from_array(call.given.skip(1)))
+      let rest = items.difference(SortedSet.from_array(call.given.skip(1)))
       change(key, Different(rest))
       counted(items.len() - rest.len())
     }

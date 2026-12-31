@@ -244,7 +244,8 @@ impl Checker<'_, '_> {
     fn with_nearest(&self, report: Report, ty: TyId, written: &str) -> Report {
         let names = self.functions_about(ty);
         // Those of traits are too many for a list, but one of them can have been mistyped.
-        let from_traits = self.names_from_traits(ty);
+        let mut from_traits = self.names_from_traits(ty);
+        from_traits.retain(|name| !name.starts_with('_'));
         let every = [&names[..], &from_traits[..]].concat();
         asterion_resolve::nearest(report, written, &every, Listing::Close)
     }

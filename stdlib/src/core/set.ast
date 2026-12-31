@@ -9,9 +9,11 @@
 /// assert(seen.difference(Set.from_array(["tea"])).len() == 2)
 /// ```
 ///
-/// A set is a `Map` whose keys are its elements, and all that holds for one holds for the other: the
-/// elements are in their order, `contains` is fast, and `set = set.insert(item)` changes the set in
-/// place if only this variable has it.
+/// A set is a `Map` whose keys are its elements, and all that holds for one holds for the other:
+/// everything that goes through a set does it in the order of the elements, `contains` is fast, also in
+/// a large set, unless the order of the elements is written by hand, and `set = set.insert(item)`
+/// changes the set in place if only this variable has it. `SortedSet` of `std/core/sorted_set` always
+/// has its elements in their order, for programs that take the first or the last one again and again.
 ///
 /// A set has also what `Iter` gives. `map` gives an array, so nothing is lost if two results are equal.
 
@@ -20,14 +22,25 @@ import std/debug
 
 // A set looks the same as the map that it wraps.
 extern "intrinsic" {
-  fn map_find[T](set: local Set[T], item: local T, compare: fn(T, T) -> Ordering) -> usize does ()
-  fn map_put[T](set: local Set[T], place: usize, item: T, value: Unit) -> Set[T] does ()
+  fn map_collect[T: Ord](
+    items: local Array[T],
+    nothing: local Array[Unit],
+    compare: fn(T, T) -> Ordering,
+  ) -> Map[T, Unit] does ()
+
+  fn map_find[T: Ord](
+    set: local Set[T],
+    item: local T,
+    compare: fn(T, T) -> Ordering,
+  ) -> usize does ()
+
+  fn map_entries[T](set: local Set[T]) -> map_mod.Entries[T, Unit] does ()
+  fn map_put[T: Ord](set: local Set[T], place: usize, item: T, value: Unit) -> Set[T] does ()
   fn map_without[T](set: local Set[T], place: usize) -> Set[T] does ()
 }
 
-/// Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove`
-/// take the smallest one next.
-/// also: HashSet, BTreeSet, TreeSet, SortedSet, Heap, PriorityQueue
+/// Values of which no two are equal.
+/// also: HashSet
 pub(pkg) opaque type Set[T] = Map[T, Unit]
 
 /// A set without elements.
@@ -37,12 +50,7 @@ pub fn new[T]() -> Set[T] { Set(Map.new()) }
 /// The set of these elements. Of several equal ones, the first one stays.
 /// also: from, from_list, of
 pub fn from_array[T: Ord](items: local Array[T]) -> Set[T] {
-  Set(Map.from_array(items.map(fn(item) (item, ()))))
-}
-
-/// The set of elements of which each is larger than the one before it.
-fn from_sorted[T](items: Array[T]) -> Set[T] {
-  Set(map_mod.from_sorted(items, Array.repeat((), items.len())))
+  Set(map_collect(items, [], Ord.compare))
 }
 
 /// How many elements there are.
@@ -58,8 +66,8 @@ pub fn is_empty[T](set: local Set[T]) -> Bool { set.len() == 0 }
 /// Whether `item` is in the set.
 /// also: has, includes
 pub fn contains[T: Ord](set: local Set[T], item: local T) -> Bool {
-  let Set(map) = set
-  map.contains(item)
+  // The lowest bit of a place says whether the key is there.
+  map_find(set, item, Ord.compare) % 2 == 1
 }
 
 /// The set with `item`. If it is there already, the set is the same.
@@ -76,30 +84,22 @@ pub fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T] {
   map_without(set, place)
 }
 
-/// The smallest element, or `None` if there is none.
-/// also: min
-pub fn first[T](set: local Set[T]) -> Option[T] {
-  let Set(map) = set
-  map.first().map(fn((item, _)) item)
-}
-
-/// The largest element, or `None` if there is none.
-/// also: max
-pub fn last[T](set: local Set[T]) -> Option[T] {
-  let Set(map) = set
-  map.last().map(fn((item, _)) item)
-}
-
 /// The elements, in their order.
 /// also: values, to_list
 pub fn to_array[T](set: local Set[T]) -> Array[T] {
+  map_entries(set).keys
+}
+
+/// The elements in an order that means nothing.
+fn unsorted[T](set: local Set[T]) -> Array[T] {
   let Set(map) = set
-  map.keys()
+  map_mod.unsorted(map).keys
 }
 
 /// The elements for which `condition` is true.
 pub fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E {
-  from_sorted(set.to_array().filter(condition))
+  let Set(map) = set
+  Set(map.filter(fn((item, _)) condition(item)))
 }
 
 /// The elements that are in one of the sets or in both.
@@ -113,39 +113,52 @@ pub fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
 /// The elements that are in both sets.
 /// also: intersect, bit_and
 pub fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T] {
+  let mut both: Set[T] = new()
   if set.len() <= other.len() {
-    return set.filter(fn(item) other.contains(item))
+    for item in set.unsorted() {
+      if other.contains(item) { both = both.insert(item) }
+    }
+    return both
   }
 
   // Of two equal elements, that of this set stays.
   let Set(map) = set
-  from_sorted(other.filter_map(fn(item) map_mod.entry(map, item).map(fn((own, _)) own)))
+  for item in other.unsorted() {
+    if let Some(own) = map_mod.own_key(map, item) {
+      both = both.insert(own)
+    }
+  }
+
+  both
 }
 
 /// The elements that are not in `other`.
 /// also: minus, sub, subtract, except
 pub fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T] {
-  if other.len() <= set.len() / map_mod.few {
-    let mut left = set
-    for item in other { left = left.remove(item) }
+  let mut left = set
+  if other.len() <= set.len() {
+    for item in other.unsorted() { left = left.remove(item) }
     return left
   }
 
-  set.filter(fn(item) !other.contains(item))
+  for item in set.unsorted() {
+    if other.contains(item) { left = left.remove(item) }
+  }
+  left
 }
 
 /// Whether all elements are in `other` too.
 /// also: is_subset_of
 pub fn is_subset[T: Ord](set: local Set[T], other: local Set[T]) -> Bool {
-  set.len() <= other.len() && set.all(fn(item) other.contains(item))
+  set.len() <= other.len() && set.unsorted().all(fn(item) other.contains(item))
 }
 
 /// Whether no element is in both sets.
 pub fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool {
   if set.len() <= other.len() {
-    !set.any(fn(item) other.contains(item))
+    !set.unsorted().any(fn(item) other.contains(item))
   } else {
-    !other.any(fn(item) set.contains(item))
+    !other.unsorted().any(fn(item) set.contains(item))
   }
 }
 
@@ -175,14 +188,14 @@ impl[T: Debug] Debug for Set[T] {
 /// The state is that of a map.
 impl[T] Iter for Set[T] {
   type Item = T
-  type State = usize
+  type State = map_mod.Walk[T, Unit]
 
-  fn start(self) -> usize {
+  fn start(self) -> map_mod.Walk[T, Unit] {
     let Set(map) = self
     Iter.start(map)
   }
 
-  fn next(self, state: usize) -> Option[(T, usize)] {
+  fn next(self, state: map_mod.Walk[T, Unit]) -> Option[(T, map_mod.Walk[T, Unit])] {
     let Set(map) = self
     Iter.next(map, state).map(fn(((item, _), after)) (item, after))
   }

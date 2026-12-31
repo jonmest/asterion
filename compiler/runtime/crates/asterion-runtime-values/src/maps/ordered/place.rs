@@ -51,6 +51,11 @@ impl Place {
         }
     }
 
+    /// The word of the place after this one in the same leaf.
+    pub(super) fn after(self) -> u64 {
+        self.word + 2
+    }
+
     pub(super) fn word(self) -> u64 {
         self.word
     }

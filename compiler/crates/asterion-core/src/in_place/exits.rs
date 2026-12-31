@@ -130,7 +130,7 @@ pub(super) fn can_move(body: &Body, change: ExprId, owned: BuiltIn) -> bool {
 }
 
 /// Whether code always has the same value in a step that does not change variables: a constant, a
-/// variable that never changes, or a field of one.
+/// variable that never changes, a field of one, or the order of the keys of a map.
 pub(super) fn is_constant(body: &Body, mut expr: ExprId) -> bool {
     while let Expr::Field { value, .. } = &body.expressions[expr] {
         expr = *value;
@@ -138,7 +138,9 @@ pub(super) fn is_constant(body: &Body, mut expr: ExprId) -> bool {
     if let Expr::Variable(variable) = &body.expressions[expr] {
         return !body.variables[*variable].is_mutable;
     }
-    matches!(&body.expressions[expr], Expr::Literal(_))
+    let expr = &body.expressions[expr];
+    let is_order = matches!(expr, Expr::Function(used) if used.is_order());
+    is_order || matches!(expr, Expr::Literal(_))
 }
 
 /// Whether the change of an array in place by a built-in function never panics.
@@ -177,6 +179,7 @@ fn may_leave(expr: &Expr) -> bool {
                         | CollectionOperation::TextAppend
                         | CollectionOperation::ArrayRemove
                         | CollectionOperation::MapPut
+                        | CollectionOperation::MapNew
                         | CollectionOperation::MapWithout
                 )
         ),

@@ -268,6 +268,16 @@ fn only_reads(function: BuiltIn) -> bool {
             | BuiltIn::Collection(
                 CollectionOperation::MapFind
                     | CollectionOperation::MapValue
+                    | CollectionOperation::MapKey
+                    | CollectionOperation::MapEntries
+                    | CollectionOperation::MapUnsorted
+                    | CollectionOperation::MapRevalued
+                    | CollectionOperation::MapPicked
+                    | CollectionOperation::MapWalk
+                    | CollectionOperation::MapWalkCount
+                    | CollectionOperation::MapWalkLeft
+                    | CollectionOperation::MapWalkKey
+                    | CollectionOperation::MapWalkValue
                     | CollectionOperation::MapLeaf
                     | CollectionOperation::MapNextLeaf
             )
