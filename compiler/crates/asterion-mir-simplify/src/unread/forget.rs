@@ -4,13 +4,14 @@ use std::collections::BTreeSet;
 use std::mem;
 
 use asterion_mir::{
-    Block, Class, Function, Holds, Local, LocalId, MemberId, Statement, Value, blocks, change,
+    Block, Class, Function, FunctionId, Holds, Local, LocalId, MemberId, Statement, Value, blocks,
+    change,
 };
 
 use crate::unread::read::{self, Read};
 
-/// Changes a function, and says whether it did.
-pub(crate) fn forget(id: usize, function: &mut Function, read: &Read) -> bool {
+/// Changes a function, and says whether something in it can be left out now.
+pub(crate) fn forget(id: FunctionId, function: &mut Function, read: &Read) -> bool {
     let mut zeros = BTreeSet::new();
     let mut left = vec![&function.body];
     while let Some(Block(statements)) = left.pop() {
@@ -30,7 +31,7 @@ pub(crate) fn forget(id: usize, function: &mut Function, read: &Read) -> bool {
         has_changed: false,
     };
     let body = change.block(body);
-    let mut has_changed = change.has_changed;
+    let has_changed = change.has_changed;
     function.body = body;
     for LocalId(parameter) in function.parameters.clone() {
         // It is a number now, like the zero that calls pass. Who does not know the function still passes the value, and
@@ -42,14 +43,13 @@ pub(crate) fn forget(id: usize, function: &mut Function, read: &Read) -> bool {
             && local.class != Class::Number
         {
             local.class = Class::Number;
-            has_changed = true;
         }
     }
     has_changed
 }
 
 struct Change<'function> {
-    id: usize,
+    id: FunctionId,
     read: &'function Read,
     function: &'function mut Function,
     /// The locals with a number that the code says. A zero in the place of one saves nothing.

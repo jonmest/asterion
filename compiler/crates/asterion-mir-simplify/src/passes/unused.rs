@@ -1,5 +1,6 @@
 //! Takes out what computes a value that nobody reads, if computing it changes nothing and cannot fail.
 
+use std::collections::BTreeMap;
 use std::mem;
 
 use asterion_mir::ownership;
@@ -15,47 +16,54 @@ pub(crate) fn remove(function: &mut Function) -> bool {
         let local = u32::try_from(at).map(LocalId);
         local.map_or(0, |local| uses.of_local(local).reads)
     });
-    let given = (0..function.locals.len()).map(|at| {
-        let local = u32::try_from(at).map(LocalId);
-        let found = local.map(|local| uses.of_local(local)).unwrap_or_default();
-        found
-            .lets
-            .saturating_add(found.declares)
-            .saturating_add(found.sets)
-    });
-    let types = function.locals.iter().map(|local| match local.class {
-        Class::Unknown { types, .. } => Some(types),
-        Class::Number | Class::Object => None,
-    });
     let mut remover = Remover {
         reads: reads.collect(),
-        given: given.collect(),
-        types: types.collect(),
+        typed: typed(function, &uses),
         counted: (function.locals.iter())
             .map(|local| local.class.is_counted())
             .collect(),
         has_changed: false,
     };
     // The word with the bits of a type parameter is read wherever a count of a value of that type changes.
-    for at in 0..function.locals.len() {
-        if remover.given.get(at).is_some_and(|given| *given > 0)
-            && let Some(Some(types)) = remover.types.get(at).copied()
-        {
-            remover.change(types, |reads| *reads += 1);
-        }
+    let words = remover.typed.values().map(|typed| typed.types);
+    let words: Vec<LocalId> = words.collect();
+    for types in words {
+        remover.change(types, |reads| *reads += 1);
     }
     let body = mem::take(&mut function.body);
     function.body = remover.block(body);
     remover.has_changed
 }
 
+/// A local that holds an object if a word says so.
+struct Typed {
+    /// The word.
+    types: LocalId,
+    /// How many statements give the local a value, or say that it exists. For a parameter, the caller is one more.
+    given: u32,
+}
+
+fn typed(function: &Function, uses: &Uses) -> BTreeMap<LocalId, Typed> {
+    let locals = (0..).map(LocalId).zip(&function.locals);
+    let typed = locals.filter_map(|(id, local)| {
+        let Class::Unknown { types, .. } = local.class else {
+            return None;
+        };
+        let found = uses.of_local(id);
+        let given = found
+            .lets
+            .saturating_add(found.declares)
+            .saturating_add(found.sets);
+        (given > 0).then_some((id, Typed { types, given }))
+    });
+    typed.collect()
+}
+
 struct Remover {
     /// How often something reads each local.
     reads: Vec<u32>,
-    /// How many statements give each local a value, or say that it exists. For a parameter, the caller is one more.
-    given: Vec<u32>,
-    /// The word that says whether each local holds an object, if there is one.
-    types: Vec<Option<LocalId>>,
+    /// The locals that hold an object if a word says so, as long as some statement gives them a value.
+    typed: BTreeMap<LocalId, Typed>,
     counted: Vec<bool>,
     has_changed: bool,
 }
@@ -94,15 +102,13 @@ impl Remover {
         else {
             return;
         };
-        let position = usize::try_from(local.0).unwrap_or(usize::MAX);
-        let Some(given) = self.given.get_mut(position) else {
+        let Some(Typed { types, given }) = self.typed.get_mut(local) else {
             return;
         };
         *given = given.saturating_sub(1);
-        if *given == 0
-            && let Some(Some(types)) = self.types.get(position).copied()
-        {
-            self.change(types, |reads| *reads = reads.saturating_sub(1));
+        if *given == 0 {
+            let word = *types;
+            self.change(word, |reads| *reads = reads.saturating_sub(1));
         }
     }
 

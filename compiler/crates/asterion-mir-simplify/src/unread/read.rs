@@ -1,14 +1,12 @@
 //! Finds which places of the program are read.
 
-use std::iter;
-
 use asterion_mir::{
     Block, Class, Convention, Function, FunctionId, Holds, LocalId, MemberId, Program, Statement,
     Static, StaticField, Value, blocks, ownership,
 };
 use asterion_span::Cores;
 
-use crate::unread::Forgotten;
+use crate::unread::leave_out::Forgotten;
 
 /// A place that can hold a value: a position in one list for the whole program.
 type Place = usize;
@@ -321,18 +319,28 @@ struct Needs {
 }
 
 impl Needs {
-    fn of(count: usize, mut pairs: Vec<(Place, Place)>) -> Self {
-        pairs.sort_unstable();
-        pairs.dedup();
-        let mut starts = Vec::with_capacity(count.saturating_add(1));
-        let mut next = 0;
-        for place in 0..=count {
-            while pairs.get(next).is_some_and(|(from, _)| *from < place) {
-                next += 1;
+    fn of(count: usize, pairs: &[(Place, Place)]) -> Self {
+        // Where the places of each one start, by how many the ones before it have.
+        let mut starts = vec![0; count.saturating_add(2)];
+        for (place, _) in pairs {
+            if let Some(size) = starts.get_mut(place.saturating_add(2)) {
+                *size += 1;
             }
-            starts.push(next);
         }
-        let all = pairs.into_iter().map(|(_, needed)| needed).collect();
+        let mut sum = 0;
+        for start in &mut starts {
+            sum += *start;
+            *start = sum;
+        }
+        let mut all = vec![0; pairs.len()];
+        for (place, needed) in pairs {
+            if let Some(next) = starts.get_mut(place.saturating_add(1)) {
+                if let Some(slot) = all.get_mut(*next) {
+                    *slot = *needed;
+                }
+                *next += 1;
+            }
+        }
         Self { starts, all }
     }
 
@@ -370,7 +378,7 @@ impl Read {
                 left.extend(places.closure(id));
             }
         }
-        let needs = Needs::of(places.count, pairs);
+        let needs = Needs::of(places.count, &pairs);
         let mut read = Self {
             is_read: vec![false; places.count],
             places,
@@ -417,8 +425,8 @@ impl Read {
         is_read.is_none_or(|is_read| *is_read)
     }
 
-    pub(crate) fn reads_local(&self, function: usize, local: LocalId) -> bool {
-        self.is_read(self.places.local(function, local))
+    pub(crate) fn reads_local(&self, FunctionId(function): FunctionId, local: LocalId) -> bool {
+        self.is_read(self.places.local(index(function), local))
     }
 
     pub(crate) fn reads_parameter(&self, FunctionId(function): FunctionId, at: usize) -> bool {
@@ -467,12 +475,10 @@ impl Places {
         // Whoever gets the closure of this function reads what it captured.
         for called in &facts.handed_to {
             add(self.closure(*called), self.closure(id));
-            for field in iter::successors(Some(1_u32), |field| field.checked_add(1)) {
-                let own = self.captured(id, field);
-                if own.is_none() {
-                    break;
-                }
-                add(self.captured(*called, field), own);
+            let mut field = 1;
+            while let Some(own) = self.captured(id, field) {
+                add(self.captured(*called, field), Some(own));
+                field += 1;
             }
         }
         if let Convention::Member(member) = function.convention {

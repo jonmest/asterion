@@ -1,0 +1,113 @@
+// The compiler leaves out what no function reads: handlers, parameters, and what a closure captures. It also gives a
+// function the fields of a closure in its place. A panic lists the same calls as if everything were there.
+
+effect Writing {
+  fn starts() -> Unit
+  fn number(n: i32) -> Unit
+  fn ends() -> Unit
+}
+
+type Line = { count: i32, price: i32 }
+
+fn object[E](body: fn() -> Unit does (Writing, E)) -> Unit does Writing, E {
+  Writing.starts()
+  body()
+  Writing.ends()
+}
+
+fn field(n: i32) -> Unit does Writing {
+  if n == 0 { panic("zero") }
+  Writing.number(n)
+}
+
+trait Encode {
+  fn encode(self) -> Unit does Writing
+}
+
+impl Encode for Line {
+  fn encode(self) -> Unit does Writing {
+    object {
+      field(self.count)
+      field(self.price / (self.count - 3))
+    }
+  }
+}
+
+impl[T: Encode] Encode for Array[T] {
+  fn encode(self) -> Unit does Writing {
+    object {
+      for item in self { item.encode() }
+    }
+  }
+}
+
+fn summed[T: Encode](value: T) -> i32 {
+  let mut sum = 0
+  handle value.encode() {
+    Writing.starts() => resume(())
+    Writing.ends() => resume(())
+    Writing.number(n) => {
+      sum = sum + 10 / (n - 5)
+      resume(())
+    }
+  }
+  sum
+}
+
+/// It passes `unread` on, and no function reads it.
+fn passed(times: i32, unread: Array[Line], lines: Array[i32]) -> i32 {
+  if times > 0 { return passed(times - 1, unread, lines) + 1 }
+  lines[4]
+}
+
+test "nothing happens" {
+  assert(summed([Line { count: 1, price: -20 }, Line { count: 4, price: 6 }]) == -2 + 2 - 10 + 10)
+}
+
+// panics: zero
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:19 in MODE_42_calls_of_code_that_is_passed_on.field
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:30 in a function in MODE_42_calls_of_code_that_is_passed_on.Line.encode
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:14 in MODE_42_calls_of_code_that_is_passed_on.object
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:28 in MODE_42_calls_of_code_that_is_passed_on.Line.encode
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:39 in a function in MODE_42_calls_of_code_that_is_passed_on.Array[T].encode
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:14 in MODE_42_calls_of_code_that_is_passed_on.object
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:37 in MODE_42_calls_of_code_that_is_passed_on.Array[T].encode
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:46 in MODE_42_calls_of_code_that_is_passed_on.summed
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:78 in test "a function that the block calls"
+test "a function that the block calls" {
+  assert(summed([Line { count: 1, price: 8 }, Line { count: 0, price: 1 }]) == 0)
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:31 in a function in MODE_42_calls_of_code_that_is_passed_on.Line.encode
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:14 in MODE_42_calls_of_code_that_is_passed_on.object
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:28 in MODE_42_calls_of_code_that_is_passed_on.Line.encode
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:39 in a function in MODE_42_calls_of_code_that_is_passed_on.Array[T].encode
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:14 in MODE_42_calls_of_code_that_is_passed_on.object
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:37 in MODE_42_calls_of_code_that_is_passed_on.Array[T].encode
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:46 in MODE_42_calls_of_code_that_is_passed_on.summed
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:91 in test "the block itself"
+test "the block itself" {
+  assert(summed([Line { count: 3, price: 1 }]) == 0)
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:50 in a handler in MODE_42_calls_of_code_that_is_passed_on.summed
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:20 in MODE_42_calls_of_code_that_is_passed_on.field
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:30 in a function in MODE_42_calls_of_code_that_is_passed_on.Line.encode
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:14 in MODE_42_calls_of_code_that_is_passed_on.object
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:28 in MODE_42_calls_of_code_that_is_passed_on.Line.encode
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:46 in MODE_42_calls_of_code_that_is_passed_on.summed
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:103 in test "a clause"
+test "a clause" {
+  assert(summed(Line { count: 5, price: 1 }) == 0)
+}
+
+// panics: there is no element at position 4 in an array with 2 elements
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:60 in MODE_42_calls_of_code_that_is_passed_on.passed
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:59 in MODE_42_calls_of_code_that_is_passed_on.passed
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:59 in MODE_42_calls_of_code_that_is_passed_on.passed
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:112 in test "a function that gets what nobody reads"
+test "a function that gets what nobody reads" {
+  assert(passed(2, [Line { count: 1, price: 2 }], [1, 2]) == 3)
+}

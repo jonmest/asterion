@@ -40,8 +40,9 @@ It cannot see whether `T` in two texts is the same: `State[T]` fits `State[i32]`
 - **A closure in two parts:** a small one that looks the handlers up, and the code, which gets them as arguments. The
   small one comes to the call where the closure is known.
 
-We built the last two and measured them together, in instructions for one round. They gained nothing, so they are not in
-the compiler. A new attempt needs a new idea.
+We built the last two and measured them together, in instructions for one round. They gained nothing, so they were left
+out. A new attempt needs a new idea. Decision 0120 had one for closures: they have two parts since nobody makes an object
+of handlers that no code reads.
 
 | Program | Without | With both |
 |---|---|---|

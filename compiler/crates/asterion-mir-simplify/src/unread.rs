@@ -21,34 +21,8 @@
 //! - **A debugger**, which shows each variable. A program that is built for one does not come here.
 
 mod forget;
+mod leave_out;
 mod read;
 
-use asterion_mir::{Function, Program};
-use asterion_span::Cores;
-
-use crate::unread::read::Read;
-
-/// A place of the program that is taken for one that nobody reads, though somebody does. A test shows so that the check
-/// of MIR finds the mistake.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Forgotten(pub usize);
-
-/// Leaves out what nobody reads. Says of each function whether it changed.
-pub(crate) fn leave_out(
-    program: &mut Program,
-    forgotten: Option<Forgotten>,
-    cores: Cores,
-) -> Vec<bool> {
-    let read = Read::of(program, forgotten, cores);
-    let mut functions: Vec<(usize, bool, &mut Function)> = (program.functions.iter_mut())
-        .enumerate()
-        .map(|(id, function)| (id, false, function))
-        .collect();
-    cores.each(&mut functions, |(id, has_changed, function)| {
-        *has_changed = forget::forget(*id, function, &read);
-    });
-    functions
-        .iter()
-        .map(|(_, has_changed, _)| *has_changed)
-        .collect()
-}
+pub use leave_out::Forgotten;
+pub(crate) use leave_out::leave_out;

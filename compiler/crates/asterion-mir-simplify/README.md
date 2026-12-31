@@ -24,9 +24,13 @@ the other, in one group. For each function, two steps go round until nothing cha
 | `groups.rs`, `scalars.rs` | Takes objects apart that never leave the function: their fields become locals |
 | `unused.rs` | Takes out values that nobody reads, if calculating them changes nothing |
 
-Then **`unread.rs`** looks at all functions at once, and finds which arguments and captured values nobody reads. A call
-passes zero for them, and the functions that changed get simpler once more, so that nobody makes what was passed
-(decision 0120).
+Then two steps look at all functions at once (decision 0120):
+
+- **`opened.rs`** gives a function the fields of an object in its place, if it only reads them and some caller makes the
+  object right there.
+- **`unread.rs`** finds which arguments and captured values nobody reads. A call passes zero for them.
+
+The functions that changed go through the small passes once more, so that nobody makes what was passed.
 
 At the end, `early.rs` reads the fields of an object before something takes one of them over, and `reached.rs` takes
 out the functions, static objects, and locals that nothing names any more. `uses.rs` and `fresh.rs` are what the passes

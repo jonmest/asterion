@@ -9,6 +9,7 @@ use asterion_mir::{Function, FunctionId, Program, Site, Static, StaticId};
 use asterion_span::{Cores, Finished};
 
 use crate::inline::{self, Bodies, Body, Inliner};
+use crate::opened;
 use crate::order::{self, Group, Order};
 use crate::passes::{early, run};
 use crate::reached;
@@ -32,16 +33,28 @@ pub fn simplify_but(mut program: Program, forgotten: Option<Forgotten>, cores: C
     let Some(blank) = blank(&mut program.statics) else {
         return program;
     };
-    let all = vec![true; program.functions.len()];
-    round(&mut program, &all, blank, cores);
-    let changed = unread::leave_out(&mut program, forgotten, cores);
-    round(&mut program, &changed, blank, cores);
+    round(&mut program, blank, cores);
+    // First the fields, so that nobody passes one that is not read.
+    let mut changed = opened::open(&mut program, cores);
+    unread::leave_out(&mut program, &mut changed, forgotten, cores);
+    let statics = &program.statics;
+    let changed = program.functions.iter_mut().zip(changed);
+    let mut changed: Vec<&mut Function> = changed
+        .filter(|(_, has_changed)| *has_changed)
+        .map(|(function, _)| function)
+        .collect();
+    // No code of others comes to them any more: what they call is as it was, only with less to do.
+    cores.each(&mut changed, |function| {
+        run::until_nothing_changes(function, statics, blank);
+        early::read_first(function);
+        reached::only_used_locals(function);
+    });
     reached::only_reached(&mut program);
     program
 }
 
-/// Makes the functions simpler that `is_asked` says.
-fn round(program: &mut Program, is_asked: &[bool], blank: StaticId, cores: Cores) {
+/// Makes each function simpler, after those that it calls.
+fn round(program: &mut Program, blank: StaticId, cores: Cores) {
     let Order {
         groups,
         group_of,
@@ -54,7 +67,6 @@ fn round(program: &mut Program, is_asked: &[bool], blank: StaticId, cores: Cores
         blank,
         sites: &sites,
         group_of,
-        is_asked,
     };
     let functions = mem::take(&mut program.functions).into_iter();
     let mut functions: Vec<Option<Function>> = functions.map(Some).collect();
@@ -120,8 +132,6 @@ struct Whole<'program> {
     sites: &'program Sites,
     /// The position of the group of each function.
     group_of: Vec<Option<usize>>,
-    /// Whether each function gets simpler. The others are as simple as they get.
-    is_asked: &'program [bool],
 }
 
 impl Whole<'_> {
@@ -145,10 +155,7 @@ impl Whole<'_> {
             panics: self.panics,
         };
         for Numbered { id, function } in &mut functions {
-            let is_asked = order::position(*id).and_then(|id| self.is_asked.get(id));
-            if is_asked == Some(&true) {
-                self.simpler_function(function, &mut inliner);
-            }
+            self.simpler_function(function, &mut inliner);
             if let Some(body) = inline::body_of(function, *id) {
                 inliner.bodies.own.insert(*id, body);
             }

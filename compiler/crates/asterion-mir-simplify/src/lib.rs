@@ -5,6 +5,7 @@
 
 mod fresh;
 mod inline;
+mod opened;
 mod order;
 mod passes;
 mod reached;

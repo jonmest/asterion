@@ -310,7 +310,7 @@ fn main() -> Unit does Async, Console, Files, Inspect, Fail[InspectError], Fail[
 "#;
 
 /// A profile, unpacked by the program `gzip`, as text in which its names can be found.
-fn unpacked(path: &Path) -> String {
+pub(super) fn unpacked(path: &Path) -> String {
     let unpacked = Command::new("gzip").arg("-dc").arg(path).output().unwrap();
     let errors = String::from_utf8_lossy(&unpacked.stderr);
     assert!(unpacked.status.success(), "{errors}");

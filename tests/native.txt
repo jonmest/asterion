@@ -97,6 +97,7 @@ effects/MODE_26_where_a_panic_is.ast
 effects/MODE_42_calls_in_tail_position.ast
 effects/MODE_42_calls_of_a_panic.ast
 effects/MODE_42_calls_of_a_panic_in_a_fold.ast
+effects/MODE_42_calls_of_code_that_is_passed_on.ast
 expressions/EXP_01_expression_values.ast
 expressions/EXP_02_blocks.ast
 expressions/EXP_03_order.ast
