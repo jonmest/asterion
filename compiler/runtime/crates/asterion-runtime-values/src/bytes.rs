@@ -13,32 +13,8 @@ pub fn array(bytes: &[u8]) -> u64 {
 /// The same with the bytes of several parts, one after the other.
 #[must_use]
 pub fn joined<Part: AsRef<[u8]>>(parts: &[Part]) -> u64 {
-    let left = parts.iter().map(|part| part.as_ref().len()).sum();
-    let bytes = parts.iter().flat_map(Part::as_ref);
-    arrays::of_numbers(Counted { bytes, left }.map(|byte| u64::from(*byte)))
+    arrays::of_bytes(parts)
 }
-
-/// An iterator whose length was counted before.
-struct Counted<Bytes> {
-    bytes: Bytes,
-    left: usize,
-}
-
-impl<Bytes: Iterator> Iterator for Counted<Bytes> {
-    type Item = Bytes::Item;
-
-    fn next(&mut self) -> Option<Bytes::Item> {
-        let next = self.bytes.next()?;
-        self.left = self.left.saturating_sub(1);
-        Some(next)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        (self.left, Some(self.left))
-    }
-}
-
-impl<Bytes: Iterator> ExactSizeIterator for Counted<Bytes> {}
 
 /// A new array of `u8` with these bytes, which are a secret: its memory is overwritten when it is
 /// freed.
