@@ -90,3 +90,25 @@ fn an_object_stays_where_it_is_if_two_places_or_a_loop_use_it() {
         "{text}"
     );
 }
+
+/// The object has the value that the variable had, and not the one that it gets afterwards.
+// [ARC-11]
+#[test]
+fn an_object_stays_before_a_change_of_a_variable_that_it_has_the_value_of() {
+    let set = |value| Statement::Set(passes::l(6), passes::l(value));
+    let body = vec![
+        Statement::Declare(passes::l(6)),
+        passes::when(1, vec![set(1)], vec![set(2)]),
+        passes::define(4, passes::object(0, &[6])),
+        set(1),
+        passes::define(5, Value::CallClosure(passes::l(3), vec![passes::l(6)])),
+        passes::when(
+            2,
+            vec![Statement::SetGlobal(GlobalId(0), passes::l(4))],
+            vec![],
+        ),
+        Statement::Return(passes::l(2)),
+    ];
+    let locals = "part* number wanted step* made* called variable";
+    assert!(!is_later(passes::function("main", 4, locals, body)));
+}
