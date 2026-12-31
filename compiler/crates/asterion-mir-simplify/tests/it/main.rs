@@ -15,6 +15,8 @@ mod opened;
 #[cfg(test)]
 mod passes;
 #[cfg(test)]
+mod requests;
+#[cfg(test)]
 mod results;
 #[cfg(test)]
 mod room;
