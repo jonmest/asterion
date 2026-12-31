@@ -88,8 +88,8 @@ pub(crate) struct Translator<'program, 'builder> {
     pub(super) given_back: Vec<Value>,
     /// While a value is translated: the block that its panics go to, with the message.
     pub(crate) panic_block: Option<Block>,
-    /// Whether the value that is translated only panics, and something is let go of before its check.
-    pub(crate) lets_go_first: bool,
+    /// Where a value goes on that only panics.
+    pub(crate) after_panic: AfterPanic,
     /// The blocks of panics that no `Stopped` took yet, which end in a trap if none does.
     pub(super) unchecked: Vec<Block>,
     /// The ways out that several checks share.
@@ -106,6 +106,16 @@ pub(crate) struct Translator<'program, 'builder> {
     pub(crate) location: SourceLoc,
     /// What a debugger has to know, in a program that is built for one.
     pub(super) watch: Option<Watch<'program>>,
+}
+
+/// Where the code goes after a value that only panics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AfterPanic {
+    /// Right to its check, or nowhere if it has none.
+    Leaves,
+    /// To the statements before its check, which let go of something. They have to run on the way of the panic, as there
+    /// is no other one.
+    LetsGo,
 }
 
 /// A value that gave back a stop signal besides it (ARC-26).
@@ -168,7 +178,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             further: BTreeMap::new(),
             given_back: Vec::new(),
             panic_block: None,
-            lets_go_first: false,
+            after_panic: AfterPanic::Leaves,
             unchecked: Vec::new(),
             exits: Exits::default(),
             cold: false,
@@ -252,7 +262,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             }
             self.cold = outside || rare.is_some_and(|first| position >= first);
             let location = self.location;
-            self.lets_go_first = values::lets_go_first(statements, position);
+            self.after_panic = values::after_panic(statements, position);
             self.statement(statement)?;
             if let (Some(watch), Statement::Let(local, _) | Statement::Declare(local)) =
                 (&mut self.watch, statement)

@@ -10,7 +10,7 @@ use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{Inst, InstBuilder, StackSlotData, StackSlotKind, Value};
 
 use crate::facts::Truth;
-use crate::function::{self, Given, Kind, LastCall, RESULTS, Translator, signature};
+use crate::function::{self, AfterPanic, Given, Kind, LastCall, RESULTS, Translator, signature};
 use crate::numbers::Operands;
 use crate::problem::{Made, Problem};
 use crate::symbols::Symbol;
@@ -151,7 +151,7 @@ impl Translator<'_, '_> {
             Returns::Pair => self.runtime_pair(local, function, &arguments),
             Returns::Panic => {
                 let message = self.runtime(function, &arguments)?;
-                if self.lets_go_first {
+                if self.after_panic == AfterPanic::LetsGo {
                     let signal = self.builder.ins().iconst(I64, PANICKED.cast_signed());
                     let value = message;
                     self.last_call = Some(LastCall {
@@ -400,19 +400,21 @@ pub(crate) fn field_offset(field: u32) -> Made<i32> {
         .ok_or(Problem::TooLarge)
 }
 
-/// Whether the statement at `position` is a call that only panics, whose check comes after letting go of something. That
-/// has to happen on the way of the panic, as there is no other one.
-pub(crate) fn lets_go_first(statements: &[Statement], position: usize) -> bool {
+/// Where the code goes after the statement at `position`, if that only panics.
+pub(crate) fn after_panic(statements: &[Statement], position: usize) -> AfterPanic {
     let mut left = statements.iter().skip(position);
     let Some(Statement::Let(_, MirValue::Runtime(function, _))) = left.next() else {
-        return false;
+        return AfterPanic::Leaves;
     };
     let is_count =
         |statement: &&Statement| matches!(statement, Statement::Dup(_) | Statement::Drop(_));
     let counts = left.clone().take_while(is_count).count();
-    function.returns() == Returns::Panic
-        && counts > 0
-        && matches!(left.nth(counts), Some(Statement::Stopped { .. }))
+    let is_checked = matches!(left.nth(counts), Some(Statement::Stopped { .. }));
+    if function.returns() == Returns::Panic && counts > 0 && is_checked {
+        AfterPanic::LetsGo
+    } else {
+        AfterPanic::Leaves
+    }
 }
 
 /// Where the rarely run code of a block starts: if a block ends in a panic or leaves the function,

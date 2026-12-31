@@ -427,8 +427,10 @@ impl Ends {
     /// the `Stopped` after the call checked the whole call.
     fn lead(&mut self, Block(statements): Block, mut checks: Option<&mut Into<'_>>) -> Block {
         let mut output = Vec::new();
-        let mut left = statements.into_iter().peekable();
-        while let Some(mut statement) = left.next() {
+        let unchecked: Vec<bool> = (0..statements.len())
+            .map(|position| ownership::is_unchecked(&statements, position))
+            .collect();
+        for (mut statement, is_unchecked) in statements.into_iter().zip(unchecked) {
             for inner in change::inner_blocks(&mut statement) {
                 *inner = self.lead(mem::take(inner), checks.as_deref_mut());
             }
@@ -440,10 +442,9 @@ impl Ends {
                 (Statement::Unwind { value, signal }, Some(stop)) => {
                     output.extend(stop.with(*value, *signal));
                 }
-                (Statement::Let(_, value), Some(stop)) if ownership::gives_signal(value) => {
+                (Statement::Let(..), Some(stop)) if is_unchecked => {
                     output.push(statement);
-                    let is_checked = matches!(left.peek(), Some(Statement::Stopped { .. }));
-                    if !is_checked && let Some(into) = checks.as_deref_mut() {
+                    if let Some(into) = checks.as_deref_mut() {
                         output.extend(stop.check(into));
                     }
                 }
