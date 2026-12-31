@@ -23,7 +23,7 @@ pub use layout::{
     WALK_COUNT, WALK_LEFT, WALK_START, WORD, mask_offset, words_of,
 };
 pub use lines::{Line, Lines, Place, write_lines};
-pub use machine::Machine;
+pub use machine::{Machine, X64_NEEDS};
 pub use natives::{LibraryType, Native};
 pub use places::PlaceStep;
 pub use signals::{FAILED, FIBER_MARK, PANICKED, TOKEN_MARK};

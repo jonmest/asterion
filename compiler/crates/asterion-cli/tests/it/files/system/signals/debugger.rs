@@ -25,7 +25,7 @@ fn installed(program: &str) -> Option<PathBuf> {
 }
 
 /// Whether a debugger is there. `just test` prints the answer.
-fn has(debugger: &str) -> bool {
+pub(super) fn has(debugger: &str) -> bool {
     let is_there = installed(debugger).is_some();
     let did = if is_there {
         "ran"
@@ -39,7 +39,7 @@ fn has(debugger: &str) -> bool {
 }
 
 /// A folder for the `PATH` in which only these programs are, and what the shell needs.
-fn only(name: &str, programs: &[&str]) -> PathBuf {
+pub(super) fn only(name: &str, programs: &[&str]) -> PathBuf {
     let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     // A test that was stopped may have left it.
     fs::remove_dir_all(&place).ok();
@@ -52,7 +52,7 @@ fn only(name: &str, programs: &[&str]) -> PathBuf {
 
 /// Runs `asterion debug` with these arguments and only the programs in `path`, and gives the commands
 /// to the debugger.
-fn debug(path: &Path, arguments: &[&str], commands: &[&str]) -> String {
+pub(super) fn debug(path: &Path, arguments: &[&str], commands: &[&str]) -> String {
     let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
         .arg("debug")
         .args(arguments)
@@ -74,7 +74,7 @@ fn debug(path: &Path, arguments: &[&str], commands: &[&str]) -> String {
 }
 
 /// Checks that the text has these parts in this order.
-fn assert_in_order(text: &str, parts: &[&str]) {
+pub(super) fn assert_in_order(text: &str, parts: &[&str]) {
     let mut rest = text;
     for part in parts {
         let found = rest.split_once(part);

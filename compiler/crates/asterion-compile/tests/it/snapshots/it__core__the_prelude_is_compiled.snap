@@ -6250,23 +6250,189 @@ fn impl Ord for (A,B,C,D,E,F).compare[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F:
   #6 result: Ordering => #6
 }
 fn impl Ord for (A,B,C,D,E,F)._hash[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord](#0 self: (A, B, C, D, E, F)) hash_both(hash_both(hash_both(hash_both(hash_both(_hash[A] by {#0}(#0.0), _hash[B] by {#1}(#0.1)), _hash[C] by {#2}(#0.2)), _hash[D] by {#3}(#0.3)), _hash[E] by {#4}(#0.4)), _hash[F] by {#5}(#0.5))
-fn impl Eq for Decimal.eq(#0 self: Decimal, #1 other: Decimal) match Bool.equal(#0.is_negative, #1.is_negative) {
+fn impl Eq for Digits.eq(#0 self: Digits, #1 other: Digits) match Bool.equal(#0.is_negative, #1.is_negative) {
   true => match impl Eq for Array[T].eq(#0.parts, #1.parts) {
     true => usize.equal(#0.places, #1.places)
     false => false
   }
   false => false
 }
+fn normal(#0 is_negative: Bool, #1 parts: Array[usize], #2 places: usize) {
+  match is_empty[usize](#1) {
+    true => return Digits { is_negative: false, parts: Array[usize].of(), places: 0usize }
+    false => ()
+  }
+  let #3 zeros: usize = trailing_zeros(#1, #2)
+  let #4 parts: Array[usize] = match usize.equal(#3, 0usize) {
+    true => #1
+    false => without_last(#1, #3)
+  }
+  Digits { is_negative: #0, parts: #4, places: usize.subtract(#2, #3) }
+}
+fn sum(#0 one: Digits, #1 other: Digits) {
+  let #2 places: usize = impl Ord for usize.max(#0.places, #1.places)
+  let #3 mine: Array[usize] = times_ten(#0.parts, usize.subtract(#2, #0.places))
+  let #4 theirs: Array[usize] = times_ten(#1.parts, usize.subtract(#2, #1.places))
+  match Bool.equal(#0.is_negative, #1.is_negative) {
+    true => normal(#0.is_negative, sum_of(#3, #4), #2)
+    false => match impl Eq for Ordering.eq(compared(#3, #4), Ordering.Less { }) {
+      true => normal(#1.is_negative, difference(#4, #3), #2)
+      false => normal(#0.is_negative, difference(#3, #4), #2)
+    }
+  }
+}
+fn times(#0 one: Digits, #1 other: Digits) normal(Bool.not_equal(#0.is_negative, #1.is_negative), product(#0.parts, #1.parts), usize.add(#0.places, #1.places))
+fn order(#0 one: Digits, #1 other: Digits) {
+  match Bool.not_equal(#0.is_negative, #1.is_negative) {
+    true => return match #0.is_negative {
+      true => Ordering.Less { }
+      false => Ordering.Greater { }
+    }
+    false => ()
+  }
+  let #2 places: usize = impl Ord for usize.max(#0.places, #1.places)
+  let #3 mine: Array[usize] = times_ten(#0.parts, usize.subtract(#2, #0.places))
+  let #4 theirs: Array[usize] = times_ten(#1.parts, usize.subtract(#2, #1.places))
+  let #5 order: Ordering = compared(#3, #4)
+  match #0.is_negative {
+    true => reverse(#5)
+    false => #5
+  }
+}
+fn rounded(#0 value: Digits, #1 places: usize) {
+  let #2 extra: usize = usize.subtract(#0.places, #1)
+  let #3 half: Array[usize] = times_ten(Array[usize].of(5usize), usize.subtract(#2, 1usize))
+  normal(#0.is_negative, without_last(sum_of(#0.parts, #3), #2), #1)
+}
+fn divided(#0 value: Digits, #1 divisor: Digits, #2 places: usize) {
+  let #3 large: Array[usize] = times_ten(#0.parts, usize.add(#1.places, #2))
+  let #4 small: Array[usize] = times_ten(#1.parts, #0.places)
+  let #5 large: Array[usize] = sum_of(multiple(#3, 2usize), #4)
+  let #6 parts: Array[usize] = quotient(#5, multiple(#4, 2usize))
+  normal(Bool.not_equal(#0.is_negative, #1.is_negative), #6, #2)
+}
+fn text(#0 value: Digits, #1 places: usize) {
+  let #2 digits: String = text_of(#0.parts)
+  let #3 digits: String = pad_end(#2, usize.subtract(usize.add(byte_len(#2), #1), #0.places), '0')
+  let #4 digits: String = pad_start(#3, usize.add(#1, 1usize), '0')
+  let #5 sign: String = match #0.is_negative {
+    true => "-"
+    false => ""
+  }
+  match usize.equal(#1, 0usize) {
+    true => return join(#5, #4)
+    false => ()
+  }
+  let #6 point: usize = usize.subtract(byte_len(#4), #1)
+  join(#5, take(#4, #6), ".", skip(#4, #6))
+}
+fn impl Eq for Decimal.eq(#0 self: Decimal, #1 other: Decimal) match #0 {
+  Short{digits: #2 left_digits: i64, places: #3 left_places: usize} => match #1 {
+    Short{digits: #4 right_digits: i64, places: #5 right_places: usize} => match i64.equal(#2, #4) {
+      true => usize.equal(#3, #5)
+      false => false
+    }
+    _ => false
+  }
+  Long{_0: #6 left_0: Digits} => match #1 {
+    Long{_0: #7 right_0: Digits} => impl Eq for Digits.eq(#6, #7)
+    _ => false
+  }
+}
 fn decimal(#0 text: Array[String], #1 _values: Array[Never]) expect[Decimal, NumberError] by {impl Debug for NumberError}(try #2 handler: Fail[NumberError] parse(join(#0, "")) with #2, "a number")
-fn new[N: Integer](#0 number: N) normal(match compare[N] by {#0.Numeric.Ord}(#0, from_u64[N] by {#0.Numeric}(0u64)) {
-  Less{} => true
-  _ => false
-}, whole_of(unsigned_abs[N] by {#0}(#0)), 0usize)
+fn new[N: Integer](#0 number: N) {
+  let #1 size: u64 = unsigned_abs[N] by {#0}(#0)
+  match u64.less(#1, impl Numeric for i64.to_u64(most)) {
+    true => {
+      let #2 digits: i64 = impl Numeric for u64.to_i64(#1)
+      Decimal.Short { digits: match match compare[N] by {#0.Numeric.Ord}(#0, from_u64[N] by {#0.Numeric}(0u64)) {
+        Less{} => true
+        _ => false
+      } {
+        true => i64.negate(#2)
+        false => #2
+      }, places: 0usize }
+    }
+    false => Decimal.Long { _0: normal(match compare[N] by {#0.Numeric.Ord}(#0, from_u64[N] by {#0.Numeric}(0u64)) {
+      Less{} => true
+      _ => false
+    }, whole_of(#1), 0usize) }
+  }
+}
 fn from_f64(#0 number: f64) match is_finite_f64(#0) {
   true => ok[Decimal, NumberError](try #1 handler: Fail[NumberError] parse(without_exponent(join(f64.text(#0)))) with #1)
   false => Option[Decimal].None { }
 }
 fn parse(#0 text: String) does Fail[NumberError] {
+  let #1 source: Source = new(join(#0))
+  let #2 start: usize = match u32.equal(unit(#1, 0usize), 45u32) {
+    true => 1usize
+    false => 0usize
+  }
+  match usize.greater(usize.subtract(units(#1), #2), most_digits) {
+    true => return parse_long(#0)
+    false => ()
+  }
+  let mut #3 digits: i64 = 0i64
+  let mut #4 places: usize = 0usize
+  let mut #5 has_point: Bool = false
+  {
+    let #6 items: Range[usize] = range[usize] by {impl Step for usize}(#2, units(#1))
+    let mut #7 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#6)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#6, #7) {
+      Some{_0: (#9 at: usize, #8 next: Option[usize])} => {
+        #7 = #8
+        {
+          let #10 code: u32 = unit(#1, #9)
+          match match u32.greater_or_equal(#10, 48u32) {
+            true => u32.less_or_equal(#10, 57u32)
+            false => false
+          } {
+            true => {
+              #3 = i64.add(i64.multiply(#3, 10i64), convert_u32_to_i64(u32.subtract(#10, 48u32)))
+              match #5 {
+                true => {
+                  #4 = usize.add(#4, 1usize)
+                  ()
+                }
+                false => ()
+              }
+            }
+            false => match match match u32.equal(#10, 46u32) {
+              true => not(#5)
+              false => false
+            } {
+              true => usize.greater(#9, #2)
+              false => false
+            } {
+              true => {
+                #5 = true
+                ()
+              }
+              false => perform Fail[NumberError].raise(NumberError.NotANumber { })
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match match usize.equal(units(#1), #2) {
+    true => true
+    false => match #5 {
+      true => usize.equal(#4, 0usize)
+      false => false
+    }
+  } {
+    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+    false => ()
+  }
+  short(match usize.equal(#2, 1usize) {
+    true => i64.negate(#3)
+    false => #3
+  }, #4)
+}
+fn parse_long(#0 text: String) does Fail[NumberError] {
   let #1 characters: Array[Char] = chars(#0)
   let #2 is_negative: Bool = impl Eq for Option[T].eq[Char] by {impl Eq for Char}(first[Char](#1), Option[Char].Some { _0: '-' })
   let #3 digits: Array[Char] = match #2 {
@@ -6326,105 +6492,272 @@ fn parse(#0 text: String) does Fail[NumberError] {
     }
     false => break loop0
   }
-  normal(#2, trimmed(array_share(#13)), #7)
+  of_long(normal(#2, trimmed(array_share(#13)), #7))
 }
-fn to_f64(#0 value: Decimal) read_f64(text(#0, #0.places))
-fn try_to_i64(#0 value: Decimal) match usize.greater(#0.places, 0usize) {
-  true => Option[i64].None { }
-  false => ok[i64, NumberError](try #1 handler: Fail[NumberError] impl Integer for i64.parse(text(#0, 0usize)) with #1)
+fn to_f64(#0 value: Decimal) match #0 {
+  Short{digits: #1 digits: i64, places: #2 places: usize} if match i64.less_or_equal(impl Integer for i64.abs(#1), 9007199254740992i64) {
+    true => usize.less_or_equal(#2, most_digits)
+    false => false
+  } => f64.divide(convert_i64_to_f64(#1), convert_i64_to_f64(power_of_ten(#2)))
+  _ => read_f64(text(#0, places(#0)))
 }
-fn places(#0 value: Decimal) #0.places
-fn to_fixed(#0 value: Decimal, #1 places: usize) text(round(#0, #1), #1)
-fn abs(#0 value: Decimal) Decimal { is_negative: false, parts: #0.parts, places: #0.places }
-fn round(#0 value: Decimal, #1 places: usize) {
-  match usize.less_or_equal(#0.places, #1) {
-    true => return Decimal { places: #0.places, is_negative: #0.is_negative, parts: #0.parts }
-    false => ()
+fn try_to_i64(#0 value: Decimal) match #0 {
+  Short{digits: #1 digits: i64, places: #2 places: usize} => match usize.greater(#2, 0usize) {
+    true => Option[i64].None { }
+    false => Option[i64].Some { _0: #1 }
   }
-  let #2 extra: usize = usize.subtract(#0.places, #1)
-  let #3 half: Array[usize] = times_ten(Array[usize].of(5usize), usize.subtract(#2, 1usize))
-  normal(#0.is_negative, without_last(sum_of(#0.parts, #3), #2), #1)
+  Long{_0: #3 number: Digits} => match usize.greater(#3.places, 0usize) {
+    true => Option[i64].None { }
+    false => ok[i64, NumberError](try #4 handler: Fail[NumberError] impl Integer for i64.parse(text(#3, 0usize)) with #4)
+  }
+}
+fn places(#0 value: Decimal) match #0 {
+  Short{places: #1 places: usize} => #1
+  Long{_0: #2 number: Digits} => #2.places
+}
+fn to_fixed(#0 value: Decimal, #1 places: usize) text(round(#0, #1), #1)
+fn abs(#0 value: Decimal) match #0 {
+  Short{digits: #1 digits: i64, places: #2 places: usize} => Decimal.Short { digits: impl Integer for i64.abs(#1), places: #2 }
+  Long{_0: #3 number: Digits} => Decimal.Long { _0: Digits { is_negative: false, parts: #3.parts, places: #3.places } }
+}
+fn round(#0 value: Decimal, #1 places: usize) match #0 {
+  Short{digits: #2 digits: i64, places: #3 own: usize} => {
+    match usize.less_or_equal(#3, #1) {
+      true => return Decimal.Short { digits: #2, places: #3 }
+      false => ()
+    }
+    let #4 extra: usize = usize.subtract(#3, #1)
+    match usize.greater(#4, most_digits) {
+      true => return impl Zero for Decimal.zero()
+      false => ()
+    }
+    short(quotient(#2, power_of_ten(#4)), #1)
+  }
+  Long{_0: #5 number: Digits} => match usize.less_or_equal(#5.places, #1) {
+    true => Decimal.Long { _0: Digits { places: #5.places, is_negative: #5.is_negative, parts: #5.parts } }
+    false => of_long(rounded(#5, #1))
+  }
 }
 fn divide(#0 value: Decimal, #1 divisor: Decimal, #2 places: usize) {
-  match is_empty[usize](#1.parts) {
-    true => return Option[Decimal].None { }
-    false => ()
+  match #1 {
+    Short{digits: #3 small: i64, places: #4 of_small: usize} => {
+      match i64.equal(#3, 0i64) {
+        true => return Option[Decimal].None { }
+        false => ()
+      }
+      match #0 {
+        Short{digits: #5 large: i64, places: #6 of_large: usize} => {
+          let #7 more: usize = usize.add(#4, #2)
+          match match usize.greater_or_equal(#7, #6) {
+            true => has_room(#5, usize.subtract(#7, #6))
+            false => false
+          } {
+            true => return Option[Decimal].Some { _0: short(quotient(i64.multiply(#5, power_of_ten(usize.subtract(#7, #6))), #3), #2) }
+            false => ()
+          }
+          match match usize.less(#7, #6) {
+            true => has_room(#3, usize.subtract(#6, #7))
+            false => false
+          } {
+            true => return Option[Decimal].Some { _0: short(quotient(#5, i64.multiply(#3, power_of_ten(usize.subtract(#6, #7)))), #2) }
+            false => ()
+          }
+        }
+        _ => ()
+      }
+    }
+    _ => ()
   }
-  let #3 large: Array[usize] = times_ten(#0.parts, usize.add(#1.places, #2))
-  let #4 small: Array[usize] = times_ten(#1.parts, #0.places)
-  let #5 large: Array[usize] = sum_of(multiple(#3, 2usize), #4)
-  let #6 parts: Array[usize] = quotient(#5, multiple(#4, 2usize))
-  Option[Decimal].Some { _0: normal(Bool.not_equal(#0.is_negative, #1.is_negative), #6, #2) }
+  Option[Decimal].Some { _0: of_long(divided(to_long(#0), to_long(#1), #2)) }
 }
 fn impl Add for Decimal.add(#0 self: Decimal, #1 other: Decimal) {
-  let #2 places: usize = impl Ord for usize.max(#0.places, #1.places)
-  let #3 mine: Array[usize] = times_ten(#0.parts, usize.subtract(#2, #0.places))
-  let #4 theirs: Array[usize] = times_ten(#1.parts, usize.subtract(#2, #1.places))
-  match Bool.equal(#0.is_negative, #1.is_negative) {
-    true => normal(#0.is_negative, sum_of(#3, #4), #2)
-    false => match impl Eq for Ordering.eq(compared(#3, #4), Ordering.Less { }) {
-      true => normal(#1.is_negative, difference(#4, #3), #2)
-      false => normal(#0.is_negative, difference(#3, #4), #2)
+  match #0 {
+    Short{digits: #2 one: i64, places: #3 of_one: usize} => match #1 {
+      Short{digits: #4 two: i64, places: #5 of_two: usize} => {
+        match usize.equal(#3, #5) {
+          true => return short(i64.add(#2, #4), #3)
+          false => ()
+        }
+        match match usize.less(#3, #5) {
+          true => has_room(#2, usize.subtract(#5, #3))
+          false => false
+        } {
+          true => return short(i64.add(i64.multiply(#2, power_of_ten(usize.subtract(#5, #3))), #4), #5)
+          false => ()
+        }
+        match match usize.greater(#3, #5) {
+          true => has_room(#4, usize.subtract(#3, #5))
+          false => false
+        } {
+          true => return short(i64.add(#2, i64.multiply(#4, power_of_ten(usize.subtract(#3, #5)))), #3)
+          false => ()
+        }
+      }
+      _ => ()
     }
+    _ => ()
   }
+  of_long(sum(to_long(#0), to_long(#1)))
 }
-fn impl Neg for Decimal.neg(#0 self: Decimal) Decimal { is_negative: match not(#0.is_negative) {
-  true => not(is_empty[usize](#0.parts))
-  false => false
-}, parts: #0.parts, places: #0.places }
+fn impl Neg for Decimal.neg(#0 self: Decimal) match #0 {
+  Short{digits: #1 digits: i64, places: #2 places: usize} => Decimal.Short { digits: i64.negate(#1), places: #2 }
+  Long{_0: #3 number: Digits} => Decimal.Long { _0: Digits { is_negative: not(#3.is_negative), parts: #3.parts, places: #3.places } }
+}
 fn impl Sub for Decimal.sub(#0 self: Decimal, #1 other: Decimal) impl Add for Decimal.add(#0, impl Neg for Decimal.neg(#1))
 fn impl Mul for Decimal.mul(#0 self: Decimal, #1 other: Decimal) {
-  let #2 is_negative: Bool = Bool.not_equal(#0.is_negative, #1.is_negative)
-  normal(#2, product(#0.parts, #1.parts), usize.add(#0.places, #1.places))
-}
-fn impl Zero for Decimal.zero() Decimal { is_negative: false, parts: Array[usize].of(), places: 0usize }
-fn impl One for Decimal.one() Decimal { is_negative: false, parts: Array[usize].of(1usize), places: 0usize }
-fn impl Ord for Decimal.compare(#0 self: Decimal, #1 other: Decimal) {
-  match Bool.not_equal(#0.is_negative, #1.is_negative) {
-    true => return match #0.is_negative {
-      true => Ordering.Less { }
-      false => Ordering.Greater { }
+  match #0 {
+    Short{digits: #2 one: i64, places: #3 of_one: usize} => match #1 {
+      Short{digits: #4 two: i64, places: #5 of_two: usize} => {
+        match match i64.less_or_equal(impl Integer for i64.abs(#2), 3037000499i64) {
+          true => i64.less_or_equal(impl Integer for i64.abs(#4), 3037000499i64)
+          false => false
+        } {
+          true => return short(i64.multiply(#2, #4), usize.add(#3, #5))
+          false => ()
+        }
+        match impl Integer for i64.try_mul(#2, #4) {
+          Some{_0: #6 product: i64} => return short(#6, usize.add(#3, #5))
+          _ => ()
+        }
+      }
+      _ => ()
     }
-    false => ()
+    _ => ()
   }
-  let #2 places: usize = impl Ord for usize.max(#0.places, #1.places)
-  let #3 mine: Array[usize] = times_ten(#0.parts, usize.subtract(#2, #0.places))
-  let #4 theirs: Array[usize] = times_ten(#1.parts, usize.subtract(#2, #1.places))
-  let #5 order: Ordering = compared(#3, #4)
-  match #0.is_negative {
-    true => reverse(#5)
-    false => #5
-  }
+  of_long(times(to_long(#0), to_long(#1)))
 }
-fn impl Display for Decimal.display(#0 self: Decimal) text(#0, #0.places)
+fn impl Zero for Decimal.zero() Decimal.Short { digits: 0i64, places: 0usize }
+fn impl One for Decimal.one() Decimal.Short { digits: 1i64, places: 0usize }
+fn impl Ord for Decimal.compare(#0 self: Decimal, #1 other: Decimal) {
+  match #0 {
+    Short{digits: #2 one: i64, places: #3 of_one: usize} => match #1 {
+      Short{digits: #4 two: i64, places: #5 of_two: usize} => {
+        match usize.equal(#3, #5) {
+          true => return impl Ord for i64.compare(#2, #4)
+          false => ()
+        }
+        match match usize.less(#3, #5) {
+          true => has_room(#2, usize.subtract(#5, #3))
+          false => false
+        } {
+          true => return impl Ord for i64.compare(i64.multiply(#2, power_of_ten(usize.subtract(#5, #3))), #4)
+          false => ()
+        }
+        match match usize.greater(#3, #5) {
+          true => has_room(#4, usize.subtract(#3, #5))
+          false => false
+        } {
+          true => return impl Ord for i64.compare(#2, i64.multiply(#4, power_of_ten(usize.subtract(#3, #5))))
+          false => ()
+        }
+      }
+      _ => ()
+    }
+    _ => ()
+  }
+  order(to_long(#0), to_long(#1))
+}
+fn impl Display for Decimal.display(#0 self: Decimal) text(#0, places(#0))
 fn impl Debug for Decimal.debug(#0 self: Decimal) join("decimal\"", impl Display for Decimal.display(#0), "\"")
 fn impl Debug for Decimal.debug_parts(#0 self: Decimal) DebugParts.Number { _0: join(impl Display for Decimal.display(#0)) }
 fn text(#0 value: Decimal, #1 places: usize) {
-  let #2 digits: String = text_of(#0.parts)
-  let #3 digits: String = pad_end(#2, usize.subtract(usize.add(byte_len(#2), #1), #0.places), '0')
-  let #4 digits: String = pad_start(#3, usize.add(#1, 1usize), '0')
-  let #5 sign: String = match #0.is_negative {
-    true => "-"
-    false => ""
+  match #0 {
+    Short{digits: #2 digits: i64, places: #3 own: usize} => {
+      match usize.equal(#1, 0usize) {
+        true => return join(i64.text(#2))
+        false => ()
+      }
+      match match usize.less_or_equal(#1, most_digits) {
+        true => has_room(#2, usize.subtract(#1, #3))
+        false => false
+      } {
+        true => return with_point(i64.multiply(#2, power_of_ten(usize.subtract(#1, #3))), #1)
+        false => ()
+      }
+    }
+    _ => ()
   }
-  match usize.equal(#1, 0usize) {
-    true => return join(#5, #4)
-    false => ()
-  }
-  let #6 point: usize = usize.subtract(byte_len(#4), #1)
-  join(#5, take(#4, #6), ".", skip(#4, #6))
+  text(to_long(#0), #1)
 }
-fn normal(#0 is_negative: Bool, #1 parts: Array[usize], #2 places: usize) {
-  match is_empty[usize](#1) {
+fn most() 1000000000000000000i64
+fn has_room(#0 digits: i64, #1 count: usize) match usize.less_or_equal(#1, most_digits) {
+  true => i64.less(impl Integer for i64.abs(#0), power_of_ten(usize.subtract(most_digits, #1)))
+  false => false
+}
+fn quotient(#0 value: i64, #1 divisor: i64) {
+  let (#2 large: i64, #3 small: i64) = (impl Integer for i64.abs(#0), impl Integer for i64.abs(#1))
+  let #4 whole: i64 = i64.divide(#2, #3)
+  let #5 rest: i64 = i64.subtract(#2, i64.multiply(#4, #3))
+  let #6 size: i64 = match i64.greater_or_equal(#5, i64.subtract(#3, #5)) {
+    true => i64.add(#4, 1i64)
+    false => #4
+  }
+  match Bool.equal(i64.less(#0, 0i64), i64.less(#1, 0i64)) {
+    true => #6
+    false => i64.negate(#6)
+  }
+}
+fn short(#0 digits: i64, #1 places: usize) {
+  match i64.equal(#0, 0i64) {
     true => return impl Zero for Decimal.zero()
     false => ()
   }
-  let #3 zeros: usize = trailing_zeros(#1, #2)
-  let #4 parts: Array[usize] = match usize.equal(#3, 0usize) {
-    true => #1
-    false => without_last(#1, #3)
+  let mut #2 digits: i64 = #0
+  let mut #3 places: usize = #1
+  loop0 match match usize.greater(#3, 0usize) {
+    true => i64.equal(i64.remainder(#2, 10i64), 0i64)
+    false => false
+  } {
+    true => {
+      #2 = i64.divide(#2, 10i64)
+      #3 = usize.subtract(#3, 1usize)
+      ()
+    }
+    false => break loop0
   }
-  Decimal { is_negative: #0, parts: #4, places: usize.subtract(#2, #3) }
+  match match i64.less(#2, most) {
+    true => i64.greater(#2, i64.negate(most))
+    false => false
+  } {
+    true => Decimal.Short { digits: #2, places: #3 }
+    false => Decimal.Long { _0: Digits { is_negative: i64.less(#2, 0i64), parts: whole_of(unsigned_abs(#2)), places: #3 } }
+  }
+}
+fn of_long(#0 number: Digits) {
+  let {is_negative: #1 is_negative: Bool, parts: #2 parts: Array[usize], places: #3 places: usize} = #0
+  match match usize.greater(len[usize](#2), 3usize) {
+    true => true
+    false => match usize.equal(len[usize](#2), 3usize) {
+      true => usize.greater_or_equal(array_element(#2, 2usize), 10000usize)
+      false => false
+    }
+  } {
+    true => return Decimal.Long { _0: #0 }
+    false => ()
+  }
+  let mut #4 digits: i64 = 0i64
+  {
+    let #5 items: Array[usize] = reverse[usize](#2)
+    let mut #6 state: usize = impl Iter for Array[T].start[usize](#5)
+    loop0 match impl Iter for Array[T].next[usize](#5, #6) {
+      Some{_0: (#8 part: usize, #7 next: usize)} => {
+        #6 = #7
+        {
+          #4 = i64.add(i64.multiply(#4, 10000000i64), convert_usize_to_i64(#8))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Decimal.Short { digits: match #1 {
+    true => i64.negate(#4)
+    false => #4
+  }, places: #3 }
+}
+fn to_long(#0 value: Decimal) match #0 {
+  Short{digits: #1 digits: i64, places: #2 places: usize} => Digits { is_negative: i64.less(#1, 0i64), parts: whole_of(unsigned_abs(#1)), places: #2 }
+  Long{_0: #3 number: Digits} => Digits { places: #3.places, is_negative: #3.is_negative, parts: #3.parts }
 }
 fn digits_each() 7usize
 fn base() 10000000usize
@@ -6814,6 +7147,9 @@ fn with_one_more(#0 rest: Array[usize], #1 divisor: Array[usize], #2 start: usiz
   }
   array_share(#3)
 }
+fn most_digits() 18usize
+fn power_of_ten(#0 exponent: usize) array_element(powers, #0)
+fn powers() Array[i64].of(1i64, 10i64, 100i64, 1000i64, 10000i64, 100000i64, 1000000i64, 10000000i64, 100000000i64, 1000000000i64, 10000000000i64, 100000000000i64, 1000000000000i64, 10000000000000i64, 100000000000000i64, 1000000000000000i64, 10000000000000000i64, 100000000000000000i64, 1000000000000000000i64)
 fn without_exponent(#0 text: String) match split_once(#0, "e") {
   Some{_0: (#1 digits: String, #2 exponent: String)} => {
     let (#3 sign: String, #4 digits: String) = without_sign(#1)
@@ -6881,6 +7217,19 @@ fn after(#0 digits: String) {
     false => break loop0
   }
   join("1", from_chars(array_share(#1)))
+}
+fn with_point(#0 digits: i64, #1 places: usize) {
+  match usize.equal(#1, 0usize) {
+    true => return join(i64.text(#0))
+    false => ()
+  }
+  let (#2 size: i64, #3 by: i64) = (impl Integer for i64.abs(#0), power_of_ten(#1))
+  let #4 whole: i64 = i64.divide(#2, #3)
+  let #5 after: String = pad_start(join(i64.text(i64.subtract(#2, i64.multiply(#4, #3)))), #1, '0')
+  match i64.less(#0, 0i64) {
+    true => join("-", i64.text(#4), ".", #5)
+    false => join(i64.text(#4), ".", #5)
+  }
 }
 fn Float.from_f64[Self: Float](#0 number: f64) number_from_f64(#0)
 fn Float.infinity[Self: Float]() number_infinity()
@@ -59773,7 +60122,14 @@ fn impl Eq for Array[T].eq(#0 self: Array[usize], #1 other: Array[usize]) {
   }
   true
 }
+fn impl Numeric for i64.to_u64(#0 self: i64) impl Numeric for i64._to_u64_at("", #0)
+fn impl Numeric for u64.to_i64(#0 self: u64) impl Numeric for u64._to_i64_at("", #0)
+fn impl Numeric for u32.to_i64(#0 self: u32) convert_u32_to_i64(#0)
 fn impl Numeric for u32.to_usize(#0 self: u32) convert_u32_to_usize(#0)
+fn impl Integer for i64.abs(#0 self: i64) match i64.less(#0, 0i64) {
+  true => i64.subtract(0i64, #0)
+  false => #0
+}
 fn impl Integer for i64.parse(#0 text: String) does Fail[NumberError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[NumberError].raise(NumberError.NotANumber { })
@@ -59785,6 +60141,34 @@ fn impl Integer for i64.parse(#0 text: String) does Fail[NumberError] {
   }
   read_i64(#0)
 }
+fn impl Integer for i64.try_mul(#0 self: i64, #1 other: i64) {
+  match match i64.equal(#0, 0i64) {
+    true => true
+    false => i64.equal(#1, 0i64)
+  } {
+    true => return Option[i64].Some { _0: 0i64 }
+    false => ()
+  }
+  let #2 fits: Bool = match Bool.equal(i64.less(#0, 0i64), i64.less(#1, 0i64)) {
+    true => match i64.greater(#0, 0i64) {
+      true => i64.less_or_equal(#0, i64.divide(impl Numeric for i64.largest(), #1))
+      false => i64.greater_or_equal(#0, i64.divide(impl Numeric for i64.largest(), #1))
+    }
+    false => match i64.greater(#0, 0i64) {
+      true => i64.greater_or_equal(#1, i64.divide(impl Numeric for i64.smallest(), #0))
+      false => i64.greater_or_equal(#0, i64.divide(impl Numeric for i64.smallest(), #1))
+    }
+  }
+  match #2 {
+    true => Option[i64].Some { _0: i64.multiply(#0, #1) }
+    false => Option[i64].None { }
+  }
+}
+fn unsigned_abs(#0 number: i64) match i64.less(#0, 0i64) {
+  true => u64.add(impl Numeric for i64.to_u64(i64.subtract(0i64, i64.add(#0, 1i64))), 1u64)
+  false => impl Numeric for i64.to_u64(#0)
+}
+fn impl Numeric for usize.to_i64(#0 self: usize) convert_usize_to_i64(#0)
 fn impl Numeric for u32.to_u64(#0 self: u32) convert_u32_to_u64(#0)
 fn impl Integer for u64.try_mul(#0 self: u64, #1 other: u64) {
   match match u64.equal(#0, 0u64) {
@@ -60453,7 +60837,19 @@ fn impl Numeric for i64.try_to_usize(#0 self: i64) match match i64.greater_or_eq
   false => Option[usize].None { }
 }
 fn impl Numeric for f64.to_f32(#0 self: f64) convert_f64_to_f32(#0)
-fn new(#0 number: i64) normal(i64.less(#0, 0i64), whole_of(unsigned_abs(#0)), 0usize)
+fn new(#0 number: i64) {
+  let #1 size: u64 = unsigned_abs(#0)
+  match u64.less(#1, impl Numeric for i64.to_u64(most)) {
+    true => {
+      let #2 digits: i64 = impl Numeric for u64.to_i64(#1)
+      Decimal.Short { digits: match i64.less(#0, 0i64) {
+        true => i64.negate(#2)
+        false => #2
+      }, places: 0usize }
+    }
+    false => Decimal.Long { _0: normal(i64.less(#0, 0i64), whole_of(#1), 0usize) }
+  }
+}
 fn impl Integer for i64.try_add(#0 self: i64, #1 other: i64) {
   let #2 fits: Bool = match i64.less(#1, 0i64) {
     true => i64.greater_or_equal(#0, i64.subtract(impl Numeric for i64.smallest(), #1))
@@ -60464,36 +60860,12 @@ fn impl Integer for i64.try_add(#0 self: i64, #1 other: i64) {
     false => Option[i64].None { }
   }
 }
-fn impl Integer for i64.try_mul(#0 self: i64, #1 other: i64) {
-  match match i64.equal(#0, 0i64) {
-    true => true
-    false => i64.equal(#1, 0i64)
-  } {
-    true => return Option[i64].Some { _0: 0i64 }
-    false => ()
-  }
-  let #2 fits: Bool = match Bool.equal(i64.less(#0, 0i64), i64.less(#1, 0i64)) {
-    true => match i64.greater(#0, 0i64) {
-      true => i64.less_or_equal(#0, i64.divide(impl Numeric for i64.largest(), #1))
-      false => i64.greater_or_equal(#0, i64.divide(impl Numeric for i64.largest(), #1))
-    }
-    false => match i64.greater(#0, 0i64) {
-      true => i64.greater_or_equal(#1, i64.divide(impl Numeric for i64.smallest(), #0))
-      false => i64.greater_or_equal(#0, i64.divide(impl Numeric for i64.smallest(), #1))
-    }
-  }
-  match #2 {
-    true => Option[i64].Some { _0: i64.multiply(#0, #1) }
-    false => Option[i64].None { }
-  }
-}
 fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> i64 does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, i64, E](#0, #1), impl Ord for i64.compare, #2), fn(#3 place: usize) array_element(#0, #3))
 fn impl Numeric for i8.to_i64(#0 self: i8) convert_i8_to_i64(#0)
 fn impl Numeric for i16.to_i64(#0 self: i16) convert_i16_to_i64(#0)
 fn impl Numeric for i32.to_i64(#0 self: i32) convert_i32_to_i64(#0)
 fn impl Numeric for u8.to_i64(#0 self: u8) convert_u8_to_i64(#0)
 fn impl Numeric for u16.to_i64(#0 self: u16) convert_u16_to_i64(#0)
-fn impl Numeric for u32.to_i64(#0 self: u32) convert_u32_to_i64(#0)
 fn impl Numeric for u64.try_to_i64(#0 self: u64) match u64.less_or_equal(#0, 9223372036854775807u64) {
   true => Option[i64].Some { _0: narrow_u64_to_i64(#0) }
   false => Option[i64].None { }
@@ -60534,7 +60906,6 @@ fn impl Ord for i64.max(#0 self: i64, #1 other: i64) match i64.greater(#0, #1) {
   true => #0
   false => #1
 }
-fn impl Numeric for usize.to_i64(#0 self: usize) convert_usize_to_i64(#0)
 fn insert[V](#0 map: SortedMap[i64, V], #1 key: i64, #2 value: V) {
   let #3 place: usize = map_find(#0, #1, impl Ord for i64.compare)
   map_put(#0, #3, #1, #2)
@@ -60791,8 +61162,6 @@ fn impl Integer for u64.parse_base(#0 text: String, #1 base: u32) does Fail[Numb
   u64.subtract(u64.subtract(0u64, u64.subtract(#3, 1u64)), 1u64)
 }
 fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> u32 does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, u32, E](#0, #1), impl Ord for u32.compare, #2), fn(#3 place: usize) array_element(#0, #3))
-fn impl Numeric for i64.to_u64(#0 self: i64) impl Numeric for i64._to_u64_at("", #0)
-fn impl Numeric for u64.to_i64(#0 self: u64) impl Numeric for u64._to_i64_at("", #0)
 fn impl Numeric for u64.to_u32(#0 self: u64) impl Numeric for u64._to_u32_at("", #0)
 fn impl Numeric for i64.to_i32(#0 self: i64) impl Numeric for i64._to_i32_at("", #0)
 fn impl Integer for u64.shift_left(#0 self: u64, #1 count: usize) shift_left_u64(#0, #1)
@@ -60902,10 +61271,6 @@ fn impl Eq for Array[T].eq(#0 self: Array[u64], #1 other: Array[u64]) {
 fn impl Numeric for u64.try_to_u32(#0 self: u64) match u64.less_or_equal(#0, 4294967295u64) {
   true => Option[u32].Some { _0: narrow_u64_to_u32(#0) }
   false => Option[u32].None { }
-}
-fn impl Integer for i64.abs(#0 self: i64) match i64.less(#0, 0i64) {
-  true => i64.subtract(0i64, #0)
-  false => #0
 }
 fn impl Numeric for u64.to_u8(#0 self: u64) impl Numeric for u64._to_u8_at("", #0)
 fn impl Numeric for u8.to_u64(#0 self: u8) convert_u8_to_u64(#0)
@@ -61181,7 +61546,19 @@ fn impl Numeric for u64.to_u16(#0 self: u64) impl Numeric for u64._to_u16_at("",
 fn impl Float for f64.pow(#0 self: f64, #1 exponent: f64) pow_f64(#0, #1)
 fn impl Numeric for f32.largest() 3.4028234663852886e38f32
 fn impl Numeric for f32.smallest() -3.4028234663852886e38f32
-fn new(#0 number: i32) normal(i32.less(#0, 0i32), whole_of(unsigned_abs(#0)), 0usize)
+fn new(#0 number: i32) {
+  let #1 size: u64 = unsigned_abs(#0)
+  match u64.less(#1, impl Numeric for i64.to_u64(most)) {
+    true => {
+      let #2 digits: i64 = impl Numeric for u64.to_i64(#1)
+      Decimal.Short { digits: match i32.less(#0, 0i32) {
+        true => i64.negate(#2)
+        false => #2
+      }, places: 0usize }
+    }
+    false => Decimal.Long { _0: normal(i32.less(#0, 0i32), whole_of(#1), 0usize) }
+  }
+}
 fn impl Integer for u64.saturating_add(#0 self: u64, #1 other: u64) match impl Integer for u64.try_add(#0, #1) {
   Some{_0: #2 sum: u64} => #2
   None{} => match u64.less(#1, 0u64) {
@@ -61824,10 +62201,6 @@ fn unsigned_abs(#0 number: i32) match i32.less(#0, 0i32) {
   true => u64.add(impl Numeric for i32.to_u64(i32.subtract(0i32, i32.add(#0, 1i32))), 1u64)
   false => impl Numeric for i32.to_u64(#0)
 }
-fn unsigned_abs(#0 number: i64) match i64.less(#0, 0i64) {
-  true => u64.add(impl Numeric for i64.to_u64(i64.subtract(0i64, i64.add(#0, 1i64))), 1u64)
-  false => impl Numeric for i64.to_u64(#0)
-}
 fn unsigned_abs(#0 number: u8) match u8.less(#0, 0u8) {
   true => u64.add(convert_u8_to_u64(u8.subtract(0u8, u8.add(#0, 1u8))), 1u64)
   false => convert_u8_to_u64(#0)
@@ -62096,8 +62469,11 @@ let step
 let whole
 let most_in_word
 let most_elements
+let most
 let digits_each
 let base
+let most_digits
+let powers
 let most_places
 let few
 let width
@@ -63170,6 +63546,9 @@ impl Ord for (A,B,C,D,E,F)[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord] {
   clamp = Ord.clamp[(A, B, C, D, E, F)] by {own}
   try_clamp = Ord.try_clamp[(A, B, C, D, E, F)] by {own}
   Eq = impl Eq for (A,B,C,D,E,F)[A, B, C, D, E, F] by {#0.Eq, #1.Eq, #2.Eq, #3.Eq, #4.Eq, #5.Eq}
+}
+impl Eq for Digits {
+  eq = impl Eq for Digits.eq
 }
 impl Eq for Decimal {
   eq = impl Eq for Decimal.eq

@@ -78,7 +78,7 @@ impl Translator<'_, '_> {
             .builder
             .ins()
             .load(I64, function::trusted(), object, offset);
-        let new = self.get(value)?;
+        let new = self.get_stored(value)?;
         self.builder
             .ins()
             .store(function::trusted(), new, object, offset);

@@ -30,7 +30,7 @@ crate contains constants, small data types, and one macro; it does not compile o
 - **Objects of the runtime library (`natives.rs`).** Everything that only the runtime library knows from inside, such
   as an open file, with the types of the library whose values it is. The compiler has to know of these that something
   is closed when nobody has them any more.
-- **Machines (`machine.rs`).** The kinds of machines that programs are built for, their names for
+- **Machines (`machine/kinds.rs`).** The kinds of machines that programs are built for, their names for
   `--target`, and the size of the pages that their images are laid out in.
 
 ## Heads-up when changing it

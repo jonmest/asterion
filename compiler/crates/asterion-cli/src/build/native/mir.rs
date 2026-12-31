@@ -6,6 +6,7 @@ use asterion_compile::Program;
 use asterion_mir::Program as Mir;
 use asterion_mir_counts::Slip;
 use asterion_mir_lower::{Paths, Problem};
+use asterion_mir_simplify::Forgotten;
 use asterion_mir_verify::Stage;
 use asterion_span::{FileId, UnorderedSet};
 
@@ -29,7 +30,7 @@ pub(super) fn of(
         return Ok(None);
     }
     steps.done("the check after the lowering", err)?;
-    let mir = asterion_mir_simplify::simplify(mir, disk::cores());
+    let mir = asterion_mir_simplify::simplify_but(mir, forgotten(), disk::cores());
     steps.done("the simplifier", err)?;
     if !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);
@@ -122,14 +123,24 @@ fn verified(mir: &Mir, stage: Stage, err: &mut impl Write) -> io::Result<bool> {
     Ok(false)
 }
 
+/// The number of the value that is left out on purpose though it is read, from `ASTERION_COUNT_SLIP=unread-<number>`.
+/// Only a debug build of `asterion` reads it.
+fn forgotten() -> Option<Forgotten> {
+    numbered_slip("unread-").map(Forgotten)
+}
+
 /// The number of the local that only borrows on purpose, from `ASTERION_COUNT_SLIP=borrow-<number>`. Only a debug
 /// build of `asterion` reads it.
 fn borrowed() -> Option<usize> {
+    numbered_slip("borrow-")
+}
+
+fn numbered_slip(kind: &str) -> Option<usize> {
     if !cfg!(debug_assertions) {
         return None;
     }
     let value = disk::variable("ASTERION_COUNT_SLIP")?;
-    value.to_str()?.strip_prefix("borrow-")?.parse().ok()
+    value.to_str()?.strip_prefix(kind)?.parse().ok()
 }
 
 /// A mistake in the counts that a test makes on purpose with `ASTERION_COUNT_SLIP`, to show that

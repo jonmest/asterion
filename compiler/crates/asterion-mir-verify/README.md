@@ -33,6 +33,12 @@ functions, and the mistakes have the order of the program. The parts:
   (`Holds::Handler`): in both sides of a call, a lookup, what a clause captures, and an operation, which takes one of
   its clauses. It also checks that a handler, which has no count as an argument, goes nowhere where it could live on.
   It cannot see whether a type parameter in the text of an effect stands for the same as in another one.
+- `src/rules/passed.rs` and `src/rules/numbers.rs`: check that no number comes to code that reads an object: as an argument, in
+  what a closure captured, as a result, or where a field is read. A local without counts can hold an object that somebody else keeps,
+  so its class does not tell. The check follows the numbers that code makes through all functions that pass them on. It
+  says nothing of a variable that changes, of a field of an ordinary object, and of a type that the code does not know.
+  A call and a closure also have as many values as their function takes. Only a debug build of the compiler checks this,
+  which is what all tests use, until it was quiet for long enough (decision 0120).
 - `src/made.rs`: which fields of the objects that a function makes hold objects. A local without
   counts that is read from one needs that object too.
 - `src/rules/emptied.rs`: checks that a place from which `ast_empty_place` took an array has one again before other

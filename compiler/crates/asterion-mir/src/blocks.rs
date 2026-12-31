@@ -42,6 +42,22 @@ pub fn inner_blocks(statement: &Statement) -> Vec<&Block> {
     }
 }
 
+/// The values that the `Let`s of a block give, also those in the blocks inside it, with the locals that get them.
+#[must_use]
+pub fn values_given(block: &Block) -> Vec<(LocalId, &Value)> {
+    let mut found = Vec::new();
+    let mut left = vec![block];
+    while let Some(Block(statements)) = left.pop() {
+        for statement in statements {
+            if let Statement::Let(local, value) = statement {
+                found.push((*local, value));
+            }
+            left.extend(inner_blocks(statement));
+        }
+    }
+    found
+}
+
 /// The locals that a statement names itself, not counting those in the blocks inside it.
 #[must_use]
 pub fn locals_of(statement: &Statement) -> Vec<LocalId> {

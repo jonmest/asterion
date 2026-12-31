@@ -11,6 +11,7 @@ use asterion_runtime_panics::{console, failure};
 use crate::coverage;
 use crate::freeing;
 use crate::load::{self, Image};
+use crate::processor;
 use crate::stopping::{self, Interrupts};
 use crate::tests;
 
@@ -30,6 +31,10 @@ pub(crate) fn run() -> ! {
     clock::start();
     stopping::end_with_asterion();
     coverage::open();
+    if let Some(problem) = processor::problem() {
+        console::print_error_line(format!("error: {problem}").as_bytes());
+        failure::end(70)
+    }
     let image = match load::load() {
         Ok(image) => image,
         Err(problem) => {

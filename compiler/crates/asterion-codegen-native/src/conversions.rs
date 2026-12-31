@@ -5,7 +5,7 @@ use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_mir::{BitOperator, FloatOperator, LocalId, Operator, Value as MirValue};
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::types::{F32, F64, I64};
-use cranelift_codegen::ir::{InstBuilder, MemFlags, Type, Value};
+use cranelift_codegen::ir::{InstBuilder, Type, Value};
 
 use crate::facts;
 use crate::function::Translator;
@@ -83,20 +83,19 @@ impl Translator<'_, '_> {
         to: NumberType,
         operand: LocalId,
     ) -> Made<Value> {
-        let value = self.get(operand)?;
         if from == NumberType::F32 || from == NumberType::F64 {
-            return self.convert_float(from, to, value);
+            return self.convert_float(from, to, operand);
         }
+        let value = self.get(operand)?;
         if to == NumberType::F32 || to == NumberType::F64 {
             let shape =
                 integer_shape(from).ok_or(Problem::Broken("a conversion without a type"))?;
             let ty = float_type(to)?;
-            let result = if shape.signed {
+            return Ok(if shape.signed {
                 self.builder.ins().fcvt_from_sint(ty, value)
             } else {
                 self.builder.ins().fcvt_from_uint(ty, value)
-            };
-            return Ok(self.as_word(to, result));
+            });
         }
         if integer_shape(to).is_none() {
             return Err(Problem::Broken(
@@ -112,23 +111,19 @@ impl Translator<'_, '_> {
     }
 
     /// Converts a floating-point number.
-    fn convert_float(&mut self, from: NumberType, to: NumberType, value: Value) -> Made<Value> {
-        if from == NumberType::F32 && to == NumberType::F64 {
-            let value = self.as_float(from, value);
-            let promoted = self.builder.ins().fpromote(F64, value);
-            return Ok(self.as_word(to, promoted));
-        }
-        if from == NumberType::F64 && to == NumberType::F32 {
-            let value = self.as_float(from, value);
-            let demoted = self.builder.ins().fdemote(F32, value);
-            return Ok(self.as_word(to, demoted));
-        }
+    fn convert_float(&mut self, from: NumberType, to: NumberType, operand: LocalId) -> Made<Value> {
+        let value = self.get_float(operand, from)?;
         if from == to {
             return Ok(value);
         }
+        if from == NumberType::F32 && to == NumberType::F64 {
+            return Ok(self.builder.ins().fpromote(F64, value));
+        }
+        if from == NumberType::F64 && to == NumberType::F32 {
+            return Ok(self.builder.ins().fdemote(F32, value));
+        }
         // The code before found out that the number fits, so nothing is cut off but its fraction.
         let shape = integer_shape(to).ok_or(Problem::Broken("a conversion without a type"))?;
-        let value = self.as_float(from, value);
         Ok(if shape.signed {
             self.builder.ins().fcvt_to_sint_sat(I64, value)
         } else {
@@ -230,174 +225,38 @@ impl Translator<'_, '_> {
         number: NumberType,
         operand: LocalId,
     ) -> Made<Value> {
-        let word = self.get(operand)?;
-        match operator {
-            FloatOperator::IsNan => {
-                let value = self.as_float(number, word);
-                let nan = self.builder.ins().fcmp(FloatCC::Unordered, value, value);
-                Ok(self.builder.ins().uextend(I64, nan))
-            }
-            FloatOperator::IsFinite => {
-                let exponent = if number == NumberType::F32 {
-                    0x7f80_0000_i64
-                } else if number == NumberType::F64 {
-                    0x7ff0_0000_0000_0000_i64
-                } else {
-                    return Err(Problem::Broken("a float that is not one"));
-                };
-                let masked = self.builder.ins().band_imm(word, exponent);
-                let finite = self
-                    .builder
-                    .ins()
-                    .icmp_imm(IntCC::NotEqual, masked, exponent);
-                Ok(self.builder.ins().uextend(I64, finite))
-            }
-            FloatOperator::Sqrt => {
-                let value = self.as_float(number, word);
-                let result = self.builder.ins().sqrt(value);
-                Ok(self.as_word(number, result))
-            }
-            FloatOperator::Abs => {
-                let value = self.as_float(number, word);
-                let result = self.builder.ins().fabs(value);
-                Ok(self.as_word(number, result))
-            }
-            FloatOperator::Floor => self.round_float(number, word, Rounding::Floor),
-            FloatOperator::Ceil => self.round_float(number, word, Rounding::Ceil),
-            FloatOperator::Trunc => self.round_float(number, word, Rounding::Trunc),
+        if operator == FloatOperator::IsFinite {
+            return self.is_finite(number, operand);
         }
+        let value = self.get_float(operand, number)?;
+        Ok(match operator {
+            FloatOperator::IsNan | FloatOperator::IsFinite => {
+                let nan = self.builder.ins().fcmp(FloatCC::Unordered, value, value);
+                self.builder.ins().uextend(I64, nan)
+            }
+            FloatOperator::Sqrt => self.builder.ins().sqrt(value),
+            FloatOperator::Abs => self.builder.ins().fabs(value),
+            FloatOperator::Floor => self.builder.ins().floor(value),
+            FloatOperator::Ceil => self.builder.ins().ceil(value),
+            FloatOperator::Trunc => self.builder.ins().trunc(value),
+        })
     }
 
-    /// Rounds a floating-point number to a whole number, toward zero, down, or up.
-    fn round_float(&mut self, number: NumberType, word: Value, rounding: Rounding) -> Made<Value> {
-        let as_double = if number == NumberType::F32 {
-            let value = self.as_float(number, word);
-            self.builder.ins().fpromote(F64, value)
+    fn is_finite(&mut self, number: NumberType, operand: LocalId) -> Made<Value> {
+        let exponent = if number == NumberType::F32 {
+            0x7f80_0000_i64
         } else if number == NumberType::F64 {
-            self.as_float(number, word)
+            0x7ff0_0000_0000_0000_i64
         } else {
             return Err(Problem::Broken("a float that is not one"));
         };
-        let bits = self.builder.ins().bitcast(I64, MemFlags::new(), as_double);
-        let rounded = self.round_bits(bits, rounding);
-        let result = self.builder.ins().bitcast(F64, MemFlags::new(), rounded);
-        if number == NumberType::F32 {
-            let demoted = self.builder.ins().fdemote(F32, result);
-            return Ok(self.as_word(number, demoted));
-        }
-        Ok(self.as_word(number, result))
-    }
-
-    /// Rounds the bits of a floating-point number to a whole number (TYP-47).
-    fn round_bits(&mut self, bits: Value, rounding: Rounding) -> Value {
-        let sign_mask = 0x8000_0000_0000_0000_u64.cast_signed();
-        let sign = self.builder.ins().band_imm(bits, sign_mask);
-        let abs = self.builder.ins().band_imm(bits, 0x7fff_ffff_ffff_ffff_i64);
-        let exp = self.builder.ins().ushr_imm(abs, 52);
-        let big = self
+        let word = self.get(operand)?;
+        let masked = self.builder.ins().band_imm(word, exponent);
+        let finite = self
             .builder
             .ins()
-            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, exp, 1075);
-        let small = self
-            .builder
-            .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, exp, 1023);
-        let normal_hi = self
-            .builder
-            .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, exp, 1075);
-        let normal_lo = self
-            .builder
-            .ins()
-            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, exp, 1023);
-        let normal = self.builder.ins().band(normal_hi, normal_lo);
-        let zero = self.builder.ins().iconst(I64, 0);
-        let one = self.builder.ins().iconst(I64, 1);
-        let limit = self.builder.ins().iconst(I64, 1075);
-        let raw_shift = self.builder.ins().isub(limit, exp);
-        let shift = self.builder.ins().select(normal, raw_shift, zero);
-        let unit = self.builder.ins().ishl(one, shift);
-        let mask = self.builder.ins().isub(unit, one);
-        let lowered = self.builder.ins().band_not(bits, mask);
-        let fraction = self.builder.ins().band(bits, mask);
-        let has_fraction = self.builder.ins().icmp_imm(IntCC::NotEqual, fraction, 0);
-        let negative = self.builder.ins().icmp_imm(IntCC::SignedLessThan, bits, 0);
-        let is_zero = self.builder.ins().icmp_imm(IntCC::Equal, abs, 0);
-        let normal_result = self.normal_round(
-            rounding,
-            NormalRound {
-                lowered,
-                unit,
-                negative,
-                has_fraction,
-            },
-        );
-        let small_result = self.small_round(
-            rounding,
-            SmallRound {
-                bits,
-                sign,
-                is_zero,
-                negative,
-                zero,
-            },
-        );
-        let rounded = self
-            .builder
-            .ins()
-            .select(small, small_result, normal_result);
-        self.builder.ins().select(big, bits, rounded)
-    }
-
-    /// Rounds a floating-point number from one up to 2^52 to a whole number.
-    fn normal_round(&mut self, rounding: Rounding, parts: NormalRound) -> Value {
-        match rounding {
-            Rounding::Trunc => parts.lowered,
-            Rounding::Floor => {
-                let down = self.builder.ins().band(parts.negative, parts.has_fraction);
-                let up_one = self.builder.ins().iadd(parts.lowered, parts.unit);
-                self.builder.ins().select(down, up_one, parts.lowered)
-            }
-            Rounding::Ceil => {
-                let up = self.builder.ins().bxor_imm(parts.negative, 1);
-                let up = self.builder.ins().band(up, parts.has_fraction);
-                let up_one = self.builder.ins().iadd(parts.lowered, parts.unit);
-                self.builder.ins().select(up, up_one, parts.lowered)
-            }
-        }
-    }
-
-    /// Rounds a floating-point number below one in magnitude to a whole number.
-    fn small_round(&mut self, rounding: Rounding, parts: SmallRound) -> Value {
-        match rounding {
-            Rounding::Trunc => self
-                .builder
-                .ins()
-                .select(parts.is_zero, parts.bits, parts.sign),
-            Rounding::Floor => {
-                let minus_one = self
-                    .builder
-                    .ins()
-                    .iconst(I64, 0xbff0_0000_0000_0000_u64.cast_signed());
-                let negative_value =
-                    self.builder
-                        .ins()
-                        .select(parts.negative, minus_one, parts.zero);
-                self.builder
-                    .ins()
-                    .select(parts.is_zero, parts.bits, negative_value)
-            }
-            Rounding::Ceil => {
-                let plus_one = self.builder.ins().iconst(I64, 0x3ff0_0000_0000_0000);
-                let positive_value =
-                    self.builder
-                        .ins()
-                        .select(parts.negative, parts.sign, plus_one);
-                self.builder
-                    .ins()
-                    .select(parts.is_zero, parts.bits, positive_value)
-            }
-        }
+            .icmp_imm(IntCC::NotEqual, masked, exponent);
+        Ok(self.builder.ins().uextend(I64, finite))
     }
 
     /// A value that computes with numbers: conversions, wrapping, bits, and a float operation.
@@ -457,45 +316,6 @@ pub(crate) fn unsigned_comparison(operator: asterion_mir::Comparison) -> IntCC {
         asterion_mir::Comparison::Greater => IntCC::UnsignedGreaterThan,
         asterion_mir::Comparison::GreaterOrEqual => IntCC::UnsignedGreaterThanOrEqual,
     }
-}
-
-/// Which way a floating-point number is rounded to a whole number.
-#[derive(Debug, Clone, Copy)]
-enum Rounding {
-    /// Toward zero.
-    Trunc,
-    /// Down, toward negative infinity.
-    Floor,
-    /// Up, toward positive infinity.
-    Ceil,
-}
-
-/// The parts of a floating-point number from one up to 2^52 for rounding.
-#[derive(Debug, Clone, Copy)]
-struct NormalRound {
-    /// The bits with the fraction below the integer removed.
-    lowered: Value,
-    /// One unit of the whole number, in the bits.
-    unit: Value,
-    /// Whether the number is negative.
-    negative: Value,
-    /// Whether the number has a fraction.
-    has_fraction: Value,
-}
-
-/// The parts of a floating-point number below one in magnitude for rounding.
-#[derive(Debug, Clone, Copy)]
-struct SmallRound {
-    /// The bits of the number.
-    bits: Value,
-    /// The sign bit of the number.
-    sign: Value,
-    /// Whether the number is zero.
-    is_zero: Value,
-    /// Whether the number is negative.
-    negative: Value,
-    /// The number zero.
-    zero: Value,
 }
 
 #[cfg(test)]

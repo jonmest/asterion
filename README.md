@@ -41,7 +41,7 @@ test "a bill is shared in whole cents" {
 There is no `null`, a function that can fail says so in its type, and nothing changes a value that somebody else holds.
 
 ## Install
-You need Linux on x86-64 or arm64, and nothing else:
+You need Linux on arm64, or on x86-64 with a processor of the level x86-64-v3, as nearly all of the last ten years are, and nothing else:
 
 ```text
 curl -fsSLO https://github.com/jonmest/asterion/releases/latest/download/install.sh

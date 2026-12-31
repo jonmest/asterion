@@ -97,6 +97,7 @@ effects/MODE_26_where_a_panic_is.ast
 effects/MODE_42_calls_in_tail_position.ast
 effects/MODE_42_calls_of_a_panic.ast
 effects/MODE_42_calls_of_a_panic_in_a_fold.ast
+effects/MODE_42_calls_of_code_that_is_passed_on.ast
 expressions/EXP_01_expression_values.ast
 expressions/EXP_02_blocks.ast
 expressions/EXP_03_order.ast
@@ -417,6 +418,8 @@ types/TYP_45_usize.ast
 types/TYP_46_conversions.ast
 types/TYP_47_float_functions.ast
 types/TYP_47_floating_point_numbers.ast
+types/TYP_47_numbers_on_their_way.ast
+types/TYP_47_order_of_all_pairs.ast
 types/TYP_48_bits.ast
 types/TYP_48_bits_of_floats.ast
 types/TYP_48_checked_shifts.ast
@@ -432,6 +435,7 @@ types/TYP_50_text_of_floating_point_numbers.ast
 types/TYP_53_reading_numbers.ast
 types/TYP_54_exact_numbers.ast
 types/TYP_54_exact_numbers_at_the_edges.ast
+types/TYP_54_exact_numbers_of_both_lengths.ast
 types/TYP_55_rounding_and_dividing_exact_numbers.ast
 types/TYP_55_the_one_form_of_exact_numbers.ast
 types/TYP_56_json_text_at_the_edges.ast

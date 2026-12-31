@@ -1,0 +1,123 @@
+//! A number of up to 18 digits is kept in another way than a longer one. Nobody can see which of the two
+//! it is: each result here is found once with short numbers, and once with long ones.
+
+import std/core/decimal (Decimal)
+import std/testing (Choices, any, random_cases)
+
+/// What makes every number long that it is added to.
+let far: Decimal = decimal"1000000000000000000000000000000000000000"
+
+/// The same for a factor.
+let by: Decimal = decimal"-1234567890123456789012345678901.7"
+
+/// A number by chance whose digits are around the 18 that a short one has.
+fn number() -> Decimal does Choices {
+  let digits: i64 = any()
+  let last: u8 = any()
+  let places: u8 = any()
+  let mut number = Decimal.new(digits) * decimal"10" + Decimal.new(last % 10)
+  for _ in 0..places % 22 { number = number * decimal"0.1" }
+  number
+}
+
+/// One value has one form, so it is found again as a key.
+fn is_same(short: Decimal, long: Decimal) -> Bool {
+  let names = Map.from_array([(short, "found")])
+  short == long
+    && short.compare(long) == Equal
+    && names.get(long) == Some("found")
+    && "${short}" == "${long}"
+    && Decimal.parse("${long}") == Ok(short)
+}
+
+test "calculating with short and long numbers gives the same" {
+  random_cases(300) {
+    let (one, two) = (number(), number())
+    let more: u8 = any()
+    let places = (more % 40).to_usize()
+
+    assert(is_same(one + two, (one + far) + (two - far)))
+    assert(is_same(one - two, (one - far) - (two - far)))
+    assert(is_same((one * two) * by, (one * by) * two))
+    assert(is_same(-one, (far - one) - far))
+    assert(one.compare(two) == (one + far).compare(two + far))
+
+    let away = if one < Decimal.zero() { -far } else { far }
+    assert(is_same(one.round(places: places), (one + away).round(places: places) - away))
+
+    match one.divide(two, places) {
+      Some(quotient) => assert(Some(quotient) == (one * by).divide(two * by, places))
+      None => assert(two == Decimal.zero())
+    }
+  }
+}
+
+test "a number gets longer and shorter again" {
+  let most = decimal"999999999999999999"
+  assert(is_same(most + decimal"1", decimal"1000000000000000000"))
+  assert(is_same(most + decimal"1" - decimal"1", most))
+  assert(is_same(-most - decimal"1", decimal"-1000000000000000000"))
+  assert(is_same(-most - decimal"1" + decimal"1", -most))
+
+  assert(is_same(
+    decimal"99999999999999999.9" + decimal"0.1",
+    decimal"100000000000000000",
+  ))
+
+  assert(is_same(
+    decimal"0.999999999999999999" + decimal"0.000000000000000001",
+    decimal"1",
+  ))
+
+  assert(is_same(
+    decimal"1000000000000000000" * decimal"0.001",
+    decimal"1000000000000000",
+  ))
+
+  assert(is_same(decimal"999999999999999999.5".round(), decimal"1000000000000000000"))
+  assert(is_same(decimal"999999999999999999.4".round(), most))
+}
+
+test "zero has one form, whatever it came from" {
+  for zero in [
+    decimal"0",
+    decimal"-0.000",
+    decimal"0.0000000000000000000000000000",
+    decimal"5" - decimal"5",
+    far - far,
+    decimal"-7" * decimal"0",
+    -(far - far),
+    decimal"0.4".round(),
+    decimal"-0.4".round(),
+    decimal"0.0000000000000000000000001".round(places: 2),
+    (-far).divide(far * far, 3).expect("no zero"),
+  ] {
+    assert(is_same(zero, Decimal.zero()) && zero.places() == 0 && "${zero}" == "0")
+    assert(!(zero < Decimal.zero()) && zero.abs() == Decimal.zero())
+  }
+}
+
+test "the ends of the whole numbers" {
+  for number in [
+    i64.smallest(),
+    i64.smallest() + 1,
+    i64.largest(),
+    -999999999999999999,
+    1000000000000000000,
+  ] {
+    assert(is_same(Decimal.new(number), Decimal.parse("${number}").expect("a number")))
+    assert(Decimal.new(number).try_to_i64() == Some(number))
+  }
+
+  assert((Decimal.new(i64.largest()) + decimal"1").try_to_i64() == None)
+  assert((Decimal.new(i64.smallest()) - decimal"1").try_to_i64() == None)
+  assert("${Decimal.new(u64.largest())}" == "18446744073709551615")
+}
+
+test "a number of one word and one of more give the same nearest number" {
+  assert(decimal"9007199254740992".to_f64() == 9007199254740992.0)
+  assert(decimal"9007199254740993".to_f64() == 9007199254740992.0)
+  assert(decimal"0.000000000000000001".to_f64() == 1.0e-18)
+  assert(decimal"0.0000000000000000001".to_f64() == 1.0e-19)
+  assert(decimal"-0.3".to_f64() == -0.3 && Decimal.zero().to_f64().to_bits() == 0)
+}
