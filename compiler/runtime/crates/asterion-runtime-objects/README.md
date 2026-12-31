@@ -32,6 +32,8 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
   to 32 KiB are cut from slabs, which each have blocks of one size (`slabs.rs`). Larger ones come from
   `malloc`, and the eight that were freed last wait for the next request of about their size
   (`large.rs`), because it takes ten times as long to fill new pages as to copy an array.
+  What nobody used for some seconds goes back to the system (decision 0135): `idle.rs` looks for it,
+  `pages.rs` knows which pages are gone, and `aside.rs` has the free blocks of threads that rest.
 - **`dumps.rs`** leaves memory that is only reserved out of the file that the system writes after a
   crash, which would otherwise take minutes.
 - **`pair.rs`** is the result of a function that can stop: a value and a stop signal, in two
