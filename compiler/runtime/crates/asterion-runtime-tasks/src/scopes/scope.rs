@@ -222,7 +222,7 @@ pub(crate) fn open_on_fiber(running: &Running, opening: &Opening, fiber: u64) ->
     let closure = closure(running, opening, ids.0, Fiber::Parent);
     let timeout = match opening.limit {
         Some(micros) => Timeout::Waiting(
-            scheduler::real_now(running.cell.counts.started).saturating_add(micros.max(0)),
+            scheduler::real_now(running.cell.counts().started).saturating_add(micros.max(0)),
         ),
         None => Timeout::None,
     };
