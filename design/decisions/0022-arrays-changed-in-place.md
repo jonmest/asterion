@@ -114,8 +114,22 @@ Not covered:
 - **Deeper:** an array in a record in an array in a record in an array, as `branches[0].leaves[0].values`. The middle array is changed in place, but the innermost one is copied.
 - **A record inside the element,** as `stack[i].inner.items`, and a variant or a tuple as the element.
 
-**Every way to write a position.** Added on 2026-12-31. A step copied the whole array each time, although people write most loops over a table with it:
+**Every way to write a position, and an array in an array.** Added on 2026-12-31. Two kinds of steps copied the whole array each time, although people write most loops over a table with them:
 - **The position:** `rows[i].items = rows[i].items.push(x)` copied if `i` was a `mut` variable that counts, and so did `rows[n % 2]`, `rows[at.x]`, `rows[order[k]]`, and `rows[rows.len() - 1]`. The step calculates the position first and gives it a name, but the read of the old element calculated it once more, and only equal names counted as the same position. Now the name stands wherever the same calculation follows (`in_place/positions.rs`): numbers, constants, variables, fields, elements, and lengths. A variable that can change ends this where the code gives it another value, or where a call could do so because a closure or a clause shares it. The first calculation did not fail, so leaving out the second one loses no panic.
+- **An array that is the element itself:** `grid[i] = grid[i].push(x)` copied the row, and `grid[i][j] = x` too. The note is about the element there, and not about a field of it. All else is as for a record.
+
+In JavaScript, an array with fewer than 8 elements gets no note any more and is always copied: that costs less than looking for the note. On rows of three numbers, `grid[i][j] = x` took a quarter longer with notes than with copies, and from 8 elements on it never did.
+
+| Steps | Native, before | now | JavaScript, before | now |
+|---|---|---|---|---|
+| `rows[i].items = rows[i].items.push(n)`, `i` counts, 40,000 steps | 276 ms | 4 ms | 826 ms | 33 ms |
+| the same with `let at = n % 2` before it | 275 ms | 1 ms | 33 ms | 36 ms |
+| `grid[at] = grid[at].push(n)`, 40,000 steps | 268 ms | 1 ms | 748 ms | 33 ms |
+| `grid[a][b] = n`, rows of 64, 1,000,000 steps | 40 ms | 18 ms | 149 ms | 140 ms |
+| `grid[a][b] = n`, rows of 3, 3,000,000 steps | 104 ms | 52 ms | 361 ms | 364 ms |
+| `state.items = state.items.push(n)`, 2,000,000 steps | 72 ms | 12 ms | 88 ms | 90 ms |
+
+The times are those of the whole program in user mode, the best of three runs. JavaScript ran under Node.
 
 ### On the native target
 Added on 2026-12-22. The native target needs no mark: it changes an array in place if its reference count is one, and the variable has that one reference. But a variable that a closure or a clause shares lives in a **cell**, an object of its own, which kept its reference while the array changed, and so did the old record in `state = { ..state, items: state.items.push(x) }`. The count was two, so each change made a copy: 80,000 pushes from a closure took 16.4 seconds, and 40,000 pushes into a record 4 seconds.

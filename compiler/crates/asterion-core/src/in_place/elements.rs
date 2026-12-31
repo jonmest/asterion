@@ -1,4 +1,5 @@
-//! Arrays in fields of records that are elements of the array in a `mut` variable (EXP-07).
+//! Arrays in fields of records that are elements of the array in a `mut` variable, and arrays that are such elements
+//! themselves (EXP-07).
 //!
 //! `stack[i] = { ..stack[i], f: stack[i].f.push(x) }` and `stack[i].f = stack[i].f.push(x)` put
 //! a record made from the element back at the same position. If the change of `stack` is in place,
@@ -7,6 +8,9 @@
 //! place only while the note names the array in the variable and that one has the mark. Every other
 //! read of an element gives the changed fields to [`BuiltIn::ArrayRelease`], which removes the note,
 //! and every read that gives away the whole array takes the mark, and with it all notes.
+//!
+//! `grid[i] = grid[i].push(x)` and `grid[i][j] = x` put the changed array itself there. All that is said here about the
+//! changed fields holds for the element then, and no field has a name.
 
 use crate::built_in::BuiltIn;
 use crate::in_place::exits::{self, Order, Reorder};
@@ -33,18 +37,18 @@ pub(super) struct Planned {
 pub(super) struct Release {
     /// The read of an element, or of one of its fields.
     pub(super) read: ExprId,
-    /// The fields of the element that it gives away, or none if the read is of a field.
+    /// The fields of the element that it gives away, or none if the read is of the array itself.
     pub(super) fields: Vec<String>,
     /// The type of the element.
     pub(super) ty: Ty,
 }
 
-/// A step that puts a record made from an element back at the same position.
+/// A step that puts a record made from an element, or the changed element, back at the same position.
 struct Rebuilt {
-    /// The record that it puts there.
+    /// What it puts there.
     value: ExprId,
     create: ExprId,
-    /// The copy of the array, as `old` in `let old = stack`, which the change of the array gets.
+    /// The copy of the array, as `old` in `let old = stack`, which the change of the array gets, or the variable itself.
     old: VariableId,
     /// The variable with the whole element, if it reads that before the new record, as in
     /// `{ ..stack[i], a: b }`.
@@ -56,7 +60,7 @@ struct Rebuilt {
     /// Reads of elements at a position that was read before, which cannot fail.
     safe: Vec<ExprId>,
     changes: Vec<Change>,
-    /// The fields that it changes.
+    /// The fields that it changes, or none if it changes the element.
     fields: Vec<String>,
 }
 
@@ -104,14 +108,15 @@ pub(super) fn plan(code: &Code<'_>, region: &Region<'_>, outer: &[Change]) -> Pl
     }
 }
 
-/// `stack[i] = { ..stack[i], f: stack[i].f.push(x) }`, `stack[i].f = stack[i].f.push(x)`, or
-/// one like them, where every read of an element is at the same position.
+/// `stack[i] = { ..stack[i], f: stack[i].f.push(x) }`, `stack[i].f = stack[i].f.push(x)`,
+/// `stack[i] = stack[i].push(x)`, or one like them, where every read of an element is at the same position.
 fn rebuilt(code: &Code<'_>, variable: VariableId, change: &Change) -> Option<Rebuilt> {
     let body = code.body;
     if change.owned != BuiltIn::ArrayWithOwned {
         return None;
     }
-    let old = code.copies_in(change)?;
+    // A step whose new value cannot change the variable has no copy of it, as `grid[i][j] = 1`.
+    let old = code.copies_in(change).unwrap_or(variable);
     let block = code.tree.parent(code.tree.parent(change.call)?)?;
     let Expr::Block { steps, .. } = &body.expressions[block] else {
         return None;
@@ -146,7 +151,9 @@ fn rebuilt(code: &Code<'_>, variable: VariableId, change: &Change) -> Option<Reb
             fields: Vec::new(),
         },
     };
-    walk.record()?;
+    if !walk.array() {
+        walk.record()?;
+    }
     Some(walk.rebuilt)
 }
 
@@ -165,6 +172,32 @@ struct Walk<'step, 'code> {
 }
 
 impl Walk<'_, '_> {
+    /// The changed element, if that is an array. Gives `false` for anything else.
+    fn array(&mut self) -> bool {
+        let call = self.rebuilt.value;
+        let changing = self.code.library.changing(self.code.body, call);
+        let Some((array, held)) = changing.and_then(|found| Some((found.array, found.held?)))
+        else {
+            return false;
+        };
+        let Some(read) = self.element(array) else {
+            return false;
+        };
+        self.changes(array, read, call, held);
+        true
+    }
+
+    /// Notes that `call` changes an array of the element, which `array` reads from the variable in `read`.
+    fn changes(&mut self, array: ExprId, read: ExprId, call: ExprId, held: BuiltIn) {
+        self.rebuilt.accounted.push(read);
+        self.rebuilt.changes.push(Change {
+            receiver: array,
+            call,
+            owned: held,
+            outer: Some(self.old),
+        });
+    }
+
     fn record(&mut self) -> Option<()> {
         let body = self.code.body;
         if let Expr::Block { steps, value } = &body.expressions[self.rebuilt.value]
@@ -233,15 +266,9 @@ impl Walk<'_, '_> {
             && self.is_field(changing.array, name)
             && let Some(read) = self.element(*record)
         {
-            self.rebuilt.accounted.push(read);
             self.rebuilt.safe.push(*record);
             self.rebuilt.fields.push(name.to_owned());
-            self.rebuilt.changes.push(Change {
-                receiver: changing.array,
-                call: value,
-                owned: held,
-                outer: Some(self.old),
-            });
+            self.changes(changing.array, read, value, held);
         }
     }
 
@@ -430,6 +457,9 @@ impl Reads<'_, '_> {
         );
         if !is_element {
             return Given::Array;
+        }
+        if self.changed.is_empty() && code.keeps_nothing(self.region, parent) {
+            return Given::Nothing;
         }
         let field = code
             .tree

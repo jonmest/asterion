@@ -58,6 +58,16 @@ fn a_step_on_a_field_makes_no_new_record() {
     assert_step("update", maps, update, 0, 0);
 }
 
+// [EXP-07]
+#[test]
+fn a_step_on_an_array_in_an_array_makes_nothing() {
+    let grid = "grid: Array[Array[usize]] = [[0, 0, 0], [0, 0, 0]]";
+    assert_step("row", grid, "grid[n % 2] = grid[n % 2].push(n)", 0, ELEMENT);
+    assert_step("cell", grid, "grid[n % 2][n % 3] = n", 0, 0);
+    let more = "grid[n % 2][n % 2] += grid[(n + 1) % 2][n % 3]";
+    assert_step("cells", grid, more, 0, 0);
+}
+
 /// Whatever says the position, the array in the row and the array with the rows stay. Only the row is made anew.
 // [EXP-07]
 #[test]

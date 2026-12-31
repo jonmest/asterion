@@ -390,6 +390,28 @@ pub fn shared(start: Map[i32, String]) -> usize {
     }
 }
 
+// [EXP-07]
+#[test]
+fn an_array_in_an_array_changes_in_place() {
+    let functions = [
+        ("value[1][0] = 7", "array_with_held"),
+        ("value[1][0] += 7", "array_with_held"),
+        (
+            "value[1] = value[1].push(value[0].len())",
+            "array_push_held",
+        ),
+        (
+            "value[value.len() - 1] = value[value.len() - 1].concat([1])",
+            "array_concat_held",
+        ),
+    ];
+    let functions = functions.map(|(step, held)| {
+        let ty = "Array[Array[usize]]";
+        (format!("(start: {ty}) -> {ty}"), step.to_owned(), held)
+    });
+    assert_each_changes_in_place("", &functions);
+}
+
 /// Checks for functions, each with its parameter `start`, a step that changes `value`, and the built-in
 /// function that makes the change in place, that this one is in its code, in a loop and in a closure.
 fn assert_each_changes_in_place(types: &str, functions: &[(String, String, &str)]) {
