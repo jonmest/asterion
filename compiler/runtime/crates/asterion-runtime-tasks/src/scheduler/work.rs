@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 
 use tokio::sync::oneshot::{self, Receiver};
+use tokio::task::coop;
 
 use super::queues::{self, Ready, Turn};
 
@@ -65,7 +66,11 @@ impl Step {
             drop(work);
             return;
         }
-        let waits = self.change(RUNS, WAITS);
+        // Work that has read and written as often as Tokio lets it in one go stops as well, and is not done. Tokio keeps
+        // its waker in a list of this thread then, and looks there before the thread sleeps. A thread that goes to rest
+        // (`spares.rs`) does not come to that, so the work goes back into the line by itself.
+        let has_turns = coop::has_budget_remaining();
+        let waits = has_turns && self.change(RUNS, WAITS);
         if !waits {
             self.state.store(READY, Ordering::SeqCst);
             queues::put(Ready::Work(self), Turn::Last);
