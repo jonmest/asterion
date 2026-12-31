@@ -15,7 +15,7 @@ use asterion_mir::{
 
 use asterion_span::Cores;
 
-use crate::check::TOGETHER;
+use crate::check::{FOLLOWS_NUMBERS, TOGETHER};
 use crate::rules::reached;
 
 /// Where the value of a local comes from.
@@ -293,7 +293,11 @@ impl<'program> Numbers<'program> {
         });
         Self {
             read: read.collect(),
-            found: spread(&own),
+            found: if FOLLOWS_NUMBERS {
+                spread(&own)
+            } else {
+                BTreeSet::new()
+            },
             given_back: own.iter().map(|own| own.gives_numbers).collect(),
             members,
         }

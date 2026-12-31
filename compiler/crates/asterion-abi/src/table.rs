@@ -159,8 +159,8 @@ macro_rules! declare {
 
 crate::with_runtime_functions!(declare);
 
-/// The names in the list of parameters that always get an object. What has another name can be a number, at least
-/// sometimes.
+/// The names in the list of parameters that always get an object. The test below has all other names: a parameter with one
+/// of those can be a number, or nobody has made sure that it is not.
 const OBJECTS: [&str; 8] = [
     "array", "body", "cell", "closure", "compare", "map", "object", "text",
 ];
@@ -183,7 +183,9 @@ impl RuntimeFunction {
 
 #[cfg(test)]
 mod tests {
-    use super::{FINGERPRINT, FNV_START, Returns, RuntimeFunction, StartMark, fnv};
+    use std::collections::BTreeSet;
+
+    use super::{FINGERPRINT, FNV_START, OBJECTS, Returns, RuntimeFunction, StartMark, fnv};
 
     // [ARC-18]
     #[test]
@@ -204,6 +206,187 @@ mod tests {
         // The example of the authors of FNV.
         assert_eq!(fnv(FNV_START, b"foobar"), 0x8594_4171_f739_67e8);
         assert_eq!(StartMark::HERE.fingerprint(), FINGERPRINT);
+    }
+
+    /// The names of parameters that can get a number, at least sometimes, or of which nobody made sure.
+    const OTHERS: &[&str] = &[
+        "added",
+        "address",
+        "after",
+        "algorithm",
+        "arrival",
+        "at",
+        "before",
+        "bits",
+        "bound",
+        "by",
+        "bytes",
+        "call",
+        "capacity",
+        "certificates",
+        "changed",
+        "channel",
+        "characters",
+        "clause",
+        "client",
+        "code",
+        "columns",
+        "command",
+        "connection",
+        "connections",
+        "costs",
+        "count",
+        "depth",
+        "descending",
+        "digest",
+        "encoding",
+        "end",
+        "errors",
+        "fiber",
+        "file",
+        "fill",
+        "first",
+        "from",
+        "group",
+        "handler",
+        "handlers",
+        "headers",
+        "how",
+        "inbox",
+        "incoming",
+        "info",
+        "is_endless",
+        "is_lasting",
+        "is_small",
+        "isolation",
+        "item",
+        "json",
+        "keep_dates",
+        "key",
+        "keys",
+        "kind",
+        "kinds",
+        "last",
+        "leave_out",
+        "left",
+        "length",
+        "level",
+        "link",
+        "links",
+        "list",
+        "listener",
+        "listening",
+        "lock",
+        "login",
+        "marks",
+        "member",
+        "membership",
+        "message",
+        "messages",
+        "method",
+        "micros",
+        "migrations",
+        "millis",
+        "mode",
+        "more",
+        "most",
+        "name",
+        "nonce",
+        "notice",
+        "notices",
+        "number",
+        "objects",
+        "order",
+        "other",
+        "others",
+        "out",
+        "outgoing",
+        "packs",
+        "part",
+        "parts",
+        "password",
+        "path",
+        "pattern",
+        "permissions",
+        "place",
+        "places",
+        "point",
+        "pool",
+        "position",
+        "power",
+        "private",
+        "process",
+        "public",
+        "publisher",
+        "query",
+        "read",
+        "read_only",
+        "reader",
+        "readers",
+        "request",
+        "response",
+        "right",
+        "rows",
+        "salt",
+        "scope",
+        "second",
+        "seconds",
+        "secret",
+        "separator",
+        "server",
+        "servers",
+        "settings",
+        "signal",
+        "signature",
+        "size",
+        "start",
+        "status",
+        "system",
+        "table",
+        "task",
+        "third",
+        "to",
+        "topic",
+        "trailers",
+        "transaction",
+        "turn",
+        "upload",
+        "url",
+        "user",
+        "value",
+        "values",
+        "wait",
+        "walk",
+        "watch",
+        "within",
+        "word",
+        "worker",
+        "x",
+        "y",
+    ];
+
+    /// Whoever adds a function with a new name for a parameter has to say whether it always gets an object. The check of
+    /// MIR relies on it (ARC-19).
+    #[test]
+    fn each_name_of_a_parameter_says_whether_it_is_always_an_object() {
+        let mut used = BTreeSet::new();
+        for function in RuntimeFunction::ALL {
+            for name in function.parameter_names() {
+                let is_known = OBJECTS.contains(name) != OTHERS.contains(name);
+                assert!(
+                    is_known,
+                    "`{name}` of {} is in no list, or in both",
+                    function.name()
+                );
+                used.insert(*name);
+            }
+        }
+        let known = OBJECTS.iter().chain(OTHERS);
+        let gone: Vec<&&str> = known.filter(|name| !used.contains(*name)).collect();
+        assert!(
+            gone.is_empty(),
+            "no function has a parameter with these names: {gone:?}"
+        );
     }
 
     #[test]

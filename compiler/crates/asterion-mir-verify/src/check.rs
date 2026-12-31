@@ -25,6 +25,10 @@ pub enum Stage {
 /// How many functions a processor takes at once: some hundred microseconds of work.
 pub(crate) const TOGETHER: usize = 32;
 
+/// Whether the check follows the numbers that code makes (`rules/passed.rs`). It does so where the compiler is tested, and
+/// not yet where people use it: while it was written, it refused right programs three times (decision 0120).
+pub(crate) const FOLLOWS_NUMBERS: bool = cfg!(debug_assertions);
+
 /// The mistakes in a program, by function, each in the order of its statements.
 #[must_use]
 pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
@@ -51,7 +55,9 @@ pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
             structure::check(&mut reporter, unchecked);
             marks::check(&mut reporter, &captured);
             handlers::check(&mut reporter, &kept);
-            passed::check(&mut reporter, &numbers);
+            if FOLLOWS_NUMBERS {
+                passed::check(&mut reporter, &numbers);
+            }
             walk::check(&mut reporter, stage);
             mistakes.append(&mut reporter.mistakes);
         }

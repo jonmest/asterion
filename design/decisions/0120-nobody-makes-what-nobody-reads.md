@@ -25,6 +25,8 @@ A value that is taken for unread though somebody reads it crashes the program. T
 
 That can be done again: a debug build forgets a value on purpose (`ASTERION_COUNT_SLIP=unread-<number>`). A test does so with each value in turn.
 
+**The rule runs in debug builds of the compiler, and not yet where people use it.** While it was written, it refused right programs three times. Each time, somebody could not have built their program. All tests and random programs use a debug build. If the rule stays quiet through two releases and some ten thousand programs, it goes on for everybody.
+
 The rule says nothing where it is not certain. The class of a local does not tell, because one without counts can hold an object that somebody else keeps; a check that looked at the class refused right programs. And a zero beside a stop signal can come to a variable with an object, where the signal keeps the code from being reached.
 
 ## What we looked at
