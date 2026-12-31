@@ -203,7 +203,11 @@ pub(crate) fn check(
         return;
     };
     let mut wanted = declared.members.iter();
-    let Some(wanted) = wanted.find(|wanted| wanted.name == member.name) else {
+    let program = context.program();
+    let is_written = program.item(item).is_none_or(|item| !item.is_derived());
+    let is_hidden = is_written && context.is_only_for_the_library(of, member.name, item.file);
+    let found = wanted.find(|wanted| wanted.name == member.name && !is_hidden);
+    let Some(wanted) = found else {
         let (of, name) = (context.text(of.name), context.text(member.name));
         let message = format!("the trait `{of}` has no function called `{name}`");
         diagnostics.error(Report::new(

@@ -3,7 +3,7 @@
 
 use asterion_diag::{Edit, ErrorReported, Hint, Report};
 use asterion_resolve::{
-    CalledOn, Definition, ExprId, Member, OfType, ParamId, Signature, TraitElsewhere,
+    Author, CalledOn, Definition, ExprId, Member, OfType, ParamId, Signature, TraitElsewhere,
 };
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -108,9 +108,18 @@ impl Checker<'_, '_> {
                 let member = member(**of, name, &self.context);
                 member.is_some_and(|member| functions::takes_self(member.item, &self.context))
             };
-            named && (form == CalledOn::Type || has_self())
+            named && self.can_call(**of, name) && (form == CalledOn::Type || has_self())
         });
         usable.copied().collect()
+    }
+
+    /// Whether this code can name a function of a trait. What the compiler writes can call each.
+    fn can_call(&self, of: ItemId, name: Symbol) -> bool {
+        let is_for_others = self.body.author == Author::Deriving;
+        is_for_others
+            || !self
+                .context
+                .is_only_for_the_library(of, name, self.item.file)
     }
 
     /// The error of an import that would have brought a trait with the function `name`, so that the
@@ -283,7 +292,9 @@ impl Checker<'_, '_> {
         name: Symbol,
         node: NodeId,
     ) -> Result<Callable, TyId> {
-        if let Some(member) = member(of, name, &self.context) {
+        if let Some(member) = member(of, name, &self.context)
+            && self.can_call(of, name)
+        {
             return self.function(id, member.item, node);
         }
         let (of_name, text) = (self.text(of.name), self.text(name));
@@ -291,6 +302,7 @@ impl Checker<'_, '_> {
         let report = Report::new(SpecRule::EXP_39, self.place(node), message);
         let declared = self.context.declared_trait(of);
         let members = declared.iter().flat_map(|declared| &declared.members);
+        let members = members.filter(|member| self.can_call(of, member.name));
         let names = members.map(|member| self.text(member.name));
         let error = self.report(asterion_resolve::did_you_mean(report, &text, names));
         Err(self.poison(error))

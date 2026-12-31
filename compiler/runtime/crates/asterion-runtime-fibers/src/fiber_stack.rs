@@ -256,12 +256,14 @@ mod tests {
         assert_eq!(stack.base().get() % 4096, 0);
     }
 
+    // A size that no other test has: a test that runs at the same time could take the stack.
     #[test]
     fn a_stack_that_was_let_go_of_is_used_again() {
-        let first = FiberStack::new(64 * 1024).unwrap();
+        const SIZE: usize = 68 * 1024;
+        let first = FiberStack::new(SIZE).unwrap();
         let base = first.base().get();
         drop(first);
-        let second = FiberStack::new(64 * 1024).unwrap();
+        let second = FiberStack::new(SIZE).unwrap();
         assert_eq!(second.base().get(), base);
     }
 

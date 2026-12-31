@@ -9,6 +9,7 @@ pub mod entries;
 mod left;
 pub mod memory;
 pub mod objects;
+pub mod once;
 pub mod pair;
 pub mod reuse;
 pub mod samples;

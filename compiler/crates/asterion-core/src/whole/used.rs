@@ -7,6 +7,7 @@ use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::traits::{Evidence, Implementation, Used};
 use crate::tree::{Body, Expr, Failure, Function, Program};
+use crate::whole::maps::{self, OfKeys};
 
 /// Where a program starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,6 +216,8 @@ pub(crate) struct Search<'program> {
     /// The functions of implementations that were found, by the function of the trait, as long as
     /// nothing calls that.
     waiting: UnorderedMap<ItemId, Vec<&'program Used>>,
+    /// The functions of `Ord` that the runtime library calls for the keys of a map.
+    of_keys: OfKeys,
     /// What was found, but not looked into yet, in the order in which it was found.
     left: VecDeque<ItemId>,
 }
@@ -227,6 +230,7 @@ impl<'program> Search<'program> {
             found: UnorderedSet::default(),
             called: UnorderedSet::default(),
             waiting: UnorderedMap::default(),
+            of_keys: OfKeys::default(),
             left: VecDeque::new(),
         }
     }
@@ -295,6 +299,11 @@ impl<'program> Search<'program> {
             if let Expr::Call { used, .. } | Expr::Function(used) = expr {
                 self.used(used);
             }
+            if maps::order_in(body, expr).is_some() {
+                for function in self.of_keys.start() {
+                    self.call(function);
+                }
+            }
             if let Expr::Value(value) = expr {
                 self.left.push_back(*value);
             }
@@ -309,6 +318,9 @@ impl<'program> Search<'program> {
     /// A call through a type parameter does not say which implementation it reaches, so it reaches
     /// all of them. A function that nothing calls waits for a call.
     fn implementation(&mut self, implementation: &'program Implementation) {
+        for function in self.of_keys.add(implementation) {
+            self.call(function);
+        }
         for member in &implementation.functions {
             if self.called.contains(&member.wanted) {
                 self.used(&member.used);

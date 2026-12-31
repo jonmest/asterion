@@ -5,7 +5,7 @@ use asterion_resolve::{
     BinaryOperator, Definition, Generic, Implementation, ItemKind, Names, Operation, Program,
     Signature, SignatureKind, Trait, TypeDefinition, TypeShape,
 };
-use asterion_span::{ItemId, NodeId, Symbol};
+use asterion_span::{FileId, ItemId, NodeId, Symbol};
 use asterion_spec::library::{Known, names};
 
 use crate::program::system_effects::{FOR_TESTS, ForTests, SYSTEM_EFFECTS};
@@ -124,6 +124,14 @@ impl<'program> Context<'program> {
     pub(crate) fn is_hidden(&self, of: ItemId) -> bool {
         let found = self.names.find(of.name);
         found.is_some_and(|found| found != Definition::Trait(of))
+    }
+
+    /// Whether a function of a trait of the library is not for programs, as `_hash` of `Ord`: its name begins
+    /// with `_`. The compiler writes and calls it, and code of the file `from` cannot name it.
+    pub(crate) fn is_only_for_the_library(&self, of: ItemId, name: Symbol, from: FileId) -> bool {
+        let modules = &self.program().modules;
+        let is_marked = self.text(name).starts_with('_');
+        is_marked && modules.is_in_library(of.file) && !modules.is_in_library(from)
     }
 
     /// A function of a trait in the prelude.

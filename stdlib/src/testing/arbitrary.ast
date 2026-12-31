@@ -3,6 +3,8 @@
 
 import std/core/decimal (Decimal)
 import std/core/list (List)
+import std/core/sorted_map (SortedMap)
+import std/core/sorted_set (SortedSet)
 import std/time (Date, Duration, Time)
 
 /// The choices that a case of a test is made of. A test and its helpers choose with `one_of`, `any`, and
@@ -269,6 +271,20 @@ impl[K: Arbitrary + Ord, V: Arbitrary] Arbitrary for Map[K, V] {
   fn arbitrary() -> Map[K, V] does Choices {
     let pairs: Array[(K, V)] = made()
     Map.from_array(pairs)
+  }
+}
+
+impl[K: Arbitrary + Ord, V: Arbitrary] Arbitrary for SortedMap[K, V] {
+  fn arbitrary() -> SortedMap[K, V] does Choices {
+    let pairs: Array[(K, V)] = made()
+    SortedMap.from_array(pairs)
+  }
+}
+
+impl[T: Arbitrary + Ord] Arbitrary for SortedSet[T] {
+  fn arbitrary() -> SortedSet[T] does Choices {
+    let items: Array[T] = made()
+    SortedSet.from_array(items)
   }
 }
 

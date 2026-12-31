@@ -17,6 +17,7 @@ mod values;
 pub use known::{Collection, Known, OrderOf, Walk, Walked};
 pub use links::{Beginning, Links, ReachedFrom, Ways};
 pub use loops::ForLoop;
+pub use maps::FoundBy;
 pub use tasks::{CodeOf, HandlerOf, SharedArguments, Unreachable, goes_on_after_resume};
 pub(crate) use used::Search;
 pub use used::{LibraryCode, Reach};

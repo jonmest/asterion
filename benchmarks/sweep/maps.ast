@@ -2,11 +2,17 @@
 
 import std/core/list (List)
 import std/core/queue (Queue)
+import std/core/sorted_map (SortedMap) as sorted_maps
+import std/core/sorted_set (SortedSet) as sorted_sets
 
 import cases (Case, each, numbers, once, points, set, size, table, words)
 
 pub fn all() -> Array[Case] {
-  of_maps().concat(of_sets()).concat(of_lists())
+  of_maps()
+    .concat(of_sets())
+    .concat(of_sorted_maps())
+    .concat(of_sorted_sets())
+    .concat(of_lists())
 }
 
 fn of_maps() -> Array[Case] {
@@ -73,8 +79,6 @@ fn of_maps() -> Array[Case] {
       for key in table.keys { map = map.remove(key) }
       map
     }),
-    once("map.first", table, fn(table) table.keys.count(fn(_) table.map.first().is_some())),
-    once("map.last", table, fn(table) table.keys.count(fn(_) table.map.last().is_some())),
     once("map.keys", table, fn(table) table.map.keys()),
     once("map.values", table, fn(table) table.map.values()),
     once("map.filter", table, fn(table) table.map.filter(fn((_, value)) value % 2 == 0)),
@@ -114,8 +118,6 @@ fn of_sets() -> Array[Case] {
       for item in all { set = set.remove(item) }
       set
     }),
-    once("set.first", set, fn(set) set.count(fn(_) set.first().is_some())),
-    once("set.last", set, fn(set) set.count(fn(_) set.last().is_some())),
     once("set.to_array", set, fn(set) set.to_array()),
     once("set.filter", set, fn(set) set.filter(fn(item) item % 2 == 0)),
     once("set.union", halves, fn((one, other)) one.union(other)),
@@ -130,12 +132,180 @@ fn of_sets() -> Array[Case] {
   ]
 }
 
+fn of_sorted_maps() -> Array[Case] {
+  [
+    each("sorted_map.new", fn(_) {
+      let map: SortedMap[i64, i64] = SortedMap.new()
+      map
+    }),
+    once(
+      "sorted_map.from_array",
+      fn(n) numbers(n).map(fn(item) (item, item)),
+      fn(pairs) SortedMap.from_array(pairs),
+    ),
+    once("sorted_map.len", sorted_table, fn(table) table.keys.count(fn(_) table.map.len() == 0)),
+    once(
+      "sorted_map.is_empty",
+      sorted_table,
+      fn(table) table.keys.count(fn(_) table.map.is_empty()),
+    ),
+    once("sorted_map.get", sorted_table, fn(table) {
+      let mut sum: i64 = 0
+      for key in table.keys { sum += table.map.get(key).unwrap_or(0) }
+      sum
+    }),
+    once("sorted_map.get with 8 entries", numbers, fn(items) {
+      let small = sorted_table(8).map
+      let mut sum: i64 = 0
+      for item in items { sum += small.get(item % 8).unwrap_or(0) }
+      sum
+    }),
+    once("sorted_map.get_or", sorted_table, fn(table) {
+      let mut sum: i64 = 0
+      for key in table.keys { sum += table.map.get_or(key, 0) }
+      sum
+    }),
+    once(
+      "sorted_map.contains",
+      sorted_table,
+      fn(table) table.keys.count(fn(key) table.map.contains(key)),
+    ),
+    once("sorted_map.insert", numbers, fn(items) {
+      let mut map: SortedMap[i64, i64] = SortedMap.new()
+      for item in items { map = map.insert(item, item) }
+      map
+    }),
+    once("sorted_map.insert with texts", words, fn(items) {
+      let mut map: SortedMap[String, i64] = SortedMap.new()
+      for item in items { map = map.insert(item, 1) }
+      map
+    }),
+    once("sorted_map.insert with records", points, fn(items) {
+      let mut map = SortedMap.new()
+      for item in items { map = map.insert(item, 1) }
+      map
+    }),
+    once("sorted_map.insert_with", numbers, fn(items) {
+      let mut map: SortedMap[i64, i64] = SortedMap.new()
+      for item in items {
+        map = map.insert_with(item % 1000, 1, fn(old, new) old + new)
+      }
+      map
+    }),
+    once("sorted_map.update", sorted_table, fn(table) {
+      let mut map = table.map
+      for key in table.keys {
+        map = map.update(key, fn(old) old.unwrap_or(0) + 1)
+      }
+      map
+    }),
+    once("sorted_map.remove", sorted_table, fn(table) {
+      let mut map = table.map
+      for key in table.keys { map = map.remove(key) }
+      map
+    }),
+    once(
+      "sorted_map.first",
+      sorted_table,
+      fn(table) table.keys.count(fn(_) table.map.first().is_some()),
+    ),
+    once(
+      "sorted_map.last",
+      sorted_table,
+      fn(table) table.keys.count(fn(_) table.map.last().is_some()),
+    ),
+    once("sorted_map.keys", sorted_table, fn(table) table.map.keys()),
+    once("sorted_map.values", sorted_table, fn(table) table.map.values()),
+    once(
+      "sorted_map.filter",
+      sorted_table,
+      fn(table) table.map.filter(fn((_, value)) value % 2 == 0),
+    ),
+    once(
+      "sorted_map.map_values",
+      sorted_table,
+      fn(table) table.map.map_values(fn(value) value + 1),
+    ),
+    once("sorted_map.merge", sorted_table, fn(table) table.map.merge(table.map)),
+    once(
+      "sorted_map.merge_with",
+      table,
+      fn(table) table.map.merge_with(table.map, fn(mine, theirs) mine + theirs),
+    ),
+    once("sorted_map in a loop", sorted_table, fn(table) {
+      let mut sum: i64 = 0
+      for (key, value) in table.map { sum += key + value }
+      sum
+    }),
+    once(
+      "sorted_map == other",
+      sorted_table,
+      fn(table) table.map == table.map.map_values(fn(value) value),
+    ),
+  ]
+}
+
+fn of_sorted_sets() -> Array[Case] {
+  [
+    each("sorted_set.new", fn(_) {
+      let set: SortedSet[i64] = SortedSet.new()
+      set
+    }),
+    once("sorted_set.from_array", numbers, fn(items) SortedSet.from_array(items)),
+    once("sorted_set.len", sorted_set, fn(set) set.count(fn(_) set.len() == 0)),
+    once("sorted_set.is_empty", sorted_set, fn(set) set.count(fn(_) set.is_empty())),
+    once("sorted_set.contains", sorted_set, fn(set) set.count(fn(item) set.contains(item))),
+    once("sorted_set.insert", numbers, fn(items) {
+      let mut set: SortedSet[i64] = SortedSet.new()
+      for item in items { set = set.insert(item) }
+      set
+    }),
+    once("sorted_set.remove", sorted_set, fn(all) {
+      let mut set = all
+      for item in all { set = set.remove(item) }
+      set
+    }),
+    once("sorted_set.first", sorted_set, fn(set) set.count(fn(_) set.first().is_some())),
+    once("sorted_set.last", sorted_set, fn(set) set.count(fn(_) set.last().is_some())),
+    once("sorted_set.to_array", sorted_set, fn(set) set.to_array()),
+    once("sorted_set.filter", sorted_set, fn(set) set.filter(fn(item) item % 2 == 0)),
+    once("sorted_set.union", sorted_halves, fn((one, other)) one.union(other)),
+    once("sorted_set.intersection", sorted_halves, fn((one, other)) one.intersection(other)),
+    once("sorted_set.difference", sorted_halves, fn((one, other)) one.difference(other)),
+    once("sorted_set.is_subset", sorted_set, fn(set) set.is_subset(set)),
+    once(
+      "sorted_set.is_disjoint",
+      sorted_halves,
+      fn((one, other)) one.is_disjoint(other.filter(fn(item) item % 3 != 0)),
+    ),
+  ]
+}
+
 /// Two sets with some elements that both have.
 fn halves(size: i64) -> (Set[i64], Set[i64]) {
   let all = set(size)
   (
     all.filter(fn(item) item % 3 != 1),
     all.filter(fn(item) item % 3 != 2),
+  )
+}
+
+type SortedTable = { map: SortedMap[i64, i64], keys: Array[i64] }
+
+fn sorted_table(size: i64) -> SortedTable {
+  let table = table(size)
+  SortedTable { map: SortedMap.from_array(table.map.to_array()), keys: table.keys }
+}
+
+fn sorted_set(size: i64) -> SortedSet[i64] {
+  SortedSet.from_array(numbers(size))
+}
+
+fn sorted_halves(size: i64) -> (SortedSet[i64], SortedSet[i64]) {
+  let (one, other) = halves(size)
+  (
+    SortedSet.from_array(one.to_array()),
+    SortedSet.from_array(other.to_array()),
   )
 }
 

@@ -208,6 +208,7 @@ impl RuntimeFunction {
                 | Self::ArrayRemoveOwned
                 | Self::MapPutOwned
                 | Self::MapWithoutOwned
+                | Self::MapWalkOn
                 | Self::TextAppendOwned
         )
     }
