@@ -143,7 +143,7 @@ impl Server {
             let Some(Value::Text(name)) = row.into_iter().next() else {
                 return None;
             };
-            Some(name)
+            Some(name.to_string())
         });
         Ok(first.collect())
     }
@@ -250,9 +250,7 @@ fn template_name(migrations: &[Migration]) -> String {
 async fn is_ready(server: &Server, template: &str) -> Result<bool, Problem> {
     const READY: &str = "select datname::text from pg_catalog.pg_database where datname = $1 \
                          and pg_catalog.shobj_description(oid, 'pg_database') is not null";
-    let found = server
-        .names(READY, &[Value::Text(template.to_owned())])
-        .await?;
+    let found = server.names(READY, &[Value::Text(template.into())]).await?;
     Ok(!found.is_empty())
 }
 
