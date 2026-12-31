@@ -24,13 +24,17 @@ test-group = 'many-programs'
 filter = 'test(/examples_._of_8_pass_their_tests/)'
 test-group = 'many-programs'
 
+# Each of these tests runs four programs at once (`same_as_javascript`), so it counts as four. When it counted as one,
+# 16 programs shared the four cores of a machine of GitHub, and a test of 3 seconds took 30.
 [[profile.default.overrides]]
 filter = 'test(/^files::conformance::native::native_/)'
 test-group = 'native-programs'
+threads-required = 4
 
 [[profile.ci.overrides]]
 filter = 'test(/^files::conformance::native::native_/)'
 test-group = 'native-programs'
+threads-required = 4
 
 [[profile.default.overrides]]
 filter = 'test(/^files::conformance::rules::.*_do_what_the_rules_say$/)'
