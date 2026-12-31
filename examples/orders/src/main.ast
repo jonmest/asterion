@@ -9,20 +9,16 @@
 /// curl -s -X POST http://127.0.0.1:8091/api/orders/place -d '{"item":"tea","count":2}'
 /// ```
 
-import std/async (Async)
-import std/net/http (Http, Request, Response, Route)
+import std/net/http (Route)
 import std/net/http/observed
-import std/net/remote/calling
 import std/observe/log (Log)
 import std/system/env (Env)
 import std/system/random (Random)
 import std/time (Clock)
 
 import orders_api (Orders)
-import stock_api (Stock)
-import taking (Book)
-
-pub effect App = Http, Async, Env, Book, Log, Clock, Random
+import stock_api
+import taking
 
 fn address() -> String does Env {
   Env.variable("ORDERS_ADDRESS").unwrap_or("127.0.0.1:8091")
@@ -35,28 +31,18 @@ fn stock_url() -> String does Env {
 fn main() {
   print_line("the stock service is asked at ${stock_url()}")
   with log.to_standard_error
+  // Where the stock is. With `shelf.stock(shelf.first_rows())` of `examples/stock` in its place, both are one program.
+  with stock_api.at(stock_url())
   with taking.book_in_memory
+  with taking.orders
   http.serve(address(), service())?
 }
 
-/// The one route, with an entry in the log for each request. It has the `request-id`, by which the line
-/// of the stock service for the same order is found, and says why an order got 503.
-pub fn service() -> Array[Route[App]] {
-  Route.around_all([Route.all(answer)], fn(request, next) {
+/// The one route, with an entry in the log for each request. It has the `request-id`, and says why an
+/// order got 503, as when the stock service cannot be reached. The next order asks it again.
+pub fn service() -> Array[Route[(Orders, Log, Clock, Random)]] {
+  Route.around_all([Route.all(orders_api.answer)], fn(request, next) {
     with observed.logged(request)
     next()?
   })
-}
-
-/// Answers a call of `Orders`, with `Stock` answered by the stock service. When the stock service
-/// cannot be reached, this request gets 503, and the service goes on.
-pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
-  let answered = Stock.at(stock_url()) {
-    calling.answer(orders_api.api(), request, fn(call) taking.orders { Orders.serve(call) })
-  }
-  match answered {
-    Ok(Some(response)) => response
-    Ok(None) => http.text("not found", status: 404)
-    Err(problem) => calling.unavailable(orders_api.api(), request, problem)
-  }
 }

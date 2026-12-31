@@ -1,9 +1,8 @@
 /// The first page of an app, written by a service: its elements, its title, its data, and its status.
 
 import std/encoding/json
-import std/net/http (HttpError, Request, Response)
-import std/net/remote (Api)
-import std/net/remote/calling
+import std/net/http (Http, HttpError, Request, Response)
+import std/net/remote (Api, CallProblem)
 import std/system/files
 import std/web/page (
   Data,
@@ -27,28 +26,69 @@ import std/web/page (
 import std/web/page/server
 
 effect Notes {
-  fn all() -> Array[String]
-  fn one(id: i32) -> Option[String]
-  fn who() -> String
-  fn forget() -> i32
-} deriving (Remote(all, one, who))
+  fn all() -> Array[String] does Fail[CallProblem]
+  fn one(id: i32) -> Option[String] does Fail[CallProblem]
+  fn who() -> String does Fail[CallProblem]
+  fn forget() -> i32 does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+let api: Api = remote.api("/api/notes", version: "1", reads: ["all", "one", "who"])
+
+/// `Notes`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.all() => resume(service.call("all").send())
+    Notes.one(id) => resume(service.call("one").argument("id", id).send())
+    Notes.who() => resume(service.call("who").send())
+    Notes.forget() => resume(service.call("forget").send())
+  }
+}
+
+/// The answer to a request that calls `Notes`.
+fn answer(request: Request) -> Response does Notes {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "all" => call.reply(Notes.all())
+    "one" => call.reply(Notes.one(call.argument("id")?))
+    "who" => call.reply(Notes.who())
+    "forget" => call.reply(Notes.forget())
+    _ => call.unknown()
+  }
+}
 
 fn notes_page() -> Unit does View {
   title("All <notes>")
+
   let only = query("only", "")
   h1 { text("Notes") }
   field("Only", only)
-  show(load(Notes.exchange) { Notes.all() }, fn(all) {
-    ul { each(all, fn(note) note, fn(note) li { text(note) }) }
-  })
-  show(load(Notes.exchange) { Notes.who() }, fn(who) p { text("for ${who}") })
+
+  show(
+    load {
+      with at(remote.here)
+      Notes.all()?
+    },
+    fn(all) {
+      ul { each(all, fn(note) note, fn(note) li { text(note) }) }
+    },
+  )
+
+  show(
+    load {
+      with at(remote.here)
+      Notes.who()?
+    },
+    fn(who) p { text("for ${who}") },
+  )
 }
 
 fn note_page() -> Unit does View {
   let id: i32 = param("id")
-  let note = load(Notes.exchange) { Notes.one(id) }
+  let note = load {
+    with at(remote.here)
+    Notes.one(id)?
+  }
   show(note, fn(note) match note {
     Some(note) => p { text(note) }
     None => not_found()
@@ -68,13 +108,13 @@ fn index() -> String {
 }
 
 /// The answer of the service to `request`, with its API in the same process.
-fn answer(app: Array[PageRoute], request: Request) -> Response {
-  let serve = fn(call: Request) -> Option[Response] {
+fn first(app: Array[PageRoute], request: Request) -> Response {
+  let serve = fn(call: Request) -> Response {
     let who = call.cookie("who").unwrap_or("nobody")
-    handle calling.answer(api(), call, Notes.serve) {
-      Notes.all() => resume(["Tea", "</script><b>"])
-      Notes.one(id) => resume(if id == 1 { Some("Tea") } else { None })
-      Notes.who() => resume(who)
+    handle answer(call) {
+      Notes.all() => resume(Ok(["Tea", "</script><b>"]))
+      Notes.one(id) => resume(Ok(if id == 1 { Some("Tea") } else { None }))
+      Notes.who() => resume(Ok(who))
       Notes.forget() => panic("a page that is loaded changes nothing")
     }
   }
@@ -92,7 +132,7 @@ fn text_of(response: Response) -> String {
 }
 
 test "a page has its elements, its title, and the answers to its calls in it" {
-  let response = answer(app(), get("/?only=tea").with_header("cookie", "who=Ada"))
+  let response = first(app(), get("/?only=tea").with_header("cookie", "who=Ada"))
   let html = text_of(response)
   assert(response.status == 200 && response.header("cache-control") == Some("no-store"))
 
@@ -119,24 +159,23 @@ test "a page has its elements, its title, and the answers to its calls in it" {
 }
 
 test "the status says whether there is a page" {
-  assert(answer(app(), get("/notes/1")).status == 200)
+  assert(first(app(), get("/notes/1")).status == 200)
   for address in ["/notes/2", "/notes/tea"] {
-    let response = answer(app(), get(address))
+    let response = first(app(), get(address))
     assert(response.status == 404 && text_of(response).contains("<p>Nothing here</p>"))
   }
 
   let nowhere = get("/nowhere").with_header("accept", "text/html,*/*")
   assert(
-    answer(app(), nowhere).status == 404
-      && text_of(answer(app(), nowhere)).contains("Nothing here"),
+    first(app(), nowhere).status == 404 && text_of(first(app(), nowhere)).contains("Nothing here"),
   )
 
   // Only a person gets a page for what is not there.
-  assert(!text_of(answer(app(), get("/nowhere.png"))).contains("Nothing here"))
+  assert(!text_of(first(app(), get("/nowhere.png"))).contains("Nothing here"))
 }
 
 test "the files of the page are sent as they are" {
-  let script = answer(app(), get("/main.js"))
+  let script = first(app(), get("/main.js"))
   assert(text_of(script) == "run()" && script.header("cache-control") == Some("no-cache"))
 }
 
@@ -147,7 +186,7 @@ test "a cookie that an answer sets is not in the page, where every script could 
   }
 
   let serve = fn(_: Request) {
-    Some(http.json("Ada").with_header("x-mine", "1").with_header("set-cookie", "session=secret"))
+    http.json("Ada").with_header("x-mine", "1").with_header("set-cookie", "session=secret")
   }
 
   with files.in_memory(contents: [("web/index.html", index())])
@@ -160,9 +199,16 @@ test "a cookie that an answer sets is not in the page, where every script could 
 
 test "a call that changes something is left for the script" {
   let view = fn() {
-    show(load(Notes.exchange) { Notes.forget() }, fn(count) p { text("${count}") })
+    show(
+      load {
+        with at(remote.here)
+        Notes.forget()?
+      },
+      fn(count) p { text("${count}") },
+    )
   }
-  let html = text_of(answer([page.route("/", view)], get("/")))
+
+  let html = text_of(first([page.route("/", view)], get("/")))
   assert(html.contains("Loading...") && !html.contains("page-answers"))
 }
 
@@ -170,7 +216,7 @@ test "a page whose service is away is a failure of the page, and the server goes
   with files.in_memory(contents: [("web/index.html", index())])
   with http.without_server
 
-  let away = fn(_: Request) -> Option[Response] does Fail[HttpError] {
+  let away = fn(_: Request) -> Response does Fail[HttpError] {
     Fail.raise(HttpError { url: "http://notes", problem: TimedOut, repeatable: true })
   }
 

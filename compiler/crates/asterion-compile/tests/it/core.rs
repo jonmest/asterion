@@ -375,8 +375,14 @@ pub fn shared(start: Map[i32, String]) -> usize {
         let start = format!("fn {name}(");
         let text = declarations.iter().find(|text| text.starts_with(&start));
         let text = text.unwrap();
-        assert!(text.contains("map_put_owned(") && text.contains("map_value("), "{text}");
-        assert!(!text.contains("map_take(") && !text.contains("map_hold("), "{text}");
+        assert!(
+            text.contains("map_put_owned(") && text.contains("map_value("),
+            "{text}"
+        );
+        assert!(
+            !text.contains("map_take(") && !text.contains("map_hold("),
+            "{text}"
+        );
     }
 }
 

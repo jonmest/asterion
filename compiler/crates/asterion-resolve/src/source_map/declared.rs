@@ -1,14 +1,10 @@
 //! The declarations of a file.
 
-use std::sync::Arc;
-
-use asterion_span::{FileId, ItemId, Symbol, SymbolTable, TextRange, UnorderedMap};
+use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap};
 use asterion_syntax::SyntaxNode;
 use asterion_syntax::ast::{self, AstNode, Item};
 
 use crate::derive::declarations;
-use crate::derive::remote::short::ApiFunction;
-use crate::derive::remote::{self, Origin};
 use crate::derive::signature::{AfterDeriving, Derivable, DerivedFunction};
 
 /// What a declaration is written in.
@@ -60,8 +56,6 @@ pub struct Declaration {
     pub(crate) parent: Parent,
     /// The functions of a trait or an implementation.
     pub(crate) members: Vec<Member>,
-    /// Where it comes from, if `deriving (Remote)` wrote it (PRG-20).
-    pub(crate) origin: Option<Arc<Origin>>,
 }
 
 /// A function of a trait or an implementation.
@@ -82,13 +76,6 @@ impl Declaration {
             return parent.generics();
         }
         None
-    }
-
-    /// Where `deriving (Remote)` is written, if that wrote the declaration (PRG-20). Its code is
-    /// not in the file.
-    #[must_use]
-    pub fn written_at(&self) -> Option<TextRange> {
-        self.origin.as_ref().map(|origin| origin.place)
     }
 }
 
@@ -114,7 +101,6 @@ pub fn declarations_with(
         symbols,
         counts: UnorderedMap::default(),
     };
-    let api = ApiFunction::of(source);
     let mut found = Vec::new();
     for item in source.items() {
         let parent = match &item {
@@ -129,16 +115,13 @@ pub fn declarations_with(
             | Item::Test(_) => {
                 let id = ids.next(&identity(&item));
                 let derived = declarations::derived(&item, id, &mut ids, several);
-                let written = remote::declarations(&item, id, api, &mut ids);
                 found.push(Declaration {
                     id,
                     syntax: item,
                     parent: Parent::File,
                     members: Vec::new(),
-                    origin: None,
                 });
                 found.extend(derived);
-                found.extend(written);
                 continue;
             }
         };
@@ -149,7 +132,7 @@ pub fn declarations_with(
 
 /// The declarations of a trait, an implementation, or an `extern` block: the block itself, except
 /// for an `extern` block, and its functions.
-pub(crate) fn with_functions(item: Item, parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaration> {
+fn with_functions(item: Item, parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaration> {
     let functions = functions(parent, ids);
     let mut found = Vec::new();
     if let Parent::Trait(id, _) | Parent::Impl(id, _) = parent {
@@ -161,7 +144,6 @@ pub(crate) fn with_functions(item: Item, parent: &Parent, ids: &mut Ids<'_>) -> 
                 .iter()
                 .filter_map(|function| member(function, ids.symbols))
                 .collect(),
-            origin: None,
         });
     }
     found.extend(functions);
@@ -216,7 +198,6 @@ fn functions(parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaration> {
             syntax,
             parent: parent.clone(),
             members: Vec::new(),
-            origin: None,
         }
     });
     functions.collect()

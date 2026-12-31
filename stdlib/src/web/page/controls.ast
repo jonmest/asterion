@@ -47,7 +47,7 @@ pub(pkg) type FieldKind =
 /// `Save` to `Saving...`. With `disabled`, it cannot be pressed.
 ///
 /// If `run` fails, the reason stands after the button until it is pressed again:
-/// `button("Delete") { ask(Notes.exchange) { Notes.delete(id)? }? }`.
+/// `button("Delete") { with notes_api.at(remote.here); Notes.delete(id)?? }`.
 pub(pkg) fn button[X: Display, Y: Display](
   label: String,
   kind: ButtonKind = Plain,

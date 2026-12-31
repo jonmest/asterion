@@ -133,7 +133,7 @@ pub(super) struct Hot {
     /// The scope that it waits for.
     pub(super) child: Option<Id>,
     /// The tasks that wait for it.
-    pub(super) waiters: Vec<Id>,
+    pub(super) waiters: Vec<Arc<Cell>>,
     /// How it ended, while an object of the program refers to it.
     pub(super) outcome: Option<Outcome>,
     /// Whether an object of the program refers to it.
@@ -376,15 +376,26 @@ impl Cell {
         Ok(())
     }
 
-    /// After the task got its answer: notes whether it is its stop signal, and gives back a panic
-    /// that it has to raise instead.
-    pub(super) fn answered(&self, answer: Pair) -> Option<&'static str> {
+    /// After the task got its answer: notes whether it is its stop signal. The task has the value of a channel now, so a
+    /// cancel no longer gives it back.
+    pub(super) fn answered(&self, answer: Pair) -> Answered {
         let mut hot = self.hot();
         if answer.status != 0 && answer.status == hot.fiber {
             hot.cancel = Cancel::Unwinding;
         }
-        mem::replace(&mut hot.pending, Pending::No).message()
+        Answered {
+            message: mem::replace(&mut hot.pending, Pending::No).message(),
+            is_handed: hot.handed.take().is_some(),
+        }
     }
+}
+
+/// What a task learns with its answer.
+pub(super) struct Answered {
+    /// A panic that it has to raise instead.
+    pub(super) message: Option<&'static str>,
+    /// Whether a channel handed it the answer.
+    pub(super) is_handed: bool,
 }
 
 /// Gives tasks that were woken to their schedulers, when the table is not locked.

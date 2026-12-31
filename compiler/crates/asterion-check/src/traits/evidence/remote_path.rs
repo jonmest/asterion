@@ -1,4 +1,4 @@
-//! Finds the way from a type to a type inside it, for a message about `deriving (Remote)`
+//! Finds the way from a type to a type inside it, for a message about what cannot be sent
 //! (PRG-20).
 
 use asterion_resolve::{Payload, Signature, TypeDefinition, TypeId};

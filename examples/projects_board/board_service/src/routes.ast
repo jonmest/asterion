@@ -2,23 +2,19 @@
 
 import std/async (Async)
 import std/crypto/passwords
-import std/net/http (Http, HttpStream, Request, Response)
-import std/net/remote (Caller, Feed, Versioned)
-import std/net/remote/calling
+import std/net/http (Http, HttpStream, Refusal, Request, Response)
+import std/net/remote (Feed, Versioned)
 import std/system/random (Random)
 import std/time (Clock)
 import std/web/sessions (Session, SignedIn)
 
-import board_api (AccountProblem, Board, api)
+import board_api (AccountProblem, Board)
 import elsewhere (Elsewhere)
 import store (Account, Store)
 
-/// The session of the caller. The call is denied if nobody is signed in.
-fn signed_in() -> SignedIn does Session[Unit], Caller {
-  match Session.current() {
-    Some(found) => found
-    None => Caller.sign_in()
-  }
+/// The session of the caller. The call is refused if nobody is signed in, and the page asks for the password then.
+fn signed_in() -> SignedIn does Session[Unit], Fail[Refusal] {
+  Session.current().ok_or(http.refusal(401, "nobody is signed in"))?
 }
 
 fn sign_up(
@@ -66,56 +62,70 @@ fn sign_in(
 /// Runs `body` with `Board` done by what is stored, for one caller.
 fn board[T, E](
   body: fn() -> T does (Board, E),
-) -> T does Store, Clock, Random, Session[Unit], Elsewhere, Caller, Async, Fail[String], E {
+) -> T
+  does (Store, Clock, Random, Session[Unit], Elsewhere, Async, Fail[Refusal], Fail[String], E)
+{
   handle body() {
-    Board.me() => resume(Session.current().map(fn(found) found.person))
-    Board.provider() => resume(Elsewhere.name())
+    Board.me() => resume(Ok(Session.current().map(fn(found) found.person)))
+    Board.provider() => resume(Ok(Elsewhere.name()))
 
     // The page hears an `AccountProblem`. What goes wrong in the store ends the call.
     Board.sign_up(name, password) => {
       let made: Result[Unit, AccountProblem] = sign_up("${name}", board_api.secret(password))?
-      resume(made)
+      resume(Ok(made))
     }
 
     Board.sign_in(name, password) => {
       let found: Result[Unit, AccountProblem] = sign_in("${name}", board_api.secret(password))?
-      resume(found)
+      resume(Ok(found))
     }
 
-    Board.sign_out() => resume(Session.stop())
+    Board.sign_out() => resume(Ok(Session.stop()))
 
     Board.projects() => {
-      let _ = signed_in()
+      let _ = signed_in()?
       let { version, value } = Store.now()
-      resume(Versioned { version, value: value.projects })
+      resume(Ok(Versioned { version, value: value.projects }))
     }
 
     Board.add(title) => {
-      let owner = signed_in().person
-      resume(Store.change(fn(stored) store.with_project(stored, "${title}", owner))?)
+      let owner = signed_in()?.person
+      resume(Ok(Store.change(fn(stored) store.with_project(stored, "${title}", owner))?))
     }
 
     Board.move_to(id, stage) => {
-      let _ = signed_in()
+      let _ = signed_in()?
       let moved = Store.change(fn(stored) store.moved(stored, id, stage))?
-      resume(moved.ok_or(NoProject { id }))
+      resume(Ok(moved.ok_or(NoProject { id })))
     }
 
     Board.delete(id) => {
-      let _ = signed_in()
+      let _ = signed_in()?
       let was_there = Store.change(fn(stored) store.deleted(stored, id))?
-      resume(if was_there { Ok(()) } else { Err(NoProject { id }) })
+      resume(Ok(if was_there { Ok(()) } else { Err(NoProject { id }) }))
     }
 
-    Board.changes() => resume(Feed.new(Store.subscribe(signed_in().id).stream()))
+    Board.changes() => resume(Ok(Feed.new(Store.subscribe(signed_in()?.id).stream())))
   }
 }
 
-/// The answer to a call of the API, or `None` for another request.
+/// The answer to a call of the API.
 pub fn answer(
   request: Request,
-) -> Option[Response]
-  does (Store, Clock, Random, Session[Unit], Elsewhere, Http, HttpStream, Async, Fail[String])
+) -> Response
+  does (
+    Store,
+    Clock,
+    Random,
+    Session[Unit],
+    Elsewhere,
+    Http,
+    HttpStream,
+    Async,
+    Fail[Refusal],
+    Fail[String],
+  )
 {
-  calling.answer_in_parts(api(), request, fn(call) board { Board.serve(call) }?)?
+  with board?
+  board_api.answer(request)
 }

@@ -3,6 +3,7 @@
 /// is in edit or asks before a delete. The page loads the list and keeps it current with the changes
 /// that the service tells.
 
+import std/net/remote
 import std/web/page (
   Changes,
   Data,
@@ -10,7 +11,6 @@ import std/web/page (
   PageRoute,
   Run,
   View,
-  ask,
   button,
   changes,
   dialog,
@@ -50,7 +50,10 @@ pub fn app() -> Array[PageRoute] {
 
 /// The changes of the notes, as the service tells every page that listens.
 pub fn news() -> Changes[Change] {
-  changes(Notes.listen) { Notes.changes() }
+  changes {
+    with notes_shared.at(remote.here)
+    Notes.changes()?
+  }
 }
 
 /// All notes, or those that contain what is typed into the search.
@@ -58,8 +61,16 @@ fn notes_page() -> Unit does View {
   let search = state("")
   let words = search.get()
   let after = fn(notes, change) listed_after(notes, change, words)
-  let list = live(Notes.exchange, news(), after) { Notes.list(words) }
-  let stats = live(Notes.exchange, news(), fn(_, change) Some(stats_of(change))) { Notes.stats() }
+
+  let list = live(news(), after) {
+    with notes_shared.at(remote.here)
+    Notes.list(words)?
+  }
+
+  let stats = live(news(), fn(_, change) Some(stats_of(change))) {
+    with notes_shared.at(remote.here)
+    Notes.stats()?
+  }
 
   let refresh = fn() {
     list.reload()
@@ -90,7 +101,11 @@ fn notes_page() -> Unit does View {
 fn note_page() -> Unit does View {
   let id: i32 = param("id")
   let after = fn(notes, change) listed_after(notes, change, "")
-  let all = live(Notes.exchange, news(), after) { Notes.list("") }
+
+  let all = live(news(), after) {
+    with notes_shared.at(remote.here)
+    Notes.list("")?
+  }
 
   link("All notes", "/")
   show(all, fn(notes) match notes.find(fn(note) note.id == id) {
@@ -116,7 +131,8 @@ fn stats_line(stats: Data[Stats]) -> Unit does View {
 fn note_form(on_added: Run) -> Unit does View {
   let note: Draft[NoteInput] = draft()
   let add = fn() {
-    let added = note.send(fn(input) ask(Notes.exchange) { Notes.add(input)? })
+    with notes_shared.at(remote.here)
+    let added = note.send(fn(input) Notes.add(input)??)
     if added.is_some() {
       note.clear()
       focus("Title")
@@ -163,7 +179,8 @@ fn note_row(note: NoteView, on_changed: Run) -> Unit does View {
 
     dialog("Delete \"${note.title}\"?", is_asking) {
       button("Yes, delete", kind: Danger) {
-        let _ = ask(Notes.exchange) { Notes.remove(note.id)? }?
+        with notes_shared.at(remote.here)
+        let _ = Notes.remove(note.id)??
         is_asking.set(false)
         on_changed()
       }
@@ -176,7 +193,8 @@ fn note_row(note: NoteView, on_changed: Run) -> Unit does View {
 fn note_editor(note: NoteView, close: Run, on_changed: Run) -> Unit does View {
   let changed: Draft[NoteInput] = draft_from(note)
   let save = fn() {
-    let saved = changed.send(fn(input) ask(Notes.exchange) { Notes.change(note.id, input)? })
+    with notes_shared.at(remote.here)
+    let saved = changed.send(fn(input) Notes.change(note.id, input)??)
     if saved.is_some() {
       close()
       on_changed()

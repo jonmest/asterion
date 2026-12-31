@@ -7,6 +7,7 @@
 /// opens again.
 
 import std/encoding (Encode)
+import std/net/remote
 import std/web/page (
   Changes,
   Data,
@@ -15,7 +16,6 @@ import std/web/page (
   Run,
   State,
   View,
-  ask,
   button,
   changes,
   choice,
@@ -62,7 +62,10 @@ pub fn app() -> Array[PageRoute] { [route("/", market_page)] }
 
 /// The changes of the exchange, as the service tells every page that listens.
 pub fn news() -> Changes[Change] {
-  changes(Exchange.listen) { Exchange.changes() }
+  changes {
+    with exchange_api.at(remote.here)
+    Exchange.changes()?
+  }
 }
 
 fn initial_symbol() -> Symbol {
@@ -139,10 +142,25 @@ pub fn apply_account(account: AccountView, change: Change) -> Option[AccountView
 /// The trading floor at `/`.
 fn market_page() -> Unit does View {
   let message = state("")
-  let book = live(Exchange.exchange, news(), apply_book) { Exchange.book(initial_symbol()) }
-  let orders = live(Exchange.exchange, news(), apply_orders) { Exchange.orders() }
-  let tape = live(Exchange.exchange, news(), apply_tape) { Exchange.tape() }
-  let account = live(Exchange.exchange, news(), apply_account) { Exchange.account(page_trader()) }
+  let book = live(news(), apply_book) {
+    with exchange_api.at(remote.here)
+    Exchange.book(initial_symbol())?
+  }
+
+  let orders = live(news(), apply_orders) {
+    with exchange_api.at(remote.here)
+    Exchange.orders()?
+  }
+
+  let tape = live(news(), apply_tape) {
+    with exchange_api.at(remote.here)
+    Exchange.tape()?
+  }
+
+  let account = live(news(), apply_account) {
+    with exchange_api.at(remote.here)
+    Exchange.account(page_trader())?
+  }
 
   let refresh = fn() {
     book.reload()
@@ -201,7 +219,9 @@ fn order_section(message: State[String], refresh: Run) -> Unit does View {
   let quantity = order.text(.quantity)
 
   let send = fn() {
-    let sent = order.send(fn(input) ask(Exchange.exchange) { Exchange.submit(input)? })
+    with exchange_api.at(remote.here)
+    let sent = order.send(fn(input) Exchange.submit(input)??)
+
     if let Some(order) = sent {
       message.set("Order ${order.id}: ${order.status}, filled ${order.filled} of ${order.quantity}")
       // The next order is for the same symbol, with an id, a price, and a quantity of its own.
@@ -304,7 +324,8 @@ fn order_row(order: OrderView, message: State[String], refresh: Run) -> Unit doe
 
     if status == OrderStatus.Open {
       button("Cancel", kind: Danger) {
-        let cancelled = ask(Exchange.exchange) { Exchange.cancel(id)? }?
+        with exchange_api.at(remote.here)
+        let cancelled = Exchange.cancel(id)??
         message.set("Cancelled order ${cancelled.id}")
         refresh()
       }

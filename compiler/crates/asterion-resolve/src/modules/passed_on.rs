@@ -77,12 +77,8 @@ fn is_for(visibility: Visibility, owner: FileId, from: FileId, modules: &Modules
     }
 }
 
-/// Whether `part` comes with `whole`: a function of a trait, or what `deriving (Remote)` wrote for
-/// an effect.
+/// Whether `part` comes with `whole`: a function of a trait.
 fn comes_with(part: &Item, whole: &Item, symbols: &SymbolTable) -> bool {
-    if part.written_for == Some(whole.id) {
-        return true;
-    }
     let ItemKind::TraitFunction { .. } = part.kind else {
         return false;
     };

@@ -100,6 +100,23 @@ fn a_task_that_takes_turns_without_a_pause_keeps_out_no_other_one() {
     }
 }
 
+/// Nobody can have the handler when the code of the `handle` begins. A clause then starts tasks that have it, because it
+/// got the scope, and they run its other clause before the first one ends.
+// [EFF-33]
+#[test]
+fn a_clause_that_starts_tasks_with_its_own_handler_keeps_its_turn() {
+    same_in_every_run("turns_during_a_clause");
+    let executable = build("turns_during_a_clause");
+    for run in 0..RUNS {
+        let output = Command::new(&executable)
+            .env("TOKIO_WORKER_THREADS", "2")
+            .output()
+            .unwrap();
+        let expected = (vec!["35100 of 35100".to_owned()], Some(0));
+        assert_eq!(seen(&output), expected, "run {run}");
+    }
+}
+
 // [EFF-33]
 #[test]
 fn the_turn_of_a_clause_holds_in_functions_and_ends_while_they_wait() {

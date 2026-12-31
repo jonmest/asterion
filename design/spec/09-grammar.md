@@ -44,8 +44,7 @@ trait       = "trait" Upper [ ":" bounds ] "{" { "type" Upper | signature [ bloc
             | "trait" Upper "=" type_name "+" type_name { "+" type_name } ;
 impl        = "impl" [ generics ] type_name "for" type "{" { "type" Upper "=" type | function } "}" ;
 effect      = "effect" Upper "=" row
-            | "effect" Upper [ generics ] "{" { signature } "}"
-              [ "deriving" "(" "Remote" [ "(" list(lower) ")" ] ")" ] ;
+            | "effect" Upper [ generics ] "{" { signature } "}" ;
 constant    = "let" lower ":" type "=" expr ;
 test        = "test" string block ;
 extern      = "extern" string [ "from" string ] "{" { [ visibility ] ( signature | "type" name [ generics ] ) } "}" ;

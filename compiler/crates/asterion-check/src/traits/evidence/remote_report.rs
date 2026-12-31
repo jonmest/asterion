@@ -1,4 +1,4 @@
-//! The messages for the traits that the types of a `deriving (Remote)` effect need (PRG-20).
+//! The messages for the traits that the types of an effect that another program answers need (PRG-20).
 
 use asterion_diag::{Location, Report};
 use asterion_resolve::{Derived, PackageId, SignatureKind};
@@ -13,13 +13,12 @@ use crate::types::ty::{Ty, TyId};
 use crate::types::unify::Unifier;
 
 /// What to write instead of `Result`.
-const RESULT_ADVICE: &str = "an operation that can fail is written `-> T does Fail[X]`, where `T` \
-                             is the result and `X` is the failure; both need `Encode` and `Decode`";
+const RESULT_ADVICE: &str = "a `Result` can only be the whole result of an operation: write \
+                             `-> Result[T, X] does Fail[CallProblem]`";
 
 // [PRG-24]
-const STREAM_ADVICE: &str = "an operation that gives values over time has the result `Feed[T]` of \
-                             `std/net/remote`, because its two sides read them with different effects: \
-                             the service makes one with `Feed.new(stream)`";
+const STREAM_ADVICE: &str = "to send values over time, write `-> Feed[T]` with `Feed` of \
+                             `std/net/remote`; the service returns `Feed.new(stream)`";
 
 /// What to add to the report for one type.
 struct Advice {
@@ -94,11 +93,11 @@ impl Scan<'_, '_> {
         match path {
             Some(steps) if !steps.is_empty() => {
                 format!(
-                    "the path to `{to}` is `{from}` -> {} -> `{to}`",
+                    "`{to}` is inside of `{from}`: `{from}` -> {} -> `{to}`",
                     steps.join(" -> ")
                 )
             }
-            _ => format!("`{to}` is inside `{from}`, which cannot be sent either"),
+            _ => format!("`{to}` is inside of `{from}`"),
         }
     }
 
@@ -125,16 +124,18 @@ impl Scan<'_, '_> {
             return self.deriving_advice(item, traits);
         }
         let name = self.context.text(item.name);
-        let place = if self.context.program().modules.is_in_library(item.file) {
-            "the library"
-        } else {
-            "another package"
-        };
         let clause = self.additions(&[], traits).join(", ");
-        let note = format!(
-            "`{name}` is declared in {place}; write the implementation there, or write a type of \
-             your own with `deriving ({clause})` and use it"
-        );
+        let note = if self.context.program().modules.is_in_library(item.file) {
+            format!(
+                "`{name}` is a type of the standard library: use a type of your own with \
+                 `deriving ({clause})` instead"
+            )
+        } else {
+            format!(
+                "`{name}` is a type of another package: write `deriving ({clause})` there, or use a \
+                 type of your own with it"
+            )
+        };
         Advice {
             label: None,
             notes: vec![note],
@@ -143,15 +144,13 @@ impl Scan<'_, '_> {
 
     fn builtin_advice(&self, group: &Group, traits: &[ItemId]) -> String {
         if matches!(self.unifier.get(group.ty), Ty::Function(_)) {
-            return "a function cannot be sent to another program; send the data that it would \
-                    work on, and let the service run the code"
+            return "a function cannot be sent to another program: send the data that it needs"
                 .to_owned();
         }
         let name = self.text(group.ty);
         let clause = self.additions(&[], traits).join(", ");
         format!(
-            "`{name}` is built into the language; write a type of your own with `deriving \
-             ({clause})` and use it"
+            "`{name}` cannot get them: use a type of your own with `deriving ({clause})` instead"
         )
     }
 
