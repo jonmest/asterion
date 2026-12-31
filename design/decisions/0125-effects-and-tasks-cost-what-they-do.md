@@ -38,7 +38,7 @@ JavaScript has kept its clauses in such a list from the start. So the order of a
 | Instructions | 835 | 150 |
 | Objects | 3 | 0 |
 | Times as long as Go | 29 | 3.4 |
-| Memory for a million clauses that wait | 319 MB | 25 MB |
+| Memory for a million clauses that wait | 283 MB | 25 MB |
 
 ## A clause takes a turn only if another task can have its handler
 Clauses that change a variable take turns when tasks share their handler (`[EFF-33]`). The compiler gives a `handle` a turn if its code *can* run tasks, and a row variable in a type says no more than that it can. So a parser that gets its input from a function paid for a turn at each character, two thirds of all its instructions, in a program without a single task.
@@ -70,7 +70,7 @@ An object that only one branch uses is made in that branch now (`passes/made/lat
 
 A closure, a handler, or an object of handlers that a loop would make in the same way in each round is made before the loop now (`passes/made/once.rs` of `asterion-mir-simplify`). Nothing changes such an object, and nobody can tell two of them apart. An ordinary record stays in the loop, because somebody could change it in its place, and then it would have to be copied. So does what stands in a branch, because many loops never come by it.
 
-`board` makes 7,964 objects in place of 49,229.
+`board` makes 7,964 objects in place of 49,229. It took 12.3 times as long as in Go, and takes 4.2 times as long now.
 
 **What we looked at again:** the handler of an operation that never comes back as an argument, so that no object of handlers is needed. Decision 0117 found no gain, but since decision 0120 nobody makes what nobody reads. `board` took 9.6 times as long as in Go in place of 9.8, so it stays as it is.
 
@@ -81,3 +81,10 @@ A closure, a handler, or an object of handlers that a loop would make in the sam
 - **The object of a task holds the task itself,** as those of channels and locks do. `wait`, the end of a task, and its object found it in a table with a lock before. The table stays for what only has a number, such as the list of what waits.
 - **A task that goes on after a receive takes its lock once** and not twice.
 - **How many wait in the line of a thread is no part of the strict order** of the marks for the watcher. Only the thread itself puts something in, before its round ends or before one begins.
+
+## Tasks are found by number in one step, and not in a tree
+Each task was in two trees: that of all tasks, and that of the tasks of its scope. With 10,000 tasks, the nodes of a tree are seldom in the cache, and the two took a sixth of the time of `many`, which starts tasks that have next to nothing to do.
+
+Both are a table now in which the number says where the value is (`registry/table.rs` of `asterion-runtime-tasks`). It has no order, and needs none: whoever lists tasks sorts them. It gives memory back when most of its tasks are gone.
+
+**What we also looked at:** no table of all tasks at all, with a reference to the task wherever its number is kept now. That saves two more locks for each task. But cancelling, panics, and the list of what waits all go from number to number, so it would change every one of them.

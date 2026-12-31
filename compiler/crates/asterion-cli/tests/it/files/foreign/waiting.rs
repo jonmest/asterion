@@ -125,17 +125,16 @@ fn main() -> Unit does IO { take_pure(wait) }
 "#;
     let outcome = page::run_with_page("foreign_async", main, "");
     assert_eq!(outcome.code, Some(1));
-    let waits = "error[FFI-27]: foreign code cannot call a function that waits, because the \
-                 function would go on after foreign code got its result, outside of every \
-                 `async.scope`";
+    let waits = "error[FFI-27]: foreign code cannot call a function that waits, because it needs \
+                 the result at once; leave `Async` out of this function";
     assert_eq!(
         outcome.errors.matches(waits).count(),
         3,
         "{}",
         outcome.errors
     );
-    let not_in_row = "error[FFI-27]: foreign code can call this function while the function that \
-                      gets it runs, so the row of that function needs every effect of this one";
+    let not_in_row = "error[FFI-27]: foreign code can call this function, so the function that it \
+                      is passed to needs every effect of it after its own `does`";
     assert_eq!(
         outcome.errors.matches(not_in_row).count(),
         1,

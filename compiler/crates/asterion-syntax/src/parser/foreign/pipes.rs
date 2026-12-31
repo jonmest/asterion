@@ -12,8 +12,8 @@ impl Parser<'_> {
         let pipeline = self.part_from(start);
         let is_name = self.at(SyntaxKind::Dot) && self.nth(1) == SyntaxKind::LowerIdent;
         if !is_name {
-            let message = "after `|>` stands a name, one call, or code in parentheses, as in \
-                           `x |> (f(y)(z))`";
+            let message = "write a name, one call, or code in parentheses after `|>`, as in `x |> \
+                           (f(y)(z))`";
             return self.error(SpecRule::GRM_16, message);
         }
         let name = self.input.text(self.position + 1);
@@ -40,7 +40,7 @@ impl Parser<'_> {
     pub(crate) fn report_gap_outside_call(&mut self) {
         let is_ignored = self.nth(1) == SyntaxKind::Eq;
         let message = if is_ignored {
-            "a value that is not needed is given to `_` with `let`, as in `let _ = f(x)`".to_owned()
+            "to ignore a value, write `let _ = ...`, as in `let _ = f(x)`".to_owned()
         } else if self.nth(1) == SyntaxKind::Dot && self.nth(2) == SyntaxKind::LowerIdent {
             let name = self.input.text(self.position + 2);
             let call = match (self.nth(3), self.nth(4)) {
@@ -49,11 +49,11 @@ impl Parser<'_> {
                 _ => "",
             };
             format!(
-                "`_` stands only for a whole argument of a call, as in `f(_, 1)`; write a closure, as in \
-                 `fn(value) value.{name}{call}`"
+                "`_` can only be a whole argument of a call, as in `f(_, 1)`; write a closure, as \
+                 in `fn(value) value.{name}{call}`"
             )
         } else {
-            "`_` stands only for a whole argument of a call, as in `f(_, 1)`; elsewhere, write a \
+            "`_` can only be a whole argument of a call, as in `f(_, 1)`; elsewhere, write a \
              closure, as in `fn(value) value + 1`"
                 .to_owned()
         };

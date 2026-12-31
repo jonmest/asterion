@@ -188,7 +188,7 @@ impl Checker<'_, '_> {
                 let report = match self.question_hint(id, error, start) {
                     Some(hint) => report.hint(hint),
                     None => report.note(
-                        "the code here may not fail: put the loop into `attempt { ... }` and look at \
+                        "this code must not fail: put the loop into `attempt { ... }` and look at \
                          its `Result`",
                     ),
                 };
@@ -198,8 +198,7 @@ impl Checker<'_, '_> {
             // An effect that could not be found can be the failure, and is reported already.
             (None, Mark::Given) if self.unifier.effects(row).error.is_some() => failures,
             (None, Mark::Given) => {
-                let message = "the values of this stream come without failures, so there is nothing \
-                               for `?` to pass on";
+                let message = "reading this stream cannot fail, so it needs no `?`";
                 let report = Report::new(SpecRule::EXP_60, place, message);
                 self.report(report.note("leave out `?`"));
                 failures
@@ -214,14 +213,15 @@ impl Checker<'_, '_> {
     pub(super) fn report_late_failure_of_loop(&mut self, items: ExprId, late: TyId) {
         let error = self.error_of(late).unwrap_or(late);
         let message = format!(
-            "reading the next value can fail with `{}`, but only code after this loop says so",
+            "reading the next value can fail with `{}`, but the type that says so comes only after \
+             this loop",
             self.writer().text(error)
         );
         let mut report = Report::new(SpecRule::EXP_60, self.place(self.node(items)), message);
         if let Some(ty) = self.found.type_of(items) {
             report = report.note(format!(
-                "write the type of the stream where it is made, as in `let values: {} = ...`, and \
-                 `?` after it here",
+                "write the type of the stream where it is declared, as in `let values: {} = ...`, \
+                 and `?` after it here",
                 self.writer().text(ty)
             ));
         }

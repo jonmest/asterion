@@ -62,23 +62,23 @@ impl Display for Problem {
 impl Display for ProblemKind {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Character(found) => write!(f, "`{found}` cannot stand here"),
+            Self::Character(found) => write!(f, "`{found}` is not allowed here"),
             Self::Unread(what) => write!(f, "{what} cannot be read"),
             Self::Expected { wanted, found } => write!(f, "expected {wanted}, found {found}"),
             Self::Syntax(found) => write!(
                 f,
-                "`{found}` is not known: a file has `syntax = \"proto3\"`, `syntax = \"proto2\"`, \
-                 or `edition = \"2023\"`"
+                "`{found}` is not a known version of the format: write `syntax = \"proto3\"`, \
+                 `syntax = \"proto2\"`, or `edition = \"2023\"`"
             ),
-            Self::NoFile(path) => write!(f, "there is no file `{path}` to import"),
+            Self::NoFile(path) => write!(f, "this imports the file `{path}`, which does not exist"),
             Self::Circle(path) => write!(f, "`{path}` imports itself, directly or through others"),
             Self::NoType(name) => write!(f, "there is no type `{name}`"),
             Self::NotAMessage(name) => write!(f, "`{name}` is not a message"),
-            Self::Twice(name) => write!(f, "`{name}` is there twice"),
+            Self::Twice(name) => write!(f, "`{name}` is declared twice"),
             Self::Number(number) => write!(
                 f,
-                "a field cannot have the number {number}: they go from 1 to 536870911, without \
-                 19000 to 19999"
+                "a field cannot have the number {number}: use one from 1 to 536870911, but not \
+                 from 19000 to 19999"
             ),
             Self::Key(name) => write!(
                 f,
@@ -87,7 +87,7 @@ impl Display for ProblemKind {
             Self::FirstValue(name) => {
                 write!(f, "the first value of the enum `{name}` has to be 0")
             }
-            Self::Deep => write!(f, "too many things are inside of each other"),
+            Self::Deep => write!(f, "the messages in this file are nested too deeply"),
         }
     }
 }

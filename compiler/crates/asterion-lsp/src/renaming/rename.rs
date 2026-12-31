@@ -49,14 +49,14 @@ impl Refusal {
             Self::Name(problem) => self::problem(problem),
             Self::Library => "names in the standard library cannot be renamed".to_owned(),
             Self::Git => "names in a package from Git cannot be renamed".to_owned(),
-            Self::NoFiles => "this is the name of a file, and the editor does not let the server \
-                 rename files"
+            Self::NoFiles => "this is the name of a file, which this editor cannot rename from \
+                              here: rename the file itself"
                 .to_owned(),
             Self::Meaning { name, place } => {
-                format!("`{name}` would then stand for something else in {place}")
+                format!("`{name}` would then mean something else in {place}: choose another name")
             }
             Self::Error { message, place } => {
-                format!("there would then be an error in {place}: {message}")
+                format!("this name would cause an error in {place}: {message}")
             }
         }
     }
@@ -68,13 +68,18 @@ fn problem(problem: &RenameProblem) -> String {
         RenameProblem::NoName => "there is no name to rename here".to_owned(),
         RenameProblem::Unsupported => "this name cannot be renamed".to_owned(),
         RenameProblem::Foreign(name) => {
-            format!("`{name}` is also the name of the function in the foreign code")
+            format!(
+                "`{name}` is also the name of the function in the foreign code, so it has to be \
+                 changed there and here by hand"
+            )
         }
         RenameProblem::Package(name) => format!(
-            "`{name}` is a package: its name is in its `asterion.toml` and in those of the \
+            "`{name}` is a package: change its name in its `asterion.toml` and in those of the \
              packages that use it"
         ),
-        RenameProblem::InvalidName(_) => "this is not a valid name here".to_owned(),
+        RenameProblem::InvalidName(_) => {
+            "this is not a valid name: use letters, digits, and `_`".to_owned()
+        }
         RenameProblem::Taken(name) => format!("`{name}` already exists here"),
     }
 }

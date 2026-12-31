@@ -10,7 +10,7 @@ type Msg =
 fn run_page[Model, Msg](model: Model, first: Cmd[Msg], update: fn(Model, Msg) -> (Model, Cmd[Msg])) -> Unit { () }
 fn update[T](model: Model, msg: Msg) -> (Model, Cmd[Msg], T) { panic("not yet") }
 fn main() -> Unit { run_page(Model { count: 0 }, Cmd { messages: [] }, update) }
-=> main:8 error[TYP-15] `update`: `update` of `run_page` returns a group of 3 values, but one of 2 is needed {expected `fn(Model, Msg) -> (Model, Cmd[Msg])`, actual `fn(Model, Msg) -> (Model, Cmd[Msg], _)`} (`_` stands for the type parameter `T` of `update`, which is not known here)
+=> main:8 error[TYP-15] `update`: `update` of `run_page` returns a tuple of 3 values, but should have 2 {expected `fn(Model, Msg) -> (Model, Cmd[Msg])`, actual `fn(Model, Msg) -> (Model, Cmd[Msg], _)`} (`_` is the type parameter `T` of `update`, which is not known here)
 
 fn apply(f: fn(i32) -> String) -> Unit { () }
 fn even(x: i32) -> Bool { x % 2 == 0 }
@@ -40,14 +40,14 @@ fn b(h: fn() -> fn() -> Unit) -> fn() -> fn() -> Unit does Files { h }
 fn o(x: Option[String]) -> Option[i32] { x }
 fn r(x: Result[i32, String]) -> Result[i32, Bool] { x }
 fn l(x: Array[i32]) -> Array[String] { x }
-=> main:1 error[TYP-15] `x`: this `Option` should hold `i32`, but holds `String` {expected `Option[i32]`, actual `Option[String]`} [line 1: the type of the result]
+=> main:1 error[TYP-15] `x`: this `Option` should contain `i32`, but contains `String` {expected `Option[i32]`, actual `Option[String]`} [line 1: the type of the result]
 => main:2 error[TYP-15] `x`: `E` of this `Result` should be `Bool`, but is `String` {expected `Result[i32, Bool]`, actual `Result[i32, String]`} [line 2: the type of the result]
-=> main:3 error[TYP-15] `x`: this `Array` should hold `String`, but holds `i32` {expected `Array[String]`, actual `Array[i32]`} (the texts of the elements are `items.map(fn(item) "${item}")`) [line 3: the type of the result]
+=> main:3 error[TYP-15] `x`: this `Array` should contain `String`, but contains `i32` {expected `Array[String]`, actual `Array[i32]`} (to make a text of each element, write `items.map(fn(item) "${item}")`) [line 3: the type of the result]
 
 type Point = { x: i32, y: i32 }
 type Size = { width: i32, height: i32 }
 fn p(x: Option[Point]) -> Option[Size] { x }
-=> main:3 error[TYP-15] `x`: this `Option` should hold `Size`, but holds `Point` {expected `Option[Size]`, actual `Option[Point]`} [line 3: the type of the result]
+=> main:3 error[TYP-15] `x`: this `Option` should contain `Size`, but contains `Point` {expected `Option[Size]`, actual `Option[Point]`} [line 3: the type of the result]
 
 fn j() -> i32 { j }
 fn later(f: fn() -> i32) -> Unit { () }
@@ -77,7 +77,7 @@ type Config[S, T] = { settings: S, extra: T }
 fn serve(handler: fn(Request, Config[Settings, Option[Array[String]]], Array[Option[Response]]) -> Result[Response, String]) -> Unit { () }
 fn answer(request: Request, config: Config[Settings, Option[Array[i32]]], earlier: Array[Option[Response]]) -> Result[Response, String] { Err("not yet") }
 fn a() -> Unit { serve(answer) }
-=> main:7 error[TYP-15] `answer`: an `Array` inside `handler` of `serve` should hold `String`, but holds `i32` {expected `fn(Request, Config[Settings, Option[Array[String]]], Array[Option[Response]]) -> Result[Response, String]`, actual `fn(Request, Config[Settings, Option[Array[i32]]], Array[Option[Response]]) -> Result[Response, String]`}
+=> main:7 error[TYP-15] `answer`: an `Array` inside `handler` of `serve` should contain `String`, but contains `i32` {expected `fn(Request, Config[Settings, Option[Array[String]]], Array[Option[Response]]) -> Result[Response, String]`, actual `fn(Request, Config[Settings, Option[Array[i32]]], Array[Option[Response]]) -> Result[Response, String]`}
 
 fn both(f: fn(i32, String) -> Option[i32]) -> Unit { () }
 fn wrong(x: i64, y: String) -> Option[Bool] { None }
@@ -87,8 +87,8 @@ fn a() -> Unit { both(wrong) }
 fn pair() -> (i32, String) { (1, "a", true) }
 fn group(x: (i32, String, Bool)) -> (i32, String) { x }
 fn mixed(x: (i32, Bool)) -> (i32, String) { x }
-=> main:1 error[TYP-15] `(1, "a", true)`: this is a group of 3 values, but one of 2 is needed {expected `(i32, String)`, actual `(i32, String, Bool)`} [line 1: the type of the result]
-=> main:2 error[TYP-15] `x`: this is a group of 3 values, but one of 2 is needed {expected `(i32, String)`, actual `(i32, String, Bool)`} [line 2: the type of the result]
+=> main:1 error[TYP-15] `(1, "a", true)`: this is a tuple of 3 values, but should have 2 {expected `(i32, String)`, actual `(i32, String, Bool)`} [line 1: the type of the result]
+=> main:2 error[TYP-15] `x`: this is a tuple of 3 values, but should have 2 {expected `(i32, String)`, actual `(i32, String, Bool)`} [line 2: the type of the result]
 => main:3 error[TYP-15] `x`: the second value of this group should be `String`, but is `Bool` {expected `(i32, String)`, actual `(i32, Bool)`} [line 3: the type of the result]
 
 fn each(f: fn(fn(local Array[i32]) -> Unit) -> Unit) -> Unit { () }
@@ -99,9 +99,9 @@ fn a() -> Unit { each(keeps) }
 fn simple() -> i32 { "a" }
 fn short(x: Option[i32]) -> i32 { x }
 => main:1 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 1: the type of the result]
-=> main:2 error[TYP-15] `x`: this should be `i32`, but is `Option[i32]` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases) [line 2: the type of the result]
+=> main:2 error[TYP-15] `x`: this should be `i32`, but is `Option[i32]` (the value may be missing: write `.unwrap_or(...)` with what to use then, or a `match` for both cases) [line 2: the type of the result]
 
 trait Load { fn load(self, from: Result[Array[Option[String]], Array[String]]) -> Unit }
 type Store = { name: String }
 impl Load for Store { fn load(self, from: Result[Array[Option[i32]], Array[String]]) -> Unit { () } }
-=> main:3 error[TYP-19] `Result[Array[Option[i32]], Array[String]]`: the trait needs another type here: an `Option` inside it should hold `String`, but holds `i32` {expected `Result[Array[Option[String]], Array[String]]`, actual `Result[Array[Option[i32]], Array[String]]`} [line 1: the function in the trait `Load`]
+=> main:3 error[TYP-19] `Result[Array[Option[i32]], Array[String]]`: the trait has another type here: an `Option` inside it should contain `String`, but contains `i32` {expected `Result[Array[Option[String]], Array[String]]`, actual `Result[Array[Option[i32]], Array[String]]`} [line 1: the function in the trait `Load`]

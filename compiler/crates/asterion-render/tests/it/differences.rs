@@ -80,8 +80,7 @@ fn three_values() -> Difference {
     Difference::new(function(parameters, result), None)
 }
 
-const THREE_VALUES: &str =
-    "`update` of `run_page` returns a group of 3 values, but one of 2 is needed";
+const THREE_VALUES: &str = "`update` of `run_page` returns a tuple of 3 values, but should have 2";
 
 // [ARC-22]
 #[test]
@@ -158,8 +157,8 @@ fn long_types_are_broken_over_lines_at_the_same_places() {
     ];
     let result = same("Result[Response, String] does Http");
     let difference = Difference::new(function(parameters, result), None);
-    let message = "an `Array` inside `handler` of `serve` should hold `String`, but holds `i32`, and 1 more \
-                   part differs";
+    let message = "an `Array` inside `handler` of `serve` should contain `String`, but contains \
+                   `i32`, and 1 more part differs";
     insta::assert_snapshot!(shown(message, difference, Color::Plain));
 }
 

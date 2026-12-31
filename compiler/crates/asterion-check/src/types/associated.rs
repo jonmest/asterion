@@ -61,7 +61,7 @@ impl Written<'_, '_> {
                 }
                 // `I: Iter[Item = I.Item]`
                 Known::Fixed(_) if self.fixed.contains(&Replaced { of: *of, name }) => {
-                    "stands for itself".to_owned()
+                    "is declared with itself".to_owned()
                 }
                 Known::Fixed(fixed) => {
                     self.fixed.push(Replaced { of: *of, name });

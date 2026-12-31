@@ -130,24 +130,24 @@ impl NoShape {
     pub(crate) fn message(self) -> Option<String> {
         let message = match self {
             Self::NotGiven => {
-                "foreign code never gets a value of this type parameter, so it cannot give one to \
-                 the program"
+                "this type parameter has to be in the type of a parameter as well, because foreign \
+                 code cannot make a value of a type that it was not given"
             }
             Self::ForeignEffects => "a function from foreign code can have only the effect `IO`",
             Self::Ambiguous => {
-                "foreign code cannot tell `None` from `Some(())` or `Some(None)`, because all are \
-                 `null` or `undefined` there"
+                "this `Option` cannot come from foreign code, where `None`, `Some(())`, and \
+                 `Some(None)` are all `null` or `undefined`"
             }
             Self::Never => "values of the type `Never` from foreign code are",
             Self::Associated => "types that a trait chooses in foreign functions are",
             Self::Opaque => "`opaque` types from foreign code are",
             Self::Waits => {
-                "foreign code cannot call a function that waits, because the function would go on \
-                 after foreign code got its result, outside of every `async.scope`"
+                "foreign code cannot call a function that waits, because it needs the result at \
+                 once; leave `Async` out of this function"
             }
             Self::NotInRow => {
-                "foreign code can call this function while the function that gets it runs, so the \
-                 row of that function needs every effect of this one"
+                "foreign code can call this function, so the function that it is passed to needs \
+                 every effect of it after its own `does`"
             }
             Self::Broken => return None,
         };

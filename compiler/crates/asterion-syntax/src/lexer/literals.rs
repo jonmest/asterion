@@ -11,7 +11,7 @@ const INTEGER_SUFFIXES: &[&str] = &[
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize",
 ];
 const FLOAT_SUFFIXES: &[&str] = &["f32", "f64"];
-const CLOSING_LINE: &str = "the closing `\"\"\"` goes on a line of its own";
+const CLOSING_LINE: &str = "put the closing `\"\"\"` on a line of its own";
 /// How many characters after a string are looked at for brackets that it took.
 const MAX_CLOSERS: usize = 100;
 const NOT_CLOSED: &str = "this string is not closed on its line; a text of several lines goes \

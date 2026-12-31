@@ -45,29 +45,29 @@ let a = !true
 => main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let limit: i32 = 10`
 
 let a = 5000000000
-=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `5000000000` does not fit `i32`: write `let a: i64 = ...`
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `5000000000` is too large for `i32`, which ends at 2147483647: write `let a: i64 = ...`
 
 let a = -3000000000
-=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `-3000000000` does not fit `i32`: write `let a: i64 = ...`
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `-3000000000` is too large for `i32`, which ends at 2147483647: write `let a: i64 = ...`
 
 let a = 3000000000
-=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `3000000000` does not fit `i32`: write `let a: i64 = ...`
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `3000000000` is too large for `i32`, which ends at 2147483647: write `let a: i64 = ...`
 
 let a = 10000000000000000000
-=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `10000000000000000000` does not fit `i32`: write `let a: u64 = ...`
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `10000000000000000000` is too large for `i32`, which ends at 2147483647: write `let a: u64 = ...`
 
 let a = 99999999999999999999999
-=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `99999999999999999999999` does not fit `i32`: no integer type holds it
-=> main:1 error[LEX-13] `99999999999999999999999`: this number is too large for every type
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `99999999999999999999999` is too large for `i32`, which ends at 2147483647: no type for whole numbers is that large
+=> main:1 error[LEX-13] `99999999999999999999999`: this number is too large: the largest type, `u64`, ends at 18446744073709551615
 
 let a = 0xFFFFFFFF
-=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `0xFFFFFFFF` does not fit `i32`: write `let a: i64 = ...`
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `0xFFFFFFFF` is too large for `i32`, which ends at 2147483647: write `let a: i64 = ...`
 
 pub let a = [1]
 => main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let a: Array[i32] = ...` or `let a: List[i32] = ...`
 
 pub let a = 5000000000
-=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `5000000000` does not fit `i32`: write `let a: i64 = ...`
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `5000000000` is too large for `i32`, which ends at 2147483647: write `let a: i64 = ...`
 
 let a = sql"select ${1}"
 fn sql(parts: Array[String], values: Array[i32]) -> String { "" }

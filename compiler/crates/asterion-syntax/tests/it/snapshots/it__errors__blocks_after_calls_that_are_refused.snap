@@ -6,13 +6,13 @@ f() { a }
 >>> 1:5 EXP-50 leave out `()` before a block that is the only argument
 
 f { a } { b }
->>> 1:9 GRM-23 only one block can follow a call
+>>> 1:9 GRM-23 a call can have only one block after it; pass other functions inside the parentheses, as in `f(fn() { ... }) { ... }`
 
 point { x: 1 }
->>> 1:7 EXP-50 a block after a call holds statements, not fields; a record starts with the name of its type, as in `Point { x: 1 }`
+>>> 1:7 EXP-50 `{ }` after a call is a block of code; to pass a record, start with the name of its type, as in `f(Point { x: 1 })`
 
 point { x, y }
->>> 1:7 EXP-50 a block after a call holds statements, not fields; a record starts with the name of its type, as in `Point { x: 1 }`
+>>> 1:7 EXP-50 `{ }` after a call is a block of code; to pass a record, start with the name of its type, as in `f(Point { x: 1 })`
 
 x |> f(a) { b }
 >>> 1:11 GRM-23 a stage of a pipeline cannot have a block after it; call the function without `|>`

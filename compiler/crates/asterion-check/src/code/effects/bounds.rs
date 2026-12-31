@@ -16,9 +16,7 @@ use crate::types::unify::Comparison;
 /// Effects that cannot fail, because the type parameter that they are for has the bound `NoFail`.
 pub(crate) struct Bounded {
     pub(crate) row: TyId,
-    /// The type parameter.
-    pub(crate) parameter: Symbol,
-    /// The function that has it.
+    /// The function that has the type parameter.
     pub(crate) function: Symbol,
     pub(crate) node: NodeId,
 }
@@ -48,7 +46,7 @@ impl Checker<'_, '_> {
 
     fn report_bound(&mut self, effect: TyId, bounded: &Bounded) {
         let text = self.writer().text(effect);
-        let (function, parameter) = (self.text(bounded.function), self.text(bounded.parameter));
+        let function = self.text(bounded.function);
         let (but, advice) = match (self.error_of(effect), self.unifier.get(effect)) {
             (Some(error), _) => {
                 let error = self.writer().text(error);
@@ -64,7 +62,7 @@ impl Checker<'_, '_> {
                 "handle the effect with `handle`".to_owned(),
             ),
         };
-        let message = format!("the effects `{parameter}` of `{function}` cannot fail, but {but}");
+        let message = format!("`{function}` takes only code that cannot fail, but {but}");
         let place = self.place(bounded.node);
         self.report(Report::new(SpecRule::EFF_45, place, message).note(advice));
     }

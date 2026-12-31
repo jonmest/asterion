@@ -65,8 +65,8 @@ impl Lowering<'_> {
     pub(crate) fn default_value(&mut self, value: &ast::Expr, parent: &Parent) -> ParameterDefault {
         let node = self.node(value.syntax().clone());
         let (value, name) = if let Parent::Impl(..) = parent {
-            let message = "the function of the trait has the default value, for all types, so an \
-                           implementation does not write one";
+            let message = "leave out this default value: the trait already gives one, and it is \
+                           the same for all types";
             let error = self.error(SpecRule::EXP_08, node, message);
             (DefaultValue::Error(error), None)
         } else if let Some(value) = self.default_of(value) {
@@ -205,7 +205,7 @@ impl Lowering<'_> {
 
     fn other_parameter(&mut self, name: &SyntaxToken) -> ErrorReported {
         let message = format!(
-            "`{}` is a parameter, and a default value cannot use another one",
+            "a default value cannot use another parameter, and `{}` is one",
             name.text()
         );
         let node = self.node(name.clone());
@@ -219,8 +219,8 @@ impl Lowering<'_> {
         let defaults: Vec<_> = defaults.filter_map(|param| param.default()).collect();
         for value in defaults {
             let node = self.node(value.syntax().clone());
-            let message = "an operation of an effect has no default values, because its \
-                           handlers get every argument";
+            let message = "an operation of an effect cannot have default values: leave this one \
+                           out, and pass the argument in each call";
             self.error(SpecRule::EXP_08, node, message);
         }
     }

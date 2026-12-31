@@ -163,12 +163,12 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "value.clamp(low, high)",
         "clamp",
-        "stops the program when low is above high; `try_clamp` gives `None` instead",
+        "stops the program when `low` is larger than `high`; `try_clamp` gives `None` instead",
     ),
     (
         "random.between(low, high)",
         "between",
-        "stops the program when low is above high",
+        "stops the program when `low` is larger than `high`",
     ),
     (
         "random.text(length, characters)",
@@ -178,7 +178,7 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "i32.clamp(value, low, high)",
         "clamp",
-        "stops the program when low is above high; `try_clamp` gives `None` instead",
+        "stops the program when `low` is larger than `high`; `try_clamp` gives `None` instead",
     ),
     (
         "String.split(text, separator)",

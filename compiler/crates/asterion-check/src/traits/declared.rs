@@ -35,7 +35,7 @@ pub(crate) fn check(
 
 fn problem(item: ItemId, required: ItemId, context: &Context<'_>) -> Option<(SpecRule, String)> {
     if context.is_no_fail(required) {
-        let message = "`NoFail` is only for effects, and no type has it";
+        let message = "`NoFail` is only for effects, so a trait cannot require it";
         return Some((SpecRule::EFF_45, message.to_owned()));
     }
     let name = context.text(item.name);

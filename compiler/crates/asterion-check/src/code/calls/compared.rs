@@ -105,12 +105,13 @@ impl Checker<'_, '_> {
         });
         if is_function && callable.name.is_some_and(|name| self.text(name) == "sort") {
             report = report.note(
-                "`sort_by(key)` sorts by what a function gives for each element, and \
-                 `sort_with(compare)` by a comparison of two",
+                "write `sort_by(fn(item) item.name)` to sort by one part of each element, or \
+                 `sort_with(fn(a, b) ...)` to compare two of them",
             );
         } else if let Some(name) = self.name_with_default(callable, arguments, extra) {
             report = report.note(format!(
-                "a parameter with a default value is given by its name, as in `{name}: ...`"
+                "an argument for a parameter with a default value needs its name, as in `{name}: \
+                 ...`"
             ));
         }
         let last = arguments.last();
@@ -172,8 +173,8 @@ impl Checker<'_, '_> {
             self.text(*callable.names.as_ref()?.get(position)?),
         );
         let message = format!(
-            "this is the `{name}` of `{function}`, which has a default value and is given by its name: \
-             `{name}: ...`"
+            "this argument needs its name, because `{name}` of `{function}` has a default value: \
+             write `{name}: ...`"
         );
         Some(Report::new(
             SpecRule::EXP_08,
@@ -422,8 +423,8 @@ impl Checker<'_, '_> {
                 .writer()
                 .text(*callable.parameters.get(pair.parameter)?);
             let fits = match name(pair.parameter) {
-                Some(name) => format!("this fits {name}, which is `{ty}`"),
-                None => format!("this fits where `{ty}` is needed"),
+                Some(name) => format!("this has the type of {name}, `{ty}`"),
+                None => format!("this has the type `{ty}`, which another argument needs"),
             };
             report = report.label(place(pair)?, fits);
         }

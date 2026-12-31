@@ -50,6 +50,6 @@ pub fn time_left() -> Option<Duration> {
         };
         cell = parent;
     }
-    let left = first?.saturating_sub(scheduler::real_now(cell.counts.started));
+    let left = first?.saturating_sub(scheduler::real_now(cell.counts().started));
     Some(Duration::from_micros(u64::try_from(left).unwrap_or(0)))
 }

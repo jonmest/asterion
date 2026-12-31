@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use asterion_abi::SYSTEM_ASYNC;
+use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_fibers::{fibers, threads};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -184,14 +185,14 @@ pub(super) fn suspend(running: &Running) -> Pair {
     suspend_to_receive(running).0
 }
 
-/// The same, and gives back whether a channel handed the task its answer (EFF-23).
-pub(super) fn suspend_to_receive(running: &Running) -> (Pair, bool) {
+/// The same, and says whether the answer is an object if a channel handed it to the task (EFF-23).
+pub(super) fn suspend_to_receive(running: &Running) -> (Pair, Option<Results>) {
     let given = turns::give_all(&running.cell);
     let answer = put_aside(running);
-    let Answered { message, is_handed } = running.cell.answered(answer);
+    let Answered { message, handed } = running.cell.answered(answer);
     turns::take_back(running, &given);
     let answer = message.map_or(answer, failure::raised);
-    (answer, is_handed)
+    (answer, handed)
 }
 
 /// Puts the task aside with all that it has, and gives back what it was woken with.

@@ -251,7 +251,7 @@ fn a_new_name_that_changes_what_other_code_means_is_refused() {
     );
     assert_eq!(
         hidden,
-        "`double` would then stand for something else in shop/src/main.ast:3"
+        "`double` would then mean something else in shop/src/main.ast:3: choose another name"
     );
     // The variable of the closure would hide the one outside.
     let inner = refused(
@@ -283,6 +283,7 @@ fn a_foreign_function_keeps_the_name_that_it_has_there() {
     let text = "extern \"js\" from \"./page.js\" {\n  fn ^now() -> f64 does ()\n}\n\npub fn time() -> f64 { now() }\n";
     assert_eq!(
         refused(text, "today"),
-        "`now` is also the name of the function in the foreign code"
+        "`now` is also the name of the function in the foreign code, so it has to be changed there \
+         and here by hand"
     );
 }
