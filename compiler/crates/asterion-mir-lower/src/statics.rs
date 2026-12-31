@@ -282,8 +282,8 @@ impl<'core> Context<'core> {
                     Statement::Return(result),
                 ])
             }
-            Returns::Panic => Err(Problem::Broken(
-                "a system operation whose runtime function only panics",
+            Returns::Panic | Returns::Lent => Err(Problem::Broken(
+                "a system operation whose runtime function only panics or lends something",
             )),
         }
     }

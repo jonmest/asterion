@@ -14,9 +14,10 @@ crate contains constants, small data types, and one macro; it does not compile o
   bytes, and arrays hold elements of numbers or objects. `Kind` and `Shape` say what an object
   is. `MAX_FIELDS` is 64 because one 64-bit mask records which fields are objects.
 - **Runtime functions (`functions.rs`, and their type in `table.rs`).** `with_runtime_functions!` lists every function that
-  compiled code may call, with its parameter count and return form (`Nothing`, `Word`, `Pair`,
-  or `Never`). A function borrows its arguments unless its description says it takes ownership;
-  an object result is a new reference owned by the caller. `RuntimeFunction` is the indexed list
+  compiled code may call, with its parameter count and return form (`Nothing`, `Word`, `Lent`,
+  `Pair`, or `Panic`). A function borrows its arguments unless its description says it takes ownership;
+  an object result is a new reference owned by the caller, but for `Lent`, which gives an object that the first
+  argument is or keeps. `RuntimeFunction` is the indexed list
   used by the code generator and the runtime's function table.
 - **Program image (`image.rs`).** An executable is the runtime start program, then the program
   image at a page boundary, then a trailer. The image has a header page, code, and data, with

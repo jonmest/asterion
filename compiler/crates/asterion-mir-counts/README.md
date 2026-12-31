@@ -24,7 +24,8 @@ one by one, it finds four things out about all of them:
 
 Then each function is walked once from its end to its start (`Counter`). At every statement it is known which locals
 are still needed (`src/live.rs`): what reads a value last also lets go of it, or gives its reference to the new
-owner. A local that is read from another one borrows, as long as that one keeps the value (`src/about.rs`). The module
+owner. A local that is read from another one borrows, as long as that one keeps the value (`src/about.rs`). So does a
+handler that is looked up: the object of handlers keeps it, as an object keeps its fields. The module
 comment of `counts.rs` states the whole rule. A local that borrowed something that goes or changes too early gets a
 reference of its own (`src/conflicts.rs`), and the function is walked again.
 

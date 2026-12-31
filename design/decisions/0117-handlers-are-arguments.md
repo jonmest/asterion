@@ -14,6 +14,9 @@ Where one function makes a handler and performs the operation, decision 0109 lea
 
 - **Which functions.** Those that perform an operation of the effect, or call a function that gets its handler. The lowering finds this for the whole program (`effects/direct.rs`). A function of a trait gets a handler if one of its implementations needs it, because a call through a type parameter does not know which one it reaches.
 - **No counts.** A handler lives longer than the code that it handles. This was so before for the object of handlers. So the argument is borrowed, and so is what a clause captures.
+- **A lookup gives no new reference either.** What it finds is a part of the object of handlers, and counts as a field
+  that is read: it is borrowed for as long as the function has that object. The list of the functions of the runtime
+  library says so with `Lent`, so a start program that still counts does not fit.
 - **By position, not by name.** `State[T]` in a generic function is an argument like any other. Nobody needs the text of `T` for it.
 - **Closures and functions as values get only the object.** Whoever calls one may see its effects as a part of a row variable, `fn() -> T does E`, and does not know which they are. So they look up each handler, once for each call of theirs, and before a loop.
 

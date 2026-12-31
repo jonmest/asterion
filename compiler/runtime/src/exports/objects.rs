@@ -47,10 +47,7 @@ pub(crate) extern "C" fn ast_make_static(object: u64) {
 
 pub(crate) extern "C" fn ast_handler(handlers: u64, key: u64) -> u64 {
     match handlers::find(handlers, key) {
-        Some(handler) => {
-            objects::retain(handler);
-            handler
-        }
+        Some(handler) => handler,
         None => failure::panic(&format!("no handler for `{}`", text::string(key))),
     }
 }
@@ -67,13 +64,10 @@ pub(crate) extern "C" fn ast_callee_handlers(handlers: u64, key: u64) -> u64 {
             break;
         }
     }
-    objects::retain(found);
     found
 }
 
 pub(crate) extern "C" fn ast_row_handlers(handlers: u64, key: u64) -> u64 {
     let found = handlers::find(handlers, key).filter(|found| *found != 0);
-    let found = found.unwrap_or(handlers);
-    objects::retain(found);
-    found
+    found.unwrap_or(handlers)
 }

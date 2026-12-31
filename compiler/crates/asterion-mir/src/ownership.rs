@@ -75,15 +75,7 @@ pub fn takes_stop(function: RuntimeFunction) -> bool {
 /// Whether a value only looks a handler up in an object of handlers. It gives the same each time.
 #[must_use]
 pub fn is_lookup(value: &Value) -> bool {
-    matches!(
-        value,
-        Value::Runtime(
-            RuntimeFunction::Handler
-                | RuntimeFunction::RowHandlers
-                | RuntimeFunction::CalleeHandlers,
-            _
-        )
-    )
+    matches!(value, Value::Runtime(function, _) if function.returns() == Returns::Lent)
 }
 
 /// The key with which a value looks up the handler of one effect, if it does.
@@ -144,7 +136,7 @@ pub fn gives_signal(value: &Value) -> bool {
         Value::Call(..) | Value::CallClosure(..) => true,
         Value::Runtime(function, _) => match function.returns() {
             Returns::Pair | Returns::Panic => true,
-            Returns::Nothing | Returns::Word => false,
+            Returns::Nothing | Returns::Word | Returns::Lent => false,
         },
         Value::Arithmetic { number, .. } | Value::Negate { number, .. } => !number.is_float(),
         Value::Bits { operator, .. } => match operator {
@@ -172,11 +164,28 @@ pub fn gives_signal(value: &Value) -> bool {
     }
 }
 
+/// The local that a value is read from: a part of its object, or the object itself. The value needs no count for as long
+/// as that local keeps its object.
+#[must_use]
+pub fn read_from(value: &Value) -> Option<LocalId> {
+    if let Value::Field(base, _) | Value::Element(base, _) | Value::Copy(base) = value {
+        return Some(*base);
+    }
+    if let Value::Runtime(_, arguments) = value
+        && is_lookup(value)
+    {
+        return arguments.first().copied();
+    }
+    None
+}
+
 /// Whether a value is borrowed from somewhere else, rather than new.
 #[must_use]
 pub fn is_borrowed(value: &Value) -> bool {
     match value {
         Value::Copy(_) | Value::Global(_) | Value::Field(..) | Value::Element(..) => true,
+        // A handler is a part of the object of handlers that it is found in.
+        Value::Runtime(..) => is_lookup(value),
         Value::Number(_)
         | Value::Static(_)
         | Value::Arithmetic { .. }
@@ -189,7 +198,6 @@ pub fn is_borrowed(value: &Value) -> bool {
         | Value::Float { .. }
         | Value::Call(..)
         | Value::CallClosure(..)
-        | Value::Runtime(..)
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)

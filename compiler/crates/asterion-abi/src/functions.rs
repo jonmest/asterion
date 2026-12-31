@@ -11,7 +11,7 @@
 
 /// Calls the macro `$then` with the list of all functions of the runtime library, in the order of
 /// their table. Each line is `fn name(parameters) -> result = Variant;`, where the result is
-/// `Nothing`, `Word`, `Pair` (a value and a stop signal), or `Panic`.
+/// `Nothing`, `Word`, `Lent` (an object that the first argument keeps), `Pair` (a value and a stop signal), or `Panic`.
 #[macro_export]
 macro_rules! with_runtime_functions {
     ($then:ident) => {
@@ -48,13 +48,13 @@ macro_rules! with_runtime_functions {
             /// longer count as alive. Used for the values outside of functions (PRG-04).
             fn ast_make_static(object) -> Nothing = MakeStatic;
             /// The handler for the effect with the key, among the handlers that a function got.
-            fn ast_handler(handlers, key) -> Word = Handler;
+            fn ast_handler(handlers, key) -> Lent = Handler;
             /// The handlers of a row variable of a function, which are under its key among the
             /// handlers, or else the handlers themselves (EFF-30).
-            fn ast_row_handlers(handlers, key) -> Word = RowHandlers;
+            fn ast_row_handlers(handlers, key) -> Lent = RowHandlers;
             /// The handlers under the key in the object of handlers itself, not in its parents, or
             /// else the handlers themselves (EFF-30).
-            fn ast_callee_handlers(handlers, key) -> Word = CalleeHandlers;
+            fn ast_callee_handlers(handlers, key) -> Lent = CalleeHandlers;
             /// A new fiber, for the code of a `handle` whose clauses go on after `resume` (EFF-12).
             fn ast_fiber_new() -> Word = FiberNew;
             /// Runs the closure `body` with `handlers` on the stack of the fiber, and gives back the

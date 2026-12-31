@@ -125,7 +125,7 @@ impl About {
         if let Value::Global(_) = value {
             return Source::Outside;
         }
-        match base_of(value) {
+        match ownership::read_from(value) {
             Some(base) if self.is_counted(base) => Source::Local(base),
             // The caller keeps what a number stands for, such as the handlers.
             Some(_) => Source::Outside,
@@ -246,15 +246,6 @@ impl About {
         let all = (0..self.roles.len()).filter_map(|local| u32::try_from(local).ok());
         let all = all.map(LocalId);
         all.filter(|local| self.lender(*local).is_some()).collect()
-    }
-}
-
-/// The local that a value is read from.
-pub(crate) fn base_of(value: &Value) -> Option<LocalId> {
-    if let Value::Field(base, _) | Value::Element(base, _) | Value::Copy(base) = value {
-        Some(*base)
-    } else {
-        None
     }
 }
 
