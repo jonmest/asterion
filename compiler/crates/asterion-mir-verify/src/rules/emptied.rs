@@ -224,7 +224,8 @@ fn read(known: &BTreeMap<LocalId, usize>, way: &[PlaceStep], value: &Value) -> R
     }
 }
 
-/// Whether no other code runs while a value is computed, and nothing can stop there.
+/// Whether no other code runs while a value is computed, and nothing can stop there. A function of the runtime library
+/// that cannot be stopped neither waits nor runs a function of the program, because it could not pass on a stop of that.
 fn is_harmless(value: &Value) -> bool {
-    !ownership::runs_code(value) && !ownership::gives_signal(value)
+    !ownership::gives_signal(value)
 }
