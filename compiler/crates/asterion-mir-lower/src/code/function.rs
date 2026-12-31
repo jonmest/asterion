@@ -311,7 +311,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
     /// Remembers the local of a Core variable, which holds its cell if it is in one.
     pub(crate) fn bind(&mut self, variable: VariableId, local: LocalId) {
         if self.is_cell(variable) {
-            self.mark_cell(local);
+            self.mark(local, Holds::Cell);
         }
         self.variables.insert(variable, local);
         self.note_variable(variable, local);

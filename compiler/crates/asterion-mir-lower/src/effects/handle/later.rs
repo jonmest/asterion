@@ -222,6 +222,7 @@ impl Lowering<'_, '_> {
                 declared.name.clone()
             };
             let local = next(self, &name, class, &mut field)?;
+            self.mark_handler(*variable, local)?;
             self.bind(*variable, local);
         }
         if let Some(resumed) = captured.resumed {
@@ -275,14 +276,10 @@ impl Lowering<'_, '_> {
             fields.push(self.local_value("stub", Class::Object, Value::Closure(stub, captured))?);
         }
         fields.extend(self.handlers);
-        let object = self.local_value(
-            "handler",
-            Class::Object,
-            Value::New {
-                tag: HANDLERS,
-                fields,
-            },
-        )?;
+        let effect = &self.body.variables[handler.variable].ty;
+        let object = self.handler_local(Class::Object, effect)?;
+        let tag = HANDLERS;
+        self.emit(Statement::Let(object, Value::New { tag, fields }));
         self.bind(handler.variable, object);
         Ok(given)
     }

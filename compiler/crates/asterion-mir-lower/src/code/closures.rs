@@ -14,12 +14,30 @@ use asterion_mir::Value;
 use asterion_mir::{Class, FunctionId, Holds, LocalId, Statement};
 
 impl Lowering<'_, '_> {
-    /// Notes that a local holds a cell, which other code can change.
-    pub(crate) fn mark_cell(&mut self, LocalId(local): LocalId) {
+    /// Notes what a local holds: a cell, which other code can change, or a handler.
+    pub(crate) fn mark(&mut self, LocalId(local): LocalId, holds: Holds) {
         let position = usize::try_from(local).ok();
         if let Some(local) = position.and_then(|position| self.locals.get_mut(position)) {
-            local.holds = Holds::Cell;
+            local.holds = holds;
         }
+    }
+
+    /// Notes of which effect the handler is that a local holds, if it is that of a variable for one.
+    pub(crate) fn mark_handler(&mut self, variable: VariableId, local: LocalId) -> Lowered<()> {
+        let ty = &self.body.variables[variable].ty;
+        if let Ty::Effect { .. } = ty {
+            let effect = self.context.handled(ty)?;
+            self.mark(local, Holds::Handler(effect));
+        }
+        Ok(())
+    }
+
+    /// A new local for the handler of an effect.
+    pub(crate) fn handler_local(&mut self, class: Class, effect: &Ty) -> Lowered<LocalId> {
+        let local = self.local("handler", class)?;
+        let effect = self.context.handled(effect)?;
+        self.mark(local, Holds::Handler(effect));
+        Ok(local)
     }
 
     /// A function of the program as a value.

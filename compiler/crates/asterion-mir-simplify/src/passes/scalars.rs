@@ -232,17 +232,37 @@ impl Splitter<'_> {
         if let Some(own) = scalars.tag {
             output.push(Statement::Let(own, Value::Number(tag.into())));
         }
+        let mut handlers = Vec::new();
         for (part, own) in &scalars.parts {
-            let position = part.field.checked_sub(first);
-            let position = position.and_then(|position| usize::try_from(position).ok());
-            let given = position.and_then(|position| fields.get(position));
-            let given = given.filter(|given| self.class(**given) == part.class);
+            let given = self.given(*part, first, fields);
+            handlers.extend(given.map(|given| (*own, given)));
             let value = match given {
-                Some(given) => Value::Copy(*given),
+                Some(given) => Value::Copy(given),
                 None if part.class == Class::Number => Value::Number(0),
                 None => Value::Static(self.blank),
             };
             output.push(Statement::Let(*own, value));
+        }
+        self.mark_handlers(handlers);
+    }
+
+    /// What goes into a part of an object with these fields, the first of which is at `first`.
+    fn given(&self, part: Part, first: u32, fields: &[LocalId]) -> Option<LocalId> {
+        let position = usize::try_from(part.field.checked_sub(first)?).ok()?;
+        let given = fields.get(position).copied();
+        given.filter(|given| self.class(*given) == part.class)
+    }
+
+    /// The locals for fields say of which effect the handlers are that go into them.
+    fn mark_handlers(&mut self, given: Vec<(LocalId, LocalId)>) {
+        let position = |LocalId(local): LocalId| usize::try_from(local).ok();
+        for (own, given) in given {
+            let given = position(given).and_then(|given| self.locals.get(given));
+            let holds = given.map(|given| given.holds);
+            let own = position(own).and_then(|own| self.locals.get_mut(own));
+            if let Some((own, holds @ Holds::Handler(_))) = own.zip(holds) {
+                own.holds = holds;
+            }
         }
     }
 

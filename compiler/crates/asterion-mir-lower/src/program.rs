@@ -104,8 +104,10 @@ fn lower_in(
         start: Some(start),
         main,
         tests,
+        effects: context.handled.all,
         sites: context.sites.all,
         names: context.naming.map(Naming::finish),
+        ..Program::default()
     };
     Ok(program)
 }

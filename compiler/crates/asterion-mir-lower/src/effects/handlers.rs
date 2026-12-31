@@ -34,7 +34,9 @@ impl Lowering<'_, '_> {
         ))?;
         let key = self.type_text(effect)?;
         let found = Value::Runtime(RuntimeFunction::Handler, vec![handlers, key]);
-        self.local_value("handler", Class::Object, found)
+        let local = self.handler_local(Class::Object, effect)?;
+        self.emit(Statement::Let(local, found));
+        Ok(local)
     }
 
     /// A new local of a class with a value.
@@ -140,7 +142,9 @@ impl Lowering<'_, '_> {
         captured.extend(self.scope.bits);
         let clause = self.local_value("clause", Class::Object, Value::Closure(clause, captured))?;
         let fields = vec![clause];
-        let object = self.local_value("handler", Class::Object, Value::New { tag: 0, fields })?;
+        let effect = &self.body.variables[handler].ty;
+        let object = self.handler_local(Class::Object, effect)?;
+        self.emit(Statement::Let(object, Value::New { tag: 0, fields }));
         self.bind(handler, object);
         let result = self.local("result", Class::Object)?;
         self.emit(Statement::Declare(result));

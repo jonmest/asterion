@@ -150,14 +150,10 @@ impl Lowering<'_, '_> {
         }
         // Those that its clauses use, so that a task that gets the handler gets them too.
         fields.extend(self.handlers);
-        let object = self.local_value(
-            "handler",
-            Class::Object,
-            Value::New {
-                tag: HANDLERS,
-                fields,
-            },
-        )?;
+        let effect = &self.body.variables[handler.variable].ty;
+        let object = self.handler_local(Class::Object, effect)?;
+        let tag = HANDLERS;
+        self.emit(Statement::Let(object, Value::New { tag, fields }));
         self.bind(handler.variable, object);
         Ok(stopped)
     }
@@ -257,6 +253,7 @@ impl Lowering<'_, '_> {
                 declared.name.clone()
             };
             let local = next(self, &name, class, &mut field)?;
+            self.mark_handler(*variable, local)?;
             self.bind(*variable, local);
         }
         self.needs = outside.needs.to_vec();

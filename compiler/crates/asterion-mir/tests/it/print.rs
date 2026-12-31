@@ -73,6 +73,8 @@ fn statements_are_numbered_in_the_order_in_which_they_are_written() {
         start: None,
         main: Some(FunctionId(0)),
         tests: Vec::new(),
+        effects: Vec::new(),
+        members: Vec::new(),
         sites: Vec::new(),
         names: None,
     };
