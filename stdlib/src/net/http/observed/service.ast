@@ -22,8 +22,7 @@ import std/time (Clock, Duration)
 ///
 /// If `body` fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why. The entry has the text of the
 /// failure in the field `failure`, so nothing writes it a second time. The field is also there for an
-/// answer from status 500 on that `body` made itself, if that has a cause, as `Refusal.with_cause`
-/// gives it one. A panic of `body` is an entry with status 500 as well, whose field `calls` says where it was, and goes
+/// answer that `body` made itself, if that has a cause, as `Refusal.with_cause` gives it one. A panic of `body` is an entry with status 500 as well, whose field `calls` says where it was, and goes
 /// on. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
 /// without a status.
 /// also: access_log, logger
@@ -59,7 +58,7 @@ fn write_request(
   let millis = (Clock.elapsed() - start).to_micros().to_f64() / 1000.0
   let asked = [
     Field.new("method", "${request.method}"),
-    Field.new("path", request.path()),
+    Field.new("path", request.raw_path()),
   ]
 
   let Some({ status, cause, .. }) = ending else {
@@ -70,11 +69,13 @@ fn write_request(
     return log.error("request", fields: asked.concat(status).concat(told_of(panic)))
   }
 
-  let fields = asked.concat([Field.new("status", status), Field.new("millis", millis)])
+  let failure = cause.map(fn(text) [Field.new("failure", text)]).unwrap_or([])
+  let fields = asked
+    .concat([Field.new("status", status), Field.new("millis", millis)])
+    .concat(failure)
 
   if status >= 500 {
-    let failure = cause.map(fn(text) [Field.new("failure", text)]).unwrap_or([])
-    log.error("request", fields: fields.concat(failure))
+    log.error("request", fields:)
   } else {
     log.info("request", fields:)
   }
@@ -142,7 +143,7 @@ pub(pkg) fn traced[E](
   let fields = [
     Field.new("http.request.method", "${request.method}"),
     // A stranger can send a long one, and spans can wait for a while.
-    Field.new("url.path", request.path().take(1000)),
+    Field.new("url.path", request.raw_path().take(1000)),
   ]
 
   // Never the path itself: each of them would be a name of its own.
