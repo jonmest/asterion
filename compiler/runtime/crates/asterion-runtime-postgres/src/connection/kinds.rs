@@ -81,9 +81,9 @@ fn listed(row: &[Value]) -> Option<(u32, Listed)> {
         return None;
     };
     let listed = Listed {
-        name: name.clone(),
-        kind: kind.clone(),
-        category: category.clone(),
+        name: name.to_string(),
+        kind: kind.to_string(),
+        category: category.to_string(),
         base: u32::try_from(*base).ok()?,
         element: u32::try_from(*element).ok()?,
     };

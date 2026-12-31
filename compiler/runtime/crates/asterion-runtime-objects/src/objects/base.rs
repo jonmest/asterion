@@ -321,6 +321,20 @@ pub fn retain_shared(object: u64) {
     memory::atomic_count(object).fetch_sub(1, Ordering::Relaxed);
 }
 
+/// Says that a new object is not one of the program yet, only of Rust code that holds it. So whoever ends the program
+/// meanwhile did not forget it, while objects are checked.
+pub fn set_aside(object: u64) {
+    check(object);
+    checks::uncount(0);
+    checks::count_alive(-1);
+}
+
+/// Says that an object from [`set_aside`] is one of the program now, or that it is let go of.
+pub fn take_up(object: u64) {
+    check(object);
+    checks::count_alive(1);
+}
+
 /// The reference count of an object: negative while tasks share it. Read as an atomic number,
 /// because other threads may change the count of a shared object at the same time; for one that is
 /// not shared, it is the same plain read.
