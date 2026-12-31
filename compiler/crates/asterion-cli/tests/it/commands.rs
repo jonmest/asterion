@@ -244,11 +244,11 @@ fn a_packed_file_is_named_in_the_code_and_is_inside_the_package() {
     for (code, problem) in [
         (
             "embed.text(name)",
-            "the path of an embedded file is written out",
+            "write the path of the file as a text in quotes",
         ),
         (
             "embed.text(\"${name}.txt\")",
-            "the path of an embedded file is written out",
+            "write the path of the file as a text in quotes",
         ),
         (
             "embed.text(\"../secret.txt\")",
@@ -256,12 +256,12 @@ fn a_packed_file_is_named_in_the_code_and_is_inside_the_package() {
         ),
         (
             "embed.text(\"link.txt\")",
-            "`link.txt` is a link that leads out of the folder",
+            "`link.txt` is a link to a file outside of the folder",
         ),
         ("embed.text(\"logo.bin\")", "`logo.bin` is not UTF-8 text"),
         (
             "[name].map(embed.text).join(\"\")",
-            "can only be called with the path of a file",
+            "can only be called directly, with the path of a file",
         ),
     ] {
         let main = format!(
