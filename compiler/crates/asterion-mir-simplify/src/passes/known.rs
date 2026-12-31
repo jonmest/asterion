@@ -6,10 +6,11 @@
 //! All of this holds because values never change. What can change is left alone: a local that gets several values,
 //! and the field of a cell.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
 use asterion_mir::change;
+use asterion_mir::ownership;
 use asterion_mir::{
     Block, Class, Compared, Comparison, Function, Holds, Local, LocalId, Statement, Static,
     StaticId, TypeBit, Value,
@@ -17,7 +18,7 @@ use asterion_mir::{
 
 use crate::fresh;
 use crate::passes::tidy;
-use crate::uses::Uses;
+use crate::uses::{self, Uses};
 
 /// Something that is read from an object, or from a variable that can change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -31,10 +32,13 @@ enum Read {
 /// Changes a function, and says whether it did.
 pub(crate) fn replace(function: &mut Function, statics: &[Static]) -> bool {
     let uses = Uses::of(function);
+    let conditions = uses::conditions(function, &uses);
     let body = mem::take(&mut function.body);
     let mut known = Known {
         statics,
         uses,
+        stopped: BTreeSet::new(),
+        conditions,
         values: vec![None; function.locals.len()],
         same: vec![None; function.locals.len()],
         locals: &mut function.locals,
@@ -53,6 +57,10 @@ pub(crate) fn replace(function: &mut Function, statics: &[Static]) -> bool {
 pub(crate) struct Known<'function> {
     statics: &'function [Static],
     pub(crate) uses: Uses,
+    /// The values that stops carry. Each has the one reference to it, which goes on only once.
+    stopped: BTreeSet<LocalId>,
+    /// The variables that are 0 or 1 whenever they have a value.
+    pub(crate) conditions: BTreeSet<LocalId>,
     /// The values of the locals that have one, so far.
     values: Vec<Option<Value>>,
     /// The local that stands for each one that is gone.
@@ -86,6 +94,7 @@ impl Known<'_> {
         for local in change::locals_used(&mut statement) {
             self.rename(local);
         }
+        self.look_through(&mut statement);
         match statement {
             Statement::Let(local, value) => self.define(local, value, output),
             Statement::If {
@@ -112,6 +121,7 @@ impl Known<'_> {
                 signal,
                 then,
             } => {
+                self.stopped.insert(value);
                 let then = self.block(then);
                 self.forget_set(&[&then]);
                 output.push(Statement::Stopped {
@@ -122,7 +132,9 @@ impl Known<'_> {
             }
             Statement::Set(local, value) => {
                 self.read.remove(&(local, Read::Copy));
-                if self.uses.is_fixed(value) && self.class(local) == self.class(value) {
+                // The variable has the reference of a stop from here on, and the local has it no more.
+                let stays = self.uses.is_fixed(value) && !self.stopped.contains(&value);
+                if stays && self.class(local) == self.class(value) {
                     self.read.insert((local, Read::Copy), value);
                 }
                 output.push(statement);
@@ -137,6 +149,42 @@ impl Known<'_> {
             | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_) => output.push(statement),
+        }
+    }
+
+    /// Reads what a variable was set to in place of the variable, where it is only calculated with or asked for. What
+    /// is handed over stays: a number can stand for the one reference that a stop signal brings.
+    fn look_through(&mut self, statement: &mut Statement) {
+        let only_reads = match statement {
+            Statement::Let(_, value) => {
+                !ownership::runs_code(value) && ownership::taken_over(value).is_empty()
+            }
+            Statement::If { .. } | Statement::Switch { .. } => true,
+            Statement::Declare(_)
+            | Statement::Set(..)
+            | Statement::SetGlobal(..)
+            | Statement::SetField { .. }
+            | Statement::Loop(..)
+            | Statement::Labeled(..)
+            | Statement::Break(_)
+            | Statement::Continue(_)
+            | Statement::Return(_)
+            | Statement::Stopped { .. }
+            | Statement::Unwind { .. }
+            | Statement::Panic(..)
+            | Statement::Dup(_)
+            | Statement::Drop(_) => false,
+        };
+        if !only_reads {
+            return;
+        }
+        for local in change::locals_used(statement) {
+            let found = self.read.get(&(*local, Read::Copy)).copied();
+            let is_number = |local| self.class(local) == Some(Class::Number);
+            if let Some(found) = found.filter(|found| is_number(*local) && is_number(*found)) {
+                *local = found;
+                self.has_changed = true;
+            }
         }
     }
 

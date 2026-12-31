@@ -1,5 +1,7 @@
 //! How often a function gives each of its locals a value, and what it does with the value.
 
+use std::collections::BTreeSet;
+
 use asterion_mir::blocks;
 use asterion_mir::ownership;
 use asterion_mir::{Block, Function, LocalId, Statement, Value};
@@ -129,4 +131,35 @@ impl Uses {
             self.change(*stop, |found| found.is_handed_over = true);
         }
     }
+}
+
+/// The variables that a function only sets to 0 or 1: to the answer of a comparison, or to one of these numbers.
+pub(crate) fn conditions(function: &Function, uses: &Uses) -> BTreeSet<LocalId> {
+    let mut answers = BTreeSet::new();
+    let mut sets = Vec::new();
+    let mut left = vec![&function.body];
+    while let Some(Block(statements)) = left.pop() {
+        for statement in statements {
+            if let Statement::Set(local, value) = statement {
+                sets.push((*local, *value));
+            }
+            if let Statement::Let(
+                local,
+                Value::Compare { .. } | Value::Not(_) | Value::Number(0 | 1),
+            ) = statement
+                && uses.is_fixed(*local)
+            {
+                answers.insert(*local);
+            }
+            left.extend(blocks::inner_blocks(statement));
+        }
+    }
+    let mut found: BTreeSet<LocalId> = sets.iter().map(|(local, _)| *local).collect();
+    found.retain(|local| uses.of_local(*local).lets == 0);
+    for (local, value) in sets {
+        if !answers.contains(&value) {
+            found.remove(&local);
+        }
+    }
+    found
 }
