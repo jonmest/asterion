@@ -36,6 +36,10 @@ A thread that waits in a call of the system, such as for a slow disk, counts as 
 
 **Each `Lock` has a lock of its own,** as channels have. All of them were in one table for the whole program, so tasks with a lock each waited for each other: with 16 of them on 16 threads, a run took 0.4 to 0.5 microseconds, and takes 0.12 to 0.15 now.
 
+**A stack that is kept gives back what lies below its first 64 KB, if its task went that deep.** Up to 256 stacks are kept for the next tasks, and each kept the memory of the deepest call that it ever had. After 256 tasks with 100,000 calls inside of each other, a program had 394 MB for as long as it ran, and has 21 MB now. A few words at that depth show whether a task came there, so shallow tasks pay nothing that could be measured. One that goes 1.6 MB deep takes about an eighth longer, because the system gives it fresh memory each time. We looked at leaving some deep stacks as they are, for programs that go deep in every request, and did not do it: that would be another limit to choose, for a small gain.
+
+**A program that cannot have more tasks says so.** Each stack takes two mappings of memory, and Linux gives a program 65,530 where nobody changed `vm.max_map_count`, which a container takes from its machine. So about 32,000 tasks can run or wait at the same time. The message was `the program ran out of memory`, with which nobody finds the reason. It names the limit now. More tasks than that would need guard pages without a mapping of their own, which Linux has only since version 6.13.
+
 **A connection sets the time limit for the head of a request only if the head does not come whole.** It was set for each request and taken away at once, and because it was due before all other timers, it woke the thread that waits for them.
 
 | Calls to wake a thread for each request | Before | Now | Go |
