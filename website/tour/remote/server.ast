@@ -1,17 +1,19 @@
-import std/net/http
+import std/net/http (Route)
 import std/observe/log
 
-import api (Loans)
+import loans (Loans)
+import loans_remote
 
-pub fn library[T, E](body: fn() -> T does (Loans, E)) -> T does E {
+pub(pkg) fn library[T, E](body: fn() -> T does (Loans, E)) -> T does E {
   handle body() {
     Loans.lend(title) => {
-      resume(if title == "Emma" { Err("already lent") } else { Ok(14) })
+      resume(Ok(if title == "Emma" { Err("already lent") } else { Ok(14) }))
     }
   }
 }
 
 fn main() {
   with log.to_standard_error
-  http.serve("0.0.0.0:8080", [Loans.route(library)])?
+  with library
+  http.serve("0.0.0.0:8080", [Route.all(loans_remote.answer)])?
 }

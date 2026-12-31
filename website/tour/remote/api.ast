@@ -1,7 +1,0 @@
-import std/net/remote (Api)
-
-pub effect Loans {
-  fn lend(title: String) -> i32 does Fail[String]
-} deriving (Remote)
-
-pub fn api() -> Api = remote.api("/loans", version: "1")

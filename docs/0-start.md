@@ -267,26 +267,26 @@ address = "GUESTS_ADDRESS"
 files = "GUESTS_FILES"
 ```
 
-This is `guests_api/src/lib.ast`. `deriving (Remote(all))` writes the code that carries the calls over HTTP, and says that `all` only reads:
+This is `guests_api/src/guests.ast`. Every operation says `Fail[CallProblem]`, because a call to another program may not get through. What the service says if it does is the result, as the `Result` of `sign`. `api` says where the service answers, and that `all` only reads:
 
-<!-- file: examples/guest_book/guests_api/src/lib.ast -->
+<!-- file: examples/guest_book/guests_api/src/guests.ast -->
 ```ml
 /// What the page can ask of the service.
 
-import std/net/remote (Api)
+import std/net/remote (Api, CallProblem)
 
-pub effect Guests {
+pub(pkg) effect Guests {
   /// The names in the guest book, the first one first.
-  fn all() -> Array[String]
+  fn all() -> Array[String] does Fail[CallProblem]
   /// Writes a name into the guest book. Fails with the reason if it is none.
-  fn sign(name: String) -> Unit does Fail[String]
-} deriving (Remote(all))
+  fn sign(name: String) -> Result[Unit, String] does Fail[CallProblem]
+}
 
 /// Where the service answers calls of `Guests`.
-pub fn api() -> Api { remote.api("/api/guests", version: "1") }
+pub(pkg) let api: Api = remote.api("/api/guests", version: "1", reads: ["all"])
 
 /// The name in `text`, without spaces around it.
-pub fn checked(text: String) -> String does Fail[String] {
+pub(pkg) fn checked(text: String) -> String does Fail[String] {
   let name = text.trim()
   if name.is_empty() { Fail.raise("Write a name first.") }
   if name.char_len() > 40 {
@@ -301,23 +301,35 @@ test "a name is needed" {
 }
 ```
 
+`asterion api write guests_api` writes `guests_remote.ast` beside it, with two functions that you can read: `at` sends the calls over HTTP, and `answer` answers them. Run it again after a change of the effect; every other command says so if you forget it. `guests_api/src/lib.ast` says what the other packages see:
+
+<!-- file: examples/guest_book/guests_api/src/lib.ast -->
+```ml
+/// What the page can ask of the service.
+
+pub import guests (Guests, checked)
+pub import guests_remote (answer, at)
+```
+
 `[app]` above already says that `guests_page` is for the browser, and the service becomes one executable; a page that is no part of an app says it with `targets = ["browser"]`. Add this to the `asterion.toml` of `guests_page` and to that of `guests_service`:
 
 ```toml
 [dependencies]
-guests_api = { path = "../guests_api" }
+guests_api = { path = "../guests_api", allows = ["Http"] }
 ```
 
-`guests_page/src/main.ast` is the page. `load` asks the service for data, and `state` is what the page remembers. `show` draws the data once it is there. `form(sign)` runs `sign` when somebody presses the button of `submit`, or Enter, and says why if it fails:
+`allows` says what the package may do: `at` sends requests. The service only uses `answer`, which sends none, so its line can do without.
+
+`guests_page/src/main.ast` is the page. `load` asks the service for data, with `guests_api.at(remote.here)` for the service that the page came from. `state` is what the page remembers. `show` draws the data once it is there. `form(sign)` runs `sign` when somebody presses the button of `submit`, or Enter, and says why if it fails:
 
 <!-- file: examples/guest_book/guests_page/src/main.ast -->
 ```ml
 /// The page: the names in the guest book, and a field for one more.
 
+import std/net/remote
 import std/web/page (
   PageRoute,
   View,
-  ask,
   field,
   form,
   h1,
@@ -335,13 +347,18 @@ import std/web/page/browser
 import guests_api (Guests)
 
 fn guest_book() -> Unit does View {
-  let guests = load(Guests.exchange) { Guests.all() }
+  let guests = load {
+    with guests_api.at(remote.here)
+    Guests.all()?
+  }
+
   let name = state("")
 
   // A failure, such as a name that is empty, stands at the end of the form.
   let sign = fn() {
     let written = name.get()
-    ask(Guests.exchange) { Guests.sign(written)? }?
+    with guests_api.at(remote.here)
+    Guests.sign(written)??
     name.set("")
     guests.reload()
   }
@@ -372,9 +389,8 @@ It also needs a file `guests_page/index.html`. Copy [the one of the example](../
 ```ml
 /// The service: keeps the names while it runs, and sends the files of the page.
 
-import std/net/http
+import std/net/http (Route)
 import std/net/http/static
-import std/net/remote
 import std/observe/log
 import std/system/env (Env)
 
@@ -384,11 +400,11 @@ import guests_api (Guests)
 fn guests_in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   let mut names: Array[String] = []
   handle body() {
-    Guests.all() => resume(names)
+    Guests.all() => resume(Ok(names))
     Guests.sign(text) => {
       let checked = guests_api.checked(text)
       if let Ok(name) = checked { names = names.push(name) }
-      resume(checked.map(fn(_) ()))
+      resume(Ok(checked.map(fn(_) ())))
     }
   }
 }
@@ -398,18 +414,15 @@ fn main() {
   let folder = Env.variable("GUESTS_FILES")?
   with guests_in_memory
   http.serve(Env.variable("GUESTS_ADDRESS")?, [
-    remote.route(guests_api.api(), Guests.serve),
+    Route.at("/api/guests/*call", guests_api.answer),
     static.files("/", folder),
   ])?
 }
 
 test "a name that was signed is in the book" {
-  let names = guests_in_memory {
-    let _ = Guests.sign(" Ada ")
-    let _ = Guests.sign("")
-    Guests.all()
-  }
-  assert(names == ["Ada"])
+  with guests_in_memory
+  assert(Guests.sign(" Ada ")?.is_ok() && Guests.sign("")?.is_err())
+  assert(Guests.all()? == ["Ada"])
 }
 ```
 
@@ -430,25 +443,29 @@ A test uses the page as a person does, without a browser. It is `guests_page/src
 /// The page as a person uses it, with a service that is only a handler in this process.
 
 import std/async
+import std/net/http
 import std/web/page/visit
 
 import guests_api (Guests)
 import main
 
 test "a person signs, and sees the name" {
-  let mut names = ["Ada"]
   with async.simulated
+  with guests_in_memory(["Ada"])
+  with http.answered(guests_api.answer)
+  let page = visit.open(main.app()).type_into("Your name", "Bo").press("Enter")
+  assert(page.shows("Ada") && page.shows("Bo"))
+  assert(page.click("Sign").shows("Write a name first."))
+}
 
-  handle Guests.answered(fn(call) call(), fn() {
-    let page = visit.open(main.app()).type_into("Your name", "Bo").press("Enter")
-    assert(page.shows("Ada") && page.shows("Bo"))
-    assert(page.click("Sign").shows("Write a name first."))
-  }) {
-    Guests.all() => resume(names)
+fn guests_in_memory[T, E](names: Array[String], body: fn() -> T does (Guests, E)) -> T does E {
+  let mut names = names
+  handle body() {
+    Guests.all() => resume(Ok(names))
     Guests.sign(name) => {
       let checked = guests_api.checked(name)
       if let Ok(name) = checked { names = names.push(name) }
-      resume(checked.map(fn(_) ()))
+      resume(Ok(checked.map(fn(_) ())))
     }
   }
 }
@@ -471,7 +488,7 @@ Everything that a page is written with is in `std/web/page`:
 | `draft()`, `draft.text(.title)`, `draft.field(.color)`, `draft.send(call)` | A form for a record, with the reasons beside its fields |
 | `button`, `link`, `on_key(name) { ... }`, `focus(label)` | What people press, and where the focus goes |
 | `dialog(label, state) { ... }`, `notice`, `problem` | What stands in front of the page, and what is read aloud |
-| `ask(Api.exchange) { ... }?` | One call of the service, in the code of a form or a button. Read a state before the block, and use the value in it |
+| `with guests_api.at(remote.here)` | Before a call of the service, in the code of a form or a button. `??` after the call passes on that it did not get through, and what the service refused |
 | `load`, `live`, `show`, `reload` | Data of the service; `live` also follows its changes, and `show` also says that it is on its way or why it cannot be had |
 | `each(items, key, body)` | The items of a list, each with states of its own |
 | `route(path, view)`, `param(name)`, `title(text)` | The pages of the app |
