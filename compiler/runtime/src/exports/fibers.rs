@@ -66,7 +66,7 @@ pub(crate) extern "C" fn ast_rests_add(
             value: 0,
             status: 0,
         },
-        Err(CannotWait::TooMany) => failure::raised(&rests::too_many(text::string(operation))),
+        Err(CannotWait::TooMany) => failure::raised(&rests::too_many(&text::string(operation))),
         Err(CannotWait::OutsideTheTask) => failure::raised(rests::OUTSIDE_THE_TASK),
     }
 }
