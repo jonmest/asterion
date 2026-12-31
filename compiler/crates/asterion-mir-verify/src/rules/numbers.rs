@@ -212,6 +212,7 @@ fn makes_number(value: &Value) -> bool {
         | Value::Static(_)
         | Value::Global(_)
         | Value::Call(..)
+        | Value::Further(..)
         | Value::CallClosure(..)
         | Value::Runtime(..)
         | Value::New { .. }

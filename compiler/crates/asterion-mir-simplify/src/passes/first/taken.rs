@@ -414,6 +414,7 @@ impl Quiet<'_, '_> {
             | Statement::Loop(..)
             | Statement::Continue(_)
             | Statement::Return(_)
+            | Statement::Further(_)
             | Statement::Stopped { .. }
             | Statement::Unwind { .. }
             | Statement::Dup(_)

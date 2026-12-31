@@ -123,6 +123,7 @@ fn is_calm_branch(
         | Statement::Loop(..)
         | Statement::Continue(_)
         | Statement::Return(_)
+        | Statement::Further(_)
         | Statement::Stopped { .. }
         | Statement::Unwind { .. }
         | Statement::Dup(_)
@@ -176,6 +177,7 @@ fn can_come_first(statement: &Statement, late: &BTreeSet<LocalId>) -> bool {
         Statement::Set(..)
         | Statement::Declare(_)
         | Statement::SetGlobal(..)
+        | Statement::Further(_)
         | Statement::SetField { .. }
         | Statement::Switch { .. }
         | Statement::Loop(..)

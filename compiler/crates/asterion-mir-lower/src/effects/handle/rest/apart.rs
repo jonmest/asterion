@@ -212,6 +212,7 @@ impl Apart<'_, '_> {
             convention: Convention::Code,
             parameters,
             taken: Taken::NOTHING,
+            further: Vec::new(),
             locals: rest.locals,
             body: Block(rest.start),
         };

@@ -21,6 +21,7 @@ use crate::reached;
 use crate::sites::{Added, Sites};
 use crate::unread::{self, Forgotten};
 use crate::whole::opened;
+use crate::whole::results;
 use crate::whole::turns;
 
 /// How often the code of others comes to a function: what a closure or a handler is can be known only after the
@@ -45,22 +46,42 @@ pub fn simplify_but(mut program: Program, forgotten: Option<Forgotten>, cores: C
     };
     turns::leave_out(&mut program, blank);
     round(&mut program, blank, cores);
+    let given = results::give_parts(&mut program, blank, cores);
     // First the fields, so that nobody passes one that is not read.
     let mut changed = opened::open(&mut program, cores);
+    for (changed, given) in changed.iter_mut().zip(&given) {
+        *changed |= given;
+    }
     unread::leave_out(&mut program, &mut changed, forgotten, cores);
     let statics = &program.statics;
-    let changed = program.functions.iter_mut().zip(changed);
-    let mut changed: Vec<&mut Function> = changed
-        .filter(|(_, has_changed)| *has_changed)
-        .map(|(function, _)| function)
+    let changed = program.functions.iter_mut().zip(changed).zip(given);
+    let changed = changed.filter(|((_, has_changed), _)| *has_changed);
+    let mut changed: Vec<Changed<'_>> = changed
+        .map(|((function, _), opens_results)| Changed {
+            function,
+            opens_results,
+        })
         .collect();
     // No code of others comes to them any more: what they call is as it was, only with less to do.
-    cores.each(&mut changed, |function| {
-        run::until_nothing_changes(function, statics, blank);
+    cores.each(&mut changed, |changed| {
+        let function = &mut *changed.function;
+        if changed.opens_results {
+            run::until_nothing_changes(function, statics, blank);
+        } else {
+            // Only something was left out. A second look finds nothing.
+            run::once(function, statics, blank);
+        }
         finish(function, statics);
     });
     reached::only_reached(&mut program);
     program
+}
+
+/// A function that gets simpler once more.
+struct Changed<'program> {
+    function: &'program mut Function,
+    /// Whether it gives or gets the parts of objects (`results`). Then there is more to do.
+    opens_results: bool,
 }
 
 /// Makes each function simpler, after those that it calls.

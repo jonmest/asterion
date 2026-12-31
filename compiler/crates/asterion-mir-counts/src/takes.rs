@@ -218,6 +218,7 @@ impl Uses {
             }
             Statement::Declare(_)
             | Statement::SetGlobal(..)
+            | Statement::Further(_)
             | Statement::If { .. }
             | Statement::Switch { .. }
             | Statement::Loop(..)

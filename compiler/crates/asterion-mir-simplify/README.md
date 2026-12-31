@@ -41,6 +41,10 @@ without this, because they may know more about its arrays.
 
 Then two steps look at all functions at once (decision 0120):
 
+- **`whole/results/`** lets a function give back the variant and the fields of an object in its place, as further words, if it always
+  makes the object itself. `find.rs` finds such functions, `layout.rs` is the list of words, `open.rs` finds the words
+  where a function returns, and `made.rs` makes an object of them where a caller needs one. A caller that only opens the
+  result gets the words themselves (`direct.rs`).
 - **`whole/opened.rs`** gives a function the fields of an object in its place, if it only reads them and some caller makes the
   object right there.
 - **`unread.rs`** finds which arguments and captured values nobody reads. A call passes zero for them.
