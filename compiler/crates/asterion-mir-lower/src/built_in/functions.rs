@@ -2,8 +2,8 @@
 
 use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_core::{
-    BuiltIn, CellOperation, Definition, ExprId, Integer, RegexOperation, TestOperation,
-    TextOperation, Ty, ZoneOperation,
+    BuiltIn, CellOperation, ExprId, Integer, RegexOperation, TestOperation, TextOperation, Ty,
+    ZoneOperation,
 };
 
 use crate::built_in::tasks;
@@ -265,19 +265,9 @@ impl Lowering<'_, '_> {
 
     /// The prelude type `Option` with this element type.
     pub(super) fn option_type(&self, element: Ty) -> Lowered<Ty> {
-        let declaration = self.context.core.declared.types.iter().find(|declaration| {
-            declaration.name == "Option"
-                && matches!(
-                    &declaration.definition,
-                    Definition::Sum(variants)
-                        if variants.len() == 2
-                            && variants.first().is_some_and(|variant| variant.name == "Some")
-                            && variants.get(1).is_some_and(|variant| variant.name == "None")
-                )
-        });
-        let Some(declaration) = declaration else {
-            return Err(Problem::Broken("the prelude has no Option type"));
-        };
+        let option = self.context.core.known.option;
+        let option = option.ok_or(Problem::Broken("the prelude has no Option type"))?;
+        let declaration = self.context.declaration(option)?;
         Ok(Ty::Named {
             id: declaration.id,
             name: declaration.name.clone(),

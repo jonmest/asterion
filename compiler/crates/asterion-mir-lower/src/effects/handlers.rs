@@ -25,7 +25,7 @@ impl Lowering<'_, '_> {
         if let Some(variable) = caught.find(|variable| body.variables[**variable].ty == *effect) {
             return self.variable(*variable);
         }
-        if effect.never_fails() {
+        if self.context.core.known.never_fails(effect) {
             let nothing = self.context.empty_variant(0)?;
             return self.empty_handlers(nothing);
         }
@@ -289,16 +289,11 @@ impl Context<'_> {
     /// The declaration of `Result` of the prelude: a sum type with `Ok` and `Err`, which each hold
     /// one value.
     fn result_declaration(&self) -> Lowered<&asterion_core::TypeDeclaration> {
-        let found = self.core.declared.types.iter().find(|declaration| {
-            let Definition::Sum(variants) = &declaration.definition else {
-                return false;
-            };
-            let names: Vec<_> = variants
-                .iter()
-                .map(|variant| variant.name.as_str())
-                .collect();
-            declaration.name == "Result" && names == ["Ok", "Err"]
-        });
-        found.ok_or(Problem::Broken("the program has no `Result`"))
+        let result = self
+            .core
+            .known
+            .result
+            .ok_or(Problem::Broken("the program has no `Result`"))?;
+        self.declaration(result)
     }
 }

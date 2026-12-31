@@ -51,7 +51,7 @@ impl Context<'_> {
                 let name = name.ok_or(Problem::Broken("a type parameter is missing"))?;
                 self.mark(implementation.id, name)?
             } else {
-                self.text(&ty.to_string())?
+                self.text(&self.key_names.text(ty))?
             };
             texts.push(text);
         }

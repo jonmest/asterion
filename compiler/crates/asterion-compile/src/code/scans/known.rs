@@ -12,6 +12,9 @@ pub(crate) fn find<'program>(
     context: &Context<'_>,
 ) -> Known {
     Known {
+        fail: context.item_in_prelude("Fail"),
+        option: context.item_in_prelude("Option"),
+        result: context.item_in_prelude("Result"),
         ord: context.item_in_prelude("Ord"),
         orders: orders(implementations.clone(), context),
         iter: context.item_in_prelude("Iter"),
