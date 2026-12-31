@@ -39,3 +39,19 @@ test "a check that cannot fail is always ready" {
   with http.answered(fn(request) http.answer(http.health(fn() ()), request)?)
   assert(http.get("http://a.test/health/ready")?.status == 200)
 }
+
+test "a service can have the two answers at addresses of its own" {
+  let ask = fn(is_there: Bool, path: String) {
+    let answer = fn(request: http.Request) match request.path() {
+      "/up" => http.alive()
+      _ => http.ready(check)?
+    }
+    handle http.answer([Route.all(answer)], http.Request.new(Get, path)) {
+      Store.is_there() => resume(is_there)
+    }
+  }
+
+  let status = fn(is_there: Bool, path: String) ask(is_there, path).map(fn(answer) answer.status)
+  assert(status(false, "/up") == Ok(200) && status(true, "/able") == Ok(200))
+  assert(status(false, "/able") == Ok(503))
+}

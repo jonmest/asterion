@@ -5,7 +5,7 @@ import std/core/secret (Secret)
 import std/crypto (digest)
 import std/encoding (Decode, Value)
 import std/encoding/base64
-import std/net/http (Header, Refusal, Request, Response, Route)
+import std/net/http (Header, Method, Refusal, Request, Response, Route)
 import std/net/http/refusals (or_refused)
 import std/net/http/streaming (adding_headers)
 import std/net/urls (Url)
@@ -50,11 +50,7 @@ pub(pkg) fn routes[X: Display + CanRetry, E](
     Err(error) => panic("the address `${plan.back}` to come back to is wrong: ${error}")
   }
 
-  let method = if jar_of(plan).posts_back {
-    http.Method.Post
-  } else {
-    http.Method.Get
-  }
+  let method = method_back(plan)
 
   if method == Get && back == path {
     panic("a sign-in starts at `${path}` and comes back to it as well: give the two different paths")
@@ -63,13 +59,13 @@ pub(pkg) fn routes[X: Display + CanRetry, E](
   [
     Route.get(path, fn(request) {
       let to = request.query("to").unwrap_or("/")
-      match start(plan, request, to) {
+      match begin(plan, request, to) {
         Ok(answer) => answer
         Err(problem) => body(request, Err(problem))?
       }
     }),
     Route.on(method, back, fn(request) {
-      with found = finish(plan, request)
+      with found = complete_with(plan, request)
       body(request, found)?
     }),
   ]
@@ -94,8 +90,64 @@ pub(pkg) fn refusal(error: OAuthError) -> Refusal {
   }
 }
 
-/// Sends the browser to the provider, from where it comes back to `finish`.
-fn start(
+/// Sends the browser to the provider, from where it comes back to the address of the sign-in, which `finish` answers. Where
+/// the person wanted to go is `to` in the query of the request, as in a link to `/sign-in/google?to=/orders`.
+///
+/// ```ml
+/// import std/net/http (Refusal, Request, Response)
+/// import std/system/random (Random)
+/// import std/time (Clock)
+/// import std/web/oauth (OAuth)
+/// import std/web/oauth/sign_in (SignIn)
+/// import std/web/sessions (Session)
+///
+/// fn answer(
+///   request: Request,
+///   google: SignIn,
+/// ) -> Response does OAuth, Clock, Random, Session[Unit], Fail[Refusal] {
+///   match request.path() {
+///     "/sign-in" => sign_in.start(google, request).map_err(sign_in.refusal)?
+///     "/sign-in/back" => {
+///       with found = sign_in.finish(google, request)
+///       let found = found.map_err(sign_in.refusal)?
+///       Session.start(found.person.key())
+///       http.redirect(found.to)
+///     }
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+pub(pkg) fn start(
+  sign_in: SignIn,
+  request: Request,
+) -> Response does OAuth, Clock, Random, Fail[OAuthError] {
+  if request.method != Get && request.method != Head {
+    return http.only(request, [Get])
+  }
+  begin(sign_in.content(), request, request.query("to").unwrap_or("/"))?
+}
+
+/// Answers the browser that comes back from the provider with `body`, which gets the person, or why there is none. It is for
+/// the path of the address that `SignIn.new` has, and for the method that the provider uses: `Post` for Apple, and `Get` for
+/// all others. Another method gets 405.
+pub(pkg) fn finish[E](
+  sign_in: SignIn,
+  request: Request,
+  body: fn(Result[Returned, OAuthError]) -> Response does (OAuth, Clock, Random, Fail[Refusal], E),
+) -> Response does OAuth, Clock, Random, E {
+  let plan = sign_in.content()
+  let method = method_back(plan)
+  if request.method != method { return http.only(request, [method]) }
+  complete_with(plan, request, body)
+}
+
+/// How the browser comes back from the provider.
+fn method_back(plan: Plan) -> Method {
+  if jar_of(plan).posts_back { Post } else { Get }
+}
+
+/// Sends the browser to the provider, from where it comes back to `complete_with`.
+fn begin(
   plan: Plan,
   request: Request,
   to: String,
@@ -163,10 +215,10 @@ type Back = {
   user: Option[String],
 } deriving (Decode(unknown: Ignored))
 
-/// Finishes what `start` began, when the browser comes back: checks that it is the same browser and the right provider,
+/// Finishes what `begin` began, when the browser comes back: checks that it is the same browser and the right provider,
 /// gets the tokens, checks the ID token, and gives `body` the person. Nothing of the sign-in is left in the browser then,
 /// so that the same link works only once.
-fn finish[E](
+fn complete_with[E](
   plan: Plan,
   request: Request,
   body: fn(Result[Returned, OAuthError]) -> Response does (OAuth, Clock, Random, Fail[Refusal], E),
