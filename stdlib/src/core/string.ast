@@ -119,7 +119,7 @@ pub fn byte_len(text: local String) -> usize { byte_length(text) }
 pub fn char_len(text: local String) -> usize { text_char_count(text) }
 
 /// Whether the text has no characters.
-pub fn is_empty(text: local String) -> Bool { text == "" }
+pub fn is_empty(text: local String) -> Bool { text.byte_len() == 0 }
 
 /// Whether the text has nothing but white space, or nothing at all.
 /// also: is_whitespace, is_space
