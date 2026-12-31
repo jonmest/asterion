@@ -511,8 +511,8 @@ fn insert_with[K: Ord, V, E](
 
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
 /// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place if only this
-/// variable has the map. In a browser, or if a closure shares the variable, it is copied each time:
-/// `group_by` makes groups at once.
+/// variable has the map. In a browser, in a field, or if a closure shares the variable, it is copied
+/// each time: `group_by` makes groups at once.
 ///
 /// ```ml
 /// let counts = Map.from_array([("a", 2)])
@@ -3828,8 +3828,8 @@ fn insert_with[K: Ord, V, E](
 
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
 /// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place if only this
-/// variable has the map. In a browser, or if a closure shares the variable, it is copied each time:
-/// `group_by` makes groups at once.
+/// variable has the map. In a browser, in a field, or if a closure shares the variable, it is copied
+/// each time: `group_by` makes groups at once.
 ///
 /// Also known as `upsert`, `modify`, `alter`, `entry`.
 fn update[K: Ord, V, E](

@@ -339,6 +339,57 @@ pub fn name(around: Around[i32]) -> String { around.name }
     assert_each_changes_in_place(types, &functions);
 }
 
+/// `update` takes the value out of the map of a variable, so that an array in it can grow in place. A field, or a
+/// variable that a closure shares, has the map while the function calculates, so the value stays in it. Everywhere, the
+/// map itself changes in place.
+// [TYP-91], [EXP-07]
+#[test]
+fn a_value_leaves_only_the_map_of_a_variable_that_nobody_shares() {
+    let code = core(
+        "
+pub type Kept = { map: Map[i32, String], count: i32 }
+pub fn own(start: Map[i32, String]) -> Map[i32, String] {
+  let mut value = start
+  for key in 0..9 { value = value.update(key, fn(old) old.unwrap_or(\"\")) }
+  value
+}
+pub fn with_another(start: Map[i32, String]) -> Map[i32, String] {
+  let mut value = start
+  for key in 0..9 { value = value.insert_with(key, \"a\", fn(old, _) old) }
+  value
+}
+pub fn field(start: Kept) -> Kept {
+  let mut value = start
+  for key in 0..9 { value.map = value.map.update(key, fn(old) old.unwrap_or(\"\")) }
+  value
+}
+pub fn shared(start: Map[i32, String]) -> usize {
+  let mut value = start
+  let change = fn(key: i32) { value = value.update(key, fn(old) old.unwrap_or(\"\")) }
+  change(1)
+  value.len()
+}
+",
+    );
+    let declarations = declarations(&code);
+    for (name, takes) in [
+        ("own", true),
+        ("with_another", true),
+        ("field", false),
+        ("shared", false),
+    ] {
+        let start = format!("fn {name}(");
+        let text = declarations
+            .iter()
+            .find(|text| text.starts_with(&start))
+            .unwrap();
+        assert!(text.contains("map_put_owned("), "{text}");
+        assert_eq!(text.contains("map_take("), takes, "{text}");
+        assert_eq!(text.contains("map_hold("), takes, "{text}");
+        assert_eq!(text.contains("map_value("), !takes, "{text}");
+    }
+}
+
 /// Checks for functions, each with its parameter `start`, a step that changes `value`, and the built-in
 /// function that makes the change in place, that this one is in its code, in a loop and in a closure.
 fn assert_each_changes_in_place(types: &str, functions: &[(String, String, &str)]) {

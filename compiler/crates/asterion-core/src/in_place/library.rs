@@ -268,6 +268,7 @@ fn only_reads(function: BuiltIn) -> bool {
             | BuiltIn::Collection(
                 CollectionOperation::MapFind
                     | CollectionOperation::MapValue
+                    | CollectionOperation::MapTake
                     | CollectionOperation::MapKey
                     | CollectionOperation::MapEntries
                     | CollectionOperation::MapUnsorted

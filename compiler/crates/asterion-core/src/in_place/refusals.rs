@@ -7,3 +7,4 @@ mod recursive;
 
 pub use found::{Around, Holds, Reason, Refusal, Repeat};
 pub use natively::Natively;
+pub(super) use natively::Shared;

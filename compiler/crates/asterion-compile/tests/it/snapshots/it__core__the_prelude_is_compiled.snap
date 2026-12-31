@@ -7708,19 +7708,21 @@ fn insert[K: Ord, V](#0 map: Map[K, V], #1 key: K, #2 value: V) {
 }
 fn insert_with[K: Ord, V, E](#0 map: Map[K, V], #1 key: K, #2 value: V, #3 combine: fn(V, V) -> V does E) does E {
   let #4 place: usize = map_find(#0, #1, compare[K] by {#0}, the order of keys[K] by {#0})
-  let #5 combined: V = match is_there(#4) {
-    true => #3(map_value(#0, #4), #2)
+  let #5 mine: Map[K, V] = map_hold(#0)
+  let #6 combined: V = match is_there(#4) {
+    true => #3(map_take(#5, #4), #2)
     false => #2
   }
-  map_put(#0, #4, #1, #5, the order of keys[K] by {#0})
+  map_put(#5, #4, #1, #6, the order of keys[K] by {#0})
 }
 fn update[K: Ord, V, E](#0 map: Map[K, V], #1 key: K, #2 change: fn(Option[V]) -> V does E) does E {
   let #3 place: usize = map_find(#0, #1, compare[K] by {#0}, the order of keys[K] by {#0})
-  let #4 value: V = #2(match is_there(#3) {
-    true => Option[V].Some { _0: map_value(#0, #3) }
+  let #4 mine: Map[K, V] = map_hold(#0)
+  let #5 value: V = #2(match is_there(#3) {
+    true => Option[V].Some { _0: map_take(#4, #3) }
     false => Option[V].None { }
   })
-  map_put(#0, #3, #1, #4, the order of keys[K] by {#0})
+  map_put(#4, #3, #1, #5, the order of keys[K] by {#0})
 }
 fn remove[K: Ord, V](#0 map: Map[K, V], #1 key: K) {
   let #2 place: usize = map_find(#0, #1, compare[K] by {#0}, the order of keys[K] by {#0})
@@ -7893,11 +7895,12 @@ fn merge_with[K: Ord, V, E](#0 map: Map[K, V], #1 other: Map[K, V], #2 combine: 
         let #22 value: V = #16
         let #23 combine: fn(V, V) -> V does E = #2
         let #24 place: usize = map_find(#11, #21, compare[K] by {#0}, the order of keys[K] by {#0})
+        let #26 merged: Map[K, V] = map_hold(#11)
         let #25 combined: V = match is_there(#24) {
-          true => #23(map_value(#11, #24), #22)
+          true => #23(map_take(#26, #24), #22)
           false => #22
         }
-        #11 = map_put_owned(#11, #24, #21, #25, the order of keys[K] by {#0})
+        #11 = map_put_owned(#26, #24, #21, #25, the order of keys[K] by {#0})
         ()
       }
     }
@@ -8965,19 +8968,21 @@ fn insert[K: Ord, V](#0 map: SortedMap[K, V], #1 key: K, #2 value: V) {
 }
 fn insert_with[K: Ord, V, E](#0 map: SortedMap[K, V], #1 key: K, #2 value: V, #3 combine: fn(V, V) -> V does E) does E {
   let #4 place: usize = map_find(#0, #1, compare[K] by {#0})
-  let #5 combined: V = match is_there(#4) {
-    true => #3(map_value(#0, #4), #2)
+  let #5 mine: SortedMap[K, V] = map_hold(#0)
+  let #6 combined: V = match is_there(#4) {
+    true => #3(map_take(#5, #4), #2)
     false => #2
   }
-  map_put(#0, #4, #1, #5)
+  map_put(#5, #4, #1, #6)
 }
 fn update[K: Ord, V, E](#0 map: SortedMap[K, V], #1 key: K, #2 change: fn(Option[V]) -> V does E) does E {
   let #3 place: usize = map_find(#0, #1, compare[K] by {#0})
-  let #4 value: V = #2(match is_there(#3) {
-    true => Option[V].Some { _0: map_value(#0, #3) }
+  let #4 mine: SortedMap[K, V] = map_hold(#0)
+  let #5 value: V = #2(match is_there(#3) {
+    true => Option[V].Some { _0: map_take(#4, #3) }
     false => Option[V].None { }
   })
-  map_put(#0, #3, #1, #4)
+  map_put(#4, #3, #1, #5)
 }
 fn remove[K: Ord, V](#0 map: SortedMap[K, V], #1 key: K) {
   let #2 place: usize = map_find(#0, #1, compare[K] by {#0})
@@ -9146,11 +9151,12 @@ fn merge_with[K: Ord, V, E](#0 map: SortedMap[K, V], #1 other: SortedMap[K, V], 
             let #28 value: V = #8
             let #29 combine: fn(V, V) -> V does E = #2
             let #30 place: usize = map_find(#3, #27, compare[K] by {#0})
+            let #32 merged: SortedMap[K, V] = map_hold(#3)
             let #31 combined: V = match is_there(#30) {
-              true => #29(map_value(#3, #30), #28)
+              true => #29(map_take(#32, #30), #28)
               false => #28
             }
-            #3 = map_put_owned(#3, #30, #27, #31)
+            #3 = map_put_owned(#32, #30, #27, #31)
             ()
           }
         }
@@ -10150,7 +10156,7 @@ fn chars(#0 text: String) text_chars(#0)
 fn to_bytes(#0 text: String) text_bytes(#0)
 fn byte_len(#0 text: String) byte_length(#0)
 fn char_len(#0 text: String) text_char_count(#0)
-fn is_empty(#0 text: String) String.equal(#0, "")
+fn is_empty(#0 text: String) usize.equal(byte_len(#0), 0usize)
 fn is_blank(#0 text: String) is_empty(trim_start(#0))
 fn contains(#0 text: String, #1 part: String) text_contains(#0, #1)
 fn starts_with(#0 text: String, #1 start: String) text_starts_with(#0, #1)
@@ -60371,11 +60377,12 @@ fn impl Numeric for i64.largest() 9223372036854775807i64
 fn impl Numeric for u32.largest() 4294967295u32
 fn update[V, E](#0 map: Map[usize, V], #1 key: usize, #2 change: fn(Option[V]) -> V does E) does E {
   let #3 place: usize = map_find(#0, #1, impl Ord for usize.compare)
-  let #4 value: V = #2(match is_there(#3) {
-    true => Option[V].Some { _0: map_value(#0, #3) }
+  let #4 mine: Map[usize, V] = map_hold(#0)
+  let #5 value: V = #2(match is_there(#3) {
+    true => Option[V].Some { _0: map_take(#4, #3) }
     false => Option[V].None { }
   })
-  map_put(#0, #3, #1, #4)
+  map_put(#4, #3, #1, #5)
 }
 fn impl Eq for (A,B).eq(#0 self: (usize, i64), #1 other: (usize, i64)) match usize.equal(#0.0, #1.0) {
   true => i64.equal(#0.1, #1.1)

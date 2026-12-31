@@ -8,6 +8,7 @@ use crate::in_place::Holds;
 use crate::in_place::elements::{self, Release};
 use crate::in_place::exits::Reorder;
 use crate::in_place::inlined::changers::Changers;
+use crate::in_place::inlined::holds;
 use crate::in_place::library::Library;
 use crate::in_place::records::{self, Sharing};
 use crate::in_place::refusals::found::{self, Refusal};
@@ -101,6 +102,7 @@ fn change_in_place(body: &mut Body, library: &Library, function: Option<ItemId>)
     let refusals = function.map(|function| found::of(&code, &plan, function));
     let refusals = refusals.unwrap_or_default();
     apply(body, plan);
+    holds::hold_again(body, library);
     refusals
 }
 
