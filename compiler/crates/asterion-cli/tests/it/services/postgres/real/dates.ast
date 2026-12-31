@@ -18,7 +18,7 @@ type Shift = {
 type Named = { name: Date } deriving (Eq, Debug, FromRow)
 
 fn back(shift: Shift) -> Shift does Database, Fail[DatabaseError] {
-  Database.query_one(sql"""
+  database.query_one(sql"""
     select ${shift.day}::date as day, ${shift.start}::time as start, ${shift.made}::timestamp as made,
       ${shift.at}::timestamptz as at, ${Query.array(shift.free)}::date[] as free, ${shift.end}::time as "end"
     """)?
@@ -35,29 +35,29 @@ fn main() -> Unit
       let free = [day, day.plus_days(1)]
       let shift = Shift { day, start, made, at: made.to_time(Zone.utc()), free, end: None }
       assert(back(shift)? == shift)
-      let text: String = Database.query_one(sql"select ${made}::timestamp::text")?
+      let text: String = database.query_one(sql"select ${made}::timestamp::text")?
       print_line(text)
     }
 
     let shown: LocalDateTime =
-      Database.query_one(sql"select timestamp '2026-12-22 09:30:00.123456'")?
+      database.query_one(sql"select timestamp '2026-12-22 09:30:00.123456'")?
     print_line("${shown}")
 
     // A time that the server made finds its row again: it has microseconds on both sides.
-    Database.execute(sql"drop table if exists times_of_notes")?
-    Database.execute(sql"create table times_of_notes (id bigint, changed_at timestamptz)")?
-    Database.execute(sql"insert into times_of_notes select id, timestamptz '2026-12-22 09:30:00.123456+01' + id * interval '1 microsecond' from generate_series(1, 1000) id")?
+    database.execute(sql"drop table if exists times_of_notes")?
+    database.execute(sql"create table times_of_notes (id bigint, changed_at timestamptz)")?
+    database.execute(sql"insert into times_of_notes select id, timestamptz '2026-12-22 09:30:00.123456+01' + id * interval '1 microsecond' from generate_series(1, 1000) id")?
 
     let changed_at: Time =
-      Database.query_one(sql"select changed_at from times_of_notes where id = 500")?
-    print_line("${changed_at} ${Database.execute_count(sql"delete from times_of_notes where changed_at = ${changed_at}")?}")
+      database.query_one(sql"select changed_at from times_of_notes where id = 500")?
+    print_line("${changed_at} ${database.execute_count(sql"delete from times_of_notes where changed_at = ${changed_at}")?}")
 
     let endless: Result[Named, DatabaseError] =
-      Database.query_one(sql"select 'infinity'::date as name")
+      database.query_one(sql"select 'infinity'::date as name")
     print_line(endless.debug())
 
-    let other: Result[Named, DatabaseError] = Database.query_one(sql"select now() as name")
+    let other: Result[Named, DatabaseError] = database.query_one(sql"select now() as name")
     print_line(other.debug())
-    print_line(Database.execute_count(sql"select ${TimeOfDay.midnight()}::date").debug())
+    print_line(database.execute_count(sql"select ${TimeOfDay.midnight()}::date").debug())
   }?
 }

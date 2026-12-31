@@ -78,7 +78,7 @@ import std/system/files (FileError, Files)
 <!-- wrong: EFF-19 -->
 ```ml
 fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
-  Files.read_text(path).lines()
+  files.read_text(path).lines()
 }
 ```
 
@@ -89,7 +89,7 @@ import std/system/files (FileError, Files)
 -->
 ```ml
 fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
-  Files.read_text(path)?.lines()
+  files.read_text(path)?.lines()
 }
 ```
 
@@ -100,7 +100,7 @@ import std/system/files (Files)
 -->
 ```ml
 fn lines_or_none(path: String) -> Array[String] does Files {
-  Files.read_text(path).unwrap_or("").lines()
+  files.read_text(path).unwrap_or("").lines()
 }
 ```
 
@@ -109,6 +109,8 @@ If the function fails with another error than the one it called, change it befor
 If a call can fail in several ways, `?` passes all of them on. To look at one, write its type, as in `let placed: Result[i64, OrderError] = place(order)?` (`EFF-50`).
 
 A `?` can also be missing in a block. `within(limit) { send(mail) }` gives a `Result` in a `Result` then, which is `Ok` even if `send` failed. The compiler warns where nobody looks at the inner one (`EFF-52`): write `within(limit) { send(mail)? }`.
+
+In a closure with a parameter, a missing `?` is an error (`EFF-60`), because `mails.map(fn(mail) send(mail))` would go on after a failure without a word. Write `mails.map(send)?` to stop at the first one, or `mails.map(fn(mail) attempt { send(mail)? })` for a `Result` of each.
 
 ## EFF-59: A Closure Changes a Variable
 Wrong:
@@ -148,7 +150,7 @@ Wrong:
 <!-- with
 import std/system/files (FileError, Files)
 fn first_name() -> String does Files, Fail[FileError] {
-  Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
+  files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
 -->
 <!-- wrong: MOD-23 -->
@@ -163,7 +165,7 @@ A test reaches nothing outside of the program, so that it gives the same result 
 <!-- with
 import std/system/files (FileError, Files)
 fn first_name() -> String does Files, Fail[FileError] {
-  Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
+  files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
 -->
 ```ml

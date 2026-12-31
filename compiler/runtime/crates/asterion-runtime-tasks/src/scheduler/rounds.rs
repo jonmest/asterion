@@ -11,6 +11,7 @@ use std::ptr;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::{Poll, Waker};
+use std::time::{Duration, Instant};
 
 use tokio::task::{self, coop};
 
@@ -18,8 +19,12 @@ use super::queues::{self, Queue};
 use super::threads::tokio;
 use super::watcher;
 
-/// After how many turns a round ends, so that connections and timers get theirs.
-const MOST_IN_A_ROUND: u32 = 32;
+/// After how many turns a round can end, so that connections and timers get theirs.
+const TURNS: usize = 32;
+
+/// How long a round lasts at least when more is ready. Many turns are over within a fraction of a microsecond, and
+/// Tokio looks for other work after each round and wakes a thread for that.
+const LASTS: Duration = Duration::from_micros(100);
 
 thread_local! {
     /// Whether a round runs on this thread, which finds what comes into its line by itself.
@@ -146,7 +151,8 @@ fn round() -> After {
         call_one_if_free();
     }
     let mut after = After::MoreIsReady;
-    for _ in 0..MOST_IN_A_ROUND {
+    let mut since = None;
+    for turn in 1.. {
         // Tokio lets a piece of work read and write only so often before it has to give way.
         if !coop::has_budget_remaining() {
             break;
@@ -158,6 +164,10 @@ fn round() -> After {
         watcher::turn(queue);
         ready.run();
         watcher::turn(queue);
+        // The clock is read only now and then, and not at all in a short round.
+        if turn % TURNS == 0 && since.get_or_insert_with(Instant::now).elapsed() >= LASTS {
+            break;
+        }
     }
     RUNS.set(false);
     watcher::ends(queue);

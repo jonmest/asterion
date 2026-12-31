@@ -16,17 +16,17 @@ import std/net/tcp (Tcp, TcpError)
 import std/time (Duration)
 
 fn forgotten_files() -> usize does Files, Fail[FileError] {
-  Files.write_text("a.txt", "one\ntwo\n")?
+  files.write_text("a.txt", "one\ntwo\n")?
   let mut read: usize = 0
   for turn in 0..200 {
-    let file = Files.open("a.txt", Read)?
+    let file = files.open("a.txt", Read)?
     if file.read_line()? == Some("one") { read = read + 1 }
     if turn % 2 == 0 { file.close() }
   }
   read
 }
 
-fn kept_file() -> File does Files, Fail[FileError] { Files.open("a.txt", Read)? }
+fn kept_file() -> File does Files, Fail[FileError] { files.open("a.txt", Read)? }
 
 fn say_hello(address: String) -> Unit does Tcp, Fail[TcpError] {
   tcp.open(address)?.write_text("hello")?
@@ -67,7 +67,7 @@ fn forgotten_listeners() -> usize does Tcp, Fail[TcpError] {
 
 fn forgotten_answers() -> usize does Async, Http, HttpServer, Log, Fail[HttpError] {
   let text = "x".repeat(300000)
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", fn(_) http.text(text))])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.get("/", fn(_) http.text(text))])?)?
   let mut answered: usize = 0
   for _ in 0..200 { if first_part(url).map(fn(size) size > 0) == Ok(true) { answered += 1 } }
   answered

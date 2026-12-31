@@ -6,7 +6,7 @@ import std/system/files/file (File, keep, open, replace)
 import std/system/files/kinds (FileError, FileMode)
 
 /// The lines of a file without their line ends, for a file of any size:
-/// `for line in Files.lines("server.log")? { ... }`
+/// `for line in files.lines("server.log")? { ... }`
 /// also: read_lines, readlines
 pub(pkg) fn lines[E](path: String) -> Stream[String, (Files, Fail[FileError], E)] {
   Stream.new(fn() open(path, Read)?, fn(file) file.read_line()?, fn(file) file.close())

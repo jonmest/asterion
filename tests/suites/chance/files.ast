@@ -39,17 +39,17 @@ fn once(step: Step, open: Array[File]) -> (String, Array[File]) does Files {
   }
 
   let said = match step.kind {
-    "write" => told(Files.write_text(a, "w${number}\n"))
-    "append" => told(Files.append_text(a, "a${number}\n"))
-    "read" => told(Files.read_text(a))
-    "copy" => told(Files.copy(a, b))
+    "write" => told(files.write_text(a, "w${number}\n"))
+    "append" => told(files.append_text(a, "a${number}\n"))
+    "read" => told(files.read_text(a))
+    "copy" => told(files.copy(a, b))
     "move" => told(Files.move(a, b))
     "remove" => told(Files.remove(a))
     "remove all" => told(Files.remove_all(a))
     "create folder" => told(Files.create_folder(a))
-    "list" => told(Files.list(a))
+    "list" => told(files.list(a))
     "link info" => told(Files.link_info(a).map(fn(info) info.kind))
-    "exists" => told(Files.exists(a))
+    "exists" => told(files.exists(a))
     "info" => told(Files.info(a).map(fn(info) (info.kind, info.size)))
     "link" => told(Files.create_link(b, a))
     "link target" => told(Files.read_link(a))
@@ -60,42 +60,42 @@ fn once(step: Step, open: Array[File]) -> (String, Array[File]) does Files {
       ),
     )
 
-    "inside" => told(Files.inside(a, b))
-    "same" => told(Files.is_same(a, b))
+    "inside" => told(files.inside(a, b))
+    "same" => told(files.is_same(a, b))
 
-    "copy folder" => told(Files.copy_folder(
+    "copy folder" => told(files.copy_folder(
       a,
       b,
       links: [LinkRule.Kept, Followed, LeftOut][(number % 3).to_usize()],
     ))
 
-    "size" => told(Files.folder_size(a))
+    "size" => told(files.folder_size(a))
 
     "walk" => {
       let mut seen: Array[String] = []
       let ended = attempt {
-        for entry in Files.walk(a)? {
+        for entry in files.walk(a)? {
           seen = seen.push("${entry.path} ${entry.kind.debug()}")
         }
       }
       "${told(ended)} ${seen.join(", ")}"
     }
 
-    "find" => told(Files.find("${a}/**/${["*", "?", "[ab]"][(number % 3).to_usize()]}"))
+    "find" => told(files.find("${a}/**/${["*", "?", "[ab]"][(number % 3).to_usize()]}"))
 
     "replace" => {
       let done: Result[Unit, FileError] = files.write(a, fn(file) {
         file.write_text("r${number}")?
         file.seek(1)?
         file.write_text("--")?
-        if number % 4 == 0 { let _ = Files.read_text("no such file")? }
+        if number % 4 == 0 { let _ = files.read_text("no such file")? }
       })
       told(done)
     }
 
-    "locked" => told(Files.locked_now(a) { number })
+    "locked" => told(files.locked_now(a) { number })
 
-    "open" => match Files.open(a, mode(number)) {
+    "open" => match files.open(a, mode(number)) {
       Ok(file) => return ("open", open.push(file))
       error => told(error.map(fn(_) ()))
     }
@@ -134,7 +134,7 @@ fn all(steps: Array[Step]) -> Array[String] does Files {
 
 fn main() {
   let scripts: Array[Array[Step]] =
-    json.decode(Files.read_text(Env.arguments().first().ok_or("name the scripts")?)?)?
+    json.decode(files.read_text(Env.arguments().first().ok_or("name the scripts")?)?)?
   let found = scripts.enumerate().map(fn((at, steps)) {
     // Links can lead one folder up, and no script sees another one.
     let folder = "disk/${at}/in"
@@ -148,7 +148,7 @@ fn main() {
     (on_disk, in_memory)
   })?
 
-  Files.write_text("found.json", json.encode(found))?
+  files.write_text("found.json", json.encode(found))?
 }
 
 /// The step in a folder of its own.

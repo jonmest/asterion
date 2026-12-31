@@ -121,7 +121,7 @@ pub(pkg) fn get_file(
   if !is_small { Storage.close_object(open) }
   defer if is_small { Storage.close_object(open) }
 
-  Files.write(path, fn(file) {
+  files.write(path, fn(file) {
     let add = fn(bytes: Array[u8]) {
       sum.add(bytes)
       file.write(bytes)?

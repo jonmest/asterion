@@ -12,8 +12,8 @@ import std/database/error (DatabaseError)
 ///
 /// fn move(from: i64, to: i64, cents: i64) -> Unit does Database, Fail[DatabaseError] {
 ///   database.transaction {
-///     Database.execute(sql"update accounts set cents = cents - ${cents} where id = ${from}")?
-///     Database.execute(sql"update accounts set cents = cents + ${cents} where id = ${to}")?
+///     database.execute(sql"update accounts set cents = cents - ${cents} where id = ${from}")?
+///     database.execute(sql"update accounts set cents = cents + ${cents} where id = ${to}")?
 ///   }?
 /// }
 /// ```
@@ -46,7 +46,7 @@ pub(pkg) fn transaction[T, E](
 
     Database.apply(_, _) => resume(Err(Rejected {
       code: "25001",
-      message: "`Database.migrate` has transactions of its own, so it cannot be inside of one",
+      message: "`database.migrate` has transactions of its own, so it cannot be inside of one",
     }))
 
     Database.begin(transaction, inner, only_reads) =>

@@ -78,14 +78,14 @@ fn logged(request: Request, response: Response, which: String) -> Response does 
     None => ""
   }
 
-  Console.print_line("${request.method} ${request.path()} ${response.status}${operation}${id}")
+  print_line("${request.method} ${request.path()} ${response.status}${operation}${id}")
   response
 }
 
 fn clearing_http() -> Unit
   does Env, Console, Clearing, Http, HttpServer, Async, Log, Fail[HttpError]
 {
-  HttpServer.serve(
+  http.serve(
     clearing_address(),
     [Route.all(fn(request) logged(request, clearing_answer(request), "clearing"))],
   )?
@@ -98,7 +98,7 @@ fn run_clearing() -> Unit
 {
   match Env.arguments().get(1) {
     Some(folder) => {
-      Console.print_line("the ledger is saved in ${folder}/ledger.json")
+      print_line("the ledger is saved in ${folder}/ledger.json")
       clearing_files.in_folder(folder, 0, fn() clearing_http()?)?
     }
     None => clearing_room.in_memory(fn() clearing_http()?)?
@@ -108,7 +108,7 @@ fn run_clearing() -> Unit
 fn exchange_http() -> Unit
   does Env, Console, Exchange, Http, HttpStream, HttpServer, Async, Log, Fail[HttpError]
 {
-  HttpServer.serve(
+  http.serve(
     exchange_address(),
     [Route.all(fn(request) logged(request, exchange_answer(request), "exchange"))],
   )?
@@ -121,12 +121,12 @@ fn run_exchange() -> Unit
     Fail[String]
 {
   let url = clearing_url()
-  Console.print_line("the exchange asks the clearing house at ${url}")
+  print_line("the exchange asks the clearing house at ${url}")
 
   let folder = Env.arguments().get(1)
   let initial = match folder {
     Some(folder) => {
-      Console.print_line("its state is saved in ${folder}/engine.json")
+      print_line("its state is saved in ${folder}/engine.json")
       journal.load(folder)?
     }
     None => None
@@ -154,10 +154,10 @@ fn main() {
     Some("exchange") => run_exchange()?
     Some("simulate") => scenarios.show()
     _ => {
-      Console.print_line("usage: asterion run examples/exchange/exchange -- <command>")
-      Console.print_line("  clearing [folder]  the clearing service at 127.0.0.1:8094")
-      Console.print_line("  exchange [folder]  the exchange at 127.0.0.1:8093, calling clearing")
-      Console.print_line("  simulate           deterministic scenarios, no network")
+      print_line("usage: asterion run examples/exchange/exchange -- <command>")
+      print_line("  clearing [folder]  the clearing service at 127.0.0.1:8094")
+      print_line("  exchange [folder]  the exchange at 127.0.0.1:8093, calling clearing")
+      print_line("  simulate           deterministic scenarios, no network")
     }
   }
 }

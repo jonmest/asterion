@@ -1,5 +1,8 @@
-//! Reference counts on the native target: that each check finds a wrong one, and what programs do not make.
+//! What is counted on the native target: references, and that each check finds a wrong one; what programs do not
+//! make; and the calls of the system.
 
+#[cfg(target_os = "linux")]
+mod calls;
 mod lent;
 mod slips;
 mod waste;

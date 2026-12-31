@@ -86,11 +86,11 @@ pub fn logged[T, E](
       ]
 
       match answer {
-        Err(error) if !is_expected(error) => Log.warning(
+        Err(error) if !is_expected(error) => log.warning(
           "DynamoDB failed",
           fields: fields.push(Field.new("failure", "${error}")),
         )
-        _ => if took > longest { Log.warning("slow DynamoDB", fields:) }
+        _ => if took > longest { log.warning("slow DynamoDB", fields:) }
       }
 
       resume(answer)

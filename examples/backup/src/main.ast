@@ -46,7 +46,7 @@ let lock: String = ".backup-lock"
 
 /// Whether the copy of a file is still right.
 fn is_same(file: String, copy: String) -> Bool does Files, Fail[FileError] {
-  if !Files.exists(copy)? { return false }
+  if !files.exists(copy)? { return false }
   let (old, new) = (Files.info(copy)?, Files.info(file)?)
   old.kind == new.kind && old.size == new.size && old.changed == new.changed
 }
@@ -63,7 +63,7 @@ fn step(entry: FileEntry, options: Options) -> Option[Step] does Files, Fail[Fil
   match entry.kind {
     PlainFile => if is_same(entry.path, copy)? { None } else { Some(Copy(below)) }
     Link => if is_same_link(entry.path, copy)? { None } else { Some(Link(below)) }
-    Folder => if Files.exists(copy)? { None } else { Some(Folder(below)) }
+    Folder => if files.exists(copy)? { None } else { Some(Folder(below)) }
     // These have no content.
     Pipe | Socket | Device => None
   }
@@ -74,7 +74,7 @@ fn plan(options: Options) -> Plan does Files, Fail[FileError] {
   let mut steps: Array[Step] = []
   let mut problems: Array[FileError] = []
 
-  for found in Files.walk_results(options.from, leave_out: options.leave_out) {
+  for found in files.walk_results(options.from, leave_out: options.leave_out) {
     match found.and_then(fn(entry) step(entry, options)) {
       Ok(Some(step)) => steps = steps.push(step)
       Ok(None) => {}
@@ -83,8 +83,8 @@ fn plan(options: Options) -> Plan does Files, Fail[FileError] {
   }
 
   // Nothing is removed if something could not be read: it may only seem to be gone.
-  if options.mirror && problems.is_empty() && Files.exists(options.to)? {
-    for entry in Files.walk(options.to, leave_out: options.leave_out.push(lock))? {
+  if options.mirror && problems.is_empty() && files.exists(options.to)? {
+    for entry in files.walk(options.to, leave_out: options.leave_out.push(lock))? {
       let below = paths.relative(entry.path, options.to).unwrap_or(entry.path)
       if Files.link_info(paths.join(options.from, below)).is_err() {
         steps = steps.push(Remove(below))
@@ -101,7 +101,7 @@ fn take(step: Step, options: Options) -> Unit does Files, Fail[FileError] {
   let to = fn(below: String) paths.join(options.to, below)
 
   match step {
-    Copy(below) => Files.copy(from(below), to(below), keep_dates: true)?
+    Copy(below) => files.copy(from(below), to(below), keep_dates: true)?
     Folder(below) => Files.create_folder(to(below))?
     Remove(below) => Files.remove_all(to(below))?
 
@@ -134,7 +134,7 @@ fn back_up(options: Options) -> usize does Console, Files, Fail[FileError] {
   }
 
   for problem in problems {
-    Console.print_error("error: ${problem}")
+    console.print_error("error: ${problem}")
   }
 
   problems.len()
@@ -146,11 +146,11 @@ fn run(options: Options) -> ExitCode does Console, Files, Fail[FileError] {
   }
 
   Files.create_folder(options.to)?
-  match Files.locked_now(paths.join(options.to, lock), fn() back_up(options)?)? {
+  match files.locked_now(paths.join(options.to, lock), fn() back_up(options)?)? {
     Some(0) => exit_code(0)
     Some(_) => exit_code(1)
     None => {
-      Console.print_error("error: another backup to `${options.to}` runs")
+      console.print_error("error: another backup to `${options.to}` runs")
       exit_code(2)
     }
   }
@@ -190,23 +190,23 @@ test "the first time copies everything, and the next time only what changed" {
   assert(Files.read_link("copy/newest")? == "in/b")
   assert(lines(usual())? == [])
 
-  Files.write_text("docs/a", "3")?
+  files.write_text("docs/a", "3")?
   Files.remove("docs/in/b")?
   assert(lines({ ..usual(), dry_run: true })? == ["+ a", "- in/b"])
   assert(lines(usual())? == ["+ a", "- in/b"])
-  assert(Files.read_text("copy/a")? == "3" && !Files.exists("copy/in/b")?)
+  assert(files.read_text("copy/a")? == "3" && !files.exists("copy/in/b")?)
 }
 
 test "a folder that cannot be read is named, and nothing is removed" {
   let there = [("docs/a", "1"), ("docs/closed/b", "2"), ("copy/closed/b", "2")]
   with files.in_memory(contents: there, failing: [("docs/closed", NotAllowed)])
   let done = lines(usual())?
-  assert(done.contains("+ a") && Files.exists("copy/closed/b")?)
+  assert(done.contains("+ a") && files.exists("copy/closed/b")?)
   assert(done.contains("error: cannot list `docs/closed`: there is no permission"))
 }
 
 test "two backups do not run at once" {
   with files.in_memory(contents: [("docs/a", "1"), ("copy/.backup-lock", "")])
-  with Files.locked("copy/.backup-lock")?
+  with files.locked("copy/.backup-lock")?
   assert(lines(usual())? == ["error: another backup to `copy` runs"])
 }

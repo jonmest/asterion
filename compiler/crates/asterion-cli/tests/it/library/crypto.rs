@@ -24,7 +24,7 @@ fn main() -> Unit does Async, Console, Random {
     })
     let hash = passwords.hash("correct horse")
     assert(passwords.matches("correct horse", Some(hash)))
-    Console.print_line("${Ready.seen()}")
+    print_line("${Ready.seen()}")
   }) {
     Ready.done() => {
       ran = true
@@ -54,7 +54,7 @@ fn main() -> Unit does Async, Clock, Console, Random {
   let b = Clock.now().to_unix_millis()
   assert(passwords.matches("correct horse", Some(hash)))
   let c = Clock.now().to_unix_millis()
-  Console.print_line("${b - a >= 10 && c - b >= 10}")
+  print_line("${b - a >= 10 && c - b >= 10}")
 }
 "#;
 

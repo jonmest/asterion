@@ -129,7 +129,7 @@ pub(pkg) fn tokens_of(answer: Answer, scopes: Array[String]) -> Tokens does Fail
 
 /// The addresses of the provider of `app`, and that for tokens.
 fn address_of(app: App) -> (Addresses, String) does OAuth, Fail[OAuthError] {
-  let addresses = OAuth.addresses(app.content().provider)?
+  let addresses = asking.addresses(app.content().provider)?
   (addresses, offered(addresses.tokens, "tokens")?)
 }
 
@@ -163,7 +163,7 @@ fn asked(service: TokenService, keep: Keep) -> Answer does OAuth, Fail[OAuthErro
   let { app, scopes, more, .. } = service
   let scope = if scopes.is_empty() { [] } else { [("scope", scopes.join(" "))] }
   let form = [("grant_type", "client_credentials")].concat(scope).concat(more)
-  OAuth.send(app, address_of(app)?.1, form, keep)?
+  asking.send(app, address_of(app)?.1, form, keep)?
 }
 
 /// Runs `body`, in which each request to the service has a token of `token`, unless it has the header `authorization`
@@ -267,7 +267,7 @@ pub fn renewed(tokens: Tokens, app: App) -> Tokens does OAuth, Clock, Fail[OAuth
   let form = [("grant_type", "refresh_token"), ("refresh_token", refresh.reveal())]
   let (_, address) = address_of(app)?
   let start = Clock.elapsed()
-  let answer = OAuth.send(app, address, form, For(duration"1m"))?
+  let answer = asking.send(app, address, form, For(duration"1m"))?
   let new = after(tokens, tokens_of(answer, tokens.scopes)?)
 
   // These tokens came with the answer that is still kept for others, so it does not help any more. The provider gave no
@@ -276,7 +276,7 @@ pub fn renewed(tokens: Tokens, app: App) -> Tokens does OAuth, Clock, Fail[OAuth
     return new
   }
 
-  let newer = OAuth.send(app, address, form, After(answer.asked_at))?
+  let newer = asking.send(app, address, form, After(answer.asked_at))?
   after(tokens, tokens_of(newer, tokens.scopes)?)
 }
 
@@ -302,7 +302,7 @@ pub fn revoke(tokens: Tokens, app: App) -> Unit does OAuth, Fail[OAuthError] {
   }
 
   let form = [("token", token.reveal()), ("token_type_hint", kind)]
-  match OAuth.send(app, address, form, Not) {
+  match asking.send(app, address, form, Not) {
     // Keycloak and Google say so of a token that they ended before.
     Ok(_) | Err(Refused("invalid_token", _)) => ()
     Err(error) => Fail.raise(error)
@@ -332,7 +332,7 @@ pub fn on_device[E](
 ) -> Tokens does OAuth, Async, Clock, Fail[OAuthError], E {
   let (addresses, address) = address_of(app)?
   let start = offered(addresses.device, "signing in on another machine")?
-  let answer = OAuth.send(app, start, [("scope", scopes.join(" "))], Not)?
+  let answer = asking.send(app, start, [("scope", scopes.join(" "))], Not)?
 
   let text = fn(name: String) match Value.field(answer.json, name) {
     Some(Text(text)) => Some(text)
@@ -366,7 +366,7 @@ pub fn on_device[E](
   let mut wait = seconds("interval", 5, 60)
   while Clock.elapsed() - answer.asked_at < lasts {
     Async.sleep(Duration.seconds(wait))
-    match OAuth.send(app, address, form, Not) {
+    match asking.send(app, address, form, Not) {
       Ok(answer) => return tokens_of(answer, scopes)?
       Err(Refused("authorization_pending", _)) => ()
       // A provider that is away for a moment is asked less often, too.

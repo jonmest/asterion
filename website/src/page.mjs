@@ -43,7 +43,7 @@ const notes = [
   {
     title: "Derived encoding and decoding",
     text: "With <code>deriving</code> on <code>Loan</code>, the compiler generates the code that reads a <code>Loan</code> from a row by column name and writes it as JSON for <code>http.json</code>. There is no manual mapping and no runtime reflection.",
-    find: ["type Loan", "Database.query(", "http.json("],
+    find: ["type Loan", "database.query(", "http.json("],
     more: ["#data", "Typed data"],
   },
   {
@@ -56,7 +56,7 @@ const notes = [
   {
     title: "Standard library HTTP server",
     text: "The HTTP server is part of the standard library, and each request runs in its own task so a slow query does not hold up others. If <code>loans</code> fails, the client receives status 500 or 503 and the cause is logged. The server keeps running.",
-    find: ["HttpServer.serve("],
+    find: ["http.serve("],
     more: [docs("8-services.md#answering-requests"), "Answering requests"],
   },
 ];

@@ -16,7 +16,7 @@ pub(pkg) type ObjectInfo = {
   version: String,
   about: About,
   /// The SHA-256 of its bytes in hexadecimal digits, if the storage knows it. It does for an object that was
-  /// written at once by `Storage.put`.
+  /// written at once by `storage.put`.
   sha256: Option[String],
 } deriving (Eq, Debug)
 

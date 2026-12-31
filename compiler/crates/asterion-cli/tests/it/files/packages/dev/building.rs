@@ -93,7 +93,7 @@ fn a_change_to_a_dependency_or_to_its_foreign_code_is_built() {
                     [dependencies]\nparts = { path = \"../parts\", allows = [\"IO\"] }\n";
     fs::write(folder.join("asterion.toml"), manifest).unwrap();
     let main = "import std/foreign (IO)\nimport parts\n\n\
-                fn main() -> Unit does Console, IO { Console.print_line(parts.said()) }\n";
+                fn main() -> Unit does Console, IO { print_line(parts.said()) }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let dev = helpers::start(&folder, &[]);
     let port = dev.port;

@@ -69,7 +69,7 @@ test "a form is not saved below an empty folder" {
       let saved: Result[SavedForm[Form], Refusal] = upload.save(request, "")?
       saved
     }
-    (saved.map(fn(_) ()), Files.list("/"))
+    (saved.map(fn(_) ()), files.list("/"))
   }
 
   assert(saved == Err(FileError { path: "", tried: "open", problem: NotFound }))

@@ -21,7 +21,7 @@ extern "intrinsic" {
 let lease: Duration = duration"30s"
 
 /// Runs `body` with a database of its own on a real server, which is empty at the beginning and emptied afterwards. Only a
-/// test can call it. It is for what `redis.in_memory` cannot do, such as `Redis.script`. `body` also has the real
+/// test can call it. It is for what `redis.in_memory` cannot do, such as `redis.script`. `body` also has the real
 /// `Async` and `Clock`, so values end by the clock of the server.
 ///
 /// The variable `TEST_REDIS_URL` has the address of the server. Without it the test fails, and says how to start one.
@@ -30,13 +30,13 @@ let lease: Duration = duration"30s"
 /// that listens needs a name for them that no other one uses.
 ///
 /// ```ml
-/// import std/database/redis (Redis)
+/// import std/database/redis
 ///
 /// test "a name is taken once" {
 ///   with redis.in_test
 ///   let script = "return redis.call('set', KEYS[1], ARGV[1], 'nx') and 1 or 0"
-///   let first: i64 = Redis.script(script, ["name:tea"], ["Ada"])?
-///   let second: i64 = Redis.script(script, ["name:tea"], ["Grace"])?
+///   let first: i64 = redis.script(script, ["name:tea"], ["Ada"])?
+///   let second: i64 = redis.script(script, ["name:tea"], ["Grace"])?
 ///   assert(first == 1 && second == 0)
 /// }
 /// ```
@@ -110,7 +110,7 @@ fn taken() -> usize does Redis, Async, Clock, Fail[RedisError] {
       let is_mine: Option[String] = ask(cmd"set ${key_of(number)} 1 nx px ${lease.to_millis()}")?
       if is_mine.is_some() { return number }
     }
-    Async.sleep_about(duration"200ms")
+    async.sleep_about(duration"200ms")
   }
 
   panic("the test has no Redis: other tests have all ${count} databases of the server; `--databases 64` gives it more")

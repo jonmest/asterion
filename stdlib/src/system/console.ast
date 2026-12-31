@@ -1,10 +1,27 @@
-/// What a test needs of `Console`: what a function wrote, and what it reads.
+/// What a program writes and reads: its standard output, its standard error, and its standard
+/// input. Every module knows `Console`, `print`, and `print_line` without an import.
+///
+/// ```ml
+/// import std/system/console
+///
+/// // The words of the input, each once: `words < letter.txt | wc -l`
+/// fn main() {
+///   let mut words: Set[String] = Set.new()
+///   for line in console.input().lines() {
+///     for word in line.split(" ") { words = words.insert(word) }
+///   }
+///   for word in words { print_line(word) }
+///   console.print_error("${words.len()} words")
+/// }
+/// ```
+///
+/// In a test, `console.collected` gives what a function reads, and has what it wrote:
 ///
 /// ```ml
 /// import std/system/console
 ///
 /// fn greet() -> Unit does Console {
-///   let name = Console.ask("Who are you?").unwrap_or("nobody")
+///   let name = console.ask("Who are you?").unwrap_or("nobody")
 ///   print_line("Hello, ${name}!")
 /// }
 ///
@@ -14,8 +31,24 @@
 /// }
 /// ```
 
-import std/core/output (Terminal)
 import std/core/stream/text_lines (text, until_end)
+
+/// Reading and writing
+pub import std/core/output (
+  Console,
+  print,
+  print_line,
+  ask,
+  ask_secret,
+  input,
+  output,
+  print_error,
+  read_all,
+  styled,
+  Terminal,
+  TextStyle,
+  ConsolePart,
+)
 
 /// What a function wrote to the standard output and to the standard error. Bytes that are no UTF-8
 /// are `U+FFFD` here.

@@ -1,4 +1,4 @@
-import std/database (Database, DatabaseError, Query, SqlPart, ToRow, sql)
+import std/database (DatabaseError, Query, SqlPart, ToRow, sql)
 import std/database/driver
 import std/database/sqlite
 
@@ -7,7 +7,7 @@ type Event = { id: i64, text: Option[String] } deriving (Eq, Debug, FromRow, ToR
 /// What a database says about a query that it does not get.
 fn refused(query: Query) -> String {
   let asked: Result[Unit, DatabaseError] =
-    driver.answered(fn(_) driver.changed(0)) { Database.execute(query)? }
+    driver.answered(fn(_) driver.changed(0)) { database.execute(query)? }
   match asked {
     Err(BadValue(problem)) => problem
     other => other.debug()
@@ -94,12 +94,12 @@ test "rows bring their columns, and no rows add nothing" {
   assert(query.values() == [Integer(1), Text("a"), Integer(2), Null])
 
   let counts = sqlite.in_memory {
-    Database.execute(sql"create table events (id integer primary key, text text) strict")?
+    database.execute(sql"create table events (id integer primary key, text text) strict")?
     let none: Array[Event] = []
     (
-      Database.execute_count(sql"insert into events ${Query.rows(none)} on conflict do nothing")?,
-      Database.execute_count(query)?,
-      Database.execute_count(query)?,
+      database.execute_count(sql"insert into events ${Query.rows(none)} on conflict do nothing")?,
+      database.execute_count(query)?,
+      database.execute_count(query)?,
     )
   }?
 
@@ -126,7 +126,7 @@ test "a stream and many rows say what is wrong with a query, too" {
   let none: Array[i64] = []
   let asked: Result[Array[i64], DatabaseError] = driver.answered(fn(_) driver.changed(0)) {
     let mut all = []
-    for row: i64 in Database.query_stream(sql"select id from t where id not in (${Query.list(none)})")? {
+    for row: i64 in database.query_stream(sql"select id from t where id not in (${Query.list(none)})")? {
       all = all.push(row)
     }
     all

@@ -1,0 +1,21 @@
+---
+source: crates/asterion-resolve/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/negative_numbers.txt\"))"
+---
+fn a() -> f64 { -5.0.max(0.0) }
+=> main:1 error[GRM-17] `-5.0.max(0.0)`: here the `-` is for all of `5.0.max(0.0)`, and not for `5.0` (hint: to begin with the negative number, write `(-5.0).max(0.0)`) (hint: for the negative of the result, write `-(5.0.max(0.0))`)
+
+fn a() -> i32 { -2.abs() }
+=> main:1 error[GRM-17] `-2.abs()`: here the `-` is for all of `2.abs()`, and not for `2` (hint: to begin with the negative number, write `(-2).abs()`) (hint: for the negative of the result, write `-(2.abs())`)
+
+fn a() -> i64 { 1 - -2i64.abs().min(3) }
+=> main:1 error[GRM-17] `-2i64.abs().min(3)`: here the `-` is for all of `2i64.abs().min(3)`, and not for `2i64` (hint: to begin with the negative number, write `(-2i64).abs().min(3)`) (hint: for the negative of the result, write `-(2i64.abs().min(3))`)
+
+fn a() -> i32 {
+  -2
+    .abs()
+}
+=> main:2 error[GRM-17] `-2`: here the `-` is for all of `2.f(...)`, and not for `2` (hint: to begin with the negative number, write `(-2).f(...)`) (hint: for the negative of the result, write `-(2.f(...))`)
+
+fn a(x: i32, all: Array[i32]) -> i32 { let _ = (-2).abs(); let _ = -(2.abs()); let _ = -x.abs(); let _ = -all[0]; let _ = 5 - 2.abs(); -7.min(x) }
+=> main:1 error[GRM-17] `-7.min(x)`: here the `-` is for all of `7.min(x)`, and not for `7` (hint: to begin with the negative number, write `(-7).min(x)`) (hint: for the negative of the result, write `-(7.min(x))`)

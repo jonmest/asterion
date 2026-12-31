@@ -31,7 +31,7 @@ enum Links {
     LeftOut,
 }
 
-/// `Files.copy` of a file.
+/// `files.copy` of a file.
 #[must_use]
 pub fn copy_file(from: u64, to: u64, keep_dates: u64) -> Pair {
     let (from, to) = (text::string(from), text::string(to));
@@ -90,7 +90,7 @@ fn set_times(copy: &File, old: &Metadata) -> io::Result<()> {
     copy.set_times(times)
 }
 
-/// `Files.copy_folder`.
+/// `files.copy_folder`.
 #[must_use]
 pub fn copy_tree(from: u64, to: u64, links: u64, leave_out: u64) -> Pair {
     let (from, to) = (text::string(from), text::string(to));

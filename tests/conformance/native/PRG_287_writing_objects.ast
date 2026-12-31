@@ -35,13 +35,13 @@ fn large() -> Unit does Storage, Async, Fail[StorageError] {
 
 test "an object that is written in parts is there when all of it is" {
   with_each {
-    Storage.put("a", "old".to_bytes(), text())?
+    storage.put("a", "old".to_bytes(), text())?
     let (_, meanwhile) = async.both(fn() large()?, fn() {
       Async.sleep(duration"2s")
-      Storage.get("a")?.read_text()?
+      storage.get("a")?.read_text()?
     })?
     assert(meanwhile == "old")
-    let info = Storage.info("a")?
+    let info = storage.info("a")?
     assert(info.size == 20971520 && info.about.content_type == "text/large")
     // Only what was written at once has a digest that everybody knows.
     assert(info.sha256 == None)
@@ -50,7 +50,7 @@ test "an object that is written in parts is there when all of it is" {
 
 test "nothing is left of one that failed or was stopped, and what was there stays" {
   with_each {
-    Storage.put("a", "old".to_bytes(), text())?
+    storage.put("a", "old".to_bytes(), text())?
 
     let failed: Result[Unit, StorageError] = attempt {
       large()?
@@ -58,7 +58,7 @@ test "nothing is left of one that failed or was stopped, and what was there stay
     }
 
     assert(failed == Err(Other("not reached")))
-    Storage.put("a", "old".to_bytes(), text())?
+    storage.put("a", "old".to_bytes(), text())?
 
     let failed: Result[Unit, StorageError] = attempt {
       with out = storage.write("a", text())?
@@ -68,8 +68,8 @@ test "nothing is left of one that failed or was stopped, and what was there stay
 
     assert(failed == Err(Other("no more")))
     assert(async.timeout(duration"1s", fn() large()?)? == None)
-    assert(Storage.get("a")?.read_text()? == "old")
-    assert(Storage.page("")?.items.len() == 1)
+    assert(storage.get("a")?.read_text()? == "old")
+    assert(storage.page("")?.items.len() == 1)
   }?
 }
 
@@ -85,16 +85,16 @@ test "whenever a task is stopped, an object has the content and the description 
       })
 
       with storage.in_folder("photos")
-      Storage.put("a", "old".to_bytes(), About.new("text/old"))?
+      storage.put("a", "old".to_bytes(), About.new("text/old"))?
 
       let done = async.timeout(Duration.millis(limit), fn() {
-        Storage.put("a", "newer".to_bytes(), About.new("text/new"))?
+        storage.put("a", "newer".to_bytes(), About.new("text/new"))?
       })?
 
       (
         done,
-        Storage.get("a")?.read_text()?,
-        Storage.info("a")?.about.content_type,
+        storage.get("a")?.read_text()?,
+        storage.info("a")?.about.content_type,
       )
     }?
 
@@ -114,9 +114,9 @@ test "small pieces become one object, and none at all is an empty one" {
       out.write([])?
     }
 
-    assert(Storage.get("a")?.read_text()? == "123")
+    assert(storage.get("a")?.read_text()? == "123")
     storage.write("b", text(), fn(_) ())?
-    assert(Storage.get("b")?.bytes == [])
+    assert(storage.get("b")?.bytes == [])
 
     let again: Result[Unit, StorageError] = attempt {
       with out = storage.write("a", text(), only: IfAbsent)?
@@ -130,20 +130,20 @@ test "small pieces become one object, and none at all is an empty one" {
 test "of many who write at once if nobody was there, one does" {
   with_each {
     let won = async.map((0..20).to_array(), 20, fn(number) {
-      Storage.put("turn", "${number}".to_bytes(), text(), only: IfAbsent).is_ok()
+      storage.put("turn", "${number}".to_bytes(), text(), only: IfAbsent).is_ok()
     })
     assert(won.filter(fn(won) won).len() == 1)
 
     // Each counts one more, and tries again if somebody was faster.
-    Storage.put("count", "0".to_bytes(), text())?
+    storage.put("count", "0".to_bytes(), text())?
 
     let _ = async.map((0..10).to_array(), 10, fn(_) {
       let mut is_done = false
       while !is_done {
-        let now = Storage.get("count")?
+        let now = storage.get("count")?
         let next = i32.parse(now.read_text()?).unwrap_or(0) + 1
 
-        is_done = match Storage.put("count", "${next}".to_bytes(), text(), only: IfVersion {
+        is_done = match storage.put("count", "${next}".to_bytes(), text(), only: IfVersion {
           version: now.info.version,
         }) {
           Ok(_) => true
@@ -153,42 +153,42 @@ test "of many who write at once if nobody was there, one does" {
       }
     })?
 
-    assert(Storage.get("count")?.read_text()? == "10")
+    assert(storage.get("count")?.read_text()? == "10")
   }?
 }
 
 test "a copy, and an object on itself with something else to say" {
   with_each {
     let about = About.new("text/plain", metadata: [("by", "Ada")], cache: Some("no-cache"))
-    Storage.put("a", "tea".to_bytes(), about)?
-    Storage.copy("a", "b")?
-    assert(Storage.info("b")?.about == about)
-    Storage.copy("a", "a", about: Some(About.new("text/html")))?
+    storage.put("a", "tea".to_bytes(), about)?
+    storage.copy("a", "b")?
+    assert(storage.info("b")?.about == about)
+    storage.copy("a", "a", about: Some(About.new("text/html")))?
 
-    let found = Storage.get("a")?
+    let found = storage.get("a")?
     assert(found.info.about == About.new("text/html") && found.read_text()? == "tea")
-    assert(Storage.copy("none", "b") == Err(NotFound("none")))
+    assert(storage.copy("none", "b") == Err(NotFound("none")))
 
     // With nothing else to say, nothing changes, not even the date.
     Async.sleep(duration"1h")
-    Storage.copy("a", "a")?
-    assert(Storage.info("a")? == found.info)
-    assert(Storage.copy("none", "none") == Err(NotFound("none")))
+    storage.copy("a", "a")?
+    assert(storage.info("a")? == found.info)
+    assert(storage.copy("none", "none") == Err(NotFound("none")))
   }?
 }
 
 test "a file goes into the storage and comes back" {
   with_each {
-    Files.write_bytes("photo", mebibyte().concat(mebibyte()).concat([1, 2, 3]))?
-    Storage.put_file("photo", "photo", About.new("image/png"))?
-    Storage.get_file("photo", "back")?
-    assert(Files.read_bytes("back")? == Files.read_bytes("photo")?)
+    files.write_bytes("photo", mebibyte().concat(mebibyte()).concat([1, 2, 3]))?
+    storage.put_file("photo", "photo", About.new("image/png"))?
+    storage.get_file("photo", "back")?
+    assert(files.read_bytes("back")? == files.read_bytes("photo")?)
 
     // What is there stays if nothing comes.
-    let missing: Result[Unit, StorageError] = Storage.get_file("none", "back")?
+    let missing: Result[Unit, StorageError] = storage.get_file("none", "back")?
     assert(missing == Err(NotFound("none")))
     assert(Files.info("back")?.size == 2097155)
-    let nowhere: Result[Unit, FileError] = Storage.put_file("photo", "none", text())?
-    assert(nowhere.is_err() && Storage.info("photo")?.size == 2097155)
+    let nowhere: Result[Unit, FileError] = storage.put_file("photo", "none", text())?
+    assert(nowhere.is_err() && storage.info("photo")?.size == 2097155)
   }?
 }

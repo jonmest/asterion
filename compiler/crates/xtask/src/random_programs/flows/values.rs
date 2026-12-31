@@ -225,7 +225,7 @@ impl Writer {
 
     fn int(&mut self, scope: &Scope, depth: u32) -> String {
         let less = depth - 1;
-        match self.below(15) {
+        match self.below(16) {
             0 | 1 => {
                 let one = self.value(scope, Type::Int, less);
                 let other = self.value(scope, Type::Int, less);
@@ -255,6 +255,11 @@ impl Writer {
                 format!("({one}).{field}")
             }
             10 => format!("({}).0", self.value(scope, Type::Pair, less)),
+            15 => {
+                let rounds = self.value(scope, Type::Int, less);
+                let one = self.value(scope, Type::Crate, less);
+                format!("by_names({rounds}, {one})")
+            }
             11 => format!(
                 "({}).char_len().to_i32()",
                 self.value(scope, Type::Text, less)

@@ -96,13 +96,6 @@ pub enum FunctionOwner {
     Own,
     /// A trait.
     Trait(ItemId),
-    /// An effect. Its module has the function, which is no operation of the effect.
-    Effect {
-        /// The effect.
-        effect: ItemId,
-        /// The function.
-        function: ItemId,
-    },
 }
 
 /// An expression.
@@ -134,7 +127,7 @@ pub enum Expr {
     Const(ItemId),
     /// `Some`, or `Email` for an `opaque` type that wraps another.
     Constructor(Constructor),
-    /// `Http.get`
+    /// `http.get`
     Operation {
         /// The effect.
         effect: ItemId,
@@ -420,7 +413,7 @@ pub struct Arm {
     pub value: ExprId,
 }
 
-/// `Http.get(url) => a`
+/// `http.get(url) => a`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Clause {
     /// The effect, unless there is no such effect.

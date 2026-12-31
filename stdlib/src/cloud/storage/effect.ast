@@ -15,7 +15,7 @@ import std/cloud/storage/source (OpenObject)
 import std/time (Duration)
 
 /// A storage of objects: files that many programs read and write, each under a key. Programs call
-/// `Storage.put`, `Storage.get`, and so on. Its operations are for a handler, and can change. While one waits, other tasks run.
+/// `storage.put`, `storage.get`, and so on. Its operations are for a handler, and can change. While one waits, other tasks run.
 /// also: S3, Bucket, ObjectStore, BlobStorage
 pub(pkg) effect Storage {
   fn put_object(

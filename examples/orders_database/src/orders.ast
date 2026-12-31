@@ -38,13 +38,13 @@ pub fn place(
 
   let placed = database.transaction {
     let id: i64 =
-      Database.query_one(sql"insert into orders (customer) values (${customer}) returning id")?
+      database.query_one(sql"insert into orders (customer) values (${customer}) returning id")?
     let lines =
       order.lines.map(fn(line) NewLine { order_id: id, item: line.item, quantity: line.quantity })
-    Database.insert_all("order_lines", lines)?
+    database.insert_all("order_lines", lines)?
     // In the order of the items, so that two orders never wait for each other.
     for line in order.lines.sort_by(fn(line) line.item) {
-      Database.execute(sql"update stock set available = available - ${line.quantity} where item = ${line.item}")?
+      database.execute(sql"update stock set available = available - ${line.quantity} where item = ${line.item}")?
     }
     id
   }
@@ -61,11 +61,11 @@ pub fn place(
 /// The order with this number.
 pub fn find(id: i64) -> Option[Order] does Database, Fail[DatabaseError] {
   let found: Option[Placed] =
-    Database.query_optional(sql"select id, customer, placed_at from orders where id = ${id}")?
+    database.query_optional(sql"select id, customer, placed_at from orders where id = ${id}")?
   match found {
     None => None
     Some(placed) => {
-      let lines: Array[Line] = Database.query(sql"select item, quantity from order_lines where order_id = ${id} order by item")?
+      let lines: Array[Line] = database.query(sql"select item, quantity from order_lines where order_id = ${id} order by item")?
       Some(Order {
         id: placed.id,
         customer: placed.customer,

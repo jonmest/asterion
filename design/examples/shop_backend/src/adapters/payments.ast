@@ -18,7 +18,7 @@ pub fn consume(consumer: Consumer) -> Unit does IO, Async, Log, OrderStore, Fail
       Ok(_) => consumer.commit(message)?
       Err(Conflict) => consumer.retry(message)?
       Err(Unavailable(reason)) => {
-        Log.error("payment not recorded: ${reason}")
+        log.error("payment not recorded: ${reason}")
         consumer.retry(message)?
       }
     }
@@ -29,12 +29,12 @@ pub fn consume(consumer: Consumer) -> Unit does IO, Async, Log, OrderStore, Fail
 fn record(message: Message) -> Unit does Log, OrderStore, Fail[StoreError] {
   let decoded: Result[PaymentMessage, DecodeError] = json.decode(message.body)
   match decoded {
-    Err(problem) => Log.error("ignored a broken payment message: ${problem}")
+    Err(problem) => log.error("ignored a broken payment message: ${problem}")
     Ok({ order, amount }) => {
       let outcome: Result[Unit, OrderError] =
         attempt { orders.execute(order, RecordPayment(amount))? }?
       match outcome {
-        Ok(_) => Log.info("order ${order} paid")
+        Ok(_) => log.info("order ${order} paid")
         Err(refused) => Log.warn("payment for ${order} refused: ${refused.debug()}")
       }
     }

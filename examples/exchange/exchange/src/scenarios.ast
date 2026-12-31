@@ -38,13 +38,13 @@ import sim
 pub type Report = { lines: Array[String], problems: Array[String] } deriving (Eq, Debug)
 
 fn show_report(label: String, result: Report) -> Unit does Console {
-  Console.print_line("== ${label}")
-  for line in result.lines { Console.print_line("  ${line}") }
+  print_line("== ${label}")
+  for line in result.lines { print_line("  ${line}") }
   if result.problems.is_empty() {
-    Console.print_line("  invariants: all hold")
+    print_line("  invariants: all hold")
   } else {
     for problem in result.problems {
-      Console.print_line("  INVARIANT BROKEN: ${problem}")
+      print_line("  INVARIANT BROKEN: ${problem}")
     }
   }
 }

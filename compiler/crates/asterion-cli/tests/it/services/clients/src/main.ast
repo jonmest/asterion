@@ -2,8 +2,7 @@
 //! `ask <url> [<root certificate>]` asks a service of its own for numbered requests through `cuts.mjs`.
 
 import std/async (Async)
-import std/net/http (
-  Client, Header, Http, HttpError, HttpServer, HttpStream, Refusal, Request, Response, Route, Tls)
+import std/net/http (Client, Header, Http, HttpError, HttpStream, Refusal, Request, Response, Route, Tls)
 import std/observe/log
 import std/system/env (Env)
 import std/time (Duration, duration)
@@ -123,7 +122,7 @@ fn main() {
         certificate: "${folder}/localhost.pem",
         key: "${folder}/key.pem",
       })
-      HttpServer.serve(address, routes(), tls:)?
+      http.serve(address, routes(), tls:)?
     }
     (Some("ask"), Some(url)) => ask(url, arguments.get(2))
     _ => print_line("serve <address> [<folder of certificates>], or ask <url> [<root certificate>]")

@@ -63,7 +63,7 @@ fn every_task_leads_to_the_names_in_its_line() {
 fn tasks_are_found_in_other_words_and_after_the_names_of_a_program() {
     let all = modules("");
     let reading = known(&all, "reading some files").expect("a task");
-    assert_eq!(reading.first().map(String::as_str), Some("Files.read_text"));
+    assert_eq!(reading.first().map(String::as_str), Some("files.read_text"));
     let every = known(&all, "how do I run something every minute?").expect("a task");
     assert_eq!(every.first().map(String::as_str), Some("jobs.repeated"));
     assert_eq!(

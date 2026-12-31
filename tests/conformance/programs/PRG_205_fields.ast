@@ -1,6 +1,6 @@
 /// Fields and forms, and what a person does with them without a mouse.
 
-import std/net/http (Http)
+import std/net/http
 import std/testing
 import std/web/page (
   State,
@@ -89,7 +89,7 @@ test "a form that is sent again while its code runs does nothing, and says why i
     let count = state(0)
     let send = fn() {
       count.update(fn(old) old + 1)
-      let _ = Http.get("/x").map_err(fn(error) "the answer was ${error.status().unwrap_or(0)}")?
+      let _ = http.get("/x").map_err(fn(error) "the answer was ${error.status().unwrap_or(0)}")?
     }
 
     form(send) {

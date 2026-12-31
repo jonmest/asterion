@@ -11,7 +11,7 @@ pub trait ToLogged {
 
 impl ToLogged for i32 {
   fn to_logged(self) -> Logged does Console {
-    Console.print_line("${self}")
+    print_line("${self}")
     Logged(self)
   }
 }

@@ -18,13 +18,13 @@ import std/encoding/value (Decode, Encode)
 ///
 /// ```ml
 /// import std/encoding/json
-/// import std/system/files (Files)
+/// import std/system/files
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit: Visit in json.decode_stream(Files.parts("visits.jsonl"))? {
+///   for visit: Visit in json.decode_stream(files.parts("visits.jsonl"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")

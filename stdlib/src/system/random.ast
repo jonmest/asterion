@@ -2,12 +2,12 @@
 /// good for a password or a key as well as for a game.
 ///
 /// ```ml
-/// import std/system/random (Random)
+/// import std/system/random
 ///
 /// fn main() {
-///   let dice = Random.between(1, 6)
-///   let greeting = Random.pick(["Hello", "Hi", "Hey"]).unwrap_or("Hello")
-///   let code = Random.text(8, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+///   let dice = random.between(1, 6)
+///   let greeting = random.pick(["Hello", "Hi", "Hey"]).unwrap_or("Hello")
+///   let code = random.text(8, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
 ///   assert(dice >= 1 && dice <= 6 && greeting.starts_with("H") && code.char_len() == 8)
 /// }
 /// ```

@@ -21,7 +21,7 @@ fn with_each(
 }
 
 fn put(key: String) -> Unit does Storage, Fail[StorageError] {
-  Storage.put(key, [], About.new("text/plain"))?
+  storage.put(key, [], About.new("text/plain"))?
 }
 
 fn keys(page: ObjectPage) -> Array[String] {
@@ -30,7 +30,7 @@ fn keys(page: ObjectPage) -> Array[String] {
 
 fn all(prefix: String) -> Array[String] does Storage, Fail[StorageError] {
   let mut keys: Array[String] = []
-  for item in Storage.list(prefix)? { keys = keys.push(item.key) }
+  for item in storage.list(prefix)? { keys = keys.push(item.key) }
   keys
 }
 
@@ -42,7 +42,7 @@ test "keys come in the order of their bytes, also where one goes on with another
     assert(all("")? == ["B", "a", "a.b", "a/", "a/b", "a/b/", "a/b/c", "b", "ä"])
     assert(all("a/")? == ["a/", "a/b", "a/b/", "a/b/c"])
     assert(all("a/b")? == ["a/b", "a/b/", "a/b/c"])
-    Storage.remove("a/b")?
+    storage.remove("a/b")?
     assert(all("a/b")? == ["a/b/", "a/b/c"])
     put("a/b")?
     assert(all("a/")?.len() == 4)
@@ -57,19 +57,19 @@ test "pages of any size have the same as all of it" {
 
     for most in 1..=8usize {
       let mut found: Array[String] = []
-      let mut page = Storage.page("", by_folder: true, most:)?
+      let mut page = storage.page("", by_folder: true, most:)?
       while true {
         assert(page.items.len() + page.folders.len() <= most)
         found = found.concat(keys(page)).concat(page.folders)
         let Some(after) = page.next else { break }
-        page = Storage.page("", by_folder: true, most:, after: Some(after))?
+        page = storage.page("", by_folder: true, most:, after: Some(after))?
       }
       assert(found.sort() == ["a", "b/", "c/", "d", "e/"])
     }
 
-    let inside = Storage.page("b/", by_folder: true)?
+    let inside = storage.page("b/", by_folder: true)?
     assert(keys(inside) == ["b/", "b/1", "b/2"] && inside.folders == [])
-    assert(Storage.page("", after: Some("what is this?")).is_err())
+    assert(storage.page("", after: Some("what is this?")).is_err())
   }?
 }
 
@@ -85,10 +85,10 @@ test "each key comes at most once while others write and remove" {
     let mut next = Some(None)
 
     while let Some(after) = next {
-      let page = Storage.page("a/", most: 30, after:)?
+      let page = storage.page("a/", most: 30, after:)?
       seen = seen.concat(keys(page))
       if after.is_none() {
-        for number in 0..50 { Storage.remove(name(number * 2))? }
+        for number in 0..50 { storage.remove(name(number * 2))? }
         put("${name(10)}b")?
         put("${name(190)}b")?
       }

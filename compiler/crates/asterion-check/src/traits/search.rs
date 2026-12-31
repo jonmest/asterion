@@ -255,7 +255,7 @@ impl<'program, 'state> Search<'program, 'state> {
     }
 
     /// Whether an implementation could be the one for a type. Changes nothing.
-    pub(super) fn could_be(&mut self, item: ItemId, ty: TyId) -> Result<bool, Missing> {
+    pub(crate) fn could_be(&mut self, item: ItemId, ty: TyId) -> Result<bool, Missing> {
         let Some(found) = self.context.implementation(item) else {
             return Ok(false);
         };

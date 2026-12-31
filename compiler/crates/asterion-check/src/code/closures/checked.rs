@@ -304,6 +304,7 @@ impl Checker<'_, '_> {
             closure: Some(id),
             shared,
         };
+        let gives_anything = self.gives_anything(wanted, row);
         let result = self.in_scope(scope, |checker| {
             let result = checker.without_resume(Impossible::Closure, |checker| {
                 checker.closure_result(closure, wanted)
@@ -311,6 +312,9 @@ impl Checker<'_, '_> {
             checker.share(id);
             result
         });
+        if gives_anything {
+            self.check_kept_failure(id, closure);
+        }
         let row = shared.map_or(row, |shared| self.with_more(row, shared));
         (result, row)
     }

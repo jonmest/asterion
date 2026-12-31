@@ -183,8 +183,8 @@ fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_allowed_too() {
 fn audit_lists_what_each_dependency_can_do() {
     let numbers = "import std/time (Clock)\n\n\
                    pub fn one() -> i32 { 1 }\n\
-                   pub fn show() -> Unit does Console, Clock { let _ = Clock.now()\n Console.print_line(\"1\") }\n\
-                   fn hidden() -> Unit does Console { Console.print(\"\") }\n";
+                   pub fn show() -> Unit does Console, Clock { let _ = Clock.now()\n print_line(\"1\") }\n\
+                   fn hidden() -> Unit does Console { print(\"\") }\n";
     let main = "import numbers\nimport plain\nimport ui\nimport std/foreign (IO)\n\n\
                 fn main() -> Unit does IO { ui.show(\"${numbers.one() + plain.two()}\") }\n";
     let ui = "import std/foreign (IO)\n\nextern \"js\" from \"./page.js\" { fn draw(text: String) -> Unit does IO }\n\n\
@@ -236,7 +236,7 @@ pub fn total() -> i32 { count() + hidden() }
     let main = "import std/foreign (IO)
 import ui (embedded, total)
 
-fn main() -> Unit does IO, Console { Console.print_line(\"${embedded()} ${total()}\") }
+fn main() -> Unit does IO, Console { print_line(\"${embedded()} ${total()}\") }
 ";
     let page = "export const embedded = () => \"page\";\n\
                 export const count = () => 1;\n\

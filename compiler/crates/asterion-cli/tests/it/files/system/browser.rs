@@ -55,9 +55,9 @@ pub(super) fn run_in_page(name: &str, source: &str, page: &str, entries: usize) 
 const SHOW: &str = r#"import std/net/http (Http)
 
 fn show(url: String) -> Unit does Console, Http {
-  match Http.get(url) {
-    Ok(response) => Console.print_line("${response.status} ${response.read_text().unwrap_or("")}")
-    Err(error) => Console.print_line(error.display())
+  match http.get(url) {
+    Ok(response) => print_line("${response.status} ${response.read_text().unwrap_or("")}")
+    Err(error) => print_line(error.display())
   }
 }
 "#;

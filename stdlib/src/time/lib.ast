@@ -5,7 +5,7 @@
 ///
 /// /// When to remind somebody of an invoice: at 9 in the morning of the last day of the next month.
 /// fn reminder(zone: Zone) -> String does Clock {
-///   let day = Clock.today(zone).plus_months(1).last_of_month()
+///   let day = time.today(zone).plus_months(1).last_of_month()
 ///   let moment = day.at(TimeOfDay.new(9, 0).expect("a time of day")).to_time(zone)
 ///   let hours = moment.since(Clock.now()).round(duration"1h")
 ///   "${day.format(pattern"${DayNumber} ${MonthName}")}, in ${hours}"
@@ -21,7 +21,7 @@
 /// | `LocalDateTime` | Both together, as they are shown somewhere | `shown.date`, `shown.time`, `shown.to_time(zone)` |
 /// | `Zone` | What the clocks of a region show at each moment | `zone.offset_seconds(time)` |
 
-pub import std/time/clock (Clock, clock_at)
+pub import std/time/clock (Clock, clock_at, today)
 
 pub import std/time/date (Date, date)
 

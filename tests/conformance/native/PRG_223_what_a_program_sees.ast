@@ -27,9 +27,9 @@ test "a slow statement is in the log with its text and never with a value" {
   let (_, entries) = log.collected {
     slow_one {
       with observed.logged(longest: duration"200ms")
-      Database.execute(sql"update fast set a = ${1}")?
-      Database.execute(sql"update slow\n  set a = ${"secret"}")?
-      let _ = Database.execute(sql"slow and bad")
+      database.execute(sql"update fast set a = ${1}")?
+      database.execute(sql"update slow\n  set a = ${"secret"}")?
+      let _ = database.execute(sql"slow and bad")
     }
   }
 
@@ -44,9 +44,9 @@ test "a transaction and a stream that were open for long are in the log" {
     slow_one {
       with observed.logged
       database.transaction {
-        Database.execute(sql"select 1")?
+        database.execute(sql"select 1")?
         Async.sleep(duration"2s")
-        Database.execute(sql"select 2")?
+        database.execute(sql"select 2")?
       }?
     }
   }
@@ -60,7 +60,7 @@ test "a stream that is read slowly is in the log with its rows" {
     async.simulated(start: Time.from_unix_seconds(0)) {
       with driver.answered(fn(_) driver.rows(["n"], [[Integer(1)], [Integer(2)]]))
       with observed.logged
-      for _: i64 in Database.query_stream(sql"select n from numbers")? {
+      for _: i64 in database.query_stream(sql"select n from numbers")? {
         Async.sleep(duration"1s")
       }
     }
@@ -76,10 +76,10 @@ test "the measurements have how long statements took, by what they do, and what 
   let page = slow_one {
     with metrics.in_memory
     with observed.measured
-    Database.execute(sql"-- a comment\nUPDATE slow set a = ${1}")?
-    Database.execute(sql"with a as (select 1) select * from a")?
+    database.execute(sql"-- a comment\nUPDATE slow set a = ${1}")?
+    database.execute(sql"with a as (select 1) select * from a")?
     let failed: Result[Unit, DatabaseError] = database.transaction {
-      Database.execute(sql"insert into bad values (${"secret"})")?
+      database.execute(sql"insert into bad values (${"secret"})")?
     }
     assert(failed.is_err())
     Metrics.text()
@@ -103,11 +103,11 @@ test "a trace has a span for each statement, below its transaction" {
   let (_, spans) = trace.collected {
     slow_one {
       with observed.traced
-      Database.execute(sql"select ${"secret"}")?
+      database.execute(sql"select ${"secret"}")?
       database.transaction {
-        Database.execute(sql"insert into a values (1)")?
+        database.execute(sql"insert into a values (1)")?
         let inner: Result[Unit, DatabaseError] = database.transaction {
-          Database.execute(sql"delete from bad")?
+          database.execute(sql"delete from bad")?
         }
         assert(inner.is_err())
       }?
@@ -134,8 +134,8 @@ test "around the answer to a request, each statement is a part of the span of th
     slow_one {
       with trace.span("GET", kind: Server)
       with observed.traced
-      Database.execute(sql"select 1")?
-      database.transaction { Database.execute(sql"insert into a values (1)")? }?
+      database.execute(sql"select 1")?
+      database.transaction { database.execute(sql"insert into a values (1)")? }?
     }
   }
 
@@ -158,8 +158,8 @@ test "a trace that nobody keeps has no span of a statement" {
   let work = fn() {
     slow_one {
       with observed.traced
-      Database.execute(sql"select 1")?
-      database.transaction { Database.execute(sql"insert into a values (1)")? }?
+      database.execute(sql"select 1")?
+      database.transaction { database.execute(sql"insert into a values (1)")? }?
     }
   }
 
@@ -184,10 +184,10 @@ test "a transaction has the statements of those inside of it" {
       with observed.logged(longest: duration"1500ms")
       database.transaction {
         database.transaction {
-          Database.execute(sql"select 1")?
-          database.transaction { Database.execute(sql"select 2")? }?
+          database.execute(sql"select 1")?
+          database.transaction { database.execute(sql"select 2")? }?
         }?
-        Database.execute(sql"select 3")?
+        database.execute(sql"select 3")?
         Async.sleep(duration"2s")
       }?
     }

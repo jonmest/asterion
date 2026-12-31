@@ -15,14 +15,14 @@ use crate::files::folder;
 const STARTED: &str = r#"import std/system/env (Env, EnvError)
 
 fn main() -> Unit does Console, Env, Fail[EnvError] {
-  for argument in Env.arguments() { Console.print_line(argument) }
-  Console.print_line(Env.variable("ASTERION_TEST_NAME")?)
+  for argument in Env.arguments() { print_line(argument) }
+  print_line(Env.variable("ASTERION_TEST_NAME")?)
   let missing = match Env.variable("ASTERION_TEST_MISSING") {
     Ok(_) => "is set"
     Err(error) => error.display()
   }
-  Console.print_line(missing)
-  Console.print_line(Env.variable("ASTERION_TEST_MISSING")?)
+  print_line(missing)
+  print_line(Env.variable("ASTERION_TEST_MISSING")?)
 }
 "#;
 
@@ -31,7 +31,7 @@ const TIMED: &str = r#"import std/time (Clock, Duration)
 fn main() -> Unit does Clock, Console {
   let now = Clock.now().to_unix_millis()
   // Between the years 2020 and 2100.
-  Console.print_line("${now > 1577836800000 && now < 4102444800000}")
+  print_line("${now > 1577836800000 && now < 4102444800000}")
   // Looking at it takes less than a second, and the clock counts smaller steps than milliseconds.
   let start = Clock.elapsed()
   while Clock.elapsed() == start { () }
@@ -40,7 +40,7 @@ fn main() -> Unit does Clock, Console {
   while Clock.elapsed() - start < Duration.millis(100) && !is_exact {
     is_exact = Clock.elapsed().to_micros() % 1000 != 0 && Clock.now().to_unix_micros() % 1000 != 0
   }
-  Console.print_line("${took > Duration.zero() && took < Duration.seconds(1) && is_exact}")
+  print_line("${took > Duration.zero() && took < Duration.seconds(1) && is_exact}")
 }
 "#;
 
@@ -65,10 +65,10 @@ const DRAWN: &str = r#"import std/system/random (Random)
 fn main() -> Unit does Console, Random {
   let number = random.between(1, 6)
   let part = random.float()
-  Console.print_line("${Random.bytes(70000).len()} ${Random.bytes(0).len()}")
-  Console.print_line("${number >= 1 && number <= 6} ${part >= 0.0 && part < 1.0}")
-  Console.print_line("${random.text(12, "ab").replace("a", "b")}")
-  Console.print_line("${random.text(40, "0123456789") != random.text(40, "0123456789")}")
+  print_line("${Random.bytes(70000).len()} ${Random.bytes(0).len()}")
+  print_line("${number >= 1 && number <= 6} ${part >= 0.0 && part < 1.0}")
+  print_line("${random.text(12, "ab").replace("a", "b")}")
+  print_line("${random.text(40, "0123456789") != random.text(40, "0123456789")}")
 }
 "#;
 
@@ -89,15 +89,17 @@ fn a_program_gets_random_values() {
     }
 }
 
-const ASKED: &str = r#"fn main() -> Unit does Console {
-  Console.print("Lines: ")
+const ASKED: &str = r#"import std/system/console
+
+fn main() -> Unit does Console {
+  print("Lines: ")
   while let Some(line) = Console.read_line() {
     if line == "stop" { break }
-    Console.print_line("[${line}]")
+    print_line("[${line}]")
   }
-  Console.print("rest: ${Console.read_all().byte_len()} ")
-  Console.print_line("${Console.read_line() == None} ${Console.read_all() == ""}")
-  Console.print("end")
+  print("rest: ${console.read_all().byte_len()} ")
+  print_line("${Console.read_line() == None} ${console.read_all() == ""}")
+  print("end")
 }
 "#;
 
@@ -157,12 +159,12 @@ const SLEEPING: &str = r#"import std/async (Async)
 import std/time (Clock, Duration)
 
 fn main() -> Unit does Async, Clock, Console {
-  Console.print_line("before")
+  print_line("before")
   let start = Clock.now().to_unix_millis()
   Async.sleep(Duration.millis(30))
   let elapsed = Clock.now().to_unix_millis() - start
-  Console.print_line("after")
-  Console.print_line("${elapsed >= 20}")
+  print_line("after")
+  print_line("${elapsed >= 20}")
 }
 "#;
 
@@ -214,16 +216,16 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
     let cases = [
         (
             "fail",
-            "fn main() -> Unit does Console, Fail[String] {\n  defer Console.print_line(\"closed\")\n  Fail.raise(\"disk full\")\n}\n",
-            "fn main() -> Unit does Async, Console, Fail[String] {\n  defer Console.print_line(\"closed\")\n  Async.sleep(Duration.millis(5))\n  Fail.raise(\"disk full\")\n}\n",
+            "fn main() -> Unit does Console, Fail[String] {\n  defer print_line(\"closed\")\n  Fail.raise(\"disk full\")\n}\n",
+            "fn main() -> Unit does Async, Console, Fail[String] {\n  defer print_line(\"closed\")\n  Async.sleep(Duration.millis(5))\n  Fail.raise(\"disk full\")\n}\n",
             1,
             "closed\n",
             "error: disk full\n",
         ),
         (
             "panic",
-            "fn main() -> Unit does Console {\n  defer Console.print_line(\"skipped\")\n  panic(\"a bug\")\n}\n",
-            "fn main() -> Unit does Async, Console {\n  defer Console.print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
+            "fn main() -> Unit does Console {\n  defer print_line(\"skipped\")\n  panic(\"a bug\")\n}\n",
+            "fn main() -> Unit does Async, Console {\n  defer print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
             101,
             "",
             "panic: a bug\n  src/main.ast:LINE in main\n",
@@ -265,7 +267,7 @@ import std/time (Duration)
 fn main() -> Unit does Async, Console, Fail[String] {
   defer {
     Async.sleep(Duration.millis(5))
-    Console.print("cleaned")
+    print("cleaned")
   }
   Async.sleep(Duration.millis(5))
   Fail.raise("later")
@@ -355,7 +357,7 @@ fn run(n: i32) -> i32 does Async { Async.tick(n) + 1 }
 
 fn main() -> Unit does Console {
   let result = handle run(5) { Async.tick(n) => resume(n * 2) }
-  Console.print_line("${result}")
+  print_line("${result}")
 }
 "#;
     let folder = folder::empty("system_own_async");
@@ -379,15 +381,15 @@ fn main() -> Unit does Console {
 const REFUSED_AND_UNKNOWN: &str = r#"import std/net/http (Http, HttpProblem)
 
 fn show(url: String) -> Unit does Console, Http {
-  match Http.get(url) {
-    Ok(response) => Console.print_line("answered ${response.status}")
+  match http.get(url) {
+    Ok(response) => print_line("answered ${response.status}")
     Err(error) => {
       let kind = match error.problem {
         HttpProblem.NotConnected(_) => "NotConnected"
         HttpProblem.BadUrl => "BadUrl"
         _ => "other"
       }
-      Console.print_line("${kind} ${error.display()}")
+      print_line("${kind} ${error.display()}")
     }
   }
 }

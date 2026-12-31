@@ -73,7 +73,7 @@ pub(pkg) fn load(source: Source) -> Loaded does Loading, Fail[AwsError] {
 /// The token in a file. Whoever runs the program puts a new one there before the old one ends, so it is
 /// read each time.
 fn token_in(path: String) -> String does Files, Fail[AwsError] {
-  match Files.read_text(path) {
+  match files.read_text(path) {
     Ok(text) => text.trim()
     Err(error) => Fail.raise(NoKeys("the token cannot be read: ${error}"))
   }

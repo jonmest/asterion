@@ -48,7 +48,7 @@
   - Another package can import a module only if it has a declaration that is `pub`, or passes one on with `pub import`, and if it is not a part of an index (`[MOD-40]`). For `import yaml/parser`, the message SHALL show the import of the index that has its names.
   - Inside of the package, a module can import both `yaml` and `yaml/parser`. Messages and the editor offer the index, except to a module that the index itself imports, which would be a circle (`[MOD-05]`).
 
-- **[MOD-45]** **What a module has for a type:** The functions for a type that stand in the file of the type come with it, as its fields do. An index that passes the type on can add functions of other files: it passes them on by name, or declares them. Together they are what the module of the type has for it, and what a dot calls (`[EXP-39]`, `[EXP-40]`). The same holds for an effect.
+- **[MOD-45]** **What a module has for a type:** The functions for a type that stand in the file of the type come with it, as its fields do. An index that passes the type on can add functions of other files: it passes them on by name, or declares them. Together they are what the module of the type has for it, and what a dot calls (`[EXP-39]`, `[EXP-40]`). Nothing comes with an effect but its operations: an index passes on a function that uses it by name, as every other one.
   ```ml
   // src/calendar/lib.ast: the module of `Day` and of `Hour`
   pub import calendar/day (Day)

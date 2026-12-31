@@ -29,7 +29,7 @@ test "a function is called on a value whatever file it is in" {
 
 test "a function is called with the name of the type or the effect" {
   assert(Shape.circle(1).area() == Shape.area(shapes.circle(1)))
-  assert(shapes.on_paper { Draw.drawn(square(2)) } == 4)
+  assert(shapes.on_paper { shapes.drawn(square(2)) } == 4)
   assert(shapes.on_paper { Draw.line(5) } == 5)
 }
 

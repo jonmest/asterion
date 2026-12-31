@@ -124,7 +124,7 @@ get lost, after the engine was killed at any of its saves, and after saves that 
 5. Every change is published with the next version number on a `Publisher`. The clearing house is
    asked for the accounts of the known traders so pages get `AccountUpdated` events too.
 
-The clearing ledger is saved with `Files.write_text` (a new file renamed over the old one) after
+The clearing ledger is saved with `files.write_text` (a new file renamed over the old one) after
 each change, under one `Lock` of `std/async`. The engine snapshot is saved three times for a
 submitted order: before the hold, before settlement, and after it, so the file never claims more
 settlement than the clearing house has done, and names every hold that may exist for nothing.

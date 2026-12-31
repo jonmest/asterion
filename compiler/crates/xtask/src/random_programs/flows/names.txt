@@ -1,0 +1,25 @@
+/// Things with the names that the program itself has, and with another form.
+
+pub type Crate = { name: String, more: Array[String] } deriving (Eq, Debug)
+
+pub effect Ask {
+  fn first() -> String
+  fn ask(text: String, n: i32) -> String
+}
+
+pub effect Tell { fn tell(n: i32) -> i32 }
+
+pub effect Keep[T] {
+  fn kept() -> T
+  fn keep(value: T) -> Unit
+}
+
+pub fn asked(n: i32) -> String does Ask {
+  if n <= 0 { Ask.first() } else { Ask.ask(asked(n - 1), n) }
+}
+
+pub fn swapped[T](value: T) -> T does Keep[T] {
+  let before = Keep.kept()
+  Keep.keep(value)
+  before
+}

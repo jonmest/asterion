@@ -1,0 +1,34 @@
+// One task takes the turn of a handler again and again without a pause, until each of the other tasks has had all of
+// its turns. So the program ends only if a task that waits for the turn gets it, however fast another one takes it
+// (EFF-33). It would never end on JavaScript, where the first task would not let go of the only thread.
+
+import std/async (Async)
+
+effect Tally {
+  fn add() -> Unit
+  fn left() -> i32
+}
+
+fn takes_all() -> Unit does Tally {
+  while Tally.left() > 0 {}
+}
+
+fn main() -> Unit does (Console, Async) {
+  let mut left = 12 * 200
+  handle {
+    with tasks = async.scope
+    tasks.spawn { takes_all() }
+    for _ in 0..12 {
+      tasks.spawn {
+        for _ in 0..200 { Tally.add() }
+      }
+    }
+  } {
+    Tally.add() => {
+      left -= 1
+      resume(())
+    }
+    Tally.left() => resume(left)
+  }
+  Console.print_line("everybody had a turn")
+}

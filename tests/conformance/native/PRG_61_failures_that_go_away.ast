@@ -2,7 +2,7 @@
 // failure for what stands around the route. Nobody who asked sees why.
 
 import std/async (CanRetry)
-import std/database (Database, sql)
+import std/database (sql)
 import std/database/sqlite
 import std/net/http (Client, Http, HttpError, HttpProblem, Request, Response, Route)
 import std/net/http/observed
@@ -89,10 +89,10 @@ test "the log has the status and the reason" {
 
 test "what a transaction around the routes began is taken back" {
   with sqlite.in_memory
-  let _ = Database.execute(sql"create table seen (id integer) strict")?
+  let _ = database.execute(sql"create table seen (id integer) strict")?
 
   let write = Route.get("/write", fn(_) {
-    let _ = Database.execute(sql"insert into seen values (1)")?
+    let _ = database.execute(sql"insert into seen values (1)")?
     troubled(Request.new(Get, "/?why=asleep"))?
   })
 
@@ -104,7 +104,7 @@ test "what a transaction around the routes began is taken back" {
   let answer: Result[Response, HttpError] = http.answer(routes, Request.new(Get, "/write"))
   assert(answer.is_err())
 
-  let count: i64 = Database.query_one(sql"select count(*) from seen")?
+  let count: i64 = database.query_one(sql"select count(*) from seen")?
   assert(count == 0)
 }
 

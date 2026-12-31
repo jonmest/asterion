@@ -9,6 +9,7 @@ use std::slice;
 use asterion_abi::RuntimeFunction;
 use asterion_core::Ty;
 
+use crate::effects::keys::names::KeyNames;
 use crate::evidence::builder::Builder;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::statics;
@@ -35,7 +36,7 @@ pub(crate) fn text_of<'core>(
     scope: &TypeScope,
 ) -> Lowered<LocalId> {
     let mut parts = Vec::new();
-    write(ty, &mut parts)?;
+    write(&builder.context().key_names, ty, &mut parts)?;
     let mut text: Option<LocalId> = None;
     let mut waiting: Option<LocalId> = None;
     for part in parts {
@@ -80,9 +81,9 @@ pub(crate) fn text_of<'core>(
 }
 
 /// Adds the parts of the text of a type, joining text that is known.
-fn write(ty: &Ty, parts: &mut Vec<Part>) -> Lowered<()> {
+fn write(names: &KeyNames, ty: &Ty, parts: &mut Vec<Part>) -> Lowered<()> {
     if !statics::has_parameter(ty) {
-        known(&ty.to_string(), parts);
+        known(&names.text(ty), parts);
         return Ok(());
     }
     let (start, inner, end) = match ty {
@@ -91,11 +92,15 @@ fn write(ty: &Ty, parts: &mut Vec<Part>) -> Lowered<()> {
             return Ok(());
         }
         Ty::Named {
-            name, arguments, ..
+            id,
+            name,
+            arguments,
         }
         | Ty::Effect {
-            name, arguments, ..
-        } => (format!("{name}["), &arguments[..], "]"),
+            id,
+            name,
+            arguments,
+        } => (format!("{}[", names.of(*id, name)), &arguments[..], "]"),
         Ty::Array(element) => ("Array[".to_owned(), slice::from_ref(&**element), "]"),
         Ty::Tuple(elements) => ("(".to_owned(), &elements[..], ")"),
         Ty::Associated(_) => {
@@ -119,7 +124,7 @@ fn write(ty: &Ty, parts: &mut Vec<Part>) -> Lowered<()> {
         if position > 0 {
             known(", ", parts);
         }
-        write(argument, parts)?;
+        write(names, argument, parts)?;
     }
     known(end, parts);
     Ok(())

@@ -110,7 +110,7 @@ fn check(folder: StorageFolder, key: ObjectKey, only: PutCondition) -> Unit does
 
 /// Makes a file with what `body` writes, all of which is on the disk then.
 fn make(path: String, body: fn(local File) -> String does Disk) -> String does Disk {
-  let file = Files.open(path, CreateNew)?
+  let file = files.open(path, CreateNew)?
   defer file.close()
   let sha256 = body(file)?
   file.sync()?
@@ -148,7 +148,7 @@ pub(pkg) fn copy(
   let (info, old) = {
     with folder.changing.run
     let { path, info, .. } = notes.look(folder.path, from)?
-    (info, Files.open(path, Read)?)
+    (info, files.open(path, Read)?)
   }
   defer old.close()
 
@@ -204,7 +204,7 @@ pub(pkg) fn begin(
   let id = next_name(folder)
   let parts = parts_of(folder.path, id)
   Files.create_folder(parts)?
-  Files.write_text("${parts}/about", json.encode(Begun { key, about, has_sums }))?
+  files.write_text("${parts}/about", json.encode(Begun { key, about, has_sums }))?
   PartUpload { key: key.text(), id }
 }
 
@@ -212,7 +212,7 @@ pub(pkg) fn begin(
 fn begun(folder: StorageFolder, upload: CheckedUpload) -> Begun does Disk {
   let is_ours = upload.id.chars().all(fn(character) character.is_digit() || character == '-')
   if !is_ours { Fail.raise(unknown_upload(upload)) }
-  let text: Result[String, FileError] = Files.read_text("${parts_of(folder.path, upload.id)}/about")
+  let text: Result[String, FileError] = files.read_text("${parts_of(folder.path, upload.id)}/about")
   let begun: Option[Begun] = json.decode(text.unwrap_or("")).ok()
   begun.filter(fn(begun) begun.key == upload.key).ok_or(unknown_upload(upload))?
 }
@@ -232,8 +232,8 @@ pub(pkg) fn put_part(
   }
 
   let place = "${parts_of(folder.path, upload.id)}/${number}"
-  Files.write_bytes(place, bytes)?
-  Files.write_text("${place}.json", json.encode(part))?
+  files.write_bytes(place, bytes)?
+  files.write_text("${place}.json", json.encode(part))?
   part
 }
 
@@ -242,7 +242,7 @@ pub(pkg) fn list_parts(
   upload: CheckedUpload,
 ) -> Array[UploadedPart] does Disk {
   let _ = begun(folder, upload)?
-  let names = Files.list(parts_of(folder.path, upload.id))?
+  let names = files.list(parts_of(folder.path, upload.id))?
   let numbers = names.filter_map(fn(name) usize.parse(name).ok()).sort()
   numbers.filter_map(fn(number) known_part(folder, upload, number))
 }
@@ -253,7 +253,7 @@ fn known_part(
   number: usize,
 ) -> Option[UploadedPart] does Files {
   let place = "${parts_of(folder.path, upload.id)}/${number}.json"
-  let text: Result[String, FileError] = Files.read_text(place)
+  let text: Result[String, FileError] = files.read_text(place)
   json.decode(text.unwrap_or("")).ok()
 }
 
@@ -287,7 +287,7 @@ pub(pkg) fn finish(
     fn(new) make(new, fn(file) {
       let mut sum = digests.start(Sha256)
       for part in parts {
-        let bytes = Files.read_bytes("${parts_of(folder.path, upload.id)}/${part.number}")?
+        let bytes = files.read_bytes("${parts_of(folder.path, upload.id)}/${part.number}")?
         if version_of(bytes) != part.version {
           Fail.raise(StorageError.Damaged(upload.key.text()))
         }

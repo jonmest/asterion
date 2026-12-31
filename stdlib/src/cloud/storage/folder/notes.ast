@@ -34,7 +34,7 @@ pub(pkg) fn look(
 ) -> Found does Files, Fail[FileError], Fail[StorageError] {
   let path = find(folder, key)?
   let file = Files.info(path)?
-  let text: Result[String, FileError] = Files.read_text(note_of(folder, key))
+  let text: Result[String, FileError] = files.read_text(note_of(folder, key))
   let note: Option[Note] = json.decode(text.unwrap_or("")).ok()
 
   let info = ObjectInfo {
@@ -68,5 +68,5 @@ pub(pkg) fn write(
 ) -> Unit does Files, Fail[FileError] {
   let { size, changed, .. } = Files.info(path)?
   let known = Note { about, sha256, upload, size, changed }
-  Files.write_text(note, json.encode(known))?
+  files.write_text(note, json.encode(known))?
 }

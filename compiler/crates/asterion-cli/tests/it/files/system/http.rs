@@ -345,19 +345,19 @@ fn get_and_post_send_headers_and_a_body_both_ways() {
             response(200, format!("{} {client} {sent}", request.method))
         }
     });
-    let source = r#"import std/net/http (Http, Request)
+    let source = r#"import std/net/http (Request)
 
 fn main() {
   let base = "__BASE__"
-  let got = Http.get("${base}/get")?
-  Console.print_line("${got.status} ${got.header("content-type") == Some("text/plain")} ${got.header("X-Answer") == Some("answer")} ${got.read_text()?}")
+  let got = http.get("${base}/get")?
+  print_line("${got.status} ${got.header("content-type") == Some("text/plain")} ${got.header("X-Answer") == Some("answer")} ${got.read_text()?}")
   let sent = Request.new(Post, "${base}/post")
     .with_header("X-Client", "asterion")
     .with_body("hello body".to_bytes(), "text/plain; charset=utf-8")
-  let posted = Http.send(sent)?
-  let quick = Http.send(Request.new(Post, "${base}/post").with_body("quick body".to_bytes(), "text/plain; charset=utf-8"))?
-  Console.print_line("${posted.status} ${posted.read_text()?}")
-  Console.print_line("${quick.status} ${quick.read_text()?}")
+  let posted = http.send(sent)?
+  let quick = http.send(Request.new(Post, "${base}/post").with_body("quick body".to_bytes(), "text/plain; charset=utf-8"))?
+  print_line("${posted.status} ${posted.read_text()?}")
+  print_line("${quick.status} ${quick.read_text()?}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -402,7 +402,7 @@ fn main() {
     bytes += part.len()
     for byte in part { sum += byte.to_usize() }
   }
-  Console.print_line("${bytes} ${sum}")
+  print_line("${bytes} ${sum}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -432,11 +432,11 @@ fn redirects_are_followed() {
             response(200, "final")
         }
     });
-    let source = r#"import std/net/http (Http)
+    let source = r#"import std/net/http
 
 fn main() {
-  let response = Http.get("__BASE__/redirect")?
-  Console.print_line("${response.status} ${response.read_text()?}")
+  let response = http.get("__BASE__/redirect")?
+  print_line("${response.status} ${response.read_text()?}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -472,15 +472,15 @@ fn two_tasks_with_two_requests_run_concurrently() {
         response(200, name)
     });
     let source = r#"import std/async
-import std/net/http (Http)
+import std/net/http
 
 fn main() {
   let total = async.scope(fn(scope) {
-    let a = scope.spawn(fn() Http.get("__BASE__/one")?.body.len())
-    let b = scope.spawn(fn() Http.get("__BASE__/two")?.body.len())
+    let a = scope.spawn(fn() http.get("__BASE__/one")?.body.len())
+    let b = scope.spawn(fn() http.get("__BASE__/two")?.body.len())
     a.wait() + b.wait()
   })?
-  Console.print_line("${total}")
+  print_line("${total}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -509,13 +509,13 @@ fn timeout_cancels_a_request_and_closes_its_connection() {
         });
         let source = r#"import std/async
 import std/time (Clock, Duration)
-import std/net/http (Http)
+import std/net/http
 
 fn main() {
   let start = Clock.now().to_unix_millis()
-  let result = async.timeout(Duration.seconds(3), fn() Http.get("__BASE__/never")?)?
+  let result = async.timeout(Duration.seconds(3), fn() http.get("__BASE__/never")?)?
   let elapsed = Clock.now().to_unix_millis() - start
-  Console.print_line("${result == None} ${elapsed < 30000}")
+  print_line("${result == None} ${elapsed < 30000}")
 }
 "#
         .replace("__BASE__", &server.base());
@@ -560,7 +560,7 @@ fn main() {
     for part in Client.new("__BASE__").open(Request.new(Get, "/open"))?.body? { size += part.len() }
     size
   })?
-  Console.print_line("${result == None}")
+  print_line("${result == None}")
 }
 "#
         .replace("__BASE__", &server.base());
@@ -586,7 +586,7 @@ fn refused_connections_bad_urls_and_missing_fetch_fail_as_the_rule_says() {
     let source = r#"import std/net/http (Http, HttpProblem)
 
 fn describe(url: String) -> String does Http {
-  match Http.get(url) {
+  match http.get(url) {
     Ok(_) => "answered"
     Err(error) => match error.problem {
       HttpProblem.BadUrl => "BadUrl ${error.url == url}"
@@ -597,9 +597,9 @@ fn describe(url: String) -> String does Http {
 }
 
 fn main() {
-  Console.print_line(describe("__REFUSED__"))
-  Console.print_line(describe("ftp://x"))
-  Console.print_line(describe("not a url"))
+  print_line(describe("__REFUSED__"))
+  print_line(describe("ftp://x"))
+  print_line(describe("not a url"))
 }
 "#
     .replace("__REFUSED__", &format!("http://{address}/none"));
@@ -610,14 +610,14 @@ fn main() {
         "NotConnected true true\nBadUrl true\nBadUrl true\n"
     );
 
-    let no_fetch = r#"import std/net/http (Http, HttpProblem)
+    let no_fetch = r#"import std/net/http (HttpProblem)
 
 fn main() {
-  match Http.get("http://127.0.0.1:1/") {
-    Ok(_) => Console.print_line("answered")
+  match http.get("http://127.0.0.1:1/") {
+    Ok(_) => print_line("answered")
     Err(error) => match error.problem {
-      HttpProblem.Other(message) => Console.print_line("Other ${!message.is_empty()}")
-      _ => Console.print_line("other")
+      HttpProblem.Other(message) => print_line("Other ${!message.is_empty()}")
+      _ => print_line("other")
     }
   }
 }
@@ -658,7 +658,7 @@ fn main() {
   let answer = Client.new("__BASE__").open(Request.new(Get, "/open"))?
   let first = answer.body.next()?
   answer.body.close()?
-  Console.print_line("${answer.status} ${first == Some("abcd".to_bytes())}")
+  print_line("${answer.status} ${first == Some("abcd".to_bytes())}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -685,7 +685,7 @@ fn main() {
 fn main() {
   let answer = Client.new("__BASE__").open(Request.new(Get, "/open"))?
   let first = answer.body.next()?
-  Console.print_line("${answer.status} ${first == Some("abcd".to_bytes())}")
+  print_line("${answer.status} ${first == Some("abcd".to_bytes())}")
 }
 "#
     .replace("__BASE__", &second.base());
@@ -707,14 +707,14 @@ fn answer[T, E](body: fn() -> T does (Http, E)) -> T does E {
   body()
 }
 
-fn ask(url: String) -> http.Response does Http, Fail[HttpError] { Http.get(url)? }
+fn ask(url: String) -> http.Response does Http, Fail[HttpError] { http.get(url)? }
 
 fn main() {
   let response = match answer(fn() ask("http://example.test/")) {
     Ok(response) => response
     Err(_) => panic("the plain handler failed")
   }
-  Console.print_line("${response.status}")
+  print_line("${response.status}")
 }
 "#;
     let place = write_program("system_http_plain_handler", plain);
@@ -749,7 +749,7 @@ fn http_waits_under_the_handler_that_main_gets() {
     let waiting = r#"import std/net/http (Http, HttpError)
 
 fn fetch_title(url: String) -> String does Http, Fail[HttpError] {
-  response_text(Http.get(url)?)?
+  response_text(http.get(url)?)?
 }
 
 fn response_text(response: http.Response) -> String does Fail[HttpError] { response.read_text()? }
@@ -784,7 +784,7 @@ fn main() {
 #[test]
 fn a_program_without_http_keeps_its_handlers_table() {
     let source = r#"fn main() {
-  Console.print_line("plain")
+  print_line("plain")
 }
 "#;
     let place = write_program("system_http_unused", source);
@@ -833,18 +833,18 @@ fn a_late_panic_aborts_a_waiting_request() {
     });
     let source = r#"import std/async
 import std/foreign (IO)
-import std/net/http (Http)
+import std/net/http
 
 extern "js" from "./native.js" {
   fn later(ms: i32, f: kept fn() -> Unit) -> Unit does IO
 }
 
 fn main() {
-  Console.print("buffered:")
+  print("buffered:")
   later(3000, fn() panic("cb_boom"))
   async.scope(fn(scope) {
     scope.spawn(fn() {
-      let _ = Http.get("__BASE__/never")
+      let _ = http.get("__BASE__/never")
     })
   })
 }
@@ -873,11 +873,11 @@ fn main() {
 #[test]
 fn http_works_without_process_in_a_browser() {
     let server = Server::start(|_| response(200, "hello"));
-    let source = r#"import std/net/http (Http)
+    let source = r#"import std/net/http
 
 fn main() {
-  let response = Http.get("__BASE__/")?
-  Console.print_line("${response.status} ${response.read_text()?}")
+  let response = http.get("__BASE__/")?
+  print_line("${response.status} ${response.read_text()?}")
 }
 "#
     .replace("__BASE__", &server.base());

@@ -143,7 +143,7 @@ impl Checker<'_, '_> {
                 let error = self.report(report);
                 return Err(self.poison(error));
             }
-            return Ok(found.id);
+            return self.only_function(ty, found.id, call);
         }
         if let Some(found) = self.trait_function(ty, name, CalledOn::Value, node) {
             return found;

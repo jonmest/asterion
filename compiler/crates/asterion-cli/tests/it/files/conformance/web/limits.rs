@@ -10,7 +10,7 @@ use super::serving::programs::{by_node, serving, serving_with_files};
 
 /// A server that has two connections open at once. The answer to a path with `slow` takes some time.
 const TWO: &str = r#"import std/async (Async)
-import std/net/http (HttpServer, Request, Route)
+import std/net/http (Request, Route)
 import std/net/tcp
 import std/observe/log
 import std/time (Duration)
@@ -23,7 +23,7 @@ fn main() {
     if request.url.contains("slow") { Async.sleep(Duration.millis(1500)) }
     http.text(request.url)
   })
-  HttpServer.serve(address, [route], most: 2)?
+  http.serve(address, [route], most: 2)?
 }
 "#;
 
@@ -144,7 +144,7 @@ fn a_connection_ends_for_one_that_waits_when_the_program_may_open_no_more_files(
 
 /// A server over TLS whose answer to `/slow` takes longer than a connection may be unused.
 const SLOW: &str = r#"import std/async (Async)
-import std/net/http (HttpServer, Request, Response, Route, Tls)
+import std/net/http (Request, Response, Route, Tls)
 import std/net/tcp
 import std/observe/log
 import std/time (Duration)
@@ -159,7 +159,7 @@ fn main() {
   let tls = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  HttpServer.serve(address, [Route.all(answer)], tls: Some(tls), idle: Duration.seconds(5))?
+  http.serve(address, [Route.all(answer)], tls: Some(tls), idle: Duration.seconds(5))?
 }
 "#;
 

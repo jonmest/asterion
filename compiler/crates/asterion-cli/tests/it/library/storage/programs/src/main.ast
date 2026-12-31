@@ -11,7 +11,7 @@ import std/encoding/compress (CompressError)
 import std/observe/log
 import std/system/env (Env)
 import std/system/files (FileError, Files)
-import std/net/http (Http, HttpError, HttpServer)
+import std/net/http (Http, HttpError)
 import std/system/random (Random)
 import std/time (Clock)
 
@@ -33,7 +33,7 @@ effect World =
 
 /// `has_server` says whether somebody answers the links.
 fn run(has_server: Bool) -> Unit does World {
-  for item in Storage.list("ten/")? { Storage.remove(item.key)? }
+  for item in storage.list("ten/")? { storage.remove(item.key)? }
   with folder = files.temporary_folder?
   album.run(has_server)?
   backup.run(folder)?
@@ -54,7 +54,7 @@ fn main() {
       let links = FolderLinks.new("http://127.0.0.1:${port}/files", Key.new())
       with storage.in_folder(path, links: Some(links))
       with tasks = async.scope
-      let serving = tasks.spawn { HttpServer.serve("127.0.0.1:${port}", links.routes()) }
+      let serving = tasks.spawn { http.serve("127.0.0.1:${port}", links.routes()) }
       defer serving.cancel()
       run(true)?
     }

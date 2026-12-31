@@ -13,7 +13,7 @@ fn memory_db[T, E](body: fn() -> T does (Db, E)) -> T does Fail[Problem], E {
 fn logged_db[T, E](body: fn() -> T does (Db, E)) -> T does Console, E {
   handle body() {
     Db.load(id) => {
-      Console.print_line("load")
+      print_line("load")
       resume(Ok(id * 2))
     }
   }

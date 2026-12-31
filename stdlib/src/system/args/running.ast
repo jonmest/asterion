@@ -5,6 +5,7 @@ import std/system/args/inner/found (found_in, with_sources, wrong)
 import std/system/args/inner/level (Level, checked_top)
 import std/system/args/program (About, Program, Stop, content)
 import std/system/args/reader (Arguments, Given, Reader, shape_of)
+import std/system/console
 import std/system/env (Env)
 
 /// What a program can end with: `Unit`, which is the exit code 0, or an `ExitCode`.
@@ -53,7 +54,7 @@ pub(pkg) fn run[T: Arguments, R: ToExitCode, E](
       exit_code(0)
     }
     Err(Wrong(text)) => {
-      Console.print_error("error: ${text}")
+      console.print_error("error: ${text}")
       exit_code(2)
     }
   }

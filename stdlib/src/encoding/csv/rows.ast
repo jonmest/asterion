@@ -207,7 +207,7 @@ pub(pkg) fn before(header: Bool) -> Header {
 }
 
 /// The rows of a text that comes in parts and need not fit into the memory, such as that of
-/// `Files.parts`. A row of more than `most_bytes` is a mistake.
+/// `files.parts`. A row of more than `most_bytes` is a mistake.
 /// also: iter, reader
 pub(pkg) fn parse_stream[E](
   bytes: Stream[Array[u8], E],

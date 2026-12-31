@@ -278,11 +278,11 @@ test "a folder on the disk and back" {
   let names = archive.entries().map(fn(entry) entry.name)
   assert(names == ["a.txt", "deep/", "deep/run.sh", "empty/"])
   archive.extract("again")?
-  assert(Files.read_text("again/a.txt") == Ok("one"))
+  assert(files.read_text("again/a.txt") == Ok("one"))
   assert(Files.info("again/a.txt")?.changed == changed)
   assert(Files.info("again/deep")?.changed == Files.info("album/deep")?.changed)
   assert(Files.info("again/deep/run.sh")?.permissions == 0o755)
-  assert(Files.list("again/empty") == Ok([]))
+  assert(files.list("again/empty") == Ok([]))
 }
 
 test "a link leads nowhere" {
@@ -302,7 +302,7 @@ test "a link leads nowhere" {
   let archive = zip.open(zip.pack([("a/key", "changed".to_bytes())])?)?
   let written: Result[Unit, ZipError] = archive.extract("out")?
   assert(problem(fn() written?) == "a file in a zip file cannot have the name \"a/key\"")
-  assert(Files.read_text("secret/key") == Ok("x7f"))
+  assert(files.read_text("secret/key") == Ok("x7f"))
 }
 
 test "a folder has no bytes" {
@@ -321,7 +321,7 @@ test "a limit holds for all files together, before one is written" {
   let archive =
     zip.open(zip.pack([("a", "0".repeat(60).to_bytes()), ("b", "0".repeat(60).to_bytes())])?)?
   let written: Result[Unit, ZipError] = archive.extract("out", most_bytes: 100)?
-  assert(written == Err(TooLarge { most_bytes: 100 }) && Files.exists("out") == Ok(false))
+  assert(written == Err(TooLarge { most_bytes: 100 }) && files.exists("out") == Ok(false))
 }
 
 test "a second name in UTF-8" {
@@ -452,7 +452,7 @@ test "a file takes the place of a link that is there already" {
   let linked = linked()
   unpack([linked, linked], "out")?
 
-  let links = Files.walk("out")
+  let links = files.walk("out")
     .to_array()?
     .unwrap_or([])
     .filter(fn(entry) entry.kind == Link)
@@ -461,10 +461,10 @@ test "a file takes the place of a link that is there already" {
   for link in links {
     unpack([zip.pack([(link.path.skip(4), "another".to_bytes())])?], "out")?
     assert(Files.link_info(link.path)?.kind == PlainFile)
-    assert(Files.read_text(link.path) == Ok("another"))
+    assert(files.read_text(link.path) == Ok("another"))
   }
 
-  assert(Files.read_text("out/sub/a.txt") == Ok("tea"))
+  assert(files.read_text("out/sub/a.txt") == Ok("tea"))
 }
 
 test "a file that only its user may read stays so" {

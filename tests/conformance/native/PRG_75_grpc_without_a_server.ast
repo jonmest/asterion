@@ -27,13 +27,13 @@ test "the text of a failure has the name that the code has in all languages" {
 
 test "code of a service reads the headers of its caller" {
   let found = grpc.called_with([header("x-name", "Ada")], fn() {
-    (GrpcCaller.header("X-Name"), GrpcCaller.header("x-other"))
+    (grpc.header("X-Name"), grpc.header("x-other"))
   })
   assert(found == (Some("Ada"), None))
 
   // On the way, all names become small.
   let of_shop = [header("X-Shop", "7")]
-  assert(grpc.called_with(of_shop, fn() GrpcCaller.header("x-shop")) == Some("7"))
+  assert(grpc.called_with(of_shop, fn() grpc.header("x-shop")) == Some("7"))
   assert(grpc.called_with(of_shop, fn() GrpcCaller.headers()) == [header("x-shop", "7")])
 }
 

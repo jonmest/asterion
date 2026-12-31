@@ -81,14 +81,14 @@ fn place(
     longest: duration"50ms",
   ) {
     database.transaction {
-      let is_new = Database.execute_count(sql"insert into orders (key, customer) values (${key}, ${customer}) on conflict do nothing")?
+      let is_new = database.execute_count(sql"insert into orders (key, customer) values (${key}, ${customer}) on conflict do nothing")?
         == 1
       if is_new {
         let new =
           lines.map(fn(line) NewLine { order_key: key, item: line.item, quantity: line.quantity })
-        Database.insert_all("order_lines", new)?
+        database.insert_all("order_lines", new)?
         for line in lines {
-          Database.execute(sql"update stock set available = available - ${line.quantity} where item = ${line.item}")?
+          database.execute(sql"update stock set available = available - ${line.quantity} where item = ${line.item}")?
         }
       }
     }?
@@ -102,11 +102,11 @@ fn place(
 }
 
 fn stock(available: i32) -> Unit does Database, Fail[DatabaseError] {
-  Database.execute(sql"insert into stock values ('cup', ${available}), ('tea', ${available})")?
+  database.execute(sql"insert into stock values ('cup', ${available}), ('tea', ${available})")?
 }
 
 fn left(item: String) -> i32 does Database, Fail[DatabaseError] {
-  Database.query_one(sql"select available from stock where item = ${item}")?
+  database.query_one(sql"select available from stock where item = ${item}")?
 }
 
 test "an order that is asked twice is kept once, and one that cannot be leaves nothing" {
@@ -118,7 +118,7 @@ test "an order that is asked twice is kept once, and one that cannot be leaves n
   assert(left("cup")? == 2 && left("tea")? == 1)
   let second: Result[Unit, OrderError] = place("k2", "Bob", lines)?
   assert(second == Err(NotEnough))
-  let count: i64 = Database.query_one(sql"select count(*) from orders")?
+  let count: i64 = database.query_one(sql"select count(*) from orders")?
   assert(count == 1 && left("cup")? == 2)
 }
 
@@ -143,7 +143,7 @@ test "orders that name two items in different orders all end" {
 type Entry = { log: String, key: String, event: Value } deriving (ToRow)
 
 fn keep(entries: Array[Entry]) -> usize does Database, Fail[DatabaseError] {
-  Database.execute_count(sql"insert into events ${Query.rows(entries)} on conflict do nothing")?
+  database.execute_count(sql"insert into events ${Query.rows(entries)} on conflict do nothing")?
 }
 
 test "a message that comes again is kept once, and an empty batch adds nothing" {
@@ -153,7 +153,7 @@ test "a message that comes again is kept once, and an empty batch adds nothing" 
   assert(keep([entry("2"), entry("3"), entry("3")])? == 1)
   assert(keep([])? == 0)
   let events: Array[Value] =
-    Database.query(sql"select event from events where log = ${"a"} order by key")?
+    database.query(sql"select event from events where log = ${"a"} order by key")?
   assert(events.len() == 3 && events[0].at(["key"]) == Some(Value.Text("1")))
 }
 
@@ -173,11 +173,11 @@ fn transfer(
 ) -> Unit does Database, Async, Fail[TransferError], Fail[DatabaseError] {
   async.retry(tries: 50, first: duration"5ms", longest: duration"50ms") {
     database.transaction(isolation: Serializable) {
-      if Database.execute_count(sql"insert into transfers (id) values (${id}) on conflict do nothing")?
+      if database.execute_count(sql"insert into transfers (id) values (${id}) on conflict do nothing")?
         == 1 {
-        let balance: Decimal = Database.query_one(sql"select coalesce(sum(amount), 0) from entries where account = ${from}")?
+        let balance: Decimal = database.query_one(sql"select coalesce(sum(amount), 0) from entries where account = ${from}")?
         if balance < amount { Fail.raise(TooLittle) }
-        Database.insert_all("entries", [
+        database.insert_all("entries", [
           Booking { account: from, amount: -amount },
           Booking { account: to, amount },
         ])?
@@ -188,7 +188,7 @@ fn transfer(
 
 test "ten transfers at the same time never take more than there is" {
   with postgres.in_test(tables())
-  Database.insert_all("entries", [Booking { account: "a", amount: Decimal.new(50) }])?
+  database.insert_all("entries", [Booking { account: "a", amount: Decimal.new(50) }])?
 
   let ids = (0..10).map(
     fn(number) Uuid.parse("00000000-0000-0000-0000-00000000000${number}").expect("an id"),
@@ -202,7 +202,7 @@ test "ten transfers at the same time never take more than there is" {
   let _ = async.map(ids, 5, once)?
   let _ = async.map(ids, 5, once)?
   let balances: Array[(String, Decimal)] =
-    Database.query(sql"select account, sum(amount) from entries group by account order by account")?
+    database.query(sql"select account, sum(amount) from entries group by account order by account")?
   assert(balances == [("a", Decimal.new(0)), ("b", Decimal.new(50))])
 }
 
@@ -218,24 +218,24 @@ test "a large file goes into a table, all or nothing, and out again" {
   database.transaction {
     let parts = Stream.from_items([file.take(100000), file.skip(100000)])
     for part: Array[Sale] in csv.decode_stream(parts).chunks(10000)? {
-      Database.insert_all("sales", part)?
+      database.insert_all("sales", part)?
     }
   }?
 
-  assert(Database.query_one(sql"select sum(cents)::int8 from sales") == Ok(450015000_i64))
+  assert(database.query_one(sql"select sum(cents)::int8 from sales") == Ok(450015000_i64))
 
   let kept: Stream[Sale, (Database, Fail[DatabaseError])] =
-    Database.query_stream(sql"select item, cents from sales order by id")
+    database.query_stream(sql"select item, cents from sales order by id")
   let written: Option[Array[u8]] = csv.encode_stream(kept).to_bytes()?
   assert(written == Some(file))
 
   let failed: Result[Unit, DatabaseError] = database.transaction {
-    Database.insert_all("sales", [Sale { item: "more", cents: 1 }])?
+    database.insert_all("sales", [Sale { item: "more", cents: 1 }])?
     Fail.raise(DatabaseError.NoRow)
   }
 
   assert(failed == Err(NoRow))
-  assert(Database.query_one(sql"select count(*) from sales") == Ok(30000_i64))
+  assert(database.query_one(sql"select count(*) from sales") == Ok(30000_i64))
 }
 
 // 7: a queue in a table, with several workers.
@@ -245,10 +245,10 @@ type Job = { id: i64, letter: String } deriving (FromRow)
 /// Does one job, if one is there. `send` says whether the letter was sent.
 fn work[E](send: fn(String) -> Bool does E) -> Bool does Database, Fail[DatabaseError], E {
   let next = sql"select id from jobs where due <= now() and tries < 10 order by due for update skip locked limit 1"
-  let job: Option[Job] = Database.query_optional(sql"update jobs set tries = tries + 1, due = now() + interval '1 minute' * (tries + 1) where id = (${next}) returning id, letter")?
+  let job: Option[Job] = database.query_optional(sql"update jobs set tries = tries + 1, due = now() + interval '1 minute' * (tries + 1) where id = (${next}) returning id, letter")?
   let Some(job) = job else { return false }
   if send(job.letter) {
-    Database.execute(sql"delete from jobs where id = ${job.id}")?
+    database.execute(sql"delete from jobs where id = ${job.id}")?
   }
   true
 }
@@ -257,7 +257,7 @@ type NewJob = { letter: String } deriving (ToRow)
 
 test "several workers do each job once, and one that fails waits for a minute" {
   with postgres.in_test(tables())
-  Database.insert_all(
+  database.insert_all(
     "jobs",
     (0..100).map(fn(number) NewJob { letter: "letter ${number}" }),
   )?
@@ -275,7 +275,7 @@ test "several workers do each job once, and one that fails waits for a minute" {
   assert(all.len() == 100 && all.sort().windows(2).all(fn(pair) pair[0] != pair[1]))
 
   let waiting: Array[(String, i32, Bool)] =
-    Database.query(sql"select letter, tries, due > now() + interval '50 seconds' from jobs")?
+    database.query(sql"select letter, tries, due > now() + interval '50 seconds' from jobs")?
   assert(waiting == [("letter 7", 1, true)])
 }
 
@@ -302,17 +302,17 @@ fn search(
     Newest => sql"opened desc, id"
   }
 
-  Database.query(sql"select name from shops where ${Query.join(conditions, sql" and ")} order by ${order} limit 50")?
+  database.query(sql"select name from shops where ${Query.join(conditions, sql" and ")} order by ${order} limit 50")?
 }
 
 test "conditions come and go" {
   with postgres.in_test(tables())
-  Database.execute(sql"insert into shops (name, city, kind, opened) values ('b', 'Oslo', 'tea', '2020-01-01'), ('a', 'Oslo', 'books', '2021-01-01'), ('c', 'Rome', 'tea', '2022-01-01')")?
+  database.execute(sql"insert into shops (name, city, kind, opened) values ('b', 'Oslo', 'tea', '2020-01-01'), ('a', 'Oslo', 'books', '2021-01-01'), ('c', 'Rome', 'tea', '2022-01-01')")?
   assert(search(None, [], ByName)? == ["a", "b", "c"])
   assert(search(Some("Oslo"), [], Newest)? == ["a", "b"])
   assert(search(Some("Oslo"), ["tea", "x"], ByName)? == ["b"])
   assert(search(Some("'; drop table shops; --"), [], ByName)? == [])
-  let listed: Array[String] = Database.query(sql"select name from shops where kind in (${Query.list(["tea"])}) order by name")?
+  let listed: Array[String] = database.query(sql"select name from shops where kind in (${Query.list(["tea"])}) order by name")?
   assert(listed == ["b", "c"])
 }
 
@@ -320,9 +320,9 @@ test "conditions come and go" {
 
 test "a migration can make an index without a transaction" {
   with postgres.in_test(tables())
-  let is_whole: Bool = Database.query_one(sql"select indisvalid from pg_index where indexrelid = 'shops_by_name'::regclass")?
+  let is_whole: Bool = database.query_one(sql"select indisvalid from pg_index where indexrelid = 'shops_by_name'::regclass")?
   let applied: Array[String] =
-    Database.query(sql"select name from asterion_migrations order by position")?
+    database.query(sql"select name from asterion_migrations order by position")?
   assert(is_whole && applied.len() == 7 && applied.last() == Some("7-shops-by-name"))
 }
 
@@ -330,7 +330,7 @@ test "a migration can make an index without a transaction" {
 
 test "two orders cannot take the last cup" {
   with postgres.in_test(tables())
-  Database.execute(sql"insert into stock (item, available) values ('cup', 1)")?
+  database.execute(sql"insert into stock (item, available) values ('cup', 1)")?
 
   let done = async.map(["a", "b"], 2, fn(key) {
     let placed: Result[Unit, OrderError] = place(key, "Ada", [Line { item: "cup", quantity: 1 }])?
@@ -359,7 +359,7 @@ test "times keep their microseconds, and what has no type is a text" {
   let at = Time.parse("2026-12-24T09:30:00.250125Z").expect("a time")
   let bytes: Array[u8] = [0, 255]
 
-  let found: Everything = Database.query_one(sql"""
+  let found: Everything = database.query_one(sql"""
     select ${at}::timestamptz as at, ${duration"49h 1500ms"}::interval as length, interval '1 year 2 months' as months,
       inet '10.0.0.1/8' as address, int4range(1, 5) as spans, sum(n) as sum, timestamptz 'infinity' as endless,
       ${Query.array(["a", "b c"])}::text[] as words, ${bytes}::bytea as bytes
@@ -378,25 +378,25 @@ test "times keep their microseconds, and what has no type is a text" {
     bytes,
   })
 
-  let days: Array[Duration] = Database.query(sql"select interval '1 day 2 hours'")?
+  let days: Array[Duration] = database.query(sql"select interval '1 day 2 hours'")?
   assert(days == [duration"26h"])
 
-  let endless: Result[Time, DatabaseError] = Database.query_one(sql"select timestamptz 'infinity'")
+  let endless: Result[Time, DatabaseError] = database.query_one(sql"select timestamptz 'infinity'")
   assert(endless.is_err())
 }
 
 test "a stream has all rows as they were, also after the loop changed them" {
   with postgres.in_test(tables())
-  Database.insert_all(
+  database.insert_all(
     "sales",
     (1..=5000).map(fn(number) Sale { item: "a", cents: number }),
   )?
 
   database.transaction {
-    let rows = Database.query_stream(sql"select id, cents from sales order by id")
+    let rows = database.query_stream(sql"select id, cents from sales order by id")
     for (id, cents): (i64, i64) in rows? {
       if id % 500 == 1 {
-        Database.execute(sql"update sales set cents = 0")?
+        database.execute(sql"update sales set cents = 0")?
       }
       assert(cents == id)
     }
@@ -406,7 +406,7 @@ test "a stream has all rows as they were, also after the loop changed them" {
 test "the clock and the tasks of a test are real" {
   with postgres.in_test([])
   let start = Clock.elapsed()
-  let _ = async.map([1, 2, 3, 4], 4, fn(_) Database.execute(sql"select pg_sleep(0.3)")?)?
+  let _ = async.map([1, 2, 3, 4], 4, fn(_) database.execute(sql"select pg_sleep(0.3)")?)?
   let took = Clock.elapsed() - start
   assert(took >= duration"300ms" && took < duration"1s")
 }
@@ -448,12 +448,12 @@ test "sessions in a table are found by all machines, lose nothing, and go when t
   assert(SessionStore.find("a")? == None && SessionStore.find("c")?.is_some())
 
   // Five that begin at the same time do not wait for each other, however slow the table is.
-  Database.execute(sql"""
+  database.execute(sql"""
     create function slowly() returns trigger language plpgsql
       as 'begin perform pg_sleep(0.3); return new; end'
     """)?
 
-  Database.execute(sql"""
+  database.execute(sql"""
     create trigger slow before insert on web_sessions for each row execute function slowly()
     """)?
 

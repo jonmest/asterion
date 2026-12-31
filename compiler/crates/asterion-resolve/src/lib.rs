@@ -34,7 +34,9 @@ pub use defaults::{DefaultValue, ParameterDefault};
 pub use derive::signature::AfterDeriving;
 pub use modules::checks::cycles::import_cycles;
 pub use modules::checks::unused::unused_imports;
-pub use modules::elsewhere::{TraitElsewhere, importable_paths, trait_elsewhere, usable_modules};
+pub use modules::elsewhere::{
+    TraitElsewhere, Written, importable_paths, trait_elsewhere, usable_modules,
+};
 pub use modules::item_tree::{
     Abstraction, Foreign, Import, ImportedName, Item, ItemKind, ItemTree, TypeShape, Visibility,
     item_tree, item_tree_with,

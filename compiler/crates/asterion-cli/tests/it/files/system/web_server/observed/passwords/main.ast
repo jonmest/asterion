@@ -4,13 +4,13 @@
 
 import std/async (Async)
 import std/cloud/aws (AwsError, Credentials)
-import std/cloud/storage (ObjectInfo, Storage, StorageError)
+import std/cloud/storage (ObjectInfo, StorageError)
 import std/cloud/storage/observed as files
-import std/database (Database, DatabaseError, sql)
+import std/database (DatabaseError, sql)
 import std/database/observed as statements
 import std/database/postgres
-import std/database/redis (Redis, RedisError)
-import std/net/http (Client, Http, HttpError, HttpServer, Refusal, Request, Response, Route)
+import std/database/redis (RedisError)
+import std/net/http (Client, Http, HttpError, Refusal, Request, Response, Route)
 import std/net/http/observed
 import std/net/remote (Api)
 import std/net/remote/calling
@@ -46,7 +46,7 @@ fn api() -> Api { Api { path: "/api/stock", version: "1" } }
 /// Each address is asked while a request is answered, which gets 503 for it.
 fn asked(request: Request) -> Response does Console, Log, Http, Fail[Refusal] {
   let url = request.read_text()?
-  match Http.get(url) {
+  match http.get(url) {
     Ok(_) => http.text("it is there")
     Err(error) => {
       let _ = told("http", error)
@@ -59,7 +59,7 @@ fn asked(request: Request) -> Response does Console, Log, Http, Fail[Refusal] {
 
 /// The same with a failure that nothing in the service treats.
 fn untreated(request: Request) -> Response does Http, Fail[Refusal], Fail[HttpError] {
-  Http.get(request.read_text()?)?
+  http.get(request.read_text()?)?
 }
 
 fn routes() -> Array[Route[(Async, Clock, Console, Http, Log, Metrics, Random, Trace)]] {
@@ -78,7 +78,7 @@ fn ask_all(url: String) -> Unit does Http, Console, Fail[HttpError] {
   for address in addresses("http").concat(addresses("https")) {
     for path in ["/asked", "/untreated"] {
       let request = Request.new(Post, "${url}${path}").with_body(address.to_bytes(), "text/plain")
-      match Http.send(request) {
+      match http.send(request) {
         Err({ problem: Status(answer), .. }) =>
           print_line("answer: ${answer.debug()} ${answer.read_text()?}")
         _ => panic("nothing is there")
@@ -91,7 +91,7 @@ fn main() {
   with log.to_standard_error(style: JsonLines)
   let ((), spans) = trace.collected {
     with metrics.in_memory
-    http.served(fn() HttpServer.serve("127.0.0.1:0", routes())?, fn(url) ask_all(url)?)?
+    http.served(fn() http.serve("127.0.0.1:0", routes())?, fn(url) ask_all(url)?)?
     print_line(Metrics.text())
 
     for url in addresses("postgres") {
@@ -99,7 +99,7 @@ fn main() {
       let done: Result[Unit, DatabaseError] = postgres.database(url, wait: duration"20ms") {
         with statements.logged
         with statements.traced
-        Database.execute(sql"select 1")?
+        database.execute(sql"select 1")?
       }
       if let Err(error) = done { let _ = told("postgres", error) }
     }
@@ -107,7 +107,7 @@ fn main() {
     for url in addresses("redis").concat(addresses("rediss")) {
       let done: Result[Unit, RedisError] = redis.client(url, wait: duration"20ms") {
         with redis.logged
-        Redis.set("a", 1)?
+        redis.set("a", 1)?
       }
       if let Err(error) = done { let _ = told("redis", error) }
     }
@@ -122,7 +122,7 @@ fn main() {
       let done = storage.in_s3(url, "photos", "eu-north-1") {
         with files.logged
         with files.traced
-        let info: Result[ObjectInfo, StorageError] = Storage.info("a.png")
+        let info: Result[ObjectInfo, StorageError] = storage.info("a.png")
         info
       }
       if let Err(error) = done { let _ = told("storage", error) }
