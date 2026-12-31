@@ -188,14 +188,6 @@ pub(crate) extern "C" fn ast_text_from_bytes(bytes: u64) -> u64 {
     text::from_bytes_array(bytes)
 }
 
-pub(crate) extern "C" fn ast_char_code(code: u64) -> u64 {
-    text::char_code(code)
-}
-
-pub(crate) extern "C" fn ast_char_from_code(code: u64) -> u64 {
-    text::char_from_code(code)
-}
-
 pub(crate) extern "C" fn ast_char_is_letter(code: u64) -> u64 {
     text::char_is_letter(code)
 }

@@ -79,3 +79,28 @@ fn sum_narrow(all: Array[f32]) -> f32 {
   for x in all { sum += x }
   sum
 }
+
+/// Counts bits in the width of several types, and asks for characters, for numbers that look like chance.
+fn mixed(n: i64) -> i64 {
+  let wide = n.wrapping_mul(-7046029254386353131)
+  let mut all = counted(wide) + counted(n) * 3
+  if let Some(part) = wide.shift_right(32).try_to_i32() { all = all + counted(part) * 5 }
+  if let Some(part) = wide.shift_right(48).try_to_i16() { all = all + counted(part) * 7 }
+  // Often 0, which has no bit to stop at.
+  let few = wide.shift_right(62) + 1
+  if let Some(part) = few.try_to_i8() { all = all + counted(part) * 9 }
+  if let Some(part) = few.try_to_u32() { all = all + counted(part) * 11 }
+  if let Some(part) = n.try_to_usize() { all = all + counted(part) * 13 }
+  if let Some(code) = wide.shift_right(43).try_to_u32() {
+    match Char.from_code(code) {
+      Some(found) if found.is_letter() => { all = all + 1 }
+      Some(found) => { all = all + found.code().to_i64() % 13 }
+      None => { all = all - 1 }
+    }
+  }
+  all
+}
+
+fn counted[T: Integer](number: T) -> i64 {
+  (number.count_ones() + number.leading_zeros() * 2 + number.trailing_zeros() * 3).to_i64()
+}

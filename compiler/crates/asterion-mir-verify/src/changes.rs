@@ -36,6 +36,7 @@ impl Walker<'_, '_> {
             | Value::Wrapping { .. }
             | Value::Bits { .. }
             | Value::Float { .. }
+            | Value::Count { .. }
             | Value::New { .. }
             | Value::Closure(..)
             | Value::Array(_)
@@ -75,6 +76,7 @@ impl Walker<'_, '_> {
             | Value::Wrapping { .. }
             | Value::Bits { .. }
             | Value::Float { .. }
+            | Value::Count { .. }
             | Value::New { .. }
             | Value::Closure(..)
             | Value::Array(_)

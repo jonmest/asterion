@@ -286,10 +286,6 @@ macro_rules! with_runtime_functions {
             fn ast_text_bytes(text) -> Word = TextBytes;
             /// The text that the bytes are in UTF-8, if they are one.
             fn ast_text_from_bytes(bytes) -> Word = TextFromBytes;
-            /// The Unicode scalar value of a character.
-            fn ast_char_code(code) -> Word = CharCode;
-            /// The character with a Unicode scalar value, if there is one.
-            fn ast_char_from_code(code) -> Word = CharFromCode;
             /// Whether a character is a letter in Unicode.
             fn ast_char_is_letter(code) -> Word = CharIsLetter;
             /// Whether text is an optional `-` and at least one of the digits `0` to `9`.
@@ -411,11 +407,6 @@ macro_rules! with_runtime_functions {
             fn ast_read_integer(text, number) -> Word = ReadInteger;
             /// The floating-point number of the type `number` nearest to the text (TYP-53).
             fn ast_read_float(text, number) -> Word = ReadFloat;
-            /// The bits of a floating-point number as a whole number, or back: the same word, which
-            /// only its type tells apart.
-            fn ast_float_bits(word) -> Word = FloatBits;
-            /// The nearest whole number, with a half going away from zero (TYP-47).
-            fn ast_float_round(value, number) -> Word = FloatRound;
             /// A number raised to a power (TYP-47).
             fn ast_float_pow(value, power, number) -> Word = FloatPow;
             /// The sine of an angle in radians (TYP-47).
@@ -442,12 +433,6 @@ macro_rules! with_runtime_functions {
             fn ast_float_atan2(y, x, number) -> Word = FloatAtan2;
             /// The length of the longest side of a triangle with a right angle (TYP-47).
             fn ast_float_hypot(value, other, number) -> Word = FloatHypot;
-            /// How many bits of a whole number are 1 (TYP-48).
-            fn ast_count_ones(value, number) -> Word = CountOnes;
-            /// How many bits of a whole number are 0 before the first 1 (TYP-48).
-            fn ast_leading_zeros(value, number) -> Word = LeadingZeros;
-            /// How many bits of a whole number are 0 after the last 1 (TYP-48).
-            fn ast_trailing_zeros(value, number) -> Word = TrailingZeros;
             /// A panic because a shift is by the width of its type or more (TYP-48).
             fn ast_shift_too_wide(count, number) -> Panic = ShiftTooWide;
         }
