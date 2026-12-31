@@ -109,6 +109,35 @@ fn both(n: i64) -> (i64, i64) { (n + 1, n * 2) }";
     assert_makes_nothing("opened", half, main);
 }
 
+/// The usual form of code that writes a format: a trait says how each type is written, and a function runs a block between
+/// two operations. What it writes goes through all of that to one `handle`.
+// [ARC-11], [EFF-08]
+#[test]
+fn a_block_that_a_function_runs_and_the_handlers_for_it_are_never_made() {
+    let declarations = "effect Writing { fn starts() -> Unit; fn number(n: i64) -> Unit; fn ends() -> Unit }
+trait Encode { fn encode(self) -> Unit does Writing }
+impl Encode for i64 { fn encode(self) -> Unit does Writing { Writing.number(self) } }
+type Line = { count: i64, price: i64 }
+fn object[E](body: fn() -> Unit does (Writing, E)) -> Unit does Writing, E { Writing.starts(); body(); Writing.ends() }
+fn field[T: Encode](value: T) -> Unit does Writing { value.encode() }
+impl Encode for Line {
+  fn encode(self) -> Unit does Writing {
+    object { field(self.count); field(self.price); field(self.count + 1); field(self.price + 1); field(self.count + 2) }
+  }
+}
+fn all(lines: Array[Line], rounds: i64) -> Unit does Writing {
+  for _ in 0..rounds { for line in lines { line.encode() } }
+}";
+    let main = "  let mut sum: i64 = 0
+  handle all([Line { count: 1, price: 2 }, Line { count: 3, price: 4 }], ROUNDS) {
+    Writing.starts() => { sum += 1; resume(()) }
+    Writing.number(n) => { sum += n; resume(()) }
+    Writing.ends() => { sum += 1; resume(()) }
+  }
+  print_line(\"${sum}\")";
+    assert_makes_nothing("blocks", declarations, main);
+}
+
 // [ARC-11]
 #[test]
 fn a_failure_that_is_passed_on_and_caught_in_one_function_is_never_made() {

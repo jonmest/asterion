@@ -6,5 +6,6 @@ mod commands;
 mod debugger;
 mod ends;
 mod inspect;
+mod left_out;
 mod logs;
 mod long_tests;

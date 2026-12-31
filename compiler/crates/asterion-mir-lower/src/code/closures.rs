@@ -8,10 +8,11 @@ use asterion_span::ItemId;
 
 use crate::code::children;
 use crate::code::function::{Lowering, Valued};
+use crate::effects;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::types::{TypeScope, TypeText};
+use crate::types::{self, TypeScope, TypeText};
 use asterion_mir::Value;
-use asterion_mir::{Class, FunctionId, Holds, LocalId, Statement};
+use asterion_mir::{Class, FunctionId, Holds, LocalId, Statement, Taken};
 
 impl Lowering<'_, '_> {
     /// Notes what a local holds: a cell, which other code can change, or a handler.
@@ -100,6 +101,7 @@ impl Lowering<'_, '_> {
         for variable in &free {
             captured.push(self.variable(*variable)?);
         }
+        let own = self.looked_up_first(effects, value)?;
         let id = self.context.reserve()?;
         let scope = self.scope.clone();
         let evidence = self.evidence.len();
@@ -114,10 +116,16 @@ impl Lowering<'_, '_> {
             &ClosureCode {
                 free: &free,
                 parameters,
+                own: &own,
                 value,
             },
         )?;
         inner.finish(id, "closure".to_owned(), all)?;
+        let id = if own.is_empty() {
+            id
+        } else {
+            self.closure_entry(id, parameters, &own, &result)?
+        };
         let parameter_types = parameters
             .iter()
             .map(|parameter| self.body.variables[*parameter].ty.clone());
@@ -133,6 +141,58 @@ impl Lowering<'_, '_> {
         })
     }
 
+    /// The effects whose handlers a closure looks up when it is called, before its own code runs: those that it needs.
+    /// A debugger shows the calls as they are written, so there the code looks them up.
+    fn looked_up_first(&self, effects: &Ty, value: ExprId) -> Lowered<Vec<Ty>> {
+        let mut needed = Vec::new();
+        if self.context.naming.is_some() {
+            return Ok(needed);
+        }
+        for effect in types::effects_of(effects)? {
+            if effects::can_go_on(self.context.core, effect)
+                && effects::uses(self.body, value, effect)?
+            {
+                needed.push(effect.clone());
+            }
+        }
+        Ok(needed)
+    }
+
+    /// The function that callers of a closure call, if its code gets handlers as arguments: it looks them up, and calls
+    /// the function `code` with them. It is small, so where the closure is known it comes to the call (decision 0109).
+    /// Then the handlers are known as well, and nothing is looked up.
+    fn closure_entry(
+        &mut self,
+        code: FunctionId,
+        parameters: &[VariableId],
+        own: &[Ty],
+        result: &Ty,
+    ) -> Lowered<FunctionId> {
+        let id = self.context.reserve()?;
+        let scope = self.scope.clone();
+        let mut inner = Lowering::inside(self.context, self.body, Rc::clone(&self.cells));
+        let itself = inner.local("closure", Class::Object)?;
+        let handlers = inner.local("handlers", Class::Number)?;
+        inner.scope = inner.read_scope(&scope, itself, &mut 1)?;
+        let mut all = vec![itself, handlers];
+        for parameter in parameters {
+            let declared = &inner.body.variables[*parameter];
+            all.push(inner.local_of(&declared.name, &declared.ty)?);
+        }
+        let mut arguments = vec![itself, handlers];
+        for effect in own {
+            let key = inner.type_text(effect)?;
+            arguments.push(effects::look_up(&mut inner, effect, handlers, key)?);
+        }
+        arguments.extend(all.iter().skip(2).copied());
+        let called = Value::Call(code, arguments, Taken::NOTHING);
+        let result = inner.assign("result", result.clone(), called)?;
+        inner.check_stop()?;
+        inner.emit(Statement::Return(result.local));
+        inner.finish(id, "closure".to_owned(), all)?;
+        Ok(id)
+    }
+
     /// Lowers the code of a closure in a new function, and gives back its parameters and the
     /// type of its result.
     fn closure_body(
@@ -144,6 +204,7 @@ impl Lowering<'_, '_> {
         let ClosureCode {
             free,
             parameters,
+            own,
             value,
         } = *code;
         let itself = self.local("closure", Class::Object)?;
@@ -170,6 +231,11 @@ impl Lowering<'_, '_> {
             field += 1;
         }
         let mut all = vec![itself, handlers];
+        for effect in own {
+            let own = effects::borrowed(self, effect)?;
+            all.push(own.local);
+            self.own.add(own);
+        }
         for parameter in parameters {
             let declared = &self.body.variables[*parameter];
             let local = self.local_of(&declared.name, &declared.ty.clone())?;
@@ -262,6 +328,8 @@ pub(super) struct MadeClosure {
 struct ClosureCode<'code> {
     free: &'code [VariableId],
     parameters: &'code [VariableId],
+    /// The effects whose handlers it gets as arguments.
+    own: &'code [Ty],
     value: ExprId,
 }
 

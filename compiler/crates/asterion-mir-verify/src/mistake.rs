@@ -183,6 +183,10 @@ pub enum Rule {
     NoSuchClause,
     /// A handler goes where it could live on after the code that it handles.
     HandlerKept,
+    /// A number is where the code that gets it reads an object.
+    NumberPassed,
+    /// A call or a closure has fewer or more values than its function reads.
+    OtherCount,
 }
 
 impl Rule {
@@ -198,6 +202,10 @@ impl Rule {
             Rule::HandlerKept => {
                 "it has a handler without a count, and goes where it could live on"
             }
+            Rule::NumberPassed => {
+                "it is a number, and the code that gets it takes it for an object, which would crash the program"
+            }
+            Rule::OtherCount => "it does not get as many values as its function takes",
         }
     }
 }

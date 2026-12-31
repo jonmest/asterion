@@ -58,6 +58,27 @@ pub fn takes_stop(function: RuntimeFunction) -> bool {
     function.first() == First::Stop
 }
 
+/// The arguments of a function of the runtime library that are always objects. Others can be, too.
+#[must_use]
+pub fn objects_for_runtime(value: &Value) -> Vec<LocalId> {
+    let Value::Runtime(function, arguments) = value else {
+        return Vec::new();
+    };
+    let arguments = arguments.iter().enumerate();
+    let objects = arguments.filter(|(at, _)| function.takes_object(*at));
+    objects.map(|(_, argument)| *argument).collect()
+}
+
+/// Whether a function of the runtime library gets as many arguments as it takes. Nothing is wrong with other values.
+#[must_use]
+pub fn has_all_arguments(value: &Value) -> bool {
+    if let Value::Runtime(function, arguments) = value {
+        arguments.len() == function.parameters()
+    } else {
+        true
+    }
+}
+
 /// Whether a value only looks a handler up in an object of handlers. It gives the same each time.
 #[must_use]
 pub fn is_lookup(value: &Value) -> bool {

@@ -266,12 +266,12 @@ fn a_closure_owns_what_it_captures_and_borrows_it_when_it_runs() {
     );
     let closure = mir::function(
         "closure",
-        3,
-        "closure* handlers x* t* result*",
+        2,
+        "closure* x* t* result*",
         vec![
-            mir::define(3, Value::Field(mir::l(0), 1)),
-            mir::define(4, mir::join(3, 2)),
-            mir::ret(4),
+            mir::define(2, Value::Field(mir::l(0), 1)),
+            mir::define(3, mir::join(2, 1)),
+            mir::ret(3),
         ],
     );
     let program = mir::program(vec![main, closure]);
@@ -289,13 +289,16 @@ main()
 6  return l3
 "
     );
-    assert_eq!(mir::counted(program, 1), "\
-closure(l0, l1, l2)
-  locals: l0 closure (object), l1 handlers (number), l2 x (object), l3 t (object), l4 result (object)
-0  l3 = field l0.1
-1  l4 = runtime ast_text_join(l3, l2)
-2  return l4
-");
+    assert_eq!(
+        mir::counted(program, 1),
+        "\
+closure(l0, l1)
+  locals: l0 closure (object), l1 x (object), l2 t (object), l3 result (object)
+0  l2 = field l0.1
+1  l3 = runtime ast_text_join(l2, l1)
+2  return l3
+"
+    );
 }
 
 /// The program of the test below.

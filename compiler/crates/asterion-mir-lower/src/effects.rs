@@ -13,7 +13,7 @@ mod own;
 mod panics;
 
 pub(crate) use deferred::Target;
-pub(crate) use direct::{Direct, id_of};
+pub(crate) use direct::{Direct, can_go_on, id_of, uses};
 pub(crate) use exits::{Exit, passed_on};
 pub(crate) use failures::Written;
 pub(crate) use handle::{LeaveTarget, Left, Resumed, shared_variables};
