@@ -1,7 +1,7 @@
 //! The nodes of the tree, and how one is taken apart and put together again.
 
 use asterion_runtime_objects::memory;
-use asterion_runtime_objects::objects;
+use asterion_runtime_objects::objects::{self, Own};
 
 use crate::{arrays, values};
 
@@ -30,7 +30,7 @@ pub(super) enum Reach {
 }
 
 impl Reach {
-    /// Whether the object is reached only from here, where `self` says so of what has it.
+    /// Whether the node is reached only from here, where `self` says so of what has it.
     pub(super) fn of(self, object: u64) -> Self {
         if self == Reach::Alone && objects::is_only(object) {
             Reach::Alone
@@ -92,10 +92,12 @@ impl Node {
         change: impl FnOnce(u64, Reach) -> (u64, R),
     ) -> R {
         let child = arrays::element(self.rest, position);
-        // The array has no reference to the child while it changes.
-        if self.reach.of(self.rest) == Reach::Alone {
+        // The array has no reference to the child while it changes. If others reach this node, `open` took a
+        // reference to the array, so it may not change.
+        if let Some(mut children) = Own::of(self.rest) {
             let (child, more) = change(child, Reach::Alone);
-            arrays::put_back(self.rest, position, child);
+            children.set(position, child);
+            arrays::share_added(&children, position, 1);
             return more;
         }
         objects::retain(child);

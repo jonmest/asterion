@@ -35,6 +35,7 @@ mod elements;
 mod exits;
 mod inlined;
 mod library;
+mod positions;
 mod records;
 mod refusals;
 mod tree;

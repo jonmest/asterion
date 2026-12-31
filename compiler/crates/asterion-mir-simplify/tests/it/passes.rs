@@ -1,6 +1,6 @@
 //! What is left of small functions written by hand, after the simplifier. The check of MIR runs on each result.
 
-use asterion_abi::{Kind, NumberType};
+use asterion_abi::{Kind, NumberType, PlaceStep, RuntimeFunction};
 use asterion_mir::{
     Block, Class, Convention, Function, FunctionId, Holds, LabelId, Local, LocalId, Operator,
     Program, Statement, Static, StaticId, Taken, Value,
@@ -247,10 +247,7 @@ fn a_function_that_calls_itself_is_not_copied_without_end() {
 // [EXP-07]
 #[test]
 fn the_fields_of_an_object_are_read_before_one_of_them_is_taken_over() {
-    let push = Value::Runtime(
-        asterion_abi::RuntimeFunction::ArrayPushOwned,
-        vec![l(1), l(2), l(2)],
-    );
+    let push = Value::Runtime(RuntimeFunction::ArrayPushOwned, vec![l(1), l(2), l(2)]);
     let main = function(
         "main",
         1,
@@ -267,6 +264,64 @@ fn the_fields_of_an_object_are_read_before_one_of_them_is_taken_over() {
     let text = main_of(&simplified(vec![main]));
     let [last_read, taken] = [text.rfind("field"), text.find("ast_array_push_owned")];
     assert!(last_read.is_some() && last_read < taken, "{text}");
+}
+
+/// `ast_empty_place(object, the field 0 of the element, position)`
+fn empty_field_of_element(object: u32, path: u32, position: u32) -> [Value; 2] {
+    let way = [PlaceStep::Element, PlaceStep::Field(0)];
+    let arguments = vec![l(object), l(path), l(position)];
+    [
+        Value::Number(PlaceStep::path(&way).unwrap_or(0)),
+        Value::Runtime(RuntimeFunction::EmptyPlace, arguments),
+    ]
+}
+
+/// `rows[at] = { items: rows[at].items.push(at), count: … }`, where the count is the local 8, which has the length of the
+/// new array, or 10, which has the old count.
+fn step_on_an_element(count: u32) -> String {
+    let [path, empty] = empty_field_of_element(2, 5, 1);
+    let mut body = vec![
+        Statement::Declare(l(2)),
+        Statement::Set(l(2), l(0)),
+        define(3, Value::Element(l(2), l(1))),
+        define(4, Value::Field(l(3), 0)),
+        define(5, path),
+        define(6, empty),
+        define(
+            7,
+            Value::Runtime(RuntimeFunction::ArrayPushOwned, vec![l(4), l(1), l(1)]),
+        ),
+    ];
+    body.extend([
+        define(8, Value::Length(l(7))),
+        define(9, Value::Element(l(2), l(1))),
+        define(10, Value::Field(l(9), 1)),
+        define(11, object(0, &[7, count])),
+        define(
+            12,
+            Value::Runtime(RuntimeFunction::ArrayWithOwned, vec![l(2), l(1), l(11)]),
+        ),
+        Statement::Set(l(2), l(12)),
+        Statement::Return(l(2)),
+    ]);
+    let locals = "given* at rows* row* items* path emptied longer* many again* count made* with*";
+    main_of(&simplified(vec![function("main", 2, locals, body)]))
+}
+
+// [EXP-07]
+#[test]
+fn what_a_step_reads_after_it_emptied_a_place_comes_first() {
+    let text = step_on_an_element(10);
+    let [last_read, emptied] = [text.rfind("field"), text.find("ast_empty_place")];
+    assert!(last_read.is_some() && last_read < emptied, "{text}");
+}
+
+// [EXP-07]
+#[test]
+fn what_a_step_reads_of_its_new_array_stays_after_the_change() {
+    let text = step_on_an_element(8);
+    let [length, changed] = [text.find("length"), text.find("ast_array_push_owned")];
+    assert!(changed.is_some() && changed < length, "{text}");
 }
 
 // [ARC-11]

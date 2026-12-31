@@ -71,4 +71,29 @@ for first in EDGES:
     for places in range(9):
         lines.append(f"round {first} 0 {places} {results(first, '0', places)['round']()}")
     lines.append(f"f64 {first} 0 0 {results(first, '0', 0)['f64']()}")
+
+
+def at_the_border():
+    """A number whose digits just fit one number of 64 bits, or just do not: `Decimal` keeps up to 18 so."""
+    length = chance.choice([1, 9, 10, 16, 17, 18, 18, 19, 19, 20, 22])
+    digits = chance.choice([
+        "".join(chance.choice("0123456789") for _ in range(length)),
+        "".join(chance.choice("0599") for _ in range(length)),
+        "9" * length,
+        "1" + "0" * (length - 1),
+        str(chance.choice([10**18, 5 * 10**17, 2**63, 2**53, 3037000499]) + chance.randint(-1, 1)),
+    ])
+    places = chance.choice([0, 0, 1, 2, 9, 17, 18, 19, 25])
+    digits = digits.rjust(places + 1, "0")
+    text = digits[:len(digits) - places] + ("." + digits[len(digits) - places:] if places else "")
+    return ("-" if chance.random() < 0.4 else "") + text
+
+
+for index in range(3500):
+    first, second, places = at_the_border(), at_the_border(), chance.choice([0, 1, 2, 17, 18, 19, 25])
+    if index % 25 == 0:
+        second = plain(-decimal.Decimal(first))
+    operation = ["add", "sub", "mul", "div", "round", "compare", "f64"][index % 7]
+    result = results(first, second, places)[operation]()
+    lines.append(f"{operation} {first} {second} {places} {result}")
 pathlib.Path(__file__).with_name("python.txt").write_text("\n".join(lines) + "\n")
