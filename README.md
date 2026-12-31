@@ -1,92 +1,102 @@
 # Asterion
 
-A small, strictly typed language for applications, in which the type of every function says what it can do. It compiles services and commands to executables for Linux, and pages to JavaScript for a browser.
+Asterion is a functional language with typed algebraic effects and a large standard library. A function’s type lists its effects, such as querying a database or failing, and the compiler checks that list for a program and for the packages it depends on. Values are immutable, and each program compiles to a single native executable for Linux.
 
-<!-- from: examples/bill/src/main.ast -->
+**[Take the tour](https://jonmest.github.io/asterion/#tour)**: sixteen programs that you can edit and run in the browser.
+
+The web service below is complete, and everything it imports is in the standard library.
+
+<!-- file: website/service/src/main.ast -->
 ```ml
-/// Somebody who answers questions.
-effect Ask {
-  fn text(question: String) -> String
-}
+import std/database (Database, DatabaseError, FromRow, sql)
+import std/database/postgres
+import std/encoding (Encode)
+import std/net/http (Response, Route)
+import std/observe/log
+import std/system/env (Env)
 
-/// What each person pays, in whole cents.
-fn share() -> Decimal does Ask, Fail[Mistake] {
-  let total = Ask.text("Total?")
-  let people = Ask.text("People?")
-  let amount = Decimal.parse(total).ok_or(NotAnAmount(total))?
-  let count = i64.parse(people).unwrap_or(0)
-  if count < 1 { Fail.raise(NotAGroup(people)) }
-  amount.divide(Decimal.new(count), 2).ok_or(NotAGroup(people))?
+type Loan = { title: String, reader: String } deriving (Encode, FromRow)
+
+pub type Search =
+  | All
+  | Late
+  | Reader(String)
+
+pub fn loans(search: Search) -> Response does Database, Fail[DatabaseError] {
+  let query = match search {
+    All => sql"select title, reader from loans"
+    Late => sql"select title, reader from loans where due < current_date"
+    Reader(name) => sql"select title, reader from loans where reader = ${name}"
+  }
+  let found: Array[Loan] = database.query(query)?
+  http.json(found)
 }
 
 fn main() {
-  let each = asking { share()? }?
-  print_line("Each one pays ${each}.")
-}
-
-/// Runs `share` with these answers, and gives its result.
-fn answered(total: String, people: String) -> Result[Decimal, Mistake] {
-  handle share() {
-    Ask.text(question) => resume(if question == "Total?" { total } else { people })
-  }
-}
-
-test "a bill is shared in whole cents" {
-  assert(answered("84.50", "4").map(fn(each) "${each}") == Ok("21.13"))
+  with log.to_standard_error
+  with postgres.database(Env.variable("DATABASE_URL").ok_or("set DATABASE_URL")?)?
+  let routes = [
+    Route.get("/loans", fn(_) loans(All)?),
+    Route.get("/loans/late", fn(_) loans(Late)?),
+    Route.get("/loans/:reader", fn(request) loans(Reader(request.param("reader")?))?),
+  ]
+  http.serve("0.0.0.0:8080", routes)?
 }
 ```
 
-`share` can ask and can fail with a `Mistake`, and nothing else: it cannot read a file or send a request, and the compiler checks this. `Ask` says what can be asked for, and a **handler** decides how: here the test answers by itself, and in the program a person does, in the terminal. The whole program is [`examples/bill`](examples/bill/src/main.ast).
+The clause after `does` lists the effects of `loans`: querying a database and failing with `DatabaseError`. Leaving an effect out is a compile error, and so is leaving a variant of `Search` out of the `match`.
 
-There is no `null`, a function that can fail says so in its type, and nothing changes a value that somebody else holds.
+In `main`, the `with` clause supplies a handler for the `Database` effect. Because `loans` does not name PostgreSQL, [its test](website/service/src/main_test.ast) uses `with sqlite.in_memory` in the same place and calls `loans` unchanged, without a server.
+
+## Why it exists
+Asterion is built for ordinary applications, though some of its ideas come from programming language research. It is a small ML-family language with static types: a feature has to earn its place in a real program, and there is one way to do each thing.
+
+- **Invalid states cannot be constructed.** Algebraic data types restrict values to their valid variants, and `match` has to cover every case. There is no `null`, and there are no implicit conversions.
+- **Side effects are explicit.** A function without a `does` clause performs only pure computation. At build time, the compiler reports all the system effects that a program can perform.
+- **Failures cannot be ignored.** Errors propagate through the `Fail` effect, and discarding a fallible result is a compile error. Cleanup still runs when an operation fails.
+- **Memory is managed automatically.** An array or map held by only one variable is changed in place, and local reassignment is restricted to `let mut`.
+- **Dependencies are checked.** `asterion audit` lists the system effects that each package can use, and `asterion publish` refuses a version number that is too low for what changed.
+
+## Standard library
+- **Programs**: [command-line options](docs/1-language.md#arguments-and-options), [files](docs/1-language.md#files), [settings](docs/1-language.md#settings), [dates and time zones](docs/1-language.md#dates-and-time-zones), and [logging](docs/8-services.md#logs-numbers-and-traces)
+- **Services**: an [HTTP server](docs/8-services.md#answering-requests) and [client](docs/8-services.md#asking-a-server) with [TLS](docs/8-services.md#tls), HTTP/2, and [WebSockets](docs/8-services.md#large-bodies-events-and-web-sockets), as well as [gRPC](docs/8-services.md#grpc), [sign-in](docs/8-services.md#signing-in), metrics, and tracing
+- **Data**: [PostgreSQL and SQLite](docs/8-services.md#sql-databases) behind one interface, [Redis](docs/8-services.md#redis), [Kafka](docs/8-services.md#kafka), [object storage](docs/8-services.md#files-in-an-object-storage), [JSON](docs/1-language.md#json), [TOML, YAML, and CSV](docs/1-language.md#other-formats), and exact [decimal arithmetic](docs/1-language.md#numbers)
+
+The parts that are hard to get right come from established Rust and C libraries, such as [hyper](https://hyper.rs) for HTTP, [rustls](https://github.com/rustls/rustls) for TLS, and SQLite itself. Asterion has no cryptographic algorithms of its own. The layer above is written in Asterion and tested against real servers and public test suites.
+
+The same command that builds a program also [runs its tests and measures coverage](docs/7-tools.md#see-what-the-tests-miss), formats code, [generates documentation](docs/7-tools.md#read-the-documentation), and provides a [debugger](docs/7-tools.md#step-through-a-program) and a [language server](docs/7-tools.md#in-your-editor).
 
 ## Install
-You need Linux on x86-64 or arm64, and nothing else:
+There is no release yet, so Asterion must be built from source on Linux, which requires a C compiler alongside [Rust](https://rustup.rs) and [just](https://just.systems).
 
 ```text
-curl -fsSLO https://github.com/jonmest/asterion/releases/latest/download/install.sh
-sh install.sh
+git clone https://github.com/jonmest/asterion
+cd asterion
+just install
+```
+
+This installs `asterion`, and `ast` as a short name for it. Create a project and run its program and tests:
+
+```text
 asterion new hello
 asterion run hello
 asterion test hello
 ```
 
-`install.sh` puts `asterion`, and `ast` as a short name for it, into `~/.local/bin`, and says so if that folder is not in your PATH.
+## Documentation
+- [Start](docs/0-start.md) walks through three complete programs, for readers who know another language.
+- [The language](docs/1-language.md) covers everything you can write, with examples. Most programs need only its first six parts.
+- [Services](docs/8-services.md) covers web servers, databases, sign-in, logging, and deployment.
+- [Tools](docs/7-tools.md) covers testing, debugging, documentation, and editors.
+- [The library](docs/4-library.md) documents every type and function, and [a separate page](docs/5-safe.md) lists the functions that can stop a program.
+- [Mistakes](docs/9-mistakes.md) explains the most common compiler messages, and [Words](docs/3-words.md) defines the technical terms.
 
-There is no release yet, so until 0.1.0 this takes a copy of the repository, a C compiler, [Rust](https://rustup.rs), and [`just`](https://just.systems): `just install` builds everything and puts it into the folder of Cargo.
+[The compiler](docs/2-compiler.md) describes how a program is compiled, step by step. The exact rules of the language are in the [specification](design/spec/00-conventions.md), and [the plan](design/plan.md) says what comes next. To work on Asterion itself, read [`AGENTS.md`](AGENTS.md).
 
-## A Page and Its Service
-```text
-asterion dev examples/guest_book
-```
+## Status
+The language still undergoes breaking changes. Compiled programs run on Linux only, on x86-64 and arm64. There is no package registry, and only a few packages exist.
 
-This builds a page and the service behind it, and prints an address to open. The page asks the service through an effect that both share, so the compiler checks the calls on both sides, and a test uses the page without a browser. A change of a file is on the page a moment later. `asterion build examples/guest_book` writes a folder with one executable and the files of the page. [`examples/projects_board`](examples/projects_board) is a larger one, with accounts and a list that stays current on every open page.
-
-## What Works
-- **The language**: records, sum types, `match`, generics, traits, effects and handlers, failures, tasks, and channels
-- **Programs**: options with help, files, settings, other programs, dates and time zones, and logs, as one executable for x86-64 or arm64 Linux that needs nothing else installed, or as a container image
-- **Services**: a web server and a client with TLS, HTTP/2, WebSockets, and events, gRPC, signing in with a password or at a provider, metrics, traces, and profiles
-- **Data**: JSON, TOML, YAML, CSV, exact decimal numbers, PostgreSQL, SQLite, Redis, Kafka, DynamoDB, and object storage
-- **Pages**: components with state and data, written first by the server if you want, and tested without a browser
-- **Packages**: from folders and Git repositories, with a lock file, and a list of what each one can do
-- **Tools**: checking, tests with coverage, running again after each change, a debugger, documentation in the terminal and as a website, formatting, and a language server for editors
-
-## What Does Not Yet
-- The language still changes, also in ways that break programs.
-- There is no place where packages are published, and there are few packages.
-- Programs run on Linux only. There are none for macOS or Windows.
-
-[The plan](design/plan.md) says what comes next.
-
-## Read On
-1. [Start](docs/0-start.md): three whole programs, for people who know another language
-2. [The language](docs/1-language.md): everything that you can write, with examples. Most programs need its first six parts
-3. [Services](docs/8-services.md): web servers, databases, signing in, logs, and running it all
-4. [The tools](docs/7-tools.md): checking, watching, reading documentation, debugging, and trying a few lines
-5. [The library](docs/4-library.md) and [its part for pages](docs/6-pages.md): every type and function, and [which of them can stop a program](docs/5-safe.md)
-6. [Mistakes](docs/9-mistakes.md): what the most common messages mean, and [words](docs/3-words.md), every technical one in a sentence or two
-
-[The compiler](docs/2-compiler.md) says what happens to your code, step by step. The exact rules are in [`design/spec/`](design/spec/00-conventions.md); you do not need them to write programs. To work on Asterion itself, read [`AGENTS.md`](AGENTS.md).
+Asterion is partly artistic expression and partly a way to explore the limits of language design. It is written with no expectation that it will be used in production, least of all for critical software. AI is used in its development.
 
 ## License
-Asterion is free to use, change, and share, also in products that are sold. You choose which of two licenses applies: [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE). What you contribute to Asterion is under both, unless you say otherwise.
+Asterion is licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), whichever you choose. Contributions are under both, unless you say otherwise.
