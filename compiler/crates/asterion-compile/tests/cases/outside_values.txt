@@ -110,27 +110,71 @@ fn main() {
   http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
-import std/async (Async)
-import std/net/http (Http, HttpError, HttpServer, HttpStream)
-import std/net/remote (Api)
+import std/net/http (Request, Response, Route)
+import std/net/remote (Api, CallProblem)
 import std/observe/log
-import std/time (Clock)
 
 effect Shop {
-  fn share(total: i32, people: i32) -> i32
-} deriving (Remote)
+  fn share(total: i32, people: i32) -> i32 does Fail[CallProblem]
+}
 
-fn api() -> Api { remote.api("/api/shop", version: "1") }
+let api: Api = remote.api("/api/shop", version: "1")
 
-fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
-  handle body() {
-    Shop.share(total, people) => resume(total / people)
+fn answer(request: Request) -> Response does Shop {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "share" => call.reply(Shop.share(call.argument("total")?, call.argument("people")?))
+    _ => call.unknown()
   }
 }
 
-fn main() -> Unit does Console, Clock, Http, HttpServer, HttpStream, Async, Fail[HttpError] {
+fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
+  handle body() {
+    Shop.share(total, people) => resume(Ok(total / people))
+  }
+}
+
+fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Shop.route(serving)])?
+  with serving
+  http.serve("127.0.0.1:8080", [Route.all(answer)])?
+}
+----
+import std/net/http (Http)
+import std/net/remote (Api, CallProblem)
+
+effect Shop {
+  fn share(total: i32, people: i32) -> i32 does Fail[CallProblem]
+}
+
+let api: Api = remote.api("/api/shop", version: "1")
+
+fn at[T, E](address: String, body: fn() -> T does (Shop, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Shop.share(total, people) => resume(
+      service.call("share").argument("total", total).argument("people", people).send(),
+    )
+  }
+}
+
+fn main() {
+  with at("http://127.0.0.1:8080")
+  print_line("${100 / Shop.share(7, 2)?}")
+}
+----
+import std/system/env (Env)
+
+effect Settings { fn width() -> i32 }
+
+fn from_arguments[T, E](body: fn() -> T does (Settings, E)) -> T does Env, E {
+  let width = i32.parse(Env.arguments().first().unwrap_or("7")).unwrap_or(7)
+  handle body() { Settings.width() => resume(width) }
+}
+
+fn main() {
+  with from_arguments
+  print_line("${100 / Settings.width()}")
 }
 ----
 import std/net/http (Http, HttpError)
