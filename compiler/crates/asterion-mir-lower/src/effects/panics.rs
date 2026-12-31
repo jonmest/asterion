@@ -307,9 +307,9 @@ impl Lowering<'_, '_> {
 
 /// Whether a statement belongs to the call before it, whose check comes after it.
 fn is_part_of_call(statement: &Statement) -> bool {
-    use RuntimeFunction::{FiberFree, TurnTake};
+    use RuntimeFunction::{FiberFree, RestsFree, TurnTake};
     matches!(
         statement,
-        Statement::Let(_, Value::Runtime(TurnTake | FiberFree, _))
+        Statement::Let(_, Value::Runtime(TurnTake | FiberFree | RestsFree, _))
     )
 }

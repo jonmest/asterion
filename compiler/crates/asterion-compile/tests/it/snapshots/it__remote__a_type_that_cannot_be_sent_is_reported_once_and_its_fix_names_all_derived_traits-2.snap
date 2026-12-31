@@ -1,0 +1,8 @@
+---
+source: crates/asterion-compile/tests/it/remote.rs
+expression: "problems(half, add)"
+---
+=> 5:16 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Decode`
+   at `Note`
+   label at 3:6: write `deriving (Eq, Encode, Decode)` here
+   at `Note`

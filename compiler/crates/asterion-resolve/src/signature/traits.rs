@@ -6,7 +6,6 @@ use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 
-use crate::derive::remote::rules;
 use crate::derive::signature::{self, Derivable};
 use crate::lowering::Lowering;
 use crate::signature::{Binding, Bound, Derived, Implementation, Trait};
@@ -171,7 +170,7 @@ impl Lowering<'_> {
         let symbols = self.names.program.symbols;
         let one = Derived {
             of: match derived.name() {
-                Some(name) => self.trait_after_deriving(&name),
+                Some(name) => self.trait_name(&name),
                 None => Err(self.missing(node)),
             },
             name: None,
@@ -179,7 +178,7 @@ impl Lowering<'_> {
             outside: Outside::of(derived, symbols),
             uses_names: false,
             node,
-            written: symbols.intern(&rules::written_derived(derived)),
+            written: symbols.intern(&written_derived(derived)),
             writes: None,
         };
         self.with_what_is_written(one, item)
@@ -204,5 +203,28 @@ fn listed(texts: &[String]) -> String {
         [only] => only.clone(),
         [first, second] => format!("{first} and {second}"),
         [first @ .., last] => format!("{}, and {last}", first.join(", ")),
+    }
+}
+
+/// The trait after `deriving` as it is written, without comments, such as `Encode` or
+/// `Decode(parse, names: "camelCase")`.
+fn written_derived(derived: &ast::DerivedTrait) -> String {
+    let name = derived.name().map_or_else(String::new, |name| {
+        let tokens = asterion_syntax::descendant_tokens(name.syntax());
+        let tokens = tokens.filter(|token| !token.kind().is_trivia());
+        tokens.map(|token| token.text().to_owned()).collect()
+    });
+    let names = derived.names().map(|name| name.text().to_owned());
+    let settings = derived.settings().filter_map(|setting| {
+        let label = setting.label()?;
+        let text = setting.text().map(|text| text.syntax().text().to_string());
+        let word = setting.word().map(|word| word.text().to_owned());
+        Some(format!("{}: {}", label.text(), text.or(word)?))
+    });
+    let inside: Vec<_> = names.chain(settings).collect();
+    if inside.is_empty() {
+        name
+    } else {
+        format!("{name}({})", inside.join(", "))
     }
 }

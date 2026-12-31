@@ -129,7 +129,6 @@ fn implementation(
         syntax: item.clone(),
         parent: Parent::Derived(derivation.clone()),
         members: functions.iter().map(|(_, member)| *member).collect(),
-        origin: None,
     }];
     for (function, member) in functions {
         found.push(Declaration {
@@ -141,7 +140,6 @@ fn implementation(
                 ..derivation.clone()
             }),
             members: Vec::new(),
-            origin: None,
         });
     }
     found

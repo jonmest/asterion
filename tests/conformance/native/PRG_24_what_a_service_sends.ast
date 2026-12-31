@@ -1,0 +1,116 @@
+// A service that sends values over time, as the events of one long response. Only a native program can.
+
+import std/async (Async, Publisher)
+import std/core/stream (Stream)
+import std/encoding (Codec)
+import std/net/http (Http, HttpStream, Request, Response)
+import std/net/remote (Api, CallProblem, Feed)
+
+type Change = { title: String } deriving (Eq, Debug, Codec)
+
+effect Notes {
+  fn add(title: String) -> Unit does Fail[CallProblem]
+  fn changes() -> Feed[Change] does Fail[CallProblem]
+}
+
+let api: Api = remote.api("/api/notes", version: "1")
+
+/// `Notes`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.add(title) => resume(service.call("add").argument("title", title).send())
+    Notes.changes() => resume(service.call("changes").send_feed())
+  }
+}
+
+/// The answer to a request that calls `Notes`.
+fn answer(request: Request) -> Response does Notes, Http, HttpStream, Async {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "add" => call.reply(Notes.add(call.argument("title")?))
+    "changes" => call.reply_feed(Notes.changes())
+    _ => call.unknown()
+  }
+}
+
+/// The service: each caller of `changes` gets a subscription of its own.
+fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
+  handle body() {
+    Notes.add(title) => resume(Ok(news.publish(Change { title })))
+    Notes.changes() => resume(Ok(Feed.new(news.subscribe(8).stream())))
+  }
+}
+
+/// `Http` for code that sends nothing.
+fn alone[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  with http.answered(fn(_) panic("nothing is sent"))
+  body()
+}
+
+fn titles(
+  changes: Stream[Change, (Http, Async, Fail[CallProblem])],
+  count: i32,
+) -> Array[String] does Http, Async, Fail[CallProblem] {
+  let mut got: Array[String] = []
+  let mut changes = changes
+
+  for _ in 0..count {
+    match changes.next()? {
+      Some((change, rest)) => {
+        got = got.push(change.title)
+        changes = rest
+      }
+      None => got = got.push("the end")
+    }
+  }
+
+  got
+}
+
+/// A service that has told everything already. In a test, an answer comes whole.
+fn ended[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T does E {
+  handle body() {
+    Notes.add(_) => resume(Ok(()))
+    Notes.changes() => {
+      let changes = titles.map(fn(title) Change { title })
+      resume(Ok(Feed.new(Stream.from_items(changes))))
+    }
+  }
+}
+
+test "over HTTP, the answer is a stream of events, one line of JSON for each value" {
+  with async.simulated
+  with alone
+  with ended(["tea", "cake"])
+  with http.without_server
+  let response = answer(Request.new(Post, "/api/notes/changes"))
+  assert(response.header("content-type") == Some("text/event-stream"))
+  let events = ":\n\ndata: {\"title\":\"tea\"}\n\ndata: {\"title\":\"cake\"}\n\n"
+  assert(response.read_text() == Ok(events))
+}
+
+test "over HTTP, the caller reads the values" {
+  with async.simulated
+  with alone
+  with ended(["tea", "cake"])
+  with http.answered(answer)
+  with at("http://service")
+  assert(titles(Notes.changes()?.values(), 3)? == ["tea", "cake", "the end"])
+}
+
+test "a call that the service does not take is answered whole, before any value" {
+  with async.simulated
+  with scope = async.scope
+
+  let news: Publisher[Change] = scope.publisher()
+  with alone
+  with serving(news)
+  with http.answered(answer)
+
+  let older = remote.api("/api/notes", version: "0")
+  let opened: Result[Feed[Change], CallProblem] =
+    remote.service(older, "").call("changes").send_feed()
+  let Err(problem) = opened else { panic("another version is refused") }
+  assert(problem == OtherVersion { caller: "0", service: "1" } && news.subscribers() == 0)
+}

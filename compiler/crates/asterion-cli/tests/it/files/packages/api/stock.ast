@@ -1,0 +1,20 @@
+/// What is on the shelves of a shop.
+
+import std/encoding (Codec)
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) type Problem =
+  | NoSuchItem
+  | TooFew { left: u32 }
+  deriving (Eq, Debug, Codec(tag: "type"))
+
+pub(pkg) effect Stock {
+  /// How many of `item` are left.
+  fn left(item: String) -> u32 does Fail[CallProblem]
+
+  /// Takes `count` of `item`, and gives how many are left.
+  fn take(item: String, count: u32) -> Result[u32, Problem] does Fail[CallProblem]
+}
+
+/// Where a service answers, and what only reads.
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])

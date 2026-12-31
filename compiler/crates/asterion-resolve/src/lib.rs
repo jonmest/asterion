@@ -50,7 +50,7 @@ pub use modules::packages::{Modules, Offer, OnlyForTests, PackageId};
 pub use modules::passed_on::Given;
 pub use modules::suggest::{Listing, did_you_mean, either, nearest, similar, with_names};
 pub use modules::targets::{PackageTarget, PackageTargets, TargetDenial};
-pub use operations::{Operation, Sent};
+pub use operations::Operation;
 pub use signature::{
     AssociatedType, Binding, Bound, Derived, Enclosing, Field, FunctionSignature, Generic, Head,
     Implementation, Parameter, Payload, Signature, SignatureKind, Signatures, Takes, Trait,

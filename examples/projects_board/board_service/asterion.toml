@@ -2,7 +2,7 @@
 name = "board_service"
 
 [dependencies]
-board_api = { path = "../board_api" }
+board_api = { path = "../board_api", allows = ["Async", "Http", "HttpStream"] }
 
 # For `asterion build --image`. Whoever starts the image says where the data is kept.
 [image]

@@ -99,6 +99,41 @@ pub fn different(numbers: Array[i32]) -> Array[i32] {
   items
 }
 
+// In place: the position of the element is the same each time that it is calculated.
+pub type Open = { name: String, children: Array[i32] }
+
+pub fn calculated(n: i32) -> Array[Open] {
+  let mut stack = [Open { name: "a", children: [] }]
+  for i in 0..n {
+    stack[stack.len() - 1] = {
+      ..stack[stack.len() - 1], children: stack[stack.len() - 1].children.push(i)
+    }
+  }
+  stack
+}
+
+pub fn counted(n: i32) -> Array[Open] {
+  let mut stack = [Open { name: "a", children: [] }]
+  let mut top: usize = 0
+  for i in 0..n {
+    stack[top] = { ..stack[top], children: stack[top].children.push(i) }
+    top = 0
+  }
+  stack
+}
+
+// In place: an array in an array.
+pub fn rows(n: usize) -> Array[Array[usize]] {
+  let mut grid: Array[Array[usize]] = [[0, 0], [0, 0]]
+  for i in 0..n {
+    grid[i % 2] = grid[i % 2].push(i)
+    grid[i % 2][1] = grid[i % 2][0] + i
+    grid[1][i % 2] += 1
+    grid[i % 2][0] = i
+  }
+  grid
+}
+
 test "a test may copy in a loop" {
   let mut items: Array[i32] = []
   for i in 0..10 { items = items.push(i).set(0, i) }

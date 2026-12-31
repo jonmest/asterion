@@ -62,6 +62,22 @@ pub fn bytes<'object>(object: u64, offset: i32, length: usize) -> &'object [u8] 
     unsafe { slice::from_raw_parts(start, length) }
 }
 
+/// `length` words from an address in an object, which the caller only reads.
+#[must_use]
+pub fn words<'object>(address: u64, length: usize) -> &'object [u64] {
+    // SAFETY: the words are elements or fields of a live object, which start at an 8-byte boundary,
+    // and the caller borrows them while nothing changes them.
+    unsafe { slice::from_raw_parts(pointer(address), length) }
+}
+
+/// `length` words from an address in an object, which are changed through this borrow alone.
+#[must_use]
+pub fn words_mut<'object>(address: u64, length: usize) -> &'object mut [u64] {
+    // SAFETY: the words are elements or fields of a live object, which start at an 8-byte boundary,
+    // and the caller changes them while nothing else reaches the object.
+    unsafe { slice::from_raw_parts_mut(pointer(address), length) }
+}
+
 /// Copies `bytes` to `offset` bytes after `object`.
 pub fn copy(object: u64, offset: i32, bytes: &[u8]) {
     let start = pointer::<u8>(shifted(object, offset));
@@ -141,6 +157,16 @@ pub fn arc_clone<T>(word: u64) -> Arc<T> {
     unsafe { Arc::from_raw(pointer) }
 }
 
+/// The value of a word from `arc_word`, without a reference of its own: only for as long as the caller has the object
+/// that holds the word.
+#[must_use]
+pub fn arc_value<'object, T>(word: u64) -> &'object T {
+    let pointer = pointer::<T>(word).cast_const();
+    // SAFETY: the word came from `arc_word` for a value of the type `T`, and the object that holds it keeps its
+    // reference. Compiled code has every argument that it passes until the call comes back.
+    unsafe { &*pointer }
+}
+
 /// Takes back the reference that a word from `arc_word` keeps, when the object that holds it is
 /// freed.
 #[must_use]
@@ -153,4 +179,36 @@ pub fn arc_take<T>(word: u64) -> Arc<T> {
 
 fn shifted(object: u64, offset: i32) -> u64 {
     object.wrapping_add_signed(i64::from(offset))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::thread;
+
+    use super::{arc_clone, arc_take, arc_value, arc_word};
+
+    // [ARC-11]
+    #[test]
+    fn a_value_is_looked_at_through_its_word_until_the_last_object_lets_go_of_it() {
+        let value = Arc::new(AtomicU64::new(0));
+        let words: Vec<u64> = (0..3).map(|_| arc_word(Arc::clone(&value))).collect();
+        let threads: Vec<_> = words
+            .into_iter()
+            .map(|word| {
+                thread::spawn(move || {
+                    arc_value::<AtomicU64>(word).fetch_add(1, Ordering::Relaxed);
+                    let own = arc_clone::<AtomicU64>(word);
+                    drop(arc_take::<AtomicU64>(word));
+                    own.fetch_add(1, Ordering::Relaxed);
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        assert_eq!(value.load(Ordering::Relaxed), 6);
+        assert_eq!(Arc::strong_count(&value), 1);
+    }
 }

@@ -184,11 +184,11 @@ fn a_native_program_copies_what_is_in_an_element_or_given_away_or_shared_with_a_
         ),
         (
             include_str!("../cases/copies/position_computed.ast"),
-            &["7 stack"],
+            &["9 stack"],
         ),
         (
             include_str!("../cases/copies/too_deep.ast"),
-            &["8 list", "16 grid"],
+            &["8 list", "16 cube"],
         ),
         (
             include_str!("../cases/copies/two_positions.ast"),

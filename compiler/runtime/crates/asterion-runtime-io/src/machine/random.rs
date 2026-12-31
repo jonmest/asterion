@@ -5,7 +5,7 @@ use std::io::{self, ErrorKind};
 use std::mem;
 
 use asterion_abi::Kind;
-use asterion_runtime_objects::objects;
+use asterion_runtime_objects::objects::Own;
 use asterion_runtime_panics::failure;
 
 /// The size of the part that is made and put into the array at a time.
@@ -17,7 +17,7 @@ pub fn bytes(count: u64) -> u64 {
     if u32::try_from(count).is_err() {
         failure::panic("the array is too large");
     }
-    let array = objects::new_array(count, Kind::Numbers);
+    let mut array = Own::new(count, Kind::Numbers);
     let mut buffer = [0u8; 4096];
     let mut done = 0u64;
     while done < count {
@@ -33,11 +33,11 @@ pub fn bytes(count: u64) -> u64 {
         }
         for (offset, byte) in part.iter().enumerate() {
             let position = done.saturating_add(u64::try_from(offset).unwrap_or(0));
-            objects::set_element(array, position, u64::from(*byte));
+            array.set(position, u64::from(*byte));
         }
         done = done.saturating_add(u64::try_from(wanted).unwrap_or(0));
     }
-    array
+    array.done()
 }
 
 /// Up to how many bytes come from the numbers that are asked for ahead: those of a number, an ID, or

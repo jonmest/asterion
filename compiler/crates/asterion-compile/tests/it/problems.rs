@@ -779,12 +779,6 @@ fn a_field_with_the_name_of_the_tag_is_an_error() {
     assert_eq!(problems(&code("Eq, Debug")), Vec::<String>::new());
     let record = "type Event = { type: i32 } deriving (Codec)";
     assert_eq!(problems(record), Vec::<String>::new());
-    let effect = "import std/net/remote (Api)\n\
-                  effect Log { fn add(type: String) -> i32 } deriving (Remote)\n\
-                  fn api() -> Api { Api { path: \"/api/log\", version: \"1\" } }";
-    let found = problems(effect);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("no parameter can have this name"));
 }
 
 // [TYP-67]
@@ -1145,7 +1139,7 @@ fn an_assignment_after_equals_says_to_use_a_block() {
 
 // [MOD-21]
 #[test]
-fn several_names_after_decode_on_a_type_say_that_only_remote_takes_them() {
+fn several_names_after_decode_on_a_type_say_that_it_takes_one() {
     assert_snapshot!(problems(
         "type Thing = { x: i32 }\n  deriving (Decode(a, b))\n"
     ));

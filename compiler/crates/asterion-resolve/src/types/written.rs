@@ -386,9 +386,8 @@ impl Lowering<'_> {
 
     // [MOD-12]
     pub(crate) fn check_audience(&mut self, item: &Item, token: &SyntaxToken) {
-        // The effect reports its own types.
         let modules = self.names.program.modules;
-        if item.audience(modules) >= self.audience || self.is_copied(token) {
+        if item.audience(modules) >= self.audience {
             return;
         }
         let (who, word) = match self.audience {

@@ -27,14 +27,14 @@ import std/encoding (Encode)
 import std/net/http (Http, HttpError, Request, Response)
 import std/net/http/sending (url_of)
 import std/net/remote (CallProblem, Versioned)
-import std/net/remote/calling (Heard)
 import std/time (Duration, Time)
 import std/web/page/data (Changes, listened)
 import std/web/page/inner/attention (Attention)
-import std/web/page/inner/effects (Event, key_of)
+import std/web/page/inner/effects (Event, Heard, key_of)
 import std/web/page/inner/find (Spot)
 import std/web/page/inner/flow
 import std/web/page/inner/keys
+import std/web/page/inner/live
 import std/web/page/inner/paths
 import std/web/page/inner/pretend (Pretended)
 import std/web/page/inner/session (Order, Session)
@@ -403,7 +403,7 @@ pub fn hears[C: Encode](
   let stream = key_of(listened(changes).request)
   session.expect_heard(page.page.now, stream)
   let now = session.heard(page.page.now, stream, fn(load) {
-    let version = calling.shown(load.versions).unwrap_or(0) + 1 + skipped
+    let version = live.shown(load.versions).unwrap_or(0) + 1 + skipped
     Next(Versioned { version, value: change.encode() })
   })
   settled(with_session(page, now))

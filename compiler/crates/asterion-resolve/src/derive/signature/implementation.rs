@@ -8,7 +8,6 @@ use asterion_syntax::ast::{self, AstNode};
 
 use crate::derive::form;
 use crate::derive::functions::Place;
-use crate::derive::signature::derivable::REMOTE;
 use crate::derive::signature::{Derivable, DerivedFunction};
 use crate::lowering::Lowering;
 use crate::modules::names::{Definition, Names};
@@ -131,9 +130,7 @@ impl Lowering<'_> {
     ) -> Result<ItemId, ErrorReported> {
         let of = match (derivation.part, derivation.syntax.name()) {
             (Some(part), _) => part,
-            (None, Some(name)) => {
-                self.reported_elsewhere(|lowering| lowering.trait_after_deriving(&name))?
-            }
+            (None, Some(name)) => self.reported_elsewhere(|lowering| lowering.trait_name(&name))?,
             (None, None) => {
                 return Err(self.reported_elsewhere(|lowering| lowering.missing(node)));
             }
@@ -204,28 +201,6 @@ impl Lowering<'_> {
             self.diagnostics = Diagnostics::default();
         }
         error
-    }
-
-    /// The trait that a name after `deriving` means, or the name for several traits. It is found like every other
-    /// name (TYP-24).
-    pub(crate) fn trait_after_deriving(
-        &mut self,
-        name: &ast::TypeName,
-    ) -> Result<ItemId, ErrorReported> {
-        let text = source_map::without_spaces(name.syntax());
-        // The code that `deriving (Remote)` wrote stands in a module that need not know the names in it.
-        if self.origin.is_some()
-            && let Some(found) = Derivable::named(&text).and_then(|of| home(&self.names, of))
-        {
-            return Ok(found);
-        }
-        let symbol = self.names.program.symbols.intern(&text);
-        if text == REMOTE && self.names.find(symbol).is_none() {
-            let message = "`Remote` can be derived only for an effect, for which it writes the \
-                           calls between two programs";
-            return Err(self.error(SpecRule::TYP_24, self.node(name.syntax().clone()), message));
-        }
-        self.trait_name(name)
     }
 
     /// The function in `Decode(parse)`, which an `opaque` type needs and no other type has

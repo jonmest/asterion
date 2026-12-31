@@ -329,12 +329,6 @@ fn what_a_derived_trait_has_to_know_stands_after_its_function() {
         let code = format!("type A = {{ b: u32 }}\n  deriving ({derived})");
         assert_eq!(errors(Entry::File, &code), "", "{code}");
     }
-    // The operations of an effect have no such names.
-    let code = "effect A { fn b() -> u8 } deriving (Remote(names: \"camelCase\"))";
-    assert_eq!(
-        errors(Entry::File, code),
-        "1:49 GRM-21 expected `,` or `)`, found `:`\n"
-    );
 }
 
 // [TYP-39], [TYP-67], [TYP-102], [TYP-103]
@@ -769,7 +763,7 @@ fn an_assignment_after_equals_needs_a_block() {
 fn several_names_after_decode_on_a_type_are_one_function() {
     let code = "type Thing = { x: i32 }\n  deriving (Decode(a, b))";
     let expected = "2:23 MOD-21 `Decode( )` on a type takes the one function that checks the \
-                    value; only `Remote( )` on an effect takes several names\n";
+                    value\n";
     assert_eq!(errors(Entry::File, code), expected);
     let codec = "opaque type Thing = i32\n  deriving (Codec(a, b))";
     assert_eq!(errors(Entry::File, codec), expected.replace("2:23", "2:22"));
@@ -901,4 +895,23 @@ fn names_of_fields_that_are_wrong() {
         writeln!(shown, "{code}\n>>> {}", errors(Entry::Fragment, code)).unwrap();
     }
     insta::assert_snapshot!(shown);
+}
+
+// [TYP-24], [PRG-25]
+#[test]
+fn nothing_can_be_derived_for_an_effect() {
+    for derived in ["(Remote)", "(Remote(list, stats))", "(Eq, Debug)", "Remote"] {
+        let code =
+            format!("effect Notes {{ fn list() -> u8 }} deriving {derived}\nfn a() -> u8 {{ 1 }}");
+        let shown = errors(Entry::File, &code);
+        assert!(
+            shown.starts_with(
+                "1:34 TYP-24 an effect cannot have `deriving`: if another program handles the effect, write \
+                 `let api: Api = remote.api(\"/api/notes\", version: \"1\")` below it and run \
+                 `asterion api write`\n"
+            ),
+            "{shown}"
+        );
+        assert_eq!(shown.lines().count(), 1, "{shown}");
+    }
 }

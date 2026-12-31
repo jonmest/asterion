@@ -88,7 +88,7 @@ fn a_page_that_starts_a_server_has_an_error_at_the_call() {
     assert_eq!(
         problems(package(&[Browser], &[], &[("main", served)])),
         [
-            "main.ast:6 error[PKG-03] `http.serve` works only in native programs, and this module is for the browser"
+            "main.ast:6 error[PKG-03] this program is built for the browser, which has no `HttpServer`, and `http.serve` needs it"
         ]
     );
     assert_eq!(
@@ -210,13 +210,22 @@ fn a_dependency_has_every_target_of_the_module_that_imports_it() {
     );
 }
 
-// [PKG-03], [PRG-20]
+// [PKG-03], [PRG-20], [PRG-25]
 #[test]
-fn an_api_with_derived_calls_works_everywhere() {
-    let api = "import std/net/remote (Api)\n\n\
-               pub effect Notes {\n  fn count() -> i32\n} deriving (Remote)\n\n\
-               pub fn api() -> Api { Api { path: \"/api/notes\", version: \"1\" } }\n";
-    let found = problems(package(&[Native, Browser], &[], &[("lib", api)]));
+fn an_api_works_everywhere() {
+    let api = "import std/net/remote (Api, CallProblem, Feed)\n\n\
+               pub(pkg) effect Notes {\n  \
+               fn count() -> i32 does Fail[CallProblem]\n  \
+               fn changes() -> Feed[i32] does Fail[CallProblem]\n}\n\n\
+               pub(pkg) let api: Api = remote.api(\"/api/notes\", version: \"1\")\n";
+    let index = "pub import notes (Notes)\npub import notes_remote (answer, at)\n";
+    let made = asterion_compile::connections(package(&[Native, Browser], &[], &[("notes", api)]));
+    let modules = [
+        ("lib", index),
+        ("notes", api),
+        ("notes_remote", &made.connections[0].text),
+    ];
+    let found = problems(package(&[Native, Browser], &[], &modules));
     assert_eq!(found, [""; 0]);
 }
 
@@ -229,16 +238,76 @@ fn a_type_of_a_page_can_be_a_column() {
          pub type Status = | Waiting | Paid deriving (Codec, ToSql, FromColumn)\n",
     );
     assert_eq!(found, [""; 0]);
-    // A page has no database.
-    let found = both(
-        "import std/database (Database, DatabaseError, sql)\n\n\
-         pub fn clear() -> Unit does Database, Fail[DatabaseError] {\n  \
-         let _ = database.execute(sql\"delete from notes\")?\n}\n",
-    );
+    // A page has no database, and what is for both can have a function for services.
+    let clear = "import std/database (Database, DatabaseError, sql)\n\n\
+                 pub fn clear() -> Unit does Database, Fail[DatabaseError] {\n  \
+                 let _ = database.execute(sql\"delete from notes\")?\n}\n";
+    assert_eq!(both(clear), [""; 0]);
+    let found = problems(package(&[Browser], &[], &[("lib", clear)]));
     let message = "error[PKG-03] `Database` works only in native programs, and this module is for";
     assert!(
         found.iter().any(|problem| problem.contains(message)),
         "{found:?}"
+    );
+}
+
+/// A module with a function for services, and one that calls it.
+const TOLD: &str = "import std/net/http (HttpStream, Response)\n\n\
+                    pub fn told() -> Response does HttpStream {\n  \
+                    http.stream_answer(\"text/plain\", fn(out) out.write_text(\"tea\"))\n}\n\n\
+                    pub fn twice() -> Response does HttpStream {\n  let _ = told()\n  told()\n}\n";
+
+// [PKG-03]
+#[test]
+fn an_effect_of_one_target_is_checked_as_every_other_one_in_a_package_for_both() {
+    let with = |main: &str, targets: &[PackageTarget]| {
+        problems(package(targets, &[], &[("main", main), ("shared", TOLD)]))
+    };
+    // Whoever calls it says so in its own type, as `twice` does, or handles it.
+    let handled = "import std/net/http\nimport shared\n\n\
+                   fn main() {\n  with http.without_server\n  let _ = shared.told()\n}\n";
+    assert_eq!(with(handled, &[Native, Browser]), [""; 0]);
+
+    let silent = "import std/net/http (Response)\nimport shared\n\n\
+                  pub fn plain() -> Response { shared.told() }\n\nfn main() {}\n";
+    let found = with(silent, &[Native, Browser]);
+    assert!(
+        found.len() == 1
+            && found
+                .iter()
+                .all(|problem| problem.contains("error[EFF-06]")),
+        "{found:?}"
+    );
+
+    let test = "import shared\n\nfn main() {}\n\ntest \"told\" { let _ = shared.told() }\n";
+    let found = with(test, &[Native, Browser]);
+    assert!(
+        found.len() == 1 && found.iter().all(|problem| problem.contains("`HttpStream`")),
+        "{found:?}"
+    );
+}
+
+// [PKG-03]
+#[test]
+fn a_main_that_needs_what_one_of_its_targets_does_not_have_names_the_call_and_the_effect() {
+    let main = "import shared\n\nfn main() { let _ = shared.told() }\n";
+    let modules = [("main", main), ("shared", TOLD)];
+    let found = program::compile_packages(vec![package(&[Native, Browser], &[], &modules)]);
+    let [diagnostic] = &found.diagnostics[..] else {
+        panic!("{:?}", found.diagnostics);
+    };
+    let report = diagnostic.report();
+    assert_eq!(
+        report.message(),
+        "this program is also built for the browser, which has no `HttpStream`, and `shared.told` needs it"
+    );
+    assert_eq!(
+        report.notes(),
+        [
+            "if it is only a native program, write `targets = [\"native\"]` under `[package]` in its \
+             `asterion.toml`",
+            "otherwise put a handler of `HttpStream` around `shared.told`"
+        ]
     );
 }
 

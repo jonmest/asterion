@@ -1,0 +1,7 @@
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Loans {
+  fn lend(title: String) -> Result[i32, String] does Fail[CallProblem]
+}
+
+pub(pkg) let api: Api = remote.api("/loans", version: "1")

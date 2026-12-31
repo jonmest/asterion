@@ -146,7 +146,7 @@ impl Region<'_> {
     }
 
     /// Whether an expression itself, without what is inside of it, can change the variable.
-    fn changes(&self, expr: ExprId) -> bool {
+    pub(super) fn changes(&self, expr: ExprId) -> bool {
         let is_outside = self.changers != Changers::Block;
         match &self.body.expressions[expr] {
             Expr::Assign { variable, .. } => *variable == self.variable,

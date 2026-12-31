@@ -170,7 +170,7 @@ fn cause(
             "keep the array in its own `mut` variable, and put it back when it is done",
         ),
         Reason::PositionChanges(position) => (
-            format!("the position {} is a `mut` variable", name(position)),
+            format!("the position {} can change during the step", name(position)),
             "copy the position before the change, as in `let position = ...`",
         ),
         Reason::PositionComputed => (
@@ -178,7 +178,7 @@ fn cause(
             "calculate the position with `let` before the change",
         ),
         Reason::TwoPositions => (
-            "the new record is made from an element at another position".to_owned(),
+            "the new element is made from one at another position".to_owned(),
             "change the element at the position that it was read from",
         ),
         Reason::CallBetween => (

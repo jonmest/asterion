@@ -1,7 +1,7 @@
 //! Putting an element between others and taking one out, which moves all elements after it (TYP-90).
 
-use asterion_abi::{Kind, LENGTH};
-use asterion_runtime_objects::{memory, objects};
+use asterion_abi::Kind;
+use asterion_runtime_objects::objects::{self, Own};
 
 use crate::arrays::base;
 
@@ -10,47 +10,36 @@ use crate::arrays::base;
 pub fn insert(array: u64, position: u64, item: u64, objects: u64) -> u64 {
     let length = base::length(array);
     let kind = base::kind_for(array, objects);
-    let longer = length.saturating_add(1);
-    let result = base::allocate(longer, longer, kind);
+    let mut result = Own::new(length.saturating_add(1), kind);
     if kind == Kind::Objects {
         base::retain_range(array, 0, length);
         objects::retain(item);
     }
     let after = position.saturating_add(1);
-    base::copy_elements(result, 0, array, 0, position);
-    base::set(result, position, item);
-    base::copy_elements(
-        result,
-        after,
-        array,
-        position,
-        length.saturating_sub(position),
-    );
-    result
+    result.copy_from(0, array, 0, position);
+    result.set(position, item);
+    result.copy_from(after, array, position, length.saturating_sub(position));
+    result.done()
 }
 
 /// `insert`, which takes the reference to the array, and changes the array itself if that was the only one.
 #[must_use]
 pub fn insert_owned(array: u64, position: u64, item: u64, objects: u64) -> u64 {
-    if !objects::is_only(array) {
+    let Some(own) = Own::of(array) else {
         return base::copied(array, |array| insert(array, position, item, objects));
-    }
+    };
     let length = base::length(array);
     let kind = base::kind_for(array, objects);
-    let changed = base::with_room(array, length.saturating_add(1), kind);
+    let mut changed = base::with_room(own, length.saturating_add(1), kind);
     if kind == Kind::Objects {
         objects::retain(item);
     }
-    move_within(
-        changed,
-        position,
-        position.saturating_add(1),
-        length.saturating_sub(position),
-    );
-    base::set(changed, position, item);
-    memory::write(changed, LENGTH, length.saturating_add(1));
-    base::share_added(changed, position, 1);
-    changed
+    let after = position.saturating_add(1);
+    changed.move_within(position, after, length.saturating_sub(position));
+    changed.set(position, item);
+    changed.set_length(length.saturating_add(1));
+    base::share_added(&changed, position, 1);
+    changed.done()
 }
 
 /// A copy of an array without the element at `position`, which it has.
@@ -58,44 +47,32 @@ pub fn insert_owned(array: u64, position: u64, item: u64, objects: u64) -> u64 {
 pub fn remove(array: u64, position: u64) -> u64 {
     let length = base::length(array);
     let after = position.saturating_add(1);
-    let shorter = length.saturating_sub(1);
     let kind = base::kind(array);
-    let result = base::allocate(shorter, shorter, kind);
+    let mut result = Own::new(length.saturating_sub(1), kind);
     if kind == Kind::Objects {
         base::retain_range(array, 0, position);
         base::retain_range(array, after, length);
     }
-    base::copy_elements(result, 0, array, 0, position);
-    base::copy_elements(result, position, array, after, length.saturating_sub(after));
-    result
+    result.copy_from(0, array, 0, position);
+    result.copy_from(position, array, after, length.saturating_sub(after));
+    result.done()
 }
 
 /// `remove`, which takes the reference to the array, and changes the array itself if that was the only one.
 #[must_use]
 pub fn remove_owned(array: u64, position: u64) -> u64 {
-    if !objects::is_only(array) {
+    let Some(mut own) = Own::of(array) else {
         return base::copied(array, |array| remove(array, position));
-    }
+    };
     let length = base::length(array);
     let after = position.saturating_add(1);
     let removed = base::element(array, position);
-    move_within(array, after, position, length.saturating_sub(after));
-    memory::write(array, LENGTH, length.saturating_sub(1));
+    own.move_within(after, position, length.saturating_sub(after));
+    own.set_length(length.saturating_sub(1));
     if base::kind(array) == Kind::Objects {
         objects::release(removed);
     }
-    array
-}
-
-/// Moves `count` elements of an array to another place in it, which has room for them.
-fn move_within(array: u64, from: u64, to: u64, count: u64) {
-    let place = |position: u64| usize::try_from(position.saturating_mul(8)).unwrap_or(0);
-    memory::copy_within(
-        objects::elements(array),
-        place(from),
-        place(to),
-        place(count),
-    );
+    own.done()
 }
 
 #[cfg(test)]

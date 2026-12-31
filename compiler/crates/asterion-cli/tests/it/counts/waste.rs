@@ -18,9 +18,9 @@ const MANY: u64 = 1_100;
 
 /// The objects that a program made, and their bytes.
 #[derive(Debug, Clone, Copy)]
-struct Made {
-    objects: u64,
-    bytes: u64,
+pub(super) struct Made {
+    pub(super) objects: u64,
+    pub(super) bytes: u64,
 }
 
 /// The program `main` with these declarations before it, in a file of its own.
@@ -58,7 +58,7 @@ fn made(file: &Path, expected: Option<&str>) -> Made {
 
 /// How many objects each round of a loop makes, and how many bytes. `main` has `ROUNDS` where the number of its
 /// rounds is.
-fn each_round(name: &str, declarations: &str, main: &str) -> Made {
+pub(super) fn each_round(name: &str, declarations: &str, main: &str) -> Made {
     let [few, many] = [FEW, MANY].map(|rounds| {
         let main = main.replace("ROUNDS", &rounds.to_string());
         made(&written(name, declarations, &main), None)
@@ -323,4 +323,49 @@ fn below(x: f64) -> f64 { if x != 0.0 { return x }; 1.0 / x }";
     let main = "  print_line(\"${above(-0.0)} ${above(0.0)} ${below(-0.0)} ${below(0.0)}\")";
     let expected = "-Infinity Infinity -Infinity Infinity\n";
     assert_writes("sign", declarations, main, expected);
+}
+
+/// The candidates that do not fit end early, and nobody looks at an `Option` that is only asked for.
+// [ARC-11]
+#[test]
+fn an_object_for_a_branch_that_is_not_taken_is_never_made() {
+    let declarations = "type Three = { a: i64, b: i64, c: i64 }
+effect Skip { fn this() -> Never }
+effect Found { fn three(three: Three) -> Unit }
+fn check(three: Three, sum: i64) -> Unit does Skip, Found {
+  if three.a + three.b + three.c != sum { Skip.this() }
+  Found.three(three)
+}";
+    let main = "  let mut found: i64 = 0
+  handle {
+    for n in 0..ROUNDS {
+      handle check(Three { a: n, b: 1, c: 2 }, 7) { Skip.this() => () }
+    }
+  } {
+    Found.three(three) => { found += three.a; resume(()) }
+  }
+  print_line(\"${found}\")";
+    assert_makes_nothing("branch", declarations, main);
+}
+
+/// Each call goes through a loop of ten rounds, and its handler and its closure are the same in each of them.
+// [ARC-11]
+#[test]
+fn a_handler_and_a_closure_that_stay_the_same_in_a_loop_are_made_once() {
+    let declarations = "effect Skip { fn this() -> Never }
+fn check(n: i64, limit: i64) -> i64 does Skip {
+  if n == 0 { 1 } else if n > limit { Skip.this() } else { 1 + check(n - 1, limit) }
+}
+fn sum(limit: i64) -> i64 {
+  let mut sum: i64 = 0
+  for n in 0..10 {
+    sum += handle check(n, limit) { Skip.this() => 0 }
+  }
+  sum
+}";
+    let main = "  let mut all: i64 = 0
+  for n in 0..ROUNDS { all += sum(n % 7) }
+  print_line(\"${all}\")";
+    let made = each_round("once", declarations, main);
+    assert!(made.objects <= 4, "{} objects for ten rounds", made.objects);
 }

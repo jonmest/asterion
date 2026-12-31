@@ -92,7 +92,7 @@ impl Checker<'_, '_> {
     }
 
     /// Checks a value that is compared with patterns. A `Result` that is compared with something
-    /// other than `Ok` and `Err` is reported.
+    /// other than `Ok` and `Err` is reported, and so is one that has the `Result` in it which the patterns are for.
     pub(crate) fn compared_value(&mut self, value: ExprId, patterns: &[PatternId]) -> TyId {
         let is_result = |pattern: &PatternId| self.fits_only_result(*pattern);
         if self.is_question(value) && patterns.iter().any(is_result) {
@@ -114,7 +114,16 @@ impl Checker<'_, '_> {
         }
         let ty = self.expr(value, None);
         let is_other = patterns.iter().any(|pattern| self.fits_no_result(*pattern));
-        if is_other { self.plain(value, ty) } else { ty }
+        if is_other {
+            return self.plain(value, ty);
+        }
+        match self.parts_of_result(ty) {
+            Some((ok, error)) if self.are_for_inner(patterns, ok, error) => {
+                self.report_forgotten(value, ok, error);
+                ok
+            }
+            Some(_) | None => ty,
+        }
     }
 
     /// Whether a pattern is `Ok(...)` or `Err(...)`.

@@ -98,6 +98,19 @@ const $ = (() => {
     }
   }
 
+  // How many clauses of one `handle` can wait after `resume`: as many as natively (`rests.rs`).
+  const MOST_WAITING = 5_000_000;
+  const wait = (waiting, clause, operation) => {
+    if (waiting.length >= MOST_WAITING) {
+      panic(
+        `\`${operation}\` was called too often: its clause has code after \`resume\`, which only runs when the code in the ` +
+          `\`handle\` has ended, and a \`handle\` allows ${MOST_WAITING} such calls. Write \`resume\` last in the clause, and collect ` +
+          "the result in a `mut` variable before it: `total += x; resume(x)`",
+      );
+    }
+    waiting.push(clause);
+  };
+
   // Runs code with handlers. A clause that returns a value continues the code with it, and one that
   // calls `stop` does not. A clause that does something after `resume` is a generator. It waits here
   // until the code is done, and then gets the result. If a handler further out stops the code, the
@@ -109,12 +122,12 @@ const $ = (() => {
       throw new Stop(owner, value);
     };
     const pause =
-      (clause) =>
+      (clause, operation) =>
       (...values) => {
         const running = clause(...values);
         const { value, done } = running.next();
         if (done) stop(value);
-        waiting.push(running);
+        wait(waiting, running, operation);
         return value;
       };
     const start = () => {
@@ -809,13 +822,13 @@ const $ = (() => {
     const stop = (value) => {
       throw new Stop(owner, value);
     };
-    const pause = (clause) => {
+    const pause = (clause, operation) => {
       if (clause[waits] === undefined) {
         return (...values) => {
           const running = clause(...values);
           const { value, done } = running.next();
           if (done) stop(value);
-          waitingClauses.push(running);
+          wait(waitingClauses, running, operation);
           return value.value;
         };
       }
@@ -823,7 +836,7 @@ const $ = (() => {
         const running = clause(...values);
         const step = yield* drive(running, undefined, false, true);
         if (step.done) stop(step.value);
-        waitingClauses.push(running);
+        wait(waitingClauses, running, operation);
         return step.value;
       });
     };
@@ -861,10 +874,28 @@ const $ = (() => {
     } catch (error) {
       rethrow(error);
     } finally {
-      while (waitingClauses.length > 0 && !hasPanicked) {
-        yield* closeRunning(waitingClauses.pop());
+      if (waitingClauses.length > 0 && !hasPanicked) {
+        // This counts as deferred code: whoever stops it once more must wait until all are closed.
+        const task = currentTask ?? outsideOfTasks;
+        task.deferDepth += 1;
+        try {
+          while (waitingClauses.length > 0 && !hasPanicked) {
+            yield* closeRunning(waitingClauses.pop());
+          }
+        } finally {
+          task.deferDepth -= 1;
+        }
+        yield* stopOnceMore(task);
       }
     }
+  }
+
+  // Where deferred code of a task ends: lets whoever stopped it stop it here once more.
+  function* stopOnceMore(task) {
+    // A panic goes on, whatever else stops the task.
+    if (hasPanicked) return;
+    if ((task.unwinding || task.stopsAfterDefers) && task.deferDepth === 0) yield CANCEL_CHECK;
+    if (closings > 0) yield CLOSE_CHECK;
   }
 
   // Like `cleanUp`, when any deferred expression can wait. Keeps `deferDepth` on the current task
@@ -885,11 +916,8 @@ const $ = (() => {
     } finally {
       task.deferDepth -= 1;
     }
-    // A panic goes on, whatever else stops the task.
-    if (hasPanicked) return;
-    if ((task.unwinding || task.stopsAfterDefers) && task.deferDepth === 0) yield CANCEL_CHECK;
-    if (closings > 0) yield CLOSE_CHECK;
-    if (stop !== undefined) throw stop;
+    yield* stopOnceMore(task);
+    if (stop !== undefined && !hasPanicked) throw stop;
   }
 
   Object.assign(exported, {
@@ -1837,6 +1865,8 @@ const $ = (() => {
   // while that outer array keeps the mark: each is noted with a value that stands for the outer
   // array (EXP-07). A note with the outer array itself would keep every old outer array alive
   // through the arrays that came from it. `array_release` takes a note away.
+  // An array with fewer than NOTED elements gets no note: a copy of it costs less than looking for one.
+  const NOTED = 8;
   const tokens = new WeakMap();
   const held = new WeakMap();
   const isHeld = (array, outer) => {
@@ -1924,17 +1954,20 @@ const $ = (() => {
       );
     },
     array_push_held: (outer, array, element) => {
+      if (array.length < NOTED) return [...array, element];
       if (!isHeld(array, outer)) return holding([...array, element], outer);
       array.push(element);
       return array;
     },
     array_with_held: (outer, array, position, value, place) => {
       const at = checkedPosition(array, position, place);
+      if (array.length < NOTED) return array.with(at, value);
       if (!isHeld(array, outer)) return holding(array.with(at, value), outer);
       array[at] = value;
       return array;
     },
     array_concat_held: (outer, array, others) => {
+      if (array.length < NOTED) return array.concat(others);
       if (!isHeld(array, outer)) return holding(array.concat(others), outer);
       for (const element of others) array.push(element);
       return array;

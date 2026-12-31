@@ -63,19 +63,11 @@ pub fn checked[A, T, X](value: A, check: fn(A) -> T does Fail[X]) -> T does Fail
 }
 ";
 
-/// What the code that `deriving (Remote)` writes needs of `std/net/remote` (PRG-20).
+/// What an API needs of `std/net/remote` (PRG-20).
 const REMOTE: &str = "
 pub type CallProblem = | Unreachable
-";
-
-/// What it needs of `std/net/remote/calling`.
-const CALLING: &str = "
-pub type Answer = | Value
-pub trait Call { fn gives_stream(local self) -> Bool { false } }
-pub fn value[T](answer: Answer) -> T { value(answer) }
-pub fn outcome[T](answer: Answer) -> T { outcome(answer) }
-pub fn reply[T](value: T) -> Answer { Value }
-pub fn reply_failing[T](body: fn() -> T) -> Answer { Value }
+pub type Api = { path: String }
+pub fn api(path: String, version: String, reads: Array[String]) -> Api { Api { path } }
 ";
 
 // [MOD-06], [MOD-08], [MOD-11], [MOD-24], [MOD-33]
@@ -140,14 +132,16 @@ fn mistakes_in_code() {
 
 #[test]
 fn example_programs() {
-    let api = include_str!("../../../../../design/examples/shop_api/src/lib.ast");
+    // Its index passes these names on to other packages.
+    let api = include_str!("../../../../../design/examples/shop_api/src/shop.ast");
+    let api = api.replace("pub(pkg)", "pub");
     let order = include_str!("../../../../../design/examples/shop_backend/src/domain/order.ast");
     let decimal = "pub type Decimal = | Zero\npub fn zero() -> Decimal { Zero }";
     let program = format!(
         "//! file: shop_api\n{api}//! file: domain/order\n{order}//! file: std/core/decimal\n{decimal}\n\
          //! file: std/debug\n{DEBUG}//! file: std/encoding\n{ENCODING}\
          //! file: std/encoding/inner/derived\n{DERIVED}//! file: std/encoding/inner/reading\n{READING}\
-         //! file: std/net/remote\n{REMOTE}//! file: std/net/remote/calling\n{CALLING}"
+         //! file: std/net/remote\n{REMOTE}"
     );
     let problems = Project::new(&program).problems();
     assert!(problems.is_empty(), "{}", problems.join("\n"));

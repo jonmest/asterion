@@ -3,7 +3,7 @@
 use asterion_spec::SpecRule;
 
 use crate::SyntaxKind;
-use crate::grammar::deriving::{self, Named};
+use crate::grammar::deriving;
 use crate::grammar::items::declarations::generics;
 use crate::grammar::{atoms, types};
 use crate::parser::{Marker, NameCase, Parser};
@@ -35,7 +35,7 @@ pub(super) fn type_declaration(p: &mut Parser<'_>, item: Marker) {
         }
     }
     outside_name(p);
-    deriving::deriving(p, Named::One);
+    deriving::deriving(p);
     item.complete(p, SyntaxKind::TypeDecl);
 }
 
