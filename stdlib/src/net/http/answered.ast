@@ -59,7 +59,7 @@ fn brought(headers: Array[Header]) -> Option[Array[Header]] {
 /// }
 ///
 /// let found = {
-///   with http.answered(fn(request) http.text("asked for ${request.path()}"))
+///   with http.answered(fn(request) http.text("asked for ${request.raw_path()}"))
 ///   title(7)
 /// }
 /// assert(found == "asked for /books/7")

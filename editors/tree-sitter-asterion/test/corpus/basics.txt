@@ -1031,3 +1031,48 @@ fn f(stop: i32) -> Unit {
                 (stop_expression
                   (integer_literal))))
             (identifier)))))))
+
+================================================================================
+A text with a tag as a pattern
+================================================================================
+
+fn f(p: Path) -> String {
+  match p {
+    path"/orders/${id}" => id
+    path"/files/${_}/${..}" => ""
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type_name
+            (type_identifier))))
+      (type_name
+        (type_identifier)))
+    (block
+      (match_expression
+        (identifier)
+        (match_arm
+          (tagged_text_pattern
+            (identifier)
+            (string_content)
+            (pattern_interpolation
+              (identifier)))
+          (identifier))
+        (match_arm
+          (tagged_text_pattern
+            (identifier)
+            (string_content)
+            (pattern_interpolation
+              (wildcard))
+            (string_content)
+            (pattern_interpolation
+              (rest_pattern)))
+          (string_literal))))))

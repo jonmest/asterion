@@ -158,12 +158,13 @@ impl Splice<'_> {
                     *inner = self.pattern(*inner);
                 }
             }
-            Pattern::Tuple(parts)
-            | Pattern::Or(parts)
-            | Pattern::Array {
-                elements: parts, ..
-            } => {
+            Pattern::Tuple(parts) | Pattern::Or(parts) => {
                 for part in parts {
+                    *part = self.pattern(*part);
+                }
+            }
+            Pattern::Array { elements, rest, .. } => {
+                for part in elements.iter_mut().chain(rest) {
                     *part = self.pattern(*part);
                 }
             }

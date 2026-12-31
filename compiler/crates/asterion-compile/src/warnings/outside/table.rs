@@ -99,6 +99,8 @@ const RESPONSE: &[&str] = &[paths::HTTP_RESPONSE];
 const SENDING: &[&str] = &[paths::HTTP_SENDING];
 const CLIENT: &[&str] = &[paths::HTTP_CLIENT];
 const ROUTE: &[&str] = &[paths::HTTP_ROUTE];
+const NET_PATH: &[&str] = &[paths::NET_PATH];
+const ADDRESSES: &[&str] = &[paths::HTTP_ADDRESSES];
 const URLS: &[&str] = &[paths::URLS];
 const JSON: &[&str] = &[paths::JSON_READ];
 const REMOTE_IN: &[&str] = &[paths::REMOTE_INCOMING];
@@ -149,6 +151,9 @@ const ROWS: &[Row] = &[
     row(ROUTE, "on", Does::Calls(2, Source::Request)),
     row(ROUTE, "all", Does::Calls(0, Source::Request)),
     row(REQUEST, "path", Does::Takes(0)),
+    row(REQUEST, "raw_path", Does::Takes(0)),
+    row(NET_PATH, "steps", Does::Takes(0)),
+    row(ADDRESSES, "part", Does::Takes(0)),
     row(REQUEST, "query", Does::Takes(0)),
     row(REQUEST, "param", Does::Takes(0)),
     row(REQUEST, "read_query", Does::Takes(0)),

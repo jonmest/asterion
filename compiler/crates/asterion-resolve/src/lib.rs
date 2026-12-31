@@ -23,7 +23,8 @@ mod types;
 pub use code::body::body;
 pub use code::literals::plain_text;
 pub use code::operators::{BinaryOperator, UnaryOperator};
-pub use code::pattern_tree::{FieldPattern, Pattern, Rest, Sign};
+pub use code::pattern_tree::{FieldPattern, Pattern, Rest, Shadowed, Sign, TextPattern};
+pub use code::patterns::steps::{NoSteps, Step, code_in, foreign_name, steps_of};
 pub use code::tree::{
     Argument, Arm, Body, Clause, ClauseForm, Closure, ClosureForm, ClosureParameter, Expr, ExprId,
     FieldValue, FunctionOwner, Literal, Local, LocalId, Located, Mutability, NamedField, NamedPart,

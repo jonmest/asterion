@@ -354,6 +354,7 @@ impl Values<'_> {
             | Pattern::Record { .. }
             | Pattern::Tuple(_)
             | Pattern::List { .. }
+            | Pattern::Text(_)
             | Pattern::Error(_)
             | Pattern::Wildcard
             | Pattern::Literal(..) => None,
@@ -399,6 +400,7 @@ impl Values<'_> {
                     self.bind(*part, None);
                 }
             }
+            Pattern::Text(text) => self.bind(text.steps, None),
             Pattern::Error(_) | Pattern::Wildcard | Pattern::Literal(..) => {}
         }
     }

@@ -1439,6 +1439,16 @@ impl AstNode for Interpolation {
 }
 
 impl Interpolation {
+    /// The pattern, if present.
+    #[must_use]
+    pub fn pattern(&self) -> Option<Pattern> {
+        support::child(&self.syntax, 0)
+    }
+    /// The rest, if present.
+    #[must_use]
+    pub fn rest(&self) -> Option<RestPat> {
+        support::child(&self.syntax, 0)
+    }
     /// The value, if present.
     #[must_use]
     pub fn value(&self) -> Option<Expr> {
@@ -2528,6 +2538,35 @@ impl Test {
     }
 }
 
+/// A `TextPat` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TextPat {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for TextPat {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::TextPat).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl TextPat {
+    /// The tag, if present.
+    #[must_use]
+    pub fn tag(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::LowerIdent)
+    }
+    /// The text, if present.
+    #[must_use]
+    pub fn text(&self) -> Option<StringLit> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// A `Trait` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Trait {
@@ -3218,6 +3257,8 @@ pub enum Pattern {
     WildcardPat(WildcardPat),
     /// A `LiteralPat` node.
     LiteralPat(LiteralPat),
+    /// A `TextPat` node.
+    TextPat(TextPat),
     /// A `BindPat` node.
     BindPat(BindPat),
     /// A `VariantPat` node.
@@ -3236,6 +3277,7 @@ impl AstNode for Pattern {
             .or_else(|| OrPat::cast(syntax.clone()).map(Self::OrPat))
             .or_else(|| WildcardPat::cast(syntax.clone()).map(Self::WildcardPat))
             .or_else(|| LiteralPat::cast(syntax.clone()).map(Self::LiteralPat))
+            .or_else(|| TextPat::cast(syntax.clone()).map(Self::TextPat))
             .or_else(|| BindPat::cast(syntax.clone()).map(Self::BindPat))
             .or_else(|| VariantPat::cast(syntax.clone()).map(Self::VariantPat))
             .or_else(|| RecordPat::cast(syntax.clone()).map(Self::RecordPat))
@@ -3248,6 +3290,7 @@ impl AstNode for Pattern {
             Self::OrPat(node) => node.syntax(),
             Self::WildcardPat(node) => node.syntax(),
             Self::LiteralPat(node) => node.syntax(),
+            Self::TextPat(node) => node.syntax(),
             Self::BindPat(node) => node.syntax(),
             Self::VariantPat(node) => node.syntax(),
             Self::RecordPat(node) => node.syntax(),

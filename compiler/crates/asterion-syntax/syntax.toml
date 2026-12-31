@@ -134,7 +134,7 @@ ExprStmt = { value = "Expr" }
 
 Literal = {}
 StringLit = { interpolations = "Interpolation*" }
-Interpolation = { value = "Expr" }
+Interpolation = { value = "Expr", pattern = "Pattern", rest = "RestPat" }
 TemplateExpr = { tag = "LowerIdent", text = "StringLit" }
 NameExpr = {}
 ParenExpr = { inner = "Expr" }
@@ -179,6 +179,7 @@ QuestionExpr = { value = "Expr" }
 OrPat = { alternatives = "Pattern*" }
 WildcardPat = {}
 LiteralPat = { text = "StringLit" }
+TextPat = { tag = "LowerIdent", text = "StringLit" }
 BindPat = { mutable = "MutKw", name = "LowerIdent", pattern = "Pattern" }
 VariantPat = { name = "TypeName", payload = "PatternList" }
 PatternList = { patterns = "Pattern*" }
@@ -199,4 +200,4 @@ Expr = [
   "WhileExpr", "ClosureExpr", "ReturnExpr", "StopExpr", "BreakExpr", "ContinueExpr", "PipeExpr", "BinaryExpr",
   "UnaryExpr", "FieldExpr", "NamedFieldExpr", "CallExpr", "IndexExpr", "QuestionExpr",
 ]
-Pattern = ["OrPat", "WildcardPat", "LiteralPat", "BindPat", "VariantPat", "RecordPat", "TuplePat", "ListPat"]
+Pattern = ["OrPat", "WildcardPat", "LiteralPat", "TextPat", "BindPat", "VariantPat", "RecordPat", "TuplePat", "ListPat"]

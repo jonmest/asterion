@@ -52,7 +52,7 @@ pub fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)] {
 /// fn answer(
 ///   request: Request,
 /// ) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError] {
-///   match request.path() {
+///   match request.raw_path() {
 ///     "/logo" => static.file(request, "public", ["pictures", "logo.svg"])?
 ///     _ => http.not_found()
 ///   }
@@ -75,7 +75,7 @@ pub fn file(
 
 /// The steps of a request to a file, where a folder means its `index.html`.
 pub(pkg) fn steps_to_file(request: Request, steps: Array[String]) -> Array[String] {
-  if steps.is_empty() || request.path().ends_with("/") {
+  if steps.is_empty() || request.raw_path().ends_with("/") {
     steps.push("index.html")
   } else {
     steps
@@ -107,7 +107,7 @@ pub(pkg) fn file_in(
   request: Request,
 ) -> Option[Response] does Files, HttpStream, Fail[Refusal], Fail[FileError] {
   // A `/` that is written as `%2F` belongs to a name, and no file has one.
-  let is_plain = !request.path().to_lower().contains("%2f")
+  let is_plain = !request.raw_path().to_lower().contains("%2f")
   if !is_plain { return None }
 
   let steps = rest.split("/")

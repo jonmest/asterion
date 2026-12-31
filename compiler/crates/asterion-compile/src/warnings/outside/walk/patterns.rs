@@ -48,6 +48,7 @@ impl Walk<'_, '_> {
                     self.bind(*rest, &taint.whole());
                 }
             }
+            Pattern::Text(text) => self.bind(text.steps, &taint.whole()),
             Pattern::Or(alternatives) => {
                 for inner in alternatives {
                     self.bind(*inner, taint);
@@ -121,15 +122,19 @@ impl Walk<'_, '_> {
                         condition.with(&self.fits(*inner, &item))
                     })
             }
-            Pattern::Or(alternatives) => {
-                let none = Condition::always().flipped();
-                alternatives.iter().fold(none, |condition, inner| {
-                    let other = self.fits(*inner, value).flipped();
-                    condition.flipped().with(&other).flipped()
-                })
-            }
+            Pattern::Text(text) => self.fits(text.steps, value),
+            Pattern::Or(alternatives) => self.one_fits(alternatives, value),
             Pattern::Error(_) => Condition::default(),
         }
+    }
+
+    /// What is known if one of some patterns fits.
+    fn one_fits(&mut self, alternatives: &[PatternId], value: &Taint) -> Condition {
+        let none = Condition::always().flipped();
+        alternatives.iter().fold(none, |condition, inner| {
+            let other = self.fits(*inner, value).flipped();
+            condition.flipped().with(&other).flipped()
+        })
     }
 
     fn is_literal(
@@ -204,6 +209,7 @@ impl Walk<'_, '_> {
                 .iter()
                 .chain(rest)
                 .any(|inner| self.has_literal(*inner)),
+            Pattern::Text(text) => self.has_literal(text.steps),
             Pattern::Wildcard | Pattern::Error(_) => false,
         }
     }

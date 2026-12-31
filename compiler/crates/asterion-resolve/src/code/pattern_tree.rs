@@ -3,7 +3,7 @@
 use asterion_diag::ErrorReported;
 use asterion_span::{NodeId, Symbol};
 
-use crate::code::tree::{Literal, LocalId, PatternId};
+use crate::code::tree::{ExprId, Literal, LocalId, PatternId};
 use crate::modules::names::Constructor;
 
 /// What a value is compared with.
@@ -42,8 +42,36 @@ pub enum Pattern {
         /// What the elements after them are compared with, if there may be more.
         rest: Option<PatternId>,
     },
+    /// `path"/orders/${id}"`
+    Text(TextPattern),
     /// `a | b`
     Or(Box<[PatternId]>),
+}
+
+/// A text with values, which takes apart what its tag makes (EXP-68).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextPattern {
+    /// The function before the text. A text without one is a mistake that the checker reports.
+    pub tag: Option<ExprId>,
+    /// The fixed pieces of the text. There is always one more than there are values.
+    pub fragments: Box<[Symbol]>,
+    /// What is in each `${ }`.
+    pub values: Box<[PatternId]>,
+    /// Which of the values is `..`.
+    pub rest: Option<usize>,
+    /// The names in it that a variable around the pattern has as well.
+    pub shadowed: Box<[Shadowed]>,
+    /// The pattern of the steps that the text writes, which is one for an array.
+    pub steps: PatternId,
+}
+
+/// A new name for which there was a variable before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shadowed {
+    /// Where the new one is.
+    pub node: NodeId,
+    /// The variable from before.
+    pub before: LocalId,
 }
 
 /// Whether a number in a pattern has a minus sign.

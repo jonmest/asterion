@@ -250,7 +250,7 @@ pub(pkg) type Chosen[E] = { route: Route[E], request: Request }
 /// The route for `request`: at the first step where two that fit differ, a text says more than a name, and a
 /// name more than all that is left. A request that no route answers goes to the one for the rest.
 pub(pkg) fn chosen[E](routes: Array[Route[E]], request: Request) -> Chosen[E] {
-  let reader = reader_of(request.path())
+  let reader = reader_of(request.raw_path())
   let mut best: Option[(Route[E], Steps, Array[(String, String)])] = None
   let mut allowed: Array[Method] = []
 

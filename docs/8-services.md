@@ -256,6 +256,88 @@ fn service() -> Array[Route[()]] {
 
 `Route.around_all` is also around 404 and 405. `around.timeout` is a time limit, `around.compressed(request)` sends text in fewer bytes, `around.cached` lets browsers keep answers, and `around.rate_limit` refuses too many requests of one person. `Route.group("/api", routes)` puts a path in front, and `static.files("/", folder)` answers with files.
 
+### One Function for All Requests
+A service can also be one function, which looks at the method and the path with `match`. `[Route.all(answer)]` is an array of routes with it:
+
+```ml
+import std/net/http (Refusal, Request, Response, Route, path)
+
+fn answer(request: Request) -> Response does Fail[Refusal] {
+  match (request.method, request.path()?) {
+    (Get, path"/orders") => http.text("all orders")
+    (Get, path"/orders/${id}") => {
+      let id: u32 = http.part(id)?
+      http.text("order ${id}")
+    }
+    (_, path"/orders" | path"/orders/${_}") => http.only(request, [Get])
+    _ => http.not_found()
+  }
+}
+
+test "an address is a text with values" {
+  let found = http.answer([Route.all(answer)], Request.new(Get, "/orders/7"))?
+  assert(found.read_text()? == "order 7")
+  assert("${path"/orders/${"a/b"}"}" == "/orders/a%2Fb")
+}
+```
+
+`path"/orders/${id}"` writes an address, and in a pattern it reads one. `${id}` is always one step between two `/`, whatever is in it: `a/b` is written as `a%2Fb` and read as `a/b`, so no value from outside leads elsewhere. The first arm that matches answers, so `/orders/new` goes before `/orders/${id}`, or the compiler says that it is never used. An address with `//` or `..` in it is refused before any arm is tried, and a `/` at the end says nothing. `http.only` answers 405 with the methods that an address has. Write `_` for the method only where the function that you call looks at it: otherwise a link can do what only a `Post` may.
+
+`request.raw_path()` is the path as it came, for a log. Do not decide by it: `/%61dmin` is `/admin` too.
+
+### Several Small Services
+`${..rest}` takes all that is left, and is a path again. So each part of a service can be a function of its own that does not know where it is:
+
+```ml
+import std/net/http (Path, Refusal, Request, Response, path)
+import std/net/http/around
+
+/// In `orders.ast`. `at` is where the orders are, for links.
+fn orders(request: Request, path: Path, at: Path) -> Response does Fail[Refusal] {
+  match (request.method, path) {
+    (Get, path"/") => http.redirect("${at.join(path"/new")}")
+    (Get, path"/${id}") => http.text("order ${id}")
+    _ => http.not_found()
+  }
+}
+
+fn admin(path: Path) -> Response does Fail[Refusal] {
+  match path {
+    path"/people" => http.text("everybody")
+    _ => http.not_found()
+  }
+}
+
+fn is_admin(name: String, password: String) -> Bool {
+  name == "ada" && password == "tea"
+}
+
+fn answer(request: Request) -> Response does Fail[Refusal] {
+  match request.path()? {
+    path"/orders/${..rest}" => orders(request, rest, path"/orders")?
+
+    path"/admin/${..rest}" => {
+      with around.basic_auth(request, is_admin)?
+      admin(rest)?
+    }
+
+    _ => http.not_found()
+  }
+}
+
+test "one part, without a server and without the others" {
+  let answer = orders(Request.new(Get, "/"), path"/7", path"/shop")?
+  assert(answer.read_text()? == "order 7")
+}
+
+test "nobody gets into the area without signing in" {
+  let refused: Result[Response, Refusal] = answer(Request.new(Get, "/admin/people"))
+  assert(refused.map_err(fn(refusal) refusal.status).err() == Some(401))
+}
+```
+
+`path"/orders/${..rest}"` matches `/orders` too, with `/` as the rest. What stands before a part, such as the sign-in, holds for all of its addresses, also for those that somebody adds later. If a part says `http.not_found()`, that is the answer: the arms after it are not tried.
+
 ## Keeping Data
 What a server remembers between requests comes from an effect whose handler is around `serve`, so all requests share it. The answers here are `visit 1`, `visit 2`, and so on:
 
@@ -886,7 +968,7 @@ import std/observe/metrics (Counter, Metrics)
 let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 
 fn answer(request: Request) -> Response does Metrics {
-  if request.path() == "/metrics" { return http.text(Metrics.text()) }
+  if request.raw_path() == "/metrics" { return http.text(Metrics.text()) }
   orders.count(labels: ["tea"])
   http.text("placed", status: 201)
 }
@@ -920,7 +1002,7 @@ import std/observe/inspect (Inspect, InspectError)
 import std/time (Duration)
 
 fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
-  match request.path() {
+  match request.raw_path() {
     "/inspect/processor" => file(Inspect.cpu_profile(Duration.seconds(10))?)
     "/inspect/memory" => file(Inspect.memory_profile())
     _ => http.text(Inspect.tasks())

@@ -24,7 +24,14 @@ class Raised(Exception):
 
 
 class Stopped(Exception):
-    """A clause ended without `resume`, so the code under its `handle` ends where it is."""
+    """A clause ended its `handle`, so the code under it ends where it is."""
+
+
+class Ended(Exception):
+    """`stop` on its way out of a clause, with the value of the `handle`."""
+
+    def __init__(self, value):
+        self.value = value
 
 
 class Around:
@@ -44,7 +51,7 @@ class Around:
 
 
 class Handler:
-    """A `handle` whose clause does something after `resume`, or ends without it. Its code runs in a thread, so that it can
+    """A `handle` whose clause answers, ends it with `stop`, or does something after `resume`. Its code runs in a thread, so that it can
     wait in the middle. Only one of the two runs at a time."""
 
     def __init__(self, reader, outside, number, clause):
@@ -89,10 +96,12 @@ class Handler:
             return self.resume(answer)
 
         inside.values.update({self.number: value, "resume": resume})
-        value = self.reader.run(self.clause, inside)
-        if not goes_on:
+        try:
+            value = self.reader.called(self.clause, inside)
+        except Ended as ended:
             self.stop()
-        return value
+            return ended.value
+        return value if goes_on else self.resume(value)
 
     def resume(self, value):
         self.answer = value
@@ -321,6 +330,9 @@ class Reader:
 
     def do_perform(self, around, node):
         return around.handler.perform(self.run(node, around))
+
+    def do_end(self, around, node):
+        raise Ended(self.run(node, around))
 
     def do_resume(self, around, node):
         return around.find("resume")["resume"](self.run(node, around))

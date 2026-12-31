@@ -847,6 +847,7 @@ module.exports = grammar({
         $.char_literal,
         $.string_literal,
         $.boolean_literal,
+        $.tagged_text_pattern,
         $.binding_pattern,
         $.constructor_pattern,
         $.record_pattern,
@@ -1005,6 +1006,40 @@ module.exports = grammar({
           ),
         ),
       ),
+
+    // `path"/orders/${id}"`, which takes a value apart (EXP-68).
+    tagged_text_pattern: ($) =>
+      seq(
+        field('tag', $.identifier),
+        choice(
+          seq(
+            alias(token.immediate('"""'), '"""'),
+            repeat(
+              choice(
+                $.raw_escape_sequence,
+                $.pattern_interpolation,
+                alias($._raw_string_content, $.string_content),
+              ),
+            ),
+            alias($._raw_string_end, '"""'),
+          ),
+          seq(
+            alias(token.immediate('"'), '"'),
+            repeat(
+              choice(
+                $.escape_sequence,
+                alias($._backslash, $.string_content),
+                $.pattern_interpolation,
+                alias($._string_content, $.string_content),
+              ),
+            ),
+            '"',
+          ),
+        ),
+      ),
+
+    pattern_interpolation: ($) =>
+      seq('${', choice($.wildcard, $.identifier, $.rest_pattern), '}'),
 
     self: (_) => 'self',
     self_type: (_) => 'Self',

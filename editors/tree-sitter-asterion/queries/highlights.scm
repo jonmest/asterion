@@ -94,6 +94,7 @@
 (pipeline_expression right: (field_expression field: (identifier) @function.method.call))
 (handle_clause operation: (identifier) @function.method)
 (tagged_template tag: (identifier) @function.call)
+(tagged_text_pattern tag: (identifier) @function.call)
 
 ; A call of `resume` goes on with the handled code
 ((call_expression function: (identifier) @keyword.return)
@@ -111,6 +112,15 @@
 (string_literal) @string
 (raw_string_literal) @string
 (tagged_template
+  [
+    "\""
+    "\"\"\""
+    (string_content)
+  ] @string)
+(escape_sequence) @string.escape
+(char_escape_sequence) @string.escape
+(raw_escape_sequence) @string.escape
+(tagged_text_pattern
   [
     "\""
     "\"\"\""
@@ -170,6 +180,10 @@
 ] @punctuation.delimiter
 
 (interpolation
+  "${" @punctuation.special
+  "}" @punctuation.special)
+
+(pattern_interpolation
   "${" @punctuation.special
   "}" @punctuation.special)
 

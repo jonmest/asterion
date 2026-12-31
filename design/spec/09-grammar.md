@@ -149,7 +149,8 @@ pattern_atom = "_" | literal | lower [ "@" pattern_atom ]
              | type_name [ "(" list(pattern) ")" | field_pats ]
              | field_pats
              | "(" list(pattern) ")"
-             | "[" list(pattern | ".." [ lower ]) "]" ;
+             | "[" list(pattern | ".." [ lower ]) "]"
+             | lower string ;            (* each `${ }` has a lower, `_`, or `..` [ lower ] *)
 field_pats   = "{" list(lower [ ":" pattern ] | "..") "}" ;
 ```
 - **[GRM-19]** `..` may appear once in a record pattern or between `[ ]`, as the last item. The type name is optional when the type is already known: `{ id, .. }` and `Order { id, .. }` are both allowed.

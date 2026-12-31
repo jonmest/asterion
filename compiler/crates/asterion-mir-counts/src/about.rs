@@ -4,6 +4,10 @@
 //! count changes, and the other one keeps its value for as long as the reader is read. It gets a reference of
 //! its own if somebody takes the value over, so that the other one can let go early and the value has one owner,
 //! or if the other one changes while the reader is still needed, which the walk in `counts.rs` finds.
+//!
+//! In a loop, the other one often cannot let go early: `for route in routes` needs the array for the next round. Then the
+//! reader borrows also if somebody takes its value over, and gets its reference right there. So a loop that keeps one
+//! item of a thousand counts once and not a thousand times.
 
 use std::collections::BTreeSet;
 use std::iter;
@@ -33,6 +37,8 @@ struct Role {
     given: u32,
     /// Whether something takes its value over.
     is_taken: bool,
+    /// How many loops are around the statement that gives it its value. A parameter has none.
+    loops: u32,
     reference: Reference,
 }
 
@@ -61,6 +67,7 @@ impl About {
             source: Source::New,
             given: 0,
             is_taken: false,
+            loops: 0,
             reference: Reference::Open,
         });
         let mut about = Self {
@@ -73,20 +80,21 @@ impl About {
                 role.reference = Reference::Lent;
             }
         }
-        about.scan(&function.body);
+        about.scan(&function.body, 0);
         about
     }
 
-    fn scan(&mut self, Block(statements): &Block) {
+    fn scan(&mut self, Block(statements): &Block, loops: u32) {
         for statement in statements {
-            self.note(statement);
+            self.note(statement, loops);
+            let is_loop = matches!(statement, Statement::Loop(..));
             for inner in blocks::inner_blocks(statement) {
-                self.scan(inner);
+                self.scan(inner, loops.saturating_add(is_loop.into()));
             }
         }
     }
 
-    fn note(&mut self, statement: &Statement) {
+    fn note(&mut self, statement: &Statement, loops: u32) {
         for local in taken_by(statement) {
             if let Some(role) = self.role_mut(local) {
                 role.is_taken = true;
@@ -117,6 +125,7 @@ impl About {
             };
             if let Some(role) = self.role_mut(*local) {
                 role.given = role.given.saturating_add(1);
+                role.loops = loops;
                 role.source = source;
             }
         }
@@ -155,21 +164,25 @@ impl About {
             Reference::Own => false,
             Reference::Open => {
                 let is_read = role.source != Source::New && role.given == 1;
-                is_read && !(role.is_taken && self.may_go(role.source))
+                is_read && !(role.is_taken && self.may_go(role.source, role.loops))
             }
         })
     }
 
-    /// Whether what a local was read from can let go of its value before the function ends.
-    fn may_go(&self, mut source: Source) -> bool {
+    /// Whether what a local was read from can let go of its value while the local has it. It cannot before the function ends,
+    /// or if the local is read inside of more loops, which read from it again in the next round. `loops` is how many are
+    /// around the read.
+    fn may_go(&self, mut source: Source, loops: u32) -> bool {
         while let Source::Local(local) = source {
             let Some(role) = self.role(local) else {
                 return true;
             };
             match role.reference {
                 Reference::Lent => return false,
-                Reference::Own => return true,
-                Reference::Open if role.source == Source::New || role.given != 1 => return true,
+                Reference::Own => return role.given != 1 || role.loops >= loops,
+                Reference::Open if role.source == Source::New || role.given != 1 => {
+                    return role.given > 1 || role.loops >= loops;
+                }
                 Reference::Open => {}
             }
             source = role.source;

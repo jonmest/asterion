@@ -164,6 +164,12 @@ impl BodyLowering<'_> {
         self.patterns.alloc(Located { content, node })
     }
 
+    /// The variable with this name that code here would use.
+    pub(crate) fn visible_local(&self, name: Symbol) -> Option<LocalId> {
+        let mut visible = self.visible.iter().copied();
+        visible.rfind(|local| self.locals[*local].name == name)
+    }
+
     /// Finds a variable and remembers that it is used.
     pub(crate) fn local(&mut self, name: Symbol) -> Option<LocalId> {
         let mut visible = self.visible.iter();

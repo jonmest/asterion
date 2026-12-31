@@ -363,6 +363,8 @@ pub enum SyntaxKind {
     /// A node.
     Test,
     /// A node.
+    TextPat,
+    /// A node.
     Trait,
     /// A node.
     TraitParts,
@@ -579,6 +581,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::StringLit, "code"),
     (SyntaxKind::TemplateExpr, "code"),
     (SyntaxKind::Test, "code"),
+    (SyntaxKind::TextPat, "code"),
     (SyntaxKind::Trait, "code"),
     (SyntaxKind::TraitParts, "code"),
     (SyntaxKind::TupleExpr, "code"),

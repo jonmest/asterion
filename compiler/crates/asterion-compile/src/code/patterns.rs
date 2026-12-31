@@ -58,6 +58,9 @@ impl Lowering<'_, '_> {
             asterion_resolve::Pattern::List { elements, rest } => {
                 return self.list_pattern(id, elements, *rest);
             }
+            asterion_resolve::Pattern::Text(text) => {
+                self.constructor_pattern(id, &[text.steps], node)?
+            }
             asterion_resolve::Pattern::Or(alternatives) => {
                 Pattern::Or(self.patterns_of(alternatives)?)
             }
@@ -85,7 +88,13 @@ impl Lowering<'_, '_> {
         if let asterion_core::Ty::Array(_) = ty {
             let elements = self.patterns_of(elements)?;
             let length = rest.map_or(Length::Same, |_| Length::SameOrMore);
-            return Ok(self.patterns.alloc(Pattern::Array { elements, length }));
+            let rest = rest.map(|rest| self.pattern(rest)).transpose()?;
+            let rest = rest.filter(|rest| !matches!(self.patterns[*rest], Pattern::Any));
+            return Ok(self.patterns.alloc(Pattern::Array {
+                elements,
+                length,
+                rest,
+            }));
         }
         let definition = if let asterion_core::Ty::Named { id, .. } = ty {
             self.code.definition(id)

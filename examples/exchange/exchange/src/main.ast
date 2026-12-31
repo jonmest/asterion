@@ -49,7 +49,7 @@ fn clearing_url() -> String does Env {
 
 fn logged(request: Request, answer: Response) -> Response does Console {
   let id = request.request_id().map(fn(id) " request ${id}").unwrap_or("")
-  print_line("${request.method} ${request.path()} ${answer.status}${id}")
+  print_line("${request.method} ${request.raw_path()} ${answer.status}${id}")
   answer
 }
 

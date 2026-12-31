@@ -24,7 +24,7 @@ sources = [os.path.join(base, line.strip()) for line in open(os.path.join(ROOT, 
 # prints how many there are.
 OTHER = {"PRG_137_zones.ast"}
 sources = [path for path in sources if path.endswith(".ast") and os.path.exists(path) and os.path.basename(path) not in OTHER]
-WORDS = set("fn let mut if else match for while in return break continue handle resume with does type effect trait impl deriving pub import test assert true false loop defer local kept opaque self Self as".split())
+WORDS = set("fn let mut if else match for while in return break continue handle resume stop with does type effect trait impl deriving pub import test assert true false loop defer local kept opaque self Self as".split())
 
 
 def changed(text):

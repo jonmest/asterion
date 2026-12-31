@@ -218,8 +218,8 @@ impl<'body> Graft<'body> {
                     *part = self.pattern(*part);
                 }
             }
-            Pattern::Array { elements, .. } => {
-                for element in elements {
+            Pattern::Array { elements, rest, .. } => {
+                for element in elements.iter_mut().chain(rest) {
                     *element = self.pattern(*element);
                 }
             }
