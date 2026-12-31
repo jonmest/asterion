@@ -55,7 +55,41 @@ fn sum_of_even(numbers: Array[i32]) -> i32 {
 sum_of_even([1, 2, 3, 4])   // 6
 ```
 
-`sum += number` means `sum = sum + number`. It also works for a field, `state.count += 1`, and a place in an array, `counts[i] += 1`. `for` goes through an array, a map, or a range: `0..3` is 0, 1, 2, and `0..=3` has 3 as well. As in a `let`, a type can follow the name: `for number: i64 in 0..3`. `while` goes on as long as its condition is true, and `break` ends a loop. `&&`, `||`, and `!` are and, or, and not.
+`sum += number` means `sum = sum + number`. It also works for a field, `state.count += 1`, and a place in an array, `counts[i] += 1`. `for` goes through an array, a map, or a range: `0..3` is 0, 1, 2, and `0..=3` has 3 as well. As in a `let`, a type can follow the name: `for number: i64 in 0..3`. `while` goes on as long as its condition is true, and `break` ends the loop that it stands in. To leave two loops at once, make them a function of their own and use `return`. `&&`, `||`, and `!` are and, or, and not.
+
+A position in an array is a `usize`, and a number is an `i32` unless something says otherwise. So count with a length, or get the position from `enumerate`:
+
+```ml
+fn doubled(items: Array[i32]) -> Array[i32] {
+  let mut items = items
+  for i in 0..items.len() { items[i] *= 2 }
+  items
+}
+
+fn listed(names: Array[String]) -> Array[String] {
+  names.enumerate().map(fn((i, name)) "${i + 1}. ${name}")
+}
+
+doubled([1, 2])   // [2, 4]
+listed(["tea", "cake"])   // ["1. tea", "2. cake"]
+```
+
+If `n` is an `i32`, `for i in 0..n` gives an `i32` as well, and `items[i.to_usize()]` is the element.
+
+A parameter can be `mut` too. The function changes a value of its own, and whoever called it sees nothing of that:
+
+```ml
+fn digits(mut number: i32) -> i32 {
+  let mut count = 1
+  while number >= 10 {
+    number /= 10
+    count += 1
+  }
+  count
+}
+
+digits(1204)   // 4
+```
 
 A **closure** is a function without a name:
 
@@ -118,6 +152,8 @@ fn plus(number: i32, more: i32) -> i32 = number + more
 100 |> i32.clamp(250, 0, _)   // 100
 3 |> (fn(number) number * number) |> Some   // Some(9)
 ```
+
+A closure cannot call itself. A function that does stands at the top of the file, where it can call itself by its name, and gets what it needs as parameters.
 
 ## 2. Records, Choices, and `match`
 A **record** has several values together. A **sum type** is one of several cases, its **variants**:
@@ -220,6 +256,8 @@ pub fn email(text: String) -> Email does Fail[String] {
 }
 ```
 
+There is no single field that others cannot see: a type is `opaque`, or everyone can read all of its fields and make values of it. To keep one field for yourself, make the type `opaque` and write a function for each field that others may read.
+
 ## 3. Text, Numbers, and Lists
 Text with values in it is `"${name}: ${count}"`. There is no `+` for text:
 
@@ -293,6 +331,16 @@ One function works for every type of number. `Integer` stands for whole numbers,
 fn digits[N: Integer](number: N) -> i32 {
   if number / 10 == 0 { 1 } else { digits(number / 10) + 1 }
 }
+```
+
+There are no operators for the bits of a number, because `|` stands between patterns. They are functions:
+
+```ml
+6.bit_and(3)   // 2
+6.bit_or(1)   // 7
+6.bit_xor(3)   // 5
+1.shift_left(4)   // 16
+0xF0u8.bit_not()   // 15
 ```
 
 Money is a `Decimal`, which is exact. The compiler checks a number that is written in the program:
@@ -501,6 +549,18 @@ fn main() {
 }
 ```
 
+What is written is the text of the failure and nothing else, so `i32.parse(text)?` in `main` ends with `error: this is not a number`. It does not say which number or where, because whoever runs the program needs other words than whoever wrote it. Add them where you know them:
+
+```ml
+fn price_of(item: String, text: String) -> i32 does Fail[String] {
+  i32.parse(text).map_err(fn(error) "the price of ${item}: ${error}")?
+}
+
+price_of("tea", "12x")   // Err("the price of tea: this is not a number")
+```
+
+In a test, a failure that nobody looked at also has the calls that led to it.
+
 `defer` runs an expression when its block ends, also after a failure:
 
 <!-- with
@@ -613,6 +673,29 @@ shop { Shop.buy("cake") }   // Err("we have no cake")
 If the work of a clause can fail itself, write `resume(save(order))`, which gives the `Result` to the code that called the operation. With `save(order)?`, the failure goes to where the handler stands and ends all code under it.
 
 `effect App = Store, Shop` gives several effects one name, for functions that need all of them.
+
+`resume(x)` has a value: that of the code under `handle`, once it is done. A clause can go on with it, so code after `resume` runs at the end. Of several calls, the last one is the first to go on:
+
+```ml
+effect Step {
+  fn step(name: String) -> Unit
+}
+
+/// The names of all steps that `body` takes, in their order.
+fn steps_of(body: fn() -> Unit does Step) -> Array[String] {
+  handle body() {
+    Step.step(name) => {
+      let later = resume(())
+      [name].concat(later)
+    }
+    return _ => []
+  }
+}
+
+steps_of { Step.step("mix"); Step.step("bake") }   // ["mix", "bake"]
+```
+
+Most handlers end with `resume`. A task cannot use a handler around its scope that goes on after it ([part 7](#7-waiting-and-tasks)).
 
 ### `main`
 A program starts at `main` in `src/main.ast`. It is the only function that may leave out its effects, because nothing calls it. `asterion build` says what they are, as in `the program uses Console, Files`. If you write them, as in `fn main() -> Unit does Console`, everything else is an error. That is good for a program that must never open a connection.
