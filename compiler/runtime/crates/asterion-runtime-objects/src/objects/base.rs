@@ -14,11 +14,11 @@ use std::sync::atomic::{self, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::{hint, thread};
 
-use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, MASKED, SHAPE, STATIC, Shape, WORD};
+use asterion_abi::{COUNT, FIELDS, Kind, MASK, MASKED, SHAPE, STATIC, Shape, WORD};
 
 use crate::checks::{self, Checking};
 use crate::left::Left;
-use crate::objects::arrays;
+use crate::objects::{arrays, parts};
 use crate::reuse::Freed;
 use crate::{memory, reuse, samples, upward};
 
@@ -99,6 +99,30 @@ fn check(object: u64) {
     }
 }
 
+/// Stops the program if objects are marked and something in `object` is closed when nobody has it any more, although the
+/// compiler said that nothing is. It would be closed too late (`parts::Behind`).
+pub(super) fn check_closes_nothing(object: u64) {
+    if !checks::marked() {
+        return;
+    }
+    let mut left = Left::new();
+    left.push(object);
+    let mut looks = 0..MOST_LOOKS;
+    while let (Some(object), Some(_)) = (left.pop(), looks.next()) {
+        let kind = memory::read(object, SHAPE) & 0xff;
+        if kind == Kind::Native.code() {
+            upward::panic(
+                "the compiler made a mistake: an array shares its room for something that is closed when nobody has \
+                 it any more",
+            );
+        }
+        left.push_objects(object);
+    }
+}
+
+/// How many objects one check looks at.
+const MOST_LOOKS: u32 = 1000;
+
 /// Lets go of a reference whose count is not above one.
 pub fn release(object: u64) {
     match checks::checking() {
@@ -115,8 +139,11 @@ pub fn release(object: u64) {
             let shape = memory::read(object, SHAPE);
             match Kind::from_code(shape & 0xff) {
                 Some(Kind::Native) => upward::native_freed(object),
-                Some(Kind::Numbers) => arrays::wipe_secret(object, shape),
-                Some(Kind::Fields | Kind::Closure | Kind::Text | Kind::Objects) | None => {}
+                Some(Kind::Numbers | Kind::Objects) => {
+                    parts::part_is_gone(object, |held| left.push(held));
+                    arrays::wipe_secret(object);
+                }
+                Some(Kind::Fields | Kind::Closure | Kind::Text) | None => {}
             }
             free(object);
         }
@@ -151,15 +178,13 @@ fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
                         .push_fields(next, fields, MASKED);
                 }
             }
-            Some(Kind::Objects) => {
-                let length = memory::read(next, LENGTH);
-                for position in 0..length {
-                    left.get_or_insert_with(Left::new)
-                        .push(arrays::element(next, position));
-                }
+            Some(Kind::Objects | Kind::Numbers) => {
+                let mut add = |held| left.get_or_insert_with(Left::new).push(held);
+                parts::part_is_gone(next, &mut add);
+                arrays::each_held(next, add);
+                arrays::wipe_secret(next);
             }
             Some(Kind::Native) => upward::native_freed(next),
-            Some(Kind::Numbers) => arrays::wipe_secret(next, shape),
             Some(Kind::Text) | None => {}
         }
         free(memory::pointer(next));

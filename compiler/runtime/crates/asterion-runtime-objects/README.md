@@ -16,6 +16,8 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
   object lets go of the objects in its fields.
 - **`objects/arrays.rs`** has the memory of arrays, and `Own`, without which nobody can write into one.
   `Own::of` is the one place that says whether an array may change (decision 0121).
+- **`objects/parts.rs`** has the arrays that are a part of another one, which has the elements. `Behind::of` gives
+  the free places behind an array that others have too to the first one who asks.
 - **`entries.rs`** makes the entry of each runtime function, through which the program calls it:
   it notes the call for the thread, so that a signal handler finds the calls of the program from
   anywhere in the runtime library (PRG-55, PRG-56).

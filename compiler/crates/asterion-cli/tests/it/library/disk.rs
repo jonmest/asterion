@@ -179,6 +179,61 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
     assert_eq!(ran.output, "none 1\n[0, 0, 0, 2, 0]\nSome(2)\ntrue\n");
 }
 
+/// Arrays share the free room behind them. What somebody else put there would live as long as the old array, and a file
+/// would stay open for as long (decision 0121).
+// [PRG-13], [EXP-07]
+#[test]
+fn a_file_in_a_longer_array_is_closed_although_the_old_array_lives_on() {
+    let main = "import std/system/files (FileError, FileMode, Files, OpenFile)
+
+type Named[T] = { name: String, inside: Option[T] }
+
+fn open_now() -> usize does Files, Fail[FileError] { files.list(\"/proc/self/fd\")?.len() }
+
+fn opened() -> OpenFile does Files, Fail[FileError] { Files.open_file(\"list\", FileMode.Read)? }
+
+fn grown[T](first: T, second: T, third: T) -> Array[T] {
+  let mut all = [first]
+  all = all.push(second)
+  all.push(third)
+}
+
+fn longer[T](items: Array[T], more: T) -> usize { items.push(more).len() }
+
+fn named[T](items: Array[Named[T]], more: T) -> usize {
+  items.push(Named { name: \"n\", inside: Some(more) }).len()
+}
+
+fn main() -> Unit does Console, Files, Fail[FileError] {
+  let before = open_now()?
+  let files = grown(opened()?, opened()?, opened()?)
+  let plain = files.push(opened()?).len()
+  print_line(\"plain ${plain} ${open_now()? - before}\")
+  print_line(\"generic ${longer(files, opened()?)} ${open_now()? - before}\")
+  let many = files.concat([opened()?, opened()?]).len()
+  print_line(\"many ${many} ${open_now()? - before}\")
+  let nothing: Option[OpenFile] = None
+  let row = fn() Named { name: \"a\", inside: nothing }
+  let rows = grown(row(), row(), row())
+  print_line(\"in a record ${named(rows, opened()?)} ${open_now()? - before}\")
+  let closures = grown(fn() 1, fn() 2, fn() 3)
+  let last = opened()?
+  let kept = fn() if true { 4 } else { let _ = last; 5 }
+  let sum = closures.push(kept).map(fn(each) each()).sum()
+  print_line(\"in a closure ${sum}\")
+  print_line(\"${files.len()} ${rows.len()} ${closures.len()}\")
+}
+";
+    let (ran, _) = run("closed_behind", main, |place| {
+        folder::write(&place.join("list"), "x\n");
+    });
+    assert_eq!(ran.errors, "");
+    assert_eq!(
+        ran.output,
+        "plain 4 3\ngeneric 4 3\nmany 5 3\nin a record 4 3\nin a closure 10\n3 3 3\n"
+    );
+}
+
 // [PRG-13]
 #[test]
 fn a_folder_moves_to_another_disk_with_its_dates_and_permissions() {
