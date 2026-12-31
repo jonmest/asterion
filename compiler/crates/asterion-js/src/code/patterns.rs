@@ -99,7 +99,11 @@ impl Code<'_> {
                     self.compare(*part, &format!("{value}[{position}]"), meaning);
                 }
             }
-            Pattern::Array { elements, length } => {
+            Pattern::Array {
+                elements,
+                length,
+                rest,
+            } => {
                 let count = elements.len();
                 match length {
                     Length::Same => meaning.expect(format!("{value}.length === {count}")),
@@ -108,6 +112,9 @@ impl Code<'_> {
                 }
                 for (position, element) in elements.iter().enumerate() {
                     self.compare(*element, &format!("{value}[{position}]"), meaning);
+                }
+                if let Some(rest) = rest {
+                    self.compare(*rest, &format!("{value}.slice({count})"), meaning);
                 }
             }
             Pattern::Fields { variant, fields } => {

@@ -19,6 +19,9 @@ pub enum Pattern {
         elements: Box<[PatternId]>,
         /// How many elements the array can have.
         length: Length,
+        /// What the array of the elements that are left is compared with, if somebody wants it. Then the
+        /// array can have more.
+        rest: Option<PatternId>,
     },
     /// Looks into a record, or fits one variant of a sum type.
     Fields {

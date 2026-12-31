@@ -132,6 +132,7 @@ fn has_space(parent: SyntaxKind, left: SyntaxKind, right: SyntaxKind) -> bool {
         SyntaxKind::RestPat,
         SyntaxKind::LiteralPat,
         SyntaxKind::TemplateExpr,
+        SyntaxKind::TextPat,
         SyntaxKind::ParenExpr,
         SyntaxKind::IndexExpr,
     ];
