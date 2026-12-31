@@ -18,20 +18,20 @@ fn convert_both() -> (i32, String) does Convert[String, i32], Convert[i32, Strin
 
 test "an effect takes a type parameter" {
   let number = handle round_trip(7) {
-    Cell.put(_) => resume(())
-    Cell.get() => resume(99)
+    Cell.put(_) => ()
+    Cell.get() => 99
   }
   let text = handle round_trip("a") {
-    Cell.put(_) => resume(())
-    Cell.get() => resume("b")
+    Cell.put(_) => ()
+    Cell.get() => "b"
   }
   assert(number == 99 && text == "b")
 }
 
 test "an effect takes several type parameters" {
   let result = handle convert_both() {
-    Convert[String, i32].convert(_) => resume(42)
-    Convert[i32, String].convert(_) => resume("answer")
+    Convert[String, i32].convert(_) => 42
+    Convert[i32, String].convert(_) => "answer"
   }
   assert(result == (42, "answer"))
 }

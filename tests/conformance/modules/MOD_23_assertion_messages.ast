@@ -84,7 +84,7 @@ fn counted() -> (Array[String], Bool) {
     Count.next(name) => {
       seen = seen.push(name)
       count = count + 1
-      resume(count)
+      count
     }
   }
   (seen, holds)

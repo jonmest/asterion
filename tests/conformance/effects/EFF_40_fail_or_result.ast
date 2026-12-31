@@ -48,7 +48,8 @@ test "a function that can fail declares Fail, and its call gives a Result or is 
   assert(empty == Err(Empty))
   assert(missing == Err(MissingAt))
 
-  let fallback = handle parse_email("nope")? { Fail.raise(_) => Email { address: "none@b.test" } }
+  let fallback =
+    handle parse_email("nope")? { Fail.raise(_) => stop Email { address: "none@b.test" } }
   assert(fallback == Email { address: "none@b.test" })
 }
 
@@ -74,9 +75,8 @@ test "Result collects failures without stopping later items" {
     Net.send(mail) => {
       if mail.to.contains("@") {
         sent = [mail.to, ..sent]
-        resume(Ok(()))
       } else {
-        resume(Err(Rejected(mail.to)))
+        Fail.raise(Rejected(mail.to))
       }
     }
   }

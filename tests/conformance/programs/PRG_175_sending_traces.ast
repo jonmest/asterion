@@ -24,19 +24,19 @@ fn simulated[T, E](body: fn() -> T does (Async, Clock, Random, E)) -> T does E {
   handle body() {
     Clock.now() => {
       looks += 1
-      resume(Time.from_unix_millis(1766000000000 + looks))
+      Time.from_unix_millis(1766000000000 + looks)
     }
 
     Clock.elapsed() => {
       looks += 1
-      resume(Duration.millis(looks))
+      Duration.millis(looks)
     }
 
-    Clock.zone() => resume(Ok(Zone.utc()))
+    Clock.zone() => Zone.utc()
 
     Random.bytes(size) => {
       count = count.wrapping_add(1)
-      resume([count].concat(Array.repeat(7, size - 1)))
+      [count].concat(Array.repeat(7, size - 1))
     }
   }
 }

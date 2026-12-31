@@ -65,14 +65,13 @@ pub(pkg) fn in_s3[T, E](
   }
 
   handle body() {
-    Storage.put_object(key, bytes, about, only) =>
-      writing.put(bucket, key, bytes, about, only)?
+    Storage.put_object(key, bytes, about, only) => writing.put(bucket, key, bytes, about, only)?
     Storage.open_object(key, range) => reading.open(bucket, key, range)?
 
     Storage.next_bytes(open) => match open.source() {
       OnServer(transfer) => {
-          reading.next(bucket, checked_key(open.info().key)?, open.info().version, transfer)?
-        }
+        reading.next(bucket, checked_key(open.info().key)?, open.info().version, transfer)?
+      }
       _ => panic("this object is of another storage")
     }
 
@@ -85,10 +84,8 @@ pub(pkg) fn in_s3[T, E](
     Storage.list_page(search) => list(bucket, search)?
     Storage.copy_object(from, to, about) => writing.copy(bucket, from, to, about)?
     Storage.make_link(purpose, lives) => link(bucket, purpose, lives)?
-    Storage.begin_upload(key, about, has_sums) =>
-      uploads.begin(bucket, key, about, has_sums)?
-    Storage.write_part(upload, number, bytes) =>
-      uploads.put_part(bucket, upload, number, bytes)?
+    Storage.begin_upload(key, about, has_sums) => uploads.begin(bucket, key, about, has_sums)?
+    Storage.write_part(upload, number, bytes) => uploads.put_part(bucket, upload, number, bytes)?
     Storage.list_parts(upload) => uploads.list(bucket, upload)?
     Storage.finish_upload(upload, parts, only, crc32) =>
       uploads.finish(bucket, upload, parts, only, crc32)?

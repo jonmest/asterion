@@ -72,7 +72,6 @@ fn logged(value: Option[i32]) -> (i32, String) {
   let result = handle steps(value) {
     Log.write(part) => {
       text = "${text}${part} "
-      resume(())
     }
   }
   (result, text)

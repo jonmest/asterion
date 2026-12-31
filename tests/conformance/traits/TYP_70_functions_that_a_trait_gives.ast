@@ -90,7 +90,6 @@ test "what the given function does and gives up reaches the caller" {
   }) {
     Tell.tell(number) => {
       told = told.push(number)
-      resume(())
     }
   }
 

@@ -30,7 +30,7 @@ let api: Api = remote.api("/api/shop", version: "1")
 fn at[T, E](address: String, body: fn() -> T does (Shop, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Shop.place(order) => resume(service.call("place").argument("order", order).send())
+    Shop.place(order) => service.call("place").argument("order", order).send()?
   }
 }
 
@@ -47,7 +47,7 @@ fn post(body: String) -> Response {
   let request =
     Request.new(Post, "/api/shop/place").with_body(body.to_bytes(), "text/plain; charset=utf-8")
   handle answer(request) {
-    Shop.place(order) => resume(Ok(order.items.len().to_i32()))
+    Shop.place(order) => order.items.len().to_i32()
   }
 }
 

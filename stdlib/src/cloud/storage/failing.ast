@@ -38,10 +38,19 @@ pub(pkg) fn failing[T, E](
 
     Storage.next_bytes(open) => Storage.next_bytes(open)?
     Storage.close_object(open) => Storage.close_object(open)
-    Storage.object_info(key) =>
-      if is_it(key, name) { Fail.raise(error) } else { Storage.object_info(key)? }
-    Storage.remove_object(key) =>
-      if is_it(key, name) { Fail.raise(error) } else { Storage.remove_object(key)? }
+
+    Storage.object_info(key) => if is_it(key, name) {
+      Fail.raise(error)
+    } else {
+      Storage.object_info(key)?
+    }
+
+    Storage.remove_object(key) => if is_it(key, name) {
+      Fail.raise(error)
+    } else {
+      Storage.remove_object(key)?
+    }
+
     Storage.list_page(search) => Storage.list_page(search)?
 
     Storage.copy_object(from, to, about) => if is_it(from, name) || is_it(to, name) {

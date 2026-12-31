@@ -19,32 +19,31 @@ fn pretend[T, E](name: Option[String], body: fn() -> T does (Http, E)) -> T does
   with visit.without_calls
 
   handle http.answered(board_api.answer, body) {
-    Board.me() => resume(Ok(who))
-    Board.provider() => resume(Ok(Some("Keycloak")))
+    Board.me() => who
+    Board.provider() => Some("Keycloak")
 
     Board.sign_in(name, password) => {
       let fits = "${name}" == "Ada" && board_api.secret(password) == "correct horse"
       if fits { who = Some("Ada") }
-      resume(Ok(if fits { Ok(()) } else { Err(WrongPassword) }))
+      if fits { Ok(()) } else { Err(WrongPassword) }
     }
 
-    Board.sign_up(_, _) => resume(Ok(Err(NameTaken)))
+    Board.sign_up(_, _) => Err(NameTaken)
 
     Board.sign_out() => {
       who = None
-      resume(Ok(()))
     }
 
-    Board.projects() => resume(Ok(Versioned { version: 0, value: projects }))
+    Board.projects() => Versioned { version: 0, value: projects }
 
     Board.add(title) => {
       let project = Project { id: 2, title: "${title}", owner: "Ada", stage: Planned }
       projects = projects.push(project)
-      resume(Ok(project))
+      project
     }
 
-    Board.move_to(id, _) => resume(Ok(Err(NoProject { id })))
-    Board.delete(id) => resume(Ok(Err(NoProject { id })))
+    Board.move_to(id, _) => Err(NoProject { id })
+    Board.delete(id) => Err(NoProject { id })
     Board.changes() => panic("a test makes what the page hears itself")
   }
 }

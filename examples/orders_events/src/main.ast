@@ -41,7 +41,7 @@ fn posted[T: Encode](order: T) -> (Response, Array[Message]) does Fail[HttpError
     with log.ignored
     with kafka.collected
     handle http.answer(routes(), Request.new(Post, "/orders").with_json(order)) {
-      Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
+      Random.bytes(_) => [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]
     }
   }
   (answered?, messages)

@@ -15,9 +15,20 @@ fn run(
     with log.ignored
     kafka.collected(given: given) {
       handle body()? {
-        Fail[KafkaError].raise(problem) => ended = "${problem}"
-        Fail[DecodeError].raise(problem) => ended = "${problem}"
-        Fail[String].raise(problem) => ended = problem
+        Fail[KafkaError].raise(problem) => {
+          ended = "${problem}"
+          stop
+        }
+
+        Fail[DecodeError].raise(problem) => {
+          ended = "${problem}"
+          stop
+        }
+
+        Fail[String].raise(problem) => {
+          ended = problem
+          stop
+        }
       }
     }
   }

@@ -8,6 +8,7 @@ use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
+use crate::code::calls::questions::WayOut;
 use crate::code::effects::operations::Handled;
 use crate::code::effects::scopes::{Performed, Scope};
 use crate::found::TypesAt;
@@ -25,6 +26,15 @@ pub(crate) struct Answering {
     own: Option<(TyId, TyId)>,
     /// What its code does.
     performed: Vec<Performed>,
+}
+
+/// What a `stop` in a clause gives.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Stop {
+    /// The type of the `handle`.
+    pub(crate) want: Want,
+    /// How many scopes there are around the `handle`.
+    pub(crate) scopes: usize,
 }
 
 /// What the clause of an operation has to give.
@@ -59,6 +69,7 @@ impl Checker<'_, '_> {
             performed: Vec::new(),
             handled: version.into_iter().collect(),
             is_deferred: false,
+            is_clause: true,
         });
         match clause.form {
             ClauseForm::GoesOn => {
@@ -149,41 +160,58 @@ impl Checker<'_, '_> {
         let what = if is_raise { "`Fail.raise`" } else { "`?`" };
         let failure = self.writer().text(error);
         let (rule, message, advice) = match (answering.form, answering.own) {
-            (ClauseForm::GoesOn, _) => (
-                SpecRule::EFF_14,
-                format!("{what} cannot leave a clause that has a `resume`"),
-                format!(
-                    "look at the `{failure}` here, and write `stop ...` to end the `handle`, or \
-                     `resume(Err(...))` if `{operation}` can fail"
-                ),
-            ),
+            (ClauseForm::GoesOn, _) => {
+                let first = if is_raise {
+                    ""
+                } else {
+                    "look at the `Result` here, for example with `match`, and "
+                };
+                (
+                    SpecRule::EFF_14,
+                    format!("{what} cannot leave a clause that has a `resume`"),
+                    format!("{first}{}", self.advice_to_stop(error, is_raise)),
+                )
+            }
             (ClauseForm::Answers, Some((_, own))) => {
                 let (own, failure) = self.writer().both(own, error);
-                let advice = if is_raise {
-                    format!("fail with a `{own}`, or write `stop ...` to end the `handle`")
+                let first = if is_raise {
+                    format!("fail with a `{own}`")
                 } else {
                     format!("turn it into a `{own}` with `map_err`")
                 };
                 let message = format!(
                     "`{operation}` can only fail with `{own}`, so {what} cannot pass on a `{failure}`"
                 );
+                let advice = format!("{first}, or {}", self.advice_to_stop(error, is_raise));
                 (SpecRule::EFF_12, message, advice)
             }
             (ClauseForm::Answers, None) => {
-                let look = if is_raise {
-                    "write `stop ...` to end the `handle`"
+                let stop = self.advice_to_stop(error, is_raise);
+                let advice = if is_raise {
+                    stop
                 } else {
-                    "look at the `Result` here, for example with `match`, or write `stop ...` to end \
-                     the `handle`"
+                    format!("look at the `Result` here, for example with `match`, or {stop}")
                 };
                 let message =
                     format!("`{operation}` cannot fail, so {what} cannot pass on the `{failure}`");
-                (SpecRule::EFF_12, message, look.to_owned())
+                (SpecRule::EFF_12, message, advice)
             }
         };
         let report = Report::new(rule, self.place(source.node), message);
         let report = self.passed_on(report.note(advice), &source, performed.node);
         self.report(report);
+    }
+
+    /// How to end the `handle`: with the failure, if the code around it can fail with that.
+    fn advice_to_stop(&mut self, error: TyId, is_raise: bool) -> String {
+        let goes_on = !self.scopes.is_empty() && matches!(self.way_out(error), WayOut::Open);
+        match (goes_on, is_raise) {
+            (true, true) => "end the `handle` with it: `stop Fail.raise(...)`".to_owned(),
+            (true, false) => {
+                "end the `handle` with it: `Err(error) => stop Fail.raise(error)`".to_owned()
+            }
+            (false, _) => "write `stop ...` to end the `handle`".to_owned(),
+        }
     }
 
     /// Checks the code of a clause of an operation that never returns, which cannot answer. Its failures go
@@ -197,6 +225,10 @@ impl Checker<'_, '_> {
         self.results.push(never);
         self.expr(clause.value, Some(want));
         self.results.pop();
+        self.found.answers.push(TypesAt {
+            id: clause.value,
+            types: Box::new([never.ty, want.ty]),
+        });
         if self.error.is_some() || self.never_ends(clause.value) {
             return;
         }
@@ -215,15 +247,17 @@ impl Checker<'_, '_> {
         }));
     }
 
-    /// `stop value`
+    /// `stop value`. The value is that of the `handle`, so what it does and how it fails counts there.
     // [EFF-13]
     pub(crate) fn stop(&mut self, value: Option<ExprId>, node: NodeId) {
-        let Some(want) = self.stops.last().copied() else {
+        let Some(Stop { want, scopes }) = self.stops.last().copied() else {
             self.broken(node, "`stop` is outside of a clause");
             return;
         };
         if let Some(value) = value {
+            let inside = self.scopes.split_off(scopes.min(self.scopes.len()));
             self.expr(value, Some(want));
+            self.scopes.extend(inside);
         } else {
             let unit = self.unifier.types.primitive(Primitive::Unit);
             self.expect(unit, want, node);

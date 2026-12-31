@@ -15,7 +15,7 @@ use crate::code::calls::unfinished::Todo;
 use crate::code::closures::{Held, Later, Shares, Sharing};
 use crate::code::effects::bounds::Bounded;
 use crate::code::effects::operations::Within;
-use crate::code::effects::resume::Resume;
+use crate::code::effects::resume::{Resume, Stop};
 use crate::code::effects::scopes::{Limit, Need, Performed, Scope};
 use crate::code::literals::{Calculation, Number, ZeroDivision};
 use crate::code::methods::named_fields::WithoutRecord;
@@ -61,8 +61,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) deferred: Vec<Performed>,
     /// Whether `resume` can be called.
     pub(crate) resume: Resume,
-    /// For each clause around the code, the type of its `handle`, which `stop` gives.
-    pub(crate) stops: Vec<Want>,
+    /// The clauses around the code, the innermost last.
+    pub(crate) stops: Vec<Stop>,
     /// The variables that can be used right now.
     pub(crate) visible: Vec<LocalId>,
     pub(crate) todos: Vec<Todo>,

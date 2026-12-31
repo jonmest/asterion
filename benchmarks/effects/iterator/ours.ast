@@ -15,7 +15,6 @@ fn sum(count: i64) -> i64 {
   handle emit_all(count) {
     Emit.value(number) => {
       sum = (sum * 31 + number) % 1000003
-      resume(())
     }
   }
   sum

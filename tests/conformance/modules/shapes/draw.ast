@@ -17,7 +17,6 @@ pub(pkg) fn on_paper[E](body: fn() -> Unit does (Draw, E)) -> i32 does E {
   handle body() {
     Draw.line(length) => {
       total += length
-      resume(())
     }
   }
 

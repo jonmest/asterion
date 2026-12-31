@@ -15,8 +15,8 @@ let api: Api = remote.api("/api/seats", version: "1", reads: ["find"])
 fn at[T, E](address: String, body: fn() -> T does (Seats, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Seats.find(text) => resume(service.call("find").argument("text", text).send())
-    Seats.take(number) => resume(service.call("take").argument("number", number).send())
+    Seats.find(text) => service.call("find").argument("text", text).send()?
+    Seats.take(number) => service.call("take").argument("number", number).send()?
   }
 }
 
@@ -33,7 +33,7 @@ fn answer(request: Request) -> Response does Seats {
 /// A service in which every seat is taken.
 fn full(request: Request) -> Response does Fail[Refusal] {
   handle answer(request) {
-    Seats.find(_) => resume(Ok(0))
+    Seats.find(_) => 0
     Seats.take(_) => Fail.raise(http.refusal(409, "somebody has this seat"))
   }
 }

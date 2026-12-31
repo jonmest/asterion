@@ -21,20 +21,20 @@ fn alone_with_a_lost_server[T](body: fn() -> T does (Redis, Async, Clock)) -> (T
         } else {
           Err(ConnectionLost("gone"))
         }
-        resume(answers)
+        answers?
       }
 
-      Redis.subscribe(_) => resume(Err(NotConnected("gone")))
-      Redis.next_messages(_) => resume(Err(ConnectionLost("gone")))
-      Redis.unsubscribe(_) => resume(())
+      Redis.subscribe(_) => Fail.raise(NotConnected("gone"))
+      Redis.next_messages(_) => Fail.raise(ConnectionLost("gone"))
+      Redis.unsubscribe(_) => ()
 
       Clock.now() => {
         hours += 1
-        resume(Time.from_unix_millis(1767225600000 - hours * 3600000))
+        Time.from_unix_millis(1767225600000 - hours * 3600000)
       }
 
-      Clock.elapsed() => resume(Clock.elapsed())
-      Clock.zone() => resume(Clock.zone())
+      Clock.elapsed() => Clock.elapsed()
+      Clock.zone() => Clock.zone()?
     }
 
     (result, (Clock.elapsed() - start).to_millis())
@@ -79,15 +79,15 @@ test "a lock is asked for again while a server only reads" {
         refusals -= 1
         if refusals >= 0 {
           let reply = Reply.Refused { code: "READONLY", message: "" }
-          resume(Ok(Answers { replies: [reply], waited: Duration.millis(0) }))
+          Answers { replies: [reply], waited: Duration.millis(0) }
         } else {
-          resume(Redis.send_commands(commands, wait))
+          Redis.send_commands(commands, wait)?
         }
       }
 
-      Redis.subscribe(topics) => resume(Redis.subscribe(topics))
-      Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
-      Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+      Redis.subscribe(topics) => Redis.subscribe(topics)?
+      Redis.next_messages(subscription) => Redis.next_messages(subscription)?
+      Redis.unsubscribe(subscription) => Redis.unsubscribe(subscription)
     }
 
     result
@@ -115,15 +115,15 @@ test "a lock is given back once more if the first try did not get through" {
         asked += 1
         // The ticket, the lock, and giving it back.
         if asked == 3 {
-          resume(Err(ConnectionLost("cut")))
+          Fail.raise(ConnectionLost("cut"))
         } else {
-          resume(Redis.send_commands(commands, wait))
+          Redis.send_commands(commands, wait)?
         }
       }
 
-      Redis.subscribe(topics) => resume(Redis.subscribe(topics))
-      Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
-      Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+      Redis.subscribe(topics) => Redis.subscribe(topics)?
+      Redis.next_messages(subscription) => Redis.next_messages(subscription)?
+      Redis.unsubscribe(subscription) => Redis.unsubscribe(subscription)
     }
 
     result

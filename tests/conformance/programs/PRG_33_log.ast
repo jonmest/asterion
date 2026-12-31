@@ -25,11 +25,11 @@ fn lines[E](
       Clock.now() => {
         let time = Time.from_unix_millis(1766000000000 + seconds * 1000)
         seconds = seconds + 1
-        resume(time)
+        time
       }
 
-      Clock.elapsed() => resume(Duration.seconds(seconds))
-      Clock.zone() => resume(Ok(Zone.utc()))
+      Clock.elapsed() => Duration.seconds(seconds)
+      Clock.zone() => Zone.utc()
     }
   }
 

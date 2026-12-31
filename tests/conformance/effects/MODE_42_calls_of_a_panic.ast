@@ -178,7 +178,7 @@ test "the middle of a long list is left out" {
 // |   effects/MODE_42_calls_of_a_panic.ast:180 in test "a clause of a handler"
 test "a clause of a handler" {
   let total = handle asks() {
-    Ask.ask(question) => resume(divided(1, question.byte_len().to_i64() - 8))
+    Ask.ask(question) => divided(1, question.byte_len().to_i64() - 8)
   }
   assert(total == 1)
 }

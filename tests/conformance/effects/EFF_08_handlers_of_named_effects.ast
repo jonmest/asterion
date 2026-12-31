@@ -18,11 +18,10 @@ fn counting[T, E](from: i32, body: fn() -> T does (Count, E)) -> (T, i32) does E
   let result = handle body() {
     Count.next() => {
       now += 1
-      resume(now)
+      now
     }
     Count.add(number) => {
       now += number
-      resume(())
     }
   }
 
@@ -32,10 +31,9 @@ fn counting[T, E](from: i32, body: fn() -> T does (Count, E)) -> (T, i32) does E
 fn stored[S, T, E](first: S, body: fn() -> T does (Store[S], E)) -> (T, S) does E {
   let mut value = first
   let result = handle body() {
-    Store.get() => resume(value)
+    Store.get() => value
     Store.put(new) => {
       value = new
-      resume(())
     }
   }
   (result, value)
@@ -159,10 +157,9 @@ test "the types of an effect change from round to round" {
 fn outer_and_inner() -> i32 does Count {
   let (inner, _) = counting(100, fn() Count.next() + Count.next())
   let own = handle [1, 2].tally() {
-    Count.next() => resume(Count.next() * 1000)
+    Count.next() => Count.next() * 1000
     Count.add(number) => {
       Count.add(number * 10)
-      resume(())
     }
   }
   inner + own

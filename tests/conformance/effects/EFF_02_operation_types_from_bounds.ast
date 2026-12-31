@@ -39,7 +39,7 @@ fn counted[R, E](code: fn() -> R does (Numbers, E)) -> (R, Array[String]) does E
     Numbers.first(items) => {
       let mut found = None
       for item in items { if found.is_none() { found = Some(item) } }
-      resume(found)
+      found
     }
   }
 
@@ -72,7 +72,7 @@ test "a bound of an operation can fix a type to a type parameter of the effect" 
     Collect.all(items) => {
       let mut all: Array[String] = []
       for item in items { all = all.push("${item}!") }
-      resume(all)
+      all
     }
   }
   assert(result == ["x!", "y!", "z!"])
@@ -84,14 +84,14 @@ fn slow_numbers() -> (i32, Option[String], Option[i32]) does Async {
       Async.sleep(Duration.millis(3))
       let mut sum = 0
       for item in items { sum = sum + item }
-      resume(sum * 10)
+      sum * 10
     }
 
     Numbers.first(items) => {
       Async.sleep(Duration.millis(1))
       let mut found = None
       for item in items { if found.is_none() { found = Some(item) } }
-      resume(found)
+      found
     }
   }
 }

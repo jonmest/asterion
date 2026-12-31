@@ -11,7 +11,7 @@ fn check() -> Unit does Store, Fail[String] {
 fn asked(is_there: Bool, path: String) -> (u16, String, Option[String]) {
   let routes: Array[Route[Store]] = http.health(check)
   let answer =
-    handle http.answer(routes, http.Request.new(Get, path)) { Store.is_there() => resume(is_there) }
+    handle http.answer(routes, http.Request.new(Get, path)) { Store.is_there() => is_there }
 
   match answer {
     Ok(answer) => (

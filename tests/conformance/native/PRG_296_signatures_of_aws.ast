@@ -127,7 +127,6 @@ fn collected(body: fn() -> Unit does Sent) -> Array[u8] {
   handle body() {
     Sent.send(bytes) => {
       sent = sent.concat(bytes)
-      resume(())
     }
   }
   sent

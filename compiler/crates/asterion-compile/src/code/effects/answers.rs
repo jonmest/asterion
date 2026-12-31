@@ -19,6 +19,7 @@ use asterion_resolve::{Clause, ExprId, Primitive};
 use asterion_span::NodeId;
 
 use crate::code::data;
+use crate::code::effects::failures::Parts;
 use crate::code::effects::handlers::Handler;
 use crate::code::lowering::Lowering;
 
@@ -54,6 +55,11 @@ pub(crate) struct Answering {
     types: Option<Types>,
     /// The type `Result[answer, whole]` that the code gives if it is a closure and has a `stop`.
     outcome: Option<asterion_core::Ty>,
+    /// Whether the code is in such a closure.
+    is_apart: bool,
+    /// The type `Result[whole, error]` and the `Fail` of what such a `stop` gives, if its value can fail as the
+    /// operation can: the closure has the failure of the operation already.
+    failing: Option<(asterion_core::Ty, TyId)>,
     /// The operation whose handler gives the `Result` that is wanted here.
     pub(crate) operation: Option<ExprId>,
 }
@@ -63,6 +69,27 @@ impl Answering {
     pub(crate) fn outcome_or(&self, ty: asterion_core::Ty) -> asterion_core::Ty {
         self.outcome.clone().unwrap_or(ty)
     }
+}
+
+impl Answering {
+    /// Whether the value of a `stop` here is a `Result` with its failure.
+    pub(crate) fn keeps_failures(&self) -> bool {
+        self.failing.is_some()
+    }
+
+    /// The type of the `handle`.
+    pub(crate) fn whole(&self) -> Option<TyId> {
+        self.types.map(|types| types.whole)
+    }
+}
+
+/// Code in a clause.
+#[derive(Default)]
+struct Inside {
+    /// All of it, without the values of its `stop`s.
+    code: Vec<ExprId>,
+    /// The values of its `stop`s, which belong to the code around the `handle`.
+    stopped: Vec<ExprId>,
 }
 
 /// How the code of a clause ends.
@@ -100,27 +127,30 @@ impl Lowering<'_, '_> {
     }
 
     fn answer_with(&mut self, id: ExprId, types: Types, ends: Ends) -> Result<Expr, ErrorReported> {
-        let mut inside = Vec::new();
+        let mut inside = Inside::default();
         self.inside(id, &mut inside);
+        let mut stopped = Inside::default();
+        for value in &inside.stopped {
+            self.inside(*value, &mut stopped);
+        }
         let is_end = |id: &ExprId| ends.values.iter().any(|(end, _)| end == id);
-        let content = |id: &ExprId| &self.code.body.expressions[*id].content;
-        let leaves_early = inside.iter().any(|id| {
-            let is_jump = matches!(
-                content(id),
-                asterion_resolve::Expr::Return(_) | asterion_resolve::Expr::Stop(_)
-            );
-            is_jump && !is_end(id)
-        });
+        let leaves_early = !stopped.stopped.is_empty()
+            || inside
+                .code
+                .iter()
+                .any(|id| self.is_jump(*id) && !is_end(id))
+            || stopped.code.iter().any(|id| self.is_jump(*id));
         let at_ends: Vec<_> = ends
             .values
             .iter()
             .flat_map(|(end, _)| self.failing_end(*end))
             .collect();
         let fails_early = inside
+            .code
             .iter()
             .any(|id| self.fails(*id, types) && !at_ends.contains(id));
         if leaves_early || fails_early && ends.has_stop {
-            return self.early_answer(id, types);
+            return self.early_answer(id, types, &inside);
         }
         if fails_early {
             let jumps = ends.values.iter();
@@ -224,12 +254,28 @@ impl Lowering<'_, '_> {
         }
     }
 
-    /// The code in the clause that runs when it does: without that of closures and of other clauses.
-    fn inside(&self, id: ExprId, found: &mut Vec<ExprId>) {
+    fn is_stop(&self, id: ExprId) -> bool {
+        matches!(
+            self.code.body.expressions[id].content,
+            asterion_resolve::Expr::Stop(_)
+        )
+    }
+
+    fn is_jump(&self, id: ExprId) -> bool {
         use asterion_resolve::Expr as E;
-        found.push(id);
+        matches!(
+            self.code.body.expressions[id].content,
+            E::Return(_) | E::Stop(_)
+        )
+    }
+
+    /// The code in the clause that runs when it does: without that of closures and of other clauses.
+    fn inside(&self, id: ExprId, found: &mut Inside) {
+        use asterion_resolve::Expr as E;
+        found.code.push(id);
         match &self.code.body.expressions[id].content {
             E::Closure(_) => {}
+            E::Stop(value) => found.stopped.extend(value),
             E::Handle {
                 value, on_return, ..
             } => {
@@ -342,7 +388,11 @@ impl Lowering<'_, '_> {
                 else {
                     return Err(self.broken(self.node(id), "a jump is lost"));
                 };
-                self.optional(value)
+                if self.is_stop(id) {
+                    self.stopped(value)
+                } else {
+                    self.optional(value)
+                }
             }
             End::Nothing => {
                 let unit = self.optional(None)?;
@@ -493,14 +543,24 @@ impl Lowering<'_, '_> {
         node: NodeId,
     ) -> Result<asterion_core::Ty, ErrorReported> {
         let answer = self.ty(Some(types.answer), node)?;
-        let error = types.failure.and_then(|failure| {
-            let Ty::Effect(_, arguments) = self.code.checked.types.get(failure) else {
-                return None;
-            };
-            arguments.first().copied()
-        });
-        let error = self.ty(error, node)?;
+        let error = match types.failure {
+            Some(failure) => self.error_ty(failure, node)?,
+            None => asterion_core::Ty::Never,
+        };
         self.result_ty(answer, error, node)
+    }
+
+    /// The type `X` of the effect `Fail[X]`.
+    fn error_ty(
+        &mut self,
+        failure: TyId,
+        node: NodeId,
+    ) -> Result<asterion_core::Ty, ErrorReported> {
+        let error = match self.code.checked.types.get(failure) {
+            Ty::Effect(_, arguments) => arguments.first().copied(),
+            _ => None,
+        };
+        self.ty(error, node)
     }
 
     fn result_ty(
@@ -540,61 +600,76 @@ impl Lowering<'_, '_> {
     }
 
     /// The code of a clause that something leaves before its end, as a closure that is called at once.
-    fn early_answer(&mut self, id: ExprId, types: Types) -> Result<Expr, ErrorReported> {
+    fn early_answer(
+        &mut self,
+        id: ExprId,
+        types: Types,
+        inside: &Inside,
+    ) -> Result<Expr, ErrorReported> {
         let node = self.node(id);
-        let mut inside = Vec::new();
-        self.inside(id, &mut inside);
-        let has_stop = inside.iter().any(|id| {
+        let has_stop = inside.code.iter().any(|id| {
             let content = &self.code.body.expressions[*id].content;
             matches!(content, asterion_resolve::Expr::Stop(_))
         });
+        let is_never = matches!(
+            self.code.checked.types.get(types.answer),
+            Ty::Primitive(Primitive::Never)
+        );
+        let (mut row, mut of_stops) = (Vec::new(), Vec::new());
+        self.row_of(id, &mut row);
+        for value in &inside.stopped {
+            self.row_of(*value, &mut of_stops);
+        }
+        let own = types.failure.filter(|failure| row.contains(failure));
+        let failing = own.filter(|failure| of_stops.contains(failure));
         let answer = self.ty(Some(types.answer), node)?;
-        let whole = self.ty(Some(types.whole), node)?;
-        let outcome = if has_stop {
+        let mut whole = self.ty(Some(types.whole), node)?;
+        if let Some(failure) = failing {
+            let error = self.error_ty(failure, node)?;
+            whole = self.result_ty(whole, error, node)?;
+            self.answering.failing = Some((whole.clone(), failure));
+        }
+        let outcome = if has_stop && !is_never {
             Some(self.result_ty(answer.clone(), whole.clone(), node)?)
         } else {
             None
         };
-        let mut row = Vec::new();
-        self.row_of(id, &mut row);
-        let is_failing = types.failure.is_some_and(|failure| row.contains(&failure));
+        for effect in of_stops {
+            if !row.contains(&effect) {
+                row.push(effect);
+            }
+        }
         let code = self.code_of_clause(id, outcome.clone())?;
-        let call = |this: &mut Self| {
-            let effects = this.handled(&row, node)?;
-            let function = this.expressions.alloc(Expr::Closure {
-                parameters: Box::default(),
-                effects: effects.row.clone(),
-                value: code,
-            });
-            Ok(this.expressions.alloc(Expr::Apply {
-                function,
-                arguments: Box::default(),
-                effects,
-            }))
+        let given = match &outcome {
+            Some(outcome) => outcome.clone(),
+            None if is_never => whole.clone(),
+            None => answer.clone(),
         };
-        if !is_failing {
+        let call = |this: &mut Self| this.called_at_once(code, given, &row, node);
+        let ty = outcome.map(|ty| (ty, answer, whole, failing));
+        if is_never {
             let value = call(self)?;
-            let Some(_) = outcome else {
+            return Ok(self.expressions[value].clone());
+        }
+        if own.is_none() {
+            let value = call(self)?;
+            let Some((_, answer, whole, _)) = ty else {
                 let value = self.succeeded(value, node)?;
                 return Ok(Expr::Resume(value));
             };
-            return self.outcome(value, (answer, whole), node);
+            return self.outcome(value, (answer, whole, None), node);
         }
         let caught = self.caught(types, call)?;
-        let Some(outcome) = outcome else {
+        let Some((outcome, answer, whole, failing)) = ty else {
             return Ok(Expr::Resume(caught));
         };
-        let error = types
-            .failure
-            .map(|failure| self.code.checked.types.get(failure));
-        let error = match error {
-            Some(Ty::Effect(_, arguments)) => arguments.first().copied(),
-            _ => None,
-        };
-        let error = self.ty(error, node)?;
         let (ok, inner) = self.case_of("Ok", outcome);
-        let value = self.outcome(inner, (answer, whole), node)?;
+        let value = self.outcome(inner, (answer, whole, failing), node)?;
         let value = self.expressions.alloc(value);
+        let error = match own {
+            Some(failure) => self.error_ty(failure, node)?,
+            None => asterion_core::Ty::Never,
+        };
         let (err, error) = self.case_of("Err", error);
         let ty = self.answer_ty(types, node)?;
         let error = self.created("Err", ty, error);
@@ -605,17 +680,59 @@ impl Lowering<'_, '_> {
         })
     }
 
+    /// Calls a closure with the code `value` and the effects `row`, which gives a value of the type `given`. It is in a
+    /// variable first, because the code of a closure whose every way out is a `return` does not say its type.
+    fn called_at_once(
+        &mut self,
+        value: asterion_core::ExprId,
+        given: asterion_core::Ty,
+        row: &[TyId],
+        node: NodeId,
+    ) -> Result<asterion_core::ExprId, ErrorReported> {
+        let effects = self.handled(row, node)?;
+        let closure = self.expressions.alloc(Expr::Closure {
+            parameters: Box::default(),
+            effects: effects.row.clone(),
+            value,
+        });
+        let ty = asterion_core::Ty::Function {
+            parameters: Box::default(),
+            result: Box::new(given),
+            effects: Box::new(effects.row.clone()),
+        };
+        let variable = self.variable("answer".to_owned(), ty);
+        let steps = vec![self.keep(variable, closure)];
+        let function = self.expressions.alloc(Expr::Variable(variable));
+        let call = Expr::Apply {
+            function,
+            arguments: Box::default(),
+            effects,
+        };
+        let value = self.after(steps, call);
+        Ok(self.expressions.alloc(value))
+    }
+
     /// The answer or the value of a `stop` in what the code of a clause gives.
     fn outcome(
         &mut self,
         value: asterion_core::ExprId,
-        (answer, whole): (asterion_core::Ty, asterion_core::Ty),
+        (answer, whole, failing): (asterion_core::Ty, asterion_core::Ty, Option<TyId>),
         node: NodeId,
     ) -> Result<Expr, ErrorReported> {
         let (ok, answer) = self.case_of("Ok", answer);
         let answer = self.succeeded(answer, node)?;
         let answer = self.expressions.alloc(Expr::Resume(answer));
-        let (stopped, whole) = self.case_of("Err", whole);
+        let (stopped, mut whole) = self.case_of("Err", whole);
+        if let (Some(types), Some(failure)) = (self.answering.types, failing)
+            && let Ty::Effect(_, arguments) = self.code.checked.types.get(failure)
+            && let [error] = arguments[..]
+        {
+            // The `stop` failed, and not the operation.
+            let ok = types.whole;
+            let effects = self.handled(&[failure], node)?;
+            let failed = self.unwrap(whole, Parts { ok, error }, effects, node)?;
+            whole = self.expressions.alloc(failed);
+        }
         Ok(Expr::Match {
             value,
             arms: [arm(ok, answer), arm(stopped, whole)].into(),
@@ -643,6 +760,7 @@ impl Lowering<'_, '_> {
         let handlers = mem::take(&mut self.handlers);
         let streams = mem::take(&mut self.streams);
         self.answering.outcome = outcome;
+        self.answering.is_apart = true;
         let value = self.expr(id);
         let value = value.map(|value| {
             if self.is_primitive(id, Primitive::Never) {
@@ -652,9 +770,54 @@ impl Lowering<'_, '_> {
             }
         });
         self.answering.outcome = None;
+        self.answering.is_apart = false;
         self.handlers = handlers;
         self.streams = streams;
         value
+    }
+
+    /// The value of a `stop`. It belongs to the code around the `handle`, so no handler in the clause gets what it
+    /// does.
+    // [EFF-13]
+    pub(crate) fn stopped(
+        &mut self,
+        value: Option<ExprId>,
+    ) -> Result<asterion_core::ExprId, ErrorReported> {
+        if !self.answering.is_apart {
+            return self.optional(value);
+        }
+        let handlers = mem::take(&mut self.handlers);
+        let found = match self.answering.failing.clone() {
+            None => self.optional(value),
+            Some((ty, failure)) => self.kept_stop(value, ty, failure),
+        };
+        self.handlers = handlers;
+        found
+    }
+
+    /// The value of a `stop` as a `Result`, so that its failure is not one of the operation.
+    fn kept_stop(
+        &mut self,
+        value: Option<ExprId>,
+        ty: asterion_core::Ty,
+        failure: TyId,
+    ) -> Result<asterion_core::ExprId, ErrorReported> {
+        let mut row = Vec::new();
+        if let Some(value) = value {
+            self.row_of(value, &mut row);
+        }
+        if row.contains(&failure) {
+            let types = self.answering.types.map(|types| Types {
+                failure: Some(failure),
+                ..types
+            });
+            let Some(types) = types else {
+                return self.optional(value);
+            };
+            return self.caught(types, |this| this.optional(value));
+        }
+        let value = self.optional(value)?;
+        Ok(self.created("Ok", ty, value))
     }
 
     /// What a `return` or `stop` in a clause leaves the closure of that clause with.
@@ -690,7 +853,7 @@ impl Lowering<'_, '_> {
         else {
             if !matches!(
                 self.code.body.expressions[id].content,
-                asterion_resolve::Expr::Closure(_)
+                asterion_resolve::Expr::Closure(_) | asterion_resolve::Expr::Stop(_)
             ) {
                 for part in asterion_check::parts(self.code.body, id) {
                     self.row_of(part, row);

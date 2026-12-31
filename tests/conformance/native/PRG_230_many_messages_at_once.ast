@@ -43,13 +43,18 @@ fn seen(
     with log.ignored
     handle kafka.collected(given: given, body: fn() {
       handle body()? {
-        Fail[KafkaError].raise(problem) => ended = "${problem}"
-        Fail[BatchError].raise(problem) => ended = "${problem}"
+        Fail[KafkaError].raise(problem) => {
+          ended = "${problem}"
+          stop
+        }
+        Fail[BatchError].raise(problem) => {
+          ended = "${problem}"
+          stop
+        }
       }
     }) {
       Seen.add(batch) => {
         seen = seen.push(batch)
-        resume(())
       }
     }
   }

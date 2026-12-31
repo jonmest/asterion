@@ -9,7 +9,6 @@ fn logged[T](run: fn() -> T does Log) -> (T, Array[String]) {
   let value = handle run() {
     Log.write(text) => {
       lines = lines.push(text)
-      resume(())
     }
   }
   (value, lines)

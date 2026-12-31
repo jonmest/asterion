@@ -45,7 +45,7 @@ pub effect EngineJournal {
 /// to survive the process.
 pub fn ignored[T, E](body: fn() -> T does (EngineJournal, E)) -> T does E {
   handle body() {
-    EngineJournal.save(_) => resume(Ok(()))
+    EngineJournal.save(_) => ()
   }
 }
 
@@ -90,7 +90,7 @@ pub fn in_folder[T, E](
         _ => ()
       }
       is_failing = saved.is_err()
-      resume(saved.map_err(fn(error) error.display()))
+      saved.map_err(fn(error) error.display())?
     }
   }
 }
@@ -102,7 +102,6 @@ pub fn recorded[T, E](body: fn() -> T does (EngineJournal, E)) -> (T, Option[Eng
   let result = handle body() {
     EngineJournal.save(file) => {
       last = Some(file)
-      resume(Ok(()))
     }
   }
   (result, last)

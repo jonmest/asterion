@@ -99,7 +99,19 @@
   - The handler stays in place for the rest of the code, so later operations reach it too. An operation that a clause itself uses goes to the handlers further out, also the one of its own name: `Http.ask(call) => Http.ask(call)?` passes a request on, and does not call itself.
   - `break` and `continue` SHALL NOT leave a clause.
 - **[EFF-39]** A `handle` expression SHALL have exactly one clause for every operation of each effect it handles. A missing or repeated clause is a compile-time error.
-- **[EFF-13]** **`stop value` ends the `handle`:** the rest of the handled code never runs, its pending `defer` expressions run per `[EXP-33]`, and `value` is what the `handle` gives. `stop` alone is `stop ()`. Any operation MAY be stopped by its handler. The clause of an operation that returns `Never` cannot answer: it ends with `stop`, with a panic, or with another call that never returns. Nobody waits for its answer either, so its failures go to the code around the `handle`: `Fail.raise(error) => Fail.raise(shown(error))` gives a failure another error.
+- **[EFF-13]** **`stop value` ends the `handle`:** the rest of the handled code never runs, its pending `defer` expressions run per `[EXP-33]`, and `value` is what the `handle` gives. `stop` alone is `stop ()`. Any operation MAY be stopped by its handler. The clause of an operation that returns `Never` cannot answer: it ends with `stop`, with a panic, or with another call that never returns. It answers nobody, so its failures go to the code around the `handle`: `Fail.raise(error) => Fail.raise(shown(error))` gives a failure another error.
+  - The value of a `stop` is the value of the `handle`, so what fails in it fails there: `stop load(id)?` and `stop Fail.raise(refusal)` end the `handle` with this failure, and the code around it gets it.
+    ```ml
+    handle body() {
+      Notes.list() => {
+        let owner = match signed_in() {
+          Ok(session) => session.person
+          Err(refusal) => stop Fail.raise(refusal)   // ends the `handle`
+        }
+        load(owner)?                                 // goes to whoever called `Notes.list`
+      }
+    }
+    ```
   - `stop value` has the type `Never` and extends as far right as `return` (`[GRM-12]`). It SHALL be written in the clause itself, in any branch of it, and not in a closure, in a block after a call, or in a `defer` expression.
 - **[EFF-14]** **`resume(value)` is for what comes after the answer.** It answers with `value`, runs the rest of the handled code, and gives what the `handle` would give. The last value of a clause that uses it is the result of the `handle`:
   ```ml

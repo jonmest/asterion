@@ -16,7 +16,7 @@ use crate::types::unify::Comparison;
 
 /// What a failure needs to go on from here.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum WayOut {
+pub(crate) enum WayOut {
     /// Nothing: the code around can fail with it.
     Open,
     /// The function has to say that it can fail, with this effect.
@@ -79,9 +79,24 @@ impl Checker<'_, '_> {
         })
     }
 
-    fn way_out(&mut self, error: TyId) -> WayOut {
+    pub(crate) fn way_out(&mut self, error: TyId) -> WayOut {
         for index in (0..self.scopes.len()).rev() {
             let (row, limit) = match self.scopes.get(index) {
+                Some(Scope::Handler {
+                    handled,
+                    is_clause: true,
+                    ..
+                }) => {
+                    let own = handled.first().and_then(|handled| handled.version);
+                    let Some(own) = own.and_then(|own| self.error_of(own)) else {
+                        return WayOut::Nowhere;
+                    };
+                    return if self.unifier.compare(error, own) == Comparison::Different {
+                        WayOut::Other(self.change_of_error(error, own))
+                    } else {
+                        WayOut::Open
+                    };
+                }
                 Some(Scope::Handler {
                     handled,
                     is_deferred: false,

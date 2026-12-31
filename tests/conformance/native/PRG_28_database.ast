@@ -252,29 +252,27 @@ fn log[T](body: fn() -> T does Database) -> (T, String) {
   handle body() {
     Database.run_query(within, query) => {
       log = "${log}${place(within)}:${query.text()} "
-      resume(Ok(driver.changed(1)))
+      driver.changed(1)
     }
 
-    Database.open_rows(_, _) => resume(Err(NoRow))
-    Database.next_rows(_) => resume(Ok(None))
-    Database.close_rows(_) => resume(())
-    Database.copy_rows(_, _, _, _) => resume(Err(NoRow))
-    Database.apply(_, _) => resume(Err(NoRow))
+    Database.open_rows(_, _) => Fail.raise(NoRow)
+    Database.next_rows(_) => None
+    Database.close_rows(_) => ()
+    Database.copy_rows(_, _, _, _) => Fail.raise(NoRow)
+    Database.apply(_, _) => Fail.raise(NoRow)
 
     Database.begin(within, _, _) => {
       last = last + 1
       log = "${log}${place(within)}:begin${last} "
-      resume(Ok(driver.transaction_of(last)))
+      driver.transaction_of(last)
     }
 
     Database.commit(transaction) => {
       log = "${log}commit${transaction.number()} "
-      resume(Ok(()))
     }
 
     Database.finish(transaction) => {
       log = "${log}finish${transaction.number()} "
-      resume(())
     }
 
     return value => (value, log)

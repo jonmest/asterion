@@ -59,7 +59,6 @@ test "a clause that collects into an array goes on with it" {
   } {
     Emit.item(n) => {
       items = items.push(n)
-      resume(())
     }
   }
 

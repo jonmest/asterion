@@ -101,7 +101,7 @@ test "a response that a clause of a handler changes" {
     Note.note(text) => {
       let before = response
       response = response.add_header("h", text)
-      resume(before.headers.len())
+      before.headers.len()
     }
   }
   assert(seen == [0, 1, 2] && values(response) == ["h=a", "h=b", "h=c"])

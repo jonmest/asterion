@@ -46,9 +46,9 @@ fn world[T](
   }) {
     Asked.one_more() => {
       count += 1
-      resume(count)
+      count
     }
-    Asked.count() => resume(count)
+    Asked.count() => count
   }
 }
 

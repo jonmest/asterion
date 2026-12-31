@@ -1,0 +1,91 @@
+// A clause is like a function: its value is the answer, `return` answers early, and a failure goes to whoever called the
+// operation.
+
+effect Stock {
+  fn left(item: String) -> i32
+  fn take(item: String, count: i32) -> i32 does Fail[String]
+  fn put(item: String) -> Unit does Fail[String]
+}
+
+fn found(item: String) -> Result[i32, String] {
+  if item == "tea" { Ok(7) } else { Err("no ${item}") }
+}
+
+fn number(item: String) -> i32 does Fail[String] {
+  if item == "milk" { Fail.raise("the milk is sour") }
+  found(item)?
+}
+
+fn stock[T, E](body: fn() -> T does (Stock, E)) -> T does E {
+  let mut taken = 0
+  handle body() {
+    Stock.left(item) => {
+      if item == "" { return -1 }
+      number(item).unwrap_or(0) - taken
+    }
+
+    Stock.take(item, count) => {
+      if count == 0 { return 0 }
+      if count < 0 { return Fail.raise("less than nothing") }
+
+      let left = number(item)? - taken
+      if left < count { Fail.raise("only ${left}") }
+      taken += count
+      left - count
+    }
+
+    Stock.put(item) => if item == "tea" { taken -= 1 } else { number(item).map(fn(_) ())? }
+  }
+}
+
+test "the value, and an early one" {
+  with stock
+  assert(Stock.left("tea") == 7 && Stock.left("") == -1 && Stock.left("jam") == 0)
+}
+
+test "failures go to whoever called" {
+  with stock
+  assert(Stock.take("tea", 0) == Ok(0))
+  assert(Stock.take("tea", -1) == Err("less than nothing"))
+  assert(Stock.take("milk", 1) == Err("the milk is sour"))
+  assert(Stock.take("jam", 1) == Err("no jam"))
+  assert(Stock.take("tea", 5) == Ok(2))
+  assert(Stock.take("tea", 5) == Err("only 2"))
+  assert(Stock.put("tea") == Ok(()))
+  assert(Stock.put("jam") == Err("no jam"))
+  assert(Stock.left("tea") == 3)
+}
+
+test "an operation in its own clause goes to the handler further out" {
+  let mut asked: Array[String] = []
+  let result = stock {
+    handle Stock.take("tea", 2) {
+      Stock.left(item) => Stock.left(item)
+      Stock.take(item, count) => {
+        asked = asked.push(item)
+        Stock.take(item, count + 1)?
+      }
+      Stock.put(item) => Stock.put(item)?
+    }
+  }
+
+  assert(result == Ok(4) && asked == ["tea"])
+}
+
+test "an answer from the middle of a loop, with code that is left for later" {
+  let mut lines: Array[String] = []
+  let result = handle Stock.left("b") {
+    Stock.left(wanted) => {
+      defer { lines = lines.push("done") }
+      for item in ["a", "b", "c"] {
+        lines = lines.push(item)
+        if item == wanted { return lines.len().to_i32() }
+      }
+      0
+    }
+    Stock.take(_, _) => 0
+    Stock.put(_) => ()
+  }
+
+  assert(result == 2 && lines == ["a", "b", "done"])
+}

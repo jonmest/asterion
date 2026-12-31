@@ -154,8 +154,7 @@ pub(pkg) fn measured[T, E](
       Kafka.next_batch(member, most, wait) => Kafka.next_batch(member, most, wait)?
       Kafka.age(member, place) => Kafka.age(member, place)
       Kafka.leave(member) => Kafka.leave(member)
-      Kafka.open_reader(topic, from, is_endless) =>
-        Kafka.open_reader(topic, from, is_endless)?
+      Kafka.open_reader(topic, from, is_endless) => Kafka.open_reader(topic, from, is_endless)?
       Kafka.next_read(reader) => Kafka.next_read(reader)?
       Kafka.close_reader(reader) => Kafka.close_reader(reader)
       Kafka.say(about, entry) => Kafka.say(about, entry)

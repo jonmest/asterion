@@ -53,7 +53,7 @@ fn with_shop[T](
         let answer = answers[asked.len()]
         let now = Clock.elapsed().to_millis()
         asked = asked.push(now)
-        resume(answer)
+        answer?
       }
       return value => (value, asked)
     }
@@ -186,7 +186,6 @@ test "each try cleans up before the next one" {
   }) {
     Log.write(text) => {
       lines = lines.push(text)
-      resume(())
     }
   }
 

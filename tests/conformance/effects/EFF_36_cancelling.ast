@@ -14,7 +14,6 @@ fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
   (value, events)
@@ -231,7 +230,7 @@ test "a handler stopping a defer of a cancelled task panics" {
       1
     })
   }) {
-    Abort.stop() => None
+    Abort.stop() => stop None
   }
   ()
 }
@@ -255,7 +254,7 @@ test "a handler stopping a defer during sibling failure panics even inside attem
 
     true
   }) {
-    Abort.stop() => false
+    Abort.stop() => stop false
   }
 
   ()

@@ -79,8 +79,9 @@ pub(pkg) fn in_folder[T, E](
 
     Storage.make_link(purpose, lives) => match links {
       Some(links) => links.make(purpose, lives)
-      None =>
-        Fail.raise(Invalid("this storage has no links, because `storage.in_folder` was given no `links`"))
+      None => Fail.raise(
+        Invalid("this storage has no links, because `storage.in_folder` was given no `links`"),
+      )
     }
 
     Storage.begin_upload(key, about, has_sums) =>

@@ -45,7 +45,7 @@ pub fn in_folder[T, E](
         }
       })
 
-      resume(Ok(outcome))
+      outcome
     }
 
     Clearing.settle(trade) => {
@@ -67,7 +67,7 @@ pub fn in_folder[T, E](
         }
       })
 
-      resume(Ok(outcome))
+      outcome
     }
 
     Clearing.release(order) => {
@@ -82,10 +82,10 @@ pub fn in_folder[T, E](
         }
       })
 
-      resume(Ok(outcome))
+      outcome
     }
 
-    Clearing.account(trader) => resume(Ok(Ok(current.account_view(trader))))
-    Clearing.ledger() => resume(Ok(Ok(current.views())))
+    Clearing.account(trader) => Ok(current.account_view(trader))
+    Clearing.ledger() => Ok(current.views())
   }
 }

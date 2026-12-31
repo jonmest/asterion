@@ -41,10 +41,10 @@ fn input[E](rows: i64, body: fn() -> Unit does (Input, E)) -> Unit does Stop, E 
       if left == 0 {
         row += 1
         left = row
-        resume('\n')
+        '\n'
       } else {
         left -= 1
-        resume('$')
+        '$'
       }
     }
   }
@@ -55,9 +55,8 @@ fn sum(rows: i64) -> i64 {
   handle input(rows, parse) {
     Found.dollars(count) => {
       sum += count
-      resume(())
     }
-    Stop.now() => ()
+    Stop.now() => stop
   }
   sum
 }

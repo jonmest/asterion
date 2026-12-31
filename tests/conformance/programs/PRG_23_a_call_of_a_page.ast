@@ -17,8 +17,8 @@ let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
 fn at[T, E](address: String, body: fn() -> T does (Stock, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Stock.left(item) => resume(service.call("left").argument("item", item).send())
-    Stock.take(item) => resume(service.call("take").argument("item", item).send_result())
+    Stock.left(item) => service.call("left").argument("item", item).send()?
+    Stock.take(item) => service.call("take").argument("item", item).send_result()?
   }
 }
 
@@ -43,10 +43,10 @@ fn shelf[T](count: i32, body: fn() -> T does Http) -> (T, Array[String]) {
     })
     body()
   } {
-    Stock.left(_) => resume(Ok(count))
+    Stock.left(_) => count
     Stock.take(item) => {
       if count > 0 { count -= 1 }
-      resume(Ok(if count > 0 { Ok(count) } else { Err("the last ${item} is gone") }))
+      if count > 0 { Ok(count) } else { Err("the last ${item} is gone") }
     }
   }
 

@@ -24,14 +24,12 @@ let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
 fn at[T, E](address: String, body: fn() -> T does (Stock, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Stock.left(item) => resume(service.call("left").argument("item", item).send())
-    Stock.take(item, count) => resume(
-      service
-        .call("take")
-        .argument("item", item)
-        .argument("count", count)
-        .send_result(),
-    )
+    Stock.left(item) => service.call("left").argument("item", item).send()?
+    Stock.take(item, count) => service
+      .call("take")
+      .argument("item", item)
+      .argument("count", count)
+      .send_result()?
   }
 }
 
@@ -48,12 +46,12 @@ fn answer(request: Request) -> Response does Stock {
 fn stock_in_memory[T, E](shelf: Map[String, u32], body: fn() -> T does (Stock, E)) -> T does E {
   let mut shelf = shelf
   handle body() {
-    Stock.left(item) => resume(Ok(shelf.get(item).unwrap_or(0)))
+    Stock.left(item) => shelf.get(item).unwrap_or(0)
 
     Stock.take(item, count) => {
       let taken = take(shelf, item, count)
       if let Ok(left) = taken { shelf = shelf.insert(item, left) }
-      resume(Ok(taken))
+      taken
     }
   }
 }

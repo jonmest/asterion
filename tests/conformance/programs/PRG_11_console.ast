@@ -22,20 +22,20 @@ fn typed_lines[E](lines: Array[String], code: fn() -> Unit does (Console, E)) ->
     Console.read_line() => {
       let line = lines.get(next)
       next = next + 1
-      resume(line)
+      line
     }
 
     // What `console.read_all` asks for until there is nothing.
     Console.read_bytes(_) => {
       let line = lines.get(next)
       next = next + 1
-      resume(line.map(fn(line) "${line}\n".to_bytes()).unwrap_or([]))
+      line.map(fn(line) "${line}\n".to_bytes()).unwrap_or([])
     }
 
-    Console.write_bytes(_) => resume(())
-    Console.write_error(_) => resume(())
-    Console.terminal(_) => resume(None)
-    Console.read_secret() => resume(None)
+    Console.write_bytes(_) => ()
+    Console.write_error(_) => ()
+    Console.terminal(_) => None
+    Console.read_secret() => None
     return _ => ""
   }
 }

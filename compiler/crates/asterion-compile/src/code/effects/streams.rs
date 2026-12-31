@@ -300,7 +300,6 @@ impl Lowering<'_, '_> {
     pub(crate) fn return_(
         &mut self,
         value: Option<asterion_resolve::ExprId>,
-        variant: &str,
     ) -> Result<Expr, ErrorReported> {
         let ty = match value {
             Some(value) => self.code.ty(value),
@@ -316,7 +315,28 @@ impl Lowering<'_, '_> {
             return Ok(Expr::Return(value));
         }
         let ty = self.answering.outcome_or(ty);
-        let value = self.left_with(variant, value);
+        let value = self.left_with("Ok", value);
+        self.return_from_loop(value, ty)
+    }
+
+    /// `stop value` before the end of a clause, whose code is a closure then.
+    // [EFF-13]
+    pub(crate) fn stop(
+        &mut self,
+        value: Option<asterion_resolve::ExprId>,
+    ) -> Result<Expr, ErrorReported> {
+        let ty = value.and_then(|value| self.code.ty(value));
+        let never_ends = matches!(ty, Some(asterion_check::Ty::Primitive(Primitive::Never)));
+        let value = self.stopped(value)?;
+        if never_ends && !self.answering.keeps_failures() {
+            return Ok(Expr::Return(value));
+        }
+        let ty = match self.answering.whole() {
+            Some(whole) => self.ty(Some(whole), NodeId::ROOT)?,
+            None => Ty::Unit,
+        };
+        let ty = self.answering.outcome_or(ty);
+        let value = self.left_with("Err", value);
         self.return_from_loop(value, ty)
     }
 

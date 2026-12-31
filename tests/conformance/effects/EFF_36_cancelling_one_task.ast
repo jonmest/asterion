@@ -14,7 +14,6 @@ fn logged[T](body: fn() -> T does (Log, Async)) -> (T, Array[String]) {
     handle body() {
       Log.write(text) => {
         lines = lines.push(text)
-        resume(())
       }
     }
   }

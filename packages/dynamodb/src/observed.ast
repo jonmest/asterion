@@ -94,7 +94,7 @@ pub fn logged[T, E](
         _ => if took > longest { log.warning("slow DynamoDB", fields:) }
       }
 
-      resume(answer)
+      answer?
     }
   }
 }
@@ -144,7 +144,7 @@ pub fn measured[T, E](body: fn() -> T does (Dynamo, E)) -> T does Dynamo, Metric
       if let Err(error) = answer {
         failures.count(labels: [operation, table, kind_of(error)])
       }
-      resume(answer)
+      answer?
     }
   }
 }
@@ -196,7 +196,7 @@ pub fn traced[T, E](body: fn() -> T does (Dynamo, E)) -> T does Dynamo, Trace, E
         _ => {}
       }
 
-      resume(answer)
+      answer?
     }
   }
 }

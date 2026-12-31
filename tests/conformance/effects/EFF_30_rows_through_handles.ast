@@ -4,11 +4,11 @@
 effect Ask { fn ask() -> i32 }
 
 fn one[E](hidden: fn() -> i32 does E) -> i32 does E {
-  handle hidden() * 10 + Ask.ask() { Ask.ask() => resume(1) }
+  handle hidden() * 10 + Ask.ask() { Ask.ask() => 1 }
 }
 
 fn named[E](code: fn() -> i32 does (Ask, E)) -> i32 does E {
-  handle code() { Ask.ask() => resume(2) }
+  handle code() { Ask.ask() => 2 }
 }
 
 fn both[E](hidden: fn() -> i32 does E) -> i32 does E {
@@ -16,7 +16,7 @@ fn both[E](hidden: fn() -> i32 does E) -> i32 does E {
 }
 
 fn five(code: fn() -> i32 does Ask) -> i32 {
-  handle code() { Ask.ask() => resume(5) }
+  handle code() { Ask.ask() => 5 }
 }
 
 test "the hidden effect goes to the handler further out" {
@@ -29,7 +29,7 @@ test "the named effect is handled" { assert(named(Ask.ask) == 2) }
 effect Log { fn log(n: i32) -> Unit }
 
 fn twice[E](code: fn() -> i32 does (Ask, E)) -> i32 does E {
-  handle code() + code() { Ask.ask() => resume(3) }
+  handle code() + code() { Ask.ask() => 3 }
 }
 
 fn logged[E](code: fn() -> i32 does (Log, E)) -> i32 does E {
@@ -37,7 +37,6 @@ fn logged[E](code: fn() -> i32 does (Log, E)) -> i32 does E {
   let value = handle code() {
     Log.log(n) => {
       total = total + n
-      resume(())
     }
   }
   value + total

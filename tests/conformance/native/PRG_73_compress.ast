@@ -162,7 +162,7 @@ fn collected[T, E](
   body: fn() -> T does (Collect, E),
 ) -> T does E {
   handle body() {
-    Collect.collect(part) => resume(add(part))
+    Collect.collect(part) => add(part)
   }
 }
 

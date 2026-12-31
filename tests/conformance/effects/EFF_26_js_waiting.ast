@@ -7,7 +7,6 @@ fn collect[T, E](body: fn() -> T does (Async, E)) -> (T, Array[i64]) does E {
   let value = handle body() {
     Async.sleep(duration) => {
       seen = seen.push(duration.to_millis())
-      resume(())
     }
   }
   (value, seen)
@@ -254,7 +253,6 @@ test "tail recursion that waits 100000 times does not overflow the stack" {
   let result = handle count_down(100000) {
     Async.sleep(_) => {
       count = count + 1
-      resume(())
     }
   }
   assert(result == 0)
@@ -269,13 +267,13 @@ fn waiting_db[T, E](body: fn() -> T does (Db, E)) -> T does (Async, E) {
   handle body() {
     Db.load(id) => {
       Async.sleep(Duration.millis(5))
-      resume("row ${id}")
+      "row ${id}"
     }
   }
 }
 
 fn sync_db[T, E](body: fn() -> T does (Db, E)) -> T does E {
-  handle body() { Db.load(id) => resume("mem ${id}") }
+  handle body() { Db.load(id) => "mem ${id}" }
 }
 
 type Loader = { load: fn(i32) -> String does Db }
@@ -377,7 +375,7 @@ test "same function works under both waiting and plain handlers, including store
 effect Cache { fn get(id: i32) -> String }
 
 fn memory_cache[T, E](body: fn() -> T does (Cache, E)) -> T does E {
-  handle body() { Cache.get(id) => resume("cache ${id}") }
+  handle body() { Cache.get(id) => "cache ${id}" }
 }
 
 fn find_and_cache(id: i32) -> String does Cache, Db {
@@ -385,7 +383,7 @@ fn find_and_cache(id: i32) -> String does Cache, Db {
 }
 
 fn hidden_db[E](outer: fn() -> String does E) -> String does E {
-  handle "${outer()}|${find(99)}" { Db.load(id) => resume("local ${id}") }
+  handle "${outer()}|${find(99)}" { Db.load(id) => "local ${id}" }
 }
 
 test "waiting and plain effects compose in both nestings and respect shadowing" {
@@ -408,14 +406,14 @@ test "clauses waiting after resume or stopping work with waiting and plain code"
     let stop_after_wait = handle find(1) {
       Db.load(_) => {
         Async.sleep(Duration.millis(2))
-        "stopped"
+        stop "stopped"
       }
     }
 
     let stop_no_wait = handle {
       Async.sleep(Duration.millis(3))
       find(1)
-    } { Db.load(_) => "instant" }
+    } { Db.load(_) => stop "instant" }
 
     let wait_after_resume = handle find(4) {
       Db.load(id) => {
@@ -428,7 +426,7 @@ test "clauses waiting after resume or stopping work with waiting and plain code"
     let wait_both_and_stop = handle "${find(1)},${find(0)}" {
       Db.load(id) => if id == 0 {
         Async.sleep(Duration.millis(7))
-        "cut"
+        stop "cut"
       } else {
         Async.sleep(Duration.millis(8))
         let answer = resume("v${id}")
@@ -461,7 +459,7 @@ test "failures are caught inside and outside a waiting handler" {
       handle find(5) {
         Db.load(id) => {
           Async.sleep(Duration.millis(11))
-          Fail.raise("down ${id}")
+          stop Fail.raise("down ${id}")
         }
       }
     }
@@ -515,7 +513,7 @@ test "defer runs in order under a waiting handler on return, failure, and stop" 
       } {
         Db.load(_) => {
           Async.sleep(Duration.millis(4))
-          "halted"
+          stop "halted"
         }
       }
 
@@ -523,7 +521,6 @@ test "defer runs in order under a waiting handler on return, failure, and stop" 
     } {
       Trace.note(step) => {
         steps = steps.push(step)
-        resume(())
       }
     }
   })
@@ -548,20 +545,20 @@ test "defer runs in order under a waiting handler on return, failure, and stop" 
 effect Net2 { fn fetch(id: i32) -> String }
 
 fn db_over_net[T, E](body: fn() -> T does (Db, E)) -> T does (Net2, E) {
-  handle body() { Db.load(id) => resume(Net2.fetch(id)) }
+  handle body() { Db.load(id) => Net2.fetch(id) }
 }
 
 fn waiting_net[T, E](body: fn() -> T does (Net2, E)) -> T does (Async, E) {
   handle body() {
     Net2.fetch(id) => {
       Async.sleep(Duration.millis(7))
-      resume("net ${id}")
+      "net ${id}"
     }
   }
 }
 
 fn sync_net[T, E](body: fn() -> T does (Net2, E)) -> T does E {
-  handle body() { Net2.fetch(id) => resume("localnet ${id}") }
+  handle body() { Net2.fetch(id) => "localnet ${id}" }
 }
 
 test "two-level handler propagates waiting from outer effect through inner handler" {
@@ -588,7 +585,6 @@ test "tail recursion under a waiting handler runs 100000 deep" {
   } {
     Async.sleep(_) => {
       count = count + 1
-      resume(())
     }
   }
 
@@ -607,11 +603,11 @@ fn read_both() -> (i32, String) does BoxCell[i32], BoxCell[String] {
 test "parameterized effect distinguishes waiting and plain type arguments" {
   let (result, seen) = collect(fn() {
     handle {
-      handle read_both() { BoxCell[String].read() => resume("ok") }
+      handle read_both() { BoxCell[String].read() => "ok" }
     } {
       BoxCell[i32].read() => {
         Async.sleep(Duration.millis(3))
-        resume(42)
+        42
       }
     }
   })
@@ -672,14 +668,14 @@ fn both_db[E](g: fn() -> String does E) -> String does Db, E {
 }
 
 fn inner_sync_db[E](g: fn() -> String does E) -> String does E {
-  handle both_db(g) { Db.load(id) => resume("in ${id}") }
+  handle both_db(g) { Db.load(id) => "in ${id}" }
 }
 
 fn inner_wait_db[E](g: fn() -> String does E) -> String does Async, E {
   handle both_db(g) {
     Db.load(id) => {
       Async.sleep(Duration.millis(2))
-      resume("iw ${id}")
+      "iw ${id}"
     }
   }
 }
@@ -741,19 +737,19 @@ test "edge cases: trait wrappers, kept closures, trait values, defaults, multi-o
     let j = handle use_multi() {
       MultiOp.slow(x) => {
         Async.sleep(Duration.millis(4))
-        resume(x + 1)
+        x + 1
       }
-      MultiOp.fast(x) => resume(x * 2)
+      MultiOp.fast(x) => x * 2
     }
 
     let k = handle find_or_fail(-4)? {
       Db.load(id) => {
         Async.sleep(Duration.millis(6))
-        resume("r${id}")
+        "r${id}"
       }
       Fail.raise(msg) => {
         Async.sleep(Duration.millis(7))
-        "caught:${msg}"
+        stop "caught:${msg}"
       }
     }
 
@@ -764,7 +760,6 @@ test "edge cases: trait wrappers, kept closures, trait values, defaults, multi-o
       } {
         Async.sleep(_) => {
           let _ = find(13)
-          resume(())
         }
       }
     })
@@ -774,7 +769,7 @@ test "edge cases: trait wrappers, kept closures, trait values, defaults, multi-o
       find(0)
     } {
       Db.load(id) => if id == 0 {
-        "cut"
+        stop "cut"
       } else {
         "${resume("ok")}!"
       }

@@ -40,39 +40,39 @@ pub(pkg) fn checked[T, E](
     }
 
     Files.read_part(file, count) => {
-        read_of("read", file)?
-        Files.read_part(file, count)?
-      }
+      read_of("read", file)?
+      Files.read_part(file, count)?
+    }
 
     Files.next_line(file) => {
-        read_of("read", file)?
-        Files.next_line(file)?
-      }
+      read_of("read", file)?
+      Files.next_line(file)?
+    }
 
     Files.read_part_at(file, position, count) => {
-        read_of("read", file)?
-        Files.read_part_at(file, position, count)?
-      }
+      read_of("read", file)?
+      Files.read_part_at(file, position, count)?
+    }
 
     Files.write_part(file, bytes) => {
-        change_of("write", file)?
-        Files.write_part(file, bytes)?
-      }
+      change_of("write", file)?
+      Files.write_part(file, bytes)?
+    }
 
     Files.write_part_at(file, position, bytes) => {
-        change_of("write", file)?
-        Files.write_part_at(file, position, bytes)?
-      }
+      change_of("write", file)?
+      Files.write_part_at(file, position, bytes)?
+    }
 
     Files.resize(file, size) => {
-        change_of("set the size of", file)?
-        Files.resize(file, size)?
-      }
+      change_of("set the size of", file)?
+      Files.resize(file, size)?
+    }
 
     Files.keep_file(file, is_lasting) => {
-        change_of("keep", file)?
-        Files.keep_file(file, is_lasting)?
-      }
+      change_of("keep", file)?
+      Files.keep_file(file, is_lasting)?
+    }
 
     Files.go_to(file, position) => Files.go_to(file, position)?
     Files.place_in(file) => Files.place_in(file)?
@@ -93,55 +93,53 @@ pub(pkg) fn checked[T, E](
     Files.read_link(path) => { Files.read_link(reads("read the link", path)?)? }
     Files.real_path(path) => { Files.real_path(reads("find", path)?)? }
     Files.space(path) => { Files.space(reads("look at the disk of", path)?)? }
-    Files.create_folder(path) =>
-      { Files.create_folder(changes("create the folder", path)?)? }
-    Files.create_link(path, to) =>
-      { Files.create_link(changes("create the link", path)?, to)? }
+    Files.create_folder(path) => { Files.create_folder(changes("create the folder", path)?)? }
+    Files.create_link(path, to) => { Files.create_link(changes("create the link", path)?, to)? }
     Files.remove(path) => { Files.remove(changes("remove", path)?)? }
     Files.remove_all(path) => { Files.remove_all(changes("remove", path)?)? }
 
     Files.set_permissions(path, permissions) => {
-        Files.set_permissions(changes("change the permissions of", path)?, permissions)?
-      }
+      Files.set_permissions(changes("change the permissions of", path)?, permissions)?
+    }
 
     Files.set_owner(path, user, group) => {
-        Files.set_owner(changes("change the owner of", path)?, user, group)?
-      }
+      Files.set_owner(changes("change the owner of", path)?, user, group)?
+    }
 
     Files.change_dates(path, changed, read) => {
-        Files.change_dates(changes("change the dates of", path)?, changed, read)?
-      }
+      Files.change_dates(changes("change the dates of", path)?, changed, read)?
+    }
 
     Files.create_hard_link(path, to) => {
       {
-          Files.create_hard_link(changes("create the link", path)?, reads("create a link to", to)?)?
-        }
+        Files.create_hard_link(changes("create the link", path)?, reads("create a link to", to)?)?
+      }
     }
 
     Files.move(from, to) => {
       {
-          Files.move(changes("move", from)?, changes("move `${from}` to", to)?)?
-        }
+        Files.move(changes("move", from)?, changes("move `${from}` to", to)?)?
+      }
     }
 
     Files.copy_file(from, to, keep_dates) => {
       let target = "copy `${from}` to"
       {
-          Files.copy_file(reads("copy", from)?, changes(target, to)?, keep_dates)?
-        }
+        Files.copy_file(reads("copy", from)?, changes(target, to)?, keep_dates)?
+      }
     }
 
     Files.copy_tree(from, to, links, leave_out) => {
       let target = "copy `${from}` to"
       {
-          Files.copy_tree(reads("copy", from)?, changes(target, to)?, links, leave_out)?
-        }
+        Files.copy_tree(reads("copy", from)?, changes(target, to)?, links, leave_out)?
+      }
     }
 
     Files.create_temporary_folder() => {
-        let _ = changes("create a folder in", Files.folder(Temporary)?)?
-        Files.create_temporary_folder()?
-      }
+      let _ = changes("create a folder in", Files.folder(Temporary)?)?
+      Files.create_temporary_folder()?
+    }
 
     Files.folder(place) => Files.folder(place)?
 

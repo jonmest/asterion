@@ -44,7 +44,7 @@ fn out_of_a_failing_handle(x: i32) -> i32 {
     if x == 1 { Fail.raise("one") }
     x
   } {
-    Fail.raise(_) => 0
+    Fail.raise(_) => stop 0
   }
 }
 
@@ -57,7 +57,7 @@ fn out_of_a_handle(x: i32) -> i32 {
     }
     1
   } {
-    Ask.ask() => resume(x)
+    Ask.ask() => x
     return _ => 7
   }
 
@@ -77,7 +77,7 @@ test "it ends the function from anywhere inside of it" {
 test "it ends only the closure that contains it" {
   let sign = fn(x: i32) {
     if x < 0 { return "minus" }
-    "${handle { if x == 0 { return "zero" }; if x > 5 { Fail.raise(x) }; x > 0 } { Fail.raise(_) => true }}"
+    "${handle { if x == 0 { return "zero" }; if x > 5 { Fail.raise(x) }; x > 0 } { Fail.raise(_) => stop true }}"
   }
   assert(sign(-1) == "minus" && sign(0) == "zero" && sign(1) == "true" && sign(6) == "true")
 }

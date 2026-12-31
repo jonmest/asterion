@@ -44,11 +44,10 @@ impl[T: Encode] Encode for Array[T] {
 fn summed[T: Encode](value: T) -> i32 {
   let mut sum = 0
   handle value.encode() {
-    Writing.starts() => resume(())
-    Writing.ends() => resume(())
+    Writing.starts() => ()
+    Writing.ends() => ()
     Writing.number(n) => {
       sum = sum + 10 / (n - 5)
-      resume(())
     }
   }
   sum

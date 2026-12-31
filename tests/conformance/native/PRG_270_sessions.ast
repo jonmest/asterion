@@ -22,26 +22,23 @@ fn world[T](body: fn() -> T does (World, Clock, Random)) -> T {
   let mut ended: Option[Time] = None
 
   handle body() {
-    Clock.now() => resume(now)
-    Clock.elapsed() => resume(Duration.zero())
-    Clock.zone() => resume(Ok(Zone.utc()))
+    Clock.now() => now
+    Clock.elapsed() => Duration.zero()
+    Clock.zone() => Zone.utc()
 
     World.pass(time) => {
       now = now.plus(time)
-      resume(())
     }
 
     World.set_back(time) => {
       now = now.minus(time)
-      resume(())
     }
 
     World.end_all() => {
       ended = Some(now)
-      resume(())
     }
 
-    World.ended() => resume(ended)
+    World.ended() => ended
 
     Random.bytes(count) => {
       let mut bytes: Array[u8] = []
@@ -49,7 +46,7 @@ fn world[T](body: fn() -> T does (World, Clock, Random)) -> T {
         next = next.wrapping_add(1)
         bytes = bytes.push(next)
       }
-      resume(bytes)
+      bytes
     }
   }
 }
@@ -272,13 +269,13 @@ test "the store has no text that signs anybody in, and has room for only so many
     let watched = fn(request: Request) handle by_store(request) {
       SessionStore.add(id, record) => {
         seen = seen.push((id, record))
-        resume(SessionStore.add(id, record))
+        SessionStore.add(id, record)?
       }
-      SessionStore.find(id) => resume(SessionStore.find(id))
-      SessionStore.change(id, before, after) => resume(SessionStore.change(id, before, after))
-      SessionStore.renew(id, used, ends) => resume(SessionStore.renew(id, used, ends))
-      SessionStore.remove(id) => resume(SessionStore.remove(id))
-      SessionStore.remove_all(person) => resume(SessionStore.remove_all(person))
+      SessionStore.find(id) => SessionStore.find(id)?
+      SessionStore.change(id, before, after) => SessionStore.change(id, before, after)?
+      SessionStore.renew(id, used, ends) => SessionStore.renew(id, used, ends)?
+      SessionStore.remove(id) => SessionStore.remove(id)?
+      SessionStore.remove_all(person) => SessionStore.remove_all(person)?
     }
 
     let one = new_browser().go(post("/in/ada"), watched)

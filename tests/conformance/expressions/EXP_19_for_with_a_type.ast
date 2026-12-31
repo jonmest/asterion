@@ -93,7 +93,6 @@ test "functions in an array have the effects of the type in the loop" {
   } {
     Log.note(text) => {
       notes = notes.push(text)
-      resume(())
     }
   }
 

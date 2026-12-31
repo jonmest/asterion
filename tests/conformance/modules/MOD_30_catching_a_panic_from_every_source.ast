@@ -30,7 +30,6 @@ test "a panic inside of a handler whose clause resumes later is caught" {
     } {
       Log.write(entry) => {
         let _before = entry
-        resume(())
       }
     }
   }

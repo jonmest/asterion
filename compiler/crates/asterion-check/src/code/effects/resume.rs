@@ -14,7 +14,7 @@ use crate::checker::Checker;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Function, Ty, TyId};
 
-pub(crate) use answers::{Answered, Answering};
+pub(crate) use answers::{Answered, Answering, Stop};
 
 /// Whether `resume` can be called.
 #[derive(Debug, Clone, Copy)]

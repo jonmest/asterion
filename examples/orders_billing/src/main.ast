@@ -29,7 +29,6 @@ fn main() {
   handle bill_all()? {
     Bills.add(event) => {
       print_line("${event.customer} pays for ${event.quantity} ${event.item}")
-      resume(())
     }
   }
 }
@@ -47,7 +46,6 @@ fn billed(
       Bills.add(event) => {
         // Under the number of the order, so that the second time changes nothing.
         billed = billed.insert(event.id, event)
-        resume(())
       }
     }
   }?

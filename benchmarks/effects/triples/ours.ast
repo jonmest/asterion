@@ -22,7 +22,7 @@ fn search(size: i64, sum: i64) -> Unit does Found {
   for a in 1..=size {
     for b in 1..a {
       for c in 1..b {
-        handle check(Triple { a, b, c }, sum) { Skip.this() => () }
+        handle check(Triple { a, b, c }, sum) { Skip.this() => stop }
       }
     }
   }
@@ -33,7 +33,6 @@ fn total(size: i64, sum: i64) -> i64 {
   handle search(size, sum) {
     Found.triple(triple) => {
       total = (total + 53 * triple.a + 2809 * triple.b + 148877 * triple.c) % 1000000007
-      resume(())
     }
   }
   total

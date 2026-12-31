@@ -35,10 +35,8 @@ pub(pkg) fn transaction[T, E](
   defer Database.finish(own)
 
   let value = handle body() {
-    Database.run_query(transaction, query) =>
-      Database.run_query(transaction.or(Some(own)), query)?
-    Database.open_rows(transaction, query) =>
-      Database.open_rows(transaction.or(Some(own)), query)?
+    Database.run_query(transaction, query) => Database.run_query(transaction.or(Some(own)), query)?
+    Database.open_rows(transaction, query) => Database.open_rows(transaction.or(Some(own)), query)?
     Database.next_rows(rows) => Database.next_rows(rows)?
     Database.close_rows(rows) => Database.close_rows(rows)
     Database.copy_rows(transaction, table, columns, rows) =>

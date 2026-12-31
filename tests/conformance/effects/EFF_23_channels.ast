@@ -10,7 +10,6 @@ fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
   (value, events)

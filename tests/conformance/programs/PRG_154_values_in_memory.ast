@@ -21,7 +21,7 @@ fn with_shop[T](body: fn() -> T does (Async, Clock, Shop)) -> (T, Array[String])
         asked = asked.push(name)
         let answer = asked.len().try_to_i32().unwrap_or(0)
         Async.sleep(Duration.millis(100))
-        resume(if name == "none" { Err("no ${answer}") } else { Ok(answer) })
+        if name == "none" { Fail.raise("no ${answer}") } else { answer }
       }
       return value => (value, asked)
     }

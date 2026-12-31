@@ -15,7 +15,7 @@ let api: Api = remote.api("/api/notes", version: "1")
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.text(number) => resume(service.call("text").argument("number", number).send())
+    Notes.text(number) => service.call("text").argument("number", number).send()?
   }
 }
 
@@ -33,7 +33,7 @@ fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Async, E {
   handle body() {
     Notes.text(number) => {
       Async.sleep(Duration.millis(100 - number.to_i64()))
-      resume(Ok("note ${number}"))
+      "note ${number}"
     }
   }
 }

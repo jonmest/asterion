@@ -43,7 +43,6 @@ test "other effects of the call stay" {
   }) {
     Log.write(text) => {
       lines = lines.push(text)
-      resume(())
     }
   }
 

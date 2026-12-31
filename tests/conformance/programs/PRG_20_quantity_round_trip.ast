@@ -25,7 +25,7 @@ let api: Api = remote.api("/api/shop", version: "1")
 fn at[T, E](address: String, body: fn() -> T does (Shop, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Shop.pass_quantity(q) => resume(service.call("pass_quantity").argument("q", q).send())
+    Shop.pass_quantity(q) => service.call("pass_quantity").argument("q", q).send()?
   }
 }
 
@@ -43,7 +43,7 @@ fn service[T, E](body: fn() -> T does (Shop, E)) -> (T, Array[String]) does E {
   let value = handle body() {
     Shop.pass_quantity(q) => {
       seen = seen.push("${q}")
-      resume(Ok(q))
+      q
     }
   }
   (value, seen)

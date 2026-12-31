@@ -40,9 +40,9 @@ test "an own handler lets the clock go back, and the other one goes on" {
   }
 
   let took = handle measured(work) {
-    Clock.now() => resume(now)
-    Clock.elapsed() => resume(elapsed)
-    Clock.zone() => resume(Ok(Zone.utc()))
+    Clock.now() => now
+    Clock.elapsed() => elapsed
+    Clock.zone() => Zone.utc()
   }
 
   assert(took == duration"3s" && now == moment("2027-01-31T11:00:00Z"))

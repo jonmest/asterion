@@ -47,9 +47,9 @@ let api: Api = remote.api("/api/notes", version: "1", reads: ["list", "one"])
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.list(words) => resume(service.call("list").argument("words", words).send())
-    Notes.one(id) => resume(service.call("one").argument("id", id).send())
-    Notes.changes() => resume(service.call("changes").send_feed())
+    Notes.list(words) => service.call("list").argument("words", words).send()?
+    Notes.one(id) => service.call("one").argument("id", id).send()?
+    Notes.changes() => service.call("changes").send_feed()?
   }
 }
 
@@ -75,9 +75,9 @@ fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
         Note { id: 1, title: "Tea ${count}" },
         Note { id: 2, title: "Cake ${count}" },
       ]
-      resume(Ok(Versioned { version: 4, value: all.filter(fn(note) note.title.contains(words)) }))
+      Versioned { version: 4, value: all.filter(fn(note) note.title.contains(words)) }
     }
-    Notes.one(id) => resume(Ok(Note { id, title: "Note ${id}" }))
+    Notes.one(id) => Note { id, title: "Note ${id}" }
     Notes.changes() => panic("a test says itself what the page hears")
   }
 }

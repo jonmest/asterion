@@ -18,7 +18,7 @@ fn counted[T, E](body: fn() -> T does (Random, E)) -> T does E {
         next = next.wrapping_add(1)
         bytes = bytes.push(next)
       }
-      resume(bytes)
+      bytes
     }
   }
 }
@@ -61,7 +61,7 @@ test "a sealed text is AES-256-GCM as others have it" {
   let key = Key.from_bytes(secret).expect("a key")
   let nonce = bytes("4da5bf8dfd5852c1ea12379d")
 
-  let sealed = handle key.seal([]) { Random.bytes(_) => resume(nonce) }
+  let sealed = handle key.seal([]) { Random.bytes(_) => nonce }
   assert(sealed == [1].concat(nonce).concat(bytes("4771a7c404a472966cea8f73c8bfe17a")))
 }
 

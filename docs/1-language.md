@@ -682,6 +682,35 @@ shop { Shop.buy("cake") }   // Err("we have no cake")
 
 If the work of a clause can fail itself, write `save(order)?`. If the operation cannot fail, or only in another way, that is an error: look at the `Result` in the clause, turn the failure into the other one with `map_err`, or end the `handle` with `stop`.
 
+The value of a `stop` is that of the `handle`, so a failure in it goes to the code around the `handle`. This clause has both kinds. A book that nobody has is a failure of the one call, and without a card, everything ends:
+
+```ml
+effect Loans {
+  fn borrow(title: String) -> i32 does Fail[String]
+}
+
+type LoanError = | NoCard
+
+fn shelf_of(title: String) -> i32 does Fail[String] {
+  if title == "Emma" { 3 } else { Fail.raise("we have no ${title}") }
+}
+
+fn loans[T, E](
+  card: Option[i32],
+  body: fn() -> T does (Loans, E),
+) -> T does Fail[LoanError], E {
+  handle body() {
+    Loans.borrow(title) => {
+      let number = match card {
+        Some(number) => number
+        None => stop Fail.raise(NoCard)   // ends the `handle`
+      }
+      number * 100 + shelf_of(title)?     // goes to whoever called `Loans.borrow`
+    }
+  }
+}
+```
+
 `effect App = Store, Shop` gives several effects one name, for functions that need all of them.
 
 ### Code after the Answer

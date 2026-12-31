@@ -64,8 +64,8 @@ import tasks (Tasks)
 pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Tasks, E)) -> T does Http, E {
   let service = remote.service(tasks.api, address)
   handle body() {
-    Tasks.all() => resume(service.call("all").send())
-    Tasks.add(title) => resume(service.call("add").argument("title", title).send_result())
+    Tasks.all() => service.call("all").send()?
+    Tasks.add(title) => service.call("add").argument("title", title).send_result()?
   }
 }
 
@@ -164,11 +164,11 @@ test "Enter adds a task, and a task without a title says why" {
 fn tasks[T, E](titles: Array[String], body: fn() -> T does (Tasks, E)) -> T does E {
   let mut titles = titles
   handle body() {
-    Tasks.all() => resume(Ok(titles))
+    Tasks.all() => titles
     Tasks.add(text) => {
       let checked = PACKAGE_NAME_api.checked(text)
       if let Ok(title) = checked { titles = titles.push(title) }
-      resume(Ok(checked.map(fn(_) ())))
+      checked.map(fn(_) ())
     }
   }
 }
@@ -211,11 +211,11 @@ import std/system/env (Env)
 fn in_memory[T, E](body: fn() -> T does (Tasks, E)) -> T does E {
   let mut titles: Array[String] = []
   handle body() {
-    Tasks.all() => resume(Ok(titles))
+    Tasks.all() => titles
     Tasks.add(text) => {
       let checked = PACKAGE_NAME_api.checked(text)
       if let Ok(title) = checked { titles = titles.push(title) }
-      resume(Ok(checked.map(fn(_) ())))
+      checked.map(fn(_) ())
     }
   }
 }

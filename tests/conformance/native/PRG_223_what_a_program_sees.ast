@@ -164,14 +164,13 @@ test "a trace that nobody keeps has no span of a statement" {
   }
 
   let result: Result[Unit, DatabaseError] = handle work() {
-    Trace.current() => resume(None)
+    Trace.current() => None
     Trace.begin(_) => {
       let context = SpanContext { trace: "", span: "", is_kept: false, state: "" }
-      resume(Some((context, Time.from_unix_millis(0), Duration.zero())))
+      Some((context, Time.from_unix_millis(0), Duration.zero()))
     }
     Trace.end(_) => {
       ended += 1
-      resume(())
     }
   }
 

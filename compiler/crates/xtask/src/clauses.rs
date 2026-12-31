@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::iter;
 use std::ops::Range;
 
 use asterion_syntax::ast::{self, AstNode, Expr, Statement};
@@ -253,6 +254,11 @@ fn convert(clause: &ast::Clause, file: &str, operations: &Operations, changes: &
         changes
             .notes
             .push((at, format!("`{written}` goes on after `resume`")));
+        for end in &ends {
+            if !comes_after(end.syntax(), clause.syntax(), &resumes) {
+                stop(end, changes);
+            }
+        }
         return;
     }
     note_failures(clause.syntax(), &written, changes);
@@ -264,6 +270,21 @@ fn convert(clause: &ast::Clause, file: &str, operations: &Operations, changes: &
             _ => stop(end, changes),
         }
     }
+}
+
+/// Whether one of the calls is in `end`, or in what runs before it.
+fn comes_after(end: &SyntaxNode, clause: &SyntaxNode, calls: &[ast::CallExpr]) -> bool {
+    let is_in = |node: &SyntaxNode| {
+        let mut calls = calls.iter();
+        calls.any(|call| node.text_range().contains_range(call.syntax().text_range()))
+    };
+    let mut around = end.ancestors().take_while(|node| node != clause);
+    is_in(end)
+        || around.any(|node| {
+            let is_branch = matches!(node.kind(), SyntaxKind::MatchArm);
+            let mut before = iter::successors(node.prev_sibling(), SyntaxNode::prev_sibling);
+            !is_branch && before.any(|node| node.kind() != SyntaxKind::Block && is_in(&node))
+        })
 }
 
 /// The calls of the `resume` of a clause.

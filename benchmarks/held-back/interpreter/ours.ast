@@ -96,11 +96,11 @@ effect Tokens {
 fn from_array[T, E](tokens: Array[Token], body: fn() -> T does (Tokens, E)) -> T does E {
   let mut at: usize = 0
   handle body() {
-    Tokens.peek() => resume(tokens.get(at).unwrap_or(End))
+    Tokens.peek() => tokens.get(at).unwrap_or(End)
     Tokens.next() => {
       let token = tokens.get(at).unwrap_or(End)
       at += 1
-      resume(token)
+      token
     }
   }
 }
@@ -364,7 +364,6 @@ fn printed(text: String) -> Array[i64] does Fail[Problem] {
   let outcome = handle run_all(program.statements, Map.new(), program.functions) {
     Output.print(number) => {
       printed = printed.push(number)
-      resume(())
     }
   }
 

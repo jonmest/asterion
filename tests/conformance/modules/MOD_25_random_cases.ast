@@ -105,7 +105,6 @@ test "a block has the effects of the test" {
   handle random_cases(100, body: fn() Count.add()) {
     Count.add() => {
       count = count + 1
-      resume(())
     }
   }
   assert(count == 100)

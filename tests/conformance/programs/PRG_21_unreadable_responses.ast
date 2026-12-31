@@ -33,10 +33,10 @@ let api: Api = remote.api("/api/notes", version: "1")
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.count() => resume(service.call("count").send())
-    Notes.add(title) => resume(service.call("add").argument("title", title).send_result())
-    Notes.amount() => resume(service.call("amount").send())
-    Notes.changes() => resume(service.call("changes").send_feed())
+    Notes.count() => service.call("count").send()?
+    Notes.add(title) => service.call("add").argument("title", title).send_result()?
+    Notes.amount() => service.call("amount").send()?
+    Notes.changes() => service.call("changes").send_feed()?
   }
 }
 

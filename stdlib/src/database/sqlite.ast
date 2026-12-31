@@ -173,10 +173,8 @@ pub fn database[T, E](
 pub fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E {
   let pool = sqlite_memory()
   handle body() {
-    Database.run_query(transaction, query) =>
-      sqlite_memory_run_query(pool, transaction, query)?
-    Database.open_rows(transaction, query) =>
-      sqlite_memory_open_rows(pool, transaction, query)?
+    Database.run_query(transaction, query) => sqlite_memory_run_query(pool, transaction, query)?
+    Database.open_rows(transaction, query) => sqlite_memory_open_rows(pool, transaction, query)?
     Database.next_rows(rows) => sqlite_memory_next_rows(rows)?
     Database.close_rows(rows) => sqlite_memory_close_rows(rows)
     Database.copy_rows(transaction, table, columns, rows) =>

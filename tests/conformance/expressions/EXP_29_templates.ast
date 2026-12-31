@@ -71,7 +71,6 @@ test "escapes are replaced, and the function can have effects" {
   let found = handle logged"x${1}y" {
     Log.write(text) => {
       seen = "${seen}[${text}]"
-      resume(())
     }
   }
   assert(found == 1 && seen == "[x][y]")

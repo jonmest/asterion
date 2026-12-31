@@ -32,7 +32,6 @@ fn scenario() -> Array[String] {
   }) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
 
@@ -80,7 +79,6 @@ test "simulate inside simulate has its own independent clock" {
   }) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
 
@@ -104,13 +102,11 @@ test "simulate inside simulate works with a waiting outer handler" {
         Log.write("outer-wait-start:${label}")
         Async.sleep(Duration.millis(5))
         Log.write("outer-wait-end:${label}")
-        resume(())
       }
     }
   }) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
 
@@ -138,14 +134,12 @@ test "simulate with a waiting outer handler runs inner defer when cancelled" {
       }) {
         OuterWait.pause(_) => {
           Async.sleep(Duration.millis(50))
-          resume(())
         }
       }
     })
   }) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
 
@@ -195,10 +189,9 @@ test "simulate panics when tasks deadlock" {
   }) {
     Slot.put(task) => {
       saved = Some(task)
-      resume(())
     }
     Slot.get() => match saved {
-      Some(task) => resume(task)
+      Some(task) => task
       None => panic("missing task")
     }
   }

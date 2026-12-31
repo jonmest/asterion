@@ -18,7 +18,7 @@ fn counting(body: fn() -> i32 does Counter) -> i32 {
   handle body() {
     Counter.next() => {
       count = count + 1
-      resume(count)
+      count
     }
   }
 }
@@ -45,7 +45,6 @@ test "a failure passes through JavaScript to the call of the JavaScript function
   let found = handle call_failing(refuse) {
     Log.write(text) => {
       written = "${written}${text}"
-      resume(())
     }
   }
   assert(found == Err("refused 1") && written == "deferred")

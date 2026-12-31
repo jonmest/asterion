@@ -24,16 +24,14 @@ let api: Api = remote.api("/api/shop", version: "1", reads: ["find", "is_open"])
 fn at[T, E](address: String, body: fn() -> T does (Shop, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Shop.count(colors, limits) => resume(
-      service
-        .call("count")
-        .argument("colors", colors)
-        .argument("limits", limits)
-        .send_result(),
-    )
-    Shop.find(color) => resume(service.call("find").argument("color", color).send())
-    Shop.is_open() => resume(service.call("is_open").send())
-    Shop.close() => resume(service.call("close").send())
+    Shop.count(colors, limits) => service
+      .call("count")
+      .argument("colors", colors)
+      .argument("limits", limits)
+      .send_result()?
+    Shop.find(color) => service.call("find").argument("color", color).send()?
+    Shop.is_open() => service.call("is_open").send()?
+    Shop.close() => service.call("close").send()?
   }
 }
 
@@ -63,13 +61,11 @@ fn told[T](call: fn() -> T does (Shop, Fail[CallProblem])) -> (Result[T, CallPro
     with at("")
     call()
   } {
-    Shop.count(colors, limits) =>
-      resume(Ok(if colors.contains(Green) { Err(Sold) } else { Ok(limits) }))
-    Shop.find(color) => resume(Ok(Some(color)))
-    Shop.is_open() => resume(Ok(is_open))
+    Shop.count(colors, limits) => if colors.contains(Green) { Err(Sold) } else { Ok(limits) }
+    Shop.find(color) => Some(color)
+    Shop.is_open() => is_open
     Shop.close() => {
       is_open = false
-      resume(Ok(()))
     }
   }
 

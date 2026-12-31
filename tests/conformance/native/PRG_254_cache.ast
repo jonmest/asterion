@@ -32,10 +32,10 @@ test "a cache is never why something fails" {
 
   let away = async.simulated {
     handle redis.cached("a", Never, make) {
-      Redis.send_commands(_, _) => resume(Err(NotConnected("it is away")))
-      Redis.subscribe(_) => resume(Err(NotConnected("it is away")))
-      Redis.next_messages(_) => resume(Ok([]))
-      Redis.unsubscribe(_) => resume(())
+      Redis.send_commands(_, _) => Fail.raise(NotConnected("it is away"))
+      Redis.subscribe(_) => Fail.raise(NotConnected("it is away"))
+      Redis.next_messages(_) => []
+      Redis.unsubscribe(_) => ()
     }
   }
 

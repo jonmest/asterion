@@ -9,11 +9,11 @@ fn sum() -> i32 does Db, Fail[Problem] { Db.query(1)? + Db.query(2)? }
 fn run[E](code: fn() -> i32 does (Db, E)) -> i32 does E {
   handle code() {
     Db.query(table) => match table {
-      1 => resume(Ok(10))
-      2 => resume(Ok(20))
-      3 => resume(Err(NoTable))
-      4 => resume(Err(Busy { seconds: 4 }))
-      _ => -1
+      1 => 10
+      2 => 20
+      3 => Fail.raise(NoTable)
+      4 => Fail.raise(Busy { seconds: 4 })
+      _ => stop -1
     }
   }
 }
@@ -57,11 +57,11 @@ fn logged() -> i32 does Db, Log, Fail[Problem] {
 }
 
 fn quiet[T, E](code: fn() -> T does (Log, E)) -> T does E {
-  handle code() { Log.log(_) => resume(()) }
+  handle code() { Log.log(_) => () }
 }
 
 fn answered() -> i32 does Log, Fail[Problem] {
-  handle logged()? { Db.query(_) => resume(Err(NoTable)) }
+  handle logged()? { Db.query(_) => Fail.raise(NoTable) }
 }
 
 test "the failure leaves a handle that passes on two other effects" {

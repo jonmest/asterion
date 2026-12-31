@@ -10,7 +10,7 @@ use asterion_spec::SpecRule;
 use crate::checker::Checker;
 use crate::code::calls;
 use crate::code::effects::operations::{Handled, Version};
-use crate::code::effects::resume::{Answer, Answered, Impossible, Resume};
+use crate::code::effects::resume::{Answer, Answered, Impossible, Resume, Stop};
 use crate::code::effects::scopes::{Performed, Scope};
 use crate::code::effects::tasks::HandledCode;
 use crate::found::TypesAt;
@@ -86,6 +86,7 @@ impl<'program> Checker<'program, '_> {
             performed: Vec::new(),
             handled: handled.collect(),
             is_deferred: false,
+            is_clause: false,
         });
         let wanted = want.filter(|_| handle.on_return.is_none());
         let value = self.expr(handle.value, wanted);
@@ -348,7 +349,10 @@ impl<'program> Checker<'program, '_> {
                     checker.found.passed.local.insert(*pattern);
                 }
             }
-            checker.stops.push(want);
+            checker.stops.push(Stop {
+                want,
+                scopes: checker.scopes.len(),
+            });
             checker.with_resume(resume, |checker| {
                 if is_never {
                     checker.clause_without_answer(handled.effect, clause, want);

@@ -20,10 +20,9 @@ fn count_down() -> i64 does State {
 fn counted_from(start: i64) -> i64 {
   let mut state = start
   handle count_down() {
-    State.get() => resume(state)
+    State.get() => state
     State.set(value) => {
       state = value
-      resume(())
     }
   }
 }

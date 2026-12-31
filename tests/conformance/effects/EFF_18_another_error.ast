@@ -61,7 +61,6 @@ fn with_log[T, E](body: fn() -> T does (Log, E)) -> (T, Array[String]) does E {
   let value = handle body() {
     Log.write(text) => {
       lines = lines.push(text)
-      resume(())
     }
   }
   (value, lines)

@@ -46,11 +46,9 @@ fn both(log: Job[Log], count: Job[Count]) -> Array[String] {
   } {
     Keep[Job[Log]].keep(value) => {
       names = names.push("log ${value.name}")
-      resume(())
     }
     Keep[Job[Count]].keep(value) => {
       names = names.push("count ${value.name}")
-      resume(())
     }
   }
 

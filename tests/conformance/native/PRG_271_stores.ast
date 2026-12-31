@@ -134,15 +134,15 @@ fn without[T, E](
   }
 
   handle body() {
-    SessionStore.find(id) => resume(or_away("find").and_then(fn(_) SessionStore.find(id)))
-    SessionStore.add(id, one) => resume(or_away("add").and_then(fn(_) SessionStore.add(id, one)))
+    SessionStore.find(id) => or_away("find").and_then(fn(_) SessionStore.find(id))?
+    SessionStore.add(id, one) => or_away("add").and_then(fn(_) SessionStore.add(id, one))?
     SessionStore.change(id, before, after) =>
-      resume(or_away("change").and_then(fn(_) SessionStore.change(id, before, after)))
+      or_away("change").and_then(fn(_) SessionStore.change(id, before, after))?
     SessionStore.renew(id, used, ends) =>
-      resume(or_away("renew").and_then(fn(_) SessionStore.renew(id, used, ends)))
-    SessionStore.remove(id) => resume(or_away("remove").and_then(fn(_) SessionStore.remove(id)))
+      or_away("renew").and_then(fn(_) SessionStore.renew(id, used, ends))?
+    SessionStore.remove(id) => or_away("remove").and_then(fn(_) SessionStore.remove(id))?
     SessionStore.remove_all(person) =>
-      resume(or_away("remove_all").and_then(fn(_) SessionStore.remove_all(person)))
+      or_away("remove_all").and_then(fn(_) SessionStore.remove_all(person))?
   }
 }
 
@@ -196,11 +196,11 @@ fn slow_to_set[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Async, E 
     Redis.send_commands(commands, wait) => {
       let sets = commands.any(fn(command) command.text().starts_with("set"))
       if sets { Async.sleep(Duration.seconds(1)) }
-      resume(Redis.send_commands(commands, wait))
+      Redis.send_commands(commands, wait)?
     }
-    Redis.subscribe(topics) => resume(Redis.subscribe(topics))
-    Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
-    Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+    Redis.subscribe(topics) => Redis.subscribe(topics)?
+    Redis.next_messages(subscription) => Redis.next_messages(subscription)?
+    Redis.unsubscribe(subscription) => Redis.unsubscribe(subscription)
   }
 }
 
