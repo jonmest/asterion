@@ -81,9 +81,8 @@ impl Default for Room {
     }
 }
 
-/// The next bytes that come from `reader`, at most `most`, and none at its end. The memory for them is made when it is
-/// asked, and goes again if nothing is there yet: a connection that waits has none, and what is given back has little
-/// more than it needs.
+/// The next bytes that come from `reader`, at most `most`, and none at its end. The memory for them is only made when
+/// they are there: a connection that waits has none, and one that gets little keeps little.
 ///
 /// # Errors
 /// That of `reader`.
@@ -92,16 +91,38 @@ pub async fn next<R: AsyncRead + Unpin + ?Sized>(
     room: &mut Room,
     most: usize,
 ) -> io::Result<Vec<u8>> {
-    poll_fn(|context| poll_next(reader, room, most, context)).await
+    poll_fn(|context| {
+        let count = room.0.min(most);
+        let bytes = if count > Room::LEAST {
+            ready!(poll_large(reader, count, context))?
+        } else {
+            ready!(poll_small(reader, count, context))?
+        };
+        room.learn(bytes.len(), count);
+        Poll::Ready(Ok(bytes))
+    })
+    .await
 }
 
-fn poll_next<R: AsyncRead + Unpin + ?Sized>(
+/// Reads at most `count` bytes onto the stack first, and makes memory for as many as came. Most reads of a connection
+/// give little, and the first look mostly finds nothing.
+fn poll_small<R: AsyncRead + Unpin + ?Sized>(
     reader: &mut R,
-    room: &mut Room,
-    most: usize,
+    count: usize,
     context: &mut Context<'_>,
 ) -> Poll<io::Result<Vec<u8>>> {
-    let count = room.0.min(most);
+    let mut place = [MaybeUninit::uninit(); Room::LEAST];
+    let mut into = ReadBuf::uninit(place.get_mut(..count).unwrap_or_default());
+    ready!(Pin::new(reader).poll_read(context, &mut into))?;
+    Poll::Ready(Ok(into.filled().to_vec()))
+}
+
+/// Reads at most `count` bytes to where they stay. The read before filled its memory, so this one likely does too.
+fn poll_large<R: AsyncRead + Unpin + ?Sized>(
+    reader: &mut R,
+    count: usize,
+    context: &mut Context<'_>,
+) -> Poll<io::Result<Vec<u8>>> {
     let mut bytes = Vec::with_capacity(count);
     let free = bytes.spare_capacity_mut().get_mut(..count);
     let mut into = ReadBuf::uninit(free.unwrap_or_default());
@@ -109,7 +130,6 @@ fn poll_next<R: AsyncRead + Unpin + ?Sized>(
     let read = into.filled().len();
     // SAFETY: the vector has room for `count` bytes, and `into` says that the first `read` of them were written.
     unsafe { bytes.set_len(read) };
-    room.learn(read, count);
     Poll::Ready(Ok(bytes))
 }
 
@@ -207,7 +227,7 @@ mod tests {
             let all = vec![7; has];
             let (mut from, mut room) = (all.as_slice(), Room::new());
             let part = reactor::block_on(next(&mut from, &mut room, most)).unwrap();
-            assert_eq!(part.len(), length);
+            assert_eq!((part.len(), part.capacity()), (length, length));
             assert_eq!(room.0, Room::LEAST);
         }
     }
