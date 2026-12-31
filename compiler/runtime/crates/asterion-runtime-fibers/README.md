@@ -12,7 +12,9 @@ uses `asterion-abi`, `asterion-runtime-objects`, `corosensei`, and `libc`.
   scheduler goes on with it, on any thread. A thread notes the fibers that run on it, the innermost
   last (`current`, `depth`, `is_running`).
 - **`fiber_stack.rs`.** The memory of a fiber: 8 MB of address space, of which only the used pages
-  take memory, with a guard page at its low end. Freed stacks are kept for the next fibers.
+  take memory, with a guard page at its low end. Freed stacks are kept for the next
+  fibers, and what a deep one used below its first 64 KB goes back to the system. If the system gives no
+  stack, it says whether the number of mappings is the reason.
 - **`stack.rs`.** The handler of `SIGSEGV` on a stack of its own, which tells a touch of the guard
   area of the stack of the program, or of the fiber that runs on the thread (`enter_fiber`,
   `leave_fiber`), from other faults and turns it into a panic (EXP-48). Each thread that runs code

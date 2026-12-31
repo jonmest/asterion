@@ -7,10 +7,10 @@ use crate::files::conformance::same;
 /// `std/cloud/aws`, and `std/cloud/storage` to it.
 const SOURCE: &str = r#"import std/async (Async)
 import std/cloud/aws (AwsError, Credentials)
-import std/cloud/storage (Storage)
+import std/cloud/storage
 import std/observe/log
 import std/time (Clock, Duration)
-import std/net/http (Client, Http, HttpError, HttpServer, Request, Response, Route)
+import std/net/http (Client, Http, HttpError, Request, Response, Route)
 import std/net/tcp
 import std/system/random (Random)
 
@@ -31,7 +31,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   with tasks = async.scope
-  let serving = tasks.spawn { HttpServer.serve(address, routes(address))? }
+  let serving = tasks.spawn { http.serve(address, routes(address))? }
   Async.sleep(Duration.millis(300))
   ask("http://${address}/302")?
   ask("http://${address}/307")?
@@ -52,18 +52,18 @@ fn ask(url: String) -> Unit does Http, Async, Clock, Random, Console, Fail[HttpE
   }
   print_line(sent.map(fn(sent) sent.map_err(fn(error) error.problem).map(fn(answer) answer.status)).debug())
   with storage.in_s3(url, "photos", "eu-north-1")
-  print_line(Storage.remove("a").debug())
+  print_line(storage.remove("a").debug())
 }
 "#;
 
 /// A request with a header that cannot be sent.
-const HEADER: &str = r#"import std/net/http (Header, Http, Request)
+const HEADER: &str = r#"import std/net/http (Header, Request)
 
 fn main() {
   for value in ["SECRET\nPART", "SECRET\u{0}"] {
     let headers = [Header { name: "x-token", value }]
     let request = { ..Request.new(Get, "http://127.0.0.1:18399/"), headers }
-    print_line(Http.send(request).map_err(fn(error) error.problem).debug())
+    print_line(http.send(request).map_err(fn(error) error.problem).debug())
   }
 }
 "#;
@@ -94,7 +94,7 @@ fn a_request_for_one_address_is_not_sent_to_another() {
 const POINTING: &str = r#"import std/async (Async)
 import std/observe/log
 import std/time (Duration)
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/net/tcp
 
 fn answer(request: Request) -> Response {
@@ -113,7 +113,7 @@ fn answer(request: Request) -> Response {
 fn main() {
   with log.to_standard_error(least: Warning)
   let nobody = tcp.served(fn(_) (), fn(address) address)?
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.all(answer)])?)?
   print_line(url.replace("http://", ""))
   print_line(nobody)
   Async.sleep(Duration.days(9))
@@ -127,7 +127,7 @@ import std/net/http (Http, Request)
 import std/net/urls
 
 fn shown(request: Request) -> String does Http {
-  match Http.send(request) {
+  match http.send(request) {
     Ok(response) => "${response.status} ${response.read_text().unwrap_or("?")}"
     Err(error) => {
       let what = match error.problem {
@@ -194,11 +194,11 @@ fn a_request_that_a_server_took_is_not_sent_again_for_what_another_one_says() {
 const LETTERS_SERVER: &str = r#"import std/async (Async)
 import std/observe/log
 import std/time (Duration)
-import std/net/http (HttpServer, Request, Route)
+import std/net/http (Request, Route)
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(fn(request: Request) {
+  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.all(fn(request: Request) {
     let answer = http.text("${request.method} ${request.url}", status: 200)
     match request.query("to") {
       Some(to) => { ..answer, status: 307 }.with_header("location", to)
@@ -210,7 +210,7 @@ fn main() {
 }
 "#;
 
-const LETTERS_CLIENT: &str = r#"import std/net/http (Http, Request)
+const LETTERS_CLIENT: &str = r#"import std/net/http (Request)
 import std/net/urls
 
 fn main() {
@@ -222,7 +222,7 @@ fn main() {
       Request.new(Get, path).with_header("x-key", "1"),
       Request.new(Post, path),
     ]
-    for request in requests { print_line(Http.send(request)?.read_text()?) }
+    for request in requests { print_line(http.send(request)?.read_text()?) }
   }
 }
 "#;

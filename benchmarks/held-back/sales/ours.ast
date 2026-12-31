@@ -98,7 +98,7 @@ fn shown(line: Line) -> String {
 
 fn report(text: String) -> Array[String] {
   let rows: Array[Row] = csv.decode(text).expect("a table with these columns")
-  let read = rows.map(fn(row) sale(row))
+  let read: Array[Result[Sale, Problem]] = rows.map(fn(row) sale(row))
   let sales = read.filter_map(fn(sale) sale.ok())
 
   let problems = read.filter_map(fn(sale) sale.err()).count_by(fn(problem) match problem {

@@ -49,12 +49,12 @@ type Memory = { stored: Map[String, Stored], begun: Map[String, Begun], count: i
 /// also: mock, fake
 ///
 /// ```ml
-/// import std/cloud/storage (About, Storage)
+/// import std/cloud/storage (About)
 ///
 /// let text = {
 ///   with storage.in_memory
-///   Storage.put("letters/7", "Dear Ada".to_bytes(), About.new("text/plain"))?
-///   Storage.get("letters/7")?.read_text()?
+///   storage.put("letters/7", "Dear Ada".to_bytes(), About.new("text/plain"))?
+///   storage.get("letters/7")?.read_text()?
 /// }
 /// assert(text == "Dear Ada")
 /// ```

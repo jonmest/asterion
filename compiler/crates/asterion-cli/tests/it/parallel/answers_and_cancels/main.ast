@@ -3,7 +3,7 @@
 // the lock in its place.
 
 import std/async (Async, Channel, Lock)
-import std/system/files (Files)
+import std/system/files
 import std/time (Duration)
 
 fn main() {
@@ -19,7 +19,7 @@ fn main() {
           Async.sleep(Duration.micros(5))
           let _ = inside.receive()
         }
-        while true { let _ = Files.read_text("main.ast") }
+        while true { let _ = files.read_text("main.ast") }
       }
     }
   })

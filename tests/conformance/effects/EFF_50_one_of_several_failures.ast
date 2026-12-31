@@ -73,7 +73,7 @@ test "without a type, all of them go on" {
 
 test "the call before the ? ends with the failure" {
   let mut lines: Array[String] = []
-  let found = handle [2, 0, -1].map(fn(count) after_a_block(count)) {
+  let found = handle [2, 0, -1].map(fn(count) attempt { after_a_block(count)? }) {
     Journal.write(line) => {
       lines = lines.push(line)
       resume(())

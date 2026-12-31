@@ -61,13 +61,13 @@ pub(pkg) fn decode[T: Decode](
 ///
 /// ```ml
 /// import std/encoding/csv
-/// import std/system/files (Files)
+/// import std/system/files
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit: Visit in csv.decode_stream(Files.parts("visits.csv"))? {
+///   for visit: Visit in csv.decode_stream(files.parts("visits.csv"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")

@@ -262,7 +262,7 @@ test "a role for a program in Kubernetes, whose token is read each time" {
   }
 
   let (_, asked) = within(sts) {
-    Files.write_text("/token", "second").expect("a disk")
+    files.write_text("/token", "second").expect("a disk")
     Async.sleep(time.Duration.hours(2))
     let _ = AwsKeys.current()?
   }

@@ -8,8 +8,8 @@
 /// import std/time (Duration)
 ///
 /// fn keep(name: String, letter: String) -> String does Storage, Fail[StorageError] {
-///   Storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
-///   Storage.download_link("letters/${name}", Duration.minutes(10))?
+///   storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
+///   storage.download_link("letters/${name}", Duration.minutes(10))?
 /// }
 ///
 /// fn main() {

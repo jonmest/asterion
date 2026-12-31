@@ -19,7 +19,7 @@ fn shops() -> Migration {
 }
 
 fn applied() -> Array[String] does Database, Fail[DatabaseError] {
-  Database.query(sql"select name from asterion_migrations order by position")?
+  database.query(sql"select name from asterion_migrations order by position")?
 }
 
 /// The problem of the migration with this name.
@@ -52,26 +52,26 @@ test "files are in the order of their numbers, and what is wrong with a name is 
 
 /// Applies a migration that sets much for its connection, and looks whether the program sees any of it.
 fn nothing_stays() -> Unit does Database, Fail[DatabaseError] {
-  let _ = Database.execute(sql"create table notes (text text check (text <> 'bad')) strict")?
+  let _ = database.execute(sql"create table notes (text text check (text <> 'bad')) strict")?
   let hiding = migration("1-hiding", """
     create temporary table notes (hidden text) strict;
     create temporary trigger silent before insert on main.notes begin select raise(ignore); end;
     pragma ignore_check_constraints = on;
     """)
-  Database.migrate([hiding])?
+  database.migrate([hiding])?
 
-  let _ = Database.execute(sql"insert into notes (text) values ('tea')")?
-  assert(Database.query_one(sql"select count(text) from notes") == Ok(1_i64))
-  assert(Database.execute(sql"insert into notes (text) values ('bad')").is_err())
+  let _ = database.execute(sql"insert into notes (text) values ('tea')")?
+  assert(database.query_one(sql"select count(text) from notes") == Ok(1_i64))
+  assert(database.execute(sql"insert into notes (text) values ('bad')").is_err())
 
   // One that fails without a transaction leaves nothing on the connection either.
   let failing = one_by_one(
     "2-failing",
     "pragma query_only = on;\ncreate table a (b text) strict;",
   )
-  assert(Database.migrate([hiding, failing]).is_err())
+  assert(database.migrate([hiding, failing]).is_err())
 
-  let _ = Database.execute(sql"insert into notes (text) values ('milk')")?
+  let _ = database.execute(sql"insert into notes (text) values ('milk')")?
 }
 
 test "what a migration sets for its connection is gone after it" {
@@ -82,16 +82,16 @@ test "what a migration sets for its connection is gone after it" {
 
 test "each migration is applied once, and new ones after it" {
   with sqlite.in_memory
-  Database.migrate([shops()])?
-  Database.migrate([shops()])?
+  database.migrate([shops()])?
+  database.migrate([shops()])?
   let index = migration("2-index", "create index names on shops (name)")
-  Database.migrate([shops(), index])?
+  database.migrate([shops(), index])?
   assert(applied()? == ["1-shops", "2-index"])
-  assert(Database.query_one(sql"select count(*) from shops") == Ok(2_i64))
+  assert(database.query_one(sql"select count(*) from shops") == Ok(2_i64))
 
   // An older version starts again, and how lines end does not count.
   let older = { ..shops(), sql: shops().sql.replace("\n", " \r\n") }
-  assert(Database.migrate([older]) == Ok(()))
+  assert(database.migrate([older]) == Ok(()))
 }
 
 test "one that fails leaves nothing, says which statement it was, and those before it stay" {
@@ -100,21 +100,21 @@ test "one that fails leaves nothing, says which statement it was, and those befo
     "2-bad",
     "create table more (a text) strict; insert into nowhere values (1)",
   )
-  let failed = problem(Database.migrate([shops(), bad]), "2-bad")
+  let failed = problem(database.migrate([shops(), bad]), "2-bad")
   assert(failed.starts_with("failed at its statement 2: no such table: nowhere"))
   assert(applied()? == ["1-shops"])
-  assert(Database.execute(sql"create table more (a text) strict") == Ok(()))
+  assert(database.execute(sql"create table more (a text) strict") == Ok(()))
 }
 
 test "one that was changed, moved, or ends its transaction is refused" {
   with sqlite.in_memory
-  Database.migrate([shops()])?
+  database.migrate([shops()])?
 
   let changed = { ..shops(), sql: "create table shops (id integer) strict" }
-  assert(problem(Database.migrate([changed]), "1-shops") == "was changed after it was applied")
+  assert(problem(database.migrate([changed]), "1-shops") == "was changed after it was applied")
 
   let other = migration("1-other", "select 1")
-  assert(problem(Database.migrate([other, shops()]), "1-shops").starts_with("was applied, but"))
+  assert(problem(database.migrate([other, shops()]), "1-shops").starts_with("was applied, but"))
 
   let ends = migration(
     "2-ends",
@@ -122,11 +122,11 @@ test "one that was changed, moved, or ends its transaction is refused" {
   )
 
   assert(
-    problem(Database.migrate([shops(), ends]), "2-ends").starts_with("has the statement `commit`"),
+    problem(database.migrate([shops(), ends]), "2-ends").starts_with("has the statement `commit`"),
   )
 
   assert(
-    problem(Database.migrate([shops(), migration("2-no", "-- a\n ;")]), "2-no")
+    problem(database.migrate([shops(), migration("2-no", "-- a\n ;")]), "2-no")
       == "has no statement",
   )
 
@@ -135,8 +135,8 @@ test "one that was changed, moved, or ends its transaction is refused" {
 
 test "a table is made anew under its name, and a trigger has statements of its own" {
   with sqlite.in_memory
-  Database.migrate([shops()])?
-  Database.execute(sql"insert into orders values (1), (2)")?
+  database.migrate([shops()])?
+  database.execute(sql"insert into orders values (1), (2)")?
 
   let anew = migration("2-anew", """
     create table shops_new (id integer primary key, name text not null, city text) strict;
@@ -149,20 +149,20 @@ test "a table is made anew under its name, and a trigger has statements of its o
     create table loose (count integer) strict
     """)
 
-  Database.migrate([shops(), anew])?
-  assert(Database.query_one(sql"select count(*) from orders") == Ok(2_i64))
-  Database.execute(sql"update shops set name = 'd' where id = 1")?
-  assert(Database.query_one(sql"select count(*) from orders") == Ok(1_i64))
+  database.migrate([shops(), anew])?
+  assert(database.query_one(sql"select count(*) from orders") == Ok(2_i64))
+  database.execute(sql"update shops set name = 'd' where id = 1")?
+  assert(database.query_one(sql"select count(*) from orders") == Ok(1_i64))
 
   // The columns of a new table take only values of their types.
-  assert(Database.execute(sql"insert into loose values ('many')").is_err())
+  assert(database.execute(sql"insert into loose values ('many')").is_err())
 
   let gone = migration("3-gone", "delete from shops")
-  let failed = problem(Database.migrate([shops(), anew, gone]), "3-gone")
+  let failed = problem(database.migrate([shops(), anew, gone]), "3-gone")
   assert(failed.contains("refers to a row of `shops` that is not there"))
 
   // References count again.
-  assert(Database.execute(sql"insert into orders values (99)").is_err())
+  assert(database.execute(sql"insert into orders values (99)").is_err())
 }
 
 test "a migration without a transaction does what cannot be in one" {
@@ -171,22 +171,22 @@ test "a migration without a transaction does what cannot be in one" {
 
   // The message says how, and a comment does nothing.
   let inside = migration("2-vacuum", "-- no transaction\nvacuum")
-  let failed = problem(Database.migrate([shops(), inside]), "2-vacuum")
+  let failed = problem(database.migrate([shops(), inside]), "2-vacuum")
   assert(failed.ends_with("so the migration needs `runs: OneByOne`"))
 
-  Database.migrate([shops(), vacuum])?
+  database.migrate([shops(), vacuum])?
   assert(applied()? == ["1-shops", "2-vacuum"])
 }
 
 test "each migration has a name of its own, and an older table says what to do" {
   with sqlite.in_memory
   let twice = migration("1-shops", "create table others (n integer) strict")
-  assert(problem(Database.migrate([shops(), twice]), "1-shops") == "is in the list twice")
-  assert(problem(Database.migrate([migration("", "select 1")]), "") == "needs a name")
+  assert(problem(database.migrate([shops(), twice]), "1-shops") == "is in the list twice")
+  assert(problem(database.migrate([migration("", "select 1")]), "") == "needs a name")
 
-  Database.execute(sql"drop table if exists asterion_migrations")?
-  Database.execute(sql"create table asterion_migrations (position integer, name text, statements text) strict")?
-  match Database.migrate([shops()]) {
+  database.execute(sql"drop table if exists asterion_migrations")?
+  database.execute(sql"create table asterion_migrations (position integer, name text, statements text) strict")?
+  match database.migrate([shops()]) {
     Err(Rejected { message, .. }) => assert(message.contains("rename its column `statements`"))
     other => panic(other.debug())
   }
@@ -200,12 +200,12 @@ test "nothing of a migration is lost after a character with the number 0" {
   )
 
   assert(
-    problem(Database.migrate([cut]), "1-cut")
+    problem(database.migrate([cut]), "1-cut")
       == "has a character with the number 0, which no SQL has",
   )
 
   let count: i64 =
-    Database.query_one(sql"select count(*) from sqlite_schema where name in ('one', 'two')")?
+    database.query_one(sql"select count(*) from sqlite_schema where name in ('one', 'two')")?
   assert(count == 0)
 }
 
@@ -215,7 +215,7 @@ test "the mark with which some editors begin a file is no part of a migration" {
   let file = ("1-tidy.sql", mark.concat("vacuum".to_bytes()))
   let found = Migration.from_files([file], one_by_one: ["1-tidy"])?
   assert(found == [one_by_one("1-tidy", "vacuum")])
-  Database.migrate(found)?
+  database.migrate(found)?
 }
 
 test "the names of the files that run one by one stand in the code" {

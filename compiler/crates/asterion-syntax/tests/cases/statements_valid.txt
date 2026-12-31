@@ -30,7 +30,7 @@ items.map(fn(x) x.id).filter(fn(id) id > 0)
 ----
 let x = -1 - -2
 ----
-Async.scope(fn(s) { s.spawn(fn() work()) })
+async.scope(fn(s) { s.spawn(fn() work()) })
 ----
 match s {
   A

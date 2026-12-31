@@ -3,7 +3,7 @@
 /// span around it.
 ///
 /// ```ml
-/// import std/cloud/storage (Storage)
+/// import std/cloud/storage
 /// import std/cloud/storage/observed
 /// import std/observe/log
 ///
@@ -11,7 +11,7 @@
 ///   with log.to_standard_error
 ///   with storage.in_folder("photos")
 ///   with observed.logged
-///   print_line("${Storage.find("tea.png")?.is_some()}")
+///   print_line("${storage.find("tea.png")?.is_some()}")
 /// }
 /// ```
 ///

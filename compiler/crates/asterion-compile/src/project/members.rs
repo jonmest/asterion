@@ -133,8 +133,7 @@ pub(crate) fn module(asked: &Asked<'_>, file: FileId) -> Vec<Candidate> {
     candidates.collect()
 }
 
-/// The operations of an effect, the functions that `deriving (Remote)` wrote for it, and those of
-/// its module that have the effect (EXP-40).
+/// The operations of an effect, and the functions that `deriving (Remote)` wrote for it (EXP-40, PRG-20).
 fn effect(asked: &Asked<'_>, effect: ItemId) -> Vec<Candidate> {
     let mut found = Vec::new();
     let operations = match asked.item(effect).map(|item| &item.kind) {
@@ -150,17 +149,7 @@ fn effect(asked: &Asked<'_>, effect: ItemId) -> Vec<Candidate> {
     let written = written
         .filter(|item| matches!(item.kind, ItemKind::Function) && item.written_for == Some(effect));
     let written: Vec<ItemId> = written.map(|item| item.id).collect();
-    let all = |item| asked.signature(item);
-    let functions = asked.with_names(|names| {
-        let functions = names.program.functions_beside(effect, asked.from);
-        let functions = functions.into_iter().map(|item| item.id);
-        functions.collect::<Vec<_>>()
-    });
-    let functions = functions.unwrap_or_default().into_iter().filter(|item| {
-        let is_operation = operations.contains(&item.name);
-        !is_operation && all(*item).is_some_and(|it| it.has_effect(effect, &all))
-    });
-    for item in written.into_iter().chain(functions) {
+    for item in written {
         let candidate = asked.candidate(item, None, CandidateKind::Function);
         found.extend(candidate.map(|candidate| Candidate {
             // What was written is named after its effect, as in `Board.exchange`.

@@ -10,7 +10,7 @@ import std/core/stream/text_lines (Rest, next_line)
 /// however it ends. Only one of them is in memory at a time, and each comes once.
 ///
 /// `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`:
-/// `for line in Files.lines("server.log")? { .. }`.
+/// `for line in files.lines("server.log")? { .. }`.
 /// also: Iterator, Generator, Observable, AsyncIterable
 pub(pkg) opaque type Stream[T, E] = {
   ask: fn() -> Option[T] does E,
@@ -31,7 +31,7 @@ impl[T, E] Debug for Stream[T, E] {
 ///
 /// fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
 ///   Stream.new(
-///     fn() Files.open(path, Read)?,
+///     fn() files.open(path, Read)?,
 ///     fn(file) file.read_line()?,
 ///     fn(file) file.close(),
 ///   )

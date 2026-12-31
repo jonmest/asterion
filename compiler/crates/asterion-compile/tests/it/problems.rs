@@ -465,8 +465,7 @@ fn system_effects_are_not_in_the_prelude() {
         assert!(found.contains("error[MOD-24]"), "{code}\n{found}");
     }
     // `Console` alone is in the prelude, with `print` and `print_line`.
-    let code =
-        "fn main() -> Unit does Console {\n  Console.print_line(\"a\")\n  print_line(1)\n}\n";
+    let code = "fn main() -> Unit does Console {\n  print_line(\"a\")\n  print_line(1)\n}\n";
     let compilation = program::compile(code);
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
 }
@@ -1454,7 +1453,7 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
         ),
         (
             "std/async (Async)",
-            "Async.check()",
+            "async.check()",
             "`with async.simulated`",
         ),
         (
@@ -1470,7 +1469,7 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
         ),
         (
             "std/database with Database, sql",
-            "let _ = Database.execute(sql\"a\")",
+            "let _ = database.execute(sql\"a\")",
             "`with sqlite.in_memory`",
         ),
     ]);
@@ -1482,7 +1481,7 @@ fn the_type_of_what_writes_into_the_log_says_so() {
     let imports = "import std/database/postgres\nimport std/net/grpc\n\
                    import std/net/http (HttpServer)\nimport std/net/kafka\nimport std/net/tcp\n";
     for (name, call) in [
-        ("serve", "HttpServer.serve(\"a:1\", [])?"),
+        ("serve", "http.serve(\"a:1\", [])?"),
         ("serve", "grpc.serve(\"a:1\", [])?"),
         ("serve", "tcp.serve(\"a:1\", fn(_) ())?"),
         ("client", "with kafka.client(\"a:1\")?; print_line(\"b\")"),
@@ -1514,12 +1513,12 @@ fn an_effect_of_a_service_in_a_test_names_what_the_library_has_for_it() {
     handled(&[
         (
             "std/database/redis (Redis)",
-            "let _ = Redis.increment(\"a\")",
+            "let _ = redis.increment(\"a\")",
             "`with redis.in_memory`",
         ),
         (
             "std/cloud/storage (Storage)",
-            "let _ = Storage.remove(\"a\")",
+            "let _ = storage.remove(\"a\")",
             "`with storage.in_memory`",
         ),
         (
@@ -1539,7 +1538,7 @@ fn an_effect_of_a_service_in_a_test_names_what_the_library_has_for_it() {
         ),
         (
             "std/net/http (HttpServer)",
-            "let _ = HttpServer.serve(\"127.0.0.1:0\", [])",
+            "let _ = http.serve(\"127.0.0.1:0\", [])",
             "`http.answer`",
         ),
         ("std/observe/log", "log.info(\"a\")", "`with log.ignored`"),
@@ -1742,16 +1741,16 @@ fn total(bytes: Stream[Array[u8], ()]) -> i64 does Fail[DecodeError] {
 fn the_question_mark_of_a_stream_stands_at_its_loop() {
     let effects = "does Files, Fail[FileError]";
     let cases = [
-        (effects, "for _ in Files.lines(\"a\") {}"),
-        ("does Files", "for _ in Files.lines(\"a\") {}"),
-        ("does Files", "for _ in Files.lines(\"a\")? {}"),
+        (effects, "for _ in files.lines(\"a\") {}"),
+        ("does Files", "for _ in files.lines(\"a\") {}"),
+        ("does Files", "for _ in files.lines(\"a\")? {}"),
         (
             "does Files, Fail[Problem]",
-            "for _ in Files.lines(\"a\") {}",
+            "for _ in files.lines(\"a\") {}",
         ),
         (
             effects,
-            "let lines = Files.lines(\"a\")?\n  for _ in lines? {}",
+            "let lines = files.lines(\"a\")?\n  for _ in lines? {}",
         ),
         ("", "for _ in Stream.from_items([1])? {}"),
         ("", "for _ in Stream.from_items([1])?? {}"),
@@ -1760,10 +1759,10 @@ fn the_question_mark_of_a_stream_stands_at_its_loop() {
         (effects, "for _ in opened()?? {}"),
         (
             effects,
-            "for _ in Files.lines(\"a\").map(fn(line) i32.parse(line)?)? {}",
+            "for _ in files.lines(\"a\").map(fn(line) i32.parse(line)?)? {}",
         ),
         ("does Files", "files.lines(\"a\").to_array()"),
-        ("does Files", "Files.parts(1)"),
+        ("does Files", "files.parts(1)"),
         (
             effects,
             "let ones = Stream.from_items([\"a\"])\n  for _ in ones {}\n  show(ones)?",
@@ -1772,7 +1771,7 @@ fn the_question_mark_of_a_stream_stands_at_its_loop() {
         (effects, "for _ in opened()?.to_array()? {}"),
         (
             "",
-            "let _: Stream[i32, ()] = Stream.from_items(Files.lines(\"a\"))",
+            "let _: Stream[i32, ()] = Stream.from_items(files.lines(\"a\"))",
         ),
         (
             "",
@@ -1787,7 +1786,7 @@ import std/system/files (FileError, Files)
 type Problem = | Disk(FileError)
 
 fn opened() -> Stream[String, (Files, Fail[FileError])] does Fail[FileError] {{
-  Files.lines(\"a\")
+  files.lines(\"a\")
 }}
 
 fn show(names: Stream[String, (Files, Fail[FileError])]) -> Unit does Files, Fail[FileError] {{

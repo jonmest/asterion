@@ -103,8 +103,8 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Single messages (UDP) | | | open | The same |
 | | Look up the address of a name | | | open | The same |
 | | WebSocket in a page | | | deferred | Values over time (`PRG-24`) do what most pages need. Servers and native programs have `std/net/http/socket` (`PRG-63`) |
-| `HttpServer` | Listen, and answer requests with the routes for them, also over TLS | `HttpServer.serve` | `PRG-18`, `PRG-61`, `PRG-183` | done | Native programs only |
-| `Http` | Send a request and read the answer, also in parts | `Http.get`, `post`, `send`, and the functions of a `Client` | `PRG-16`, `PRG-186` | done | |
+| `HttpServer` | Listen, and answer requests with the routes for them, also over TLS | `http.serve` | `PRG-18`, `PRG-61`, `PRG-183` | done | Native programs only |
+| `Http` | Send a request and read the answer, also in parts | `http.get`, `post`, `send`, and the functions of a `Client` | `PRG-16`, `PRG-186` | done | |
 | `HttpStream` | A route reads the body of its request in parts and sends its answer in parts, also events over time and web sockets | `request.body_stream`, `http.stream_answer`, `upload.save`, `events.answer`, `socket.accept` | `PRG-19`, `PRG-62`, `PRG-63` | done | Native programs only |
 | `Postgres` | Ask a Postgres database, with transactions, rows in parts, many rows at once, migrations, and what others send with `notify` | `open` and the operations of `Database`, `database` and `in_test` of `std/database/postgres`, which handle `Database`, and `listen` | `PRG-28`, `PRG-215`, `PRG-224` | done | Machine code only |
 | `Sqlite` | Ask a SQLite database in a file or in memory, with transactions, rows in parts, many rows at once, and migrations | `open` and the operations of `Database`, and `database` and `in_memory` of `std/database/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |

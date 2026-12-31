@@ -1,0 +1,43 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/trait_beside_type.txt\"))"
+---
+trait Short { fn trim(self) -> String; fn max(self) -> i32; fn abs(self) -> i32 { 1 }; fn own(self) -> i32 { 2 } }
+impl Short for String { fn trim(self) -> String { String.trim(self) }; fn max(self) -> i32 { 1 } }
+impl[T] Short for Array[T] { fn trim(self) -> String { "" }; fn max(self) -> i32 { 1 } }
+impl Short for i32 { fn trim(self) -> String { "" }; fn max(self) -> i32 { 1 } }
+fn a(name: String) -> String { name.trim() }
+fn b(names: Array[i32]) -> Option[i32] { names.max() }
+fn c(n: i32) -> i32 { n.abs() + n.max(2) }
+fn d(name: String) -> String { String.trim(name) + Short.trim(name) + "a".trim() }
+fn e(name: String, n: i64) -> i64 { let _ = name.own(); n.abs() }
+type Coin = { value: i32 }
+fn trim(coin: Coin) -> String { "coin" }
+impl Short for Coin { fn trim(self) -> String { "short" }; fn max(self) -> i32 { 1 } }
+fn f(coin: Coin) -> String { coin.trim() }
+=> main:5 error[EXP-39] `name.trim()`: `String` has a function `trim` itself, and so has the trait `Short` (hint: for that of the type, write `String.trim(name)`) (hint: for that of the trait, write `Short.trim(name)`)
+=> main:6 error[EXP-39] `names.max()`: `Array[i32]` has a function `max` itself, and so has the trait `Short` (hint: for that of the type, write `Array.max(names)`) (hint: for that of the trait, write `Short.max(names)`)
+=> main:7 error[EXP-39] `n.abs()`: several traits have a function `abs` for this type: `Integer`, `Short` (say which one is meant, as in `Integer.abs(value)` or `Short.abs(value)`)
+=> main:7 error[EXP-39] `n.max(2)`: several traits have a function `max` for this type: `Ord`, `Short` (say which one is meant, as in `Ord.max(value)` or `Short.max(value)`)
+=> main:8 error[TYP-23] `String.trim(name) + Short.trim(name)`: it is not possible to calculate with values of type `String` (hint: to join text, write `"${a}${b}"`)
+=> main:8 error[EXP-39] `"a".trim()`: `String` has a function `trim` itself, and so has the trait `Short` (hint: for that of the type, write `String.trim(value)`) (hint: for that of the trait, write `Short.trim(value)`)
+
+import std/time as clock
+trait Longer { fn to_millis(self) -> i64; fn plus(self, more: i64) -> i64 { more } }
+impl Longer for clock.Duration { fn to_millis(self) -> i64 { 0 } }
+fn a() -> i64 { let time = clock.Duration.millis(5); time.to_millis() }
+=> main:4 error[EXP-39] `time.to_millis()`: `Duration` has a function `to_millis` itself, and so has the trait `Longer` (hint: for that of the type, write `clock.Duration.to_millis(time)`) (hint: for that of the trait, write `Longer.to_millis(time)`)
+
+//! file: longer
+import std/time (Duration)
+pub trait Longer { fn to_millis(self) -> i64 }
+impl Longer for Duration { fn to_millis(self) -> i64 { 0 } }
+pub fn some() -> Duration { Duration.millis(5) }
+//! file: other
+import longer
+fn a() -> i64 { let time = longer.some(); time.to_millis() }
+//! file: main
+import longer (some, Longer)
+fn a() -> i64 { let time = some(); time.to_millis() }
+=> main:2 error[EXP-39] `time.to_millis()`: `Duration` has a function `to_millis` itself, and so has the trait `Longer` (hint: for that of the type, write `import std/time (Duration)` and `Duration.to_millis(time)`) (hint: for that of the trait, write `Longer.to_millis(time)`)
+=> other:2 error[EXP-39] `time.to_millis()`: `Duration` has a function `to_millis` itself, and so has the trait `Longer` (hint: for that of the type, write `import std/time (Duration)` and `Duration.to_millis(time)`) (hint: for that of the trait, write `longer.Longer.to_millis(time)`)

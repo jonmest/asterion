@@ -11,7 +11,7 @@ import std/system/random (Random)
 
 pub fn title(text: String) -> String { text.to_upper() }
 
-pub fn load(path: String) -> String does Files, Fail[FileError] { Files.read_text(path)? }
+pub fn load(path: String) -> String does Files, Fail[FileError] { files.read_text(path)? }
 
 pub fn dice() -> fn() -> usize does Random { fn() Random.bytes(6).len() }
 

@@ -96,10 +96,10 @@ fn main() -> ExitCode does Env, Console {
 const FOLDERS: &str = "import std/system/files (FileError, Files)\nimport std/system/paths
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  let all = Files.walk(\"tree\").map(fn(entry) \"${entry.path} ${entry.kind.debug()}\").to_array()?
+  let all = files.walk(\"tree\").map(fn(entry) \"${entry.path} ${entry.kind.debug()}\").to_array()?
   print_line(all.unwrap_or([]).join(\"\\n\"))
   print_line(Files.entries(\"tree/a.txt\").debug())
-  print_line(Files.walk(\"missing\").next().map(fn(_) ()).debug())
+  print_line(files.walk(\"missing\").next().map(fn(_) ()).debug())
 
   files.append_text(\"log\", \"one\\n\")?
   files.append_text(\"log\", \"two\\n\")?
@@ -113,7 +113,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   let gone = files.temporary_folder(fn(folder) {
     assert(Files.info(folder)?.permissions == 0o700)
     Files.create_folder(paths.join(folder, \"a/b\"))?
-    Files.write_text(paths.join(folder, \"a/b/c.txt\"), \"c\")?
+    files.write_text(paths.join(folder, \"a/b/c.txt\"), \"c\")?
     folder
   })?
   print_line(Files.info(gone).is_err().debug())
@@ -127,7 +127,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 
   Files.remove_all(\"tree\")?
   Files.remove_all(\"tree\")?
-  print_line(Files.list(\".\")?.debug())
+  print_line(files.list(\".\")?.debug())
   print_line(files.read_text(\"outside/kept.txt\")?)
 }
 ";

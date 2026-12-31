@@ -1,0 +1,30 @@
+trait Short { fn trim(self) -> String; fn max(self) -> i32; fn abs(self) -> i32 { 1 }; fn own(self) -> i32 { 2 } }
+impl Short for String { fn trim(self) -> String { String.trim(self) }; fn max(self) -> i32 { 1 } }
+impl[T] Short for Array[T] { fn trim(self) -> String { "" }; fn max(self) -> i32 { 1 } }
+impl Short for i32 { fn trim(self) -> String { "" }; fn max(self) -> i32 { 1 } }
+fn a(name: String) -> String { name.trim() }
+fn b(names: Array[i32]) -> Option[i32] { names.max() }
+fn c(n: i32) -> i32 { n.abs() + n.max(2) }
+fn d(name: String) -> String { String.trim(name) + Short.trim(name) + "a".trim() }
+fn e(name: String, n: i64) -> i64 { let _ = name.own(); n.abs() }
+type Coin = { value: i32 }
+fn trim(coin: Coin) -> String { "coin" }
+impl Short for Coin { fn trim(self) -> String { "short" }; fn max(self) -> i32 { 1 } }
+fn f(coin: Coin) -> String { coin.trim() }
+----
+import std/time as clock
+trait Longer { fn to_millis(self) -> i64; fn plus(self, more: i64) -> i64 { more } }
+impl Longer for clock.Duration { fn to_millis(self) -> i64 { 0 } }
+fn a() -> i64 { let time = clock.Duration.millis(5); time.to_millis() }
+----
+//! file: longer
+import std/time (Duration)
+pub trait Longer { fn to_millis(self) -> i64 }
+impl Longer for Duration { fn to_millis(self) -> i64 { 0 } }
+pub fn some() -> Duration { Duration.millis(5) }
+//! file: other
+import longer
+fn a() -> i64 { let time = longer.some(); time.to_millis() }
+//! file: main
+import longer (some, Longer)
+fn a() -> i64 { let time = some(); time.to_millis() }

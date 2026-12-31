@@ -16,19 +16,19 @@ fn in_test[T](
 }
 
 fn put(key: String, text: String) -> Unit does Storage, Fail[StorageError] {
-  Storage.put(key, text.to_bytes(), About.new("text/plain"))?
+  storage.put(key, text.to_bytes(), About.new("text/plain"))?
 }
 
 fn keys() -> Array[String] does Storage, Fail[StorageError] {
-  Storage.page("")?.items.map(fn(item) item.key)
+  storage.page("")?.items.map(fn(item) item.key)
 }
 
 test "an object is a file at its key, and a file is an object" {
   in_test {
     put("teas/green.txt", "green")?
-    assert(Files.read_text("photos/teas/green.txt") == Ok("green"))
-    assert(Files.write_bytes("photos/teas/black.txt", "black".to_bytes()) == Ok(()))
-    assert(Storage.get("teas/black.txt")?.read_text()? == "black")
+    assert(files.read_text("photos/teas/green.txt") == Ok("green"))
+    assert(files.write_bytes("photos/teas/black.txt", "black".to_bytes()) == Ok(()))
+    assert(storage.get("teas/black.txt")?.read_text()? == "black")
     assert(keys()? == ["teas/black.txt", "teas/green.txt"])
   }?
 }
@@ -37,15 +37,15 @@ test "a file that somebody edits has another version and no sum" {
   in_test {
     put("note.txt", "one")?
 
-    let before = Storage.info("note.txt")?
+    let before = storage.info("note.txt")?
     assert(before.sha256.is_some())
-    assert(Files.write_bytes("photos/note.txt", "two and more".to_bytes()) == Ok(()))
+    assert(files.write_bytes("photos/note.txt", "two and more".to_bytes()) == Ok(()))
 
-    let after = Storage.info("note.txt")?
+    let after = storage.info("note.txt")?
     assert(after.version != before.version && after.sha256 == None && after.size == 12)
-    assert(Storage.get("note.txt")?.read_text()? == "two and more")
+    assert(storage.get("note.txt")?.read_text()? == "two and more")
 
-    let old = Storage.put("note.txt", [], About.new("text/plain"), only: IfVersion {
+    let old = storage.put("note.txt", [], About.new("text/plain"), only: IfVersion {
       version: before.version,
     })
 
@@ -68,9 +68,9 @@ test "keys that no file can have, and one that others go on with" {
   in_test {
     for key in all { put(key, key)? }
     assert(keys()? == all)
-    for key in all { assert(Storage.get(key)?.read_text()? == key) }
-    Storage.remove("a/b")?
-    assert(Storage.get("a")?.read_text()? == "a" && Storage.get("a/b/c")?.read_text()? == "a/b/c")
+    for key in all { assert(storage.get(key)?.read_text()? == key) }
+    storage.remove("a/b")?
+    assert(storage.get("a")?.read_text()? == "a" && storage.get("a/b/c")?.read_text()? == "a/b/c")
     assert(keys()? == all.filter(fn(key) key != "a/b"))
   }?
 }
@@ -89,12 +89,12 @@ test "a step of a key that is longer than the name of a file" {
   in_test {
     for key in all { put(key, key)? }
     assert(keys()? == all)
-    for key in all { assert(Storage.get(key)?.read_text()? == key) }
-    assert(Storage.page("c/${long}/")?.items.len() == 1)
-    assert(Storage.page("aaa", by_folder: true)?.folders == ["${"a".repeat(240)}/"])
+    for key in all { assert(storage.get(key)?.read_text()? == key) }
+    assert(storage.page("c/${long}/")?.items.len() == 1)
+    assert(storage.page("aaa", by_folder: true)?.folders == ["${"a".repeat(240)}/"])
 
     let paths: Result[Array[String], FileError] = attempt {
-      Files.walk("photos")
+      files.walk("photos")
         .map(fn(entry) entry.path)
         .to_array()?
         .unwrap_or([])
@@ -103,7 +103,7 @@ test "a step of a key that is longer than the name of a file" {
     let paths = paths.unwrap_or([])
     assert(paths.len() > 12)
     assert(paths.all(fn(path) path.split("/").all(fn(step) step.byte_len() < 256)))
-    for key in all { Storage.remove(key)? }
+    for key in all { storage.remove(key)? }
     assert(Files.entries("photos").map(fn(left) left.len()) == Ok(1))
   }?
 }
@@ -111,7 +111,7 @@ test "a step of a key that is longer than the name of a file" {
 test "what a program left that was killed is no object" {
   in_test {
     put("a", "a")?
-    assert(Files.write_bytes("photos/.asterion-12-half", "ha".to_bytes()) == Ok(()))
+    assert(files.write_bytes("photos/.asterion-12-half", "ha".to_bytes()) == Ok(()))
     assert(keys()? == ["a"])
   }?
 }
@@ -121,7 +121,7 @@ test "a list with many pages goes through the files once, unless the program wri
   in_test {
     for name in ["a", "b", "d", "f"] { put(name, name)? }
 
-    let after = fn(page: Option[ObjectPage]) Storage.page(
+    let after = fn(page: Option[ObjectPage]) storage.page(
       "",
       most: 1,
       after: page.and_then(fn(page) page.next),
@@ -131,7 +131,7 @@ test "a list with many pages goes through the files once, unless the program wri
 
     // What somebody else puts into the folder can be left out, and what they take away is.
     let first = after(None)?
-    assert(Files.write_text("photos/c", "c") == Ok(()) && Files.remove("photos/b") == Ok(()))
+    assert(files.write_text("photos/c", "c") == Ok(()) && Files.remove("photos/b") == Ok(()))
 
     let second = after(Some(first))?
     let third = after(Some(second))?
@@ -144,7 +144,7 @@ test "a list with many pages goes through the files once, unless the program wri
     let again = after(None)?
     Async.sleep(duration"10s")
     assert(of(after(Some(again))?) == ["c"])
-    assert(Storage.page("b", most: 1)?.next == None && keys()? == ["a", "c", "d", "e", "f"])
+    assert(storage.page("b", most: 1)?.next == None && keys()? == ["a", "c", "d", "e", "f"])
   }?
 }
 
@@ -153,5 +153,5 @@ test "a folder without a name is that of the program" {
   with files.in_memory(contents: [])
   with storage.in_folder("")
   put("a", "a")?
-  assert(Files.read_text("./a")? == "a" && !Files.exists("/a")?)
+  assert(files.read_text("./a")? == "a" && !files.exists("/a")?)
 }

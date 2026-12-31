@@ -101,7 +101,7 @@ fn start(
   to: String,
 ) -> Response does OAuth, Clock, Random, Fail[OAuthError] {
   let { provider, id, .. } = plan.app.content()
-  let addresses = OAuth.addresses(provider)?
+  let addresses = asking.addresses(provider)?
   let address = offered(addresses.start, "signing in")?
   check_address(address)?
   check_address(plan.back)?
@@ -141,7 +141,7 @@ fn pushed(
   asked: Array[(String, String)],
 ) -> String does OAuth, Fail[OAuthError] {
   let address = offered(addresses.push, "sending it the start of a sign-in")?
-  let answer = OAuth.send(plan.app, address, asked, Not)?
+  let answer = asking.send(plan.app, address, asked, Not)?
   match Value.field(answer.json, "request_uri") {
     Some(Text(name)) => name
     _ => Fail.raise(Unreadable("it gave no `request_uri`"))
@@ -221,7 +221,7 @@ fn complete(
   attempt: Attempt,
 ) -> Returned does OAuth, Clock, Fail[OAuthError] {
   let app = plan.app
-  let addresses = OAuth.addresses(app.content().provider)?
+  let addresses = asking.addresses(app.content().provider)?
 
   // Without this, one provider could make us send it the code of another one.
   match back.iss {
@@ -249,7 +249,7 @@ fn complete(
   ]
 
   let address = offered(addresses.tokens, "tokens")?
-  let tokens = tokens_of(OAuth.send(app, address, form, Not)?, plan.scopes)?
+  let tokens = tokens_of(asking.send(app, address, form, Not)?, plan.scopes)?
 
   let expected = Expected {
     nonce: Some(text_for(attempt, "nonce")),
@@ -282,7 +282,7 @@ pub(pkg) fn sign_out(
   to: String,
 ) -> Response does OAuth, Fail[OAuthError] {
   let { provider, id: app_id, .. } = app.content()
-  let Some(address) = OAuth.addresses(provider)?.sign_out else {
+  let Some(address) = asking.addresses(provider)?.sign_out else {
     return http.redirect(to)
   }
   check_address(address)?

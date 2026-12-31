@@ -21,6 +21,9 @@ use parts::{Scope, Signature, Tasks, Type, Writer};
 /// The types, effects, and functions that every such program has.
 const LIBRARY: &str = include_str!("library.txt");
 
+/// Another module of every such program, which has effects and a type with the names of those above.
+pub(crate) const NAMES: &str = include_str!("names.txt");
+
 /// Writes a program for `seed`.
 pub(crate) fn generate(seed: u64) -> String {
     let mut writer = Writer::new(Random::new(seed));

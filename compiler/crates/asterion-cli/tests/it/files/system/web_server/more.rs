@@ -9,7 +9,7 @@ use crate::program;
 // [PRG-18]
 #[test]
 fn a_failing_function_gives_500_writes_an_error_and_the_server_answers_again() {
-    let source = r#"import std/net/http (HttpServer, Request, Response, Route)
+    let source = r#"import std/net/http (Request, Response, Route)
 import std/net/tcp
 import std/observe/log
 
@@ -21,8 +21,8 @@ fn handler(request: Request) -> Response does Fail[String] {
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
-  Console.print_line(address)
-  HttpServer.serve(address, [Route.all(handler)])?
+  print_line(address)
+  http.serve(address, [Route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_failure", source);
@@ -49,7 +49,7 @@ fn main() {
 #[test]
 fn main_does_not_name_the_failure_of_the_request_function() {
     let source = r#"import std/async (CanRetry)
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/net/tcp
 import std/observe/log
 
@@ -69,8 +69,8 @@ fn handler(request: Request) -> Response does Fail[Missing] {
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
-  Console.print_line(address)
-  HttpServer.serve(address, [Route.all(handler)])?
+  print_line(address)
+  http.serve(address, [Route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_failure_inside", source);
@@ -88,7 +88,7 @@ fn main() {
 #[test]
 fn a_body_over_two_megabytes_gives_413_without_reaching_the_program() {
     const LIMIT: usize = 2 * 1024 * 1024;
-    let source = r#"import std/net/http (HttpServer, Request, Response, Route)
+    let source = r#"import std/net/http (Request, Response, Route)
 import std/net/tcp
 import std/observe/log
 
@@ -100,8 +100,8 @@ fn handler(request: Request) -> Response {
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
-  Console.print_line(address)
-  HttpServer.serve(address, [Route.all(handler)])?
+  print_line(address)
+  http.serve(address, [Route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_too_large", source);
@@ -130,21 +130,21 @@ fn main() {
 // [PRG-18]
 #[test]
 fn listening_twice_fails_with_in_use() {
-    let source = r#"import std/net/http (HttpProblem, HttpServer)
+    let source = r#"import std/net/http (HttpProblem)
 import std/net/tcp
 import std/observe/log
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   with address = tcp.served(fn(_) ())?
-  let twice = match HttpServer.serve(address, []) {
+  let twice = match http.serve(address, []) {
     Ok(_) => "ok"
     Err(error) => match error.problem {
       HttpProblem.InUse => "InUse"
       _ => "other"
     }
   }
-  Console.print_line(twice)
+  print_line(twice)
 }
 "#;
     let output = run("system_web_in_use", source);
@@ -159,7 +159,7 @@ fn a_timeout_around_serve_ends_the_program_and_frees_the_port() {
     let source = r#"import std/async
 import std/observe/log
 import std/time (Duration)
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/net/tcp
 
 fn handler(request: Request) -> Response {
@@ -170,9 +170,9 @@ fn handler(request: Request) -> Response {
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
-  Console.print_line(address)
-  let result = async.timeout(Duration.millis(100), fn() HttpServer.serve(address, [Route.all(handler)])?)?
-  Console.print_line("${result == None}")
+  print_line(address)
+  let result = async.timeout(Duration.millis(100), fn() http.serve(address, [Route.all(handler)])?)?
+  print_line("${result == None}")
 }
 "#;
     let place = write_program("system_web_timeout", source);
@@ -194,7 +194,7 @@ fn a_server_and_a_client_of_it_itself_run_in_two_tasks() {
     let source = r#"import std/async (Async)
 import std/observe/log
 import std/time (Duration)
-import std/net/http (Http, HttpError, HttpServer, Request, Response, Route)
+import std/net/http (Http, HttpError, Request, Response, Route)
 import std/net/tcp
 
 fn handler(request: Request) -> Response {
@@ -202,7 +202,7 @@ fn handler(request: Request) -> Response {
 }
 
 fn get_when_ready(url: String, tries: i32) -> String does Async, Http, Fail[HttpError] {
-  match Http.get(url) {
+  match http.get(url) {
     Ok(response) => response.read_text()?
     Err(error) => if tries == 0 {
       Fail.raise(error)
@@ -216,14 +216,14 @@ fn get_when_ready(url: String, tries: i32) -> String does Async, Http, Fail[Http
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
-  Console.print_line(address)
+  print_line(address)
   let answer = async.scope(fn(scope) {
     scope.spawn(fn() {
-      let _ = async.timeout(Duration.seconds(3), fn() HttpServer.serve(address, [Route.all(handler)])?)?
+      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, [Route.all(handler)])?)?
     })
     get_when_ready("http://${address}/self?x=1", 1000)?
   })?
-  Console.print_line(answer)
+  print_line(answer)
 }
 "#;
     let place = write_program("system_web_self", source);
@@ -239,7 +239,7 @@ fn main() {
 // [PRG-18]
 #[test]
 fn an_unknown_method_gives_501_without_reaching_the_program() {
-    let source = r#"import std/net/http (HttpServer, Request, Response, Route)
+    let source = r#"import std/net/http (Request, Response, Route)
 import std/net/tcp
 import std/observe/log
 
@@ -251,8 +251,8 @@ fn handler(request: Request) -> Response {
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
-  Console.print_line(address)
-  HttpServer.serve(address, [Route.all(handler)])?
+  print_line(address)
+  http.serve(address, [Route.all(handler)])?
 }
 "#;
     let server = Server::start("system_web_unknown_method", source);
@@ -272,12 +272,12 @@ fn main() {
 // [PRG-18]
 #[test]
 fn listen_fails_with_bad_url_for_an_address_that_cannot_be_read() {
-    let source = r#"import std/net/http (HttpProblem, HttpServer)
+    let source = r#"import std/net/http (HttpProblem)
 import std/observe/log
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  let result = HttpServer.serve("not an address", [])
+  let result = http.serve("not an address", [])
   let problem = match result {
     Ok(_) => "ok"
     Err(error) => match error.problem {
@@ -285,7 +285,7 @@ fn main() {
       _ => "other"
     }
   }
-  Console.print_line(problem)
+  print_line(problem)
 }
 "#;
     let output = run("system_web_bad_url", source);

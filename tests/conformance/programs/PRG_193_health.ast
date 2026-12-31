@@ -1,6 +1,6 @@
 // A service says at two addresses whether it lives and whether it is ready.
 
-import std/net/http (Http, Route)
+import std/net/http (Route)
 
 effect Store { fn is_there() -> Bool }
 
@@ -37,5 +37,5 @@ test "it is ready while its check returns, and nobody outside sees why it does n
 
 test "a check that cannot fail is always ready" {
   with http.answered(fn(request) http.answer(http.health(fn() ()), request)?)
-  assert(Http.get("http://a.test/health/ready")?.status == 200)
+  assert(http.get("http://a.test/health/ready")?.status == 200)
 }

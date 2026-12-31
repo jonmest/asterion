@@ -15,7 +15,7 @@ pub(crate) const DEADLINE: Duration = Duration::from_secs(60);
 
 /// A program for a page, which says `word`.
 pub(crate) fn program(word: &str) -> String {
-    format!("fn main() -> Unit does Console {{ Console.print_line(\"{word}\") }}\n")
+    format!("fn main() -> Unit does Console {{ print_line(\"{word}\") }}\n")
 }
 
 /// The package `name`, with `program("first")`, and without `index.html`.

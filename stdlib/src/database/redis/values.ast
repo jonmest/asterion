@@ -159,7 +159,7 @@ type Scan = { place: Option[String], found: Array[String], at: usize }
 /// import std/database/redis (Redis)
 ///
 /// fn greeting(name: String) -> String does Redis {
-///   Redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }
+///   redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }
 /// }
 /// ```
 pub(pkg) fn cached[T: Codec, E](

@@ -64,7 +64,7 @@ fn file(name: String, usual: String) -> String does Env, Files, Fail[FileError] 
     (None, Some(home)) => "${home}/.aws/${usual}"
     (None, None) => return ""
   }
-  match Files.read_text(path) {
+  match files.read_text(path) {
     Ok(text) => text
     Err(FileError { problem: NotFound | NoFolder, .. }) => ""
     Err(error) => Fail.raise(error)

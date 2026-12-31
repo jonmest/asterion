@@ -1,4 +1,4 @@
-//! `Files.walk`: everything below a folder, one after the other.
+//! `files.walk`: everything below a folder, one after the other.
 
 use std::ffi::OsString;
 use std::io;
@@ -128,7 +128,7 @@ impl Walk {
     }
 }
 
-/// The operation behind `Files.walk` and `Files.try_walk`.
+/// The operation behind `files.walk` and `Files.try_walk`.
 #[must_use]
 pub fn walk(path: u64, leave_out: u64, depth: u64) -> Pair {
     let leave_out = text_array(leave_out);

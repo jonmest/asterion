@@ -37,7 +37,7 @@ fn service(word: &str) -> String {
          with log.to_standard_error(least: Warning)\n  \
          defer print_line(\"{word} ends\")\n  \
          print_line(\"{word} starts\")\n  \
-         HttpServer.serve(Env.arguments().join(\"\"), [Route.all(fn(_) http.text(\"{word}\"))])?\n}}\n"
+         http.serve(Env.arguments().join(\"\"), [Route.all(fn(_) http.text(\"{word}\"))])?\n}}\n"
     )
 }
 

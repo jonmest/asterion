@@ -7,7 +7,7 @@ import std/time (Clock, Time)
 effect Store { fn load(key: String) -> String }
 
 fn greet(name: String) -> Unit does Console {
-  Console.print_line("hello, ${name}")
+  print_line("hello, ${name}")
 }
 
 fn stamp(label: String) -> String does Clock {

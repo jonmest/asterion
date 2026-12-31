@@ -22,9 +22,9 @@ fn about(place: String) -> Unit does Console, Files {
 
 /// Everything below a folder, with what is in the files and where the links lead.
 fn tree(folder: String) -> Unit does Console, Files, Fail[FileError] {
-  for entry in Files.walk(folder)? {
+  for entry in files.walk(folder)? {
     let more = match entry.kind {
-      PlainFile => Files.read_text(entry.path)?
+      PlainFile => files.read_text(entry.path)?
       Link => "-> ${Files.read_link(entry.path)?}"
       _ => ""
     }
@@ -39,7 +39,7 @@ fn from_here(real: String) -> String does Files, Fail[FileError] {
 
 fn links() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("l/in/deep")?
-  Files.write_text("l/file", "content")?
+  files.write_text("l/file", "content")?
   Files.create_link("l/link", to: "file")?
   Files.create_link("l/way", to: "in/deep")?
   Files.create_link("l/lost", to: "nowhere/at/all")?
@@ -60,7 +60,7 @@ fn links() -> Unit does Console, Files, Fail[FileError] {
     about(place)
     tell(Files.read_link(place))
     tell(attempt { from_here(Files.real_path(place)?)? })
-    tell(Files.exists(place))
+    tell(files.exists(place))
   }
 
   tell(Files.create_link("l/file", to: "x"))
@@ -70,17 +70,17 @@ fn links() -> Unit does Console, Files, Fail[FileError] {
   tell(Files.create_hard_link("l/new", to: "l/none"))
   tell(Files.create_hard_link("none/new", to: "l/file"))
 
-  tell(Files.is_same("l/file", "l/twin"))
-  tell(Files.is_same("l/file", "l/link"))
-  tell(Files.is_same("l/file", "l/in"))
+  tell(files.is_same("l/file", "l/twin"))
+  tell(files.is_same("l/file", "l/link"))
+  tell(files.is_same("l/file", "l/in"))
 
   // Writing through a link and to a file with two paths.
-  Files.write_text("l/link", "through")?
-  Files.append_text("l/twin", "+")?
-  tell(Files.write_text("l/lost", "x"))
+  files.write_text("l/link", "through")?
+  files.append_text("l/twin", "+")?
+  tell(files.write_text("l/lost", "x"))
   Files.create_link("l/soon", to: "in/soon")?
-  Files.write_text("l/soon", "x")?
-  Files.write_text("l/in/new", "y")?
+  files.write_text("l/soon", "x")?
+  files.write_text("l/in/new", "y")?
   tree("l")?
   about("l/twin")
   Files.create_folder("l/way/more")?
@@ -100,23 +100,23 @@ fn walks() -> Unit does Console, Files, Fail[FileError] {
     "w/d.tmp/5.md",
   ] {
     Files.create_folder(paths.parent(place).unwrap_or("."))?
-    Files.write_text(place, place)?
+    files.write_text(place, place)?
   }
 
   Files.create_link("w/link.md", to: "a.md")?
   Files.create_link("w/loop.md", to: "../w")?
 
-  tell(attempt { Files.walk("w").to_array()? })
+  tell(attempt { files.walk("w").to_array()? })
   tell(
     attempt {
-      Files.walk("w/", leave_out: [".*", "*.tmp"], depth: Some(2)).to_array()?
+      files.walk("w/", leave_out: [".*", "*.tmp"], depth: Some(2)).to_array()?
     },
   )
 
-  tell(attempt { Files.walk("w", depth: Some(0)).to_array()? })
-  tell(attempt { Files.walk("w/a.md").to_array()? })
-  tell(attempt { Files.walk("none").to_array()? })
-  tell(attempt { Files.walk("w/loop.md", depth: Some(1)).to_array()? })
+  tell(attempt { files.walk("w", depth: Some(0)).to_array()? })
+  tell(attempt { files.walk("w/a.md").to_array()? })
+  tell(attempt { files.walk("none").to_array()? })
+  tell(attempt { files.walk("w/loop.md", depth: Some(1)).to_array()? })
   tell(Files.entries("w/b"))
 
   for pattern in [
@@ -129,17 +129,17 @@ fn walks() -> Unit does Console, Files, Fail[FileError] {
     "w/a.md",
     "w/?/c/*",
   ] {
-    print_line("${pattern}: ${Files.find(pattern)?.debug()}")
+    print_line("${pattern}: ${files.find(pattern)?.debug()}")
   }
 
-  tell(Files.find("w/**", leave_out: ["c", "*.tmp"]))
-  tell(Files.folder_size("w"))
+  tell(files.find("w/**", leave_out: ["c", "*.tmp"]))
+  tell(files.folder_size("w"))
   Files.create_hard_link("w/twin", to: "w/a.md")?
-  tell(Files.folder_size("w"))
+  tell(files.folder_size("w"))
   Files.remove_all("w/loop.md")?
-  tell(Files.exists("w/a.md"))
+  tell(files.exists("w/a.md"))
 
-  let walk = Files.walk("w")
+  let walk = files.walk("w")
   tell(walk.next())
   Files.remove_all("w")?
   tell(walk.to_array())
@@ -147,60 +147,60 @@ fn walks() -> Unit does Console, Files, Fail[FileError] {
 
 fn copies() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("c/from/in")?
-  Files.write_text("c/from/run.sh", "echo")?
+  files.write_text("c/from/run.sh", "echo")?
   Files.set_permissions("c/from/run.sh", 0o755)?
-  Files.write_text("c/from/in/key", "secret", private: true)?
-  Files.write_text("c/from/in/x.tmp", "")?
+  files.write_text("c/from/in/key", "secret", private: true)?
+  files.write_text("c/from/in/x.tmp", "")?
   Files.create_link("c/from/link", to: "in")?
-  Files.set_dates("c/from/run.sh", changed: Some(Time.from_unix_millis(1234567)))?
+  files.set_dates("c/from/run.sh", changed: Some(Time.from_unix_millis(1234567)))?
   Files.set_permissions("c/from/in", 0o750)?
 
-  Files.copy_folder("c/from", "c/new/to", leave_out: ["*.tmp"])?
+  files.copy_folder("c/from", "c/new/to", leave_out: ["*.tmp"])?
   tree("c/new")?
   print_line("${Files.info("c/new/to/run.sh")?.changed}")
-  Files.write_text("c/new/to/extra", "stays")?
-  Files.write_text("c/new/to/run.sh", "changed")?
+  files.write_text("c/new/to/extra", "stays")?
+  files.write_text("c/new/to/run.sh", "changed")?
   Files.set_permissions("c/new/to", 0o700)?
-  Files.copy_folder("c/from", "c/new/to", links: LinkRule.LeftOut)?
+  files.copy_folder("c/from", "c/new/to", links: LinkRule.LeftOut)?
   tree("c/new")?
-  Files.copy_folder("c/from", "c/all", links: Followed)?
+  files.copy_folder("c/from", "c/all", links: Followed)?
   tree("c/all")?
 
-  tell(Files.copy_folder("c/from", "c/from/in/again"))
-  tell(Files.copy_folder("c/from", "c/from"))
-  tell(Files.copy_folder("none", "c/x"))
-  tell(Files.copy_folder("c/from/run.sh", "c/x"))
-  tell(Files.copy_folder("c/from", "c/from/run.sh"))
+  tell(files.copy_folder("c/from", "c/from/in/again"))
+  tell(files.copy_folder("c/from", "c/from"))
+  tell(files.copy_folder("none", "c/x"))
+  tell(files.copy_folder("c/from/run.sh", "c/x"))
+  tell(files.copy_folder("c/from", "c/from/run.sh"))
   Files.create_folder("c/other/run.sh")?
-  tell(Files.copy_folder("c/from", "c/other"))
+  tell(files.copy_folder("c/from", "c/other"))
   Files.create_folder("c/trap")?
   Files.create_link("c/trap/in", to: "../new")?
-  tell(Files.copy_folder("c/from", "c/trap"))
+  tell(files.copy_folder("c/from", "c/trap"))
   Files.create_link("c/from/in/round", to: "..")?
-  tell(Files.copy_folder("c/from", "c/circle", links: Followed))
+  tell(files.copy_folder("c/from", "c/circle", links: Followed))
 
   // What was copied before a failure stays.
   Files.create_folder("c/half/in")?
-  Files.write_text("c/half/a", "a")?
-  Files.write_text("c/half/in/b", "b")?
+  files.write_text("c/half/a", "a")?
+  files.write_text("c/half/in/b", "b")?
   Files.create_link("c/half/in/lost", to: "nowhere")?
-  tell(Files.copy_folder("c/half", "c/new/half", links: Followed))
+  tell(files.copy_folder("c/half", "c/new/half", links: Followed))
   tree("c/new/half")?
 
-  Files.copy("c/from/run.sh", "c/one")?
-  Files.copy("c/from/in/key", "c/key")?
-  Files.copy("c/from/run.sh", "c/key", keep_dates: true)?
+  files.copy("c/from/run.sh", "c/one")?
+  files.copy("c/from/in/key", "c/key")?
+  files.copy("c/from/run.sh", "c/key", keep_dates: true)?
   print_line("${Files.info("c/one")?.permissions} ${Files.info("c/key")?.permissions}")
   print_line("${Files.info("c/key")?.changed} ${Files.info("c/one")?.changed == Files.info("c/key")?.changed}")
-  tell(Files.copy("c/from", "c/x"))
-  tell(Files.copy("c/one", "c/from"))
-  tell(Files.copy("c/one", "none/x"))
-  tell(Files.copy("none", "c/x"))
+  tell(files.copy("c/from", "c/x"))
+  tell(files.copy("c/one", "c/from"))
+  tell(files.copy("c/one", "none/x"))
+  tell(files.copy("none", "c/x"))
 }
 
 fn places() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("p/in")?
-  Files.write_text("p/secret", "")?
+  files.write_text("p/secret", "")?
   Files.create_link("p/in/out", to: "../secret")?
   Files.create_link("p/in/here", to: "../in")?
   Files.create_link("p/in/lost", to: "../../none")?
@@ -218,14 +218,14 @@ fn places() -> Unit does Console, Files, Fail[FileError] {
     ".",
     "",
   ] {
-    tell(Files.inside("p/in", given))
+    tell(files.inside("p/in", given))
   }
 
-  tell(Files.inside("none", "a"))
-  tell(attempt { from_here(Files.absolute("p/./in//x")?)? })
+  tell(files.inside("none", "a"))
+  tell(attempt { from_here(files.absolute("p/./in//x")?)? })
   tell(Files.space("p").map(fn(space) space.free <= space.whole))
   tell(Files.space("none").map(fn(_) ()))
-  tell(Files.copy_folder("p/none", "/"))
+  tell(files.copy_folder("p/none", "/"))
 
   tell(
     attempt {
@@ -248,7 +248,7 @@ fn open_files() -> Unit does Console, Files, Fail[FileError] {
   tell(file.position())
   tell(other.info().map(facts))
   tell(file.set_size(3))
-  tell(Files.read_bytes("data"))
+  tell(files.read_bytes("data"))
   tell(other.read(1))
   tell(file.sync())
 
@@ -258,11 +258,11 @@ fn open_files() -> Unit does Console, Files, Fail[FileError] {
   tell(file.unlock())
   tell(other.lock_now(Alone))
   tell(file.lock_now(Shared))
-  tell(Files.locked_now("data", fn() 1))
+  tell(files.locked_now("data", fn() 1))
   other.close()
   tell(file.lock(Alone))
   file.close()
-  tell(Files.locked("data", fn() 1))
+  tell(files.locked("data", fn() 1))
 
   files.write("data", fn(new) {
     for number in 0..1000 {
@@ -274,7 +274,7 @@ fn open_files() -> Unit does Console, Files, Fail[FileError] {
   })?
 
   let mut count = 0
-  for line in Files.lines("data")? { count += line.byte_len() }
+  for line in files.lines("data")? { count += line.byte_len() }
   print_line("${count}")
 }
 
@@ -287,39 +287,39 @@ fn show(changes: Option[Array[FileChange]]) -> Unit does Console {
 
 fn watches() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("v/old/in")?
-  Files.write_text("v/old/in/a", "a")?
-  Files.write_text("v/b", "b")?
+  files.write_text("v/old/in/a", "a")?
+  files.write_text("v/b", "b")?
 
-  let changes = Files.watch("v", leave_out: ["*.tmp", ".git"])
+  let changes = files.watch("v", leave_out: ["*.tmp", ".git"])
 
-  Files.write_text("v/b", "changed")?
-  Files.write_text("v/new", "n")?
-  Files.write_text("v/x.tmp", "n")?
-  Files.write_text("v/short", "n")?
+  files.write_text("v/b", "changed")?
+  files.write_text("v/new", "n")?
+  files.write_text("v/x.tmp", "n")?
+  files.write_text("v/short", "n")?
   Files.remove("v/short")?
   show(changes.next()?)
 
   Files.create_folder("v/one/two")?
-  Files.write_text("v/one/two/three", "3")?
+  files.write_text("v/one/two/three", "3")?
   Files.create_folder("v/.git/x")?
   show(changes.next()?)
 
-  Files.append_text("v/one/two/three", "4")?
+  files.append_text("v/one/two/three", "4")?
   Files.move("v/old", "v/older")?
   show(changes.next()?)
 
-  Files.write_text("v/older/in/a", "again")?
+  files.write_text("v/older/in/a", "again")?
   Files.set_permissions("v/b", 0o600)?
   Files.remove_all("v/one")?
   show(changes.next()?)
 
-  let one = Files.watch("v/b")
-  Files.write_text("v/other", "")?
-  Files.write_text("v/b", "c")?
+  let one = files.watch("v/b")
+  files.write_text("v/other", "")?
+  files.write_text("v/b", "c")?
   show(one.next()?)
   Files.remove("v/b")?
   show(one.next()?)
-  tell(Files.watch("none").next().map(fn(_) ()))
+  tell(files.watch("none").next().map(fn(_) ()))
 
   show(changes.next()?)
   Files.remove_all("v")?

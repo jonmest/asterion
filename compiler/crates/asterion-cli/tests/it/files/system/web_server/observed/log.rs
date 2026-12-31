@@ -30,7 +30,7 @@ fn printed(name: &str, source: &str) -> String {
 
 /// Twenty requests at once fail, and a log takes 50 ms for each entry.
 const SLOW: &str = r#"import std/async (Async)
-import std/net/http (Http, HttpServer, Route)
+import std/net/http (Route)
 import std/observe/log (Log)
 import std/time (Clock, duration)
 
@@ -39,9 +39,9 @@ fn main() {
   let routes = [Route.get("/", fn(_) Fail.raise("the disk is full"))]
   handle {
     let start = Clock.elapsed()
-    with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes)?)?
+    with url = http.served(fn() http.serve("127.0.0.1:0", routes)?)?
     let numbers = Array.repeat(1, 20)
-    let answers = async.map(numbers, parallel: 20, change: fn(_) Http.get(url).is_err())
+    let answers = async.map(numbers, parallel: 20, change: fn(_) http.get(url).is_err())
     assert(answers.all(fn(is_refused) is_refused))
     print_line("nobody waited: ${Clock.elapsed() - start < duration"700ms"}")
   } {
@@ -67,14 +67,14 @@ fn nobody_waits_for_a_log_that_is_slow_and_it_gets_everything_until_the_end() {
 }
 
 /// A log that sends each entry to another server, whose own log is the one around it.
-const SENT: &str = r#"import std/net/http (Http, HttpServer, Request, Route)
+const SENT: &str = r#"import std/net/http (Http, Request, Route)
 import std/observe/log (Log)
 
 fn sent[T, E](collector: String, body: fn() -> T does (Log, E)) -> T does Http, E {
   handle body() {
     Log.write(entry) => {
       let asked = Request.new(Post, collector).with_body(entry.message.to_bytes(), "text/plain")
-      let _ = Http.send(asked)
+      let _ = http.send(asked)
       resume(())
     }
   }
@@ -89,10 +89,10 @@ fn main() {
   })]
 
   let (_, around) = log.collected {
-    with collector = http.served(fn() HttpServer.serve("127.0.0.1:0", collecting)?)?
+    with collector = http.served(fn() http.serve("127.0.0.1:0", collecting)?)?
     with sent("${collector}/")
-    with url = http.served(fn() HttpServer.serve("127.0.0.1:0", failing)?)?
-    let _ = Http.get(url)
+    with url = http.served(fn() http.serve("127.0.0.1:0", failing)?)?
+    let _ = http.get(url)
   }?
   for entry in around { print_line("around: ${entry.message}") }
 }
@@ -112,7 +112,7 @@ fn a_log_that_uses_the_network_does_not_call_itself() {
 }
 
 /// A log that fails, as one that cannot write.
-const FAILING: &str = r#"import std/net/http (HttpServer, Route)
+const FAILING: &str = r#"import std/net/http (Route)
 import std/observe/log (Log)
 
 fn logged[T, E](body: fn() -> T does (Log, E)) -> T does Fail[String], E {
@@ -123,7 +123,7 @@ fn logged[T, E](body: fn() -> T does (Log, E)) -> T does Fail[String], E {
 
 fn main() {
   with logged?
-  HttpServer.serve("127.0.0.1:0", [Route.get("/", fn(_) http.empty())])?
+  http.serve("127.0.0.1:0", [Route.get("/", fn(_) http.empty())])?
 }
 "#;
 
@@ -148,7 +148,7 @@ fn asked_to_stop(server: Server) -> (Option<i32>, String) {
 }
 
 /// Routes that fail in each way, once with `observed.logged` around them and once without.
-const ONCE: &str = r#"import std/net/http (HttpServer, Refusal, Request, Response, Route)
+const ONCE: &str = r#"import std/net/http (Refusal, Request, Response, Route)
 import std/net/http/observed
 import std/net/tcp
 import std/observe/log
@@ -166,7 +166,7 @@ fn main() {
   with log.to_standard_error(style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  HttpServer.serve(address, [
+  http.serve(address, [
     Route.get("/alone/:how", failing),
     Route.get("/logged/:how", fn(request) {
       with observed.logged(request)

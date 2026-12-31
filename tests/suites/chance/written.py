@@ -52,15 +52,15 @@ import std/system/files (Files)
 type Row = { a: String, b: String, c: String, d: String } deriving (Codec)
 
 fn main() {
-  let values: Array[Value] = json.decode(Files.read_text("values.json")?)?
-  let tables: Array[Value] = json.decode(Files.read_text("tables.json")?)?
-  let rows: Array[Array[String]] = json.decode(Files.read_text("rows.json")?)?
-  Files.write_text("yaml.json", json.encode(values.map(fn(one) yaml.encode(one))))?
-  Files.write_text("json.json", json.encode(values.map(fn(one) json.encode(one, indent: 3))))?
-  Files.write_text("toml.json", json.encode(tables.map(fn(one) toml.encode(one).map_err(fn(error) "${error}").unwrap_or_else(fn(error) "# FAILED ${error}"))))?
+  let values: Array[Value] = json.decode(files.read_text("values.json")?)?
+  let tables: Array[Value] = json.decode(files.read_text("tables.json")?)?
+  let rows: Array[Array[String]] = json.decode(files.read_text("rows.json")?)?
+  files.write_text("yaml.json", json.encode(values.map(fn(one) yaml.encode(one))))?
+  files.write_text("json.json", json.encode(values.map(fn(one) json.encode(one, indent: 3))))?
+  files.write_text("toml.json", json.encode(tables.map(fn(one) toml.encode(one).map_err(fn(error) "${error}").unwrap_or_else(fn(error) "# FAILED ${error}"))))?
   let rows = rows.map(fn(row) Row { a: row[0], b: row[1], c: row[2], d: row[3] })
-  Files.write_text("rows.csv", csv.encode(rows))?
-  let back: Array[Row] = csv.decode(Files.read_text("rows.csv")?)?
+  files.write_text("rows.csv", csv.encode(rows))?
+  let back: Array[Row] = csv.decode(files.read_text("rows.csv")?)?
   print_line("csv read again by us: ${json.encode(back) == json.encode(rows)}")
 }
 '''

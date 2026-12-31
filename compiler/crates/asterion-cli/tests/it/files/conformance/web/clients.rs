@@ -10,7 +10,7 @@ use super::serving::programs::{by_node, serving};
 const SERVER: &str = r#"import std/async (Async)
 import std/observe/log
 import std/time (Duration)
-import std/net/http (HttpError, HttpServer, Request, Response, Route, Tls)
+import std/net/http (HttpError, Request, Response, Route, Tls)
 
 fn answer(request: Request) -> Response {
   if let Some(url) = request.query("to") { return http.redirect(url, status: 302) }
@@ -20,7 +20,7 @@ fn answer(request: Request) -> Response {
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let tls = Some(Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" })
-  let serve = fn(clients) HttpServer.serve("127.0.0.1:0", [Route.all(answer)], tls:, clients:)?
+  let serve = fn(clients) http.serve("127.0.0.1:0", [Route.all(answer)], tls:, clients:)?
   with url = http.served(fn() serve(CLIENTS("CERTS/clients.pem"))?)?
   let missing: Result[Unit, HttpError] = serve(CLIENTS("none.pem"))
   match missing.map_err(fn(error) error.problem) {
@@ -166,15 +166,15 @@ fn a_client_without_exactly_one_clear_name_has_none() {
 
 /// A service that says what it read in a header, gives it back in one of an answer, and does the same
 /// with an answer in parts.
-const NAMES_SERVER: &str = r#"import std/async (Async)
-import std/net/http (HttpServer, Request, Response, Route)
+const NAMES_SERVER: &str = r#"import std/async
+import std/net/http (Request, Response, Route)
 import std/observe/log
 
 fn said(request: Request) -> String { request.header("x-name").unwrap_or("none") }
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  with address = http.served(fn() HttpServer.serve("127.0.0.1:0", [
+  with address = http.served(fn() http.serve("127.0.0.1:0", [
     Route.get("/whole", fn(request) Response.text(said(request)).with_header("x-back", said(request))),
     Route.get("/parts", fn(request) {
       let headers = Response.text("").with_header("x-back", said(request)).headers
@@ -190,12 +190,12 @@ fn main() {
 }
 "#;
 
-const NAMES_CLIENT: &str = r#"import std/net/http (Http, Request)
+const NAMES_CLIENT: &str = r#"import std/net/http (Request)
 
 fn main() {
   for path in ["/whole", "/parts"] {
     for name in ["plain", "räksmörgås", "attachment; filename=\"ä 👩.txt\"", "a%C3%A4"] {
-      let answer = Http.send(Request.new(Get, "ADDRESS${path}").with_header("x-name", name))?
+      let answer = http.send(Request.new(Get, "ADDRESS${path}").with_header("x-name", name))?
       let is_same = answer.read_text()? == name && answer.header("x-back") == Some(name)
       print_line("${path} ${name}: ${answer.status} ${is_same}")
     }

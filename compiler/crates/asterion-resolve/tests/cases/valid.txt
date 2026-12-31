@@ -182,7 +182,7 @@ import yaml (Json, Cursor, Read, parse)
 fn f() -> String { yaml.to_text(yaml.parse("a")) }
 fn g(json: Json) -> i32 { match json { Json.Null => yaml.most, Text(_) => 1 } }
 fn h() -> yaml.Json { yaml.Json.Text("a") }
-fn i() -> i32 does yaml.Cursor { Cursor.place() + yaml.place() }
+fn i() -> i32 does yaml.Cursor { Cursor.at() + yaml.place() }
 fn j() -> Json { parse("a") }
 impl Read for Json { fn read(self) -> Json { self } }
 ----

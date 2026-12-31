@@ -7,7 +7,7 @@ import std/encoding/proto/well_known (StringValue)
 import std/net/grpc (Grpc, GrpcCaller, Status, Target)
 import std/net/grpc/health
 import std/net/grpc/stubs (Replied)
-import std/net/http (ClientCertificates, Header, Tls)
+import std/net/http (ClientCertificates, Header, Tls, Method)
 import std/observe/log (Log)
 import std/system/env (Env)
 import std/time (Clock, Duration)
@@ -36,7 +36,7 @@ fn wait_for(letter: Letter) -> Unit does Async {
 
 /// The answer to a letter, which some letters ask something of.
 fn echoed(request: Letter) -> Letter does Seen, GrpcCaller, Async, Fail[Status] {
-  if let Some(name) = GrpcCaller.header("x-Name") {
+  if let Some(name) = grpc.header("x-Name") {
     GrpcCaller.add_trailers([header("x-seen", name)])
   }
 

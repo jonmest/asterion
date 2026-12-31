@@ -13,7 +13,7 @@ use super::same;
 use super::tls::{certificates, run_natively};
 
 /// Keys that cannot be used, then a server in parts that answers the client of the same program.
-const OWN: &str = r#"import std/net/http (Client, HttpError, HttpServer, HttpStream, Request, Response, Route, Tls)
+const OWN: &str = r#"import std/net/http (Client, HttpError, HttpStream, Request, Response, Route, Tls)
 import std/observe/log
 
 fn routes() -> Array[Route[HttpStream]] {
@@ -47,10 +47,10 @@ fn main() {
     { ..keys, key: "CERTS/root.pem" },
     { ..keys, certificate: "CERTS/root.pem" },
   ] {
-    let ended = HttpServer.serve("127.0.0.1:0", routes(), tls: Some(wrong))
+    let ended = http.serve("127.0.0.1:0", routes(), tls: Some(wrong))
     print_line(ended.map_err(fn(error) "${error}").err().unwrap_or("it listens").replace("CERTS", "."))
   }
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes(), tls: Some(keys))?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", routes(), tls: Some(keys))?)?
   let client = Client.new(url.replace("127.0.0.1", "localhost"))
   print_line(shown(client.get("/hello?x=1")))
   print_line(shown(client.send(Request.new(Post, "/upload").with_body("hello".to_bytes(), "text/plain"))))
@@ -77,14 +77,14 @@ fn a_server_over_tls_reads_its_keys_and_answers_its_own_client() {
 }
 
 /// Values with spaces around them, which HTTP/2 forbids and HTTP/1.1 leaves out.
-const SPACES: &str = r#"import std/net/http (Client, HttpServer, Request, Route, Tls)
+const SPACES: &str = r#"import std/net/http (Client, Request, Route, Tls)
 import std/observe/log
 
 fn main() {
   with log.to_standard_error(least: Warning)
   let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let routes = [Route.get("/", fn(request) http.text(request.header("x-a").debug()).with_header("x-b", " 1\t"))]
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes, tls: Some(keys))?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", routes, tls: Some(keys))?)?
   let request = Request.new(Get, "/").with_header("x-a", "\t a b ")
   let answer = Client.new(url.replace("127.0.0.1", "localhost")).send(request)?
   print_line("${answer.read_text()?} ${answer.header("x-b").debug()}")
@@ -102,7 +102,7 @@ fn a_value_of_a_header_goes_out_without_spaces_around_it_over_http_2() {
 }
 
 /// A server over TLS that says where it listens, with a `defer` around `serve`.
-const SERVER: &str = r#"import std/net/http (HttpServer, HttpStream, Route, Tls)
+const SERVER: &str = r#"import std/net/http (HttpStream, Route, Tls)
 import std/net/tcp
 import std/observe/log
 
@@ -127,7 +127,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   defer print_line("closed")
   print_line(address)
-  HttpServer.serve(address, routes(), tls: Some(keys))?
+  http.serve(address, routes(), tls: Some(keys))?
 }
 "#;
 

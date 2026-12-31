@@ -48,7 +48,7 @@ fn main() -> Unit does Env, Processes, Console, Async, Fail[ProcessError], Fail[
     ["alone"] => {
       // The program ends by itself and leaves the other one running.
       let command = Command.new("/bin/sh", ["-c", "sleep 300 & echo $$ $!"])
-      print(Processes.output(command)?)
+      print(processes.output(command)?)
     }
 
     _ => {

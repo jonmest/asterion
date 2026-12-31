@@ -19,7 +19,7 @@ fn noted[T, E](body: fn() -> T does (Log, E)) -> T does (Console, E) {
   handle body() {
     Log.note(text) => {
       let line = "note: ${text}"
-      Console.print_line(line)
+      print_line(line)
       resume(())
     }
   }
@@ -54,7 +54,7 @@ fn main() -> Unit does Console, Async, Env {
       tasks.map(fn(task) task.wait())
     })
   }
-  Console.print_line("${sum} ${top.0} ${top.1} ${all.join(", ")}")
+  print_line("${sum} ${top.0} ${top.1} ${all.join(", ")}")
   let position = all.len() + 3
-  Console.print_line(all[position])
+  print_line(all[position])
 }

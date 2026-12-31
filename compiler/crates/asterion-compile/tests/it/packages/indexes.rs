@@ -68,7 +68,9 @@ pub fn go() -> i32 { 1 }
     assert_eq!(
         found,
         [
+            "`today` is `pub`, but no other package can use it",
             "`Later` is `pub`, but no other package can use it",
+            "`tomorrow` is `pub`, but no other package can use it",
             "`helper` is `pub`, but no other package can use it",
             "`Lost` is `pub`, but no other package can use it",
         ]
@@ -361,7 +363,7 @@ import notes (Notes)
 import std/net/http (Http, HttpError)
 
 fn count() -> i32 does Http, Fail[HttpError] {
-  Notes.through(\"http://localhost\") { Notes.count() + Notes.twice() }
+  Notes.through(\"http://localhost\") { Notes.count() + notes.twice() }
 }
 fn main() -> Unit { let _ = count }
 //! package: notes

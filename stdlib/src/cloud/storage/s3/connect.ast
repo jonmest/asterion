@@ -32,7 +32,7 @@ import std/time (Clock, Duration, duration)
 ///
 /// ```ml
 /// import std/cloud/aws
-/// import std/cloud/storage (Storage)
+/// import std/cloud/storage
 ///
 /// fn main() {
 ///   with aws.machine_keys?
@@ -42,7 +42,7 @@ import std/time (Clock, Duration, duration)
 ///     "eu-north-1",
 ///     bucket_in_name: true,
 ///   )
-///   for photo in Storage.list("2026/")? { print_line(photo.key) }
+///   for photo in storage.list("2026/")? { print_line(photo.key) }
 /// }
 /// ```
 pub(pkg) fn in_s3[T, E](

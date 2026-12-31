@@ -11,7 +11,7 @@ fn told(
   {
     with file = files.write(path, private:)?
     file.write_text("secret")?
-    let unfinished = Files.list(".")?.filter(fn(name) name.starts_with(".asterion-"))
+    let unfinished = files.list(".")?.filter(fn(name) name.starts_with(".asterion-"))
     before = unfinished.map(fn(name) Files.info(name)?.permissions == 0o600)?
   }
   let after = Files.info(path)?.permissions
@@ -24,6 +24,6 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   told("in place of a private one", "key")?
   told("in place of an open one", "new")?
   told("private, in place of an open one", "new", private: true)?
-  Files.write_text("/dev/null", "gone", private: true)?
-  Files.open("/dev/null", Private(Write))?.write_text("gone")?
+  files.write_text("/dev/null", "gone", private: true)?
+  files.open("/dev/null", Private(Write))?.write_text("gone")?
 }

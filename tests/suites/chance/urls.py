@@ -48,7 +48,7 @@ type Read = { text: String, host: String, port: Option[u16], origin: String, que
 type Found = { url: Option[Read], problem: String, joined: Option[String], other: String } deriving (Codec)
 
 fn main() {
-  let cases: Array[Array[String]] = json.decode(Files.read_text("urls.json")?)?
+  let cases: Array[Array[String]] = json.decode(files.read_text("urls.json")?)?
   let found = cases.map(fn(one) match Url.parse(one[0]) {
     Err(problem) => Found { url: None, problem: problem.debug(), joined: None, other: "" }
     Ok(url) => {
@@ -62,7 +62,7 @@ fn main() {
       }
     }
   })
-  Files.write_text("found.json", json.encode(found))?
+  files.write_text("found.json", json.encode(found))?
 }
 ''')
 open(os.path.join(folder, "urls.mjs"), "w").write('''import fs from "node:fs";

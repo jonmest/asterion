@@ -119,7 +119,7 @@ pub fn add_file[E](
   name: String,
   path: String,
 ) -> Unit does Files, Fail[TarError], Fail[FileError], E {
-  let file = Files.open(path, Read)?
+  let file = files.open(path, Read)?
   defer file.close()
 
   let info = file.info()?
@@ -156,7 +156,7 @@ pub fn add_folder[E](
   path: String,
   leave_out: Array[String] = [],
 ) -> Unit does Files, Fail[TarError], Fail[FileError], E {
-  for entry in Files.walk(path, leave_out:)? {
+  for entry in files.walk(path, leave_out:)? {
     let below = paths.relative(entry.path, path).unwrap_or(entry.path)
     let name = paths.join(name, below)
 

@@ -108,9 +108,9 @@ fn main() -> Unit does Async, Console {
   }
   let two_level = with_net(fn() with_net_db(fn() find(9)))
   let deferred = with_db(fn() {
-    defer Console.print_line("defer_outer")
-    defer Console.print_line("defer_${find(10)}")
-    Console.print_line("body_${find(11)}")
+    defer print_line("defer_outer")
+    defer print_line("defer_${find(10)}")
+    print_line("body_${find(11)}")
     "done"
   })
   let mut calls = 0
@@ -121,8 +121,8 @@ fn main() -> Unit does Async, Console {
       resume("")
     }
   }
-  Console.print_line("${plain}|${direct}|${mapped.join(",")}|${rec}|${trait_live}|${trait_fixed}")
-  Console.print_line("${nest_a}|${nest_b}")
+  print_line("${plain}|${direct}|${mapped.join(",")}|${rec}|${trait_live}|${trait_fixed}")
+  print_line("${nest_a}|${nest_b}")
   let in_text = match err_in {
     Ok(v) => v
     Err(e) => e
@@ -131,8 +131,8 @@ fn main() -> Unit does Async, Console {
     Ok(v) => v
     Err(e) => e
   }
-  Console.print_line("${in_text}|${out_text}|${after_resume}|${stopped}|${two_level}|${deferred}")
-  Console.print_line("${deep}|${calls}")
+  print_line("${in_text}|${out_text}|${after_resume}|${stopped}|${two_level}|${deferred}")
+  print_line("${deep}|${calls}")
 }
 "#;
 
@@ -183,7 +183,7 @@ fn with_sync_db[T, E](body: fn() -> T does (Db, E)) -> T does E {
 }
 
 fn main() -> Unit does Console {
-  Console.print_line(with_sync_db(fn() [1, 2].map(find).join(",")))
+  print_line(with_sync_db(fn() [1, 2].map(find).join(",")))
 }
 "#;
     let folder = folder::empty("system_plain_db");
@@ -258,7 +258,7 @@ fn label[T: Store](store: T) -> String { store.name() }
 
 fn main() -> Unit does Async, Console {
   let found = handle [1, 2].map(find) { Db.load(id) => resume("p${id}") }
-  Console.print_line("${label(Disk {})} ${found.join(",")}")
+  print_line("${label(Disk {})} ${found.join(",")}")
 }
 "#;
     let (code, printed) = build_and_run("system_unused_waiting_handler", source);
@@ -306,7 +306,7 @@ fn main() -> Unit does Async, Console {
       resume(42)
     }
   }
-  Console.print_line("${a}:${b}")
+  print_line("${a}:${b}")
 }
 "#;
     let (code, printed) = build_and_run("system_waiting_type_argument", source);

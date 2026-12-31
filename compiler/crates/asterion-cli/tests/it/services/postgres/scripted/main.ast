@@ -11,25 +11,25 @@ type Order = { id: i32, customer: String, note: Option[String] } deriving (Debug
 type Wrong = { id: String } deriving (Debug, FromRow)
 
 fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
-  Console.print_line(match result {
+  print_line(match result {
     Ok(value) => value.debug()
     Err(error) => error.debug()
   })
 }
 
 fn orders(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-  Database.query(sql"select * from orders where customer = ${customer}")?
+  database.query(sql"select * from orders where customer = ${customer}")?
 }
 
 fn add(customer: String) -> usize does Database, Fail[DatabaseError] {
-  Database.execute_count(sql"insert into orders (customer) values (${customer})")?
+  database.execute_count(sql"insert into orders (customer) values (${customer})")?
 }
 
 fn work() -> Unit does Database, Console, Fail[DatabaseError] {
   show(orders("'; drop table orders; --"))
 
   let wrong: Result[Array[Wrong], DatabaseError] =
-    Database.query(sql"select * from orders where customer = ${"Ada"}")
+    database.query(sql"select * from orders where customer = ${"Ada"}")
   show(wrong)
   show(add("Ada"))
   show(add("twice"))
@@ -43,7 +43,7 @@ fn work() -> Unit does Database, Console, Fail[DatabaseError] {
   )
 
   show(database.transaction { add("twice")? })
-  show(Database.execute_count(sql"select sleep"))
+  show(database.execute_count(sql"select sleep"))
   show(add("Eve"))
 }
 

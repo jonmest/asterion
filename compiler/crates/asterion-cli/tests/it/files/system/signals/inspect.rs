@@ -299,7 +299,7 @@ fn main() -> Unit does Async, Console, Files, Inspect, Fail[InspectError], Fail[
     let mut sum: i64 = 0
     for round in 0..60 {
       sum = sum + spin(round)
-      Async.check()
+      async.check()
     }
     print_line("${sum > 0} ${all.len()}")
     files.write_bytes("processor.pb.gz", profile.wait())?
@@ -393,7 +393,7 @@ fn main() -> Unit does Async, Inspect, Console, Fail[InspectError] {
       let _ = async.timeout(Duration.millis(1300)) {
         while true {
           let _ = work(1000)
-          Async.check()
+          async.check()
         }
       }
     }

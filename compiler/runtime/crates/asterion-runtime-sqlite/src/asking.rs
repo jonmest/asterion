@@ -42,7 +42,7 @@ pub(crate) fn check(text: &str, statement: &Statement) -> Result<(), Problem> {
     if count > MOST_VALUES {
         return Err(Problem::BadValue(format!(
             "the statement has {count} values, and one statement of SQLite can have {MOST_VALUES}: \
-             `Database.insert_all` adds any number of rows, and `Query.array` makes one value of many"
+             `database.insert_all` adds any number of rows, and `Query.array` makes one value of many"
         )));
     }
     Ok(())

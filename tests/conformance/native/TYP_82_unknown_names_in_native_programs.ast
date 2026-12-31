@@ -1,7 +1,7 @@
 // A variant for all other names in what only a native program has: settings, and columns of a
 // database.
 
-import std/database (Database, DatabaseError, sql)
+import std/database (DatabaseError, sql)
 import std/database/driver (ColumnValue, rows)
 import std/system/env
 import std/system/settings (Settings, SettingsError)
@@ -61,13 +61,13 @@ test "a column of a database" {
 
   let row: Array[ColumnValue] = [Integer(7), Text("on hold"), List([Text("open"), Text("new")])]
   let ticket: Result[Ticket, DatabaseError] =
-    driver.answered(fn(_) driver.rows(columns, [row])) { Database.query_one(sql"")? }
+    driver.answered(fn(_) driver.rows(columns, [row])) { database.query_one(sql"")? }
   assert(ticket == Ok(Ticket { id: 7, status: Other("on hold"), all: [Open, Other("new")] }))
 
   let without: Result[Ticket, DatabaseError] = driver.answered(
     fn(_) driver.rows(columns, [[Integer(7), Null, List([])]]),
   ) {
-    Database.query_one(sql"")?
+    database.query_one(sql"")?
   }
   assert(without.is_err())
 

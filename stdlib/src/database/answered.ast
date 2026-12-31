@@ -7,7 +7,7 @@ import std/database/handles (open_rows_of, transaction_of)
 import std/database/query (Query) as queries
 
 /// Runs `body` with a database that is only a function from a statement to its answer, for a test that
-/// needs no real one. Transactions and migrations do nothing, and `Database.insert_all` comes as an
+/// needs no real one. Transactions and migrations do nothing, and `database.insert_all` comes as an
 /// `insert` with `Query.rows`. `sqlite.in_memory` and `postgres.in_test` run the SQL, so they find
 /// mistakes in it.
 pub(pkg) fn answered[T, E](

@@ -43,10 +43,10 @@ pub(pkg) effect Clock {
 /// import std/time (Clock, Date, Zone)
 ///
 /// fn due(zone: Zone) -> Date does Clock {
-///   Clock.today(zone).plus_months(1).last_of_month()
+///   time.today(zone).plus_months(1).last_of_month()
 /// }
 /// ```
-pub fn today(zone: local Zone) -> Date does Clock {
+pub(pkg) fn today(zone: local Zone) -> Date does Clock {
   Clock.now().to_local(zone).date
 }
 
@@ -54,11 +54,11 @@ pub fn today(zone: local Zone) -> Date does Clock {
 /// waits: there, the clock goes on with everything that sleeps.
 ///
 /// ```ml
-/// import std/time (Clock, Time, Zone)
+/// import std/time (Time, Zone)
 ///
 /// let start = Time.parse("2027-01-31T23:30:00Z")?
 /// let zone = Zone.parse("Asia/Tokyo")?
-/// assert("${time.clock_at(start) { Clock.today(zone) }}" == "2027-02-01")
+/// assert("${time.clock_at(start) { time.today(zone) }}" == "2027-02-01")
 /// ```
 pub(pkg) fn clock_at[T, E](
   time: Time,

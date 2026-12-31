@@ -115,7 +115,7 @@ def program():
     amount = EACH * (TASKS if has_tasks else 1)
     counts = {name: amount * uses.count(name) + (EACH if beside == name else 0) for name in ("seen", "other", "third")}
     is_race = has_tasks and any(uses.count(name) + (beside == name) > 1 and name in uses for name in counts)
-    start = "let is_chosen = Async.check() == ()\n"
+    start = "let is_chosen = async.check() == ()\n"
     for name in counts:
         start += "let mut %s: Array[i32] = []\nlet %s_note = fn(n: i32) { %s = %s.push(n) }\n" % (name, name, name, name)
     for way, (name, _) in zip(ways, order):

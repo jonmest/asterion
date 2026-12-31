@@ -1,12 +1,12 @@
-import std/database (Database, sql)
+import std/database (sql)
 import std/database/sqlite
 
 import main (Search)
 
 test "each search finds its loans" {
   with sqlite.in_memory
-  Database.execute(sql"create table loans (title text not null, reader text not null, due text not null) strict")?
-  Database.execute(sql"insert into loans values ('Emma', 'ada', '2020-01-31'), ('Phaedrus', 'ben', '9999-12-31')")?
+  database.execute(sql"create table loans (title text not null, reader text not null, due text not null) strict")?
+  database.execute(sql"insert into loans values ('Emma', 'ada', '2020-01-31'), ('Phaedrus', 'ben', '9999-12-31')")?
   let found = fn(search: Search) main.loans(search)?.read_text()?
   let emma = "{\"title\":\"Emma\",\"reader\":\"ada\"}"
   let phaedrus = "{\"title\":\"Phaedrus\",\"reader\":\"ben\"}"

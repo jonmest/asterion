@@ -6,7 +6,7 @@ import std/database/redis/error (RedisError)
 import std/database/redis/reply (FromReply, Reply)
 import std/time (Duration, duration)
 
-/// Sends a command and reads its reply, as in `let count: i64 = Redis.ask(cmd"strlen ${key}")?`. For a
+/// Sends a command and reads its reply, as in `let count: i64 = redis.ask(cmd"strlen ${key}")?`. For a
 /// command that lets the server wait, such as `blpop`, `wait` says for how long, and it gets a
 /// connection beside the others. A command that changes the connection, such as `select`, is a
 /// `BadValue`.
@@ -36,7 +36,7 @@ pub(pkg) fn ask_all(commands: Array[RedisCommand]) -> Array[Reply] does Redis, F
 /// Runs several commands with nothing in between, and gives the reply to each. If one of them is no
 /// command, or the server cannot do any now, none runs. One that is refused for what is stored, such as
 /// `incr` of a text, is left out, the others are done, and this fails with `Partly`: Redis takes
-/// nothing back. What depends on a value that is there needs `Redis.script`.
+/// nothing back. What depends on a value that is there needs `redis.script`.
 /// also: multi, exec, atomic
 pub(pkg) fn transaction(
   commands: Array[RedisCommand],
@@ -93,7 +93,7 @@ fn all_done(
 /// /// Takes one from the stock if there is one.
 /// fn take_one(item: String) -> Bool does Redis, Fail[RedisError] {
 ///   let text = "if tonumber(redis.call('get', KEYS[1]) or 0) < 1 then return 0 end; redis.call('decr', KEYS[1]); return 1"
-///   Redis.script(text, ["stock:${item}"], [])?
+///   redis.script(text, ["stock:${item}"], [])?
 /// }
 /// ```
 /// also: eval, lua

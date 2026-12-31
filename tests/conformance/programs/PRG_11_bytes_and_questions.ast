@@ -4,9 +4,9 @@ import std/system/console (Written)
 
 test "a program in a pipe reads and writes bytes" {
   let (size, written) = console.collected(input: "tea\ncake\n") {
-    let out = Console.output()
+    let out = console.output()
     let mut size: usize = 0
-    for part in Console.input() {
+    for part in console.input() {
       size += part.len()
       out.write(part)
     }
@@ -25,7 +25,7 @@ test "lines, bytes, and the rest go on where the last one stopped" {
     let bytes = Console.read_bytes(2)
     let line = Console.read_line()
     let nothing = Console.read_bytes(0)
-    let rest = Console.read_all()
+    let rest = console.read_all()
 
     (
       first,
@@ -45,10 +45,10 @@ test "lines, bytes, and the rest go on where the last one stopped" {
 
 test "a question is no part of the result" {
   let (answers, written) = console.collected(input: "Ada\nhunter2\n") {
-    let name = Console.ask("Name?")
-    let secret = Console.ask_secret("Password?")
+    let name = console.ask("Name?")
+    let secret = console.ask_secret("Password?")
     print_line(name.unwrap_or(""))
-    [name, secret, Console.ask("More?")]
+    [name, secret, console.ask("More?")]
   }
   assert(answers == [Some("Ada"), Some("hunter2"), None])
   assert(written.output == "Ada\n" && written.errors == "Name? Password? More? ")
@@ -56,8 +56,8 @@ test "a question is no part of the result" {
 
 test "colors are only for a terminal" {
   let write = fn() {
-    print(Console.styled("no", Red))
-    Console.print_error(Console.styled("b", Bold, part: Errors))
+    print(console.styled("no", Red))
+    console.print_error(console.styled("b", Bold, part: Errors))
   }
 
   let (_, written) = console.collected(columns: Some(80), body: write)
@@ -77,7 +77,7 @@ test "values of any type with a text, on both outputs" {
   let (_, written) = console.collected {
     print(1)
     print_line(true)
-    Console.print_error(2.5)
+    console.print_error(2.5)
     Console.write_error("40%")
   }
   assert(written == Written { output: "1true\n", errors: "2.5\n40%" })

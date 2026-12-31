@@ -124,11 +124,11 @@ pub(pkg) fn calls_logged[T, E](
       ]
 
       match status {
-        Some(status) if is_fault(status) => Log.warning(
+        Some(status) if is_fault(status) => log.warning(
           "a call failed",
           fields: fields.push(Field.new("failure", status.message)),
         )
-        _ => if took > longest { Log.warning("slow call", fields:) }
+        _ => if took > longest { log.warning("slow call", fields:) }
       }
 
       resume(())

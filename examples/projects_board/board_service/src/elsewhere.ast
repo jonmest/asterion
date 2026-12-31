@@ -64,7 +64,7 @@ pub fn routes[E](
     Err(Cancelled) => http.redirect("/")
 
     Err(problem) => {
-      Log.warning("somebody could not sign in: ${problem}")
+      log.warning("somebody could not sign in: ${problem}")
       Fail.raise(sign_in.refusal(problem))
     }
   })

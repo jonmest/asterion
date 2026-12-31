@@ -237,7 +237,8 @@ impl Code<'_> {
         if let (Some(mark), Some(_)) = (&mark, hidden::single_parameter(&effects.row)) {
             return format!("{all}[{mark}]");
         }
-        if effects.handlers.is_empty() && !effects.row.parts().any(Ty::never_fails) {
+        let never_fails = |effect: &Ty| self.shared.known.never_fails(effect);
+        if effects.handlers.is_empty() && !effects.row.parts().any(never_fails) {
             return all;
         }
         let mut parts = Vec::new();
@@ -255,7 +256,7 @@ impl Code<'_> {
             let value = match caught {
                 Some(handler) => handler.to_owned(),
                 // The code around the call may have no handlers at all.
-                None if effect.never_fails() => "{}".to_owned(),
+                None if never_fails(effect) => "{}".to_owned(),
                 None => format!("{HANDLERS}[{key}]"),
             };
             parts.push(if key.starts_with('"') {

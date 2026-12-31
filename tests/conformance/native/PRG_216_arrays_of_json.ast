@@ -1,6 +1,6 @@
 //! SQLite keeps an array as text with JSON. What is read from it is what was written, whatever type its elements have.
 
-import std/database (Database, DatabaseError, FromColumn, Query, ToSql, sql)
+import std/database (DatabaseError, FromColumn, Query, ToSql, sql)
 import std/database/sqlite
 import std/encoding (Value)
 import std/encoding/json
@@ -8,9 +8,9 @@ import std/encoding/json
 /// What an array is after it was in the database.
 fn back[T: ToSql + FromColumn](items: Array[T]) -> Array[T] {
   with sqlite.in_memory
-  Database.execute(sql"create table arrays (items text not null) strict").expect("a table")
-  Database.execute(sql"insert into arrays values (${Query.array(items)})").expect("a row")
-  Database.query_one(sql"select items from arrays").expect("the array")
+  database.execute(sql"create table arrays (items text not null) strict").expect("a table")
+  database.execute(sql"insert into arrays values (${Query.array(items)})").expect("a row")
+  database.query_one(sql"select items from arrays").expect("the array")
 }
 
 test "an array of JSON has the same values, and a text in it stays a text" {
@@ -44,14 +44,14 @@ test "a whole number that SQLite calculated is a number of each size" {
   let mean: Result[
     (f32, f64),
     DatabaseError,
-  ] = Database.query_one(sql"select coalesce(avg(x), 0), coalesce(avg(x), 0) from (select 1 as x where false)")
+  ] = database.query_one(sql"select coalesce(avg(x), 0), coalesce(avg(x), 0) from (select 1 as x where false)")
   assert(mean == Ok((0.0, 0.0)))
 }
 
 test "text that is not UTF-8 is told as that" {
   with sqlite.in_memory
   let read: Result[String, DatabaseError] =
-    Database.query_one(sql"select cast(x'ff61' as text) as name")
+    database.query_one(sql"select cast(x'ff61' as text) as name")
   assert(
     read.map_err(fn(error) "${error}")
       == Err("the column `name`: it is text that is not UTF-8; `cast(.. as blob)` in the query gives its bytes"),
@@ -60,13 +60,13 @@ test "text that is not UTF-8 is told as that" {
 
 test "a text for a key that is a whole number is a value that does not fit" {
   with sqlite.in_memory
-  Database.execute(sql"create table keys (id integer primary key, size integer) strict")?
+  database.execute(sql"create table keys (id integer primary key, size integer) strict")?
 
   let kinds = [
     sql"insert into keys (id) values (${"x"})",
     sql"insert into keys (size) values (${"x"})",
   ].map(fn(add) {
-    match Database.execute(add) {
+    match database.execute(add) {
       Err(BadValue(_)) => "BadValue"
       other => other.debug()
     }

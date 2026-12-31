@@ -14,7 +14,6 @@ use asterion_mir::Value;
 use asterion_mir::{
     Block, Class, Convention, Function, Local, LocalId, Statement, Static, StaticField, StaticId,
 };
-use asterion_spec::library::names;
 
 impl Lowering<'_, '_> {
     /// A function of `std/async` with its arguments.
@@ -217,9 +216,11 @@ impl Lowering<'_, '_> {
     /// The key of `Async` in a row.
     fn async_key(&mut self, row: &Ty) -> Lowered<LocalId> {
         let effects = types::effects_of(row)?;
-        let found = effects
-            .iter()
-            .find(|effect| matches!(effect, Ty::Effect { name, .. } if name == names::ASYNC.name));
+        // The program can have another effect with this name.
+        let known = self.context.core.async_effect;
+        let mut effects = effects.iter();
+        let found =
+            effects.find(|effect| matches!(effect, Ty::Effect { id, .. } if Some(*id) == known));
         let effect = found.ok_or(Problem::Broken("a function of `std/async` without `Async`"))?;
         let key = self.context.effect_key(effect)?;
         self.local_value("key", Class::Number, Value::Static(key))

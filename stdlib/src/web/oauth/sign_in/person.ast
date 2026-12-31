@@ -217,10 +217,10 @@ fn with_name(person: Person, user: Option[String]) -> Person {
 pub(pkg) fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError] {
   let { provider, .. } = app.content()
   let { person: source, .. } = provider.content()
-  let addresses = OAuth.addresses(provider)?
+  let addresses = asking.addresses(provider)?
   let address = offered(addresses.user, "asking who somebody is")?
 
-  let Object(said) = OAuth.read(address, tokens.access)? else {
+  let Object(said) = asking.read(address, tokens.access)? else {
     return Fail.raise(Unreadable("it did not say who has the token"))
   }
 
@@ -249,7 +249,7 @@ pub(pkg) fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuth
 /// The person with what GitHub has under other names and at another address.
 fn at_github(person: Person, address: String, tokens: Tokens) -> Person does OAuth {
   // The address of the profile is any that the person wrote there. This list says which are theirs.
-  let main = match OAuth.read("${address}/emails", tokens.access) {
+  let main = match asking.read("${address}/emails", tokens.access) {
     Ok(List(all)) => all.find(fn(one) Value.field(one, "primary") == Some(Value.Boolean(true)))
     _ => None
   }

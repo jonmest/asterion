@@ -37,14 +37,14 @@ fn kept_of(command: Command, finished: Finished, is_last: Bool) -> Finished {
 /// end of the input.
 ///
 /// ```ml
-/// import std/system/processes (Command, Processes)
+/// import std/system/processes (Command)
 ///
 /// test "the branch is read from Git" {
 ///   with processes.answered(fn(command) {
 ///     assert(command.arguments() == ["branch"])
 ///     Ok(processes.prints("main\n"))
 ///   })
-///   assert(Processes.output(Command.new("git", ["branch"])) == Ok("main\n"))
+///   assert(processes.output(Command.new("git", ["branch"])) == Ok("main\n"))
 /// }
 /// ```
 /// also: mock, fake

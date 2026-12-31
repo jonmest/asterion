@@ -2,14 +2,14 @@
 /// is in `std/database`.
 ///
 /// ```ml
-/// import std/database (Database, Migration, sql)
+/// import std/database (Migration, sql)
 /// import std/database/sqlite
 ///
 /// fn main() {
 ///   with sqlite.database("notes.db")?
 ///   let sql = "create table notes (id integer primary key, text text not null) strict"
-///   Database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
-///   let count: i64 = Database.query_one(sql"select count(*) from notes")?
+///   database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
+///   let count: i64 = database.query_one(sql"select count(*) from notes")?
 ///   print_line("${count} notes")
 /// }
 /// ```

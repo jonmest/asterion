@@ -80,7 +80,7 @@ test "a place outside of every value is empty as data" {
 
 /// The configuration in the file at `path`.
 fn load(path: String) -> Config does Files, Fail[FileError], Fail[DecodeError] {
-  json.decode(Files.read_text(path)?)?
+  json.decode(files.read_text(path)?)?
 }
 
 /// What loading the configuration gave, as a test compares it.
