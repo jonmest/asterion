@@ -96,21 +96,22 @@ With 16 texts, a search in their order takes as long as one by hash, so that is 
 An entry takes between 25 and 45 bytes in a map, as leaves fill up and split at about the same time, and took 31 to 37. In a map of 8 it takes 28, and took 36. In one of 17 to 30 it takes up to 46. The order adds 2 to 4 bytes.
 
 ## Costs
-Programs in turns, as a part of the time before. To build means to add each key, or `Map.from_array`.
+Programs in turns, as a part of the time before. To build means to add each key, or `Map.from_array`. The machine had much other work, so a value can be another one in the next run: `from_array` of 1,000 numbers with one walk took 0.89 in one and 1.42 in this one.
 
 | | 8 | 16 | 1,000 | 50,000 | 300,000 |
 |---|---|---|---|---|---|
-| numbers: add all, walk once | 0.57 | 0.64 | 0.55 | 0.52 | 0.67 |
-| numbers: add all, walk 16 times | 0.65 | 0.68 | 0.51 | 0.65 | 1.04 |
-| numbers: `from_array`, walk once | 0.70 | 0.56 | 0.89 | 0.93 | 0.87 |
-| numbers: `from_array`, walk 16 times | 0.84 | 0.72 | 1.66 | 1.52 | 1.95 |
-| texts: add all, walk once | 0.66 | 0.58 | 0.90 | 0.50 | 0.50 |
-| texts: add all, walk 16 times | 0.68 | 0.56 | 1.11 | 0.63 | 0.85 |
-| texts: `from_array`, walk once | 0.56 | 0.60 | 0.52 | 0.61 | 0.61 |
-| texts: `from_array`, walk 16 times | 0.60 | 0.62 | 0.86 | 0.82 | 1.12 |
+| numbers: add all, walk once | 0.60 | 0.66 | 0.61 | 0.38 | 0.79 |
+| numbers: add all, walk 16 times | 0.65 | 0.63 | 0.88 | 0.71 | 1.20 |
+| numbers: `from_array`, walk once | 0.57 | 0.70 | 1.42 | 0.87 | 1.00 |
+| numbers: `from_array`, walk 16 times | 0.60 | 0.66 | 1.85 | 1.35 | 2.27 |
+| texts: add all, walk once | 0.65 | 0.61 | 0.65 | 0.50 | 0.57 |
+| texts: add all, walk 16 times | 0.64 | 0.70 | 0.79 | 0.68 | 1.03 |
+| texts: `from_array`, walk once | 0.57 | 0.68 | 0.68 | 0.65 | 0.74 |
+| texts: `from_array`, walk 16 times | 0.63 | 0.68 | 1.03 | 0.83 | 1.28 |
 
-- **A later walk through a large map is slower than before**, because the entries are not next to each other. With 300,000 entries it takes 9 to 30 ns for each, and took 6. How long depends on how much of the cache of the processor other programs use. A map that keeps its keys and values once more in their order would be as fast as before, for 16 bytes in place of 4 for each entry, and a new value for a key would have to be written twice.
-- `filter` and `==` with numbers take up to twice as long, and with texts up to 1.8 times.
+- **A later walk through a large map is slower than before**, because the entries are not next to each other. With 300,000 entries it takes 9 to 50 ns for each, and took 6. With 1,000 it takes 5 to 9, and took 3 or 4. How long depends on how much of the cache of the processor other programs use. A map that keeps its keys and values once more in their order would be as fast as before, for 16 bytes in place of 4 for each entry, and a new value for a key would have to be written twice.
+- A map of 17 to about 30 entries is a tree already, and takes up to 1.5 times as long to build and to walk.
+- `filter` takes up to twice as long, `==` with numbers up to 2.5 times, and with texts up to 1.3 times.
 - `map_values` takes up to 7 times as long for a large map with texts, 260 ns for each entry in place of 46. It makes new leaves, which need a reference to each key. The sorted tree has its keys in arrays of their own, which both maps share.
 - `group_by` and `count_by` take about twice as long for many different numbers, and about as long as before or less for texts.
 - Each program has about 120 KB more, of 4.4 MB.
