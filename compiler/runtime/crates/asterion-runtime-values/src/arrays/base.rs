@@ -187,7 +187,13 @@ fn concat_shared(array: u64, others: u64, kind: Kind, holds: u64) -> u64 {
     if kind == Kind::Objects {
         retain_range(others, 0, added);
     }
-    if let Some(mut behind) = Behind::of(array, added, kind, holds) {
+    // The elements of a secret do not go into memory that nobody overwrites.
+    let behind = if objects::is_secret(others) {
+        None
+    } else {
+        Behind::of(array, added, kind, holds)
+    };
+    if let Some(mut behind) = behind {
         for position in 0..added {
             behind.set(position, element(others, position));
         }
@@ -281,6 +287,7 @@ pub fn reverse(array: u64) -> u64 {
         let source = length.saturating_sub(position).saturating_sub(1);
         result.set(position, element(array, source));
     }
+    result.keep_secret(array);
     result.done()
 }
 
@@ -403,9 +410,50 @@ mod tests {
     use asterion_runtime_objects::{memory, objects};
 
     use super::{concat_owned, elements, new, push, push_owned, slice, take_owned, with_owned};
+    use crate::arrays::shift;
 
     fn numbers(elements: &[u64]) -> u64 {
         new(elements, Kind::Numbers)
+    }
+
+    /// Every array that gets elements of a secret is one, also if somebody else still has the first one.
+    // [PRG-36]
+    #[test]
+    fn what_is_made_of_a_secret_is_a_secret() {
+        type Make = fn(u64) -> u64;
+        let ways: [(&str, Make); 8] = [
+            ("slice", |key| slice(key, 1, 3)),
+            ("take", |key| super::take(key, 2)),
+            ("push", |key| push(key, 9, 0)),
+            ("concat", |key| super::concat(key, numbers(&[1]), 0)),
+            ("behind another one", |key| {
+                super::concat(numbers(&[1]), key, 0)
+            }),
+            ("with", |key| super::with(key, 0, 9)),
+            ("reverse", super::reverse),
+            ("insert", |key| shift::insert_owned(key, 1, 9, 0)),
+        ];
+        for (name, make) in ways {
+            let key = objects::hidden(numbers(&[1, 2, 3, 4]));
+            // Another owner, so that nothing is changed in place.
+            objects::retain(key);
+            let made = make(key);
+            assert_ne!(made, key, "{name}");
+            assert!(objects::is_secret(made), "{name}");
+        }
+        // An array that has free room, and that others have, does not take the elements of a secret in.
+        let mut open = push_owned(numbers(&[1, 2, 3, 4]), 5, 0);
+        objects::retain(open);
+        let key = objects::hidden(numbers(&[6]));
+        open = concat_owned(open, key, 0);
+        assert!(objects::is_secret(open));
+        // One that grows in place becomes a secret, and stays one when it needs more room.
+        let mut grown = concat_owned(numbers(&[1]), key, 0);
+        for number in 0..20 {
+            grown = push_owned(grown, number, 0);
+        }
+        assert!(objects::is_secret(grown));
+        assert!(!objects::is_secret(numbers(&[1])));
     }
 
     // [EXP-07]

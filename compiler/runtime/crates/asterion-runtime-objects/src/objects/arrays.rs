@@ -144,10 +144,19 @@ impl Own {
     }
 
     /// Copies `count` elements of another array to a position that it has room for, without references of its own
-    /// to them.
+    /// to them. What was a secret stays one.
     #[inline]
     pub fn copy_from(&mut self, position: u64, source: u64, from: u64, count: u64) {
         copy(place(self.array, position), source, from, count);
+        self.keep_secret(source);
+    }
+
+    /// Makes the array a secret if `source`, whose elements it gets, is one.
+    #[inline]
+    pub fn keep_secret(&mut self, source: u64) {
+        if is_secret(source) {
+            memory::write(self.whole, SHAPE, shape(self.whole) | SECRET);
+        }
     }
 
     /// Moves `count` elements to another place in it, which has room for them.
@@ -353,6 +362,13 @@ pub fn hidden(array: u64) -> u64 {
     };
     memory::write(secret.whole, SHAPE, shape(secret.whole) | SECRET);
     secret.done()
+}
+
+/// Whether the memory of an array is overwritten when it is freed.
+#[must_use]
+#[inline]
+pub fn is_secret(array: u64) -> bool {
+    shape(whole_of(array)) & SECRET != 0
 }
 
 /// Overwrites the elements of an array that is freed, if it is a secret.

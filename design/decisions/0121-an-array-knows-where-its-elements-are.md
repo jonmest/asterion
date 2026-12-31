@@ -45,7 +45,7 @@ An array that grows gets free room. If others have it too, a push does not have 
 
 The declarations alone do not say what the runtime library holds, because modules of the library write a `Held` themselves, for tests and handlers. So the name is in the table of what the compiler knows of the library. That nobody forgets one is checked: `asterion-abi` lists everything that the runtime library makes as an object of its own, each with its types in the library. One function makes these objects, and only from this list, and a test asks the compiler about each type in it.
 
-A secret, whose memory is overwritten at the end, shares nothing either.
+A secret, whose memory is overwritten at the end, shares nothing either. Every array that gets elements of it is a secret too, such as a slice of a key: before, nobody overwrote those.
 
 **What it brings.** A program that takes an array out of a map, pushes to it, and puts it back, once for each element:
 

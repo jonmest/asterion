@@ -7,7 +7,9 @@ mod parts;
 
 #[cfg(test)]
 pub(crate) use arrays::array_bytes;
-pub use arrays::{MOST_ELEMENTS, Own, element, elements, hidden, kind, length, new_array};
+pub use arrays::{
+    MOST_ELEMENTS, Own, element, elements, hidden, is_secret, kind, length, new_array,
+};
 pub(crate) use arrays::{bytes_of, each_held};
 pub(crate) use base::is_marked;
 pub use base::{
