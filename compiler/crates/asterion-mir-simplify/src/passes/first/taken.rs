@@ -88,6 +88,32 @@ struct Step {
     put: usize,
 }
 
+/// What the steps of a block change in the list of its statements. It is made anew once, and not for each step, as a
+/// function can have thousands of them.
+#[derive(Default)]
+struct Moved {
+    /// What comes before the statement at a position.
+    before: BTreeMap<usize, Vec<Statement>>,
+    /// The positions of the statements that are somewhere else now.
+    gone: BTreeSet<usize>,
+}
+
+impl Moved {
+    fn put_into(mut self, statements: Vec<Statement>) -> Vec<Statement> {
+        if self.before.is_empty() {
+            return statements;
+        }
+        let mut all = Vec::with_capacity(statements.len() + self.before.len() * 2);
+        for (at, statement) in statements.into_iter().enumerate() {
+            all.extend(self.before.remove(&at).unwrap_or_default());
+            if !self.gone.contains(&at) {
+                all.push(statement);
+            }
+        }
+        all
+    }
+}
+
 struct Taker<'function> {
     locals: &'function mut Vec<Local>,
     statics: &'function [Static],
@@ -103,14 +129,15 @@ impl Taker<'_> {
         }
         // Most places are only looked at. Those of a change have it soon after.
         let changed: BTreeSet<LocalId> = statements.iter().filter_map(changed_place).collect();
-        let mut at = 0;
-        while at < statements.len() {
+        let mut moved = Moved::default();
+        for at in 0..statements.len() {
             if let Some(step) = self.step(&statements, at, &changed) {
-                self.take(&mut statements, &step);
+                let before = self.take(&mut statements, &step);
+                moved.before.insert(step.start, before);
+                moved.gone.extend(step.empty);
             }
-            at += 1;
         }
-        Block(statements)
+        Block(moved.put_into(statements))
     }
 
     /// The step that begins with the statement at a position, if a value can leave its map.
@@ -265,16 +292,16 @@ impl Taker<'_> {
     }
 
     /// Lets the value leave the map: takes the map out of its place, holds it, and works with what is held.
-    fn take(&mut self, statements: &mut Vec<Statement>, step: &Step) {
+    fn take(&mut self, statements: &mut [Statement], step: &Step) -> Vec<Statement> {
         let mut before = Vec::new();
-        let mut put = step.put;
-        if let Some(empty) = step.empty {
-            let mut emptied = statements.remove(empty);
-            put -= 1;
+        if let Some(emptied) = step.empty.and_then(|empty| statements.get_mut(empty)) {
+            // A number that nobody reads is there until all steps are done, so no other one finds the same place.
+            let nothing = Statement::Let(self.beside(step.place), Value::Number(0));
+            let mut emptied = mem::replace(emptied, nothing);
             before.extend(self.numbers_of(&mut emptied));
             before.push(emptied);
             // Other names of the map were read from its place, which is empty now.
-            for statement in statements.iter_mut().take(put).skip(step.start) {
+            for statement in statements.iter_mut().take(step.put).skip(step.start) {
                 self.name_map(step, statement);
             }
         }
@@ -282,10 +309,10 @@ impl Taker<'_> {
         let held = Value::Runtime(RuntimeFunction::MapHold, vec![step.held]);
         self.values.insert(own, held.clone());
         before.push(Statement::Let(own, held));
-        for statement in statements.iter_mut().take(put + 1).skip(step.start) {
+        for statement in statements.iter_mut().take(step.put + 1).skip(step.start) {
             self.work_with(step, own, statement);
         }
-        statements.splice(step.start..step.start, before);
+        before
     }
 
     /// The numbers that the statement which empties a place needs, once more for its new place.
