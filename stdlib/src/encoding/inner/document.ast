@@ -32,7 +32,7 @@ pub(pkg) fn all_of(text: local String) -> Window {
 }
 
 /// How far a position is counted at most, before `moved_to` counts it once for all that come after.
-let far: usize = 4096
+let far: usize = 256
 
 /// The same window for what comes from `at` on. So a text with many mistakes is not counted from its start for
 /// each of them.

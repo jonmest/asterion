@@ -388,7 +388,7 @@ fn word<'turn>(turn: u64, field: u32) -> &'turn AtomicU64 {
 mod tests {
     use std::sync::atomic::Ordering;
     use std::sync::{Arc, Mutex, PoisonError};
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     use asterion_runtime_fibers::fibers::{Caught, Results};
     use asterion_runtime_fibers::frames::Frame;
@@ -451,8 +451,10 @@ mod tests {
         let [first, second, third, other] = &tasks;
         let state = word(turn, STATE);
         assert!(take_free(state, first.id));
-        waits_since(turn, second, Instant::now(), Place::Back);
-        waits_since(turn, third, Instant::now(), Place::Back);
+        // They begin to wait in an hour, so that nobody waits for long, however slowly this runs.
+        let soon = Instant::now() + Duration::from_secs(3600);
+        waits_since(turn, second, soon, Place::Back);
+        waits_since(turn, third, soon, Place::Back);
         give(turn, first.id);
         assert_eq!((holder(turn), is_woken(second)), (0, true));
         // As long as the woken one did not ask, others take the turn again and again, and wake nobody else.
