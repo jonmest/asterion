@@ -11,6 +11,7 @@ use crate::effects::{Exit, LeaveTarget, Target};
 use crate::problem::{Lowered, Problem};
 use crate::types;
 use asterion_mir::Statement;
+use asterion_mir::Unfit;
 use asterion_mir::{Compared, Comparison, Operator, Value};
 
 /// What happens at the end of a block.
@@ -340,7 +341,7 @@ impl Lowering<'_, '_> {
             number: types::number_type(number),
             left: left.local,
             right: right.local,
-            place,
+            unfit: Unfit::Panics(place),
         };
         self.assign("result", number_ty(number), value)
     }
@@ -351,7 +352,7 @@ impl Lowering<'_, '_> {
         let value = Value::Negate {
             number: types::number_type(number),
             operand: operand.local,
-            place,
+            unfit: Unfit::Panics(place),
         };
         self.assign("negated", number_ty(number), value)
     }

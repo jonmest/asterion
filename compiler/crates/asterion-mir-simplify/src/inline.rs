@@ -21,6 +21,7 @@ use asterion_mir::{
 };
 
 use crate::fresh::{self, Into, Names};
+use crate::loops::wanted::{self, HandedOn, Wanted};
 use crate::passes::simpler;
 use crate::sites::Added;
 use crate::uses::Uses;
@@ -40,7 +41,9 @@ pub(crate) struct Body {
     handed_over: Vec<bool>,
     /// How many panics it has, each of which stops all that is around it.
     panics: usize,
-    loops: usize,
+    pub(crate) loops: usize,
+    /// The variable with the array that it fills in a loop and gives back.
+    pub(crate) fills: Option<LocalId>,
 }
 
 /// The functions whose code can come to a call.
@@ -52,7 +55,7 @@ pub(crate) struct Bodies<'program> {
 }
 
 impl Bodies<'_> {
-    fn get(&self, id: FunctionId) -> Option<&Body> {
+    pub(crate) fn get(&self, id: FunctionId) -> Option<&Body> {
         self.own.get(&id).or_else(|| (self.others)(id))
     }
 }
@@ -86,6 +89,11 @@ pub(crate) fn body_of(function: &Function, id: FunctionId) -> Option<Body> {
             .collect(),
         panics,
         loops,
+        fills: if loops > 0 {
+            wanted::given_back(function)
+        } else {
+            None
+        },
     })
 }
 
@@ -114,6 +122,15 @@ pub(crate) struct Inliner<'program> {
 impl Inliner<'_> {
     /// Changes a function, and says whether it did.
     pub(crate) fn inline(&mut self, function: &mut Function) -> bool {
+        self.inline_some(function, None).0
+    }
+
+    /// The same, but if some are wanted, only these come. Gives back what they came for as well.
+    pub(crate) fn inline_some(
+        &mut self,
+        function: &mut Function,
+        wanted: Option<&Wanted>,
+    ) -> (bool, Vec<HandedOn>) {
         let mut next_label = fresh::next_label(function);
         let body = mem::take(&mut function.body);
         let mut known = BTreeMap::new();
@@ -124,12 +141,12 @@ impl Inliner<'_> {
             next_label: &mut next_label,
             known,
             inliner: self,
+            wanted,
+            handed_on: Vec::new(),
             has_changed: false,
         };
-        let body = caller.block(body);
-        let has_changed = caller.has_changed;
-        function.body = body;
-        has_changed
+        function.body = caller.block(body);
+        (caller.has_changed, caller.handed_on)
     }
 }
 
@@ -188,6 +205,10 @@ struct Caller<'function, 'program> {
     next_label: &'function mut u32,
     known: BTreeMap<LocalId, Known>,
     inliner: &'function mut Inliner<'program>,
+    /// The arrays for which functions come, if no others do.
+    wanted: Option<&'function Wanted>,
+    /// The arrays of the functions that came for one.
+    handed_on: Vec<HandedOn>,
     has_changed: bool,
 }
 
@@ -272,14 +293,21 @@ impl Caller<'_, '_> {
     ) -> Option<Names> {
         let body = self.inliner.bodies.get(function)?;
         let is_checked = matches!(next, Some(Statement::Stopped { .. }));
+        let cause = self
+            .wanted
+            .and_then(|wanted| wanted.cause(body.fills, result, arguments));
+        if self.wanted.is_some() && cause.is_none() {
+            return None;
+        }
         // A panic in a request runs the deferred code of the caller, which only a call says.
         if is_checked && body.panics > 0 && self.inliner.panics == Panics::EndRequest
             || self.size > LARGE
             || body.parameters.len() != arguments.len()
-            || body.loops > 0 && !self.gets_something_known(function, arguments)
+            || body.loops > 0 && cause.is_none() && !self.gets_something_known(function, arguments)
         {
             return None;
         }
+        let fills = body.fills;
         let mut names = Names::default();
         for (parameter, argument) in body.parameters.iter().zip(arguments) {
             names.call(*parameter, *argument);
@@ -313,6 +341,10 @@ impl Caller<'_, '_> {
             if let Some((local, class)) = self.locals.get_mut(at).zip(class) {
                 local.class = class;
             }
+        }
+        if let Some((wanted, cause)) = self.wanted.zip(cause) {
+            let fills = fills.map(|fills| names.local(fills));
+            self.handed_on.push(wanted.handed_on(cause, result, fills));
         }
         Some(names)
     }

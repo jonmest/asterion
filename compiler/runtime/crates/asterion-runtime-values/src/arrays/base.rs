@@ -53,6 +53,19 @@ pub(crate) fn of_bytes<Part: AsRef<[u8]>>(parts: &[Part]) -> u64 {
     array.done()
 }
 
+/// The most elements that an array gets room for before they are there: 128 MiB. A loop that would add more can still
+/// end early.
+const MOST_ROOM: u64 = 1 << 24;
+
+/// An array without elements, and with room for `count` of them.
+#[must_use]
+pub fn empty(count: u64) -> u64 {
+    let room = if count > MOST_ROOM { 0 } else { count };
+    let mut array = Own::new(room, Kind::Numbers);
+    array.set_length(0);
+    array.done()
+}
+
 /// A copy of an array with an element added at the end.
 #[must_use]
 pub fn push(array: u64, item: u64, objects: u64) -> u64 {
@@ -416,7 +429,10 @@ mod tests {
     use asterion_abi::{COUNT, Kind};
     use asterion_runtime_objects::{memory, objects};
 
-    use super::{concat_owned, elements, new, push, push_owned, slice, take_owned, with_owned};
+    use super::{
+        MOST_ROOM, concat_owned, elements, empty, length, new, push, push_owned, room, slice,
+        take_owned, with_owned,
+    };
 
     fn numbers(elements: &[u64]) -> u64 {
         new(elements, Kind::Numbers)
@@ -442,6 +458,23 @@ mod tests {
         objects::release(taken);
         assert_eq!(elements(doubled), [1, 9, 1, 9]);
         objects::release(doubled);
+    }
+
+    // [TYP-60]
+    #[test]
+    fn an_array_stays_where_it_is_while_it_has_room_and_a_huge_one_grows() {
+        let array = empty(3);
+        assert_eq!((length(array), room(array)), (0, 3));
+        let full = (1..=3).fold(array, |array, item| push_owned(array, item, 0));
+        assert_eq!((full, elements(full)), (array, vec![1, 2, 3]));
+        let huge = empty(MOST_ROOM + 1);
+        assert_eq!(room(huge), 0);
+        // The number of rounds of a loop that has none.
+        let none = empty(5_u64.wrapping_sub(9));
+        assert_eq!(room(none), 0);
+        for array in [full, huge, none] {
+            objects::release(array);
+        }
     }
 
     // [EXP-07]

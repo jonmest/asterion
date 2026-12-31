@@ -81,7 +81,25 @@ pub fn routes[E](
   ]
 }
 
-fn answer(
+/// Answers a request for the address of the links, for a service that is a function. A link that this program did not make,
+/// or whose time is over, gets the status 403, as from a server.
+///
+/// ```ml
+/// import std/cloud/storage (FolderLinks, Storage, StorageError)
+/// import std/net/http (HttpStream, Refusal, Request, Response)
+/// import std/time (Clock)
+///
+/// fn answer(
+///   request: Request,
+///   links: FolderLinks,
+/// ) -> Response does Storage, Clock, HttpStream, Fail[Refusal], Fail[StorageError] {
+///   match request.path() {
+///     "/files" => links.answer(request)?
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+pub fn answer(
   links: FolderLinks,
   request: Request,
 ) -> Response does Storage, Clock, HttpStream, Fail[Refusal], Fail[StorageError] {

@@ -341,7 +341,7 @@ async function main() {
   await firstPage(devtools, a);
 
   const log = service.out.split("\n");
-  check(log.some((line) => /^GET \/api\/notes\/list 200 \d+ms list request [0-9a-f]{16}$/.test(line)), `the log names the call and its request-id:\n${service.out}`);
+  check(log.some((line) => /^GET \/api\/notes\/list 200 \d+ms request [0-9a-f]{16}$/.test(line)), `the log names the call and its request-id:\n${service.out}`);
   step(`the log of the service: ${log.find((line) => line.startsWith("GET /api/notes/list"))}`);
   // A stopped service gives these on purpose: the stream breaks, and listening again is refused.
   // The page writes each into the console with its address, which it does not show to a person.

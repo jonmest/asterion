@@ -108,6 +108,7 @@ const GIVE_OBJECTS: &[F] = &[
     F::TextFromChars,
     F::TextBytes,
     F::TextFromBytes,
+    F::ArrayWithRoom,
     F::ArrayPushOwned,
     F::ArrayConcatOwned,
     F::ArrayWithOwned,

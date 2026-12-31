@@ -46,6 +46,7 @@ pub(crate) fn check(reporter: &mut Reporter<'_>) {
         values: BTreeMap::new(),
         bare: BTreeSet::new(),
         empty: BTreeMap::new(),
+        is_quiet: false,
         next: 0,
     };
     walk.block(&code.body);
@@ -64,6 +65,8 @@ struct Walk<'reporter, 'program> {
     bare: BTreeSet<LocalId>,
     /// The conditions that say that a stop has such a token, with the local for its value.
     empty: BTreeMap<LocalId, LocalId>,
+    /// Whether the last value gives nothing beside its signal.
+    is_quiet: bool,
     /// The number of the next statement.
     next: u32,
 }
@@ -165,7 +168,9 @@ impl Walk<'_, '_> {
             } => {
                 self.values.insert(*signal, *value);
                 let before = self.now.clone();
-                self.give(*value, Has::Value);
+                if !self.is_quiet {
+                    self.give(*value, Has::Value);
+                }
                 if let Some(taken) = self.maybe.take() {
                     self.pass(taken, place);
                 }
@@ -246,6 +251,7 @@ impl Walk<'_, '_> {
     }
 
     fn value(&mut self, local: LocalId, value: &Value, place: Place) {
+        self.is_quiet = ownership::stops_quietly(value);
         self.token(local, value);
         if let Value::Copy(from) = value {
             if let Some(has) = self.has(*from) {
