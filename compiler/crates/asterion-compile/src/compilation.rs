@@ -283,21 +283,31 @@ fn run(
     let part = library
         .part_for(&packages)
         .filter(|_| wanted != Wanted::Index);
-    let run = |part, packages| run_with(library, part, packages, packed, wanted);
-    let compilation = part.and_then(|part| run(part, packages.clone()));
-    let with_all = || run(library.whole(), packages);
-    compilation.or_else(with_all).unwrap_or_default()
+    let packages = read(packages, library.cores());
+    // What the part was chosen by can overlook an import, for example one in several lines.
+    let part = part.filter(|part| !imports_left_out(&packages, part));
+    let part = part.unwrap_or_else(|| library.whole());
+    run_with(library, part, packages, packed, wanted)
 }
 
-/// Compiles a program with a part of the standard library. `None` if the program imports a module
-/// that the part leaves out.
+/// Whether one of the packages imports a module that the part of the standard library leaves out.
+fn imports_left_out(packages: &[ReadPackage], part: &Part) -> bool {
+    let is_left_out = |path: &str| {
+        let mut left_out = part.left_out.iter();
+        left_out.any(|module| module.module == path)
+    };
+    let mut files = packages.iter().flat_map(|package| &package.files);
+    files.any(|file| file.imports(&is_left_out))
+}
+
+/// Compiles a program with a part of the standard library, which has all that the program imports.
 fn run_with(
     library: &Library,
     part: &Part,
-    packages: Vec<Package>,
+    packages: Vec<ReadPackage>,
     packed: &ReadPacked<'_>,
     wanted: Wanted,
-) -> Option<Compilation> {
+) -> Compilation {
     let (symbols, files) = (&part.symbols, library.files());
     let mut compilation = Compilation {
         files: files.clone(),
@@ -309,7 +319,7 @@ fn run_with(
     let mut syntax = part.syntax.clone();
     let parsed = part.prepared.as_ref().map(|prepared| {
         let project = parse(
-            read(packages, library.cores()),
+            packages,
             symbols,
             prepared,
             &mut compilation.files,
@@ -327,9 +337,6 @@ fn run_with(
     });
     let mut found = vec![syntax];
     if let Some((prepared, Ok(mut project))) = parsed {
-        if project.imports_left_out() {
-            return None;
-        }
         let mut index = Index::default();
         let wanted = (wanted == Wanted::Index).then_some(&mut index);
         if let Some(compiled) = project.compile(prepared, &mut found, wanted) {
@@ -350,7 +357,7 @@ fn run_with(
         compilation.index = index;
     }
     compilation.set_diagnostics(&found);
-    Some(compilation)
+    compilation
 }
 
 impl Compilation {
