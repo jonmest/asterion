@@ -16,8 +16,8 @@ use asterion_mir::{
 
 use crate::check::Reporter;
 use crate::mistake::{Place, Rule, What};
-use crate::numbers::{self, Numbers, Origin, Values};
-use crate::reached;
+use crate::rules::numbers::{self, Numbers, Origin, Values};
+use crate::rules::reached;
 
 /// Checks what a function gives to others and gets from them.
 pub(crate) fn check(reporter: &mut Reporter<'_>, numbers: &Numbers<'_>) {

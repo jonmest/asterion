@@ -24,7 +24,7 @@ use asterion_mir::{
 
 use crate::check::Reporter;
 use crate::mistake::{Place, Rule, What};
-use crate::numbers::Numbers;
+use crate::rules::numbers::Numbers;
 
 /// The effects whose handlers the code of each function reads from its own closure, by the field.
 #[derive(Debug, Default)]

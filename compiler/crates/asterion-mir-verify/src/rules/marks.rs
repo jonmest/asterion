@@ -12,7 +12,7 @@ use asterion_mir::{Block, Function, FunctionId, Holds, LocalId, Program, Stateme
 
 use crate::check::Reporter;
 use crate::mistake::{Place, What};
-use crate::numbers::Numbers;
+use crate::rules::numbers::Numbers;
 
 /// The fields of the closure of each function that its code reads, with what the locals that get one hold.
 #[derive(Debug, Default)]

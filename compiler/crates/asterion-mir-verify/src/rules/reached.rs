@@ -15,10 +15,11 @@ pub(crate) fn statements<'code>(body: &'code Block, ends: &Ends) -> Vec<(&'code 
     let mut walk = Walk {
         ends,
         next: 0,
+        runs: true,
         left: BTreeSet::new(),
         found: Vec::new(),
     };
-    walk.block(body, true);
+    walk.block(body);
     walk.found
 }
 
@@ -26,74 +27,87 @@ struct Walk<'code, 'ends> {
     ends: &'ends Ends,
     /// The number of the next statement.
     next: u32,
+    /// Whether the next statement can run.
+    runs: bool,
     /// The loops and blocks that some `Break` leaves which can run.
     left: BTreeSet<LabelId>,
     found: Vec<(&'code Statement, Place)>,
 }
 
 impl<'code> Walk<'code, '_> {
-    /// Goes through a block, and says whether the code after it can run.
-    fn block(&mut self, Block(statements): &'code Block, mut runs: bool) -> bool {
+    /// Goes through a block. After it, `runs` says whether its end is reached.
+    fn block(&mut self, Block(statements): &'code Block) {
         // Whether the call before never comes back: only the `Stopped` right after it goes on.
         let mut is_ending = false;
         for statement in statements {
             let place = Place(self.next);
             self.next = self.next.saturating_add(1);
             let is_stopped = matches!(statement, Statement::Stopped { .. });
-            runs = runs && (!is_ending || is_stopped);
-            if runs {
+            self.runs &= !is_ending || is_stopped;
+            if self.runs {
                 self.found.push((statement, place));
             }
-            let goes_on = self.statement(statement, runs);
-            runs = runs && goes_on && !(is_ending && is_stopped);
+            self.statement(statement);
+            self.runs &= !(is_ending && is_stopped);
             is_ending =
                 matches!(statement, Statement::Let(_, value) if self.ends.never_returns(value));
         }
-        runs && !is_ending
+        self.runs &= !is_ending;
     }
 
-    /// Whether the code after a statement can run, if the statement does.
-    fn statement(&mut self, statement: &'code Statement, runs: bool) -> bool {
+    /// Goes through the blocks in a statement. After it, `runs` says whether the next statement can run.
+    fn statement(&mut self, statement: &'code Statement) {
+        let runs = self.runs;
         match statement {
             Statement::If {
                 then, otherwise, ..
-            } => {
-                let then = self.block(then, runs);
-                self.block(otherwise, runs) || then
-            }
+            } => self.one_of([then, otherwise]),
             Statement::Switch { cases, .. } => {
-                let mut goes_on = cases.is_empty();
-                for case in cases {
-                    goes_on |= self.block(case, runs);
+                if !cases.is_empty() {
+                    self.one_of(cases);
                 }
-                goes_on
             }
             Statement::Loop(label, body) => {
-                self.block(body, runs);
-                self.left.contains(label)
+                self.block(body);
+                self.runs = self.left.contains(label);
             }
-            Statement::Labeled(label, body) => self.block(body, runs) || self.left.contains(label),
+            Statement::Labeled(label, body) => {
+                self.block(body);
+                self.runs |= self.left.contains(label);
+            }
             Statement::Stopped { then, .. } => {
-                self.block(then, runs);
-                true
+                self.block(then);
+                self.runs = runs;
             }
             Statement::Break(label) => {
                 if runs {
                     self.left.insert(*label);
                 }
-                false
+                self.runs = false;
             }
             Statement::Continue(_)
             | Statement::Return(_)
             | Statement::Unwind { .. }
-            | Statement::Panic(..) => false,
+            | Statement::Panic(..) => self.runs = false,
             Statement::Let(..)
             | Statement::Declare(_)
             | Statement::Set(..)
             | Statement::SetGlobal(..)
             | Statement::SetField { .. }
             | Statement::Dup(_)
-            | Statement::Drop(_) => true,
+            | Statement::Drop(_) => {}
         }
+    }
+
+    /// Goes through blocks of which one runs.
+    fn one_of(&mut self, blocks: impl IntoIterator<Item = &'code Block>) {
+        let runs = self.runs;
+        let mut goes_on = false;
+        for block in blocks {
+            self.runs = runs;
+            self.block(block);
+            goes_on |= self.runs;
+        }
+        self.runs = goes_on;
     }
 }

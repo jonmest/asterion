@@ -1,12 +1,12 @@
 //! The check of MIR (ARC-19): it runs after the lowering and after the counts are added, and finds
 //! the mistakes of the compiler that would make a native program crash or leave objects alive.
 
-use crate::handlers::{self, Kept};
-use crate::marks::{self, Captured};
 use crate::mistake::{Mistake, Named, Place, What};
-use crate::numbers::Numbers;
-use crate::passed;
-use crate::structure;
+use crate::rules::handlers::{self, Kept};
+use crate::rules::marks::{self, Captured};
+use crate::rules::numbers::Numbers;
+use crate::rules::passed;
+use crate::rules::structure;
 use crate::walk;
 use asterion_mir::ends;
 use asterion_mir::ends::{Ends, Panics};
@@ -23,14 +23,14 @@ pub enum Stage {
 }
 
 /// How many functions a processor takes at once: some hundred microseconds of work.
-const TOGETHER: usize = 32;
+pub(crate) const TOGETHER: usize = 32;
 
 /// The mistakes in a program, by function, each in the order of its statements.
 #[must_use]
 pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
     let ends = Ends::of(program);
     let panics = ends::panics(program);
-    let numbers = Numbers::of(program, &ends);
+    let numbers = Numbers::of(program, &ends, cores);
     let captured = Captured::of(program, &numbers);
     let kept = Kept::of(program, &numbers);
     let unchecked = match (stage, panics) {

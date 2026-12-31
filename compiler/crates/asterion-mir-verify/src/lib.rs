@@ -3,16 +3,11 @@
 mod cells;
 mod changes;
 mod check;
-mod handlers;
 mod made;
-mod marks;
 mod mistake;
-mod numbers;
 mod owners;
-mod passed;
-mod reached;
+mod rules;
 mod state;
-mod structure;
 mod walk;
 
 pub use check::{Stage, verify};

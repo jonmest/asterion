@@ -13,7 +13,10 @@ use asterion_mir::{
     Static, StaticField, StaticId, TypeBit, Value, blocks,
 };
 
-use crate::reached;
+use asterion_span::Cores;
+
+use crate::check::TOGETHER;
+use crate::rules::reached;
 
 /// Where the value of a local comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +56,7 @@ pub(crate) struct Numbers<'program> {
     /// The functions that implement each function of a trait.
     members: BTreeMap<MemberId, Vec<FunctionId>>,
     /// Whether each function gives back only numbers that it makes.
-    gives_numbers: Vec<bool>,
+    given_back: Vec<bool>,
 }
 
 pub(crate) fn index(id: u32) -> Option<usize> {
@@ -91,22 +94,26 @@ pub(crate) fn static_closure(
 #[derive(Debug)]
 pub(crate) struct Values<'program> {
     function: &'program Function,
-    values: BTreeMap<LocalId, &'program Value>,
+    values: Vec<Option<&'program Value>>,
 }
 
 impl<'program> Values<'program> {
     pub(crate) fn of(function: &'program Function) -> Self {
-        let mut values = BTreeMap::new();
+        let mut values = vec![None; function.locals.len()];
         let mut changed = Vec::new();
         for statement in statements_in(&function.body) {
-            if let Statement::Let(local, value) = statement {
-                values.insert(*local, value);
+            if let Statement::Let(LocalId(local), value) = statement {
+                if let Some(known) = index(*local).and_then(|local| values.get_mut(local)) {
+                    *known = Some(value);
+                }
             } else if let Statement::Set(local, _) = statement {
                 changed.push(*local);
             }
         }
-        for local in changed {
-            values.remove(&local);
+        for LocalId(local) in changed {
+            if let Some(known) = index(local).and_then(|local| values.get_mut(local)) {
+                *known = None;
+            }
         }
         Self { function, values }
     }
@@ -117,7 +124,7 @@ impl<'program> Values<'program> {
             if let Some(at) = self.parameter(local) {
                 return Origin::Parameter(at);
             }
-            let Some(value) = self.values.get(&local) else {
+            let Some(value) = self.value(local) else {
                 return Origin::Other;
             };
             if let Value::Copy(from) = value {
@@ -132,6 +139,10 @@ impl<'program> Values<'program> {
             }
         }
         Origin::Other
+    }
+
+    fn value(&self, LocalId(local): LocalId) -> Option<&'program Value> {
+        self.values.get(index(local)?).copied()?
     }
 
     fn parameter(&self, local: LocalId) -> Option<usize> {
@@ -152,7 +163,7 @@ impl<'program> Values<'program> {
         program: &Program,
         closure: LocalId,
     ) -> Option<FunctionId> {
-        let value = *self.values.get(&closure)?;
+        let value = self.value(closure)?;
         if let Value::Closure(function, _) = value {
             return Some(*function);
         }
@@ -164,7 +175,7 @@ impl<'program> Values<'program> {
 
     /// A bit of a word that the function made.
     pub(crate) fn bit(&self, types: LocalId, bit: u32) -> Option<TypeBit> {
-        let value = *self.values.get(&types)?;
+        let value = self.value(types)?;
         if let Value::Types(bits) = value {
             return bits.get(index(bit)?).copied();
         }
@@ -229,32 +240,43 @@ struct Gift {
     to: Spot,
 }
 
+/// A parameter that a function passes on.
+#[derive(Debug, Clone, Copy)]
+struct PassedOn {
+    parameter: usize,
+    /// The function that gets it, and as which of its parameters.
+    to: (usize, usize),
+}
+
 /// What one function does with what it gets.
 #[derive(Debug, Default)]
 struct Own<'program> {
     /// The fields that it reads, with the position of the parameter.
     read: Vec<(usize, Read<'program>)>,
-    /// The parameters that it passes on, with the function that gets each, and as which of its parameters.
-    passed_on: Vec<(usize, (usize, usize))>,
+    passed_on: Vec<PassedOn>,
     gifts: Vec<Gift>,
     closures: Vec<FunctionId>,
     gives_numbers: bool,
 }
 
 impl<'program> Numbers<'program> {
-    pub(crate) fn of(program: &'program Program, ends: &Ends) -> Self {
+    pub(crate) fn of(program: &'program Program, ends: &Ends, cores: Cores) -> Self {
         let mut members: BTreeMap<MemberId, Vec<FunctionId>> = BTreeMap::new();
         for (id, function) in (0..).map(FunctionId).zip(&program.functions) {
             if let Convention::Member(member) = function.convention {
                 members.entry(member).or_default().push(id);
             }
         }
-        let own = program.functions.iter();
-        let own: Vec<Own<'_>> = own
-            .map(|function| Own::of((program, ends), function, &members))
-            .collect();
+        let parts = program.functions.chunks(TOGETHER).collect();
+        let own = cores.map(parts, |part: &'program [Function]| {
+            let functions = part.iter();
+            let own = functions.map(|function| Own::of(program, ends, function, &members));
+            own.collect::<Vec<Own<'_>>>()
+        });
+        let own: Vec<Own<'_>> = own.into_iter().flatten().collect();
         let mut made: BTreeSet<usize> = BTreeSet::new();
-        for FunctionId(id) in own.iter().flat_map(|own| &own.closures) {
+        let closures = own.iter().flat_map(|own| &own.closures);
+        for FunctionId(id) in closures {
             made.extend(index(*id));
         }
         for id in 0..program.statics.len() {
@@ -272,7 +294,7 @@ impl<'program> Numbers<'program> {
         Self {
             read: read.collect(),
             found: spread(&own),
-            gives_numbers: own.iter().map(|own| own.gives_numbers).collect(),
+            given_back: own.iter().map(|own| own.gives_numbers).collect(),
             members,
         }
     }
@@ -288,7 +310,7 @@ impl<'program> Numbers<'program> {
     }
 
     pub(crate) fn gives_numbers(&self, FunctionId(id): FunctionId) -> bool {
-        index(id).and_then(|id| self.gives_numbers.get(id)) == Some(&true)
+        index(id).and_then(|id| self.given_back.get(id)) == Some(&true)
     }
 
     /// Whether what comes from somewhere in a function can be a number that code made.
@@ -307,7 +329,8 @@ impl<'program> Numbers<'program> {
 
 impl<'program> Own<'program> {
     fn of(
-        (program, ends): (&Program, &Ends),
+        program: &Program,
+        ends: &Ends,
         function: &'program Function,
         members: &BTreeMap<MemberId, Vec<FunctionId>>,
     ) -> Self {
@@ -358,7 +381,8 @@ impl<'program> Own<'program> {
         };
         for (at, argument) in arguments.iter().enumerate() {
             if let Some(parameter) = values.parameter(*argument) {
-                self.passed_on.push((parameter, (called, at)));
+                let to = (called, at);
+                self.passed_on.push(PassedOn { parameter, to });
             }
             self.gives(values, *argument, Spot::Parameter(called, at));
         }
@@ -399,9 +423,11 @@ fn read_of_closure<'program>(own: &[Own<'program>], function: usize) -> Vec<Read
         };
         let of_closure = own.read.iter().filter(|(at, _)| *at == parameter);
         read.extend(of_closure.map(|(_, read)| *read));
-        for (_, next) in own.passed_on.iter().filter(|(at, _)| *at == parameter) {
-            if seen.insert(*next) {
-                left.push(*next);
+        let passed = own.passed_on.iter();
+        let passed = passed.filter(|next| next.parameter == parameter);
+        for next in passed {
+            if seen.insert(next.to) {
+                left.push(next.to);
             }
         }
     }
@@ -438,8 +464,14 @@ fn spread(own: &[Own<'_>]) -> BTreeSet<Spot> {
         if let Spot::Field(function, parameter, field) = spot
             && let Some(own) = own.get(function)
         {
-            let passed = own.passed_on.iter().filter(|(at, _)| *at == parameter);
-            left.extend(passed.map(|(_, (function, at))| Spot::Field(*function, *at, field)));
+            let passed = own
+                .passed_on
+                .iter()
+                .filter(|next| next.parameter == parameter);
+            left.extend(passed.map(|next| {
+                let (function, at) = next.to;
+                Spot::Field(function, at, field)
+            }));
         }
     }
     found

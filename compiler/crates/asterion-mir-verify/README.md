@@ -13,7 +13,7 @@ and the numbered statement that it is about; it prints nothing. Several processo
 functions, and the mistakes have the order of the program. The parts:
 
 - `src/check.rs`: `Stage`, `verify`, and the `Reporter` that collects mistakes.
-- `src/structure.rs`: the checks that need no ways through the code: every name refers to
+- `src/rules/structure.rs`: the checks that need no ways through the code: every name refers to
   something that exists, a local gets its value from `Let` or `Declare` at most once, and labels
   are unique and around the `Break` and `Continue` that name them. Once the counts are added to a
   program that calls `catch_panic`, every value that gives a stop signal is checked by a
@@ -27,13 +27,13 @@ functions, and the mistakes have the order of the program. The parts:
   cell.
 - `src/cells.rs`: finds the class of the value in each cell, an object whose one field may change at
   any time (`Holds::Cell`).
-- `src/marks.rs`: checks that a cell goes only to locals that are marked as cells, because only the
+- `src/rules/marks.rs`: checks that a cell goes only to locals that are marked as cells, because only the
   mark says that other code can change what is read there.
-- `src/handlers.rs`: checks that a handler is always that of the effect that the code around it means
+- `src/rules/handlers.rs`: checks that a handler is always that of the effect that the code around it means
   (`Holds::Handler`): in both sides of a call, a lookup, what a clause captures, and an operation, which takes one of
   its clauses. It also checks that a handler, which has no count as an argument, goes nowhere where it could live on.
   It cannot see whether a type parameter in the text of an effect stands for the same as in another one.
-- `src/passed.rs` and `src/numbers.rs`: check that no number comes to code that reads an object: as an argument, in
+- `src/rules/passed.rs` and `src/rules/numbers.rs`: check that no number comes to code that reads an object: as an argument, in
   what a closure captured, as a result, or where a field is read. A local without counts can hold an object that somebody else keeps,
   so its class does not tell. The check follows the numbers that code makes through all functions that pass them on. It
   says nothing of a variable that changes, of a field of an ordinary object, and of a type that the code does not know.
