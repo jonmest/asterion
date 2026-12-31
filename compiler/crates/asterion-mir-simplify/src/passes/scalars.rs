@@ -15,12 +15,14 @@
 use std::collections::BTreeMap;
 use std::mem;
 
+use asterion_abi::RuntimeFunction;
 use asterion_mir::change;
+use asterion_mir::ownership;
 use asterion_mir::{
     Block, Class, Function, Holds, Local, LocalId, Statement, Static, StaticId, Value,
 };
 
-use crate::passes::groups::{self, Apart, Part, Shape};
+use crate::passes::groups::{self, Apart, Emptied, Numbers, Part, Shape};
 
 /// Changes a function, and says whether it did. `blank` is an object without fields, which stands where a field has
 /// no value.
@@ -34,6 +36,7 @@ pub(crate) fn take_apart(function: &mut Function, statics: &[Static], blank: Sta
         statics,
         blank,
         scalars: BTreeMap::new(),
+        numbers: Numbers::default(),
     };
     for (local, apart) in apart {
         splitter.add(local, apart);
@@ -61,6 +64,7 @@ struct Splitter<'function> {
     statics: &'function [Static],
     blank: StaticId,
     scalars: BTreeMap<LocalId, Scalars>,
+    numbers: Numbers,
 }
 
 impl Splitter<'_> {
@@ -103,6 +107,7 @@ impl Splitter<'_> {
     fn block(&mut self, Block(statements): Block) -> Block {
         let mut output = Vec::new();
         for mut statement in statements {
+            self.numbers.note(&statement);
             for inner in change::inner_blocks(&mut statement) {
                 *inner = self.block(mem::take(inner));
             }
@@ -132,20 +137,16 @@ impl Splitter<'_> {
                 output.extend(part.map(|part| Statement::Let(*local, Value::Copy(part))));
                 self.scalars.contains_key(object)
             }
+            Statement::Let(local, value) if ownership::empties_place(value) => {
+                let emptied = self.numbers.emptied(value);
+                emptied.is_some_and(|emptied| self.empty(*local, emptied, output))
+            }
             Statement::Let(local, Value::Tag(object)) => {
                 let tag = self.scalars.get(object).and_then(|scalars| scalars.tag);
                 output.extend(tag.map(|tag| Statement::Let(*local, Value::Copy(tag))));
                 tag.is_some()
             }
-            Statement::Set(local, from) => {
-                let pair = self.scalars.get(local).zip(self.scalars.get(from));
-                let Some((scalars, others)) = pair else {
-                    return false;
-                };
-                let pairs = scalars.all().zip(others.all());
-                output.extend(pairs.map(|(own, other)| Statement::Set(own, other)));
-                true
-            }
+            Statement::Set(local, from) => self.set(*local, *from, output),
             Statement::SetField {
                 object,
                 field,
@@ -172,6 +173,39 @@ impl Splitter<'_> {
             | Statement::Dup(_)
             | Statement::Drop(_) => false,
         }
+    }
+
+    fn set(&self, local: LocalId, from: LocalId, output: &mut Vec<Statement>) -> bool {
+        let pair = self.scalars.get(&local).zip(self.scalars.get(&from));
+        let Some((scalars, others)) = pair else {
+            return false;
+        };
+        let pairs = scalars.all().zip(others.all());
+        output.extend(pairs.map(|(own, other)| Statement::Set(own, other)));
+        true
+    }
+
+    /// Takes an array out of what a field holds. If it is the array itself, nothing is left to do: the step gives the
+    /// local for the field another value, and nobody needs the old one before.
+    fn empty(&mut self, local: LocalId, emptied: Emptied, output: &mut Vec<Statement>) -> bool {
+        let part = Part {
+            field: emptied.field,
+            class: Class::Object,
+        };
+        let scalars = self.scalars.get(&emptied.object);
+        let Some(part) = scalars.and_then(|scalars| scalars.parts.get(&part).copied()) else {
+            return false;
+        };
+        if emptied.rest == 0 {
+            output.push(Statement::Let(local, Value::Number(0)));
+            return true;
+        }
+        let path = self.beside(local, Class::Number);
+        let place = vec![part, path, emptied.position];
+        let value = Value::Runtime(RuntimeFunction::EmptyPlace, place);
+        output.push(Statement::Let(path, Value::Number(emptied.rest)));
+        output.push(Statement::Let(local, value));
+        true
     }
 
     /// The local for a field with values of the class of `like`.

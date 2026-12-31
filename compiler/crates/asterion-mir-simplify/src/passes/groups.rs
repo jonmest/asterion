@@ -6,8 +6,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
-use asterion_abi::Kind;
+use asterion_abi::{Kind, PlaceStep};
 use asterion_mir::blocks;
+use asterion_mir::ownership;
 use asterion_mir::{
     Block, Class, Function, Holds, Local, LocalId, Statement, Static, StaticId, Value,
 };
@@ -76,6 +77,46 @@ enum Mark {
     IsClosure,
 }
 
+/// Takes an array out of its place in an object, right before it changes. The way to it begins in a field of the object.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Emptied {
+    pub(crate) object: LocalId,
+    pub(crate) field: u32,
+    /// The way from the field on, or 0 if the array is in the field itself.
+    pub(crate) rest: u64,
+    pub(crate) position: LocalId,
+}
+
+/// The numbers that locals of a function are, for the ways to places.
+#[derive(Debug, Default)]
+pub(crate) struct Numbers(BTreeMap<LocalId, u64>);
+
+impl Numbers {
+    pub(crate) fn note(&mut self, statement: &Statement) {
+        if let Statement::Let(local, Value::Number(number)) = statement {
+            self.0.insert(*local, *number);
+        }
+    }
+
+    /// What a value does if it empties a place whose way is known.
+    pub(crate) fn emptied(&self, value: &Value) -> Option<Emptied> {
+        let [object, path, position] = ownership::emptied_place(value)?;
+        let (step, rest) = PlaceStep::first(*self.0.get(&path)?)?;
+        let field = match step {
+            PlaceStep::Field(field) => field,
+            // The one field of the cell.
+            PlaceStep::Cell => 0,
+            PlaceStep::Element => return None,
+        };
+        Some(Emptied {
+            object,
+            field,
+            rest,
+            position,
+        })
+    }
+}
+
 /// The groups of a function.
 pub(crate) struct Groups<'program> {
     statics: &'program [Static],
@@ -86,6 +127,7 @@ pub(crate) struct Groups<'program> {
     all: Vec<Group>,
     /// How many loops are around the current statement.
     loops: u32,
+    numbers: Numbers,
 }
 
 /// What each local becomes whose objects can be taken apart.
@@ -104,6 +146,7 @@ pub(crate) fn find(function: &Function, statics: &[Static]) -> BTreeMap<LocalId,
         next: (0..function.locals.len()).collect(),
         all: function.locals.iter().map(of_local).collect(),
         loops: 0,
+        numbers: Numbers::default(),
     };
     for parameter in &function.parameters {
         groups.stay(*parameter);
@@ -173,6 +216,7 @@ impl Groups<'_> {
 
     fn scan(&mut self, Block(statements): &Block) {
         for statement in statements {
+            self.numbers.note(statement);
             self.note(statement);
             let is_loop = u32::from(matches!(statement, Statement::Loop(..)));
             self.loops += is_loop;
@@ -278,6 +322,15 @@ impl Groups<'_> {
                 class: self.class(local),
             };
             self.change(*object, |group| {
+                group.reads.insert(part);
+            });
+        } else if let Some(emptied) = self.numbers.emptied(value) {
+            // Without the object, the array is in the local for the field, and nobody else has that.
+            let part = Part {
+                field: emptied.field,
+                class: Class::Object,
+            };
+            self.change(emptied.object, |group| {
                 group.reads.insert(part);
             });
         } else if let Value::Tag(object) = value {

@@ -1,4 +1,4 @@
-// An array in a record in a record in an array, and an array in an array.
+// An array in a record in a record in an array, and an array in an array in an array.
 pub type Inner = { values: Array[i32] }
 pub type Outer = { inner: Inner, count: i32 }
 
@@ -10,10 +10,10 @@ pub fn record(n: i32) -> Array[Outer] {
   list
 }
 
-pub fn rows(n: i32) -> Array[Array[i32]] {
-  let mut grid = [[0]]
+pub fn cube(n: i32) -> Array[Array[Array[i32]]] {
+  let mut cube = [[[0]]]
   for i in 0..n {
-    grid[0] = grid[0].push(i)
+    cube[0][0] = cube[0][0].push(i)
   }
-  grid
+  cube
 }
