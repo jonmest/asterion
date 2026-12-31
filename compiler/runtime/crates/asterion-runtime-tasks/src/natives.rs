@@ -4,7 +4,9 @@
 
 use std::sync::Arc;
 
-use asterion_abi::{COUNT, FAILED, FIBER_MARK, Kind, MASK, PANICKED, SHAPE, Shape, TOKEN_MARK};
+use asterion_abi::{
+    COUNT, FAILED, FIBER_MARK, Kind, MASK, PANICKED, RESTS_MARK, SHAPE, Shape, TOKEN_MARK,
+};
 use asterion_runtime_fibers::fibers::{self, Results};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
@@ -70,7 +72,7 @@ pub(super) fn stop_results(stop: Pair) -> Results {
     let mark = memory::read(signal, 0);
     if mark == FIBER_MARK {
         fibers::results_of(signal)
-    } else if mark == TOKEN_MARK | 1 {
+    } else if mark == TOKEN_MARK | 1 || mark == RESTS_MARK | 1 {
         Results::Objects
     } else {
         Results::Numbers

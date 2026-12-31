@@ -17,10 +17,12 @@ use asterion_span::ItemId;
 use crate::code::children;
 use crate::code::function::{HandlersMark, Lowering, Valued};
 use crate::effects::exits::{Exit, Handled};
+use crate::effects::handle::later::Waits;
+use crate::effects::handle::rest;
 use crate::effects::{OwnHandler, Resumed};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{TypeScope, TypeText};
-use asterion_mir::{Class, LocalId, Statement};
+use asterion_mir::{Class, FunctionId, LocalId, Statement};
 use asterion_mir::{TypeBit, Value};
 
 /// How the clauses of a `handle` give back their value.
@@ -29,9 +31,9 @@ pub(crate) enum Mode {
     /// The clause runs where the operation happens, and stops the code if it does not resume. Its
     /// `handle` may have a turn (EFF-33).
     Now { turn: Option<LocalId> },
-    /// The clause runs on the stack of its `handle`, whose code runs on a fiber, and `resume`
-    /// goes on with the fiber. The `handle` gives values of this type.
-    Later(Ty),
+    /// A clause of the `handle` goes on after `resume`, and waits here for that. The `handle` gives values of this
+    /// type.
+    Later(Ty, Waits),
 }
 
 /// What a clause closure gets from the code around its `handle`.
@@ -72,7 +74,7 @@ impl Lowering<'_, '_> {
         let turn = self.turn_for(handlers, value)?;
         let mut stopped = Ty::Never;
         for handler in handlers {
-            let ty = self.handler_object(handler, token, turn)?;
+            let ty = self.handler_object(handler, token, &Mode::Now { turn })?;
             if stopped == Ty::Never {
                 stopped = ty;
             }
@@ -125,11 +127,11 @@ impl Lowering<'_, '_> {
 
     /// The object of a handler, with a closure for each operation in the order of the declaration,
     /// for the variable of the handler. Gives back the type of the value of its clauses.
-    fn handler_object(
+    pub(super) fn handler_object(
         &mut self,
         handler: &Handler,
         token: LocalId,
-        turn: Option<LocalId>,
+        mode: &Mode,
     ) -> Lowered<Ty> {
         let Ty::Effect { id, .. } = &self.body.variables[handler.variable].ty else {
             return Err(Problem::Broken(
@@ -145,7 +147,7 @@ impl Lowering<'_, '_> {
                 .iter()
                 .find(|clause| clause.operation == operation.name);
             let clause = clause.ok_or(Problem::Broken("an operation without a clause"))?;
-            let (closure, ty) = self.clause_closure(*id, clause, token, Mode::Now { turn })?;
+            let (closure, ty) = self.clause_closure(*id, clause, token, mode)?;
             fields.push(closure);
             if stopped == Ty::Never {
                 stopped = ty;
@@ -176,7 +178,7 @@ impl Lowering<'_, '_> {
         effect: ItemId,
         clause: &Clause,
         token: LocalId,
-        mode: Mode,
+        mode: &Mode,
     ) -> Lowered<(LocalId, Ty)> {
         let texts = self
             .context
@@ -208,7 +210,7 @@ impl Lowering<'_, '_> {
         let own = self.handlers_used_in(&[clause.value])?;
         captured.extend(own.iter().map(|own| own.local));
         if let Mode::Now { turn: Some(turn) } = mode {
-            captured.push(turn);
+            captured.push(*turn);
         }
         let id = self.context.reserve()?;
         let scope = self.scope.clone();
@@ -220,14 +222,20 @@ impl Lowering<'_, '_> {
             handlers: self.handlers.map(|_| self.marked_handlers),
             free: &free,
             own: &own,
-            mode,
+            mode: mode.clone(),
             texts: &texts,
         };
         let body = self.body;
         let mut inner = Lowering::inside(self.context, body, Rc::clone(&self.cells));
         inner.start = body.places.of_code(clause.value).map(|(place, _)| place);
         let (parameters, ty) = inner.clause_body(clause, &outside)?;
-        inner.finish(id, format!("clause {}", clause.operation), parameters)?;
+        let name = format!("clause {}", clause.operation);
+        match mode {
+            Mode::Later(_, Waits::InList) => inner.finish_apart(id, name, parameters)?,
+            Mode::Later(_, Waits::OnStack) | Mode::Now { .. } => {
+                inner.finish(id, name, parameters)?;
+            }
+        }
         let closure = self.local_value("clause", Class::Object, Value::Closure(id, captured))?;
         Ok((closure, ty))
     }
@@ -294,17 +302,31 @@ impl Lowering<'_, '_> {
                     signal: token,
                 });
             }
-            Mode::Later(_) => self.emit(Statement::Return(value.local)),
+            Mode::Later(..) => self.emit(Statement::Return(value.local)),
         }
         Ok((all, value.ty))
     }
 
+    /// Adds a clause to the program that waits in the list of its `handle` after `resume`.
+    fn finish_apart(
+        mut self,
+        id: FunctionId,
+        name: String,
+        parameters: Vec<LocalId>,
+    ) -> Lowered<()> {
+        let list = self.resumed.take().map(|resumed| resumed.fiber);
+        let list = list.ok_or(Problem::Broken("a clause without the list of its `handle`"))?;
+        let (context, clause) = self.finished(name, parameters)?;
+        rest::define(context, id, clause, list)
+    }
+
     /// Remembers the fiber of a clause that goes on after `resume`.
     fn keep_later(&mut self, token: LocalId, mode: &Mode) {
-        if let Mode::Later(ty) = mode {
+        if let Mode::Later(ty, waits) = mode {
             self.resumed = Some(Resumed {
                 fiber: token,
                 ty: ty.clone(),
+                waits: *waits,
             });
         }
     }

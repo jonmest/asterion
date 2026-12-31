@@ -98,6 +98,18 @@ const $ = (() => {
     }
   }
 
+  // How many clauses of one `handle` can wait after `resume`: as many as natively (`rests.rs`).
+  const MOST_WAITING = 5_000_000;
+  const wait = (waiting, clause) => {
+    if (waiting.length >= MOST_WAITING) {
+      panic(
+        "5000000 operations of one `handle` wait for the code after `resume` in their clauses, " +
+          "and there is no room for more",
+      );
+    }
+    waiting.push(clause);
+  };
+
   // Runs code with handlers. A clause that returns a value continues the code with it, and one that
   // calls `stop` does not. A clause that does something after `resume` is a generator. It waits here
   // until the code is done, and then gets the result. If a handler further out stops the code, the
@@ -114,7 +126,7 @@ const $ = (() => {
         const running = clause(...values);
         const { value, done } = running.next();
         if (done) stop(value);
-        waiting.push(running);
+        wait(waiting, running);
         return value;
       };
     const start = () => {
@@ -815,7 +827,7 @@ const $ = (() => {
           const running = clause(...values);
           const { value, done } = running.next();
           if (done) stop(value);
-          waitingClauses.push(running);
+          wait(waitingClauses, running);
           return value.value;
         };
       }
@@ -823,7 +835,7 @@ const $ = (() => {
         const running = clause(...values);
         const step = yield* drive(running, undefined, false, true);
         if (step.done) stop(step.value);
-        waitingClauses.push(running);
+        wait(waitingClauses, running);
         return step.value;
       });
     };

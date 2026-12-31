@@ -1,5 +1,11 @@
 //! `handle` with a clause that goes on after `resume` (EFF-12).
 //!
+//! Such a clause waits until the code of the `handle` ended. Mostly it runs where the operation happens up to its
+//! `resume`, and puts what is left of it into a list, which the runtime library works through at the end (`rest`).
+//! That is as fast as another clause, and needs no stack. If `resume` is inside of another `handle` in the clause, a
+//! stop signal can still end that one, and its token is a place on the stack. Then the clause itself waits, and the
+//! code of its `handle` has another stack. A debugger, which shows the variables of a function, sees clauses like this.
+//!
 //! The code of such a `handle` runs as a closure on a fiber of the runtime library, a stack of its
 //! own. Each operation of the `handle` calls a small function, its *stub*, which puts the fiber
 //! aside with the call of the clause; the runtime library then calls the clause on the stack of the
@@ -22,12 +28,33 @@ use crate::types::TypeScope;
 use asterion_mir::Value;
 use asterion_mir::{Class, FunctionId, LocalId, Statement};
 
-/// In a clause that can go on after `resume`: the fiber of its `handle`, and the type of the result
+/// Where a clause waits that goes on after `resume`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Waits {
+    /// What is left of it, in the list of its `handle`.
+    InList,
+    /// The clause itself, while the code of its `handle` runs on a fiber.
+    OnStack,
+}
+
+impl Waits {
+    /// What makes the fiber or the list of a `handle`, runs its code, and frees the fiber or the list.
+    fn functions(self) -> [RuntimeFunction; 3] {
+        use RuntimeFunction::{FiberFree, FiberNew, FiberStart, RestsFree, RestsNew, RestsRun};
+        match self {
+            Waits::InList => [RestsNew, RestsRun, RestsFree],
+            Waits::OnStack => [FiberNew, FiberStart, FiberFree],
+        }
+    }
+}
+
+/// In a clause that can go on after `resume`: the fiber or the list of its `handle`, and the type of the result
 /// of the `handle`, which `resume` gives back.
 #[derive(Debug, Clone)]
 pub(crate) struct Resumed {
     pub(crate) fiber: LocalId,
     pub(crate) ty: Ty,
+    pub(crate) waits: Waits,
 }
 
 /// What the closure of the code of the `handle` gets from the function around it, after the fiber.
@@ -44,7 +71,7 @@ struct Captured<'code> {
 }
 
 impl Lowering<'_, '_> {
-    /// `handle value { clauses }` whose code runs on a fiber.
+    /// `handle value { clauses }` with a clause that goes on after `resume`.
     pub(crate) fn handle_later(
         &mut self,
         handlers: &[Handler],
@@ -75,10 +102,17 @@ impl Lowering<'_, '_> {
             resumed: resumed.as_ref(),
         };
         let code = self.code_function(value, on_return, &captured)?;
-        let fiber = Value::Runtime(RuntimeFunction::FiberNew, Vec::new());
+        let waits = self.where_clauses_wait(handlers);
+        let [new, run, free] = waits.functions();
+        let fiber = Value::Runtime(new, Vec::new());
         let fiber = self.local_value("fiber", Class::Number, fiber)?;
         for handler in handlers {
-            self.later_handler(handler, fiber, ty)?;
+            match waits {
+                Waits::InList => {
+                    self.handler_object(handler, fiber, &Mode::Later(ty.clone(), waits))?
+                }
+                Waits::OnStack => self.later_handler(handler, fiber, ty)?,
+            };
         }
         let leaving = self.leaving_tokens(&targets)?;
         let fields = self.captured_by_code(fiber, &leaving, &captured)?;
@@ -92,12 +126,9 @@ impl Lowering<'_, '_> {
         let class = self.context.class(ty, &self.scope)?;
         let result = self.local("result", class)?;
         let objects = self.holds_objects(ty)?;
-        let started = Value::Runtime(
-            RuntimeFunction::FiberStart,
-            vec![fiber, code, outer, objects],
-        );
+        let started = Value::Runtime(run, vec![fiber, code, outer, objects]);
         self.emit(Statement::Let(result, started));
-        let free = Value::Runtime(RuntimeFunction::FiberFree, vec![fiber]);
+        let free = Value::Runtime(free, vec![fiber]);
         self.local_value("freed", Class::Number, free)?;
         self.exits.push(Exit::Leave(leaving));
         let checked = self.check_stop();
@@ -128,13 +159,32 @@ impl Lowering<'_, '_> {
         Ok(fields)
     }
 
-    /// `resume(answer)` in a clause of a `handle` whose code runs on a fiber.
+    /// Where the clauses of these handlers wait after `resume`.
+    fn where_clauses_wait(&self, handlers: &[Handler]) -> Waits {
+        let is_shown = self.context.naming.is_some();
+        if is_shown || asterion_core::resumes_inside_handle(self.body, handlers) {
+            Waits::OnStack
+        } else {
+            Waits::InList
+        }
+    }
+
+    /// `resume(answer)` in a clause that goes on after it.
     pub(crate) fn resume_later(&mut self, answer: ExprId) -> Lowered<Valued> {
-        let Resumed { fiber, ty } = self
+        let Resumed { fiber, ty, waits } = self
             .resumed
             .clone()
             .ok_or(Problem::Broken("`resume` outside of a clause"))?;
         let answer = self.expression(answer)?;
+        if waits == Waits::InList {
+            // `rest` takes the clause apart here, and gives both calls what they get.
+            let added = Value::Runtime(RuntimeFunction::RestsAdd, vec![fiber, answer.local]);
+            self.local_value("added", Class::Number, added)?;
+            let resumed = Value::Runtime(RuntimeFunction::Rested, vec![answer.local]);
+            let resumed = self.assign("resumed", ty, resumed)?;
+            self.check_stop()?;
+            return Ok(resumed);
+        }
         let objects = self.holds_objects(&answer.ty)?;
         let resumed = Value::Runtime(
             RuntimeFunction::FiberResume,
@@ -246,7 +296,7 @@ impl Lowering<'_, '_> {
             let fiber = next(self, "fiber", Class::Number, &mut field)?;
             self.resumed = Some(Resumed {
                 fiber,
-                ty: resumed.ty.clone(),
+                ..resumed.clone()
             });
         }
         Ok(())
@@ -270,8 +320,8 @@ impl Lowering<'_, '_> {
                 .iter()
                 .find(|clause| clause.operation == operation.name);
             let clause = clause.ok_or(Problem::Broken("an operation without a clause"))?;
-            let mode = Mode::Later(ty.clone());
-            let (closure, value) = self.clause_closure(*id, clause, fiber, mode)?;
+            let mode = Mode::Later(ty.clone(), Waits::OnStack);
+            let (closure, value) = self.clause_closure(*id, clause, fiber, &mode)?;
             if given == Ty::Never {
                 given = value;
             }

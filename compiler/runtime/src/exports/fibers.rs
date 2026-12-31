@@ -1,9 +1,9 @@
 //! What compiled code calls for fibers, and `catch_panic` (MOD-30), which runs its code on one.
 
-use asterion_runtime_fibers::fibers;
+use asterion_runtime_fibers::{fibers, rests};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::caught;
+use asterion_runtime_panics::{caught, failure};
 use asterion_runtime_tasks as tasks;
 
 pub(crate) extern "C" fn ast_fiber_new() -> u64 {
@@ -37,6 +37,40 @@ pub(crate) extern "C" fn ast_fiber_suspend(fiber: u64, request: u64) -> Pair {
 
 pub(crate) extern "C" fn ast_fiber_free(fiber: u64) {
     fibers::free(fiber);
+}
+
+pub(crate) extern "C" fn ast_rests_new() -> u64 {
+    rests::new()
+}
+
+pub(crate) extern "C" fn ast_rests_run(rests: u64, body: u64, handlers: u64, objects: u64) -> Pair {
+    let results = if objects == 0 {
+        fibers::Results::Numbers
+    } else {
+        fibers::Results::Objects
+    };
+    rests::run(rests, body, handlers, results)
+}
+
+pub(crate) extern "C" fn ast_rests_add(rests: u64, closure: u64, one: u64, two: u64) -> Pair {
+    match rests::add(rests, closure, [one, two]) {
+        Ok(()) => Pair {
+            value: 0,
+            status: 0,
+        },
+        Err(problem) => failure::raised(&problem.to_string()),
+    }
+}
+
+pub(crate) extern "C" fn ast_rests_free(rests: u64) {
+    rests::free(rests);
+}
+
+pub(crate) extern "C" fn ast_rested(value: u64, signal: u64) -> Pair {
+    Pair {
+        value,
+        status: signal,
+    }
 }
 
 pub(crate) extern "C" fn ast_catch_panic(body: u64, handlers: u64, objects: u64) -> Pair {
