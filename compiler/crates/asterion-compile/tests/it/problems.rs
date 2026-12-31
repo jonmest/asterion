@@ -89,7 +89,7 @@ fn text_is_no_query_and_the_message_shows_one() {
                 fn f(name: String) -> Query { \"select '${name}'\" }\n";
     let problems = problems_with_advice(code);
     assert!(
-        problems.contains("a query has `sql` before its text"),
+        problems.contains("write `sql` before the text"),
         "{problems}"
     );
 }
@@ -293,7 +293,8 @@ fn top_level_bindings_need_their_types() {
 #[test]
 fn code_that_is_not_written_yet_says_its_type_and_checking_goes_on() {
     let found = problems("fn f(x: i32) -> String {\n  let _: String = todo()\n  x + 1\n}\n");
-    let wanted = "warning[PRG-77] this still has to be written and should be `String`, and the program stops here";
+    let wanted = "warning[PRG-77] this code is not written yet and should be `String`, and the \
+                  program stops here";
     assert!(found.contains(wanted), "{found}");
     assert!(found.contains("error[TYP-15]"), "{found}");
 }
@@ -1203,7 +1204,7 @@ fn messages_say_what_was_probably_meant() {
     assert_eq!(notes("f\"${text}\""), [text]);
     let both = "compare with both ends, as in `'a' <= letter && letter <= 'z'`";
     assert_eq!(notes("print_line(('a'..='z').len())"), [both]);
-    let call = "this is a function, and no value of it: add `(...)` to call it; `print_line` needs \
+    let call = "this is a function and not its result: add `(...)` to call it; `print_line` needs \
                 this for its type parameter `T`";
     assert_eq!(notes("print_line(i32.min)"), [call]);
     let code = "effect State { fn get() -> i32 }\n\
@@ -1219,9 +1220,10 @@ fn messages_say_what_was_probably_meant() {
         found,
         [
             "it has `get`",
-            "what the program was given is `Env.arguments()` of `std/system/env`",
-            "go through an array in it, or write `impl Iter for Grid` with `start` and `next`, which \
-             `asterion doc Iter` shows",
+            "for the arguments of the program, write `Env.arguments()`, with `import \
+             std/system/env (Env)`",
+            "write an array in it after `in`, or write `impl Iter for Grid` with `start` and \
+             `next`, which `asterion doc Iter` shows",
         ]
     );
 }
@@ -1259,7 +1261,7 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
             "print_line(text.index_of(\"b\"))",
             "`text.split_once(part)`",
         ),
-        ("print_line(text.to_i32())", "`i32.parse(text)`"),
+        ("print_line(text.to_i32())", "`i32.parse(text)?`"),
         ("print_line(text.toUpperCase())", "`value.to_upper()`"),
         ("print_line(text[0])", "`text.chars()[position]`"),
         ("print_line((1, 2)[0])", "`pair.0`"),
@@ -1492,7 +1494,7 @@ fn the_type_of_what_writes_into_the_log_says_so() {
         ),
     ] {
         let said = problems_with_advice(&format!("{imports}\nfn main() {{\n  {call}\n}}\n"));
-        let wanted = format!("`{name}` can use the effect `Log`, but nothing here handles it");
+        let wanted = format!("`{name}` can use the effect `Log`, but nothing handles that effect");
         assert!(said.contains(&wanted), "{call}: {said}");
         let line =
             "write `with log.to_standard_error` at the start of `main`, or `with log.ignored`";
@@ -1826,17 +1828,15 @@ fn what_is_missing_is_said_as_it_is_written() {
     assert_eq!(
         all.join("\n"),
         "main.ast:5 error[TYP-15] this element should be a `Route` of `(Desk, Http)`, but is a \
-         `Route` of `Desk`\n  \
-         `fn small[E](...) -> Route[(Desk, E)]` gives a value that fits wherever there are more \
-         effects\n\
-         main.ast:8 error[TYP-20] `Never` does not implement `Encode`\n  \
-         nothing says what `T` is in `Session[T]` of `in_store`: write it in the type of the code \
-         that uses `Session`, as in `does Session[Unit]` or `Route[Session[Unit]]`\n\
-         main.ast:8 error[TYP-20] `Never` does not implement `Decode`\n  \
-         nothing says what `T` is in `Session[T]` of `in_store`: write it in the type of the code \
-         that uses `Session`, as in `does Session[Unit]` or `Route[Session[Unit]]`\n\
-         main.ast:2 error[TYP-06] `unknown: Unknown` is missing in this `StringValue`\n  \
-         write `{ ..StringValue.empty(), ... }`, which has a value for each field that is not \
-         written"
+         `Route` of `Desk`\n  declare it as `fn small[E](...) -> Route[(Desk, E)]`, so that its \
+         result can be used with more effects\nmain.ast:8 error[TYP-20] `Never` does not implement \
+         `Encode`\n  the code does not say what `T` is in `Session[T]` of `in_store`: write it in \
+         the type of the code that uses `Session`, as in `does Session[Unit]` or \
+         `Route[Session[Unit]]`\nmain.ast:8 error[TYP-20] `Never` does not implement `Decode`\n  \
+         the code does not say what `T` is in `Session[T]` of `in_store`: write it in the type of \
+         the code that uses `Session`, as in `does Session[Unit]` or \
+         `Route[Session[Unit]]`\nmain.ast:2 error[TYP-06] `unknown: Unknown` is missing in this \
+         `StringValue`\n  write `{ ..StringValue.empty(), ... }`, which has a value for each field \
+         that is not written"
     );
 }

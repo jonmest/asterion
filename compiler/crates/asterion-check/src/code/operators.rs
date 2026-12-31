@@ -348,8 +348,16 @@ impl Checker<'_, '_> {
         let is_text = matches!(content, Ty::Primitive(Primitive::String));
         let adds = ability == Ability::Arithmetic(TraitFunction::new("Add", "add"));
         let mut report = Report::new(rule, self.place(self.node(id)), message);
-        let implement =
-            missing.map(|name| format!("only types that implement `{name}` can do that"));
+        let is_named = matches!(content, Ty::Named(..));
+        let implement = missing.map(|of| {
+            if is_named {
+                format!(
+                    "`{name}` does not implement `{of}`: write `impl {of} for {name}` to allow it"
+                )
+            } else {
+                format!("only numbers and types that implement `{of}` can do that")
+            }
+        });
         let wrapped = implement.as_ref().and_then(|_| self.advice_for_wrapped(ty));
         let advice = wrapped.or_else(|| self.instead_of_operator(ability, ty));
         if let Some(advice) = advice.or(implement) {

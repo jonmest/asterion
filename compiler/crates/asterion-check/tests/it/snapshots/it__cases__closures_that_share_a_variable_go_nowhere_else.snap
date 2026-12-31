@@ -7,10 +7,10 @@ fn a() -> (i32, i32) { let mut sum = 0; twice(fn(n) { sum += n; sum }) }
 fn b() -> (i32, i32) { let mut sum = 0; let add = fn(n: i32) { sum += n; sum }; twice(add) }
 fn c() -> (i32, i32) { let mut sum = 0; let add = fn(n: i32) { sum += n; sum }; twice(fn(n) add(n)) }
 fn d() -> (i32, i32) { let mut pair = (0, 0); twice(fn(n) { pair.0 = n; n }) }
-=> main:2 error[EFF-59] `sum += n`: this closure changes `sum`, and `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`)
-=> main:3 error[EFF-59] `sum += n`: `add` changes `sum`, and `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 3: it is passed here]
-=> main:4 error[EFF-59] `sum += n`: `add` changes `sum`, and `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 4: this call runs it]
-=> main:5 error[EFF-59] `pair.0 = n`: this closure changes `pair`, and `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`)
+=> main:2 error[EFF-59] `sum += n`: this closure changes `sum`, but `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`)
+=> main:3 error[EFF-59] `sum += n`: `add` changes `sum`, but `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 3: it is passed here]
+=> main:4 error[EFF-59] `sum += n`: `add` changes `sum`, but `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 4: this call runs it]
+=> main:5 error[EFF-59] `pair.0 = n`: this closure changes `pair`, but `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`)
 
 fn twice(count: fn(i32) -> i32) -> (i32, i32) { (count(1), count(1)) }
 fn a() -> i32 {
@@ -35,9 +35,9 @@ fn c(items: Array[i32]) -> i32 {
   limit = 1
   items.sort_with(order).len().to_i32() + limit
 }
-=> main:4 error[EFF-59] `round`: `count` reads `round`, which changes, and `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 7: `round` changes here] [line 6: it is passed here]
-=> main:13 error[EFF-59] `round`: `count` reads `round`, which changes, and `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 14: `round` changes here] [line 16: it is passed here]
-=> main:20 error[EFF-59] `limit`: `order` reads `limit`, which changes, and `sort_with` takes only functions without effects (`sort_with` cannot take such a closure; write `let now = limit` before it, and use `now` in it) [line 21: `limit` changes here] [line 22: it is passed here]
+=> main:4 error[EFF-59] `round`: `count` reads `round`, which changes, but `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 7: `round` changes here] [line 6: it is passed here]
+=> main:13 error[EFF-59] `round`: `count` reads `round`, which changes, but `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 14: `round` changes here] [line 16: it is passed here]
+=> main:20 error[EFF-59] `limit`: `order` reads `limit`, which changes, but `sort_with` takes only functions without effects (`sort_with` cannot take such a closure; write `let now = limit` before it, and use `now` in it) [line 21: `limit` changes here] [line 22: it is passed here]
 
 fn twice(count: fn(i32) -> i32) -> (i32, i32) { (count(1), count(1)) }
 fn each[E](items: Array[i32], step: fn(i32) -> Unit does E) -> Unit does E {
@@ -52,7 +52,7 @@ fn a() -> (i32, i32) {
   })
 }
 => main:6 warning[ARC-21] `outer`: `outer` is assigned but never read
-=> main:9 error[EFF-59] `outer += item`: `each` changes `outer`, and `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 9: this call runs it]
+=> main:9 error[EFF-59] `outer += item`: `each` changes `outer`, but `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 9: this call runs it]
 
 fn twice(count: fn(i32) -> i32) -> (i32, i32) { (count(1), count(1)) }
 fn a() -> (i32, i32) {
@@ -60,7 +60,7 @@ fn a() -> (i32, i32) {
   let add = fn(n: i32) { sum += n; sum }
   twice(fn(n) match n { m if add(m) > 1 => 1, _ => 0 })
 }
-=> main:4 error[EFF-59] `sum += n`: `add` changes `sum`, and `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 5: this call runs it]
+=> main:4 error[EFF-59] `sum += n`: `add` changes `sum`, but `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 5: this call runs it]
 
 effect Next { fn next() -> i32 }
 fn twice(count: fn(i32) -> i32) -> i32 { count(1) + count(1) }
@@ -68,7 +68,7 @@ fn a() -> i32 {
   let mut asked = 0
   handle Next.next() { Next.next() => resume(twice(fn(n) { asked += n; asked })) }
 }
-=> main:5 error[EFF-59] `asked += n`: this closure changes `asked`, and `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> i32 does E`)
+=> main:5 error[EFF-59] `asked += n`: this closure changes `asked`, but `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> i32 does E`)
 
 fn retry[T, X](times: i32, action: fn() -> T does Fail[X], other: i32) -> T does Fail[X] {
   if times > other { action()? } else { Fail.raise(todo()) }
@@ -94,11 +94,11 @@ fn d() -> i32 {
   count = 1
   get()
 }
-=> main:2 warning[PRG-77] `todo`: this still has to be written and should be `X`, and the program stops here (`other` is `i32`) (`action` is `fn() -> T does Fail[X]`) (`times` is `i32`) (the code here can have the effects `Fail[X]`)
-=> main:6 error[EFF-59] `tries += 1`: this closure changes `tries`, and `retry` takes only functions with no other effects than `Fail[String]` (write `fn retry[.., E](.., action: fn() -> T does (Fail[X], E), ..) -> T does Fail[X], E`)
-=> main:11 error[EFF-59] `count += 1`: this closure changes `count`, and `sort_with` takes only functions without effects (`sort_with` cannot take such a closure; write a `for` loop instead)
-=> main:17 error[EFF-59] `count += 1`: this closure changes `count`, and `step` takes only functions without effects (write `step` as a function outside of this one, `fn step[E](..)`, with `does E` at its parameter and at its end)
-=> main:21 error[EFF-59] `count`: this closure reads `count`, which changes, and only a function without effects fits here (write `let now = count` before it, and use `now` in it) [line 22: `count` changes here]
+=> main:2 warning[PRG-77] `todo`: this code is not written yet and should be `X`, and the program stops here (`other` is `i32`) (`action` is `fn() -> T does Fail[X]`) (`times` is `i32`) (the code here can have the effects `Fail[X]`)
+=> main:6 error[EFF-59] `tries += 1`: this closure changes `tries`, but `retry` takes only functions with no other effects than `Fail[String]` (write `fn retry[.., E](.., action: fn() -> T does (Fail[X], E), ..) -> T does Fail[X], E`)
+=> main:11 error[EFF-59] `count += 1`: this closure changes `count`, but `sort_with` takes only functions without effects (`sort_with` cannot take such a closure; write a `for` loop instead)
+=> main:17 error[EFF-59] `count += 1`: this closure changes `count`, but `step` takes only functions without effects (write `step` as a function outside of this one, as in `fn step[E](body: fn() -> i32 does E) -> i32 does E`)
+=> main:21 error[EFF-59] `count`: this closure reads `count`, which changes, but this should be a function without effects (write `let now = count` before it, and use `now` in it) [line 22: `count` changes here]
 
 type Holder = { run: fn() -> i32 }
 fn keep(run: kept fn() -> i32) -> Holder { Holder { run } }
@@ -106,10 +106,10 @@ fn a() -> fn() -> i32 { let mut count = 0; fn() { count += 1; count } }
 fn b() -> Holder { let mut count = 0; keep(fn() { count += 1; count }) }
 fn c() -> Holder { let mut count = 0; let run = fn() { count += 1; count }; Holder { run } }
 fn d(mut count: i32) -> fn() -> i32 { fn() { count += 1; count } }
-=> main:3 error[MODE-20] `fn() { count += 1; count }`: this closure shares the variable `count`, so it cannot leave the block of `count` (to use the value that `count` has now, copy it first, as in `let now = count`)
-=> main:4 error[MODE-20] `fn() { count += 1; count }`: this closure shares the variable `count`, so it cannot be passed to a parameter that may keep it (to use the value that `count` has now, copy it first, as in `let now = count`)
-=> main:5 error[MODE-20] `run`: this closure shares the variable `count`, so it cannot be put into another value (to use the value that `count` has now, copy it first, as in `let now = count`)
-=> main:6 error[MODE-20] `fn() { count += 1; count }`: this closure shares the variable `count`, so it cannot be returned (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:3 error[MODE-20] `fn() { count += 1; count }`: this closure uses the variable `count`, which can change, so it cannot be used outside of the block that declares `count` (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:4 error[MODE-20] `fn() { count += 1; count }`: this closure uses the variable `count`, which can change, so it cannot be passed to a parameter that may keep it (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:5 error[MODE-20] `run`: this closure uses the variable `count`, which can change, so it cannot be put into another value (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:6 error[MODE-20] `fn() { count += 1; count }`: this closure uses the variable `count`, which can change, so it cannot be returned (to use the value that `count` has now, copy it first, as in `let now = count`)
 
 effect Next { fn next() -> Unit }
 fn around_next(count: fn() -> i32) -> (i32, i32) does Next {
@@ -134,10 +134,10 @@ fn c() -> (i32, i32) {
   let run = fn() around_next(fn() round)
   answering(fn() { round += 1 }, run)
 }
-=> main:9 error[EFF-59] `round`: this closure reads `round`, which changes, and `around_next` takes only functions without effects (write `fn around_next[E](count: fn() -> i32 does E) -> (i32, i32) does Next, E`) [line 9: `round` changes here]
-=> main:13 error[EFF-59] `round`: this closure reads `round`, which changes, and `around_next` takes only functions without effects (write `fn around_next[E](count: fn() -> i32 does E) -> (i32, i32) does Next, E`) [line 14: `round` changes here]
-=> main:21 error[EFF-59] `round`: this closure reads `round`, which changes, and `around_next` takes only functions without effects (write `fn around_next[E](count: fn() -> i32 does E) -> (i32, i32) does Next, E`) [line 22: `round` changes here]
-=> main:22 error[EFF-59] `round += 1`: this closure changes `round`, and `answering` takes only functions without effects (write `fn answering[E](answer: fn() -> Unit does E, ..) -> (i32, i32) does E`)
+=> main:9 error[EFF-59] `round`: this closure reads `round`, which changes, but `around_next` takes only functions without effects (write `fn around_next[E](count: fn() -> i32 does E) -> (i32, i32) does Next, E`) [line 9: `round` changes here]
+=> main:13 error[EFF-59] `round`: this closure reads `round`, which changes, but `around_next` takes only functions without effects (write `fn around_next[E](count: fn() -> i32 does E) -> (i32, i32) does Next, E`) [line 14: `round` changes here]
+=> main:21 error[EFF-59] `round`: this closure reads `round`, which changes, but `around_next` takes only functions without effects (write `fn around_next[E](count: fn() -> i32 does E) -> (i32, i32) does Next, E`) [line 22: `round` changes here]
+=> main:22 error[EFF-59] `round += 1`: this closure changes `round`, but `answering` takes only functions without effects (write `fn answering[E](answer: fn() -> Unit does E, ..) -> (i32, i32) does E`)
 
 trait Note { fn note(local self, number: i32) -> Unit }
 impl Note for fn(i32) -> Unit { fn note(local self, number: i32) -> Unit { self(number) } }
@@ -147,4 +147,4 @@ fn a() -> i32 {
   noted(fn(number: i32) { sum += number })
   sum
 }
-=> main:6 error[TYP-20] `noted`: `fn(i32) -> Unit does Mutate` does not implement `Note` (this closure shares `sum`, which changes, so its type is not that of a function without effects)
+=> main:6 error[TYP-20] `noted`: `fn(i32) -> Unit does Mutate` does not implement `Note` (this closure uses the variable `sum`, which changes, so it cannot be passed where a function without effects is needed)

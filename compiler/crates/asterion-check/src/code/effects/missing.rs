@@ -371,7 +371,8 @@ impl Checker<'_, '_> {
         let errors: Vec<_> = errors.collect();
         (is_passed && errors.len() > 1).then(|| {
             format!(
-                "only {} fit here: make one failure of two with `map_err`, or look at one of them",
+                "this code can fail only with {}: turn one failure into another with `map_err`, or \
+                 handle one of them",
                 self.quoted(&errors)
             )
         })
@@ -390,32 +391,32 @@ impl Checker<'_, '_> {
             }
             Limit::Closure => (
                 SpecRule::EFF_06,
-                "this closure should not".to_owned(),
+                "this closure must not".to_owned(),
                 self.advice_for_closure(effect, handle),
             ),
             Limit::BlockAfterCall => (
                 SpecRule::EFF_06,
-                "the block after the call should not".to_owned(),
+                "the block after the call must not".to_owned(),
                 self.advice_for_closure(effect, handle),
             ),
             Limit::With => (
                 SpecRule::EFF_06,
-                "the code after `with` should not".to_owned(),
+                "the code after `with` must not".to_owned(),
                 handle.to_owned(),
             ),
             Limit::Value => (
                 SpecRule::EFF_09,
-                "it should not here".to_owned(),
+                "a function that can do that is not allowed here".to_owned(),
                 format!("{handle}, in a closure"),
             ),
             Limit::Constant => (
                 SpecRule::EFF_06,
-                "a value outside of functions cannot".to_owned(),
+                "a `let` outside of functions must not".to_owned(),
                 self.advice_for_constant(handle, &self.writer().text(effect)),
             ),
             Limit::Guard => (
                 SpecRule::EXP_14,
-                "the condition of an arm should not".to_owned(),
+                "the condition of an arm must not".to_owned(),
                 handle.to_owned(),
             ),
             Limit::Test => (

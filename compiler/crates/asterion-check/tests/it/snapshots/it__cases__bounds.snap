@@ -27,8 +27,8 @@ impl Named for Item { fn name(self) -> String { "" } }
 impl[T: Named] Named for List[T] { fn name(self) -> String { "" } }
 fn one[T: Show](x: T) -> T { x }
 fn two(x: Item) -> Item { one(x) }
-=> main:6 error[TYP-36] `Named`: this also needs an implementation of `Show` for `Item`
-=> main:7 error[TYP-36] `Named`: this also needs an implementation of `Show` for `List[T]`
+=> main:6 error[TYP-36] `Named`: this trait requires another one: write `impl Show for Item` as well
+=> main:7 error[TYP-36] `Named`: this trait requires another one: write `impl Show for List[T]` as well
 => main:9 error[TYP-20] `one`: `Item` does not implement `Show` (`one` needs this for its type parameter `T`)
 
 trait A { fn a(self) -> Unit }
@@ -47,7 +47,7 @@ fn two() -> i32 { one(1) }
 
 trait Show { fn show(self) -> String }
 fn one[E: Show](f: fn() -> i32 does E) -> i32 does E { f() }
-=> main:2 error[TYP-20] `Show`: `Show` is only for types, but `E` stands for effects
+=> main:2 error[TYP-20] `Show`: `Show` is only for types, but `E` is for effects
 
 type Point = { x: i32 }
 impl Eq for Point { fn eq(self, other: Self) -> Bool { self.x == other.x } }
@@ -68,15 +68,15 @@ fn h(x: Point) -> Point { x + x }
 => main:9 error[TYP-23] `x >= x`: `T` does not implement `Ord` (write `T: Ord` where `T` is declared)
 => main:10 error[TYP-23] `x == x`: `Plain` does not implement `Eq` (so `Pair[Plain]` does not implement `Eq` either) [line 5: add `deriving (Eq)` to this type]
 => main:12 error[TYP-23] `1`: this should be `Point`, but is `i32` [line 12: this is `Point`]
-=> main:13 error[TYP-23] `x + x`: it is not possible to calculate with values of type `Point` (only types that implement `Add` can do that)
+=> main:13 error[TYP-23] `x + x`: it is not possible to calculate with values of type `Point` (`Point` does not implement `Add`: write `impl Add for Point` to allow it)
 
 trait Eq { fn eq(self, other: Self) -> Bool }
 type Point = { x: i32 }
 impl Eq for Point { fn eq(self, other: Self) -> Bool { self.x == other.x } }
 fn f[T: Eq](a: T, b: T) -> Bool { a == b }
 fn g(a: Point, b: Point) -> Bool { a == b }
-=> main:4 error[TYP-23] `a == b`: `T` does not implement `Eq` (something else is called `Eq` in this module, and it hides the trait that is meant)
-=> main:5 error[TYP-23] `a == b`: `Point` does not implement `Eq` (something else is called `Eq` in this module, and it hides the trait that is meant)
+=> main:4 error[TYP-23] `a == b`: `T` does not implement `Eq` (this function needs the trait `Eq`, but something else in this module is called `Eq`; give that another name)
+=> main:5 error[TYP-23] `a == b`: `Point` does not implement `Eq` (this function needs the trait `Eq`, but something else in this module is called `Eq`; give that another name)
 
 //! file: email
 pub opaque type Email = String
@@ -90,5 +90,5 @@ type Point = { x: i32 }
 fn one[T: Known](x: T) -> Bool { x.known() }
 fn two(x: Point) -> Bool { one(x) }
 fn three() -> Bool { one(1) }
-=> main:4 error[TYP-20] `one`: `Point` does not implement `Known` (write `impl Known for Point {}`, which gives it what the trait says, or write the functions that are different for it)
+=> main:4 error[TYP-20] `one`: `Point` does not implement `Known` (write `impl Known for Point {}`, which uses the functions that the trait already has, or write your own in the braces)
 => main:5 error[TYP-20] `one`: `i32` does not implement `Known` (`one` needs this for its type parameter `T`)

@@ -56,13 +56,13 @@ fn a() -> Unit {
   }
   let _ = saved
 }
-=> main:5 error[EFF-02] `item`: a value whose type contains `I` cannot leave this clause, because `I` stands for another type in each call of the operation
+=> main:5 error[EFF-02] `item`: a value whose type contains `I` cannot be used outside of this clause, because `I` can be another type in each call of the operation
 
 effect Rows { fn run[E](code: fn() -> Unit does E) -> Unit }
 => main:1 error[EFF-02] `E`: type parameters of operations that stand for effects are not supported yet
 
 effect Bounded { fn put[T: NoFail](value: T) -> Unit }
-=> main:1 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `T` stands for a type
+=> main:1 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `T` is for a type
 
 effect Store { fn put[T: Debug](value: T) -> Unit }
 fn a() -> Unit does Store { Store.put(fn() 1) }
@@ -83,7 +83,7 @@ fn a() -> Unit {
   }
   let _ = saved
 }
-=> main:5 error[EFF-02] `put`: a value whose type contains `T` cannot leave this clause, because `T` stands for another type in each call of the operation
+=> main:5 error[EFF-02] `put`: a value whose type contains `T` cannot be used outside of this clause, because `T` can be another type in each call of the operation
 
 effect Store { fn put[T](value: T) -> Unit }
 fn a() -> Unit {
@@ -96,7 +96,7 @@ fn a() -> Unit {
   }
   let _ = found
 }
-=> main:7 error[EFF-02] `put`: a value whose type contains `T` cannot leave this clause, because `T` stands for another type in each call of the operation
+=> main:7 error[EFF-02] `put`: a value whose type contains `T` cannot be used outside of this clause, because `T` can be another type in each call of the operation
 
 effect Store { fn put[T](value: T) -> Unit }
 fn a() -> Unit {

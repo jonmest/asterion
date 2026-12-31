@@ -493,7 +493,8 @@ impl Checker<'_, '_> {
     }
 
     fn too_large(&mut self, _: Mismatch, node: NodeId) -> ErrorReported {
-        let message = "the type of this is too large";
+        let message = "the type of this code is too large; give parts of it a type of their own, \
+                       as in `type Part = { ... }`";
         self.report(Report::new(SpecRule::ARC_20, self.place(node), message))
     }
 }

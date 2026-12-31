@@ -15,12 +15,12 @@ fn e(n: i32) -> Unit does Fail[A], Fail[B] { let _ = both(n)?.map_err(fn(_) B1) 
 fn f(n: i32) -> Unit { let _: Result[i32, A] = both(n)? }
 fn g(n: i32) -> Unit does Fail[B] { let _ = both(n)? }
 => main:6 error[EFF-19] `both(n)`: `both` can fail with `A` and with `B`, and a `Result` has one error (to look at one of them, say which: `let found: Result[i32, A] = both(...)?` keeps it, and `?` passes the others on) (hint: write `?` after it to pass both on)
-=> main:7 error[EFF-50] `both(n)`: `both` can fail with `A` and with `B`, but the `Result` that is needed here has the error `C` (to look at one of them, say which: `let found: Result[i32, A] = both(...)?` keeps it, and `?` passes the others on)
-=> main:8 error[EFF-50] `both(n)`: `both` can fail with `A` and with `B`, and nothing says which one this `Result` has (to look at one of them, say which: `let found: Result[i32, A] = both(...)?` keeps it, and `?` passes the others on)
-=> main:9 error[EFF-18] `only(n)`: the `Result` of `only` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
-=> main:10 error[EFF-50] `both(n)`: a `Result` is needed here, but `both` can fail in several ways, and `?` passes all of them on (to look at one of them, say which: `let found: Result[i32, A] = both(...)?` keeps it, and `?` passes the others on)
+=> main:7 error[EFF-50] `both(n)`: `both` can fail with `A` and with `B`, but the code around this takes a `Result` with the error `C` (to look at one of them, say which: `let found: Result[i32, A] = both(...)?` keeps it, and `?` passes the others on)
+=> main:8 error[EFF-50] `both(n)`: `both` can fail with `A` and with `B`, and the code does not say which one is in this `Result` (to look at one of them, say which: `let found: Result[i32, A] = both(...)?` keeps it, and `?` passes the others on)
+=> main:9 error[EFF-18] `only(n)`: the code around this takes the whole `Result` of `only`, but `?` takes only the value out of it (leave out `?`)
+=> main:10 error[EFF-50] `both(n)`: the code around this takes a `Result`, but `?` passes on every failure of `both` (to look at one of them, say which: `let found: Result[i32, A] = both(...)?` keeps it, and `?` passes the others on)
 => main:11 error[EFF-06] `both(n)`: `both` can fail with `B`, but the type of `f` does not say so (write `does Fail[B]` after the type of the result to pass it on, or catch it with `attempt { ... }` around this code)
-=> main:12 error[EFF-06] `both(n)`: `both` can fail with `A`, but the type of `g` does not say so (add `Fail[A]` to the effects of `g` to pass it on, or look at it: `let found: Result[i32, A] = both(...)?`)
+=> main:12 error[EFF-06] `both(n)`: `both` can fail with `A`, but the type of `g` does not say so (add `Fail[A]` to the effects of `g` to pass it on, or keep it as a value: `let found: Result[i32, A] = both(...)?`)
 
 type A = | A1 deriving (Debug)
 type B = | B1 deriving (Debug)
@@ -32,10 +32,10 @@ fn b(n: i32) -> Result[i32, A] does Fail[B] { both(n)? }
 fn c(n: i32) -> i32 does Fail[B] { (handle Shop.buy(n) { Shop.buy(n) => resume(both(n)?) }).unwrap_or(1) }
 fn d(n: i32) -> Result[i32, A] does Fail[B] { let kept: Result[i32, A] = { both(n)? }; kept }
 fn e(n: i32) -> Result[i32, A] does Fail[B] { let kept: Result[i32, A] = both(n)?; kept }
-=> main:6 error[EFF-50] `both(n)`: `?` passes all failures of `both` on, and a `Result` with the error `A` is needed here (to keep this one, give it a name in a line before: `let found: Result[i32, A] = both(...)?`)
-=> main:7 error[EFF-50] `both(n)`: `?` passes all failures of `both` on, and a `Result` with the error `A` is needed here (to keep this one, give it a name in a line before: `let found: Result[i32, A] = both(...)?`)
-=> main:8 error[EFF-50] `both(n)`: `?` passes all failures of `both` on, and a `Result` with the error `A` is needed here (to keep this one, give it a name in a line before: `let found: Result[i32, A] = both(...)?`)
-=> main:9 error[EFF-50] `both(n)`: `?` passes all failures of `both` on, and a `Result` with the error `A` is needed here (to keep this one, give it a name in a line before: `let found: Result[i32, A] = both(...)?`)
+=> main:6 error[EFF-50] `both(n)`: the code around this takes a `Result` with the error `A`, but `?` passes on every failure of `both` (to keep that error, write this on a line before: `let found: Result[i32, A] = both(...)?`)
+=> main:7 error[EFF-50] `both(n)`: the code around this takes a `Result` with the error `A`, but `?` passes on every failure of `both` (to keep that error, write this on a line before: `let found: Result[i32, A] = both(...)?`)
+=> main:8 error[EFF-50] `both(n)`: the code around this takes a `Result` with the error `A`, but `?` passes on every failure of `both` (to keep that error, write this on a line before: `let found: Result[i32, A] = both(...)?`)
+=> main:9 error[EFF-50] `both(n)`: the code around this takes a `Result` with the error `A`, but `?` passes on every failure of `both` (to keep that error, write this on a line before: `let found: Result[i32, A] = both(...)?`)
 
 type A = | A1 deriving (Debug)
 fn on[X: Debug, Y: Debug, E](f: fn() -> i32 does (Fail[X], Fail[Y], E)) -> i32 does E { 1 }
@@ -47,9 +47,9 @@ fn a() -> i32 { on(two) }
 fn b() -> i32 does Fail[A] { on(three) }
 fn c() -> Unit { let _ = told(two) }
 fn d() -> i32 { other(two) }
-=> main:8 error[EFF-07] `three`: `on` has the effects `Fail[i32]` and `Fail[String]`, and it is not clear which one decides `Y` of `on` and which one goes on with the other effects (it can fail in more ways than there is room for: make one failure of two with `map_err`, or handle one of them)
-=> main:9 error[EFF-03] `two`: it is not clear which of the effects of this function is meant
-=> main:10 error[EFF-03] `two`: it is not clear which of the effects of this function is meant
+=> main:8 error[EFF-07] `three`: `on` has the effects `Fail[i32]` and `Fail[String]`, and only one of them decides `Y` of `on`, but the code does not say which one (it can fail in too many ways: turn one failure into another with `map_err`, or handle one of them)
+=> main:9 error[EFF-03] `two`: this function has several effects of the same kind, so write which one is meant
+=> main:10 error[EFF-03] `two`: this function has several effects of the same kind, so write which one is meant
 
 type A = | A1 deriving (Debug)
 type B = | B1 deriving (Debug)
@@ -59,7 +59,7 @@ fn a(n: i32) -> Unit does Fail[B] { let _: Result[i32, A] = undone { both(n)? }?
 fn b(n: i32) -> Unit does Fail[A] { match both(n)? { Ok(_) => (), Err(_) => () } }
 fn c(n: i32) -> Result[i32, B] does Fail[A] { both(n) }
 fn d(n: i32) -> Unit does Fail[A] { let _: Result[i32, B] = both(n) }
-=> main:5 error[EFF-07] `both(n)`: `undone` has the effects `Fail[B]` and `Fail[A]`, and it is not clear which one decides `X` of `undone` and which one goes on with the other effects (write the type of what the call gives if this failure is in it, or pass a function that has only one of the two)
-=> main:6 error[EFF-50] `both(n)`: `both` can fail with `B` and with `A`, and nothing says which one this `Result` has (to look at one of them, say which: `let found: Result[i32, B] = both(...)?` keeps it, and `?` passes the others on)
+=> main:5 error[EFF-07] `both(n)`: `undone` has the effects `Fail[B]` and `Fail[A]`, and only one of them decides `X` of `undone`, but the code does not say which one (write the type of the result of this call, with the failure that it has, or pass a function that has only one of the two)
+=> main:6 error[EFF-50] `both(n)`: `both` can fail with `B` and with `A`, and the code does not say which one is in this `Result` (to look at one of them, say which: `let found: Result[i32, B] = both(...)?` keeps it, and `?` passes the others on)
 => main:7 error[EFF-19] `both(n)`: `both` can fail with `B` and with `A`, and a `Result` has one error (to look at one of them, say which: `let found: Result[i32, B] = both(...)?` keeps it, and `?` passes the others on)
-=> main:8 error[EFF-19] `both(n)`: `both` can fail with `B` and with `A`, and a `Result` has one error (hint: write `?` after it: the `Result` keeps `B`, and `A` goes on)
+=> main:8 error[EFF-19] `both(n)`: `both` can fail with `B` and with `A`, and a `Result` has one error (hint: write `?` after it: `B` stays in the `Result`, and `A` is passed on)

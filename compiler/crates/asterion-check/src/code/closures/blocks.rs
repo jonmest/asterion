@@ -80,12 +80,20 @@ impl Checker<'_, '_> {
             (Some(function), _) => {
                 let count = calls::count(function.parameters.len(), "parameter");
                 if !is_with {
-                    format!("{subject} takes {count}, but a block after a call has none")
+                    format!(
+                        "{subject} needs a function with {count}, but a block after a call has no \
+                         parameters"
+                    )
                 } else if given == 0 {
-                    format!("{subject} takes {count}, but `with` gives the rest none")
+                    format!(
+                        "{subject} needs a function with {count}, but this `with` names no \
+                         parameters"
+                    )
                 } else {
                     let passed = calls::count(given, "parameter");
-                    format!("{subject} takes {count}, but `with` gives the rest {passed}")
+                    format!(
+                        "{subject} needs a function with {count}, but this `with` names {passed}"
+                    )
                 }
             }
             (None, Ty::Variable(_) | Ty::Associated(_) | Ty::Error(_)) => return None,
@@ -103,9 +111,9 @@ impl Checker<'_, '_> {
             ) => {
                 let ty = self.writer().text(want.ty);
                 let what = if is_with {
-                    "`with` cannot pass the rest of the block to it"
+                    "this call cannot be used with `with`"
                 } else {
-                    "no block can follow the call"
+                    "this call cannot have a block after it"
                 };
                 format!("{subject} is `{ty}`, not a function, so {what}")
             }

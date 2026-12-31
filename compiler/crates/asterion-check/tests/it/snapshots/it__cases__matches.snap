@@ -94,9 +94,9 @@ fn l() -> i32 { [1] }
 => main:9 error[MOD-29] `a`: this pattern already has a variable called `a`
 => main:10 error[TYP-15] `true`: this element should be `i32`, but is `Bool`
 => main:11 error[TYP-15] `1`: this element should be `String`, but is `i32` (a number can be shown as text: write `value.display()` or `"${value}"`) [line 11: this is `String`, and all elements need the same type]
-=> main:11 error[TYP-15] `2`: this should be `List[i32]`, but is `i32` (`..` adds the elements of a list; an array gets more with `items.push(item)` and `items.concat(others)`)
+=> main:11 error[TYP-15] `2`: this should be `List[i32]`, but is `i32` (`..` works only with a `List`; for an array, write `items.push(item)` or `items.concat(others)`)
 => main:12 error[MOD-14] `Empty`: `List` is `opaque`: only the module that declares it can create one or read its fields (a list is written `[first, ..rest]`, and an empty one `[]`, also in a pattern)
-=> main:13 error[TYP-41] `[a, ..]`: the type of this has to be known, because it can be a list or an array (write down its type where it is declared)
+=> main:13 error[TYP-41] `[a, ..]`: the type of this has to be known, because it can be a list or an array (write its type where it is declared, as in `let items: Array[i32] = ...`)
 => main:14 error[TYP-15] `[1]`: this should be `i32`, but is `Array[i32]` [line 14: the type of the result]
 
 type Run = { times: i32 }

@@ -222,7 +222,7 @@ impl Checker<'_, '_> {
         let why = match given {
             Some(ty) => {
                 let ty = self.writer().text(ty);
-                format!("after `|>` stands a function, but this call gives `{ty}`")
+                format!("`|>` needs a function after it, but this call gives `{ty}`")
             }
             None => "`|>` adds no argument to this call".to_owned(),
         };
@@ -257,9 +257,7 @@ impl Checker<'_, '_> {
                 && matches!(expression.content, Expr::Closure(_))
                 && self.gap_closure(id).is_some()
         });
-        is_gap.then_some(
-            "`_` makes this a function that waits for its argument, and calls nothing yet",
-        )
+        is_gap.then_some("`_` makes this a function, so nothing is called here yet")
     }
 }
 

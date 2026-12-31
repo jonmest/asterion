@@ -16,10 +16,10 @@ fn i() -> Unit { let items = []; assert(items.len() == 0) }
 => main:3 error[EXP-49] `rest`: the rest of an array cannot be a variable, because it would be a copy (write `..` to ignore it, or use a `List`, as in `List.from_array(items)`)
 => main:3 warning[ARC-21] `rest`: `rest` is never used; if that is on purpose, call it `_rest`
 => main:4 error[EXP-15] `match items { [] => 0, [_, _, ..] => 1 }`: this `match` does not cover `[_]`
-=> main:5 error[TYP-17] `1i32`: the position should be `usize`, but is `i32` (numbers are never converted on their own) (the conversion is `to_usize()`, which stops the program if the number does not fit; `try_to_usize()` gives `None` there)
+=> main:5 error[TYP-17] `1i32`: the position should be `usize`, but is `i32` (numbers are never converted automatically) (to convert it, write `to_usize()`, which stops the program if the number is too large or too small for `usize`, or `try_to_usize()`, which gives `None` then)
 => main:6 error[EXP-42] `items[0]`: `[ ]` works only on an `Array`, and this is `List[i32]`
 => main:7 error[TYP-14] `Array`: `Array` needs the type of its elements, as in `Array[i32]`
 => main:8 error[TYP-15] `"a"`: this element should be `i32`, but is `String`
 => main:9 error[EXP-07] `items[0]`: `items` cannot be changed [line 9: write `mut items` to allow it]
 => main:10 error[TYP-15] `items`: this should be `List[i32]`, but is `Array[i32]` [line 10: the type of the result]
-=> main:11 error[TYP-41] `[]`: the type of this is not known here (hint: write its type after the name, with the right one in place of `_`: `let items: Array[_] = ...`) [line 11: `items` is `Array[_]`, and nothing says what `_` is]
+=> main:11 error[TYP-41] `[]`: the type of this is not known here (hint: write its type after the name, with the right one in place of `_`: `let items: Array[_] = ...`) [line 11: `items` has the type `Array[_]`, and the code does not show what `_` is]

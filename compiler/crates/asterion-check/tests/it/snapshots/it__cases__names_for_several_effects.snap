@@ -17,14 +17,14 @@ fn e() -> i32 { handle 1 { App.now() => resume(1) } }
 fn f() -> i32 does Of[String] { 1 }
 fn g() -> i32 { both() }
 fn both() -> i32 does App { Tick.now() }
-=> main:4 error[EFF-37] `Other`: `Other` stands for itself, so it names no effects
-=> main:5 error[EFF-37] `One`: `One` stands for itself, so it names no effects
+=> main:4 error[EFF-37] `Other`: `Other` is declared with itself: write the names of other effects after the `=`
+=> main:5 error[EFF-37] `One`: `One` is declared with itself: write the names of other effects after the `=`
 => main:6 error[EFF-37] `Of`: a name for several effects has no type parameters
 => main:7 error[MOD-24] `Nothing`: there is no effect called `Nothing` here
 => main:8 error[EFF-06] `Tick.now()`: `now` can use the effect `Tick`, but the type of `a` does not say so (add `Tick` to the effects of `a`)
 => main:9 error[EFF-02] `App[i32]`: `App` has no type parameters
-=> main:10 error[EFF-37] `One`: `One` stands for itself, so it names no effects
+=> main:10 error[EFF-37] `One`: `One` is declared with itself: write the names of other effects after the `=`
 => main:11 error[EFF-37] `write`: `App` is a name for several effects, and has no operations of its own: write the effect that has `write`
-=> main:12 error[EFF-37] `App`: `App` is a name for several effects, and cannot be handled itself: write the effect
+=> main:12 error[EFF-37] `App`: `App` is a name for several effects: write the one effect that this clause handles
 => main:13 error[EFF-37] `Of[String]`: a name for several effects has no type parameters
 => main:14 error[EFF-06] `both()`: `both` has the effects `Log` and `Tick`, but the type of `g` does not say so (write `does Log, Tick` after the type of the result)

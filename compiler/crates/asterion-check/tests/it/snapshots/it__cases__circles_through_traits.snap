@@ -14,10 +14,10 @@ let own: i32 = "".twice()
 let inherited: i32 = (1, 1).twice()
 impl Show for (i32, i32) { fn show(self) -> i32 { inherited } }
 let fine: i32 = "".show()
-=> main:7 error[PRG-04] `1.show()`: `direct` needs its own value [line 7: `direct` uses `impl Show for i32.show`] [line 2: `impl Show for i32.show` uses `direct`]
-=> main:8 error[PRG-04] `print`: `through` needs its own value [line 8: `through` uses `impl Show for Bool`] [line 3: `impl Show for Bool` uses `impl Show for Bool.show`] [line 3: `impl Show for Bool.show` uses `through`]
-=> main:9 error[PRG-04] `"".twice()`: `own` needs its own value [line 9: `own` uses `impl Show for String.twice`] [line 4: `impl Show for String.twice` uses `own`]
-=> main:10 error[PRG-04] `(1, 1).twice()`: `inherited` needs its own value [line 10: `inherited` uses `impl Show for (i32,i32)`] [line 11: `impl Show for (i32,i32)` uses `impl Show for (i32,i32).show`] [line 11: `impl Show for (i32,i32).show` uses `inherited`]
+=> main:7 error[PRG-04] `1.show()`: the value of `direct` cannot be calculated, because it needs itself [line 7: `direct` uses `impl Show for i32.show`] [line 2: `impl Show for i32.show` uses `direct`]
+=> main:8 error[PRG-04] `print`: the value of `through` cannot be calculated, because it needs itself [line 8: `through` uses `impl Show for Bool`] [line 3: `impl Show for Bool` uses `impl Show for Bool.show`] [line 3: `impl Show for Bool.show` uses `through`]
+=> main:9 error[PRG-04] `"".twice()`: the value of `own` cannot be calculated, because it needs itself [line 9: `own` uses `impl Show for String.twice`] [line 4: `impl Show for String.twice` uses `own`]
+=> main:10 error[PRG-04] `(1, 1).twice()`: the value of `inherited` cannot be calculated, because it needs itself [line 10: `inherited` uses `impl Show for (i32,i32)`] [line 11: `impl Show for (i32,i32)` uses `impl Show for (i32,i32).show`] [line 11: `impl Show for (i32,i32).show` uses `inherited`]
 
 trait Show { fn show(self) -> i32 }
 trait Named: Show { fn name(self) -> i32 }
@@ -25,7 +25,7 @@ impl Show for i32 { fn show(self) -> i32 { value } }
 impl Named for i32 { fn name(self) -> i32 { 1 } }
 fn print[T: Named](x: T) -> i32 { x.show() }
 let value: i32 = print(1)
-=> main:6 error[PRG-04] `print`: `value` needs its own value [line 6: `value` uses `impl Named for i32`] [line 4: `impl Named for i32` uses `impl Show for i32`] [line 3: `impl Show for i32` uses `impl Show for i32.show`] [line 3: `impl Show for i32.show` uses `value`]
+=> main:6 error[PRG-04] `print`: the value of `value` cannot be calculated, because it needs itself [line 6: `value` uses `impl Named for i32`] [line 4: `impl Named for i32` uses `impl Show for i32`] [line 3: `impl Show for i32` uses `impl Show for i32.show`] [line 3: `impl Show for i32.show` uses `value`]
 
 //! file: show
 pub trait Show { fn show(self) -> i32 }
@@ -37,26 +37,26 @@ pub let value: i32 = Item { x: 1 }.show()
 import show (Item, Show)
 import values
 impl Show for Item { fn show(self) -> i32 { values.value } }
-=> values:2 error[PRG-04] `Item { x: 1 }.show()`: `value` needs its own value [line 2: `value` uses `impl Show for Item.show`] [line 3: `impl Show for Item.show` uses `value`]
+=> values:2 error[PRG-04] `Item { x: 1 }.show()`: the value of `value` cannot be calculated, because it needs itself [line 2: `value` uses `impl Show for Item.show`] [line 3: `impl Show for Item.show` uses `value`]
 
 trait Show { fn show(self) -> i32 }
 impl Show for i32 { fn show(self) -> i32 { 1 } }
 impl[T: Show] Show for Option[T] { fn show(self) -> i32 { Some(self).show() } }
-=> main:3 error[TYP-32] `Some(self).show()`: `impl Show for Option[T].show` needs itself with a larger type each time, so it would need endlessly many types
+=> main:3 error[TYP-32] `Some(self).show()`: `impl Show for Option[T].show` uses itself with a larger type each time, which would never end; use the same type each time
 
 trait Show { fn show(self) -> i32 }
 impl[T: Show] Show for Option[T] { fn show(self) -> i32 { go(Some(self)) } }
 fn go[T: Show](x: T) -> i32 { x.show() }
-=> main:2 error[TYP-32] `go`: `impl Show for Option[T].show` needs `impl Show for Option[T]` with a larger type each time, so it would need endlessly many types
+=> main:2 error[TYP-32] `go`: `impl Show for Option[T].show` uses `impl Show for Option[T]` with a larger type each time, which would never end; use the same type each time
 
 trait Show { fn show[A](self, other: A) -> i32 }
 impl Show for i32 { fn show[A](self, other: A) -> i32 { go(self, other) } }
 fn go[T: Show, A](x: T, other: A) -> i32 { x.show(Some(other)) }
-=> main:3 error[TYP-32] `x.show(Some(other))`: `go` needs `Show.show` with a larger type each time, so it would need endlessly many types
+=> main:3 error[TYP-32] `x.show(Some(other))`: `go` uses `Show.show` with a larger type each time, which would never end; use the same type each time
 
 trait Show { fn show(self) -> i32; fn twice(self) -> i32 { Some(self).twice() } }
 impl[T: Show] Show for Option[T] { fn show(self) -> i32 { 1 } }
-=> main:1 error[TYP-32] `Some(self).twice()`: `Show.twice` needs itself with a larger type each time, so it would need endlessly many types
+=> main:1 error[TYP-32] `Some(self).twice()`: `Show.twice` uses itself with a larger type each time, which would never end; use the same type each time
 
 //! file: show
 pub trait Show { fn show[A](self, other: A) -> i32 }
@@ -64,14 +64,14 @@ pub fn go[T: Show, A](x: T, other: A) -> i32 { x.show(Some(other)) }
 //! file: main
 import show (Show, go)
 impl Show for i32 { fn show[A](self, other: A) -> i32 { go(self, other) } }
-=> show:2 error[TYP-32] `x.show(Some(other))`: `go` needs `Show.show` with a larger type each time, so it would need endlessly many types
+=> show:2 error[TYP-32] `x.show(Some(other))`: `go` uses `Show.show` with a larger type each time, which would never end; use the same type each time
 
 trait Show { fn show(self) -> i32 }
 trait Named: Show { fn name(self) -> i32 }
 impl[T: Named] Show for Option[T] { fn show(self) -> i32 { go(Some(self)) } }
 impl[T: Named] Named for Option[T] { fn name(self) -> i32 { 1 } }
 fn go[T: Named](x: T) -> i32 { x.show() }
-=> main:3 error[TYP-32] `go`: `impl Show for Option[T].show` needs `impl Named for Option[T]` with a larger type each time, so it would need endlessly many types
+=> main:3 error[TYP-32] `go`: `impl Show for Option[T].show` uses `impl Named for Option[T]` with a larger type each time, which would never end; use the same type each time
 
 trait Show { fn show(self) -> i32; fn twice(self) -> i32 { value } }
 let value: i32 = Show.twice(1)

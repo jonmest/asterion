@@ -217,7 +217,8 @@ fn only_pub_declarations_leave_a_package() {
             "shop/main.ast:1 error[MOD-10] `private` is private to its module",
             "shop/main.ast:2 error[PKG-06] `hidden` can be used only in the package that declares \
              it",
-            "shop/main.ast:2 error[EXP-39] `cents` can only be used inside of the package of `Coin`",
+            "shop/main.ast:2 error[EXP-39] `cents` can be used only in the package that declares \
+             `Coin`",
         ]
     );
 }

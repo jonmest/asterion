@@ -54,10 +54,10 @@ effect Notes {
 } deriving (Remote)
 => 2:37 error[EFF-44] an operation can have only the effect `Fail`
    at `Console`
-   note: what it needs to do its work belongs to its handler
+   note: leave out the other effects here, and write them at the function with the `handle`
 => 3:50 error[EFF-44] an operation can have only the effect `Fail`
    at `Console`
-   note: what it needs to do its work belongs to its handler
+   note: leave out the other effects here, and write them at the function with the `handle`
 
 effect Notes {
   fn through(id: i32) -> i32

@@ -89,7 +89,10 @@ fn the_trait_for_the_values_stands_at_one_place_and_can_make_them() {
     );
     assert_eq!(
         problems(&values("i32 from A", "")),
-        ["EXP-29] `from` says which trait makes each value of an array, and this is none"]
+        [
+            "EXP-29] `from` can be used only at a parameter that is an array, as in `values: \
+             Array[SqlPart] from ToSql`"
+        ]
     );
     assert_eq!(
         problems(&values("Array[i32] from B", "type B = { c: i32 }")).len(),

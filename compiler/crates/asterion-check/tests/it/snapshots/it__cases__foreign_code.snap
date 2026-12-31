@@ -15,9 +15,9 @@ extern "js" from "./page.js" {
   fn fine[T, A](x: T, y: A, f: fn(T, A) -> T, g: fn(T) -> (T, i32), number: Option[f64]) -> Unit does ()
 }
 => main:4 error[FFI-02] `no_effects_written`: a foreign function has to say its effects: write `does` and the effects after its result, or `does ()` if it has none
-=> main:5 error[FFI-22] `Fail[String]`: a foreign function can have only the effects `IO` and `Async`, and the effects of the functions that it passes to foreign code
+=> main:5 error[FFI-22] `Fail[String]`: a foreign function can have only the effects `IO` and `Async`, and those of the functions that are passed to it
 => main:6 error[FFI-27] `E`: type parameters for effects in foreign functions are not supported yet
-=> main:10 error[FFI-27] `fn() -> Unit does Fail[String]`: foreign code can call this function while the function that gets it runs, so the row of that function needs every effect of this one
+=> main:10 error[FFI-27] `fn() -> Unit does Fail[String]`: foreign code can call this function, so the function that it is passed to needs every effect of it after its own `does`
 
 extern "js" { fn a() -> Unit does () }
 extern "js" from "react" { fn b() -> Unit does () }
@@ -67,7 +67,7 @@ extern "js" from "./page.js" {
   fn twice(make: fn(i32) -> fn(i32) -> i32) -> Unit does ()
   fn with_effects(run: fn() -> Unit does Fail[String]) -> Unit does ()
 }
-=> main:8 error[FFI-27] `fn() -> Unit does Fail[String]`: foreign code can call this function while the function that gets it runs, so the row of that function needs every effect of this one
+=> main:8 error[FFI-27] `fn() -> Unit does Fail[String]`: foreign code can call this function, so the function that it is passed to needs every effect of it after its own `does`
 
 import std/core/list (List)
 
@@ -81,7 +81,7 @@ extern "js" from "./page.js" {
   fn fine[M](wrapped: Wrapped[i32], later: Later[M], make: fn(M) -> Later[M]) -> Unit does ()
   fn with_effects(make: fn() -> Handler does Fail[String]) -> Unit does ()
 }
-=> main:11 error[FFI-27] `fn() -> Handler does Fail[String]`: foreign code can call this function while the function that gets it runs, so the row of that function needs every effect of this one
+=> main:11 error[FFI-27] `fn() -> Handler does Fail[String]`: foreign code can call this function, so the function that it is passed to needs every effect of it after its own `does`
 
 trait Source { type Item }
 type Boxed[T] = { value: T }
@@ -99,7 +99,7 @@ extern "js" from "./page.js" {
 => main:5 error[FFI-23] `T.Item`: types that a trait chooses in foreign functions are not supported yet
 => main:7 error[FFI-23] `fn(Boxed[Never]) -> Unit`: values of the type `Never` from foreign code are not supported yet
 => main:9 error[MOD-24] `Unknown`: there is no effect called `Unknown` here
-=> main:10 error[FFI-27] `fn() -> Unit does E`: foreign code can call this function while the function that gets it runs, so the row of that function needs every effect of this one
+=> main:10 error[FFI-27] `fn() -> Unit does E`: foreign code can call this function, so the function that it is passed to needs every effect of it after its own `does`
 => main:11 error[FFI-23] `Array[Never]`: values of the type `Never` from foreign code are not supported yet
 
 type Calls[T] = | Call(fn(T) -> Unit) | Fixed(Calls[i32])
@@ -113,8 +113,8 @@ extern "js" from "./page.js" {
   fn chosen[T: Source](value: T, item: T.Item, make: fn() -> T.Item) -> Unit does ()
   fn not_used(tag: Tag[fn(i32) -> Unit], tree: Tree[i32]) -> Unit does ()
 }
-=> main:4 error[TYP-32] `Tree[(T, T)]`: `Tree` needs itself with a larger type each time, so it would need endlessly many types
-=> main:8 error[FFI-27] `Fails`: foreign code can call this function while the function that gets it runs, so the row of that function needs every effect of this one
+=> main:4 error[TYP-32] `Tree[(T, T)]`: `Tree` uses itself with a larger type each time, which would never end; use the same type each time
+=> main:8 error[FFI-27] `Fails`: foreign code can call this function, so the function that it is passed to needs every effect of it after its own `does`
 => main:9 error[FFI-23] `T.Item`: types that a trait chooses in foreign functions are not supported yet
 => main:9 error[FFI-23] `fn() -> T.Item`: types that a trait chooses in foreign functions are not supported yet
 
@@ -129,10 +129,10 @@ extern "js" from "./page.js" {
   fn from_a_result[M](later: Later[M], f: fn(M) -> Unit) -> M does ()
   fn from_a_call[M](make: fn() -> M, f: fn(M) -> M) -> Unit does ()
 }
-=> main:4 error[FFI-23] `T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
-=> main:5 error[FFI-23] `Array[T]`: foreign code never gets a value of this type parameter, so it cannot give one to the program
-=> main:6 error[FFI-23] `fn(T) -> Unit`: foreign code never gets a value of this type parameter, so it cannot give one to the program
-=> main:7 error[FFI-23] `Uses[T]`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:4 error[FFI-23] `T`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
+=> main:5 error[FFI-23] `Array[T]`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
+=> main:6 error[FFI-23] `fn(T) -> Unit`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
+=> main:7 error[FFI-23] `Uses[T]`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
 
 type Step[T] = { run: fn(T) -> T }
 trait Source { type Item }
@@ -144,17 +144,17 @@ extern "js" from "./page.js" {
   fn from_an_item[T: Source](make: fn() -> T.Item) -> T does ()
   fn in_a_chain[A, B, C](h: fn(B) -> C, g: fn(A) -> B, f: fn(i32) -> A) -> C does ()
 }
-=> main:4 error[FFI-23] `fn(T) -> T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
-=> main:4 error[FFI-23] `T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
-=> main:5 error[FFI-23] `fn(A) -> B`: foreign code never gets a value of this type parameter, so it cannot give one to the program
-=> main:5 error[FFI-23] `fn(B) -> A`: foreign code never gets a value of this type parameter, so it cannot give one to the program
-=> main:5 error[FFI-23] `A`: foreign code never gets a value of this type parameter, so it cannot give one to the program
-=> main:6 error[FFI-23] `fn() -> fn(T) -> T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
-=> main:6 error[FFI-23] `T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
-=> main:7 error[FFI-23] `Step[T]`: foreign code never gets a value of this type parameter, so it cannot give one to the program
-=> main:7 error[FFI-23] `T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:4 error[FFI-23] `fn(T) -> T`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
+=> main:4 error[FFI-23] `T`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
+=> main:5 error[FFI-23] `fn(A) -> B`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
+=> main:5 error[FFI-23] `fn(B) -> A`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
+=> main:5 error[FFI-23] `A`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
+=> main:6 error[FFI-23] `fn() -> fn(T) -> T`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
+=> main:6 error[FFI-23] `T`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
+=> main:7 error[FFI-23] `Step[T]`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
+=> main:7 error[FFI-23] `T`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
 => main:8 error[FFI-23] `fn() -> T.Item`: types that a trait chooses in foreign functions are not supported yet
-=> main:8 error[FFI-23] `T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:8 error[FFI-23] `T`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
 
 type Shape = | Dot | Circle(f64) | Box { width: f64, height: f64 }
 type Node = { value: i32, next: Option[Node] }
@@ -172,14 +172,14 @@ extern "js" from "./page.js" {
   fn not_given[T]() -> fn() -> T does () does ()
   fn back_to_it[T]() -> fn(T) -> Unit does () does ()
 }
-=> main:8 error[FFI-23] `Option[Option[i32]]`: foreign code cannot tell `None` from `Some(())` or `Some(None)`, because all are `null` or `undefined` there
-=> main:9 error[FFI-23] `Array[Option[Unit]]`: foreign code cannot tell `None` from `Some(())` or `Some(None)`, because all are `null` or `undefined` there
-=> main:10 error[FFI-23] `Maybe`: foreign code cannot tell `None` from `Some(())` or `Some(None)`, because all are `null` or `undefined` there
-=> main:11 error[FFI-23] `Option[Option[i32]]`: foreign code cannot tell `None` from `Some(())` or `Some(None)`, because all are `null` or `undefined` there
-=> main:11 error[FFI-23] `Option[Unit]`: foreign code cannot tell `None` from `Some(())` or `Some(None)`, because all are `null` or `undefined` there
+=> main:8 error[FFI-23] `Option[Option[i32]]`: this `Option` cannot come from foreign code, where `None`, `Some(())`, and `Some(None)` are all `null` or `undefined`
+=> main:9 error[FFI-23] `Array[Option[Unit]]`: this `Option` cannot come from foreign code, where `None`, `Some(())`, and `Some(None)` are all `null` or `undefined`
+=> main:10 error[FFI-23] `Maybe`: this `Option` cannot come from foreign code, where `None`, `Some(())`, and `Some(None)` are all `null` or `undefined`
+=> main:11 error[FFI-23] `Option[Option[i32]]`: this `Option` cannot come from foreign code, where `None`, `Some(())`, and `Some(None)` are all `null` or `undefined`
+=> main:11 error[FFI-23] `Option[Unit]`: this `Option` cannot come from foreign code, where `None`, `Some(())`, and `Some(None)` are all `null` or `undefined`
 => main:12 error[FFI-23] `fn() -> i32 does Fail[String]`: a function from foreign code can have only the effect `IO`
 => main:13 error[FFI-23] `fn() -> i32 does E`: a function from foreign code can have only the effect `IO`
-=> main:14 error[FFI-23] `fn() -> T does ()`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:14 error[FFI-23] `fn() -> T does ()`: this type parameter has to be in the type of a parameter as well, because foreign code cannot make a value of a type that it was not given
 
 import std/async (Async)
 extern "js" from "./page.js" {
@@ -188,5 +188,5 @@ extern "js" from "./page.js" {
   fn returns_waiting() -> fn() -> i32 does Async does Async
 }
 fn twice() -> i32 does Async { next() + next() }
-=> main:4 error[FFI-27] `fn() -> Unit does Async`: foreign code cannot call a function that waits, because the function would go on after foreign code got its result, outside of every `async.scope`
+=> main:4 error[FFI-27] `fn() -> Unit does Async`: foreign code cannot call a function that waits, because it needs the result at once; leave `Async` out of this function
 => main:5 error[FFI-23] `fn() -> i32 does Async`: a function from foreign code can have only the effect `IO`

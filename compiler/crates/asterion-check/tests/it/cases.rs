@@ -755,14 +755,14 @@ fn a_value_with_only_debug_where_display_is_needed_says_how_to_show_it() {
 fn numbers_that_do_not_fit_name_the_conversion() {
     let note = |program: &str| Project::new(program).problems().join("\n");
     let program = "fn f(items: Array[i32]) -> i32 { items.len() }";
-    let text = "the conversion is `to_i32()`, which stops the program if the number does not fit; \
-                `try_to_i32()` gives `None` there";
+    let text = "to convert it, write `to_i32()`, which stops the program if the number is too \
+                large or too small for `i32`, or `try_to_i32()`, which gives `None` then";
     assert!(note(program).contains(text), "{}", note(program));
     let program = "fn f(n: i32) -> i64 { n }";
-    let text = "the conversion is `to_i64()`)";
+    let text = "to convert it, write `to_i64()`)";
     assert!(note(program).contains(text), "{}", note(program));
     let program = "fn f(n: i32) -> f32 { n }";
-    let text = "the conversion is `to_f32()`)";
+    let text = "to convert it, write `to_f32()`)";
     assert!(note(program).contains(text), "{}", note(program));
 }
 
@@ -813,8 +813,9 @@ fn e(items: Array[i32]) -> i32 = items.len()
         "main:6 error[EFF-06] `Log.write(\"a\")`: `write` can use the effect `Log`, but the type of \
          `d` does not say so (write `does Log` after the type of the result)",
         "main:7 error[TYP-17] `items.len()`: this should be `i32`, but is `usize` (numbers are \
-         never converted on their own) (the conversion is `to_i32()`, which stops the program if \
-         the number does not fit; `try_to_i32()` gives `None` there) [line 7: the type of the result]",
+         never converted automatically) (to convert it, write `to_i32()`, which stops the program \
+         if the number is too large or too small for `i32`, or `try_to_i32()`, which gives `None` \
+         then) [line 7: the type of the result]",
     ];
     // The `return` in `c` is allowed, as in a block.
     assert_eq!(Project::new(program).problems(), expected);
@@ -941,8 +942,10 @@ fn f() -> Unit {
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(problems[0].contains("error[EXP-45]"), "{}", problems[0]);
     assert!(
-        problems[0]
-            .contains("the function gives back a new array; write `lines = lines.push(...)`"),
+        problems[0].contains(
+            "this function does not change the array, but gives a new one; write `lines = \
+             lines.push(...)`"
+        ),
         "{}",
         problems[0]
     );
@@ -976,11 +979,13 @@ fn what_other_languages_do_with_collections_is_answered() {
     is_answered(&[
         (
             "let mut ages = Map.new()\n  ages.insert(\"ada\", 36)",
-            "the function gives back a new `Map`; write `ages = ages.insert(...)`",
+            "this function does not change the `Map`, but gives a new one; write `ages = \
+             ages.insert(...)`",
         ),
         (
             "let mut text = \"a\"\n  text.trim()",
-            "the function gives back a new text; write `text = text.trim(...)`",
+            "this function does not change the text, but gives a new one; write `text = \
+             text.trim(...)`",
         ),
         (
             "let _ = [3, 1].sort_by(fn(a, b) b.compare(a))",
@@ -1043,7 +1048,7 @@ fn what_other_languages_do_with_letters_and_the_values_of_maps_is_answered() {
         ("[1].shuffle()", "`random.shuffle(items)`"),
         ("String.new()", "an empty text is `\"\"`"),
         ("let _ = 'a' + 'b'", "`character.code()`"),
-        ("let _: Char = \"a\"", "a character has `'` around it"),
+        ("let _: Char = \"a\"", "write a character with `'`"),
     ]);
 }
 
@@ -1053,31 +1058,31 @@ fn a_change_that_is_lost_at_the_end_of_a_block_says_what_to_write() {
     for (code, answer) in [
         (
             "let mut found = [1]\n  for item in [2] { found.push(item) }",
-            "a new array; write `found = found.push(...)`",
+            "gives a new one; write `found = found.push(...)`",
         ),
         (
             "let mut seen = Set.from_array([1])\n  if seen.is_empty() { seen.insert(2) }",
-            "a new `Set`; write `seen = seen.insert(...)`",
+            "gives a new one; write `seen = seen.insert(...)`",
         ),
         (
             "let mut text = \"a\"\n  while text != \"\" { text.skip(1) }",
-            "a new text; write `text = text.skip(...)`",
+            "gives a new one; write `text = text.skip(...)`",
         ),
         (
             "let mut pair = Pair { all: [1] }\n  for item in [2] { pair.all.push(item) }",
-            "a new array; write `pair.all = pair.all.push(...)`",
+            "gives a new one; write `pair.all = pair.all.push(...)`",
         ),
         (
             "let _ = if Map.from_array([(1, 2)]).get(1) { 1 } else { 2 }",
-            "`value.is_some()` says whether there is a value",
+            "write `value.is_some()` to ask whether there is a value",
         ),
         (
             "let _ = if \"a\" { 1 } else { 2 }",
-            "`!value.is_empty()` says whether something is in it",
+            "write `!value.is_empty()` to ask whether something is in it",
         ),
         (
             "for _ in [1].len() { () }",
-            "the numbers of a range, as in `0..count`",
+            "to count, write a range, as in `for i in 0..count",
         ),
         ("let _: Option[i32] = 1", "write `Some(...)` around it"),
         (
@@ -1197,8 +1202,7 @@ fn a_question_mark_where_nothing_can_fail_says_to_remove_it() {
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(
-        problems[0]
-            .contains("`one` cannot fail, so there is nothing for `?` to pass on (leave out `?`)"),
+        problems[0].contains("`one` cannot fail, so it needs no `?` (leave out `?`)"),
         "{}",
         problems[0]
     );

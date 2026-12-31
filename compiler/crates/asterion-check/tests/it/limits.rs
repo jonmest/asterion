@@ -34,7 +34,10 @@ fn aliases_cannot_grow_without_end() {
     for number in 1..=100 {
         writeln!(program, "type A{number} = A{}", number - 1).unwrap();
     }
-    assert!(only_problem(&program).contains("`A0` leads to too many other aliases"));
+    assert!(
+        only_problem(&program)
+            .contains("`A0` is an alias of an alias too many times; write the type itself")
+    );
 }
 
 // [ARC-20]
@@ -66,14 +69,20 @@ fn a_type_with_few_levels_and_many_parts_is_too_large() {
         writeln!(program, "type D{number}[T] = D{}[(T, T)]", number - 1).unwrap();
     }
     program.push_str("fn f(x: (D14[i32], D14[i32])) -> i32 { 1 }\n");
-    assert!(only_problem(&program).contains("this type is too large"));
+    assert!(
+        only_problem(&program)
+            .contains("this type is too large; write a type of your own for a part of it")
+    );
 
     let mut program = "fn f() -> Unit {\n  let x = (1, 1)\n".to_owned();
     for _ in 0..30 {
         program.push_str("  let x = (x, x)\n");
     }
     program.push_str("  let _ = x\n}");
-    assert!(only_problem(&program).contains("the type of this is too large"));
+    assert!(only_problem(&program).contains(
+        "the type of this code is too large; give parts of it a type of their own, as in `type \
+         Part = { ... }`"
+    ));
 }
 
 // [ARC-20]
@@ -84,7 +93,10 @@ fn types_cannot_grow_without_end() {
         program.push_str("  let x = (x, x)\n");
     }
     program.push_str("  let _ = x\n}");
-    assert!(only_problem(&program).contains("the type of this is too large"));
+    assert!(only_problem(&program).contains(
+        "the type of this code is too large; give parts of it a type of their own, as in `type \
+         Part = { ... }`"
+    ));
 
     // Two large types that are equal, but not known yet.
     let mut program =
@@ -207,5 +219,5 @@ fn f() -> i32 { let x: i32 = 1; x.go() }
         )
         .unwrap();
     }
-    assert!(only_problem(&program).contains("takes too long"));
+    assert!(only_problem(&program).contains("is too complex"));
 }

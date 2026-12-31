@@ -303,8 +303,14 @@ impl<'program> Pair<'program, '_> {
         // A function without effects does not need to mention the parameter for them (EFF-09).
         let is_unused = !is_row && !self.own.is_type(position);
         if is_row != should_be_row && !(should_be_row && is_unused) {
-            let what = if should_be_row { "effects" } else { "a type" };
-            return Some(format!("in the trait, this stands for {what}"));
+            let (what, how) = if should_be_row {
+                ("effects", "use it only after `does`, as in `does E`")
+            } else {
+                ("a type", "use it as a type, and not after `does`")
+            };
+            return Some(format!(
+                "in the trait, this type parameter is for {what}: {how}"
+            ));
         }
         let known = wanted.bounds.iter().filter_map(|bound| bound.of.ok());
         let known: Vec<_> = known
@@ -313,7 +319,9 @@ impl<'program> Pair<'program, '_> {
         let mut traits = own.bounds.iter().filter_map(|bound| bound.of.ok());
         if let Some(extra) = traits.find(|of| !known.contains(of)) {
             let name = self.context.text(extra.name);
-            return Some(format!("the trait does not ask for `{name}` here"));
+            return Some(format!(
+                "the trait does not require `{name}` here, so leave it out"
+            ));
         }
         // A trait in the bounds fixes types in the traits that it requires as well (TYP-36).
         let fixed = required::with_required(&wanted.bounds, &self.context);
@@ -324,7 +332,9 @@ impl<'program> Pair<'program, '_> {
         let own = bounds::fixed(&own.bounds, &self.context);
         let extra = own.iter().find(|own| !is_fixed(own))?;
         let name = self.context.text(extra.name);
-        Some(format!("the trait does not say what `{name}` is here"))
+        Some(format!(
+            "the trait does not say what `{name}` is here, so leave it out"
+        ))
     }
 
     /// Compares the types. In the trait, `Self` stands for the type of the implementation.
@@ -354,8 +364,8 @@ impl<'program> Pair<'program, '_> {
         for (keeps_more, parameter) in keeps_more.iter().zip(&own.function.parameters) {
             if *keeps_more {
                 let place = Location::node(self.item, node_of(own.signature, parameter.ty));
-                let message =
-                    "the trait does not keep this argument, so this function cannot either";
+                let message = "the trait promises not to keep this argument (`local`), so this \
+                               function may not keep it either: leave out `kept`";
                 self.report(SpecRule::MODE_17, place, message.to_owned());
             }
         }
@@ -399,7 +409,8 @@ impl<'program> Pair<'program, '_> {
                 if unifier.compare(found, expected) == Comparison::Different {
                     let place = Location::node(self.item, fixed.node);
                     let (found, expected) = self.writer(unifier).both(found, expected);
-                    let message = format!("the trait needs `{expected}` here, and not `{found}`");
+                    let message =
+                        format!("the trait has the type `{expected}` here, and not `{found}`");
                     self.report(SpecRule::TYP_19, place, message);
                 }
             }

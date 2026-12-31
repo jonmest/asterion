@@ -34,7 +34,7 @@ fn fixed(text: &str, title: &str) -> String {
     let main = changed.module("shop", "main").to_owned();
     if main.contains("todo()") {
         let is_open = |problem: &String| {
-            problem.contains("still has to be written") || problem.contains("is never used")
+            problem.contains("is not written yet") || problem.contains("is never used")
         };
         problems.retain(|problem| !is_open(problem));
     }
@@ -457,10 +457,10 @@ fn a_value_gets_the_type_that_is_needed() {
 #[test]
 fn traits_that_are_missing_are_asked_for_or_derived() {
     let bound = "pub fn largest[T](a: T, b: T) -> T { if ^a > b { a } else { b } }\n";
-    assert!(fixed(bound, "Ask for `T: Ord`").contains("fn largest[T: Ord](a: T, b: T)"));
+    assert!(fixed(bound, "Add the bound `T: Ord`").contains("fn largest[T: Ord](a: T, b: T)"));
     let second =
         "pub fn show[T: Eq](a: T, b: T) -> String {\n  if a == b { \"\" } else { \"${^a}\" }\n}\n";
-    assert!(fixed(second, "Ask for `T: Display`").contains("[T: Eq + Display]"));
+    assert!(fixed(second, "Add the bound `T: Display`").contains("[T: Eq + Display]"));
     // The type is in another module of the package.
     let main = "import user (User)\n\npub fn is_same(a: User, b: User) -> Bool { ^a == b }\n";
     for (declared, wanted) in [

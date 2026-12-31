@@ -90,7 +90,8 @@ pub fn check_main(
     if !function.parameters.is_empty() {
         let message = "`main` cannot have parameters";
         let report = Report::new(SpecRule::PRG_02, place, message);
-        let note = "what the program was given is `Env.arguments()` of `std/system/env`";
+        let note = "for the arguments of the program, write `Env.arguments()`, with `import \
+                    std/system/env (Env)`";
         diagnostics.error(report.note(note));
     }
     let start = Start {
@@ -229,15 +230,16 @@ impl Start<'_, '_> {
         }
         if self.context.fail() != Some(item) {
             let name = self.text(&unifier.types, effect);
-            let mut message = format!("nothing handles `{name}` outside of `main`");
+            let mut message =
+                format!("`main` cannot have the effect `{name}`, because nothing handles it");
             let (rule, help) = if self.context.is_of_tests(item) {
                 "`main` cannot have the effect `Test`, which only a test has"
                     .clone_into(&mut message);
                 let help = "take it out of the type, and move what needs it into a `test`";
                 (SpecRule::MOD_30, help)
             } else {
-                let help = "the system only handles effects of the standard library, such as \
-                            `Files` from `std/system/files`";
+                let help = "write a `handle` for it in `main`; only effects of the standard \
+                            library, such as `Files` from `std/system/files`, need none";
                 (SpecRule::PRG_03, help)
             };
             let report = Report::new(rule, place, message);

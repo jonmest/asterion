@@ -43,8 +43,8 @@ fn main() -> Unit {
   let _ = handle lib.trap(fn() 1) { lib.Store.load() => resume(2) }
 }
 => lib:2 error[EFF-06] `Store.load()`: `load` can use the effect `Store`, but the type of `peek` does not say so (add `Store` to the effects of `peek`)
-=> lib:4 error[EFF-30] `load`: the code does not have the effect `Store`, so this never runs
-=> main:3 error[EFF-30] `load`: the code does not have the effect `Store`, so this never runs
+=> lib:4 error[EFF-30] `load`: the code in this `handle` does not use the effect `Store`, so this clause never runs
+=> main:3 error[EFF-30] `load`: the code in this `handle` does not use the effect `Store`, so this clause never runs
 
 //! file: lib
 pub fn cleanup() -> Unit { defer print_line("done") }
@@ -60,7 +60,7 @@ pub let started: i64 = Clock.now().to_unix_millis()
 import lib
 import std/time (Clock)
 fn main() -> Unit does Clock { let _ = lib.started }
-=> lib:2 error[EFF-06] `Clock.now()`: `now` can use the effect `Clock`, but a value outside of functions cannot (handle the effect with `handle`, or make `started` a function without parameters: `fn started() -> i64 does Clock`)
+=> lib:2 error[EFF-06] `Clock.now()`: `now` can use the effect `Clock`, but a `let` outside of functions must not (handle the effect with `handle`, or make `started` a function without parameters: `fn started() -> i64 does Clock`)
 
 //! file: lib
 pub trait Greet { fn greet(self) -> Unit { print_line("hi") } }

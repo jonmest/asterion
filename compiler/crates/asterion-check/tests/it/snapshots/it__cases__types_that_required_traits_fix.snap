@@ -20,7 +20,7 @@ impl[T] Numbers for Holder[T] {}
 trait Numbers: Iter[Item = i32] {}
 type Holder = { size: i32 }
 impl Numbers for Holder {}
-=> main:3 error[TYP-36] `Numbers`: this also needs an implementation of `Iter` for `Holder`
+=> main:3 error[TYP-36] `Numbers`: this trait requires another one: write `impl Iter for Holder` as well
 
 trait Numbers: Iter[Item = i32] {}
 trait Texts: Iter[Item = String] {}
@@ -43,8 +43,8 @@ trait Itself: Iter[Item = Self.Item] {}
 trait Unknown: Iter[Item = Nothing] {}
 trait NoKey: Iter[Item = Self.Key] {}
 => main:1 error[TYP-34] `Thing`: the trait `Iter` has no type called `Thing`
-=> main:2 error[TYP-34] `Item`: `Item` of `Iter` is already fixed for this type parameter
-=> main:3 error[TYP-34] `Self.Item`: `Self.Item` stands for itself
+=> main:2 error[TYP-34] `Item`: `Item` of `Iter` is given twice for this type parameter; leave one out
+=> main:3 error[TYP-34] `Self.Item`: `Self.Item` is declared with itself
 => main:4 error[MOD-24] `Nothing`: there is no type called `Nothing` here
 => main:5 error[TYP-34] `Self.Key`: `Self.Key` does not exist, because the trait has no `type Key`, and neither have the traits that it requires
 
@@ -60,4 +60,4 @@ trait Takes { fn take[I: Numbers](items: I) -> Unit }
 impl Takes for String { fn take[I: Numbers + Iter[Item = String]](items: I) -> Unit { () } }
 impl Takes for i32 { fn take[I: Iter[Item = String]](items: I) -> Unit { () } }
 => main:3 error[TYP-36] `Iter[Item = String]`: `Item` of `Iter` cannot be both `i32` and `String`
-=> main:4 error[TYP-19] `Item`: the trait needs `i32` here, and not `String` [line 2: the function in the trait `Takes`]
+=> main:4 error[TYP-19] `Item`: the trait has the type `i32` here, and not `String` [line 2: the function in the trait `Takes`]

@@ -182,8 +182,8 @@ impl Checker<'_, '_> {
                 None
             }
             ChoiceKind::WhileLet if forgotten.is_empty() => {
-                let message = "this pattern always matches, so this loop never ends; write `while \
-                               true` if that is on purpose, and `let` in its block";
+                let message = "this pattern always matches, so the condition never ends this loop; \
+                               write `while true`, and a `let` in its block";
                 warnings.push(Report::new(SpecRule::EXP_15, place, message));
                 None
             }

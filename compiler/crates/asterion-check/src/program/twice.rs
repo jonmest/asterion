@@ -30,15 +30,16 @@ pub(crate) fn check(item: ItemId, context: &Context<'_>, diagnostics: &mut Diagn
         let path = program.modules.path_of(index);
         let path = path.unwrap_or_else(|| "its module".to_owned());
         let message = format!(
-            "`{path}` has a function `{name}` for `{of}`, and the file of `{of}` has one too"
+            "two functions for `{of}` are called `{name}`: one in `{path}`, and one in the file \
+             that declares `{of}`"
         );
         let report = Report::new(SpecRule::MOD_45, place_in(index, other, context), message);
         let report = report.label(
             Location::node(own.id, own.name),
-            format!("the one in the file of `{of}`"),
+            format!("the one in the file that declares `{of}`"),
         );
         diagnostics.error(report.note(format!(
-            "`{of}.{name}` could mean both: give one of them another name"
+            "give one of them another name, so that `{of}.{name}` means only one"
         )));
     }
 }

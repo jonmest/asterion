@@ -25,8 +25,8 @@ fn n() -> i32 does Store[i32] { 1 }
 => main:7 error[EFF-39] `load`: `Store.load` has two clauses
 => main:8 error[EFF-39] `loads`: the effect `Store` has no operation called `loads` (did you mean `load`?)
 => main:9 error[EFF-11] `load`: `load` has 1 parameter, but this clause has 0 (write `Store.load(id) => ...`)
-=> main:10 error[EFF-30] `load`: the code does not have the effect `Store`, so this never runs
-=> main:11 error[EFF-30] `get`: the code does not have the effect `State[i32]`, so this never runs
+=> main:10 error[EFF-30] `load`: the code in this `handle` does not use the effect `Store`, so this clause never runs
+=> main:11 error[EFF-30] `get`: the code in this `handle` does not use the effect `State[i32]`, so this clause never runs
 => main:12 error[EFF-11] `handle work() { return x => x }`: this `handle` has no clause for an operation
 => main:13 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 13: the type of the result]
 => main:14 error[MOD-23] `work()`: `work` can use the effect `Store`, but this test does not handle it (handle the effect with `handle`)
@@ -49,14 +49,14 @@ fn j() -> i32 { handle work() { Store.load(_) => handle 1 { Fail.raise(_) => 1, 
 fn k() -> i32 { handle work() { Store.load(_) => { let x = handle { Fail.raise(1); resume(1) } { Fail.raise(_) => 3 }; 2 } } }
 => main:3 error[EFF-12] `"a"`: the answer of `load` should be `i32`, but is `String`
 => main:4 error[EFF-12] `resume`: `resume` needs 1 argument, the answer of the operation
-=> main:5 error[EFF-14] `resume`: `resume` may have been called already, and can be called only once [line 5: the first call]
-=> main:6 error[EFF-14] `resume`: `resume` may have been called already, and can be called only once [line 6: the first call]
+=> main:5 error[EFF-14] `resume`: `resume` can be called only once, and it may have been called already [line 5: the first call is here]
+=> main:6 error[EFF-14] `resume`: `resume` can be called only once, and it may have been called already [line 6: the first call is here]
 => main:8 error[EFF-14] `resume`: `resume` has to be called directly in the clause, not in a closure
 => main:9 warning[ARC-21] `again`: `again` is never used; if that is on purpose, call it `_again`
 => main:9 error[EFF-14] `resume`: `resume` is not a value; call it, as in `resume(answer)`
-=> main:10 error[EFF-13] `resume`: `raise` never returns, so its clause cannot `resume`
-=> main:11 error[EFF-14] `resume`: the condition of an arm cannot `resume`
-=> main:12 error[EFF-30] `raise`: the code does not have the effect `Fail`, so this never runs
+=> main:10 error[EFF-13] `resume`: `raise` never returns, so its clause cannot call `resume`
+=> main:11 error[EFF-14] `resume`: `resume` cannot be called in the condition of an arm
+=> main:12 error[EFF-30] `raise`: the code in this `handle` does not use the effect `Fail`, so this clause never runs
 => main:13 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 
 effect State[S] { fn get() -> S }
@@ -65,10 +65,10 @@ fn a() -> i32 { handle both() { State.get() => 1 } }
 fn b() -> i32 { handle both() { State[i32].get() => 1 } }
 fn c() -> i32 { handle both() { State[String].get() => 1 } }
 fn d() -> i32 does State[i32], State[Bool] { let _ = State.get(); 1 }
-=> main:3 error[EFF-30] `get`: the code has the effects `State[i32]` and `State[Bool]` (write down which one this is for, as in `State[i32].`)
+=> main:3 error[EFF-30] `get`: the code has the effects `State[i32]` and `State[Bool]` (write the one that this clause handles, as in `State[i32].`)
 => main:4 error[EFF-06] `both()`: `both` can use the effect `State[Bool]`, but the type of `b` does not say so (write `does State[Bool]` after the type of the result)
-=> main:5 error[EFF-30] `get`: the code does not have the effect `State[String]`, so this never runs
-=> main:6 error[EFF-03] `State.get()`: it is not clear which of the effects of this function is meant
+=> main:5 error[EFF-30] `get`: the code in this `handle` does not use the effect `State[String]`, so this clause never runs
+=> main:6 error[EFF-03] `State.get()`: this function has several effects of the same kind, so write which one is meant
 
 effect Log { fn write(text: String) -> Unit does Log }
 effect Many[E] { fn run(code: fn() -> Unit does E) -> Unit }
@@ -78,8 +78,8 @@ effect Db { fn query(text: String) -> i32 does Fail[String] }
 fn a() -> i32 does Db { Db.query("a")? }
 fn b() -> i32 does Fail[String] { handle Db.query("a")? { Db.query(_) => resume(1) } }
 fn c() -> Unit does Both {}
-=> main:1 error[EFF-44] `Log`: an operation can have only the effect `Fail` (what it needs to do its work belongs to its handler)
-=> main:2 error[EFF-38] `E`: `E` stands for effects, but the parameters of an effect are types (only a type can have a parameter that stands for effects)
+=> main:1 error[EFF-44] `Log`: an operation can have only the effect `Fail` (leave out the other effects here, and write them at the function with the `handle`)
+=> main:2 error[EFF-38] `E`: an effect can only have types as its parameters, but `E` is for effects (only a type can have a parameter for effects)
 => main:6 error[EFF-06] `Db.query("a")`: `query` can fail with `String`, but the type of `a` does not say so (add `Fail[String]` to the effects of `a` to pass it on, or leave out `?`, and look at the `Result` of the call)
 => main:7 error[EFF-12] `1`: the answer of `query` should be `Result[i32, String]`, but is `i32` (write `Ok(...)` around it)
 
@@ -115,10 +115,10 @@ fn fine(is_open: Bool) -> Unit {
 fn on_purpose() -> Bool {
   handle work() { Store.load(_) => false, Store.save(_) => false, Store.sell(_) => false, Store.stop() => false, return _ => true }
 }
-=> main:5 warning[EFF-13] `load`: this clause does not call `resume`, so the code after `Store.load(...)` never runs (write `resume(...)` to go on, or stop on purpose with a value other than `()`, such as `false`)
+=> main:5 warning[EFF-13] `load`: this clause does not call `resume`, so the code after `Store.load(...)` never runs (write `resume(...)` to continue that code, or end the clause with a value other than `()`, such as `false`, to stop it on purpose)
 => main:5 warning[ARC-21] `id`: `id` is never used; if that is on purpose, call it `_id`
-=> main:6 warning[EFF-13] `save`: this clause does not call `resume`, so the code after `Store.save(...)` never runs (write `resume(())` to go on, or stop on purpose with a value other than `()`, such as `false`)
-=> main:7 warning[EFF-13] `sell`: this clause does not call `resume`, so the code after `Store.sell(...)` never runs (write `resume(Ok(...))` to go on, or stop on purpose with a value other than `()`, such as `false`)
+=> main:6 warning[EFF-13] `save`: this clause does not call `resume`, so the code after `Store.save(...)` never runs (write `resume(())` to continue that code, or end the clause with a value other than `()`, such as `false`, to stop it on purpose)
+=> main:7 warning[EFF-13] `sell`: this clause does not call `resume`, so the code after `Store.sell(...)` never runs (write `resume(Ok(...))` to continue that code, or end the clause with a value other than `()`, such as `false`, to stop it on purpose)
 
 effect Store { fn name() -> String; fn sell(id: i32) -> i32 does Fail[String]; fn has(id: i32) -> Bool }
 fn work() -> Unit does Store, Fail[String] { let _ = (Store.name(), Store.sell(1)?, Store.has(1)) }
