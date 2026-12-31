@@ -13,14 +13,14 @@ use crate::loops::join::lengths;
 use crate::loops::join::{self, Chains};
 use crate::loops::room;
 use crate::loops::wanted::Wanted;
-use crate::opened;
 use crate::order::{self, Group, Order};
 use crate::passes::made::once;
 use crate::passes::{early, emptied, run};
 use crate::reached;
 use crate::sites::{Added, Sites};
-use crate::turns;
 use crate::unread::{self, Forgotten};
+use crate::whole::opened;
+use crate::whole::turns;
 
 /// How often the code of others comes to a function: what a closure or a handler is can be known only after the
 /// functions that make it came.

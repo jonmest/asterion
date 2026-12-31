@@ -6,7 +6,7 @@ from `asterion-mir-lower` and gives one back that does the same, before `asterio
 
 ## How it works
 
-First `turns.rs` takes the turns of handlers out of a program that has no tasks (decision 0125). Then `simplify` goes
+First `whole/turns.rs` takes the turns of handlers out of a program that has no tasks (decision 0125). Then `simplify` goes
 through the functions, first those that others call (`src/order.rs`). Several processors share them:
 a function begins when all that it calls is done, and functions that call each other in a circle are done one after
 the other, in one group. For each function, two steps go round until nothing changes, or until a limit (`src/rounds.rs`):
@@ -41,7 +41,7 @@ without this, because they may know more about its arrays.
 
 Then two steps look at all functions at once (decision 0120):
 
-- **`opened.rs`** gives a function the fields of an object in its place, if it only reads them and some caller makes the
+- **`whole/opened.rs`** gives a function the fields of an object in its place, if it only reads them and some caller makes the
   object right there.
 - **`unread.rs`** finds which arguments and captured values nobody reads. A call passes zero for them.
 
