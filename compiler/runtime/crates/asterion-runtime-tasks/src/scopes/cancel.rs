@@ -224,7 +224,7 @@ fn unhook(world: &mut World, task: &Cell, reason: Reason) -> bool {
         Reason::Timer(key) => scheduler::remove_timer(world, task.scheduler, key),
         Reason::Task(target) => {
             if let Some(target) = registry::task(target) {
-                target.hot().waiters.retain(|waiter| *waiter != task.id);
+                target.hot().waiters.retain(|waiter| waiter.id != task.id);
             }
         }
         Reason::Scope | Reason::Turn => {}

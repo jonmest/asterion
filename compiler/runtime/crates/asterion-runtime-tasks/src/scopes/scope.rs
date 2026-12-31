@@ -267,10 +267,11 @@ pub(crate) fn open_on_fiber(running: &Running, opening: &Opening, fiber: u64) ->
             mem::replace(&mut hot.answer, answer(0))
         }
     };
-    match running.cell.answered(reply) {
-        Some(message) => failure::raised(message),
-        None => reply,
-    }
+    running
+        .cell
+        .answered(reply)
+        .message
+        .map_or(reply, failure::raised)
 }
 
 /// Lets a parent wait for a scope whose body is about to run on its fiber. A cancel finds the body running
@@ -377,7 +378,10 @@ fn closure(running: &Running, opening: &Opening, scope: Id, fiber: Fiber) -> Clo
     if fiber == Fiber::Own {
         hand_over(running.clock, opening.body, Results::Objects);
     }
-    // The tasks that the body of `async.scope` starts get its handlers, also on other threads.
+    // The tasks that the body of `async.scope` starts get its handlers, also on other threads. This has to be here, before
+    // the body has the scope, and not where a task starts: the clauses of a handler that is not shared take no turn
+    // (`turn` in `counts.rs` of `asterion-codegen-native`), and a clause that got the scope can start a task that has the
+    // handler while it runs (EFF-33, decision 0125).
     if fiber == Fiber::Own || opening.limit.is_none() {
         hand_over(running.clock, opening.handlers, Results::Objects);
     }

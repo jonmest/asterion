@@ -172,8 +172,9 @@ pub fn listen[E](client: Client, path: String) -> Stream[Event, (Http, Fail[Even
   })
 }
 
-/// The events in the body of an answer.
-pub(pkg) fn from_body[E](
+/// The events in the body of an answer, for a request that `listen` does not make, such as one with `Post`:
+/// `events.from_body(client.open(request)?.body)`.
+pub fn from_body[E](
   body: Stream[Array[u8], (Http, Fail[HttpError])],
 ) -> Stream[Event, (Http, Fail[EventError], E)] {
   let body: Stream[Array[u8], (Http, Fail[EventError], E)] =

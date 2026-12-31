@@ -285,7 +285,7 @@ pub(pkg) fn is_start(text: String) -> Bool {
 /// wrong in other ways, because a message is about one that nobody could read. A password with a `/`, a `?`, or a `#`
 /// that is not written as a `%` code ends the server too early, as in `http://ada:a/b@example.com`, and is left out too.
 /// A line end, or another sign that changes a terminal, is a space, so that a message stays in its line.
-pub(pkg) fn without_password(text: String) -> String {
+pub fn without_password(text: String) -> String {
   let is_shown = fn(one: Char) one.code() >= 32 && one.code() != 127
   let text = String.from_chars(text.chars().map(fn(one) if is_shown(one) { one } else { ' ' }))
 

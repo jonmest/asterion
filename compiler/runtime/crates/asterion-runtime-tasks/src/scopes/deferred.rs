@@ -22,10 +22,8 @@ pub extern "C" fn ast_defer_enter() {
 #[must_use]
 pub extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
     defers(-1);
-    let stop = match running::innermost(&|_| true) {
-        Some(running) => running.cell.stop_after_defers(),
-        None => stopping::stop_main_here(),
-    };
+    let of_task = running::look(|running| running.map(|running| running.cell.stop_after_defers()));
+    let stop = of_task.unwrap_or_else(stopping::stop_main_here);
     let Some(stop) = stop else {
         return running::answer(0);
     };
@@ -99,25 +97,28 @@ pub fn without_stop<T>(work: impl FnOnce() -> T) -> T {
 /// How much deferred code the innermost task runs now, if a task runs.
 #[must_use]
 pub fn defers_now() -> Option<u32> {
-    let running = running::innermost(&|_| true)?;
-    Some(running.cell.hot().defers)
+    running::look(|running| running.map(|running| running.cell.hot().defers))
 }
 
 /// Sets how much deferred code the innermost task runs back to what `defers_now` gave: a caught
 /// panic leaves deferred code without saying so (MOD-30).
 pub fn restore_defers(depth: Option<u32>) {
-    let (Some(depth), Some(running)) = (depth, running::innermost(&|_| true)) else {
-        return;
-    };
-    running.cell.hot().defers = depth;
+    running::look(|running| {
+        if let (Some(depth), Some(running)) = (depth, running) {
+            running.cell.hot().defers = depth;
+        }
+    });
 }
 
 /// Counts the deferred code that the innermost task runs, or `main` outside of every scope.
 fn defers(change: i32) {
-    if let Some(running) = running::innermost(&|_| true) {
-        let mut hot = running.cell.hot();
-        hot.defers = hot.defers.saturating_add_signed(change);
-    } else {
+    let of_task = running::look(|running| {
+        running.map(|running| {
+            let mut hot = running.cell.hot();
+            hot.defers = hot.defers.saturating_add_signed(change);
+        })
+    });
+    if of_task.is_none() {
         stopping::main_defers(change);
     }
 }

@@ -1,0 +1,38 @@
+/// Made by `asterion api write` from `exchange.ast`. Change that file, and not this one.
+
+import std/async (Async)
+import std/net/http (Http, HttpStream, Request, Response)
+import std/net/remote
+
+import exchange (Exchange)
+
+/// `Exchange`, answered by the service at `address`, which has 30 seconds for each call.
+pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Exchange, E)) -> T does Http, E {
+  let service = remote.service(exchange.api, address)
+  handle body() {
+    Exchange.submit(input) => resume(service.call("submit").argument("input", input).send_result())
+    Exchange.cancel(id) => resume(service.call("cancel").argument("id", id).send_result())
+    Exchange.book(symbol) => resume(service.call("book").argument("symbol", symbol).send())
+    Exchange.orders() => resume(service.call("orders").send())
+    Exchange.tape() => resume(service.call("tape").send())
+    Exchange.account(trader) => resume(service.call("account").argument("trader", trader).send())
+    Exchange.stats() => resume(service.call("stats").send())
+    Exchange.changes() => resume(service.call("changes").send_feed())
+  }
+}
+
+/// The answer to a request that calls `Exchange`.
+pub(pkg) fn answer(request: Request) -> Response does Exchange, Http, HttpStream, Async {
+  with call = remote.answer(exchange.api, request)
+  match call.operation() {
+    "submit" => call.reply_result(Exchange.submit(call.argument("input")?))
+    "cancel" => call.reply_result(Exchange.cancel(call.argument("id")?))
+    "book" => call.reply(Exchange.book(call.argument("symbol")?))
+    "orders" => call.reply(Exchange.orders())
+    "tape" => call.reply(Exchange.tape())
+    "account" => call.reply(Exchange.account(call.argument("trader")?))
+    "stats" => call.reply(Exchange.stats())
+    "changes" => call.reply_feed(Exchange.changes())
+    _ => call.unknown()
+  }
+}

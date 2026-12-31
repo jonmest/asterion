@@ -5,6 +5,7 @@
 /// and reports every way it broke them.
 
 import std/async (Async)
+import std/net/remote (CallProblem)
 import std/time (Duration)
 
 import checks
@@ -50,22 +51,28 @@ fn show_report(label: String, result: Report) -> Unit does Console {
 }
 
 /// Runs every showcase scenario and prints a report.
-pub fn show() -> Unit does Console {
+pub fn show() -> Unit does Console, Fail[CallProblem] {
   show_report(
     "calm market: a resting sell fills in two parts at the maker's price",
-    sim.simulated(0, fn() calm()),
+    sim.simulated(0, fn() calm()?)?,
   )
-  show_report("holds, cancellations, and refusals", sim.simulated(0, fn() holds()))
+
+  show_report(
+    "holds, cancellations, and refusals",
+    sim.simulated(0, fn() holds()?)?,
+  )
+
   show_report(
     "clearing outage in the middle of a trade, then recovery",
-    sim.simulated(1, fn() outage()),
+    sim.simulated(1, fn() outage()?)?,
   )
-  show_report("clearing house down", sim.offline(fn() offline_orders()))
+
+  show_report("clearing house down", sim.offline(fn() offline_orders()?)?)
 }
 
 /// Two buys take five shares from one resting sell. The second buy proves the tape adds up, and
 /// a fill-or-kill order that cannot fill is refused without changing anything.
-pub fn calm() -> Report does Exchange, Clearing, Async {
+pub fn calm() -> Report does Exchange, Clearing, Async, Fail[CallProblem] {
   let mut lines: Array[String] = []
   let maker = accepted(sim.submit(ticket(
     "maker-1",
@@ -82,7 +89,7 @@ pub fn calm() -> Report does Exchange, Clearing, Async {
     accepted(sim.submit(ticket("ben-1", "ben", "TEA", Side.Buy, OrderKind.Resting, "10.50", 2)))
   lines = lines.push("ben buys 2 at 10.50: order ${ben.id} is ${ben.status.display()}, filled ${ben.filled}")
 
-  let book = Exchange.book(symbol_ok("TEA")).value
+  let book = Exchange.book(symbol_ok("TEA"))?.value
   match book.asks.first() {
     Some(level) => lines =
       lines.push("best ask is ${level.price}, ${level.quantity} shares left at the maker's price")
@@ -93,7 +100,7 @@ pub fn calm() -> Report does Exchange, Clearing, Async {
     accepted(sim.submit(ticket("ada-1", "ada", "TEA", Side.Buy, OrderKind.Resting, "10.00", 3)))
   lines = lines.push("ada buys 3 at 10.00: order ${ada.id} is ${ada.status.display()}, filled ${ada.filled}")
 
-  let before = checks.gather()
+  let before = checks.gather()?
   let refused = rejected(sim.submit(ticket(
     "ada-fok",
     "ada",
@@ -105,24 +112,24 @@ pub fn calm() -> Report does Exchange, Clearing, Async {
   )))
   lines = lines.push("fill-or-kill for 1 when the book is empty is refused: ${refused.display()}")
 
-  let after = checks.gather()
+  let after = checks.gather()?
   lines = lines.push("the refusal changed orders: ${before.orders.len() != after.orders.len()}")
 
   let again =
     accepted(sim.submit(ticket("ben-1", "ben", "TEA", Side.Buy, OrderKind.Resting, "10.50", 2)))
   lines = lines.push("resending client id ben-1 returns order ${again.id} again and places nothing")
 
-  let accounts = ledger_ok()
+  let accounts = ledger_ok()?
   lines = lines.push("ada cash ${account_of(accounts, "ada").cash}, maker cash ${account_of(accounts, "maker").cash}")
 
-  let tape = Exchange.tape().value
+  let tape = Exchange.tape()?.value
   lines = lines.push("tape has ${tape.len()} trades, first at ${trade_line(first_trade(tape))}")
-  Report { lines, problems: checks.problems(checks.gather()) }
+  Report { lines, problems: checks.problems(checks.gather()?) }
 }
 
 /// A resting order holds shares, cancelling frees them, and an order for more than an account has
 /// is refused before it reaches the book.
-pub fn holds() -> Report does Exchange, Clearing, Async {
+pub fn holds() -> Report does Exchange, Clearing, Async, Fail[CallProblem] {
   let mut lines: Array[String] = []
   let resting = accepted(sim.submit(ticket(
     "maker-2",
@@ -134,7 +141,7 @@ pub fn holds() -> Report does Exchange, Clearing, Async {
     4,
   )))
 
-  let accounts = ledger_ok()
+  let accounts = ledger_ok()?
   let maker = account_of(accounts, "maker")
   let held_before = held_of(maker, "TEA")
   lines = lines.push("after resting sell 4, maker holds ${held_before} TEA shares")
@@ -145,7 +152,7 @@ pub fn holds() -> Report does Exchange, Clearing, Async {
   }
   lines = lines.push("cancel ${cancelled.id}: status ${cancelled.status.display()}")
 
-  let maker_after = account_of(ledger_ok(), "maker")
+  let maker_after = account_of(ledger_ok()?, "maker")
   lines = lines.push("after cancel, maker holds ${held_of(maker_after, "TEA")} TEA shares")
 
   let second = sim.cancel(resting.id)
@@ -173,12 +180,12 @@ pub fn holds() -> Report does Exchange, Clearing, Async {
   )))
 
   lines = lines.push("buy 1000 TEA at 500 is refused: ${too_rich.display()}")
-  Report { lines, problems: checks.problems(checks.gather()) }
+  Report { lines, problems: checks.problems(checks.gather()?) }
 }
 
 /// The clearing house refuses the first settlement. The trade stays on the tape as unsettled,
 /// the accounts still hold their assets, and the next request settles the trade exactly once.
-pub fn outage() -> Report does Exchange, Clearing, Async {
+pub fn outage() -> Report does Exchange, Clearing, Async, Fail[CallProblem] {
   let mut lines: Array[String] = []
   let maker = accepted(sim.submit(ticket(
     "maker-3",
@@ -192,43 +199,43 @@ pub fn outage() -> Report does Exchange, Clearing, Async {
 
   let buyer =
     accepted(sim.submit(ticket("ada-3", "ada", "TEA", Side.Buy, OrderKind.Resting, "10.00", 2)))
-  let first_unsettled = first_trade(Exchange.tape().value)
+  let first_unsettled = first_trade(Exchange.tape()?.value)
   lines = lines.push("orders ${maker.id} and ${buyer.id} filled, trade ${first_unsettled.id} settled=${first_unsettled.settled}")
 
-  let during = checks.problems(checks.gather())
+  let during = checks.problems(checks.gather()?)
   lines = lines.push("while unsettled, checks report ${during.len()} problems")
   Async.sleep(Duration.millis(300))
 
-  let first_settled = first_trade(Exchange.tape().value)
+  let first_settled = first_trade(Exchange.tape()?.value)
   lines = lines.push("after 300ms, trade ${first_settled.id} settled=${first_settled.settled}")
 
-  let accounts = ledger_ok()
+  let accounts = ledger_ok()?
   lines = lines.push("ada cash ${account_of(accounts, "ada").cash}, maker cash ${account_of(accounts, "maker").cash}")
 
-  let _ = Exchange.stats().value
-  let still = first_trade(Exchange.tape().value)
-  lines = lines.push("after another request, trade ${still.id} settled=${still.settled} with ${Exchange.tape().value.len()} trade")
-  Report { lines, problems: checks.problems(checks.gather()) }
+  let _ = Exchange.stats()?.value
+  let still = first_trade(Exchange.tape()?.value)
+  lines = lines.push("after another request, trade ${still.id} settled=${still.settled} with ${Exchange.tape()?.value.len()} trade")
+  Report { lines, problems: checks.problems(checks.gather()?) }
 }
 
 /// Every clearing call fails, so orders are refused and the book stays empty. No state changes
 /// and no invariant breaks.
-pub fn offline_orders() -> Report does Exchange {
+pub fn offline_orders() -> Report does Exchange, Fail[CallProblem] {
   let mut lines: Array[String] = []
   let refused =
     rejected(sim.submit(ticket("offline-1", "ada", "TEA", Side.Buy, OrderKind.Resting, "10.00", 1)))
   lines = lines.push("submit while clearing is down: ${refused.display()}")
 
-  let book = Exchange.book(symbol_ok("TEA")).value
+  let book = Exchange.book(symbol_ok("TEA"))?.value
   lines = lines.push("book after refusal: ${book.bids.len()} bids, ${book.asks.len()} asks")
 
-  let stats = Exchange.stats().value
+  let stats = Exchange.stats()?.value
   lines = lines.push("orders kept: ${stats.orders}, trades: ${stats.trades}")
 
   let snapshot = checks.Snapshot {
     books: [book],
-    orders: Exchange.orders().value,
-    tape: Exchange.tape().value,
+    orders: Exchange.orders()?.value,
+    tape: Exchange.tape()?.value,
     accounts: ledger.views(ledger.initial()),
   }
 
@@ -311,8 +318,8 @@ fn symbol_ok(text: String) -> Symbol {
   }
 }
 
-fn ledger_ok() -> Array[AccountView] does Clearing {
-  let outcome: Result[Array[AccountView], ClearingProblem] = Clearing.ledger()
+fn ledger_ok() -> Array[AccountView] does Clearing, Fail[CallProblem] {
+  let outcome: Result[Array[AccountView], ClearingProblem] = Clearing.ledger()?
   match outcome {
     Ok(accounts) => accounts
     Err(problem) => panic("the simulated clearing house should answer: ${problem.display()}")

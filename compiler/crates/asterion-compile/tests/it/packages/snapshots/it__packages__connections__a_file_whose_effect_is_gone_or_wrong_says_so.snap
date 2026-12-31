@@ -1,0 +1,14 @@
+---
+source: crates/asterion-compile/tests/it/packages/connections.rs
+expression: "[gone, removed, wrong].join(\"\\n\")"
+---
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` is no longer needed, because `stock.ast` no longer has an effect with `let api: Api`
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`, which removes the file
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` is no longer needed, because `stock.ast` does not exist any more
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`, which removes the file
+
+src/stock.ast error[PRG-25] `left` can be answered by another program, so a call can fail: write `-> u32 does Fail[CallProblem]`
+  at `fn left(item: String) -> u32`

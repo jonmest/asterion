@@ -10,6 +10,7 @@ pub mod fibers;
 pub mod frames;
 pub mod interrupted;
 mod readable;
+pub mod rests;
 mod ring;
 pub mod stack;
 pub mod threads;

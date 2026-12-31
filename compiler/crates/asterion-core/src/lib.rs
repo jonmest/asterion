@@ -39,4 +39,5 @@ pub use ty::{
 pub use whole::{
     Beginning, CodeOf, Collection, ForLoop, FoundBy, HandlerOf, Known, LibraryCode, Links, OrderOf,
     Reach, ReachedFrom, SharedArguments, Unreachable, Walk, Walked, Ways, goes_on_after_resume,
+    resumes_inside_handle,
 };

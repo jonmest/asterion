@@ -30,7 +30,7 @@ import std/encoding/base64
 import std/net/http (Header, HttpStream, Method, Refusal, Request, Response)
 import std/net/http/headers (with_missing)
 import std/net/http/inner/conditions (is_known, of_no_body)
-import std/net/http/inner/origins (is_from_another_site, is_named)
+import std/net/http/inner/origins (is_named)
 import std/net/http/inner/packing
 import std/net/http/refusals (answer_of, or_refused)
 import std/net/http/streaming (adding_headers)
@@ -112,7 +112,7 @@ pub fn same_site[E](
   body: fn() -> Response does (Fail[Refusal], E),
 ) -> Response does Fail[Refusal], E {
   let only_reads = [Method.Get, Method.Head, Method.Options].contains(request.method)
-  if !only_reads && is_from_another_site(request, origins) {
+  if !only_reads && request.is_from_another_site(origins:) {
     http.refuse(403, "a page of another site cannot change anything here")
   }
   body()?

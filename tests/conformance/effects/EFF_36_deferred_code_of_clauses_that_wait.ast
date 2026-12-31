@@ -1,0 +1,34 @@
+// Several clauses go on after `resume`, and each has deferred code that waits. A task that is cancelled runs all of it,
+// the last clause first, and not only that of the last one.
+
+import std/async (Async)
+import std/time (Duration)
+
+effect Ask { fn ask(x: i64) -> i64 }
+
+test "a cancelled task runs the deferred code of every clause that waits for the code after resume" {
+  let mut lines: Array[String] = []
+  let result = async.simulated(fn() {
+    async.timeout(Duration.millis(5), fn() {
+      defer { lines = lines.push("the task ends") }
+      handle {
+        let sum = Ask.ask(1) + Ask.ask(2) + Ask.ask(3)
+        Async.sleep(Duration.millis(20))
+        sum
+      } {
+        Ask.ask(x) => {
+          defer {
+            Async.sleep(Duration.millis(1))
+            lines = lines.push("clause ${x} ends")
+          }
+          let rest = resume(x)
+          lines = lines.push("never")
+          rest
+        }
+      }
+    })
+  })
+
+  assert(result == None)
+  assert(lines == ["clause 3 ends", "clause 2 ends", "clause 1 ends", "the task ends"])
+}

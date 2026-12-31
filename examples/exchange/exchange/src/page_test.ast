@@ -5,8 +5,8 @@
 import std/net/http (Http)
 import std/web/page/visit
 
+import exchange_api
 import exchange_web/app
-import main
 import sim
 
 /// `Http` for a route that only uses the service's in-process calls.
@@ -19,7 +19,7 @@ test "the trading floor page validates, submits, and cancels against the real ex
   let opened = sim.simulated(0, fn() {
     http.without_server(fn() {
       without_http(fn() {
-        http.answered(fn(request) main.exchange_answer(request), fn() {
+        http.answered(exchange_api.answer, fn() {
           visit.open(app.app())
         })
       })
@@ -34,7 +34,7 @@ test "the trading floor page validates, submits, and cancels against the real ex
   let refused = sim.simulated(0, fn() {
     http.without_server(fn() {
       without_http(fn() {
-        http.answered(fn(request) main.exchange_answer(request), fn() {
+        http.answered(exchange_api.answer, fn() {
           visit.open(app.app()).type_into("Price", "1.234").click("Submit order")
         })
       })
@@ -47,7 +47,7 @@ test "the trading floor page validates, submits, and cancels against the real ex
   let submitted = sim.simulated(0, fn() {
     http.without_server(fn() {
       without_http(fn() {
-        http.answered(fn(request) main.exchange_answer(request), fn() {
+        http.answered(exchange_api.answer, fn() {
           visit.open(app.app())
             .type_into("Price", "1.234")
             .click("Submit order")
@@ -65,7 +65,7 @@ test "the trading floor page validates, submits, and cancels against the real ex
   let cancelled = sim.simulated(0, fn() {
     http.without_server(fn() {
       without_http(fn() {
-        http.answered(fn(request) main.exchange_answer(request), fn() {
+        http.answered(exchange_api.answer, fn() {
           visit.open(app.app())
             .click("Submit order")
             .click("Cancel")

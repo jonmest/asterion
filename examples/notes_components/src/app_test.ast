@@ -6,19 +6,11 @@ import std/net/http (HttpError, Response)
 import std/web/page/visit (Visit)
 
 import app
-import notes_shared (NoteInput, NoteView)
-import pretend_test (call_of, down, invalid, json_answer, pretend_api, refused, saved, took)
+import notes_shared (NoteView)
+import pretend_test (down, invalid, json_answer, pretend_api, refused, saved, sent, took)
 
 fn note(id: i32, title: String, text: String) -> NoteView {
   NoteView { id, title, text, created_ms: 1000.0 }
-}
-
-/// The input that a page sends, with fields that fit.
-fn input(title: String, text: String) -> NoteInput {
-  NoteInput {
-    title: notes_shared.title(title).expect("a title"),
-    text: notes_shared.note_text(text).expect("a text"),
-  }
 }
 
 /// The list page after `title` and `text` were typed into the form.
@@ -38,7 +30,7 @@ fn done(page: Visit, label: String, answers: Array[Result[Response, HttpError]])
 test "adding sends the note, Add waits while it is on its way, and then the form is empty" {
   let page = typed("Shopping", "tea")
   let (waiting, call) = page.click_until_call("Add")
-  assert(call_of(call) == Add { input: input("Shopping", "tea") })
+  assert(sent(call) == "/api/notes/add {\"input\":{\"title\":\"Shopping\",\"text\":\"tea\"}}")
   assert(waiting.html().contains("aria-busy=\"true\">Add</button>"))
   let after = done(page, "Add", [took(note(3, "Shopping", "tea"))])
   assert(after.html().contains("name=\"title\" value>"))
@@ -84,7 +76,11 @@ test "editing changes the note in place, and Cancel leaves it" {
     assert(editing.html().contains("value=\"Groceries\""))
 
     let (_, call) = editing.click_until_call("Save")
-    assert(call_of(call) == Change { id: 1, input: input("Groceries", "tea, milk") })
+    assert(
+      sent(call)
+        == "/api/notes/change {\"id\":1,\"input\":{\"title\":\"Groceries\",\"text\":\"tea, milk\"}}",
+    )
+
     assert(!done(editing, "Save", [took(note(1, "Groceries", "tea, milk"))]).shows("Cancel"))
 
     for cancelled in [editing.click("Cancel"), editing.press("Escape")] {
@@ -112,7 +108,7 @@ test "deleting asks first, and says why it did not work" {
   assert(!pretend_api(saved()) { asking.click("Keep it") }.shows("Delete \""))
 
   let (_, call) = asking.click_until_call("Yes, delete")
-  assert(call_of(call) == Remove { id: 1 })
+  assert(sent(call) == "/api/notes/remove {\"id\":1}")
   assert(!done(asking, "Yes, delete", [took(note(1, "Shopping", ""))]).shows("Delete \""))
   let failed = done(asking, "Yes, delete", [refused(NoNote { id: 1 })])
   assert(failed.shows("Delete \"Shopping\"?") && failed.shows("there is no note 1"))

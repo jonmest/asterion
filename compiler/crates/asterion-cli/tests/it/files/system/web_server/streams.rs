@@ -7,47 +7,54 @@ const PROGRAM: &str = r#"import std/encoding (Codec)
 import std/async (Async, Publisher)
 import std/net/http (Http, HttpStream, Request, Response, Route)
 import std/net/remote (Api, CallProblem, Feed)
-import std/net/remote/calling
 import std/observe/log
 import std/time (Duration)
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
-  fn add(title: String) -> Unit
-  fn changes() -> Feed[Change]
-} deriving (Remote)
+  fn add(title: String) -> Unit does Fail[CallProblem]
+  fn changes() -> Feed[Change] does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+let api: Api = remote.api("/api/notes", version: "1")
 
-fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
   handle body() {
-    Notes.add(title) => resume(news.publish(Change { title }))
-    Notes.changes() => resume(Feed.new(news.subscribe(8).stream()))
+    Notes.add(title) => resume(service.call("add").argument("title", title).send())
+    Notes.changes() => resume(service.call("changes").send_feed())
   }
 }
 
-fn answer(news: Publisher[Change], request: Request) -> Response does Http, HttpStream, Async {
-  let serve = fn(call) serving(news) { Notes.serve(call) }
-  match calling.answer_in_parts(api(), request, serve) {
-    Some(response) => response
-    None => http.text("not found", status: 404)
+fn answer(request: Request) -> Response does Notes, Http, HttpStream, Async {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "add" => call.reply(Notes.add(call.argument("title")?))
+    "changes" => call.reply_feed(Notes.changes())
+    _ => call.unknown()
+  }
+}
+
+fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
+  handle body() {
+    Notes.add(title) => resume(Ok(news.publish(Change { title })))
+    Notes.changes() => resume(Ok(Feed.new(news.subscribe(8).stream())))
   }
 }
 
 /// Opens the stream, adds two notes, and reads their changes as they come.
 fn read(address: String) -> Array[String] does Http, Async, Fail[CallProblem] {
-  Notes.through(fn(call) calling.send(api(), address, call)?) {
-    let changes = Notes.changes()
-    Notes.add("tea")
-    Notes.add("cake")
-    let mut titles: Array[String] = []
-    for change in changes.values()? {
-      titles = titles.push(change.title)
-      if titles.len() == 2 { break }
-    }
-    titles
-  }?
+  with at(address)
+  let changes = Notes.changes()?
+  Notes.add("tea")?
+  Notes.add("cake")?
+  let mut titles: Array[String] = []
+  for change in changes.values()? {
+    titles = titles.push(change.title)
+    if titles.len() == 2 { break }
+  }
+  titles
 }
 
 /// Waits until the service has no subscriber, for at most ten seconds.
@@ -64,8 +71,10 @@ fn main() {
   with log.to_standard_error(least: Warning)
   with scope = async.scope
   let news: Publisher[Change] = scope.publisher()
-  let routes = [Route.all(fn(request) answer(news, request))]
-  with url = http.served(fn() http.serve("127.0.0.1:0", routes)?)?
+  with url = http.served(fn() {
+    with serving(news)
+    http.serve("127.0.0.1:0", [Route.all(answer)])?
+  })?
   print_line(read(url).debug())
   print_line("subscribers left: ${left(news)}")
 }

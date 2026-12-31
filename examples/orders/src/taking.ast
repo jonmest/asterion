@@ -1,6 +1,8 @@
 /// The real code of the order service: it asks `Stock` for what an order needs, and keeps the
 /// orders in `Book`.
 
+import std/net/remote (CallProblem)
+
 import orders_api (Order, OrderProblem, Orders)
 import stock_api (Stock, StockProblem)
 
@@ -35,11 +37,14 @@ fn refused(problem: StockProblem) -> OrderProblem {
 }
 
 /// Takes `count` of `item` from the stock, and keeps the order.
-fn place(item: String, count: i32) -> Order does Stock, Book, Fail[OrderProblem] {
-  if count < 1 { Fail.raise(NoCount) }
-  match Stock.reserve(item, count) {
-    Ok(_) => Book.keep(item, count)
-    Err(problem) => Fail.raise(refused(problem))
+fn place(
+  item: String,
+  count: i32,
+) -> Result[Order, OrderProblem] does Stock, Book, Fail[CallProblem] {
+  if count < 1 { return Err(NoCount) }
+  match Stock.reserve(item, count)? {
+    Ok(_) => Ok(Book.keep(item, count))
+    Err(problem) => Err(refused(problem))
   }
 }
 
@@ -47,6 +52,6 @@ fn place(item: String, count: i32) -> Order does Stock, Book, Fail[OrderProblem]
 pub fn orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Book, E {
   handle body() {
     Orders.place(item, count) => resume(place(item, count))
-    Orders.placed() => resume(Book.all())
+    Orders.placed() => resume(Ok(Book.all()))
   }
 }

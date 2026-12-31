@@ -165,7 +165,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
             return self.operation(token, parent);
         }
         if kind == SyntaxKind::DerivedTrait {
-            return self.function_after_deriving(token, parent);
+            return self.scope_place(token);
         }
         if matches!(
             kind,

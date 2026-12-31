@@ -1,0 +1,16 @@
+---
+source: crates/asterion-compile/tests/it/remote.rs
+expression: "problems(types, operations)"
+---
+=> 7:29 error[PRG-20] `Note` cannot be sent in an answer of `Notes`: it does not implement `Encode` and `Decode`
+   at `Note`
+   label at 3:6: write `deriving (Codec)` here
+   at `Note`
+=> 7:35 error[PRG-20] `Problem` cannot be sent in an answer of `Notes`: it does not implement `Encode` and `Decode`
+   at `Problem`
+   label at 4:6: write `deriving (Codec)` here
+   at `Problem`
+=> 8:24 error[PRG-20] `Change` cannot be sent in an answer of `Notes`: it does not implement `Encode` and `Decode`
+   at `Change`
+   label at 5:6: write `deriving (Codec)` here
+   at `Change`

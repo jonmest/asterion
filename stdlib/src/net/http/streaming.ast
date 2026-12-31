@@ -86,7 +86,7 @@ fn collected[E](
     fn(bytes) parts.change(fn(before) {
       let size = before.size + bytes.len()
       if size > most_collected {
-        panic("an answer in a test has more than ${most_collected} bytes")
+        panic("this answer has more than 16 MiB: in a test, a stream or a feed must end before it can be read")
       }
       (Parts { list: [bytes, ..before.list], size }, ())
     }),

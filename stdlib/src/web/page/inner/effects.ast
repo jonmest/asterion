@@ -2,12 +2,13 @@
 /// functions of `std/web/page` perform these effects, and whoever runs a page handles them.
 
 import std/async (Async)
+import std/core/stream (Stream)
 import std/encoding (Value)
 import std/net/http (Http, HttpError, Request, Response)
 import std/net/remote (CallProblem, Versioned)
-import std/net/remote/calling (Heard)
 import std/system/random (Random)
 import std/time (Clock)
+import std/web/page/inner/live (Live)
 
 /// Says what is on a page. Such a function runs again for every draw and changes nothing.
 pub(pkg) effect View = Drawing, Reading
@@ -105,9 +106,6 @@ pub(pkg) effect Acting {
 
   /// Says why the code with this key failed, or that it did not.
   fn end_code(key: String, problem: Option[String]) -> Unit
-
-  /// Sends the request of a call, and waits for its answer.
-  fn call(request: Request) -> Result[Response, HttpError]
 
   /// Goes to `address`, as a link does.
   fn visit(address: String) -> Unit
@@ -295,11 +293,26 @@ pub(pkg) type Got = { value: Value, version: Option[u64] }
 /// that only a new load can say what the value is now.
 pub(pkg) type Follow = { stream: Listened, apply: fn(Value, Value) -> Option[Value] }
 
-/// A stream of changes: the request that opens it, and how what is heard on it is read.
+/// A stream of changes: the request that opens it, and the code that sends it and gives the changes.
 pub(pkg) type Listened = {
   request: Request,
-  heard: fn(calling.Event) -> Heard[Versioned[Value]],
+  open: fn() -> Stream[Versioned[Value], (Http, Async, Fail[CallProblem])] does (
+    Http,
+    Fail[CallProblem],
+  ),
 }
+
+/// What a page hears of a stream.
+pub(pkg) type Heard[T] =
+  /// The service took the call. What happens from now on comes through the stream.
+  | Opened
+  /// The next value.
+  | Next(T)
+  /// The service ended the stream.
+  | Ended
+  /// The stream did not open, or it broke. Nothing more comes.
+  | Lost(CallProblem)
+  deriving (Eq, Debug)
 
 /// What the page knows of a load: what it asked last, what came, and the versions of the stream.
 pub(pkg) type LoadState = {
@@ -315,7 +328,7 @@ pub(pkg) type LoadState = {
 
   /// Why the last load failed.
   problem: Option[CallProblem],
-  versions: calling.Live[Value],
+  versions: Live[Value],
 }
 
 /// Whether the page hears the changes of a stream.

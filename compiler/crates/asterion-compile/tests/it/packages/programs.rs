@@ -61,6 +61,7 @@ pub(super) fn packages(text: &str) -> Vec<Package> {
             layers: Vec::new(),
             targets: PackageTargets::default(),
             offers: Vec::new(),
+            is_fetched: false,
         }
     });
     packages.collect()
