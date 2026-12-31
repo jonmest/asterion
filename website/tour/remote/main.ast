@@ -1,0 +1,11 @@
+import std/net/remote
+
+import api (Loans)
+import client
+import server
+
+/// Runs both programs in one process, because the page has no network.
+fn main() {
+  with remote.answered(api.api(), fn(call) server.library { Loans.serve(call) })
+  client.visit()?
+}

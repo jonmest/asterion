@@ -1,4 +1,4 @@
-# 0111 — A Closure That Changes a Variable Has an Effect
+# 0118 — A Closure That Changes a Variable Has an Effect
 
 **Date:** 2026-12-30
 
