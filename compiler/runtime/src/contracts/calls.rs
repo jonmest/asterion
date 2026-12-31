@@ -113,6 +113,13 @@ const GIVE_OBJECTS: &[F] = &[
     F::TextFromChars,
     F::TextBytes,
     F::TextFromBytes,
+    F::TextToPercent,
+    F::TextFromPercent,
+    F::TextFromPercentExactly,
+    F::TextToHtml,
+    F::DigitsInBase,
+    F::BytesFromBase64,
+    F::BytesFromHex,
     F::ArrayWithRoom,
     F::ArrayPushOwned,
     F::ArrayConcatOwned,
@@ -274,7 +281,7 @@ impl Arguments {
             "text" => Some(text::new("a b,a\n")),
             "left" | "first" | "second" | "third" | "fourth" | "fifth" | "sixth" | "part"
             | "by" | "separator" | "more" | "other" | "start" | "end" | "marks" | "pattern"
-            | "item" | "key" => Some(text::new("a")),
+            | "item" | "key" | "signs" => Some(text::new("a")),
             "value" | "before" | "after" | "right" => Some(text::new("b")),
             "array" | "parts" | "others" => Some(self.texts(2)),
             "keys" | "values" => Some(self.texts(ENTRIES)),
@@ -310,7 +317,9 @@ impl Arguments {
         }
         let number = match name {
             "place" => Some(self.place),
-            "objects" | "to" | "count" | "most" => Some(1),
+            "base" => Some(16),
+            "plus" => Some(43),
+            "number" | "objects" | "to" | "count" | "most" => Some(1),
             "position" | "from" | "at" => Some(0),
             "order" => Some(TEXT),
             "kinds" => Some(OBJECTS),

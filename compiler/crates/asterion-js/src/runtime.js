@@ -1507,6 +1507,92 @@ const $ = (() => {
     compareText,
   });
 
+  // part: coding needs: core
+  // Bytes as text and back, and the escapes of addresses and of HTML.
+  const hexDigits = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, "0"));
+
+  // The text that the `%` codes of a text stand for. A row of them is read at once, because several can stand for one
+  // character. With `fatal`, bytes that are no UTF-8 end it.
+  const withoutCodes = (text, fatal) =>
+    text.replace(/(?:%[0-9A-Fa-f]{2})+/g, (codes) => {
+      const bytes = Uint8Array.from(codes.slice(1).split("%"), (code) => Number.parseInt(code, 16));
+      return new TextDecoder("utf-8", { fatal, ignoreBOM: true }).decode(bytes);
+    });
+
+  // The six bits of a letter of either alphabet of base64.
+  const base64Bits = (code) => {
+    if (code >= 97) return code - 71;
+    if (code === 95) return 63;
+    if (code >= 65) return code - 65;
+    if (code >= 48) return code + 4;
+    return code === 47 ? 63 : 62;
+  };
+
+  Object.assign(exported, {
+    bytes_to_base64: (bytes, isForUrl) => {
+      let characters = "";
+      for (const byte of bytes) characters += String.fromCharCode(byte);
+      const text = btoa(characters);
+      if (!isForUrl) return text;
+      return text.replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+    },
+    bytes_from_base64: (text) => {
+      const fill = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
+      const length = text.length - fill;
+      if (fill > 0 && text.length % 4 !== 0) return { tag: "None" };
+      if (length % 4 === 1 || !/^(?:[A-Za-z0-9+/]*|[A-Za-z0-9_-]*)={0,2}$/.test(text)) return { tag: "None" };
+      const bytes = [];
+      let bits = 0;
+      let count = 0;
+      for (let at = 0; at < length; at += 1) {
+        bits = (bits << 6) | base64Bits(text.charCodeAt(at));
+        count += 6;
+        if (count >= 8) {
+          count -= 8;
+          bytes.push(bits >> count);
+          bits &= (1 << count) - 1;
+        }
+      }
+      // Bits at the end that no byte has are 0.
+      return bits === 0 ? { tag: "Some", _0: bytes } : { tag: "None" };
+    },
+    bytes_to_hex: (bytes) => {
+      let text = "";
+      for (const byte of bytes) text += hexDigits[byte];
+      return text;
+    },
+    bytes_from_hex: (text) => {
+      if (!/^(?:[0-9A-Fa-f]{2})*$/.test(text)) return { tag: "None" };
+      const bytes = [];
+      const value = (code) => (code < 58 ? code - 48 : (code & 31) + 9);
+      for (let at = 0; at < text.length; at += 2) {
+        bytes.push(value(text.charCodeAt(at)) * 16 + value(text.charCodeAt(at + 1)));
+      }
+      return { tag: "Some", _0: bytes };
+    },
+    text_to_percent: (text, signs) =>
+      text.replace(/[^A-Za-z0-9]/gu, (character) => {
+        if (character >= "\u0080") return encodeURIComponent(character);
+        if (signs.includes(character)) return character;
+        return `%${hexDigits[character.charCodeAt(0)].toUpperCase()}`;
+      }),
+    text_from_percent: (text, plus) =>
+      withoutCodes(plus === 43 ? text : text.replaceAll("+", String.fromCharCode(plus)), false),
+    text_from_percent_exactly: (text) => {
+      try {
+        return { tag: "Some", _0: withoutCodes(text, true) };
+      } catch {
+        return { tag: "None" };
+      }
+    },
+    text_to_html: (text) =>
+      text.replace(
+        /[&<>"']/g,
+        (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character],
+      ),
+    digits_in_base: (number, base) => number.toString(base),
+  });
+
   // part: json needs: core, decimals
   // The escapes of a string of JSON, as `std/encoding/json` writes it.
   const jsonEscaped = (text) =>

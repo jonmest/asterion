@@ -8,33 +8,15 @@
 /// assert(hex.decode("1fe") == None)
 /// ```
 
-import std/core/units (Source, digit)
-
-let digits: Array[u8] = "0123456789abcdef".to_bytes()
+extern "intrinsic" {
+  fn bytes_to_hex(bytes: local Array[u8]) -> String does ()
+  fn bytes_from_hex(text: local String) -> Option[Array[u8]] does ()
+}
 
 /// The bytes in small letters.
 /// also: to_hex, hexlify
-pub fn encode(bytes: local Array[u8]) -> String {
-  let mut text: Array[u8] = []
-  for byte in bytes {
-    text = text.push(digits[(byte / 16).to_usize()])
-    text = text.push(digits[(byte % 16).to_usize()])
-  }
-  String.from_bytes(text).unwrap_or("")
-}
+pub fn encode(bytes: local Array[u8]) -> String { bytes_to_hex(bytes) }
 
 /// The bytes that the digits stand for, in small or capital letters. `None` for every other text.
 /// also: from_hex, unhexlify
-pub fn decode(text: local String) -> Option[Array[u8]] {
-  let source = Source.new("${text}")
-  if source.units() % 2 != 0 { return None }
-
-  let mut bytes: Array[u8] = []
-  for at in 0..source.units() / 2 {
-    let Some(first) = digit(source.unit(2 * at)) else { return None }
-    let Some(second) = digit(source.unit(2 * at + 1)) else { return None }
-    let Some(byte) = (first * 16 + second).try_to_u8() else { return None }
-    bytes = bytes.push(byte)
-  }
-  Some(bytes)
-}
+pub fn decode(text: local String) -> Option[Array[u8]] { bytes_from_hex(text) }

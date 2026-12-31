@@ -49,6 +49,7 @@ extern "intrinsic" {
   pub(pkg) type usize
 
   fn is_whole_number(text: local String) -> Bool does ()
+  fn digits_in_base(number: u64, base: u32) -> String does ()
   fn number_text_fits[N](text: local String, like: N) -> Bool does ()
   fn number_from_text[N](text: local String) -> N does ()
   fn number_wrapping_add[N](number: N, other: N) -> N does ()
@@ -293,17 +294,8 @@ pub(pkg) trait Integer: Numeric + Step {
   fn to_base(self, base: u32) -> String {
     check_base(base)
 
-    let digits = "0123456789abcdefghijklmnopqrstuvwxyz".chars()
-    let mut found: Array[Char] = []
-    let mut left = unsigned_abs(self)
-
-    while left > 0 || found.is_empty() {
-      found = found.push(digits[(left % base.to_u64()).to_usize()])
-      left /= base.to_u64()
-    }
-
-    if self < 0 { found = found.push('-') }
-    String.from_chars(found.reverse())
+    let digits = digits_in_base(unsigned_abs(self), base)
+    if self < 0 { "-${digits}" } else { digits }
   }
 
   /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
