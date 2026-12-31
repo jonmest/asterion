@@ -24,24 +24,23 @@ fn link_of(started: Response) -> String {
 /// Runs `body` with somebody whose provider is `std/web/oauth/pretend`.
 pub fn in_memory[T, E](body: fn() -> T does (Somebody, E)) -> T does Http, E {
   handle body() {
-    Somebody.agrees(started) => resume(pretend.agree(started, "7"))
-    Somebody.declines(started) => resume(pretend.decline(started))
+    Somebody.agrees(started) => pretend.agree(started, "7")
+    Somebody.declines(started) => pretend.decline(started)
     // This provider agrees without anybody.
-    Somebody.opens(_) => resume(())
-    Somebody.follows(link) => resume(place_of(asked(Request.new(Get, "${link}&person=7"))))
+    Somebody.opens(_) => ()
+    Somebody.follows(link) => place_of(asked(Request.new(Get, "${link}&person=7")))
   }
 }
 
 /// Runs `body` with somebody whose account is in a real Keycloak.
 pub fn at_keycloak[T, E](body: fn() -> T does (Somebody, E)) -> T does Http, E {
   handle body() {
-    Somebody.agrees(started) => resume(back(started, says: "accept"))
-    Somebody.declines(started) => resume(back(started, says: "cancel"))
+    Somebody.agrees(started) => back(started, says: "accept")
+    Somebody.declines(started) => back(started, says: "cancel")
     Somebody.opens(link) => {
       let _ = walked(link.expect("the provider gives a link"), "accept")
-      resume(())
     }
-    Somebody.follows(link) => resume(place_of(asked(Request.new(Get, link))))
+    Somebody.follows(link) => place_of(asked(Request.new(Get, link)))
   }
 }
 

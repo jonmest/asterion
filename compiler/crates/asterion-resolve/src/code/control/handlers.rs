@@ -68,7 +68,7 @@ impl BodyLowering<'_> {
         let (problem, advice) = match around.next() {
             Some(Surrounding::Clause(_)) => return Expr::Stop(value),
             Some(Surrounding::ReturnClause) => (
-                "`stop` cannot stand in the `return` clause, because the handled code has ended there",
+                "`stop` has no meaning in the `return` clause, because the handled code has ended there",
                 "write the value alone",
             ),
             Some(Surrounding::Closure) => (

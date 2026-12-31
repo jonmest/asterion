@@ -356,7 +356,7 @@ fn own_effect_named_async_is_not_compiled_as_waiting() {
 fn run(n: i32) -> i32 does Async { Async.tick(n) + 1 }
 
 fn main() -> Unit does Console {
-  let result = handle run(5) { Async.tick(n) => resume(n * 2) }
+  let result = handle run(5) { Async.tick(n) => n * 2 }
   print_line("${result}")
 }
 "#;

@@ -4,7 +4,7 @@ fn a(code: fn() -> i32 does Ask) -> i32 does Fail[String] {
   handle code() {
     Ask.ask(text) => {
       let Some(size) = sized(text) else { Fail.raise("empty") }
-      resume(size)
+      size
     }
   }
 }

@@ -39,8 +39,8 @@ pub fn stops() -> Unit {
 
 test \"a sum\" {
   let sum = handle { total([Tea, Milk]) } {
-    Shop.price(_) => resume(5)
-    Shop.close() => 0
+    Shop.price(_) => 5
+    Shop.close() => stop 0
   }
   assert(sum == 7)
 }

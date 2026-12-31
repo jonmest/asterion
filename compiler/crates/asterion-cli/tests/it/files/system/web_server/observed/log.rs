@@ -48,7 +48,6 @@ fn main() {
     Log.write(entry) => {
       Async.sleep(duration"50ms")
       written = written.push(entry.message)
-      resume(())
     }
   }
 
@@ -75,7 +74,6 @@ fn sent[T, E](collector: String, body: fn() -> T does (Log, E)) -> T does Http, 
     Log.write(entry) => {
       let asked = Request.new(Post, collector).with_body(entry.message.to_bytes(), "text/plain")
       let _ = http.send(asked)
-      resume(())
     }
   }
 }

@@ -187,7 +187,7 @@ fn main() -> Unit does Console, IO {
   } {
     Counter.next() => {
       total = total + 1
-      resume(total)
+      total
     }
   }
   print_line("main is done")

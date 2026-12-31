@@ -175,7 +175,6 @@ fn main() {
         Notes.note(text) => {
           notes = [text, ..notes]
           console.print_error("- ${text}")
-          resume(())
         }
       }
     })
@@ -247,7 +246,7 @@ fn main() {
   ])? {
     Stock.take(count) => {
       left -= count
-      resume(halves(left))
+      halves(left)
     }
   }
 }

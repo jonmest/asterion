@@ -21,7 +21,7 @@ import board_api (Board, State, Task)
 
 /// Runs `body`, and forgets what it adds.
 pub fn serve(body: fn() -> Unit does Board) -> Unit {
-  handle body() { Board.add(_) => resume(()) }
+  handle body() { Board.add(_) => () }
 }
 
 pub fn title(task: Task) -> String { task.title }

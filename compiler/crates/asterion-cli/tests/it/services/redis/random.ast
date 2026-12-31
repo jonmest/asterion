@@ -12,7 +12,7 @@ fn from_seed[T, E](seed: i64, body: fn() -> T does (Chance, E)) -> T does E {
   handle body() {
     Chance.below(count) => {
       state = (state * 1103515245 + 12345) % 2147483648
-      resume(state / 65536 % count)
+      state / 65536 % count
     }
   }
 }

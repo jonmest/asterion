@@ -587,7 +587,7 @@ fn scopes_cannot_escape_or_use_inner_only_effects() {
              handle {\n      \
                Inner.ping()\n      \
                s.spawn(fn() Inner.ping())\n    \
-             } { Inner.ping() => resume(()) }\n  \
+             } { Inner.ping() => () }\n  \
            })\n\
          }\n",
     );
@@ -975,7 +975,6 @@ fn a_function_of_the_type_itself_is_named_before_one_of_its_module() {
 // [EFF-44], [EFF-19], [EFF-06], [EXP-45]
 #[test]
 fn a_failure_in_a_clause_is_given_to_the_code_that_called_the_operation() {
-    // With `?`, one save that failed ended two services: the handler stood around the server.
     let advice = |error: &str, row: &str, code: &str| {
         problems_with_advice(&format!(
             "type Wrong = {{ text: String }}\n\
@@ -985,27 +984,26 @@ fn a_failure_in_a_clause_is_given_to_the_code_that_called_the_operation() {
                handle body() {{ Store.put(_) => {{ {code} }} }}\n}}\n"
         ))
     };
-    let resumed = "the code that called `put` gets the failure with `resume(Err(error))`";
     for row in ["", "Fail[Wrong], "] {
-        for code in ["save(); resume(Ok(1))", "let n = save(); resume(Ok(n + 1))"] {
+        for code in ["save(); 1", "let n = save(); n + 1"] {
             let told = advice("Wrong", row, code);
-            assert!(told.contains(resumed), "{row} {code}: {told}");
-            assert!(!told.contains("to pass the failure on"), "{told}");
+            assert!(told.contains("write `?`"), "{row} {code}: {told}");
+            assert!(!told.contains("to the effects of"), "{told}");
         }
+        let right = advice("Wrong", row, "let n = save()?; n");
+        assert!(!right.contains("error"), "{right}");
     }
-    let marked = advice("Wrong", "", "let n = save()?; resume(Ok(n))");
-    assert!(
-        marked.contains(&format!("leave out `?`: {resumed}")),
-        "{marked}"
-    );
-    assert!(!marked.contains("to the effects of"), "{marked}");
 
-    // The operation cannot fail in this way, so the failure has nowhere else to go.
-    let other = advice("String", "", "let n = save()?; resume(Ok(n))");
-    assert!(!other.contains(resumed), "{other}");
-    // The code of `resume` itself is fine.
-    let right = advice("Wrong", "", "resume(save())");
-    assert!(!right.contains("error"), "{right}");
+    // The operation cannot fail in this way. Only the `handle` can, if the code around it can.
+    let stop = "`Err(error) => stop Fail.raise(error)`";
+    let nowhere = advice("String", "", "let n = save()?; n");
+    assert!(
+        nowhere.contains("`Store.put` can only fail with `String`"),
+        "{nowhere}"
+    );
+    assert!(!nowhere.contains(stop), "{nowhere}");
+    let outside = advice("String", "Fail[Wrong], ", "let n = save()?; n");
+    assert!(outside.contains(stop), "{outside}");
 }
 
 // [MOD-32], [EXP-39], [EXP-40]
@@ -1078,7 +1076,7 @@ fn what_follows_from_a_failed_import_is_not_reported() {
          fn c(json: Json) -> i32 {{ match json {{ Json.Null => 1, Object(_) => 2, _ => 3 }} }}\n\
          fn d() -> Json does Encode {{ parse(\"1\").text() }}\n\
          fn e() -> Unit {{ match Gzip.pack(1) {{ Gzip => (), other => other.to_text() }} }}\n\
-         fn f() -> clok.Time {{ handle clok.now() {{ clok.Clock.now() => resume(1) }} }}\n"
+         fn f() -> clok.Time {{ handle clok.now() {{ clok.Clock.now() => 1 }} }}\n"
     );
     let found = program::problems(&program::compile(&code));
     let modules = ["std/jsn", "std/zip", "std/clok"];
@@ -1265,7 +1263,7 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
 // [EXP-04], [EFF-39]
 #[test]
 fn a_clause_for_one_value_of_an_argument_says_to_use_match() {
-    let notes = notes("handle print_line(1) { Console.write(\"1\") => resume(()) }");
+    let notes = notes("handle print_line(1) { Console.write(\"1\") => () }");
     assert!(
         notes.join("\n").contains("look at it with `match`"),
         "{notes:?}"

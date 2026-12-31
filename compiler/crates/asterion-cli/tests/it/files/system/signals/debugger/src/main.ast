@@ -20,7 +20,6 @@ fn noted[T, E](body: fn() -> T does (Log, E)) -> T does (Console, E) {
     Log.note(text) => {
       let line = "note: ${text}"
       print_line(line)
-      resume(())
     }
   }
 }

@@ -162,13 +162,13 @@ pub effect Board {
 
 pub fn run(body: fn() -> i32 does Board) -> i32 {
   ^handle body() {
-    Board.count() => resume(1)
+    Board.count() => 1
   }
 }
 ";
     let changed = chosen(&World::file(text), "Add the missing clauses");
     let main = changed.module("shop", "main");
-    let clauses = "    Board.count() => resume(1)\n    Board.add(title, count) => todo()\n    Board.close(id) => todo()\n  }\n";
+    let clauses = "    Board.count() => 1\n    Board.add(title, count) => todo()\n    Board.close(id) => todo()\n  }\n";
     assert!(main.contains(clauses), "{main}");
     let problems = changed.problems();
     assert!(

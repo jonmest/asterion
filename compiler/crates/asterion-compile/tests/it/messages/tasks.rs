@@ -22,7 +22,7 @@ fn later[T, E](body: fn() -> T does (Ask, E)) -> (T, Array[i32]) does E {
 }
 
 fn now[T, E](body: fn() -> T does (Ask, E)) -> T does E {
-  handle body() { Ask.ask(n) => resume(n * 2) }
+  handle body() { Ask.ask(n) => n * 2 }
 }
 
 fn in_a_task() -> i32 does (Ask, Async) { async.scope(fn(s) s.spawn(fn() Ask.ask(1)).wait()) }
@@ -202,7 +202,7 @@ import std/time (Duration)
 pub effect Ask { fn ask(n: i32) -> i32 }
 
 fn noted[T, E](note: fn(i32) -> Unit does E, body: fn() -> T does (Ask, E)) -> T does E {
-  handle body() { Ask.ask(n) => { note(n); resume(n) } }
+  handle body() { Ask.ask(n) => { note(n); n } }
 }
 
 fn through[T, E](body: fn() -> T does (Ask, E), note: fn(i32) -> Unit does E) -> T does E {
@@ -212,7 +212,7 @@ fn through[T, E](body: fn() -> T does (Ask, E), note: fn(i32) -> Unit does E) ->
 
 fn twice[E](note: fn(i32) -> Unit does E) -> Unit does Async, E {
   handle { Async.sleep(Duration.millis(Ask.ask(1).to_i64())); note(2) } {
-    Ask.ask(n) => { note(n); resume(n) }
+    Ask.ask(n) => { note(n); n }
   }
 }
 
@@ -228,13 +228,13 @@ pub trait Note { fn note[E](local self, n: i32, keep: fn(i32) -> Unit does E) ->
 impl Note for Book { fn note[E](local self, n: i32, keep: fn(i32) -> Unit does E) -> Unit does E { keep(n) } }
 
 fn with_note[N: Note, T, E](note: local N, keep: fn(i32) -> Unit does E, body: fn() -> T does (Ask, E)) -> T does E {
-  handle body() { Ask.ask(n) => { note.note(n, keep); resume(n) } }
+  handle body() { Ask.ask(n) => { note.note(n, keep); n } }
 }
 
 pub effect Hook { fn run(note: fn(i32) -> Unit, body: fn() -> Unit does (Ask, Async)) -> Unit }
 
 fn hooks[T](body: fn() -> T does (Hook, Async)) -> T does Async {
-  handle body() { Hook.run(note, body) => { noted(note) { body() }; resume(()) } }
+  handle body() { Hook.run(note, body) => { noted(note) { body() } } }
 }
 
 fn simulated[T, E](body: fn() -> T does (Async, E)) -> T does E { async.simulated { body() } }

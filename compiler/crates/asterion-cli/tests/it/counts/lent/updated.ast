@@ -42,7 +42,7 @@ fn stopped_alone() -> String {
     let own = asking(table())
     show(own)
   } {
-    Ask.next(n) => "never resumed ${n}"
+    Ask.next(n) => stop "never resumed ${n}"
   }
 }
 

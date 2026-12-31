@@ -53,7 +53,7 @@ effect Cache[K: Ord] { fn get(key: K) -> Option[String] }
 fn get[K](key: K) -> Option[String] does Cache[K] { Cache.get(key) }
 ----
 effect Cache[K: Ord] { fn get(key: K) -> Option[String] }
-fn get() -> Option[String] { handle Cache.get(fn() 1) { Cache.get(_) => resume(None) } }
+fn get() -> Option[String] { handle Cache.get(fn() 1) { Cache.get(_) => None } }
 ----
 type Sorted[T: Ord] = { items: Array[T] }
 effect Store { fn put[T](items: Sorted[T]) -> Unit }

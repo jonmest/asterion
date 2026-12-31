@@ -41,7 +41,7 @@ fn main() {
           },
           2,
         ).take(3)
-        resume(notes.len().to_i64())
+        notes.len().to_i64()
       }
     }
   }

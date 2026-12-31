@@ -382,7 +382,9 @@ fn stop(value: &Expr, changes: &mut Changes) {
             }
             Some(last) => {
                 if let Some(last) = asterion_syntax::code_range(last.syntax()) {
-                    changes.insert(last.end().into(), "\nstop");
+                    let is_one_line = !value.syntax().text().to_string().trim().contains('\n');
+                    let stop = if is_one_line { "; stop" } else { "\nstop" };
+                    changes.insert(last.end().into(), stop);
                 }
             }
             None => changes.all.push((range, "stop".to_owned())),

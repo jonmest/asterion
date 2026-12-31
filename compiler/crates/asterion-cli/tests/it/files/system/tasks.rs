@@ -408,7 +408,7 @@ fn main() -> Unit does Async, Clock, Console {
   }) {
     Outer.tag() => {
       Async.sleep(Duration.millis(5))
-      resume("ok")
+      "ok"
     }
   }
   let elapsed = Clock.now().to_unix_millis() - start
