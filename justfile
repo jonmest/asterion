@@ -73,6 +73,9 @@ runtime:
     cd runtime && cargo build --release --target {{musl}}
     cp runtime/target/{{musl}}/release/asterion-start target/debug/
     cp runtime/target/{{musl}}/release/asterion-start target/release/
+    @# A tool for one test, which no release has (decision 0137).
+    cd runtime && cargo build --release --target {{musl}} --package asterion-steps
+    cp runtime/target/{{musl}}/release/asterion-steps target/debug/
 
 # The runtime library for the other machine, `linux-arm64` or `linux-x64`, for `asterion build
 # --target` with that name (decision 0031). It goes next to the `asterion` in each of the folders.

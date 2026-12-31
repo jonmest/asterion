@@ -1,0 +1,110 @@
+/// `Option`, `Result`, and `Fail`, against numbers that are looked at with `if`.
+
+pub fn numbers(count: usize) -> Array[i64] {
+  (0..count).map(fn(at) (at * 7919 % 1009).to_i64())
+}
+
+fn half(number: i64) -> Option[i64] {
+  if number % 2 == 0 { Some(number / 2) } else { None }
+}
+
+pub fn option_map_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items {
+    sum += half(item).map(fn(half) half + 1).unwrap_or(7)
+  }
+  sum
+}
+
+pub fn option_map_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items {
+    sum += if item % 2 == 0 { item / 2 + 1 } else { 7 }
+  }
+  sum
+}
+
+fn quarter(number: i64) -> Option[i64] {
+  let Some(once) = half(number) else { return None }
+  half(once)
+}
+
+pub fn let_else_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += quarter(item).unwrap_or(0) }
+  sum
+}
+
+pub fn let_else_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items {
+    if item % 2 == 0 && item / 2 % 2 == 0 { sum += item / 2 / 2 }
+  }
+  sum
+}
+
+type Problem = Odd | Large { limit: i64 }
+
+fn checked(number: i64) -> i64 does Fail[Problem] {
+  if number % 2 != 0 { Fail.raise(Odd) }
+  if number > 900 { Fail.raise(Large { limit: 900 }) }
+  number * 2
+}
+
+fn both(number: i64) -> i64 does Fail[Problem] {
+  checked(number)? + checked(number / 2)?
+}
+
+pub fn fail_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items {
+    sum += match both(item) {
+      Ok(number) => number
+      Err(Odd) => 1
+      Err(Large { limit }) => limit
+    }
+  }
+  sum
+}
+
+pub fn fail_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items {
+    let half = item / 2
+    sum += if item % 2 != 0 {
+      1
+    } else if item > 900 {
+      900
+    } else if half % 2 != 0 {
+      1
+    } else {
+      item * 2 + half * 2
+    }
+  }
+
+  sum
+}
+
+fn result_of(number: i64) -> Result[i64, Problem] {
+  if number % 2 != 0 { return Err(Odd) }
+  if number > 900 { return Err(Large { limit: 900 }) }
+  Ok(number * 2)
+}
+
+/// `Fail` against a function that gives a `Result` itself.
+pub fn fail_or_result_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += checked(item).unwrap_or(1) }
+  sum
+}
+
+pub fn fail_or_result_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items {
+    sum += match result_of(item) {
+      Ok(number) => number
+      Err(_) => 1
+    }
+  }
+  sum
+}
