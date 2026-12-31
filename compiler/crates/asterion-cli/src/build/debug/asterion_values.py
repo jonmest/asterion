@@ -109,6 +109,8 @@ def show_object(kind, address, depth):
         return f"[{', '.join(shown + more)}]"
     if is_map(kind):
         name = plain_name(kind.name)
+        if is_loop(kind, address):
+            return f"a loop over a {name}"
         shown = [f"{show(k, key, depth + 1)}: {show(v, value, depth + 1)}"
                  for k, key, v, value in entries(kind, address)]
         return f"{name} {{ {', '.join(shown)} }}" if shown else f"{name} {{}}"
@@ -146,6 +148,12 @@ def show_list(kind, address, depth):
 def is_map(kind):
     return kind.form == "record" and plain_name(kind.name) in ("Map", "SortedMap") \
         and [field[0] for field in kind.fields()] == ["root", "count"]
+
+
+def is_loop(kind, address):
+    """Whether the object is not the map but what a loop over a `Map` holds, which has the type of the map
+    (`stretches.rs`). The record of a map has four fields, and this has more."""
+    return plain_name(kind.name) == "Map" and object_at(address)[2] > 4
 
 
 def entries(kind, address):
@@ -305,6 +313,8 @@ def parts(ty, word):
             words, _ = elements_at(word)
             return [(f"[{at}]", kind.element, word) for at, word in enumerate(words)]
         if is_map(kind):
+            if is_loop(kind, word):
+                return []
             return [(show(k, key), v, value) for k, key, v, value in entries(kind, word)]
         fields = kind.fields() if kind.form == "record" else kind.variants()[tag][1]
         return [(name, ty, word_at(word + place)) for name, ty, place in fields]
