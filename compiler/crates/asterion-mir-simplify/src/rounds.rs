@@ -13,6 +13,7 @@ use crate::order::{self, Group, Order};
 use crate::passes::{early, run};
 use crate::reached;
 use crate::sites::{Added, Sites};
+use crate::unread::{self, Forgotten};
 
 /// How often the code of others comes to a function: what a closure or a handler is can be known only after the
 /// functions that make it came.
@@ -20,22 +21,40 @@ const ROUNDS: usize = 4;
 
 /// Makes a program simpler. It does the same as before, also in the calls that a panic lists.
 #[must_use]
-pub fn simplify(mut program: Program, cores: Cores) -> Program {
+pub fn simplify(program: Program, cores: Cores) -> Program {
+    simplify_but(program, None, cores)
+}
+
+/// Makes a program simpler, but with one mistake: it takes a place for one that nobody reads. Without one, nothing is
+/// wrong.
+#[must_use]
+pub fn simplify_but(mut program: Program, forgotten: Option<Forgotten>, cores: Cores) -> Program {
     let Some(blank) = blank(&mut program.statics) else {
         return program;
     };
+    let all = vec![true; program.functions.len()];
+    round(&mut program, &all, blank, cores);
+    let changed = unread::leave_out(&mut program, forgotten, cores);
+    round(&mut program, &changed, blank, cores);
+    reached::only_reached(&mut program);
+    program
+}
+
+/// Makes the functions simpler that `is_asked` says.
+fn round(program: &mut Program, is_asked: &[bool], blank: StaticId, cores: Cores) {
     let Order {
         groups,
         group_of,
         needs,
-    } = Order::of(&program);
+    } = Order::of(program);
     let sites = Sites::new(mem::take(&mut program.sites), groups.len());
     let whole = Whole {
-        panics: ends::panics(&program),
+        panics: ends::panics(program),
         statics: &program.statics,
         blank,
         sites: &sites,
         group_of,
+        is_asked,
     };
     let functions = mem::take(&mut program.functions).into_iter();
     let mut functions: Vec<Option<Function>> = functions.map(Some).collect();
@@ -62,8 +81,6 @@ pub fn simplify(mut program: Program, cores: Cores) -> Program {
         numbers.put_into_function(function);
     });
     program.sites = sites;
-    reached::only_reached(&mut program);
-    program
 }
 
 /// A function that is taken out of the program while it gets simpler.
@@ -103,6 +120,8 @@ struct Whole<'program> {
     sites: &'program Sites,
     /// The position of the group of each function.
     group_of: Vec<Option<usize>>,
+    /// Whether each function gets simpler. The others are as simple as they get.
+    is_asked: &'program [bool],
 }
 
 impl Whole<'_> {
@@ -126,15 +145,10 @@ impl Whole<'_> {
             panics: self.panics,
         };
         for Numbered { id, function } in &mut functions {
-            for _ in 0..ROUNDS {
-                let has_changed = inliner.inline(function);
-                run::until_nothing_changes(function, self.statics, self.blank);
-                if !has_changed {
-                    break;
-                }
+            let is_asked = order::position(*id).and_then(|id| self.is_asked.get(id));
+            if is_asked == Some(&true) {
+                self.simpler_function(function, &mut inliner);
             }
-            early::read_first(function);
-            reached::only_used_locals(function);
             if let Some(body) = inline::body_of(function, *id) {
                 inliner.bodies.own.insert(*id, body);
             }
@@ -144,6 +158,18 @@ impl Whole<'_> {
             bodies: inliner.bodies.own,
             sites: inliner.sites.finish(),
         }
+    }
+
+    fn simpler_function(&self, function: &mut Function, inliner: &mut Inliner<'_>) {
+        for _ in 0..ROUNDS {
+            let has_changed = inliner.inline(function);
+            run::until_nothing_changes(function, self.statics, self.blank);
+            if !has_changed {
+                break;
+            }
+        }
+        early::read_first(function);
+        reached::only_used_locals(function);
     }
 }
 
