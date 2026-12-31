@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdout, Command, ExitStatus, Output, Stdio};
 use std::sync::mpsc;
 use std::thread::{self, sleep};
-use std::time::{Duration as Time, Instant};
+use std::time::Duration as Time;
 
 use crate::files::folder;
 use crate::files::system::deadline::DEADLINE;
@@ -121,13 +121,14 @@ impl Server {
             errors
         });
         signal_group(&self.child, "-TERM");
-        let asked = Instant::now();
+        let mut looks = 0;
         while self.child.try_wait().unwrap().is_none() {
-            if asked.elapsed() > ENDS {
+            if looks == LOOKS {
                 kill_group(&mut self.child);
                 break;
             }
-            sleep(Time::from_millis(5));
+            looks += 1;
+            sleep(LOOK);
         }
         self.stopped = true;
         errors.join().unwrap()
@@ -156,8 +157,10 @@ fn forward(stdout: BufReader<ChildStdout>, sender: &mpsc::Sender<String>) {
     }
 }
 
-/// How long a program may take to end when it is asked to. A request that runs on purpose could take longer.
-const ENDS: Time = Time::from_secs(5);
+/// How often it is looked at whether a program that was asked to end did so, and how many times: for five seconds. A
+/// request that runs on purpose could take longer.
+const LOOK: Time = Time::from_millis(5);
+const LOOKS: u32 = 1000;
 
 fn signal_group(child: &Child, signal: &str) {
     let group = format!("-{}", child.id());
