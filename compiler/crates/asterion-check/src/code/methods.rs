@@ -2,6 +2,7 @@
 //! a record in `value.field`.
 
 mod adding;
+mod beside;
 mod fields;
 mod foreign;
 pub(crate) mod found;

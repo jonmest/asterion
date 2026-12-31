@@ -11,7 +11,7 @@ use crate::lists::{self, Parts, VALUES};
 /// Formats arguments. If the last one has its own brackets, the others fit on the line before it, and
 /// there is no blank line between them, only that one breaks:
 /// ```text
-/// Async.scope(fn(s) {
+/// async.scope(fn(s) {
 ///   ...
 /// })
 /// ```

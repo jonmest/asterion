@@ -26,12 +26,12 @@ fn saving_keeps_permissions_and_links() {
     let main = "import std/system/files (FileError, Files)
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  Files.write_text(\"run.sh\", \"echo b\")?
-  Files.write_text(\"link\", \"through a link\")?
-  Files.write_text(\"into/link\", \"new\")?
-  Files.write_text(\"/dev/null\", \"gone\")?
-  Files.copy(\"run.sh\", \"page.html\")?
-  print_line(Files.list(\".\")?.join(\" \"))
+  files.write_text(\"run.sh\", \"echo b\")?
+  files.write_text(\"link\", \"through a link\")?
+  files.write_text(\"into/link\", \"new\")?
+  files.write_text(\"/dev/null\", \"gone\")?
+  files.copy(\"run.sh\", \"page.html\")?
+  print_line(files.list(\".\")?.join(\" \"))
 }
 ";
     let (ran, place) = run("saving_keeps", main, |place| {
@@ -63,15 +63,15 @@ import std/encoding\nimport std/encoding/json
 import std/system/paths
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  for entry in Files.walk(\"lossy\")? { print_line(paths.shown(entry.path)) }
-  let [name] = Files.find(\"lossy/*.txt\")? else { return }
-  print_line(Files.read_text(name)?)
-  print_line(Files.read_text(\"${name}x\").map_err(fn(error) error.display()).debug())
+  for entry in files.walk(\"lossy\")? { print_line(paths.shown(entry.path)) }
+  let [name] = files.find(\"lossy/*.txt\")? else { return }
+  print_line(files.read_text(name)?)
+  print_line(files.read_text(\"${name}x\").map_err(fn(error) error.display()).debug())
   // The path survives a file with a list of paths.
-  Files.write_text(\"list\", json.encode([name]))?
-  let saved: Result[Array[String], encoding.DecodeError] = json.decode(Files.read_text(\"list\")?)
+  files.write_text(\"list\", json.encode([name]))?
+  let saved: Result[Array[String], encoding.DecodeError] = json.decode(files.read_text(\"list\")?)
   print_line((saved == Ok([name])).debug())
-  Files.copy_folder(\"lossy\", \"copy\")?
+  files.copy_folder(\"lossy\", \"copy\")?
   Files.move(name, paths.with_extension(name, \"md\"))?
   Files.remove_all(\"lossy/in\")?
   print_line(files.open(\"a\\u{0}2fb\", Read).is_err().debug())
@@ -106,7 +106,7 @@ fn a_folder_that_is_closed_is_an_error_in_the_middle_of_the_walk() {
     let main = "import std/system/files (FileError, Files)
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  for found in Files.walk_results(\"sample\", leave_out: [\".git\"]) {
+  for found in files.walk_results(\"sample\", leave_out: [\".git\"]) {
     match found {
       Ok(entry) => print_line(entry.path)
       Err(error) => print_line(error)
@@ -138,16 +138,16 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 fn nothing_stays_open_after_a_loop_through_a_stream() {
     let main = "import std/system/files (FileError, Files)
 
-fn open_now() -> usize does Files, Fail[FileError] { Files.list(\"/proc/self/fd\")?.len() }
+fn open_now() -> usize does Files, Fail[FileError] { files.list(\"/proc/self/fd\")?.len() }
 
 fn first(path: String) -> Option[String] does Files, Fail[FileError] {
-  for line in Files.lines(path)? { return Some(line) }
+  for line in files.lines(path)? { return Some(line) }
   None
 }
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   let before = open_now()?
-  let lines = Files.lines(\"list\")
+  let lines = files.lines(\"list\")
   for line in lines? {
     print_line(\"${line} ${open_now()? - before}\")
     break
@@ -155,9 +155,9 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   let after_break = open_now()?
   let _ = first(\"list\")?
   let after_return = open_now()?
-  let failed = attempt { for line in Files.lines(\"list\")? { let _ = Files.read_text(line)? } }
+  let failed = attempt { for line in files.lines(\"list\")? { let _ = files.read_text(line)? } }
   let after_failure = open_now()?
-  let (walk, watch) = (Files.walk(\".\"), Files.watch(\".\"))
+  let (walk, watch) = (files.walk(\".\"), files.watch(\".\"))
   let _ = walk.next()?
   let while_open = open_now()?
   walk.close()?
@@ -198,10 +198,10 @@ fn main() -> Unit does Console, Files, Fail[FileError] {{
   let new = Files.info(\"{other}/a.sh\")?
   print_line((new.changed == old.changed && new.size == old.size).debug())
   print_line((Files.info(\"{other}/a.sh\")?.permissions == 0o755).debug())
-  print_line(Files.exists(\"album\")?.debug())
+  print_line(files.exists(\"album\")?.debug())
   if let Err(error) = Files.move(\"{other}\", \"none/album\") {{ print_line(error) }}
   Files.move(\"{other}/a.sh\", \"b.sh\")?
-  print_line(Files.read_text(\"b.sh\")?)
+  print_line(files.read_text(\"b.sh\")?)
   Files.remove_all(\"{other}\")?
 }}
 ",
@@ -225,9 +225,9 @@ fn what_the_system_makes_up_and_pipes_are_read_as_files_are() {
     let main = "import std/system/files (FileError, Files)
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  print_line(Files.read_text(\"/proc/self/status\")?.contains(\"VmPeak\").debug())
-  print(Files.read_text(\"/dev/stdin\")?)
-  Files.write_text(\"/dev/stderr\", \"end\")?
+  print_line(files.read_text(\"/proc/self/status\")?.contains(\"VmPeak\").debug())
+  print(files.read_text(\"/dev/stdin\")?)
+  files.write_text(\"/dev/stderr\", \"end\")?
 }
 ";
     let folder = commands::package("pipes", main);
@@ -246,12 +246,14 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 // [PRG-12], [PRG-33], [PRG-11]
 #[test]
 fn a_command_knows_its_zone_and_writes_its_progress_in_one_place() {
-    let main = "import std/time (Clock, TimeError)
+    let main = "import std/system/console
+
+import std/time (Clock, TimeError)
 
 fn main() -> Unit does Console, Clock, Fail[TimeError] {
   Console.write_error(\"\\r40%\")
   Console.write_error(\"\\r80%\")
-  Console.print_error(\"\")
+  console.print_error(\"\")
   print_line(\"${Clock.zone()?} ${Console.terminal(Output).is_some()}\")
 }
 ";
@@ -275,9 +277,11 @@ fn main() -> Unit does Console, Clock, Fail[TimeError] {
 // [PRG-33], [PRG-11]
 #[test]
 fn text_without_a_line_end_reaches_the_standard_error_of_javascript() {
-    let main = "fn main() -> Unit does Console {
+    let main = "import std/system/console
+
+fn main() -> Unit does Console {
   Console.write_error(\"40%\")
-  Console.print_error(\" done\")
+  console.print_error(\" done\")
   Console.write_error(\"end\")
   print_line(Console.terminal(Errors).is_some())
 }

@@ -1,3 +1,4 @@
+import names
 import std/core/stream (Stream)
 
 type Crate = { n: i32, name: String, items: Array[i32], pair: (i32, String) } deriving (Eq, Ord, Debug)
@@ -166,6 +167,52 @@ fn answering[T, E](bias: i32, body: fn() -> T does (Ask, E)) -> T does Tell, E {
     Ask.keep(value, n) => {
       Tell.tell("keep ${value.debug()} ${n}")
       resume(value)
+    }
+  }
+}
+
+/// Performs operations of two effects `Ask` and two effects `Tell`, and of one effect for two types `Crate`.
+fn twice_named(
+  n: i32,
+  crate: Crate,
+) -> i32 does Ask, Tell, names.Ask, names.Tell, names.Keep[Crate], names.Keep[names.Crate] {
+  if n <= 0 { return names.Tell.tell(crate.n) }
+  let text = names.asked(n % 3)
+  Tell.tell("${text} ${names.Tell.tell(Ask.ask(n))}")
+  let before = names.swapped(crate)
+  let other = names.swapped(names.Crate { name: before.name, more: [text] })
+  Tell.tell("${other.debug()} ${before.n}")
+  (before.n + twice_named(n - 1, { ..crate, n: n })) % 1009
+}
+
+fn by_names(n: i32, crate: Crate) -> i32 does Ask, Tell {
+  let mut own = crate
+  let mut other = names.Crate { name: "none", more: [] }
+  let mut sum = 0
+  handle {
+    handle {
+      handle {
+        twice_named(n % 4, crate)
+      } {
+        names.Ask.first() => resume("first")
+        names.Ask.ask(text, n) => resume("${text}${n}")
+        names.Tell.tell(n) => {
+          sum = (sum + n) % 1009
+          resume(sum)
+        }
+      }
+    } {
+      names.Keep[Crate].kept() => resume(own)
+      names.Keep[Crate].keep(value) => {
+        own = value
+        resume(())
+      }
+    }
+  } {
+    names.Keep[names.Crate].kept() => resume(other)
+    names.Keep[names.Crate].keep(value) => {
+      other = value
+      resume(())
     }
   }
 }

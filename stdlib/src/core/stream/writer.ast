@@ -20,7 +20,7 @@ import std/core/list (List)
 /// fn log(_request: Request) -> Response does HttpStream, Files, Fail[FileError] {
 ///   with out = http.stream_answer("application/gzip")
 ///   with packed = compress.writer(Gzip, Writer.new(fn(bytes) out.write(bytes)))
-///   for part in Files.parts("server.log")? { packed.write(part)? }
+///   for part in files.parts("server.log")? { packed.write(part)? }
 /// }
 /// ```
 /// also: Sink, OutputStream

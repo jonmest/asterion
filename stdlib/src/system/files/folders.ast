@@ -75,7 +75,7 @@ fn walking[E](
 }
 
 /// The paths of the files that fit a pattern of `paths.matches`, in their order:
-/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that
+/// `files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that
 /// is in them. A link counts if it leads to a file, and no folder is in the result. As with
 /// `walk`, a folder that cannot be read is a failure.
 /// also: glob, search
@@ -126,7 +126,7 @@ pub(pkg) fn folder_size(folder: String) -> u64 does Files, Fail[FileError] {
 
 /// What changes in a folder and everything below it, or in a file. Each value has the changes that
 /// came soon after each other, so a program that saves a file is one value:
-/// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
+/// `for changes in files.watch("src", leave_out: ["*.tmp"])? { build() }`
 ///
 /// It begins with this call and not with the loop, so that no change before the loop is lost, and
 /// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A

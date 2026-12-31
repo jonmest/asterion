@@ -2,7 +2,7 @@
 source: crates/asterion-compile/tests/it/outside.rs
 expression: report
 ---
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/observe/log
 
 fn answer(request: Request) -> Response {
@@ -13,7 +13,7 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 => 7 `100 / count` warning[TYP-65] a request can cause a panic here
   7 `count`: `count` comes from the request and can be 0
@@ -56,12 +56,12 @@ fn main() -> Unit does Console, Env {
   6 `columns`: `columns` comes from an environment variable and can be 0
   note: `try_rem` gives `None` instead
 
-import std/net/http (HttpServer, Route)
+import std/net/http (Route)
 import std/observe/log
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(request) {
+  http.serve("127.0.0.1:8080", [Route.get("/", fn(request) {
     let separator = request.query("by").unwrap_or(",")
     let parts = "a,b,c".split(separator)
     http.text("${parts.len()}")
@@ -95,13 +95,13 @@ fn main() -> Unit does Console, Env, Random {
   let arguments = Env.arguments()
   let bound = i32.parse(arguments.first().unwrap_or("0")).unwrap_or(0)
   let shift = usize.parse(arguments.last().unwrap_or("0")).unwrap_or(0)
-  print_line("${5.clamp(bound, 10)} ${Random.between(0, bound)} ${1.shift_left(shift)}")
+  print_line("${5.clamp(bound, 10)} ${random.between(0, bound)} ${1.shift_left(shift)}")
   print_line("${100 / arguments.len()}")
 }
 => 8 `5.clamp(bound, 10)` warning[TYP-65] a command-line argument can stop the program here
   8 `bound`: `bound` comes from a command-line argument and can be larger than `high`
   note: `try_clamp` gives `None` instead
-=> 8 `Random.between(0, bound)` warning[TYP-65] a command-line argument can stop the program here
+=> 8 `random.between(0, bound)` warning[TYP-65] a command-line argument can stop the program here
   8 `bound`: `bound` comes from a command-line argument and can be smaller than `low`
   note: compare it with a limit first
 => 8 `1.shift_left(shift)` warning[TYP-65] a command-line argument can stop the program here
@@ -111,7 +111,7 @@ fn main() -> Unit does Console, Env, Random {
   9 `arguments.len()`: this number comes from a command-line argument and can be 0
   note: `try_div` gives `None` instead
 
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/observe/log
 
 fn average(total: i32, count: i32) -> i32 { total / count }
@@ -127,14 +127,14 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(request) answer(request))])?
+  http.serve("127.0.0.1:8080", [Route.get("/", fn(request) answer(request))])?
 }
 => 4 `total / count` warning[TYP-65] a request can cause a panic here
   4 `count`: `count` can be 0
   note: it comes from the request through the call of `average` in `answer`
   note: `try_div` gives `None` instead
 
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/observe/log
 
 type Page = { size: usize, number: usize }
@@ -148,7 +148,7 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 => 10 `1000 / first.size` warning[TYP-65] a request can cause a panic here
   10 `first.size`: this number comes from the request and can be 0
@@ -177,7 +177,7 @@ fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
 
 fn main() -> Unit does Console, Clock, Http, HttpServer, HttpStream, Async, Fail[HttpError] {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Shop.route(serving)])?
+  http.serve("127.0.0.1:8080", [Shop.route(serving)])?
 }
 => 15 `total / people` warning[TYP-65] a request can cause a panic here
   15 `people`: `people` comes from the request and can be 0
@@ -190,13 +190,13 @@ import std/system/random (Random)
 pub fn talk(connection: Connection) -> Unit does Console, Tcp, Random, Fail[TcpError] {
   let line = connection.read_line()?.unwrap_or("-")
   print_line("a-b".replace(line, "+"))
-  print_line(Random.text(4, line))
+  print_line(random.text(4, line))
   let (left, right) = ("a-b".split_once(line).unwrap_or(("", "")), 0)
   print_line("${left.0} ${right}")
 }
 
 pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
-  let response = Http.get(url)?
+  let response = http.get(url)?
   let text = response.read_text()?
   let width = usize.parse(text).unwrap_or(4)
   print_line("ab".pad_start(width))
@@ -207,7 +207,7 @@ fn main() -> Unit {}
 => 7 `"a-b".replace(line, "+")` warning[TYP-65] data from the network can stop the program here
   7 `line`: `line` comes from the network and can be empty
   note: ask `is_empty()` first
-=> 8 `Random.text(4, line)` warning[TYP-65] data from the network can stop the program here
+=> 8 `random.text(4, line)` warning[TYP-65] data from the network can stop the program here
   8 `line`: `line` comes from the network and can be empty
   note: ask `is_empty()` first
 => 9 `"a-b".split_once(line)` warning[TYP-65] data from the network can stop the program here
@@ -223,7 +223,7 @@ fn main() -> Unit {}
   18 `width`: `width` comes from the answer of another server and can be as large as the number of bits of the type
   note: `try_shift_right` gives `None` instead
 
-import std/net/http (HttpServer, Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, Route)
 import std/observe/log
 
 fn answer(request: Request) -> Response does Fail[Refusal] {
@@ -233,7 +233,7 @@ fn answer(request: Request) -> Response does Fail[Refusal] {
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.post("/:count", answer)])?
+  http.serve("127.0.0.1:8080", [Route.post("/:count", answer)])?
 }
 => 6 `100 / count` warning[TYP-65] a request can cause a panic here
   6 `count`: `count` comes from the request and can be 0

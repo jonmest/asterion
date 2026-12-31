@@ -2,13 +2,13 @@
 //! which passes the type on. A dot could mean both (MOD-45).
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{Head, Item, ItemKind, Owner, Signature, Visibility};
+use asterion_resolve::{Head, Item, Owner, Signature, Visibility};
 use asterion_span::{FileId, ItemId};
 use asterion_spec::SpecRule;
 
 use crate::context::Context;
 
-/// Checks the functions of a type or an effect.
+/// Checks the functions of a type.
 pub(crate) fn check(item: ItemId, context: &Context<'_>, diagnostics: &mut Diagnostics) {
     let program = context.program();
     let index = program.module_of(item);
@@ -44,17 +44,13 @@ pub(crate) fn check(item: ItemId, context: &Context<'_>, diagnostics: &mut Diagn
 }
 
 /// Whether two functions are for a type in the same way, so that a dot cannot tell them apart: both take a
-/// value of it first, or both give one. For an effect, both have it.
+/// value of it first, or both give one.
 fn are_alike(one: &Item, other: &Item, item: ItemId, context: &Context<'_>) -> bool {
     let all = context.signatures;
     let (Some(one), Some(other)) = (all(one.id), all(other.id)) else {
         return false;
     };
     let is_both = |is_so: &dyn Fn(&Signature) -> bool| is_so(one) && is_so(other);
-    let declared = context.program().item(item);
-    if declared.is_some_and(|declared| matches!(declared.kind, ItemKind::Effect(_))) {
-        return is_both(&|function| function.has_effect(item, all));
-    }
     let owner = Owner::Named(item);
     is_both(&|function| function.first(all) == Some(Head::Of(owner)))
         || is_both(&|function| function.gives(owner, all))

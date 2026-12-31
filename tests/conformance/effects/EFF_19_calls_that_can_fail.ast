@@ -27,7 +27,7 @@ test "a function passes on what its argument does" {
   assert([2, 3, 5].map(half) == Err("3 is odd"))
   assert([2, 4].map(fn(number) number / 2) == [1, 2])
   assert([2, 4].map(fn(number) half(number)?)? == [1, 2])
-  assert([2, 3].map(fn(number) half(number)) == [Ok(1), Err("3 is odd")])
+  assert([2, 3].map(fn(number) attempt { half(number)? }) == [Ok(1), Err("3 is odd")])
 }
 
 /// The failure of the inner call is one of the argument, and goes on.

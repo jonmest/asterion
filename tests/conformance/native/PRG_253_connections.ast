@@ -64,11 +64,11 @@ let welcome: String = "+OK\r\n+OK\r\n+PONG\r\n"
 
 /// The number under the key `n`, or why there is none.
 fn asked() -> Result[i64, RedisError] does Redis {
-  Redis.ask(cmd"get n")
+  redis.ask(cmd"get n")
 }
 
 fn counted() -> Result[i64, RedisError] does Redis {
-  Redis.ask(cmd"incr n")
+  redis.ask(cmd"incr n")
 }
 
 test "a program logs in, chooses a database, and reads replies that come in pieces" {
@@ -86,7 +86,7 @@ test "a program logs in, chooses a database, and reads replies that come in piec
 test "every kind of reply is read, and the next one begins where it ends" {
   let kinds = "+OK\r\n:-7\r\n$-1\r\n*-1\r\n$3\r\na\r\n\r\n*2\r\n:1\r\n*0\r\n$0\r\n\r\n"
   let (result, _) = scripted([[welcome, kinds]]) {
-    let replies: Result[Array[Reply], RedisError] = Redis.ask_all(Array.repeat(cmd"get n", 7))
+    let replies: Result[Array[Reply], RedisError] = redis.ask_all(Array.repeat(cmd"get n", 7))
     replies
   }
 

@@ -1,4 +1,4 @@
-import std/database (Database, sql)
+import std/database (sql)
 import std/database/postgres
 import std/testing (any, random_cases)
 
@@ -40,7 +40,7 @@ test "logs in Postgres answer like the core" {
   random_cases(100) {
     let first: Array[Event] = any()
     let second: Array[Event] = any()
-    Database.execute(sql"truncate names, retired, switches").expect("the tables are there")
+    database.execute(sql"truncate names, retired, switches").expect("the tables are there")
     with logs.in_postgres
     keeps(first, second)?
   }

@@ -294,7 +294,12 @@ impl<'program> Lowering<'program> {
         if let Some(called) = other_names::called_in(file, written, &program, from) {
             return called.on(report);
         }
-        let known = missing.operation_of(file);
+        let whole = token.parent().filter(|parent| {
+            let after = parent.text_range().end();
+            token.text_range().end() == after && parent.text().contains_char('.')
+        });
+        let whole = whole.map(|whole| self.place(self.node(whole)));
+        let known = missing.operation_of(file, &self.names, whole);
         let known = known.or_else(|| missing.function_of_a_part(file));
         if let Some(advice) = known.or_else(|| missing.function_of_a_trait(file)) {
             return advice.on(report);

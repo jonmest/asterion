@@ -3,16 +3,19 @@
 //! stack.
 //!
 //! A stack that is let go of is kept for the next fiber, up to `KEPT` of them, so that a server,
-//! which starts a task for each request, does not map and unmap memory for each.
+//! which starts a task for each request, does not map and unmap memory for each. If its fiber went deep, all below
+//! the first `SHALLOW` bytes goes back to the system then. Otherwise each stack would keep the memory of the deepest
+//! call that it ever had: one deep request on each of 256 stacks took 675 MB for as long as the program ran.
 //!
 //! It is what `corosensei` calls its default stack, written here so that `corosensei` is built
 //! without its default features: they bring `windows-sys` in a version that `tokio` does not
 //! use, which the check of dependencies refuses (decision 0029).
 
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, Read};
 use std::mem::ManuallyDrop;
-use std::ptr;
 use std::sync::{Mutex, PoisonError};
+use std::{ptr, slice};
 
 use asterion_runtime_objects::dumps;
 use corosensei::stack::valgrind::ValgrindStackRegistration;
@@ -20,6 +23,13 @@ use corosensei::stack::{Stack, StackPointer};
 
 /// How many stacks that were let go of are kept.
 const KEPT: usize = 256;
+
+/// How much of a stack that is kept stays in memory. Nearly all tasks need less.
+const SHALLOW: usize = 64 * 1024;
+
+/// How many words below `SHALLOW` say whether a fiber came that far. Calls write where they come back to and the frame
+/// before them, so a fiber that went deeper has written some of them.
+const TRACES: usize = 64;
 
 /// A mapping of a stack that no fiber uses.
 struct Mapping {
@@ -111,20 +121,53 @@ impl FiberStack {
     }
 }
 
+/// Gives the memory of a stack from `low` up to `base` below its first `SHALLOW` bytes back to the system, if a fiber
+/// went that deep. It is zero again when it is used next.
+fn give_back_depth(low: usize, base: usize) {
+    let page = page_size();
+    let Some(edge) = base.checked_sub(SHALLOW) else {
+        return;
+    };
+    let usable = low.saturating_add(page);
+    let traces = TRACES * size_of::<usize>();
+    if edge < usable.saturating_add(traces) {
+        return;
+    }
+    let first = ptr::with_exposed_provenance::<usize>(edge - traces);
+    // SAFETY: the words lie between the guard page and `base`, in memory of the stack that can be read, is aligned
+    // to words, and that no fiber uses any more. The system fills it with zeros before anybody writes to it.
+    let traces = unsafe { slice::from_raw_parts(first, TRACES) };
+    if traces.iter().all(|word| *word == 0) {
+        return;
+    }
+    // SAFETY: the range starts after the guard page and ends at a page inside of the mapping of the stack, which no
+    // fiber uses any more, so nobody misses what is in it.
+    unsafe {
+        libc::madvise(
+            ptr::without_provenance_mut(usable),
+            edge - usable,
+            libc::MADV_DONTNEED,
+        )
+    };
+}
+
 impl Drop for FiberStack {
     fn drop(&mut self) {
         // SAFETY: the registration is dropped once, here, before the memory goes away.
         unsafe { ManuallyDrop::drop(&mut self.valgrind) };
         let low = self.base.get() - self.length;
-        let mut kept = KEPT_STACKS.lock().unwrap_or_else(PoisonError::into_inner);
-        if kept.len() < KEPT {
+        let kept = || KEPT_STACKS.lock().unwrap_or_else(PoisonError::into_inner);
+        // The lock is let go of meanwhile, because giving memory back takes a while. So a few more can be kept.
+        let is_kept = kept().len() < KEPT;
+        if is_kept {
+            give_back_depth(low, self.base.get());
+            let mut kept = kept();
             kept.push(Mapping {
                 low,
                 length: self.length,
             });
             return;
         }
-        drop(kept);
         // SAFETY: `low` and `length` are those of the mapping that `new` made, and no fiber runs
         // on the stack any more when it is dropped.
         unsafe { libc::munmap(ptr::without_provenance_mut(low), self.length) };
@@ -144,6 +187,49 @@ unsafe impl Stack for FiberStack {
     }
 }
 
+/// Why the system gave no stack, for the message of the panic. Each stack takes two mappings, the guard page and the
+/// rest, and Linux gives a program a limited number of them, 65,530 where nobody changed it. That is not a lack of
+/// memory, and nobody finds the reason if the message says so.
+#[must_use]
+pub fn why_there_is_none(error: &io::Error) -> String {
+    let is_limit = error.raw_os_error() == Some(libc::ENOMEM);
+    let numbers = is_limit.then(|| Some((mappings()?, most_mappings()?)));
+    reason(numbers.flatten())
+}
+
+/// The reason, with how many mappings the program has and may have, if both are known.
+fn reason(mappings: Option<(usize, usize)>) -> String {
+    match mappings {
+        Some((has, most)) if has.saturating_add(2) >= most => format!(
+            "too many tasks run or wait at the same time: each of them needs two mappings of memory, and the \
+             system gives a program at most {most}. Let fewer tasks run at the same time, or raise \
+             `vm.max_map_count` on the machine"
+        ),
+        Some(_) | None => "the program ran out of memory".to_owned(),
+    }
+}
+
+/// How many mappings the program has. It reads the list in parts, as there may be no memory for all of it.
+fn mappings() -> Option<usize> {
+    let mut list = File::open("/proc/self/maps").ok()?;
+    let mut part = [0; 4096];
+    let mut lines = 0;
+    loop {
+        let count = list.read(&mut part).ok()?;
+        if count == 0 {
+            return Some(lines);
+        }
+        let read = part.get(..count)?;
+        lines += read.split(|byte| *byte == b'\n').count().saturating_sub(1);
+    }
+}
+
+/// How many mappings a program may have.
+fn most_mappings() -> Option<usize> {
+    let most = fs::read_to_string("/proc/sys/vm/max_map_count").ok()?;
+    most.trim().parse().ok()
+}
+
 /// The size of a page of memory.
 fn page_size() -> usize {
     // SAFETY: `sysconf` only reads a value of the system.
@@ -156,9 +242,11 @@ fn page_size() -> usize {
 
 #[cfg(test)]
 mod tests {
+    use std::ptr;
+
     use corosensei::stack::Stack;
 
-    use super::FiberStack;
+    use super::{FiberStack, SHALLOW, mappings, most_mappings, reason};
 
     #[test]
     fn a_stack_has_its_size_and_a_guard_page() {
@@ -175,6 +263,57 @@ mod tests {
         drop(first);
         let second = FiberStack::new(64 * 1024).unwrap();
         assert_eq!(second.base().get(), base);
+    }
+
+    /// Writes a word into every 256 bytes from the start of the stack down to `depth`, as calls do.
+    fn use_down_to(stack: &FiberStack, depth: usize) {
+        for below in (256..=depth).step_by(256) {
+            let place = ptr::with_exposed_provenance_mut::<usize>(stack.base().get() - below);
+            // SAFETY: the place is in the stack, above its guard page, and no fiber uses it.
+            unsafe { place.write_volatile(1) };
+        }
+    }
+
+    /// How many bytes of the stack are in memory.
+    fn in_memory(stack: &FiberStack) -> usize {
+        let low = stack.limit().get();
+        let pages = (stack.base().get() - low) / 4096;
+        let mut found = vec![0_u8; pages];
+        let start = ptr::with_exposed_provenance_mut(low);
+        // SAFETY: the range is the mapping of the stack, and there is a byte for each of its pages.
+        let asked = unsafe { libc::mincore(start, pages * 4096, found.as_mut_ptr()) };
+        assert_eq!(asked, 0);
+        found.iter().filter(|page| **page & 1 == 1).count() * 4096
+    }
+
+    // A size that no other test has, so that each gets back the stack that it let go of.
+    #[test]
+    fn a_stack_that_was_used_deeply_keeps_only_its_first_part() {
+        const SIZE: usize = 1024 * 1024 + 4096;
+        for (depth, stays) in [(48 * 1024, 48 * 1024), (900 * 1024, SHALLOW)] {
+            let stack = FiberStack::new(SIZE).unwrap();
+            let base = stack.base().get();
+            use_down_to(&stack, depth);
+            assert!(in_memory(&stack) >= depth);
+            drop(stack);
+            let again = FiberStack::new(SIZE).unwrap();
+            assert_eq!(again.base().get(), base);
+            // The page of the traces was read, and may count as well.
+            let left = in_memory(&again);
+            assert!((stays..=stays + 4096).contains(&left), "{left} of {depth}");
+        }
+    }
+
+    // [EXP-48]
+    #[test]
+    fn the_message_says_when_the_number_of_tasks_is_the_reason() {
+        assert!(mappings().unwrap() > 10);
+        assert!(most_mappings().unwrap() > 1000);
+        assert_eq!(reason(Some((40, 65_530))), "the program ran out of memory");
+        assert_eq!(reason(None), "the program ran out of memory");
+        let said = reason(Some((65_529, 65_530)));
+        assert!(said.starts_with("too many tasks run or wait at the same time"));
+        assert!(said.contains("at most 65530"), "{said}");
     }
 
     #[test]

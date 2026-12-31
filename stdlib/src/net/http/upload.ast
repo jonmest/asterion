@@ -140,7 +140,7 @@ fn write_all(
   path: String,
   content: Stream[Array[u8], (HttpStream, Fail[Refusal])],
 ) -> usize does HttpStream, Files, Fail[Refusal], Fail[FileError] {
-  let file = Files.open(path, CreateNew)?
+  let file = disk.open(path, CreateNew)?
   defer file.close()
   let mut size: usize = 0
   for bytes in content? {

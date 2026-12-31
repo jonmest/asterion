@@ -52,7 +52,7 @@ pub(pkg) fn tried[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + Can
       }
     }
 
-    Async.sleep_about(pause)
+    async.sleep_about(pause)
     pause = pause.times(2).min(duration"30s")
   }
 

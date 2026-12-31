@@ -92,24 +92,24 @@ const MAIN: &str = r#"
 fn main() {
   let address = "ADDRESS"
   let raw_base = "http://RAW"
-  let again = [0, 1, 2].map(fn(_) Http.get("${raw_base}/keep").map(fn(r) r.read_text()))
+  let again = [0, 1, 2].map(fn(_) http.get("${raw_base}/keep").map(fn(r) attempt { r.read_text()? }))
   print_line("kept: ${again[0] == again[1] || again[1] == again[2] || again[0] == again[2]}")
-  let closed = [0, 1, 2].map(fn(_) shown(Http.get("${raw_base}/close")).starts_with("200"))
+  let closed = [0, 1, 2].map(fn(_) shown(http.get("${raw_base}/close")).starts_with("200"))
   print_line("closed by the server: ${closed.debug()}")
   let base = "http://${address}"
   for status in ["301", "302", "303", "307", "308"] {
     for method in [Method.Post, Method.Put] {
-      print_line("${status} ${method}: ${shown(Http.send(asked(method, to("${base}/r${status}", "/end"))))}")
+      print_line("${status} ${method}: ${shown(http.send(asked(method, to("${base}/r${status}", "/end"))))}")
     }
   }
   let other = "http://localhost:${address.split(":").last().unwrap_or("")}/end"
-  print_line("other origin: ${shown(Http.send(asked(Get, to("${base}/r302", other))))}")
-  print_line("relative: ${shown(Http.get(to("${base}/a/b/r302", "../c?q=1")))}")
-  print_line("no location: ${shown(Http.get("${base}/r302"))}")
-  print_line("300: ${shown(Http.get(to("${base}/r300", "/end")))}")
-  print_line("304: ${shown(Http.get(to("${base}/r304", "/end")))}")
-  print_line("loop: ${shown(Http.get("${base}/loop"))}")
-  print_line("ftp: ${shown(Http.get(to("${base}/r302", "ftp://example.com/")))}")
+  print_line("other origin: ${shown(http.send(asked(Get, to("${base}/r302", other))))}")
+  print_line("relative: ${shown(http.get(to("${base}/a/b/r302", "../c?q=1")))}")
+  print_line("no location: ${shown(http.get("${base}/r302"))}")
+  print_line("300: ${shown(http.get(to("${base}/r300", "/end")))}")
+  print_line("304: ${shown(http.get(to("${base}/r304", "/end")))}")
+  print_line("loop: ${shown(http.get("${base}/loop"))}")
+  print_line("ftp: ${shown(http.get(to("${base}/r302", "ftp://example.com/")))}")
 }
 "#;
 
@@ -130,7 +130,7 @@ fn main() {
 const SERVE: &str = r#"
 fn main() {
   with log.to_standard_error(least: Warning)
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.all(answer)])?)?
   with raw_address = tcp.served(raw)?
   print_line(url.replace("http://", ""))
   print_line(raw_address)
@@ -270,7 +270,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const COMPRESSED: &str = r#"import std/net/http (Http, HttpError, HttpProblem, Response)
+const COMPRESSED: &str = r#"import std/net/http (HttpError, HttpProblem, Response)
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -295,11 +295,11 @@ fn shown(result: Result[Response, HttpError]) -> String {
 fn main() {
   let address = "ADDRESS"
   let base = "http://${address}"
-  print_line("accept-encoding: ${shown(Http.get("${base}/accept-encoding"))}")
-  print_line("gzip: ${shown(Http.get("${base}/gzip"))}")
-  print_line("deflate: ${shown(Http.get("${base}/deflate"))}")
-  print_line("raw deflate: ${shown(Http.get("${base}/raw"))}")
-  print_line("bad gzip: ${shown(Http.get("${base}/bad-gzip"))}")
+  print_line("accept-encoding: ${shown(http.get("${base}/accept-encoding"))}")
+  print_line("gzip: ${shown(http.get("${base}/gzip"))}")
+  print_line("deflate: ${shown(http.get("${base}/deflate"))}")
+  print_line("raw deflate: ${shown(http.get("${base}/raw"))}")
+  print_line("bad gzip: ${shown(http.get("${base}/bad-gzip"))}")
 }
 "#;
 
@@ -308,7 +308,7 @@ const KEYS: &str = r#"import std/net/http (Http, Method, Request)
 import std/net/urls
 
 fn shown(request: Request) -> String does Http {
-  match Http.send(request) {
+  match http.send(request) {
     Ok(response) => response.read_text().unwrap_or("?")
     Err(_) => "no answer"
   }
@@ -332,7 +332,7 @@ fn main() {
 
 /// The server of it, whose `/back` points to the first address again.
 const KEYS_SERVER: &str = r#"import std/async (Scope)
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/net/tcp
 import std/observe/log
 
@@ -353,7 +353,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   async.scope(fn(scope) {
-    scope.spawn(fn() HttpServer.serve(address, [Route.all(fn(request) answer(address, request))])?)
+    scope.spawn(fn() http.serve(address, [Route.all(fn(request) answer(address, request))])?)
     print_line(address)
   })?
 }
@@ -393,11 +393,11 @@ fn the_client_sends_accept_encoding_and_decodes_gzip_and_deflate_as_node_does() 
 }
 
 /// What the client keeps of the headers about a body.
-const DECODED: &str = r#"import std/net/http (Http)
+const DECODED: &str = r#"import std/net/http
 
 fn main() {
   for path in ["gzip", "ready"] {
-    let answer = Http.get("http://ADDRESS/${path}")?
+    let answer = http.get("http://ADDRESS/${path}")?
     let names = answer.headers.map(fn(header) header.name).filter(fn(name) name.starts_with("content"))
     print_line("${path}: ${names.join(" ")}")
   }
@@ -464,7 +464,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const AGENT: &str = r#"import std/net/http (Http, HttpError, HttpProblem, Request, Response)
+const AGENT: &str = r#"import std/net/http (HttpError, HttpProblem, Request, Response)
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -489,11 +489,11 @@ fn shown(result: Result[Response, HttpError]) -> String {
 fn main() {
   let address = "ADDRESS"
   let base = "http://${address}"
-  print_line("default: ${shown(Http.get("${base}/user-agent"))}")
+  print_line("default: ${shown(http.get("${base}/user-agent"))}")
   let custom = Request.new(Get, "${base}/user-agent").with_header("user-agent", "mine")
-  print_line("custom: ${shown(Http.send(custom))}")
+  print_line("custom: ${shown(http.send(custom))}")
   let upper = Request.new(Get, "${base}/user-agent").with_header("User-Agent", "upper")
-  print_line("upper: ${shown(Http.send(upper))}")
+  print_line("upper: ${shown(http.send(upper))}")
 }
 "#;
 
@@ -543,7 +543,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const HEADERS: &str = r#"import std/net/http (Http, HttpError, Request, Response)
+const HEADERS: &str = r#"import std/net/http (HttpError, Request, Response)
 
 fn shown(result: Result[Response, HttpError], port: String) -> String {
   match result {
@@ -557,15 +557,15 @@ fn main() {
   let port = address.split(":").last().unwrap_or("")
   let base = "http://127.0.0.1:${port}"
   print_line("default:")
-  print_line(shown(Http.get("${base}/headers"), port))
+  print_line(shown(http.get("${base}/headers"), port))
   print_line("upper host:")
-  print_line(shown(Http.get("http://LOCALHOST:${port}/headers"), port))
+  print_line(shown(http.get("http://LOCALHOST:${port}/headers"), port))
   let custom = Request.new(Get, "${base}/headers").with_header("accept", "text/plain").with_header("connection", "close")
   print_line("custom:")
-  print_line(shown(Http.send(custom), port))
+  print_line(shown(http.send(custom), port))
   let posted = Request.new(Post, "${base}/headers").with_body("hi".to_bytes(), "text/plain; charset=utf-8")
   print_line("post:")
-  print_line(shown(Http.send(posted), port))
+  print_line(shown(http.send(posted), port))
 }
 "#;
 
@@ -628,7 +628,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const URLS: &str = r#"import std/net/http (Http, HttpError, HttpProblem, Response)
+const URLS: &str = r#"import std/net/http (HttpError, HttpProblem, Response)
 
 fn shown(result: Result[Response, HttpError], port: String) -> String {
   match result {
@@ -662,11 +662,11 @@ fn main() {
     "http://127.0.0.1:${port}/echo#frag",
   ] {
     print_line("request:")
-    print_line(shown(Http.get(url), port))
+    print_line(shown(http.get(url), port))
   }
-  print_line("credentials: ${shown(Http.get("http://user:pass@127.0.0.1:${port}/echo"), port)}")
+  print_line("credentials: ${shown(http.get("http://user:pass@127.0.0.1:${port}/echo"), port)}")
   // It would have to be written as `xn--...`.
-  print_line("another alphabet: ${shown(Http.get("http://ｌｏｃａｌｈｏｓｔ:${port}/echo"), port)}")
+  print_line("another alphabet: ${shown(http.get("http://ｌｏｃａｌｈｏｓｔ:${port}/echo"), port)}")
 }
 "#;
 
@@ -720,7 +720,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const PROBLEMS: &str = r#"import std/net/http (Client, Http, HttpError, HttpProblem, Request)
+const PROBLEMS: &str = r#"import std/net/http (Client, HttpError, HttpProblem, Request)
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -743,11 +743,11 @@ fn main() {
     for part in Client.new(base).open(Request.new(Get, "/closemid"))?.body? { got += part.len() }
   }
   print_line("closemid: ${got} ${ended.map_err(fn(error) kind(error.problem)).err().unwrap_or("-")}")
-  match Http.get("${base}/small") {
+  match http.get("${base}/small") {
     Ok(response) => print_line("small: ${response.status}")
     Err(error) => print_line("small: ${kind(error.problem)}")
   }
-  match Http.get("${base}/large") {
+  match http.get("${base}/large") {
     Ok(_) => print_line("large: ok")
     Err(error) => print_line("large: ${kind(error.problem)}")
   }
@@ -860,7 +860,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Async, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const CODINGS: &str = r#"import std/net/http (Client, Http, HttpError, HttpProblem, Request, Response)
+const CODINGS: &str = r#"import std/net/http (Client, HttpError, HttpProblem, Request, Response)
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -885,15 +885,15 @@ fn shown(result: Result[Response, HttpError]) -> String {
 fn main() {
   let address = "ADDRESS"
   let base = "http://${address}"
-  print_line("gzip: ${shown(Http.get("${base}/gzip"))}")
-  print_line("deflate: ${shown(Http.get("${base}/deflate"))}")
-  print_line("raw deflate: ${shown(Http.get("${base}/raw"))}")
-  print_line("br: ${shown(Http.get("${base}/br"))}")
-  print_line("zstd: ${shown(Http.get("${base}/zstd"))}")
-  print_line("stacked: ${shown(Http.get("${base}/stacked"))}")
-  print_line("br then gzip: ${shown(Http.get("${base}/br-gzip"))}")
+  print_line("gzip: ${shown(http.get("${base}/gzip"))}")
+  print_line("deflate: ${shown(http.get("${base}/deflate"))}")
+  print_line("raw deflate: ${shown(http.get("${base}/raw"))}")
+  print_line("br: ${shown(http.get("${base}/br"))}")
+  print_line("zstd: ${shown(http.get("${base}/zstd"))}")
+  print_line("stacked: ${shown(http.get("${base}/stacked"))}")
+  print_line("br then gzip: ${shown(http.get("${base}/br-gzip"))}")
   let custom = Request.new(Get, "${base}/accept-encoding").with_header("accept-encoding", "gzip, deflate, br, zstd")
-  print_line("custom accept-encoding: ${shown(Http.send(custom))}")
+  print_line("custom accept-encoding: ${shown(http.send(custom))}")
   for path in ["/parts-br", "/parts-zstd", "/parts-stacked"] {
     let answer = Client.new(base).open(Request.new(Get, path))?
     let mut text = ""
@@ -981,7 +981,7 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// What the client asks it.
-const BROKEN_ANSWERS: &str = r#"import std/net/http (Http, HttpError, HttpProblem, Response)
+const BROKEN_ANSWERS: &str = r#"import std/net/http (HttpError, HttpProblem, Response)
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -1006,14 +1006,14 @@ fn shown(result: Result[Response, HttpError]) -> String {
 fn main() {
   let address = "ADDRESS"
   let base = "http://${address}"
-  print_line("bad gzip: ${shown(Http.get("${base}/bad-gzip"))}")
-  print_line("cut gzip: ${shown(Http.get("${base}/cut-gzip"))}")
-  print_line("bad deflate: ${shown(Http.get("${base}/bad-deflate"))}")
-  print_line("cut deflate: ${shown(Http.get("${base}/cut-deflate"))}")
-  print_line("bad br: ${shown(Http.get("${base}/bad-br"))}")
-  print_line("cut br: ${shown(Http.get("${base}/cut-br"))}")
-  print_line("bad zstd: ${shown(Http.get("${base}/bad-zstd"))}")
-  print_line("cut zstd: ${shown(Http.get("${base}/cut-zstd"))}")
+  print_line("bad gzip: ${shown(http.get("${base}/bad-gzip"))}")
+  print_line("cut gzip: ${shown(http.get("${base}/cut-gzip"))}")
+  print_line("bad deflate: ${shown(http.get("${base}/bad-deflate"))}")
+  print_line("cut deflate: ${shown(http.get("${base}/cut-deflate"))}")
+  print_line("bad br: ${shown(http.get("${base}/bad-br"))}")
+  print_line("cut br: ${shown(http.get("${base}/cut-br"))}")
+  print_line("bad zstd: ${shown(http.get("${base}/bad-zstd"))}")
+  print_line("cut zstd: ${shown(http.get("${base}/cut-zstd"))}")
 }
 "#;
 

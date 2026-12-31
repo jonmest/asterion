@@ -1,0 +1,24 @@
+import std/async (Async)
+import std/core/stream (Stream)
+fn half(n: i32) -> i32 does Fail[String] { if n % 2 == 1 { Fail.raise("odd") } else { n / 2 } }
+fn half_of(n: i32, what: String) -> i32 does Fail[String] { if n > 9 { Fail.raise(what) } else { half(n)? } }
+type Shop = { most: i32 }
+fn price(shop: Shop, n: i32) -> i32 does Fail[String] { if n > shop.most { Fail.raise("much") } else { n } }
+fn a(all: Array[i32]) -> usize { all.map(fn(n) half(n)).len() }
+fn b(all: Array[i32]) -> usize { all.map(half_of(_, "it")).len() }
+fn c(all: Array[i32], shop: Shop) -> usize { all.map(fn(n) { shop.price(n) }).len() }
+fn d(all: Array[i32]) -> Bool { let _ = Stream.from_items(all).map(fn(n) half(n)); true }
+fn e(one: Option[i32]) -> Bool { one.map(fn(n) half(n)).is_some() }
+fn each[T, R, E](items: Array[T], do: fn(T) -> R does E) -> Unit does E { for item in items { let _ = do(item) } }
+fn f(all: Array[i32]) -> Unit { each(all, fn(n) half(n)) }
+fn g(all: Array[i32]) -> usize { all.map(fn(n) { let twice = n * 2; half(twice) }).len() }
+fn h(all: Array[i32]) -> usize { all.map(half_of(_, "a".trim())).len() }
+fn i(all: Array[i32]) -> usize { all.map(fn(n) { half_of(n, what: "it") }).len() }
+fn go[T, E](items: Array[T], step: fn(T) -> Unit does E) -> Unit does E { for item in items { step(item) } }
+fn save(n: i32) -> Unit does Fail[String] { if n == 1 { Fail.raise("one") } }
+fn j(all: Array[i32]) -> Unit { go(all, fn(n) save(n)) }
+fn k(all: Array[i32]) -> Unit { go(all, save(_)) }
+fn l(all: Array[i32]) -> Unit { go(all, fn(n) { let _ = half(n); save(n) }) }
+fn m(all: Array[i32]) -> Unit { go(all, fn(n) half(n)) }
+fn n(all: Array[i32]) -> Unit does Async { async.each(Stream.from_items(all), parallel: 8, each: fn(n) save(n)) }
+fn o(all: Array[i32]) -> usize does Async { async.map(all, parallel: 8, change: fn(n) save(n)).len() }

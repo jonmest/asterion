@@ -4,11 +4,11 @@ import std/system/files (Files)
 
 test "a loop goes through what changed" {
   with files.in_memory(contents: [("in/a", "1"), ("in/sub/b", "1")])
-  let changes = Files.watch("in", leave_out: ["*.tmp"])
-  Files.write_text("in/a", "2")?
+  let changes = files.watch("in", leave_out: ["*.tmp"])
+  files.write_text("in/a", "2")?
   Files.create_folder("in/new")?
-  Files.write_text("in/new/c", "3")?
-  Files.write_text("in/x.tmp", "")?
+  files.write_text("in/new/c", "3")?
+  files.write_text("in/x.tmp", "")?
   Files.remove_all("in/sub")?
 
   let mut seen: Array[String] = []
@@ -29,8 +29,8 @@ test "a loop goes through what changed" {
 
 test "what came and went is no change" {
   with files.in_memory(contents: [("in/a", "1")])
-  let changes = Files.watch("in")
-  Files.write_text("in/b", "")?
+  let changes = files.watch("in")
+  files.write_text("in/b", "")?
   Files.remove("in/b")?
   assert(changes.next()? == None)
 }

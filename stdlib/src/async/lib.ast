@@ -17,7 +17,7 @@
 /// ```
 
 /// Waiting, and several things at the same time
-pub import std/async/waiting (Async)
+pub import std/async/waiting (Async, sleep_about, check)
 
 pub import std/async/together (map, each, both, first)
 

@@ -153,7 +153,7 @@ fn echo(connection: tcp.Connection) -> Unit does Tcp, Async, Fail[TcpError] {
 fn main() {
   with log.to_standard_error(least: Warning)
   with address = tcp.served(echo)?
-  Console.print_line(address)
+  print_line(address)
   Async.sleep(Duration.days(9))
 }
 "#;
@@ -188,7 +188,7 @@ fn main() {
     }
     connection.write_text("${size}\n")?
   })?
-  Console.print_line(address)
+  print_line(address)
   Async.sleep(Duration.days(9))
 }
 "#,
@@ -233,7 +233,7 @@ fn main() {
   let connection = tcp.open("__ADDRESS__")?
   connection.write_text("hello\n")?
   let line = connection.read_line()?
-  Console.print_line("${line == Some("world")} ${connection.peer() == "__ADDRESS__"}")
+  print_line("${line == Some("world")} ${connection.peer() == "__ADDRESS__"}")
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
@@ -264,7 +264,7 @@ fn main() {
       Async.sleep(Duration.millis(300))
       with connection = tcp.connect(address)?
       connection.write_text("hi\n")?
-      Console.print_line(connection.read_line()?.unwrap_or("none"))
+      print_line(connection.read_line()?.unwrap_or("none"))
     }
     asking.wait()
     serving.cancel()
@@ -311,7 +311,7 @@ fn main() {
     sent = sent + 1
   }
   let answer = connection.read_line()?
-  Console.print_line("${answer == Some("counted")}")
+  print_line("${answer == Some("counted")}")
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
@@ -347,7 +347,7 @@ fn main() {
   let connect_name = tcp.open("nonsense")
   let listen_port = Tcp.listen("host:99999", None)
   let connect_port = tcp.open("host:99999")
-  Console.print_line(
+  print_line(
     "${describe(twice)} ${describe(listen_name)} ${describe(connect_name)} ${describe(listen_port)} ${describe(connect_port)}",
   )
   Tcp.stop(first)
@@ -411,7 +411,7 @@ fn main() {
       _ => "other"
     }
   }
-  Console.print_line(problem)
+  print_line(problem)
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
@@ -446,7 +446,7 @@ fn main() {
       }
     }
   }
-  Console.print_line(answer)
+  print_line(answer)
   connection.close()
 }
 "#
@@ -473,7 +473,7 @@ fn main() {
     Some(_) => false
   }
   let elapsed = Clock.now().to_unix_millis() - start
-  Console.print_line("${missed} ${elapsed < 30000}")
+  print_line("${missed} ${elapsed < 30000}")
   Tcp.stop(listener)
 }
 "#;
@@ -492,7 +492,7 @@ fn a_program_ending_with_an_open_listener_stops_at_once() {
 
 fn main() {
   let listener = Tcp.listen("127.0.0.1:0", None)?
-  Console.print_line(listener.address())
+  print_line(listener.address())
 }
 "#;
     let place = write_program("system_net_open_listener", source);

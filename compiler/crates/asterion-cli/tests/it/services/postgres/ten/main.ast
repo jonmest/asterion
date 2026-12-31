@@ -17,14 +17,14 @@ type Note = { id: i64, text: String } deriving (FromRow, Encode)
 
 fn notes(_request: Request) -> Response does Database, Fail[Refusal], Fail[DatabaseError] {
   let notes: Array[Note] =
-    Database.query(sql"select id, text from ten.notes order by id desc limit 50")?
+    database.query(sql"select id, text from ten.notes order by id desc limit 50")?
   http.json(notes)
 }
 
 /// A service whose requests ask the database.
 fn service() -> Unit does Database, Console, Fail[DatabaseError] {
-  Database.execute(sql"create table ten.notes (id int8 generated always as identity primary key, text text not null)")?
-  Database.execute(sql"insert into ten.notes (text) values ('tea'), ('cups')")?
+  database.execute(sql"create table ten.notes (id int8 generated always as identity primary key, text text not null)")?
+  database.execute(sql"insert into ten.notes (text) values ('tea'), ('cups')")?
   let answered = http.answer([Route.get("/notes", notes)], Request.new(Get, "/notes"))
   let body =
     answered.map(fn(response) String.from_bytes(response.body).unwrap_or("")).unwrap_or("no")
@@ -33,12 +33,12 @@ fn service() -> Unit does Database, Console, Fail[DatabaseError] {
 
 /// Waits for what others send in their transactions, and does what is in the table.
 fn listening(url: String) -> Unit does Postgres, Database, Console, Async, Fail[DatabaseError] {
-  Database.execute(sql"create table ten.jobs (id int8 generated always as identity primary key, letter text not null)")?
+  database.execute(sql"create table ten.jobs (id int8 generated always as identity primary key, letter text not null)")?
   async.scope(fn(scope) {
     let worker = scope.spawn {
       let mut heard: Array[String] = []
-      for text in Postgres.listen(url, "ten jobs")? {
-        let gone: Array[String] = Database.query(sql"delete from ten.jobs returning letter")?
+      for text in postgres.listen(url, "ten jobs")? {
+        let gone: Array[String] = database.query(sql"delete from ten.jobs returning letter")?
         heard = heard.push("${text.unwrap_or("look")}: ${gone.join(", ")}")
         if heard.len() == 3 { break }
       }
@@ -48,8 +48,8 @@ fn listening(url: String) -> Unit does Postgres, Database, Console, Async, Fail[
 
     for letter in ["first", "second"] {
       database.transaction {
-        Database.execute(sql"insert into ten.jobs (letter) values (${letter})")?
-        Database.execute(sql"select pg_notify('ten jobs', ${letter})")?
+        database.execute(sql"insert into ten.jobs (letter) values (${letter})")?
+        database.execute(sql"select pg_notify('ten jobs', ${letter})")?
         Async.sleep(duration"200ms")
       }?
     }
@@ -61,7 +61,7 @@ fn listening(url: String) -> Unit does Postgres, Database, Console, Async, Fail[
 /// A million rows, of which only a few are in memory.
 fn large() -> Unit does Database, Console, Inspect, Fail[DatabaseError] {
   let before = Inspect.usage().memory
-  let rows = Database.query_stream(sql"select n::int8, repeat('x', 100) from generate_series(1, 1000000) as n")
+  let rows = database.query_stream(sql"select n::int8, repeat('x', 100) from generate_series(1, 1000000) as n")
   let mut count = 0
   let mut most: u64 = 0
 
@@ -81,9 +81,9 @@ fn watched() -> Unit does Database, Console, Clock, Fail[DatabaseError] {
       with observed.traced
       with observed.measured
       with observed.logged(longest: duration"100ms")
-      Database.execute(sql"select pg_sleep(0.2), ${"secret"}::text")?
+      database.execute(sql"select pg_sleep(0.2), ${"secret"}::text")?
       let failed: Result[Unit, DatabaseError] = database.transaction {
-        Database.execute(sql"insert into ten.notes (text) values (null)")?
+        database.execute(sql"insert into ten.notes (text) values (null)")?
       }
       assert(failed.is_err())
       Metrics.text()
@@ -110,11 +110,11 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let url = Env.variable("DATABASE_URL")?
   with postgres.database(url, connections: 3)?
-  Database.execute(sql"drop schema if exists ten cascade")?
-  Database.execute(sql"create schema ten")?
+  database.execute(sql"drop schema if exists ten cascade")?
+  database.execute(sql"create schema ten")?
   service()?
   listening(url)?
   large()?
   watched()?
-  Database.execute(sql"drop schema ten cascade")?
+  database.execute(sql"drop schema ten cascade")?
 }

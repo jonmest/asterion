@@ -1,0 +1,76 @@
+/// Does one everyday operation as many times as the second argument says. The first one names it.
+
+import std/async (Async, Channel, Closed, Lock)
+import std/net/http (HttpServer, Request, Response, Route)
+import std/net/tcp
+import std/observe/log
+import std/system/env (Env)
+
+/// Two tasks that send a number to each other, and always wait for the answer.
+fn values(count: i64) -> i64 does Async, Fail[Closed] {
+  with scope = async.scope
+  let questions: Channel[i64] = scope.channel(1)
+  let answers: Channel[i64] = scope.channel(1)
+  scope.spawn { for number in questions { answers.send(number + 1)? } }
+
+  let mut number: i64 = 0
+  for _ in 0..count {
+    questions.send(number)?
+    number = answers.receive().ok_or(Closed)?
+  }
+
+  questions.close()
+  number
+}
+
+fn locks(count: i64) -> i64 does Async {
+  let lock = Lock.new()
+  let mut sum: i64 = 0
+  for number in 0..count { sum += lock.run(fn() number % 7) }
+  sum
+}
+
+fn tasks(count: i64) -> i64 does Async {
+  with scope = async.scope
+  let mut sum: i64 = 0
+  for number in 0..count {
+    let task = scope.spawn { number % 7 }
+    sum += task.wait()
+  }
+  sum
+}
+
+/// Answers requests until one asks for `/end`.
+fn requests() -> Unit does Async, Console, HttpServer, log.Log, tcp.Tcp {
+  let address = tcp.served(fn(_) (), fn(address) address).expect("a port that is free")
+  print_line(address)
+
+  with scope = async.scope
+  let ends: Channel[Unit] = scope.channel(1)
+
+  let end = fn(_request: Request) -> Response {
+    let _ = ends.send_now(())
+    http.text("/end")
+  }
+
+  let routes = [
+    Route.get("/short", fn(_) http.text("/short")),
+    Route.get("/end", end),
+  ]
+
+  let server = scope.spawn { http.serve(address, routes).expect("the server listens") }
+  let _ = ends.receive()
+  server.cancel()
+}
+
+fn main() {
+  with log.ignored
+  let [operation, times] = Env.arguments() else { panic("an operation and a number") }
+  let count = i64.parse(times).expect("a whole number")
+  match operation {
+    "values" => print_line("${values(count)?}")
+    "locks" => print_line("${async.scope(fn(_) locks(count))}")
+    "tasks" => print_line("${tasks(count)}")
+    _ => requests()
+  }
+}

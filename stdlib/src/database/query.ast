@@ -147,7 +147,7 @@ pub(pkg) trait ToRow {
 /// The columns and the values for `insert`, as in
 /// `sql"insert into events ${Query.rows(events)} on conflict do nothing"`. Without items, the statement
 /// adds nothing. One statement takes up to 65,535 values, and in SQLite 32,766;
-/// `Database.insert_all` adds any number of rows, but only as they are.
+/// `database.insert_all` adds any number of rows, but only as they are.
 pub fn rows[T: ToRow](items: Array[T]) -> Query {
   let mut names: Array[String] = []
   let mut parts: Array[SqlPart] = []
@@ -207,7 +207,7 @@ fn twice(names: Array[String]) -> Option[String] {
     .map(fn(pair) "a row has the column `${pair[0]}` twice")
 }
 
-/// The columns of rows and their values, for `Database.insert_all`. `Err` says what is wrong.
+/// The columns of rows and their values, for `database.insert_all`. `Err` says what is wrong.
 pub(pkg) fn values_of_rows(
   rows: local Array[WrittenRow],
 ) -> (Array[String], Array[Array[ColumnValue]]) does Fail[String] {
@@ -242,7 +242,7 @@ pub(pkg) fn values_of_rows(
   (names, all)
 }
 
-/// A statement that adds rows, which `Database.insert_all` stands for where nothing can add them faster.
+/// A statement that adds rows, which `database.insert_all` stands for where nothing can add them faster.
 pub(pkg) fn insert(
   table: String,
   columns: Array[String],

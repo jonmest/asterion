@@ -96,14 +96,6 @@ impl Ty {
         matches!(self, Self::Row(effects) if effects.is_empty())
     }
 
-    /// Whether this is `Fail[Never]`, whose handler nobody asks, because there is no value to fail
-    /// with (EFF-54).
-    #[must_use]
-    pub fn never_fails(&self) -> bool {
-        matches!(self, Self::Effect { name, arguments, .. }
-            if name == "Fail" && matches!(arguments[..], [Self::Never]))
-    }
-
     /// Whether a value of this type may be a function that shares a variable (MODE-20): a function, or a type that is
     /// not known here, for which a trait can be implemented for functions.
     #[must_use]

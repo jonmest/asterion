@@ -186,7 +186,7 @@ test "simulate panics when tasks deadlock" {
   handle async.simulated(fn() {
     async.scope(fn(s) {
       let task = s.spawn(fn() {
-        Async.check()
+        async.check()
         Slot.get().wait()
       })
       Slot.put(task)

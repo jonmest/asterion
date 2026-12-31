@@ -13,7 +13,7 @@ use crate::program;
 /// A server whose requests wait for as many milliseconds as the last part of their path says.
 const SERVER: &str = r#"import std/async (Async)
 import std/core/stream (Stream)
-import std/net/http (HttpServer, Route)
+import std/net/http (Route)
 import std/net/http/events
 import std/net/http/socket
 import std/net/tcp
@@ -86,7 +86,7 @@ const SOCKET: &str = "upgrade: websocket\r\nconnection: upgrade\r\nsec-websocket
 // [PRG-191], [PRG-05], [PRG-63]
 #[test]
 fn a_server_that_is_asked_to_stop_answers_the_requests_that_run() {
-    let server = started("native_ending", "HttpServer.serve(address, routes)?");
+    let server = started("native_ending", "http.serve(address, routes)?");
     let address = format!("127.0.0.1:{}", server.port);
     let mut chat = asked(&server, "/chat", SOCKET);
     let mut events = asked(&server, "/events", "");
@@ -120,7 +120,7 @@ fn a_server_that_is_asked_to_stop_answers_the_requests_that_run() {
 fn a_server_over_tls_that_is_asked_to_stop_answers_the_requests_that_run() {
     let serve =
         "let keys = http.Tls { certificate: \"CERTS/localhost.pem\", key: \"CERTS/key.pem\" }
-  HttpServer.serve(address, routes, tls: Some(keys))?";
+  http.serve(address, routes, tls: Some(keys))?";
     let server = started("native_ending_tls", serve);
     let url = format!("https://localhost:{}/slow/800", server.port);
     let clients: Vec<_> = ["--http2", "--http1.1"]
@@ -154,7 +154,7 @@ fn a_server_over_tls_that_is_asked_to_stop_answers_the_requests_that_run() {
 // [PRG-05]
 #[test]
 fn a_second_request_to_stop_waits_for_nothing() {
-    let server = started("native_ending_twice", "HttpServer.serve(address, routes)?");
+    let server = started("native_ending_twice", "http.serve(address, routes)?");
     let slow = asked(&server, "/slow/60000", "");
     thread::sleep(Duration::from_millis(200));
     server.ask_to_stop();

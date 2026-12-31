@@ -19,7 +19,7 @@ fn show[T: Debug, E](
 }
 
 fn put(key: String) -> Unit does Storage, Fail[StorageError] {
-  Storage.put(key, "tea".to_bytes(), About.new("text/plain"))?
+  storage.put(key, "tea".to_bytes(), About.new("text/plain"))?
 }
 
 /// How many bytes a stream gives, and whether each is the right one.
@@ -27,7 +27,7 @@ fn read(key: String) -> (usize, Bool) does Storage, Fail[StorageError] {
   let letters = "abcdefghij".to_bytes()
   let mut size = 0
   let mut is_right = true
-  for part in Storage.get_stream(key)? {
+  for part in storage.get_stream(key)? {
     is_right = is_right && part.enumerate().all(fn(one) one.1 == letters[(size + one.0) % 10])
     size += part.len()
   }
@@ -36,25 +36,25 @@ fn read(key: String) -> (usize, Bool) does Storage, Fail[StorageError] {
 
 fn reading() -> Unit does Storage, Console {
   show("cut, and it goes on", fn() read("cut")?)
-  show("cut, and all at once", fn() Storage.get("cut")?.bytes.len())
+  show("cut, and all at once", fn() storage.get("cut")?.bytes.len())
   show("another one meanwhile", fn() read("changed")?)
   show("cut each time", fn() read("stuck")?)
-  show("other bytes", fn() Storage.get("damaged")?)
+  show("other bytes", fn() storage.get("damaged")?)
   show("other bytes in a stream", fn() read("damaged")?)
 }
 
 fn asking() -> Unit does Storage, Console {
   show("too much to do twice", fn() put("busy")?)
   show("does not work", fn() put("away")?)
-  show("says nothing", fn() Storage.find("silent")?)
+  show("says nothing", fn() storage.find("silent")?)
   show("another clock", fn() put("clock")?)
   show("and the next time", fn() put("clock")?)
   show("the time of the key is over", fn() put("over")?)
-  show("points elsewhere", fn() Storage.get("moved")?)
+  show("points elsewhere", fn() storage.get("moved")?)
 }
 
 fn writing() -> Unit does Storage, Async, Console {
-  let once = fn(key: String) Storage.put(key, [], About.new("text/plain"), only: IfAbsent)?
+  let once = fn(key: String) storage.put(key, [], About.new("text/plain"), only: IfAbsent)?
   show("the answer was lost", fn() once("ours")?)
   show("somebody else was first", fn() once("theirs")?)
 
@@ -70,12 +70,12 @@ fn writing() -> Unit does Storage, Async, Console {
 
 fn listing() -> Unit does Storage, Console {
   for prefix in ["deep", "cut", "page", "large"] {
-    show("a list that is ${prefix}", fn() Storage.page(prefix)?)
+    show("a list that is ${prefix}", fn() storage.page(prefix)?)
   }
-  show("a list with marks and prefixes", fn() Storage.page("")?.items.map(fn(item) item.key))
+  show("a list with marks and prefixes", fn() storage.page("")?.items.map(fn(item) item.key))
   show("a list without an end", fn() {
     let mut keys: Array[String] = []
-    for item in Storage.list("")? { keys = keys.push(item.key) }
+    for item in storage.list("")? { keys = keys.push(item.key) }
     keys
   })
 }
@@ -95,7 +95,7 @@ fn looked_at() -> Bool does Storage, Async, Clock, Log, Fail[StorageError] {
   with storage.failing("another", TimedOut("no"))
   let start = Clock.elapsed()
   let _ = async.map((0..10).to_array(), 10, fn(number) {
-    if number % 2 == 0 { let _ = Storage.get("slow")? } else { let _ = Storage.info("slow")? }
+    if number % 2 == 0 { let _ = storage.get("slow")? } else { let _ = storage.info("slow")? }
   })?
   Clock.elapsed() - start < duration"2s"
 }

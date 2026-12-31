@@ -1,12 +1,14 @@
+import std/system/console
+
 // A test gives the program its input, and collects what it writes.
 
 fn ask() -> Unit does Console {
-  Console.print("Name: ")
+  print("Name: ")
   match Console.read_line() {
-    Some(name) => Console.print_line("Hello, ${name}!")
-    None => Console.print_line("Nobody is there.")
+    Some(name) => print_line("Hello, ${name}!")
+    None => print_line("Nobody is there.")
   }
-  Console.print(Console.read_all())
+  print(console.read_all())
 }
 
 fn typed_lines[E](lines: Array[String], code: fn() -> Unit does (Console, E)) -> String does E {
@@ -23,7 +25,7 @@ fn typed_lines[E](lines: Array[String], code: fn() -> Unit does (Console, E)) ->
       resume(line)
     }
 
-    // What `Console.read_all` asks for until there is nothing.
+    // What `console.read_all` asks for until there is nothing.
     Console.read_bytes(_) => {
       let line = lines.get(next)
       next = next + 1

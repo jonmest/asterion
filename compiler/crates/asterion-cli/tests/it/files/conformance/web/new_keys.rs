@@ -10,7 +10,7 @@ use crate::program;
 use super::serving::programs::{by_node, serving};
 
 /// A server over TLS with the keys in the folder `KEYS`.
-const SERVER: &str = r#"import std/net/http (HttpServer, Route, Tls)
+const SERVER: &str = r#"import std/net/http (Route, Tls)
 import std/net/tcp
 import std/observe/log
 
@@ -19,7 +19,7 @@ fn main() {
   let keys = Tls { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  HttpServer.serve(address, [Route.all(fn(request) http.text(request.url))], tls: Some(keys))?
+  http.serve(address, [Route.all(fn(request) http.text(request.url))], tls: Some(keys))?
 }
 "#;
 
@@ -122,7 +122,7 @@ fn a_server_takes_new_keys_without_a_restart() {
 }
 
 /// A server over TLS with the keys in the folder `KEYS`, which asks its clients for certificates.
-const ASKING: &str = r#"import std/net/http (HttpServer, Route, Tls)
+const ASKING: &str = r#"import std/net/http (Route, Tls)
 import std/net/tcp
 import std/observe/log
 
@@ -132,7 +132,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let routes = [Route.all(fn(request) http.text(request.url))]
-  HttpServer.serve(address, routes, tls: Some(keys), clients: Optional("KEYS/roots.pem"))?
+  http.serve(address, routes, tls: Some(keys), clients: Optional("KEYS/roots.pem"))?
 }
 "#;
 

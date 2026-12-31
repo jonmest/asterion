@@ -1,6 +1,6 @@
-// `Files.find` looks only at the folders in which something can fit its pattern.
+// `files.find` looks only at the folders in which something can fit its pattern.
 
-import std/system/files (FileUse, Files)
+import std/system/files (FileUse)
 
 /// The folder in which a search starts, and what it finds.
 fn searched(pattern: String) -> (String, Array[String]) {
@@ -19,7 +19,7 @@ fn searched(pattern: String) -> (String, Array[String]) {
     Ok(())
   }
 
-  let found = files.checked(note) { Files.find(pattern)?.to_array() }
+  let found = files.checked(note) { files.find(pattern)?.to_array() }
   (looked.first().unwrap_or("nowhere"), found.unwrap_or(["it failed"]))
 }
 

@@ -1,6 +1,6 @@
 // `send_now` puts a value into a channel when there is room or a receiver waits, and never waits.
 
-import std/async (Async, Channel)
+import std/async (Channel)
 import std/time (Duration)
 
 test "send_now puts the value in while there is room, and gives false when the channel is full" {
@@ -25,7 +25,7 @@ test "send_now gives the value to a receiver that waits, also when the channel i
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
       let waiting = s.spawn { numbers.receive() }
-      Async.check()
+      async.check()
       let given = numbers.send_now(7)
       let stored = numbers.send_now(8)
       (given, stored, waiting.wait(), numbers.receive())

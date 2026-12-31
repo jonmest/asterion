@@ -98,8 +98,8 @@ impl Main<'_> {
         self.count += 1;
         writeln!(self.text, "  let {name}: {type_text} = {expression}").ok();
         let print = match printing {
-            Printing::Text => format!("Console.print_line(\"{name}=${{{name}}}\")"),
-            Printing::Debug => format!("Console.print_line(\"{name}=${{{name}.debug()}}\")"),
+            Printing::Text => format!("print_line(\"{name}=${{{name}}}\")"),
+            Printing::Debug => format!("print_line(\"{name}=${{{name}.debug()}}\")"),
         };
         writeln!(self.text, "  {print}").ok();
         name
@@ -209,9 +209,9 @@ impl Main<'_> {
              \x20 while {step} < {limit} {{\n\
              \x20   {total} += {step} * {factor} + {add}\n\
              \x20   {step} += 1\n\
-             \x20   Console.print_line(\"loop{tag} step=${{{step}}} total=${{{total}}}\")\n\
+             \x20   print_line(\"loop{tag} step=${{{step}}} total=${{{total}}}\")\n\
              \x20 }}\n\
-             \x20 Console.print_line(\"loop{tag} end=${{{step}}} ${{{total}}}\")\n"
+             \x20 print_line(\"loop{tag} end=${{{step}}} ${{{total}}}\")\n"
         );
         self.text.push_str(&text);
     }
@@ -314,7 +314,7 @@ impl Main<'_> {
              counts = counts.insert_with(item % {divisor}, item, fn(old, new) old * 3 % 1009 + new)\n  \
              }}\n  \
              counts = counts.remove({key})\n  \
-             Console.print_line(\"counts=${{before.debug()}} ${{counts.debug()}}\")"
+             print_line(\"counts=${{before.debug()}} ${{counts.debug()}}\")"
         );
         writeln!(self.text, "{text}").ok();
     }
@@ -322,12 +322,12 @@ impl Main<'_> {
     fn for_loops(&mut self, array: &str, list: &str) {
         writeln!(
             self.text,
-            "  for item in {array} {{ Console.print_line(\"item=${{item}}\") }}"
+            "  for item in {array} {{ print_line(\"item=${{item}}\") }}"
         )
         .ok();
         writeln!(
             self.text,
-            "  for item in {list} {{ Console.print_line(\"list item=${{item}}\") }}"
+            "  for item in {list} {{ print_line(\"list item=${{item}}\") }}"
         )
         .ok();
     }

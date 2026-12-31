@@ -26,7 +26,7 @@ fn read[T: FromColumn](value: ColumnValue) -> Result[T, String] {
   let found: Result[(T, Option[i64]), DatabaseError] = driver.answered(
     fn(_) driver.rows(["it", "none"], [[value, Null]]),
   ) {
-    Database.query_one(sql"")?
+    database.query_one(sql"")?
   }
   match found {
     Ok((value, _)) => Ok(value)
@@ -38,7 +38,7 @@ fn read[T: FromColumn](value: ColumnValue) -> Result[T, String] {
 /// Reads one order from a row.
 fn order(columns: Array[String], row: Array[ColumnValue]) -> Result[Order, DatabaseError] {
   driver.answered(fn(_) driver.rows(columns, [row])) {
-    Database.query_one(sql"select * from orders")?
+    database.query_one(sql"select * from orders")?
   }
 }
 
@@ -184,7 +184,7 @@ test "an opaque type is a column, and its function checks what is read" {
     ]
     let row: Array[ColumnValue] = [Text(name), Null, Text("Europe/Stockholm"), Text("a")]
     let booking: Result[Booking, DatabaseError] =
-      driver.answered(fn(_) driver.rows(columns, [row])) { Database.query_one(sql"")? }
+      driver.answered(fn(_) driver.rows(columns, [row])) { database.query_one(sql"")? }
     booking
   }
 
@@ -218,21 +218,21 @@ fn counted(query: Query) -> Rows {
 
 test "one, maybe, value, and affected_rows look at the number of rows" {
   let results = driver.answered(counted) {
-    let none: Result[i64, DatabaseError] = Database.query_one(sql"${0}")
-    let one: Result[i64, DatabaseError] = Database.query_one(sql"${1}")
-    let two: Result[i64, DatabaseError] = Database.query_one(sql"${2}")
-    let all: Result[Array[i64], DatabaseError] = Database.query(sql"${2}")
-    (none, one, two, all, Database.execute_count(sql"${2}"))
+    let none: Result[i64, DatabaseError] = database.query_one(sql"${0}")
+    let one: Result[i64, DatabaseError] = database.query_one(sql"${1}")
+    let two: Result[i64, DatabaseError] = database.query_one(sql"${2}")
+    let all: Result[Array[i64], DatabaseError] = database.query(sql"${2}")
+    (none, one, two, all, database.execute_count(sql"${2}"))
   }
   assert(results == (Err(NoRow), Ok(0), Err(ManyRows), Ok([0, 1]), Ok(2)))
 }
 
 test "maybe_value can find nothing, and execute gives nothing" {
   let results = driver.answered(counted) {
-    let none: Result[Option[i64], DatabaseError] = Database.query_optional(sql"${0}")
-    let one: Result[Option[i64], DatabaseError] = Database.query_optional(sql"${1}")
-    let two: Result[Option[i64], DatabaseError] = Database.query_optional(sql"${2}")
-    (none, one, two, Database.execute(sql"${2}"))
+    let none: Result[Option[i64], DatabaseError] = database.query_optional(sql"${0}")
+    let one: Result[Option[i64], DatabaseError] = database.query_optional(sql"${1}")
+    let two: Result[Option[i64], DatabaseError] = database.query_optional(sql"${2}")
+    (none, one, two, database.execute(sql"${2}"))
   }
   assert(results == (Ok(None), Ok(Some(0)), Err(ManyRows), Ok(())))
 }
@@ -284,13 +284,13 @@ fn log[T](body: fn() -> T does Database) -> (T, String) {
 test "a transaction is committed at its end and only finished after a failure" {
   let (result, asked) = log {
     database.transaction {
-      Database.execute(sql"a")?
+      database.execute(sql"a")?
       let inner = database.transaction {
-        Database.execute(sql"b")?
+        database.execute(sql"b")?
         if true { Fail.raise(DatabaseError.NoRow) }
       }
       assert(inner == Err(NoRow))
-      Database.execute(sql"c")?
+      database.execute(sql"c")?
       5
     }
   }
@@ -342,7 +342,7 @@ test "a type whose variants all hold nothing is text or an enum" {
     ]
     let row = [status, Null, List([Text("Open"), Text("InProgress")])]
     let ticket: Result[Ticket, DatabaseError] =
-      driver.answered(fn(_) driver.rows(columns, [row])) { Database.query_one(sql"")? }
+      driver.answered(fn(_) driver.rows(columns, [row])) { database.query_one(sql"")? }
     ticket
   }
 

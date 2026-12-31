@@ -27,7 +27,7 @@
 /// let written = {
 ///   with storage.in_memory
 ///   with only_reading
-///   Storage.put("a", [], About.new("text/plain"))
+///   storage.put("a", [], About.new("text/plain"))
 /// }
 /// assert(written == Err(NotAllowed("this program only reads")))
 /// ```

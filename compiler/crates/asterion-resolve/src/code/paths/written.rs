@@ -13,10 +13,8 @@ use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::tree::{Expr, ExprId, FunctionOwner};
-use crate::derive::remote::short;
-use crate::modules::item_tree::ItemKind;
+use crate::modules::module_scope;
 use crate::modules::names::{Constructor, Definition};
-use crate::modules::{module_scope, names};
 use crate::types::Owner;
 
 /// A name in a path, and the node that ends with it.
@@ -366,102 +364,6 @@ impl BodyLowering<'_> {
              `{ty}.{variant}.{function}(...)`"
         );
         Some(self.base.error(SpecRule::EXP_40, node, message))
-    }
-
-    /// Resolves an operation, or a function in the module that declares the effect.
-    fn function_of_effect(&mut self, effect: ItemId, function: &SyntaxToken) -> Expr {
-        let name = self.base.symbol(function);
-        let item = self.base.names.program.item(effect);
-        let operations = match item.map(|item| &item.kind) {
-            Some(ItemKind::Effect(operations)) => &operations[..],
-            _ => &[],
-        };
-        if operations.contains(&name) {
-            return Expr::Operation { effect, name };
-        }
-        if let Some(written) = self.written_for(effect, function) {
-            return written;
-        }
-        if let Some(error) = self.short_form_without_api(effect, function) {
-            return Expr::Error(error);
-        }
-        let (text, owner) = (function.text(), self.base.text(effect.name));
-        if let Some(ItemKind::EffectAlias) = item.map(|item| &item.kind) {
-            let node = self.base.node(function.clone());
-            let message = format!(
-                "`{owner}` is a name for several effects, and has no operations of its own: \
-                 write the effect that has `{text}`"
-            );
-            return Expr::Error(self.base.error(SpecRule::EFF_37, node, message));
-        }
-        let missing = format!("the effect `{owner}` has no operation called `{text}`");
-        let program = self.base.names.program;
-        // Whether it has the effect is checked when its types are known.
-        let found = program.functions_named(effect, name, self.base.item.file);
-        if let Some(function) = found.first() {
-            return Expr::FunctionOf {
-                of: FunctionOwner::Effect {
-                    effect,
-                    function: function.id,
-                },
-                name,
-            };
-        }
-        let home = program.modules.place_of(effect);
-        let base = &mut self.base;
-        let found = base.item_of_module(home, function, &missing, operations);
-        match found.map(module_scope::definition) {
-            Ok(Definition::Function(function)) => Expr::FunctionOf {
-                of: FunctionOwner::Effect { effect, function },
-                name,
-            },
-            Ok(_) => {
-                let node = self.base.node(function.clone());
-                let message = format!("`{}` is not a function", function.text());
-                Expr::Error(self.base.error(SpecRule::EXP_40, node, message))
-            }
-            Err(error) => Expr::Error(error),
-        }
-    }
-
-    /// The error for `Notes.at` and the other short forms of `deriving (Remote)` when the module of
-    /// the effect has no function `fn api() -> Api`, without which they are not written (PRG-20).
-    fn short_form_without_api(
-        &mut self,
-        effect: ItemId,
-        function: &SyntaxToken,
-    ) -> Option<ErrorReported> {
-        let program = self.base.names.program;
-        let owner = program.text(effect.name);
-        let through = program.symbols.intern(&format!("{owner}.through"));
-        let derived = (program.trees)(effect.file).named(through)?;
-        if derived.written_for != Some(effect) || !short::is_short_form(function.text()) {
-            return None;
-        }
-        let node = self.base.node(function.clone());
-        let message = format!(
-            "`deriving (Remote)` writes `{owner}.{}` only next to a function `api() -> Api`, which \
-             says where the service answers; declare it in the module of `{owner}`",
-            function.text()
-        );
-        Some(self.base.error(SpecRule::PRG_20, node, message))
-    }
-
-    /// `Notes.through`, which `deriving (Remote)` wrote for the effect (PRG-20).
-    fn written_for(&mut self, effect: ItemId, function: &SyntaxToken) -> Option<Expr> {
-        let program = self.base.names.program;
-        let name = format!("{}.{}", program.text(effect.name), function.text());
-        let tree = (program.trees)(effect.file);
-        let item = tree.named(program.symbols.intern(&name))?;
-        if item.written_for != Some(effect) {
-            return None;
-        }
-        if !item.visible_to(self.base.item.file, program.modules) {
-            let place = self.base.place(self.base.node(function.clone()));
-            let report = names::private(item, &name, place);
-            return Some(Expr::Error(self.base.diagnostics.error(report)));
-        }
-        Some(Expr::Function(item.id))
     }
 
     pub(crate) fn constructor(

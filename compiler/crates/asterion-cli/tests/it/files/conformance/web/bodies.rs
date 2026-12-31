@@ -56,7 +56,7 @@ server.listen(0, "127.0.0.1", () => console.log(server.address().port));
 const CLIENT: &str = r#"import std/net/http (Http)
 
 fn shown(path: String) -> String does Http {
-  match Http.get("http://127.0.0.1:PORT${path}") {
+  match http.get("http://127.0.0.1:PORT${path}") {
     Ok(response) => "read ${response.read_text().unwrap_or("?")}"
     Err(error) => match error.problem {
       Other(_) => "Other"
@@ -122,13 +122,13 @@ fn what_comes_after_the_end_of_an_encoded_body_is_read_as_fetch_does() {
 }
 
 /// Sends a body of 20 MB ten times, and prints how each one ended.
-const LARGE: &str = r#"import std/net/http (Http, Request)
+const LARGE: &str = r#"import std/net/http (Request)
 
 fn main() {
   let body = Array.repeat(65, 20000000)
   for _ in 0..10 {
     let request = Request.new(Post, "http://127.0.0.1:PORT/").with_body(body, "application/octet-stream")
-    match Http.send(request) {
+    match http.send(request) {
       Err({ problem: Status(answer), .. }) => print_line("${answer.status} ${answer.read_text().unwrap_or("?")}")
       Err(error) => print_line(error.problem.debug())
       Ok(answer) => print_line("${answer.status} ${answer.read_text().unwrap_or("?")}")

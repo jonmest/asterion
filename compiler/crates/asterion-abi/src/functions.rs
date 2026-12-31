@@ -80,7 +80,7 @@ macro_rules! with_runtime_functions {
             fn ast_async_wait(task) -> Pair = AsyncWait;
             /// `task.cancel()` (EFF-36).
             fn ast_async_cancel(task) -> Nothing = AsyncCancel;
-            /// `Async.check()` with the handlers of the call and the key of `Async` (EFF-36).
+            /// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
             fn ast_async_check(handlers, key) -> Pair = AsyncCheck;
             /// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).
             fn ast_async_timeout(micros, body, handlers, key, objects) -> Pair = AsyncTimeout;
@@ -90,7 +90,7 @@ macro_rules! with_runtime_functions {
             /// Runs a closure with handlers of the system besides those of the call, for a test. `added` has
             /// the key and the handler of each (PRG-224).
             fn ast_with_system(body, handlers, added) -> Pair = WithSystem;
-            /// A number by chance from 0 to a million, for `Async.sleep_about`.
+            /// A number by chance from 0 to a million, for `async.sleep_about`.
             fn ast_async_chance(handlers, key) -> Word = AsyncChance;
             /// `Lock.new(at_most:)` (EFF-47).
             fn ast_async_lock(places) -> Word = AsyncLock;

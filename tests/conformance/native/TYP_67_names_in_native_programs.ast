@@ -1,6 +1,6 @@
 // Names for the outside in what only a native program has: options, settings, and rows of a database.
 
-import std/database (Database, DatabaseError, sql)
+import std/database (DatabaseError, sql)
 import std/database/driver (rows)
 import std/system/args (Program)
 import std/system/env
@@ -95,7 +95,7 @@ test "a row is read from the columns with these names" {
 
   let read = fn(names: Array[String]) {
     let ticket: Result[Ticket, DatabaseError] =
-      driver.answered(fn(_) rows(names)) { Database.query_one(sql"")? }
+      driver.answered(fn(_) rows(names)) { database.query_one(sql"")? }
     ticket
   }
   assert(read(["ticketId", "end"]) == Ok(Ticket { id: 7, status: Closed }))

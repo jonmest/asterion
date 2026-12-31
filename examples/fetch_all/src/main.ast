@@ -40,8 +40,8 @@ fn main() {
     async.timeout(Duration.millis(500)) { load_five() }
   }?
   match pages {
-    Some(text) => Console.print_line(text)
-    None => Console.print_line("The pages took too long to load.")
+    Some(text) => print_line(text)
+    None => print_line("The pages took too long to load.")
   }
 }
 

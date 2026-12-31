@@ -3,6 +3,7 @@
 /// Run it with `asterion run examples/static_site -- --help`.
 
 import std/system/args (Program)
+import std/system/console
 import std/system/env (Env)
 import std/system/files (FileError, Files)
 import std/system/paths
@@ -55,28 +56,28 @@ fn page(text: String) -> (String, String) {
 
 /// Makes the whole site, and gives the number of its pages.
 fn build(options: Options) -> usize does Files, Fail[FileError] {
-  let layout = Files.read_text(paths.join(options.from, "layout.html"))?
-  Files.copy_folder(options.from, options.to, leave_out: ["*.md", "layout.html"])?
+  let layout = files.read_text(paths.join(options.from, "layout.html"))?
+  files.copy_folder(options.from, options.to, leave_out: ["*.md", "layout.html"])?
 
-  let texts = Files.find("${options.from}/**/*.md")?
+  let texts = files.find("${options.from}/**/*.md")?
   for file in texts {
-    let (title, content) = page(Files.read_text(file)?)
+    let (title, content) = page(files.read_text(file)?)
     let below = paths.relative(file, options.from).unwrap_or(file)
     let place = paths.with_extension(paths.join(options.to, below), "html")
-    Files.write_text(place, layout.replace("TITLE", title).replace("CONTENT", content))?
+    files.write_text(place, layout.replace("TITLE", title).replace("CONTENT", content))?
   }
   texts.len()
 }
 
 /// Makes the site after each change. A mistake in a file is shown, and does not end it.
 fn follow(options: Options) -> Unit does Console, Files, Fail[FileError] {
-  for changes in Files.watch(options.from)? {
+  for changes in files.watch(options.from)? {
     for change in changes {
       print_line("${change.kind.debug()} ${paths.shown(change.path)}")
     }
     match build(options) {
       Ok(count) => print_line("${count} pages")
-      Err(problem) => Console.print_error("error: ${problem}")
+      Err(problem) => console.print_error("error: ${problem}")
     }
   }
 }
@@ -105,26 +106,26 @@ fn with_site[E](body: fn(Options) -> Unit does (Files, E)) -> Unit does E {
 test "texts become pages, and other files are copied" {
   with options = with_site
   assert(build(options)? == 2)
-  let index = Files.read_text("out/index.html")?
+  let index = files.read_text("out/index.html")?
   assert(
     index
       == "<title>Hello</title><h1>Hello</h1>\n<p>One &lt; two</p>\n<ul><li>a</li><li>b</li></ul>",
   )
-  assert(Files.list("out")? == ["index.html", "notes", "style.css"])
+  assert(files.list("out")? == ["index.html", "notes", "style.css"])
 }
 
 test "a change makes the site again, and a mistake does not end it" {
   with options = with_site
 
   // In memory, a watch ends when nothing changed since the last look.
-  let changes = Files.watch("in")
-  Files.write_text("in/notes/2.md", "# Second\n")?
+  let changes = files.watch("in")
+  files.write_text("in/notes/2.md", "# Second\n")?
 
   assert(
     changes.next()?.map(fn(changes) changes.map(fn(change) change.path)) == Some(["in/notes/2.md"]),
   )
 
-  assert(build(options)? == 3 && Files.exists("out/notes/2.html")?)
+  assert(build(options)? == 3 && files.exists("out/notes/2.html")?)
   Files.remove("in/layout.html")?
 
   let failed = build(options).map_err(fn(problem) "${problem}")

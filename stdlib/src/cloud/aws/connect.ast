@@ -175,7 +175,7 @@ fn renew(keeper: Keeper) -> Unit does Http, Files, Clock, Async {
     let _ = asked(keeper)
     // The old ones still work, and whoever asks meanwhile rings again.
     if lasting(keeper, early).is_none() {
-      Async.sleep_about(pause)
+      async.sleep_about(pause)
     }
   }
 }

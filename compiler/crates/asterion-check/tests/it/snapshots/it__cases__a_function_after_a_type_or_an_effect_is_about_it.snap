@@ -14,7 +14,8 @@ pub fn draw(text: String) -> Unit does Screen { Screen.show(text) }
 //! file: main
 import units (Meters, Seconds, Screen, Printer)
 fn fine() -> Seconds does Screen {
-  Screen.draw("a")
+  Screen.show("a")
+  units.draw("a")
   let _ = Meters.parse_meters("1")
   Seconds.parse("1")
 }
@@ -22,9 +23,12 @@ fn a() -> Seconds { Meters.parse("1") }
 fn b() -> i32 { Meters.version() }
 fn c() -> Unit does Screen, Printer { Printer.draw("a") }
 fn d() -> i32 { Screen.version() }
+fn f() -> Unit does Screen { Screen.draw("a"); units.show("a") }
 fn e() -> Array[Seconds] { ["1"].map(Meters.parse) }
-=> main:7 error[EXP-40] `Meters.parse`: there is no `Meters.parse`: `parse` in `units` gives `Seconds` (for `Meters`, write `units.parse_meters(...)`) (for `Seconds`, write `Seconds.parse(...)`)
-=> main:8 error[EXP-40] `Meters.version`: there is no `Meters.version`: `version` in `units` neither takes nor gives `Meters` (write `units.version(...)`)
-=> main:9 error[EXP-40] `Printer.draw`: `Printer` has no operation `draw`, and `draw` in `units` does not use `Printer` (`draw` uses `Screen`: write `Screen.draw(...)`) (the operation of `Printer` is `feed`)
-=> main:10 error[EXP-40] `Screen.version`: `Screen` has no operation `version`, and `version` in `units` does not use `Screen` (it uses no effect of this module: write `units.version(...)`) (the operation of `Screen` is `show`)
-=> main:11 error[EXP-40] `Meters.parse`: there is no `Meters.parse`: `parse` in `units` gives `Seconds` (for `Meters`, write `units.parse_meters(...)`) (for `Seconds`, write `Seconds.parse(...)`)
+=> main:8 error[EXP-40] `Meters.parse`: there is no `Meters.parse`: `parse` in `units` gives `Seconds` (for `Meters`, write `units.parse_meters(...)`) (for `Seconds`, write `Seconds.parse(...)`)
+=> main:9 error[EXP-40] `Meters.version`: there is no `Meters.version`: `version` in `units` neither takes nor gives `Meters` (write `units.version(...)`)
+=> main:10 error[EXP-40] `Printer.draw`: `draw` is a function of `units` and no operation of `Printer` (hint: write `units.draw(...)`)
+=> main:11 error[EXP-40] `Screen.version`: `version` is a function of `units` and no operation of `Screen` (hint: write `units.version(...)`)
+=> main:12 error[EXP-40] `Screen.draw`: `draw` is a function of `units` and no operation of `Screen` (hint: write `units.draw(...)`)
+=> main:12 error[MOD-24] `show`: `units` does not declare `show` (hint: `show` is an operation of the effect `Screen`: write `Screen.show(...)`)
+=> main:13 error[EXP-40] `Meters.parse`: there is no `Meters.parse`: `parse` in `units` gives `Seconds` (for `Meters`, write `units.parse_meters(...)`) (for `Seconds`, write `Seconds.parse(...)`)

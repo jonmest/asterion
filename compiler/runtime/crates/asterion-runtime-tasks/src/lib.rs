@@ -13,7 +13,7 @@
 //! scopes have locks of their own and are found by their numbers in `registry`; what tasks share
 //! beyond them is in one table under a lock (`world`), which is never held while code of the program
 //! runs. Starting, running, and ending a task, sends, receives, and the wakes that they cause do not
-//! take it: a task, a scope, and a channel have locks of their own (`cells`, `scopes`). What a value reaches is marked shared
+//! take it: a task, a scope, a channel, and a `Lock` have locks of their own (`cells`, `scopes`). What a value reaches is marked shared
 //! when a task of `main` hands it to another task, so that its counts change atomically from then
 //! on (the scheme of Lean 4, decision 0027).
 
@@ -58,7 +58,8 @@ pub use waiting::deliver::{Deliver, Step};
 
 // The names that the parts use from each other.
 use natives::{
-    Native, channel_from, channel_object, id_of, native, option, results, shape, stop_results,
+    Native, channel_from, channel_object, id_of, lock_from, lock_object, native, option, results,
+    shape, stop_results,
 };
 use running::{
     Clock, Running, Target, answer, cancelled, closure_target, current, current_of, enter,

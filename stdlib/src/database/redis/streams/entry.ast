@@ -103,7 +103,7 @@ pub(pkg) fn follow[E](
         }
         Err(error) if !line.now().was_there || !error.is_temporary() => Fail.raise(error)
         Err(_) => {
-          Async.sleep_about(pause)
+          async.sleep_about(pause)
           pause = pause.times(2).min(duration"5s")
         }
       }

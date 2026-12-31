@@ -20,7 +20,7 @@
 ///   let archive = zip.open_file("notes.zip")?
 ///   assert(archive.entries().map(fn(entry) entry.name) == ["notes/today.txt"])
 ///   archive.extract("unpacked")?
-///   assert(Files.read_text("unpacked/notes/today.txt") == Ok("Buy milk"))
+///   assert(files.read_text("unpacked/notes/today.txt") == Ok("Buy milk"))
 /// }
 /// ```
 

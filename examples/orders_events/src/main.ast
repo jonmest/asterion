@@ -2,7 +2,7 @@
 
 import std/async
 import std/encoding (Encode)
-import std/net/http (HttpError, HttpServer, Refusal, Request, Response, Route)
+import std/net/http (HttpError, Refusal, Request, Response, Route)
 import std/net/kafka (Kafka, KafkaError, Message)
 import std/observe/log
 import std/system/env (Env)
@@ -32,7 +32,7 @@ fn take(request: Request) -> Response does Kafka, Random, Fail[Refusal], Fail[Ka
 fn main() {
   with log.to_standard_error
   with kafka.client(Env.variable("KAFKA_SERVERS")?)?
-  HttpServer.serve("127.0.0.1:8085", routes())?
+  http.serve("127.0.0.1:8085", routes())?
 }
 
 /// Answers a request with topics that are only in memory, and gives the messages as well.

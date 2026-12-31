@@ -31,7 +31,7 @@ pub(pkg) effect GrpcCaller {
 }
 
 /// The value of the first header of the caller with this name, without regard to case.
-pub fn header(name: local String) -> Option[String] does GrpcCaller {
+pub(pkg) fn header(name: local String) -> Option[String] does GrpcCaller {
   let name = name.to_lower()
   GrpcCaller.headers().find(fn(header) header.name == name).map(fn(header) header.value)
 }

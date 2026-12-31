@@ -2,7 +2,7 @@
 
 import std/database (Database, DatabaseError)
 import std/database/sqlite
-import std/net/http (HttpServer, Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, Route)
 import std/observe/log
 import std/system/env (Env)
 import std/time (Clock, Time)
@@ -44,8 +44,8 @@ fn remove(request: Request) -> Response does Database, Fail[Refusal], Fail[Datab
 fn main() {
   with log.to_standard_error
   with sqlite.database(Env.arguments().first().unwrap_or("notes.db"))?
-  Database.migrate(notes.migrations())?
-  HttpServer.serve("127.0.0.1:8087", service())?
+  database.migrate(notes.migrations())?
+  http.serve("127.0.0.1:8087", service())?
 }
 
 /// Runs `body` with an empty database, in which SQLite does everything that it does with a file.
@@ -53,7 +53,7 @@ fn with_notes[T](body: fn() -> T does (Database, Clock, Fail[DatabaseError])) ->
   let with_tables = fn() {
     with sqlite.in_memory
     attempt {
-      Database.migrate(notes.migrations())?
+      database.migrate(notes.migrations())?
       body()?
     }
   }

@@ -155,7 +155,7 @@ pub fn add_file[E](
 
   with archive.turn.alone
   let mut packing = begin_stream(archive, name, Some(info.changed), info.permissions)?
-  for part in Files.parts(path)? {
+  for part in files.parts(path)? {
     packing = pack_part(archive, packing, part)
   }
   end_stream(archive, packing)
@@ -172,7 +172,7 @@ pub fn add_folder[E](
   path: String,
   leave_out: Array[String] = [],
 ) -> Unit does Files, Fail[ZipError], Fail[FileError], E {
-  for entry in Files.walk(path, leave_out:)? {
+  for entry in files.walk(path, leave_out:)? {
     let below = paths.relative(entry.path, path).unwrap_or(entry.path)
     let name = paths.join(name, below)
 

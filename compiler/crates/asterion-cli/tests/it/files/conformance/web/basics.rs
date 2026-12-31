@@ -4,7 +4,7 @@ use crate::files::conformance::same;
 
 /// A server in parts that reads a body in parts, answers in parts, fails, and answers with 404,
 /// and the client, which sends whole bodies and bodies in parts, and fails in the ways of `fetch`.
-const WEB: &str = r#"import std/net/http (Client, Http, HttpError, HttpServer, HttpStream, Request, Response, Route)
+const WEB: &str = r#"import std/net/http (Client, HttpError, HttpStream, Request, Response, Route)
 import std/observe/log
 
 fn routes() -> Array[Route[HttpStream]] {
@@ -40,7 +40,7 @@ fn shown(result: Result[Response, HttpError]) -> String {
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with base = http.served(fn() HttpServer.serve("127.0.0.1:0", routes())?)?
+  with base = http.served(fn() http.serve("127.0.0.1:0", routes())?)?
   let client = Client.new(base)
   print_line(shown(client.get("/missing")))
   let asked = Request.new(Post, "/x").with_body("hello".to_bytes(), "text/plain").with_header("x-test", "yes")
@@ -51,8 +51,8 @@ fn main() {
   })))
   print_line(shown(client.get("/parts")))
   print_line(shown(client.get("/fail")))
-  print_line(shown(Http.get("http://127.0.0.1:1/")))
-  print_line(shown(Http.get("/relative")))
+  print_line(shown(http.get("http://127.0.0.1:1/")))
+  print_line(shown(http.get("/relative")))
   print_line(shown(client.send_stream(Request.new(Get, "/x"), fn(_) ())))
 }
 "#;
@@ -79,7 +79,7 @@ fn a_web_server_answers_the_client_of_its_own_program() {
 const LEFT: &str = r#"import std/async (Async)
 import std/observe/log
 import std/time (Duration)
-import std/net/http (Http, HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 
 fn slow(request: Request) -> Response does Async, Console {
   if request.path() == "/ready" {
@@ -93,9 +93,9 @@ fn slow(request: Request) -> Response does Async, Console {
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(slow)])?)?
-  let _ = Http.get("${url}/ready")?
-  let answer = async.timeout(Duration.millis(300), fn() Http.get("${url}/left"))
+  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.all(slow)])?)?
+  let _ = http.get("${url}/ready")?
+  let answer = async.timeout(Duration.millis(300), fn() http.get("${url}/left"))
   print_line("the client left: ${answer.is_none()}")
   Async.sleep(Duration.millis(300))
   print_line("the scope ends")
