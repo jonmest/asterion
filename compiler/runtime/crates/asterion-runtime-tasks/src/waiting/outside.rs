@@ -107,7 +107,7 @@ pub fn park(work: Work, start: impl FnOnce(Deliver) -> Abort) -> Parked {
         return stopping::stop_main_here().map_or(Parked::Outside, Parked::Stopped);
     };
     let slot = Slot::new();
-    let busy = &running.cell.counts.busy;
+    let busy = &running.cell.counts().busy;
     busy.fetch_add(1, Ordering::AcqRel);
     if let Err(stop) = waits(&running.cell, work, &slot) {
         busy.fetch_sub(1, Ordering::AcqRel);
@@ -347,11 +347,7 @@ mod tests {
                         held: true,
                     };
                     let ended = Cell::new(7, &cell.origin(), new);
-                    cells::schedule(
-                        wake_waiter(cell, &ended, Ended::Value(3))
-                            .into_iter()
-                            .collect(),
-                    );
+                    cells::schedule(wake_waiter(cell, &ended, Ended::Value(3)));
                 })
             };
             vec![work, task(8), task(7)]

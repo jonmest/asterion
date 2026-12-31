@@ -149,8 +149,8 @@ pub(crate) fn after(action: After) {
 }
 
 /// Runs a task of `main` until it waits or ended.
-pub(super) fn run_one(cell: &Arc<Cell>) {
-    let cell = &step(cell);
+pub(super) fn run_one(cell: Arc<Cell>) {
+    let cell = step(cell);
     let again = {
         let mut hot = cell.hot();
         let again = matches!(hot.state, State::Ready);
@@ -158,10 +158,10 @@ pub(super) fn run_one(cell: &Arc<Cell>) {
         again
     };
     if again {
-        queues::put(Ready::Task(Arc::clone(cell)), Turn::Last);
+        queues::put(Ready::Task(cell), Turn::Last);
         return;
     }
-    if cell.counts.busy.fetch_sub(1, Ordering::AcqRel) == 1 {
+    if cell.counts().busy.fetch_sub(1, Ordering::AcqRel) == 1 {
         with(|world| check_end(world, cell.scheduler));
     }
 }
@@ -169,15 +169,15 @@ pub(super) fn run_one(cell: &Arc<Cell>) {
 /// Runs a task that is ready until it ends or waits. A wait for a scheduler further out puts this
 /// one aside as a whole. Gives back the task whose code the fiber ran last: the body of a scope
 /// that runs on the fiber of the task that opened it, or that task again once the body ended.
-pub(super) fn step(cell: &Arc<Cell>) -> Arc<Cell> {
-    let Some((fiber, answer)) = start(cell) else {
-        return Arc::clone(cell);
+pub(super) fn step(cell: Arc<Cell>) -> Arc<Cell> {
+    let Some((fiber, answer)) = start(&cell) else {
+        return cell;
     };
     let mut running = Running {
         scheduler: cell.scheduler,
         task: cell.id,
         clock: cell.clock,
-        cell: Arc::clone(cell),
+        cell,
     };
     let mut answer = answer;
     loop {
@@ -288,7 +288,7 @@ mod tests {
         let task = Cell::new(registry::next(), &running.cell.origin(), new);
         registry::add_task(&task);
         let woken = task.queue(&mut task.hot(), Place::Back);
-        cells::schedule(woken.into_iter().collect());
+        cells::schedule(woken);
     }
 
     /// Starts tasks that keep every other thread but the spare ones busy until the sender goes, and waits until they do.

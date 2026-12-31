@@ -147,7 +147,7 @@ impl Deliver {
             let is_for_this = on.is_some_and(|on| Arc::ptr_eq(on, &self.slot));
             (matches!(hot.state, State::Waiting(_)) && is_for_this).then(|| with(hot))
         });
-        cells::schedule(woken.into_iter().collect());
+        cells::schedule(woken);
     }
 }
 
