@@ -19,7 +19,7 @@ use std::ptr;
 use crate::reuse::large;
 use crate::reuse::slabs::{self, CLASSES};
 use crate::reuse::watched;
-use crate::{memory, samples};
+use crate::{checks, memory, samples};
 
 /// The blocks that a thread keeps of a class, and the part of its slab that is not cut yet.
 #[derive(Clone, Copy)]
@@ -220,6 +220,7 @@ const ALIGN: usize = 16;
 // alignment of its layout, and goes back to `free`, which tells the two apart by their address.
 unsafe impl GlobalAlloc for Allocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        checks::count_block(layout.size());
         if layout.align() <= ALIGN {
             return allocate(layout.size());
         }

@@ -1,5 +1,10 @@
-//! How many calls of the system the everyday operations of tasks and servers make. A call takes as long as hundreds of
-//! calls of a function, and one that wakes a thread ten times that, so none shall creep in unseen (decision 0114).
+//! What the everyday operations of tasks, files, connections, databases, and servers need: calls of the system, objects,
+//! and memory. A call takes as long as hundreds of calls of a function, and one that wakes a thread ten times that, so
+//! none shall creep in unseen (decision 0114). An object that nobody needs, or bytes that are copied once more, are
+//! slower to find, as each costs little (decision 0130).
+//!
+//! `ASTERION_CHECK_OBJECTS` counts the objects of the program and the blocks that the runtime library takes for itself.
+//! What is copied ends in one of them, so their bytes say how much that is.
 //!
 //! `strace` counts them. If it is not there, the tests pass and say so in `target/tmp`, which `just test` prints.
 //! Each program runs twice, and the difference is what the operations alone need. Only one operation runs at a time:
@@ -14,14 +19,16 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
+use crate::files::conformance::tls;
 use crate::files::folder;
 use crate::program;
+use crate::services::postgres::server::Server;
 
 /// How many times an operation runs, the first and the second time. What happens once in a while then hardly counts.
 const TIMES: [u32; 2] = [5000, 25_000];
 
-/// The same for requests, which take longer.
-const REQUESTS: [u32; 2] = [500, 2500];
+/// The same for requests and what else takes longer.
+const REQUESTS: [u32; 2] = [300, 1300];
 
 /// Starts `strace`, which counts the calls of a program and its threads into `counts`. The one that watches the threads
 /// sleeps as long as anything runs, so its pauses belong to no operation.
@@ -60,8 +67,18 @@ fn built(operation: &str) -> PathBuf {
     folder.join("dist/main")
 }
 
-/// Sends requests on one connection, one after the other, and then the one that ends the server.
-fn ask(address: &str, times: u32) {
+/// A request, and what its answer ends with.
+fn request(path: &str) -> (String, &str) {
+    if path == "/body" {
+        let body = "sixteen letters!";
+        let head = "POST /body HTTP/1.1\r\nhost: a\r\ncontent-length: 16";
+        return (format!("{head}\r\n\r\n{body}"), body);
+    }
+    (format!("GET {path} HTTP/1.1\r\nhost: a\r\n\r\n"), path)
+}
+
+/// Sends requests for `path` on one connection, one after the other, and then the one that ends the server.
+fn ask(address: &str, path: &str, times: u32) {
     let connect = || TcpStream::connect(address).ok();
     let mut tries = 0;
     let mut connection = loop {
@@ -72,12 +89,12 @@ fn ask(address: &str, times: u32) {
         assert!(tries < 1000, "nobody listens at {address}");
         thread::sleep(Duration::from_millis(5));
     };
-    let paths = (0..times).map(|_| "/short").chain(["/end"]);
+    let paths = (0..times).map(|_| path).chain(["/end"]);
     for path in paths {
-        let request = format!("GET {path} HTTP/1.1\r\nhost: a\r\n\r\n");
+        let (request, end) = request(path);
         connection.write_all(request.as_bytes()).unwrap();
         let mut answer = Vec::new();
-        while !answer.ends_with(path.as_bytes()) {
+        while !answer.ends_with(end.as_bytes()) {
             let mut part = [0; 1024];
             let count = connection.read(&mut part).unwrap();
             assert!(count > 0, "the server closed the connection");
@@ -86,24 +103,51 @@ fn ask(address: &str, times: u32) {
     }
 }
 
-/// The calls that a program makes that does the operation so many times: how many of each, and all together.
-fn counted(program: &Path, operation: &str, times: u32) -> (String, u32) {
-    let counts = program.with_extension("txt");
-    let mut child = strace(&counts)
-        .arg(program)
-        .args([operation, &times.to_string()])
-        .stdout(Stdio::piped())
-        .spawn()
+/// The same with HTTP/2 and TLS: the program itself is the client, in a process of its own that nobody counts.
+fn ask_encrypted(program: &Path, address: &str, times: u32) {
+    let port = address.rsplit(':').next().unwrap();
+    let asked = Command::new(program)
+        .args(["ask", &times.to_string()])
+        .arg(format!("https://localhost:{port}"))
+        .env("SSL_CERT_FILE", tls::certificates().join("root.pem"))
+        .output()
         .unwrap();
+    let errors = String::from_utf8_lossy(&asked.stderr);
+    assert!(asked.status.success(), "{errors}");
+}
+
+/// Runs the program with `command`, and gives back what it wrote about errors.
+fn run(mut command: Command, program: &Path, operation: Operation<'_>, times: u32) -> String {
+    let started = command
+        .args([operation.name, &times.to_string()])
+        .arg(operation.place)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = started.spawn().unwrap();
     let mut printed = BufReader::new(child.stdout.take().unwrap());
-    if operation == "requests" {
+    if let Some(path) = operation.path {
         let mut address = String::new();
         printed.read_line(&mut address).unwrap();
-        ask(address.trim(), times);
+        if operation.name == "encrypted" {
+            ask_encrypted(program, address.trim(), times);
+        } else {
+            ask(address.trim(), path, times);
+        }
     }
     let mut rest = String::new();
     printed.read_to_string(&mut rest).unwrap();
-    assert!(child.wait().unwrap().success(), "{rest}");
+    let output = child.wait_with_output().unwrap();
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(output.status.success(), "{rest}{errors}");
+    errors
+}
+
+/// The calls that a program makes that does the operation so many times: how many of each, and all together.
+fn calls(program: &Path, operation: Operation<'_>, times: u32) -> (String, u32) {
+    let counts = program.with_extension("txt");
+    let mut command = strace(&counts);
+    command.arg(program);
+    run(command, program, operation, times);
     // A line has the share of the time, two times, the number of calls, sometimes that of errors, and the name.
     let table = String::from_utf8(folder::read(&counts)).unwrap();
     let calls = table.lines().filter(|line| !line.ends_with("total"));
@@ -112,44 +156,343 @@ fn counted(program: &Path, operation: &str, times: u32) -> (String, u32) {
     (table, sum)
 }
 
-/// Checks that each of `operation` makes at most `most` calls. The limits leave room for a busy machine, where the
-/// watcher takes a thread for held up that only waits for its core.
-fn makes_at_most(operation: &str, times: [u32; 2], most: f64) {
+/// The objects that the program makes, the blocks that the runtime library takes, and the bytes of both.
+fn memory(program: &Path, operation: Operation<'_>, times: u32) -> [u32; 3] {
+    let mut command = Command::new(program);
+    command.env("ASTERION_CHECK_OBJECTS", "1");
+    let errors = run(command, program, operation, times);
+    let made = |what: &str| -> [u32; 2] {
+        let line = errors.lines().find_map(|line| line.strip_prefix(what));
+        let (count, bytes) = line.unwrap().split_once(", with ").unwrap();
+        [count, bytes.trim_end_matches(" bytes")].map(|number| number.parse().unwrap())
+    };
+    let [objects, of_objects] = made("objects made: ");
+    let [blocks, of_blocks] = made("blocks made: ");
+    [objects, blocks, of_objects + of_blocks]
+}
+
+/// What an operation is, and where.
+#[derive(Clone, Copy)]
+struct Operation<'operation> {
+    name: &'operation str,
+    /// The path that is asked for, if a server does it.
+    path: Option<&'operation str>,
+    /// The third argument of the program.
+    place: &'operation str,
+    times: [u32; 2],
+}
+
+impl<'operation> Operation<'operation> {
+    fn new(name: &'operation str) -> Operation<'operation> {
+        Operation {
+            name,
+            path: None,
+            place: "",
+            times: TIMES,
+        }
+    }
+
+    fn at(self, place: &'operation str) -> Operation<'operation> {
+        Operation { place, ..self }
+    }
+
+    fn asking(self, path: &'operation str) -> Operation<'operation> {
+        Operation {
+            path: Some(path),
+            times: REQUESTS,
+            ..self
+        }
+    }
+}
+
+/// The most that an operation needs each time. The limits leave room for a busy machine, where the watcher takes a
+/// thread for held up that only waits for its core.
+struct Most {
+    calls: f64,
+    objects: f64,
+    blocks: f64,
+    /// Of the objects and the blocks.
+    bytes: f64,
+}
+
+/// Checks that `operation` needs at most `most` each time.
+fn needs_at_most(operation: Operation<'_>, most: &Most) {
+    let Operation { name, times, .. } = operation;
+    let program = built(&operation.path.map_or(name.to_owned(), |path| {
+        format!("{name}_{}", path.trim_start_matches('/'))
+    }));
+    let [few, many] = times;
+    let each = |of_few: u32, of_many: u32| {
+        (f64::from(of_many) - f64::from(of_few)) / f64::from(many - few)
+    };
+    let [with_few, with_many] = times.map(|times| memory(&program, operation, times));
+    let [objects, blocks, bytes] = [0, 1, 2].map(|at| each(with_few[at], with_many[at]));
+    let needed = format!("each `{name}`: {objects} objects, {blocks} blocks, {bytes} bytes");
+    assert!(
+        objects <= most.objects && blocks <= most.blocks && bytes <= most.bytes,
+        "{needed}, and not {}, {}, {}",
+        most.objects,
+        most.blocks,
+        most.bytes
+    );
     if !is_there() {
         return;
     }
-    let program = built(operation);
-    let [few, many] = times.map(|times| (times, counted(&program, operation, times)));
-    let calls = f64::from(many.1.1) - f64::from(few.1.1);
-    let each = calls / f64::from(many.0 - few.0);
-    let table = &many.1.0;
+    let [with_few, with_many] = times.map(|times| calls(&program, operation, times));
+    let calls = each(with_few.1, with_many.1);
+    let table = &with_many.0;
     assert!(
-        each <= most,
-        "{each} calls for each of `{operation}`, and not {most}:\n{table}"
+        calls <= most.calls,
+        "each `{name}`: {calls} calls, and not {}:\n{table}",
+        most.calls
     );
+}
+
+/// A file with a line for each time that a line is read, and more than all parts that are read.
+fn file(name: &str) -> String {
+    let file = folder::empty(&format!("calls_file_{name}")).join("lines.txt");
+    folder::write(
+        &file,
+        &"a line of a file with some words in it\n".repeat(700_000),
+    );
+    file.to_str().unwrap().to_owned()
+}
+
+/// A place for a file that is not there yet.
+fn new_file(name: &str) -> String {
+    let file = folder::empty(&format!("calls_new_{name}")).join("new");
+    file.to_str().unwrap().to_owned()
 }
 
 // It is read, answered, and the next one is waited for. Nobody is woken.
 // [PRG-18]
 #[test]
 fn a_request_on_an_open_connection_makes_three_calls() {
-    makes_at_most("requests", REQUESTS, 3.5);
+    let place = new_file("requests");
+    needs_at_most(
+        Operation::new("requests").asking("/short").at(&place),
+        &Most {
+            calls: 3.5,
+            objects: 95.0,
+            blocks: 26.0,
+            bytes: 8_000.0,
+        },
+    );
+}
+
+// [PRG-18]
+#[test]
+fn a_request_with_a_body_makes_no_call_more() {
+    let place = new_file("bodies");
+    needs_at_most(
+        Operation::new("requests").asking("/body").at(&place),
+        &Most {
+            calls: 4.0,
+            objects: 117.0,
+            blocks: 38.0,
+            bytes: 19_000.0,
+        },
+    );
+}
+
+// [PRG-18], [PRG-70]
+#[test]
+fn a_request_that_waits_for_a_query_needs_what_both_need() {
+    let place = new_file("waiting");
+    needs_at_most(
+        Operation::new("requests").asking("/query").at(&place),
+        &Most {
+            calls: 16.0,
+            objects: 137.0,
+            blocks: 68.0,
+            bytes: 13_500.0,
+        },
+    );
+}
+
+// [PRG-18]
+#[test]
+fn a_request_with_encryption_and_http_2_makes_three_calls() {
+    let place = tls::certificates();
+    needs_at_most(
+        Operation::new("encrypted")
+            .asking("/short")
+            .at(place.to_str().unwrap()),
+        &Most {
+            calls: 3.5,
+            objects: 103.0,
+            blocks: 33.0,
+            bytes: 10_500.0,
+        },
+    );
 }
 
 // [EFF-23]
 #[test]
 fn values_go_back_and_forth_through_channels_without_a_call() {
-    makes_at_most("values", TIMES, 0.1);
+    needs_at_most(
+        Operation::new("values"),
+        &Most {
+            calls: 0.1,
+            objects: 2.1,
+            blocks: 2.2,
+            bytes: 210.0,
+        },
+    );
 }
 
 // [EFF-47]
 #[test]
 fn a_lock_that_nobody_has_is_taken_without_a_call() {
-    makes_at_most("locks", TIMES, 0.05);
+    needs_at_most(
+        Operation::new("locks"),
+        &Most {
+            calls: 0.05,
+            objects: 3.1,
+            blocks: 0.1,
+            bytes: 185.0,
+        },
+    );
 }
 
 // [EFF-21]
 #[test]
 fn a_task_starts_and_is_waited_for_without_a_call() {
-    makes_at_most("tasks", TIMES, 0.1);
+    needs_at_most(
+        Operation::new("tasks"),
+        &Most {
+            calls: 0.1,
+            objects: 2.1,
+            blocks: 6.5,
+            bytes: 780.0,
+        },
+    );
+}
+
+// The system has it in memory, so nobody has to wait. Where it does not say whether that is so, a thread that may wait
+// reads it, and that takes more calls.
+// [PRG-13]
+#[test]
+fn a_part_of_a_file_is_read_with_one_call() {
+    let place = file("parts");
+    needs_at_most(
+        Operation {
+            times: REQUESTS,
+            ..Operation::new("parts").at(&place)
+        },
+        &Most {
+            calls: 1.5,
+            objects: 2.1,
+            blocks: 0.4,
+            bytes: 8_400.0,
+        },
+    );
+}
+
+// [PRG-13]
+#[test]
+fn a_part_of_a_file_at_a_place_is_read_with_one_call() {
+    let place = file("parts_at");
+    needs_at_most(
+        Operation {
+            times: REQUESTS,
+            ..Operation::new("parts_at").at(&place)
+        },
+        &Most {
+            calls: 1.5,
+            objects: 2.1,
+            blocks: 1.1,
+            bytes: 9_500.0,
+        },
+    );
+}
+
+// [PRG-13]
+#[test]
+fn a_line_of_a_file_is_read_without_a_call() {
+    let place = file("lines");
+    needs_at_most(
+        Operation::new("lines").at(&place),
+        &Most {
+            calls: 0.05,
+            objects: 3.1,
+            blocks: 0.1,
+            bytes: 140.0,
+        },
+    );
+}
+
+// Another thread writes, and wakes the one of the task.
+// [PRG-13]
+#[test]
+fn a_part_of_a_file_is_written_by_a_thread_that_may_wait() {
+    let place = new_file("writes");
+    needs_at_most(
+        Operation {
+            times: REQUESTS,
+            ..Operation::new("writes").at(&place)
+        },
+        &Most {
+            calls: 10.0,
+            objects: 1.1,
+            blocks: 6.5,
+            bytes: 1_150.0,
+        },
+    );
+}
+
+// Two reads and two writes, and each side waits once.
+// [PRG-17]
+#[test]
+fn bytes_go_to_a_server_and_back_with_six_calls() {
+    needs_at_most(
+        Operation {
+            times: REQUESTS,
+            ..Operation::new("rounds")
+        },
+        &Most {
+            calls: 6.5,
+            objects: 10.5,
+            blocks: 18.0,
+            bytes: 3_500.0,
+        },
+    );
+}
+
+// [PRG-70]
+#[test]
+fn a_query_of_sqlite_goes_to_another_thread_and_back() {
+    let place = new_file("queries");
+    needs_at_most(
+        Operation {
+            times: REQUESTS,
+            ..Operation::new("queries").at(&place)
+        },
+        &Most {
+            calls: 12.0,
+            objects: 38.0,
+            blocks: 37.0,
+            bytes: 4_900.0,
+        },
+    );
+}
+
+// The server sends its answer in pieces, so the program may wait several times.
+// [PRG-28]
+#[test]
+fn a_query_of_postgres_is_one_message_and_its_answer() {
+    Server::during(|server| {
+        needs_at_most(
+            Operation {
+                times: REQUESTS,
+                ..Operation::new("orders").at(&server.url())
+            },
+            &Most {
+                calls: 8.0,
+                objects: 44.0,
+                blocks: 43.0,
+                bytes: 7_800.0,
+            },
+        );
+    });
 }

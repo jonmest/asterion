@@ -47,11 +47,46 @@ Each of these is cheap alone. Together they were most of what a small operation 
 **No limit for how long a reader of memory goes on.** It is tempting, as each turn costs a little. But a program that reads a large file would then hold up a server on the same thread.
 
 ## Numbers
-NUMBERS
+| Operation | Calls before | Now | Atomic steps before | Now | Blocks of the runtime library before | Now |
+|---|---|---|---|---|---|---|
+| 4 KiB of a file | 8.6 | 1.2 | 161 | 8 | 9 | 0 |
+| 4 KiB of a file at a place | 8.1 | 1.1 | 122 | 8 | 8 | 1 |
+| A line of a file | 0 | 0 | 6 | 6 | 1 | 0 |
+| A write into a file | 7.2 | 7.0 | 168 | 162 | 10 | 7 |
+| TCP, two writes and two reads | 6 | 6 | 414 | 293 | 28 | 18 |
+| A query of SQLite | 6.5 | 6.1 | 257 | 250 | 62 | 43 |
+| A query of Postgres | 3 | 3 | 251 | 247 | 53 | 44 |
+| A request, HTTP/1.1 | 3 | 3 | 493 | 478 | 28 | 23 |
+| A request with a body | 3 | 3 | 589 | 549 | 38 | 34 |
+| A request, HTTP/2 | 3 | 3 | 666 | 658 | 32 | 29 |
+| A task that is started and waited for | 0 | 0 | 115 | 108 | 6 | 6 |
+
+The memory that the runtime library takes for a short request went from 10.9 KB to 2.7, and that for a round of TCP from 130 KB, for 16 bytes in each direction, to 2.5.
+
+**What is left of a query.** We counted who asks for memory. For SQLite, half of the 40 blocks are the query itself: 9 for its text and its values, 8 for the names of the columns, the rows, and their values, 3 for the objects that the program gets, and 2 for the text by which SQLite finds the statement again. The other half is the way to another thread and back, as SQLite waits for its file inside of the call: 5 for the wait of the task, and the rest for the connection that it takes, the work that it sends, and the answer. The way there is also nearly all of the six calls. Four blocks were the first word of the statement in small letters, only to compare it, and are gone since. For Postgres, the way is shorter, and the answer is longer: 5 blocks for the messages and 7 for the names and types of the columns, which come with every answer.
+
+**What is left of a request.** A quarter of the atomic steps is for the routes and handlers of the program, which all tasks share. Then come the task of the request and the wait for the next one. The rest is hyper and Tokio.
 
 The atomic steps are those of the runtime library and of what it is built from, without the memory allocator, counted with `callgrind` on two threads. The calls come from `strace`.
 
 ## The budget
 A test counts what each of these operations needs and fails if one needs more (`counts/calls.rs` of the tests of `asterion-cli`): calls of the system, objects of the program, blocks of memory that the runtime library takes for itself, and the bytes of both. `ASTERION_CHECK_OBJECTS=1` says the last ones at the end of a program. Copied bytes nearly always end in a new object or a new block, so the bytes also say what is copied. One operation is a request that waits for a query, as those of real services do. No test looks at a clock.
 
-BUDGET
+| Operation | Calls | Objects | Blocks | Bytes of both |
+|---|---|---|---|---|
+| A request | 3.5 | 95 | 26 | 8,000 |
+| A request with a body | 4 | 117 | 38 | 19,000 |
+| A request that waits for a query of SQLite | 16 | 137 | 68 | 13,500 |
+| A request with HTTP/2 and encryption | 3.5 | 103 | 33 | 10,500 |
+| 1 KiB of a file | 1.5 | 2 | 0.4 | 8,400 |
+| 1 KiB of a file at a place | 1.5 | 2 | 1 | 9,500 |
+| A line of a file | 0.05 | 3 | 0.1 | 140 |
+| A write into a file | 10 | 1 | 6.5 | 1,150 |
+| TCP, two writes and two reads | 6.5 | 10 | 18 | 3,500 |
+| A query of SQLite | 12 | 38 | 37 | 4,900 |
+| A query of Postgres | 8 | 44 | 43 | 7,800 |
+| A value through a channel and back | 0.1 | 2 | 2 | 210 |
+| A lock that nobody has | 0.05 | 3 | 0.1 | 185 |
+| A task that is started and waited for | 0.1 | 2 | 6.5 | 780 |
+
+An array of bytes takes 8 bytes for each byte today, which is nearly all of what a part of a file takes. The budget goes down with that.
